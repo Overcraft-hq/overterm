@@ -130,7 +130,7 @@ impl PlanView {
     pub fn lock_drawn(&self) -> Vec<AnyElement> {
         let theme = &self.theme;
         let Some((run, lock)) = self.stopped_by() else { return Vec::new() };
-        let who = format!("{}.", lock.said(&now()));
+        let who = format!("{}. The lock’s ID is {}.", lock.said(&now()), escaped(&lock.id));
         let how = match self.unlocks.get(run.id()) {
             Some(Unlocking::Gone(words)) => Some((words, theme.green_text)),
             Some(Unlocking::Not(why)) => Some((why, theme.orange_text)),
@@ -144,7 +144,7 @@ impl PlanView {
 impl Of {
     /// Its checkout, and its root as the folder says it now, if that is still the state that
     /// was planned.
-    fn again(&self, shared: &Shared) -> Result<(std::sync::Arc<Overview>, Root), String> {
+    pub fn again(&self, shared: &Shared) -> Result<(std::sync::Arc<Overview>, Root), String> {
         let gone = || format!("{} can’t be read.", name(&self.place.root));
         let overview = self.overview(shared).ok_or_else(gone)?;
         let root = overview.checkout.root(&self.place.root).ok_or_else(gone)?;

@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -14,7 +15,7 @@ use gpui::{
 use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_terraform::apply::Question;
 use overterm_terraform::carried::Carried;
-use overterm_terraform::cause::Chains;
+use overterm_terraform::cause::{Chains, Sources};
 use overterm_terraform::diagnostic::Validation;
 use overterm_terraform::disk::Checkout;
 use overterm_terraform::drift::Drift;
@@ -29,13 +30,14 @@ use overterm_terraform_run::{
 };
 use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
 
+use crate::around::Around;
 use crate::asking::{self, confirmation};
 use crate::compared::Compared;
 use crate::jobs::IS_INITIALISING;
 use crate::jobs::Wanted;
 use crate::known::{Shared, Terraform};
 use crate::lines::{Line, lines};
-use crate::reading::{Overview, chains, name};
+use crate::reading::{Overview, Reading, name};
 use crate::state::{self, StateLine, StateRead};
 use crate::unlocking::Unlocking;
 
@@ -57,9 +59,13 @@ const SELDOM: Duration = Duration::from_secs(5);
 pub struct Plans(pub(crate) Entity<PlanView>);
 
 impl Plans {
-    pub fn new(app: &Entity<Terraform>, cx: &mut Context<Workspace>) -> Self {
+    pub fn new(
+        app: &Entity<Terraform>,
+        around: Rc<dyn Around>,
+        cx: &mut Context<Workspace>,
+    ) -> Self {
         let (window, app) = (cx.weak_entity(), app.clone());
-        Self(cx.new(|cx| PlanView::new(app, window, cx)))
+        Self(cx.new(|cx| PlanView::new(app, window, around, cx)))
     }
 }
 
@@ -99,6 +105,8 @@ pub(crate) struct Want {
     pub scope: Scope,
     /// Files with values that are taken beside its own.
     pub files: Vec<String>,
+    /// For the state's lock.
+    pub patience: Patience,
 }
 
 pub(crate) enum Shows {
@@ -127,6 +135,8 @@ pub(crate) struct Page {
     pub shown: Arc<Shown>,
     pub chains: Chains,
     pub used: Used,
+    pub sources: Sources,
+    pub branch: Option<String>,
     /// The checkout and its repository's other worktrees, by their names.
     pub trees: Vec<(String, PathBuf)>,
 }
@@ -147,12 +157,12 @@ const STATE_IS_NEW: Duration = Duration::from_secs(15 * 60);
 struct Begun {
     id: String,
     overview: Arc<Overview>,
-    files: Vec<String>,
 }
 
 pub(crate) struct PlanView {
     pub app: Entity<Terraform>,
-    window: WeakEntity<Workspace>,
+    pub window: WeakEntity<Workspace>,
+    pub around: Rc<dyn Around>,
     pub theme: ChromeTheme,
     pub focus: FocusHandle,
     pub scroll: UniformListScrollHandle,
@@ -193,7 +203,12 @@ pub(crate) struct PlanView {
 }
 
 impl PlanView {
-    fn new(app: Entity<Terraform>, window: WeakEntity<Workspace>, cx: &mut Context<Self>) -> Self {
+    fn new(
+        app: Entity<Terraform>,
+        window: WeakEntity<Workspace>,
+        around: Rc<dyn Around>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let filter =
             cx.new(|cx| Field::new("Filter: aws_s3, action:replace, line:prod.tfvars", cx));
         let find = cx.new(|cx| Field::new("Filter: aws_s3, module.net", cx));
@@ -216,6 +231,7 @@ impl PlanView {
         Self {
             app,
             window,
+            around,
             theme: ChromeTheme::default(),
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
@@ -338,23 +354,19 @@ impl PlanView {
         self.begun.iter().any(|it| it.id == run.id())
     }
 
-    fn files_of(&self, run: &PlanRun) -> Vec<String> {
-        let begun = self.begun.iter().find(|it| it.id == run.id());
-        begun.map(|it| it.files.clone()).unwrap_or_default()
-    }
-
     fn read_page(&mut self, run: PlanRun, shown: Arc<Shown>, cx: &mut Context<Self>) {
         if self.starting.is_some() {
             return;
         }
-        let (shared, files) = (self.app.read(cx).shared.clone(), self.files_of(&run));
+        let (shared, files) = (self.app.read(cx).shared.clone(), run.files().to_vec());
         let root = self.root_of(&run);
         let read = cx.background_executor().spawn(async move {
-            let chains = chains(&shared, &shown.plan, &root.place, &files);
+            let read = Reading::of(&shared, &shown.plan, &root.place, &files);
+            let Reading { chains, sources, branch } = read;
             let overview = root.overview(&shared);
             let used = root.used(&shared, overview.as_deref());
             let trees = overview.map(|it| it.trees()).unwrap_or_default();
-            Page { shown, chains, used, trees }
+            Page { shown, chains, used, sources, branch, trees }
         });
         self.starting = Some(cx.spawn(async move |this, cx| {
             let page = read.await;
@@ -422,10 +434,14 @@ impl PlanView {
             return cx.notify();
         }
         let Shows::Plan(_, Some(page)) = &self.shows else { return };
-        let query = Query::read(self.filter.read(cx).text());
-        let filter = Filter { query, chips: self.chips.clone() };
-        self.lines = lines(&page.shown.plan, &filter, &page.chains, &page.used, &self.open);
+        self.lines = lines(&page.shown.plan, &self.shown(cx), &page.chains, &page.used, &self.open);
         cx.notify();
+    }
+
+    /// Which rows the person wants to see.
+    pub fn shown(&self, cx: &App) -> Filter {
+        let query = Query::read(self.filter.read(cx).text());
+        Filter { query, chips: self.chips.clone() }
     }
 
     pub fn press_chip(&mut self, chip: Chip, cx: &mut Context<Self>) {
@@ -485,11 +501,7 @@ impl PlanView {
                         this.question(&question, None, answered, window, cx);
                     }
                     Ok(Started::Is(run)) => {
-                        let begun = Begun {
-                            id: run.id().to_owned(),
-                            overview: want.overview,
-                            files: want.files,
-                        };
+                        let begun = Begun { id: run.id().to_owned(), overview: want.overview };
                         this.begun.retain(|it| it.id != begun.id);
                         this.begun.push(begun);
                         this.show(Shows::Plan(run, None), cx);
@@ -565,7 +577,7 @@ impl PlanView {
         Of {
             place: run.place().clone(),
             overview: begun.map(|it| it.overview.clone()),
-            files: self.files_of(run),
+            files: run.files().to_vec(),
         }
     }
 
@@ -817,7 +829,7 @@ async fn begin(shared: &Shared, want: &Want, is_agreed: bool) -> Result<Started,
     let ask = Ask {
         scope: want.scope.clone(),
         files: want.files.clone(),
-        patience: Patience::Short,
+        patience: want.patience,
         at_once: None,
     };
     let run = shared.session.plan(&program, &root, place, mark, &ask).await;
@@ -833,6 +845,11 @@ pub(crate) struct Of {
 }
 
 impl Of {
+    /// Of what else was asked for here.
+    pub fn wanted(place: Place, by: &Wanted) -> Self {
+        Self { place, overview: Some(by.overview.clone()), files: by.files.clone() }
+    }
+
     pub fn overview(&self, shared: &Shared) -> Option<Arc<Overview>> {
         // Of a plan that an agent began, or another window.
         let read = || Overview::read(shared, &self.place.checkout).map(Arc::new);

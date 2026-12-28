@@ -21,17 +21,21 @@
 //! | `lines` | a plan as lines of one height |
 //! | `plan`, `page` | the place at the right, and how it is drawn |
 //! | `jobs`, `results` | an init, a validate and tests in the same place, and how they are drawn |
+//! | `more` | what else is done with a plan: the lock waited for, a part of it, its summary, an agent asked why it has failed |
+//! | `around` | what the app does for that |
 //! | `runs` | the list of all that was run |
 //! | `state` | what is in a state, masked, in that place too |
 //! | `worktree` | a new worktree's roots, got ready for `validate` |
 //! | `asking` | its questions as the window asks them |
 
+mod around;
 mod asking;
 mod card;
 mod compared;
 mod jobs;
 mod known;
 mod lines;
+mod more;
 mod page;
 mod panel;
 mod plan;
@@ -45,6 +49,7 @@ mod worktree;
 #[cfg(test)]
 mod tests;
 
+pub use around::{Around, Tells, Whom};
 pub use known::{Judge, Known, Looks, Terraform};
 pub use panel::{ROOTS, Roots, TypeIn};
 pub use plan::{PLAN, Plans};

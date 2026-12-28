@@ -412,7 +412,7 @@ async fn goes_on(
         start(agents, terminal, request.agent?, request, cx)?;
     }
     let (agent, words) = (request.agent?, typed(&request.text)?);
-    let why = send(agents, terminal, words, cx).await?;
+    let why = send(agents, terminal, words, cx).await?.of_a_task();
     let question = Question {
         title: format!("The task wasn’t sent to {}.", agent.product()).into(),
         words: why.into(),
@@ -502,13 +502,45 @@ async fn run(
     })
 }
 
-/// Sends the task once the agent waits for words. Why it wasn't sent, if it wasn't.
-async fn send(
+/// Why words weren't sent to an agent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotSent {
+    Late,
+    /// Somebody typed there.
+    Second,
+    ByLines,
+    /// They stand there.
+    Typed,
+}
+
+impl NotSent {
+    pub fn says(self) -> &'static str {
+        match self {
+            Self::Late => "It wasn’t ready for it within a minute.",
+            Self::Second => "Something else was typed there first.",
+            Self::ByLines => {
+                "It takes only one line at a time, and this has more: each would have been sent \
+                 by itself. Nothing was typed."
+            }
+            Self::Typed => "It was typed there and not sent: look in its tab.",
+        }
+    }
+
+    fn of_a_task(self) -> String {
+        match self {
+            Self::Typed => self.says().to_owned(),
+            _ => format!("{} The task is kept.", self.says()),
+        }
+    }
+}
+
+/// Sends words once the agent waits for some. Why they weren't sent, if they weren't.
+pub async fn send(
     agents: &Entity<Agents>,
     terminal: &WeakEntity<TerminalPane>,
     words: &str,
     cx: &mut AsyncApp,
-) -> Option<String> {
+) -> Option<NotSent> {
     let now = |cx: &AsyncApp| cx.background_executor().now();
     let mut waits = Waits::new(now(cx));
     loop {
@@ -538,10 +570,10 @@ async fn send(
         match waits.look(look, now(cx)) {
             Step::Wait => {}
             Step::Late => {
-                return Some("It wasn’t ready for it within a minute. The task is kept.".into());
+                return Some(NotSent::Late);
             }
             Step::Typed => {
-                return Some("Something else was typed there first. The task is kept.".into());
+                return Some(NotSent::Second);
             }
             Step::Deliver => {
                 let words = words.to_owned();
@@ -552,14 +584,10 @@ async fn send(
                 match sent.flatten()?.await {
                     Answered::Done => return None,
                     Answered::Unsent => {
-                        return Some("It was typed there and not sent: look in its tab.".into());
+                        return Some(NotSent::Typed);
                     }
                     Answered::ByLines => {
-                        return Some(
-                            "It takes only one line at a time, and the task has more: each would \
-                             have been sent by itself. Nothing was typed, and the task is kept."
-                                .into(),
-                        );
+                        return Some(NotSent::ByLines);
                     }
                     // Nothing was typed: something came in between.
                     _ => {}

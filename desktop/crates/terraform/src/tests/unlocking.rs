@@ -24,7 +24,7 @@ fn held(id: &str) -> String {
 }
 
 /// Somebody's lock `a-1` is in the way of every plan.
-fn is_locked(desk: &Desk) {
+pub fn is_locked(desk: &Desk) {
     let diagnostic = serde_json::json!({ "type": "diagnostic", "diagnostic": {
         "severity": "error", "summary": "Error acquiring the state lock",
         "detail": INFO.replace("ID-OF-IT", "a-1"),
@@ -36,7 +36,7 @@ fn is_locked(desk: &Desk) {
 }
 
 /// A plan that a lock has stopped.
-fn stopped(cx: &mut TestAppContext, marked: Marked) -> Option<Stage> {
+pub fn stopped(cx: &mut TestAppContext, marked: Marked) -> Option<Stage> {
     let mut stage = ready(cx, marked, is_locked)?;
     stage.click("plan");
     // Of production it is asked about first.
@@ -48,7 +48,7 @@ fn stopped(cx: &mut TestAppContext, marked: Marked) -> Option<Stage> {
     Some(stage)
 }
 
-fn has_failed(stage: &mut Stage) -> bool {
+pub fn has_failed(stage: &mut Stage) -> bool {
     stage.plans(|it, _, _| matches!(&it.shows, Shows::Plan(run, _) if run.is_over()))
 }
 

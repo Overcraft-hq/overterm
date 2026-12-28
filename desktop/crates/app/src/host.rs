@@ -160,8 +160,10 @@ impl Host for Editing {
         let types: overterm_kubernetes::Types = Rc::new(move |workspace, line, window, cx| {
             type_in(workspace, home.clone(), line, false, window, cx);
         });
+        let home_of_all = self.launch.platform.folders().path(Folder::Home).to_owned();
         let kubernetes = Kubernetes::new(self.clusters.clone(), types, window, cx);
-        let plans = Plans::new(&self.terraform, cx);
+        let around = Rc::new(crate::terraform::Beside::new(&self.agents, home_of_all));
+        let plans = Plans::new(&self.terraform, around, cx);
         let types = Rc::new(
             |it: &mut Workspace,
              folder: PathBuf,

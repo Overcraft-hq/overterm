@@ -2,6 +2,7 @@
 //! with a made-up agent.
 
 mod shown;
+mod why;
 
 use std::path::PathBuf;
 use std::process::Command;

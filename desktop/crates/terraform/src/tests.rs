@@ -3,6 +3,7 @@
 
 mod compared;
 mod jobs;
+mod more;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
 mod runs;

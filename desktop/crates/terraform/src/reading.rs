@@ -7,7 +7,7 @@ use std::path::{Component, Path, PathBuf};
 use overterm_git::{status, worktree};
 use overterm_platform::watch::Change;
 use overterm_terraform::card::{Beside, Card, Twin};
-use overterm_terraform::cause::{Chains, ChangedLines};
+use overterm_terraform::cause::{Chains, ChangedLines, Sources};
 use overterm_terraform::disk::{Checkout, Root};
 use overterm_terraform::list::{List, inherited};
 use overterm_terraform::marked::{About, Badge, Files, Judged, Marked};
@@ -320,17 +320,31 @@ fn files_in(folder: &Path, is_one: impl Fn(&str) -> bool) -> Vec<String> {
     named
 }
 
-/// Why each thing in a plan goes, by the lines that say it.
-pub(crate) fn chains(shared: &Shared, plan: &Plan, place: &Place, files: &[String]) -> Chains {
-    let Some(checkout) = Checkout::open(&place.checkout, &shared.home) else {
-        return Chains::default();
-    };
-    let git = |asked: &[&str]| shared.git(checkout.top(), asked);
-    let base = git(&["merge-base", "HEAD", "refs/remotes/origin/HEAD"]);
-    let base = base.map(|it| it.trim().to_owned()).filter(|it| !it.is_empty());
-    let diff = git(&ChangedLines::arguments(base.as_deref().unwrap_or("HEAD"), &place.root));
-    let changed = ChangedLines::read(&diff.unwrap_or_default());
-    Chains::of(plan, &checkout.sources(&place.root, files), &changed)
+/// What the code has to say of a plan.
+#[derive(Default)]
+pub(crate) struct Reading {
+    /// Why each thing goes, by the lines that say it.
+    pub chains: Chains,
+    /// Where each block is.
+    pub sources: Sources,
+    pub branch: Option<String>,
+}
+
+impl Reading {
+    pub fn of(shared: &Shared, plan: &Plan, place: &Place, files: &[String]) -> Self {
+        let Some(checkout) = Checkout::open(&place.checkout, &shared.home) else {
+            return Self::default();
+        };
+        let git = |asked: &[&str]| shared.git(checkout.top(), asked);
+        let base = git(&["merge-base", "HEAD", "refs/remotes/origin/HEAD"]);
+        let base = base.map(|it| it.trim().to_owned()).filter(|it| !it.is_empty());
+        let diff = git(&ChangedLines::arguments(base.as_deref().unwrap_or("HEAD"), &place.root));
+        let changed = ChangedLines::read(&diff.unwrap_or_default());
+        let sources = checkout.sources(&place.root, files);
+        let branch = git(&["rev-parse", "--abbrev-ref", "HEAD"]).map(|it| it.trim().to_owned());
+        let branch = branch.filter(|it| !matches!(&**it, "" | "HEAD"));
+        Self { chains: Chains::of(plan, &sources, &changed), sources, branch }
+    }
 }
 
 pub(crate) fn tool(program: &Program) -> Tool {

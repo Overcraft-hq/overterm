@@ -3284,6 +3284,21 @@ thread that draws, and shown.
   another worktree, and asked for the same. What the newer one does otherwise is said, the
   riskier first. What is sensitive in both is named and not compared, and what one of them
   alone writes out isn't shown.
+- **A lock that is held can be waited for**: Wait for It plans the same once more, and gives
+  the lock 5 minutes instead of 10 seconds.
+- **A row has a menu**: its address, its block in the editor (`terraform::cause::Sources`), and
+  a plan of it alone or of replacing it. Such a plan begins as any does, with what is asked
+  before one, and not where the root is in another workspace by now. Of what goes with all
+  the rest, and of what was found changed outside Terraform, there is none.
+- **Copy Summary** is a plan for a pull request's comment (`terraform::agent::summary`): the
+  counts, what goes with why, and what was changed outside Terraform. Whoever can read the
+  comment reads it, so it is masked as for an agent.
+- **Ask Why** hands a plan, an init or a validate that has failed to an agent
+  (`terraform::agent::failure`): the root, whether it is or may be production, terraform's
+  version, the locked providers, who has the lock, what is wrong and the last lines, each
+  word masked once more. The person chooses whom in a menu, where the same words can be copied
+  and read first: an agent at work in that checkout in this window, or a new one in a tab of
+  its own. Nothing is typed to one that asks something (`Workspace::reply_with_lines`).
 - **All that was run since the app was started** is a list (`Session::logged`), from a button
   over the place at the right: plans, inits, tests, applies and locks taken away, of every
   window and for agents too, with who asked and how it ended. It is in memory alone, with no

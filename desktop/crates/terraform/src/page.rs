@@ -9,10 +9,11 @@ use gpui::{
     SharedString, Window, div, prelude::*, px, uniform_list,
 };
 use overterm_field::Field;
+use overterm_terraform::diagnostic::{Diagnostic, Own, Severity};
 use overterm_terraform::drift::Drift;
 use overterm_terraform::rows::Chip;
 
-use overterm_terraform_run::session::{PlanNow, PlanRun, Progress};
+use overterm_terraform_run::session::{Failure, PlanNow, PlanRun, Progress};
 use overterm_terraform_run::{ApplyEnd, ApplyHow, ApplyNow, ApplyRun, Row, Scope, State};
 use overterm_window::{ChromeTheme, Icon, button, color, panel_header, plain, push, status, tip};
 
@@ -120,14 +121,14 @@ impl PlanView {
     pub(crate) fn title(&self, root: &str, says: String, buttons: Vec<AnyElement>) -> Div {
         let theme = &self.theme;
         let name = div().font_weight(FontWeight::SEMIBOLD).truncate().child(name(root));
-        div()
-            .flex()
-            .items_center()
-            .gap(px(8.0))
-            .px(px(12.0))
-            .py(px(6.0))
-            .child(div().flex_1().min_w_0().child(name).child(small(theme).truncate().child(says)))
-            .children(buttons)
+        let words = div().min_w_0().child(name).child(small(theme).truncate().child(says));
+        let title = div().flex().flex_none().gap(px(8.0)).px(px(12.0)).py(px(6.0));
+        // Beside more than one there is no room for the words.
+        if buttons.len() > 1 {
+            let buttons = div().flex().flex_wrap().gap(px(8.0)).children(buttons);
+            return title.flex_col().child(words).child(buttons);
+        }
+        title.items_center().child(words.flex_1()).children(buttons)
     }
 
     fn plan_drawn(
@@ -161,6 +162,7 @@ impl PlanView {
                 let stops = run.stopper().map(|_| self.stop_drawn(cx)).into_iter().collect();
                 all.push(self.title(place.name(), says, stops).into_any_element());
                 all.push(wide(running(progress), theme.text2).into_any_element());
+                all.extend(self.waits_drawn(run));
             }
             (PlanNow::Planned(_), None) => {
                 all.push(self.title(place.name(), says, Vec::new()).into_any_element());
@@ -168,11 +170,12 @@ impl PlanView {
             }
             (PlanNow::Planned(_), Some(page)) => all.extend(self.planned(run, page, says, cx)),
             (PlanNow::Failed(failure), _) => {
-                let unlock = self.unlock_button(cx).into_iter().collect();
-                all.push(self.title(place.name(), says, unlock).into_any_element());
-                all.push(wide(sentence(&failure.why), failed).into_any_element());
-                for one in &failure.told.diagnostics {
-                    all.push(wide(one.said(), theme.text2).into_any_element());
+                let buttons = [self.why_button(cx), self.unlock_button(cx), self.wait_button(cx)];
+                let buttons = buttons.into_iter().flatten().collect();
+                all.push(self.title(place.name(), says, buttons).into_any_element());
+                for (words, is_error) in problems(&failure) {
+                    let tone = if is_error { failed } else { theme.text2 };
+                    all.push(wide(words, tone).into_any_element());
                 }
                 let left = failure.left_behind.clone();
                 all.extend(left.map(|it| wide(it, theme.orange_text).into_any_element()));
@@ -212,7 +215,10 @@ impl PlanView {
         let counts = plan.counts();
         let mut all: Vec<AnyElement> = Vec::new();
         let buttons = self.compare_button(run, page, cx).into_iter();
-        let buttons = buttons.chain([apply.into_any_element()]).collect();
+        let copy = push("Copy Summary", false, theme)
+            .debug_selector(|| "summary".into())
+            .on_click(cx.listener(|this, _, window, cx| this.copy_summary(window, cx)));
+        let buttons = buttons.chain([copy.into_any_element(), apply.into_any_element()]).collect();
         let title = self.title(run.place().name(), says, buttons);
         all.push(title.into_any_element());
         let drift = Some(run.scope()).filter(|it| **it == Scope::Drift).and(Drift::of(plan));
@@ -364,6 +370,13 @@ impl PlanView {
                     .child(small(&theme).flex_1().min_w_0().truncate().child(what.clone()))
                     .tooltip(tip(whole, &theme))
                     .on_click(cx.listener(move |this, _, _, cx| this.press_row(id, cx)))
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.row_menu(id, event.position, window, cx);
+                        }),
+                    )
                     .into_any_element()
             }
         };
@@ -521,6 +534,25 @@ impl PlanView {
             .children(held)
             .into_any_element()
     }
+}
+
+/// Why it has failed, each thing once, and whether it is an error. Who has the lock is said
+/// below them, in fewer words than terraform's.
+pub(crate) fn problems(failure: &Failure) -> Vec<(String, bool)> {
+    let told = &failure.told;
+    let said = |one: &Diagnostic| {
+        let said = one.said();
+        let is_lock = one.own == Some(Own::Locked) && told.lock.is_some();
+        let said = said.split("Lock Info:").next().filter(|_| is_lock).unwrap_or(&said);
+        (sentence(said.trim_end()), one.severity == Severity::Error)
+    };
+    let mut all: Vec<_> = told.diagnostics.iter().map(said).collect();
+    let why = sentence(&failure.why);
+    let begins = why.trim_end_matches('.');
+    if !all.iter().any(|(said, _)| said.starts_with(begins)) {
+        all.insert(0, (why, true));
+    }
+    all
 }
 
 fn running(progress: Progress) -> String {

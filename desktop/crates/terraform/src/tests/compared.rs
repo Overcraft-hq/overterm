@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use futures::executor::block_on;
 use gpui::TestAppContext;
+use overterm_terraform::cause::Sources;
 use overterm_terraform::disk::Checkout;
 use overterm_terraform::marked::{Mark, Marked};
 use overterm_terraform::state::{Listed, State};
@@ -151,6 +152,8 @@ fn only_what_can_be_compared_is_offered(cx: &mut TestAppContext) {
             shown: page.shown.clone(),
             chains: Default::default(),
             used: Default::default(),
+            sources: Sources::default(),
+            branch: None,
             trees,
         });
     });

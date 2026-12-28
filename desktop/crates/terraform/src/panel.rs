@@ -16,7 +16,7 @@ use gpui::{
 use overterm_field::here;
 use overterm_platform::watch::{Change, Following, Reach, Watchers};
 use overterm_platform::{Platform, checkout_of};
-use overterm_terraform_run::{Scope, is_backends};
+use overterm_terraform_run::{Patience, Scope, is_backends};
 use overterm_window::{About, ChromeTheme, Entry, Front, Icon, MenuItem, Panel, Stands, Workspace};
 
 use crate::jobs::{Job, Wanted};
@@ -423,7 +423,8 @@ impl RootsPanel {
             return;
         }
         let (path, files) = (card.path.clone(), self.files(&card.path));
-        let want = Want { overview: overview.clone(), path, scope, files };
+        let patience = Patience::Short;
+        let want = Want { overview: overview.clone(), path, scope, files, patience };
         self.plans.update(cx, |it, cx| it.start(want, false, window, cx));
         self.ask(window, cx, |it, window, cx| it.show_aside(PLAN.id, window, cx));
     }

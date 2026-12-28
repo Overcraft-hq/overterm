@@ -26,7 +26,7 @@ use overterm_terraform::stream::Message;
 use overterm_terraform::testing::Reach;
 
 use crate::apply::{ApplyRun, Old, OnFound};
-use crate::ask::{Ask, Scope};
+use crate::ask::{Ask, Patience, Scope};
 use crate::basis::{Basis, Ground};
 use crate::ending::{Holds, Stopper};
 use crate::environment::Purpose;
@@ -196,6 +196,8 @@ impl Session {
                 logged,
                 place,
                 scope: ask.scope.clone(),
+                files: ask.files.clone(),
+                patience: ask.patience,
                 began,
                 before,
                 was_overtaken: AtomicBool::new(false),
@@ -524,6 +526,8 @@ pub(crate) struct PlanInner {
     logged: usize,
     place: Place,
     scope: Scope,
+    files: Vec<String>,
+    patience: Patience,
     began: SystemTime,
     pub(crate) before: Before,
     was_overtaken: AtomicBool,
@@ -614,6 +618,16 @@ impl PlanRun {
 
     pub fn scope(&self) -> &Scope {
         &self.0.scope
+    }
+
+    /// With values, that it was told to take beside the root's own.
+    pub fn files(&self) -> &[String] {
+        &self.0.files
+    }
+
+    /// For the state's lock.
+    pub fn patience(&self) -> Patience {
+        self.0.patience
     }
 
     pub fn began(&self) -> SystemTime {

@@ -3,8 +3,8 @@
 use gpui::{AnyElement, Context, Div, FontWeight, Hsla, SharedString, Window, div, prelude::*, px};
 use overterm_terraform::diagnostic::{Diagnostic, Severity, Validation};
 use overterm_terraform::stream::Status;
-use overterm_terraform_run::Scope;
 use overterm_terraform_run::session::{How, InitRun, RunEnd, TestRun};
+use overterm_terraform_run::{Patience, Scope};
 use overterm_window::{color, plain, push, status};
 
 use crate::card::small;
@@ -34,7 +34,12 @@ fn init(view: &mut PlanView, wanted: Wanted, window: &mut Window, cx: &mut Conte
 
 fn plan(view: &mut PlanView, wanted: Wanted, window: &mut Window, cx: &mut Context<PlanView>) {
     let Wanted { overview, path, files, .. } = wanted;
-    view.start(Want { overview, path, scope: Scope::All, files }, false, window, cx);
+    view.start(
+        Want { overview, path, scope: Scope::All, files, patience: Patience::Short },
+        false,
+        window,
+        cx,
+    );
 }
 
 impl PlanView {
@@ -118,7 +123,10 @@ impl PlanView {
         let buttons = match &now.end {
             None => run.stopper().map(|_| self.stop_drawn(cx)).into_iter().collect(),
             Some(RunEnd { how: How::Passed, .. }) => vec![self.does("Plan", true, plan, cx)],
-            Some(_) => vec![self.does("Init…", false, init, cx)],
+            Some(_) => {
+                let why = self.why_button(cx).into_iter();
+                why.chain([self.does("Init…", false, init, cx)]).collect()
+            }
         };
         let title = self.title(run.place().name(), format!("init · begun {age}"), buttons);
         let mut all = vec![title.into_any_element()];
@@ -151,7 +159,10 @@ impl PlanView {
             true => self.does("Init…", true, init, cx),
             false => self.does("Again", false, again, cx),
         };
-        let title = self.title(&wanted.path, "validate".to_owned(), vec![again]);
+        let title = self.title(&wanted.path, "validate".to_owned(), {
+            let why = self.why_button(cx).into_iter();
+            why.chain([again]).collect()
+        });
         let (errors, warnings) =
             (validation.count(Severity::Error), validation.count(Severity::Warning));
         let (words, tone) = match (errors, warnings) {
