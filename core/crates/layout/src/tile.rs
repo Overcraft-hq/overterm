@@ -59,6 +59,21 @@ impl Agent {
         line::commands(command).iter().find_map(|it| Self::tool(&it.tool))
     }
 
+    /// The agent that a command line starts as the person who typed it: one behind
+    /// `sudo` runs as another, and what he has isn't its to read.
+    pub fn of_the_person(command: &str) -> Option<Self> {
+        const OTHERS: [&str; 4] = ["sudo", "doas", "su", "runuser"];
+        let commands = line::commands(command);
+        let started = commands.iter().find(|it| Self::tool(&it.tool).is_some())?;
+        let as_other = started.wrappers.iter().any(|it| OTHERS.contains(&it.as_str()));
+        Self::tool(&started.tool).filter(|_| !as_other)
+    }
+
+    /// Whether it reads a picture from the clipboard itself, at a key of its own.
+    pub fn takes_a_picture(self) -> bool {
+        self != Self::Opencode
+    }
+
     fn tool(tool: &str) -> Option<Self> {
         Some(match tool {
             "claude" => Self::Claude,

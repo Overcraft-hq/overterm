@@ -9,7 +9,7 @@ use gpui::{
     App, BoxShadow, Context, CursorStyle, Div, IntoElement, MouseButton, MouseDownEvent, Stateful,
     StyleRefinement, Window, black, div, prelude::*, px,
 };
-use overterm_layout::{Aside, Lies};
+use overterm_layout::{Aside, Front, Lies};
 
 use crate::card::{GAP, RADIUS, card};
 use crate::panel::{About, Panel, Stands};
@@ -20,6 +20,8 @@ use crate::workspace::Workspace;
 const COLUMNS: u16 = 80;
 /// As wide as these are where no terminal says it.
 const USUAL: f32 = 660.0;
+/// A page beside it gets no narrower, as long as there is room for both.
+const PAGE: f32 = 440.0;
 
 impl Workspace {
     fn at_right(&self) -> Vec<&'static str> {
@@ -50,6 +52,12 @@ impl Workspace {
         if self.aside == before {
             return;
         }
+        // One came where there is no room for the page too: it is what the person asked for.
+        let came = self.aside.stands.len() >= before.stands.len();
+        if came && self.page.is_some() && self.shown_aside().is_some() && self.is_tight(window, cx)
+        {
+            self.set_page(None, window, cx);
+        }
         self.tell_panels(window, cx);
         if had && !self.has_keyboard(self.shown_aside(), window, cx) {
             self.focus_front(window, cx);
@@ -72,19 +80,38 @@ impl Workspace {
 
     // Drawing.
 
-    /// What the place shares with the tab, and what the tab needs of it.
-    fn aside_room(&self, window: &Window, cx: &App) -> (f32, f32) {
+    /// What the place shares with what is in front, and what that needs of it.
+    fn aside_room(&self, window: &Window, cx: &App) -> (f32, Front) {
         // Beside each of the three columns, and at both ends.
-        let whole = window.viewport_size().width - GAP * 4.0;
-        let terminal = self.front_terminal().and_then(|it| it.read(cx).width_of(COLUMNS));
-        (f32::from(whole) - self.column_width(window), terminal.map_or(USUAL, f32::from))
+        let whole = f32::from(window.viewport_size().width - GAP * 4.0);
+        let front = if self.shown_page().is_some() && self.peek.is_none() {
+            Front::Narrows(PAGE)
+        } else {
+            let terminal = self.front_terminal().and_then(|it| it.read(cx).width_of(COLUMNS));
+            Front::Keeps(terminal.map_or(USUAL, f32::from))
+        };
+        (whole - self.column_width(window), front)
+    }
+
+    /// Whether a view and what is in front haven't room for both.
+    fn is_tight(&self, window: &Window, cx: &App) -> bool {
+        let (room, front) = self.aside_room(window, cx);
+        !front.has_room(room)
+    }
+
+    /// A page came: where a view has no room beside it, that goes.
+    pub(crate) fn make_room_for_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.shown_page().is_some() && self.shown_aside().is_some() && self.is_tight(window, cx)
+        {
+            self.change_aside(|aside, _| aside.stands.clear(), window, cx);
+        }
     }
 
     /// The view on screen and how it lies.
     pub(crate) fn aside_lies(&self, window: &Window, cx: &App) -> Option<(&Rc<dyn Panel>, Lies)> {
         let view = self.shown_aside()?;
-        let (room, tab) = self.aside_room(window, cx);
-        Some((view, self.aside.lies(view.about().id, room, tab)))
+        let (room, front) = self.aside_room(window, cx);
+        Some((view, self.aside.lies(view.about().id, room, front)))
     }
 
     /// A card of its own beside the tab, or over it.
@@ -133,9 +160,9 @@ impl Workspace {
 
     /// Its edge, which is held at `right` less its width, is at `x`.
     pub(crate) fn drag_aside(&mut self, right: f32, x: f32, window: &Window, cx: &App) {
-        let (room, tab) = self.aside_room(window, cx);
+        let (room, front) = self.aside_room(window, cx);
         if let Some(id) = self.shown_aside().map(|it| it.about().id) {
-            self.aside.drag(id, right - x, room, tab);
+            self.aside.drag(id, right - x, room, front);
         }
     }
 }

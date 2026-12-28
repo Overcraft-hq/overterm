@@ -60,7 +60,7 @@ fn key_of(name: &str, cx: &App) -> Option<String> {
 fn no_line_is_there_twice(cx: &mut TestAppContext) {
     cx.update(|cx| bind(&[], cx));
     // A Mac has two more, to hide apps.
-    let count = if cfg!(target_os = "macos") { 98 } else { 96 };
+    let count = if cfg!(target_os = "macos") { 105 } else { 103 };
     let mut names: Vec<String> = lines().into_iter().map(|it| it.0).collect();
     assert_eq!(names.len(), count);
     names.sort();
@@ -281,13 +281,16 @@ fn whoever_does_it_says_when(cx: &mut TestAppContext) {
         .collect();
     let numbered = (1..=9).map(|it| format!("Go to Group {it}"));
     let known = ["Save", "Save All", "Reopen Closed Tab", "Undo", "Redo", "Cut", "Copy"];
-    let known = known.into_iter().chain(["Unfold", "Unfold All"]);
+    let known =
+        known.into_iter().chain(["Unfold", "Unfold All", "Ask an Agent About the Selection"]);
     let groups = ["Focus on This Group", "Group Switcher", "Stash Group"];
     let groups = groups.into_iter().chain(["Broadcast Input to Group…"]);
     let panes = ["Next Pane", "Previous Pane", "Zoom Pane", "Equalize Panes"];
     let panes = panes.into_iter().chain(["Swap with Next Pane", "Rotate Split"]);
     let window = [
+        "Copy Link to Tab",
         "Move Pane to New Tab",
+        "Queue a Prompt for This Agent…",
         "Next Failure or Tab That Needs You",
         "Tab Peek",
         "Suspend / Resume Tab",
@@ -300,7 +303,7 @@ fn whoever_does_it_says_when(cx: &mut TestAppContext) {
         "Move Group to New Window",
     ]);
     // These are heard of once the app has begun.
-    let begun = [taking::NAME, "Quit When Agents Finish", "Quit Overterm"];
+    let begun = [taking::NAME];
     let all = known.chain(groups).chain(panes).chain(window).chain(steps).chain(begun);
     let mut all: Vec<String> = all.map(str::to_owned).chain(numbered).collect();
     let mut grey = grey;

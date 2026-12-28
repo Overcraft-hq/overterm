@@ -5,13 +5,14 @@ use std::time::{Duration, SystemTime};
 
 use overterm_bridge::{Call, Question, ToolError};
 use overterm_terraform::agent::{self, ForAgent, MOST_LINES, Of};
-use overterm_terraform::backend::{Backend, DEFAULT};
+use overterm_terraform::backend::Backend;
 use overterm_terraform::diagnostic::Severity;
 use overterm_terraform::drift::Drift;
 use overterm_terraform::plan::Plan;
 use overterm_terraform::risks::Risk;
 use overterm_terraform::roots;
 use overterm_terraform::said::escaped;
+use overterm_terraform::used_by;
 use overterm_terraform_run::session::{Failure, Place, PlanNow, PlanRun};
 use overterm_terraform_run::{Ask, Old, Patience, Scope};
 
@@ -64,6 +65,7 @@ impl Agents {
                     ),
                 });
             }
+            self.is_no_init_going(&here, &at)?;
             let risks = here.checkout.risks(&at.folder).ok_or_else(gone)?;
             let before = self.agreed_to(&place, &backend);
             let foreign = self.foreign(call, &here, &at, true);
@@ -353,11 +355,8 @@ impl Agents {
         {
             let mut all = plan.changes.iter().chain(&plan.drift);
             let change = all.find(|change| change.address == address);
-            let depends = state
-                .resources
-                .iter()
-                .filter(|one| change.is_some_and(|change| one.depends_on.contains(&change.block)));
-            let all: Vec<_> = depends.map(|one| escaped(&one.address)).take(50).collect();
+            let all = change.map(|change| used_by::in_state(state, change)).unwrap_or_default();
+            let all: Vec<_> = all.into_iter().take(50).collect();
             let age = age_said(age);
             said.push_str(&match all.is_empty() {
                 true => format!("\nIn the state read {age}, nothing depends on it."),
@@ -473,19 +472,9 @@ impl Agents {
 
 /// The other roots of the checkout that read this one's state.
 fn readers(here: &Here, at: &At) -> Vec<String> {
-    let own = at.root.backend().zip(at.root.workspace.name());
-    let own = own.and_then(|(backend, workspace)| backend.identity(workspace, &at.folder));
-    let Some(own) = own else { return Vec::new() };
-    let others = here.roots().filter(|other| other.path != at.path);
-    let reads = others.filter(|other| {
-        let folder = here.checkout.top().join(&other.path);
-        let states = here.checkout.root(&other.path).map(|root| root.config.remote_states);
-        states.into_iter().flatten().any(|state| {
-            let workspace = state.workspace.as_deref().unwrap_or(DEFAULT);
-            state.backend.and_then(|it| it.identity(workspace, &folder)).as_ref() == Some(&own)
-        })
-    });
-    reads.map(|other| name(&other.path)).collect()
+    let others = here.roots().map(|other| &*other.path);
+    let reads = used_by::in_roots(&here.checkout, (&at.path, &at.root), others);
+    reads.iter().map(|other| name(other)).collect()
 }
 
 fn readable(run: &PlanRun) -> Option<ForAgent<Plan>> {

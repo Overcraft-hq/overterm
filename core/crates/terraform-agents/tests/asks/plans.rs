@@ -5,6 +5,7 @@ use std::time::Duration;
 use overterm_bridge::Reply;
 use overterm_terraform::marked::{Marked, Set};
 use overterm_terraform_agents::Mark;
+use overterm_terraform_run::By;
 use serde_json::json;
 
 use crate::desk::SECRET;
@@ -68,6 +69,7 @@ fn it_is_asked_about_once_and_made_without_a_flag() {
     has(&said, &["(envs/dev): planned.", "+0 ~1 -0 ±0", "~ aws_db.a — size"]);
     assert!(!said.contains(SECRET), "{said}");
     has(&office.says("tf_plan_summary", dev()), &[&format!("Run {id}")]);
+    assert_eq!(office.session.logged()[0].by, By::Agent, "a person sees whose it was");
 
     over(&office, &office.says("tf_plan", dev()));
     assert!(office.asked().is_empty(), "nothing more is run than before");

@@ -1,0 +1,29 @@
+[package]
+name = "overterm-ask-agent"
+description = "What the person hands an agent to look at, asked for in a sheet"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+overterm-agents = { path = "../../../core/crates/agents" }
+overterm-field = { path = "../field" }
+overterm-layout = { path = "../../../core/crates/layout" }
+overterm-window = { path = "../window" }
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+image = { workspace = true, features = ["png"] }
+overterm-fonts = { path = "../fonts" }
+
+# What draws a picture where there is no screen.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_platform_apple = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gpui_renderer_wgpu = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

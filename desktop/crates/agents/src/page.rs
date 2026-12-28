@@ -5,12 +5,12 @@ use std::rc::Rc;
 
 use gpui::{
     AnyView, App, Context, Entity, FocusHandle, FontWeight, KeyDownEvent, Render, Subscription,
-    WeakEntity, Window, div, prelude::*, px,
+    Task, WeakEntity, Window, div, prelude::*, px,
 };
 use overterm_info::{Logs, Readings};
 use overterm_resource_list::words;
 use overterm_tasks_view::{BOARD, Board};
-use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
+use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Row, Stands, Workspace};
 
 use crate::cards::{Cards, Source};
 
@@ -78,6 +78,11 @@ impl Panel for Agents {
     fn look_at(&self, front: &Front, window: &mut Window, cx: &mut App) {
         // Whose repository the tasks are of. The cards are of every window.
         self.0.update(cx, |it, cx| it.board.look_at(front, window, cx));
+    }
+
+    fn rows(&self, front: &Front, cx: &mut App) -> Option<Task<Vec<Row>>> {
+        // The tasks, whichever of the two is shown. The agents are in the tabs' rows.
+        self.0.update(cx, |it, cx| it.board.rows(front, cx))
     }
 
     fn apply(&self, theme: &ChromeTheme, cx: &mut App) {

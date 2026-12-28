@@ -27,6 +27,7 @@ pub(crate) fn planned(agents: &Arc<Agents>, call: &Call) -> Result<Plan, ToolErr
     if let Some(going) = agents.session.last_test(&here.place(&at)).filter(|run| !run.is_over()) {
         return Ok(Plan::only_reads(move |call| Ok(said(&told(call, &going)))));
     }
+    agents.is_no_init_going(&here, &at)?;
     let only = argument(call, "file").map(str::to_owned);
     let tests = here.checkout.tests(&at.folder, only.as_deref());
     let Some(tests) = tests.filter(|tests| !tests.files.is_empty()) else {

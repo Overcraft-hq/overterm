@@ -129,6 +129,7 @@ impl Icon {
     pub const LOCK: Self = Self(line!(
         "<rect x='5' y='10.5' width='14' height='9.5' rx='2'/><path d='M8 10.5V8a4 4 0 0 1 8 0v2.5'/>"
     ));
+    pub const UP: Self = Self(line!("<path d='M6 15l6-6 6 6'/>"));
     pub const DOWN: Self = Self(line!("<path d='M6 9l6 6 6-6'/>"));
     /// A tab closed a moment ago, still there.
     pub const BACK_IN_TIME: Self =
@@ -296,6 +297,7 @@ mod tests {
             Icon::CLOSE,
             Icon::CHECK,
             Icon::MORE,
+            Icon::UP,
             Icon::DOWN,
             Icon::BACK_IN_TIME,
             Icon::BOOKMARK,

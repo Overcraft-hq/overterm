@@ -65,8 +65,10 @@ pub enum Patience {
     Long,
 }
 
-/// More addresses than a person picks.
-const MOST_ADDRESSES: usize = 50;
+impl Scope {
+    /// More addresses than a person picks.
+    pub const MOST_ADDRESSES: usize = 50;
+}
 
 impl Ask {
     pub(crate) fn arguments(&self, out: &Path) -> Result<Vec<OsString>, Refused> {
@@ -94,7 +96,7 @@ impl Ask {
         };
         if let Some(addresses) = addresses {
             // Without one it would be a plan of everything.
-            if addresses.is_empty() || addresses.len() > MOST_ADDRESSES {
+            if addresses.is_empty() || addresses.len() > Scope::MOST_ADDRESSES {
                 return Err(Refused::Addresses(addresses.len()));
             }
             for address in addresses {
@@ -284,7 +286,7 @@ mod tests {
             let refused = refused(Ask { files: vec![file.to_owned()], ..Ask::default() });
             assert!(matches!(refused, Refused::File(it) if it == file), "{file:?}");
         }
-        for count in [0, MOST_ADDRESSES + 1] {
+        for count in [0, Scope::MOST_ADDRESSES + 1] {
             let scope = Scope::Only(vec!["acme_disk.a".to_owned(); count]);
             let refused = refused(Ask { scope, ..Ask::default() });
             assert!(matches!(refused, Refused::Addresses(it) if it == count));

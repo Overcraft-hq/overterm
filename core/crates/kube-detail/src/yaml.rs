@@ -5,12 +5,18 @@
 //! What the detail shows of an object goes through [`shown`]: an environment's values that
 //! look like passwords by their names are masked in it.
 
+mod read;
+mod served;
+
 use std::fmt::Write as _;
 use std::sync::LazyLock;
 
 use overterm_masking::names::masked;
 use regex::Regex;
 use serde_json::{Map, Value};
+
+pub use read::read;
+pub use served::as_served;
 
 use crate::object::Object;
 

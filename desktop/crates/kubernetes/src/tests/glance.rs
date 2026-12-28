@@ -13,6 +13,7 @@ use super::detail::speaks;
 use super::metrics::{measures, node, queried, scaler, served, stamp, with_prometheus};
 use super::*;
 use crate::glance::Glance;
+use crate::page::Shows;
 
 const HERE: &str = "/api/v1/namespaces/shop";
 const MEASURED: &str = "/apis/metrics.k8s.io/v1beta1/nodes";
@@ -118,7 +119,7 @@ impl Stage {
         self.update(|it, _, cx| Some(read(it.looks.as_ref()?.glance.as_ref()?.read(cx))))
     }
 
-    fn press(&mut self, what: &'static str) {
+    pub fn press(&mut self, what: &'static str) {
         self.cx.run_until_parked();
         let place = self.cx.debug_bounds(what).unwrap_or_else(|| panic!("no {what}"));
         self.cx.simulate_click(place.center(), gpui::Modifiers::default());
@@ -204,7 +205,7 @@ fn what_is_pressed_opens(cx: &mut TestAppContext) {
     let opened =
         |it: &mut Stage| it.update(|it, _, _| it.opened_detail().map(|it| it.place.name.clone()));
     assert_eq!(opened(&mut stage).as_deref(), Some("cart"));
-    assert!(stage.update(|it, _, _| it.at_glance), "it stands beside it");
+    assert!(stage.update(|it, _, _| it.shows == Shows::Overview), "it stands beside it");
     stage.keys("escape");
     assert_eq!(opened(&mut stage), None);
     stage.until("its nodes", |it| it.glance(|it| it.hot().len()) == Some(1));
@@ -217,7 +218,7 @@ fn what_is_pressed_opens(cx: &mut TestAppContext) {
     stage.scrolls(0.0);
     stage.press("failing pods");
     let looks = stage.update(|it, _, cx| {
-        (it.at_glance, it.kind.clone(), it.filters.read(cx).text().to_string())
+        (it.shows == Shows::Overview, it.kind.clone(), it.filters.read(cx).text().to_string())
     });
     assert_eq!(looks, (false, "pods".into(), "is:failing".into()));
     stage.until("the one", |it| it.names() == ["desk-2b1"]);

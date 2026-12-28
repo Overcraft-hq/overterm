@@ -23,7 +23,9 @@ use overterm_kube_rows::kind::Kind as Listed;
 use overterm_kube_rows::status::Status;
 use overterm_kube_rows::wire::{Heard, Now, Request, Step};
 
+use crate::about::About;
 use crate::app::{App, AppKey, Member, MemberKey};
+use crate::brief::{Brief, Read};
 use crate::children::{Child, Found, Left, List, What, lists};
 use crate::health::Kind;
 use crate::hover::lines;
@@ -166,6 +168,37 @@ impl Opened {
         });
         let found = found.flatten().filter(|_| self.before.is_none());
         self.before.iter().flatten().chain(found)
+    }
+
+    /// What an agent is told of it, by what was read for this page. `None` while that is
+    /// still being read. What happened to its objects isn't read here, and that is said.
+    pub fn brief(&self, about: &About, place: &str, now: i64) -> Option<Result<Brief, String>> {
+        if self.is_reading() {
+            return None;
+        }
+        let objects = self.parts.iter().filter_map(|part| match (&part.what, &part.state) {
+            (Asked::Object(key), State::Object(object)) => Some((key.clone(), &**object)),
+            _ => None,
+        });
+        let mut pods: HashMap<MemberKey, Vec<&Child>> = HashMap::new();
+        for part in &self.parts {
+            if let (Asked::List(list), State::Found(found)) = (&part.what, &part.state)
+                && list.what == What::Pod
+            {
+                pods.entry(list.of.clone()).or_default().extend(&found.children);
+            }
+        }
+        let mut notes = self.notes(about.app);
+        notes.push("the events of its objects".into());
+        let read = Read {
+            context: about.context,
+            of: None,
+            objects: &objects.collect(),
+            pods: &pods,
+            events: &HashMap::new(),
+            notes: &notes,
+        };
+        Some(Brief::of_app(about, &read, place, now))
     }
 
     /// What couldn't be read of `app`, or not all of it, a sentence each.

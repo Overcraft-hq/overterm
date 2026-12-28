@@ -15,7 +15,7 @@ mod tests;
 pub(crate) mod uses;
 
 pub(crate) use build::build;
-pub(crate) use reads::{Read, Reads, first};
+pub(crate) use reads::{Read, Reads, What, first};
 
 use crate::object::{Link, Place};
 

@@ -19,11 +19,11 @@ use overterm_window::{ChromeTheme, Entry, Icon, MenuItem, button, color, icon, p
 use crate::catalog::{Offered, Section};
 use crate::clusters::wall;
 use crate::keys::NO_WRITES;
-use crate::page::Page;
+use crate::page::{Page, Shows};
+use crate::panel::Typed;
 use crate::picker::{Of, class_said, class_title};
 
 const SIDE: f32 = 230.0;
-const NO_TERMINAL: &str = "A terminal in this context isn't in this version yet.";
 const NO_SETTINGS: &str = "This version has no page for a context's settings: they are kubernetes.contexts in settings.json.";
 const NO_ACCESS: &str = "What you may do in a cluster isn't asked in this version yet.";
 
@@ -298,18 +298,24 @@ impl Page {
         let theme = &self.theme;
         let count = self.looks.as_ref().map_or(0, |it| it.catalog.of(section).count());
         let is_open = self.open.contains(&section);
-        let is_glance = section == Section::Overview;
+        let is_apart = !section.lists_kinds();
+        let shows = match section {
+            Section::Overview => self.shows == Shows::Overview,
+            Section::Helm => self.shows == Shows::Helm,
+            Section::GitOps => self.shows == Shows::GitOps,
+            _ => false,
+        };
         let why = section.missing().map(ToOwned::to_owned).or_else(|| {
-            (count == 0 && !is_glance)
+            (count == 0 && !is_apart)
                 .then(|| format!("This cluster serves nothing under {}.", section.title()))
         });
         let small = || div().flex_none().text_size(px(10.5)).text_color(theme.text3);
         let fold = if is_open { Icon::DOWN } else { Icon::MORE };
         let line =
-            self.line(section.title(), is_glance && self.at_glance)
+            self.line(section.title(), shows)
                 .aria_label(section.title())
                 .font_weight(FontWeight::MEDIUM)
-                .child(div().flex_none().w(px(10.0)).when(why.is_none() && !is_glance, |it| {
+                .child(div().flex_none().w(px(10.0)).when(why.is_none() && !is_apart, |it| {
                     it.child(icon(fold, px(9.0), theme.text3))
                 }))
                 .child(div().flex_1().min_w_0().truncate().child(section.title()))
@@ -317,7 +323,7 @@ impl Page {
                 .child(small().child(section.key()));
         match why {
             Some(why) => line.opacity(0.45).tooltip(tip(why, theme)),
-            None if is_glance => line.on_click(cx.listener(move |this, _, window, cx| {
+            None if is_apart => line.on_click(cx.listener(move |this, _, window, cx| {
                 this.show_section(section, cx);
                 window.focus(&this.focus, cx);
             })),
@@ -343,7 +349,7 @@ impl Page {
         let group = it.kind().group.clone();
         let beside = if says_group { Some(group).filter(|it| !it.is_empty()) } else { short };
         let small = div().min_w_0().truncate().text_size(px(10.5)).text_color(theme.text3);
-        self.line(id.clone(), self.kind == name && !self.at_glance)
+        self.line(id.clone(), self.kind == name && self.shows == Shows::List)
             .debug_selector(move || id.to_string())
             .aria_label(it.title.clone())
             .pl(px(if says_group { 8.0 } else { 20.0 }))
@@ -360,7 +366,7 @@ impl Page {
     }
 
     /// The context that is looked at, at the sidebar's foot.
-    fn card(&self, _: &mut Context<Self>) -> Option<Div> {
+    fn card(&self, cx: &mut Context<Self>) -> Option<Div> {
         let (theme, context) = (&self.theme, &self.looks.as_ref()?.context);
         let small = || div().truncate().text_size(px(11.0)).text_color(theme.text3);
         let auth = context.auth.as_ref().map(auth_said);
@@ -368,11 +374,16 @@ impl Page {
         let ink = if context.is_production() { color(status::FAILED) } else { theme.text2 };
         let class = small().text_color(ink).font_weight(FontWeight::MEDIUM);
         let name = div().truncate().font_weight(FontWeight::SEMIBOLD).text_color(theme.text);
-        let not = [
-            ("terminal", "Terminal in This Context", NO_TERMINAL),
-            ("settings", "Context Settings…", NO_SETTINGS),
-            ("access", "My Access…", NO_ACCESS),
-        ];
+        let not =
+            [("settings", "Context Settings…", NO_SETTINGS), ("access", "My Access…", NO_ACCESS)];
+        let terminal = chip("terminal", "Terminal in This Context", theme)
+            .debug_selector(|| "terminal here".into())
+            .tooltip(tip("A plain kubectl in it goes to this context", theme))
+            .on_click(cx.listener(|this, _, window, cx| {
+                let Some(looks) = &this.looks else { return };
+                let name = looks.context.name.clone();
+                this.ask_for_terminal(&name, window, cx);
+            }));
         let card = div()
             .flex_none()
             .flex()
@@ -392,12 +403,13 @@ impl Page {
                     .flex_col()
                     .items_start()
                     .gap(px(4.0))
+                    .child(terminal)
                     .children(not.map(|(id, words, why)| greyed(id, words, why, theme))),
             ),
         )
     }
 
-    fn scope_chip(&self, scope: &Scope, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub fn scope_chip(&self, scope: &Scope, cx: &mut Context<Self>) -> Stateful<Div> {
         let theme = &self.theme;
         chip("namespaces", scope.title(), theme)
             .child(icon(Icon::DOWN, px(9.0), theme.text3))
@@ -407,7 +419,7 @@ impl Page {
             }))
     }
 
-    fn help_chip(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub fn help_chip(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let theme = &self.theme;
         let help = chip("keys", "?", theme).tooltip(tip("The page's keys  ?", theme));
         help.on_click(cx.listener(|this, _, window, cx| {
@@ -452,6 +464,45 @@ impl Page {
         let is_open = matches!(self.stand(cx), Stand::Open | Stand::Closed);
         match glance {
             Some(glance) if is_open || glance.read(cx).is_whole => glance.into_any_element(),
+            _ => self.nothing(cx),
+        }
+    }
+
+    fn gitops_header(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let (theme, looks) = (&self.theme, self.looks.as_ref()?);
+        let title = div().flex_none().text_size(px(20.0)).font_weight(FontWeight::SEMIBOLD);
+        let place = div().min_w_0().truncate().text_size(px(12.0)).text_color(theme.text3);
+        let place = place.child(format!("{} · {}", looks.context.title(), looks.scope.title()));
+        let left = div().flex_1().min_w_0().flex().items_center().gap(px(10.0));
+        let copy = button("kubectl", Icon::LIST, px(24.0), "Copy as argocd or flux  k", theme);
+        let words = "What a filter can say: is:failed kind:ks tool:flux repo:fleet image:cart";
+        let filter = filter_box(&self.filters, Icon::SEARCH, theme).w(px(240.0));
+        let filter = div().id("gitops filter").tooltip(tip(words, theme)).child(filter);
+        Some(
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .h(px(56.0))
+                .px(px(16.0))
+                .child(left.child(title.child("GitOps")).child(place))
+                .child(self.scope_chip(&looks.scope, cx))
+                .child(filter)
+                .child(copy.on_click(cx.listener(|this, _, window, cx| {
+                    this.press("k", window, cx);
+                })))
+                .child(self.help_chip(cx)),
+        )
+    }
+
+    /// The section, or why there is none.
+    fn gitops_drawn(&self, cx: &mut Context<Self>) -> AnyElement {
+        let is_open = matches!(self.stand(cx), Stand::Open | Stand::Closed);
+        match self.gitops().cloned() {
+            Some(gitops) if is_open || !gitops.read(cx).made.section.rows.is_empty() => {
+                gitops.into_any_element()
+            }
             _ => self.nothing(cx),
         }
     }
@@ -561,9 +612,11 @@ impl Page {
     }
 
     /// The list as it is shown, into a file that the person names.
-    fn export(&mut self, cx: &mut Context<Self>) {
-        let Some(looks) = &self.looks else { return };
-        let Some(list) = &looks.list else { return };
+    pub fn export(&mut self, cx: &mut Context<Self>) {
+        let Some((looks, list)) = self.looks.as_ref().and_then(|it| Some((it, it.list.as_ref()?)))
+        else {
+            return self.say("There is nothing to export yet.", cx);
+        };
         let hidden = &self.layout.hidden;
         let shown = self.columns.iter().filter(|it| !hidden.contains(&it.id.to_string()));
         let shown: Vec<_> = shown.cloned().collect();
@@ -631,7 +684,7 @@ impl Page {
     }
 
     /// Why there are no rows.
-    fn nothing(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub fn nothing(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = &self.theme;
         let presses = cx.weak_entity();
         let again = move || {
@@ -667,6 +720,9 @@ impl Page {
         }
         if let Some(why) = looks.problem.as_ref().filter(|_| looks.discovery.is_none()) {
             return note(couldnt, why.message.clone(), theme).child(again()).into_any_element();
+        }
+        if self.shows == Shows::Helm {
+            return note("Reading Helm's release records…", "", theme).into_any_element();
         }
         let Some(list) = &looks.list else {
             return note("Reading what the cluster serves…", "", theme).into_any_element();
@@ -719,7 +775,8 @@ impl Page {
                 let window_of = this.window.clone();
                 // The tab that comes puts the page away: not while it is at work.
                 window.defer(cx, move |window, cx| {
-                    let _ = window_of.update(cx, |it, cx| types(it, command, window, cx));
+                    let _ =
+                        window_of.update(cx, |it, cx| types(it, Typed::Line(command), window, cx));
                 });
             },
         ))
@@ -816,15 +873,24 @@ impl Render for Page {
         let middle = match without {
             Some(without) => middle.child(without),
             None => {
-                let rows = if self.at_glance {
-                    self.glance_drawn(cx)
-                } else {
-                    let empty = (self.view.is_empty()).then(|| self.nothing(cx));
-                    list(self, "objects", empty, window, cx).into_any_element()
+                let (header, rows) = match self.shows {
+                    Shows::Overview => (self.glance_header(cx), self.glance_drawn(cx)),
+                    Shows::Helm => (self.helm_header(cx), self.helm_drawn(cx)),
+                    Shows::GitOps => (self.gitops_header(cx), self.gitops_drawn(cx)),
+                    Shows::List => {
+                        let empty = (self.view.is_empty()).then(|| self.nothing(cx));
+                        let rows = list(self, "objects", empty, window, cx).into_any_element();
+                        (self.header(cx), rows)
+                    }
                 };
-                let at_glance = self.at_glance;
-                let header = if at_glance { self.glance_header(cx) } else { self.header(cx) };
-                let detail = self.detail_drawn(cx);
+                let detail = self.detail_drawn(cx).or_else(|| match self.shows {
+                    Shows::Helm => self.helm_detail(cx),
+                    Shows::GitOps => {
+                        let gitops = self.gitops().cloned();
+                        gitops.and_then(|it| it.update(cx, |it, cx| it.app_drawn(cx)))
+                    }
+                    _ => None,
+                });
                 let body = with_detail(self, |it| &mut it.pane, rows, detail, &theme, cx);
                 middle
                     .children(header)

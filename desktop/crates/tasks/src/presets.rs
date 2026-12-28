@@ -47,7 +47,7 @@ impl Presets {
 
 impl NewTask {
     /// Fills the fields with one of them. None leaves them as they are.
-    pub(crate) fn pick(&mut self, name: Option<&str>, cx: &mut Context<Self>) {
+    pub fn pick(&mut self, name: Option<&str>, cx: &mut Context<Self>) {
         let found = name.and_then(|it| self.presets.find(it)).cloned();
         self.presets.picked = found.as_ref().map(|it| it.name.clone());
         self.presets.notes = Vec::new();

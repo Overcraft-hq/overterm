@@ -15,6 +15,7 @@
 //!   say it, once for what is there. terraform-ls starts them too, as soon as a file is
 //!   open, and those of the whole checkout: it isn't started either until then.
 
+mod around;
 pub mod known;
 mod losses;
 
@@ -39,6 +40,7 @@ use overterm_terraform_run::{Asked, Files, NotFound, Runs, Terraform};
 use overterm_text::Rope;
 
 use crate::settings::{Changed, Settings};
+pub use around::Beside;
 pub use losses::register as asks_before_a_close;
 
 /// What the repository brings of the programs there. It waits for git.

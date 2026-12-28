@@ -89,7 +89,13 @@ pub enum Logs {
     },
 }
 
-pub fn logs(context: &str, id: Id, logs: &Logs, since: Option<u32>, has_times: bool) -> String {
+/// How far back a log goes, or from which time on.
+pub enum Since {
+    Seconds(u32),
+    Time(String),
+}
+
+pub fn logs(context: &str, id: Id, logs: &Logs, since: Option<Since>, has_times: bool) -> String {
     let mut line = at(context, id.namespace) + " logs";
     match logs {
         Logs::Pod { container, is_previous } => {
@@ -106,8 +112,10 @@ pub fn logs(context: &str, id: Id, logs: &Logs, since: Option<u32>, has_times: b
             line += &format!(" -l {label} --all-containers --prefix --max-log-requests={most}");
         }
     }
-    if let Some(since) = since {
-        line += &format!(" --since={since}s");
+    match since {
+        Some(Since::Seconds(since)) => line += &format!(" --since={since}s"),
+        Some(Since::Time(time)) => line += &format!(" --since-time={}", quoted(&time)),
+        None => {}
     }
     if has_times { line + " --timestamps" } else { line }
 }
@@ -173,8 +181,13 @@ mod tests {
         );
         let pod = Logs::Pod { container: Some("app".into()), is_previous: true };
         assert_eq!(
-            logs("dev", id, &pod, Some(300), true),
+            logs("dev", id, &pod, Some(Since::Seconds(300)), true),
             "kubectl --context dev -n shop logs db -c app --previous --since=300s --timestamps",
+        );
+        let since = Since::Time("2026-11-03T10:00:00Z".into());
+        assert_eq!(
+            logs("dev", id, &Logs::Pod { container: None, is_previous: false }, Some(since), false),
+            "kubectl --context dev -n shop logs db --since-time=2026-11-03T10:00:00Z",
         );
         let of = Logs::Of { label: "app in (web)".into(), most: 10 };
         assert_eq!(

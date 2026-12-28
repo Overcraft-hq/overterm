@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use gpui::accesskit::Role;
-use gpui::{Context, Div, SharedString, Task, div, prelude::*, px};
+use gpui::{Context, Div, FontWeight, SharedString, Task, div, prelude::*, px};
 use overterm_kube::Kept;
 use overterm_kube_detail::health::report::{Checkup, Report};
 use overterm_kube_detail::health::{Check, Finding, Severity};
@@ -76,6 +76,24 @@ impl Glance {
         let report = self.checks.report.as_ref()?;
         let worst = report.findings.first().map_or(Tone::Done, |it| tone(it.check.severity()));
         Some(self.pill(format!("Health: {}", report.said()), worst))
+    }
+
+    /// `GitOps living in shop`: what Argo CD and Flux say of what is here, by the checks.
+    pub(super) fn deploys(&self) -> Option<Div> {
+        let (failed, behind) = self.checks.report.as_ref()?.deploys();
+        let of = |count: usize, words: &str, tone| {
+            (count > 0).then(|| self.pill(format!("{count} {words}"), tone))
+        };
+        let pills =
+            [of(failed, "failing", Tone::Failed), of(behind, "drifted or stuck", Tone::Waiting)];
+        let place = match self.scope.is_all() {
+            true => "GitOps across the cluster".to_owned(),
+            false => format!("GitOps living in {}", self.scope.title()),
+        };
+        let title = div().text_size(px(12.0)).font_weight(FontWeight::SEMIBOLD).child(place);
+        let line = div().flex().flex_wrap().items_center().gap(px(8.0)).child(title);
+        let line = line.debug_selector(|| "gitops line".into());
+        (failed + behind > 0).then(|| self.card().child(line.children(pills.into_iter().flatten())))
     }
 
     pub(super) fn health(&self, cx: &mut Context<Self>) -> Option<Div> {

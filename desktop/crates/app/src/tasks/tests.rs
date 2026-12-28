@@ -1,8 +1,10 @@
 //! A new task from its key to the agent's first line: in a repository of the test's own,
 //! with a made-up agent.
 
+mod asked;
 mod earlier;
 mod shown;
+mod why;
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -133,6 +135,13 @@ fn assert_same(one: impl AsRef<Path>, other: impl AsRef<Path>) {
     let real =
         |it: &Path| it.canonicalize().unwrap_or_else(|why| panic!("{}: {why}", it.display()));
     assert_eq!(real(one.as_ref()), real(other.as_ref()));
+}
+
+/// A test that fails half way leaves none of its programs either: nobody else ends them.
+impl Drop for Rig {
+    fn drop(&mut self) {
+        self.editing.launch.processes.shutdown(Duration::from_millis(200));
+    }
 }
 
 impl Rig {
@@ -473,4 +482,74 @@ fn the_agent_waits_for_the_providers(cx: &mut TestAppContext) {
     assert!(!rig.has("claude.where"));
     std::fs::write(rig.home.join("bin/go"), "").unwrap();
     until(cx, "the agent runs", |_| rig.has("claude.where"));
+}
+
+/// A list of everything has a row for each preset, which opens the sheet with it.
+#[gpui::test]
+fn a_preset_is_a_row_that_opens_the_sheet(cx: &mut TestAppContext) {
+    use overterm_window::RowKind;
+    let rig = Rig::new(cx);
+    let mut preset = Preset::new("Hot fix");
+    (preset.base, preset.command) = ("main".into(), "make".into());
+    rig.editing
+        .began
+        .presets(&rig.shop.canonicalize().unwrap(), |it| {
+            it.save(&rig.shop.canonicalize().unwrap(), &preset)
+        })
+        .unwrap();
+    let rows = rig.window.update(cx, |it, window, cx| it.ask_rows(window, cx)).unwrap();
+    let mut read = Vec::new();
+    for reading in rows.reading {
+        read.extend(cx.foreground_executor().block_test(reading));
+    }
+    let of = |kind| read.iter().filter(move |it| it.kind == kind).collect::<Vec<_>>();
+    assert_eq!(of(RowKind::Checkout).len(), 1, "the repository's own");
+    let [row] = of(RowKind::Preset)[..] else { panic!("one preset") };
+    assert_eq!(&*row.title, "New Task: Hot fix");
+    assert_eq!(row.detail.as_deref(), Some("Shell only · from main · runs make"));
+    rig.window.update(cx, |_, window, cx| row.run(window, cx)).unwrap();
+    until(cx, "the sheet", |cx| rig.reads(cx, Workspace::has_sheet));
+    let mut inside = rig.inside(cx);
+    inside.simulate_input("fix/hot");
+    inside.simulate_keystrokes("enter");
+    until(cx, "it is made", |cx| !rig.reads(cx, Workspace::has_sheet));
+    // The preset's setup ran in it, though nobody typed one.
+    until(cx, "it is kept", |_| !rig.editing.began.all().is_empty());
+    let task = rig.editing.began.all().remove(0);
+    assert_eq!((task.base.as_str(), task.agent), ("main", None));
+}
+
+/// The board has no place of its own among the panels: the page that has it hands them on.
+#[gpui::test]
+fn a_task_is_a_row_of_the_window(cx: &mut TestAppContext) {
+    use overterm_window::RowKind;
+    let rig = Rig::new(cx);
+    let worktree = rig.begun("cart");
+    let rows = rig.window.update(cx, |it, window, cx| it.ask_rows(window, cx)).unwrap();
+    let mut read = Vec::new();
+    for reading in rows.reading {
+        read.extend(cx.foreground_executor().block_test(reading));
+    }
+    let tasks: Vec<_> = read.iter().filter(|it| it.kind == RowKind::Task).collect();
+    let [row] = tasks[..] else { panic!("one task") };
+    let name = worktree.file_name().unwrap().to_str().unwrap();
+    assert!(row.id.starts_with("task:") && row.id.ends_with(name), "{}", row.id);
+}
+
+/// Every menu's line that can be chosen, once, and none that puts the app away.
+#[gpui::test]
+fn the_commands_are_rows(cx: &mut TestAppContext) {
+    let rig = Rig::new(cx);
+    let rows = rig.window.update(cx, |it, window, cx| it.ask_rows(window, cx)).unwrap();
+    let mut ids: Vec<&str> = rows.at_hand.iter().map(|it| it.id.as_str()).collect();
+    for id in ["tasks.new", "tabs.new", "splits.right", "files.show", "activity.freePort"] {
+        assert!(ids.contains(&id), "{id}: {ids:?}");
+    }
+    for name in ["Quit Overterm", "Hide Overterm", "Undo", "Copy", "Paste"] {
+        assert!(rows.at_hand.iter().all(|it| &*it.title != name), "{name}");
+    }
+    let count = ids.len();
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), count);
 }

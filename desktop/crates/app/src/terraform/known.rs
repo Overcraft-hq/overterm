@@ -1,5 +1,7 @@
 //! What the settings say for Terraform's panel, and that it hears of others.
 
+use std::sync::Arc;
+
 use gpui::{App, Entity};
 use overterm_terminal::Launch;
 use overterm_terraform_view::{Known, Terraform};
@@ -22,7 +24,9 @@ pub fn terraform(
         (own.runs().clone(), own.session().clone())
     };
     let known = read(settings.read(cx));
-    let made = Terraform::new(platform, &launch.processes, runs, session, known, cx);
+    let system = overterm_activity::system::here();
+    let looks = Arc::new(move || overterm_activity::terraform::running(&system));
+    let made = Terraform::new(platform, &launch.processes, runs, session, known, looks, cx);
     let own = made.downgrade();
     cx.subscribe(settings, move |settings, Changed(keys), cx| {
         if OWN.iter().chain(&MARKS).any(|it| keys.contains(it)) {

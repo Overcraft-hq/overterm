@@ -7,6 +7,7 @@ use std::task::{Context, Waker};
 use futures::executor::block_on;
 use overterm_terraform::command;
 use overterm_terraform::lock::Lock;
+use overterm_terraform::marked::{Answer, Judged, Why};
 use overterm_terraform::running::{Process, Running, Selects};
 use overterm_terraform_run::{Ask, Does, Held, NotUnlocked, Refused, Terraform};
 
@@ -47,12 +48,20 @@ fn only(own: Process) -> Option<Running> {
     Some(Running { own: vec![own], ..Running::default() })
 }
 
+fn judged(answer: Answer) -> Judged {
+    Judged { answer, is_writable: None, has_marks: false }
+}
+
+fn unmarked() -> Judged {
+    judged(Answer::NotMarked { unseen: Vec::new() })
+}
+
 fn look(
     desk: &Desk,
     terraform: &Terraform,
     running: impl Fn() -> Option<Running> + Send + Sync,
 ) -> Result<Held, NotUnlocked> {
-    block_on(terraform.held(&desk.open(), &desk.read("envs/dev"), &lock(), &running))
+    block_on(terraform.held(&desk.open(), &desk.read("envs/dev"), &lock(), &unmarked, &running))
 }
 
 fn lines(desk: &Desk) -> Vec<String> {
@@ -72,12 +81,69 @@ fn it_is_looked_at_twice_and_goes() {
     assert_eq!(held.lock().who.as_deref(), Some("ci@globex-runner-7"));
     assert_eq!((held.workspace(), held.is_any(), held.unsure().len()), ("default", false, 0));
     assert_eq!(lines(&desk), [PROBE], "nothing goes before somebody says so");
-    block_on(held.unlock(&desk.read("envs/dev"), &nobody)).unwrap();
+    block_on(held.unlock(&desk.read("envs/dev"), "envs/dev", &unmarked, &nobody)).unwrap();
     assert_eq!(lines(&desk), [PROBE, PROBE, "force-unlock -force -no-color a-1"]);
     for call in desk.calls() {
         assert!(call.all("variable").contains(&"AWS_SECRET_ACCESS_KEY"));
         assert_eq!(call.one("TF_WORKSPACE"), "default", "and not the shell's");
     }
+}
+
+/// Whoever holds it and whatever the root is: a lock isn't taken away by one press.
+#[test]
+fn the_roots_name_is_typed_whatever_its_class() {
+    let desk = desk();
+    let terraform = desk.terraform();
+    let now = "2026-12-28T12:00:00[UTC]".parse().unwrap();
+    let root = desk.read("envs/dev");
+    let (checkout, marked) = (desk.open(), || judged(Answer::Marked(Why::Set)));
+    let marks: [&(dyn Fn() -> Judged + Send + Sync); 2] = [&unmarked, &marked];
+    for (count, marks) in marks.into_iter().enumerate() {
+        let look = || block_on(terraform.held(&checkout, &root, &lock(), marks, &nobody)).unwrap();
+        let question = look().question(&now);
+        assert_eq!(question.typed.as_deref(), Some("envs/dev"));
+        assert!(question.is_destructive && question.moves.is_none());
+        assert_eq!(question.is_production, count == 1);
+        assert_eq!(question.scope.starts_with("PRODUCTION · "), count == 1);
+        assert!(question.scope.ends_with("envs/dev · default · s3 acme/net.tfstate"));
+        let lines = question.lines.join("\n");
+        for said in [
+            "Locked by ci@globex-runner-7 (an apply, version 1.17.1).",
+            "Its ID is a-1",
+            "None of your terraforms",
+            "terraform force-unlock -force -no-color a-1",
+        ] {
+            assert!(lines.contains(said), "{said}: {lines}");
+        }
+        assert!(!lines.contains("told no ID"));
+        for typed in ["", "envs/de", "dev", "envs/dev@default"] {
+            let refused = block_on(look().unlock(&root, typed, marks, &nobody)).unwrap_err();
+            assert!(matches!(refused, NotUnlocked::NotTyped(_)), "{typed}: {refused}");
+        }
+    }
+    // By another workspace's name where it is another's lock.
+    desk.has("envs/dev/.terraform/environment", "eu");
+    desk.says("workspace-list.stdout", "  default\n* eu\n");
+    let held = look(&desk, &terraform, nobody).unwrap();
+    assert_eq!(held.question(&now).typed.as_deref(), Some("envs/dev@eu"));
+    let is_unlocked = lines(&desk).iter().any(|line| line.starts_with("force-unlock"));
+    assert!(!is_unlocked);
+}
+
+#[test]
+fn a_root_that_is_only_planned_keeps_its_lock() {
+    let desk = desk();
+    let terraform = desk.terraform();
+    let only_planned = || Judged { is_writable: Some(false), ..unmarked() };
+    let root = desk.read("envs/dev");
+    let held = block_on(terraform.held(&desk.open(), &root, &lock(), &only_planned, &nobody));
+    assert!(matches!(held, Err(NotUnlocked::PlanOnly)));
+    assert!(desk.calls().is_empty());
+    // Marked so while it was asked.
+    let held = look(&desk, &terraform, nobody).unwrap();
+    let refused = block_on(held.unlock(&root, "envs/dev", &only_planned, &nobody)).unwrap_err();
+    assert!(matches!(refused, NotUnlocked::PlanOnly), "{refused}");
+    assert_eq!(lines(&desk), [PROBE]);
 }
 
 #[test]
@@ -90,7 +156,7 @@ fn one_that_is_no_longer_there_or_somebody_elses_stays() {
         let held = look(&desk, &terraform, nobody).unwrap();
         desk.says("state-rm.stderr", stderr);
         desk.says("state-rm.exit", exit);
-        let gone = block_on(held.unlock(&root, &nobody)).unwrap_err();
+        let gone = block_on(held.unlock(&root, "envs/dev", &unmarked, &nobody)).unwrap_err();
         assert!(matches!(gone, NotUnlocked::Released), "{gone}");
         let gone = look(&desk, &terraform, nobody).unwrap_err();
         assert!(matches!(gone, NotUnlocked::Released), "{gone}");
@@ -100,7 +166,7 @@ fn one_that_is_no_longer_there_or_somebody_elses_stays() {
 
     let held = look(&desk, &terraform, nobody).unwrap();
     desk.says("state-rm.stderr", self::held("a-2"));
-    let another = block_on(held.unlock(&root, &nobody)).unwrap_err();
+    let another = block_on(held.unlock(&root, "envs/dev", &unmarked, &nobody)).unwrap_err();
     assert!(matches!(&another, NotUnlocked::Another(lock) if lock.id == "a-2"), "{another}");
     assert!(another.to_string().contains("ci@globex-runner-7"), "{another}");
 
@@ -117,7 +183,7 @@ fn it_is_another_question_once_the_root_is_another() {
     let desk = desk();
     let held = look(&desk, &desk.terraform(), nobody).unwrap();
     let root = desk.root("envs/dev", &S3.replace("net.tfstate", "db.tfstate"));
-    let moved = block_on(held.unlock(&root, &nobody)).unwrap_err();
+    let moved = block_on(held.unlock(&root, "envs/dev", &unmarked, &nobody)).unwrap_err();
     assert!(matches!(moved, NotUnlocked::Moved), "{moved}");
     assert_eq!(lines(&desk), [PROBE]);
 }
@@ -141,7 +207,8 @@ fn some_locks_are_never_terraforms_to_unlock() {
     let (checkout, root) = (desk.open(), desk.read("envs/dev"));
     for id in ["-force", "a b", "", "5b1d••••••"] {
         let lock = Lock { id: id.to_owned(), ..lock() };
-        let refused = block_on(terraform.held(&checkout, &root, &lock, &nobody)).unwrap_err();
+        let refused =
+            block_on(terraform.held(&checkout, &root, &lock, &unmarked, &nobody)).unwrap_err();
         assert!(matches!(refused, NotUnlocked::NoId), "{id}");
     }
     let init = r#"{"version":3,"backend":{"type":"s3","config":{"bucket":"acme","key":"a"}}}"#;
@@ -155,7 +222,9 @@ fn some_locks_are_never_terraforms_to_unlock() {
 fn a_backend_that_is_told_no_id_loses_whichever_lock_is_there() {
     let desk = desk();
     desk.root("envs/dev", &S3.replace("\"s3\"", "\"http\"").replace("bucket", "address"));
-    assert!(look(&desk, &desk.terraform(), nobody).unwrap().is_any());
+    let held = look(&desk, &desk.terraform(), nobody).unwrap();
+    let lines = held.question(&"2026-12-28T12:00:00[UTC]".parse().unwrap()).lines.join("\n");
+    assert!(held.is_any() && lines.contains("told no ID"), "{lines}");
 }
 
 #[test]
@@ -259,16 +328,16 @@ fn one_that_nobody_can_place_is_told_of() {
     let expected = "terraform apply (process 4242) runs on this computer. Where it works can't be \
                     known here, so it may be the one that has the lock.";
     assert_eq!(said, expected);
-    block_on(held.unlock(&root, &running)).unwrap();
+    block_on(held.unlock(&root, "envs/dev", &unmarked, &running)).unwrap();
 
     // One that came after the person was asked.
     let held = look(&desk, &terraform, nobody).unwrap();
-    let refused = block_on(held.unlock(&root, &running)).unwrap_err();
+    let refused = block_on(held.unlock(&root, "envs/dev", &unmarked, &running)).unwrap_err();
     assert!(matches!(refused, NotUnlocked::Theirs(_)), "{refused}");
     // And one that is known to be here by now.
     let held = look(&desk, &terraform, nobody).unwrap();
     let here = || only(other("terraform apply", Some(desk.folder())));
-    let refused = block_on(held.unlock(&root, &here)).unwrap_err();
+    let refused = block_on(held.unlock(&root, "envs/dev", &unmarked, &here)).unwrap_err();
     assert!(matches!(refused, NotUnlocked::Theirs(_)), "{refused}");
     let unlocks = lines(&desk).into_iter().filter(|line| line.starts_with("force"));
     assert_eq!(unlocks.count(), 1);
@@ -295,7 +364,7 @@ fn a_probe_nobody_waits_for_ends_by_itself_and_has_the_state_until_then() {
     desk.says("state-rm.then", "");
     {
         let (checkout, root, lock) = (desk.open(), desk.read("envs/dev"), lock());
-        let mut looking = pin!(terraform.held(&checkout, &root, &lock, &nobody));
+        let mut looking = pin!(terraform.held(&checkout, &root, &lock, &unmarked, &nobody));
         let mut context = Context::from_waker(Waker::noop());
         assert!(looking.as_mut().poll(&mut context).is_pending());
         eventually("it is started", || !desk.calls().is_empty());
@@ -311,7 +380,11 @@ fn what_terraform_says_to_it() {
     let desk = desk();
     let terraform = desk.terraform();
     let root = desk.read("envs/dev");
-    let unlock = || block_on(look(&desk, &terraform, nobody).unwrap().unlock(&root, &nobody));
+    let unlock = || {
+        block_on(
+            look(&desk, &terraform, nobody).unwrap().unlock(&root, "envs/dev", &unmarked, &nobody),
+        )
+    };
     desk.says("force-unlock.exit", "1");
     desk.says("force-unlock.stderr", format!("Failed to unlock state: no\n  {SECRET}\n"));
     let failed = unlock().unwrap_err();

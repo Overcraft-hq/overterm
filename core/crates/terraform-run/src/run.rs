@@ -21,6 +21,7 @@ use overterm_terraform::version::{self, OpenTofu, Version};
 use crate::environment::{self, Purpose};
 use crate::find::{Asked, NotFound, Places};
 use crate::line::Line;
+use crate::log::Log;
 use crate::long::is_hcp;
 use crate::plan_file::{self, PlanFile};
 use crate::scratch::Scratch;
@@ -47,6 +48,7 @@ pub struct Runs {
     runner: Runner,
     pub(crate) long: Runner,
     pub(crate) turns: Turns,
+    pub(crate) log: Log,
     environment: Environment,
     pub(crate) places: Places,
     pub(crate) scratch: Scratch,
@@ -69,6 +71,7 @@ impl Runs {
             runner: Runner::new(processes, AT_ONCE),
             long: Runner::new(processes, LONG_AT_ONCE),
             turns: session.turns().clone(),
+            log: session.log().clone(),
             environment: environment.clone(),
             places: Places::of(platform, environment),
             scratch: Scratch::new(platform.folders().path(Folder::Cache).join("terraform")),

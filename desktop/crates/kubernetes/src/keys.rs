@@ -4,10 +4,6 @@
 pub const NO_WRITES: &str = "This version only reads: nothing in a cluster is changed from here.";
 const NO_TABS: &str = "This version opens no tab in a cluster: no shell, no attach, no kubectl.";
 const NO_FORWARDS: &str = "Port forwards aren't in this version yet.";
-const NO_PEEK: &str = "Quick look isn't in this version yet: ↩ opens the detail.";
-const NO_AGENT: &str = "Asking an agent about an object isn't in this version yet.";
-const NO_COMPARE: &str = "Comparing objects isn't in this version yet.";
-const NO_GROUPS: &str = "Only GitOps is grouped, and it isn't in this version yet.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Key {
@@ -37,7 +33,7 @@ pub const KEYS: &[Key] = &[
     key("k", "Copy as kubectl — the selected objects' commands, else the list's"),
     key("?", "These keys"),
     key("↩", "The detail: overview, YAML, events — a pod's logs"),
-    not("Space", "Quick look: a card over the list", NO_PEEK),
+    key("Space", "Quick look: a card over the list"),
     key("l", "Logs: the pod's, followed"),
     key("i", "YAML: the object's"),
     key("v", "Events: what the cluster said of the object"),
@@ -48,9 +44,10 @@ pub const KEYS: &[Key] = &[
     key("[", "Back to the object before, ] forward again"),
     key("{", "The detail's tab before, } the next"),
     key("Esc", "Close the detail"),
-    not("a", "Ask an agent why", NO_AGENT),
-    not("C", "Compare with… the same object elsewhere", NO_COMPARE),
-    not("G", "GitOps: group by tool, source, owner or destination", NO_GROUPS),
+    key("a", "Ask an agent why an object isn't well — shown first, and to which"),
+    key("C", "Compare with… the same object elsewhere"),
+    key("⇥", "GitOps: to the objects of an app that is open, and back"),
+    key("G", "GitOps: group by tool, source, owner or destination"),
     not("t", "Follow the pod's log in a tab", NO_TABS),
     not("e", "Shell in a tab", NO_TABS),
     not("A", "Attach in a tab", NO_TABS),
@@ -72,7 +69,7 @@ pub const KEYS: &[Key] = &[
     not("⌫", "Delete", NO_WRITES),
 ];
 
-/// What would be done to an object of `kind`, by name and key. None of it is there yet.
+/// What is done to an object of `kind`, by name and key. Most of it isn't there yet.
 pub fn verbs(kind: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
     let is_run = matches!(kind, "pods" | "deployments.apps" | "statefulsets.apps");
     let all = [

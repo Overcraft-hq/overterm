@@ -36,6 +36,7 @@ mod integration;
 mod keys;
 mod metrics;
 mod pane;
+mod paths;
 mod pictures;
 mod questions;
 mod records;
@@ -48,4 +49,5 @@ mod sprites;
 
 pub use element::TerminalSketch;
 pub use pane::{Launch, PaneEvent, PaneStats, TerminalPane, binding, performs};
+pub use paths::{Folders, Named};
 pub use settings::{Padding, TerminalSettings};

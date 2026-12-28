@@ -6,6 +6,7 @@ use crate::ink::{Inks, cells_of, color};
 use crate::integration::Integration;
 use crate::keys::{self, Stroke};
 use crate::metrics::Metrics;
+use crate::paths::{self, Folders, Named};
 use crate::pictures::{self, Name, Picture};
 use crate::questions::{self, Question};
 use crate::select::{self, Edge, Unit};
@@ -18,7 +19,7 @@ use ghostty_config::{Action, CellColor, ClipboardAccess, CopyOnSelect, ShellInte
 use ghostty_vt::{
     Clipboard, Colors, CursorShape, Error, Event, Frame, Key, KeyAction, KeyPress, Link, Mark,
     Modes, Modifiers, MouseAction, MouseButton, MouseEvent, MouseTracking, Options, Output,
-    PointerShape, Rgb, Row, RowContent, Scroll, Selection, SharedTerminal, Size, Terminal,
+    PointerShape, Rgb, Row, RowContent, Run, Scroll, Selection, SharedTerminal, Size, Terminal,
     TextFormat,
 };
 use gpui::{
@@ -40,6 +41,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 mod binds;
+mod commands;
 mod failures;
 mod moving;
 mod search;
@@ -79,6 +81,12 @@ pub enum PaneEvent {
     /// Empty when the program took its title back.
     Title(String),
     Bell,
+    /// A paste, of a picture and nothing else. A terminal can't send one: whoever knows
+    /// what runs here may know how that reads it itself.
+    Picture,
+    /// The name of a file or a folder was pressed, one that is there. A program printed
+    /// it: whoever opens it runs nothing.
+    Named(Named),
     /// The program is gone, and the pane may go.
     Closed,
     /// The pointer's other button, where the program has no use for it.
@@ -99,6 +107,19 @@ pub struct PaneStats {
 }
 
 type Can = Rc<dyn Fn(&Action, &App) -> bool>;
+
+type Strip = Rc<dyn Fn(&App) -> Option<gpui::AnyElement>>;
+type Beside = Rc<dyn Fn(&App) -> Folders>;
+
+/// Whether the text that may be a name is one: looked up beside the interface, once for
+/// as long as the pointer is over it.
+struct Looked {
+    text: String,
+    folders: Folders,
+    /// How much of the text it is, once that is known; 0 for none.
+    length: Option<usize>,
+    _looks: Task<()>,
+}
 
 /// A press held, selecting.
 struct Dragging {
@@ -175,6 +196,10 @@ pub struct TerminalPane {
     /// While the find bar is open.
     search: Option<search::Search>,
     failures: failures::Failures,
+    commands: commands::Commands,
+    strip: Option<Strip>,
+    /// The mouse selected something, and nothing was done with that yet.
+    picked: bool,
     /// Pixels scrolled that are less than a line, and those a program or the
     /// wheel has not been given yet.
     shift: f32,
@@ -187,6 +212,10 @@ pub struct TerminalPane {
     ended: bool,
     guard: secure_input::Guard,
     can: Option<Can>,
+    beside: Option<Beside>,
+    looked: Option<Looked>,
+    /// Where the pointer is while the key is held that opens links.
+    pointing: Option<gpui::Point<Pixels>>,
     stats: PaneStats,
     _subscriptions: Vec<Subscription>,
     _listening: Task<()>,
@@ -293,6 +322,9 @@ impl TerminalPane {
             link_on: Arc::clone(&frame),
             search: None,
             failures: failures::Failures::default(),
+            commands: commands::Commands::default(),
+            strip: None,
+            picked: false,
             shift: 0.0,
             above: None,
             owed: 0.0,
@@ -302,6 +334,9 @@ impl TerminalPane {
             ended: false,
             guard: secure_input::Guard::new(secure),
             can: None,
+            beside: None,
+            looked: None,
+            pointing: None,
             stats: PaneStats::default(),
             _subscriptions: subscriptions,
             _listening: listening,
@@ -423,6 +458,51 @@ impl TerminalPane {
     /// nothing to do it to (`performable`): one that goes to another tab.
     pub fn set_can(&mut self, can: impl Fn(&Action, &App) -> bool + 'static) {
         self.can = Some(Rc::new(can));
+    }
+
+    /// Where the files are looked for that are named in its text. Asked as the pointer
+    /// goes over such a name.
+    pub fn set_folders(&mut self, beside: impl Fn(&App) -> Folders + 'static) {
+        self.beside = Some(Rc::new(beside));
+    }
+
+    /// What is drawn over text that the mouse selected, for as long as it is in sight.
+    pub fn set_strip(&mut self, strip: impl Fn(&App) -> Option<gpui::AnyElement> + 'static) {
+        self.strip = Some(Rc::new(strip));
+    }
+
+    /// Something was done with what is selected: it has no strip any more.
+    pub fn unpick(&mut self, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.picked) {
+            cx.notify();
+        }
+    }
+
+    /// Where the strip is: over the first row that is selected, else under the last, and
+    /// never out of the pane.
+    fn strip_at(&self) -> Option<gpui::Point<Pixels>> {
+        // About as large as the window makes it.
+        const WIDE: f32 = 430.;
+        const HIGH: f32 = 34.;
+        const FREE: f32 = 6.;
+        let metrics = self.inks.as_ref()?.metrics;
+        let (wide, high) = (metrics.width / metrics.scale, metrics.height / metrics.scale);
+        let rows = || self.frame.rows.iter().enumerate();
+        let (first, row) = rows().find(|it| it.1.selected.is_some())?;
+        let last = rows().rfind(|it| it.1.selected.is_some())?.0;
+        let left = f32::from(row.selected.as_ref()?.start) * wide;
+        let left = left.min(f32::from(self.size.cols) * wide - WIDE).max(0.);
+        let over = first as f32 * high - HIGH - FREE;
+        let under = (last + 1) as f32 * high + FREE;
+        let bottom = f32::from(self.size.rows) * high - HIGH;
+        let top = if over >= 0. { over } else { under.min(bottom).max(0.) };
+        Some(self.corner + point(px(left), px(top)))
+    }
+
+    fn strip(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        let strip = self.strip.as_ref().filter(|_| self.picked)?;
+        let strip = div().occlude().child(strip(cx)?);
+        Some(gpui::anchored().position(self.strip_at()?).child(strip))
     }
 
     /// Output for a pane without a program.
@@ -696,8 +776,11 @@ impl TerminalPane {
             // A window is the person's to size.
             Event::ResizeRequest { .. } => {}
             Event::Command(mark) => {
-                let failures = &mut self.failures;
-                self.terminal.with(|terminal| failures.step(&mark, terminal));
+                let (failures, commands) = (&mut self.failures, &mut self.commands);
+                self.terminal.with(|terminal| {
+                    failures.step(&mark, terminal);
+                    commands.step(&mark, terminal);
+                });
                 cx.emit(PaneEvent::Said(Event::Command(mark)));
             }
             event => cx.emit(PaneEvent::Said(event)),
@@ -827,10 +910,17 @@ impl TerminalPane {
     /// A digit's key pressed from inside the app. Typed as text it would be a
     /// paste to some programs.
     pub fn press_digit(&mut self, digit: u8, cx: &mut Context<Self>) {
-        let Some(char) = char::from_digit(digit.into(), 10) else { return };
+        if let Some(char) = char::from_digit(digit.into(), 10) {
+            self.press_char(char, Modifiers::NONE, cx);
+        }
+    }
+
+    /// The key of a small letter or a digit, with others held.
+    pub fn press_char(&mut self, char: char, modifiers: Modifiers, cx: &mut Context<Self>) {
         let text = char.to_string();
         let stroke = Stroke {
             key: keys::printed(char),
+            modifiers,
             plain: text.clone(),
             text,
             unshifted: Some(char),
@@ -858,6 +948,12 @@ impl TerminalPane {
     #[cfg(any(test, feature = "test-support"))]
     pub fn written(&self) -> Vec<u8> {
         self.written.borrow().clone()
+    }
+
+    /// Something copied elsewhere, for the tests of what pastes it.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn copied(&mut self, item: gpui::ClipboardItem) {
+        self.clipboards.put(item);
     }
 
     /// A key pressed from inside the app.
@@ -1059,6 +1155,8 @@ impl TerminalPane {
     fn paste_from(&mut self, from: Clipboard, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = self.clipboards.read(from, cx) {
             self.put(&text, true, window, cx);
+        } else if from == Clipboard::Standard && self.clipboards.has_only_a_picture(cx) {
+            cx.emit(PaneEvent::Picture);
         }
     }
 
@@ -1200,6 +1298,7 @@ impl TerminalPane {
         if event.modifiers.secondary(cx) && self.open_link(event.position, cx) {
             return;
         }
+        self.picked = false;
         let at = self.cells(event.position);
         let (cols, rows, first) = self.shown();
         let point = select::point(at.0, at.1, cols, rows, first);
@@ -1280,8 +1379,11 @@ impl TerminalPane {
         }
         if inside {
             self.hover(event.position, event.modifiers, cx);
-        } else if self.link.take().is_some() {
-            cx.notify();
+        } else {
+            self.pointing = None;
+            if self.link.take().is_some() {
+                cx.notify();
+            }
         }
     }
 
@@ -1327,6 +1429,8 @@ impl TerminalPane {
         if let Some(click) = dragging.click {
             self.click(click);
         }
+        self.picked = self.selected_text().is_some_and(|it| !it.trim().is_empty());
+        cx.notify();
         if self.settings.copy_on_select != CopyOnSelect::None
             && let Some(text) = self.selected_text()
         {
@@ -1360,8 +1464,14 @@ impl TerminalPane {
         modifiers: gpui::Modifiers,
         cx: &mut Context<Self>,
     ) {
-        let link =
-            if self.reports(modifiers) { None } else { self.link_at(at, modifiers.secondary(cx)) };
+        let reports = self.reports(modifiers);
+        self.pointing = (!reports && modifiers.secondary(cx)).then_some(at);
+        let link = if reports { None } else { self.link_at(at, self.pointing.is_some()) };
+        let link = link.or_else(|| self.name_at(self.pointing?, cx));
+        self.mark(link, cx);
+    }
+
+    fn mark(&mut self, link: Option<Link>, cx: &mut Context<Self>) {
         if link != self.link {
             self.link = link;
             self.link_on = Arc::clone(&self.frame);
@@ -1390,14 +1500,94 @@ impl TerminalPane {
         Some(Link { uri, range: run.place(address)? })
     }
 
-    /// Whether there was a link. Only kinds a browser or the mail opens: a
-    /// program chooses the address, and others can start programs.
-    fn open_link(&mut self, at: gpui::Point<Pixels>, cx: &mut Context<Self>) -> bool {
-        let Some(link) = self.link_at(at, true) else { return false };
-        if opens(&link.uri) {
-            cx.open_url(&link.uri);
+    /// What may be the name of a file in the text there, and where it stands.
+    fn text_at(&self, at: gpui::Point<Pixels>) -> Option<(String, Run, Range<usize>)> {
+        let (x, y) = self.cells(at);
+        let within = |value: f32, count: u16| value >= 0.0 && value < f32::from(count);
+        let is_in = within(x, self.size.cols) && within(y, self.size.rows);
+        if !is_in || !self.settings.plain_links || self.beside.is_none() {
+            return None;
         }
+        let point = select::point(x, y, self.size.cols, self.size.rows, self.frame.scroll.first);
+        let run = self.terminal.with(|terminal| terminal.run_at(point))?;
+        let range = paths::around(&run.text, run.at)?;
+        let text = run.text[range.clone()].iter().collect();
+        Some((text, run, range))
+    }
+
+    /// The name of a file there, if it is known to be one. If not, that is looked up, and
+    /// the name is marked once it is found.
+    fn name_at(&mut self, at: gpui::Point<Pixels>, cx: &mut Context<Self>) -> Option<Link> {
+        let (text, run, range) = self.text_at(at)?;
+        let folders = self.beside.clone()?(cx);
+        let is_same = |it: &&Looked| it.text == text && it.folders == folders;
+        if self.looked.as_ref().filter(is_same).is_none() {
+            let (name, beside) = (text.clone(), folders.clone());
+            let looks = cx
+                .background_executor()
+                .spawn(async move { paths::find(&name, &beside).map_or(0, |(_, length)| length) });
+            let looks = cx.spawn(async move |this, cx| {
+                let length = looks.await;
+                let _ = this.update(cx, |this, cx| {
+                    if let Some(looked) = &mut this.looked {
+                        looked.length = Some(length);
+                    }
+                    if let Some(link) = this.pointing.and_then(|at| this.known_name(at)) {
+                        this.mark(Some(link), cx);
+                    }
+                });
+            });
+            self.looked = Some(Looked { text, folders, length: None, _looks: looks });
+            return None;
+        }
+        self.name_in(text, &run, range)
+    }
+
+    /// The same, of what was looked up already.
+    fn known_name(&self, at: gpui::Point<Pixels>) -> Option<Link> {
+        let (text, run, range) = self.text_at(at)?;
+        self.name_in(text, &run, range)
+    }
+
+    /// So much of a text as is the name, where the pointer is over that.
+    fn name_in(&self, text: String, run: &Run, range: Range<usize>) -> Option<Link> {
+        let length = self.looked.as_ref().filter(|it| it.text == text)?.length?;
+        let name = range.start..range.start + length;
+        let place = run.place(name.clone()).filter(|_| name.contains(&run.at))?;
+        Some(Link { uri: text, range: place })
+    }
+
+    /// Whether there was a link. Only kinds a browser or the mail opens: a
+    /// program chooses the address, and others can start programs. A file is said to
+    /// whoever has the pane, which runs none.
+    fn open_link(&mut self, at: gpui::Point<Pixels>, cx: &mut Context<Self>) -> bool {
+        if let Some(link) = self.link_at(at, true) {
+            if opens(&link.uri) {
+                cx.open_url(&link.uri);
+            } else if link.uri.starts_with("file://") {
+                self.open_name(link.uri, cx);
+            }
+            return true;
+        }
+        let Some((text, run, range)) = self.text_at(at) else { return false };
+        let is_known =
+            self.looked.as_ref().is_some_and(|it| it.text == text && it.length.is_some());
+        if is_known && self.name_in(text.clone(), &run, range).is_none() {
+            return false;
+        }
+        self.open_name(text, cx);
         true
+    }
+
+    fn open_name(&mut self, name: String, cx: &mut Context<Self>) {
+        let Some(beside) = self.beside.clone() else { return };
+        let folders = beside(cx);
+        let looks = cx.background_executor().spawn(async move { paths::find(&name, &folders) });
+        cx.spawn(async move |this, cx| {
+            let Some((named, _)) = looks.await else { return };
+            let _ = this.update(cx, |_, cx| cx.emit(PaneEvent::Named(named)));
+        })
+        .detach();
     }
 
     pub(crate) fn wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
@@ -1684,7 +1874,9 @@ impl TerminalPane {
         self.take_frame(cx);
         if self.link.is_some() && !Arc::ptr_eq(&self.link_on, &self.frame) {
             // Something else may stand under the pointer now.
-            self.link = self.link_at(window.mouse_position(), window.modifiers().secondary(cx));
+            let (at, held) = (window.mouse_position(), window.modifiers().secondary(cx));
+            let name = || self.known_name(at).filter(|_| held);
+            self.link = self.link_at(at, held).or_else(name);
             self.link_on = Arc::clone(&self.frame);
         }
         if self.shift > 0.0 && self.frame.scroll.is_at_bottom() && self.frame.scroll != before {
@@ -1944,6 +2136,7 @@ impl Render for TerminalPane {
             .size_full()
             .on_action(cx.listener(|pane, _: &edit::Find, window, cx| pane.find(window, cx)))
             .child(terminal)
+            .children(self.strip(cx))
             .children(self.find_bar(cx))
     }
 }

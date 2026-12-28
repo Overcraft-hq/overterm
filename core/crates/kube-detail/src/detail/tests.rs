@@ -191,3 +191,148 @@ fn a_history_waits_for_the_names_of_what_it_owns() {
     }
     assert_eq!(detail.history().unwrap().notes.len(), 2);
 }
+
+#[test]
+fn a_cron_jobs_runs_are_read_anew_when_it_says_that_one_ended() {
+    let cron = |version: &str| {
+        json!({ "apiVersion": "batch/v1", "kind": "CronJob",
+            "metadata": { "name": "web", "namespace": "shop", "uid": "c",
+                "resourceVersion": version },
+            "spec": { "schedule": "0 4 * * *", "failedJobsHistoryLimit": 2 } })
+    };
+    let job = |name: &str, day: u8, owner: &str, end: &str| {
+        json!({ "metadata": { "name": name, "namespace": "shop",
+                "creationTimestamp": format!("2026-01-0{day}T04:00:00Z"),
+                "ownerReferences": [{ "uid": owner }] },
+            "status": { "startTime": format!("2026-01-0{day}T04:00:01Z"),
+                "conditions": [{ "type": end, "status": "True", "reason": "BackoffLimitExceeded",
+                    "lastTransitionTime": format!("2026-01-0{day}T04:01:01Z") }] } })
+    };
+    let mut detail = shown(place("batch", "cronjobs", "CronJob"), Tab::Runs);
+    let first = asks(&mut detail, 0);
+    assert_eq!(first.len(), 1, "{first:?}");
+    answers(&mut detail, first[0].0, 200, &cron("1"), 1);
+    let then = asks(&mut detail, 2);
+    let (list, watch) = (&then[1], &then[0]);
+    assert!(list.1.starts_with("/apis/batch/v1/namespaces/shop/jobs?"), "{then:?}");
+    let jobs = [
+        job("web-1", 1, "c", "Complete"),
+        job("other", 3, "x", "Failed"),
+        job("web-2", 2, "c", "Failed"),
+    ];
+    answers(&mut detail, list.0, 200, &json!({ "metadata": {}, "items": jobs }), 3);
+    let runs = detail.runs().unwrap();
+    assert_eq!(runs.all.iter().map(|it| &*it.name).collect::<Vec<_>>(), ["web-2", "web-1"]);
+    assert_eq!((runs.kept, runs.all[0].took(0)), ([3, 2], Some(60_000)));
+    let finding = runs.finding.as_ref().unwrap();
+    assert_eq!(finding.sentence, "its last run, job/web-2, failed: BackoffLimitExceeded");
+    assert!(matches!(detail.next_run(0), Some(Next::At { is_assumed: true, .. })));
+    assert!(asks(&mut detail, 90_000).is_empty());
+
+    let line = format!("{}\n", json!({ "type": "MODIFIED", "object": cron("2") }));
+    detail.heard(watch.0, Heard::Bytes(line.as_bytes()), now(90_001));
+    let again = asks(&mut detail, 90_002);
+    assert_eq!(again.len(), 1);
+    assert_eq!(detail.runs().unwrap().all.len(), 2, "those there are stay");
+    // A list that was cut may miss the newest.
+    let cut = json!({ "metadata": { "continue": "x" }, "items": [jobs[2]] });
+    answers(&mut detail, again[0].0, 200, &cut, 90_003);
+    let runs = detail.runs().unwrap();
+    assert_eq!((runs.notes.len(), &runs.finding), (1, &None));
+}
+
+#[test]
+fn who_may_reach_it_is_asked_once_and_told_anew_when_it_changes() {
+    let pod = |version: &str, app: &str| {
+        json!({ "kind": "Pod", "metadata": { "name": "web", "namespace": "shop",
+            "resourceVersion": version, "labels": { "app": app } } })
+    };
+    let mut detail = shown(place("", "pods", "Pod"), Tab::Network);
+    let first = asks(&mut detail, 0);
+    assert_eq!(first.len(), 1, "{first:?}");
+    answers(&mut detail, first[0].0, 200, &pod("1", "web"), 1);
+    let then = asks(&mut detail, 2);
+    assert_eq!(then.len(), 4, "its watch and the three: {then:?}");
+    for (request, path) in &then {
+        let policy = json!({ "metadata": { "name": "deny" },
+            "spec": { "podSelector": { "matchLabels": { "app": "web" } } } });
+        let (code, body) = match &**path {
+            it if it.contains("networkpolicies") => (200, json!({ "items": [policy] })),
+            it if it.contains("/pods?limit") => (403, json!({ "message": "no" })),
+            it if it.ends_with("/namespaces/shop") => {
+                (200, json!({ "metadata": { "name": "shop" } }))
+            }
+            _ => continue,
+        };
+        assert!(detail.reach().is_none());
+        answers(&mut detail, *request, code, &body, 3);
+    }
+    let said = detail.reach().unwrap().unwrap().said();
+    assert!(said.contains("Isolated for ingress by deny"), "{said}");
+    assert!(said.contains("pods couldn't be listed"), "{said}");
+    let watch = then.iter().find(|it| it.1.contains("watch=")).unwrap().0;
+    let line = format!("{}\n", json!({ "type": "MODIFIED", "object": pod("2", "till") }));
+    detail.heard(watch, Heard::Bytes(line.as_bytes()), now(4));
+    assert!(!detail.reach().unwrap().unwrap().said().contains("Isolated"));
+    assert!(asks(&mut detail, 90_000).is_empty());
+}
+
+/// Its events are read for that alone, and what an object keeps to itself is in none of it.
+#[test]
+fn an_agent_is_told_once_the_events_are_there() {
+    let mut detail = shown(place("", "pods", "Pod"), Tab::Yaml);
+    let first = asks(&mut detail, 0);
+    let pod = json!({ "kind": "Pod", "metadata": { "name": "web", "namespace": "shop",
+            "resourceVersion": "3" },
+        "spec": { "containers": [{ "name": "app", "image": "acme/web:2",
+            "env": [{ "name": "WORD", "value": "hunter22" }] }] },
+        "status": { "phase": "Running", "containerStatuses": [{ "name": "app", "ready": false,
+            "restartCount": 9, "image": "acme/web:2", "state": { "waiting": {
+                "reason": "CrashLoopBackOff", "message": "back-off 5m0s" } } }] } });
+    answers(&mut detail, first[0].0, 200, &pod, 1);
+    let then = asks(&mut detail, 2);
+    assert!(!then.iter().any(|it| it.1.contains("/events?")), "nobody asked: {then:?}");
+    assert_eq!(detail.brief("context dev", 1_000), None);
+    detail.ask();
+    assert_eq!(detail.brief("context dev", 1_000), None, "they are still to come");
+    let then = asks(&mut detail, 3);
+    let events = then.iter().find(|it| it.1.contains("/events?")).expect("they are asked for");
+    let event = json!({ "metadata": { "uid": "a", "name": "a", "namespace": "shop" },
+        "type": "Warning", "reason": "BackOff", "message": "restarting\nfailed container",
+        "count": 4, "involvedObject": { "kind": "Pod", "name": "web", "namespace": "shop" } });
+    answers(&mut detail, events.0, 200, &json!({ "kind": "EventList", "items": [event] }), 4);
+    let brief = detail.brief("context dev", 1_000).unwrap().unwrap();
+    assert!(brief.question.starts_with("What is wrong with pod shop/web (BackOff)"), "{brief:?}");
+    assert!(brief.question.contains("Only read in the cluster"), "{brief:?}");
+    assert!(brief.text.starts_with("Kubernetes pod shop/web, in context dev.\n"), "{brief:?}");
+    assert!(brief.text.contains("What is wrong:\n- "), "{}", brief.text);
+    let of = |title: &str| brief.parts.iter().find(|it| it.title == title).unwrap();
+    assert!(of("Its events").text.contains("- Warning BackOff"), "{brief:?}");
+    assert!(of("Its events").text.contains("restarting failed container"), "{brief:?}");
+    assert!(!format!("{brief:?}").contains("hunter22"), "{brief:?}");
+    assert_eq!(detail.brief("context dev", 1_000), None, "it is told once");
+}
+
+#[test]
+fn what_nothing_is_wrong_with_isnt_asked_about() {
+    let told = |place: Place| {
+        let mut detail = shown(place, Tab::Overview);
+        detail.ask();
+        // Its events are asked for by its uid, which comes with it.
+        for ms in [0, 1] {
+            for (request, path) in asks(&mut detail, ms) {
+                let body = match path.contains("/events?") {
+                    true => json!({ "kind": "EventList", "items": [] }),
+                    false => json!({ "kind": "ServiceAccount", "apiVersion": "v1",
+                        "metadata": { "name": "web", "namespace": "shop" } }),
+                };
+                answers(&mut detail, request, 200, &body, 1);
+            }
+        }
+        detail.brief("context dev", 1_000).unwrap().unwrap_err()
+    };
+    let why = told(place("", "serviceaccounts", "ServiceAccount"));
+    assert!(why.starts_with("Nothing is wrong with serviceaccount shop/web"), "{why}");
+    assert_eq!(told(place("", "secrets", "Secret")), crate::brief::NEVER);
+    assert_eq!(told(place("", "configmaps", "ConfigMap")), crate::brief::NEVER);
+}

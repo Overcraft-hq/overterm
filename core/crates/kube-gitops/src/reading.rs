@@ -49,11 +49,11 @@ impl Reading {
     pub fn of<'a>(
         scope: &Scope,
         looked: &[Looked],
-        lists: impl IntoIterator<Item = &'a (Kind, Follow)>,
+        lists: impl IntoIterator<Item = (&'a Kind, &'a Follow)>,
     ) -> Self {
         let lists: Vec<_> = lists.into_iter().collect();
         let part = |looked: &Looked| {
-            let list = lists.iter().find(|(kind, _)| *kind == looked.kind);
+            let list = lists.iter().find(|(kind, _)| **kind == looked.kind);
             let (rows, gaps) = match (&looked.list, list) {
                 (None, _) => (None, vec![Gap::Undiscovered]),
                 (_, None) => (None, vec![Gap::Waiting]),

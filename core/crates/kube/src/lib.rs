@@ -15,12 +15,16 @@
 //! 3. [`Client`] is one cluster as somebody looks at it: what it serves, and the
 //!    lists they follow. It gives back futures for the app to run; when it is told
 //!    of news it looks at what is [`Kept`].
+//!
+//! A terminal goes to one context by a [`pin`].
 
 mod client;
 mod context;
 mod files;
+mod gitops;
 mod kubeconfig;
 mod kubectl;
+pub mod pin;
 mod proxy;
 pub mod settings;
 mod told;
@@ -29,6 +33,7 @@ mod ways;
 pub use client::{Asks, Client, Kept, seed};
 pub use context::{Context, Contexts, Groups, Heading};
 pub use files::{Kubeconfigs, Reading, Unread, Why};
+pub use gitops::{Marked, OpenApp};
 pub use kubeconfig::{Auth, Program};
 pub use kubectl::Kubectl;
 pub use proxy::Proxy;

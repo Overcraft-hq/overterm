@@ -18,6 +18,7 @@ use overterm_layout::{PaneId, SavedAgent, Session, trimmed};
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::TerminalPane;
 use overterm_window::{Recalled, Workspace};
+use serde_json::Value;
 
 use crate::agents::{Agents, kept};
 use crate::kept::write;
@@ -204,6 +205,12 @@ impl Keeper {
         });
     }
 
+    /// Prompts waited in that pane.
+    pub fn waits(&self, pane: &Entity<TerminalPane>, prompts: Value, its: bool, cx: &mut App) {
+        let all = self.agents.read(cx).prompts().clone();
+        all.update(cx, |it, cx| it.restores(pane, prompts, its, cx));
+    }
+
     /// Whether the panes are to be looked at: another program was begun in one, or it is
     /// a while ago, for an agent may turn to another conversation.
     fn is_due(&mut self, cx: &App) -> bool {
@@ -374,7 +381,9 @@ impl Keeper {
             let name = |pane: PaneId| {
                 self.copies.get(&pane).filter(|_| keeps && shells.contains(&pane))?.name.clone()
             };
-            window.session(name, |it| self.agents.read(cx).saved(it), cx)
+            let agents = self.agents.read(cx);
+            let prompts = agents.prompts().read(cx);
+            window.session(name, |it| agents.saved(it), |it| prompts.kept(it), cx)
         });
         let all = Session::combining(windows.filter(|it| !it.tabs.is_empty()));
         let saved_at = self.copied.filter(|_| !all.scrollbacks().is_empty());

@@ -192,6 +192,13 @@ impl Office {
         launcher.unwrap()
     }
 
+    /// Which process terraform is, as its launcher has written it down.
+    fn began(&self) -> ProcessId {
+        let mut names = self.names().into_iter();
+        let began = names.find(|name| name.ends_with(".began")).unwrap();
+        fs::read_to_string(self.kept().join(began)).unwrap().trim().parse().unwrap()
+    }
+
     /// Its launcher alone, and not terraform.
     fn kill_launcher(&self) {
         let launcher = self.launcher();
@@ -1181,6 +1188,37 @@ fn one_behind_a_script_is_stopped_where_it_can_be() {
     assert_eq!((now.end.unwrap().how, now.out_of_reach), (ApplyHow::Applied, None));
 }
 
+/// The first interrupt ends the script alone. Its launcher waits for terraform then, and the
+/// second is for that one: it isn't said to be asked while nobody hears.
+#[test]
+fn one_behind_a_script_hears_the_second_interrupt() {
+    let office = Office::new();
+    office.desk.says("apply.stdout", "");
+    office.desk.says("apply.leaves", "terraform behind");
+    office.desk.says("apply.hangs", "");
+    office.desk.says("behind.stdout", format!("{STARTS}\n"));
+    office.desk.says("behind.then", format!("{DONE}\n{SUMMARY}\n"));
+    office.desk.says("behind.hears", "");
+    let run = office.applied();
+    office.desk.waits("behind");
+    assert!(matches!(run.stop(), Stop::Asked));
+    assert_eq!(office.desk.heard("behind", 1), 1);
+    eventually("the script is no more", || office.began() == behind(&office));
+    assert!(office.launcher().is_running() && !run.is_over());
+    // By the next app too, which only finds it.
+    office.leaves();
+    let (_session, found) = office.found();
+    assert!(matches!(found[0].cut_off(), Some(Stop::Asked)));
+    assert_eq!(office.desk.heard("behind", 2), 2);
+    assert!(matches!(run.cut_off(), Some(Stop::Asked)));
+    assert_eq!(office.desk.heard("behind", 3), 3);
+    office.desk.says("behind.go", "");
+    for run in [&run, &found[0]] {
+        assert_eq!(how(run), ApplyHow::NotKnown(Unsaid::NotWrittenDown));
+        assert!(matches!(run.cut_off(), Some(Stop::Over)));
+    }
+}
+
 /// A provisioner may leave whatever it likes, and by whatever name.
 #[test]
 fn a_terraform_that_a_provisioner_has_left_holds_nothing() {
@@ -1897,6 +1935,35 @@ mod unix {
         set(0o700).unwrap();
         office.go();
         assert_eq!(how(&run), ApplyHow::Stopped);
+    }
+
+    /// The launcher is held up as it looks who is left: nobody hears a stop then.
+    #[test]
+    fn a_stop_after_the_end_is_no_stop() {
+        let office = Office::new();
+        office.waits(&halted(), "1");
+        let run = office.applied();
+        office.desk.waits("apply");
+        let launcher = office.launcher();
+        let signal = |name: &str| {
+            let kill = std::process::Command::new("/bin/kill")
+                .args([name, &launcher.pid().to_string()])
+                .status();
+            assert!(kill.unwrap().success());
+        };
+        let terraform = office.began();
+        signal("-STOP");
+        office.go();
+        eventually("terraform has ended", || !terraform.is_running());
+        std::thread::scope(|scope| {
+            let stops = scope.spawn(|| run.stop());
+            std::thread::sleep(Duration::from_millis(300));
+            assert!(!stops.is_finished(), "it can't be said yet");
+            signal("-CONT");
+            assert!(matches!(stops.join().unwrap(), Stop::Over));
+        });
+        assert!(!run.was_stopped() && !office.has("apply.heard"));
+        assert_eq!(how(&run), ApplyHow::Failed("execution halted".to_owned()));
     }
 
     /// Its launcher was killed before it could write down which process terraform is.

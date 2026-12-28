@@ -472,6 +472,64 @@ fn an_address_in_the_text_is_opened_with_the_key(cx: &mut TestAppContext) {
     assert_eq!(marked(cx), []);
 }
 
+/// What a press on a name says to whoever has the pane.
+#[gpui::test]
+fn a_file_in_the_text_is_marked_and_said_with_the_key(cx: &mut TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir(root.path().join("src")).unwrap();
+    std::fs::write(root.path().join("src/main.rs"), "").unwrap();
+    let main = root.path().join("src/main.rs");
+    let (pane, cx) = open(cx);
+    let beside = vec![root.path().to_owned()];
+    let said = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let hears = said.clone();
+    cx.update(|_, cx| {
+        pane.update(cx, |pane, _| {
+            pane.set_folders(move |_| Folders { beside: beside.clone(), home: None });
+        });
+        let hears = cx.subscribe(&pane, move |_, event, _| {
+            if let PaneEvent::Named(named) = event {
+                hears.borrow_mut().push(named.clone());
+            }
+        });
+        hears.detach();
+    });
+    let link = format!("\x1b]8;;file://{}\x1b\\link\x1b]8;;\x1b\\", main.display());
+    feed(&pane, &format!("src/main.rs:12:5: error\r\nsrc/none.rs:3\r\n{link}"), cx);
+    let key = cx.update(|_, cx| gpui::Modifiers::secondary_key(cx));
+    let marked = |cx: &mut VisualTestContext| pane.update(cx, |pane, _| pane.linked(&pane.frame));
+    let (name, none) = (cell(&pane, 5, 0, cx), cell(&pane, 5, 1, cx));
+    cx.simulate_mouse_move(name, None, gpui::Modifiers::none());
+    cx.simulate_click(name, gpui::Modifiers::none());
+    assert_eq!((marked(cx), said.borrow().len()), (vec![], 0));
+    // Marked once it is found, and let go with the key.
+    cx.simulate_modifiers_change(key);
+    cx.run_until_parked();
+    assert_eq!(marked(cx), [(0, 0..16)]);
+    cx.simulate_click(name, key);
+    cx.run_until_parked();
+    let named = Named { path: main.clone(), line: Some(12), column: Some(5) };
+    assert_eq!(said.take(), [named]);
+    assert_eq!(cx.opened_url(), None);
+    cx.simulate_modifiers_change(gpui::Modifiers::none());
+    assert_eq!(marked(cx), []);
+    // One that isn't there is text.
+    cx.simulate_mouse_move(none, None, key);
+    cx.run_until_parked();
+    assert_eq!(marked(cx), []);
+    cx.simulate_click(none, key);
+    cx.run_until_parked();
+    assert!(said.borrow().is_empty());
+    // A program's own link to a file.
+    #[cfg(unix)]
+    {
+        let own = cell(&pane, 1, 2, cx);
+        cx.simulate_click(own, key);
+        cx.run_until_parked();
+        assert_eq!(said.take(), [Named { path: main, line: None, column: None }]);
+    }
+}
+
 #[test]
 fn only_addresses_of_pages_and_mail_are_opened() {
     for uri in ["https://a.b/c?d", "HTTP://a.b", "mailto:a@b.c"] {

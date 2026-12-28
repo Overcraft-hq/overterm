@@ -4646,6 +4646,8 @@ dependencies = [
  "ghostty-vt",
  "gpui",
  "gpui_platform",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
  "image",
  "jiff 1.1.1",
  "objc2 0.6.5",
@@ -4659,8 +4661,11 @@ dependencies = [
  "overterm-agents",
  "overterm-agents-view",
  "overterm-ask",
+ "overterm-ask-agent",
  "overterm-bridge",
  "overterm-bundle",
+ "overterm-checkpoints",
+ "overterm-checkpoints-view",
  "overterm-command-line",
  "overterm-disk",
  "overterm-disk-page",
@@ -4674,6 +4679,7 @@ dependencies = [
  "overterm-info",
  "overterm-kubernetes",
  "overterm-layout",
+ "overterm-links",
  "overterm-lsp",
  "overterm-masking",
  "overterm-menu-bar",
@@ -4710,6 +4716,21 @@ dependencies = [
  "overterm-bridge",
  "overterm-field",
  "overterm-fonts",
+ "overterm-window",
+]
+
+[[package]]
+name = "overterm-ask-agent"
+version = "0.0.0"
+dependencies = [
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "overterm-agents",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-layout",
  "overterm-window",
 ]
 
@@ -4786,6 +4807,25 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
+]
+
+[[package]]
+name = "overterm-checkpoints-view"
+version = "0.0.0"
+dependencies = [
+ "ghostty-config",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "jiff 1.1.1",
+ "overterm-checkpoints",
+ "overterm-fonts",
+ "overterm-git",
+ "overterm-layout",
+ "overterm-terminal",
+ "overterm-usage",
+ "overterm-window",
 ]
 
 [[package]]
@@ -5112,6 +5152,7 @@ dependencies = [
  "mio",
  "overterm-kube-detail",
  "overterm-kube-fake",
+ "overterm-kube-gitops",
  "overterm-kube-metrics",
  "overterm-kube-prometheus",
  "overterm-kube-rows",
@@ -5121,6 +5162,7 @@ dependencies = [
  "overterm-settings",
  "proptest",
  "saphyr-parser",
+ "serde_json",
  "socket2",
  "zeroize",
 ]
@@ -5142,6 +5184,9 @@ dependencies = [
 name = "overterm-kube-detail"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
+ "flate2",
+ "jiff 1.1.1",
  "overterm-kube-fake",
  "overterm-kube-gitops",
  "overterm-kube-metrics",
@@ -5150,6 +5195,8 @@ dependencies = [
  "overterm-masking",
  "proptest",
  "regex",
+ "saphyr-parser",
+ "serde",
  "serde_json",
 ]
 
@@ -5217,6 +5264,7 @@ dependencies = [
 name = "overterm-kubernetes"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "futures",
  "ghostty-config",
  "gpui",
@@ -5224,6 +5272,7 @@ dependencies = [
  "gpui_renderer_wgpu",
  "image",
  "jiff 1.1.1",
+ "overterm-agents",
  "overterm-chart",
  "overterm-chart-view",
  "overterm-command-line",
@@ -5233,6 +5282,7 @@ dependencies = [
  "overterm-kube-charts",
  "overterm-kube-detail",
  "overterm-kube-fake",
+ "overterm-kube-gitops",
  "overterm-kube-metrics",
  "overterm-kube-prometheus",
  "overterm-kube-rows",
@@ -5244,6 +5294,7 @@ dependencies = [
  "overterm-settings",
  "overterm-terminal",
  "overterm-window",
+ "regex",
  "serde",
  "serde_json",
 ]
@@ -5264,6 +5315,13 @@ version = "0.0.0"
 dependencies = [
  "serde_json",
  "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
+name = "overterm-links"
+version = "0.0.0"
+dependencies = [
+ "overterm-settings",
 ]
 
 [[package]]
@@ -5643,6 +5701,7 @@ dependencies = [
  "overterm-field",
  "overterm-fonts",
  "overterm-platform",
+ "tempfile",
  "unicode-properties",
  "unicode-segmentation",
  "windows 0.62.2",
@@ -5708,6 +5767,8 @@ dependencies = [
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
  "image",
+ "jiff 1.1.1",
+ "overterm-agents",
  "overterm-field",
  "overterm-fonts",
  "overterm-git",
@@ -5793,6 +5854,7 @@ dependencies = [
  "overterm-terminal",
  "overterm-terraform",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -14,6 +14,8 @@ mod disk;
 #[cfg(unix)]
 mod info;
 pub(crate) mod moving;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod pictures;
 
 /// A window with a file in it, of an app that knows nothing of the person's.
 fn open(file: PathBuf, cx: &mut TestAppContext) -> WindowHandle<Workspace> {
@@ -35,7 +37,10 @@ fn front(window: WindowHandle<Workspace>, cx: &mut TestAppContext) -> Entity<Doc
     window.update(cx, |it, _, _| document_of(it.front_item().unwrap()).unwrap()).unwrap()
 }
 
-fn editor(window: WindowHandle<Workspace>, cx: &mut TestAppContext) -> Entity<EditorPane> {
+pub(crate) fn editor(
+    window: WindowHandle<Workspace>,
+    cx: &mut TestAppContext,
+) -> Entity<EditorPane> {
     let document = front(window, cx);
     document.read_with(cx, |document, _| document.editor().cloned().unwrap())
 }
@@ -250,6 +255,16 @@ fn ghosttys(name: &str) -> &str {
         "menu" => "context_menu",
         name => name,
     }
+}
+
+#[test]
+fn a_variable_is_set_in_each_shells_words() {
+    let set = |shell| variable(shell, "KUBECONFIG", "/a b/it's.yaml:/c");
+    assert_eq!(set("zsh").unwrap(), r"export 'KUBECONFIG=/a b/it'\''s.yaml:/c'");
+    assert_eq!(set("bash"), set("zsh"));
+    assert_eq!(set("fish").unwrap(), r"set -gx KUBECONFIG '/a b/it\'s.yaml:/c'");
+    assert_eq!(set("pwsh").unwrap(), "$env:KUBECONFIG = '/a b/it''s.yaml:/c'");
+    assert_eq!((set("cmd"), set("nu")), (None, None), "nobody here knows how");
 }
 
 #[test]

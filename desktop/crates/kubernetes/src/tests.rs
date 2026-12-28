@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use gpui::{
     App, Context, Entity, TestAppContext, VisualTestContext, Window, WindowHandle, px, size,
 };
+use overterm_agents::brief::Brief;
 use overterm_kube::settings::{Class, ContextSettings};
 use overterm_kube::{Opens, Way};
 use overterm_kube_fake::Fake;
@@ -26,16 +27,25 @@ use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
 
 use crate::catalog::{Catalog, Section};
 use crate::page::{Over, Page};
+use crate::panel::Typed;
 use crate::picker::Of;
 use crate::{Clusters, KUBERNETES, Kubernetes, Options, clusters};
 
+mod changes;
+mod compare;
 mod detail;
+mod gitops;
 mod glance;
+mod helm;
 mod metrics;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
+mod quick;
+mod reach;
+mod runs;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod scale;
+mod switcher;
 
 /// The small cluster, with what a page wants besides.
 pub fn shop() -> Api {
@@ -144,11 +154,22 @@ impl Way for Door {
 struct Scripted {
     clusters: Entity<Clusters>,
     page: RefCell<Option<Entity<Page>>>,
-    typed: Rc<RefCell<Vec<String>>>,
+    typed: Rc<RefCell<Vec<Typed>>>,
+    told: RefCell<Vec<Brief>>,
 }
 
 impl Host for Scripted {
     fn open_with(&self, _: Takes, _: &Workspace, _: &mut App) {}
+
+    fn ask_agent(
+        &self,
+        brief: Brief,
+        _: &mut Workspace,
+        _: &mut Window,
+        _: &mut Context<Workspace>,
+    ) {
+        self.told.borrow_mut().push(brief);
+    }
 
     fn terminal(
         &self,
@@ -255,6 +276,7 @@ impl Stage {
             clusters: clusters.clone(),
             page: RefCell::default(),
             typed: Rc::default(),
+            told: RefCell::default(),
         });
         let made = host.clone();
         let window = cx.open_window(size(px(1_300.), px(800.)), |window, cx| {
@@ -334,6 +356,16 @@ impl Stage {
     pub fn types(&mut self, text: &str) {
         self.cx.simulate_input(text);
         self.cx.run_until_parked();
+    }
+
+    /// What the window's sheet was given for an agent.
+    pub fn told(&mut self) -> Brief {
+        self.until("an agent is to be asked", |it| !it.host.told.borrow().is_empty());
+        self.host.told.borrow_mut().pop().unwrap()
+    }
+
+    pub fn has_told(&self) -> bool {
+        !self.host.told.borrow().is_empty()
     }
 
     fn says(&mut self) -> String {
@@ -504,7 +536,7 @@ fn a_name_is_typed_where_they_may_not_be_listed(cx: &mut TestAppContext) {
 fn what_would_change_something_says_why_it_doesnt(cx: &mut TestAppContext) {
     let mut stage = Stage::shown(cx);
     stage.keys("down");
-    for sign in ["r", "D", "=", "y", "e", "f", "a"] {
+    for sign in ["r", "D", "=", "y", "e", "f"] {
         stage.types(sign);
         let why = crate::keys::find(sign).unwrap().why.unwrap();
         assert_eq!(stage.says(), why, "{sign}");

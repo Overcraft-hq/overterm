@@ -4,7 +4,7 @@
 mod common;
 
 use common::apps::{LABEL, all as apps_of, found, kind, marked, tracked};
-use common::lists::{all, plain, refused, table, whole};
+use common::lists::{all, each, plain, refused, table, whole};
 use common::page::{ARGO, Page, rows};
 use common::{NOW, application};
 use overterm_kube_gitops::above::{Above, When, no_revision, no_verbs};
@@ -35,7 +35,7 @@ const BOTH: [Role; 2] = [Role::Application, Role::ApplicationSet];
 
 fn reading(of: &Discovery, answer: impl Fn(&str) -> (u16, Value)) -> Reading {
     let looked = looked_in(of);
-    Reading::of(&Scope::all(), &looked, &all(&looked, &Scope::all(), answer))
+    Reading::of(&Scope::all(), &looked, each(&all(&looked, &Scope::all(), answer)))
 }
 
 /// All of it was read.
@@ -52,12 +52,12 @@ fn some_refused_at_first() -> Reading {
     let looked = looked_in(&plain());
     let mut lists = all(&looked, &Scope::all(), |_| refused());
     lists.retain(|(kind, _)| *kind == Kind::Deployment);
-    Reading::of(&Scope::all(), &looked, &lists)
+    Reading::of(&Scope::all(), &looked, each(&lists))
 }
 
 /// The first lists are still to come.
 fn at_first() -> Reading {
-    Reading::of(&Scope::all(), &looked_in(&plain()), &[])
+    Reading::of(&Scope::all(), &looked_in(&plain()), each(&[]))
 }
 
 fn of_one(app: &str) -> Member {

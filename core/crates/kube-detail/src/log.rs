@@ -7,6 +7,7 @@
 //! a longer end.
 
 mod container;
+mod filter;
 mod merged;
 mod reader;
 #[cfg(test)]
@@ -15,6 +16,7 @@ mod tests;
 use std::time::{Duration, Instant};
 
 pub use container::{Container, Now as State, Role, containers, default_container};
+pub use filter::{Filter, PARTS, expression};
 pub use merged::{Merged, Stream};
 use overterm_kube_rows::ask::Ask;
 use overterm_kube_rows::kind::{Kind, escaped};
@@ -100,8 +102,14 @@ struct Query<'a> {
     since: Since,
     /// Its last line's time: from its second on, which is all that a server heeds.
     after: Option<&'a str>,
+    /// All from a time on, to its end, and followed no further.
+    from: Option<&'a str>,
     tail: usize,
 }
+
+/// What is read from a time on: the kept lines at more than a kilobyte each. A tail would
+/// bring the newest since then, and not those that somebody asks for.
+const MOST: usize = 8 << 20;
 
 impl Query<'_> {
     fn ask(self, namespace: &str, key: &Key) -> Ask {
@@ -114,6 +122,10 @@ impl Query<'_> {
         if self.is_previous {
             path += "&previous=true";
         }
+        if let Some(from) = self.from {
+            path += &format!("&sinceTime={}&limitBytes={MOST}&timestamps=true", escaped(from));
+            return Ask { path, accept: "*/*" };
+        }
         if let Some(after) = self.after {
             path = format!("{path}&sinceTime={}", escaped(&second(after)));
         } else if let Some(seconds) = self.since.seconds() {
@@ -121,6 +133,13 @@ impl Query<'_> {
         }
         Ask { path: format!("{path}&tailLines={}&timestamps=true", self.tail), accept: "*/*" }
     }
+}
+
+/// The last lines of a log, asked for once: no more of them than 64 KB.
+pub(crate) fn last(namespace: &str, key: &Key, is_previous: bool, lines: usize) -> Ask {
+    let query = Query { is_previous, tail: lines, ..Query::default() };
+    let Ask { path, accept } = query.ask(namespace, key);
+    Ask { path: format!("{path}&limitBytes={}", 64 << 10), accept }
 }
 
 /// `2026-01-01T00:00:00.123Z` without its fraction.
@@ -135,7 +154,7 @@ fn second(stamp: &str) -> String {
 
 /// Lines of whole bytes, split where a line feed is and nowhere else: a bare carriage
 /// return belongs to its line, and what comes after it has no time of its own.
-fn lines(bytes: &[u8], source: Option<&str>) -> Vec<LogLine> {
+pub(crate) fn lines(bytes: &[u8], source: Option<&str>) -> Vec<LogLine> {
     let line = |line: &[u8]| {
         let line = line.strip_suffix(b"\r").unwrap_or(line);
         let text = String::from_utf8_lossy(line);
@@ -196,7 +215,8 @@ impl Feed {
         }
     }
 
-    fn clear(&mut self) {
+    /// What is there is gone, and what comes is shown.
+    pub fn clear(&mut self) {
         self.feed.clear();
         self.due = None;
     }
@@ -225,6 +245,10 @@ pub struct Log {
     pub container: Option<String>,
     pub is_previous: bool,
     pub since: Since,
+    /// Only what was logged from this time on is there, as Kubernetes writes a time.
+    pub from: Option<String>,
+    /// More was logged since then than is kept: these are the first of it.
+    pub is_cut: bool,
     pub feed: Feed,
     /// Older lines are asked for.
     pub is_loading: bool,
@@ -249,6 +273,8 @@ impl Log {
             container: None,
             is_previous: false,
             since: Since::All,
+            from: None,
+            is_cut: false,
             feed: Feed::default(),
             is_loading: false,
             is_start: false,
@@ -291,6 +317,9 @@ impl Log {
             if let Some(reader) = &mut self.reader {
                 reader.pause();
             }
+        } else if self.from.is_some() && self.reading() == Reading::Idle {
+            // Half of it is of no use, and it can't go on where it was.
+            self.restart();
         } else if let Some(reader) = &mut self.reader {
             reader.resume();
         } else {
@@ -304,6 +333,8 @@ impl Log {
         let is_previous = is_previous && picked.has_previous();
         if self.container.as_deref() != Some(container) || self.is_previous != is_previous {
             (self.container, self.is_previous) = (Some(container.into()), is_previous);
+            // An instance that is over ended before then.
+            self.from = self.from.take().filter(|_| !is_previous);
             self.restart();
         }
     }
@@ -311,6 +342,23 @@ impl Log {
     pub fn since(&mut self, since: Since) {
         if self.since != since {
             self.since = since;
+            self.from = None;
+            self.restart();
+        }
+    }
+
+    /// What `container` logged from `time` on, to now.
+    pub fn read_from(&mut self, container: Option<&str>, time: &str) {
+        if let Some(picked) = self.containers.iter().find(|it| Some(&*it.name) == container) {
+            self.container = Some(picked.name.clone());
+        }
+        (self.from, self.is_previous) = (Some(time.into()), false);
+        self.restart();
+    }
+
+    /// The whole log again, from any time.
+    pub fn read_whole(&mut self) {
+        if self.from.take().is_some() {
             self.restart();
         }
     }
@@ -321,6 +369,7 @@ impl Log {
         self.reader = None;
         self.feed.clear();
         (self.is_loading, self.is_start, self.problem) = (false, false, None);
+        self.is_cut = false;
         self.tail = FIRST;
         if self.is_shown {
             self.start();
@@ -331,6 +380,7 @@ impl Log {
         let Some(container) = self.container.clone() else { return };
         let key = Key { pod: self.pod.clone(), container };
         let mut reader = Reader::new(&self.namespace, key, self.is_previous, self.since, FIRST);
+        reader.from = self.from.clone();
         reader.resume();
         self.reader = Some(reader);
     }
@@ -339,7 +389,12 @@ impl Log {
     pub fn older(&mut self) {
         let shown = self.feed.feed.lines().len();
         let Some(reader) = self.reader.as_ref().filter(|_| self.is_shown) else { return };
-        if self.is_loading || self.is_start || self.tail >= KEEP || shown >= KEEP {
+        if self.from.is_some()
+            || self.is_loading
+            || self.is_start
+            || self.tail >= KEEP
+            || shown >= KEEP
+        {
             return;
         }
         let tail = (self.tail.max(shown) * 2).min(KEEP);
@@ -385,7 +440,12 @@ impl Log {
             return;
         }
         let Some(reader) = &mut self.reader else { return };
-        let heard = reader.heard(job, heard, now);
+        let mut heard = reader.heard(job, heard, now);
+        if self.from.is_some() {
+            let left = KEEP.saturating_sub(reader.lines - heard.lines.len());
+            self.is_cut |= heard.lines.len() > left || reader.bytes >= MOST / 10 * 9;
+            heard.lines.truncate(left);
+        }
         self.feed.take(heard.lines, false, now);
         if let Some(pod) = heard.pod {
             self.containers = containers(&pod);

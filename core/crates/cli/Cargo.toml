@@ -14,7 +14,7 @@ name = "overterm"
 path = "src/main.rs"
 
 [dependencies]
-base64 = "0.22"
+base64.workspace = true
 overterm-net = { path = "../net" }
 serde_json.workspace = true
 

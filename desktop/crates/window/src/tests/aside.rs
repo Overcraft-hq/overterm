@@ -2,7 +2,8 @@
 
 use gpui::{TestAppContext, point, px, size};
 
-use super::support::{RIGHT, Scripted, Stage};
+use super::support::{BOARDS, RIGHT, Scripted, Stage};
+use crate::About;
 use crate::commands::{NextColumn, PreviousColumn};
 
 /// A terminal and a view beside it have room here, whatever the system's font:
@@ -129,6 +130,47 @@ fn the_terminal_keeps_eighty_columns(cx: &mut TestAppContext) {
     let written = stage.cx.update(|_, cx| pane.read(cx).written().len());
     stage.click(point(px(560.0), px(300.0)));
     assert_eq!(stage.cx.update(|_, cx| pane.read(cx).written().len()), written);
+}
+
+/// A page beside a view gets narrower and has nothing over it. Where there is no room
+/// for both the one that came last stays, and nothing is left under it.
+#[gpui::test]
+fn a_page_is_never_covered(cx: &mut TestAppContext) {
+    static BOTH: [About; 3] = [BOARDS[2], RIGHT[1], RIGHT[2]];
+    let host = Scripted::colored(true);
+    host.boards.set(&BOTH);
+    let mut stage = Stage::with(host, cx, 1);
+    let shown = |stage: &mut Stage| {
+        let right = at_right(stage);
+        (stage.read(|it, _| it.page), right)
+    };
+    let page = |stage: &mut Stage| {
+        stage.update(|it, window, cx| it.show_page("page", window, cx).unwrap());
+    };
+    let inbox = |stage: &mut Stage| {
+        stage.update(|it, window, cx| it.show_aside("inbox", window, cx));
+    };
+    wide(1_100.0, &mut stage);
+    page(&mut stage);
+    inbox(&mut stage);
+    assert_eq!(shown(&mut stage), (Some("page"), Some("inbox")));
+    assert_eq!(lies(&mut stage).1, Some((400.0, false)));
+    // A terminal has no room beside it any more where a page still has.
+    wide(900.0, &mut stage);
+    assert_eq!(shown(&mut stage), (Some("page"), Some("inbox")));
+    assert!(lies(&mut stage).1.is_some_and(|it| !it.1));
+    stage.update(|it, window, cx| it.set_page(None, window, cx));
+    assert!(lies(&mut stage).1.is_some_and(|it| it.1));
+    page(&mut stage);
+    // Made narrower, both stay, and still nothing is covered.
+    wide(700.0, &mut stage);
+    assert_eq!(shown(&mut stage), (Some("page"), Some("inbox")));
+    assert_eq!(lies(&mut stage).1, Some((340.0, false)));
+    stage.update(|it, window, cx| it.close_aside("inbox", window, cx));
+    inbox(&mut stage);
+    assert_eq!(shown(&mut stage), (None, Some("inbox")));
+    page(&mut stage);
+    assert_eq!((shown(&mut stage), stage.keyboard()), ((Some("page"), None), "page"));
 }
 
 #[gpui::test]

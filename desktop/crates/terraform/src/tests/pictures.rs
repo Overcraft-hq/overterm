@@ -9,10 +9,11 @@ use std::time::Duration;
 use gpui::{Context, HeadlessAppContext, Window, px, size};
 use overterm_layout::Opening;
 use overterm_terminal::TerminalSettings;
+use overterm_terraform_run::session::PlanNow;
 use overterm_window::Workspace;
 
 use super::jobs::{MOCKED, TESTED};
-use super::support::{Desk, Scripted, Views, production};
+use super::support::{Asked, Desk, Scripted, Views, production};
 use crate::ROOTS;
 use crate::jobs::Job;
 use crate::plan::Shows;
@@ -36,7 +37,7 @@ fn headless() -> Option<HeadlessAppContext> {
     Some(HeadlessAppContext::with_platform(text, Arc::new(()), renderer))
 }
 
-fn picture(dark: bool) {
+fn picture(dark: bool, wide: bool) {
     let Some(mut cx) = headless() else {
         eprintln!("no pictures: nothing here can draw");
         return;
@@ -67,12 +68,14 @@ fn picture(dark: bool) {
         platform: desk.platform.clone(),
         app,
         typed: Rc::default(),
+        asked: Asked::default(),
         views: views.clone(),
     });
-    let opened = cx.open_window(size(px(1_400.0), px(820.0)), |window, cx| {
-        window.activate_window();
-        gpui::AppContext::new(cx, |cx| Workspace::new(host, settings, true, window, cx))
-    });
+    let opened =
+        cx.open_window(size(px(if wide { 1_400.0 } else { 940.0 }), px(820.0)), |window, cx| {
+            window.activate_window();
+            gpui::AppContext::new(cx, |cx| Workspace::new(host, settings, true, window, cx))
+        });
     let window = opened.unwrap();
     type Tell<'a> = &'a mut dyn FnMut(&mut Workspace, &mut Window, &mut Context<Workspace>);
     let tell = |cx: &mut HeadlessAppContext, tell: Tell| {
@@ -120,6 +123,7 @@ fn picture(dark: bool) {
         if let Some(folder) = std::env::var_os("OVERTERM_PICTURES") {
             std::fs::create_dir_all(&folder).unwrap();
             let shade = if dark { "dark" } else { "light" };
+            let shade = if wide { shade.to_owned() } else { format!("{shade}-narrow") };
             picture.save(Path::new(&folder).join(format!("terraform-{name}-{shade}.png"))).unwrap();
         }
         let colors: std::collections::HashSet<_> = picture.pixels().map(|it| it.0).collect();
@@ -192,14 +196,77 @@ fn picture(dark: bool) {
     };
     until(&mut cx, "a test", &over);
     shoot(&mut cx, "test");
+    let plan = |cx: &mut HeadlessAppContext| {
+        cx.update_window(window.into(), |_, window, cx| {
+            roots.update(cx, |it, cx| it.plan(overterm_terraform_run::Scope::All, window, cx));
+        })
+        .unwrap();
+        until(cx, "it is over", &|cx| match &plans.read(cx).shows {
+            Shows::Plan(run, page) => {
+                run.is_over() && (page.is_some() || matches!(run.now(), PlanNow::Failed(_)))
+            }
+            _ => false,
+        });
+    };
+    let row = |cx: &mut HeadlessAppContext, named: &str| {
+        cx.update(|cx| {
+            let id = plans.read(cx).lines.iter().find_map(|it| match it {
+                crate::lines::Line::Row { id, address, .. } if address == named => Some(*id),
+                _ => None,
+            });
+            id.unwrap()
+        })
+    };
+    // Something uses what goes, and the older plan did otherwise.
+    let changed = super::support::plan().replace(
+        "\"root_module\":{\"resources\":[",
+        "\"root_module\":{\"resources\":[{\"address\":\"acme_rule.all\",\"mode\":\"managed\",\
+         \"type\":\"acme_rule\",\"name\":\"all\",\"expressions\":{\"host\":{\"references\":\
+         [\"acme_host.web.id\",\"acme_host.web\"]}}},",
+    );
+    assert!(changed.contains("acme_host.web.id"));
+    desk.says("show.stdout", &changed.replace("\"size\":20", "\"size\":40"));
+    plan(&mut cx);
+    let host = row(&mut cx, "acme_host.web");
+    cx.update(|cx| plans.update(cx, |it, cx| it.press_row(host, cx)));
+    shoot(&mut cx, "used-by");
+    cx.update_window(window.into(), |_, window, cx| {
+        let at = gpui::point(px(if wide { 1_050.0 } else { 600.0 }), px(260.0));
+        plans.update(cx, |it, cx| it.row_menu(host, at, window, cx));
+    })
+    .unwrap();
+    until(&mut cx, "a menu", &|cx| workspace.read(cx).menu_labels(cx).is_some());
+    shoot(&mut cx, "row-menu");
+    cx.update_window(window.into(), |_, window, cx| {
+        window.dispatch_keystroke(gpui::Keystroke::parse("escape").unwrap(), cx);
+    })
+    .unwrap();
+    cx.update(|cx| plans.update(cx, |it, cx| it.compare(None, cx)));
+    until(
+        &mut cx,
+        "they are compared",
+        &|cx| matches!(&plans.read(cx).shows, Shows::Compared(it) if it.said.is_some()),
+    );
+    shoot(&mut cx, "compared");
+    super::unlocking::is_locked(&desk);
+    plan(&mut cx);
+    shoot(&mut cx, "locked");
+    cx.update(|cx| plans.update(cx, |it, cx| it.show_runs(cx)));
+    until(&mut cx, "they are listed", &|cx| !plans.read(cx).runs.is_empty());
+    shoot(&mut cx, "runs");
 }
 
 #[test]
 fn it_looks_right_in_the_dark() {
-    picture(true);
+    picture(true, true);
+}
+
+#[test]
+fn it_has_room_in_a_narrow_window() {
+    picture(true, false);
 }
 
 #[test]
 fn and_in_the_light() {
-    picture(false);
+    picture(false, true);
 }

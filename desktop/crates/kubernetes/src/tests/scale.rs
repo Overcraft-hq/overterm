@@ -16,6 +16,7 @@ const CART: &str = "/api/v1/namespaces/shop/pods/cart-7f9";
 const PODS_OF_IT: usize = 10_000;
 const NODES: usize = 200;
 const APPLICATIONS: usize = 600;
+const WARNINGS: usize = 8_000;
 
 /// What the process holds, in megabytes: the made-up server's part is in it.
 fn holds() -> f64 {
@@ -64,7 +65,16 @@ fn large(fake: &Fake) {
         let nodes: Vec<_> = (0..NODES).map(node).collect();
         Reply::json(200, json!({ "kind": "NodeMetricsList", "items": nodes }).to_string())
     });
-    fake.makes("/apis/apps/v1/deployments?limit=", |_| {
+    warns(fake);
+    objects(fake);
+    fake.makes("/apis/apps/v1/deployments?limit=", |path| {
+        if !path.contains("includeObject") {
+            return listed(500, true, |at| {
+                json!({ "metadata": { "name": format!("cart-{at}"),
+                    "namespace": format!("team-{}", at % 40), "uid": format!("d{at}") },
+                    "spec": { "template": { "spec": { "containers": containers() } } } })
+            });
+        }
         let cells: Vec<_> = (0..APPLICATIONS)
             .map(|at| json!([format!("cart-{at}"), if at % 20 == 0 { "2/3" } else { "3/3" }]))
             .collect();
@@ -76,6 +86,73 @@ fn large(fake: &Fake) {
                         "app.kubernetes.io/part-of": format!("shop-{}", at % 9) } } });
         }
         Reply::json(200, all.to_string())
+    });
+}
+
+/// The warnings of a day on which much goes wrong, a page at a time.
+fn warns(fake: &Fake) {
+    fake.makes("/api/v1/events?", |path| {
+        let of = |key: &str| {
+            let value = path.split(['?', '&']).find_map(|it| it.strip_prefix(key));
+            value.and_then(|it| it.parse::<usize>().ok())
+        };
+        let (most, from) = (of("limit=").unwrap_or(WARNINGS), of("continue=").unwrap_or(0));
+        let to = (from + most).min(WARNINGS);
+        let cells: Vec<_> = (from..to)
+            .map(|at| {
+                let words = format!("Back-off restarting failed container app in pod cart-{at}");
+                let object = format!("pod/cart-{at}-7f9c4d");
+                json!([format!("{}m", at % 50), "Warning", "BackOff", object, words])
+            })
+            .collect();
+        let names = ["Last Seen", "Type", "Reason", "Object", "Message"];
+        let mut all = versioned(&names, &cells);
+        for (row, at) in (from..to).enumerate() {
+            all["rows"][row]["object"] = json!({ "kind": "PartialObjectMetadata",
+                "metadata": { "name": format!("w{at}"), "namespace": format!("team-{}", at % 40) } });
+        }
+        if to < WARNINGS {
+            all["metadata"]["continue"] = json!(to.to_string());
+        }
+        Reply::json(200, all.to_string())
+    });
+}
+
+/// Two of them, with as much around what the checks need as there is in earnest.
+fn containers() -> Value {
+    let env: Vec<_> = (0..30)
+        .map(|at| json!({ "name": format!("SETTING_{at}"), "value": "x".repeat(60) }))
+        .collect();
+    json!([{ "name": "app", "image": "git.acme.example/cart:1.4", "env": env },
+        { "name": "proxy", "image": "git.acme.example/proxy", "env": env }])
+}
+
+fn listed(count: usize, has_more: bool, of: impl Fn(usize) -> Value) -> Reply {
+    let next = if has_more { "more" } else { "" };
+    let items: Vec<_> = (0..count).map(of).collect();
+    Reply::json(200, json!({ "metadata": { "continue": next }, "items": items }).to_string())
+}
+
+/// What the health checks ask for: whole objects, no more than they want of each.
+fn objects(fake: &Fake) {
+    let meta = |name: &str, at: usize| {
+        json!({ "name": format!("{name}-{at}"), "namespace": format!("team-{}", at % 40),
+            "uid": format!("{name}{at}"), "labels": { "app": format!("cart-{at}") },
+            "annotations": { "acme.example/notes": "y".repeat(2_000) } })
+    };
+    fake.makes("/api/v1/pods?limit=200", move |_| {
+        listed(200, true, |at| {
+            let ended = json!({ "reason": "OOMKilled", "finishedAt": stamp(clusters::wall() / 1_000 - 90) });
+            json!({ "metadata": meta("cart", at), "spec": { "containers": containers() },
+                "status": { "phase": "Running", "containerStatuses": [{ "name": "app",
+                    "restartCount": at % 5, "lastState": { "terminated": ended } }] } })
+        })
+    });
+    fake.makes("/api/v1/services?limit=500", move |_| {
+        listed(500, false, |at| {
+            json!({ "metadata": meta("cart", at),
+                "spec": { "selector": { "app": format!("cart-{at}") }, "ports": [{ "port": 80 }] } })
+        })
     });
 }
 
@@ -149,6 +226,12 @@ fn scale_of_ten_thousand_pods(cx: &mut TestAppContext) {
     let failing = |it: &mut Stage| it.glance(|it| it.overview.troubles.len()).unwrap_or_default();
     stage.timed("the Overview", |it| it.glance(|it| it.is_whole) == Some(true));
     println!("with the Overview: {:.0} MB", holds());
+    stage.timed("its health", |it| it.glance(|it| it.checked().is_some()) == Some(true));
+    let (found, shown) = stage
+        .glance(|it| (it.checked().unwrap().findings.len(), it.overview.warnings.len()))
+        .unwrap();
+    println!("{found} findings, {shown} warnings shown of {WARNINGS}: {:.0} MB", holds());
+    assert!(found > 500 && shown > 0);
     stage.draws("the Overview");
     let before = failing(&mut stage);
     stage.fake.list(PODS, |it| it.put("team-3", "cart-3-7f9c4d", "CrashLoopBackOff"));
@@ -165,12 +248,15 @@ fn scale_of_ten_thousand_pods(cx: &mut TestAppContext) {
                     it.put(&format!("team-{}", at % 40), &format!("cart-{at}-7f9c4d"), status);
                 }
             });
+            if step == 0 {
+                stage.update(|it, _, cx| it.try_again(cx));
+            }
             stage.cx.executor().advance_clock(Duration::from_secs(1));
             stage.cx.run_until_parked();
         }
         held.push(holds().round());
     }
-    println!("the Overview left open, 12,000 changes: {held:?} MB");
+    println!("the Overview left open, 12,000 changes, read anew 12 times: {held:?} MB");
     stage.types(":pods");
     stage.keys("enter");
     stage.timed("back to the list", |it| it.update(|it, _, _| it.view.len()) >= PODS_OF_IT);
@@ -219,4 +305,85 @@ fn scale_of_a_log_that_goes_on(cx: &mut TestAppContext) {
     println!("a log left open, {} lines, {kept} kept: {held:?} MB", asked * 4_000);
     assert!(kept > 1_000 && kept <= overterm_logs::feed::KEEP);
     stage.draws("the log");
+}
+
+const ARGO: &str = "/apis/argoproj.io/v1alpha1/applications";
+
+/// A thousand Applications with as much around what is read as there is in earnest.
+fn applications(fake: &Fake) {
+    use overterm_kube_fake::api::{Group, resource, version};
+    let mut api = served(false);
+    let versions = vec![version("v1alpha1", vec![resource("applications", "Application", &[])])];
+    api.groups.push(Group { name: "argoproj.io", versions });
+    fake.serves(api);
+    let of = |at: usize| {
+        let resources: Vec<_> = (0..40)
+            .map(|it| {
+                json!({ "kind": "Deployment", "group": "apps", "version": "v1",
+                    "name": format!("cart-{at}-{it}"), "namespace": format!("team-{}", at % 40),
+                    "status": "Synced", "health": { "status": "Healthy" } })
+            })
+            .collect();
+        let (sync, health) = match at % 20 {
+            0 => ("OutOfSync", "Healthy"),
+            1 => ("Synced", "Degraded"),
+            _ => ("Synced", "Healthy"),
+        };
+        json!({ "apiVersion": "argoproj.io/v1alpha1", "kind": "Application",
+            "metadata": { "name": format!("cart-{at}"), "namespace": "argocd",
+                "uid": format!("a{at}"), "resourceVersion": "3",
+                "creationTimestamp": stamp(clusters::wall() / 1_000 - 90_000) },
+            "spec": { "source": { "path": format!("apps/cart-{at}"), "targetRevision": "main",
+                    "repoURL": format!("https://git.acme.example/shop/fleet-{}.git", at % 12) },
+                "destination": { "name": "in-cluster", "namespace": format!("team-{}", at % 40) } },
+            "status": { "resources": resources, "sync": { "status": sync,
+                    "revision": "5d0c1e2a5d0c1e2a5d0c1e2a5d0c1e2a5d0c1e2a" },
+                "health": { "status": health } } })
+    };
+    let all = (0..1_000).map(|at| (of(at), json!([format!("cart-{at}"), "Synced", "Healthy"])));
+    gitops::lists(fake, ARGO, &["Name", "Sync Status", "Health Status"], all.collect());
+}
+
+#[gpui::test]
+#[ignore = "measures, in release"]
+fn scale_of_a_thousand_applications(cx: &mut TestAppContext) {
+    let mut stage = Stage::with(options(), cx);
+    applications(&stage.fake);
+    println!("before: {:.0} MB", holds());
+    stage.toggle();
+    stage.timed("the cluster", |it| {
+        it.update(|it, _, _| it.looks.as_ref().is_some_and(|it| it.discovery.is_some()))
+    });
+    stage.update(|it, _, cx| it.show_namespaces(Scope::all(), cx));
+    stage.types("g");
+    let rows = |it: &mut Stage| it.gitops(|it| it.made.section.rows.len()).unwrap_or_default();
+    stage.timed("GitOps", |it| rows(it) == 1_000);
+    println!("with GitOps: {:.0} MB", holds());
+    stage.draws("GitOps");
+    // What is Ready is hidden among so many.
+    assert_eq!(stage.lines().len(), 100);
+    // A selector for a test isn't in a release build.
+    stage.update(|it, _, cx| {
+        let gitops = it.gitops().unwrap().clone();
+        gitops.update(cx, |it, cx| it.hide_ready(false, cx));
+    });
+    assert_eq!(stage.lines().len(), 1_000);
+    stage.draws("all of them");
+    let one = Instant::now();
+    stage.types("GG");
+    println!("grouped twice: {:.1?}", one.elapsed());
+    stage.draws("grouped");
+    // It goes up by about an answer's length: `vmmap` has it as blocks that are free, kept
+    // by the system's allocator, and `heap` finds no more in use after forty times than one.
+    let mut held = Vec::new();
+    for _ in 0..12 {
+        stage.update(|it, _, cx| it.try_again(cx));
+        for _ in 0..25 {
+            stage.cx.executor().advance_clock(Duration::from_secs(1));
+            stage.cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(4));
+        }
+        held.push(holds().round());
+    }
+    println!("left open, read anew 12 times: {held:?} MB");
 }

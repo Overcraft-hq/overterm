@@ -20,21 +20,23 @@ use overterm_activity::agent::Agent;
 use overterm_activity_page::{ACTIVITY, Activity, Link};
 use overterm_agents::start::Conversation;
 use overterm_agents_view::{AGENTS, Agents, SESSION, SESSIONS, Shows};
+use overterm_checkpoints_view::{CHECKPOINTS, Checkpoints};
+use overterm_command_line::typed::Shell;
 use overterm_disk_page::{DISK, Disk};
 use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
 use overterm_files::{FILES, Files};
 use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, Shown, TabInfo};
-use overterm_kubernetes::{KUBERNETES, Kubernetes};
+use overterm_kubernetes::{KUBERNETES, Kubernetes, Typed};
 use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
 use overterm_platform::Folder;
 use overterm_tasks_view::COMPARISON;
-use overterm_terminal::{TerminalPane, TerminalSettings};
+use overterm_terminal::{Named, TerminalPane, TerminalSettings};
 use overterm_terraform_view::{PLAN, Plans, ROOTS, Roots};
 use overterm_window::{
-    About, Corner, Entry, Host, Item, Left, MenuItem, Panel, Recalled, Says, TAB_LIST, TabList,
-    Takes, TellCheckout, Where, Wishes, Word, WordIs, Workspace,
+    About, Corner, Entry, Front, Host, Item, Left, MenuItem, Moment, Panel, Recalled, Row, Says,
+    TAB_LIST, TabList, Takes, TellCheckout, Where, Wishes, Word, WordIs, Workspace,
 };
 
 use crate::NAME;
@@ -52,11 +54,12 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 12] = [
+pub static PANELS: [&About; 13] = [
     &FILES,
     &TAB_LIST,
     &SESSIONS,
     &INBOX,
+    &CHECKPOINTS,
     &AGENTS,
     &COMPARISON,
     &ACTIVITY,
@@ -81,6 +84,7 @@ impl Host for Editing {
         if let Some(tag) = &tag {
             variables.extend(self.agents.update(cx, |it, _| it.enter(tag)));
         }
+        variables.extend(crate::helpers::path(&self.launch.platform));
         let launch = overterm_terminal::Launch { directory, variables, ..self.launch.clone() };
         let pane = match TerminalPane::open(launch, settings, window, cx) {
             Ok(pane) => pane,
@@ -113,7 +117,17 @@ impl Host for Editing {
     }
 
     fn new_task(&self, workspace: &Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
-        crate::tasks::ask(self, workspace, window, cx);
+        crate::tasks::ask(self, workspace, None, window, cx);
+    }
+
+    fn ask_agent(
+        &self,
+        brief: overterm_agents::brief::Brief,
+        workspace: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) {
+        crate::asking::ask(self, brief, workspace, window, cx);
     }
 
     fn is_missing(&self, agent: Agent, cx: &mut App) -> Option<Task<bool>> {
@@ -132,6 +146,10 @@ impl Host for Editing {
 
     fn opener(&self, _: &App) -> Option<SharedString> {
         self.kept.opener().map(|it| it.1.into())
+    }
+
+    fn open_named(&self, named: &Named, window: &mut Window, cx: &mut Context<Workspace>) {
+        crate::named::open(self, named, window, cx);
     }
 
     fn open_elsewhere(
@@ -173,6 +191,8 @@ impl Host for Editing {
         let wishes = move |cx: &App| settings.read(cx).disk();
         let disk =
             Disk::new(self.disk.clone(), crate::tasks::Shown(self.clone()), wishes, window, cx);
+        let records = Rc::new(crate::records::Shown(self.records.clone()));
+        let checkpoints = Checkpoints::new(records, cx);
         let shown = Rc::new(crate::tasks::Shown(self.clone()));
         let (board, comparison) = overterm_tasks_view::panels(shown, cx);
         let reads = overterm_agents_view::Reads {
@@ -184,11 +204,17 @@ impl Host for Editing {
         let earlier = Rc::new(crate::earlier::Earlier::new(self.clone()));
         let (sessions, session) = overterm_agents_view::earlier(earlier, window, cx);
         let home = self.launch.platform.folders().path(Folder::Home).to_owned();
-        let types: overterm_kubernetes::Types = Rc::new(move |workspace, line, window, cx| {
-            type_in(workspace, home.clone(), line, false, window, cx);
-        });
+        let types: overterm_kubernetes::Types =
+            Rc::new(move |workspace, typed, window, cx| match typed {
+                Typed::Line(line) => type_in(workspace, home.clone(), line, false, window, cx),
+                Typed::Kubeconfig { value, folder } => {
+                    let folder = folder.unwrap_or_else(|| home.clone());
+                    set_in(workspace, folder, "KUBECONFIG", value, window, cx);
+                }
+            });
         let kubernetes = Kubernetes::new(self.clusters.clone(), types, window, cx);
-        let plans = Plans::new(&self.terraform, cx);
+        let around = Rc::new(crate::terraform::Beside);
+        let plans = Plans::new(&self.terraform, around, cx);
         let types = Rc::new(
             |it: &mut Workspace,
              folder: PathBuf,
@@ -204,6 +230,7 @@ impl Host for Editing {
             Rc::new(TabList::new(cx)),
             Rc::new(sessions),
             Rc::new(Inbox::showing(left_behind, cx)),
+            Rc::new(checkpoints),
             Rc::new(agents),
             Rc::new(comparison),
             Rc::new(activity),
@@ -215,8 +242,25 @@ impl Host for Editing {
         ]
     }
 
+    fn link_to(&self, tab: TabId, name: &str) -> Option<String> {
+        crate::links::come_here(&self.launch.platform).then(|| crate::links::to_tab(tab, name))
+    }
+
+    fn queue_prompt(
+        &self,
+        pane: PaneId,
+        workspace: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) {
+        let prompts = self.agents.read(cx).prompts().clone();
+        crate::prompts::show(&prompts, pane, workspace, window, cx);
+    }
+
     fn says_of(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Says {
-        let mut says = self.agents.read(cx).says_of(terminal);
+        let agents = self.agents.read(cx);
+        let mut says = agents.says_of(terminal);
+        says.bar.extend(agents.prompts().read(cx).says_of(terminal));
         // The ports last, beside what the tab's mark says.
         says.bar.extend(self.reads.port_words(terminal, cx));
         says
@@ -225,6 +269,10 @@ impl Host for Editing {
     fn word_pressed(&self, terminal: &Entity<TerminalPane>, word: &Word, cx: &mut App) {
         match word.is {
             WordIs::Pill(_) => self.reads.open_port(terminal, word, cx),
+            WordIs::Opens => {
+                let prompts = self.agents.read(cx).prompts().clone();
+                crate::prompts::show_of(&prompts, terminal, cx);
+            }
             _ => self.agents.update(cx, |it, cx| it.word_pressed(terminal, cx)),
         }
     }
@@ -232,6 +280,16 @@ impl Host for Editing {
     fn word_lines(&self, terminal: &Entity<TerminalPane>, word: &Word, cx: &App) -> Vec<Entry> {
         let has_page = self.settings.read(cx).activity().is_on;
         self.reads.port_lines(terminal, word, has_page, cx)
+    }
+
+    fn agent_is_at(
+        &self,
+        moment: Moment,
+        agent: Agent,
+        folder: &Path,
+        cx: &mut Context<Workspace>,
+    ) {
+        self.records.update(cx, |it, cx| it.at(moment, agent, folder, cx));
     }
 
     fn can_suspend(&self) -> bool {
@@ -318,6 +376,18 @@ impl Host for Editing {
     fn menus(&self) -> Vec<gpui::Menu> {
         // A Mac has a bar for them.
         if cfg!(target_os = "macos") { Vec::new() } else { crate::menu_bar::menus() }
+    }
+
+    fn commands(&self) -> Vec<gpui::Menu> {
+        crate::menu_bar::menus()
+    }
+
+    fn leaves_to_menus(&self, action: &dyn gpui::Action) -> bool {
+        crate::menu_bar::is_left_to_it(action)
+    }
+
+    fn rows(&self, front: &Front, cx: &mut App) -> Option<Task<Vec<Row>>> {
+        crate::tasks::preset_rows(self, front, cx)
     }
 
     fn sidebar(&self, _: &App) -> Sidebar {
@@ -486,6 +556,64 @@ pub fn type_in(
     .detach();
 }
 
+/// A new terminal with a variable set in it, in the words of its own shell and once that has
+/// read the person's files, which may set the same one.
+fn set_in(
+    workspace: &mut Workspace,
+    folder: PathBuf,
+    name: &'static str,
+    value: String,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let after = workspace.tabs().selected_id();
+    workspace.open_terminal(Some(folder), Opening::Here, after, window, cx);
+    let Some(terminal) = workspace.front_terminal().map(Entity::downgrade) else { return };
+    cx.spawn_in(window, async move |this, cx| {
+        let begun = Instant::now();
+        let shell = loop {
+            let shell =
+                terminal.read_with(cx, |it, _| it.root().and(it.program()).map(str::to_owned));
+            match shell {
+                Err(_) => return,
+                Ok(Some(shell)) => break Some(shell),
+                Ok(None) if begun.elapsed() > PATIENCE => break None,
+                Ok(None) => cx.background_executor().timer(MOMENT).await,
+            }
+        };
+        let line = match &shell {
+            Some(shell) => variable(shell, name, &value)
+                .ok_or_else(|| format!("Overterm doesn’t know how {shell} is told")),
+            None => Err("no shell started in it".to_owned()),
+        };
+        let set = match line {
+            Ok(line) => types(&terminal, &line, true, cx).await,
+            Err(why) => Some(Err(why)),
+        };
+        let Some(Err(why)) = set else { return };
+        here::update(&this, cx, |workspace, window, cx| {
+            let words = format!("{name} wasn’t set in the new terminal: {why}");
+            let corner = Corner { title: "Terminal".into(), words: words.into(), open: None };
+            workspace.show_corner(corner, |_, _, _| (), window, cx);
+        });
+    })
+    .detach();
+}
+
+/// The line that sets a variable for all that `shell` starts after it. None: nobody here
+/// knows how, or it has no way to write the value.
+fn variable(shell: &str, name: &str, value: &str) -> Option<String> {
+    let words = |words: &[&str]| words.iter().map(|it| (*it).to_owned()).collect::<Vec<_>>();
+    let shell = Shell::named(shell)?;
+    match shell {
+        Shell::Posix => shell.line(&[], "export", &words(&[&format!("{name}={value}")])),
+        Shell::Fish => shell.line(&[], "set", &words(&["-gx", name, value])),
+        Shell::PowerShell { .. } => {
+            Some(shell.line(&[(name, value)], "", &[])?.trim_end_matches([' ', ';']).to_owned())
+        }
+    }
+}
+
 /// Types it, and Return where it `runs`, or says why not. What is told is whether the shell
 /// marks its prompts, as it was before Return: a fast one has left it by the time that
 /// anybody asks after. None: the terminal is gone.
@@ -641,6 +769,16 @@ impl Left for Before {
     fn goes_on(&mut self, pane: &Entity<TerminalPane>, agent: &SavedAgent, cx: &mut App) {
         self.0.update(cx, |left, cx| left.goes_on(pane, agent, cx));
     }
+
+    fn waits(
+        &mut self,
+        pane: &Entity<TerminalPane>,
+        prompts: serde_json::Value,
+        its: bool,
+        cx: &mut App,
+    ) {
+        self.0.update(cx, |left, cx| left.waits(pane, prompts, its, cx));
+    }
 }
 
 /// A window of the last time: what is in it, and where it is opened.
@@ -671,6 +809,7 @@ pub fn workspace(
     editing.session.update(cx, |session, cx| session.follow(&this, cx));
     Told::follow(&editing.told, &this, window, cx);
     editing.agents.update(cx, |agents, cx| agents.follow(&this, cx));
+    editing.turns.update(cx, |turns, cx| turns.follow(&this, cx));
     let settings = editing.settings.clone();
     let every = move |cx: &App| settings.read(cx).activity().every;
     editing.reads.follows_ports(window, every, cx);

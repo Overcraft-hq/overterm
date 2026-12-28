@@ -58,11 +58,22 @@ pub fn text(
         format!("    <key>{key}</key>\n    <string>{}</string>\n", escaped(&value))
     };
     let entries: String = words.into_iter().chain(wants).map(entry).collect();
+    // Whatever else would claim them takes them from the app that people have.
+    let links = match app.id == App::OVERTERM.id {
+        true => format!(
+            "    <key>CFBundleURLTypes</key>\n    <array>\n        <dict>\n            \
+             <key>CFBundleURLName</key>\n            <string>{}</string>\n            \
+             <key>CFBundleURLSchemes</key>\n            <array>\n                \
+             <string>overterm</string>\n            </array>\n        </dict>\n    </array>\n",
+            app.id
+        ),
+        false => String::new(),
+    };
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
          <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \
          \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
-         <plist version=\"1.0\">\n<dict>\n{entries}    \
+         <plist version=\"1.0\">\n<dict>\n{entries}{links}    \
          <key>NSHighResolutionCapable</key>\n    <true/>\n</dict>\n</plist>\n"
     )
 }
@@ -92,5 +103,12 @@ mod tests {
             said.contains("<string>a&amp;b</string>") && said.contains("<string>15.4</string>")
         );
         assert!(said.contains(App::PREVIEW.id) && App::PREVIEW.id != App::OVERTERM.id);
+    }
+
+    #[test]
+    fn links_are_the_shipped_apps() {
+        let said = text(&App::OVERTERM, "app", "1.2.3", "45", "a", Version(15, 4, 0));
+        assert!(said.contains("<key>CFBundleURLSchemes</key>"));
+        assert_eq!(said.matches("<string>overterm</string>").count(), 1);
     }
 }

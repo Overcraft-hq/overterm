@@ -6,12 +6,13 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{Task, TestAppContext};
+use overterm_agents::card::Agent;
 use overterm_agents::question::{Asks, Question};
 use overterm_agents::screen::Screen;
 use overterm_layout::TabId;
 
 use super::support::Stage;
-use crate::Answered;
+use crate::{Answered, Moment};
 
 const WORKS: &str = "\x1b[2J\x1b[HWorking on it\r\n";
 
@@ -278,4 +279,22 @@ fn it_goes_on_whatever_happens_to_the_window(cx: &mut TestAppContext) {
     }
     assert_eq!(second.cx.update(|_, cx| terminal.read(cx).written()), b"3\r");
     assert!(second.read(|it, _| !it.panes[&pane].is_answered()));
+}
+
+/// Told as the words go, and not where nothing is typed.
+#[gpui::test]
+fn who_keeps_the_checkout_hears_before_a_prompt(cx: &mut TestAppContext) {
+    let mut bench = Bench::new("claude", cx);
+    let root = if cfg!(windows) { "/C:" } else { "" };
+    bench.shows(&format!("\x1b]7;file://localhost{root}/work/shop\x07"));
+    let ask = bench.asks("make test", 1);
+    bench.shows(&ask);
+    let _told = bench.reply("and now the tax");
+    assert!(bench.stage.host.moments.borrow().is_empty() && bench.keys().is_empty());
+    bench.shows("\x1b[2J\x1b[H────\r\n❯ \r\n────\r\n");
+    let _told = bench.reply("and now the tax");
+    let moments = bench.stage.host.moments.take();
+    let told: Vec<_> = moments.iter().map(|it| (it.0, it.1)).collect();
+    let is_typed = !bench.keys().is_empty();
+    assert_eq!(told, [(Moment::BeforePrompt, Agent::Claude)], "typed: {is_typed}");
 }

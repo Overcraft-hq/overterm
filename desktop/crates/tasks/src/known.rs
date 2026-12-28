@@ -24,6 +24,8 @@ pub struct Read {
     pub tasks: Vec<Begun>,
     /// Those of the repository in front that aren't its first checkout.
     pub worktrees: Vec<Worktree>,
+    /// That first checkout.
+    pub main: Option<Worktree>,
     /// They can't be reached, and nobody says that they were deleted.
     pub away: HashSet<PathBuf>,
     /// The folders that were asked about as they are without links.
@@ -44,6 +46,8 @@ pub struct Measured {
 pub enum Does {
     /// To its tab, else a tab in it again, with its agent in its own conversation.
     Open(PathBuf),
+    /// A new tab in it, whatever is open: of a folder that has other worktrees below it.
+    OpenNew(PathBuf),
     Restore(Box<Begun>),
     Archive(PathBuf),
     Remove(PathBuf),
@@ -238,12 +242,7 @@ impl Known {
 
     /// The tabs as they are now: nothing is read for that.
     fn tell(&mut self, cx: &mut Context<Self>) {
-        let real = self.read.as_ref().map(|it| &it.real);
-        let mut tabs = Vec::new();
-        for (tab, folder) in folders(cx) {
-            let folder = real.and_then(|it| it.get(&folder)).cloned().unwrap_or(folder);
-            tabs.push(Tab { folder, ..tab });
-        }
+        let tabs = tabs(self.read.as_ref().map(|it| &it.real), cx);
         if tabs != self.tabs {
             self.tabs = tabs;
             cx.notify();
@@ -279,7 +278,16 @@ impl Known {
     }
 }
 
-fn folders(cx: &App) -> Vec<(Tab<TabId>, PathBuf)> {
+/// Each in its folder as that is without links, where that was asked.
+pub(crate) fn tabs(real: Option<&HashMap<PathBuf, PathBuf>>, cx: &App) -> Vec<Tab<TabId>> {
+    let one = |(tab, folder): (Tab<TabId>, PathBuf)| {
+        let folder = real.and_then(|it| it.get(&folder)).cloned().unwrap_or(folder);
+        Tab { folder, ..tab }
+    };
+    folders(cx).into_iter().map(one).collect()
+}
+
+pub(crate) fn folders(cx: &App) -> Vec<(Tab<TabId>, PathBuf)> {
     let all = windows(cx);
     let all = all.iter().filter_map(|it| it.read(cx).ok());
     let tabs = all.flat_map(|it| it.tabs().iter().map(move |tab| (it, tab)));

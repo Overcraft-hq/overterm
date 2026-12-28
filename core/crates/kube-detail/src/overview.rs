@@ -3,9 +3,9 @@
 
 mod access;
 mod cluster;
-mod network;
+pub(crate) mod network;
 mod other;
-mod pod;
+pub(crate) mod pod;
 mod storage;
 #[cfg(test)]
 mod tests;
@@ -51,7 +51,7 @@ impl Item {
         Self { label: label.into(), value: value.into(), ..Self::default() }
     }
 
-    fn tone(self, tone: Tone) -> Self {
+    pub(crate) fn tone(self, tone: Tone) -> Self {
         Self { tone, ..self }
     }
 
@@ -60,15 +60,15 @@ impl Item {
         if is { self.tone(tone) } else { self }
     }
 
-    fn mono(self) -> Self {
+    pub(crate) fn mono(self) -> Self {
         Self { is_mono: true, ..self }
     }
 
-    fn link(self, link: Option<Link>) -> Self {
+    pub(crate) fn link(self, link: Option<Link>) -> Self {
         Self { link, ..self }
     }
 
-    fn detail(self, detail: Option<impl Into<String>>) -> Self {
+    pub(crate) fn detail(self, detail: Option<impl Into<String>>) -> Self {
         Self { detail: detail.map(Into::into), ..self }
     }
 }
@@ -82,7 +82,7 @@ pub struct Section {
 }
 
 impl Section {
-    fn new(title: impl Into<String>, items: Vec<Item>) -> Self {
+    pub(crate) fn new(title: impl Into<String>, items: Vec<Item>) -> Self {
         Self { title: title.into(), items, folds: false }
     }
 

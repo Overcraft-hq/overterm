@@ -1,12 +1,17 @@
 //! What lies behind a row: one object beside the list, read while it shows.
 
-mod events;
-mod history;
+mod changes;
+pub mod events;
+pub mod history;
 pub mod logs;
 pub mod metrics;
 mod overview;
-mod text;
-mod view;
+mod reach;
+mod runs;
+pub mod served;
+pub mod text;
+pub mod usage;
+pub mod view;
 
 use std::sync::Arc;
 
@@ -26,11 +31,11 @@ use overterm_kube_rows::row::{Id, RowId};
 use overterm_kube_rows::scope::Scope;
 use overterm_kube_rows::selectors::Selectors;
 
-pub use logs::LogLook;
+pub use logs::{LogLook, WantedLog};
 pub use metrics::ChartLook;
 
 use crate::kubectl;
-use crate::page::{Followed, Looks, Page};
+use crate::page::{Followed, Looks, NO_OBJECT, Page};
 
 /// The object that shows.
 pub struct Opened {
@@ -40,9 +45,19 @@ pub struct Opened {
     /// The pods it selects, while they are listed or their logs are read.
     pub pods: Option<(Selectors, Followed)>,
     pub yaml: Option<text::Text>,
+    /// The same as the server sent it, while somebody has asked to see that.
+    pub served: Option<served::Served>,
     pub picked: logs::Picked,
+    /// Lines that are held above its log.
+    pub pins: Vec<overterm_logs::errors::Pin>,
+    /// What of a merged log is read, while it is typed.
+    pub form: Option<logs::Form>,
     /// The change of its history that is laid open, by its entry, and what is new in it.
     pub change: Option<(String, Vec<Line>)>,
+    /// How far back a namespace's changes go.
+    pub window: overterm_kube_detail::changes::Window,
+    /// The run of a CronJob that the keys are on.
+    pub run: Option<String>,
     pub charts: Option<metrics::Charts>,
     pub scroll: ScrollHandle,
     pub lines: UniformListScrollHandle,
@@ -69,7 +84,7 @@ pub fn resolve<'a>(link: &Link, discovery: &'a Discovery) -> Option<&'a Served> 
     Some(found.find(|it| Some(&*it.kind.version) == version).unwrap_or(first))
 }
 
-fn place_of(served: &Served, namespace: Option<&str>, name: &str) -> Place {
+pub fn place_of(served: &Served, namespace: Option<&str>, name: &str) -> Place {
     let namespace = namespace.filter(|_| served.kind.namespaced);
     Place::new(served.kind.clone(), &served.name, namespace, name)
 }
@@ -146,8 +161,13 @@ impl Page {
             _runs: cx.background_executor().spawn(runs),
             pods: None,
             yaml: None,
+            served: None,
             picked: logs::Picked::default(),
+            pins: Vec::new(),
+            form: None,
             change: None,
+            window: Default::default(),
+            run: None,
             charts: None,
             scroll: ScrollHandle::new(),
             lines: UniformListScrollHandle::new(),
@@ -168,6 +188,9 @@ impl Page {
                 }
                 detail.look(tab, is_shown);
             });
+        }
+        if let Some(opened) = self.opened_detail_mut().filter(|_| !is_shown || tab != Tab::Yaml) {
+            opened.served = None;
         }
         self.follow_pods(cx);
         self.chart_again(cx);
@@ -228,10 +251,11 @@ impl Page {
                 }
             }
         }
-        self.pick_previous(cx);
+        self.pick_log(cx);
         if self.tab == Tab::Metrics {
             self.chart_again(cx);
         }
+        self.tell_agent(cx);
         cx.notify();
     }
 
@@ -244,7 +268,16 @@ impl Page {
     /// `l`, `i`, `v`, `h`, `m`: that tab of the row that is chosen, else of what shows.
     pub fn open_tab(&mut self, tab: Tab, cx: &mut Cx<Self>) {
         let chosen = overterm_resource_list::chosen_names(self);
-        let chosen = chosen.first().and_then(|it| self.place_of_row(it));
+        let chosen = match self.gitops().map(|it| it.read(cx).chosen()) {
+            Some(Some(of)) => {
+                let Some(place) = self.place_of_gitops(&of) else {
+                    return self.say(NO_OBJECT, cx);
+                };
+                Some(place)
+            }
+            Some(None) => None,
+            None => chosen.first().and_then(|it| self.place_of_row(it)),
+        };
         let shown = self.opened_detail().map(|it| it.place.clone());
         let Some(place) = chosen.or(shown) else {
             return self.say("Nothing is selected.", cx);
@@ -296,10 +329,21 @@ impl Page {
     }
 
     pub fn go_back(&mut self, cx: &mut Cx<Self>) {
+        if self.is_over_its_app(cx) {
+            self.leave_detail(cx);
+            return;
+        }
         let Some(looks) = &mut self.looks else { return };
         if let Some(place) = looks.visits.go_back().cloned() {
             self.show_place(place, cx);
         }
+    }
+
+    /// Whether it was opened from the page of an app, which is still under it.
+    pub fn is_over_its_app(&self, cx: &Cx<Self>) -> bool {
+        let (Some(looks), Some(gitops)) = (&self.looks, self.gitops()) else { return false };
+        let from = gitops.read(cx).has_gone_to().and_then(|it| looks.place_of_link(it));
+        from.is_some() && from.as_ref() == looks.opened.as_ref().map(|it| &it.place)
     }
 
     pub fn go_forward(&mut self, cx: &mut Cx<Self>) {
@@ -311,13 +355,21 @@ impl Page {
 
     /// Whether there was one.
     pub fn close_detail(&mut self, window: &mut Window, cx: &mut Cx<Self>) -> bool {
+        let was_open = self.leave_detail(cx);
+        if was_open {
+            window.focus(&self.focus, cx);
+        }
+        was_open
+    }
+
+    /// The same without a word to the keyboard.
+    pub fn leave_detail(&mut self, cx: &mut Cx<Self>) -> bool {
         let Some(looks) = self.looks.as_mut().filter(|it| it.opened.is_some()) else {
             return false;
         };
         looks.opened = None;
         looks.visits.leave();
         self.chart_again(cx);
-        window.focus(&self.focus, cx);
         cx.notify();
         true
     }
@@ -329,7 +381,15 @@ impl Page {
         let discovery = looks.discovery.as_ref()?;
         let served = discovery.kinds().iter().find(|it| it.kind == place.kind)?;
         let id = Id { namespace: place.namespace.as_deref(), name: &place.name };
-        let (since, stamps) = (self.log.since.seconds(), self.log.has_times);
+        let from = opened.kept.read(|it| match it.logs() {
+            Logs::One(log) => log.from.clone(),
+            _ => None,
+        });
+        let since = match from {
+            Some(from) => Some(kubectl::Since::Time(from)),
+            None => self.log.since.seconds().map(kubectl::Since::Seconds),
+        };
+        let stamps = self.log.has_times;
         let logs = opened.kept.read(|it| match it.logs() {
             _ if self.tab != Tab::Logs => None,
             Logs::None => None,
