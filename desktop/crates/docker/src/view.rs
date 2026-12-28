@@ -267,6 +267,7 @@ impl DockerPage {
                 let body = match self.tab {
                     Tab::Overview => self.container_overview(&container, cx),
                     Tab::Logs => self.logs_tab(cx),
+                    Tab::Inspect => self.inspect_tab(cx),
                     Tab::Events => self.events_tab(&container, cx),
                 };
                 (container.name(), body)
@@ -336,6 +337,7 @@ impl DockerPage {
                 .gap(px(4.0))
                 .child(tab("Overview", Tab::Overview, "i", cx))
                 .child(tab("Logs", Tab::Logs, "l", cx))
+                .child(tab("Inspect", Tab::Inspect, "y", cx))
                 .child(tab("Events", Tab::Events, "v", cx))
         });
         let shut =

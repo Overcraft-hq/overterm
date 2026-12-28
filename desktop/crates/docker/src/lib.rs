@@ -11,10 +11,12 @@
 //! | `list` | a row's look and cells, and what a press does |
 //! | `view` | the sections, the head, the detail |
 //! | `logs` | the detail's Logs tab, followed while it shows |
+//! | `inspect` | the detail's Inspect tab: the JSON, its secrets hidden, folded and searched |
 //! | `keys` | every key of its own, and the sheet of them |
 //! | `verbs` | what can be done to the selection |
 
 mod hub;
+mod inspect;
 mod keys;
 mod list;
 mod logs;

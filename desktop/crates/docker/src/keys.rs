@@ -19,6 +19,7 @@ pub enum Does {
     Logs,
     Events,
     Overview,
+    Inspect,
 }
 
 pub struct Key {
@@ -43,7 +44,7 @@ const SECTIONS: &str = "Sections";
 const NAVIGATION: &str = "Navigation";
 const ROW: &str = "The selection";
 
-pub const KEYS: [Key; 10] = [
+pub const KEYS: [Key; 11] = [
     key(SECTIONS, "1", Does::Show(Section::Containers), "Containers"),
     key(SECTIONS, "2", Does::Show(Section::Images), "Images"),
     key(SECTIONS, "3", Does::Show(Section::Volumes), "Volumes"),
@@ -64,6 +65,7 @@ pub const KEYS: [Key; 10] = [
     key(ROW, "l", Does::Logs, "Logs, in the detail"),
     key(ROW, "v", Does::Events, "Events, in the detail: what the engine said happened to it"),
     key(ROW, "i", Does::Overview, "Overview, in the detail"),
+    key(ROW, "y", Does::Inspect, "Inspect — the container's raw JSON, its secrets hidden"),
 ];
 
 /// The list's own keys, for the sheet.
@@ -140,10 +142,11 @@ impl DockerPage {
             Does::Filter => self.focus_filter(window, cx),
             Does::Command => self.open_bar(window, cx),
             Does::Keys => self.shows_keys = true,
-            Does::Logs | Does::Events | Does::Overview => {
+            Does::Logs | Does::Events | Does::Overview | Does::Inspect => {
                 let tab = match does {
                     Does::Logs => Tab::Logs,
                     Does::Events => Tab::Events,
+                    Does::Inspect => Tab::Inspect,
                     _ => Tab::Overview,
                 };
                 self.show_tab(tab, cx);
@@ -160,7 +163,11 @@ impl DockerPage {
         };
         let is_container = matches!(name, crate::rows::Name::Container(_));
         if tab != Tab::Overview && !is_container {
-            let words = if tab == Tab::Logs { "l" } else { "v" };
+            let words = match tab {
+                Tab::Logs => "l",
+                Tab::Inspect => "y",
+                _ => "v",
+            };
             return self.refuse(format!("{words} is a container's: select one"), cx);
         }
         self.open_detail(name, cx);
