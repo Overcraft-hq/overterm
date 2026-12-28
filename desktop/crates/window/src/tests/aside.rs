@@ -115,7 +115,9 @@ fn a_terminal_gets_narrower_after_the_view(cx: &mut TestAppContext) {
         wide(width as f32, &mut stage);
         let columns = columns(&mut stage);
         let (end, Some(view)) = lies(&mut stage) else { panic!() };
-        assert_eq!(end, width as f32 - 20.0 - view, "at {width}");
+        // To the pixel: a view a column's width wide may end in a fraction of one.
+        let wanted = width as f32 - 20.0 - view;
+        assert!((end - wanted).abs() <= 0.5, "at {width}: {end}, not {wanted}");
         assert!(view <= before, "at {width}: {view}, before {before}");
         // It has its eighty columns until the view can't give any more.
         assert!(columns >= 80 || view <= 340.0, "at {width}: {columns} beside {view}");
