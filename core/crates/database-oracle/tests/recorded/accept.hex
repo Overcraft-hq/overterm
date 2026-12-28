@@ -1,0 +1,8 @@
+# Recorded by OracleNIO's mock server (Sources/OracleMockServer/Messages/ConnectMessage.swift,
+# github.com/lovetodream/oracle-nio at 1.0.0-rc.4), Apache-2.0, Copyright (c) 2023-2025
+# Timo Zacherl and the OracleNIO project authors. One packet a paragraph.
+
+00 3D 00 00 02 00 00 00 01 3F 00 01 00 00 00 00
+01 00 00 00 00 3D C5 00 00 00 00 00 00 00 00 00
+00 00 20 00 00 00 20 00 00 12 00 00 00 74 99 CA
+F8 4C 3F 33 75 35 68 16 09 63 2C D5 ED

@@ -1,0 +1,712 @@
+//! The driver against a stand-in Oracle listener on 127.0.0.1: the recorded
+//! 23ai ACCEPT and protocol answer (tests/recorded, from OracleNIO,
+//! Apache-2.0), then a server side of O5LOGON made here — its half of the
+//! session key, the client's password read back and checked, its proof —
+//! then queries: recorded and made rows, a fetch, a repeated column, a CLOB
+//! defined and its start read, the server's break and reset, a refusal, a
+//! read-only connection's transaction. No real server, nothing beyond
+//! 127.0.0.1.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use futures::executor::block_on;
+use overterm_database::connection::SslMode;
+use overterm_database::driver::Driver;
+use overterm_database::result::DatabaseError;
+use overterm_database_oracle::auth::{self, Challenge};
+use overterm_database_oracle::buf::{Reader, Writer, from_hex, hex_upper};
+use overterm_database_oracle::packet;
+use overterm_database_oracle::{OracleConfig, OracleDriver};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+use zeroize::Zeroizing;
+
+const PASSWORD: &str = "tiger pass";
+const VERIFIER_DATA: &str = "6E4F2A1B3C5D7E8F9A0B1C2D3E4F5061";
+const CSK_SALT: &str = "A0A1A2A3A4A5A6A7A8A9AAABACADAEAFB0B1B2B3B4B5B6B7B8B9BABBBCBDBEBF";
+
+#[derive(Clone, Default)]
+struct Behaviour {
+    /// The listener refuses with this error number.
+    refuse: Option<u32>,
+    /// The server's proof is made with the wrong key.
+    false_proof: bool,
+    /// A listener before 23ai: no fast sign-in, no end-of-request message.
+    classic: bool,
+    /// TCPS with this certificate; `renegotiate`: a RESEND asking for the
+    /// handshake again after the first connect.
+    tls: Option<Arc<rustls::ServerConfig>>,
+    renegotiate: bool,
+    /// What the client sent, a line each: function codes and SQL.
+    seen: Arc<Mutex<Vec<String>>>,
+}
+
+fn recorded(name: &str) -> Vec<u8> {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/recorded").join(format!("{name}.hex"));
+    let text = std::fs::read_to_string(path).expect("the recording");
+    text.lines()
+        .filter(|it| !it.starts_with('#'))
+        .flat_map(|line| {
+            line.split_whitespace()
+                .map(|it| u8::from_str_radix(it, 16).expect("hex"))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// The recorded fast sign-in answer up to its parameters: its protocol and
+/// data types messages.
+fn protocol_and_types() -> Vec<u8> {
+    let packet = recorded("fast-auth");
+    let messages = &packet[10..];
+    let mut caps = overterm_database_oracle::request::Caps::default();
+    caps.adjust_for_protocol(319, 1, 0x1200_0000);
+    let context = overterm_database_oracle::response::Context { caps, ..Default::default() };
+    let mut reader = Reader::new(messages);
+    overterm_database_oracle::response::message(&mut reader, &context).expect("protocol");
+    overterm_database_oracle::response::message(&mut reader, &context).expect("data types");
+    messages[..reader.position()].to_vec()
+}
+
+fn data(messages: &[u8]) -> Vec<u8> {
+    let mut payload = vec![0x20, 0x00];
+    payload.extend_from_slice(messages);
+    packet::frame(packet::DATA, 0, &payload, true)
+}
+
+fn pairs(w: &mut Writer, pairs: &[(&str, &str, u32)]) {
+    w.u8(8);
+    w.ub2(pairs.len() as u16);
+    for (key, value, flags) in pairs {
+        w.ub4(key.len() as u32);
+        w.bytes(key.as_bytes());
+        w.ub4(value.len() as u32);
+        if !value.is_empty() {
+            w.bytes(value.as_bytes());
+        }
+        w.ub4(*flags);
+    }
+}
+
+/// An error message as a 23ai server writes one (TTC field version 24).
+fn error(w: &mut Writer, number: u32, message: &str, cursor: u16, row_count: u64) {
+    w.u8(4);
+    w.ub4(0);
+    w.ub2(0);
+    w.ub4(0);
+    w.ub2(0);
+    w.ub2(0);
+    w.ub2(0);
+    w.ub2(cursor);
+    w.ub2(0);
+    w.raw(&[0; 6]);
+    w.ub4(0);
+    w.ub2(0);
+    w.u8(0);
+    w.ub4(0);
+    w.ub2(0);
+    w.ub4(0);
+    w.raw(&[0, 0]);
+    w.ub2(0);
+    w.ub4(0);
+    w.ub4(0);
+    w.ub2(0);
+    w.ub2(0);
+    w.ub2(0);
+    w.ub4(number);
+    w.ub8(row_count);
+    w.ub4(0);
+    w.ub4(0);
+    if number != 0 {
+        w.bytes(message.as_bytes());
+    }
+}
+
+/// A describe of `(name, type, csfrm, buffer size)` columns.
+fn describe(w: &mut Writer, columns: &[(&str, u8, u8, u32)]) {
+    w.u8(16);
+    w.u8(0);
+    w.ub4(4000);
+    w.ub4(columns.len() as u32);
+    w.u8(0);
+    for (name, kind, csfrm, size) in columns {
+        w.u8(*kind);
+        w.u8(0);
+        w.u8(0);
+        w.u8(0);
+        w.ub4(*size);
+        w.ub4(0);
+        w.ub8(0);
+        w.ub4(0);
+        w.ub2(0);
+        w.ub2(if *csfrm != 0 { 873 } else { 0 });
+        w.u8(*csfrm);
+        w.ub4(*size);
+        w.ub4(0);
+        w.u8(1);
+        w.u8(0);
+        w.ub4(name.len() as u32);
+        w.bytes(name.as_bytes());
+        w.ub4(0);
+        w.ub4(0);
+        w.ub2(0);
+        w.ub4(0);
+        w.ub4(0);
+        w.ub4(0);
+        w.ub4(0);
+        w.ub4(0);
+        w.u8(0);
+        w.u8(0);
+    }
+    w.ub4(0);
+    for _ in 0..4 {
+        w.ub4(0);
+    }
+    w.ub4(0);
+}
+
+fn row_header(w: &mut Writer, bits: Option<&[u8]>) {
+    w.u8(6);
+    w.u8(0);
+    w.ub2(0);
+    w.ub4(0);
+    w.ub4(0);
+    w.ub2(0);
+    match bits {
+        Some(bits) => {
+            w.ub4(bits.len() as u32);
+            w.u8(bits.len() as u8);
+            w.raw(bits);
+        }
+        None => w.ub4(0),
+    }
+    w.ub4(0);
+}
+
+/// NUMBER's bytes for a small positive integer.
+fn number(value: u8) -> Vec<u8> {
+    if value < 100 { vec![0xc1, value + 1] } else { vec![0xc2, value / 100 + 1, value % 100 + 1] }
+}
+
+/// What the client's call is: a function code, its SQL when it has some.
+fn call_of(messages: &[u8]) -> (u8, String) {
+    let mut r = Reader::new(messages);
+    let mut kind = r.u8().unwrap_or(0);
+    if kind == 17 {
+        // A piggyback closing cursors: its code, sequence, token, ids.
+        r.skip(2).ok();
+        r.ub8().ok();
+        r.u8().ok();
+        let count = r.ub4().unwrap_or(0);
+        for _ in 0..count {
+            r.ub4().ok();
+        }
+        kind = r.u8().unwrap_or(0);
+    }
+    let code = if kind == 3 { r.u8().unwrap_or(0) } else { kind };
+    let text = String::from_utf8_lossy(messages).into_owned();
+    let sql = ["SELECT", "SET TRANSACTION", "BEGIN", "UPDATE", "WITH"]
+        .iter()
+        .find_map(|word| {
+            text.find(word).map(|at| text[at..].chars().take_while(|c| !c.is_control()).collect())
+        })
+        .unwrap_or_default();
+    (code, sql)
+}
+
+/// The client's second sign-in phase's pairs.
+fn phase_two_pairs(messages: &[u8]) -> HashMap<String, String> {
+    let mut r = Reader::new(messages);
+    r.skip(3).unwrap(); // message, function, sequence
+    r.ub8().unwrap(); // token
+    r.u8().unwrap();
+    r.ub4().unwrap();
+    r.ub4().unwrap();
+    r.u8().unwrap();
+    let count = r.ub4().unwrap();
+    r.skip(2).unwrap();
+    r.string().unwrap(); // the user
+    let mut out = HashMap::new();
+    for _ in 0..count {
+        r.ub4().unwrap();
+        let key = r.string().unwrap();
+        let length = r.ub4().unwrap();
+        let value = if length > 0 { r.string().unwrap() } else { String::new() };
+        r.ub4().unwrap();
+        out.insert(key, value);
+    }
+    out
+}
+
+/// Bytes written and flushed (TLS holds them until then).
+async fn send(socket: &mut Box<dyn Io>, bytes: &[u8]) {
+    socket.write_all(bytes).await.unwrap();
+    socket.flush().await.unwrap();
+}
+
+trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
+impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}
+
+async fn serve(socket: TcpStream, behaviour: Behaviour) {
+    let stream: Box<dyn Io> = match &behaviour.tls {
+        None => Box::new(socket),
+        Some(config) => {
+            let acceptor = tokio_rustls::TlsAcceptor::from(config.clone());
+            let mut tls = acceptor.accept(socket).await.expect("a TLS client");
+            if behaviour.renegotiate {
+                connect_data(&mut tls).await;
+                behaviour.seen.lock().unwrap().push("renegotiated".into());
+                tls.write_all(&packet::frame(packet::RESEND, packet::FLAG_TLS_RENEG, &[], false))
+                    .await
+                    .unwrap();
+                tls.flush().await.unwrap();
+                let (tcp, _) = tls.into_inner();
+                tls = acceptor.accept(tcp).await.expect("the handshake again");
+            }
+            Box::new(tls)
+        }
+    };
+    serving(stream, behaviour).await;
+}
+
+/// A CONNECT's descriptor: in it, or in the data packet after it when too
+/// long to ride along.
+async fn connect_data<S: AsyncRead + Unpin + ?Sized>(socket: &mut S) -> String {
+    let connect = packet::read(socket, false).await.expect("connect");
+    assert_eq!(connect.kind, packet::CONNECT);
+    let length = usize::from(u16::from_be_bytes([connect.payload[16], connect.payload[17]]));
+    if connect.payload.len() >= 66 + length {
+        return String::from_utf8_lossy(&connect.payload[66..]).into_owned();
+    }
+    let data = packet::read(socket, false).await.expect("the descriptor");
+    assert_eq!(data.kind, packet::DATA);
+    String::from_utf8_lossy(&data.payload[2..]).into_owned()
+}
+
+async fn serving(mut socket: Box<dyn Io>, behaviour: Behaviour) {
+    let text = connect_data(&mut socket).await;
+    behaviour.seen.lock().unwrap().push(text[text.find("(DESCRIPTION").unwrap_or(0)..].to_string());
+    if let Some(number) = behaviour.refuse {
+        let reason = format!(
+            "(DESCRIPTION=(TMP=)(VSNNUM=0)(ERR={number})(ERROR_STACK=(ERROR=(CODE={number})(EMFI=4))))"
+        );
+        let mut payload = vec![1, 4];
+        payload.extend_from_slice(&(reason.len() as u16).to_be_bytes());
+        payload.extend_from_slice(reason.as_bytes());
+        send(&mut socket, &packet::frame(packet::REFUSE, 0, &payload, false)).await;
+        return;
+    }
+    let end = |w: &mut Writer| {
+        if !behaviour.classic {
+            w.u8(29);
+        }
+    };
+    if behaviour.classic {
+        // 19c's ACCEPT: version 317, no flags.
+        let mut accept = Writer::new();
+        accept.u16(317);
+        accept.u16(1);
+        accept.raw(&[0; 20]);
+        accept.u32(8192);
+        send(&mut socket, &packet::frame(packet::ACCEPT, 0, &accept.out, false)).await;
+        let protocol = packet::read(&mut socket, true).await.expect("protocol");
+        assert_eq!(protocol.payload[2], 1, "the protocol message");
+        let both = protocol_and_types();
+        let types_at = {
+            let mut caps = overterm_database_oracle::request::Caps::default();
+            caps.adjust_for_protocol(317, 1, 0);
+            let context =
+                overterm_database_oracle::response::Context { caps, ..Default::default() };
+            let mut reader = Reader::new(&both);
+            overterm_database_oracle::response::message(&mut reader, &context).expect("protocol");
+            reader.position()
+        };
+        send(&mut socket, &data(&both[..types_at])).await;
+        let types = packet::read(&mut socket, true).await.expect("data types");
+        assert_eq!(types.payload[2], 2, "the data types message");
+        send(&mut socket, &data(&both[types_at..])).await;
+        let first = packet::read(&mut socket, true).await.expect("phase one");
+        assert_eq!(&first.payload[2..4], &[3, 118], "the first sign-in phase");
+    } else {
+        send(&mut socket, &recorded("accept")).await;
+        // The fast sign-in: answered with the recorded protocol, then this
+        // server's challenge.
+        let first = packet::read(&mut socket, true).await.expect("fast auth");
+        assert_eq!(first.payload[2], 34, "a fast sign-in");
+    }
+    let challenge = Challenge {
+        verifier_type: auth::VERIFIER_12C,
+        verifier_data: VERIFIER_DATA.into(),
+        csk_salt: Some(CSK_SALT.into()),
+        vgen_count: Some(4096),
+        sder_count: Some(3),
+        ..Challenge::default()
+    };
+    let (hash, _) = auth::password_hash(PASSWORD.as_bytes(), &challenge).unwrap();
+    let part_a = [0x42u8; 32];
+    let server_key = hex_upper(&auth::encrypt_cbc(&hash, &part_a, false));
+    let mut w = Writer::new();
+    if !behaviour.classic {
+        w.raw(&protocol_and_types());
+    }
+    pairs(
+        &mut w,
+        &[
+            ("AUTH_SESSKEY", &server_key, 1),
+            ("AUTH_VFR_DATA", VERIFIER_DATA, auth::VERIFIER_12C),
+            ("AUTH_PBKDF2_CSK_SALT", CSK_SALT, 0),
+            ("AUTH_PBKDF2_VGEN_COUNT", "4096", 0),
+            ("AUTH_PBKDF2_SDER_COUNT", "3", 0),
+        ],
+    );
+    error(&mut w, 0, "", 0, 0);
+    end(&mut w);
+    send(&mut socket, &data(&w.out)).await;
+    // The second phase: the client's half and password read back.
+    let second = packet::read(&mut socket, true).await.expect("phase two");
+    let sent = phase_two_pairs(&second.payload[2..]);
+    let part_b = auth::decrypt_cbc(&hash, &from_hex(&sent["AUTH_SESSKEY"]).unwrap());
+    let combo = auth::combo_key(&challenge, &part_a, &part_b, 32).unwrap();
+    let plain = auth::decrypt_cbc(&combo, &from_hex(&sent["AUTH_PASSWORD"]).unwrap());
+    // A wrong password decrypts to noise, its padding too.
+    let pad = usize::from(*plain.last().unwrap());
+    let password = plain
+        .get(16..plain.len().saturating_sub(pad))
+        .map(|it| String::from_utf8_lossy(it).into_owned())
+        .unwrap_or_default();
+    assert!(sent.contains_key("AUTH_PBKDF2_SPEEDY_KEY"));
+    assert!(sent["AUTH_ALTER_SESSION"].starts_with("ALTER SESSION SET TIME_ZONE='"));
+    let mut w = Writer::new();
+    if password != PASSWORD {
+        error(&mut w, 1017, "ORA-01017: invalid credential or not authorized; logon denied", 0, 0);
+        end(&mut w);
+        send(&mut socket, &data(&w.out)).await;
+        return;
+    }
+    let key = if behaviour.false_proof { vec![7u8; 32] } else { combo.to_vec() };
+    let mut proof = vec![3u8; 16];
+    proof.extend_from_slice(b"SERVER_TO_CLIENT");
+    let proof = hex_upper(&auth::encrypt_cbc(&key, &proof, true));
+    pairs(
+        &mut w,
+        &[
+            ("AUTH_SVR_RESPONSE", &proof, 0),
+            ("AUTH_SESSION_ID", "271", 0),
+            ("AUTH_SERIAL_NUM", "4021", 0),
+            ("AUTH_VERSION_NO", "385875968", 0),
+        ],
+    );
+    error(&mut w, 0, "", 0, 0);
+    end(&mut w);
+    send(&mut socket, &data(&w.out)).await;
+    statements(socket, behaviour).await;
+}
+
+async fn statements(mut socket: Box<dyn Io>, behaviour: Behaviour) {
+    loop {
+        let Ok(request) = packet::read(&mut socket, true).await else { return };
+        if request.kind == packet::MARKER {
+            continue;
+        }
+        if request.data_flags() & packet::DATA_EOF != 0 {
+            return;
+        }
+        let (code, sql) = call_of(&request.payload[2..]);
+        behaviour.seen.lock().unwrap().push(format!("{code} {sql}"));
+        let mut w = Writer::new();
+        match (code, sql.as_str()) {
+            (94, "SELECT 'hello' FROM dual") => {
+                send(&mut socket, &recorded("select-one")).await;
+                continue;
+            }
+            (94, "SELECT id FROM many") => {
+                describe(&mut w, &[("ID", 2, 0, 22), ("NAME", 1, 1, 40)]);
+                for (id, name) in [(1u8, "one"), (2, "two")] {
+                    row_header(&mut w, None);
+                    w.u8(7);
+                    w.bytes(&number(id));
+                    w.bytes(name.as_bytes());
+                }
+                error(&mut w, 0, "", 9, 2);
+            }
+            (5, _) => {
+                // The fetch: a third row whose name repeats the second's.
+                row_header(&mut w, Some(&[0b01]));
+                w.u8(7);
+                w.bytes(&number(3));
+                row_header(&mut w, None);
+                w.u8(7);
+                w.bytes(&number(4));
+                w.u8(0); // NULL
+                error(&mut w, 1403, "ORA-01403: no data found", 9, 4);
+            }
+            (94, "SELECT doc FROM notes") => {
+                describe(&mut w, &[("DOC", 112, 1, 4000)]);
+                error(&mut w, 0, "", 11, 0);
+            }
+            (94, "") => {
+                // The CLOB's define: its row, a locator.
+                row_header(&mut w, None);
+                w.u8(7);
+                w.ub4(40);
+                w.ub8(900);
+                w.ub4(8132);
+                w.bytes(b"LOCATOR-0001");
+                error(&mut w, 1403, "ORA-01403: no data found", 11, 1);
+            }
+            (96, _) => {
+                assert!(String::from_utf8_lossy(&request.payload).contains("LOCATOR-0001"));
+                w.u8(14);
+                let utf16: Vec<u8> =
+                    "Dear diary".encode_utf16().flat_map(u16::to_be_bytes).collect();
+                w.bytes(&utf16);
+                w.u8(8);
+                w.raw(b"LOCATOR-0001");
+                w.u8(1);
+                w.u8(10);
+                error(&mut w, 0, "", 0, 0);
+            }
+            (94, "SELECT boom FROM nowhere") => {
+                // The server's break: its marker, the client's reset, its
+                // reset, then the error.
+                send(&mut socket, &packet::frame(packet::MARKER, 0, &[1, 0, 1], true)).await;
+                let reset = packet::read(&mut socket, true).await.unwrap();
+                assert_eq!((reset.kind, reset.payload[2]), (packet::MARKER, packet::MARKER_RESET));
+                send(&mut socket, &packet::frame(packet::MARKER, 0, &[1, 0, 2], true)).await;
+                error(&mut w, 942, "ORA-00942: table or view \"NOWHERE\" does not exist", 0, 0);
+            }
+            (94, sql) if sql.starts_with("UPDATE") => error(&mut w, 0, "", 0, 3),
+            (9, _) => {
+                // Logoff.
+                w.u8(9);
+                w.ub4(0);
+                w.ub2(0);
+            }
+            (14 | 15, _) => {
+                w.u8(9);
+                w.ub4(0);
+                w.ub2(0);
+            }
+            _ => error(&mut w, 0, "", 0, 0),
+        }
+        if !behaviour.classic {
+            w.u8(29);
+        }
+        send(&mut socket, &data(&w.out)).await;
+    }
+}
+
+fn start(behaviour: Behaviour) -> (tokio::runtime::Runtime, u16) {
+    let runtime =
+        tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+    let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    runtime.spawn(async move {
+        while let Ok((socket, _)) = listener.accept().await {
+            tokio::spawn(serve(socket, behaviour.clone()));
+        }
+    });
+    (runtime, port)
+}
+
+fn config(port: u16, password: &str) -> OracleConfig {
+    OracleConfig {
+        host: "127.0.0.1".into(),
+        port: Some(port),
+        user: "scott".into(),
+        password: Some(Zeroizing::new(password.into())),
+        database: "FREEPDB1".into(),
+        sid: false,
+        ssl_mode: SslMode::Disable,
+        ca_file: String::new(),
+        server_name: None,
+        read_only: false,
+    }
+}
+
+#[test]
+fn signs_in_and_queries() {
+    let behaviour = Behaviour::default();
+    let (runtime, port) = start(behaviour.clone());
+    let driver = OracleDriver::new(config(port, PASSWORD), runtime.handle().clone());
+    block_on(driver.connect()).expect("signed in");
+    assert_eq!(driver.own_session().as_deref(), Some("271"));
+
+    let hello = block_on(driver.execute("SELECT 'hello' FROM dual;", 100)).expect("rows");
+    assert_eq!(hello.columns, ["'HELLO'"]);
+    assert_eq!(hello.types, ["CHAR"]);
+    assert_eq!(hello.rows, [[Some("hello".to_string())]]);
+    assert!(!hello.truncated);
+
+    let many = block_on(driver.execute("SELECT id FROM many", 100)).expect("rows");
+    assert_eq!(many.types, ["NUMBER", "VARCHAR2"]);
+    let rows: Vec<Vec<Option<&str>>> =
+        many.rows.iter().map(|row| row.iter().map(Option::as_deref).collect()).collect();
+    assert_eq!(
+        rows,
+        [
+            vec![Some("1"), Some("one")],
+            vec![Some("2"), Some("two")],
+            vec![Some("3"), Some("two")],
+            vec![Some("4"), None]
+        ]
+    );
+    let cut = block_on(driver.execute("SELECT id FROM many", 2)).expect("rows");
+    assert_eq!(cut.rows.len(), 2);
+    assert!(cut.truncated);
+
+    let doc = block_on(driver.execute("SELECT doc FROM notes", 10)).expect("a CLOB");
+    assert_eq!(doc.types, ["CLOB"]);
+    assert_eq!(doc.rows, [[Some("Dear diary… (CLOB, 900 characters)".to_string())]]);
+
+    let update = block_on(driver.execute("UPDATE t SET a = 1 WHERE b = 2", 10)).expect("done");
+    assert_eq!(update.affected, Some(3));
+    assert_eq!(update.message.as_deref(), Some("Done"));
+
+    let refused = block_on(driver.execute("SELECT boom FROM nowhere", 10));
+    assert_eq!(
+        refused,
+        Err(DatabaseError::failed("ORA-00942: table or view \"NOWHERE\" does not exist"))
+    );
+    // The session is still there after the break.
+    assert!(block_on(driver.execute("SELECT 'hello' FROM dual", 10)).is_ok());
+    block_on(driver.close());
+
+    let seen = behaviour.seen.lock().unwrap().clone();
+    assert!(seen[0].contains("(SERVICE_NAME=FREEPDB1)"), "{}", seen[0]);
+    assert!(seen.iter().any(|it| it == "5 "), "a fetch: {seen:?}");
+    assert!(seen.iter().any(|it| it.starts_with("96")), "a LOB read: {seen:?}");
+    assert_eq!(seen.last().map(String::as_str), Some("9 "), "logoff last: {seen:?}");
+    // The statement goes without its `;`.
+    assert!(seen.iter().any(|it| it == "94 SELECT 'hello' FROM dual"), "{seen:?}");
+}
+
+#[test]
+fn a_listener_before_23ai_signs_in_the_classic_way() {
+    let behaviour = Behaviour { classic: true, ..Behaviour::default() };
+    let (runtime, port) = start(behaviour.clone());
+    let driver = OracleDriver::new(config(port, PASSWORD), runtime.handle().clone());
+    block_on(driver.connect()).expect("signed in");
+    let many = block_on(driver.execute("SELECT id FROM many", 100)).expect("rows");
+    assert_eq!(many.rows.len(), 4);
+    let hello = block_on(driver.execute("SELECT 'hello' FROM dual", 100)).expect("rows");
+    assert_eq!(hello.rows, [[Some("hello".to_string())]]);
+    block_on(driver.close());
+}
+
+/// The tests' certificate for localhost and 127.0.0.1, signed by their CA.
+fn tls_config() -> Arc<rustls::ServerConfig> {
+    use overterm_database_tls::pki_types::pem::PemObject;
+    use overterm_database_tls::pki_types::{CertificateDer, PrivateKeyDer};
+    let fixture = |name: &str| {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../database-tls/tests/fixtures/mtls").join(name)
+    };
+    let provider = overterm_database_tls::client(&overterm_database_tls::Trust::System)
+        .unwrap()
+        .crypto_provider()
+        .clone();
+    let chain = vec![CertificateDer::from_pem_file(fixture("server.pem")).unwrap()];
+    let key = PrivateKeyDer::from_pem_file(fixture("server.key")).unwrap();
+    let config = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(chain, key)
+        .unwrap();
+    Arc::new(config)
+}
+
+#[test]
+fn tcps_checks_the_certificate_and_renegotiates_when_asked() {
+    let behaviour =
+        Behaviour { tls: Some(tls_config()), renegotiate: true, ..Behaviour::default() };
+    let (runtime, port) = start(behaviour.clone());
+    let ca = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../database-tls/tests/fixtures/mtls/ca.pem")
+        .display()
+        .to_string();
+    let verified = OracleConfig {
+        ssl_mode: SslMode::VerifyFull,
+        ca_file: ca,
+        server_name: Some("localhost".into()),
+        ..config(port, PASSWORD)
+    };
+    let driver = OracleDriver::new(verified.clone(), runtime.handle().clone());
+    block_on(driver.connect()).expect("signed in over TLS");
+    let hello = block_on(driver.execute("SELECT 'hello' FROM dual", 10)).expect("rows");
+    assert_eq!(hello.rows, [[Some("hello".to_string())]]);
+    block_on(driver.close());
+    let seen = behaviour.seen.lock().unwrap().clone();
+    assert_eq!(seen[0], "renegotiated");
+    assert!(
+        seen[1].contains("(PROTOCOL=tcps)") && seen[1].contains("(SSL_SERVER_DN_MATCH=ON)"),
+        "{}",
+        seen[1]
+    );
+
+    // The system's roots don't know the tests' CA.
+    let system = OracleConfig { ca_file: String::new(), ..verified };
+    let said = block_on(OracleDriver::new(system, runtime.handle().clone()).connect())
+        .expect_err("not trusted")
+        .to_string();
+    assert!(said.starts_with("TLS failed with 127.0.0.1:"), "{said}");
+}
+
+#[test]
+fn a_wrong_password_is_refused_in_words() {
+    let (runtime, port) = start(Behaviour::default());
+    let driver = OracleDriver::new(config(port, "wrong"), runtime.handle().clone());
+    assert_eq!(
+        block_on(driver.connect()),
+        Err(DatabaseError::failed(
+            "Oracle refused the user or password (ORA-01017: invalid credential or not authorized; logon denied)."
+        ))
+    );
+}
+
+#[test]
+fn a_server_that_cant_prove_the_password_is_left() {
+    let (runtime, port) = start(Behaviour { false_proof: true, ..Behaviour::default() });
+    let driver = OracleDriver::new(config(port, PASSWORD), runtime.handle().clone());
+    let said = block_on(driver.connect()).expect_err("not signed in").to_string();
+    assert!(said.contains("didn't prove it knows the password"), "{said}");
+}
+
+#[test]
+fn the_listeners_refusal_names_the_service() {
+    let (runtime, port) = start(Behaviour { refuse: Some(12514), ..Behaviour::default() });
+    let driver = OracleDriver::new(config(port, PASSWORD), runtime.handle().clone());
+    let said = block_on(driver.connect()).expect_err("refused").to_string();
+    assert!(said.contains("doesn't know the service “FREEPDB1”"), "{said}");
+}
+
+#[test]
+fn a_read_only_connection_reads_inside_a_read_only_transaction() {
+    let behaviour = Behaviour::default();
+    let (runtime, port) = start(behaviour.clone());
+    let driver = OracleDriver::new(
+        OracleConfig { read_only: true, ..config(port, PASSWORD) },
+        runtime.handle().clone(),
+    );
+    block_on(driver.connect()).expect("signed in");
+    assert_eq!(
+        block_on(driver.execute("UPDATE t SET a = 1", 10)),
+        Err(DatabaseError::ReadOnly("UPDATE".into()))
+    );
+    block_on(driver.execute("SELECT 'hello' FROM dual", 10)).expect("rows");
+    let seen = behaviour.seen.lock().unwrap().clone();
+    let calls: Vec<&str> = seen.iter().skip(1).map(String::as_str).collect();
+    assert_eq!(calls, ["94 SET TRANSACTION READ ONLY", "94 SELECT 'hello' FROM dual", "15 "]);
+}
+
+#[test]
+fn nothing_listening_is_said() {
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+    let driver = OracleDriver::new(config(port, PASSWORD), runtime.handle().clone());
+    let said = block_on(driver.connect()).expect_err("nobody").to_string();
+    assert!(said.starts_with("Nothing answers at 127.0.0.1:"), "{said}");
+}

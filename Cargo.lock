@@ -5308,6 +5308,7 @@ dependencies = [
  "overterm-database-kafka",
  "overterm-database-mongo",
  "overterm-database-mysql",
+ "overterm-database-oracle",
  "overterm-database-postgres",
  "overterm-database-redis",
  "overterm-database-sqlite",
@@ -5407,6 +5408,27 @@ dependencies = [
  "sha2",
  "tempfile",
  "tokio",
+ "zeroize",
+]
+
+[[package]]
+name = "overterm-database-oracle"
+version = "0.0.0"
+dependencies = [
+ "aes",
+ "base64 0.22.1",
+ "futures",
+ "getrandom 0.4.4",
+ "jiff 1.1.1",
+ "md-5",
+ "overterm-database",
+ "overterm-database-tls",
+ "ring",
+ "rustls",
+ "sha1",
+ "sha2",
+ "tokio",
+ "tokio-rustls",
  "zeroize",
 ]
 
