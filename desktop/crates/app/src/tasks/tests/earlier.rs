@@ -44,8 +44,15 @@ fn one_goes_on_where_it_was(cx: &mut TestAppContext) {
     // Pressed twice: two of them would write to one log.
     rig.goes_on(&earlier, &it, false, cx);
     until(cx, "its tab", |cx| rig.tabs(cx) == 2);
-    rig.goes_on(&earlier, &it, false, cx);
+    // On Windows this agent is a function of its shell: no program that could be seen.
+    if cfg!(unix) {
+        rig.goes_on(&earlier, &it, false, cx);
+    }
     until(cx, "the agent runs", |_| rig.has("claude.where"));
+    if cfg!(unix) {
+        rig.goes_on(&earlier, &it, false, cx);
+        cx.run_until_parked();
+    }
     assert_same(rig.says("claude.where").trim(), &worktree);
     assert_eq!(rig.tabs(cx), 2);
     let pane = rig.reads(cx, |it| it.front_terminal().unwrap().clone());

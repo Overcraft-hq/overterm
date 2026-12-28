@@ -37,6 +37,9 @@ enum Goes {
 /// How long an agent that was typed is waited for.
 const APPEARS: Duration = Duration::from_secs(2);
 
+/// For how long one that was typed is taken to be what runs in its tab.
+const NEW: Duration = Duration::from_secs(60);
+
 pub struct Earlier {
     editing: Editing,
     going: Rc<RefCell<HashMap<String, Goes>>>,
@@ -159,10 +162,16 @@ impl Lists for Earlier {
         let Some(workspace) = window.root::<Workspace>().flatten() else { return };
         let went = self.going.borrow_mut().insert(it.id.clone(), Goes::Asked);
         // It was typed, and the shell may not have started it yet: it is given a moment to
-        // be seen.
-        let is_new = matches!(went, Some(Goes::In(_, pane, at))
-            if pane.upgrade().is_some() && at.elapsed() < Duration::from_secs(60));
-        let patience = if is_new && !in_new_tab { APPEARS } else { Duration::ZERO };
+        // be seen. What runs in its tab until then is taken for it, though nobody can tell
+        // an agent by it: that of a script is its shell.
+        let new = went.filter(|it| matches!(it, Goes::In(_, _, at) if at.elapsed() < NEW));
+        let typed = match &new {
+            Some(Goes::In(tab, pane, _)) if !in_new_tab => {
+                pane.upgrade().map(|it| (*tab, it.read(cx).runs_something()))
+            }
+            _ => None,
+        };
+        let patience = if typed.is_some() { APPEARS } else { Duration::ZERO };
         let (running, going) = (self.running(cx), self.going.clone());
         let began = self.editing.began.clone();
         let one = it.clone();
@@ -170,6 +179,8 @@ impl Lists for Earlier {
             let begun = Instant::now();
             let tab = loop {
                 let tab = tabs(std::slice::from_ref(&one), &running()).pop().flatten();
+                let in_its_tab = || typed.as_ref().filter(|it| it.1()).map(|it| it.0);
+                let tab = tab.or_else(in_its_tab);
                 if tab.is_some() || begun.elapsed() >= patience {
                     break tab;
                 }
@@ -183,7 +194,11 @@ impl Lists for Earlier {
             cx.spawn_in(window, async move |this, cx| {
                 let (tab, is_there, is_deleted, is_isolated) = read.await;
                 if let Some(tab) = tab.filter(|_| !in_new_tab) {
-                    going.borrow_mut().remove(&it.id);
+                    // It stays new: the next press may be a moment later.
+                    match new {
+                        Some(new) => going.borrow_mut().insert(it.id, new),
+                        None => going.borrow_mut().remove(&it.id),
+                    };
                     let _ = cx.update(|_, cx| cx.defer(move |cx| go_to_tab(tab, cx)));
                     return;
                 }
