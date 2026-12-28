@@ -184,7 +184,7 @@ impl Agents {
     }
 
     /// The branch that this one is compared with, by its whole name.
-    fn base(&self, call: &Call, here: &Here) -> Option<String> {
+    pub(crate) fn base(&self, call: &Call, here: &Here) -> Option<String> {
         let asked = [
             "for-each-ref",
             "--format=%(refname) %(symref)",

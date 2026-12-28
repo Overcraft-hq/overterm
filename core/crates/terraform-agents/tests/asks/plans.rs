@@ -307,7 +307,7 @@ fn one_resource_and_two_plans() {
 #[test]
 fn why_one_failed_and_who_is_in_the_way() {
     let office = office();
-    has(&office.says("tf_why", dev()), &["No failed plan of envs/dev"]);
+    has(&office.says("tf_why", dev()), &["No failed plan or init of envs/dev"]);
     office.desk.says("plan.exit", "1");
     let lock = "{\"type\":\"diagnostic\",\"diagnostic\":{\"severity\":\"error\",\"summary\":\"Error \
                 acquiring the state lock\",\"detail\":\"Lock Info:\\n  ID: a-1\\n  Operation: \
@@ -345,4 +345,27 @@ fn a_plan_that_the_agent_has_saved() {
     let said = office.says("tf_plan_summary", path("envs/dev/saved.tfplan"));
     has(&said, &["not read", "reading a plan starts its providers"]);
     assert_eq!(office.lines().len(), 1);
+}
+
+/// `size` can't be changed in place, and it reads a variable.
+fn replacing() -> String {
+    let change = r#""actions":["delete","create"],"replace_paths":[["size"]],"#;
+    let reads = r#""configuration":{"root_module":{"resources":[{"address":"aws_db.a",
+        "mode":"managed","type":"aws_db","name":"a",
+        "expressions":{"size":{"references":["var.size"]}}}]}},"resource_changes""#;
+    plan(2).replace(r#""actions":["update"],"#, change).replacen(r#""resource_changes""#, reads, 1)
+}
+
+#[test]
+fn what_is_replaced_is_followed_to_the_line_that_this_branch_wrote() {
+    let office = office();
+    office.desk.has("envs/dev/size.tf", "variable \"size\" {\n  default = 1\n}\n");
+    office.desk.has("envs/dev/dev.auto.tfvars", "# sizes\nsize = 2\n");
+    office.commit();
+    office.desk.says("show.stdout", replacing());
+    let id = over(&office, &office.says("tf_plan", dev()));
+    let why = "← size ← var.size ← envs/dev/dev.auto.tfvars:2  changed in this branch";
+    has(&office.says("tf_run_status", json!({"id": id})), &[why]);
+    let address = json!({"root": "envs/dev", "address": "aws_db.a"});
+    has(&office.says("tf_plan_resource", address), &[why]);
 }
