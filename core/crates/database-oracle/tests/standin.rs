@@ -1033,6 +1033,19 @@ fn nothing_listening_is_said() {
     assert!(said.starts_with("Nothing answers at 127.0.0.1:"), "{said}");
 }
 
+#[test]
+fn a_host_that_isnt_there_is_said() {
+    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+    // Longer than any name may be: no server is asked for it.
+    let host = "x".repeat(300);
+    let nowhere = OracleConfig { host: host.clone(), ..config(1521, PASSWORD) };
+    let driver = OracleDriver::new(nowhere, runtime.handle().clone());
+    assert_eq!(
+        block_on(driver.connect()),
+        Err(DatabaseError::failed(format!("There's no host {host} — check the name.")))
+    );
+}
+
 /// DESC of a name only a synonym gives — `dual`, the public synonym for
 /// `SYS.DUAL` — describes what it names, as SQL*Plus does: a real 23ai
 /// answered ORA-04043 when only the schema's own objects were looked at.

@@ -6,6 +6,10 @@ use std::fmt;
 pub enum Error {
     /// It couldn't connect: what was tried and why it failed.
     Unreachable(String),
+    /// The machine is there, and nobody listens on that port.
+    Refused(String),
+    /// There is no such host, or its name can't be looked up now.
+    NoHost(String),
     /// Given up before it was answered.
     Cancelled,
     /// No answer within the limit.
@@ -21,7 +25,7 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Unreachable(why) => f.write_str(why),
+            Error::Unreachable(why) | Error::Refused(why) | Error::NoHost(why) => f.write_str(why),
             Error::Cancelled => f.write_str("cancelled"),
             Error::TimedOut => f.write_str("no answer in time"),
             Error::TooLarge { limit } => {

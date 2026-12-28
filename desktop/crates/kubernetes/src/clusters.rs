@@ -18,7 +18,7 @@ use futures::future::{BoxFuture, FutureExt as _};
 use gpui::{App, BackgroundExecutor, Context, Entity, EntityId, Task, WeakEntity, prelude::*};
 use overterm_kube::settings::{ContextSettings, of_contexts};
 use overterm_kube::{
-    Client, Clock, Contexts, Kubeconfigs, Kubectls, Limits, Opens, Reading, Unread, Way, Ways,
+    Client, Clock, Contexts, Kubeconfigs, Kubectls, Limits, Only, Opens, Reading, Unread, Way, Ways,
 };
 use overterm_kube_prometheus::service::Service;
 use overterm_kube_rows::problem::Problem;
@@ -118,6 +118,15 @@ impl Opens for Boxed {
         cancel: &Cancel,
     ) -> Result<Box<dyn Way>, Problem> {
         self.0.open(context, prometheus, cancel)
+    }
+
+    fn open_only(
+        &self,
+        context: &overterm_kube::Context,
+        only: &Only,
+        cancel: &Cancel,
+    ) -> Result<Box<dyn Way>, Problem> {
+        self.0.open_only(context, only, cancel)
     }
 }
 

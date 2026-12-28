@@ -2,6 +2,7 @@
 //! what is to be closed is handed out.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use overterm_kube_prometheus::service::Service;
@@ -39,6 +40,7 @@ impl To {
 pub(super) struct Rules {
     /// As the kubeconfigs and the settings are now, whatever copy somebody has.
     contexts: Contexts,
+    since: HashMap<String, u64>,
     slots: Slots<To>,
     /// Each way's, for each has a `kubectl` that signs in.
     sign_ins: SignIns<To>,
@@ -86,6 +88,7 @@ impl Rules {
     pub fn new(limits: Limits) -> Self {
         Self {
             contexts: Contexts::default(),
+            since: HashMap::new(),
             slots: Slots::new(limits.most, limits.idle),
             sign_ins: SignIns::default(),
             known: HashMap::new(),
@@ -102,9 +105,24 @@ impl Rules {
             contexts.get(&context.name).is_none_or(|now| !now.is_same_way(context))
         };
         let others: Vec<_> = before.iter().filter(is_other).map(|it| it.name.clone()).collect();
+        self.since.retain(|name, _| contexts.get(name).is_some());
+        for context in contexts.iter().filter(|it| before.as_asked(it).is_none()) {
+            static NEXT: AtomicU64 = AtomicU64::new(0);
+            self.since.insert(context.name.clone(), NEXT.fetch_add(1, Ordering::Relaxed));
+        }
         self.close(&others);
         self.known.retain(|to, _| !others.contains(&to.context));
         others
+    }
+
+    pub fn contexts(&self) -> &Contexts {
+        &self.contexts
+    }
+
+    /// Another number for each time that a context of this name came, or came to be another:
+    /// one that was away for a moment has a new one, though it is as it was.
+    pub fn since(&self, name: &str) -> Option<u64> {
+        self.since.get(name).copied()
     }
 
     pub fn may(&mut self, context: &Context, to: To, whose: For, now: Duration) -> Told {

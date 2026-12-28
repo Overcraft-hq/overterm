@@ -33,6 +33,8 @@ pub enum Failure {
     Server(ServerError),
     /// The listener refused: its `(ERR=…)` number, and its text.
     Refused(Option<u32>, String),
+    /// The host's name can't be looked up.
+    NoHost,
     /// The socket, TLS, or bytes that weren't Oracle's.
     Io(String),
 }
@@ -139,18 +141,19 @@ impl Connection {
 
     async fn opening(settings: &Settings) -> Result<Connection, Failure> {
         let target = &settings.target;
-        let tcp = TcpStream::connect((target.host.as_str(), target.port)).await.map_err(
-            |error| match error.kind() {
-                std::io::ErrorKind::ConnectionRefused => Failure::Io(format!(
-                    "Nothing answers at {}:{} — is Oracle's listener running, and on that port?",
-                    target.host, target.port
-                )),
-                _ => Failure::Io(format!(
-                    "Couldn't reach Oracle at {}:{}: {error}",
-                    target.host, target.port
-                )),
-            },
-        )?;
+        // By the step that failed: the system's words are in the person's language.
+        let found = tokio::net::lookup_host((target.host.as_str(), target.port)).await;
+        let addresses: Vec<_> = found.map_err(|_| Failure::NoHost)?.collect();
+        let tcp = TcpStream::connect(&*addresses).await.map_err(|error| match error.kind() {
+            std::io::ErrorKind::ConnectionRefused => Failure::Io(format!(
+                "Nothing answers at {}:{} — is Oracle's listener running, and on that port?",
+                target.host, target.port
+            )),
+            _ => Failure::Io(format!(
+                "Couldn't reach Oracle at {}:{}: {error}",
+                target.host, target.port
+            )),
+        })?;
         let _ = tcp.set_nodelay(true);
         let mut stream = match &settings.tls {
             Some((config, name)) => Stream::Tls(Box::new(

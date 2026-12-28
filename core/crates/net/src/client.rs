@@ -457,9 +457,7 @@ impl Transport {
         let protocol = self.protocol;
         match &self.address {
             Address::Tcp { host, port } => {
-                let stream = tokio::net::TcpStream::connect((host.as_str(), *port)).await.map_err(
-                    |error| Error::Unreachable(format!("couldn't reach {host}:{port}: {error}")),
-                )?;
+                let stream = tcp(host, *port).await?;
                 let _ = stream.set_nodelay(true);
                 handshake(stream, upgrades, protocol).await
             }
@@ -471,9 +469,7 @@ impl Transport {
                 let config = tls.clone().map_err(|why| {
                     Error::Broken(format!("the system's certificates can't be read: {why}"))
                 })?;
-                let stream = tokio::net::TcpStream::connect((host.as_str(), *port)).await.map_err(
-                    |error| Error::Unreachable(format!("couldn't reach {host}:{port}: {error}")),
-                )?;
+                let stream = tcp(host, *port).await?;
                 let name =
                     rustls::pki_types::ServerName::try_from(host.clone()).map_err(|error| {
                         Error::Broken(format!("{host} can't be a TLS server's name: {error}"))
@@ -494,9 +490,7 @@ impl Transport {
                     };
                     Arc::make_mut(&mut config).alpn_protocols = vec![asked.to_vec()];
                 }
-                let stream = tokio::net::TcpStream::connect((host.as_str(), *port)).await.map_err(
-                    |error| Error::Unreachable(format!("couldn't reach {host}:{port}: {error}")),
-                )?;
+                let stream = tcp(host, *port).await?;
                 let _ = stream.set_nodelay(true);
                 let server =
                     rustls::pki_types::ServerName::try_from(name.clone()).map_err(|error| {
@@ -522,6 +516,18 @@ impl Transport {
             }
         }
     }
+}
+
+/// Told apart by what the system answered, never by its words: those are in
+/// the person's language on Windows.
+async fn tcp(host: &str, port: u16) -> Result<tokio::net::TcpStream, Error> {
+    let said = |error: io::Error| format!("couldn't reach {host}:{port}: {error}");
+    let found = tokio::net::lookup_host((host, port)).await;
+    let addresses: Vec<_> = found.map_err(|error| Error::NoHost(said(error)))?.collect();
+    tokio::net::TcpStream::connect(&*addresses).await.map_err(|error| match error.kind() {
+        io::ErrorKind::ConnectionRefused => Error::Refused(said(error)),
+        _ => Error::Unreachable(said(error)),
+    })
 }
 
 /// Over TLS, HTTP/2 only where the server agreed to it by ALPN.

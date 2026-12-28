@@ -10,7 +10,7 @@ use gpui::{
 use super::aiming::settle;
 use super::changes::dispatch;
 use super::disk::Files;
-use super::{Shown, of_file, select};
+use super::{Shown, closes_after, of_file, select};
 use crate::{EditorPane, Look, Options, Whereabouts, Wraps};
 
 /// The first line on the screen and the last, from 1.
@@ -45,6 +45,7 @@ fn again<'a>(
 ) -> (Entity<EditorPane>, &'a mut VisualTestContext) {
     // Reading a file is a thread's, which a test's clock doesn't know.
     cx.executor().allow_parking();
+    closes_after(cx);
     cx.update(crate::init);
     let cx = cx.add_empty_window();
     // As a window is that comes back: with its size before anything is in it.

@@ -11,7 +11,7 @@ use gpui::{
 };
 use overterm_agents::brief::Brief;
 use overterm_kube::settings::{Class, ContextSettings};
-use overterm_kube::{Opens, Way};
+use overterm_kube::{Only, Opens, Way};
 use overterm_kube_fake::Fake;
 use overterm_kube_fake::api::{Api, Resource, acme, resource};
 use overterm_kube_fake::lists::Streams;
@@ -32,6 +32,7 @@ use crate::picker::Of;
 use crate::{Clusters, KUBERNETES, Kubernetes, Options, clusters};
 
 mod changes;
+mod changing;
 mod compare;
 mod detail;
 mod gitops;
@@ -107,7 +108,11 @@ users:
 pub struct Doors {
     pub opened: Vec<String>,
     pub closed: usize,
+    /// The paths that were asked for by them, as they were begun.
+    pub asked: Vec<String>,
     pub fails: Option<Problem>,
+    /// Those that let one request through.
+    pub only: Vec<String>,
 }
 
 struct Opener(std::net::SocketAddr, Arc<Mutex<Doors>>);
@@ -127,11 +132,32 @@ impl Opens for Opener {
             None => Ok(Box::new(Door(self.0, self.1.clone()))),
         }
     }
+
+    fn open_only(
+        &self,
+        context: &overterm_kube::Context,
+        only: &Only,
+        _: &Cancel,
+    ) -> Result<Box<dyn Way>, Problem> {
+        Ok(self.only(context, only))
+    }
+}
+
+impl Opener {
+    fn only(&self, context: &overterm_kube::Context, only: &Only) -> Box<dyn Way> {
+        let said = format!("{} {}", context.name, only.said());
+        self.1.lock().unwrap().only.push(said);
+        Box::new(Door(self.0, self.1.clone()))
+    }
 }
 
 impl Way for Door {
     fn address(&self) -> Address {
         Address::Tcp { host: self.0.ip().to_string(), port: self.0.port() }
+    }
+
+    fn asks(&self, path: &str) {
+        self.1.lock().unwrap().asked.push(path.to_owned());
     }
 
     fn is_running(&self) -> bool {
@@ -345,8 +371,15 @@ impl Stage {
         }
     }
 
+    /// The paths the app asked for, in the order it did. Not what the server has heard:
+    /// each request goes over a connection of its own, so one that was given up may reach
+    /// it long after, and a later one before.
+    pub fn all_asked(&self) -> Vec<String> {
+        self.doors.lock().unwrap().asked.clone()
+    }
+
     pub fn asked(&self, what: &str) -> usize {
-        self.fake.asked().iter().filter(|it| it.contains(what)).count()
+        self.all_asked().iter().filter(|it| it.contains(what)).count()
     }
 
     pub fn keys(&mut self, keys: &str) {
@@ -380,16 +413,16 @@ fn nothing_is_read_before_it_is_looked_at(cx: &mut TestAppContext) {
     stage.cx.executor().advance_clock(Duration::from_secs(60));
     stage.cx.run_until_parked();
     assert!(!stage.clusters.read_with(&stage.cx, |it, _| it.is_read));
-    assert!(stage.fake.asked().is_empty() && stage.doors.lock().unwrap().opened.is_empty());
+    assert!(stage.all_asked().is_empty() && stage.doors.lock().unwrap().opened.is_empty());
     stage.toggle();
     stage.until("its pods are there", |it| it.names().len() == 2);
     // Of what there is to list, the pods and nothing else but the definitions, which say
     // what is served. And never but to read.
-    let asked = stage.fake.requests();
-    assert!(asked.iter().all(|it| it.method == "GET"), "{asked:?}");
-    let lists = asked.iter().filter(|it| it.path.contains("limit=") || it.path.contains("watch="));
+    assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
+    let asked = stage.all_asked();
+    let lists = asked.iter().filter(|it| it.contains("limit=") || it.contains("watch="));
     let others: Vec<_> = lists
-        .filter(|it| !it.path.contains("/pods") && !it.path.contains("customresourcedefinitions"))
+        .filter(|it| !it.contains("/pods") && !it.contains("customresourcedefinitions"))
         .collect();
     assert!(others.is_empty(), "{others:?}");
 }
@@ -401,7 +434,7 @@ fn off_is_off(cx: &mut TestAppContext) {
     stage.cx.executor().advance_clock(Duration::from_secs(60));
     stage.cx.run_until_parked();
     assert!(!stage.clusters.read_with(&stage.cx, |it, _| it.is_read));
-    assert!(stage.fake.asked().is_empty());
+    assert!(stage.all_asked().is_empty());
     stage.clusters.update(&mut stage.cx, |it, cx| it.set(options(), cx));
     stage.until("it is on", |it| it.names().len() == 2);
     stage
@@ -417,11 +450,11 @@ fn a_page_that_goes_closes_what_it_had_open(cx: &mut TestAppContext) {
     stage.until("it is watched", |it| it.fake.watches() == 2);
     stage.toggle();
     stage.until("nothing is open", |it| it.fake.watches() == 0);
-    let asked = stage.fake.asked().len();
+    let asked = stage.all_asked().len();
     stage.fake.list(PODS, |pods| pods.put("shop", "new-1", "Running"));
     stage.cx.executor().advance_clock(Duration::from_secs(300));
     stage.cx.run_until_parked();
-    assert_eq!(stage.fake.asked().len(), asked, "nobody looks");
+    assert_eq!(stage.all_asked().len(), asked, "nobody looks");
     assert_eq!(stage.doors.lock().unwrap().closed, 0, "somebody may come back");
     stage.toggle();
     stage.until("it goes on", |it| it.names() == ["cart-7f9", "desk-2b1", "new-1"]);
@@ -541,13 +574,11 @@ fn a_name_is_typed_where_they_may_not_be_listed(cx: &mut TestAppContext) {
 fn what_would_change_something_says_why_it_doesnt(cx: &mut TestAppContext) {
     let mut stage = Stage::shown(cx);
     stage.keys("down");
-    for sign in ["r", "D", "=", "y", "e", "f"] {
+    for sign in ["D", "y", "e", "f"] {
         stage.types(sign);
         let why = crate::keys::find(sign).unwrap().why.unwrap();
         assert_eq!(stage.says(), why, "{sign}");
     }
-    stage.keys("backspace");
-    assert_eq!(stage.says(), crate::keys::NO_WRITES);
     stage.types("k");
     assert_eq!(stage.says(), "Copied as kubectl.");
     let line = stage.update(|it, _, _| it.as_kubectl()).unwrap();
@@ -599,7 +630,7 @@ fn where_no_cluster_can_be_reached_none_is_tried(cx: &mut TestAppContext) {
     stage.until("the contexts are read", |it| it.clusters.read_with(&it.cx, |it, _| it.is_read));
     stage.cx.executor().advance_clock(Duration::from_secs(60));
     stage.cx.run_until_parked();
-    assert!(stage.doors.lock().unwrap().opened.is_empty() && stage.fake.asked().is_empty());
+    assert!(stage.doors.lock().unwrap().opened.is_empty() && stage.all_asked().is_empty());
     assert_eq!(stage.clusters.read_with(&stage.cx, |it, _| it.contexts.iter().count()), 3);
 }
 

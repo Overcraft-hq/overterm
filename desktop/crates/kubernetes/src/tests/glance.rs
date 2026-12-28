@@ -242,7 +242,7 @@ fn its_health_is_read_once_while_it_shows(cx: &mut TestAppContext) {
     stage.goes_by(120);
     assert_eq!((asked, stage.asked("/pods?limit=200")), (1, 1));
     let never = |it: &String| it.contains("/secrets?") || it.contains("/configmaps?");
-    assert!(!stage.fake.asked().iter().any(never));
+    assert!(!stage.all_asked().iter().any(never));
     // What is an error stands open, and leads to what it is about.
     stage.brings("finding K201 0");
     stage.press("finding K201 0");
