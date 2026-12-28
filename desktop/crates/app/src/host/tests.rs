@@ -14,6 +14,8 @@ mod disk;
 #[cfg(unix)]
 mod info;
 pub(crate) mod moving;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod pictures;
 
 /// A window with a file in it, of an app that knows nothing of the person's.
 fn open(file: PathBuf, cx: &mut TestAppContext) -> WindowHandle<Workspace> {
