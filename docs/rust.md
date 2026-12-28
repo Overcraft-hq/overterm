@@ -3561,6 +3561,17 @@ open.
   (`history::adding`, 20 a request); History shows one again, Compare the difference from it
   to the newest (`history::difference`, the clock's own time on each side). An event
   stream's events come with its end, not yet as they come.
+- **A GraphQL request** (New GraphQL Request; `graphql`) has a Schema tab: the schema read by
+  introspection from the request's own URL, headers and auth (`introspection`: the plan Send
+  would make, POST, the introspection query as its JSON body), kept by that URL for the
+  session — read once, again on Refresh, a failure tried again —, shown as GraphQL's own
+  language writes types (`graphql::text`, pure, the schema's own `__` types left out). Its
+  query goes as GraphQL's JSON (the core's plan).
+- **An environment** (a collection's Open Environment “…”) opens as its table: the Vars tab
+  over `vars`, each row with Secret, which moves the value to the platform's secret store
+  (under Swift's names), the name into `vars:secret` and out of `vars` — the file never holds
+  it (`form::make_secret`, pure) —; Not Secret brings the stored value back into the file. A
+  send fills a secret in from the store.
 - **A collection's files** (`files`, `manage`): New Request, New Folder and Rename… ask a
   name in a field over the tree's foot (Return does it, Escape doesn't), as Swift names them
   (`fileName`: no slash or colon; a request after its folder's last `seq`; a rename moves the

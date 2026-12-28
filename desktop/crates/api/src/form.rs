@@ -11,6 +11,37 @@ pub const QUERY: &str = "params:query";
 pub const PATH: &str = "params:path";
 pub const HEADERS: &str = "headers";
 pub const DOCS: &str = "docs";
+/// An environment's variables, and the names of its secrets.
+pub const VARS: &str = "vars";
+pub const SECRETS: &str = "vars:secret";
+
+/// A variable made a secret: its name into `vars:secret`, out of `vars`, so
+/// no value stays in the file; the value is the caller's to keep.
+pub fn make_secret(file: &mut BruFile, name: &str) -> Option<String> {
+    let mut vars = file.pairs(VARS);
+    let at = vars.iter().position(|it| it.key == name)?;
+    let value = vars.remove(at).value;
+    file.set_pairs(VARS, vars, false);
+    let mut names = file.secret_names();
+    if !names.iter().any(|it| it == name) {
+        names.push(name.to_owned());
+    }
+    file.set_list(SECRETS, names);
+    Some(value)
+}
+
+/// A secret made a variable again, with `value` in the file.
+pub fn make_plain(file: &mut BruFile, name: &str, value: &str) {
+    let names: Vec<String> = file.secret_names().into_iter().filter(|it| it != name).collect();
+    if names.is_empty() {
+        file.remove(SECRETS);
+    } else {
+        file.set_list(SECRETS, names);
+    }
+    let mut vars = file.pairs(VARS);
+    vars.push(Pair::new(name, value));
+    file.set_pairs(VARS, vars, false);
+}
 
 /// The URL typed: its query becomes the enabled query params (the switched-off
 /// ones stay), and `:name` segments become path params (Swift's `setURL`).
@@ -49,13 +80,17 @@ pub enum Kind {
     Request,
     Folder,
     Collection,
+    /// A file of a collection's `environments` folder: its variables.
+    Environment,
 }
 
 impl Kind {
     pub fn of(path: &std::path::Path) -> Kind {
+        let parent = path.parent().and_then(|it| it.file_name()).and_then(|it| it.to_str());
         match path.file_name().and_then(|it| it.to_str()) {
             Some("folder.bru") => Kind::Folder,
             Some("collection.bru") => Kind::Collection,
+            _ if parent == Some("environments") => Kind::Environment,
             _ => Kind::Request,
         }
     }
@@ -66,6 +101,8 @@ impl Kind {
 pub enum Tab {
     Params,
     Body,
+    /// A GraphQL request's: its server's schema.
+    Schema,
     Headers,
     Auth,
     Vars,
@@ -77,9 +114,10 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 10] = [
+    pub const ALL: [Tab; 11] = [
         Tab::Params,
         Tab::Body,
+        Tab::Schema,
         Tab::Headers,
         Tab::Auth,
         Tab::Vars,
@@ -94,6 +132,7 @@ impl Tab {
         match self {
             Tab::Params => "Params",
             Tab::Body => "Body",
+            Tab::Schema => "Schema",
             Tab::Headers => "Headers",
             Tab::Auth => "Auth",
             Tab::Vars => "Vars",
@@ -105,14 +144,18 @@ impl Tab {
         }
     }
 
-    /// The tabs a file has: a folder's and the collection's what Bruno gives
-    /// them.
-    pub fn of(kind: Kind) -> Vec<Tab> {
+    /// The tabs a file has: Schema only a GraphQL request's; a folder's and
+    /// the collection's what Bruno gives them.
+    pub fn of(kind: Kind, file: &BruFile) -> Vec<Tab> {
         match kind {
-            Kind::Request => Tab::ALL.to_vec(),
+            Kind::Request => {
+                let graphql = is_graphql(file);
+                Tab::ALL.into_iter().filter(|it| *it != Tab::Schema || graphql).collect()
+            }
             Kind::Folder | Kind::Collection => {
                 vec![Tab::Headers, Tab::Auth, Tab::Vars, Tab::Script, Tab::Tests, Tab::Docs]
             }
+            Kind::Environment => vec![Tab::Vars],
         }
     }
 
@@ -123,6 +166,7 @@ impl Tab {
             Kind::Request if file.body_mode() != BodyMode::None => Tab::Body,
             Kind::Request => Tab::Params,
             Kind::Folder | Kind::Collection => Tab::Headers,
+            Kind::Environment => Tab::Vars,
         }
     }
 
@@ -140,7 +184,7 @@ impl Tab {
             }
             Tab::Tests => usize::from(has("tests")),
             Tab::Docs => usize::from(has(DOCS)),
-            Tab::Body | Tab::Auth | Tab::Settings => 0,
+            Tab::Body | Tab::Auth | Tab::Settings | Tab::Schema => 0,
         }
     }
 
@@ -151,12 +195,14 @@ impl Tab {
         match self {
             Tab::Params => vec![pairs(QUERY), pairs(PATH)],
             Tab::Headers => vec![pairs(HEADERS)],
+            Tab::Vars if kind == Kind::Environment => vec![pairs(VARS), Part::Secrets],
             Tab::Vars => vec![pairs("vars:pre-request"), pairs("vars:post-response")],
             Tab::Assert => vec![pairs("assert")],
             Tab::Script => vec![text("script:pre-request"), text("script:post-response")],
             Tab::Tests => vec![text("tests")],
             Tab::Docs => vec![text(DOCS)],
             Tab::Settings => vec![pairs("settings")],
+            Tab::Schema => Vec::new(),
             Tab::Body => match file.body_mode() {
                 BodyMode::FormUrlEncoded => vec![pairs("body:form-urlencoded")],
                 BodyMode::MultipartForm => vec![pairs("body:multipart-form")],
@@ -180,12 +226,15 @@ impl Tab {
 pub enum Part {
     Pairs(String),
     Text(String),
+    /// An environment's `vars:secret`: names, their values in the store.
+    Secrets,
 }
 
 impl Part {
     pub fn block(&self) -> &str {
         match self {
             Part::Pairs(block) | Part::Text(block) => block,
+            Part::Secrets => SECRETS,
         }
     }
 
@@ -198,6 +247,8 @@ impl Part {
             "vars:post-response" => "Post Response",
             "script:pre-request" => "Pre Request",
             "script:post-response" => "Post Response",
+            VARS => "Variables",
+            SECRETS => "Secrets — their values in the keychain, never in the file",
             _ => "",
         }
     }
@@ -208,14 +259,14 @@ impl Part {
 pub fn auth_mode(file: &BruFile, kind: Kind) -> AuthMode {
     match kind {
         Kind::Request => file.auth_mode(),
-        Kind::Folder | Kind::Collection => file.default_auth_mode(),
+        Kind::Folder | Kind::Collection | Kind::Environment => file.default_auth_mode(),
     }
 }
 
 pub fn set_auth_mode(file: &mut BruFile, kind: Kind, mode: AuthMode) {
     match kind {
         Kind::Request => file.set_auth_mode(mode),
-        Kind::Folder | Kind::Collection => file.set_default_auth_mode(mode),
+        Kind::Folder | Kind::Collection | Kind::Environment => file.set_default_auth_mode(mode),
     }
 }
 
@@ -225,6 +276,11 @@ pub fn auth_modes(kind: Kind) -> Vec<AuthMode> {
         .into_iter()
         .filter(|it| kind != Kind::Collection || *it != AuthMode::Inherit)
         .collect()
+}
+
+/// A GraphQL request: its Schema tab, its body the query.
+pub fn is_graphql(file: &BruFile) -> bool {
+    file.request_type() == "graphql" || file.body_mode() == BodyMode::Graphql
 }
 
 /// A body edited as text, not as rows.
@@ -296,11 +352,27 @@ mod tests {
     }
 
     #[test]
+    fn a_variable_made_a_secret_leaves_the_file() {
+        let mut file = BruFile::parse("vars {\n  baseUrl: http://h\n  token: s3cret\n}\n");
+        assert_eq!(make_secret(&mut file, "token").as_deref(), Some("s3cret"));
+        assert_eq!(file.text(), "vars {\n  baseUrl: http://h\n}\n\nvars:secret [\n  token\n]\n");
+        make_plain(&mut file, "token", "again");
+        assert_eq!(file.text(), "vars {\n  baseUrl: http://h\n  token: again\n}\n");
+        assert_eq!(make_secret(&mut file, "missing"), None);
+        let kind = Kind::of(std::path::Path::new("/c/environments/Local.bru"));
+        assert_eq!(kind, Kind::Environment);
+        assert_eq!(Tab::of(kind, &file), [Tab::Vars]);
+    }
+
+    #[test]
     fn a_file_opens_on_what_it_has() {
         let file = BruFile::parse(FILE);
         assert_eq!(Tab::first(&file, Kind::Request), Tab::Params);
         assert_eq!(Tab::first(&file, Kind::Folder), Tab::Headers);
         assert_eq!(Kind::of(std::path::Path::new("/c/a/folder.bru")), Kind::Folder);
-        assert!(!Tab::of(Kind::Collection).contains(&Tab::Params));
+        assert!(!Tab::of(Kind::Collection, &file).contains(&Tab::Params));
+        assert!(!Tab::of(Kind::Request, &file).contains(&Tab::Schema));
+        let graphql = BruFile::new_graphql_request("Q", "http://h/graphql", 1);
+        assert!(Tab::of(Kind::Request, &graphql).contains(&Tab::Schema));
     }
 }

@@ -191,3 +191,52 @@ fn copy_as_curl_and_prettify_say_why_not(cx: &mut TestAppContext) {
     assert!(stage.text(&request).contains("{oops"), "left as it was");
     assert!(server.asked().is_empty(), "nothing sent");
 }
+
+#[gpui::test]
+fn an_environment_opens_as_its_table_and_keeps_secrets_out_of_its_file(cx: &mut TestAppContext) {
+    let server = Server::start();
+    let mut stage = stage(&server, cx);
+    pick(&mut stage, "Local");
+    let environment = stage.open("api/environments/Local.bru");
+    let (name, tab) =
+        stage.cx.update(|_, cx| (environment.read(cx).name(), environment.read(cx).tab));
+    assert_eq!((name.as_str(), tab), ("Environment “Local”", crate::form::Tab::Vars));
+    // A new variable is in the buffer's text.
+    stage.request(&environment, |it, window, cx| it.add_row(0, window, cx));
+    stage.types("token");
+    let value = stage.cx.update(|_, cx| match &environment.read(cx).shown[0] {
+        crate::request::Shown::Rows { rows, .. } => rows[1].value.clone(),
+        _ => panic!("rows"),
+    });
+    stage
+        .cx
+        .update(|window, cx| window.focus(&gpui::Focusable::focus_handle(value.read(cx), cx), cx));
+    stage.cx.run_until_parked();
+    stage.types("made-up-s3cret");
+    assert!(stage.text(&environment).contains("  token: made-up-s3cret\n"));
+    // Marked secret: the file names it, holds its value no more; the store does.
+    stage.request(&environment, |it, window, cx| it.make_secret("token", window, cx));
+    let text = stage.text(&environment);
+    assert!(text.contains("vars:secret [\n  token\n]"), "{text}");
+    assert!(!text.contains("made-up-s3cret"), "{text}");
+    let shared: std::sync::Arc<dyn SecretStore> = stage.secrets.clone();
+    let secrets = EnvironmentSecrets::open(shared, overterm_platform::App::OVERTERM.id);
+    let kept = secrets.value(&stage.path("api"), "Local", "token");
+    assert_eq!(kept.as_deref(), Some("made-up-s3cret"));
+    // ⌘S writes it so, and a send fills it in from the store.
+    stage.request(&environment, |it, window, cx| it.save(window, cx));
+    stage.until("saved", |it| it.file_text("api/environments/Local.bru").contains("vars:secret"));
+    assert!(!stage.file_text("api/environments/Local.bru").contains("made-up-s3cret"));
+    let request = stage.open("api/health.bru");
+    stage.request(&request, |it, window, cx| {
+        let header = vec![overterm_api::bru::Pair::new("X-Token", "{{token}}")];
+        it.edit(|file| file.set_pairs("headers", header, false), window, cx);
+        it.send(cx);
+    });
+    stage.until("answered", |it| status(it, &request).is_some());
+    assert_eq!(server.asked()[0].header("x-token"), Some("made-up-s3cret"));
+    // Not Secret brings the value back into the file.
+    stage.request(&environment, |it, window, cx| it.make_plain("token", window, cx));
+    let text = stage.text(&environment);
+    assert!(text.contains("  token: made-up-s3cret\n") && !text.contains("vars:secret"), "{text}");
+}

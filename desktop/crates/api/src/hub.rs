@@ -70,6 +70,9 @@ pub struct Apis {
     sends: u64,
     /// Why the network couldn't be had.
     pub cannot: Option<String>,
+    /// GraphQL servers' schemas, by the URL they were read from.
+    pub schemas: HashMap<String, crate::graphql::Known>,
+    _schemas: HashMap<String, Task<()>>,
 }
 
 /// What a run starts from.
@@ -131,6 +134,8 @@ impl Apis {
             sending: HashMap::new(),
             sends: 0,
             cannot: None,
+            schemas: HashMap::new(),
+            _schemas: HashMap::new(),
         })
     }
 
@@ -188,6 +193,52 @@ impl Apis {
             boundary: boundary(),
         };
         send::setup(&ask.file, &ask.path, around)
+    }
+
+    /// Where a GraphQL request's schema is read from, and what is known of it.
+    pub fn schema(&self, ask: &Ask) -> Result<(String, Option<crate::graphql::Known>), String> {
+        let plan = crate::graphql::introspection(ask, &self.setup(ask))?;
+        let known = self.schemas.get(&plan.url).cloned();
+        Ok((plan.url, known))
+    }
+
+    /// Reads a GraphQL request's schema by introspection, unless it was read
+    /// or is being read (or `again`); a failure is tried again.
+    pub fn read_schema(&mut self, ask: &Ask, again: bool, cx: &mut Context<Self>) {
+        use crate::graphql::Known;
+        let setup = self.setup(ask);
+        let Ok(plan) = crate::graphql::introspection(ask, &setup) else { return };
+        let key = plan.url.clone();
+        if !again && matches!(self.schemas.get(&key), Some(Known::Read(_) | Known::Reading)) {
+            return;
+        }
+        let root = ask.collection.as_ref().map(|it| it.root.clone()).unwrap_or_default();
+        let client = match self.client(&root) {
+            Ok(client) => client,
+            Err(why) => {
+                self.schemas.insert(key, Known::Failed(why));
+                return cx.notify();
+            }
+        };
+        self.schemas.insert(key.clone(), Known::Reading);
+        let options = setup.options.clone();
+        let work = cx.background_executor().spawn(async move {
+            use overterm_api_script::execution::Sender as _;
+            match client.send(&plan, &options) {
+                Ok(response) => crate::graphql::read(response.status, &response.body),
+                Err(why) => Known::Failed(why),
+            }
+        });
+        let told = key.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let known = work.await;
+            let _ = this.update(cx, |this, cx| {
+                this.schemas.insert(told, known);
+                cx.notify();
+            });
+        });
+        self._schemas.insert(key, task);
+        cx.notify();
     }
 
     /// What a run of `collection` starts from, read now: the environment and
