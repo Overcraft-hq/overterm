@@ -868,6 +868,14 @@ impl ChangesPane {
         });
     }
 
+    /// The review page (`overterm-review`), of the branch of the tab in front.
+    pub fn review(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let workspace = self.workspace.clone();
+        window.defer(cx, move |window, cx| {
+            let _ = workspace.update(cx, |it, cx| drop(it.show_page("review", window, cx)));
+        });
+    }
+
     pub fn open_file(&self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(root), workspace) = (self.front.clone(), self.workspace.clone()) else { return };
         let file = root.join(path);

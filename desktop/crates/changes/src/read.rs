@@ -183,6 +183,14 @@ impl Reader {
         Ok(read)
     }
 
+    /// What Branch compares the checkout with, and the branch it is on: for a
+    /// review of the branch.
+    pub async fn branch_comparison(&self, root: &Path) -> (Comparison, Option<String>) {
+        let head = self.trimmed(root, &["rev-parse", "--verify", "--quiet", "HEAD"]).await;
+        let branch = self.trimmed(root, &["branch", "--show-current"]).await;
+        (self.comparison(root, head.is_some(), branch.as_deref()).await, branch)
+    }
+
     /// origin/HEAD, else the main worktree's branch.
     async fn preferred_base(&self, root: &Path) -> Option<String> {
         let remote = ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"];
