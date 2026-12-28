@@ -373,11 +373,16 @@ fn errors_say_what_was_tried() {
         .transport(Address::Tcp { host: "127.0.0.1".into(), port }, "x")
         .send_blocking(Request::get("/"), &Cancel::new());
     match closed {
-        Err(Error::Unreachable(why)) => {
+        Err(Error::Refused(why)) => {
             assert!(why.contains(&format!("127.0.0.1:{port}")), "{why}")
         }
         other => panic!("{other:?}"),
     }
+    // Longer than any name may be: no server is asked for it.
+    let nowhere = net
+        .transport(Address::Tcp { host: "x".repeat(300), port }, "x")
+        .send_blocking(Request::get("/"), &Cancel::new());
+    assert!(matches!(&nowhere, Err(Error::NoHost(_))), "{nowhere:?}");
     #[cfg(unix)]
     {
         let missing = net

@@ -245,16 +245,10 @@ impl Http {
         DatabaseError::failed(match error {
             Error::Cancelled => "Cancelled.".to_owned(),
             Error::TimedOut => format!("{title} at {place} didn't answer in time."),
-            Error::Unreachable(why) if why.contains("refused") => {
+            Error::Refused(_) => {
                 format!("Nothing answers at {place} — is {title} running, and on that port?")
             }
-            Error::Unreachable(why)
-                if why.contains("lookup")
-                    || why.contains("not known")
-                    || why.contains("resolve") =>
-            {
-                format!("There's no host {} — check the name.", self.host)
-            }
+            Error::NoHost(_) => format!("There's no host {} — check the name.", self.host),
             Error::Broken(why) if why.starts_with("TLS") => format!(
                 "TLS failed with {place}: {why} — turn TLS off for a server that speaks plain HTTP, or don't verify a self-signed certificate."
             ),

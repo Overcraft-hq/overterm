@@ -56,6 +56,9 @@ pub trait Opens: Send + Sync + 'static {
 /// One that is open. It ends when it is dropped, or before.
 pub trait Way: Send + Sync + 'static {
     fn address(&self) -> Address;
+    /// Told the path of each request before it is sent, in the order they are begun: a
+    /// server hears of them in any order, and of one that is given up late or never.
+    fn asks(&self, _path: &str) {}
     fn is_running(&self) -> bool;
     /// How much it has printed by now, and the last of what it printed after so much: why a
     /// sign-in failed.
@@ -368,6 +371,7 @@ impl Ways {
             let way = asking.way().await?;
             ways.change(|all, now| all.is_new = all.rules.asks(asking.leave(), now));
             let given_up = GivesUp(overterm_net::Cancel::new());
+            way.asks(&ask.path);
             let transport = asking.transport(way.as_ref(), most);
             let answer = transport.send(request(ask), &given_up.0).await;
             asking.hears(answer, way.as_ref()).await
@@ -387,6 +391,7 @@ impl Ways {
             let mut asking = ways.enter(context, to, whose).await?;
             let way = asking.way().await?;
             let given_up = GivesUp(overterm_net::Cancel::new());
+            way.asks(&ask.path);
             let transport = asking.transport(way.as_ref(), MOST);
             let mut stream = match transport.stream(request(ask), &given_up.0).await {
                 Ok(stream) => stream,

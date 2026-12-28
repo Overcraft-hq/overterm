@@ -310,7 +310,7 @@ impl Page {
                     |_, (), _, _| {},
                 );
                 let sees = sees.absolute().inset_0();
-                div().relative().child(sees).child(drawn)
+                div().relative().debug_selector(|| later.title().into()).child(sees).child(drawn)
             })
             .collect();
         let read = self.read_since(stand, cx).map(|it| {

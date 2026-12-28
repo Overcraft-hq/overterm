@@ -40,6 +40,17 @@ mod earlier;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
 
+/// A folder that a terminal can be in: on Windows none is whole without its drive.
+fn work(name: &str) -> String {
+    let drive = if cfg!(windows) { "C:" } else { "" };
+    format!("{drive}/work/{name}")
+}
+
+/// What a shell prints when it is in that folder.
+fn goes_to(name: &str) -> String {
+    format!("\x1b]7;file:///{}\x07", work(name).trim_start_matches('/'))
+}
+
 /// The tasks that were kept: two, one of them without a tab.
 struct Kept;
 
@@ -47,8 +58,8 @@ impl TaskSource for Kept {
     fn read(&self, _: Option<PathBuf>, _: Vec<PathBuf>, _: &mut App) -> Task<Read> {
         let at = Timestamp::from_second(1_790_000_000).unwrap();
         let task = |name: &str, text: &str| {
-            let (folder, branch) = (format!("/work/{name}"), format!("feat/{name}"));
-            let mut it = Begun::new(folder, "/work/shop", branch, at);
+            let (folder, branch) = (work(name), format!("feat/{name}"));
+            let mut it = Begun::new(folder, work("shop"), branch, at);
             (it.text, it.agent) = (text.into(), Some(Agent::Claude));
             it
         };
@@ -540,7 +551,7 @@ fn the_tasks_are_a_key_away(cx: &mut TestAppContext) {
     let mut stage = Stage::new(cx);
     let ids = stage.ids();
     stage.host.names.left.borrow_mut().insert(ids[0], 2);
-    stage.feed(ids[0], "\x1b]7;file:///work/shop-cart\x07");
+    stage.feed(ids[0], &goes_to("shop-cart"));
     stage.show();
     stage.pass(6_000);
     stage.until(|all| all[0].task.is_some());
