@@ -732,6 +732,8 @@ impl Workspace {
             PaneEvent::Bell => self.hears(id, Event::Bell, window, cx),
             PaneEvent::Picture => self.paste_a_picture(id, cx),
             PaneEvent::Named(named) => self.host.clone().open_named(named, window, cx),
+            // The bar says so.
+            PaneEvent::Guarded => cx.notify(),
             PaneEvent::Closed => self.pane_ended(id, window, cx),
             PaneEvent::Menu(at) => self.pane_menu(id, *at, window, cx),
             PaneEvent::Asked(action) => {

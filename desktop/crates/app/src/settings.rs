@@ -175,7 +175,6 @@ impl Settings {
     }
 
     /// The person sets one in the app. None: back to its default.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the settings page, which isn't here yet"))]
     pub fn set(&mut self, key: &'static str, value: Option<Value>, cx: &mut Context<Self>) {
         self.does(cx, move |store| {
             if store.set(key, value) {

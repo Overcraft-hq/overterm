@@ -14,7 +14,7 @@ use overterm_window::{AskPanel, ShowPanel, is_free, only_shown, written};
 use crate::host::PANELS;
 use crate::{NAME, Quit, QuitWhenAgentsFinish, taking};
 
-actions!(overterm, [About, Hide, HideOthers, Website]);
+actions!(overterm, [About, Hide, HideOthers, SecureKeyboardEntry, Website]);
 
 const MAC: bool = cfg!(target_os = "macos");
 const WEBSITE: &str = "https://github.com/Overcraft-hq/overterm";
@@ -127,9 +127,17 @@ pub fn is_left_to_it(action: &dyn gpui::Action) -> bool {
 }
 
 pub fn menus() -> Vec<Menu> {
+    made(false)
+}
+
+/// With a tick at what is on.
+pub fn made(is_secure: bool) -> Vec<Menu> {
     let or = MenuItem::separator;
-    // Hiding an app is a Mac's.
+    // A Mac's: to keep what is typed from other apps, and to hide one.
+    let secure = MenuItem::action("Secure Keyboard Entry", SecureKeyboardEntry).checked(is_secure);
     let hides = [
+        secure,
+        or(),
         MenuItem::action(format!("Hide {NAME}"), Hide),
         MenuItem::action("Hide Others", HideOthers),
         or(),

@@ -7,6 +7,7 @@ use gpui::{
     Bounds, Modifiers, MouseButton, MouseDownEvent, Pixels, Point, TestAppContext, point, px,
 };
 use overterm_layout::{Axis, PaneId, SplitTree, TabId};
+use overterm_platform::secure_input::SecureInput;
 use overterm_terminal::TerminalSettings;
 
 use super::support::{Stage, note};
@@ -421,4 +422,31 @@ fn the_mark_is_on_the_pane_that_raised_it(cx: &mut TestAppContext) {
     stage.cx.run_until_parked();
     assert!(stage.has_keyboard(left));
     assert_eq!(stage.read(|it, _| it.tabs.get(tab).unwrap().focused), left);
+}
+
+/// While what is typed is kept from other apps the pane's bar has a lock.
+#[gpui::test]
+fn the_bar_says_that_the_keyboard_is_kept(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let tab = stage.ids()[0];
+    let (pane, id) = (stage.pane(tab), stage.pane_id(tab));
+    stage.does(&RIGHT);
+    let lock = |stage: &mut Stage| {
+        stage.cx.run_until_parked();
+        stage.cx.debug_bounds("guarded")
+    };
+    pane.update_in(&mut stage.cx, |pane, window, cx| {
+        let settings = TerminalSettings { secure_input: true, ..TerminalSettings::default() };
+        pane.apply(settings, window, cx);
+        pane.guard_with(SecureInput::with(|_| true), cx);
+    });
+    assert_eq!(lock(&mut stage), None, "the other one has the keyboard");
+    stage.update(|it, window, cx| it.go_to_pane(id, window, cx));
+    let at = lock(&mut stage).unwrap();
+    let whole = stage.drawn("pane", id).unwrap();
+    assert!(whole.contains(&at.center()), "{at:?} in {whole:?}");
+    pane.update_in(&mut stage.cx, |pane, window, cx| {
+        pane.apply(TerminalSettings::default(), window, cx);
+    });
+    assert_eq!(lock(&mut stage), None);
 }

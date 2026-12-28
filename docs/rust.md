@@ -447,7 +447,9 @@ crate; its `lib.rs` says which module does what. What holds it together:
   echoes nothing, looked for five times a second while the pane has the
   keyboard. It shuts every other app's shortcuts out, so it is held by a value
   whose drop ends it, and an isolated run has none. `macos-auto-secure-input =
-  false` turns it off, at once.
+  false` turns it off, at once. With `terminal.secureKeyboardEntry`, which is the
+  line in the app's menu, it is on whatever runs, for as long as a terminal has
+  the keyboard. A lock in the pane's bar says that it is on, by either.
 - **Kitty's keyboard is told of releases too** (`pane::tests::protocols` has
   every flag). A Mac tells no app that a key was let go of while ⌘ is held, so
   the pane says it as ⌘ goes. Flags a program left behind go with a reset, or
@@ -894,6 +896,7 @@ prompt unless it says otherwise.
 | Trackpad, slowly, over a long scrollback; then in `less` and `vim` | The text follows the finger by the pixel and stays where it is let go of, with no jump of a line; a flick runs out smoothly. In the programs whole lines, none lost in a slow move |
 | Drop a file named `a b'ş.txt` from the file manager, then two at once | The paths, quoted for the shell, with a space between; nothing is run. `ls` with them finds the files |
 | Mac: `sudo -k true`, and look at the password prompt; then change to another app and back; then Ctrl-C | Secure Keyboard Entry is on only while the prompt waits and this app is in front (`ioreg -l -w 0 \| grep SecureInput` has its process's number); after it, other apps' shortcuts work again. Nothing of it on Linux |
+| Mac: Secure Keyboard Entry in the app's menu; a second pane; a file's tab; another app; the menu again | A lock in the bar of the terminal that has the keyboard and in no other; none while a file or another app has it; the line has a tick, also after a new start |
 | Copy, paste, and on Linux select and middle click, to and from another app | The same text, `ş` and emoji too; a paste of two lines asks first where the shell doesn't take pastes whole |
 | Click in a command that is typed, on a wide character, past the end | The cursor goes there |
 | Windows, in PowerShell and in `cmd`: the letters and dead keys above, AltGr, the arrows, Esc alone, Shift+Enter, Ctrl+C at a `ping -t`, a paste of two lines, a narrower window; then close the tab with the `ping` running | Each does what it does in Windows Terminal, and no `PING.EXE` is left |
@@ -2400,6 +2403,7 @@ it.
 |---|---|---|---|---|
 | Overterm | About Overterm | | always | — |
 | | From Overterm… (What a person has already) | | always | — |
+| | Secure Keyboard Entry, with a tick | | always | nothing of the kind there |
 | | Hide Overterm; Hide Others | ⌘H; ⌥⌘H | always | the window's button; the system's |
 | | Quit When Agents Finish | | always | the strip's chip while it waits |
 | | Quit Overterm | ⌘Q G | always | Ctrl+Shift+Q |

@@ -25,6 +25,8 @@ pub struct Configuration {
     reader: Reader,
     /// The keys the person chose in the app itself.
     keys: Keys,
+    /// Secure Keyboard Entry by hand, which Ghostty's files don't have.
+    is_secure: bool,
     loaded: Loaded,
     settings: TerminalSettings,
     appearance: Appearance,
@@ -39,6 +41,9 @@ pub struct Configuration {
 
 /// The key that is the app's wherever the keyboard is, as Ghostty has it.
 const QUIT: &str = if cfg!(target_os = "macos") { "cmd+q=quit" } else { "ctrl+shift+q=quit" };
+
+/// The setting that keeps what is typed from other apps, whatever runs.
+pub const SECURE: &str = "terminal.secureKeyboardEntry";
 
 /// What a key can ask for: of the pane it is pressed in, or of its window.
 fn performs(action: &Action) -> bool {
@@ -64,6 +69,14 @@ pub fn places(platform: &Platform) -> Places {
     places
 }
 
+/// On or off, as a person says it in the menu: in their settings from then on.
+pub fn toggle_secure_entry(own: &Entity<Settings>, cx: &mut App) {
+    own.update(cx, |own, cx| {
+        let is_on = own.is_on(SECURE);
+        own.set(SECURE, Some(Value::Bool(!is_on)), cx);
+    });
+}
+
 impl Configuration {
     /// It waits for the disk, for a few small files: the first window needs
     /// what is in them.
@@ -84,6 +97,7 @@ impl Configuration {
             let mut configuration = Self {
                 settings: TerminalSettings::default(),
                 keys: own.read(cx).keys().clone(),
+                is_secure: own.read(cx).is_on(SECURE),
                 layout,
                 _layouts: layouts,
                 reader,
@@ -102,6 +116,10 @@ impl Configuration {
             })
             .detach();
             cx.subscribe(own, |configuration, own, Changed(keys), cx| {
+                if keys.contains(SECURE) {
+                    configuration.is_secure = own.read(cx).is_on(SECURE);
+                    configuration.settle(cx);
+                }
                 let is_ghosttys = |key: &&str| spec(key).is_some_and(|it| it.ghostty.is_some());
                 if keys.iter().any(is_ghosttys) {
                     lay_over(&mut configuration.reader, own.read(cx));
@@ -152,6 +170,7 @@ impl Configuration {
     fn made(&self) -> TerminalSettings {
         let mut settings = TerminalSettings::of(&self.loaded.config, &self.layout, performs);
         self.keys.over(&mut settings.keybinds, performs);
+        settings.secure_input = self.is_secure;
         settings
     }
 
@@ -322,6 +341,26 @@ mod tests {
             Reader::new(places, Keybinds::new(), |_: &Binding| true).read(Appearance::Dark);
         assert_eq!(loaded.config.font_size, None);
         assert_eq!(loaded.not_applied.len(), 1);
+    }
+
+    #[gpui::test]
+    fn secure_entry_by_hand_is_the_apps_own_setting(cx: &mut TestAppContext) {
+        let platform = Platform::isolated(crate::APP).unwrap();
+        let own = cx.update(|cx| Settings::open(&platform, cx));
+        let configuration = cx.update(|cx| Configuration::open(&platform, &own, cx));
+        let is_on =
+            |cx: &mut TestAppContext| configuration.read_with(cx, |it, _| it.settings.secure_input);
+        assert!(!is_on(cx));
+        cx.executor().allow_parking();
+        for wanted in [true, false] {
+            cx.update(|cx| toggle_secure_entry(&own, cx));
+            let begun = std::time::Instant::now();
+            while is_on(cx) != wanted {
+                assert!(begun.elapsed().as_secs() < 20, "not taken");
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                cx.run_until_parked();
+            }
+        }
     }
 
     #[test]

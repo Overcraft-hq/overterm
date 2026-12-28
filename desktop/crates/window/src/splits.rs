@@ -518,6 +518,7 @@ impl Workspace {
             this.pane_menu(id, event.position, window, cx);
         });
         let said = pane.terminal().map(|it| self.said_in_bar(it, cx));
+        let is_guarded = pane.terminal().is_some_and(|it| it.read(cx).is_guarded());
         div()
             .id(("bar", id.number()))
             .debug_selector(move || format!("bar {}", id.number()))
@@ -544,6 +545,14 @@ impl Workspace {
                 // Where there is no room they give way, never the buttons.
                 let said = div().children(said).flex().items_center().gap(px(6.0));
                 said.min_w_0().overflow_hidden()
+            }))
+            .children(is_guarded.then(|| {
+                let says = "Secure Keyboard Entry is on: no other app can read what you type here";
+                let lock = div().id("guarded").debug_selector(|| "guarded".into()).flex_none();
+                lock.role(Role::Image)
+                    .aria_label(says)
+                    .child(icon(Icon::LOCK, px(12.0), theme.text2))
+                    .tooltip(tip(says, &theme))
             }))
             .children(self.stands(tab, id))
             .child(self.bar_buttons(tab, id, cx).map(|it| match has_keyboard {

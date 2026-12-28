@@ -93,6 +93,8 @@ pub enum PaneEvent {
     Menu(gpui::Point<Pixels>),
     /// What a key of the person's asks for, and the pane can't do itself.
     Asked(Action),
+    /// Its keys are kept from other programs from now on, or aren't any more.
+    Guarded,
     /// Anything else it said: its folder, notifications, progress, commands.
     Said(Event),
 }

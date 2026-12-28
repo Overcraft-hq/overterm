@@ -85,6 +85,9 @@ pub struct TerminalSettings {
     /// Whether what is typed at a password prompt is kept from other programs,
     /// where the system can.
     pub auto_secure_input: bool,
+    /// Kept from other programs whatever runs, while the pane has the keyboard: the app's
+    /// own setting, which Ghostty's files don't have.
+    pub secure_input: bool,
     /// These four are for the next shell started.
     pub command: Option<Command>,
     /// The same for an app's first pane.
@@ -159,6 +162,7 @@ impl Default for TerminalSettings {
             click_to_move: true,
             plain_links: true,
             auto_secure_input: true,
+            secure_input: false,
             command: None,
             initial_command: None,
             shell_integration: ShellIntegration::default(),

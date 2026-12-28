@@ -119,6 +119,20 @@ fn open(
     if let Some(shell) = shell.filter(|_| !editing.launch.platform.is_isolated()) {
         editing.agents.update(cx, |it, cx| it.asks_the_shell(shell, cx));
     }
+    if cfg!(target_os = "macos") {
+        let own = editing.settings.clone();
+        cx.on_action(move |_: &menu_bar::SecureKeyboardEntry, cx| {
+            config::toggle_secure_entry(&own, cx);
+        });
+        // The tick in the menu.
+        let of = editing.configuration.clone();
+        let ticks = move |own: Entity<Settings>, Changed(keys): &Changed, cx: &mut App| {
+            if keys.contains(config::SECURE) {
+                bind_keys(&own, &of, cx);
+            }
+        };
+        cx.subscribe(&editing.settings, ticks).detach();
+    }
     // With no window in front there is still a menu to ask for one.
     let another = editing.clone();
     cx.on_action(move |_: &NewWindow, cx| {
@@ -224,7 +238,12 @@ fn bind_keys(settings: &Entity<Settings>, configuration: &Entity<Configuration>,
     }
     // Each line is given its key as the bar is made.
     if cfg!(target_os = "macos") {
-        cx.set_menus(menu_bar::menus());
+        if chosen::is_chosen("app.secureKeyboardEntry", cx) {
+            let (id, none) = ("app.secureKeyboardEntry", Keybinds::new());
+            cx.bind_keys(menu_bar::own(id, "", menu_bar::SecureKeyboardEntry, &none, cx));
+        }
+        let is_secure = settings.read(cx).is_on(config::SECURE);
+        cx.set_menus(menu_bar::made(is_secure));
     }
 }
 
