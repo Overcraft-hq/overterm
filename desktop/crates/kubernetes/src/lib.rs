@@ -7,6 +7,7 @@ mod clusters;
 mod command;
 mod compare;
 mod detail;
+mod gitops;
 mod glance;
 mod health;
 mod helm;

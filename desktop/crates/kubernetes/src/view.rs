@@ -302,6 +302,7 @@ impl Page {
         let shows = match section {
             Section::Overview => self.shows == Shows::Overview,
             Section::Helm => self.shows == Shows::Helm,
+            Section::GitOps => self.shows == Shows::GitOps,
             _ => false,
         };
         let why = section.missing().map(ToOwned::to_owned).or_else(|| {
@@ -463,6 +464,45 @@ impl Page {
         let is_open = matches!(self.stand(cx), Stand::Open | Stand::Closed);
         match glance {
             Some(glance) if is_open || glance.read(cx).is_whole => glance.into_any_element(),
+            _ => self.nothing(cx),
+        }
+    }
+
+    fn gitops_header(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let (theme, looks) = (&self.theme, self.looks.as_ref()?);
+        let title = div().flex_none().text_size(px(20.0)).font_weight(FontWeight::SEMIBOLD);
+        let place = div().min_w_0().truncate().text_size(px(12.0)).text_color(theme.text3);
+        let place = place.child(format!("{} · {}", looks.context.title(), looks.scope.title()));
+        let left = div().flex_1().min_w_0().flex().items_center().gap(px(10.0));
+        let copy = button("kubectl", Icon::LIST, px(24.0), "Copy as argocd or flux  k", theme);
+        let words = "What a filter can say: is:failed kind:ks tool:flux repo:fleet image:cart";
+        let filter = filter_box(&self.filters, Icon::SEARCH, theme).w(px(240.0));
+        let filter = div().id("gitops filter").tooltip(tip(words, theme)).child(filter);
+        Some(
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .h(px(56.0))
+                .px(px(16.0))
+                .child(left.child(title.child("GitOps")).child(place))
+                .child(self.scope_chip(&looks.scope, cx))
+                .child(filter)
+                .child(copy.on_click(cx.listener(|this, _, window, cx| {
+                    this.press("k", window, cx);
+                })))
+                .child(self.help_chip(cx)),
+        )
+    }
+
+    /// The section, or why there is none.
+    fn gitops_drawn(&self, cx: &mut Context<Self>) -> AnyElement {
+        let is_open = matches!(self.stand(cx), Stand::Open | Stand::Closed);
+        match self.gitops().cloned() {
+            Some(gitops) if is_open || !gitops.read(cx).made.section.rows.is_empty() => {
+                gitops.into_any_element()
+            }
             _ => self.nothing(cx),
         }
     }
@@ -836,6 +876,7 @@ impl Render for Page {
                 let (header, rows) = match self.shows {
                     Shows::Overview => (self.glance_header(cx), self.glance_drawn(cx)),
                     Shows::Helm => (self.helm_header(cx), self.helm_drawn(cx)),
+                    Shows::GitOps => (self.gitops_header(cx), self.gitops_drawn(cx)),
                     Shows::List => {
                         let empty = (self.view.is_empty()).then(|| self.nothing(cx));
                         let rows = list(self, "objects", empty, window, cx).into_any_element();
@@ -844,6 +885,10 @@ impl Render for Page {
                 };
                 let detail = self.detail_drawn(cx).or_else(|| match self.shows {
                     Shows::Helm => self.helm_detail(cx),
+                    Shows::GitOps => {
+                        let gitops = self.gitops().cloned();
+                        gitops.and_then(|it| it.update(cx, |it, cx| it.app_drawn(cx)))
+                    }
                     _ => None,
                 });
                 let body = with_detail(self, |it| &mut it.pane, rows, detail, &theme, cx);

@@ -4,8 +4,7 @@
 pub const NO_WRITES: &str = "This version only reads: nothing in a cluster is changed from here.";
 const NO_TABS: &str = "This version opens no tab in a cluster: no shell, no attach, no kubectl.";
 const NO_FORWARDS: &str = "Port forwards aren't in this version yet.";
-const NO_AGENT: &str = "Asking an agent about an object isn't in this version yet.";
-const NO_GROUPS: &str = "Only GitOps is grouped, and it isn't in this version yet.";
+pub const NO_AGENT: &str = "Asking an agent about an object isn't in this version yet.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Key {
@@ -48,7 +47,8 @@ pub const KEYS: &[Key] = &[
     key("Esc", "Close the detail"),
     not("a", "Ask an agent why", NO_AGENT),
     key("C", "Compare with… the same object elsewhere"),
-    not("G", "GitOps: group by tool, source, owner or destination", NO_GROUPS),
+    key("⇥", "GitOps: to the objects of an app that is open, and back"),
+    key("G", "GitOps: group by tool, source, owner or destination"),
     not("t", "Follow the pod's log in a tab", NO_TABS),
     not("e", "Shell in a tab", NO_TABS),
     not("A", "Attach in a tab", NO_TABS),

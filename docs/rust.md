@@ -2978,6 +2978,16 @@ cluster, kind and namespaces it looks at.
   before anything else sees it (`helm::opened`); a part of a manifest that can't be read
   whole is left out, and said. On production the person is asked first, once. Of any other
   Secret only the name is known.
+- **GitOps is read in one section** (`gitops`; what it means is `kube-gitops`): Argo CD's and
+  Flux's kinds, each once as rows that are followed and once as objects, and after that only
+  the object whose row changed. Where a cluster has no Applications, the apps are made of the
+  marks that Argo CD leaves on what it deploys: rows first, then one object at a time, within
+  one minute's places for all pages. What was read stays for five minutes after the section
+  showed. The rows are made off the main thread and drawn here; the section tells the page
+  what was pressed and never reaches into it, for the page is at work meanwhile.
+  An app of marks has a page of its own (`gitops/marked`): its objects with what is under
+  them, read once, and six rows that say where its Application would know more. An object is
+  opened over it, and Escape or `[` leads back to it.
 - **An object's YAML is without who wrote what and without `kubectl`'s copy of it.** "As
   served" asks for the object once more and shows both (`detail/served`), until it is pressed
   again; what looks secret in the copy is masked too, and a Secret has none.

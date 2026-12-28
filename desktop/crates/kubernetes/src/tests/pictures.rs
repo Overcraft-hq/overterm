@@ -362,6 +362,41 @@ fn the_releases() {
 }
 
 #[test]
+fn what_deploys_here() {
+    let all: [(_, _, fn(&Fake)); 3] = [
+        ("gitops-dark", true, super::gitops::flux),
+        ("gitops-light", false, super::gitops::flux),
+        ("gitops-marks-dark", true, super::gitops::marked),
+    ];
+    for (name, is_dark, serves) in all {
+        let Some(mut drawn) = Drawn::over(is_dark, "fake-dev", options(), serves) else { return };
+        drawn.update(|it, _, cx| it.show_section(crate::catalog::Section::GitOps, cx));
+        drawn.until(|it, cx| {
+            it.gitops().is_some_and(|it| {
+                let it = it.read(cx);
+                !it.lines().is_empty() && !it.made.is_reading
+            })
+        });
+        if name == "gitops-marks-dark" {
+            drawn.update(|it, _, cx| {
+                let gitops = it.gitops().unwrap().clone();
+                gitops.update(cx, |it, cx| {
+                    let row = it.made.row(0).unwrap().of.clone();
+                    it.open_app(row.app().unwrap().clone(), cx);
+                });
+            });
+            drawn.until(|it, cx| it.gitops().unwrap().read(cx).app_lines().len() == 3);
+        }
+        if name == "gitops-light" {
+            drawn.update(|it, window, cx| {
+                it.press("G", window, cx);
+            });
+        }
+        drawn.keep(name);
+    }
+}
+
+#[test]
 fn the_reach() {
     let link = RefCell::new(None);
     let serves = |fake: &Fake| {

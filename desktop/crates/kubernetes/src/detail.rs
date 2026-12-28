@@ -35,7 +35,7 @@ pub use logs::{LogLook, WantedLog};
 pub use metrics::ChartLook;
 
 use crate::kubectl;
-use crate::page::{Followed, Looks, Page};
+use crate::page::{Followed, Looks, NO_OBJECT, Page};
 
 /// The object that shows.
 pub struct Opened {
@@ -84,7 +84,7 @@ pub fn resolve<'a>(link: &Link, discovery: &'a Discovery) -> Option<&'a Served> 
     Some(found.find(|it| Some(&*it.kind.version) == version).unwrap_or(first))
 }
 
-fn place_of(served: &Served, namespace: Option<&str>, name: &str) -> Place {
+pub fn place_of(served: &Served, namespace: Option<&str>, name: &str) -> Place {
     let namespace = namespace.filter(|_| served.kind.namespaced);
     Place::new(served.kind.clone(), &served.name, namespace, name)
 }
@@ -267,7 +267,16 @@ impl Page {
     /// `l`, `i`, `v`, `h`, `m`: that tab of the row that is chosen, else of what shows.
     pub fn open_tab(&mut self, tab: Tab, cx: &mut Cx<Self>) {
         let chosen = overterm_resource_list::chosen_names(self);
-        let chosen = chosen.first().and_then(|it| self.place_of_row(it));
+        let chosen = match self.gitops().map(|it| it.read(cx).chosen()) {
+            Some(Some(of)) => {
+                let Some(place) = self.place_of_gitops(&of) else {
+                    return self.say(NO_OBJECT, cx);
+                };
+                Some(place)
+            }
+            Some(None) => None,
+            None => chosen.first().and_then(|it| self.place_of_row(it)),
+        };
         let shown = self.opened_detail().map(|it| it.place.clone());
         let Some(place) = chosen.or(shown) else {
             return self.say("Nothing is selected.", cx);
@@ -319,10 +328,21 @@ impl Page {
     }
 
     pub fn go_back(&mut self, cx: &mut Cx<Self>) {
+        if self.is_over_its_app(cx) {
+            self.leave_detail(cx);
+            return;
+        }
         let Some(looks) = &mut self.looks else { return };
         if let Some(place) = looks.visits.go_back().cloned() {
             self.show_place(place, cx);
         }
+    }
+
+    /// Whether it was opened from the page of an app, which is still under it.
+    pub fn is_over_its_app(&self, cx: &Cx<Self>) -> bool {
+        let (Some(looks), Some(gitops)) = (&self.looks, self.gitops()) else { return false };
+        let from = gitops.read(cx).has_gone_to().and_then(|it| looks.place_of_link(it));
+        from.is_some() && from.as_ref() == looks.opened.as_ref().map(|it| &it.place)
     }
 
     pub fn go_forward(&mut self, cx: &mut Cx<Self>) {
@@ -334,13 +354,21 @@ impl Page {
 
     /// Whether there was one.
     pub fn close_detail(&mut self, window: &mut Window, cx: &mut Cx<Self>) -> bool {
+        let was_open = self.leave_detail(cx);
+        if was_open {
+            window.focus(&self.focus, cx);
+        }
+        was_open
+    }
+
+    /// The same without a word to the keyboard.
+    pub fn leave_detail(&mut self, cx: &mut Cx<Self>) -> bool {
         let Some(looks) = self.looks.as_mut().filter(|it| it.opened.is_some()) else {
             return false;
         };
         looks.opened = None;
         looks.visits.leave();
         self.chart_again(cx);
-        window.focus(&self.focus, cx);
         cx.notify();
         true
     }

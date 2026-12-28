@@ -5181,6 +5181,7 @@ dependencies = [
  "overterm-kube-charts",
  "overterm-kube-detail",
  "overterm-kube-fake",
+ "overterm-kube-gitops",
  "overterm-kube-metrics",
  "overterm-kube-prometheus",
  "overterm-kube-rows",

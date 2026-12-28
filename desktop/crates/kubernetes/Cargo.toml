@@ -19,6 +19,7 @@ overterm-fonts = { path = "../fonts" }
 overterm-kube = { path = "../../../core/crates/kube" }
 overterm-kube-charts = { path = "../../../core/crates/kube-charts" }
 overterm-kube-detail = { path = "../../../core/crates/kube-detail" }
+overterm-kube-gitops = { path = "../../../core/crates/kube-gitops" }
 overterm-kube-metrics = { path = "../../../core/crates/kube-metrics" }
 overterm-kube-prometheus = { path = "../../../core/crates/kube-prometheus" }
 overterm-kube-rows = { path = "../../../core/crates/kube-rows" }

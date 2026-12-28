@@ -130,7 +130,7 @@ impl Page {
         let turned = |it: Div| it.flex_none().size(px(22.0));
         let back = turned(div()).child(
             button("back", Icon::BACK, px(22.0), "Back  [", theme)
-                .when(!back, |it| it.opacity(0.35))
+                .when(!back && !self.is_over_its_app(cx), |it| it.opacity(0.35))
                 .on_click(cx.listener(|this, _, _, cx| this.go_back(cx))),
         );
         let forward = turned(div()).child(

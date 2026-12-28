@@ -306,3 +306,84 @@ fn scale_of_a_log_that_goes_on(cx: &mut TestAppContext) {
     assert!(kept > 1_000 && kept <= overterm_logs::feed::KEEP);
     stage.draws("the log");
 }
+
+const ARGO: &str = "/apis/argoproj.io/v1alpha1/applications";
+
+/// A thousand Applications with as much around what is read as there is in earnest.
+fn applications(fake: &Fake) {
+    use overterm_kube_fake::api::{Group, resource, version};
+    let mut api = served(false);
+    let versions = vec![version("v1alpha1", vec![resource("applications", "Application", &[])])];
+    api.groups.push(Group { name: "argoproj.io", versions });
+    fake.serves(api);
+    let of = |at: usize| {
+        let resources: Vec<_> = (0..40)
+            .map(|it| {
+                json!({ "kind": "Deployment", "group": "apps", "version": "v1",
+                    "name": format!("cart-{at}-{it}"), "namespace": format!("team-{}", at % 40),
+                    "status": "Synced", "health": { "status": "Healthy" } })
+            })
+            .collect();
+        let (sync, health) = match at % 20 {
+            0 => ("OutOfSync", "Healthy"),
+            1 => ("Synced", "Degraded"),
+            _ => ("Synced", "Healthy"),
+        };
+        json!({ "apiVersion": "argoproj.io/v1alpha1", "kind": "Application",
+            "metadata": { "name": format!("cart-{at}"), "namespace": "argocd",
+                "uid": format!("a{at}"), "resourceVersion": "3",
+                "creationTimestamp": stamp(clusters::wall() / 1_000 - 90_000) },
+            "spec": { "source": { "path": format!("apps/cart-{at}"), "targetRevision": "main",
+                    "repoURL": format!("https://git.acme.example/shop/fleet-{}.git", at % 12) },
+                "destination": { "name": "in-cluster", "namespace": format!("team-{}", at % 40) } },
+            "status": { "resources": resources, "sync": { "status": sync,
+                    "revision": "5d0c1e2a5d0c1e2a5d0c1e2a5d0c1e2a5d0c1e2a" },
+                "health": { "status": health } } })
+    };
+    let all = (0..1_000).map(|at| (of(at), json!([format!("cart-{at}"), "Synced", "Healthy"])));
+    gitops::lists(fake, ARGO, &["Name", "Sync Status", "Health Status"], all.collect());
+}
+
+#[gpui::test]
+#[ignore = "measures, in release"]
+fn scale_of_a_thousand_applications(cx: &mut TestAppContext) {
+    let mut stage = Stage::with(options(), cx);
+    applications(&stage.fake);
+    println!("before: {:.0} MB", holds());
+    stage.toggle();
+    stage.timed("the cluster", |it| {
+        it.update(|it, _, _| it.looks.as_ref().is_some_and(|it| it.discovery.is_some()))
+    });
+    stage.update(|it, _, cx| it.show_namespaces(Scope::all(), cx));
+    stage.types("g");
+    let rows = |it: &mut Stage| it.gitops(|it| it.made.section.rows.len()).unwrap_or_default();
+    stage.timed("GitOps", |it| rows(it) == 1_000);
+    println!("with GitOps: {:.0} MB", holds());
+    stage.draws("GitOps");
+    // What is Ready is hidden among so many.
+    assert_eq!(stage.lines().len(), 100);
+    // A selector for a test isn't in a release build.
+    stage.update(|it, _, cx| {
+        let gitops = it.gitops().unwrap().clone();
+        gitops.update(cx, |it, cx| it.hide_ready(false, cx));
+    });
+    assert_eq!(stage.lines().len(), 1_000);
+    stage.draws("all of them");
+    let one = Instant::now();
+    stage.types("GG");
+    println!("grouped twice: {:.1?}", one.elapsed());
+    stage.draws("grouped");
+    // It goes up by about an answer's length: `vmmap` has it as blocks that are free, kept
+    // by the system's allocator, and `heap` finds no more in use after forty times than one.
+    let mut held = Vec::new();
+    for _ in 0..12 {
+        stage.update(|it, _, cx| it.try_again(cx));
+        for _ in 0..25 {
+            stage.cx.executor().advance_clock(Duration::from_secs(1));
+            stage.cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(4));
+        }
+        held.push(holds().round());
+    }
+    println!("left open, read anew 12 times: {held:?} MB");
+}
