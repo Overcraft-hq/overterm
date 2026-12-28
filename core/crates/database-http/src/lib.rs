@@ -15,6 +15,7 @@ pub mod clickhouse_monitor;
 pub mod clickhouse_users;
 pub mod connect;
 pub mod dynamo;
+pub mod dynamo_edit;
 pub mod dynamo_monitor;
 pub mod http;
 pub mod influx;
