@@ -3508,6 +3508,16 @@ window's: the tree, what is open of it, the form.
   100,000 scroll as ten do (`database.rowLimit` rows fetched). A header sorts the fetched
   rows here (`export::sorted_indexes`); ⌘C copies the chosen rows (all where none is) as
   tab-separated text, the menu in each of the export's formats.
+- **A result's rows edited** (`edit`, `row`): its kind's own way (`TableEditing::editable_result`:
+  documents, items, hits, nodes), else the SQL way — one table (`EditableQuery`), its key, its
+  columns from the catalog —, or why not, said. ↩ on a row is its values in a sheet; ⌫ marks
+  the chosen rows deleted; nothing is sent until Save (⌘S), which shows every statement the
+  driver makes (`save_confirmation`; production's name typed), applies them together in the
+  driver and reads the rows again. A read-only connection saves nothing and isn't asked.
+- **The Server page** (`server`; a console's Server button where the driver has
+  `Monitoring` parts): each tab its own read, the one shown read again every 5 s, Slow Queries
+  and Sizes when they open; nothing is read while the page or the console isn't on screen.
+  It only reads: stopping a session is still to come.
 
 ## The Kubernetes page (`overterm-kubernetes`)
 
