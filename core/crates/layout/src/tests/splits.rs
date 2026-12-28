@@ -180,3 +180,27 @@ fn the_keyboard_and_the_zoom_stay_with_what_is_there() {
     assert!(!tab.without(a), "the last one is the tab");
     assert_eq!(tab.shown(), [a]);
 }
+
+/// Split again and again there is nothing left for the last ones, no divider either.
+#[test]
+fn a_divider_stays_in_what_it_divides() {
+    for direction in [Direction::Down, Direction::Right] {
+        let mut tree = SplitTree::Leaf(0);
+        for new in 1..=12 {
+            tree = tree.inserting(new, 0, direction);
+        }
+        for depth in 0..12 {
+            tree.set_ratio(0.0, &vec![false; depth]);
+        }
+        let area = Rect::new(10.0, 20.0, 300.0, 200.0);
+        let (panes, dividers) = tree.layout(area);
+        let all = panes.iter().map(|it| it.1).chain(dividers.iter().map(|it| it.line));
+        let covered: f32 = all
+            .inspect(|it| {
+                assert!(it.x + it.width <= 310.0 && it.y + it.height <= 220.0, "{it:?}");
+            })
+            .map(|it| it.width * it.height)
+            .sum();
+        assert_eq!(covered, 300.0 * 200.0, "{direction:?}");
+    }
+}
