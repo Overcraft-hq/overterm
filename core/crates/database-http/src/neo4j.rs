@@ -6,9 +6,10 @@
 //! writes is refused before it is sent. The tree: databases → labels and
 //! relationship types (`[:TYPE]`) → their property keys with their types.
 //!
-//! Not yet here: a `MATCH (n:Label) RETURN n`'s nodes as editable rows
-//! (Swift's `Neo4jEdits`), which the table editing will bring.
+//! A `MATCH (n:Label) RETURN n`'s nodes come as rows of their properties, to
+//! be edited (`neo4j_edit`); a Save is one explicit transaction (`/tx`).
 
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -27,6 +28,7 @@ use serde_json::{Map, Value, json};
 use zeroize::Zeroizing;
 
 use crate::http::{Http, Place, escaped, text};
+use crate::neo4j_edit;
 use crate::neo4j_monitor as page;
 
 /// Which HTTP API answers.
@@ -45,7 +47,13 @@ pub struct Neo4j {
     /// Where statements run: the connection's database (else `neo4j`), until a `:use`.
     database: Mutex<String>,
     api: Mutex<Api>,
+    /// Each label's property types as the catalog has seen them, by
+    /// database and label: what an edited cell is written as.
+    edit_types: Mutex<HashMap<(String, String), PropertyTypes>>,
 }
+
+/// A label's properties and the types each was seen with.
+type PropertyTypes = BTreeMap<String, Vec<String>>;
 
 /// No such API at that address: the other may be there.
 struct Missing(String);
@@ -97,6 +105,7 @@ impl Neo4j {
             http,
             database: Mutex::new(database),
             api: Mutex::new(Api::Transactional),
+            edit_types: Mutex::new(HashMap::new()),
         })
     }
 
@@ -227,11 +236,19 @@ impl Neo4j {
             statement.pop();
         }
         let data = self.post(&statement, &database, true).await?;
-        let answer = cypher::answer(&data, limit)?;
-        if let Some((code, message)) = answer.errors.into_iter().next() {
-            return Err(DatabaseError::failed(cypher::explain(&code, &message)));
-        }
-        let mut result = answer.result;
+        // `MATCH (n:Label) RETURN n`: its nodes as rows of their properties, to be edited.
+        let flat = neo4j_edit::node_query(&statement)
+            .and_then(|query| neo4j_edit::flatten(&data, &query.variable, limit));
+        let mut result = match flat {
+            Some(flat) => flat,
+            None => {
+                let answer = cypher::answer(&data, limit)?;
+                if let Some((code, message)) = answer.errors.into_iter().next() {
+                    return Err(DatabaseError::failed(cypher::explain(&code, &message)));
+                }
+                answer.result
+            }
+        };
         if !result.has_rows() && result.message.is_none() {
             result.message = Some("Done".into());
         }
@@ -252,6 +269,14 @@ fn table(schema: &str, name: String) -> CatalogTable {
 
 impl Driver for Neo4j {
     fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+
+    fn editing(&self) -> Option<&dyn overterm_database::editing::TableEditing> {
+        Some(self)
+    }
+
+    fn user_management(&self) -> Option<&dyn overterm_database::users::UserManagement> {
         Some(self)
     }
 
@@ -622,5 +647,311 @@ impl Monitoring for Neo4j {
 
     fn session_stops(&self, session: &Session) -> Option<Vec<SessionStop>> {
         Some(page::session_stops(session))
+    }
+}
+
+// MARK: Editing nodes, users
+
+impl Neo4j {
+    /// The server's edition, lower-cased (`community`, `enterprise`).
+    pub async fn edition(&self) -> Option<String> {
+        let rows = self.records(COMPONENTS, "system").await.ok()?;
+        rows.first()?.get("edition")?.as_str().map(str::to_lowercase)
+    }
+
+    /// Each property's types as the catalog has seen them on nodes with the label.
+    async fn property_types(
+        &self,
+        label: &str,
+        database: &str,
+    ) -> Result<BTreeMap<String, Vec<String>>, DatabaseError> {
+        let key = (database.to_owned(), label.to_owned());
+        if let Some(known) =
+            self.edit_types.lock().unwrap_or_else(PoisonError::into_inner).get(&key)
+        {
+            return Ok(known.clone());
+        }
+        let rows = self
+            .records(
+                "CALL db.schema.nodeTypeProperties() YIELD nodeLabels, propertyName, propertyTypes RETURN nodeLabels, propertyName, propertyTypes",
+                database,
+            )
+            .await?;
+        let types = neo4j_edit::types(&rows, label);
+        self.edit_types.lock().unwrap_or_else(PoisonError::into_inner).insert(key, types.clone());
+        Ok(types)
+    }
+
+    /// A request on an explicit transaction, its answer read.
+    async fn transaction(
+        &self,
+        method: Method,
+        path: &str,
+        statements: Option<&[String]>,
+    ) -> Result<neo4j_edit::TransactionAnswer, DatabaseError> {
+        let mut request = Request::new(method, self.http.path(path, &[]))
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json");
+        if let Some(basic) = Http::basic(&self.config.user, &self.password) {
+            request = request.header("Authorization", basic);
+        }
+        if let Some(statements) = statements {
+            let body = json!({"statements": statements.iter().map(|it| json!({"statement": it})).collect::<Vec<_>>()});
+            request = request.body(body.to_string().into_bytes());
+        }
+        let response = self.http.send(request).await?;
+        if !(200..300).contains(&response.status) {
+            return Err(DatabaseError::failed(self.http.said(&response)));
+        }
+        Ok(neo4j_edit::transaction_answer(&response.body))
+    }
+}
+
+impl overterm_database::editing::TableEditing for Neo4j {
+    /// Never read: its statements are Cypher (`edit_statements`).
+    fn edit_dialect(
+        &self,
+    ) -> overterm_database::driver::Told<'_, overterm_database::dialect::Dialect> {
+        Box::pin(async {
+            overterm_database::dialect::Dialect::new(overterm_database::dialect::Engine::Postgres)
+        })
+    }
+
+    fn key<'a>(
+        &'a self,
+        _table: &'a overterm_database::dialect::TableName,
+    ) -> Answer<'a, Option<overterm_database::editing::TableKey>> {
+        Box::pin(async { Ok(None) })
+    }
+
+    fn editable_result<'a>(
+        &'a self,
+        statement: &'a str,
+        result: &'a QueryResult,
+    ) -> Answer<
+        'a,
+        Option<
+            Result<
+                overterm_database::editing::EditableResult,
+                overterm_database::editing::EditRefusal,
+            >,
+        >,
+    > {
+        use overterm_database::editing::{EditRefusal, EditableResult, KeyKind, TableKey};
+        Box::pin(async move {
+            let said = |text: &str| Ok(Some(Err(EditRefusal::Said(text.into()))));
+            let Some(query) = neo4j_edit::node_query(statement) else {
+                return said(neo4j_edit::REFUSAL);
+            };
+            if self.api() != Api::Transactional {
+                return said(
+                    "Nodes are edited over Neo4j's transactional HTTP API, which this server has off.",
+                );
+            }
+            let key_column = neo4j_edit::key_column(&query.variable);
+            if result.columns.first() != Some(&key_column) {
+                return said("Only a result whose every row is a node is edited.");
+            }
+            let database = query.database.clone().unwrap_or_else(|| self.database());
+            let types = match self.property_types(&query.label, &database).await {
+                Ok(types) => types,
+                Err(error) => return said(&error.to_string()),
+            };
+            let mut read_only = std::collections::BTreeSet::from([key_column.clone()]);
+            for column in result.columns.iter().skip(1) {
+                if neo4j_edit::writable(types.get(column)).is_none() {
+                    read_only.insert(column.clone());
+                }
+            }
+            let mut key = TableKey::new(
+                overterm_database::dialect::TableName { schema: Some(database), name: query.label },
+                KeyKind::Identity("elementId".into()),
+                vec![key_column],
+            );
+            key.read_only_columns = read_only;
+            Ok(Some(Ok(EditableResult {
+                key,
+                columns: result.columns.clone(),
+                key_indexes: vec![0],
+                removes_fields: false,
+                types: Vec::new(),
+            })))
+        })
+    }
+
+    fn edit_statements<'a>(
+        &'a self,
+        edits: &'a overterm_database::editing::PendingEdits,
+        rows: &'a [Vec<Option<String>>],
+        result: &'a overterm_database::editing::EditableResult,
+    ) -> Answer<
+        'a,
+        Result<
+            Vec<overterm_database::editing::EditStatement>,
+            overterm_database::editing::EditRefusal,
+        >,
+    > {
+        Box::pin(async move {
+            let current = self.database();
+            let database = result.key.table.schema.clone().unwrap_or_else(|| current.clone());
+            let types = self.property_types(&result.key.table.name, &database).await?;
+            let used = (database != current).then_some(database.as_str());
+            Ok(neo4j_edit::statements(edits, rows, result, &types, used))
+        })
+    }
+
+    /// In one explicit transaction (`/tx`): every statement must count the
+    /// one node it names, else it is rolled back; then committed.
+    fn apply(&self, statements: Vec<overterm_database::editing::EditStatement>) -> Answer<'_, ()> {
+        Box::pin(async move {
+            if self.config.read_only {
+                return Err(DatabaseError::ReadOnly("saving the edits".into()));
+            }
+            if self.api() != Api::Transactional {
+                return Err(DatabaseError::failed(
+                    "Nodes are edited over Neo4j's transactional HTTP API.",
+                ));
+            }
+            if statements.is_empty() {
+                return Ok(());
+            }
+            let mut database = self.database();
+            let mut cypher = Vec::new();
+            for statement in &statements {
+                match cypher::use_database(&statement.sql) {
+                    Some((used, rest)) => {
+                        database = used;
+                        cypher.push(rest);
+                    }
+                    None => cypher.push(statement.sql.clone()),
+                }
+            }
+            let name = escaped(&database);
+            let opened =
+                self.transaction(Method::POST, &format!("/db/{name}/tx"), Some(&cypher)).await?;
+            let Some(id) = opened.id.clone() else {
+                return Err(DatabaseError::failed(opened.error.unwrap_or_else(|| {
+                    "Neo4j didn't open a transaction. Nothing was saved.".into()
+                })));
+            };
+            let rollback = || async {
+                let _ =
+                    self.transaction(Method::DELETE, &format!("/db/{name}/tx/{id}"), None).await;
+            };
+            if let Some(error) = opened.error {
+                rollback().await;
+                return Err(DatabaseError::failed(format!("{error} — nothing was saved.")));
+            }
+            for (index, statement) in statements.iter().enumerate() {
+                let changed = opened.counts.get(index).copied().unwrap_or(0);
+                if changed != statement.expected_rows as i64 {
+                    rollback().await;
+                    return Err(DatabaseError::failed(overterm_database::editing::wrong_count(
+                        index,
+                        u64::try_from(changed).unwrap_or(0),
+                        &statement.sql,
+                    )));
+                }
+            }
+            let committed = self
+                .transaction(Method::POST, &format!("/db/{name}/tx/{id}/commit"), Some(&[]))
+                .await?;
+            if let Some(error) = committed.error {
+                return Err(DatabaseError::failed(format!("{error} — nothing was saved.")));
+            }
+            Ok(())
+        })
+    }
+}
+
+impl overterm_database::users::UserManagement for Neo4j {
+    fn users(&self) -> Answer<'_, Monitored<Vec<overterm_database::users::DatabaseUser>>> {
+        use crate::neo4j_users;
+        Box::pin(async move {
+            let rows = match self.records("SHOW USERS", "system").await {
+                Ok(rows) => rows,
+                Err(error) => {
+                    return Ok(Monitored::Unavailable(neo4j_users::users_unread(
+                        &error.to_string(),
+                    )));
+                }
+            };
+            let mut listed: Vec<_> = rows.iter().filter_map(neo4j_users::user).collect();
+            if self.edition().await.as_deref() == Some("enterprise")
+                && let Ok(roles) = self.records("SHOW ROLES YIELD role RETURN role", "system").await
+            {
+                listed.extend(
+                    roles.iter().filter_map(|it| it.get("role")?.as_str()).map(neo4j_users::role),
+                );
+            }
+            Ok(Monitored::Value(listed))
+        })
+    }
+
+    fn grants<'a>(
+        &'a self,
+        user: &'a overterm_database::users::DatabaseUser,
+    ) -> Answer<'a, Monitored<Vec<overterm_database::users::DatabaseGrant>>> {
+        use crate::neo4j_users;
+        Box::pin(async move {
+            if self.edition().await.as_deref() != Some("enterprise") {
+                return Ok(Monitored::gap(neo4j_users::COMMUNITY_GRANTS));
+            }
+            let statement = format!(
+                "SHOW {} {} PRIVILEGES AS COMMANDS",
+                if user.is_role { "ROLE" } else { "USER" },
+                cypher::name(&user.name)
+            );
+            match self.records(&statement, "system").await {
+                Ok(rows) => {
+                    let commands: Vec<String> = rows
+                        .iter()
+                        .filter_map(|it| it.get("command")?.as_str().map(str::to_owned))
+                        .collect();
+                    Ok(Monitored::Value(neo4j_users::grants(user, &commands)))
+                }
+                Err(error) => {
+                    let grants = neo4j_users::grants(user, &[]);
+                    if grants.is_empty() {
+                        return Ok(Monitored::Unavailable(MonitorGap {
+                            reason: error.to_string(),
+                            fix: Some("GRANT SHOW PRIVILEGE ON DBMS TO <role>".into()),
+                        }));
+                    }
+                    Ok(Monitored::Value(grants))
+                }
+            }
+        })
+    }
+
+    /// Each statement (one or several, split as the console splits them) on
+    /// `system`, sent once, nothing kept.
+    fn run(&self, statements: Vec<overterm_database::users::UserStatement>) -> Answer<'_, ()> {
+        Box::pin(async move {
+            if self.config.read_only {
+                return Err(DatabaseError::ReadOnly("changing users".into()));
+            }
+            for statement in &statements {
+                let units: Vec<u16> = statement.sql.encode_utf16().collect();
+                for range in cypher::statements(&statement.sql) {
+                    let part = String::from_utf16_lossy(&units[range]);
+                    if let Err(error) = self.records(&part, "system").await {
+                        return Err(DatabaseError::failed(statement.scrub(&error.to_string())));
+                    }
+                }
+            }
+            Ok(())
+        })
+    }
+
+    fn statements(
+        &self,
+    ) -> overterm_database::driver::Told<'_, Box<dyn overterm_database::users::UserStatementMaking>>
+    {
+        Box::pin(async move {
+            let enterprise = self.edition().await.as_deref() == Some("enterprise");
+            Box::new(crate::neo4j_users::Neo4jUserStatements { enterprise })
+                as Box<dyn overterm_database::users::UserStatementMaking>
+        })
     }
 }
