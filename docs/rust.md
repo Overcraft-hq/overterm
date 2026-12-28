@@ -85,7 +85,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
 | `desktop/crates/activity` | the Activity page: every process and port of the computer, read only while it shows |
 | `desktop/crates/disk` | the Disk page: what each checkout and each tool's cache takes, read only while it shows |
-| `desktop/crates/api` | the API client (⌥⌘R): the Bruno collections of the checkout in front, a request open as a form over its file's text in the editor (every edit an edit to the text, ⌘S Bruno's file); read only while it shows |
+| `desktop/crates/api` | the API client (⌥⌘R): the Bruno collections of the checkout in front, a request open as a form over its file's text in the editor (every edit an edit to the text, ⌘S Bruno's file), sent (secrets from the platform's store) and answered, its responses kept for the session and compared; read only while it shows |
 | `desktop/crates/db` | the Databases page (⌥⌘B): the saved connections in their groups, schemas and tables under an opened one, the connection form (secrets to the platform's store, never the file); opened and read only while it shows |
 | `desktop/crates/docker` | the Docker page (⌥⌘P): containers by compose project with their CPU and memory, images, volumes, networks, a container's overview, log and events beside the list; read only while it shows |
 | `desktop/crates/logs` | a log tab, whoever writes the log (Docker's container, later a pod's): the filter (words, a regular expression, marking), levels, a merged feed's sources, the errors strip and pins, Copy and Save As; the lines `overterm-logs`' |
@@ -3546,6 +3546,24 @@ open.
   saved asks first.
 - **The environment** is picked for the session (the page's chip, the request's): never
   written into the collection's files, and a name the collection no longer has is no pick.
+- **Send** (the address bar's, ⌘↩; Stop, ⌘.) runs the request as the editor holds it,
+  saved or not, through `overterm-api-script`'s `run_request` off the interface's thread:
+  the collection's and its folders' files, the environment picked — its `vars:secret` filled
+  in from the platform's secret store, never from a file —, `.env` over the program's
+  environment, and what the runs before it left (`send::Left`, only what a run changed, as
+  Swift's `record`). The app's `api.timeout`, `api.followRedirects` and `api.verifyTLS`, under
+  the request's own `settings` block. A collection has one `Client`, its cookies kept
+  together; the network is made at the first send. Nothing is asked before an unsafe method
+  on production yet (an environment's production mark is still to come).
+- **The response** (`response`): status, time, size and where it went (method, URL, the
+  environment), the body in a read-only editor (JSON indented, `overterm-api`'s `format`),
+  headers, tests and assertions. Each response is kept for the session, newest first
+  (`history::adding`, 20 a request); History shows one again, Compare the difference from it
+  to the newest (`history::difference`, the clock's own time on each side). An event
+  stream's events come with its end, not yet as they come.
+- **Under the address** are the names the URL and headers use that nothing defines now
+  (`plan::unresolved`), or what the last thing done said: Copy as cURL (`Plan::curl`, or why
+  nothing was copied) and Prettify (a JSON body indented, or left as it is with why).
 
 ## The Databases page (`overterm-database-page`)
 
