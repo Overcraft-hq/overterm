@@ -134,13 +134,10 @@ impl DockerPage {
             is_destructive: true,
             ..Confirmation::default()
         };
-        let page = cx.weak_entity();
-        let answered = move |yes: bool, _: &mut Window, cx: &mut App| {
-            if yes {
-                let _ = page.update(cx, |it, cx| it.prune(choice, cx));
-            }
+        let then = move |it: &mut DockerPage, _: &mut Window, cx: &mut Context<DockerPage>| {
+            it.prune(choice, cx);
         };
-        let _ = self.window.update(cx, |it, cx| it.confirm(asks, answered, window, cx));
+        self.ask(Some(overterm_docker::engines::Write::Prune), asks, then, window, cx);
     }
 
     /// The engine's prunes, in the order that frees most.

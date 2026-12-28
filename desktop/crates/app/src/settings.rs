@@ -355,6 +355,11 @@ impl Settings {
             endpoint: self.word("docker.endpoint"),
             context: self.word("docker.context"),
             show_all: self.is_on("docker.showAllContainers"),
+            engines: self
+                .value("docker.engines")
+                .and_then(|it| serde_json::from_str::<serde_json::Value>(&it.json()).ok())
+                .map(|it| overterm_docker::engines::EngineSettings::all(Some(&it)))
+                .unwrap_or_default(),
         }
     }
 

@@ -14,6 +14,7 @@ use std::collections::HashSet;
 use gpui::{App, AppContext as _, Context, KeyDownEvent, SharedString, Window};
 use overterm_docker::compose::ComposeProject;
 use overterm_docker::engine::{ContainerAction, DockerError};
+use overterm_docker::engines::Write;
 use overterm_docker::image_updates::UpdateState;
 use overterm_docker::model::Resource;
 use overterm_docker::models::{ContainerState, ContainerSummary, ImageSummary};
@@ -161,6 +162,10 @@ impl DockerPage {
 
     /// Everything that can be done to the chosen rows, in the menu's order.
     pub(crate) fn verbs(&self, chosen: &[Name], cx: &Context<Self>) -> Vec<Verb> {
+        self.read_only(self.every_verb(chosen, cx), cx)
+    }
+
+    fn every_verb(&self, chosen: &[Name], cx: &Context<Self>) -> Vec<Verb> {
         let rows = self.chosen_rows(chosen);
         let snapshot = &self.hub.read(cx).snapshot;
         let containers: Vec<ContainerSummary> = rows
@@ -597,6 +602,65 @@ impl DockerPage {
     /// Done, or asked first.
     pub(crate) fn run(&mut self, does: Does, window: &mut Window, cx: &mut Context<Self>) {
         self.said = None;
+        let writes_inside = match &does {
+            Does::ShellHere(container) | Does::Client(container) => Some(container.name()),
+            Does::Type(Line::Shell) => self.lead_container(cx).map(|it| it.name()),
+            _ => None,
+        };
+        if let Some(name) = writes_inside {
+            let what =
+                if matches!(does, Does::Client(_)) { "Open its client" } else { "Open a shell" };
+            let (title, detail) = self.exec_words(what, &name, cx);
+            let go =
+                move |it: &mut DockerPage, window: &mut Window, cx: &mut Context<DockerPage>| {
+                    it.does_now(does, window, cx);
+                };
+            return self.guarded(Write::Exec, (title, detail, "Open"), go, window, cx);
+        }
+        let read_only_first = matches!(
+            does,
+            Does::Settings(_)
+                | Does::Rename(_)
+                | Does::SaveAsImage(_)
+                | Does::Up(..)
+                | Does::UpWritten(_)
+                | Does::Watch(_)
+                | Does::ForgetPorts(_)
+                | Does::Apple(..)
+                | Does::AppleRemove(_)
+        );
+        if read_only_first && self.refused_read_only(cx) {
+            return;
+        }
+        if let Does::Act(action, containers) = &does
+            && !containers.is_empty()
+        {
+            let subject = match containers.as_slice() {
+                [one] => format!("“{}”", one.name()),
+                all => format!("{} containers", all.len()),
+            };
+            let verb = capital(action.word());
+            let write = Write::of(*action);
+            let (title, detail) = self.guarded_words(&verb, &subject, cx);
+            let go =
+                move |it: &mut DockerPage, window: &mut Window, cx: &mut Context<DockerPage>| {
+                    it.does_now(does, window, cx);
+                };
+            return self.guarded(write, (title, detail, verb.as_str()), go, window, cx);
+        }
+        if matches!(does, Does::PullUpdates(_) | Does::PullAgain(_)) {
+            let (title, detail) = self.guarded_words("Pull", "the images", cx);
+            let go =
+                move |it: &mut DockerPage, window: &mut Window, cx: &mut Context<DockerPage>| {
+                    it.does_now(does, window, cx);
+                };
+            return self.guarded(Write::Change, (title, detail, "Pull"), go, window, cx);
+        }
+        self.does_now(does, window, cx);
+    }
+
+    /// Done now, the engine's questions asked already.
+    fn does_now(&mut self, does: Does, window: &mut Window, cx: &mut Context<Self>) {
         match does {
             Does::Act(action, containers) => self.act(action, containers, cx),
             Does::Kill(containers) => self.ask_kill(containers, window, cx),
@@ -651,14 +715,24 @@ impl DockerPage {
         Some(endpoint.confirmation_scope(snapshot.runtime).into())
     }
 
-    /// Asked over the window; `then` on a yes.
-    fn ask(
+    /// Asked over the window, as `write` is asked on this engine; `then` on a
+    /// yes. A read-only engine refuses it before anything is asked.
+    pub(crate) fn ask(
         &mut self,
+        write: Option<overterm_docker::engines::Write>,
         asks: Confirmation,
         then: impl FnOnce(&mut DockerPage, &mut Window, &mut Context<DockerPage>) + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let asks = match write.map(|write| self.fenced(write, asks.clone(), cx)) {
+            Some(Err(why)) => {
+                self.problem = Some(why);
+                return cx.notify();
+            }
+            Some(Ok(fenced)) => fenced,
+            None => asks,
+        };
         let page = cx.weak_entity();
         let answered = move |yes: bool, window: &mut Window, cx: &mut App| {
             if yes {
@@ -747,7 +821,13 @@ impl DockerPage {
             is_destructive: true,
             ..Confirmation::default()
         };
-        self.ask(asks, move |it, _, cx| it.act(ContainerAction::Kill, containers, cx), window, cx);
+        self.ask(
+            Some(Write::Stop),
+            asks,
+            move |it, _, cx| it.act(ContainerAction::Kill, containers, cx),
+            window,
+            cx,
+        );
     }
 
     fn ask_remove(&mut self, names: Vec<Name>, window: &mut Window, cx: &mut Context<Self>) {
@@ -788,7 +868,7 @@ impl DockerPage {
             is_destructive: true,
             ..Confirmation::default()
         };
-        self.ask(asks, move |it, _, cx| it.remove(rows, cx), window, cx);
+        self.ask(Some(Write::Remove), asks, move |it, _, cx| it.remove(rows, cx), window, cx);
     }
 
     /// The yes to a removal: each through the engine, the list read again.
@@ -852,6 +932,9 @@ impl DockerPage {
         let line = commands::compose(&project, verb, &[], &[], endpoint.as_ref(), None);
         let typed = Typed { line, folder: project.working_dir.clone().map(Into::into) };
         if verb != "down" {
+            if self.refused_read_only(cx) {
+                return;
+            }
             return self.type_line(typed, window, cx);
         }
         let asks = Confirmation {
@@ -865,7 +948,13 @@ impl DockerPage {
             is_destructive: true,
             ..Confirmation::default()
         };
-        self.ask(asks, move |it, window, cx| it.type_line(typed, window, cx), window, cx);
+        self.ask(
+            Some(Write::Down),
+            asks,
+            move |it, window, cx| it.type_line(typed, window, cx),
+            window,
+            cx,
+        );
     }
 
     pub(crate) fn type_line(&mut self, typed: Typed, window: &mut Window, cx: &mut Context<Self>) {

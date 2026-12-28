@@ -5161,6 +5161,7 @@ dependencies = [
  "overterm-database-page",
  "overterm-disk",
  "overterm-disk-page",
+ "overterm-docker",
  "overterm-docker-page",
  "overterm-e2e",
  "overterm-editor",

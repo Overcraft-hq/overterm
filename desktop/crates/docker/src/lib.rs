@@ -17,6 +17,7 @@
 //! | `agents` | the `docker_` tools agents call: reads, and writes asked first |
 //! | `ask` | a sheet that asks for words, saying what is wrong as they are typed |
 //! | `change` | Settings… and Rename…: a container changed in place through the engine |
+//! | `engine` | what a write asks first on this engine: production's questions, a read-only engine's refusals |
 //! | `files` | the detail's Files tab: a container's folders, a file saved here, files copied in, what changed |
 //! | `database` | a database container's client in a tab (`q`), its connection in the Database page (`d`) |
 //! | `inspect` | the detail's Inspect tab: the JSON, its secrets hidden, folded and searched |
@@ -34,6 +35,7 @@ mod change;
 mod clean;
 mod compose;
 mod database;
+mod engine;
 mod files;
 mod hub;
 mod inspect;
@@ -58,7 +60,7 @@ mod view;
 
 pub use agents::{AgentWishes, Ask, Checkout, ForAgents, TypesInFront, feature as agent_feature};
 pub use database::OpensDatabase;
-pub use hub::{Docker, Place, Wishes};
+pub use hub::{Docker, Place, SshPlace, Wishes};
 pub use panel::{DOCKER, DockerPanel, Shells, Typed, Types, panels};
 pub use rail::{DockerRail, RAIL};
 pub use slot::{DockerSlot, SLOT};

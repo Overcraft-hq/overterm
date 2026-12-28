@@ -82,7 +82,10 @@ impl DockerPage {
             EngineConnection::Running(version) => {
                 let name = snapshot.info.as_ref().and_then(|it| it.operating_system.clone());
                 let name = name.unwrap_or_else(|| snapshot.runtime.name().to_owned());
-                (format!("{name} · API {version}"), Tone::Running)
+                // Production and read-only are said where the engine is.
+                let label = self.guard(cx).and_then(|it| it.label());
+                let label = label.map(|it| format!(" · {it}")).unwrap_or_default();
+                (format!("{name} · API {version}{label}"), Tone::Running)
             }
             EngineConnection::Down(why) => (why.clone(), Tone::Failed),
         }

@@ -26,6 +26,7 @@ pub mod detail;
 pub mod elsewhere;
 pub mod endpoint;
 pub mod engine;
+pub mod engines;
 pub mod events;
 pub mod exec;
 pub mod facts;
