@@ -1,0 +1,807 @@
+//! The pane while it is on screen: which checkout it shows, what it read of
+//! it, that it goes on being true, and what the person does to it.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use futures::channel::mpsc;
+use futures::{FutureExt as _, StreamExt as _};
+use gpui::{
+    App, AppContext as _, Context, Entity, FocusHandle, Focusable as _, Subscription, Task,
+    UniformListScrollHandle, WeakEntity, Window,
+};
+use overterm_field::{Field, FieldColors, FieldEvent, here};
+use overterm_git::status::{ChangedFile, Kind};
+use overterm_platform::watch::{Change, Following, Reach};
+use overterm_platform::{Folder, Platform, checkout_of};
+use overterm_window::{ChromeTheme, Confirmation, Workspace};
+
+use crate::CHANGES;
+use crate::card::{self, Action, Card, Hunk, Picks};
+use crate::read::{self, Failure, Read, Reader};
+use crate::rows::{self, Row};
+use crate::scope::{self, Scope};
+
+/// A burst of changes is read once this long after it stops…
+const QUIET: Duration = Duration::from_millis(400);
+/// …but no later than this after it began: a build that writes all the time
+/// would keep a plain wait waiting.
+const AT_MOST: Duration = Duration::from_secs(2);
+/// Where only git's own folders are followed (Linux: a watch for every folder
+/// of a checkout is too many), what is written in the files is read this often.
+const EVERY: Duration = Duration::from_secs(5);
+/// More files than this, and cards start folded: the pane reads as a list.
+pub const FOLDED_ABOVE: usize = 8;
+
+/// What a card holds while it is open.
+#[derive(Default)]
+pub(crate) struct Open {
+    /// `None` until it was read once; what stood there stays meanwhile.
+    pub card: Option<Card>,
+    reading: Option<Task<()>>,
+}
+
+/// The message being written, a checkout's own.
+#[derive(Clone, Debug, Default)]
+struct Draft {
+    message: String,
+    amend: bool,
+}
+
+pub(crate) struct ChangesPane {
+    reader: Option<Reader>,
+    platform: Platform,
+    pub workspace: WeakEntity<Workspace>,
+    pub theme: ChromeTheme,
+    pub focus: FocusHandle,
+    pub scroll: UniformListScrollHandle,
+    /// The checkout of the tab in front.
+    pub front: Option<PathBuf>,
+    is_shown: bool,
+    pub scope: Scope,
+    /// Of `front`; `None` until it was read once.
+    pub read: Option<Result<Read, Failure>>,
+    pub open: HashMap<String, Open>,
+    folded: HashMap<String, bool>,
+    all_folded: Option<bool>,
+    pub picks: HashMap<String, Picks>,
+    /// The rows of the list, made again whenever what they show changes.
+    pub rows: Vec<Row>,
+    /// The file the keyboard is at.
+    pub marked: Option<String>,
+    /// What didn't work, until something else is done.
+    pub failed: Option<String>,
+    pub composing: bool,
+    pub message: Entity<Field>,
+    pub amend: bool,
+    pub committing: bool,
+    drafts: HashMap<PathBuf, Draft>,
+    reading: Option<Task<()>>,
+    is_due: bool,
+    /// Bumped as the checkout or the scope changes: what was read of another
+    /// is dropped when it comes.
+    generation: u64,
+    hearing: Option<Hearing>,
+    doing: Option<Task<()>>,
+    _message: Subscription,
+    /// How often the checkout was read.
+    #[cfg(test)]
+    pub reads: usize,
+}
+
+/// What tells of the checkout shown, from when it is till it isn't.
+struct Hearing {
+    _following: Vec<Following>,
+    _hearing: Task<()>,
+}
+
+impl ChangesPane {
+    pub fn new(
+        reader: Option<Reader>,
+        platform: Platform,
+        workspace: WeakEntity<Workspace>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let message = cx.new(|cx| Field::area("Message", 2, 8, cx).stops());
+        let listening =
+            here::subscribe(&message, window, cx, |this: &mut Self, _, event, window, cx| {
+                match event {
+                    FieldEvent::Entered(_) => this.commit(window, cx),
+                    FieldEvent::Escaped => {
+                        this.composing = false;
+                        window.focus(&this.focus, cx);
+                        cx.notify();
+                    }
+                    FieldEvent::Changed => this.keep_draft(cx),
+                    _ => {}
+                }
+            });
+        Self {
+            reader,
+            platform,
+            workspace,
+            theme: ChromeTheme::default(),
+            focus: cx.focus_handle(),
+            scroll: UniformListScrollHandle::new(),
+            front: None,
+            is_shown: false,
+            scope: Scope::default(),
+            read: None,
+            open: HashMap::new(),
+            folded: HashMap::new(),
+            all_folded: None,
+            picks: HashMap::new(),
+            rows: Vec::new(),
+            marked: None,
+            failed: None,
+            composing: false,
+            message,
+            amend: false,
+            committing: false,
+            drafts: HashMap::new(),
+            reading: None,
+            is_due: false,
+            generation: 0,
+            hearing: None,
+            doing: None,
+            _message: listening,
+            #[cfg(test)]
+            reads: 0,
+        }
+    }
+
+    pub fn apply(&mut self, theme: &ChromeTheme, cx: &mut Context<Self>) {
+        self.theme = *theme;
+        let selection = theme.accent.opacity(0.3);
+        let colors = FieldColors { text: theme.text, dim: theme.text3, selection };
+        self.message.update(cx, |it, cx| {
+            it.colors = colors;
+            cx.notify();
+        });
+        cx.notify();
+    }
+
+    pub fn set_shown(&mut self, shown: bool, cx: &mut Context<Self>) {
+        if self.is_shown == shown {
+            return;
+        }
+        self.is_shown = shown;
+        if !shown {
+            // Nothing is read for a pane nobody sees: what stands stays.
+            (self.hearing, self.reading, self.is_due) = (None, None, false);
+            for open in self.open.values_mut() {
+                open.reading = None;
+            }
+            return;
+        }
+        self.hear(cx);
+        self.reads(cx);
+    }
+
+    pub fn look_at(&mut self, directory: Option<PathBuf>, cx: &mut Context<Self>) {
+        let home = self.platform.folders().path(Folder::Home).to_owned();
+        let front = directory.map(|it| checkout_of(&it, Some(&home)));
+        if self.front == front {
+            return;
+        }
+        self.keep_draft(cx);
+        self.front = front;
+        self.generation += 1;
+        (self.read, self.reading, self.is_due, self.hearing) = (None, None, false, None);
+        (self.open, self.folded, self.all_folded, self.picks) =
+            (HashMap::new(), HashMap::new(), None, HashMap::new());
+        (self.marked, self.failed) = (None, None);
+        let draft = self.front.as_ref().and_then(|it| self.drafts.get(it)).cloned();
+        let draft = draft.unwrap_or_default();
+        self.amend = draft.amend;
+        self.message.update(cx, |it, cx| it.set_text(&draft.message, cx));
+        self.rows.clear();
+        if self.is_shown {
+            self.hear(cx);
+            self.reads(cx);
+        }
+        cx.notify();
+    }
+
+    fn keep_draft(&mut self, cx: &App) {
+        let Some(front) = self.front.clone() else { return };
+        let message = self.message.read(cx).text().to_owned();
+        self.drafts.insert(front, Draft { message, amend: self.amend });
+    }
+
+    /// Follows the checkout, and git's state outside it — once git says it is
+    /// a work tree: a tab in the home folder would follow all of it.
+    fn hear(&mut self, cx: &mut Context<Self>) {
+        let (Some(root), Some(reader)) = (self.front.clone(), self.reader.clone()) else { return };
+        let watchers = self.platform.watchers().clone();
+        let (tell, mut heard) = mpsc::unbounded::<()>();
+        let task = cx.spawn(async move |this, cx| {
+            if !reader.is_work_tree(&root).await {
+                return;
+            }
+            let mut folders = reader.outside(&root).await;
+            let whole = !cfg!(target_os = "linux");
+            if whole {
+                folders.insert(0, root.clone());
+            } else {
+                folders.push(root.join(".git"));
+            }
+            let following: Vec<Following> = folders
+                .iter()
+                .filter_map(|folder| {
+                    let tell = tell.clone();
+                    let hear = move |changes: &[Change]| {
+                        if changes.iter().any(counts) {
+                            let _ = tell.unbounded_send(());
+                        }
+                    };
+                    watchers.follow(folder, Reach::All, hear).ok()
+                })
+                .collect();
+            let held = this.update(cx, |this, _| {
+                if let Some(hearing) = &mut this.hearing {
+                    hearing._following = following;
+                }
+            });
+            if held.is_err() {
+                return;
+            }
+            let executor = cx.background_executor().clone();
+            let timer = |it| executor.timer(it);
+            loop {
+                let first = if whole {
+                    heard.next().await
+                } else {
+                    futures::select! {
+                        it = heard.next() => it,
+                        _ = timer(EVERY).fuse() => Some(()),
+                    }
+                };
+                if first.is_none() {
+                    return;
+                }
+                let began = Instant::now();
+                loop {
+                    let left = AT_MOST.saturating_sub(began.elapsed());
+                    futures::select! {
+                        it = heard.next() => if it.is_none() { return },
+                        _ = timer(QUIET.min(left)).fuse() => break,
+                    }
+                    if began.elapsed() >= AT_MOST {
+                        break;
+                    }
+                }
+                if this.update(cx, |this, cx| this.reads(cx)).is_err() {
+                    return;
+                }
+            }
+        });
+        self.hearing = Some(Hearing { _following: Vec::new(), _hearing: task });
+    }
+
+    /// Reads it again, once for all that asked meanwhile.
+    pub fn reads(&mut self, cx: &mut Context<Self>) {
+        let (Some(root), Some(reader)) = (self.front.clone(), self.reader.clone()) else {
+            return;
+        };
+        if !self.is_shown {
+            return;
+        }
+        if self.reading.is_some() {
+            self.is_due = true;
+            return;
+        }
+        #[cfg(test)]
+        {
+            self.reads += 1;
+        }
+        let generation = self.generation;
+        let read = cx.background_spawn(async move { reader.read(&root, true).await });
+        self.reading = Some(cx.spawn(async move |this, cx| {
+            let read = read.await;
+            let _ = this.update(cx, |this, cx| {
+                this.reading = None;
+                if this.generation == generation {
+                    this.takes(read, cx);
+                }
+                if std::mem::take(&mut this.is_due) {
+                    this.reads(cx);
+                }
+            });
+        }));
+    }
+
+    fn takes(&mut self, read: Result<Read, Failure>, cx: &mut Context<Self>) {
+        self.read = Some(read);
+        let paths: Vec<String> = self.files().iter().map(|it| it.path.clone()).collect();
+        // A card not shown before starts as the list says; one shown stays as it was left.
+        let starts = self.all_folded.unwrap_or(paths.len() > FOLDED_ABOVE);
+        for path in &paths {
+            self.folded.entry(path.clone()).or_insert(starts);
+        }
+        self.open.retain(|path, _| paths.contains(path));
+        self.picks.retain(|path, _| paths.contains(path));
+        if self.marked.as_ref().is_none_or(|it| !paths.contains(it)) {
+            self.marked = paths.first().cloned();
+        }
+        // Every open card is read again: what changed may be in any.
+        let open: Vec<String> = paths.into_iter().filter(|it| !self.is_folded(it)).collect();
+        for path in open {
+            self.read_card(path, cx);
+        }
+        self.lay(cx);
+    }
+
+    /// The scope shown: Branch only when there is something to compare with.
+    pub fn shown_scope(&self) -> Scope {
+        match &self.read {
+            Some(Ok(read)) => read.shown_scope(self.scope),
+            _ => Scope::Uncommitted,
+        }
+    }
+
+    pub fn files(&self) -> &[ChangedFile] {
+        match &self.read {
+            Some(Ok(read)) => read.shown(self.scope),
+            _ => &[],
+        }
+    }
+
+    pub fn is_folded(&self, path: &str) -> bool {
+        self.folded.get(path).copied().unwrap_or(true)
+    }
+
+    /// Every card shown is folded: the header offers Expand All.
+    pub fn every_card_folded(&self) -> bool {
+        self.files().iter().all(|it| self.is_folded(&it.path))
+    }
+
+    /// The rows again, from what is read and open.
+    pub fn lay(&mut self, cx: &mut Context<Self>) {
+        let uncommitted = self.shown_scope() == Scope::Uncommitted;
+        self.rows = rows::lay(
+            self.files(),
+            |path| match self.is_folded(path) {
+                true => None,
+                false => Some(self.open.get(path).and_then(|it| it.card.as_ref())),
+            },
+            uncommitted,
+        );
+        cx.notify();
+    }
+
+    fn read_card(&mut self, path: String, cx: &mut Context<Self>) {
+        let (Some(root), Some(reader)) = (self.front.clone(), self.reader.clone()) else { return };
+        let Some(file) = self.files().iter().find(|it| it.path == path).cloned() else { return };
+        let merge_base = match (&self.read, self.shown_scope()) {
+            (Some(Ok(read)), Scope::Branch) => read.comparison.merge_base().map(str::to_owned),
+            _ => None,
+        };
+        let generation = self.generation;
+        let read = cx.background_spawn(async move {
+            reader.card(&root, &file, merge_base.as_deref(), card::LINES).await
+        });
+        let key = path.clone();
+        let reading = cx.spawn(async move |this, cx| {
+            let card = read.await;
+            let _ = this.update(cx, |this, cx| {
+                if this.generation != generation {
+                    return;
+                }
+                if let Some(open) = this.open.get_mut(&key) {
+                    if open.card.as_ref().is_some_and(|it| it.lines != card.lines) {
+                        // A pick is a line's id: gone once the lines are others.
+                        this.picks.remove(&key);
+                    }
+                    open.card = Some(card);
+                    open.reading = None;
+                }
+                this.lay(cx);
+            });
+        });
+        self.open.entry(path).or_default().reading = Some(reading);
+    }
+
+    /// A press on a card's head: opened, its diff is read.
+    pub fn toggle_fold(&mut self, path: &str, cx: &mut Context<Self>) {
+        let folded = !self.is_folded(path);
+        self.folded.insert(path.to_owned(), folded);
+        self.marked = Some(path.to_owned());
+        if folded {
+            self.open.remove(path);
+            self.picks.remove(path);
+        } else {
+            self.read_card(path.to_owned(), cx);
+        }
+        self.lay(cx);
+    }
+
+    /// Collapse All, Expand All: every card, and those that come after.
+    pub fn fold_all(&mut self, fold: bool, cx: &mut Context<Self>) {
+        self.all_folded = Some(fold);
+        let paths: Vec<String> = self.files().iter().map(|it| it.path.clone()).collect();
+        for path in paths {
+            self.folded.insert(path.clone(), fold);
+            match fold {
+                true => drop(self.open.remove(&path)),
+                false => self.read_card(path, cx),
+            }
+        }
+        if fold {
+            self.picks.clear();
+        }
+        self.lay(cx);
+    }
+
+    pub fn choose(&mut self, scope: Scope, cx: &mut Context<Self>) {
+        if self.scope == scope {
+            return;
+        }
+        self.scope = scope;
+        self.generation += 1;
+        (self.open, self.picks) = (HashMap::new(), HashMap::new());
+        self.reading = None;
+        if let Some(Ok(read)) = self.read.clone() {
+            // What was read holds both lists: shown at once, then read again.
+            self.takes(Ok(read), cx);
+        }
+        self.reads(cx);
+    }
+
+    pub fn pick(&mut self, path: &str, line: usize, extend: bool, cx: &mut Context<Self>) {
+        let Some(card) = self.open.get(path).and_then(|it| it.card.as_ref()) else { return };
+        let picks = self.picks.entry(path.to_owned()).or_default();
+        card.pick(picks, line, extend);
+        if picks.lines.is_empty() {
+            self.picks.remove(path);
+        }
+        cx.notify();
+    }
+
+    pub fn clear_picks(&mut self, cx: &mut Context<Self>) {
+        if !self.picks.is_empty() {
+            self.picks.clear();
+            cx.notify();
+        }
+    }
+
+    pub fn walk(&mut self, by: isize, cx: &mut Context<Self>) {
+        let files = self.files();
+        let at = files.iter().position(|it| Some(&it.path) == self.marked.as_ref());
+        let last = files.len().saturating_sub(1);
+        let to = at.map_or(0, |it| it.saturating_add_signed(by).min(last));
+        self.marked = files.get(to).map(|it| it.path.clone());
+        let row = self.rows.iter().position(|it| match it {
+            Row::File(at) => *at == to,
+            _ => false,
+        });
+        if let Some(row) = row {
+            self.scroll.scroll_to_item(row, gpui::ScrollStrategy::Center);
+        }
+        cx.notify();
+    }
+
+    // What is done.
+
+    /// Runs `does` in the checkout shown, then reads it again; what it said
+    /// when it didn't work stands in the pane.
+    fn doing<F>(
+        &mut self,
+        cx: &mut Context<Self>,
+        does: impl FnOnce(Reader, PathBuf) -> F + 'static,
+    ) where
+        F: Future<Output = Result<(), String>> + Send + 'static,
+    {
+        let (Some(root), Some(reader)) = (self.front.clone(), self.reader.clone()) else { return };
+        let done = cx.background_spawn(does(reader, root));
+        self.doing = Some(cx.spawn(async move |this, cx| {
+            let done = done.await;
+            let _ = this.update(cx, |this, cx| {
+                this.failed = done.err();
+                this.doing = None;
+                this.reads(cx);
+                cx.notify();
+            });
+        }));
+    }
+
+    /// Stages the whole file, or unstages it when it is all staged.
+    pub fn toggle_staged(&mut self, file: &ChangedFile, cx: &mut Context<Self>) {
+        let file = file.clone();
+        let staged_whole = file.staged && !file.unstaged;
+        self.doing(cx, move |reader, root| async move {
+            let arguments = match staged_whole {
+                true => read::unstage_arguments(&file),
+                false => read::stage_arguments(&file),
+            };
+            reader.does(&root, &arguments, None).await
+        });
+    }
+
+    pub fn stage_all(&mut self, cx: &mut Context<Self>) {
+        self.doing(
+            cx,
+            |reader, root| async move { reader.does(&root, &["add", "--all"], None).await },
+        );
+    }
+
+    /// Everything out of the index, the files left as they are.
+    pub fn unstage_all(&mut self, cx: &mut Context<Self>) {
+        let has_head = matches!(&self.read, Some(Ok(read)) if read.head.is_some());
+        self.doing(cx, move |reader, root| async move {
+            let arguments: &[&str] = match has_head {
+                true => &["restore", "--staged", "--", "."],
+                // Before the first commit there is no HEAD to restore from.
+                false => &["rm", "-r", "--cached", "--quiet", "--", "."],
+            };
+            reader.does(&root, arguments, None).await
+        });
+    }
+
+    /// A hunk, or the lines picked in it, into the index or out of it; a
+    /// Discard is asked first.
+    pub fn act(
+        &mut self,
+        path: &str,
+        hunk: usize,
+        action: Action,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(card) = self.open.get(path).and_then(|it| it.card.as_ref()) else { return };
+        let picks = self.picks.get(path).filter(|it| {
+            it.lines.first().is_some_and(|line| card.hunk_of.get(line) == Some(&hunk))
+        });
+        let made: Result<Hunk, String> = match picks {
+            Some(picks) => card.picked_hunk(picks, action),
+            None => card.hunks.get(&hunk).cloned().ok_or_else(|| "That hunk is gone.".into()),
+        };
+        let lines = picks.map(|it| it.lines.len());
+        let hunk = match made {
+            Ok(it) => it,
+            Err(why) => {
+                self.failed = Some(why);
+                cx.notify();
+                return;
+            }
+        };
+        self.picks.remove(path);
+        if action != Action::Discard {
+            self.apply_now(hunk, action, cx);
+            return;
+        }
+        let what = match lines {
+            Some(1) => "1 line".to_owned(),
+            Some(many) => format!("{many} lines"),
+            None => "this hunk".to_owned(),
+        };
+        let asks = Confirmation {
+            title: format!("Discard {what} of {path}?").into(),
+            scope: self.front.as_ref().map(|it| it.display().to_string().into()),
+            lines: vec!["The file loses those changes: git can't give them back.".into()],
+            button: "Discard".into(),
+            is_destructive: true,
+            ..Confirmation::default()
+        };
+        let (this, asked_in) = (cx.weak_entity(), self.front.clone());
+        self.confirm(asks, window, cx, move |yes, _, cx| {
+            let _ = this.update(cx, |this, cx| {
+                // Asked in one checkout, never done in another the pane moved to.
+                if !yes || this.front != asked_in {
+                    return;
+                }
+                this.apply_now(hunk, action, cx);
+            });
+        });
+    }
+
+    pub fn apply_now(&mut self, hunk: Hunk, action: Action, cx: &mut Context<Self>) {
+        self.doing(cx, move |reader, root| async move { reader.apply(&root, &hunk, action).await });
+    }
+
+    /// A file's changes thrown away, asked first: back to HEAD, or, where HEAD
+    /// doesn't have it, to the Trash.
+    pub fn discard(&mut self, file: &ChangedFile, window: &mut Window, cx: &mut Context<Self>) {
+        let goes = matches!(file.kind, Kind::Untracked | Kind::Added);
+        let line = match goes {
+            true => "It goes to the Trash.",
+            false => "Staged and unstaged changes go: git can't give them back.",
+        };
+        let asks = Confirmation {
+            title: format!("Discard the changes to {}?", file.path).into(),
+            scope: self.front.as_ref().map(|it| it.display().to_string().into()),
+            lines: vec![line.into()],
+            button: "Discard".into(),
+            is_destructive: true,
+            ..Confirmation::default()
+        };
+        let (this, asked_in, file) = (cx.weak_entity(), self.front.clone(), file.clone());
+        self.confirm(asks, window, cx, move |yes, _, cx| {
+            let _ = this.update(cx, |this, cx| {
+                if yes && this.front == asked_in {
+                    this.discard_now(file, cx);
+                }
+            });
+        });
+    }
+
+    pub fn discard_now(&mut self, file: ChangedFile, cx: &mut Context<Self>) {
+        let trash = self.platform.trash();
+        self.doing(cx, move |reader, root| async move {
+            if !matches!(file.kind, Kind::Untracked | Kind::Added) {
+                return reader.does(&root, &read::discard_arguments(&file), None).await;
+            }
+            if file.kind == Kind::Added {
+                let out = ["rm", "--cached", "--force", "--quiet", "--", &file.path];
+                reader.does(&root, &out, None).await?;
+            }
+            trash.put(&root.join(&file.path)).map(|_| ()).map_err(|it| it.to_string())
+        });
+    }
+
+    fn confirm(
+        &self,
+        asks: Confirmation,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        answered: impl FnOnce(bool, &mut Window, &mut App) + 'static,
+    ) {
+        let workspace = self.workspace.clone();
+        window.defer(cx, move |window, cx| {
+            let _ = workspace.update(cx, |it, cx| it.confirm(asks, answered, window, cx));
+        });
+    }
+
+    pub fn compose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.composing = true;
+        let focus = self.message.focus_handle(cx);
+        window.focus(&focus, cx);
+        cx.notify();
+    }
+
+    /// Amend on: an empty message starts from the last one, as git's editor would.
+    pub fn set_amend(&mut self, amend: bool, cx: &mut Context<Self>) {
+        self.amend = amend;
+        self.keep_draft(cx);
+        cx.notify();
+        let empty = self.message.read(cx).text().trim().is_empty();
+        let (Some(root), Some(reader)) = (self.front.clone(), self.reader.clone()) else { return };
+        if !amend || !empty {
+            return;
+        }
+        let last = cx.background_spawn(async move { reader.last_message(&root).await });
+        let asked_in = self.front.clone();
+        cx.spawn(async move |this, cx| {
+            let Some(last) = last.await else { return };
+            let _ = this.update(cx, |this, cx| {
+                let still = this.message.read(cx).text().is_empty();
+                if this.amend && still && this.front == asked_in {
+                    this.message.update(cx, |it, cx| it.set_text(&last, cx));
+                    this.keep_draft(cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// What is staged — or, nothing staged and not amending, everything — with
+    /// the message. The message goes when it worked.
+    pub fn commit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let message = self.message.read(cx).text().trim().to_owned();
+        if message.is_empty() || self.committing {
+            return;
+        }
+        let staged = self.read.as_ref().and_then(|it| it.as_ref().ok());
+        let staged = staged.is_some_and(|it| it.files.iter().any(|file| file.staged));
+        let (all, amend) = (!staged && !self.amend, self.amend);
+        let (Some(root), Some(reader)) = (self.front.clone(), self.reader.clone()) else { return };
+        self.committing = true;
+        cx.notify();
+        let done = cx.background_spawn(async move {
+            if all {
+                reader.does(&root, &["add", "--all"], None).await?;
+            }
+            let mut arguments = vec!["commit", "-m", &message];
+            if amend {
+                arguments.push("--amend");
+            }
+            reader.does(&root, &arguments, None).await
+        });
+        let focus = self.focus.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let done = done.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.committing = false;
+                match done {
+                    Ok(()) => {
+                        this.failed = None;
+                        (this.composing, this.amend) = (false, false);
+                        this.message.update(cx, |it, cx| it.set_text("", cx));
+                        this.keep_draft(cx);
+                        window.focus(&focus, cx);
+                    }
+                    Err(why) => this.failed = Some(why),
+                }
+                this.reads(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn close(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let workspace = self.workspace.clone();
+        window.defer(cx, move |window, cx| {
+            let _ = workspace.update(cx, |it, cx| it.close_aside(CHANGES.id, window, cx));
+        });
+    }
+
+    pub fn open_file(&self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(root), workspace) = (self.front.clone(), self.workspace.clone()) else { return };
+        let file = root.join(path);
+        window.defer(cx, move |window, cx| {
+            let _ = workspace.update(cx, |it, cx| drop(it.open_file(&file, window, cx)));
+        });
+    }
+
+    pub fn copy(&self, text: String, cx: &mut Context<Self>) {
+        let _ = self.workspace.update(cx, |it, cx| it.copy(text, cx));
+    }
+
+    /// What stands there instead of files.
+    pub fn empty(&self) -> Option<String> {
+        if self.reader.is_none() {
+            return Some("There is no git on this computer’s PATH.".into());
+        }
+        let Some(read) = &self.read else {
+            return Some(match self.front {
+                Some(_) => "Reading…".into(),
+                None => "This tab is in no folder.".into(),
+            });
+        };
+        match read {
+            Err(Failure::NotARepository) => Some("Not a git repository".into()),
+            Err(Failure::Other(why)) => Some(why.clone()),
+            Ok(_) if self.files().is_empty() => Some(match self.shown_scope() {
+                Scope::Uncommitted => "Nothing to commit: the checkout is as HEAD has it.".into(),
+                Scope::Branch => "Nothing changed since the branch left its base.".into(),
+            }),
+            Ok(_) => None,
+        }
+    }
+
+    /// Under the switch with Branch picked: what it compares with, or why it can't.
+    pub fn scope_note(&self) -> Option<String> {
+        let Some(Ok(read)) = &self.read else { return None };
+        if self.scope != Scope::Branch {
+            return None;
+        }
+        match &read.comparison {
+            scope::Comparison::Since { base, .. } => Some(format!(
+                "Since {base} · {}",
+                scope::commit_count(read.commits.len(), read.more_commits)
+            )),
+            other => other.unavailable(),
+        }
+    }
+
+    /// The picked lines' text, as the file has them.
+    pub fn picked_text(&self) -> Option<String> {
+        let (path, picks) = self.picks.iter().next()?;
+        let card = self.open.get(path)?.card.as_ref()?;
+        let lines = card.lines.iter().filter(|it| picks.lines.contains(&it.id));
+        Some(lines.map(|it| it.text.as_str()).collect::<Vec<_>>().join("\n"))
+    }
+}
+
+/// Whether a change says something of the checkout.
+fn counts(change: &Change) -> bool {
+    let path = match change {
+        Change::Item(item) => &item.path,
+        Change::In(folder) | Change::Rescan(folder) => folder,
+        Change::Unwatched { .. } | Change::RootGone(_) => return true,
+    };
+    !scope::is_noise(&path.to_string_lossy())
+}
