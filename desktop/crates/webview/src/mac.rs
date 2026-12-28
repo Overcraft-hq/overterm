@@ -753,6 +753,10 @@ impl Page {
                 World::Agent => {
                     WKContentWorld::worldWithName(&NSString::from_str("overterm-agent"), self.main)
                 }
+                World::Mask => WKContentWorld::worldWithName(
+                    &NSString::from_str("overterm-screenshot-mask"),
+                    self.main,
+                ),
             };
             self.view.callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler(
                 &NSString::from_str(body),

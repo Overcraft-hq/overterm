@@ -119,6 +119,30 @@ impl Browse for Fake {
             } else {
                 pages.console.clone()
             }),
+            Ask::Mask(script) if script.contains("const state = { nodes") => Reply::Value(
+                json!({
+                    "vw": 20, "vh": 15, "sx": 0, "sy": 0, "unread": 1,
+                    "fields": [
+                        {"r": [1, 1, 5, 4], "type": "password", "ac": "", "name": "", "id": "", "label": "", "value": null},
+                        {"r": [8, 1, 5, 4], "type": "text", "ac": "", "name": "q", "id": "", "label": "Search", "value": "shoes"},
+                    ],
+                    "texts": [{"k": 0, "t": "key ghp_abcdefghijklmnopqrstuvwxyz0123456789"}],
+                })
+                .to_string(),
+            ),
+            Ask::Mask(script) if script.starts_with("const ranges = [[0,4,44]];") => {
+                Reply::Value(json!([[[10, 10, 3, 2]]]).to_string())
+            }
+            Ask::Mask(script) if script.contains("innerWidth, window.innerHeight, window.scrollX") => {
+                Reply::Value(json!([20, 15, 0, 0]).to_string())
+            }
+            Ask::Mask(script) => panic!("an unknown mask script: {script}"),
+            Ask::Picture => {
+                let white = image::RgbaImage::from_pixel(40, 30, image::Rgba([255, 255, 255, 255]));
+                let mut png = std::io::Cursor::new(Vec::new());
+                white.write_to(&mut png, image::ImageFormat::Png).unwrap();
+                Reply::Picture(png.into_inner())
+            }
             Ask::Network(Some(at)) if at > 0 => Reply::Network(None),
             Ask::Network(_) => Reply::Network(pages.network.clone()),
             Ask::Dialog => Reply::Dialog(pages.dialog.clone()),
@@ -224,7 +248,12 @@ fn trial(
     fake: &Fake,
     answers: impl Fn(&overterm_bridge::Request) -> Person + Send + Sync + 'static,
 ) -> Trial {
-    let wishes = || AgentWishes { is_on: true, hosts: hosts(), engine: SearchEngine::DuckDuckGo };
+    let wishes = || AgentWishes {
+        is_on: true,
+        hosts: hosts(),
+        engine: SearchEngine::DuckDuckGo,
+        mask_screenshots: true,
+    };
     let feature = feature_over(Arc::new(fake.clone()), Arc::new(wishes));
     Trial::new(vec![feature], answers).unwrap()
 }
@@ -684,4 +713,34 @@ fn the_console_and_the_network_log_and_a_bodys_question() {
         ["Let the agent read request bodies sent to localhost:3000?"],
         "asked once a host"
     );
+}
+
+#[test]
+fn a_screenshot_has_its_secrets_boxed_out() {
+    use base64::Engine as _;
+
+    let fake = Fake::default();
+    let trial = trial(&fake, |_| Person::Yes(String::new()));
+    assert!(
+        trial.call("browser_screenshot", json!({})).is_err_and(|it| it.contains("No page open"))
+    );
+    trial.call("browser_navigate", json!({"url": "localhost:3000/"})).unwrap();
+    let said = trial.answer("browser_screenshot", json!({}));
+    let parts = said["result"]["content"].as_array().unwrap();
+    assert_eq!(parts[0]["mimeType"], "image/png");
+    assert_eq!(
+        parts[1]["text"],
+        "2 regions hidden; 1 embedded frame from another site could not be read — password and secret fields, token-shaped text and this tab's secret env values; masking may miss some."
+    );
+    let png = base64::engine::general_purpose::STANDARD
+        .decode(parts[0]["data"].as_str().unwrap())
+        .unwrap();
+    let picture = image::load_from_memory(&png).unwrap().to_rgba8();
+    let boxed = |x, y| picture.get_pixel(x, y).0 == overterm_browser::screenshot::BOX;
+    // The password field at (1, 1, 5, 4), twice the size and padded.
+    assert!(boxed(0, 0) && boxed(13, 11));
+    assert!(boxed(15, 0) && !boxed(16, 0) && !boxed(20, 4), "the search field shows");
+    // The token's text at (10, 10, 3, 2).
+    assert!(boxed(17, 17) && boxed(29, 27));
+    assert!(!boxed(39, 29));
 }

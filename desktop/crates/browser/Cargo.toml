@@ -10,6 +10,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# A screenshot goes to an agent as base64.
+base64.workspace = true
 futures.workspace = true
 gpui.workspace = true
 overterm-bridge = { path = "../../../core/crates/bridge" }
@@ -23,6 +25,7 @@ overterm-window = { path = "../window" }
 serde_json.workspace = true
 
 [dev-dependencies]
+image = { workspace = true, features = ["png"] }
 ghostty-config = { path = "../../../core/crates/ghostty-config" }
 gpui = { workspace = true, features = ["test-support"] }
 overterm-terminal = { path = "../terminal", features = ["test-support"] }
