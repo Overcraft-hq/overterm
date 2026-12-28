@@ -117,7 +117,9 @@ impl Editing {
         let holding = panes.read(cx).holding().clone();
         let reads =
             overterm_activity_page::Reads::new(readings, hands, holding, platform, processes, cx);
-        let disk = overterm_disk_page::Reads::new(platform, processes, cx);
+        let sampler = panes.read(cx).readings().read(cx).sampler().clone();
+        let hands = crate::panes::Hands(panes.clone());
+        let disk = overterm_disk_page::Reads::new(platform, processes, sampler, hands, cx);
         #[cfg(target_os = "macos")]
         let glance = {
             let readings = panes.read(cx).readings().clone();
@@ -191,7 +193,9 @@ impl Editing {
         let holding = panes.read(cx).holding().clone();
         let reads =
             overterm_activity_page::Reads::new(readings, hands, holding, platform, processes, cx);
-        let disk = overterm_disk_page::Reads::new(platform, processes, cx);
+        let sampler = panes.read(cx).readings().read(cx).sampler().clone();
+        let hands = crate::panes::Hands(panes.clone());
+        let disk = overterm_disk_page::Reads::new(platform, processes, sampler, hands, cx);
         #[cfg(target_os = "macos")]
         let glance = {
             let readings = panes.read(cx).readings().clone();

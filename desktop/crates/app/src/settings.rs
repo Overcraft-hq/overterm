@@ -344,6 +344,15 @@ impl Settings {
             is_on: self.is_on("disk.enabled"),
             low: self.number("disk.lowSpaceGB"),
             keeps: self.is_on("disk.keptReadings"),
+            docker: overterm_disk_page::Docker {
+                is_on: self.is_on("docker.enabled"),
+                endpoint: self.word("docker.endpoint"),
+                context: self.word("docker.context"),
+            },
+            production: match self.marks() {
+                Marks::NotRead => None,
+                Marks::Read(it) => Some(it.production_roots()),
+            },
         }
     }
 

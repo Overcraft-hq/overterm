@@ -75,6 +75,12 @@ impl Marked {
         contexts.filter(|(_, it)| is_production(it)).map(|(name, _)| name.clone()).collect()
     }
 
+    /// The roots that are production by their paths in a checkout.
+    pub fn production_roots(&self) -> Vec<String> {
+        let roots = self.roots.as_entries().into_iter().flatten();
+        roots.filter(|(_, it)| is_production(it)).map(|(path, _)| path.clone()).collect()
+    }
+
     /// As it is asked of a root.
     pub fn of_roots(&self) -> Roots {
         let roots = self.roots.as_entries().into_iter().flatten().map(|(path, it)| {

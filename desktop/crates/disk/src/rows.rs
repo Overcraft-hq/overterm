@@ -10,29 +10,33 @@ use gpui::{
 use jiff::Timestamp;
 use overterm_disk::checkout::{Checkout, Figures};
 use overterm_disk::checkouts::{self, Id};
+use overterm_disk::rows::Of;
 use overterm_disk::rules::Class;
 use overterm_disk::system::Os;
-use overterm_disk::{caches, kept, text};
+use overterm_disk::{caches, kept, plan, text};
 use overterm_resource_list::{self as resource_list, Cell, Listing, Lists, Look, Sort};
 use overterm_window::{ChromeTheme, Entry, MenuItem, go_to_tab};
 use serde::{Deserialize, Serialize};
 
+use crate::folders::{Act, FolderColumn};
 use crate::making::{At, Row};
-use crate::page::{DiskPage, Scope};
+use crate::page::DiskPage;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Section {
     Checkouts,
     Tools,
+    Folders,
 }
 
 impl Section {
-    pub const ALL: [Self; 2] = [Self::Checkouts, Self::Tools];
+    pub const ALL: [Self; 3] = [Self::Checkouts, Self::Tools, Self::Folders];
 
     pub fn title(self) -> &'static str {
         match self {
             Self::Checkouts => "Checkouts",
             Self::Tools => "Tools",
+            Self::Folders => "Folders",
         }
     }
 }
@@ -69,11 +73,12 @@ pub(crate) enum ToolColumn {
 pub(crate) enum Col {
     Checkout(CheckoutColumn),
     Tool(ToolColumn),
+    Folder(FolderColumn),
 }
 
 /// From so much on, a size is worth a look.
 const MUCH_OF_A_CHECKOUT: u64 = 10_000_000_000;
-const MUCH_OF_A_TOOL: u64 = 1_000_000_000;
+pub(crate) const MUCH: u64 = 1_000_000_000;
 
 /// A section's list as it is until the person has it otherwise.
 pub(crate) fn columns(section: Section) -> Listing<At, Col> {
@@ -84,6 +89,9 @@ pub(crate) fn columns(section: Section) -> Listing<At, Col> {
     };
     let tool = |id, title: &'static str, wide: f32| {
         resource_list::Column::new(Col::Tool(id), title, wide).least(60.0)
+    };
+    let folder = |id, title: &'static str, wide: f32| {
+        resource_list::Column::new(Col::Folder(id), title, wide).least(60.0)
     };
     let (columns, by) = match section {
         Section::Checkouts => {
@@ -114,6 +122,21 @@ pub(crate) fn columns(section: Section) -> Listing<At, Col> {
                 tool(ToolColumn::Note, "Note", 280.0).unsorted(),
             ];
             (all, Col::Tool(ToolColumn::Size))
+        }
+        Section::Folders => {
+            let frees = "What moving it gives back once the Trash is emptied: clones and hard \
+                         links outside keep part";
+            let share = "How much of this folder it is";
+            let class = "By a rule: its marker beside it, and git ignores it";
+            let all = vec![
+                folder(FolderColumn::Name, "Name", 320.0).least(140.0),
+                folder(FolderColumn::Size, "Size", 100.0).number(),
+                folder(FolderColumn::Share, "Share", 70.0).number().unsorted().help(share),
+                folder(FolderColumn::Frees, "Frees", 90.0).number().help(frees),
+                folder(FolderColumn::Class, "Class", 140.0).help(class),
+                folder(FolderColumn::Files, "Files", 80.0).number().unsorted().hidden(),
+            ];
+            (all, Col::Folder(FolderColumn::Size))
         }
     };
     let mut listing = Listing::new(columns);
@@ -276,7 +299,7 @@ impl DiskPage {
             ToolColumn::Name => paths.collect::<Vec<_>>().join("\n"),
             _ => words.clone(),
         };
-        let much = row.size.is_some_and(|it| it >= MUCH_OF_A_TOOL);
+        let much = row.size.is_some_and(|it| it >= MUCH);
         let cell = Cell::words(words);
         let cell = if help.is_empty() { cell } else { cell.help(help) };
         match column {
@@ -306,6 +329,7 @@ impl DiskPage {
             let cell = |column| match (row, column) {
                 (Row::Checkout(row), Col::Checkout(column)) => Some(self.words_of(row, column)),
                 (Row::Tool(row), Col::Tool(column)) => Some(self.tool_words(row, column)),
+                (Row::Folder(it), Col::Folder(column)) => Some(self.folder_words(it, column)),
                 _ => None,
             };
             match row {
@@ -341,6 +365,9 @@ impl DiskPage {
         match self.chosen_rows()[..] {
             [Row::Checkout(row)] => row.checkout.as_ref().map(|it| it.path.clone()),
             [Row::Tool(row)] => row.cache.paths.first().cloned(),
+            [Row::Folder(it)] if matches!(it.row.of, Of::Folder | Of::File) => {
+                Some(it.row.path.clone())
+            }
             _ => None,
         }
     }
@@ -419,6 +446,12 @@ impl Lists for DiskPage {
                 let spoken = format!("{}, {}", row.cache.name, row.size_text());
                 Look { spoken: spoken.into(), ..Look::default() }
             }
+            Some(Row::Folder(it)) => {
+                let size = self.folder_words(it, FolderColumn::Size);
+                let ticked = if self.ticked.has(&it.row.path) { ", ticked" } else { "" };
+                let spoken = format!("{}, {size}{ticked}", it.row.name);
+                Look { spoken: spoken.into(), ..Look::default() }
+            }
             None => Look::default(),
         }
     }
@@ -442,6 +475,7 @@ impl Lists for DiskPage {
             }
             (Some(Row::Checkout(row)), Col::Checkout(column)) => self.checkout_cell(row, *column),
             (Some(Row::Tool(row)), Col::Tool(column)) => self.tool_cell(row, *column),
+            (Some(Row::Folder(it)), Col::Folder(column)) => self.folder_cell(it, *column),
             _ => Cell::words(""),
         }
     }
@@ -462,8 +496,14 @@ impl Lists for DiskPage {
                 self.fold(group, !is_folded, cx);
             }
             Some(At::Checkout(Id::Checkout { path, .. })) => {
-                self.set_scope(Scope::Checkout(path), cx);
+                self.open_checkout(path, cx);
             }
+            Some(At::Folder(Of::Folder, path)) => {
+                if !self.enter(&path, cx) {
+                    self.refuse("There is nothing in it that was read", cx);
+                }
+            }
+            Some(At::Folder(..)) => self.refuse("Not for this row: it isn’t a folder", cx),
             _ => self.refuse("Not for this row: a tool’s cache has nothing to open", cx),
         }
     }
@@ -492,6 +532,12 @@ impl Lists for DiskPage {
             };
             MenuItem::new(title, does).enabled(has)
         };
+        let act = |title: String, does: Act| {
+            let page = page.clone();
+            MenuItem::new(title, move |window: &mut Window, cx: &mut App| {
+                let _ = page.update(cx, |it, cx| does(it, window, cx));
+            })
+        };
         let mut entries: Vec<Entry> = Vec::new();
         if let [At::Checkout(Id::Group(group))] = chosen {
             let is_folded = self.folded.contains(group);
@@ -506,8 +552,28 @@ impl Lists for DiskPage {
         if let (Section::Checkouts, Some(checkout)) = (self.section, self.chosen_checkout()) {
             let none = self.tab_in(checkout).is_none();
             let why = none.then(|| format!("No tab is in “{}”", checkout.name()).into());
+            let open = checkout.path.clone();
+            let opens = page.clone();
+            let open = MenuItem::new("Open in Folders", move |_: &mut Window, cx: &mut App| {
+                let _ = opens.update(cx, |it, cx| it.open_checkout(open.clone(), cx));
+            });
+            entries.push(open.key(Some("↩".into())).into());
             let go = item("Go to Tab", Self::go_to).refused(why);
             entries.push(go.key(Some("g".into())).into());
+        }
+        if self.section == Section::Folders {
+            self.folder_verbs(chosen.len(), &act, &mut entries);
+        }
+        if let (Section::Tools, false) = (self.section, chosen.is_empty()) {
+            let (title, why) = self.about_cleaning();
+            let clean = act(title, Self::clean).refused(why.map(Into::into));
+            entries.push(clean.key(Some("c".into())).into());
+            let tools = self.chosen_tools();
+            if let Some(commands) = plan::commands(&tools.iter().collect::<Vec<_>>()) {
+                let is_one = !commands.contains('\n');
+                let title = if is_one { "Copy Command" } else { "Copy Commands" };
+                entries.push(copy(title, Some(commands)).into());
+            }
         }
         if chosen.len() == 1 {
             let path = self.chosen_path();
@@ -520,6 +586,12 @@ impl Lists for DiskPage {
         entries.push(copy(if chosen.len() > 1 { "Copy Rows" } else { "Copy Row" }, text).into());
         let reads = item("Measure Again", Self::measure_again);
         entries.push(reads.key(Some("r".into())).into());
+        if let (Section::Checkouts, Some(checkout)) = (self.section, self.chosen_checkout()) {
+            let why = Self::stays(checkout);
+            let remove = act("Remove Worktree…".to_owned(), Self::remove);
+            entries.push(Entry::Line);
+            entries.push(remove.key(Some("⌫".into())).refused(Some(why.into())).into());
+        }
         entries
     }
 

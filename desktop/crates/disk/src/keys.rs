@@ -6,6 +6,7 @@ use overterm_disk::filter::WORDS;
 use overterm_field::{edit, here};
 use overterm_resource_list::{self as resource_list, Bar, BarEvent, Place, Sheet, Sort, typed};
 
+use crate::folders::FolderColumn;
 use crate::page::DiskPage;
 use crate::rows::{CheckoutColumn, Col, Section, ToolColumn};
 
@@ -20,6 +21,8 @@ pub(crate) enum Does {
     Reveal,
     GoTo,
     Measure,
+    Tick,
+    Clean,
     Group,
     Sort(By),
 }
@@ -47,6 +50,12 @@ const fn key(group: &'static str, sign: &'static str, does: Does, title: &'stati
 const PLACES: [Place<Section>; Section::ALL.len()] = [
     Place { id: Section::Checkouts, name: "checkouts", title: "Checkouts", aliases: &[] },
     Place { id: Section::Tools, name: "tools", title: "Tools", aliases: &["caches"] },
+    Place {
+        id: Section::Folders,
+        name: "folders",
+        title: "Folders",
+        aliases: &["big", "bigfiles"],
+    },
 ];
 
 const SECTIONS: &str = "Sections";
@@ -54,7 +63,7 @@ const NAVIGATION: &str = "Navigation";
 const ROW: &str = "The selection";
 const LIST: &str = "The list";
 
-const KEYS: [Key; 15] = [
+const KEYS: [Key; 18] = [
     key(
         SECTIONS,
         "1",
@@ -62,6 +71,12 @@ const KEYS: [Key; 15] = [
         "Checkouts: every checkout Overterm knows, by what removing it would free",
     ),
     key(SECTIONS, "2", Does::Show(Section::Tools), "Tools: the caches and what cleans them"),
+    key(
+        SECTIONS,
+        "3",
+        Does::Show(Section::Folders),
+        "Folders: a checkout from the inside, the largest first",
+    ),
     key(NAVIGATION, "/", Does::Filter, "Filter — name:api is:idle is:running class:build >1gb"),
     key(
         NAVIGATION,
@@ -75,6 +90,8 @@ const KEYS: [Key; 15] = [
     key(ROW, "o", Does::Reveal, "Show its folder in the system’s file manager"),
     key(ROW, "g", Does::GoTo, "Go to its tab"),
     key(ROW, "r", Does::Measure, "Measure again"),
+    key(ROW, "x", Does::Tick, "Tick a build output or dependencies folder, to go with others"),
+    key(ROW, "c", Does::Clean, "Clean a tool’s cache: its command typed, or its folders moved"),
     key(LIST, "G", Does::Group, "Group Checkouts by repository, by class, by tab group, or flat"),
     key(LIST, "S", Does::Sort(By::Size), "Sort by size"),
     key(LIST, "F", Does::Sort(By::Frees), "Sort by what it frees"),
@@ -88,7 +105,11 @@ const OF_THE_LIST: [(&str, &str); 3] = [
     ("m", "What can be done with it (⇧F10 too)"),
 ];
 
-const OF_THE_ROW: [(&str, &str); 1] = [("↩", "A group folded or unfolded; a checkout alone")];
+const OF_THE_ROW: [(&str, &str); 3] = [
+    ("↩", "A group folded or unfolded; a checkout or a folder opened"),
+    ("esc", "Up a folder"),
+    ("⌫", "Move what is ticked or chosen to the trash, asked first"),
+];
 
 const NOTE: &str = "Frees is what removing it gives back once the Trash is emptied — clones and \
                     hard links outside keep part.";
@@ -110,6 +131,16 @@ impl DiskPage {
             self.shows_keys = false;
             cx.stop_propagation();
             return cx.notify();
+        }
+        if is_escape && self.up(cx) {
+            self.said = None;
+            return cx.stop_propagation();
+        }
+        let key = &event.keystroke;
+        if matches!(&*key.key, "backspace" | "delete") && !key.modifiers.modified() {
+            self.said = None;
+            self.remove(window, cx);
+            return cx.stop_propagation();
         }
         let own = typed(event).and_then(|sign| KEYS.iter().find(|it| it.sign == sign));
         if let Some(own) = own {
@@ -161,13 +192,15 @@ impl DiskPage {
             Does::Command => self.open_bar(window, cx),
             Does::Keys => self.shows_keys = true,
             Does::Narrower | Does::Wider if !is_checkouts => {
-                self.refuse("[ and ] scope Checkouts (1): Tools are the whole computer’s", cx);
+                self.refuse("[ and ] scope Checkouts (1)", cx);
             }
             Does::Narrower => self.step_scope(false, cx),
             Does::Wider => self.step_scope(true, cx),
             Does::Reveal => self.reveal(cx),
             Does::GoTo => self.go_to(cx),
             Does::Measure => self.measure_again(cx),
+            Does::Tick => self.tick(cx),
+            Does::Clean => self.clean(window, cx),
             Does::Group if !is_checkouts => self.refuse("G groups Checkouts (1)", cx),
             Does::Group if self.grouping_shown() != self.grouping => {
                 self.refuse("One checkout alone has no groups: ] goes wider", cx);
@@ -185,6 +218,12 @@ impl DiskPage {
             (Section::Checkouts, By::Used) => Col::Checkout(CheckoutColumn::Used),
             (Section::Tools, By::Size) => Col::Tool(ToolColumn::Size),
             (Section::Tools, By::Name) => Col::Tool(ToolColumn::Name),
+            (Section::Folders, By::Size) => Col::Folder(FolderColumn::Size),
+            (Section::Folders, By::Frees) => Col::Folder(FolderColumn::Frees),
+            (Section::Folders, By::Name) => Col::Folder(FolderColumn::Name),
+            (Section::Folders, By::Used) => {
+                return self.refuse("U sorts Checkouts (1): here S, F and N sort", cx);
+            }
             (Section::Tools, By::Frees | By::Used) => {
                 let sign = if by == By::Frees { "F" } else { "U" };
                 return self.refuse(format!("{sign} sorts Checkouts (1): here S and N sort"), cx);

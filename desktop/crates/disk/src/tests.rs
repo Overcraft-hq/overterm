@@ -7,6 +7,8 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{Entity, TestAppContext, VisualTestContext, WeakEntity, px, size};
+use overterm_activity::made::Computer;
+use overterm_activity::sampler::Sampler;
 use overterm_disk::space::{Space, Volume};
 use overterm_layout::TabId;
 use overterm_platform::process::Processes;
@@ -20,6 +22,8 @@ use crate::page::{DiskPage, Scope, Wishes};
 use crate::reads::Reads;
 use crate::rows::Section;
 
+mod doing;
+mod folders;
 mod lists;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
@@ -47,6 +51,7 @@ impl Home {
         it.write("code/shop/package.json", b"{}");
         it.write("code/shop/Cargo.toml", b"[package]\nname = \"shop\"\n");
         it.write("code/shop/src/main.rs", b"fn main() {}\n");
+        it.write("code/shop/src/picture", &[4; 1_100_000]);
         it.git(&shop, &["init", "--quiet", "--initial-branch=main"]);
         it.git(&shop, &["add", "--all"]);
         let who = ["-c", "user.name=T", "-c", "user.email=t@example.com"];
@@ -67,8 +72,8 @@ impl Home {
 
     /// As the page knows it: without a link on the way.
     pub fn real(&self, path: &str) -> PathBuf {
-        use overterm_disk::system::{Computer, Files as _};
-        Computer.real(&self.path(path)).unwrap()
+        use overterm_disk::system::Files as _;
+        overterm_disk::system::Computer.real(&self.path(path)).unwrap()
     }
 
     pub fn write(&self, path: &str, bytes: &[u8]) {
@@ -90,7 +95,9 @@ impl Home {
     }
 
     pub fn reads(&self, cx: &mut gpui::App) -> Reads {
-        let reads = Reads::new(&self.platform, &self.processes, cx);
+        let sampler = Sampler::made(&Computer::new(overterm_activity::process::Os::HERE), || {});
+        let hands = doing::Typed::default();
+        let reads = Reads::new(&self.platform, &self.processes, sampler, hands, cx);
         reads.guard.make_up(vec![volume(210)]);
         reads
     }
@@ -161,7 +168,13 @@ impl Stage<'_> {
     pub fn until(&mut self, mut is_so: impl FnMut(&mut Self) -> bool) {
         let begun = Instant::now();
         while !is_so(self) {
-            assert!(begun.elapsed().as_secs() < 30, "in vain: {:#?}", self.names());
+            let (is_late, says) = (begun.elapsed().as_secs() >= 30, self.said());
+            assert!(
+                !is_late,
+                "in vain: {says:?} {:?} {:#?}",
+                self.cx.pending_prompt(),
+                self.names()
+            );
             std::thread::sleep(Duration::from_millis(5));
             self.cx.run_until_parked();
         }
@@ -181,7 +194,7 @@ impl Stage<'_> {
     }
 
     pub fn said(&mut self) -> Option<String> {
-        self.read(|it| it.said.clone())
+        self.read(|it| it.says().cloned())
     }
 
     /// Every checkout in sight is read.
@@ -190,7 +203,7 @@ impl Stage<'_> {
             it.read(|it| {
                 let is_read = |row: &Row| match row {
                     Row::Checkout(row) => row.figures.is_some() && !row.is_reading,
-                    Row::Tool(_) => true,
+                    Row::Tool(_) | Row::Folder(_) => true,
                 };
                 it.made().is_some_and(|it| !it.rows.is_empty() && it.rows.iter().all(is_read))
             })
@@ -225,6 +238,7 @@ pub fn name(row: &Row) -> String {
         }
         Row::Checkout(row) => format!("  {}", row.name),
         Row::Tool(row) => row.cache.name.clone(),
+        Row::Folder(it) => it.row.name.clone(),
     }
 }
 

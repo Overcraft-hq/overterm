@@ -16,6 +16,7 @@ use overterm_disk::{kept, text};
 use overterm_resource_list as parts;
 use overterm_window::{Entry, Icon, MenuItem, button, icon};
 
+use crate::doing::computer_word;
 use crate::keys::Does;
 use crate::making::Row;
 use crate::page::{DiskPage, Scope, whole_computer};
@@ -43,7 +44,7 @@ impl DiskPage {
         let title = div().flex_none().text_size(px(20.0)).font_weight(FontWeight::SEMIBOLD);
         // The first to give way in a narrow window.
         let sums = self.sums().map(|it| div().truncate().text_color(theme.text2).child(it));
-        let again = (!is_checkouts).then(|| {
+        let again = (self.section == Section::Tools).then(|| {
             let help = "Every cache’s size read again, four at a time";
             parts::words("measure", "Measure Again", help, theme).on_click(cx.listener(
                 |this, _: &ClickEvent, window, cx| {
@@ -81,6 +82,7 @@ impl DiskPage {
                 (made.count > 0).then_some(count)
             }
             Section::Tools => self.reads.meter.list().could_go(),
+            Section::Folders => None,
         }
     }
 
@@ -174,7 +176,7 @@ impl DiskPage {
             .filter_map(|it| Some(format!("{} {}", it.cache.name, it.could_go_text()?)));
         let go = go.collect::<Vec<_>>().join(", ");
         let rest = if go.is_empty() {
-            "Checkouts shows what takes space.".to_owned()
+            "Checkouts and Folders show what takes space.".to_owned()
         } else {
             format!("Could go: {go} — each asked first.")
         };
@@ -228,6 +230,14 @@ impl DiskPage {
                 Section::Checkouts => "No checkouts are open — Disk lists the checkouts of your \
                                        tabs and their worktrees."
                     .to_owned(),
+                Section::Folders => match &self.open {
+                    None => "No checkout is open here: ↩ on one in Checkouts (1) opens it.".into(),
+                    Some(open) if self.reads.census.has_failed(&open.root) => {
+                        format!("“{}” couldn’t be read.", text::name(&open.root))
+                    }
+                    Some(_) if self.opened_folder().is_none() => "Reading…".to_owned(),
+                    Some(_) => "This folder is empty.".to_owned(),
+                },
                 Section::Tools if self.reads.meter.is_measuring() => "Reading…".to_owned(),
                 Section::Tools => {
                     format!("No cache Overterm knows is on this {}.", computer_word())
@@ -253,8 +263,11 @@ impl DiskPage {
             let it = div().id(id).role(Role::Status).aria_label(words.clone());
             it.min_w_0().flex_shrink(1.0).child(words)
         };
-        if let Some(why) = &self.said {
+        if let Some(why) = self.says() {
             said.push(sentence("said", why.clone()).text_color(theme.text).into_any_element());
+        }
+        if let Some(ticked) = self.about_ticked() {
+            said.push(sentence("ticked", ticked).text_color(theme.text2).into_any_element());
         }
         if let Some(about) = self.about_reading() {
             said.push(sentence("read", about).text_color(theme.text3).into_any_element());
@@ -278,6 +291,11 @@ impl DiskPage {
     fn about_reading(&self) -> Option<String> {
         let made = self.made()?;
         let now = Timestamp::now();
+        if self.section == Section::Folders {
+            let seen = self.reads.census.progress(&self.open.as_ref()?.root)?;
+            let files = text::count(seen.files, "file", "files");
+            return Some(format!("Reading: {files}, {} so far", text::size(seen.size)));
+        }
         if self.section == Section::Tools {
             if self.reads.meter.is_measuring() {
                 return Some("Measuring…".to_owned());
@@ -319,12 +337,5 @@ impl DiskPage {
         };
         let all: Vec<String> = [note, reading].into_iter().flatten().collect();
         if all.is_empty() { oldest() } else { Some(all.join(" · ")) }
-    }
-}
-
-fn computer_word() -> &'static str {
-    match Os::HERE {
-        Os::Mac => "Mac",
-        _ => "computer",
     }
 }

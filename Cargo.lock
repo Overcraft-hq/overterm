@@ -4866,20 +4866,26 @@ name = "overterm-disk-page"
 version = "0.0.0"
 dependencies = [
  "futures",
+ "ghostty-config",
  "gpui",
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
  "image",
  "jiff 1.1.1",
+ "overterm-activity",
  "overterm-disk",
+ "overterm-docker",
  "overterm-field",
  "overterm-fonts",
  "overterm-git",
  "overterm-layout",
+ "overterm-net",
  "overterm-platform",
  "overterm-resource-list",
+ "overterm-terminal",
  "overterm-window",
  "serde",
+ "tempfile",
 ]
 
 [[package]]

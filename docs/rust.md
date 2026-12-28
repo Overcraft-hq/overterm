@@ -3781,6 +3781,26 @@ rows are grouped, filtered and worded is the core's.
   What a checkout frees where others lie inside it is counted once for each
   reading.
 - **What a system can't tell is a dash**, a sentence or `≥`, never a zero.
+- **Only `Cleaner` takes anything away** (`doing`). ⌫ in Folders, or `c` in Tools,
+  asks it in three steps: what the row already says refuses at once, with why;
+  then each folder is looked at again, off the window's thread, and
+  `Workspace::confirm` asks in the core's words; after the yes it is all read once
+  more, one by one, just before each goes. What stays is said over the window.
+  Dependencies in a checkout with an open tab, and anything in one with a
+  Terraform root that is marked as production, have their name typed.
+- **What goes on in a folder** (`around`) is the Activity sampler's processes, the
+  containers that mount it and a terraform in its checkout. An engine that can't
+  be asked (over ssh, a named pipe, or off in the settings while it answers) is a
+  reason to stay.
+- **Ticks (`x`)** hold what may go, once: what lies in a ticked folder isn't
+  ticked too. They follow each new reading, and a scan older than ten minutes is
+  read again before the question.
+- **A tool's own command is typed into a new tab, never run** (`Hands`).
+- **A worktree isn't removed here yet.** `DiskPage::stays` says why each stays; the
+  question of New Task's `removing` belongs in its place.
+- **Tests move things only in a home and a trash of their own** (an isolated
+  `Platform`), and on the Mac alone: elsewhere cleaning is off, and they check
+  that it says so.
 
 ### To compare by hand on Windows
 

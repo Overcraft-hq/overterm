@@ -78,6 +78,7 @@ fn draw(
             let is_read = |row: &Row| match row {
                 Row::Checkout(row) => row.figures.is_some() && !row.is_reading,
                 Row::Tool(_) => !page.reads.meter.is_measuring(),
+                Row::Folder(_) => true,
             };
             page.made().is_some_and(|it| it.rows.iter().all(is_read) && !it.rows.is_empty())
                 && !page.reads.guard.volumes().is_empty()
@@ -129,6 +130,14 @@ fn low() {
 #[test]
 fn tools() {
     draw("tools", true, |it, _, cx| it.go(Section::Tools, cx));
+}
+
+#[test]
+fn folders() {
+    draw("folders", true, |it, _, cx| {
+        let shop = it.made_up.clone().unwrap().1.unwrap();
+        it.open_checkout(shop, cx);
+    });
 }
 
 #[test]

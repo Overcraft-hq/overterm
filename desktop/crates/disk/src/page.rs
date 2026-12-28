@@ -1,7 +1,7 @@
 //! What the page shows, what the person made of it, and when it reads.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -21,14 +21,20 @@ use overterm_layout::TabId;
 use overterm_resource_list::{self as resource_list, Bar, Listing};
 use overterm_window::{ChromeTheme, Workspace};
 
+use crate::around::Docker;
+use crate::folders::{Open, Ticked};
 use crate::known::{self, Listed, Tabs};
 use crate::making::{At, Counts, Job, Made, Row};
 use crate::reads::Reads;
 use crate::remembering::Looks;
 use crate::rows::{Col, Section, columns};
 
+/// The Terraform roots that the person marked as production, by their paths in
+/// a checkout. `None`: what is marked can't be read.
+pub type Production = Option<Vec<String>>;
+
 /// What the person set for the page.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Wishes {
     /// Off: the page reads nothing.
     pub is_on: bool,
@@ -36,11 +42,14 @@ pub struct Wishes {
     pub low: f64,
     /// What an earlier run read is shown until it is read again.
     pub keeps: bool,
+    pub docker: Docker,
+    pub production: Production,
 }
 
 impl Default for Wishes {
     fn default() -> Self {
-        Self { is_on: true, low: 10.0, keeps: true }
+        let docker = Docker { is_on: true, ..Docker::default() };
+        Self { is_on: true, low: 10.0, keeps: true, docker, production: Some(Vec::new()) }
     }
 }
 
@@ -75,6 +84,17 @@ pub(crate) struct DiskPage {
     pub grouping: Grouping,
     pub scope: Scope,
     pub folded: HashSet<Group>,
+    /// What Folders shows.
+    pub open: Option<Open>,
+    pub ticked: Ticked,
+    /// Chosen as soon as it is among the rows.
+    pub choose_next: Option<At>,
+    /// What was done last. It stands though the rows it is about went.
+    pub done: Option<String>,
+    /// Something is being asked about, or done.
+    pub is_acting: bool,
+    /// The person asked for what is in Downloads.
+    downloads: Option<PathBuf>,
     /// What a key couldn't do, until the next key or the next choice.
     pub said: Option<String>,
     pub shows_keys: bool,
@@ -144,6 +164,12 @@ impl DiskPage {
             grouping: Grouping::Repository,
             scope: Scope::Computer,
             folded: HashSet::new(),
+            open: None,
+            ticked: Ticked::default(),
+            choose_next: None,
+            done: None,
+            is_acting: false,
+            downloads: None,
             said: None,
             shows_keys: false,
             bar: None,
@@ -213,7 +239,7 @@ impl DiskPage {
     }
 
     /// Wants readings of what is in sight, and of nothing else.
-    fn look(&mut self, cx: &mut Context<Self>) {
+    pub fn look(&mut self, cx: &mut Context<Self>) {
         let is_reading = self.is_reading();
         if !is_reading {
             self.looks_at_volumes = None;
@@ -229,11 +255,16 @@ impl DiskPage {
         } else if self.looks_at_tools.is_none() {
             self.looks_at_tools = Some(self.reads.meter.look());
         }
-        let wanted: HashSet<PathBuf> = if is_reading && self.section == Section::Checkouts {
-            self.in_scope().into_iter().map(|it| it.path).collect()
-        } else {
-            HashSet::new()
+        let mut wanted: HashSet<PathBuf> = match self.section {
+            _ if !is_reading => HashSet::new(),
+            Section::Checkouts => self.in_scope().into_iter().map(|it| it.path).collect(),
+            Section::Folders => self.open.iter().map(|it| it.root.clone()).collect(),
+            Section::Tools => HashSet::new(),
         };
+        if is_reading {
+            // What is ticked is asked about by a young reading.
+            wanted.extend(self.ticked.readings.keys().cloned());
+        }
         self.wants.retain(|path, _| wanted.contains(path));
         for path in wanted {
             let census = &self.reads.census;
@@ -247,6 +278,7 @@ impl DiskPage {
     /// Something was read.
     fn heard(&mut self, cx: &mut Context<Self>) {
         if self.is_reading() {
+            self.follow_ticked();
             self.make(cx);
             cx.notify();
         }
@@ -332,11 +364,37 @@ impl DiskPage {
             let line = Line { gigabytes: self.wished.low };
             self.reads.guard.set(Some(line), checkouts);
             // Docker has no page of its own yet that could clean what is its.
-            let checkouts = self.known.to_vec();
-            self.reads.meter.set_about(meter::About { checkouts, docker: false, downloads: None });
+            self.tell_meter();
         }
         self.look(cx);
         cx.notify();
+    }
+
+    fn tell_meter(&self) {
+        let (checkouts, downloads) = (self.known.to_vec(), self.downloads.clone());
+        self.reads.meter.set_about(meter::About { checkouts, docker: false, downloads });
+    }
+
+    /// Only because the person asks: a Mac may ask them in turn.
+    pub fn look_in_downloads(&mut self, cx: &mut Context<Self>) {
+        self.downloads = Some(self.reads.downloads.clone());
+        self.tell_meter();
+        self.reads.meter.again();
+        self.make(cx);
+        cx.notify();
+    }
+
+    /// The reading of that checkout is made anew, if anybody looks at it.
+    pub fn read_again(&self, root: &Path) {
+        if let Some(want) = self.wants.get(root) {
+            want.again();
+        }
+    }
+
+    /// What is ticked is what was read last of it.
+    pub fn follow_ticked(&mut self) {
+        let census = self.reads.census.clone();
+        self.ticked.follow(|root| census.latest(root).map(|it| it.reading));
     }
 
     fn read_kept(&mut self, cx: &mut Context<Self>) {
@@ -400,6 +458,9 @@ impl DiskPage {
             filter: part.filter.clone(),
             sort: part.listing.sort.as_ref().map(|it| (it.column, it.is_descending)),
             tools: self.reads.meter.list(),
+            open: self.open.clone(),
+            cleaner: self.reads.cleaner.clone(),
+            home: self.reads.home.clone(),
             now: Timestamp::now(),
         };
         let made = cx.background_executor().spawn(async move { job.make() });
@@ -423,6 +484,16 @@ impl DiskPage {
             if self.part_mut().listing.chosen.keep(|it| places.contains_key(it)) {
                 self.said = None;
             }
+            // The folder that was looked at went, and one above it is shown.
+            if let (Some(open), Some(opened)) = (&mut self.open, &made.opened)
+                && open.root == opened.reading.scan.path
+                && opened.reading.scan.folder(&open.shown).is_none()
+            {
+                open.shown.clone_from(&opened.shown);
+            }
+            if let Some(next) = self.choose_next.take_if(|it| places.contains_key(it)) {
+                self.part_mut().listing.chosen.one(next);
+            }
         }
         self.shown = Some(made);
     }
@@ -431,6 +502,11 @@ impl DiskPage {
 
     pub fn counts(&self) -> Arc<Counts> {
         self.shown.as_ref().map(|it| it.counts.clone()).unwrap_or_default()
+    }
+
+    /// Why a key did nothing, else what was done last.
+    pub fn says(&self) -> Option<&String> {
+        self.said.as_ref().or(self.done.as_ref())
     }
 
     pub fn part(&self) -> &Part {
@@ -516,7 +592,11 @@ impl DiskPage {
     pub fn go(&mut self, section: Section, cx: &mut Context<Self>) {
         if self.section != section {
             self.section = section;
-            self.said = None;
+            (self.said, self.done) = (None, None);
+            // The checkout one is in, until another is opened.
+            if section == Section::Folders && self.open.is_none() {
+                self.open = self.front().cloned().map(Open::new);
+            }
             let filter = self.part().filter.clone();
             self.filter.update(cx, |field, cx| field.set_text(&filter, cx));
             self.look(cx);
@@ -604,6 +684,11 @@ impl DiskPage {
 
     /// The chosen row is read again, or all of Tools where none is chosen.
     pub fn measure_again(&mut self, cx: &mut Context<Self>) {
+        if let (Section::Folders, Some(open)) = (self.section, &self.open) {
+            // A folder's size is its checkout's reading.
+            self.read_again(&open.root.clone());
+            return self.make(cx);
+        }
         let names = resource_list::chosen_names(self);
         if names.is_empty() {
             if self.section == Section::Tools {
@@ -631,6 +716,7 @@ impl DiskPage {
                         .refuse("Not for this row: a group’s checkouts are read one by one", cx);
                 }
                 At::Tool(id) => self.reads.meter.again_one(&id),
+                At::Folder(..) => {}
             }
         }
         // What a person asks for anew may have come or gone as well.
@@ -683,6 +769,7 @@ impl Render for DiskPage {
             .child(self.head(cx))
             .child(line().h(px(1.0)).w_full())
             .children(banner)
+            .children(self.folder_bar(cx))
             .child(div().flex_1().min_h_0().child(list))
             .children(status.map(|it| {
                 div().flex_none().w_full().border_t_1().border_color(theme.border).child(it)

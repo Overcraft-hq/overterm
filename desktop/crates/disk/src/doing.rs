@@ -1,0 +1,604 @@
+//! What goes, from the key to the end. What the list knows says whether the
+//! person is asked at all; then the core looks at each again and puts the
+//! question; and after the yes it looks once more, one by one, just before.
+//! Only the core's `Cleaner` takes anything away, and only for that yes.
+
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use futures::channel::oneshot;
+use gpui::{App, AsyncWindowContext, Context, PromptLevel, WeakEntity, Window};
+use jiff::Timestamp;
+use overterm_disk::caches::{self, Clean};
+use overterm_disk::census::Census;
+use overterm_disk::checkout::Checkout;
+use overterm_disk::cleaner::{Around as Looks, Asked, Cleaner, Outcome};
+use overterm_disk::git::Git;
+use overterm_disk::guard::Guard;
+use overterm_disk::place::{Known, Place};
+use overterm_disk::plan::Plan;
+use overterm_disk::question::{Left, Question, left_out, moving, typing};
+use overterm_disk::reclaim::{Item, LISTED_FOR, Policy, Source};
+use overterm_disk::review;
+use overterm_disk::system::{Computer, Os};
+use overterm_disk::text;
+use overterm_window::Confirmation;
+
+use crate::around::{Around, Docker, Watching};
+use crate::folders::Ticked;
+use crate::keys::NOTHING_CHOSEN;
+use crate::making::{At, Row};
+use crate::page::{DiskPage, Production};
+use crate::reads::Reads;
+use crate::rows::Section;
+
+/// Why nothing was done, or not all.
+pub(crate) enum No {
+    /// The person said so.
+    Asked,
+    /// A line under the list is enough.
+    Why(String),
+    /// A title and what is below it, over the window.
+    Told(String, String),
+}
+
+type Done = Result<Option<String>, No>;
+
+/// What a look at the disk needs of the page: all of it is another thread's by
+/// then.
+#[derive(Clone)]
+struct Scene {
+    home: PathBuf,
+    census: Census,
+    guard: Guard,
+    classes: Arc<dyn Git>,
+    cleaner: Arc<Cleaner>,
+    around: Arc<dyn Around>,
+    docker: Docker,
+    checkouts: Vec<PathBuf>,
+    with_tabs: Vec<PathBuf>,
+    production: Production,
+}
+
+impl Scene {
+    fn known(&self) -> Known {
+        Known::new(&Computer, &self.home, self.checkouts.iter().cloned())
+    }
+
+    /// Each is looked at, and those that may go are asked about in `words`.
+    fn ask(
+        &self,
+        items: Vec<Item>,
+        source: &Source,
+        words: impl FnOnce(&Self, &Known, &[(Item, Place)], &[Left]) -> Question,
+    ) -> Result<Asked, Vec<Left>> {
+        let known = self.known();
+        let paths: Vec<PathBuf> = items.iter().map(|it| it.path.clone()).collect();
+        let folders: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
+        let watching = Watching::over(&folders, &*self.around, &self.docker, &self.checkouts);
+        let watch = |folder: &Path| Some(watching.live(folder));
+        let git = &*self.classes;
+        let looks = Looks { known: &known, git, watch: &watch };
+        let ask = |may: &[(Item, Place)], left: &[Left]| words(self, &known, may, left);
+        self.cleaner.ask_to_move(items, source, looks, ask)
+    }
+
+    /// The person said yes to it.
+    fn go(&self, asked: &Asked) -> Outcome {
+        // The window's box had it typed to the letter before it took a yes.
+        let typed = asked.question().typed.clone().unwrap_or_default();
+        let Some(agreed) = asked.agreed(&typed) else { return Outcome::default() };
+        let known = self.known();
+        let watching = Watching::anew(&*self.around, &self.docker, &self.checkouts);
+        let watch = |folder: &Path| Some(watching.live(folder));
+        let looks = Looks { known: &known, git: &*self.classes, watch: &watch };
+        let outcome = self.cleaner.go(agreed, looks);
+        if !outcome.gone.is_empty() {
+            self.census.gone(&outcome.gone);
+            self.guard.again();
+        }
+        outcome
+    }
+
+    /// What has to be typed before these go.
+    fn typed(&self, known: &Known, source: &Source, may: &[(Item, Place)]) -> Option<String> {
+        let of = |paths: &[PathBuf]| Known::new(&Computer, &self.home, paths.iter().cloned());
+        let production = match &self.production {
+            // Nobody knows which is, so any of them may be.
+            None => self.checkouts.clone(),
+            Some(roots) => {
+                let has = |it: &&PathBuf| roots.iter().any(|root| it.join(root).is_dir());
+                self.checkouts.iter().filter(has).cloned().collect()
+            }
+        };
+        let policy = Policy { os: Os::HERE, known, source };
+        policy.typed(may, &of(&self.with_tabs), &of(&production))
+    }
+}
+
+/// Several scans have one rule: they are listed, and in their checkout.
+fn source_of(ticked: &Ticked) -> Option<Source> {
+    let mut sources = ticked.readings.values().map(|it| it.source());
+    let Source::Folders { mut root, mut volume, mut is_partial } = sources.next()? else {
+        return None;
+    };
+    for source in sources {
+        let Source::Folders { root: other, volume: its, is_partial: is_cut } = source else {
+            continue;
+        };
+        while !other.starts_with(&root) {
+            if !root.pop() {
+                return None;
+            }
+        }
+        volume = volume.filter(|it| Some(*it) == its);
+        is_partial |= is_cut;
+    }
+    Some(Source::Folders { root, volume, is_partial })
+}
+
+/// `takes`: something goes after it, so Return isn't a yes.
+fn confirmation(question: &Question, takes: bool) -> Confirmation {
+    Confirmation {
+        title: question.title.clone().into(),
+        scope: Some(format!("This {} · {}", computer_word(), question.scope).into()),
+        lines: question.detail.lines().map(|it| it.to_owned().into()).collect(),
+        typed: question.typed.clone().map(Into::into),
+        button: question.button.clone().into(),
+        is_destructive: takes,
+        ..Confirmation::default()
+    }
+}
+
+pub(crate) fn computer_word() -> &'static str {
+    match Os::HERE {
+        Os::Mac => "Mac",
+        _ => "computer",
+    }
+}
+
+fn not_moved() -> String {
+    format!("Not moved to the {}", Os::HERE.trash())
+}
+
+/// One errand, with all it needs of the page.
+struct Run {
+    page: WeakEntity<DiskPage>,
+    reads: Reads,
+    scene: Scene,
+    cx: AsyncWindowContext,
+}
+
+impl DiskPage {
+    /// Why the checkout stays. Taking a worktree away is New Task's, which says
+    /// first what would be lost with it: its question comes in here.
+    pub(crate) fn stays(checkout: &Checkout) -> String {
+        // That one can be removed is not known of any here.
+        let known = Checkout { is_removable: true, ..checkout.clone() };
+        known.cant_be_removed().unwrap_or_else(|| {
+            format!("Overterm doesn’t remove worktrees from here yet: “{}” stays", known.name())
+        })
+    }
+
+    fn scene(&self) -> Scene {
+        let of = |it: &&Checkout| !it.tabs.is_empty();
+        let reads = self.reads.clone();
+        Scene {
+            home: reads.home,
+            census: reads.census,
+            guard: reads.guard,
+            classes: reads.classes,
+            cleaner: reads.cleaner,
+            around: reads.around,
+            docker: self.wished.docker.clone(),
+            checkouts: self.known.iter().map(|it| it.path.clone()).collect(),
+            with_tabs: self.known.iter().filter(of).map(|it| it.path.clone()).collect(),
+            production: self.wished.production.clone(),
+        }
+    }
+
+    /// ⌫: what is ticked, else what is chosen.
+    pub(crate) fn remove(&mut self, window: &Window, cx: &mut Context<Self>) {
+        match self.section {
+            Section::Folders if !self.ticked.rows.is_empty() => self.review_ticked(window, cx),
+            Section::Folders => self.move_chosen(window, cx),
+            Section::Tools => self.clean(window, cx),
+            Section::Checkouts => {
+                let why = match self.chosen_checkout() {
+                    Some(checkout) => Self::stays(checkout),
+                    None if self.part().listing.chosen.is_empty() => NOTHING_CHOSEN.to_owned(),
+                    None => "⌫ removes one worktree: not for this row".to_owned(),
+                };
+                self.refuse(why, cx);
+            }
+        }
+    }
+
+    /// The one chosen folder. Several are ticked, so that each is meant.
+    pub(crate) fn move_chosen(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let Some(reading) = self.opened_folder().map(|it| it.reading.clone()) else {
+            return self.refuse(NOTHING_CHOSEN, cx);
+        };
+        let chosen = self.chosen_folders();
+        let why = match chosen[..] {
+            [] => NOTHING_CHOSEN.to_owned(),
+            [one] => match (&one.refusal, one.row.review(&reading)) {
+                (Some(why), _) => why.clone(),
+                (None, None) => "Not for this row".to_owned(),
+                (None, Some(row)) => {
+                    let root = reading.scan.path.clone();
+                    let ticked =
+                        Ticked { rows: vec![row], readings: HashMap::from([(root, reading)]) };
+                    return self.review(ticked, window, cx);
+                }
+            },
+            _ => "Tick each of them with x, then ⌫ reviews them together".to_owned(),
+        };
+        self.refuse(why, cx);
+    }
+
+    pub(crate) fn review_ticked(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let ticked =
+            Ticked { rows: self.ticked.rows.clone(), readings: self.ticked.readings.clone() };
+        self.review(ticked, window, cx);
+    }
+
+    fn review(&mut self, ticked: Ticked, window: &Window, cx: &mut Context<Self>) {
+        let is_old = |at: Timestamp| Timestamp::now().duration_since(at) > LISTED_FOR;
+        let old = ticked.readings.iter().filter(|(_, it)| is_old(it.scan.at));
+        let old: Vec<PathBuf> = old.map(|(root, _)| root.clone()).collect();
+        if !old.is_empty() {
+            old.iter().for_each(|root| self.read_again(root));
+            let why = "Reading it again first: its scan is older than 10 minutes. Then ⌫ again";
+            return self.refuse(why, cx);
+        }
+        let Some(source) = source_of(&ticked) else { return };
+        self.run(window, cx, async move |run| run.review(ticked, source).await);
+    }
+
+    /// What Clean does to each of the chosen tools' caches.
+    pub(crate) fn clean(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if self.section != Section::Tools {
+            return self.refuse("c cleans a tool’s cache: select one in Tools (2)", cx);
+        }
+        let is_off = self.reads.cleaner.is_off();
+        let chosen = self.chosen_tools();
+        match &chosen[..] {
+            [] => self.refuse(NOTHING_CHOSEN, cx),
+            [one] => match &one.cache.clean {
+                Clean::Look(_) => self.look_in_downloads(cx),
+                Clean::Nothing(why) => self.refuse(why.clone(), cx),
+                Clean::Docker => self.refuse("Overterm has no Docker page here yet", cx),
+                Clean::Command { .. } | Clean::Trash(_) if let Some(why) = is_off => {
+                    self.refuse(why, cx);
+                }
+                Clean::Command { .. } => {
+                    let row = one.clone();
+                    self.run(window, cx, async move |run| run.type_one(row).await);
+                }
+                Clean::Trash(paths) => {
+                    if let Some(why) = self.reads.meter.busy(&one.cache.id) {
+                        return self.refuse(format!("{}: {why}", one.cache.name), cx);
+                    }
+                    let (row, paths) = (one.clone(), paths.clone());
+                    self.run(window, cx, async move |run| run.move_one(row, paths).await);
+                }
+            },
+            all => {
+                if let Some(why) = is_off {
+                    return self.refuse(why, cx);
+                }
+                let plan = self.plan(all);
+                if let Some(why) = plan.unavailable() {
+                    return self.refuse(why, cx);
+                }
+                self.run(window, cx, async move |run| run.clean_all(plan).await);
+            }
+        }
+    }
+
+    pub(crate) fn chosen_tools(&self) -> Vec<caches::Row> {
+        let of = |it: &Row| match it {
+            Row::Tool(row) => Some((**row).clone()),
+            _ => None,
+        };
+        self.chosen_rows().into_iter().filter_map(of).collect()
+    }
+
+    /// What Clean is called for the chosen tools, and why it can't be done.
+    pub(crate) fn about_cleaning(&self) -> (String, Option<String>) {
+        let chosen = self.chosen_tools();
+        let is_off = self.reads.cleaner.is_off();
+        let (title, why) = match &chosen[..] {
+            [one] => match (&one.cache.clean, one.next_command()) {
+                (Clean::Look(_), _) => return ("Look in Downloads".to_owned(), None),
+                (Clean::Nothing(why), _) => ("Clean".to_owned(), Some(why.clone())),
+                (Clean::Docker, _) => {
+                    let why = "Overterm has no Docker page here yet";
+                    ("Clean Up on the Docker Page…".to_owned(), Some(why.to_owned()))
+                }
+                (Clean::Command { .. }, Some((_, true))) => {
+                    ("Dry Run in a New Tab…".to_owned(), None)
+                }
+                (Clean::Command { .. }, _) => ("Clean in a New Tab…".to_owned(), None),
+                (Clean::Trash(_), _) => {
+                    let title = format!("Move to {}…", Os::HERE.trash());
+                    (title, self.reads.meter.busy(&one.cache.id))
+                }
+            },
+            all => {
+                let plan = self.plan(all);
+                (plan.menu(), plan.unavailable())
+            }
+        };
+        (title, is_off.or(why))
+    }
+
+    pub(crate) fn plan(&self, rows: &[caches::Row]) -> Plan {
+        let busy =
+            |it: &caches::Row| Some((it.cache.id.clone(), self.reads.meter.busy(&it.cache.id)?));
+        let busy: HashMap<String, String> = rows.iter().filter_map(busy).collect();
+        Plan::new(&rows.iter().collect::<Vec<_>>(), &busy)
+    }
+
+    fn run(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+        does: impl AsyncFnOnce(&mut Run) -> Done + 'static,
+    ) {
+        if std::mem::replace(&mut self.is_acting, true) {
+            return self.refuse("One is being asked about already", cx);
+        }
+        self.done = None;
+        self.said = Some("Looking at it once more…".to_owned());
+        cx.notify();
+        let (reads, scene) = (self.reads.clone(), self.scene());
+        // To its end, even where the page goes away meanwhile.
+        let work = cx.spawn_in(window, async move |page, cx| {
+            let mut run = Run { page: page.clone(), reads, scene, cx: cx.clone() };
+            let done = does(&mut run).await;
+            let is_there = page.update(cx, |it, cx| {
+                it.is_acting = false;
+                (it.said, it.done) = match &done {
+                    Ok(said) => (None, said.clone()),
+                    Err(No::Why(why)) => (Some(why.clone()), None),
+                    Err(No::Asked | No::Told(..)) => (None, None),
+                };
+                cx.notify();
+                it.is_shown
+            });
+            let told = match done {
+                Err(No::Told(title, why)) => Some((title, why)),
+                Err(No::Why(why)) if !is_there.unwrap_or(false) => {
+                    Some(("It wasn’t done".to_owned(), why))
+                }
+                _ => None,
+            };
+            let Some((title, why)) = told else { return };
+            let answer = cx.update(|window, cx| {
+                window.prompt(PromptLevel::Info, &title, Some(&why), &["OK"], cx)
+            });
+            // Until it is read.
+            if let Ok(answer) = answer {
+                let _ = answer.await;
+            }
+        });
+        work.detach();
+    }
+}
+
+impl Run {
+    /// Away from the interface: it reads the disk, and waits for git.
+    async fn away<R: Send + 'static>(
+        &mut self,
+        does: impl FnOnce(&Scene) -> R + Send + 'static,
+    ) -> R {
+        let scene = self.scene.clone();
+        self.cx.background_executor().spawn(async move { does(&scene) }).await
+    }
+
+    async fn ask(&mut self, question: &Question, takes: bool) -> Result<(), No> {
+        let (says, answer) = oneshot::channel();
+        let asks = confirmation(question, takes);
+        let asked = self.page.update_in(&mut self.cx, |page, window, cx| {
+            page.said = None;
+            cx.notify();
+            let answered = move |yes, _: &mut Window, _: &mut App| {
+                let _ = says.send(yes);
+            };
+            page.window.update(cx, |it, cx| it.confirm(asks, answered, window, cx))
+        });
+        match (asked, answer.await) {
+            (Ok(Ok(())), Ok(true)) => Ok(()),
+            _ => Err(No::Asked),
+        }
+    }
+
+    /// The person agreed to it: done, what is left is said over the window.
+    async fn go(&mut self, asked: Asked) -> Outcome {
+        let outcome = self.away(move |scene| scene.go(&asked)).await;
+        let gone: HashSet<PathBuf> = outcome.gone.iter().cloned().collect();
+        let _ = self.page.update(&mut self.cx, |it, cx| {
+            it.ticked.rows.retain(|it| !gone.contains(&it.item.path));
+            it.ticked.readings.retain(|root, _| it.ticked.rows.iter().any(|row| row.scan == *root));
+            it.follow_ticked();
+            let is_gone = |at: &At| matches!(at, At::Folder(_, path) if gone.contains(path));
+            it.part_mut().listing.chosen.keep(|at| !is_gone(at));
+            it.make(cx);
+            cx.notify();
+        });
+        outcome
+    }
+
+    /// Said over the window, where something stayed: a line may be missed.
+    fn told(&mut self, outcome: &Outcome, said: Option<String>) -> Done {
+        let left = outcome.said(&self.reads.home);
+        if left.is_empty() {
+            return Ok(said);
+        }
+        let title = if outcome.gone.is_empty() {
+            not_moved()
+        } else {
+            format!("Not everything went to the {}", Os::HERE.trash())
+        };
+        Err(No::Told(title, left.join("\n")))
+    }
+
+    fn left(&self, left: &[Left]) -> No {
+        No::Told(not_moved(), left_out(left, &self.reads.home).join("\n"))
+    }
+
+    async fn review(&mut self, ticked: Ticked, source: Source) -> Done {
+        let sizes: HashMap<PathBuf, u64> = ticked
+            .rows
+            .iter()
+            .map(|it| (it.item.path.clone(), it.item.size.unwrap_or(0)))
+            .collect();
+        let asked = self.away(move |scene| {
+            let items = review::outermost(&ticked.rows).into_iter().map(|it| it.item.clone());
+            let items: Vec<Item> = items.collect();
+            let own = source.clone();
+            scene.ask(items, &source, move |scene, known, may, left| {
+                let is_asked = |it: &review::Row| may.iter().any(|(item, _)| *item == it.item);
+                let mut those = ticked;
+                those.rows.retain(is_asked);
+                let typed = scene.typed(known, &own, may);
+                let on = (Os::HERE, &*scene.home);
+                review::question(&those.rows, those.frees(), typed, left, on)
+            })
+        });
+        let asked = asked.await.map_err(|left| self.left(&left))?;
+        self.ask(asked.question(), true).await?;
+        let outcome = self.go(asked).await;
+        let size: u64 = outcome.gone.iter().filter_map(|it| sizes.get(it)).sum();
+        let what = match &outcome.gone[..] {
+            [one] => format!("“{}”", text::name(one)),
+            all => format!("{} folders", all.len()),
+        };
+        let trash = Os::HERE.trash();
+        let said = format!(
+            "{what} moved to the {trash} — {} in the {trash} until it is emptied.",
+            text::size(size)
+        );
+        self.told(&outcome, Some(said))
+    }
+
+    /// Typed, and left for the person's Return.
+    async fn type_line(&mut self, line: String) -> Result<(), No> {
+        let hands = self.reads.hands.clone();
+        let typed = self.page.update_in(&mut self.cx, |page, window, cx| {
+            page.window.update(cx, |it, cx| hands.type_in_new_tab(line, it, window, cx))
+        });
+        typed.ok().and_then(Result::ok).ok_or(No::Asked)
+    }
+
+    async fn type_one(&mut self, row: caches::Row) -> Done {
+        let Some((line, is_dry)) = row.next_command() else { return Ok(None) };
+        let (name, frees) = (row.cache.name.clone(), row.could_go_text());
+        self.ask(&typing(&name, line, &row.cache.note, is_dry, frees.as_deref()), false).await?;
+        self.type_line(line.to_owned()).await?;
+        self.reads.meter.typed(&row.cache.id, is_dry);
+        Ok(Some(match is_dry {
+            true => format!(
+                "{name}: its dry run is typed in a new tab — press Return there; Clean again types \
+                 the command itself."
+            ),
+            false => format!(
+                "{name}: typed in a new tab, not run — press Return there, then Measure Again."
+            ),
+        }))
+    }
+
+    async fn move_one(&mut self, row: caches::Row, paths: Vec<PathBuf>) -> Done {
+        let name = row.cache.name.clone();
+        let id = row.cache.id.clone();
+        let asked = self.away(move |scene| {
+            let items = caches::items(&Computer, &paths, Timestamp::now());
+            let whole = row.size.filter(|_| row.is_whole() && items.len() == paths.len());
+            scene.ask(items, &Source::Caches, |scene, _, may, left| {
+                let paths: Vec<&Path> = may.iter().map(|(item, _)| &*item.path).collect();
+                let title =
+                    format!("Move “{}” to the {}?", text::shown(&row.cache.name), Os::HERE.trash());
+                // Without those that stay, nobody knows how much it is.
+                let size = whole.filter(|_| left.is_empty());
+                moving(title, &paths, size, &row.cache.note, left, (Os::HERE, &scene.home))
+            })
+        });
+        let asked = match asked.await {
+            Ok(asked) => asked,
+            Err(left) if left.is_empty() => {
+                self.reads.meter.again_one(&id);
+                return Err(No::Why(format!("{name}: nothing of it is there any more")));
+            }
+            Err(left) => return Err(self.left(&left)),
+        };
+        self.ask(asked.question(), true).await?;
+        self.busy(std::slice::from_ref(&id))?;
+        let outcome = self.go(asked).await;
+        self.reads.meter.again_one(&id);
+        let said = format!("{name}: {}", moved(outcome.gone.len()));
+        self.told(&outcome, Some(said))
+    }
+
+    /// A feature may have begun to use it while the question stood.
+    fn busy(&self, ids: &[String]) -> Result<(), No> {
+        let busy = ids.iter().find_map(|id| self.reads.meter.busy(id));
+        busy.map_or(Ok(()), |why| Err(No::Told(not_moved(), why)))
+    }
+
+    /// One question for all of them: the commands go into one new tab, the
+    /// folders to the trash.
+    async fn clean_all(&mut self, plan: Plan) -> Done {
+        let paths = plan.paths();
+        let words = plan.clone();
+        let asked = self.away(move |scene| {
+            let on = (Os::HERE, &*scene.home);
+            if paths.is_empty() {
+                return (words.question(&[], on), words, None);
+            }
+            let items = caches::items(&Computer, &paths, Timestamp::now());
+            let mut said = None;
+            let asked = scene.ask(items, &Source::Caches, |_, _, _, left| {
+                let plan = words.clone().without(left);
+                let question = plan.question(left, on);
+                said = Some(plan);
+                question
+            });
+            match (asked, said) {
+                (Ok(asked), Some(plan)) => (asked.question().clone(), plan, Some(asked)),
+                (Ok(_), None) => (words.question(&[], on), words, None),
+                (Err(left), _) => {
+                    let plan = words.without(&left);
+                    (plan.question(&left, on), plan, None)
+                }
+            }
+        });
+        let (question, plan, asked) = asked.await;
+        if !plan.acts() || (plan.typed.is_empty() && asked.is_none()) {
+            return Err(No::Told(not_moved(), question.detail));
+        }
+        self.ask(&question, asked.is_some()).await?;
+        let mut said = Vec::new();
+        if let Some(line) = plan.line() {
+            self.type_line(line).await?;
+            for one in &plan.typed {
+                self.reads.meter.typed(&one.id, one.is_dry_run);
+            }
+            said.extend(plan.typed_said());
+        }
+        let Some(asked) = asked else { return Ok(Some(said.join(" "))) };
+        let ids: Vec<String> = plan.moved.iter().map(|it| it.id.clone()).collect();
+        self.busy(&ids)?;
+        let outcome = self.go(asked).await;
+        ids.iter().for_each(|id| self.reads.meter.again_one(id));
+        said.push(moved(outcome.gone.len()));
+        self.told(&outcome, Some(said.join(" ")))
+    }
+}
+
+fn moved(count: usize) -> String {
+    let (items, trash) = (text::count(count as u64, "item", "items"), Os::HERE.trash());
+    format!("{items} moved to the {trash} — the space comes back once it is emptied.")
+}

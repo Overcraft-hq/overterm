@@ -17,6 +17,7 @@ fn picture(section: Section) -> Icon {
     match section {
         Section::Checkouts => Icon::BRANCH,
         Section::Tools => Icon::SHELF,
+        Section::Folders => Icon::FOLDER,
     }
 }
 

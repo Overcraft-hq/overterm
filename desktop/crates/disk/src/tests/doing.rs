@@ -1,0 +1,381 @@
+//! What goes and what stays, in a real window over a home and a trash of the
+//! test's own. Which system it may be done on is the core's to say.
+
+use std::cell::RefCell;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use ghostty_config::Action;
+use gpui::{Context, TestAppContext, Window, WindowHandle};
+use overterm_terminal::{TerminalPane, TerminalSettings};
+use overterm_window::{Confirmation, Host, Item, Panel, Runs, Takes, Workspace};
+
+use super::*;
+use crate::around::{Around, Container, Docker, Terraform};
+use crate::{DISK, Disk, Hands};
+
+/// The lines that were typed, none of them run.
+#[derive(Clone, Default)]
+pub struct Typed(pub Rc<RefCell<Vec<String>>>);
+
+impl Hands for Typed {
+    fn type_in_new_tab(
+        &self,
+        line: String,
+        _: &mut Workspace,
+        _: &mut Window,
+        _: &mut Context<Workspace>,
+    ) {
+        self.0.borrow_mut().push(line);
+    }
+}
+
+/// What a test says goes on.
+#[derive(Clone, Default)]
+struct Told(Arc<Mutex<(Vec<String>, Vec<Container>)>>);
+
+impl Around for Told {
+    fn inside(&self, _: &[&Path], _: Duration) -> Option<Vec<String>> {
+        Some(self.0.lock().unwrap().0.clone())
+    }
+
+    fn containers(&self, _: &Docker) -> Result<Vec<Container>, String> {
+        Ok(self.0.lock().unwrap().1.clone())
+    }
+
+    fn terraforms(&self) -> Option<Vec<Terraform>> {
+        Some(Vec::new())
+    }
+}
+
+struct Scripted {
+    reads: Reads,
+    tabs: (Tabs, Option<PathBuf>),
+    wishes: Wishes,
+    page: RefCell<Option<Entity<DiskPage>>>,
+}
+
+impl Host for Scripted {
+    fn open_with(&self, _: Takes, _: &Workspace, _: &mut gpui::App) {}
+
+    fn terminal(
+        &self,
+        _: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut gpui::App,
+    ) -> Result<Entity<TerminalPane>, String> {
+        TerminalPane::scripted(TerminalSettings::default(), window, cx).map_err(|it| it.to_string())
+    }
+
+    fn runs(&self, _: &Entity<TerminalPane>, _: &gpui::App) -> Runs {
+        Box::new(|| false)
+    }
+
+    fn file(&self, _: &Path, _: &mut Window, _: &mut Context<Workspace>) -> Rc<dyn Item> {
+        unreachable!("no file is opened here")
+    }
+
+    fn panels(&self, window: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
+        let wishes = self.wishes.clone();
+        let disk = Disk::new(self.reads.clone(), move |_| wishes.clone(), window, cx);
+        disk.0.update(cx, |it, _| it.made_up = Some(self.tabs.clone()));
+        self.page.replace(Some(disk.0.clone()));
+        vec![Rc::new(disk)]
+    }
+
+    fn perform(&self, _: &Action, _: &Workspace, _: &mut gpui::App) {}
+}
+
+struct Desk<'a> {
+    stage: Stage<'a>,
+    window: WindowHandle<Workspace>,
+    typed: Typed,
+    #[cfg(target_os = "macos")]
+    told: Told,
+}
+
+/// The page over a window's tabs, with `shop` in front.
+fn desk(wishes: Wishes, cx: &mut TestAppContext) -> Desk<'_> {
+    let home = Home::new();
+    home.write(".npm/_cacache/content/one", &[3; 400_000]);
+    home.write(".gradle/caches/one", &[3; 700_000]);
+    let tabs = Tabs { all: vec![home.tab("web", "code/shop", "main")], is_waiting: false };
+    let tabs = (tabs, Some(home.path("code/shop")));
+    cx.executor().allow_parking();
+    let (typed, told) = (Typed::default(), Told::default());
+    let mut reads = cx.update(|cx| home.reads(cx));
+    reads.hands = Rc::new(typed.clone());
+    reads.around = Arc::new(told.clone());
+    let host = Rc::new(Scripted { reads, tabs, wishes, page: RefCell::default() });
+    let made = host.clone();
+    let window = cx.open_window(size(px(1_300.0), px(800.0)), |window, cx| {
+        Workspace::new(made, TerminalSettings::default(), true, window, cx)
+    });
+    let cx = VisualTestContext::from_window(window.into(), cx).into_mut();
+    cx.update(|window, cx| {
+        overterm_window::bind_keys(&ghostty_config::Keybinds::default(), &[&DISK], cx);
+        window.activate_window();
+    });
+    let page = host.page.borrow().clone().unwrap();
+    let mut stage = Stage { page, home, cx };
+    stage.press(if cfg!(target_os = "macos") { "alt-cmd-v" } else { "ctrl-shift-x v" });
+    stage.until_read();
+    Desk {
+        stage,
+        window,
+        typed,
+        #[cfg(target_os = "macos")]
+        told,
+    }
+}
+
+impl Desk<'_> {
+    fn asked(&mut self) -> Option<Confirmation> {
+        let cx = &mut *self.stage.cx;
+        self.window.update(cx, |it, _, cx| it.confirmation(cx).cloned()).unwrap()
+    }
+
+    fn rest(&mut self) {
+        self.stage.until(|it| !it.read(|it| it.is_acting));
+    }
+
+    fn folders(&mut self) {
+        self.stage.press("3");
+        self.stage.until(|it| !it.names().is_empty());
+    }
+
+    fn tools(&mut self) {
+        self.stage.press("2");
+        let is_there = |it: &mut Stage<'_>| it.names().iter().any(|it| it == "npm cache");
+        self.stage.until(|it| is_there(it) && it.read(|it| !it.reads.meter.is_measuring()));
+    }
+}
+
+/// Where it isn't approved yet, nothing is asked and nothing goes.
+#[cfg(not(target_os = "macos"))]
+#[gpui::test]
+fn it_says_that_nothing_is_cleaned_up_here(cx: &mut TestAppContext) {
+    let mut it = desk(Wishes::default(), cx);
+    it.folders();
+    it.stage.choose("target");
+    it.stage.press("backspace");
+    assert!(it.stage.said().is_some_and(|it| it.contains("yet")));
+    it.tools();
+    it.stage.choose("npm cache");
+    it.stage.press("c");
+    it.rest();
+    assert!(it.stage.said().is_some_and(|it| it.contains("yet")));
+    assert!(it.asked().is_none() && it.typed.0.borrow().is_empty());
+    assert!(it.stage.home.path("code/shop/target/debug/shop").exists());
+}
+
+#[gpui::test]
+fn a_worktree_stays_and_it_says_why(cx: &mut TestAppContext) {
+    let mut it = desk(Wishes::default(), cx);
+    for (name, why) in [("main", "main"), ("fix/prices", "yet")] {
+        it.stage.choose(name);
+        it.stage.press("backspace");
+        let said = it.stage.said().unwrap();
+        assert!(said.contains(why), "{said}");
+    }
+    assert!(it.asked().is_none() && it.stage.home.path("code/prices").exists());
+}
+
+#[cfg(target_os = "macos")]
+mod going {
+    use gpui::Modifiers;
+
+    use super::*;
+
+    impl Desk<'_> {
+        fn question(&mut self) -> Confirmation {
+            let window = self.window;
+            self.stage.until(|it| {
+                window.update(it.cx, |it, _, cx| it.confirmation(cx).is_some()).unwrap()
+            });
+            self.asked().unwrap()
+        }
+
+        fn answer(&mut self, answer: &'static str) {
+            let cx = &mut *self.stage.cx;
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            let at = cx.debug_bounds(answer).unwrap_or_else(|| panic!("no {answer}")).center();
+            cx.simulate_click(at, Modifiers::none());
+            cx.run_until_parked();
+        }
+
+        fn told(&mut self) -> (String, String) {
+            self.stage.until(|it| it.cx.has_pending_prompt());
+            self.stage.cx.pending_prompt().unwrap()
+        }
+
+        fn has(&self, path: &str) -> bool {
+            self.stage.home.path(path).exists()
+        }
+
+        /// The names in the test's own trash.
+        fn trash(&self) -> Vec<String> {
+            let home = self.stage.home.platform.folders().path(Folder::Home);
+            let all = std::fs::read_dir(home.parent().unwrap().join("trash"));
+            let names = all.into_iter().flatten().map(|it| it.unwrap().file_name());
+            let mut names: Vec<String> =
+                names.map(|it| it.to_string_lossy().into_owned()).collect();
+            names.sort();
+            names
+        }
+    }
+
+    const TARGET: &str = "code/shop/target/debug/shop";
+
+    #[gpui::test]
+    fn a_folder_goes_once_it_was_said_yes_to(cx: &mut TestAppContext) {
+        let mut it = desk(Wishes::default(), cx);
+        it.folders();
+        it.stage.choose("target");
+        it.stage.press("backspace");
+        let asked = it.question();
+        assert!(asked.title.contains("target"), "{}", asked.title);
+        assert!(asked.is_destructive);
+        it.answer("say no");
+        it.rest();
+        assert!(it.has(TARGET) && it.trash().is_empty(), "a no is a no");
+        // Return is no yes to it.
+        it.stage.press("backspace");
+        it.question();
+        it.stage.press("enter");
+        it.rest();
+        assert!(it.has(TARGET) && it.trash().is_empty());
+        it.stage.press("backspace");
+        it.question();
+        it.answer("say yes");
+        it.rest();
+        assert!(!it.has("code/shop/target") && it.has("code/shop/src/main.rs"));
+        assert_eq!(it.trash().len(), 1);
+        let said = it.stage.said().unwrap();
+        assert!(said.starts_with("“target” moved to the Trash — 2.4 MB"), "{said}");
+        it.stage.until(|it| !it.names().contains(&"target".to_owned()));
+    }
+
+    #[gpui::test]
+    fn what_begins_to_run_before_the_yes_keeps_it(cx: &mut TestAppContext) {
+        let mut it = desk(Wishes::default(), cx);
+        it.folders();
+        it.stage.choose("target");
+        it.stage.press("backspace");
+        it.question();
+        it.told.0.lock().unwrap().0 = vec!["shop (pid 7)".into()];
+        it.answer("say yes");
+        let (title, why) = it.told();
+        assert_eq!(title, "Not moved to the Trash");
+        assert!(why.contains("shop (pid 7)"), "{why}");
+        it.rest();
+        assert!(it.has(TARGET) && it.trash().is_empty());
+        // And at once, where it runs before the question.
+        it.stage.cx.simulate_prompt_answer("OK");
+        it.stage.press("backspace");
+        let (_, why) = it.told();
+        assert!(why.contains("shop (pid 7)") && it.asked().is_none(), "{why}");
+    }
+
+    #[gpui::test]
+    fn a_container_that_mounts_it_keeps_it(cx: &mut TestAppContext) {
+        let mut it = desk(Wishes::default(), cx);
+        let mounts = vec![it.stage.home.real("code/shop/node_modules")];
+        it.told.0.lock().unwrap().1 = vec![Container { name: "web-1".into(), mounts }];
+        it.folders();
+        it.stage.choose("node_modules");
+        it.stage.press("backspace");
+        let (_, why) = it.told();
+        assert!(why.contains("web-1") && it.asked().is_none(), "{why}");
+        assert!(it.has("code/shop/node_modules"));
+    }
+
+    #[gpui::test]
+    fn sources_are_refused_unasked(cx: &mut TestAppContext) {
+        let mut it = desk(Wishes::default(), cx);
+        it.folders();
+        it.stage.choose("src");
+        it.stage.press("backspace");
+        assert!(it.stage.said().is_some_and(|it| it.contains("src")));
+        assert!(it.asked().is_none() && !it.stage.read(|it| it.is_acting));
+    }
+
+    #[gpui::test]
+    fn what_is_ticked_goes_with_one_question(cx: &mut TestAppContext) {
+        let mut it = desk(Wishes::default(), cx);
+        it.folders();
+        for name in ["target", "node_modules"] {
+            it.stage.choose(name);
+            it.stage.press("x");
+        }
+        it.stage.press("backspace");
+        let asked = it.question();
+        let lines = asked.lines.join("\n");
+        assert!(lines.contains("target") && lines.contains("node_modules"), "{lines}");
+        // Dependencies, where a tab is open.
+        assert_eq!(asked.typed.as_deref(), Some("2 folders"));
+        it.stage.cx.simulate_input("2 folders");
+        it.answer("say yes");
+        it.rest();
+        assert!(!it.has("code/shop/target") && !it.has("code/shop/node_modules"));
+        assert_eq!(it.trash().len(), 2);
+        assert!(it.stage.said().unwrap().starts_with("2 folders moved to the Trash"));
+        assert!(it.stage.read(|it| it.ticked.rows.is_empty()));
+    }
+
+    /// With a root that the person marked, its name is typed.
+    #[gpui::test]
+    fn a_checkout_with_a_production_root_is_typed(cx: &mut TestAppContext) {
+        let wishes = Wishes { production: Some(vec!["src".into()]), ..Wishes::default() };
+        let mut it = desk(wishes, cx);
+        it.folders();
+        it.stage.choose("target");
+        it.stage.press("backspace");
+        let typed = it.question().typed.expect("something is typed");
+        it.answer("say yes");
+        assert!(it.asked().is_some() && it.has(TARGET), "it is asked still");
+        it.stage.cx.simulate_input(&typed);
+        it.answer("say yes");
+        it.rest();
+        assert!(!it.has("code/shop/target"));
+    }
+
+    #[gpui::test]
+    fn a_tools_command_is_typed_and_its_folder_moved(cx: &mut TestAppContext) {
+        let mut it = desk(Wishes::default(), cx);
+        it.tools();
+        it.stage.choose("npm cache");
+        it.stage.press("c");
+        let asked = it.question();
+        assert!(asked.lines.iter().any(|it| it == "npm cache clean --force"), "{asked:?}");
+        it.answer("say yes");
+        it.rest();
+        assert_eq!(*it.typed.0.borrow(), ["npm cache clean --force"]);
+        assert!(it.has(".npm/_cacache/content/one") && it.trash().is_empty());
+        it.stage.choose("Gradle caches");
+        it.stage.press("c");
+        assert!(it.question().title.contains("Gradle caches"));
+        it.answer("say yes");
+        it.rest();
+        assert!(!it.has(".gradle/caches") && it.trash().len() == 1);
+        assert!(it.stage.said().unwrap().starts_with("Gradle caches: 1 item moved"));
+    }
+
+    #[gpui::test]
+    fn several_tools_are_asked_about_once(cx: &mut TestAppContext) {
+        let mut it = desk(Wishes::default(), cx);
+        it.tools();
+        it.stage.choose("npm cache");
+        it.stage.page.update(it.stage.cx, |it, cx| {
+            it.part_mut().listing.chosen.toggle(At::Tool("gradle".into()));
+            cx.notify();
+        });
+        it.stage.press("c");
+        it.question();
+        it.answer("say yes");
+        it.rest();
+        assert_eq!(it.typed.0.borrow().len(), 1);
+        assert!(!it.has(".gradle/caches") && it.trash().len() == 1);
+    }
+}

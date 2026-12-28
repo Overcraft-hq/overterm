@@ -35,6 +35,7 @@ fn name(section: Section) -> &'static str {
     match section {
         Section::Checkouts => "checkouts",
         Section::Tools => "tools",
+        Section::Folders => "folders",
     }
 }
 

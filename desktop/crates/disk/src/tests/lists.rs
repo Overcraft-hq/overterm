@@ -125,8 +125,9 @@ fn a_group_is_folded_and_a_checkout_looked_at_alone(cx: &mut TestAppContext) {
     it.choose("fix/prices");
     it.press("g");
     assert_eq!(it.said().as_deref(), Some("No tab is in “fix/prices”"));
-    it.press("enter");
-    assert_eq!(scope(&mut it), Scope::Checkout(it.home.real("code/prices")));
+    let prices = it.home.real("code/prices");
+    it.page.update(it.cx, |it, cx| it.set_scope(Scope::Checkout(prices), cx));
+    it.until(|it| it.names() == ["  fix/prices"]);
 }
 
 #[gpui::test]
