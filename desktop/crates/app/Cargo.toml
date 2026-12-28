@@ -42,6 +42,7 @@ overterm-command-line = { path = "../../../core/crates/command-line" }
 # What New Task clones into a worktree; the menu bar's readings of the disk.
 overterm-disk = { path = "../../../core/crates/disk" }
 overterm-disk-page = { path = "../disk" }
+overterm-docker-page = { path = "../docker" }
 overterm-editor = { path = "../editor" }
 overterm-field = { path = "../field" }
 overterm-files = { path = "../files" }

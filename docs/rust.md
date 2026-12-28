@@ -85,6 +85,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
 | `desktop/crates/activity` | the Activity page: every process and port of the computer, read only while it shows |
 | `desktop/crates/disk` | the Disk page: what each checkout and each tool's cache takes, read only while it shows |
+| `desktop/crates/docker` | the Docker page (⌥⌘P): containers by compose project with their CPU and memory, images, volumes, networks, a container's overview, log and events beside the list; read only while it shows |
 | `desktop/crates/resource-list` | the list of any page that shows many of one kind: columns, sort, choice and keys, its rows the page's |
 | `desktop/crates/chart-view` | a chart over time, drawn: one for every page that has any |
 | `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list, one object beside it; it only reads |
@@ -3452,6 +3453,24 @@ never nought. It has at most 4 KB and masks nothing: whoever hands it on does, a
 else that an agent gets.
 
 These numbers are held to Swift's by shared answers. How a tick or a tip is said is not yet.
+
+## The Docker page (`overterm-docker-page`)
+
+`desktop/crates/docker` is the page (⌥⌘P, or Ctrl+Shift+X and P). `Docker` is the app's:
+one `DockerModel`, one `UsageMonitor` and one `EventLog`, made at the first page shown — no
+network, no thread before — and heard on the interface's thread. `DockerPage` is a window's:
+which section it shows and what the person made of each.
+
+- **It reads only while it shows.** Shown, it starts the model's list and its slow poll; on
+  Containers it has the use read (four one-shot reads at a time, five seconds each); on
+  Images, Volumes or Networks that list. Hidden, all of it goes and its rows stay. A
+  container's log is followed only while its Logs tab shows on a page on screen.
+- **Containers are grouped** by compose project, then Testcontainers' runs, then the rest;
+  ← and → fold a group. Each section keeps its own filter (`overterm_docker::filter`), and
+  `:` goes to a section by name.
+- **The page runs no `docker` itself.** A shell (`e`) and a followed log (`t`) are typed into
+  a new tab for Return (`Types`), so tests record them. An isolated run reaches no engine
+  but `OVERTERM_DOCKER_HOST`'s.
 
 ## The Kubernetes page (`overterm-kubernetes`)
 

@@ -348,6 +348,15 @@ impl Settings {
         Bell { marks: is("mark"), sounds: is("sound") }
     }
 
+    /// Which engine the Docker page asks.
+    pub fn docker(&self) -> overterm_docker_page::Wishes {
+        overterm_docker_page::Wishes {
+            is_on: self.is_on("docker.enabled"),
+            endpoint: self.word("docker.endpoint"),
+            context: self.word("docker.context"),
+        }
+    }
+
     pub fn activity(&self) -> overterm_activity_page::Wishes {
         let every = self.word("activity.interval").parse().unwrap_or(2);
         overterm_activity_page::Wishes {

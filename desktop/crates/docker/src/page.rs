@@ -1,0 +1,372 @@
+//! One window's page: which section it shows, what the person made of each,
+//! and what it asks of the app's Docker for that.
+//!
+//! - **It reads only while it is on screen.** Shown, it starts the engine's
+//!   list; on Containers it has the use read too; on Images, Volumes or
+//!   Networks that list. Hidden, it lets all of it go and keeps its rows for
+//!   when it comes back.
+//! - **Every verb that changes something asks first.**
+
+use std::collections::HashSet;
+
+use gpui::{
+    Context, Entity, FocusHandle, Focusable as _, Subscription, WeakEntity, Window, prelude::*,
+};
+use overterm_field::{Field, FieldEvent, here};
+use overterm_resource_list::{Bar, Detail, Listing};
+use overterm_window::{ChromeTheme, Workspace};
+
+use crate::hub::Docker;
+use crate::panel::Types;
+use crate::rows::{self, Col, Made, Name, Row, Section};
+
+/// What a section's list is, as the person made it.
+pub struct Part {
+    pub listing: Listing<Name, Col>,
+    /// Typed in one section, it stays there: another section's list is never
+    /// emptied by words it reads otherwise.
+    pub filter: String,
+    pub rows: Vec<Row>,
+}
+
+/// The detail's tabs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tab {
+    #[default]
+    Overview,
+    Logs,
+    Events,
+}
+
+pub struct DockerPage {
+    pub hub: Entity<Docker>,
+    pub window: WeakEntity<Workspace>,
+    pub types: Types,
+    pub theme: ChromeTheme,
+    pub focus: FocusHandle,
+    pub filter: Entity<Field>,
+    pub is_shown: bool,
+    pub section: Section,
+    pub parts: [Part; Section::ALL.len()],
+    /// The groups whose containers are folded away, by their ids.
+    pub folded: HashSet<String>,
+    /// What the detail is of.
+    pub opened: Option<Name>,
+    pub tab: Tab,
+    pub pane: Detail,
+    /// What the last key came to, until the next.
+    pub said: Option<String>,
+    pub shows_keys: bool,
+    /// `:`, while it is asked for.
+    pub bar: Option<(Entity<Bar<Section>>, Subscription)>,
+    /// A verb on its way, by the row it is about: it says so, and waits.
+    pub busy: HashSet<Name>,
+    /// What the engine refused last, until it is put away.
+    pub problem: Option<String>,
+    pub logs: crate::logs::Logs,
+    _hears: [Subscription; 3],
+}
+
+impl DockerPage {
+    pub fn new(
+        hub: Entity<Docker>,
+        workspace: WeakEntity<Workspace>,
+        types: Types,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let filter = cx.new(|cx| Field::new("Filter", cx));
+        let own = cx.entity_id();
+        // A window that is closed asks for nothing more.
+        cx.on_release(move |this, cx| {
+            this.hub.update(cx, |it, cx| it.show(own, false, cx));
+        })
+        .detach();
+        let logs = crate::logs::Logs::new(window, cx);
+        let _hears = [
+            cx.observe(&hub, |this, _, cx| this.make(cx)),
+            here::subscribe(&filter, window, cx, Self::filter_said),
+            here::subscribe(&logs.filter, window, cx, Self::log_filter_said),
+        ];
+        let part = |section| Part {
+            listing: Listing::new(rows::columns(section)),
+            filter: String::new(),
+            rows: Vec::new(),
+        };
+        let mut parts = Section::ALL.map(part);
+        parts[0].listing.has_folds = true;
+        Self {
+            hub,
+            window: workspace,
+            types,
+            theme: ChromeTheme::default(),
+            focus: cx.focus_handle(),
+            filter,
+            is_shown: false,
+            section: Section::Containers,
+            parts,
+            folded: HashSet::new(),
+            opened: None,
+            tab: Tab::Overview,
+            pane: Detail::default(),
+            said: None,
+            shows_keys: false,
+            bar: None,
+            busy: HashSet::new(),
+            problem: None,
+            logs,
+            _hears,
+        }
+    }
+
+    pub fn part(&self) -> &Part {
+        &self.parts[self.section as usize]
+    }
+
+    pub fn part_mut(&mut self) -> &mut Part {
+        &mut self.parts[self.section as usize]
+    }
+
+    pub fn rows(&self) -> &[Row] {
+        &self.part().rows
+    }
+
+    pub fn set_shown(&mut self, is_shown: bool, cx: &mut Context<Self>) {
+        if self.is_shown == is_shown {
+            return;
+        }
+        self.is_shown = is_shown;
+        self.wants(cx);
+        if !is_shown {
+            self.logs.stop();
+        } else {
+            self.follow_logs(cx);
+        }
+        self.make(cx);
+    }
+
+    /// What the app's Docker is asked for by this page now.
+    fn wants(&self, cx: &mut Context<Self>) {
+        let (own, shown, section) = (cx.entity_id(), self.is_shown, self.section);
+        self.hub.update(cx, |it, cx| {
+            it.show(own, shown, cx);
+            if shown {
+                it.read_use(own, section == Section::Containers);
+                it.want(own, section.resource());
+            }
+        });
+    }
+
+    pub fn apply(&mut self, theme: &ChromeTheme, cx: &mut Context<Self>) {
+        self.theme = *theme;
+        let colors = overterm_field::FieldColors {
+            text: theme.text,
+            dim: theme.text3,
+            selection: theme.accent.opacity(0.3),
+        };
+        self.filter.update(cx, |it, cx| {
+            it.colors = colors;
+            cx.notify();
+        });
+        self.logs.apply(theme, cx);
+        if let Some((bar, _)) = &self.bar {
+            bar.update(cx, |it, cx| it.apply(theme, cx));
+        }
+        cx.notify();
+    }
+
+    /// The rows again, from what the app's Docker holds now.
+    pub fn make(&mut self, cx: &mut Context<Self>) {
+        let hub = self.hub.read(cx);
+        let made =
+            Made { usages: hub.usages.clone(), remote_host: hub.snapshot.published_host.clone() };
+        let section = self.section;
+        let part = &self.parts[section as usize];
+        let rows = rows::make(
+            section,
+            &hub.snapshot,
+            &part.filter,
+            &self.folded,
+            part.listing.sort,
+            &made,
+        );
+        let part = &mut self.parts[section as usize];
+        let names: HashSet<Name> = rows.iter().map(Row::name).collect();
+        part.listing.chosen.keep(|it| names.contains(it));
+        part.rows = rows;
+        // A container that is gone takes its detail with it.
+        if let Some(opened) = &self.opened
+            && self.section_of(opened) == Some(section)
+            && !names.contains(opened)
+            && !self.is_listed(opened, cx)
+        {
+            self.opened = None;
+            self.logs.stop();
+        }
+        cx.notify();
+    }
+
+    fn section_of(&self, name: &Name) -> Option<Section> {
+        match name {
+            Name::Group(_) | Name::Container(_) => Some(Section::Containers),
+            Name::Image(_) => Some(Section::Images),
+            Name::Volume(_) => Some(Section::Volumes),
+            Name::Network(_) => Some(Section::Networks),
+        }
+    }
+
+    /// Still there, though a filter or a fold hides it.
+    fn is_listed(&self, name: &Name, cx: &Context<Self>) -> bool {
+        let snapshot = &self.hub.read(cx).snapshot;
+        match name {
+            Name::Container(id) => snapshot.containers.iter().any(|it| it.id == *id),
+            Name::Group(_) => false,
+            Name::Image(id) => snapshot.images.iter().any(|it| it.id == *id),
+            Name::Volume(name) => snapshot.volumes.iter().any(|it| it.name == *name),
+            Name::Network(id) => snapshot.networks.iter().any(|it| it.id == *id),
+        }
+    }
+
+    /// To another section: its own filter in the field, and what it lists read.
+    pub fn go(&mut self, section: Section, window: &mut Window, cx: &mut Context<Self>) {
+        if self.section == section {
+            return;
+        }
+        self.section = section;
+        let filter = self.part().filter.clone();
+        self.filter.update(cx, |it, cx| it.set_text(&filter, cx));
+        if self.opened.as_ref().and_then(|it| self.section_of(it)) != Some(section) {
+            self.close_detail(cx);
+        }
+        self.wants(cx);
+        window.focus(&self.focus, cx);
+        self.make(cx);
+    }
+
+    pub fn set_filter(&mut self, text: &str, cx: &mut Context<Self>) {
+        if self.part().filter == text {
+            return;
+        }
+        self.part_mut().filter = text.to_owned();
+        if self.filter.read(cx).text() != text {
+            self.filter.update(cx, |it, cx| it.set_text(text, cx));
+        }
+        self.make(cx);
+    }
+
+    fn filter_said(
+        &mut self,
+        field: &Entity<Field>,
+        event: &FieldEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            FieldEvent::Changed => {
+                let text = field.read(cx).text().to_owned();
+                self.set_filter(&text, cx);
+            }
+            FieldEvent::Entered(_) => window.focus(&self.focus, cx),
+            FieldEvent::Escaped => {
+                self.set_filter("", cx);
+                window.focus(&self.focus, cx);
+            }
+            FieldEvent::Copied(_) | FieldEvent::Pasted => {
+                let _ = self.window.update(cx, |it, cx| it.field_said(field, event, cx));
+            }
+        }
+    }
+
+    fn log_filter_said(
+        &mut self,
+        field: &Entity<Field>,
+        event: &FieldEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            FieldEvent::Changed => cx.notify(),
+            FieldEvent::Entered(_) => window.focus(&self.focus, cx),
+            FieldEvent::Escaped => {
+                field.update(cx, |it, cx| it.set_text("", cx));
+                window.focus(&self.focus, cx);
+            }
+            FieldEvent::Copied(_) | FieldEvent::Pasted => {
+                let _ = self.window.update(cx, |it, cx| it.field_said(field, event, cx));
+            }
+        }
+    }
+
+    /// A group folded or opened.
+    pub fn fold(&mut self, id: &str, is_open: bool, cx: &mut Context<Self>) {
+        if is_open {
+            self.folded.remove(id);
+        } else {
+            self.folded.insert(id.to_owned());
+        }
+        self.make(cx);
+    }
+
+    /// The detail of what the row is.
+    pub fn open_detail(&mut self, name: Name, cx: &mut Context<Self>) {
+        if matches!(name, Name::Group(_)) {
+            return;
+        }
+        if self.opened.as_ref() == Some(&name) {
+            return;
+        }
+        self.opened = Some(name);
+        if self.tab != Tab::Overview && !matches!(self.opened, Some(Name::Container(_))) {
+            self.tab = Tab::Overview;
+        }
+        self.follow_logs(cx);
+        cx.notify();
+    }
+
+    pub fn close_detail(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.opened.take().is_none() {
+            return false;
+        }
+        self.logs.stop();
+        cx.notify();
+        true
+    }
+
+    pub fn set_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        self.tab = tab;
+        self.follow_logs(cx);
+        cx.notify();
+    }
+
+    /// The container the detail is of, as the engine listed it last.
+    pub fn opened_container(
+        &self,
+        cx: &gpui::App,
+    ) -> Option<overterm_docker::models::ContainerSummary> {
+        let Some(Name::Container(id)) = &self.opened else { return None };
+        self.hub.read(cx).snapshot.containers.iter().find(|it| it.id == *id).cloned()
+    }
+
+    /// The log is followed while its tab shows on a page on screen, and only
+    /// then.
+    pub fn follow_logs(&mut self, cx: &mut Context<Self>) {
+        let wanted =
+            (self.is_shown && self.tab == Tab::Logs).then(|| self.opened_container(cx)).flatten();
+        let engine = self.hub.read(cx).engine();
+        match (wanted, engine) {
+            (Some(container), Some(engine)) => self.logs.follow(engine, &container, cx),
+            _ => self.logs.stop(),
+        }
+    }
+
+    /// What a key couldn't do, said until the next.
+    pub fn refuse(&mut self, why: impl Into<String>, cx: &mut Context<Self>) {
+        self.said = Some(why.into());
+        cx.notify();
+    }
+
+    pub fn focus_filter(&self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.filter.focus_handle(cx), cx);
+        self.filter.update(cx, |it, cx| it.select_all(cx));
+    }
+}

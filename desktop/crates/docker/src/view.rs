@@ -1,0 +1,478 @@
+//! The page drawn: the sections at the side with the engine under them, the
+//! head over the list, what stands in the list's place while the engine
+//! doesn't answer, and the detail beside it.
+
+use gpui::accesskit::Role;
+use gpui::{
+    AnyElement, ClickEvent, Context, Div, FontWeight, Render, SharedString, Window, div,
+    prelude::*, px,
+};
+use overterm_docker::bytes;
+use overterm_docker::database::address::EngineConnection;
+use overterm_docker::events::Entry as Event;
+use overterm_docker::models::ContainerSummary;
+use overterm_resource_list::{
+    self as resource_list, at_side, beside_side, caption, filter_box, head, side_number, side_row,
+    with_detail, words,
+};
+use overterm_window::{Icon, color, icon, status, tip};
+
+use crate::list::{dotted, tone_color};
+use crate::page::{DockerPage, Tab};
+use crate::rows::{self, Name, Row, Section, Tone};
+
+const SIDE: f32 = 210.0;
+
+fn picture(section: Section) -> Icon {
+    match section {
+        Section::Containers => Icon::SHELF,
+        Section::Images => Icon::LIST,
+        Section::Volumes => Icon::DISK,
+        Section::Networks => Icon::BRANCH,
+    }
+}
+
+/// In the middle of a page that has nothing to list.
+fn note(
+    title: impl Into<SharedString>,
+    words: impl Into<SharedString>,
+    theme: &overterm_window::ChromeTheme,
+) -> Div {
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap(px(8.0))
+        .p(px(24.0))
+        .child(
+            div()
+                .text_size(px(14.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(theme.text)
+                .child(title.into()),
+        )
+        .child(div().max_w(px(520.0)).text_center().text_color(theme.text2).child(words.into()))
+}
+
+/// A line of the detail: what, and its value.
+fn fact(label: &str, value: impl Into<SharedString>, theme: &overterm_window::ChromeTheme) -> Div {
+    div()
+        .flex()
+        .gap(px(10.0))
+        .py(px(2.0))
+        .child(div().flex_none().w(px(96.0)).text_color(theme.text3).child(label.to_owned()))
+        .child(div().flex_1().min_w_0().text_color(theme.text).child(value.into()))
+}
+
+impl DockerPage {
+    /// What the side says of the engine, and in what tone.
+    pub fn engine_words(&self, cx: &gpui::App) -> (String, Tone) {
+        let snapshot = &self.hub.read(cx).snapshot;
+        match &snapshot.connection {
+            EngineConnection::Off => (
+                "Off — Docker is off in Settings, or this run reaches no engine".into(),
+                Tone::Stopped,
+            ),
+            EngineConnection::Connecting => ("Connecting…".into(), Tone::Waiting),
+            EngineConnection::Running(version) => {
+                let name = snapshot.info.as_ref().and_then(|it| it.operating_system.clone());
+                let name = name.unwrap_or_else(|| snapshot.runtime.name().to_owned());
+                (format!("{name} · API {version}"), Tone::Running)
+            }
+            EngineConnection::Down(why) => (why.clone(), Tone::Failed),
+        }
+    }
+
+    fn side(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let theme = self.theme;
+        let sections = Section::ALL.map(|section| self.section_row(section, cx));
+        let (said, tone) = self.engine_words(cx);
+        let source = self.hub.read(cx).snapshot.endpoint.as_ref().map(|it| it.source.clone());
+        let engine = div()
+            .id("engine")
+            .role(Role::Group)
+            .aria_label(format!("The engine: {said}"))
+            .px(px(12.0))
+            .flex()
+            .flex_none()
+            .flex_col()
+            .gap(px(4.0))
+            .text_size(px(11.0))
+            .child(div().text_color(theme.text3).child("Engine"))
+            .child(dotted(said.clone(), tone, theme.text2, &theme))
+            .children(source.map(|it| div().text_color(theme.text3).child(it)))
+            .tooltip(tip(said, &theme));
+        at_side(div(), SIDE)
+            .id("sections")
+            .h_full()
+            .bg(theme.card)
+            .p(px(12.0))
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .overflow_y_scroll()
+            .child(caption("Docker", &theme))
+            .children(sections)
+            .child(div().flex_1().min_h(px(16.0)))
+            .child(engine)
+    }
+
+    fn section_row(&self, section: Section, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let theme = &self.theme;
+        let is_shown = self.section == section;
+        let shade = if is_shown { theme.text } else { theme.text2 };
+        let (title, sign) = (section.title(), (section as usize + 1).to_string());
+        side_row(title, title, 28.0, theme)
+            .when(is_shown, |it| it.bg(theme.row_selected))
+            .aria_selected(is_shown)
+            .text_color(shade)
+            .child(icon(picture(section), px(15.0), shade))
+            .child(div().flex_1().min_w_0().truncate().child(title))
+            .child(side_number(sign.clone(), theme))
+            .tooltip(tip(format!("{title}  {sign}"), theme))
+            .on_click(
+                cx.listener(move |this, _: &ClickEvent, window, cx| this.go(section, window, cx)),
+            )
+    }
+
+    /// What the list says of itself, over it.
+    pub fn counted(&self, cx: &gpui::App) -> String {
+        let snapshot = &self.hub.read(cx).snapshot;
+        let filtered = !self.part().filter.trim().is_empty();
+        match self.section {
+            Section::Containers => {
+                let all = snapshot.containers.len();
+                let running = snapshot
+                    .containers
+                    .iter()
+                    .filter(|it| it.container_state().has_stats())
+                    .count();
+                let shown =
+                    self.rows().iter().filter(|it| matches!(it, Row::Container { .. })).count();
+                let mut said = format!("{} · {running} running", Section::Containers.counted(all));
+                if filtered {
+                    said = format!("{shown} of {said}");
+                }
+                said
+            }
+            section => {
+                let shown = self.rows().len();
+                let all = match section {
+                    Section::Images => snapshot.images.len(),
+                    Section::Volumes => snapshot.volumes.len(),
+                    _ => snapshot.networks.len(),
+                };
+                if filtered {
+                    format!("{shown} of {}", section.counted(all))
+                } else {
+                    section.counted(all)
+                }
+            }
+        }
+    }
+
+    fn head(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let theme = self.theme;
+        let said = div()
+            .flex()
+            .items_baseline()
+            .gap(px(10.0))
+            .min_w_0()
+            .child(
+                div()
+                    .text_size(px(15.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(self.section.title()),
+            )
+            .child(div().min_w_0().truncate().text_color(theme.text3).child(self.counted(cx)));
+        let filter = filter_box(&self.filter, Icon::SEARCH, &theme).w(px(260.0)).into_any_element();
+        let keys = words("keys", "?", "The page's keys  ?", &theme).on_click(cx.listener(
+            |this, _: &ClickEvent, _, cx| {
+                this.shows_keys = true;
+                cx.notify();
+            },
+        ));
+        head(said, [filter], keys)
+    }
+
+    /// What a key said, or what the engine refused: over the list until the
+    /// next.
+    fn banner(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let theme = self.theme;
+        let (words, is_problem) = match (&self.problem, &self.said) {
+            (Some(problem), _) => (problem.clone(), true),
+            (None, Some(said)) => (said.clone(), false),
+            (None, None) => return None,
+        };
+        let ink = if is_problem { color(status::FAILED) } else { theme.text2 };
+        let shut =
+            overterm_window::button("put away", Icon::CLOSE, px(18.0), "Put away  Esc", &theme)
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    (this.problem, this.said) = (None, None);
+                    cx.notify();
+                }));
+        Some(
+            div()
+                .id("banner")
+                .role(if is_problem { Role::Alert } else { Role::Status })
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(8.0))
+                .px(px(20.0))
+                .py(px(6.0))
+                .border_b_1()
+                .border_color(theme.border)
+                .child(div().flex_1().min_w_0().text_color(ink).child(words))
+                .child(shut),
+        )
+    }
+
+    fn empty(&self, cx: &gpui::App) -> AnyElement {
+        let theme = &self.theme;
+        let snapshot = &self.hub.read(cx).snapshot;
+        let filtered = !self.part().filter.trim().is_empty();
+        let cannot = self.hub.read(cx).cannot.clone();
+        let (title, words): (String, String) = match &snapshot.connection {
+            _ if let Some(cannot) = cannot => ("Docker isn't reached".into(), cannot),
+            EngineConnection::Off => (
+                "Docker isn't reached".into(),
+                "Docker is off in Settings ▸ Docker, or this run reaches no engine.".into(),
+            ),
+            EngineConnection::Connecting => {
+                ("Connecting…".into(), "The engine is asked for its containers.".into())
+            }
+            EngineConnection::Down(why) => ("The engine doesn't answer".into(), why.clone()),
+            EngineConnection::Running(_) if filtered => (
+                "Nothing has that".into(),
+                "The filter leaves out every row: Esc in it empties it.".into(),
+            ),
+            EngineConnection::Running(_) => (
+                format!("No {}", self.section.title().to_lowercase()),
+                "The engine has none.".into(),
+            ),
+        };
+        note(title, words, theme).into_any_element()
+    }
+
+    fn detail(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let opened = self.opened.clone()?;
+        let theme = self.theme;
+        let snapshot = &self.hub.read(cx).snapshot;
+        let (title, body): (String, AnyElement) = match &opened {
+            Name::Container(id) => {
+                let container = snapshot.containers.iter().find(|it| it.id == *id)?.clone();
+                let body = match self.tab {
+                    Tab::Overview => self.container_overview(&container, cx),
+                    Tab::Logs => self.logs_tab(cx),
+                    Tab::Events => self.events_tab(&container, cx),
+                };
+                (container.name(), body)
+            }
+            Name::Image(id) => {
+                let image = snapshot.images.iter().find(|it| it.id == *id)?;
+                let users = snapshot
+                    .containers
+                    .iter()
+                    .filter(|it| it.image_id.as_deref() == Some(id.as_str()));
+                let users: Vec<String> = users.map(ContainerSummary::name).collect();
+                let body = div()
+                    .p(px(12.0))
+                    .child(fact("Tags", image.tags().join(", "), &theme))
+                    .child(fact("ID", rows::short(&image.id), &theme))
+                    .child(fact("Size", bytes::string(image.size, false), &theme))
+                    .child(fact("Created", rows::date(image.created), &theme))
+                    .child(fact(
+                        "Used by",
+                        if users.is_empty() { "—".into() } else { users.join(", ") },
+                        &theme,
+                    ))
+                    .into_any_element();
+                (rows::image_name(image), body)
+            }
+            Name::Volume(name) => {
+                let volume = snapshot.volumes.iter().find(|it| it.name == *name)?;
+                let body = div()
+                    .p(px(12.0))
+                    .child(fact("Driver", volume.driver.clone(), &theme))
+                    .child(fact("Mountpoint", volume.mountpoint.clone(), &theme))
+                    .children(
+                        volume.compose_project().map(|it| fact("Project", it.to_owned(), &theme)),
+                    )
+                    .children(volume.created_at.clone().map(|it| fact("Created", it, &theme)))
+                    .into_any_element();
+                (volume.name.clone(), body)
+            }
+            Name::Network(id) => {
+                let network = snapshot.networks.iter().find(|it| it.id == *id)?;
+                let body = div()
+                    .p(px(12.0))
+                    .child(fact("Driver", network.driver.clone().unwrap_or_default(), &theme))
+                    .child(fact("Scope", network.scope.clone().unwrap_or_default(), &theme))
+                    .children(network.subnet().map(|it| fact("Subnet", it.to_owned(), &theme)))
+                    .child(fact(
+                        "Internal",
+                        if network.internal == Some(true) { "yes" } else { "no" },
+                        &theme,
+                    ))
+                    .into_any_element();
+                (network.name.clone(), body)
+            }
+            Name::Group(_) => return None,
+        };
+        let is_container = matches!(opened, Name::Container(_));
+        let tab = |id: &'static str, tab: Tab, sign: &str, cx: &mut Context<Self>| {
+            let is_on = self.tab == tab;
+            words(id, id, format!("{id}  {sign}"), &theme)
+                .aria_selected(is_on)
+                .when(is_on, |it| it.bg(theme.row_selected).text_color(theme.text))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.set_tab(tab, cx)))
+        };
+        let tabs = is_container.then(|| {
+            div()
+                .flex()
+                .gap(px(4.0))
+                .child(tab("Overview", Tab::Overview, "i", cx))
+                .child(tab("Logs", Tab::Logs, "l", cx))
+                .child(tab("Events", Tab::Events, "v", cx))
+        });
+        let shut =
+            overterm_window::button("close detail", Icon::CLOSE, px(20.0), "Close  Esc", &theme)
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.close_detail(cx);
+                }));
+        let top = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(8.0))
+            .px(px(12.0))
+            .py(px(8.0))
+            .border_b_1()
+            .border_color(theme.border)
+            .child(
+                div().flex_1().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD).child(title),
+            )
+            .children(tabs)
+            .child(shut);
+        Some(
+            div()
+                .id("detail")
+                .role(Role::Group)
+                .aria_label("The detail")
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(top)
+                .child(div().flex_1().min_h_0().child(body))
+                .into_any_element(),
+        )
+    }
+
+    fn container_overview(&self, container: &ContainerSummary, cx: &gpui::App) -> AnyElement {
+        let theme = self.theme;
+        let made = self.made(cx);
+        let tone = Tone::of(container);
+        let ink = if tone == Tone::Failed { tone_color(tone, &theme) } else { theme.text };
+        let usage = made.usage(&container.id).cloned();
+        let ports = rows::ports(container, made.remote_host.as_deref());
+        div()
+            .id("overview")
+            .size_full()
+            .overflow_y_scroll()
+            .p(px(12.0))
+            .flex()
+            .flex_col()
+            .child(div().pb(px(6.0)).child(dotted(container.status.clone(), tone, ink, &theme)))
+            .child(fact("Image", container.image.clone(), &theme))
+            .child(fact("ID", container.short_id(), &theme))
+            .children(container.command.clone().map(|it| fact("Command", it, &theme)))
+            .child(fact("Created", rows::date(container.created), &theme))
+            .children((!ports.is_empty()).then(|| fact("Ports", ports, &theme)))
+            .children(container.compose_project().map(|it| fact("Project", it.to_owned(), &theme)))
+            .children(container.compose_service().map(|it| fact("Service", it.to_owned(), &theme)))
+            .children(
+                container.compose_working_dir().map(|it| fact("Folder", it.to_owned(), &theme)),
+            )
+            .children(container.health_status().map(|it| fact("Health", it, &theme)))
+            .children(usage.map(|it| {
+                let memory = if it.memory_limit > 0 {
+                    format!("{} of {}", it.memory_label(), bytes::string(it.memory_limit, true))
+                } else {
+                    it.memory_label()
+                };
+                div()
+                    .child(fact("CPU", it.cpu_label(), &theme))
+                    .child(fact("Memory", memory, &theme))
+            }))
+            .into_any_element()
+    }
+
+    fn events_tab(&self, container: &ContainerSummary, cx: &gpui::App) -> AnyElement {
+        let theme = self.theme;
+        let events = self.hub.read(cx).events.of_container(&container.id);
+        if events.is_empty() {
+            let words = "Nothing yet: what the engine says of it from now on — started, died, \
+                         health changed — is kept here while Overterm runs.";
+            return div().p(px(12.0)).text_color(theme.text3).child(words).into_any_element();
+        }
+        let line = |event: &Event| {
+            let ink = if event.failed() { color(status::FAILED) } else { theme.text };
+            let time = event.time.strftime("%H:%M:%S").to_string();
+            div()
+                .flex()
+                .gap(px(10.0))
+                .py(px(2.0))
+                .child(div().flex_none().w(px(64.0)).text_color(theme.text3).child(time))
+                .child(div().flex_1().min_w_0().text_color(ink).child(event.summary.clone()))
+        };
+        div()
+            .id("events")
+            .role(Role::List)
+            .size_full()
+            .overflow_y_scroll()
+            .p(px(12.0))
+            .children(events.iter().map(line))
+            .into_any_element()
+    }
+}
+
+impl Render for DockerPage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = self.theme;
+        let line = || div().flex_none().bg(theme.border);
+        let empty = self.empty(cx);
+        let list = resource_list::list(self, "docker", Some(empty), window, cx);
+        let shown = self.detail(cx);
+        let list =
+            with_detail(self, |it| &mut it.pane, div().size_full().child(list), shown, &theme, cx);
+        let banner = self.banner(cx);
+        let body = beside_side(div())
+            .flex()
+            .flex_col()
+            .h_full()
+            .child(self.head(cx))
+            .child(line().h(px(1.0)).w_full())
+            .children(banner)
+            .child(div().flex_1().min_h_0().child(list));
+        div()
+            .id("docker page")
+            .track_focus(&self.focus)
+            .key_context("Docker")
+            .on_key_down(cx.listener(Self::key))
+            .on_action(cx.listener(Self::copy))
+            .relative()
+            .size_full()
+            .flex()
+            .bg(theme.term)
+            .text_color(theme.text)
+            .text_size(px(12.0))
+            .child(self.side(cx))
+            .child(line().w(px(1.0)).h_full())
+            .child(body)
+            .children(self.shows_keys.then(|| self.sheet(cx)))
+            .children(self.bar.as_ref().map(|(bar, _)| bar.clone()))
+    }
+}
