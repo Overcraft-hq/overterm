@@ -200,11 +200,6 @@ impl<'h> Reader<'h> {
         }
     }
 
-    /// A value that has no mirror.
-    pub(crate) fn plain(&self, value: &Json) -> Value {
-        self.value(value, Mark::None, Mark::None, "")
-    }
-
     fn is_kept_back(&self, text: &str, name: &str) -> bool {
         names::is_secret(name) || self.hidden.is_in(text)
     }

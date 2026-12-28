@@ -3,7 +3,8 @@
 //!
 //! What a change does and how many there are is the plan's to say ([`crate::plan`]):
 //! a stream leaves out what doesn't change. An object's ID, an output's value and
-//! what a provider lists are left where they stand. A provisioner's output is what
+//! the attributes of what a provider lists are left where they stand; of the block
+//! Terraform makes for one it lists, only what [`crate::imports::mask`] lets through. A provisioner's output is what
 //! some program prints, so a plan's sensitive values are looked for in every line,
 //! each line of a longer one by itself.
 
@@ -16,9 +17,9 @@ use serde_json::value::RawValue;
 pub use self::test_run::{Status, Tally, TestMessage};
 use crate::diagnostic::{Diagnostic, Own, Severity};
 use crate::hidden::Hidden;
+use crate::imports::Found;
 use crate::json::Json;
 use crate::read::Reader;
-use crate::value::Value;
 
 /// Terraform's own lines are far shorter. Of a longer one nothing is kept.
 const LONGEST_LINE: usize = 1 << 20;
@@ -82,14 +83,9 @@ pub enum Message {
         list: String,
         kind: String,
     },
-    /// One that it found, by what the provider knows it by. The block that Terraform
-    /// makes for it isn't read here.
-    ListFound {
-        list: String,
-        kind: String,
-        name: String,
-        identity: Value,
-    },
+    /// One that it found, by what the provider knows it by, and the block that
+    /// Terraform makes for it, masked.
+    ListFound(Found),
     ListComplete {
         list: String,
         kind: String,
@@ -232,12 +228,12 @@ impl Read<'_, '_> {
             "list_start" => {
                 Message::ListStart { list: list.name("address"), kind: list.name("resource_type") }
             }
-            "list_resource_found" => Message::ListFound {
-                list: list.name("address"),
-                kind: list.name("resource_type"),
-                name: list.name("display_name"),
-                identity: list.reader.plain(list.at("identity").json),
-            },
+            "list_resource_found" => Message::ListFound(Found::read(
+                list.json,
+                list.reader,
+                list.name("address"),
+                list.name("resource_type"),
+            )),
             "list_complete" => Message::ListComplete {
                 list: list.name("address"),
                 kind: list.name("resource_type"),
@@ -333,7 +329,9 @@ impl Message {
             Self::Diagnostic(diagnostic) => diagnosed(diagnostic),
             Self::Test(message) => message.said(),
             Self::ListStart { list, .. } => format!("{list}: listing…"),
-            Self::ListFound { list, kind, name, .. } => format!("{list}: found {kind} {name}"),
+            Self::ListFound(found) => {
+                format!("{}: found {} {}", found.list, found.kind, found.display_name)
+            }
             Self::ListComplete { list, total, .. } => format!("{list}: {total} found"),
             Self::Unread(bytes) => format!("(a line of {bytes} bytes that Overterm can't read)"),
         };

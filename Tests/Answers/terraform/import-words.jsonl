@@ -1,0 +1,24 @@
+{"answer":{"header":null,"identifier":false,"name":"acme_web_01","quoted":"\"Acme-Web 01\""},"input":"Acme-Web 01"}
+{"answer":{"header":null,"identifier":false,"name":"r_42_things","quoted":"\"42 things\""},"input":"42 things"}
+{"answer":{"header":null,"identifier":false,"name":null,"quoted":"\"—\""},"input":"—"}
+{"answer":{"header":null,"identifier":false,"name":null,"quoted":"\"\""},"input":""}
+{"answer":{"header":null,"identifier":true,"name":null,"quoted":"\"___\""},"input":"___"}
+{"answer":{"header":null,"identifier":false,"name":"i_stanbul_sunucu","quoted":"\"İstanbul Sunucu\""},"input":"İstanbul Sunucu"}
+{"answer":{"header":null,"identifier":true,"name":"upper_case","quoted":"\"UPPER_case\""},"input":"UPPER_case"}
+{"answer":{"header":null,"identifier":false,"name":"ab_ab_ab_ab_ab_ab_ab_ab_ab_ab_ab_ab_ab_ab_ab_ab_ab_ab_ab_ab_","quoted":"\"ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab \""},"input":"ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab "}
+{"answer":{"header":null,"identifier":true,"name":"a_b","quoted":"\"a_b\""},"input":"a_b"}
+{"answer":{"header":null,"identifier":false,"name":"a","quoted":"\"-a\""},"input":"-a"}
+{"answer":{"header":null,"identifier":true,"name":"a","quoted":"\"_a\""},"input":"_a"}
+{"answer":{"header":null,"identifier":true,"name":"a_b","quoted":"\"a-b\""},"input":"a-b"}
+{"answer":{"header":null,"identifier":false,"name":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","quoted":"\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\""},"input":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+{"answer":{"header":null,"identifier":false,"name":"a_b_c_d_e","quoted":"\"a\\\"b$${c}%%{d}\\\\e\""},"input":"a\"b${c}%{d}\\e"}
+{"answer":{"header":null,"identifier":false,"name":"tab_here","quoted":null},"input":"tab\there"}
+{"answer":{"header":null,"identifier":false,"name":"bidi_x","quoted":null},"input":"bidi‮x"}
+{"answer":{"header":null,"identifier":false,"name":"zero_width","quoted":null},"input":"zero​width"}
+{"answer":{"header":null,"identifier":false,"name":"line_sep","quoted":"\"line sep\""},"input":"line sep"}
+{"answer":{"header":["aws_s3_bucket","logs"],"identifier":false,"name":"resource_aws_s3_bucket_logs","quoted":null},"input":"resource \"aws_s3_bucket\" \"logs\" {\n}"}
+{"answer":{"header":null,"identifier":false,"name":"resource_aws_s3_bucket_x","quoted":null},"input":"resource \"aws_s3_bucket\" \"${x}\" {\n}"}
+{"answer":{"header":["a","b"],"identifier":false,"name":"resource_a_b","quoted":null},"input":"\n\nresource   \"a\"  \"b\"   {"}
+{"answer":{"header":null,"identifier":false,"name":"resource_a_b","quoted":"\"resource \\\"a\\\" \\\"b\\\" {}\""},"input":"resource \"a\" \"b\" {}"}
+{"answer":{"header":null,"identifier":false,"name":"resource_a_b_c","quoted":"\"resource \\\"a b\\\" \\\"c\\\" {\""},"input":"resource \"a b\" \"c\" {"}
+{"answer":{"header":null,"identifier":false,"name":"data_a_b","quoted":"\"data \\\"a\\\" \\\"b\\\" {\""},"input":"data \"a\" \"b\" {"}

@@ -300,20 +300,24 @@ fn a_querys_lines() {
             "resource_type": "aws_instance",
             "identity": { "id": "i-0abc", "region": "eu-west-1", "auth_token": "acme-hunter2-SECRET" },
             "resource_object": { "password": "acme-hunter2-SECRET", "id": "i-0abc" },
-            "config": "resource \"aws_instance\" \"all_0\" {\n  user = \"acme-hunter2-SECRET\"\n}",
+            "config": "resource \"aws_instance\" \"all_0\" {\n  password = \"acme-hunter2-SECRET\"\n}",
         },
     });
     let message = read(&found.to_string());
     assert_kept_back(&format!("{message:?}"), &SECRETS);
     assert_eq!(message.said(), "list.aws_instance.all: found aws_instance acme-web");
-    let Message::ListFound { identity, .. } = message else { panic!() };
+    let Message::ListFound(found) = message else { panic!() };
     let text = |text: &str| Value::Text(text.to_owned());
     let expected = vec![
         ("auth_token".to_owned(), Value::Sensitive),
         ("id".to_owned(), text("i-0abc")),
         ("region".to_owned(), text("eu-west-1")),
     ];
-    assert_eq!(identity, Value::Object(expected));
+    assert_eq!(found.identity, expected);
+    // Of a secret's name nothing is written, though Swift would write it as it came.
+    assert_eq!(found.refusal, Some("its identity holds what looks like a secret"));
+    assert_eq!(found.masked, ["password"]);
+    assert_eq!(found.suggested_name.as_deref(), Some("all_0"));
     let of = |kind: &str| {
         let body = json!({ "address": "list.a.all", "resource_type": "a", "total": 3 });
         read(&json!({ "type": kind, kind: body }).to_string()).said().into_owned()
