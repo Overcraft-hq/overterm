@@ -357,6 +357,15 @@ impl Settings {
         }
     }
 
+    pub fn databases(&self) -> overterm_database_page::Wishes {
+        let rows = self.number("database.rowLimit");
+        overterm_database_page::Wishes {
+            // A whole number of rows, as the schema bounds it.
+            row_limit: if rows >= 1.0 { rows as usize } else { 500 },
+            confirm: self.is_on("database.confirmDestructive"),
+        }
+    }
+
     pub fn activity(&self) -> overterm_activity_page::Wishes {
         let every = self.word("activity.interval").parse().unwrap_or(2);
         overterm_activity_page::Wishes {
