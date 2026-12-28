@@ -1,0 +1,108 @@
+{"answer":{"database":null,"label":"Person","variable":"n"},"input":{"node-query":"MATCH (n:Person) RETURN n"}}
+{"answer":{"database":null,"label":"Person","variable":"p"},"input":{"node-query":"match (p:Person) where p.age > 3 return p order by p.name skip 1 limit 10;"}}
+{"answer":{"database":null,"label":"Odd Label","variable":"n"},"input":{"node-query":"MATCH (n:`Odd Label`) RETURN n"}}
+{"answer":{"database":"movies","label":"Movie","variable":"n"},"input":{"node-query":":use movies\nMATCH (n:Movie) RETURN n LIMIT 5"}}
+{"answer":{"database":null,"label":"Person","variable":"n"},"input":{"node-query":"MATCH (n:Person {name: 'Ann'}) RETURN n"}}
+{"answer":{"database":null,"label":"Person","variable":"n"},"input":{"node-query":"MATCH (n:Person) WHERE n.name STARTS WITH 'A' RETURN n"}}
+{"answer":{"database":null,"label":"Person","variable":"n"},"input":{"node-query":"MATCH (n:Person) WHERE n.name ENDS WITH 'x' RETURN n"}}
+{"answer":null,"input":{"node-query":"MATCH (n:Person) WHERE exists { MATCH (n)-->() } RETURN n"}}
+{"answer":null,"input":{"node-query":"MATCH (n:Person) RETURN m"}}
+{"answer":null,"input":{"node-query":"MATCH (n:Person) RETURN n.name"}}
+{"answer":null,"input":{"node-query":"MATCH (n:Person)-[:KNOWS]->(m) RETURN n"}}
+{"answer":null,"input":{"node-query":"MATCH (n) RETURN n"}}
+{"answer":null,"input":{"node-query":"MATCH (n:Person) WITH n RETURN n"}}
+{"answer":null,"input":{"node-query":"CREATE (n:Person) RETURN n"}}
+{"answer":{"database":null,"label":"Person","variable":"n"},"input":{"node-query":"MATCH (n:Person) WHERE n.note = 'RETURN n' RETURN n"}}
+{"answer":null,"input":{"node-query":"MATCH (n:Person) RETURN n ORDER BY n.x WITH 1"}}
+{"answer":null,"input":{"node-query":""}}
+{"answer":{"database":null,"label":"A","variable":"n"},"input":{"node-query":"  MATCH(n:A)RETURN n  "}}
+{"answer":{"database":null,"label":"Person","variable":"n"},"input":{"node-query":"MATCH (n:Person) // a comment\nRETURN n"}}
+{"answer":"elementId(n)","input":{"key-column":"n"}}
+{"answer":{"columns":["elementId(n)","age","extra","name","ok","score","tags"],"rows":[["4:x:1","41",null,"Ann","true","1.5","[\"a\",\"b\"]"],["4:x:2","2","{\"k\":1}","Bob",null,null,null]],"truncated":false,"types":["elementId","mixed","Map","String","Boolean","Float","List"]},"input":{"flatten":"{\"results\":[{\"columns\":[\"n\"],\"data\":[{\"row\":[{\"name\":\"Ann\",\"age\":41,\"score\":1.5,\"tags\":[\"a\",\"b\"],\"ok\":true}],\"meta\":[{\"id\":1,\"elementId\":\"4:x:1\",\"type\":\"node\"}]},{\"row\":[{\"name\":\"Bob\",\"age\":2.0,\"extra\":{\"k\":1}}],\"meta\":[{\"elementId\":\"4:x:2\",\"type\":\"node\"}]}]}],\"errors\":[]}","limit":10,"variable":"n"}}
+{"answer":{"columns":["elementId(n)","a"],"rows":[["4:x:1","1"],["4:x:2","2"]],"truncated":true,"types":["elementId","Integer"]},"input":{"flatten":"{\"results\":[{\"columns\":[\"n\"],\"data\":[{\"row\":[{\"a\":1}],\"meta\":[{\"elementId\":\"4:x:1\",\"type\":\"node\"}]},{\"row\":[{\"a\":2}],\"meta\":[{\"elementId\":\"4:x:2\",\"type\":\"node\"}]},{\"row\":[{\"a\":3}],\"meta\":[{\"elementId\":\"4:x:3\",\"type\":\"node\"}]}]}],\"errors\":[]}","limit":2,"variable":"n"}}
+{"answer":{"columns":["elementId(n)","a","b"],"rows":[["4:q:1",null,"x"],["4:q:2",null,null]],"truncated":false,"types":["elementId","?","String"]},"input":{"flatten":"{\"data\":{\"fields\":[\"n\"],\"values\":[[{\"elementId\":\"4:q:1\",\"labels\":[\"P\"],\"properties\":{\"b\":\"x\",\"a\":null}}],[{\"elementId\":\"4:q:2\",\"labels\":[\"P\"],\"properties\":{}}]]}}","limit":10,"variable":"n"}}
+{"answer":null,"input":{"flatten":"{\"data\":{\"fields\":[\"n\"],\"values\":[[{\"elementId\":\"4:q:1\",\"properties\":{\"b\":\"x\"}}]]}}","limit":10,"variable":"n"}}
+{"answer":null,"input":{"flatten":"{\"data\":{\"fields\":[\"n\",\"m\"],\"values\":[]}}","limit":10,"variable":"n"}}
+{"answer":null,"input":{"flatten":"{\"results\":[{\"columns\":[\"n\"],\"data\":[]}],\"errors\":[]}","limit":10,"variable":"n"}}
+{"answer":null,"input":{"flatten":"{\"results\":[{\"columns\":[\"n\"],\"data\":[{\"row\":[1],\"meta\":[null]}]}],\"errors\":[]}","limit":10,"variable":"n"}}
+{"answer":null,"input":{"flatten":"{\"results\":[{\"columns\":[\"n\"],\"data\":[{\"row\":[{\"a\":1}],\"meta\":[{\"elementId\":\"4:x:1\",\"type\":\"relationship\"}]}]}],\"errors\":[]}","limit":10,"variable":"n"}}
+{"answer":null,"input":{"flatten":"{\"results\":[{\"columns\":[\"n\"],\"data\":[{\"row\":[{\"elementId(n)\":1}],\"meta\":[{\"elementId\":\"4:x:1\",\"type\":\"node\"}]}]}],\"errors\":[]}","limit":10,"variable":"n"}}
+{"answer":null,"input":{"flatten":"{\"results\":[],\"errors\":[{\"code\":\"X\",\"message\":\"no\"}]}","limit":10,"variable":"n"}}
+{"answer":null,"input":{"flatten":"not json","limit":10,"variable":"n"}}
+{"answer":null,"input":{"flatten":"{\"results\":[{\"columns\":[\"p\"],\"data\":[{\"row\":[{\"a\":1}],\"meta\":[{\"elementId\":\"4:x:1\",\"type\":\"node\"}]}]}],\"errors\":[]}","limit":10,"variable":"n"}}
+{"answer":{"age":["Long","String"],"name":["String"]},"input":{"label":"Person","types":[{"nodeLabels":["Person"],"propertyName":"name","propertyTypes":["String"]},{"nodeLabels":["Person","Actor"],"propertyName":"age","propertyTypes":["Long"]},{"nodeLabels":["Actor"],"propertyName":"age","propertyTypes":["Double","Long"]},{"nodeLabels":["Person"],"propertyName":"age","propertyTypes":["Long","String"]},{"nodeLabels":["Person"],"propertyName":"x"},{"nodeLabels":"Person","propertyName":"y","propertyTypes":["String"]},{"nodeLabels":["Person"],"propertyTypes":["String"]}]}}
+{"answer":{"age":["Long","Double"]},"input":{"label":"Actor","types":[{"nodeLabels":["Person"],"propertyName":"name","propertyTypes":["String"]},{"nodeLabels":["Person","Actor"],"propertyName":"age","propertyTypes":["Long"]},{"nodeLabels":["Actor"],"propertyName":"age","propertyTypes":["Double","Long"]},{"nodeLabels":["Person"],"propertyName":"age","propertyTypes":["Long","String"]},{"nodeLabels":["Person"],"propertyName":"x"},{"nodeLabels":"Person","propertyName":"y","propertyTypes":["String"]},{"nodeLabels":["Person"],"propertyTypes":["String"]}]}}
+{"answer":{},"input":{"label":"Movie","types":[{"nodeLabels":["Person"],"propertyName":"name","propertyTypes":["String"]},{"nodeLabels":["Person","Actor"],"propertyName":"age","propertyTypes":["Long"]},{"nodeLabels":["Actor"],"propertyName":"age","propertyTypes":["Double","Long"]},{"nodeLabels":["Person"],"propertyName":"age","propertyTypes":["Long","String"]},{"nodeLabels":["Person"],"propertyName":"x"},{"nodeLabels":"Person","propertyName":"y","propertyTypes":["String"]},{"nodeLabels":["Person"],"propertyTypes":["String"]}]}}
+{"answer":"String","input":{"writable":["String"]}}
+{"answer":"String","input":{"writable":["StringValue"]}}
+{"answer":"Long","input":{"writable":["Long"]}}
+{"answer":"LongArray","input":{"writable":["LongArray"]}}
+{"answer":"DoubleArray","input":{"writable":["DoubleArrayValue"]}}
+{"answer":null,"input":{"writable":["Date"]}}
+{"answer":null,"input":{"writable":["String","Long"]}}
+{"answer":null,"input":{"writable":[]}}
+{"answer":null,"input":{"writable":null}}
+{"answer":"Integer","input":{"writable":["Integer"]}}
+{"answer":"Float","input":{"writable":["Float"]}}
+{"answer":null,"input":{"writable":["Point"]}}
+{"answer":"'plain'","input":{"string":"plain"}}
+{"answer":"'it\\'s'","input":{"string":"it's"}}
+{"answer":"'back\\\\slash'","input":{"string":"back\\slash"}}
+{"answer":"''","input":{"string":""}}
+{"answer":"'ünï'","input":{"string":"ünï"}}
+{"answer":"'hello'","input":{"literal":"hello","type":"String"}}
+{"answer":"42","input":{"literal":" 42 ","type":"Long"}}
+{"answer":{"refused":"“4.0” isn't an integer — p holds an integers."},"input":{"literal":"4.0","type":"Long"}}
+{"answer":"-7","input":{"literal":"-7","type":"Integer"}}
+{"answer":"1.5","input":{"literal":"1.5","type":"Double"}}
+{"answer":"2.0","input":{"literal":"2","type":"Double"}}
+{"answer":"1e+20","input":{"literal":"1e20","type":"Float"}}
+{"answer":"1e-05","input":{"literal":"0.00001","type":"Double"}}
+{"answer":{"refused":"“inf” isn't a number — p holds a numbers."},"input":{"literal":"inf","type":"Double"}}
+{"answer":{"refused":"“x” isn't a number — p holds a numbers."},"input":{"literal":"x","type":"Double"}}
+{"answer":"true","input":{"literal":"True","type":"Boolean"}}
+{"answer":"false","input":{"literal":" false","type":"Boolean"}}
+{"answer":{"refused":"“yes” isn't true or false — p holds true or falses."},"input":{"literal":"yes","type":"Boolean"}}
+{"answer":"[1, 2]","input":{"literal":"[1, 2]","type":"LongArray"}}
+{"answer":"['a', 'b\\'']","input":{"literal":"[\"a\", \"b'\"]","type":"StringArray"}}
+{"answer":"[1.5, 2.0]","input":{"literal":"[1.5, 2]","type":"DoubleArray"}}
+{"answer":"[true]","input":{"literal":"[true]","type":"BooleanArray"}}
+{"answer":{"refused":"A list in Neo4j holds no NULL."},"input":{"literal":"[null]","type":"LongArray"}}
+{"answer":{"refused":"“[1]” isn't an integer — p holds an integers."},"input":{"literal":"[[1]]","type":"LongArray"}}
+{"answer":{"refused":"“{}” isn't a list like [1, 2] — p holds lists."},"input":{"literal":"{}","type":"LongArray"}}
+{"answer":{"refused":"“1” isn't a list like [1, 2] — p holds lists."},"input":{"literal":"1","type":"LongArray"}}
+{"answer":{"refused":"“x” isn't an integer — p holds an integers."},"input":{"literal":"[\"x\"]","type":"LongArray"}}
+{"answer":{"refused":"“x” isn't a list like [1, 2] — p holds lists."},"input":{"literal":"x","type":"Date"}}
+{"answer":[{"count":null,"expected":1,"note":null,"sql":"MATCH (n) WHERE elementId(n) = '4:abc:1' SET n.age = 42, n.name = 'Ann\\'s' RETURN count(n)"}],"input":{"plan":[["set",0,1,"42"],["set",0,2,"Ann's"]],"use":null}}
+{"answer":[{"count":null,"expected":1,"note":null,"sql":":use movies\nMATCH (n) WHERE elementId(n) = '4:abc:1' SET n.age = 42, n.name = 'Ann\\'s' RETURN count(n)"}],"input":{"plan":[["set",0,1,"42"],["set",0,2,"Ann's"]],"use":"movies"}}
+{"answer":[{"count":null,"expected":1,"note":null,"sql":"MATCH (n) WHERE elementId(n) = '4:abc:2' SET n.ok = true RETURN count(n)"}],"input":{"plan":[["set",1,1,null],["set",1,6,"TRUE"]],"use":null}}
+{"answer":[{"count":null,"expected":1,"note":null,"sql":":use movies\nMATCH (n) WHERE elementId(n) = '4:abc:2' SET n.ok = true RETURN count(n)"}],"input":{"plan":[["set",1,1,null],["set",1,6,"TRUE"]],"use":"movies"}}
+{"answer":[{"count":null,"expected":1,"note":null,"sql":"MATCH (n) WHERE elementId(n) = '4:abc:1' SET n.tags = ['x'], n.score = 3.0 RETURN count(n)"}],"input":{"plan":[["set",0,3,"[\"x\"]"],["set",0,5,"3"]],"use":null}}
+{"answer":[{"count":null,"expected":1,"note":null,"sql":":use movies\nMATCH (n) WHERE elementId(n) = '4:abc:1' SET n.tags = ['x'], n.score = 3.0 RETURN count(n)"}],"input":{"plan":[["set",0,3,"[\"x\"]"],["set",0,5,"3"]],"use":"movies"}}
+{"answer":[{"count":null,"expected":1,"note":"DETACH DELETE deletes a node's relationships with it.","sql":"MATCH (n) WHERE elementId(n) = '4:abc:1' DETACH DELETE n RETURN count(n)"},{"count":null,"expected":1,"note":"DETACH DELETE deletes a node's relationships with it.","sql":"MATCH (n) WHERE elementId(n) = '4:abc:2' DETACH DELETE n RETURN count(n)"}],"input":{"plan":[["delete",1],["delete",0]],"use":null}}
+{"answer":[{"count":null,"expected":1,"note":"DETACH DELETE deletes a node's relationships with it.","sql":":use movies\nMATCH (n) WHERE elementId(n) = '4:abc:1' DETACH DELETE n RETURN count(n)"},{"count":null,"expected":1,"note":"DETACH DELETE deletes a node's relationships with it.","sql":":use movies\nMATCH (n) WHERE elementId(n) = '4:abc:2' DETACH DELETE n RETURN count(n)"}],"input":{"plan":[["delete",1],["delete",0]],"use":"movies"}}
+{"answer":[{"count":null,"expected":1,"note":null,"sql":"CREATE (n:`Per son` {age: 5, name: 'Cy'}) RETURN count(n)"}],"input":{"plan":[["add",{"1":"5","2":"Cy","4":"2020-01-01","6":null}]],"use":null}}
+{"answer":[{"count":null,"expected":1,"note":null,"sql":":use movies\nCREATE (n:`Per son` {age: 5, name: 'Cy'}) RETURN count(n)"}],"input":{"plan":[["add",{"1":"5","2":"Cy","4":"2020-01-01","6":null}]],"use":"movies"}}
+{"answer":[{"count":null,"expected":1,"note":null,"sql":"CREATE (n:`Per son`) RETURN count(n)"}],"input":{"plan":[["add",{}]],"use":null}}
+{"answer":[{"count":null,"expected":1,"note":null,"sql":":use movies\nCREATE (n:`Per son`) RETURN count(n)"}],"input":{"plan":[["add",{}]],"use":"movies"}}
+{"answer":{"refused":"“born” isn't one of the table's columns."},"input":{"plan":[["set",0,4,"2020-01-01"]],"use":null}}
+{"answer":{"refused":"“born” isn't one of the table's columns."},"input":{"plan":[["set",0,4,"2020-01-01"]],"use":"movies"}}
+{"answer":{"refused":"“old” isn't an integer — age holds an integers."},"input":{"plan":[["set",0,1,"old"]],"use":null}}
+{"answer":{"refused":"“old” isn't an integer — age holds an integers."},"input":{"plan":[["set",0,1,"old"]],"use":"movies"}}
+{"answer":[{"count":null,"expected":1,"note":null,"sql":"MATCH (n) WHERE elementId(n) = '4:abc:1' REMOVE n.name RETURN count(n)"}],"input":{"plan":[["set",0,2,{"absent":true}]],"use":null}}
+{"answer":[{"count":null,"expected":1,"note":null,"sql":":use movies\nMATCH (n) WHERE elementId(n) = '4:abc:1' REMOVE n.name RETURN count(n)"}],"input":{"plan":[["set",0,2,{"absent":true}]],"use":"movies"}}
+{"answer":[{"count":null,"expected":1,"note":"DETACH DELETE deletes a node's relationships with it.","sql":"MATCH (n) WHERE elementId(n) = '4:abc:3' DETACH DELETE n RETURN count(n)"}],"input":{"plan":[["set",2,1,"1"],["delete",2]],"use":null}}
+{"answer":[{"count":null,"expected":1,"note":"DETACH DELETE deletes a node's relationships with it.","sql":":use movies\nMATCH (n) WHERE elementId(n) = '4:abc:3' DETACH DELETE n RETURN count(n)"}],"input":{"plan":[["set",2,1,"1"],["delete",2]],"use":"movies"}}
+{"answer":{"refused":"The key's values aren't all there."},"input":{"plan":[["delete",5]],"use":null}}
+{"answer":{"refused":"The key's values aren't all there."},"input":{"plan":[["delete",5]],"use":"movies"}}
+{"answer":[{"count":null,"expected":1,"note":"DETACH DELETE deletes a node's relationships with it.","sql":"MATCH (n) WHERE elementId(n) = '4:abc:1' DETACH DELETE n RETURN count(n)"},{"count":null,"expected":1,"note":null,"sql":"CREATE (n:`Per son` {name: 'D'}) RETURN count(n)"}],"input":{"plan":[["set",0,1,"1"],["delete",0],["add",{"2":"D"}]],"use":null}}
+{"answer":[{"count":null,"expected":1,"note":"DETACH DELETE deletes a node's relationships with it.","sql":":use movies\nMATCH (n) WHERE elementId(n) = '4:abc:1' DETACH DELETE n RETURN count(n)"},{"count":null,"expected":1,"note":null,"sql":":use movies\nCREATE (n:`Per son` {name: 'D'}) RETURN count(n)"}],"input":{"plan":[["set",0,1,"1"],["delete",0],["add",{"2":"D"}]],"use":"movies"}}
+{"answer":[],"input":{"plan":[["set",0,4,null]],"use":null}}
+{"answer":[],"input":{"plan":[["set",0,4,null]],"use":"movies"}}
+{"answer":{"refused":"“elementId(n)” isn't one of the table's columns."},"input":{"plan":[["set",0,0,"x"]],"use":null}}
+{"answer":{"refused":"“elementId(n)” isn't one of the table's columns."},"input":{"plan":[["set",0,0,"x"]],"use":"movies"}}
+{"answer":{"counts":[1,0,0,0,2],"error":null,"id":"12"},"input":{"transaction":"{\"commit\":\"http://localhost:7474/db/neo4j/tx/12/commit\",\"results\":[{\"columns\":[\"count(n)\"],\"data\":[{\"row\":[1]}]},{\"data\":[{\"row\":[0]}]},{\"data\":[]},{\"data\":[{\"row\":[\"x\"]}]},{\"data\":[{\"row\":[2.0]}]}],\"errors\":[]}"}}
+{"answer":{"counts":[],"error":"bad","id":"abc"},"input":{"transaction":"{\"commit\":\"https://h/db/x/tx/abc/commit?y=1\",\"results\":[],\"errors\":[{\"code\":\"Neo.ClientError.Statement.SyntaxError\",\"message\":\"bad\"},{\"code\":\"X\",\"message\":\"later\"}]}"}}
+{"answer":{"counts":[1],"error":null,"id":null},"input":{"transaction":"{\"results\":[{\"data\":[{\"row\":[true]}]}],\"errors\":[]}"}}
+{"answer":{"counts":[],"error":null,"id":null},"input":{"transaction":"{\"commit\":\"/db/neo4j/tx\",\"results\":[5],\"errors\":[5]}"}}
+{"answer":{"counts":[],"error":null,"id":null},"input":{"transaction":"not json"}}

@@ -5389,6 +5389,7 @@ dependencies = [
  "overterm-database-tls",
  "overterm-net",
  "overterm-platform",
+ "regex",
  "ring",
  "serde_json",
  "sha2",
