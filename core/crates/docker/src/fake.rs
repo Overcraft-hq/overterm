@@ -726,6 +726,26 @@ fn route(method: &str, full: &str, body: &[u8], state: &Mutex<State>) -> Answer 
     state.removing.retain(|(_, at)| *at > now);
     state.containers.retain(|it| !gone.contains(&it.id));
     match (method, parts.as_slice()) {
+        ("DELETE", ["", "exp", "vDD4.40", "models", name @ ..]) => {
+            let name = name.join("/");
+            let Some((Value::Array(models), _, _)) = &mut state.runner else {
+                return Answer::json(
+                    503,
+                    &json!({"message": "Docker Model Runner is not running"}),
+                );
+            };
+            let before = models.len();
+            models.retain(|it| {
+                let tags = it["tags"].as_array().into_iter().flatten();
+                !tags.filter_map(Value::as_str).any(|tag| tag == name)
+                    && it["id"].as_str() != Some(name.as_str())
+            });
+            if models.len() == before {
+                Answer::json(404, &json!({"message": format!("model {name} not found")}))
+            } else {
+                Answer::json(200, &json!({}))
+            }
+        }
         ("GET", ["", "exp", "vDD4.40", rest @ ..]) => match (&state.runner, rest) {
             (None, _) => {
                 Answer::json(503, &json!({"message": "Docker Model Runner is not running"}))

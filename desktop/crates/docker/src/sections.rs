@@ -432,3 +432,57 @@ fn capital(word: &str) -> String {
     let mut letters = word.chars();
     letters.next().map(|first| first.to_uppercase().chain(letters).collect()).unwrap_or_default()
 }
+
+impl DockerPage {
+    /// A model off the runner's disk, asked first; pulled again when next run.
+    pub(crate) fn ask_remove_model(
+        &mut self,
+        id: String,
+        reference: String,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
+        let asks = overterm_window::Confirmation {
+            title: format!("Remove the model “{reference}”?").into(),
+            scope: self.scope(cx),
+            is_grave: true,
+            lines: vec![
+                "Its files go from Model Runner's disk; docker model run pulls it again.".into(),
+            ],
+            button: "Remove".into(),
+            is_destructive: true,
+            ..overterm_window::Confirmation::default()
+        };
+        let then =
+            move |it: &mut DockerPage, _: &mut gpui::Window, cx: &mut Context<DockerPage>| {
+                it.remove_model(id, reference, cx);
+            };
+        self.ask(Some(overterm_docker::engines::Write::Remove), asks, then, window, cx);
+    }
+
+    fn remove_model(&mut self, id: String, reference: String, cx: &mut Context<Self>) {
+        let hub = self.hub.read(cx);
+        let (engine, place) = (hub.engine(), self.extra.place.clone());
+        let name = crate::rows::Name::Model(id);
+        self.busy.insert(name.clone());
+        let removed = cx.background_spawn(async move {
+            let (Some(engine), Some(place)) = (engine, place) else {
+                return Err("Docker isn't running.".to_owned());
+            };
+            let net = overterm_net::Net::new().map_err(|it| it.to_string())?;
+            model_runner::remove(&place, &engine, &net, &reference).await.map_err(|it| it.message)
+        });
+        cx.spawn(async move |this, cx| {
+            let removed = removed.await;
+            let _ = this.update(cx, |it, cx| {
+                it.busy.remove(&name);
+                if let Err(why) = removed {
+                    it.problem = Some(format!("Remove the model: {why}"));
+                }
+                it.read_section(cx);
+                it.make(cx);
+            });
+        })
+        .detach();
+    }
+}

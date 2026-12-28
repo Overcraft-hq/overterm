@@ -98,4 +98,21 @@ fn docker_desktops_runner_is_read_over_the_engines_socket() {
     let asked: Vec<String> = fake.requests().iter().map(|it| it.path.clone()).collect();
     assert!(asked.contains(&"/exp/vDD4.40/models".to_owned()), "{asked:?}");
     assert_eq!(block_on(model_runner::read(&Place::Remote, &engine, &net)).unwrap(), None);
+    // Removed, as `docker model rm` asks: gone from the next read.
+    block_on(model_runner::remove(&Place::Desktop, &engine, &net, "ai/smollm2:latest")).unwrap();
+    let asked: Vec<String> =
+        fake.requests().iter().map(|it| format!("{} {}", it.method, it.path)).collect();
+    assert!(
+        asked.contains(&"DELETE /exp/vDD4.40/models/ai/smollm2:latest".to_owned()),
+        "{asked:?}"
+    );
+    let read = block_on(model_runner::read(&Place::Desktop, &engine, &net)).unwrap().unwrap();
+    assert_eq!(read.models.len(), 1);
+    let gone = block_on(model_runner::remove(&Place::Desktop, &engine, &net, "ai/smollm2:latest"));
+    assert_eq!(gone.unwrap_err().status, 404);
+    // A read-only engine sends nothing.
+    engine.set_write_refusal(Some("read-only".into()));
+    let refused = block_on(model_runner::remove(&Place::Desktop, &engine, &net, "x"));
+    assert!(refused.unwrap_err().message.contains("read-only"));
+    assert!(block_on(model_runner::remove(&Place::Remote, &engine, &net, "x")).is_err());
 }
