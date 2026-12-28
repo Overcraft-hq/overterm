@@ -85,6 +85,8 @@ pub struct Editing {
     pub began: Began,
     /// Nothing is read of any before a window shows the page.
     pub clusters: Entity<Clusters>,
+    /// The same: no engine is asked before a window shows the page.
+    pub docker: Entity<overterm_docker_page::Docker>,
     pub records: Entity<Records>,
     /// Of the agents, for whoever tells what they used.
     pub logs: Logs,
@@ -168,6 +170,7 @@ impl Editing {
         let disk = disk(&launch, &panes, &agents, cx);
         let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
+        let docker = docker(&launch, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
@@ -190,6 +193,7 @@ impl Editing {
             turns,
             began,
             clusters,
+            docker,
             records,
             logs,
             #[cfg(target_os = "macos")]
@@ -253,6 +257,7 @@ impl Editing {
         let disk = disk(&launch, &panes, &agents, cx);
         let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
+        let docker = docker(&launch, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let checkouts = None;
@@ -275,6 +280,7 @@ impl Editing {
             turns,
             began,
             clusters,
+            docker,
             records,
             logs,
             #[cfg(target_os = "macos")]
@@ -310,6 +316,30 @@ fn clusters(launch: &Launch, settings: &Entity<Settings>, cx: &mut App) -> Entit
     })
     .detach();
     clusters
+}
+
+/// The app's Docker, by the settings as they are and as they will be.
+fn docker(
+    launch: &Launch,
+    settings: &Entity<Settings>,
+    cx: &mut App,
+) -> Entity<overterm_docker_page::Docker> {
+    let platform = &launch.platform;
+    let place = overterm_docker_page::Place {
+        environment: platform.environment(),
+        home: platform.folders().path(Folder::Home).to_owned(),
+        is_isolated: platform.is_isolated(),
+    };
+    let docker = overterm_docker_page::Docker::new(settings.read(cx).docker(), place, cx);
+    let told = docker.clone();
+    cx.subscribe(settings, move |settings, Changed(keys), cx| {
+        if keys.iter().any(|key| key.starts_with("docker.")) {
+            let wishes = settings.read(cx).docker();
+            told.update(cx, |it, cx| it.set(wishes, cx));
+        }
+    })
+    .detach();
+    docker
 }
 
 fn logs(platform: &Platform) -> Logs {

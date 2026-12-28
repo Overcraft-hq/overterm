@@ -21,6 +21,7 @@ use overterm_agents::start::Conversation;
 use overterm_checkpoints_view::{CHECKPOINTS, Checkpoints};
 use overterm_command_line::typed::Shell;
 use overterm_disk_page::{DISK, Disk};
+use overterm_docker_page::{DOCKER, DockerPanel};
 use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
 use overterm_files::{FILES, Files};
@@ -52,7 +53,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 11] = [
+pub static PANELS: [&About; 12] = [
     &FILES,
     &TAB_LIST,
     &INBOX,
@@ -62,6 +63,7 @@ pub static PANELS: [&About; 11] = [
     &ACTIVITY,
     &DISK,
     &KUBERNETES,
+    &DOCKER,
     &ROOTS,
     &PLAN,
 ];
@@ -201,6 +203,12 @@ impl Host for Editing {
                 }
             });
         let kubernetes = Kubernetes::new(self.clusters.clone(), types, window, cx);
+        let home = self.launch.platform.folders().path(Folder::Home).to_owned();
+        let types: overterm_docker_page::Types = Rc::new(move |workspace, typed, window, cx| {
+            let folder = typed.folder.unwrap_or_else(|| home.clone());
+            type_in(workspace, folder, typed.line, false, window, cx);
+        });
+        let docker = DockerPanel::new(self.docker.clone(), types, window, cx);
         let around = Rc::new(crate::terraform::Beside);
         let plans = Plans::new(&self.terraform, around, cx);
         let types = Rc::new(
@@ -223,6 +231,7 @@ impl Host for Editing {
             Rc::new(activity),
             Rc::new(disk),
             Rc::new(kubernetes),
+            Rc::new(docker),
             Rc::new(roots),
             Rc::new(plans),
         ]
