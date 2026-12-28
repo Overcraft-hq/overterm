@@ -64,6 +64,9 @@ pub struct Console {
     /// The Server page in the console's place, where its engine has one.
     pub server: Option<Entity<crate::server::Server>>,
     pub shows_server: bool,
+    /// The Users page in the console's place, where its engine has users.
+    pub users: Option<Entity<crate::users::Users>>,
+    pub shows_users: bool,
     /// The console is on screen: its page shows, and it is the one shown.
     pub is_shown: bool,
     /// The row sheet, while it is over the window.
@@ -142,6 +145,8 @@ impl Console {
             row: None,
             server: None,
             shows_server: false,
+            users: None,
+            shows_users: false,
             is_shown: false,
             _hears: hears,
         }
@@ -473,18 +478,43 @@ impl Console {
         if let Some(server) = &self.server {
             server.update(cx, |it, cx| it.set_shown(reads, cx));
         }
+        let reads = is_shown && self.shows_users;
+        if let Some(users) = &self.users {
+            users.update(cx, |it, cx| it.set_shown(reads, cx));
+        }
         cx.notify();
     }
 
     /// The Server page, or the console again.
     pub fn toggle_server(&mut self, cx: &mut Context<Self>) {
         self.shows_server = !self.shows_server;
+        self.shows_users = false;
         if self.shows_server && self.server.is_none() {
             let (session, theme) = (self.session.clone(), self.theme);
             self.server = Some(cx.new(|cx| crate::server::Server::new(session, theme, cx)));
         }
         let shown = self.is_shown;
         self.set_shown(shown, cx);
+    }
+
+    /// The Users page, or the console again.
+    pub fn toggle_users(&mut self, cx: &mut Context<Self>) {
+        self.shows_users = !self.shows_users;
+        self.shows_server = false;
+        if self.shows_users && self.users.is_none() {
+            let (session, theme) = (self.session.clone(), self.theme);
+            let (workspace, handle) = (self.window.clone(), self.handle);
+            self.users =
+                Some(cx.new(|cx| crate::users::Users::new(session, workspace, handle, theme, cx)));
+        }
+        let shown = self.is_shown;
+        self.set_shown(shown, cx);
+    }
+
+    /// Whether its engine has users to list, as its driver says.
+    pub fn has_users(&self, cx: &gpui::App) -> bool {
+        let opened = self.session.read(cx).opened();
+        opened.is_some_and(|it| it.driver.user_management().is_some())
     }
 
     /// Whether its engine has a Server page, as its driver says.
@@ -556,6 +586,12 @@ impl Render for Console {
                 self.connection.read_only.then(|| div().text_color(theme.text3).child("read-only")),
             )
             .child(div().flex_1())
+            .children(self.has_users(cx).then(|| {
+                let words = if self.shows_users { "Console" } else { "Users" };
+                push(words, false, &theme)
+                    .debug_selector(|| "users page".into())
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_users(cx)))
+            }))
             .children(self.has_server(cx).then(|| {
                 let words = if self.shows_server { "Console" } else { "Server" };
                 push(words, false, &theme)
@@ -599,6 +635,15 @@ impl Render for Console {
             Some(grid) => div().flex_1().min_h_0().child(grid.clone()),
             None => div().flex_1(),
         };
+        if let (true, Some(users)) = (self.shows_users, &self.users) {
+            return div()
+                .id("console")
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(bar)
+                .child(div().flex_1().min_h_0().child(users.clone()));
+        }
         if let (true, Some(server)) = (self.shows_server, &self.server) {
             return div()
                 .id("console")
