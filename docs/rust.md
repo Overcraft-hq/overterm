@@ -87,6 +87,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/update` | is there a newer Overterm: versions compared, the preview's releases read and its file picked for this computer, the release's signed sums checked before a download is used, what each system does with it, what is said of it, the changelog's entries and the What's new chip (Building, Updates) |
 | `desktop/crates/import` | what the shipped app keeps for a person, copied into the preview's own folder |
 | `desktop/packaging/macos` | the app as a Mac's bundle: its programs, its icon, what it says of itself, signed |
+| `core/crates/links` | an `overterm://` link read as untrusted text: the four forms it may be (a tab, a folder, a setting, a review) or why it is none, a tab's link written, the repository a review's number is in |
 | `core/crates/command-line` | a command line read as a shell splits it, never run: its commands, and the program behind `sudo` and the like |
 | `core/crates/layout` | what a window holds and by which rules: tabs, their order and islands, panes, the sidebar |
 | `desktop/crates/window` | the app's window: the strip in the title bar, the sidebar, panes, menus, keys |

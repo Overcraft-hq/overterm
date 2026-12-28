@@ -1,0 +1,20 @@
+{"answer":true,"input":{"text":"plain"}}
+{"answer":false,"input":{"text":""}}
+{"answer":false,"input":{"text":"  "}}
+{"answer":false,"input":{"text":"\n"}}
+{"answer":false,"input":{"text":"a\u0000b"}}
+{"answer":false,"input":{"text":"a\u001bb"}}
+{"answer":false,"input":{"text":"ab"}}
+{"answer":false,"input":{"text":"a‮b"}}
+{"answer":false,"input":{"text":"a​b"}}
+{"answer":false,"input":{"text":"a b"}}
+{"answer":false,"input":{"text":"a⁦b"}}
+{"answer":false,"input":{"text":"a﻿b"}}
+{"answer":false,"input":{"text":"a­b"}}
+{"answer":false,"input":{"text":"ab"}}
+{"answer":false,"input":{"text":"a͸b"}}
+{"answer":true,"input":{"text":"a b"}}
+{"answer":true,"input":{"text":"🏠"}}
+{"answer":true,"input":{"text":"é"}}
+{"answer":false,"input":{"text":"　"}}
+{"answer":false,"input":{"text":"a\tb"}}
