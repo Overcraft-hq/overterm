@@ -211,6 +211,13 @@ fn what_flux_and_others_say_without_a_password() {
         "status": status("no address") }),
     );
     assert_eq!(codes(&of_others), ["K601"]);
+    // Of those only one is Flux's own failure: what waits for another isn't.
+    let is_failing = |it: &Value| of(it, CLOCK).iter().any(|it| it.is_flux_failing);
+    assert!(is_failing(&failing(2, "no such path")) && !is_failing(&failing(3, "no such path")));
+    assert!(!is_failing(&of_others));
+    let mut waits = failing(2, "of another");
+    waits["status"]["conditions"][0]["reason"] = json!("DependencyNotReady");
+    assert!(!is_failing(&waits) && codes(&waits) == ["K601"]);
 }
 
 #[test]
@@ -308,7 +315,7 @@ fn a_cron_jobs_runs_that_fail_one_after_the_other() {
     assert_eq!(failed_runs(&link(&cron()), &runs[2..]), None);
 }
 
-fn discovery(api: &Api) -> Discovery {
+pub(crate) fn discovery(api: &Api) -> Discovery {
     let now = Now { since: Duration::ZERO, clock: 0 };
     let mut cluster = Cluster::new(1);
     cluster.look(true, now);

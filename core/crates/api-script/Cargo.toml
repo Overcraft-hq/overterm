@@ -1,0 +1,37 @@
+[package]
+name = "overterm-api-script"
+description = "The API client running: Bruno's scripts in Boa, requests, the runner, WebSockets, the MCP client and its sign-in, gRPC"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+boa_engine = { version = "0.22", default-features = false }
+overterm-api = { path = "../api" }
+overterm-database-tls = { path = "../database-tls" }
+overterm-masking = { path = "../masking" }
+overterm-net = { path = "../net" }
+overterm-platform = { path = "../platform" }
+futures = { workspace = true, features = ["executor"] }
+getrandom.workspace = true
+jiff.workspace = true
+miniz_oxide.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+unicode-normalization.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+bytes.workspace = true
+http.workspace = true
+http-body-util.workspace = true
+hyper = { workspace = true, features = ["http1", "http2", "server"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "macros"] }
+overterm-answers = { path = "../answers" }
+rustls = { workspace = true, features = ["ring", "std", "tls12"] }
+tempfile.workspace = true
+tokio-rustls = { workspace = true, features = ["ring", "tls12"] }

@@ -75,6 +75,10 @@ fn a_session_of_the_swift_app_is_read() {
     let mut kept = again(&session);
     kept.scrollback_saved_at = session.scrollback_saved_at;
     kept.other_windows = session.other_windows.clone();
+    // The tab's agent of a file from before panes had their own: its panes say it now.
+    for (kept, read) in kept.tabs.iter_mut().zip(&session.tabs) {
+        kept.agent.clone_from(&read.agent);
+    }
     assert_eq!(kept, session);
     assert_eq!(read(&serde_json::to_string(&kept).unwrap()), session);
 }

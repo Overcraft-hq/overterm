@@ -7,7 +7,7 @@ use gpui::accesskit::Role;
 use gpui::{
     AnyElement, AnyView, App, AppContext as _, Context, Entity, FocusHandle, FontWeight, Hsla,
     IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, Render, ScrollHandle,
-    Window, div, prelude::*, px,
+    Task, Window, div, prelude::*, px,
 };
 use overterm_layout::TabId;
 use overterm_tasks::PullRequestState;
@@ -18,6 +18,7 @@ use overterm_window::{
 };
 
 use crate::known::{Does, Known, Viewer, show_comparison, summary};
+use crate::rows;
 
 const WIDE: Pixels = px(240.0);
 
@@ -69,6 +70,11 @@ impl Panel for Board {
     fn look_at(&self, front: &Front, _: &mut Window, cx: &mut App) {
         let known = self.0.read(cx).known.clone();
         known.update(cx, |it, cx| it.look_at(front, cx));
+    }
+
+    fn rows(&self, front: &Front, cx: &mut App) -> Option<Task<Vec<overterm_window::Row>>> {
+        let known = self.0.read(cx).known.clone();
+        Some(rows::rows(&known, front.directory.clone(), cx))
     }
 
     fn apply(&self, theme: &ChromeTheme, cx: &mut App) {

@@ -28,7 +28,11 @@ actions!(
         NewGeminiTab,
         /// A worktree with a branch of its own, and an agent in it.
         NewTask,
+        /// For the agent in the tab in front, sent when its turn is over.
+        QueuePrompt,
         PinTab,
+        /// A link that any page or message can hold, and that goes to this tab.
+        CopyLink,
         MuteTab,
         MarkUnread,
         SaveAll,
@@ -88,6 +92,8 @@ actions!(
         MoveTabOut,
         /// The island the tab in front is in, with all its tabs.
         MoveGroupOut,
+        /// What is selected in the terminal in front, to an agent.
+        AskSelection,
         /// Nothing: of two keys the second was not meant, or there is nothing
         /// to do what a key does for.
         Nevermind,
@@ -174,6 +180,20 @@ impl Command {
             }
             Does::Own(..) => keys::words_of_own(self.own_keys(cx).first()?, &*self.action(), cx),
         }
+    }
+
+    /// Done as its menu item does it, or why it can't be now.
+    pub fn perform(
+        &self,
+        it: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) -> Result<(), String> {
+        if !self.can(it, window, cx) {
+            return Err(format!("{} can't be done now", self.title));
+        }
+        self.run(it, window, cx);
+        Ok(())
     }
 
     fn can(&self, it: &Workspace, window: &Window, cx: &App) -> bool {
@@ -293,6 +313,26 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
             |it, window, cx| it.host.clone().new_task(it, window, cx),
         )
         .on("cmd-shift-n", Some("ctrl-shift-x shift-n")),
+        own::<QueuePrompt>(
+            "agents.queuePrompt",
+            "Queue a Prompt for This Agent…",
+            |it, _, _| !it.has_sheet() && it.agents_pane().is_some(),
+            |it, window, cx| {
+                if let Some(pane) = it.agents_pane() {
+                    it.host.clone().queue_prompt(pane, it, window, cx);
+                }
+            },
+        ),
+        own::<CopyLink>(
+            "tabs.copyLink",
+            "Copy Link to Tab",
+            |it, _, _| it.link_to_front().is_some(),
+            |it, _, cx| {
+                if let Some(link) = it.link_to_front() {
+                    it.copy(link, cx);
+                }
+            },
+        ),
         own::<PinTab>("tabs.pin", "Pin / Unpin Tab", is_there, |it, window, cx| {
             if let Some((id, pinned)) = it.tabs.selected().map(|it| (it.id, it.is_pinned())) {
                 it.set_pinned(id, !pinned, window, cx);
@@ -347,6 +387,13 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
             Workspace::next_attention,
         )
         .on("alt-cmd-down", Some("ctrl-shift-y")),
+        own::<AskSelection>(
+            "agents.askSelection",
+            "Ask an Agent About the Selection",
+            |it, _, _| it.can_ask_about_selection(),
+            Workspace::ask_about_selection,
+        )
+        .on("cmd-l", Some("ctrl-shift-d")),
         own::<TabInfo>("tabs.info", "Tab Info", is_there, Workspace::toggle_info)
             .on("ctrl-cmd-i", Some("ctrl-shift-x t")),
         own::<TabPeek>("tabs.peek", "Tab Peek", |it, _, _| it.can_peek(), Workspace::toggle_peek)

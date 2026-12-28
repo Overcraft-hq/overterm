@@ -1,0 +1,41 @@
+[package]
+name = "overterm-docker-page"
+description = "Docker: the engine's containers, images, volumes and networks, as a page of the window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+futures.workspace = true
+gpui.workspace = true
+jiff.workspace = true
+overterm-agents = { path = "../../../core/crates/agents" }
+overterm-api = { path = "../../../core/crates/api" }
+overterm-bridge = { path = "../../../core/crates/bridge" }
+overterm-database = { path = "../../../core/crates/database" }
+overterm-docker = { path = "../../../core/crates/docker" }
+overterm-field = { path = "../field" }
+overterm-git = { path = "../../../core/crates/git" }
+overterm-fonts = { path = "../fonts" }
+overterm-log-pane = { path = "../logs" }
+overterm-logs = { path = "../../../core/crates/logs" }
+overterm-masking = { path = "../../../core/crates/masking" }
+overterm-net = { path = "../../../core/crates/net" }
+overterm-platform = { path = "../../../core/crates/platform" }
+overterm-resource-list = { path = "../resource-list" }
+overterm-search = { path = "../../../core/crates/search" }
+overterm-settings = { path = "../../../core/crates/settings" }
+overterm-terminal = { path = "../terminal" }
+overterm-window = { path = "../window" }
+serde_json.workspace = true
+
+[dev-dependencies]
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
+gpui = { workspace = true, features = ["test-support"] }
+overterm-answers = { path = "../../../core/crates/answers" }
+overterm-terminal = { path = "../terminal", features = ["test-support"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

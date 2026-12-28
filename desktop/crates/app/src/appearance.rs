@@ -3,7 +3,17 @@
 
 #![cfg_attr(target_os = "macos", allow(unsafe_code, reason = "a layer reached through its view"))]
 
-use gpui::Window;
+use gpui::{App, Entity, Window};
+use overterm_platform::Platform;
+
+use crate::settings::Settings;
+
+/// Whether what moves by itself does: as the person has it here, else as the system does.
+/// GPUI's own animations go by it, and so do the pictures in the preview.
+pub fn moves(settings: &Entity<Settings>, platform: &Platform, cx: &mut App) {
+    let reduced = settings.read(cx).reduces_motion(platform.reduces_motion());
+    cx.set_reduce_motion(reduced);
+}
 
 /// Letters as thick as their font has them, as Ghostty draws them, or bolder:
 /// what the system makes of light ones for a program that says nothing. All of

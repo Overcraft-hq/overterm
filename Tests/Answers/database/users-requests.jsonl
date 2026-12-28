@@ -1,0 +1,16 @@
+{"answer":{"body":"{\"password\":\"x\"}","method":"PUT","new":false,"path":"/api/users/ann"},"input":{"request":"PUT /api/users/ann {\"password\":\"x\"}"}}
+{"answer":{"body":"{\"a\": 1}","method":"PUT","new":true,"path":"/api/users/ann"},"input":{"request":"NEW PUT /api/users/ann {\"a\": 1}"}}
+{"answer":{"body":null,"method":"DELETE","new":false,"path":"/api/users/ann"},"input":{"request":"DELETE /api/users/ann"}}
+{"answer":{"body":"  body with  spaces","method":"GET","new":false,"path":"/api/x"},"input":{"request":"GET  /api/x   body with  spaces"}}
+{"answer":null,"input":{"request":"POST /notapi/x"}}
+{"answer":null,"input":{"request":"FETCH /api/x"}}
+{"answer":null,"input":{"request":"PUT"}}
+{"answer":null,"input":{"request":""}}
+{"answer":null,"input":{"request":"NEW "}}
+{"answer":null,"input":{"request":"new PUT /api/x"}}
+{"answer":{"body":null,"method":"PUT","new":false,"path":"/api/x"},"input":{"request":" PUT /api/x"}}
+{"answer":{"body":null,"method":"PATCH","new":false,"path":"/api/x"},"input":{"request":"PATCH /api/x "}}
+{"answer":null,"input":{"request":"NEW NEW PUT /api/x"}}
+{"answer":"{\"password\":\"x\\\"y\",\"tags\":\"a/b\"}","input":{"json":{"password":"x\"y","tags":"a/b"}}}
+{"answer":"{}","input":{"json":{}}}
+{"answer":"{\"a\":\"1\",\"ä\":\"ü\",\"b\":\"2\"}","input":{"json":{"a":"1","ä":"ü","b":"2"}}}

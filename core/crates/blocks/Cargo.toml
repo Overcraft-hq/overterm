@@ -10,6 +10,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# A saved output's file name says when, in the computer's time.
+jiff.workspace = true
 unicode-segmentation.workspace = true
 
 [dev-dependencies]

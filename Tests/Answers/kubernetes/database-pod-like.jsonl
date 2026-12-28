@@ -1,0 +1,5 @@
+{"answer":{"kind":"Pod","spec":{"containers":[{"name":"db"}]}},"input":{"kind":"Pod","spec":{"containers":[{"name":"db"}]}}}
+{"answer":{"spec":{"containers":[{"name":"db"}]}},"input":{"kind":"Deployment","spec":{"template":{"spec":{"containers":[{"name":"db"}]}}}}}
+{"answer":{"kind":"StatefulSet","spec":{"template":"none"}},"input":{"kind":"StatefulSet","spec":{"template":"none"}}}
+{"answer":{"kind":"Deployment","spec":"none"},"input":{"kind":"Deployment","spec":"none"}}
+{"answer":{},"input":{}}

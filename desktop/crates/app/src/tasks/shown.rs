@@ -22,7 +22,7 @@ use overterm_field::here;
 use overterm_git::program::Git;
 use overterm_info::Logs;
 use overterm_layout::{Opening, TabId};
-use overterm_platform::is_deleted;
+use overterm_platform::{Folder, is_deleted};
 use overterm_tasks::archive::{self, Facts};
 use overterm_tasks::board::Worktree;
 use overterm_tasks::compare::{Changed, Cost};
@@ -88,9 +88,13 @@ impl Source for Shown {
                 (tasks.all().to_vec(), error.or(tasks.note().map(str::to_owned)))
             });
             let repository = git.as_ref().zip(front);
-            let repository =
-                repository.and_then(|(git, it)| Some((git, main_checkout(git, &it)?.0)));
-            let worktrees = repository.and_then(|(git, it)| removing::worktrees(git, &it).ok());
+            let repository = repository.and_then(|(git, it)| Some((git, main_checkout(git, &it)?)));
+            let main = repository.as_ref().map(|(_, (path, branch))| Worktree {
+                path: self::real(path),
+                branch: branch.clone(),
+                pull_request: None,
+            });
+            let worktrees = repository.and_then(|(git, it)| removing::worktrees(git, &it.0).ok());
             // The first is the repository's own checkout.
             let worktrees = worktrees.into_iter().flatten().skip(1);
             let worktrees = worktrees.filter(|it| !it.bare).map(|it| Worktree {
@@ -103,7 +107,7 @@ impl Source for Shown {
             let there = tasks.iter().filter(|it| !it.is_archived()).map(|it| &it.worktree);
             let there = there.chain(worktrees.iter().map(|it| &it.path));
             let away: HashSet<PathBuf> = there.filter(|it| !it.is_dir()).cloned().collect();
-            Read { tasks, worktrees, away, real, note }
+            Read { tasks, worktrees, main, away, real, note }
         })
     }
 
@@ -151,10 +155,11 @@ impl Source for Shown {
         cx: &mut Context<Workspace>,
     ) {
         match what {
-            Does::Open(worktree) => self.open(worktree, window, cx),
+            Does::Open(worktree) => self.open(worktree, true, window, cx),
+            Does::OpenNew(folder) => self.open(folder, false, window, cx),
             Does::Restore(task) => self.restore(*task, window, cx),
             Does::Archive(worktree) => self.archive(worktree, window, cx),
-            Does::Remove(worktree) => self.remove(worktree, window, cx),
+            Does::Remove(worktree) => self.remove(worktree, window, cx).detach(),
             Does::CloseTabs(worktree) => close_tabs(worktree, window, cx),
             Does::Forget(task) => self.notes(window, cx, move |tasks| tasks.forget(&task)),
             Does::Keep { worktree, title, detail } => {
@@ -282,10 +287,17 @@ impl Shown {
     }
 
     /// The tab that is there, else a new one, its agent back in its conversation.
-    fn open(&self, worktree: PathBuf, window: &mut Window, cx: &mut Context<Workspace>) {
+    /// `looks`: a tab that is in it already does.
+    fn open(
+        &self,
+        worktree: PathBuf,
+        looks: bool,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) {
         let editing = self.0.clone();
         cx.spawn_in(window, async move |this, cx| {
-            let all = tabs_in(&worktree, cx).await;
+            let all = if looks { tabs_in(&worktree, cx).await } else { Vec::new() };
             if let Some(tab) = all.last().copied() {
                 let _ = cx.update(|_, cx| cx.defer(move |cx| go_to_tab(tab, cx)));
                 return;
@@ -317,11 +329,18 @@ impl Shown {
         self.0.agents.update(cx, |it, cx| it.start(pane, agent, conversation, is_isolated, cx));
     }
 
-    fn remove(&self, worktree: PathBuf, window: &mut Window, cx: &mut Context<Workspace>) {
+    /// Whether it is gone. Every way to remove one asks here.
+    fn remove(
+        &self,
+        worktree: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) -> Task<bool> {
         let (git, began) = (self.git(), self.0.began.clone());
         let sampler = self.0.panes.read(cx).readings().read(cx).sampler().clone();
         let is_isolated = self.0.launch.platform.is_isolated();
         cx.spawn_in(window, async move |this, cx| {
+            let mut is_gone = false;
             let gone = async {
                 let git = git.ok_or("There is no git on this app’s PATH.")?;
                 let tabs = tabs_in(&worktree, cx).await;
@@ -348,7 +367,10 @@ impl Shown {
                     let (git, agreed) = (git.clone(), losses);
                     let removed = async move { removing::remove(&git, &agreed) };
                     match cx.background_executor().spawn(removed).await? {
-                        Removed::Gone => break,
+                        Removed::Gone => {
+                            is_gone = true;
+                            break;
+                        }
                         // There is more to lose by now: that is asked about too.
                         Removed::Another(now) => losses = *now,
                     }
@@ -363,8 +385,8 @@ impl Shown {
             };
             let gone = gone.await;
             tells(&this, gone, cx);
+            is_gone
         })
-        .detach();
     }
 
     fn archive(&self, worktree: PathBuf, window: &mut Window, cx: &mut Context<Workspace>) {
@@ -464,6 +486,29 @@ impl Shown {
             });
         })
         .detach();
+    }
+}
+
+impl overterm_disk_page::Hands for Shown {
+    fn type_in_new_tab(
+        &self,
+        line: String,
+        workspace: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) {
+        let home = self.0.launch.platform.folders().path(Folder::Home).to_owned();
+        crate::host::type_in(workspace, home, line, false, window, cx);
+    }
+
+    fn remove_worktree(
+        &self,
+        worktree: PathBuf,
+        _: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) -> Task<bool> {
+        self.remove(worktree, window, cx)
     }
 }
 

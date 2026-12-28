@@ -1,12 +1,14 @@
 //! The page as a window has it.
 
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{AnyView, App, Context, Entity, FocusHandle, Window, prelude::*};
-use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
+use overterm_window::{About, ChromeTheme, Front, Icon, Panel, PanelCommand, Stands, Workspace};
 
 use crate::clusters::Clusters;
 use crate::page::Page;
+use crate::switcher::on_page;
 
 pub static KUBERNETES: About = About {
     id: "kubernetes",
@@ -14,11 +16,37 @@ pub static KUBERNETES: About = About {
     icon: Icon::KUBERNETES,
     key: Some(("alt-cmd-j", "ctrl-shift-x j")),
     stands: Stands::Over,
-    commands: &[],
+    commands: &[
+        PanelCommand {
+            id: SWITCH,
+            title: "Kubernetes Switcher",
+            key: Some(("ctrl-cmd-j", "ctrl-shift-g j")),
+        },
+        PanelCommand { id: TERMINAL, title: "Terminal in Kubernetes Context…", key: None },
+        PanelCommand { id: EXPORT, title: "Export List as CSV…", key: None },
+    ],
 };
 
-/// Types a line into a new terminal, for the person to run.
-pub type Types = Rc<dyn Fn(&mut Workspace, String, &mut Window, &mut Context<Workspace>)>;
+const SWITCH: &str = "kubernetes.switch";
+const TERMINAL: &str = "kubernetes.terminal";
+const EXPORT: &str = "kubernetes.exportCSV";
+
+/// What a new terminal is opened for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Typed {
+    /// A line, for the person to run.
+    Line(String),
+    /// A plain `kubectl` in it goes where this `KUBECONFIG` says. It is set there in the
+    /// words of its shell, once that has read the person's own files: they may set one too.
+    Kubeconfig {
+        value: String,
+        /// Where it opens, if not at home.
+        folder: Option<PathBuf>,
+    },
+}
+
+/// Opens it and types there.
+pub type Types = Rc<dyn Fn(&mut Workspace, Typed, &mut Window, &mut Context<Workspace>)>;
 
 /// A context there is, for who looks for the one of a cluster it knows otherwise.
 pub struct Known {
@@ -83,5 +111,15 @@ impl Panel for Kubernetes {
 
     fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
         self.0.update(cx, |it, cx| it.apply(theme, cx));
+    }
+
+    fn run(&self, command: &'static str, window: &mut Window, cx: &mut App) {
+        match command {
+            SWITCH | TERMINAL => {
+                self.0.update(cx, |it, cx| it.switch(command == TERMINAL, window, cx));
+            }
+            EXPORT => on_page(window, cx, |page, _, cx| page.export(cx)),
+            _ => {}
+        }
     }
 }

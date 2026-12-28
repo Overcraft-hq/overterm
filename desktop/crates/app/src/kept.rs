@@ -169,14 +169,33 @@ impl Kept {
     }
 }
 
+/// What a file being written is called until it is whole: a run killed
+/// meanwhile leaves one, which [`sweep`] takes away later.
+pub const WRITING: &str = ".writing-";
+
 /// The whole of a file or nothing of it, whatever stops the app or the machine
 /// meanwhile. Nobody else can read it.
 pub fn write(file: &Path, what: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
-    let mut new = tempfile::NamedTempFile::new_in(file.parent().unwrap_or(file))?;
+    let folder = file.parent().unwrap_or(file);
+    let mut new = tempfile::Builder::new().prefix(WRITING).tempfile_in(folder)?;
     what(new.as_file_mut())?;
     new.as_file().sync_data()?;
     new.persist(file)?;
     Ok(())
+}
+
+/// Takes away what a killed run was writing in `folder` and never finished:
+/// a file of ours that nobody has touched for `older` is nobody's now.
+pub fn sweep(folder: &Path, older: std::time::Duration) {
+    let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+    for entry in entries {
+        let ours = entry.file_name().to_string_lossy().starts_with(WRITING);
+        let age =
+            entry.metadata().and_then(|it| it.modified()).ok().and_then(|it| it.elapsed().ok());
+        if ours && age.is_some_and(|it| it >= older) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 #[cfg(test)]

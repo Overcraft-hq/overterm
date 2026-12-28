@@ -1,0 +1,30 @@
+{"answer":{"command":"make build","label":"Makefile"},"input":{"name":"build","tool":"make"}}
+{"answer":{"command":"make lint:fix","label":"Makefile"},"input":{"name":"lint:fix","tool":"make"}}
+{"answer":{"command":"make 'a b'","label":"Makefile"},"input":{"name":"a b","tool":"make"}}
+{"answer":{"command":"make 'it'\\''s'","label":"Makefile"},"input":{"name":"it's","tool":"make"}}
+{"answer":{"command":"make $'x\\x0Ay'","label":"Makefile"},"input":{"name":"x\ny","tool":"make"}}
+{"answer":{"command":"npm run build","label":"package.json (npm)"},"input":{"name":"build","tool":"npm"}}
+{"answer":{"command":"npm run lint:fix","label":"package.json (npm)"},"input":{"name":"lint:fix","tool":"npm"}}
+{"answer":{"command":"npm run 'a b'","label":"package.json (npm)"},"input":{"name":"a b","tool":"npm"}}
+{"answer":{"command":"npm run 'it'\\''s'","label":"package.json (npm)"},"input":{"name":"it's","tool":"npm"}}
+{"answer":{"command":"npm run $'x\\x0Ay'","label":"package.json (npm)"},"input":{"name":"x\ny","tool":"npm"}}
+{"answer":{"command":"pnpm run build","label":"package.json (pnpm)"},"input":{"name":"build","tool":"pnpm"}}
+{"answer":{"command":"pnpm run lint:fix","label":"package.json (pnpm)"},"input":{"name":"lint:fix","tool":"pnpm"}}
+{"answer":{"command":"pnpm run 'a b'","label":"package.json (pnpm)"},"input":{"name":"a b","tool":"pnpm"}}
+{"answer":{"command":"pnpm run 'it'\\''s'","label":"package.json (pnpm)"},"input":{"name":"it's","tool":"pnpm"}}
+{"answer":{"command":"pnpm run $'x\\x0Ay'","label":"package.json (pnpm)"},"input":{"name":"x\ny","tool":"pnpm"}}
+{"answer":{"command":"yarn run build","label":"package.json (yarn)"},"input":{"name":"build","tool":"yarn"}}
+{"answer":{"command":"yarn run lint:fix","label":"package.json (yarn)"},"input":{"name":"lint:fix","tool":"yarn"}}
+{"answer":{"command":"yarn run 'a b'","label":"package.json (yarn)"},"input":{"name":"a b","tool":"yarn"}}
+{"answer":{"command":"yarn run 'it'\\''s'","label":"package.json (yarn)"},"input":{"name":"it's","tool":"yarn"}}
+{"answer":{"command":"yarn run $'x\\x0Ay'","label":"package.json (yarn)"},"input":{"name":"x\ny","tool":"yarn"}}
+{"answer":{"command":"bun run build","label":"package.json (bun)"},"input":{"name":"build","tool":"bun"}}
+{"answer":{"command":"bun run lint:fix","label":"package.json (bun)"},"input":{"name":"lint:fix","tool":"bun"}}
+{"answer":{"command":"bun run 'a b'","label":"package.json (bun)"},"input":{"name":"a b","tool":"bun"}}
+{"answer":{"command":"bun run 'it'\\''s'","label":"package.json (bun)"},"input":{"name":"it's","tool":"bun"}}
+{"answer":{"command":"bun run $'x\\x0Ay'","label":"package.json (bun)"},"input":{"name":"x\ny","tool":"bun"}}
+{"answer":{"command":"just build","label":"justfile"},"input":{"name":"build","tool":"just"}}
+{"answer":{"command":"just lint:fix","label":"justfile"},"input":{"name":"lint:fix","tool":"just"}}
+{"answer":{"command":"just 'a b'","label":"justfile"},"input":{"name":"a b","tool":"just"}}
+{"answer":{"command":"just 'it'\\''s'","label":"justfile"},"input":{"name":"it's","tool":"just"}}
+{"answer":{"command":"just $'x\\x0Ay'","label":"justfile"},"input":{"name":"x\ny","tool":"just"}}

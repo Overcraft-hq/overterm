@@ -1,0 +1,5 @@
+{"answer":"short","input":{"max":10,"text":"short"}}
+{"answer":"3456789abc\n… (the last 10 characters)","input":{"max":10,"text":"0123456789abc"}}
+{"answer":"","input":{"max":0,"text":""}}
+{"answer":"satır\n… (the last 5 characters)","input":{"max":5,"text":"çok uzun bir satır"}}
+{"answer":"👍🏽👍🏽\n… (the last 2 characters)","input":{"max":2,"text":"👍🏽👍🏽👍🏽"}}

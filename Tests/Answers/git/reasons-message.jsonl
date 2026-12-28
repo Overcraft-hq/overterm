@@ -1,0 +1,20 @@
+{"answer":"Fix the off-by-one in the pager","input":{"reason":"Now let me fix the off-by-one in the pager.\nMore here."}}
+{"answer":"Add a test","input":{"reason":"I'll add a test: it fails first"}}
+{"answer":"a.txt stops at two; the count goes on to three","input":{"reason":"a.txt stops at two; the count goes on to three."}}
+{"answer":"Word word word word word word word word word word word word word word","input":{"reason":"word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "}}
+{"answer":"","input":{"reason":""}}
+{"answer":"Let me","input":{"reason":"\n\nLet me"}}
+{"answer":"Ship it","input":{"reason":"Okay, ship it"}}
+{"answer":"fooBar is renamed","input":{"reason":"fooBar is renamed"}}
+{"answer":"Über alles","input":{"reason":"über alles"}}
+{"answer":"SSharp start","input":{"reason":"ßharp start"}}
+{"answer":"Leading spaces","input":{"reason":"  leading spaces. ok"}}
+{"answer":"Now let me twice","input":{"reason":"Now Now let me twice"}}
+{"answer":"Trailing","input":{"reason":"trailing,;:."}}
+{"answer":"Xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","input":{"reason":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
+{"answer":"Émile écrit","input":{"reason":"émile écrit"}}
+{"answer":"The end","input":{"reason":"Next, the end: really"}}
+{"answer":"Ǆungla","input":{"reason":"ǆungla"}}
+{"answer":"A","input":{"reason":"a\r\nb"}}
+{"answer":"Wörd","input":{"reason":"Wörd. More"}}
+{"answer":"Let me","input":{"reason":"Now let me "}}

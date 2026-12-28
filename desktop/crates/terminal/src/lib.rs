@@ -8,6 +8,7 @@
 //! |---|---|
 //! | `pane` | the view: what happens when something is typed, clicked, said |
 //! | `element`, `ink` | a frame drawn; rows shaped once and kept |
+//! | `behind` | the person's picture behind the text |
 //! | `icons` | icons drawn by us, where their font can't be had |
 //! | `runs`, `sprites`, `metrics` | which text, which lines, which cells: no GPUI in them |
 //! | `keys`, `input` | keys, and input methods |
@@ -26,6 +27,7 @@
 mod accessible;
 mod addresses;
 mod asked;
+mod behind;
 mod clipboard;
 mod drops;
 mod element;
@@ -36,6 +38,7 @@ mod integration;
 mod keys;
 mod metrics;
 mod pane;
+mod paths;
 mod pictures;
 mod questions;
 mod records;
@@ -46,6 +49,8 @@ mod settings;
 mod shell;
 mod sprites;
 
+pub use behind::Behind;
 pub use element::TerminalSketch;
 pub use pane::{Launch, PaneEvent, PaneStats, TerminalPane, binding, performs};
+pub use paths::{Folders, Named};
 pub use settings::{Padding, TerminalSettings};

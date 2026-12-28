@@ -1,0 +1,3 @@
+{"answer":["push","--set-upstream","origin","feat/a"],"input":{"branch":"feat/a","remote":"origin","setUpstream":true}}
+{"answer":["push","fork","x"],"input":{"branch":"x","remote":"fork","setUpstream":false}}
+{"answer":[["remote"],["config","-z","--get-regexp","^(remote\\.pushdefault|branch\\..*\\.(pushremote|remote))$"]],"input":{"branch":"","remote":"","setUpstream":"constants"}}

@@ -211,7 +211,8 @@ impl<'a> Facts<'a> {
         let managed = object.managed.as_ref();
         let namespace = object.destination.as_ref().and_then(|to| to.namespace.clone());
         let namespace = namespace.or_else(|| {
-            let all: Vec<_> = managed?.namespaces.iter().map(|namespace| &**namespace).collect();
+            let all = managed?.namespaces.iter().map(|namespace| &**namespace);
+            let all: Vec<_> = all.chain(managed?.has_more.then_some("and more")).collect();
             (!all.is_empty()).then(|| all.join(", "))
         });
         let is_application = object.key.role == Role::Application;

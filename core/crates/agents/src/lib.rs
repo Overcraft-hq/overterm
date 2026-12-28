@@ -13,6 +13,7 @@
 //!   first. [`logs`]: whose log is whose.
 //! - [`conversations`]: those that can be picked up again in a checkout, found by their
 //!   words, and which of them a tab has.
+//! - [`brief::Brief`]: what a person hands an agent to look at, and the mask before it.
 //! - [`finder`]: whether an agent's program is where a shell finds it.
 //! - [`hooks`]: what Claude Code says of itself while it runs.
 //! - [`queue::Queue`]: the prompts that wait for a pane's agent.
@@ -33,6 +34,7 @@
 
 pub mod answer;
 pub mod attention;
+pub mod brief;
 pub mod card;
 pub mod conversations;
 pub mod denials;

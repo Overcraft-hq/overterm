@@ -339,6 +339,48 @@ fn a_tab_that_is_suspended() {
     }
 }
 
+/// Selected with the mouse, in the middle of a screen and in its first row.
+#[test]
+fn the_strip_over_a_selection() {
+    use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, point};
+    for (dark, row) in [(true, 0.0), (false, 8.0)] {
+        let Some(mut shot) = Shot::new((900.0, 420.0), dark) else { return };
+        let lines: String =
+            (0..12).map(|it| format!("error: line {it} does not compile\r\n")).collect();
+        let tab = shot.tab(&(lines + "\x1b[H"));
+        shot.draw();
+        let first = shot.update(|it, _, cx| {
+            let pane = it.panes[&it.tabs.get(tab).unwrap().focused].terminal().unwrap();
+            pane.read(cx).typing_places(cx)[0]
+        });
+        let high = first.size.height;
+        let from = point(first.left() + px(60.0), first.center().y + high * row);
+        let to = point(first.left() + px(200.0), from.y + high * 2.0);
+        shot.cx
+            .update_window(shot.handle, |_, window, cx| {
+                let (button, modifiers) = (MouseButton::Left, Modifiers::none());
+                let down = MouseDownEvent {
+                    button,
+                    position: from,
+                    modifiers,
+                    click_count: 1,
+                    first_mouse: false,
+                };
+                window.dispatch_event(gpui::PlatformInput::MouseDown(down), cx);
+                let drag = MouseMoveEvent { position: to, pressed_button: Some(button), modifiers };
+                window.dispatch_event(gpui::PlatformInput::MouseMove(drag), cx);
+                let up = MouseUpEvent { button, position: to, modifiers, click_count: 1 };
+                window.dispatch_event(gpui::PlatformInput::MouseUp(up), cx);
+            })
+            .unwrap();
+        shot.cx.run_until_parked();
+        let picture = shot.picture(&format!("selection-{}", if dark { "dark" } else { "light" }));
+        let theme = ChromeTheme::of_terminal(&settings(dark));
+        let whole = Bounds::new(point(px(0.), px(0.)), size(px(900.), px(420.)));
+        assert!(count(&picture, whole, 900.0, theme.menu) > 2000, "no strip is drawn");
+    }
+}
+
 /// Seven tabs, one of them in two panes, one that waits and one that is a file.
 #[test]
 fn every_tab_at_once() {
@@ -674,11 +716,11 @@ fn a_name_asked_under_a_pinned_tab() {
     }
 }
 
-/// The place at the right, beside a terminal and over one.
+/// The place at the right, beside a terminal with its columns and beside a narrow one.
 #[test]
 fn a_view_at_the_right() {
     for dark in [true, false] {
-        for (width, how) in [(1_280.0, "beside"), (760.0, "over")] {
+        for (width, how) in [(1_280.0, "beside"), (860.0, "narrow")] {
             let host = Scripted::colored(dark);
             host.boards.set(&RIGHT);
             host.sidebar.borrow_mut().is_open = false;
@@ -692,10 +734,11 @@ fn a_view_at_the_right() {
             let suffix = if dark { "dark" } else { "light" };
             let picture = shot.picture(&format!("aside-{how}-{suffix}"));
             let theme = ChromeTheme::of_terminal(&settings(dark));
-            // Its card, from the strip down to the gap.
+            // Its card, from the strip down to the gap: narrower beside a narrow
+            // terminal, which it never covers.
             let place =
-                Bounds::new(gpui::point(px(width - 390.0), px(80.0)), size(px(360.0), px(440.0)));
-            let all = (picture.width() as f32 / width).powi(2) * 360.0 * 440.0;
+                Bounds::new(gpui::point(px(width - 330.0), px(80.0)), size(px(300.0), px(440.0)));
+            let all = (picture.width() as f32 / width).powi(2) * 300.0 * 440.0;
             let ground = count(&picture, place, width, theme.card) as f32;
             assert!(ground > all * 0.98, "{how}: {ground} of {all}");
         }
@@ -828,7 +871,7 @@ fn splits(dark: bool) {
     let ground = |picture: &RgbaImage| count(picture, area, width, theme.card);
     assert!(ground(&all) > 10_000, "the panes have no bars");
     let asks = theme.card.blend(color(status::WAITING).opacity(0.18));
-    let asks = asks.blend(theme.term.opacity(crate::splits::DIM));
+    let asks = asks.blend(theme.term.opacity(crate::Wishes::default().dim));
     let left = Bounds::new(area.origin, size(area.size.width / 2.0, px(38.0)));
     assert!(count(&all, left, width, asks) > 1000, "the pane doesn't say that it asks");
     does(&mut shot, Action::ToggleSplitZoom);
@@ -885,7 +928,7 @@ fn comes_back(dark: bool) {
         let name = |pane: PaneId| pane.number().to_string();
         let texts = it.shells().map(|(id, it)| (name(id), it.read(cx).printed(LINES)().unwrap()));
         let texts: HashMap<_, _> = texts.collect();
-        (it.session(|pane| Some(name(pane)), |_| None, cx), texts)
+        (it.session(|pane| Some(name(pane)), |_| None, |_| None, cx), texts)
     });
 
     let Some(mut shot) = Shot::new((width, height), dark) else { return };
@@ -906,7 +949,7 @@ fn comes_back(dark: bool) {
     // Its pane isn't the one with the keyboard.
     let under = Hsla::from(gpui::rgb(0x0c78c8));
     let theme = shot.update(|it, _, _| it.theme);
-    let dimmed = under.blend(theme.term.opacity(crate::splits::DIM));
+    let dimmed = under.blend(theme.term.opacity(crate::Wishes::default().dim));
     assert!(count(&picture, area, width, dimmed) > 100, "what was printed isn't there");
 }
 

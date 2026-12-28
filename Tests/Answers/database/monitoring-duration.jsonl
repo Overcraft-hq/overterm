@@ -1,0 +1,30 @@
+{"answer":"0 ms","input":{"seconds":"0.000000"}}
+{"answer":"0 ms","input":{"seconds":"0.000400"}}
+{"answer":"4 ms","input":{"seconds":"0.004000"}}
+{"answer":"1 ms","input":{"seconds":"0.000500"}}
+{"answer":"999 ms","input":{"seconds":"0.999400"}}
+{"answer":"1000 ms","input":{"seconds":"0.999600"}}
+{"answer":"1.0 s","input":{"seconds":"1.000000"}}
+{"answer":"1.2 s","input":{"seconds":"1.250000"}}
+{"answer":"1.4 s","input":{"seconds":"1.350000"}}
+{"answer":"59.9 s","input":{"seconds":"59.940000"}}
+{"answer":"60.0 s","input":{"seconds":"59.960000"}}
+{"answer":"1 min 0 s","input":{"seconds":"60.000000"}}
+{"answer":"1 min 15 s","input":{"seconds":"75.000000"}}
+{"answer":"59 min 59 s","input":{"seconds":"3599.900000"}}
+{"answer":"1 h 0 min","input":{"seconds":"3600.000000"}}
+{"answer":"1 h 1 min","input":{"seconds":"3661.000000"}}
+{"answer":"23 h 59 min","input":{"seconds":"86399.000000"}}
+{"answer":"1 d 0 h","input":{"seconds":"86400.000000"}}
+{"answer":"1 d 1 h","input":{"seconds":"90061.000000"}}
+{"answer":"11574 d 1 h","input":{"seconds":"1000000000.000000"}}
+{"answer":"1157407 d 9 h","input":{"seconds":"100000000000.000000"}}
+{"answer":"1e+12 s","input":{"seconds":"1000000000000.000000"}}
+{"answer":"1.5e+12 s","input":{"seconds":"1500000000000.000000"}}
+{"answer":"1.23e+14 s","input":{"seconds":"123456789012345.000000"}}
+{"answer":"-500 ms","input":{"seconds":"-0.500000"}}
+{"answer":"-5000 ms","input":{"seconds":"-5.000000"}}
+{"answer":"-1e+13 s","input":{"seconds":"-10000000000000.000000"}}
+{"answer":"—","input":{"seconds":"inf"}}
+{"answer":"—","input":{"seconds":"-inf"}}
+{"answer":"—","input":{"seconds":"nan"}}

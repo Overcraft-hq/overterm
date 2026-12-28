@@ -7,9 +7,10 @@ use std::time::{Duration, Instant};
 
 use ghostty_config::Action;
 use gpui::{
-    App, Context, Entity, Modifiers, MouseButton, Task, TestAppContext, VisualTestContext, Window,
-    px, size,
+    App, Context, Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, Window, px,
+    size,
 };
+use overterm_agents::brief::Brief;
 use overterm_layout::Opening;
 use overterm_platform::process::Processes;
 use overterm_platform::process::warden::Guard;
@@ -25,7 +26,7 @@ use overterm_window::{Host, Item, Panel, Takes, Workspace};
 use crate::every_page::EveryPage;
 use crate::panel::RootsPanel;
 use crate::plan::PlanView;
-use crate::{Around, EveryRoot, Known, Plans, ROOTS, Roots, Terraform, Whom};
+use crate::{Around, EveryRoot, Known, Plans, ROOTS, Roots, Terraform};
 
 const STAND_IN: &str = "overterm-terraform-stand-in";
 pub const SECRET: &str = "acme-hunter2";
@@ -94,11 +95,11 @@ pub fn production(root: &str) -> Marked {
 /// What was typed into a terminal: where, and what.
 pub type Typed = Rc<RefCell<Vec<(PathBuf, String)>>>;
 
-/// What was asked of the app: a file at a line, and words for an agent.
+/// What was asked of the app: a file at a line, and what an agent is to be asked about.
 #[derive(Clone, Default)]
 pub struct Asked {
     pub opened: Rc<RefCell<Vec<(PathBuf, usize)>>>,
-    pub told: Rc<RefCell<Vec<String>>>,
+    pub told: Rc<RefCell<Vec<Brief>>>,
     pub led: Rc<RefCell<Vec<Opens>>>,
 }
 
@@ -117,20 +118,6 @@ impl Around for Asked {
     fn go_to(&self, _: &mut Workspace, opens: &Opens, _: &mut Window, _: &mut Context<Workspace>) {
         self.led.borrow_mut().push(opens.clone());
     }
-
-    fn whom(&self, _: &Workspace, _: &Path, _: &mut Context<Workspace>) -> Task<Vec<Whom>> {
-        let told = self.told.clone();
-        let one = |name: &str, why: Option<&'static str>| {
-            let told = told.clone();
-            let tells = Rc::new(move |words, _: &mut Window, _: &mut App| {
-                told.borrow_mut().push(words);
-                Task::ready(why.map(Into::into))
-            });
-            Whom { name: name.to_owned().into(), tells }
-        };
-        let asks = "It asks something else by now. Nothing was pressed.";
-        Task::ready(vec![one("Ask in “claude”", None), one("Ask in “codex”", Some(asks))])
-    }
 }
 
 pub struct Scripted {
@@ -147,6 +134,16 @@ pub type Views = Rc<RefCell<Option<(Entity<RootsPanel>, Entity<PlanView>, Entity
 
 impl Host for Scripted {
     fn open_with(&self, _: Takes, _: &Workspace, _: &mut App) {}
+
+    fn ask_agent(
+        &self,
+        brief: Brief,
+        _: &mut Workspace,
+        _: &mut Window,
+        _: &mut Context<Workspace>,
+    ) {
+        self.asked.told.borrow_mut().push(brief);
+    }
 
     fn terminal(
         &self,

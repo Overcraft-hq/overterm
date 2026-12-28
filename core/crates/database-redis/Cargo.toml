@@ -12,9 +12,12 @@ workspace = true
 [dependencies]
 overterm-database = { path = "../database" }
 overterm-database-tls = { path = "../database-tls" }
+sha2.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] }
 zeroize.workspace = true
 
 [dev-dependencies]
+overterm-answers = { path = "../answers" }
+serde_json.workspace = true
 futures = { workspace = true, features = ["executor"] }
 tokio = { workspace = true, features = ["rt-multi-thread"] }

@@ -1,6 +1,7 @@
 //! The pane drawn, and its mouse.
 
 use crate::accessible;
+use crate::behind;
 use crate::icons::Icon;
 use crate::ink::{Glyph, Inks, RowInk, color, columns};
 use crate::input::PaneInput;
@@ -10,13 +11,14 @@ use crate::pictures::Picture;
 use crate::runs::Line;
 use crate::settings::Padding;
 use crate::sprites::Shape;
+use ghostty_config::PictureFit;
 use ghostty_vt::{CursorShape, Frame, Layer, Rgb, Underline};
 use gpui::{
-    A11ySubtreeBuilder, App, Bounds, ContentMask, CursorStyle, DispatchPhase, Element, ElementId,
-    Entity, FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
-    LayoutId, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels, Point,
-    ScrollEvent, Size, Style, TransformationMatrix, Window, accesskit, fill, point, px, relative,
-    size,
+    A11ySubtreeBuilder, App, Bounds, ContentMask, Corners, CursorStyle, DispatchPhase, Element,
+    ElementId, Entity, FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, Hsla,
+    InspectorElementId, LayoutId, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder,
+    Pixels, Point, RenderImage, ScrollEvent, Size, Style, TransformationMatrix, Window, accesskit,
+    fill, point, px, relative, size,
 };
 use std::ops::Range;
 use std::panic::Location;
@@ -45,6 +47,8 @@ pub struct Drawing {
     /// What a search found, the chosen one last.
     pub marks: Vec<Mark>,
     pub pictures: Vec<Picture>,
+    /// The person's, under all of it.
+    pub behind: Option<(Arc<RenderImage>, PictureFit)>,
     /// Behind what is selected, and of the text in it.
     pub selection: (Rgb, Rgb),
     /// The cursor's, and that of the character under a block.
@@ -142,7 +146,7 @@ impl Element for TerminalElement {
         let Prepared { drawing, hitbox } = prepared;
         window.set_cursor_style(drawing.pointer, hitbox);
         window.handle_input(&self.focus, PaneInput::new(&self.pane), cx);
-        window.paint_quad(fill(bounds, color(drawing.frame.colors.background)));
+        ground(bounds, drawing, 1.0, window);
         let mask = ContentMask { bounds: self.grid(bounds, drawing) };
         window.with_content_mask(Some(mask), |window| {
             Painter { origin: corner(bounds, drawing), drawing, part: 1.0 }.paint(window, cx);
@@ -253,13 +257,24 @@ impl Element for TerminalSketch {
         cx: &mut App,
     ) {
         let Some(drawing) = drawing else { return };
-        window.paint_quad(fill(bounds, color(drawing.frame.colors.background)));
+        ground(bounds, drawing, self.part, window);
         let Padding { left, top, .. } = drawing.padding;
         let origin = bounds.origin + point(px(left * self.part), px(top * self.part));
         // The pane may have been larger when it was last seen.
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             Painter { origin, drawing, part: self.part }.paint(window, cx);
         });
+    }
+}
+
+/// The pane's ground, and the person's picture on it. `part` is of a pane's own size.
+fn ground(bounds: Bounds<Pixels>, drawing: &Drawing, part: f32, window: &mut Window) {
+    window.paint_quad(fill(bounds, color(drawing.frame.colors.background)));
+    if let Some((image, fit)) = &drawing.behind {
+        let size = image.size(0).map(|it| it.0 as f32);
+        let at =
+            behind::place(*fit, bounds, [size.width, size.height], part / drawing.metrics.scale);
+        let _ = window.paint_image(bounds, at, Corners::default(), image.clone(), 0, false);
     }
 }
 

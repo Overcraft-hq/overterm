@@ -383,8 +383,19 @@ impl Page {
                 )
                 .child(held.view.clone())
         });
+        // With no line, its place is the chart's all the same, as the Swift
+        // app's is: what is further down doesn't move as answers come, nor
+        // comes on the screen for a moment before they have.
         let why = panel.why.clone().or_else(|| (!has_lines).then(|| "No data".to_owned()));
-        column().gap(px(4.0)).child(head).children(drawn).children(why.map(|it| note(it, theme)))
+        let (empty, why) = match drawn {
+            Some(_) => (None, why),
+            None => {
+                let place = div().h(px(HEIGHT)).flex().items_center().justify_center();
+                (Some(place.children(why.map(|it| note(it, theme)))), None)
+            }
+        };
+        let column = column().gap(px(4.0)).child(head).children(drawn).children(empty);
+        column.children(why.map(|it| note(it, theme)))
     }
 
     fn chart_menu(
@@ -393,7 +404,7 @@ impl Page {
         view: &gpui::Entity<ChartView>,
         cx: &mut Context<Self>,
     ) -> Vec<Entry> {
-        let view = view.clone();
+        let (view, end) = (view.clone(), view.read(cx).chart().window.end);
         let mut entries = vec![Self::entry("Copy Values as CSV", false, cx, move |this, cx| {
             let text = {
                 let view = view.read(cx);
@@ -407,6 +418,20 @@ impl Page {
                 this.copy(text.clone(), cx);
                 this.say("Copied.", cx);
             }));
+        }
+        // Of the panels of a pod: `Pod/namespace/name/container/its name/…`.
+        let mut parts = id.split('/');
+        if parts.next() == Some("Pod") {
+            let container = parts.nth(2).filter(|it| *it == "container").and_then(|_| parts.next());
+            let container = container.map(str::to_owned);
+            let at = self.charts().and_then(|it| it.pointer.read(cx).moment());
+            let at = at.unwrap_or(end);
+            entries.insert(
+                0,
+                Self::entry("Logs from Here", false, cx, move |this, cx| {
+                    this.log_from(container.clone(), at, cx);
+                }),
+            );
         }
         let not = |words: &'static str, why: &'static str| {
             let item = MenuItem::new(words, |_, _| {}).enabled(false);

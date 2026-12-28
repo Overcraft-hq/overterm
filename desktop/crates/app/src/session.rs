@@ -18,9 +18,10 @@ use overterm_layout::{PaneId, SavedAgent, Session, trimmed};
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::TerminalPane;
 use overterm_window::{Recalled, Workspace};
+use serde_json::Value;
 
 use crate::agents::{Agents, kept};
-use crate::kept::write;
+use crate::kept::{sweep, write};
 use crate::panes::{Open, Panes};
 use crate::settings::{Changed, Settings};
 
@@ -35,8 +36,13 @@ const SOON: Duration = Duration::from_secs(1);
 const PASS: Duration = Duration::from_secs(30);
 /// The app was quit and is started again at once: the one before writes its last
 /// word for so long. A program it starts just then has the lock, too, until it
-/// is one of its own.
-const LEAVES: Duration = Duration::from_millis(500);
+/// is one of its own. Its last write is synced to the disk, which a busy
+/// Windows, a scanner looking at each new file, has taken past half a second
+/// for; given up on, this run restores nothing and keeps nothing, while the
+/// wait costs only a second app beside a first, which is rare.
+const LEAVES: Duration = Duration::from_secs(2);
+/// A file being written that is untouched for so long was a killed run's.
+const ABANDONED: Duration = Duration::from_secs(60);
 /// More than the lines there can be of a wide screen. A larger file isn't ours.
 const LARGEST: u64 = 16 << 20;
 
@@ -202,6 +208,12 @@ impl Keeper {
         self.agents.update(cx, |it, cx| {
             it.goes_on(pane, kept, conversation, saved.isolation.clone(), cx);
         });
+    }
+
+    /// Prompts waited in that pane.
+    pub fn waits(&self, pane: &Entity<TerminalPane>, prompts: Value, its: bool, cx: &mut App) {
+        let all = self.agents.read(cx).prompts().clone();
+        all.update(cx, |it, cx| it.restores(pane, prompts, its, cx));
     }
 
     /// Whether the panes are to be looked at: another program was begun in one, or it is
@@ -374,7 +386,9 @@ impl Keeper {
             let name = |pane: PaneId| {
                 self.copies.get(&pane).filter(|_| keeps && shells.contains(&pane))?.name.clone()
             };
-            window.session(name, |it| self.agents.read(cx).saved(it), cx)
+            let agents = self.agents.read(cx);
+            let prompts = agents.prompts().read(cx);
+            window.session(name, |it| agents.saved(it), |it| prompts.kept(it), cx)
         });
         let all = Session::combining(windows.filter(|it| !it.tabs.is_empty()));
         let saved_at = self.copied.filter(|_| !all.scrollbacks().is_empty());
@@ -455,6 +469,9 @@ impl Disk {
             }
         }
         fs::create_dir_all(self.folder.join(TEXTS))?;
+        // What a run that was killed was writing when it was.
+        sweep(&self.folder, ABANDONED);
+        sweep(&self.folder.join(TEXTS), ABANDONED);
         let session = match self.read() {
             Ok(session) => session,
             Err(error) if error.kind() == io::ErrorKind::NotFound => Session::default(),
@@ -507,7 +524,11 @@ impl Disk {
             self.tidy(self.run.trim_end_matches(LAST), &names);
         }
         self.is_over = true;
-        self.lock = None;
+        // Said, not left to the handle's closing: Windows frees the locks of a
+        // closed handle when it gets to it.
+        if let Some(held) = self.lock.take() {
+            let _ = held.unlock();
+        }
     }
 
     /// The file of a text, unless its name is another place's.

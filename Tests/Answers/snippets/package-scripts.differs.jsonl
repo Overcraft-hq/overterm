@@ -1,0 +1,1 @@
+{"input":{"text":"{\"scripts\":{\"x\":\"a\",\"x\":\"b\"}}"},"rust":[["x","b"]],"why":"A key written twice: JSONSerialization keeps the first, Rust the last — as JavaScript's JSON.parse does, so the body shown is the one `npm run x` runs."}

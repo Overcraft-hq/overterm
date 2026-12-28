@@ -1,0 +1,7 @@
+{"answer":"Scrolled to y=0 of 0 (the top).","input":{"maxX":0,"maxY":0,"x":0,"y":0}}
+{"answer":"Scrolled to y=400 of 2000.","input":{"maxX":0,"maxY":2000,"x":0,"y":400}}
+{"answer":"Scrolled to y=1999 of 2000 (the bottom).","input":{"maxX":0,"maxY":2000,"x":0,"y":1999.5}}
+{"answer":"Scrolled to y=2000 of 2000 (the bottom).","input":{"maxX":0,"maxY":2000,"x":0,"y":2000}}
+{"answer":"Scrolled to y=-5 of 2000 (the top).","input":{"maxX":0,"maxY":2000,"x":0,"y":-5}}
+{"answer":"Scrolled to y=800 of 2000, x=120 of 300.","input":{"maxX":300,"maxY":2000,"x":120.7,"y":800.89999999999998}}
+{"answer":"Scrolled to y=10 of 0.","input":{"maxX":0,"maxY":0,"x":0,"y":10}}

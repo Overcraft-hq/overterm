@@ -1,0 +1,24 @@
+{"answer":{"shows":false,"words":null},"input":{"state":null,"takenOver":false}}
+{"answer":{"shows":true,"words":null},"input":{"state":null,"takenOver":true}}
+{"answer":{"shows":true,"words":"Claude Code in the tab “feat/x” is using this page."},"input":{"state":{"asker":"Claude Code in the tab “feat/x”","lastAction":null,"running":true},"takenOver":false}}
+{"answer":{"shows":true,"words":"You have taken over this page — Claude Code in the tab “feat/x” waits until you give it back."},"input":{"state":{"asker":"Claude Code in the tab “feat/x”","lastAction":null,"running":true},"takenOver":true}}
+{"answer":{"shows":true,"words":"Claude Code in the tab “main” is using this page — clicked “Save”."},"input":{"state":{"asker":"claude Code in the tab “main”","lastAction":"clicked “Save”","running":false},"takenOver":false}}
+{"answer":{"shows":true,"words":"You have taken over this page — claude Code in the tab “main” waits until you give it back."},"input":{"state":{"asker":"claude Code in the tab “main”","lastAction":"clicked “Save”","running":false},"takenOver":true}}
+{"answer":{"shows":true,"words":"Codex is using this page."},"input":{"state":{"asker":"codex","lastAction":"","running":true},"takenOver":false}}
+{"answer":{"shows":true,"words":"You have taken over this page — codex waits until you give it back."},"input":{"state":{"asker":"codex","lastAction":"","running":true},"takenOver":true}}
+{"answer":{"shows":true,"words":"Ünal's agent is using this page — typed into “Search”."},"input":{"state":{"asker":"ünal's agent","lastAction":"typed into “Search”","running":true},"takenOver":false}}
+{"answer":{"shows":true,"words":"You have taken over this page — ünal's agent waits until you give it back."},"input":{"state":{"asker":"ünal's agent","lastAction":"typed into “Search”","running":true},"takenOver":true}}
+{"answer":{"shows":true,"words":" is using this page."},"input":{"state":{"asker":"","lastAction":null,"running":false},"takenOver":false}}
+{"answer":{"shows":true,"words":"You have taken over this page —  waits until you give it back."},"input":{"state":{"asker":"","lastAction":null,"running":false},"takenOver":true}}
+{"answer":true,"input":{"allowsWhileTakenOver":"browser_tabs"}}
+{"answer":false,"input":{"allowsWhileTakenOver":"browser_click"}}
+{"answer":false,"input":{"allowsWhileTakenOver":"browser_tab_select"}}
+{"answer":false,"input":{"allowsWhileTakenOver":""}}
+{"answer":"✦ 3 actions","input":{"summary":[3,0,0]}}
+{"answer":"✦ 1 action · 1 refused · 1 failed","input":{"summary":[1,1,1]}}
+{"answer":"The person has taken over this page and is using it now. Wait until they give it back; browser_tabs still lists this tab's pages.","input":"takenOverRefusal"}
+{"answer":"The person stopped this call from the browser. Ask them before trying again.","input":"stoppedByPerson"}
+{"answer":"The person took over this page while the call ran: it was ended. Wait until they give it back.","input":"takenOverInFlight"}
+{"answer":3,"input":"linger"}
+{"answer":"Above the page","input":{"position":"top"}}
+{"answer":"Below the page","input":{"position":"bottom"}}

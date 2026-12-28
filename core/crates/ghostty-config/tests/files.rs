@@ -2,8 +2,8 @@
 
 use ghostty_config::{
     Action, Adjustment, Appearance, Binding, CellColor, ClipboardAccess, Command, CopyOnSelect,
-    CursorStyle, Keybinds, Loaded, OptionAsAlt, Places, Reader, Reason, Rgb, ScrollMultiplier,
-    ShellIntegration, Theme,
+    CursorStyle, Keybinds, Loaded, OptionAsAlt, PictureFit, Places, Reader, Reason, Rgb,
+    ScrollMultiplier, ShellIntegration, Theme,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -97,6 +97,9 @@ fn every_applied_key_is_read() {
         cursor-style = block_hollow
         cursor-style-blink = false
         minimum-contrast = 1.1
+        background-image = ../sea.png
+        background-image-opacity = 0.4
+        background-image-fit = cover
         window-padding-x = 2, 4
         window-padding-y = 6
         scrollback-limit = 10_000_000
@@ -126,6 +129,9 @@ fn every_applied_key_is_read() {
     assert_eq!(config.font_family_bold_italic, ["Iosevka Term"]);
     let features: Vec<_> = config.font_features.iter().map(|f| (f.tag.as_str(), f.value)).collect();
     assert_eq!(features, [("calt", 0), ("ss01", 1), ("cv02", 3)]);
+    assert_eq!(config.background_image, Some(home.path().join(".config/ghostty/../sea.png")));
+    assert_eq!(config.background_image_opacity, Some(0.4));
+    assert_eq!(config.background_image_fit, Some(PictureFit::Cover));
     assert_eq!(config.font_size, Some(14.5));
     assert_eq!(config.cell_height, Some(Adjustment::Part(0.2)));
     assert_eq!(config.foreground, Some(Rgb::new(0xc0, 0xca, 0xf5)));
@@ -556,6 +562,32 @@ fn reading_again_says_what_changed() {
     let (after, changed) = reader.reload(&before, Appearance::Dark);
     assert_eq!(changed, ["font-size", "cursor-style", "keybind"]);
     assert_eq!(after.not_applied.len(), 1);
+}
+
+#[test]
+fn a_picture_is_named_as_a_file_is() {
+    let home = Home::new();
+    let named = |line: &str| {
+        home.write(".config/ghostty/config", line);
+        home.read().config.background_image
+    };
+    let sea = home.path().join("sea.png");
+    assert_eq!(named("background-image = ~/sea.png"), Some(sea.clone()));
+    assert_eq!(named(&format!("background-image = ?\"{}\"", sea.display())), Some(sea.clone()));
+    let beside = home.path().join(".config/ghostty").join("sea.png");
+    assert_eq!(named("background-image = sea.png"), Some(beside));
+    assert_eq!(named("background-image = sea.png\nbackground-image ="), None);
+
+    // An isolated run names none outside of its home.
+    let mut places = Places::new(home.path(), None);
+    places.within = Some(home.path().to_owned());
+    let isolated = Reader::new(places, Keybinds::new(), |_: &Binding| true);
+    let outside = Home::new().write("sea.png", "");
+    home.write(".config/ghostty/config", format!("background-image = {}", outside.display()));
+    assert_eq!(isolated.read(Appearance::Dark).config.background_image, None);
+    home.write("sea.png", "");
+    home.write(".config/ghostty/config", "background-image = ~/sea.png");
+    assert_eq!(isolated.read(Appearance::Dark).config.background_image, Some(sea));
 }
 
 /// The hard rule for isolated runs: whatever is written in its files, and

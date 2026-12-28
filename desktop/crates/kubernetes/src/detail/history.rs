@@ -24,23 +24,24 @@ fn sign(kind: Kind) -> Icon {
 }
 
 /// What is new, green, and what is no more, red.
+pub fn line(it: &Line, theme: &ChromeTheme) -> Div {
+    let (mark, ground, ink) = match it.change {
+        Change::Same => (" ", None, theme.text2),
+        Change::Added => ("+", Some(status::DONE), theme.text),
+        Change::Removed => ("-", Some(status::FAILED), theme.text),
+        Change::Skipped => ("⋯", None, theme.text3),
+    };
+    let row = text::row().text_color(ink).child(format!("{mark} {}", it.text));
+    row.when_some(ground, |row, ground| row.bg(color(ground).opacity(0.14)))
+}
+
 fn lines(lines: &[Line], theme: &ChromeTheme) -> Div {
-    let drawn = lines.iter().map(|it| {
-        let (mark, ground, ink) = match it.change {
-            Change::Same => (" ", None, theme.text2),
-            Change::Added => ("+", Some(status::DONE), theme.text),
-            Change::Removed => ("-", Some(status::FAILED), theme.text),
-            Change::Skipped => ("⋯", None, theme.text3),
-        };
-        let row = text::row().text_color(ink).child(format!("{mark} {}", it.text));
-        row.when_some(ground, |row, ground| row.bg(color(ground).opacity(0.14)))
-    });
     let frame = div().mt(px(4.0)).py(px(6.0)).rounded(px(6.0)).border_1().overflow_hidden();
     let frame = frame.border_color(theme.border);
     if lines.is_empty() {
         return frame.child(text::row().text_color(theme.text3).child("Nothing in its template."));
     }
-    frame.children(drawn)
+    frame.children(lines.iter().map(|it| line(it, theme)))
 }
 
 impl Page {

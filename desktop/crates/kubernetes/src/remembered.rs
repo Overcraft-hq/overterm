@@ -1,13 +1,57 @@
-//! What a person left the page with, in a file of its own: the context they looked at, the
-//! namespaces picked on each, and how each kind's list is laid out. Names and columns:
-//! nothing that was read from a cluster. A file that can't be read is as none.
+//! What a person left the page with: names and columns, and nothing that was read from a
+//! cluster.
+//!
+//! The context they looked at and the namespaces picked on each are in a file of the
+//! page's own; one that can't be read is as none. How each kind's list is laid out and how
+//! wide the detail is are the window's to keep, as every page's are.
 
 use std::collections::BTreeMap;
 
+use gpui::App;
 use overterm_kube_rows::scope::Scope;
 use overterm_kube_rows::shown::{Layout, Layouts};
 use overterm_platform::{Folder, Platform, kept};
+use overterm_resource_list::Detail;
+use overterm_window::{forget_look, keep_look, look};
 use serde::{Deserialize, Serialize};
+
+const PAGE: &str = "kubernetes";
+/// As [`Layouts`] writes itself, all kinds together: it keeps no more than it should.
+const LISTS: &str = "lists";
+const DETAIL: &str = "detail";
+
+pub fn layout(kind: &str, cx: &App) -> Layout {
+    layouts(cx).of(kind).into_owned()
+}
+
+fn layouts(cx: &App) -> Layouts {
+    look::<String>(PAGE, LISTS, cx).map(|it| Layouts::read(&it)).unwrap_or_default()
+}
+
+pub fn keep_layout(kind: &str, layout: Layout, cx: &mut App) {
+    let mut all = layouts(cx);
+    if all.set(kind, layout) {
+        keep_look(PAGE, LISTS, &all.to_string(), cx);
+    }
+}
+
+/// As wide as it was left.
+pub fn detail(cx: &App) -> Detail {
+    let mut detail = Detail::default();
+    detail.wanted = look::<f32>(PAGE, DETAIL, cx).filter(|it| it.is_finite() && *it > 0.0);
+    detail
+}
+
+/// While it is dragged it isn't left yet.
+pub fn keep_detail(pane: &Detail, cx: &mut App) {
+    if pane.is_dragged() || look::<f32>(PAGE, DETAIL, cx) == pane.wanted {
+        return;
+    }
+    match pane.wanted {
+        Some(wanted) => keep_look(PAGE, DETAIL, &wanted, cx),
+        None => forget_look(PAGE, DETAIL, cx),
+    }
+}
 
 const FILE: &str = "kubernetes.json";
 /// A longer one isn't ours.
@@ -22,64 +66,48 @@ struct Words {
     context: Option<String>,
     /// None picked is all of them.
     namespaces: BTreeMap<String, Vec<String>>,
-    /// As [`Layouts`] writes itself.
-    layouts: String,
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct Remembered {
-    words: Words,
-    layouts: Layouts,
-}
+pub struct Remembered(Words);
 
 impl Remembered {
     /// Blocks.
     pub fn read(platform: &Platform) -> Self {
         let file = platform.folders().path(Folder::Support).join(FILE);
         let read = kept::read(&file, LONGEST).ok().flatten();
-        let words: Words =
-            read.and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
-        Self { layouts: Layouts::read(&words.layouts), words }
+        Self(read.and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default())
     }
 
     /// Blocks.
     pub fn write(&self, platform: &Platform) -> std::io::Result<()> {
-        let words = Words { layouts: self.layouts.to_string(), ..self.words.clone() };
         let folder = platform.folders().make(Folder::Support)?;
-        kept::write(&folder.join(FILE), &serde_json::to_vec_pretty(&words)?)
+        kept::write(&folder.join(FILE), &serde_json::to_vec_pretty(&self.0)?)
     }
 
     pub fn context(&self) -> Option<&str> {
-        self.words.context.as_deref()
+        self.0.context.as_deref()
     }
 
     pub fn scope(&self, context: &str) -> Option<Scope> {
-        self.words.namespaces.get(context).map(Scope::of)
-    }
-
-    pub fn layout(&self, kind: &str) -> Layout {
-        self.layouts.of(kind).into_owned()
+        self.0.namespaces.get(context).map(Scope::of)
     }
 
     /// Each of these says whether anything is another.
     pub fn set_context(&mut self, context: &str) -> bool {
         let is_new = self.context() != Some(context);
-        self.words.context = Some(context.to_owned());
+        self.0.context = Some(context.to_owned());
         is_new
     }
 
     pub fn set_scope(&mut self, context: &str, scope: &Scope) -> bool {
-        let all = &mut self.words.namespaces;
+        let all = &mut self.0.namespaces;
         let is_new = all.get(context).map(Scope::of).as_ref() != Some(scope);
         if is_new && (all.len() < MOST || all.contains_key(context)) {
             let names = scope.names().take(MOST).map(Into::into).collect();
             all.insert(context.to_owned(), names);
         }
         is_new
-    }
-
-    pub fn set_layout(&mut self, kind: &str, layout: Layout) -> bool {
-        self.layouts.set(kind, layout)
     }
 }
 
@@ -88,6 +116,28 @@ mod tests {
     use super::*;
     use overterm_platform::App;
 
+    #[gpui::test]
+    fn the_windows_keep_how_a_list_is_laid_out(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            let wide = Layout { wide: true, ..Layout::default() };
+            keep_layout("pods", wide.clone(), cx);
+            keep_layout("nodes", wide, cx);
+            keep_layout("nodes", Layout::default(), cx);
+            assert!(layout("pods", cx).wide && !layout("nodes", cx).wide);
+            assert_eq!(detail(cx).wanted, None);
+            let mut wide = Detail::default();
+            wide.wanted = Some(500.0);
+            keep_detail(&wide, cx);
+            assert_eq!(detail(cx).wanted, Some(500.0));
+            keep_detail(&Detail::default(), cx);
+            assert_eq!(detail(cx).wanted, None);
+            // A file that somebody wrote in.
+            keep_look(PAGE, LISTS, &3, cx);
+            keep_look(PAGE, DETAIL, &-4.0, cx);
+            assert_eq!((layout("pods", cx), detail(cx).wanted), (Layout::default(), None));
+        });
+    }
+
     #[test]
     fn it_comes_back() {
         let platform = Platform::isolated(App::OVERTERM).unwrap();
@@ -95,14 +145,12 @@ mod tests {
         assert!(kept.set_context("fake-dev") && !kept.set_context("fake-dev"));
         assert!(kept.set_scope("fake-dev", &Scope::of(["shop", "pay"])));
         assert!(kept.set_scope("kind", &Scope::all()));
-        assert!(kept.set_layout("pods", Layout { wide: true, ..Layout::default() }));
         kept.write(&platform).unwrap();
         let mut again = Remembered::read(&platform);
         assert_eq!(again.context(), Some("fake-dev"));
         assert_eq!(again.scope("fake-dev"), Some(Scope::of(["pay", "shop"])));
         assert_eq!(again.scope("kind"), Some(Scope::all()), "all is a choice, too");
         assert_eq!(again.scope("other"), None);
-        assert!(again.layout("pods").wide && !again.layout("nodes").wide);
         assert!(!again.set_scope("kind", &Scope::all()));
         let file = platform.folders().path(Folder::Support).join(FILE);
         std::fs::write(file, "{\"context\": 3").unwrap();

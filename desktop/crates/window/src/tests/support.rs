@@ -15,8 +15,8 @@ use overterm_layout::{Aside, PaneId, Sidebar, TabId};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
 use crate::{
-    About, ChromeTheme, Entry, Front, Host, Icon, Item, MenuItem, Panel, PanelCommand, Runs, Says,
-    Stands, TAB_LIST, TabList, Takes, TellCheckout, Wishes, Word, Workspace,
+    About, ChromeTheme, Entry, Front, Host, Icon, Item, MenuItem, Moment, Panel, PanelCommand, Row,
+    RowKind, Runs, Says, Stands, TAB_LIST, TabList, Takes, TellCheckout, Wishes, Word, Workspace,
 };
 
 /// Where a file would be: it takes the keyboard, and that is all.
@@ -134,6 +134,11 @@ impl Panel for Board {
 
     fn apply(&self, _: &ChromeTheme, _: &mut App) {}
 
+    fn rows(&self, _: &Front, _: &mut App) -> Option<Task<Vec<Row>>> {
+        self.told.borrow_mut().push(format!("{} rows", self.about.id));
+        Some(Task::ready(vec![Row::new(RowKind::Port, self.about.id, self.about.name, |_, _| {})]))
+    }
+
     fn run(&self, command: &'static str, _: &mut Window, _: &mut App) {
         self.told.borrow_mut().push(format!("{} does {command}", self.about.id));
     }
@@ -192,6 +197,8 @@ pub(crate) struct Scripted {
     pub agents: RefCell<Vec<(Agent, Option<PathBuf>)>>,
     /// The words in panes' bars that were pressed.
     pub pressed: RefCell<Vec<(EntityId, Word)>>,
+    /// The moments of the agents, and where they were.
+    pub moments: RefCell<Vec<(Moment, Agent, PathBuf)>>,
     pub fails: Cell<bool>,
     pub boards: Cell<&'static [About]>,
     /// What the panels were told, one after another.
@@ -215,6 +222,10 @@ pub(crate) struct Scripted {
     /// What wants a window of its own.
     pub takes: RefCell<Vec<Takes>>,
     pub wishes: Cell<Wishes>,
+    /// How often a bell was heard.
+    pub rung: Cell<usize>,
+    /// What was to go to an agent.
+    pub briefs: RefCell<Vec<overterm_agents::brief::Brief>>,
 }
 
 impl Scripted {
@@ -226,6 +237,7 @@ impl Scripted {
             opened: RefCell::default(),
             agents: RefCell::default(),
             pressed: RefCell::default(),
+            moments: RefCell::default(),
             fails: Cell::new(false),
             boards: Cell::new(&[]),
             told: Rc::default(),
@@ -241,11 +253,17 @@ impl Scripted {
             info: RefCell::default(),
             takes: RefCell::default(),
             wishes: Cell::default(),
+            rung: Cell::default(),
+            briefs: RefCell::default(),
         }
     }
 }
 
 impl Host for Scripted {
+    fn agent_is_at(&self, moment: Moment, agent: Agent, folder: &Path, _: &mut Context<Workspace>) {
+        self.moments.borrow_mut().push((moment, agent, folder.to_owned()));
+    }
+
     fn terminal(
         &self,
         directory: Option<PathBuf>,
@@ -270,6 +288,16 @@ impl Host for Scripted {
         self.terminal(directory, window, cx)
     }
 
+    fn ask_agent(
+        &self,
+        brief: overterm_agents::brief::Brief,
+        _: &mut Workspace,
+        _: &mut Window,
+        _: &mut Context<Workspace>,
+    ) {
+        self.briefs.borrow_mut().push(brief);
+    }
+
     fn runs(&self, terminal: &Entity<TerminalPane>, _: &App) -> Runs {
         let busy = self.busy.borrow().contains(&terminal.entity_id());
         Box::new(move || busy)
@@ -292,6 +320,10 @@ impl Host for Scripted {
 
     fn wishes(&self, _: &App) -> Wishes {
         self.wishes.get()
+    }
+
+    fn rings(&self, _: &Window) {
+        self.rung.set(self.rung.get() + 1);
     }
 
     fn tell_checkout(&self, directory: PathBuf, tell: TellCheckout, _: &App) -> Task<()> {

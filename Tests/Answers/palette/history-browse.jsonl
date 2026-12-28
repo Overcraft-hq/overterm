@@ -1,0 +1,80 @@
+{"answer":[["cargo test","/code"],["ls -la",null],["docker compose up","/code/app-2"],["git stash","/code/app"],["git status","/code/app"],["npm run build","/code/app"],["npm run build","/code/other"],["make test","/code/app/sub"]],"input":{"checkout":null,"failedOnly":false,"text":"","thisCheckout":false}}
+{"answer":[["cargo test","/code"],["ls -la",null],["docker compose up","/code/app-2"],["git stash","/code/app"],["git status","/code/app"],["npm run build","/code/app"],["npm run build","/code/other"],["make test","/code/app/sub"]],"input":{"checkout":"/code/app","failedOnly":false,"text":"","thisCheckout":false}}
+{"answer":[["cargo test","/code"],["ls -la",null],["docker compose up","/code/app-2"],["git stash","/code/app"],["git status","/code/app"],["npm run build","/code/app"],["npm run build","/code/other"],["make test","/code/app/sub"]],"input":{"checkout":"/code/app/","failedOnly":false,"text":"","thisCheckout":false}}
+{"answer":[["cargo test","/code"],["ls -la",null],["docker compose up","/code/app-2"],["git stash","/code/app"],["git status","/code/app"],["npm run build","/code/app"],["npm run build","/code/other"],["make test","/code/app/sub"]],"input":{"checkout":"/","failedOnly":false,"text":"","thisCheckout":false}}
+{"answer":[["cargo test","/code"],["ls -la",null],["docker compose up","/code/app-2"],["git stash","/code/app"],["git status","/code/app"],["npm run build","/code/app"],["npm run build","/code/other"],["make test","/code/app/sub"]],"input":{"checkout":null,"failedOnly":false,"text":"","thisCheckout":true}}
+{"answer":[["git stash","/code/app"],["git status","/code/app"],["npm run build","/code/app"],["make test","/code/app/sub"]],"input":{"checkout":"/code/app","failedOnly":false,"text":"","thisCheckout":true}}
+{"answer":[["git stash","/code/app"],["git status","/code/app"],["npm run build","/code/app"],["make test","/code/app/sub"]],"input":{"checkout":"/code/app/","failedOnly":false,"text":"","thisCheckout":true}}
+{"answer":[["cargo test","/code"],["docker compose up","/code/app-2"],["git stash","/code/app"],["git status","/code/app"],["npm run build","/code/app"],["npm run build","/code/other"],["make test","/code/app/sub"]],"input":{"checkout":"/","failedOnly":false,"text":"","thisCheckout":true}}
+{"answer":[["npm run build","/code/app"],["make test","/code/app/sub"]],"input":{"checkout":null,"failedOnly":true,"text":"","thisCheckout":false}}
+{"answer":[["npm run build","/code/app"],["make test","/code/app/sub"]],"input":{"checkout":"/code/app","failedOnly":true,"text":"","thisCheckout":false}}
+{"answer":[["npm run build","/code/app"],["make test","/code/app/sub"]],"input":{"checkout":"/code/app/","failedOnly":true,"text":"","thisCheckout":false}}
+{"answer":[["npm run build","/code/app"],["make test","/code/app/sub"]],"input":{"checkout":"/","failedOnly":true,"text":"","thisCheckout":false}}
+{"answer":[["npm run build","/code/app"],["make test","/code/app/sub"]],"input":{"checkout":null,"failedOnly":true,"text":"","thisCheckout":true}}
+{"answer":[["npm run build","/code/app"],["make test","/code/app/sub"]],"input":{"checkout":"/code/app","failedOnly":true,"text":"","thisCheckout":true}}
+{"answer":[["npm run build","/code/app"],["make test","/code/app/sub"]],"input":{"checkout":"/code/app/","failedOnly":true,"text":"","thisCheckout":true}}
+{"answer":[["npm run build","/code/app"],["make test","/code/app/sub"]],"input":{"checkout":"/","failedOnly":true,"text":"","thisCheckout":true}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"checkout":null,"failedOnly":false,"text":"npm","thisCheckout":false}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"checkout":"/code/app","failedOnly":false,"text":"npm","thisCheckout":false}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"checkout":"/code/app/","failedOnly":false,"text":"npm","thisCheckout":false}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"checkout":"/","failedOnly":false,"text":"npm","thisCheckout":false}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"checkout":null,"failedOnly":false,"text":"npm","thisCheckout":true}}
+{"answer":[["npm run build","/code/app"]],"input":{"checkout":"/code/app","failedOnly":false,"text":"npm","thisCheckout":true}}
+{"answer":[["npm run build","/code/app"]],"input":{"checkout":"/code/app/","failedOnly":false,"text":"npm","thisCheckout":true}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"checkout":"/","failedOnly":false,"text":"npm","thisCheckout":true}}
+{"answer":[["npm run build","/code/app"]],"input":{"checkout":null,"failedOnly":true,"text":"npm","thisCheckout":false}}
+{"answer":[["npm run build","/code/app"]],"input":{"checkout":"/code/app","failedOnly":true,"text":"npm","thisCheckout":false}}
+{"answer":[["npm run build","/code/app"]],"input":{"checkout":"/code/app/","failedOnly":true,"text":"npm","thisCheckout":false}}
+{"answer":[["npm run build","/code/app"]],"input":{"checkout":"/","failedOnly":true,"text":"npm","thisCheckout":false}}
+{"answer":[["npm run build","/code/app"]],"input":{"checkout":null,"failedOnly":true,"text":"npm","thisCheckout":true}}
+{"answer":[["npm run build","/code/app"]],"input":{"checkout":"/code/app","failedOnly":true,"text":"npm","thisCheckout":true}}
+{"answer":[["npm run build","/code/app"]],"input":{"checkout":"/code/app/","failedOnly":true,"text":"npm","thisCheckout":true}}
+{"answer":[["npm run build","/code/app"]],"input":{"checkout":"/","failedOnly":true,"text":"npm","thisCheckout":true}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"checkout":null,"failedOnly":false,"text":"RUN BUILD","thisCheckout":false}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"checkout":"/code/app","failedOnly":false,"text":"RUN BUILD","thisCheckout":false}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"checkout":"/code/app/","failedOnly":false,"text":"RUN BUILD","thisCheckout":false}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"checkout":"/","failedOnly":false,"text":"RUN BUILD","thisCheckout":false}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"checkout":null,"failedOnly":false,"text":"RUN BUILD","thisCheckout":true}}
+{"answer":[["npm run build","/code/app"]],"input":{"checkout":"/code/app","failedOnly":false,"text":"RUN BUILD","thisCheckout":true}}
+{"answer":[["npm run build","/code/app"]],"input":{"checkout":"/code/app/","failedOnly":false,"text":"RUN BUILD","thisCheckout":true}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"checkout":"/","failedOnly":false,"text":"RUN BUILD","thisCheckout":true}}
+{"answer":[["npm run build","/code/app"]],"input":{"checkout":null,"failedOnly":true,"text":"RUN BUILD","thisCheckout":false}}
+{"answer":[["npm run build","/code/app"]],"input":{"checkout":"/code/app","failedOnly":true,"text":"RUN BUILD","thisCheckout":false}}
+{"answer":[["npm run build","/code/app"]],"input":{"checkout":"/code/app/","failedOnly":true,"text":"RUN BUILD","thisCheckout":false}}
+{"answer":[["npm run build","/code/app"]],"input":{"checkout":"/","failedOnly":true,"text":"RUN BUILD","thisCheckout":false}}
+{"answer":[["npm run build","/code/app"]],"input":{"checkout":null,"failedOnly":true,"text":"RUN BUILD","thisCheckout":true}}
+{"answer":[["npm run build","/code/app"]],"input":{"checkout":"/code/app","failedOnly":true,"text":"RUN BUILD","thisCheckout":true}}
+{"answer":[["npm run build","/code/app"]],"input":{"checkout":"/code/app/","failedOnly":true,"text":"RUN BUILD","thisCheckout":true}}
+{"answer":[["npm run build","/code/app"]],"input":{"checkout":"/","failedOnly":true,"text":"RUN BUILD","thisCheckout":true}}
+{"answer":[["git stash","/code/app"],["git status","/code/app"]],"input":{"checkout":null,"failedOnly":false,"text":"git st","thisCheckout":false}}
+{"answer":[["git stash","/code/app"],["git status","/code/app"]],"input":{"checkout":"/code/app","failedOnly":false,"text":"git st","thisCheckout":false}}
+{"answer":[["git stash","/code/app"],["git status","/code/app"]],"input":{"checkout":"/code/app/","failedOnly":false,"text":"git st","thisCheckout":false}}
+{"answer":[["git stash","/code/app"],["git status","/code/app"]],"input":{"checkout":"/","failedOnly":false,"text":"git st","thisCheckout":false}}
+{"answer":[["git stash","/code/app"],["git status","/code/app"]],"input":{"checkout":null,"failedOnly":false,"text":"git st","thisCheckout":true}}
+{"answer":[["git stash","/code/app"],["git status","/code/app"]],"input":{"checkout":"/code/app","failedOnly":false,"text":"git st","thisCheckout":true}}
+{"answer":[["git stash","/code/app"],["git status","/code/app"]],"input":{"checkout":"/code/app/","failedOnly":false,"text":"git st","thisCheckout":true}}
+{"answer":[["git stash","/code/app"],["git status","/code/app"]],"input":{"checkout":"/","failedOnly":false,"text":"git st","thisCheckout":true}}
+{"answer":[],"input":{"checkout":null,"failedOnly":true,"text":"git st","thisCheckout":false}}
+{"answer":[],"input":{"checkout":"/code/app","failedOnly":true,"text":"git st","thisCheckout":false}}
+{"answer":[],"input":{"checkout":"/code/app/","failedOnly":true,"text":"git st","thisCheckout":false}}
+{"answer":[],"input":{"checkout":"/","failedOnly":true,"text":"git st","thisCheckout":false}}
+{"answer":[],"input":{"checkout":null,"failedOnly":true,"text":"git st","thisCheckout":true}}
+{"answer":[],"input":{"checkout":"/code/app","failedOnly":true,"text":"git st","thisCheckout":true}}
+{"answer":[],"input":{"checkout":"/code/app/","failedOnly":true,"text":"git st","thisCheckout":true}}
+{"answer":[],"input":{"checkout":"/","failedOnly":true,"text":"git st","thisCheckout":true}}
+{"answer":[],"input":{"checkout":null,"failedOnly":false,"text":"zzz","thisCheckout":false}}
+{"answer":[],"input":{"checkout":"/code/app","failedOnly":false,"text":"zzz","thisCheckout":false}}
+{"answer":[],"input":{"checkout":"/code/app/","failedOnly":false,"text":"zzz","thisCheckout":false}}
+{"answer":[],"input":{"checkout":"/","failedOnly":false,"text":"zzz","thisCheckout":false}}
+{"answer":[],"input":{"checkout":null,"failedOnly":false,"text":"zzz","thisCheckout":true}}
+{"answer":[],"input":{"checkout":"/code/app","failedOnly":false,"text":"zzz","thisCheckout":true}}
+{"answer":[],"input":{"checkout":"/code/app/","failedOnly":false,"text":"zzz","thisCheckout":true}}
+{"answer":[],"input":{"checkout":"/","failedOnly":false,"text":"zzz","thisCheckout":true}}
+{"answer":[],"input":{"checkout":null,"failedOnly":true,"text":"zzz","thisCheckout":false}}
+{"answer":[],"input":{"checkout":"/code/app","failedOnly":true,"text":"zzz","thisCheckout":false}}
+{"answer":[],"input":{"checkout":"/code/app/","failedOnly":true,"text":"zzz","thisCheckout":false}}
+{"answer":[],"input":{"checkout":"/","failedOnly":true,"text":"zzz","thisCheckout":false}}
+{"answer":[],"input":{"checkout":null,"failedOnly":true,"text":"zzz","thisCheckout":true}}
+{"answer":[],"input":{"checkout":"/code/app","failedOnly":true,"text":"zzz","thisCheckout":true}}
+{"answer":[],"input":{"checkout":"/code/app/","failedOnly":true,"text":"zzz","thisCheckout":true}}
+{"answer":[],"input":{"checkout":"/","failedOnly":true,"text":"zzz","thisCheckout":true}}

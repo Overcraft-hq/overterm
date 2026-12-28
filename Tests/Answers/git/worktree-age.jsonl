@@ -1,0 +1,11 @@
+{"answer":"now","input":{"seconds":0}}
+{"answer":"now","input":{"seconds":59}}
+{"answer":"1m","input":{"seconds":60}}
+{"answer":"59m","input":{"seconds":3599}}
+{"answer":"1h","input":{"seconds":3600}}
+{"answer":"23h","input":{"seconds":86399}}
+{"answer":"1d","input":{"seconds":86400}}
+{"answer":"13d","input":{"seconds":1123200}}
+{"answer":"2w","input":{"seconds":1209600}}
+{"answer":"14w","input":{"seconds":8640000}}
+{"answer":"now","input":{"seconds":-10}}

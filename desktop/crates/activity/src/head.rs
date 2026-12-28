@@ -9,8 +9,9 @@ use gpui::{
 use overterm_activity::list::{Grouping, Scope};
 use overterm_activity::page::{Section, Summary, thousands};
 use overterm_activity::text::count;
+use overterm_resource_list as parts;
 use overterm_resource_list::filter_box;
-use overterm_window::{Entry, Icon, MenuItem, button, icon, tip};
+use overterm_window::{Entry, Icon, MenuItem, button, tip};
 
 use crate::keys::{Does, seconds};
 use crate::page::ActivityPage;
@@ -63,30 +64,13 @@ impl ActivityPage {
         does: Does,
         cx: &Context<Self>,
     ) -> Stateful<Div> {
-        let theme = &self.theme;
-        let (words, hovered) = (words.into(), theme.row_hovered);
-        div()
-            .id(id)
-            .role(Role::Button)
-            .aria_label(words.clone())
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(4.0))
-            .h(px(22.0))
-            .px(px(6.0))
-            .rounded(px(6.0))
-            .text_size(px(11.0))
-            .text_color(theme.text2)
-            .hover(move |style| style.bg(hovered))
-            .child(words)
-            .tooltip(tip(help, theme))
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                window.focus(&this.focus, cx);
-                this.said = None;
-                this.does(does, window, cx);
-                cx.notify();
-            }))
+        let press = cx.listener(move |this, _: &ClickEvent, window, cx| {
+            window.focus(&this.focus, cx);
+            this.said = None;
+            this.does(does, window, cx);
+            cx.notify();
+        });
+        parts::words(id, words, help, &self.theme).on_click(press)
     }
 
     pub(crate) fn head(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
@@ -128,27 +112,19 @@ impl ActivityPage {
             }),
         );
         let title = div().flex_none().text_size(px(20.0)).font_weight(FontWeight::SEMIBOLD);
-        // The first to give way in a narrow window.
+        // The first to give way.
         let counts = counts.map(|it| div().truncate().text_color(theme.text2).child(it));
-        div()
-            .flex_none()
-            .h(px(56.0))
-            .pl(px(20.0))
-            .pr(px(12.0))
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .child(title.child("Activity"))
-            .child(div().flex_1().min_w_0().pl(px(4.0)).children(counts))
-            .children(scope)
-            .children(connections)
-            .children(grouping)
-            .children(tree)
-            .child(everyone)
-            .child(self.filter_box())
-            .child(self.filters_button(cx))
-            .child(pause)
-            .child(keys)
+        let left = div().flex().items_center().gap(px(10.0)).min_w_0();
+        let left = left.child(title.child("Activity")).children(counts);
+        let mut controls: Vec<AnyElement> = Vec::new();
+        controls.extend(scope.map(IntoElement::into_any_element));
+        controls.extend(connections.map(IntoElement::into_any_element));
+        controls.extend(grouping.map(IntoElement::into_any_element));
+        controls.extend(tree.map(IntoElement::into_any_element));
+        let filter = self.filter_box().into_any_element();
+        let filters = self.filters_button(cx).into_any_element();
+        controls.extend([everyone.into_any_element(), filter, filters, pause.into_any_element()]);
+        parts::head(left, controls, keys)
     }
 
     fn filter_box(&self) -> impl IntoElement + use<> {
@@ -188,9 +164,7 @@ impl ActivityPage {
     }
 
     fn grouping_menu(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let theme = &self.theme;
-        let words: SharedString = format!("Group: {}", self.grouping.title()).into();
-        let hovered = theme.row_hovered;
+        let words = format!("Group: {}", self.grouping.title());
         let open = cx.listener(|this, event: &ClickEvent, window, cx| {
             window.focus(&this.focus, cx);
             let page = cx.entity().downgrade();
@@ -210,27 +184,8 @@ impl ActivityPage {
                 it.open_menu(entries, at, window, cx);
             });
         });
-        div()
-            .id("grouping")
-            .role(Role::Button)
-            .aria_label(words.clone())
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(3.0))
-            .h(px(22.0))
-            .px(px(6.0))
-            .rounded(px(6.0))
-            .text_size(px(11.0))
-            .text_color(theme.text2)
-            .hover(move |style| style.bg(hovered))
-            .child(words)
-            .child(icon(Icon::DOWN, px(9.0), theme.text3))
-            .tooltip(tip(
-                "Group by checkout, tab, agent, app, user or none — G steps to the next",
-                theme,
-            ))
-            .on_click(open)
+        let help = "Group by checkout, tab, agent, app, user or none — G steps to the next";
+        parts::choice("grouping", words, help, &self.theme).on_click(open)
     }
 
     /// A sentence in the line below, on more than one where it is long.

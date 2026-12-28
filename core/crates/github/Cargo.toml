@@ -10,6 +10,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# A review is posted as the Swift app writes its body: JSONSerialization's bytes.
+overterm-foundation = { path = "../foundation" }
 # gh runs as git does: its environment names no other repository.
 overterm-git = { path = "../git" }
 # A failed job's log is shown with its credentials masked.

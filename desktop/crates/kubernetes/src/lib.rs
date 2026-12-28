@@ -2,12 +2,16 @@
 //! lies behind a row. It only reads. What would change a cluster, or open something in one,
 //! is there and says why it can't be done yet.
 
+mod asking;
 mod catalog;
 mod clusters;
 mod command;
+mod compare;
 mod detail;
+mod gitops;
 mod glance;
 mod health;
+mod helm;
 mod keys;
 mod kubectl;
 mod list;
@@ -16,11 +20,14 @@ mod over;
 mod page;
 mod panel;
 mod picker;
+mod quick;
 mod remembered;
+mod switcher;
+mod terminal;
 mod view;
 
 pub use clusters::{Clusters, Opener, Options};
-pub use panel::{Finds, KUBERNETES, Known, Kubernetes, Types, show_cluster};
+pub use panel::{Finds, KUBERNETES, Known, Kubernetes, Typed, Types, show_cluster};
 
 #[cfg(test)]
 mod tests;

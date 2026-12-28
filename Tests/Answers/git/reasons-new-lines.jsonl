@@ -1,0 +1,11 @@
+{"answer":[10,11],"input":{"hunk":"@@ -10 +10,2 @@\n"}}
+{"answer":[3,4],"input":{"hunk":"@@ -4,2 +3,0 @@ func\n"}}
+{"answer":[1,1],"input":{"hunk":"@@ -1 +1 @@\n"}}
+{"answer":[1,1],"input":{"hunk":"@@ -0,0 +0,0 @@\n"}}
+{"answer":null,"input":{"hunk":"@@ -1 +x @@"}}
+{"answer":[5,5],"input":{"hunk":"@@ -1,2 +5,x @@"}}
+{"answer":null,"input":{"hunk":"@ -1 +1 @"}}
+{"answer":null,"input":{"hunk":"@@ -1\n"}}
+{"answer":[7,7],"input":{"hunk":"@@ -3 +7,1"}}
+{"answer":null,"input":{"hunk":""}}
+{"answer":[2,4],"input":{"hunk":"@@ -1,1 +2,3,4 @@"}}

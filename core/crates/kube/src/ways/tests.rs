@@ -15,8 +15,12 @@ use crate::Kubeconfigs;
 use crate::proxy::tests::server::Server;
 
 /// What a kubeconfig of the test's own says.
+/// Always in the same file for a test, so that what is in it is what differs.
 pub(crate) fn contexts(text: &str) -> Contexts {
-    let platform = Platform::isolated(App::OVERTERM).unwrap();
+    thread_local! {
+        static OWN: Platform = Platform::isolated(App::OVERTERM).unwrap();
+    }
+    let platform = OWN.with(Platform::clone);
     let file = platform.folders().make(Folder::Home).unwrap().join("contexts");
     std::fs::write(&file, text).unwrap();
     let environment = platform.environment().with("KUBECONFIG", &file);

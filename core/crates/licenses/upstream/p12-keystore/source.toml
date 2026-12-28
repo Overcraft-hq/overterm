@@ -1,0 +1,7 @@
+# Neither the crate nor its repository holds a text (its Cargo.toml says MIT OR Apache-2.0).
+url = "https://github.com/ancwrd1/p12-keystore"
+commit = "8d4bf1bb62433fc1730bcdc87f44f913751cd22a"
+note = "The authors published no licence text, neither with this version nor in its repository. Its package says MIT OR Apache-2.0."
+
+[crates]
+p12-keystore = "0.4"

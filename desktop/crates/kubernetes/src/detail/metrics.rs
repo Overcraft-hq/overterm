@@ -115,6 +115,13 @@ pub struct Charts {
 }
 
 impl Charts {
+    /// Those that are typed in now.
+    pub fn fields(&self) -> impl Iterator<Item = &Entity<Field>> {
+        self.dates.iter().flat_map(|it| [&it.from, &it.to])
+    }
+}
+
+impl Charts {
     fn new(cx: &mut Cx<Page>) -> Self {
         Self {
             pointer: cx.new(|_| Pointer::default()),
@@ -173,7 +180,7 @@ impl Page {
             && !self.wants_no_numbers()
     }
 
-    fn wants_no_numbers(&self) -> bool {
+    pub(super) fn wants_no_numbers(&self) -> bool {
         let set = self.looks.as_ref().map(|it| it.context.settings.metrics);
         set == Some(Some(Metrics::Nothing))
     }
@@ -209,8 +216,11 @@ impl Page {
                 (charts._reads, charts.on_screen) = (None, Vec::new());
             }
             // The cluster as a whole says itself what it wants.
+            let samples = self.pod_measured().map(Sampled::Pod).into_iter().collect();
             if let Some(looks) = self.looks.as_ref() {
-                looks.numbers.update(cx, |it, _| it.show(own, Wanted::default()));
+                looks
+                    .numbers
+                    .update(cx, |it, _| it.show(own, Wanted { samples, reads: Vec::new() }));
             }
             return;
         }
@@ -544,6 +554,8 @@ impl Page {
         if self.is_charting() && !self.charting.is_paused {
             self.show_charts(cx);
             self.draw_charts(cx);
+        } else if self.pod_measured().is_some() {
+            cx.notify();
         }
     }
 
@@ -579,6 +591,19 @@ impl Page {
         let later = charts.later.iter().map(|it| asked_later(&subject, it.0, when, &saved));
         all.extend(later);
         Some(all)
+    }
+
+    /// Whether the charts that always show were asked for, and nothing was said yet.
+    fn awaits_first(&self, cx: &gpui::App) -> bool {
+        let stand = self.stand_of_charts(cx);
+        let first = stand.and_then(|it| self.asked_now(it)).and_then(|it| it.into_iter().next());
+        let reads = self.looks.as_ref().and_then(|it| it.numbers.read(cx).reads());
+        let (Some(first), Some(reads)) = (first, reads) else { return false };
+        reads.read(|it| {
+            let is_silent =
+                it.reading(&first).is_none_or(|it| it.at.is_none() && it.problem.is_none());
+            is_silent && it.why_not().is_none()
+        })
     }
 
     /// The queries that weren't answered, and what is to be said of how it stands.

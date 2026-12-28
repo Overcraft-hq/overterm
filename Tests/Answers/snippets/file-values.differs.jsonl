@@ -1,0 +1,1 @@
+{"input":{"file":"/repo/acme/café.md","line":1,"root":"/repo/acme","selection":"naïve"},"rust":{"file":"café.md","line":"1","selection":"naïve"},"why":"Foundation gives a file URL's path decomposed (NFD); Rust types the path as it was given. The Mac's disk takes both for the same name, and on Linux and Windows only the given one is the file."}

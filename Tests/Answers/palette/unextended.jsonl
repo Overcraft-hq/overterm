@@ -1,0 +1,7 @@
+{"answer":"git status","input":": 1699999999:0;git status"}
+{"answer":"git status","input":"git status"}
+{"answer":"ls","input":"  : 1:0;  ls  "}
+{"answer":":no semicolon","input":":no semicolon"}
+{"answer":";","input":";"}
+{"answer":"","input":": 1:0;"}
+{"answer":"plain","input":"  plain  "}

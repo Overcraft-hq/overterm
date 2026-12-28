@@ -1,0 +1,40 @@
+{"answer":"A name, please.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"\",\"kind\":\"postgres\",\"host\":\"db\"}"}}
+{"answer":"A name, please.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"  \",\"kind\":\"postgres\",\"host\":\"db\"}"}}
+{"answer":"The host, please.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"Shop\",\"kind\":\"postgres\",\"host\":\"\"}"}}
+{"answer":"The host, please.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"Shop\",\"kind\":\"postgres\",\"host\":\" \"}"}}
+{"answer":null,"input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"Shop\",\"kind\":\"postgres\",\"host\":\"db\"}"}}
+{"answer":"The port is 1 to 65535.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"Shop\",\"kind\":\"postgres\",\"host\":\"db\",\"port\":0}"}}
+{"answer":null,"input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"Shop\",\"kind\":\"postgres\",\"host\":\"db\",\"port\":65535}"}}
+{"answer":"The port is 1 to 65535.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"Shop\",\"kind\":\"postgres\",\"host\":\"db\",\"port\":65536}"}}
+{"answer":"The SSH host, please.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"Shop\",\"kind\":\"postgres\",\"host\":\"db\",\"sshEnabled\":true}"}}
+{"answer":null,"input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"Shop\",\"kind\":\"postgres\",\"host\":\"db\",\"sshEnabled\":true,\"sshHost\":\"bastion\"}"}}
+{"answer":null,"input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"Shop\",\"kind\":\"clickhouse\",\"host\":\"db\",\"sshEnabled\":true,\"sshHost\":\"b\"}"}}
+{"answer":"Choose the database file.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"Local\",\"kind\":\"sqlite\"}"}}
+{"answer":null,"input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"Local\",\"kind\":\"sqlite\",\"filePath\":\"~/a.db\"}"}}
+{"answer":"Choose the database file, or keep it in memory.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"Duck\",\"kind\":\"duckdb\"}"}}
+{"answer":null,"input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"Duck\",\"kind\":\"duckdb\",\"filePath\":\":memory:\"}"}}
+{"answer":"The project, please.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"BQ\",\"kind\":\"bigquery\"}"}}
+{"answer":null,"input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"BQ\",\"kind\":\"bigquery\",\"project\":\"p\"}"}}
+{"answer":"The project, please.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"GCS\",\"kind\":\"gcs\"}"}}
+{"answer":"The endpoint, please.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"S3\",\"kind\":\"s3\",\"host\":\"\"}"}}
+{"answer":"The access key, or an AWS profile.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"S3\",\"kind\":\"s3\",\"host\":\"s3.amazonaws.com\"}"}}
+{"answer":null,"input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"S3\",\"kind\":\"s3\",\"host\":\"s3.amazonaws.com\",\"user\":\"AKIA\"}"}}
+{"answer":null,"input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"S3\",\"kind\":\"s3\",\"host\":\"s3.amazonaws.com\",\"awsProfile\":\"dev\"}"}}
+{"answer":"The service name, please — FREEPDB1, XEPDB1, ORCLPDB1…","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"Ora\",\"kind\":\"oracle\",\"host\":\"db\"}"}}
+{"answer":"The SID, please.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"Ora\",\"kind\":\"oracle\",\"host\":\"db\",\"location\":\"sid\"}"}}
+{"answer":null,"input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"Ora\",\"kind\":\"oracle\",\"host\":\"db\",\"database\":\"FREEPDB1\"}"}}
+{"answer":"The database is a number: 0, 1, 2…","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"Cache\",\"kind\":\"redis\",\"host\":\"r\",\"database\":\"x\"}"}}
+{"answer":"The database is a number: 0, 1, 2…","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"Cache\",\"kind\":\"redis\",\"host\":\"r\",\"database\":\"-1\"}"}}
+{"answer":null,"input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"Cache\",\"kind\":\"redis\",\"host\":\"r\",\"database\":\"3\"}"}}
+{"answer":"Through a tunnel, one broker: its address — a cluster's other brokers can't be reached that way.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"K\",\"kind\":\"kafka\",\"host\":\"a:9092,b:9092\",\"sshEnabled\":true,\"sshHost\":\"b\"}"}}
+{"answer":"A client certificate is presented over TLS: turn TLS on.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"K\",\"kind\":\"kafka\",\"host\":\"a\",\"clientCertificate\":\"pem\",\"sslMode\":\"disable\"}"}}
+{"answer":"Choose the client certificate's PEM file.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"K\",\"kind\":\"kafka\",\"host\":\"a\",\"clientCertificate\":\"pem\",\"sslMode\":\"require\"}"}}
+{"answer":null,"input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"K\",\"kind\":\"kafka\",\"host\":\"a\",\"clientCertificate\":\"pkcs12\",\"sslMode\":\"require\"}"}}
+{"answer":"OAUTHBEARER signs in with a client ID, please.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"K\",\"kind\":\"kafka\",\"host\":\"a\",\"authSource\":\" oauthbearer \"}"}}
+{"answer":"The Kerberos service name is the principal's first part only — kafka, not kafka/host@REALM.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"K\",\"kind\":\"kafka\",\"host\":\"a\",\"authSource\":\"GSSAPI\",\"kerberosService\":\"kafka/h@R\"}"}}
+{"answer":"The Kerberos service name is the principal's first part only — kafka, not kafka/host@REALM.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"K\",\"kind\":\"kafka\",\"host\":\"a\",\"authSource\":\"GSSAPI\",\"kerberosService\":\"ka fka\"}"}}
+{"answer":null,"input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"K\",\"kind\":\"kafka\",\"host\":\"a\",\"authSource\":\"GSSAPI\",\"kerberosService\":\" kafka \"}"}}
+{"answer":"Through a tunnel, one host: the cluster's endpoint or the primary — not an srv name or a list.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"M\",\"kind\":\"mongodb\",\"host\":\"a,b\",\"sshEnabled\":true,\"sshHost\":\"b\"}"}}
+{"answer":"Through a tunnel, one host: the cluster's endpoint or the primary — not an srv name or a list.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"M\",\"kind\":\"mongodb\",\"host\":\"a\",\"srv\":true,\"sshEnabled\":true,\"sshHost\":\"b\"}"}}
+{"answer":null,"input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"M\",\"kind\":\"documentdb\",\"host\":\"a\",\"sshEnabled\":true,\"sshHost\":\"b\"}"}}
+{"answer":"The host, please.","input":{"entry":"{\"id\":\"0F8B1E3A-6C2D-4B5E-9A7F-1D2C3B4A5E6F\",\"name\":\"P\",\"kind\":\"prometheus\",\"host\":\"\"}"}}

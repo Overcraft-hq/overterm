@@ -13,6 +13,8 @@ workspace = true
 futures.workspace = true
 # One object, as somebody looks at it.
 overterm-kube-detail = { path = "../kube-detail" }
+# What Argo CD and Flux deploy, and which objects tell of it.
+overterm-kube-gitops = { path = "../kube-gitops" }
 # The paths of a Prometheus that are let through, and what is asked of it.
 overterm-kube-metrics = { path = "../kube-metrics" }
 overterm-kube-prometheus = { path = "../kube-prometheus" }
@@ -26,6 +28,8 @@ overterm-platform = { path = "../platform" }
 # What a person set for a context.
 overterm-settings = { path = "../settings" }
 saphyr-parser.workspace = true
+# YAML that no name in it can break.
+serde_json.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]

@@ -191,8 +191,15 @@ fn a_hook_reaches_the_window_and_no_tool() {
         let back = says(&desk.one, &format!("{count}"));
         assert_eq!((back.status, back.body.as_str()), (202, ""));
     }
-    let stranger = Agent { key: desk.two.key.clone(), ..desk.one.clone() };
-    assert_eq!(says(&stranger, "not mine").status, 401);
+    // Else any program here could say that an agent's turn is over.
+    let with = |key: &str| Agent { key: key.into(), ..desk.one.clone() };
+    let others = Agent { pane: "two".into(), ..desk.one.clone() };
+    for stranger in [with(&desk.two.key), with(""), with("a guess"), others] {
+        assert_eq!(says(&stranger, "not mine").status, 401, "{} {}", stranger.pane, stranger.key);
+    }
+    let without = "POST /hook/one HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nContent-Length: 2\r\n\r\n{}";
+    let without = without.replace("PORT", &desk.one.port.to_string());
+    assert_eq!(send(desk.one.port, without.as_bytes()).unwrap().status, 401);
     let heard: Vec<_> = (0..20).map(|count| ("one".to_owned(), count.to_string())).collect();
     assert_eq!(*lock(&desk.window.hooks), heard);
 }

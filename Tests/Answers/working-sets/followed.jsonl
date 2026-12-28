@@ -1,0 +1,15 @@
+{"answer":"http://localhost:18080/v1","input":{"moves":{"3000":3000,"5432":15432,"8080":18080},"value":"http://localhost:8080/v1"}}
+{"answer":"http://127.0.0.1:18080","input":{"moves":{"3000":3000,"5432":15432,"8080":18080},"value":"http://127.0.0.1:8080"}}
+{"answer":null,"input":{"moves":{"3000":3000,"5432":15432,"8080":18080},"value":"https://api.example.test:8080/v1"}}
+{"answer":null,"input":{"moves":{"3000":3000,"5432":15432,"8080":18080},"value":"http://localhost:3000"}}
+{"answer":null,"input":{"moves":{"3000":3000,"5432":15432,"8080":18080},"value":"{{host}}/v1"}}
+{"answer":"http://localhost:15432/db","input":{"moves":{"3000":3000,"5432":15432,"8080":18080},"value":" http://localhost:5432/db "}}
+{"answer":"http://LOCALHOST:18080/x?y=1#z","input":{"moves":{"3000":3000,"5432":15432,"8080":18080},"value":"http://LOCALHOST:8080/x?y=1#z"}}
+{"answer":"http://[::1]:18080/a","input":{"moves":{"3000":3000,"5432":15432,"8080":18080},"value":"http://[::1]:8080/a"}}
+{"answer":"http://0.0.0.0:18080","input":{"moves":{"3000":3000,"5432":15432,"8080":18080},"value":"http://0.0.0.0:8080"}}
+{"answer":null,"input":{"moves":{"3000":3000,"5432":15432,"8080":18080},"value":"http://localhost/x"}}
+{"answer":"postgres://user:pw@localhost:15432/shop","input":{"moves":{"3000":3000,"5432":15432,"8080":18080},"value":"postgres://user:pw@localhost:5432/shop"}}
+{"answer":null,"input":{"moves":{"3000":3000,"5432":15432,"8080":18080},"value":"http://localhost:9999"}}
+{"answer":null,"input":{"moves":{"3000":3000,"5432":15432,"8080":18080},"value":""}}
+{"answer":null,"input":{"moves":{"3000":3000,"5432":15432,"8080":18080},"value":"localhost:8080"}}
+{"answer":"http://localhost:18080/path%20with%20space","input":{"moves":{"3000":3000,"5432":15432,"8080":18080},"value":"http://localhost:8080/path with space"}}

@@ -5,9 +5,10 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use gpui::{AnyElement, ClickEvent, Context, Pixels, Point, SharedString, Window, prelude::*};
+use gpui::{AnyElement, Context, Pixels, Point, SharedString, Window, prelude::*};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
+use overterm_agents::brief::{Brief, Part};
 use overterm_field::here;
 use overterm_terraform::agent::{self, Doing, Fate, Titled};
 use overterm_terraform::diagnostic::Diagnostic;
@@ -20,7 +21,6 @@ use overterm_terraform_run::session::{How, InitRun, Place, PlanNow, PlanRun, Tes
 use overterm_terraform_run::{ApplyHow, ApplyRun, Patience, Scope, State};
 use overterm_window::{Entry, MenuItem, push};
 
-use crate::around::Whom;
 use crate::known::Shared;
 use crate::page::wide;
 use crate::plan::{Of, PLAN, Page, PlanView, Shows, Want};
@@ -380,76 +380,33 @@ impl PlanView {
     pub fn why_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         self.failed()?;
         let button = push("Ask Why…", false, &self.theme).debug_selector(|| "why".into());
-        let button = button.on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
-            this.ask_why(event.position(), window, cx);
+        let button = button.on_click(cx.listener(|this, _, window, cx| {
+            this.ask_why(window, cx);
         }));
         Some(button.into_any_element())
     }
 
-    /// Looks for whom it can be asked of, and lets the person choose. Nothing goes to any
-    /// before that.
-    pub fn ask_why(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    /// Puts together what an agent is told, for the sheet in which the person says which.
+    /// Nothing goes to any before that.
+    pub fn ask_why(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(failed) = self.failed() else { return };
-        let (shared, workspace) = (self.app.read(cx).shared.clone(), self.window.clone());
-        let (around, checkout) = (self.around.clone(), failed.of.place.checkout.clone());
-        self.says = Some("Looking for an agent…".into());
-        let words = cx.background_executor().spawn(async move { failed.words(&shared).await });
+        let shared = self.app.read(cx).shared.clone();
+        let workspace = self.window.clone();
+        self.says = Some("Reading the root…".into());
+        let brief = cx.background_executor().spawn(async move { failed.brief(&shared).await });
         cx.spawn_in(window, async move |this, cx| {
-            let whom = workspace.update(cx, |it, cx| around.whom(it, &checkout, cx));
-            let whom = match whom {
-                Ok(whom) => whom.await,
-                Err(_) => return,
-            };
-            let words = words.await;
-            let _ = here::update(&this, cx, |this, window, cx| {
+            let brief = brief.await;
+            let brief = here::update(&this, cx, |this, _, cx| {
                 this.says = None;
                 cx.notify();
-                match words {
-                    Ok(words) => this.choose(whom, words, at, window, cx),
-                    Err(why) => this.says = Some(why.into()),
-                }
+                brief.map_err(|why| this.says = Some(why.into())).ok()
             });
+            if let Some(brief) = brief.flatten() {
+                here::update(&workspace, cx, |it, window, cx| it.ask_agent(brief, window, cx));
+            }
         })
         .detach();
         cx.notify();
-    }
-
-    fn choose(
-        &mut self,
-        whom: Vec<Whom>,
-        words: String,
-        at: Point<Pixels>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let mut entries: Vec<Entry> = Vec::new();
-        for one in whom {
-            let words = words.clone();
-            let tells = one.tells;
-            let item = self.item(cx, one.name, move |this, window, cx| {
-                this.says = Some("Handing it over…".into());
-                cx.notify();
-                let told = tells(words.clone(), window, cx);
-                cx.spawn(async move |this, cx| {
-                    let why = told.await;
-                    let _ = this.update(cx, |this, cx| {
-                        let done = "It was asked. The answer comes in its tab.";
-                        this.says = Some(why.unwrap_or_else(|| done.into()));
-                        cx.notify();
-                    });
-                })
-                .detach();
-            });
-            entries.push(item.into());
-        }
-        if !entries.is_empty() {
-            entries.push(Entry::Line);
-        }
-        let copy = self.item(cx, "Copy the Question", move |this, window, cx| {
-            this.copy(words.clone(), "The question is copied.", window, cx);
-        });
-        entries.push(copy.into());
-        self.open_menu(entries, at, window, cx);
     }
 }
 
@@ -482,7 +439,7 @@ fn failed_test(run: &TestRun, of: Of) -> Option<Failed> {
 
 impl Failed {
     /// With what the root says by now, or why it can't be read.
-    async fn words(&self, shared: &Shared) -> Result<String, String> {
+    async fn brief(&self, shared: &Shared) -> Result<Brief, String> {
         let place = &self.of.place;
         let gone = || format!("{} can’t be read.", name(&place.root));
         let overview: Arc<Overview> = self.of.overview(shared).ok_or_else(gone)?;
@@ -498,7 +455,7 @@ impl Failed {
             "" => root.workspace.name().unwrap_or_default(),
             named => named,
         };
-        Ok(agent::failure(&agent::Failure {
+        let told = agent::failure(&agent::Failure {
             doing: self.doing,
             path: &place.root,
             root: &root,
@@ -511,6 +468,27 @@ impl Failed {
             facts: &self.facts,
             log: &self.log,
             now: Timestamp::now().to_zoned_datetime(TimeZone::system()),
-        }))
+        });
+        let doing = match self.doing {
+            Doing::Plan => "plan",
+            Doing::Init => "init",
+            Doing::Validate => "validate",
+            Doing::Test => "test",
+            Doing::Apply(_) => "apply",
+        };
+        let how = match self.doing {
+            Doing::Apply(Fate::NotKnown) => "whose end isn’t known",
+            Doing::Apply(Fate::NeverBegan) => "which never began",
+            _ => "which failed",
+        };
+        Ok(Brief {
+            subject: format!("terraform {doing} in {}, {how}", name(&place.root)),
+            text: told.text,
+            parts: told.log.map(|it| Part::new("Its last lines", it)).into_iter().collect(),
+            question: told.question,
+            is_made: true,
+            folder: Some(place.checkout.clone()),
+            ..Brief::default()
+        })
     }
 }

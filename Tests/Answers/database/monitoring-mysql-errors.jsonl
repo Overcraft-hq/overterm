@@ -1,0 +1,4 @@
+{"answer":true,"input":"SELECT command denied to user 'ot'@'%' for table 'slow_log'"}
+{"answer":true,"input":"Access denied; you need (at least one of) the PROCESS privilege(s)"}
+{"answer":false,"input":"Unknown column"}
+{"answer":false,"input":""}

@@ -233,6 +233,21 @@ impl Connection {
     /// One simple query: every statement in it run, the first rows' columns
     /// with their types, at most `limit` rows kept.
     pub async fn simple_query(&mut self, sql: &str, limit: usize) -> Result<QueryResult, Failure> {
+        self.counted_query(sql, limit).await.map(|it| it.0)
+    }
+
+    /// One simple query, and the rows its last statement changed, as its
+    /// command tag says (`UPDATE 1`, `INSERT 0 1`); 0 for a tag with no count.
+    pub async fn command(&mut self, sql: &str) -> Result<u64, Failure> {
+        self.counted_query(sql, 0).await.map(|it| it.1)
+    }
+
+    async fn counted_query(
+        &mut self,
+        sql: &str,
+        limit: usize,
+    ) -> Result<(QueryResult, u64), Failure> {
+        let mut changed = 0;
         let mut message = BytesMut::new();
         frontend::query(sql, &mut message).map_err(io)?;
         self.send(&message).await?;
@@ -265,6 +280,13 @@ impl Connection {
                     }
                     result.rows.push(row);
                 }
+                Message::CommandComplete(body) => {
+                    changed = body
+                        .tag()
+                        .ok()
+                        .and_then(|tag| tag.rsplit(' ').next()?.parse().ok())
+                        .unwrap_or(0);
+                }
                 Message::ErrorResponse(body) => {
                     if refused.is_none() {
                         refused = Some(server_error(&mut body.fields()));
@@ -285,7 +307,7 @@ impl Connection {
         }
         match refused {
             Some(error) => Err(Failure::Server(error)),
-            None => Ok(result),
+            None => Ok((result, changed)),
         }
     }
 

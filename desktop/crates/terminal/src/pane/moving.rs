@@ -18,7 +18,8 @@ impl TerminalPane {
             let at = window.mouse_position();
             self.report(MouseAction::Release, Some(button), at, window.modifiers());
         }
-        (self.dragging, self.link) = (None, None);
+        (self.dragging, self.link, self.pointing) = (None, None, None);
+        self.picked = false;
         self.composed("", window, cx);
         for picture in self.pictures.values().flatten() {
             let _ = window.drop_image(picture.clone());

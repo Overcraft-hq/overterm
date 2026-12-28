@@ -60,13 +60,17 @@ impl Workspace {
         (!self.panels.is_empty(), self.sidebar.is_open)
     }
 
+    pub(crate) fn in_front(&self, cx: &gpui::App) -> Front {
+        Front {
+            directory: self.directory().map(ToOwned::to_owned),
+            file: self.front_item().map(|it| it.file(cx)),
+        }
+    }
+
     /// Those that came on screen, went from it, or have something else in
     /// front of the person now are told so.
     pub(crate) fn tell_panels(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let front = Front {
-            directory: self.directory().map(ToOwned::to_owned),
-            file: self.front_item().map(|it| it.file(cx)),
-        };
+        let front = self.in_front(cx);
         let shown = [self.shown_panel(), self.shown_aside(), self.shown_page()];
         let shown = shown.map(|it| it.map(|it| it.about().id));
         for panel in self.panels.clone() {
@@ -111,6 +115,9 @@ impl Workspace {
         if self.sidebar == before {
             return;
         }
+        if before.shown(&panels).is_none() && self.shown_panel().is_some() {
+            self.put_view_away(window, cx);
+        }
         self.tell_panels(window, cx);
         if had {
             match self.shown_panel().map(|it| it.focus_handle(cx)) {
@@ -120,6 +127,11 @@ impl Workspace {
         }
         self.host.clone().keep_sidebar(&self.sidebar, cx);
         cx.notify();
+    }
+
+    /// A view at the right came and needs its room. The rail stays.
+    pub(crate) fn put_panel_away(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.change_sidebar(|sidebar, panels| sidebar.put_away(panels), window, cx);
     }
 
     pub fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -193,6 +205,11 @@ impl Workspace {
     ) {
         if self.page != page {
             self.page = page;
+            // A page that came takes its room; one that goes gives it to the
+            // view that sent it away.
+            if page.is_some() {
+                self.put_view_away(window, cx);
+            }
             self.settle(window, cx);
             self.focus_front(window, cx);
         }

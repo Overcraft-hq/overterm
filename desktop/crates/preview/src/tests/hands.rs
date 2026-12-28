@@ -187,6 +187,32 @@ fn a_moving_picture_plays_and_is_held(cx: &mut TestAppContext) {
     until(cx, "it goes on from there", |cx| color(cx) != held);
 }
 
+/// Where less is to move it stands until the person starts it.
+#[gpui::test]
+fn a_moving_picture_waits_where_less_is_to_move(cx: &mut TestAppContext) {
+    let Some(_closing) = can_read() else { return };
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("a.gif");
+    std::fs::write(&path, blinking()).unwrap();
+    let (pane, cx) = open(&path, cx);
+    let color = |cx: &mut VisualTestContext| {
+        pane.read_with(cx, |pane, cx| {
+            pane.picture().map(|view| view.read(cx).pixels().levels[0].rgba[0][0])
+        })
+    };
+    until(cx, "it is read", |cx| color(cx).is_some());
+    let first = color(cx);
+    for _ in 0..30 {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        cx.executor().advance_clock(std::time::Duration::from_millis(50));
+        cx.run_until_parked();
+        assert_eq!(color(cx), first);
+    }
+    cx.simulate_keystrokes("space");
+    until(cx, "it goes on", |cx| color(cx) != first);
+}
+
 #[gpui::test]
 fn the_keys_of_a_picture(cx: &mut TestAppContext) {
     let Some(_closing) = can_read() else { return };

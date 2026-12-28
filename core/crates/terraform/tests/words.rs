@@ -73,7 +73,7 @@ fn told_of(
     };
     fs::write(root.join(".terraform.lock.hcl"), (0..22).map(provider).collect::<String>()).unwrap();
     let checkout = Checkout::open(&desk.path().join("acme"), &desk.path().join("home")).unwrap();
-    failure(&Failure {
+    let told = failure(&Failure {
         doing,
         path: "live",
         root: &checkout.root("live").unwrap(),
@@ -86,7 +86,12 @@ fn told_of(
         facts,
         log,
         now: now(),
-    })
+    });
+    [Some(told.question), Some(told.text), told.log]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
 #[test]

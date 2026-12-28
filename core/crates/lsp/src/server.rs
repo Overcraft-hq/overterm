@@ -119,6 +119,8 @@ pub(crate) struct State {
     pub(crate) fault: Option<String>,
     /// It is to end and to start again.
     pub(crate) is_to_restart: bool,
+    /// It is to end at once, and never to start again.
+    pub(crate) is_held: bool,
     idle_since: Option<Instant>,
     pub(crate) watched: Arc<Watched>,
     /// How often `watched` changed in this run.
@@ -188,6 +190,7 @@ impl Server {
                 is_gone: false,
                 fault: None,
                 is_to_restart: false,
+                is_held: false,
                 idle_since: None,
                 watched: Arc::default(),
                 watched_count: 0,
@@ -321,7 +324,8 @@ impl Server {
         let mut state = self.state();
         self.start(&mut state);
         let version = state.texts.get(uri).map(|document| document.version);
-        let is_lost = matches!(state.stage, Stage::Missing | Stage::Failed) || self.host.is_over();
+        let is_over = state.is_held || self.host.is_over();
+        let is_lost = matches!(state.stage, Stage::Missing | Stage::Failed) || is_over;
         let Some(version) = version.filter(|_| !is_lost) else {
             drop(state);
             question.answer(Outcome::Fault(Fault::NoServer));
@@ -385,6 +389,11 @@ impl Server {
         wakes.iter().for_each(|wake| wake());
     }
 
+    pub(crate) fn hold(&self) {
+        self.state().is_held = true;
+        self.notify();
+    }
+
     pub(crate) fn log(&self) -> Vec<String> {
         self.state().log.iter().cloned().collect()
     }
@@ -404,7 +413,8 @@ impl Server {
     }
 
     fn start(self: &Arc<Self>, state: &mut State) {
-        if state.stage != Stage::Off || state.texts.is_empty() || self.host.is_over() {
+        let is_over = state.is_held || self.host.is_over();
+        if state.stage != Stage::Off || state.texts.is_empty() || is_over {
             return;
         }
         if let Some(why) = self.host.given_up(self.spec) {
@@ -531,7 +541,7 @@ impl Server {
         is_running: impl Fn() -> bool,
     ) -> Option<End> {
         let limits = &self.host.limits;
-        if self.host.is_over() || state.is_to_restart {
+        if self.host.is_over() || state.is_to_restart || state.is_held {
             return Some(End::Quiet);
         }
         if let Some(why) = state.fault.take() {

@@ -26,6 +26,7 @@ fn config(database: &str) -> RedisConfig {
         database: database.into(),
         ssl_mode: SslMode::Disable,
         server_name: None,
+        read_only: false,
     }
 }
 

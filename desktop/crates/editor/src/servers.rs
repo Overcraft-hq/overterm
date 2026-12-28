@@ -94,6 +94,12 @@ impl EditorPane {
     /// With the servers of the app, or without any: what one said goes too.
     pub fn set_servers(&mut self, servers: Option<Serving>, cx: &mut Context<Self>) {
         self.options.servers = servers;
+        self.serve_anew(cx);
+    }
+
+    /// What the file's server is to it is over, and whether another may start is asked: the
+    /// one there was has been ended, or may not be started any more.
+    pub fn serve_anew(&mut self, cx: &mut Context<Self>) {
         self.service = Service::default();
         self.gather_problems();
         self.serve(cx);

@@ -1,6 +1,7 @@
 //! What is done with a plan beside its apply.
 
 use gpui::TestAppContext;
+use overterm_agents::brief::{Brief, With};
 use overterm_terraform::marked::Marked;
 use overterm_terraform_run::session::PlanNow;
 use overterm_terraform_run::{Patience, Scope};
@@ -136,17 +137,20 @@ fn the_summary_has_nothing_that_is_secret(cx: &mut TestAppContext) {
     assert!(!text.contains("acme_disk.a") && !text.contains(SECRET), "{text}");
 }
 
-#[gpui::test]
-fn an_agent_is_asked_only_once_it_is_chosen(cx: &mut TestAppContext) {
-    let Some(mut stage) = stopped(cx, production("envs/dev")) else { return };
+/// What the window's sheet is given: nothing went to any agent before.
+fn told(stage: &mut Stage) -> Brief {
     stage.click("why");
-    stage.until("whom is asked", |it| !menu(it).is_empty());
-    assert!(stage.asked.told.borrow().is_empty());
-    let labels = menu(&mut stage);
-    assert_eq!(labels, ["Ask in “claude”", "Ask in “codex”", "-", "Copy the Question"]);
-    choose(&mut stage, "Ask in “claude”");
-    let told = stage.asked.told.borrow().clone();
-    assert_eq!(told.len(), 1);
+    stage.until("the sheet has it", |it| !it.asked.told.borrow().is_empty());
+    stage.asked.told.borrow_mut().pop().unwrap()
+}
+
+#[gpui::test]
+fn an_agent_is_told_what_stopped_it(cx: &mut TestAppContext) {
+    let Some(mut stage) = stopped(cx, production("envs/dev")) else { return };
+    let told = told(&mut stage);
+    assert!(told.is_made && told.folder.as_ref().is_some_and(|it| it.ends_with("shop")));
+    assert!(told.subject.starts_with("terraform plan in "), "{}", told.subject);
+    let whole = told.prompt(&told.question, With::default()).text;
     for word in [
         "can't take the state's lock",
         "Don't run force-unlock, plan or apply",
@@ -157,17 +161,9 @@ fn an_agent_is_asked_only_once_it_is_chosen(cx: &mut TestAppContext) {
         "Terraform 1.17.1.",
         "registry.terraform.io/acme/acme 1.0.0",
     ] {
-        assert!(told[0].contains(word), "{word}: {}", told[0]);
+        assert!(whole.contains(word), "{word}: {whole}");
     }
-    let says = stage.plans(|it, _, _| it.says.clone());
-    assert_eq!(says.as_deref(), Some("It was asked. The answer comes in its tab."));
-
-    // One that asks something itself gets nothing, and that is said.
-    stage.click("why");
-    stage.until("whom is asked", |it| !menu(it).is_empty());
-    choose(&mut stage, "Ask in “codex”");
-    let says = stage.plans(|it, _, _| it.says.clone());
-    assert!(says.is_some_and(|it| it.contains("Nothing was pressed")));
+    assert_eq!(stage.plans(|it, _, _| it.says.clone()), None);
 }
 
 #[gpui::test]
@@ -190,15 +186,12 @@ fn what_is_wrong_goes_there_masked(cx: &mut TestAppContext) {
     stage.cx.update(|w, cx| roots.update(cx, |it, cx| it.run(Job::Validate, w, cx)));
     stage
         .until("it is validated", |it| it.plans(|it, _, _| matches!(it.shows, Shows::Checked(..))));
-    stage.click("why");
-    stage.until("whom is asked", |it| !menu(it).is_empty());
-    choose(&mut stage, "Copy the Question");
-    let text = copied(&mut stage);
+    let told = told(&mut stage);
+    let text = told.prompt(&told.question, With::default()).text;
     assert!(text.starts_with("terraform validate fails in envs/dev."), "{text}");
     assert!(text.contains("Error: Unsupported argument (main.tf:12:3)"), "{text}");
     assert!(!text.contains(SECRET) && !text.contains('\u{1b}'), "{text}");
     assert!(!text.contains("production"), "nothing is marked: {text}");
-    assert!(stage.asked.told.borrow().is_empty());
 }
 
 /// As before any plan.
@@ -240,7 +233,10 @@ pub fn applies_badly(desk: &super::support::Desk) {
 }
 
 /// What an agent would be told of an apply that ended so.
-fn told_of_an_apply(cx: &mut TestAppContext, change: fn(&super::support::Desk)) -> Option<String> {
+fn told_of_an_apply(
+    cx: &mut TestAppContext,
+    change: fn(&super::support::Desk),
+) -> Option<(String, String)> {
     let mut stage = ready(cx, Marked::default(), change)?;
     stage.click("plan");
     super::runs::planned(&mut stage);
@@ -250,17 +246,15 @@ fn told_of_an_apply(cx: &mut TestAppContext, change: fn(&super::support::Desk)) 
     stage.until("it has ended", |it| {
         it.plans(|it, _, _| matches!(&it.shows, Shows::Apply(run) if run.is_over()))
     });
-    stage.click("why");
-    stage.until("whom is asked", |it| !menu(it).is_empty());
-    choose(&mut stage, "Copy the Question");
-    let text = copied(&mut stage);
+    let told = told(&mut stage);
+    let text = told.prompt(&told.question, With::default()).text;
     assert!(!text.contains(SECRET), "{text}");
-    Some(text)
+    Some((told.subject, text))
 }
 
 #[gpui::test]
 fn of_an_apply_that_failed_an_agent_only_explains(cx: &mut TestAppContext) {
-    let Some(text) = told_of_an_apply(cx, applies_badly) else { return };
+    let Some((subject, text)) = told_of_an_apply(cx, applies_badly) else { return };
     for words in [
         "terraform apply has failed in envs/dev. A part of it may have been applied.",
         "don't apply anything again",
@@ -273,6 +267,7 @@ fn of_an_apply_that_failed_an_agent_only_explains(cx: &mut TestAppContext) {
         assert!(text.contains(words), "{words}: {text}");
     }
     assert!(!text.contains("You may edit"), "{text}");
+    assert_eq!(subject, "terraform apply in envs/dev, which failed");
 }
 
 #[gpui::test]
@@ -281,7 +276,8 @@ fn an_end_that_nobody_knows_is_said_to_be_that(cx: &mut TestAppContext) {
         desk.says("apply.stdout", "");
         desk.says("apply.exit", "7");
     };
-    let Some(text) = told_of_an_apply(cx, crashes) else { return };
+    let Some((subject, text)) = told_of_an_apply(cx, crashes) else { return };
+    assert_eq!(subject, "terraform apply in envs/dev, whose end isn’t known");
     assert!(text.starts_with("How a terraform apply in envs/dev ended isn't known"), "{text}");
     assert!(text.contains("Not begun: ") && !text.contains("failed"), "{text}");
 }
@@ -313,10 +309,8 @@ fn tests_that_failed_go_there_with_their_runs(cx: &mut TestAppContext) {
     stage.until("it is tested", |it| {
         it.plans(|it, _, _| matches!(&it.shows, Shows::Test(run, _) if run.is_over()))
     });
-    stage.click("why");
-    stage.until("whom is asked", |it| !menu(it).is_empty());
-    choose(&mut stage, "Copy the Question");
-    let text = copied(&mut stage);
+    let told = told(&mut stage);
+    let text = told.prompt(&told.question, With::default()).text;
     assert!(text.starts_with("terraform test fails in envs/dev."), "{text}");
     assert!(text.contains("Runs that failed: plans in tests/net.tftest.hcl."), "{text}");
     assert!(text.contains("Error: Test assertion failed (tests/net.tftest.hcl:2:3)"), "{text}");

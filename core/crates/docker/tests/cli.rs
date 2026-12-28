@@ -51,6 +51,9 @@ case "$*" in
   "scout cves"*)
     printf '    i New version 1.18.1 available\n    v SBOM of image already cached, 212 packages indexed\n' >&2
     cat "$here/report"; exit 0;;
+  "buildx imagetools inspect nginx:1.27") printf 'Name:      docker.io/library/nginx:1.27\nDigest:    sha256:%s\n' "$(printf 'a%.0s' $(seq 64))"; exit 0;;
+  "buildx imagetools inspect ghcr.io/x/y:1") echo 'ERROR: dial tcp: lookup ghcr.io: i/o timeout' >&2; exit 1;;
+  "buildx imagetools inspect odd:1") echo 'nothing'; exit 0;;
   "desktop status --format json") echo '{"Status":"running"}'; exit 0;;
   failing) for n in 1 2 3 4 5 6; do echo "line $n" >&2; done; exit 3;;
   echo) printf 'one\ntwo\nthree'; exit 0;;
@@ -359,4 +362,27 @@ fn a_projects_facts_are_what_its_files_say() {
     let gone = read("shop", &missing);
     assert!(gone.passing, "no docker may pass: asked again");
     assert!(gone.problem.is_some());
+}
+
+#[test]
+fn a_registry_is_asked_through_buildx() {
+    use overterm_docker::image_updates::UpdateFailure;
+    let world = World::new();
+    let docker = world.cli("docker", None);
+    let named = docker.imagetools("nginx:1.27", "docker.io", &Cancel::new()).unwrap();
+    assert_eq!(named.digest, format!("sha256:{}", "a".repeat(64)));
+    assert_eq!(
+        docker.imagetools("ghcr.io/x/y:1", "ghcr.io", &Cancel::new()),
+        Err(UpdateFailure::Unreachable("ghcr.io didn't answer.".into()))
+    );
+    assert_eq!(
+        docker.imagetools("odd:1", "docker.io", &Cancel::new()),
+        Err(UpdateFailure::Reason("buildx's answer couldn't be read.".into()))
+    );
+    let cancel = Cancel::new();
+    cancel.cancel();
+    assert_eq!(
+        docker.imagetools("nginx:1.27", "docker.io", &cancel),
+        Err(UpdateFailure::Cancelled)
+    );
 }

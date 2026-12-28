@@ -12,6 +12,8 @@ ghostty-config = { path = "../../../core/crates/ghostty-config" }
 ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
 gpui.workspace = true
 overterm-agents = { path = "../../../core/crates/agents" }
+# What the window says of itself to a scenario, and how it is driven.
+overterm-e2e = { path = "../e2e" }
 overterm-field = { path = "../field" }
 overterm-fonts = { path = "../fonts" }
 overterm-layout = { path = "../../../core/crates/layout" }
@@ -21,6 +23,7 @@ overterm-terminal = { path = "../terminal" }
 # Which of its commands print what is kept nowhere.
 overterm-terraform = { path = "../../../core/crates/terraform" }
 serde.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }

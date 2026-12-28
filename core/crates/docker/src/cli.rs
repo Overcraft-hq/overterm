@@ -22,6 +22,7 @@ use crate::builds::{self, BuildDetail, BuildRecord};
 use crate::compose::ComposeConfig;
 use crate::endpoint::Endpoint;
 use crate::frames::LineSplitter;
+use crate::image_updates::{self, RegistryDigest, UpdateFailure};
 use crate::runtime::{Runtime, Status};
 use crate::scout::{self, Failure, Report};
 
@@ -427,6 +428,26 @@ impl Cli {
     }
 }
 
+impl Cli {
+    /// `docker buildx imagetools inspect <ref>`: what its registry names now.
+    pub fn imagetools(
+        &self,
+        reference: &str,
+        registry: &str,
+        cancel: &Cancel,
+    ) -> Result<RegistryDigest, UpdateFailure> {
+        match self.run(&image_updates::arguments(reference), None, &[0], TIMEOUT, None, cancel) {
+            Ok(output) => RegistryDigest::parse(&output)
+                .ok_or_else(|| UpdateFailure::Reason("buildx's answer couldn't be read.".into())),
+            Err(CliError::Cancelled) => Err(UpdateFailure::Cancelled),
+            Err(_) if cancel.is_cancelled() => Err(UpdateFailure::Cancelled),
+            Err(CliError::Exited { stderr, .. }) => {
+                Err(UpdateFailure::of(&stderr, reference, registry))
+            }
+        }
+    }
+}
+
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 fn words(words: &[&str]) -> Vec<String> {
@@ -454,5 +475,30 @@ pub fn runtime_status(
     match cli.run(&arguments, None, &[0, 1], Duration::from_secs(10), None, cancel) {
         Ok(output) => runtime.status(&output),
         Err(_) => Status::Unknown,
+    }
+}
+
+impl Cli {
+    /// `docker compose version --short`; None when it doesn't answer.
+    pub fn compose_version(&self, cancel: &Cancel) -> Option<String> {
+        let arguments = words(&["compose", "version", "--short"]);
+        let output =
+            self.run(&arguments, None, &[0], Duration::from_secs(10), None, cancel).ok()?;
+        let version = output.trim();
+        (!version.is_empty()).then(|| version.to_owned())
+    }
+
+    /// What a checkout's stack would publish: Compose's own reading of
+    /// `base` in `folder`, every profile's, env files left out.
+    pub fn stack_config(
+        &self,
+        base: &[String],
+        folder: &Path,
+        cancel: &Cancel,
+    ) -> Option<ComposeConfig> {
+        let arguments = crate::compose_ports::config_arguments(base);
+        let json =
+            self.compose_config(&arguments, Some(folder), Duration::from_secs(15), cancel).ok()?;
+        ComposeConfig::parse(&json).ok()
     }
 }

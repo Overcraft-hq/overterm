@@ -44,6 +44,11 @@ impl Sidebar {
         (self.is_open, self.is_put_away) = (true, false);
     }
 
+    /// Another needs its room. One that was put away already stays so.
+    pub fn put_away(&mut self, panels: &[&str]) {
+        self.is_put_away |= self.shown(panels).is_some();
+    }
+
     /// The panel's icon was pressed: that of the one shown puts it away.
     pub fn press(&mut self, panel: &str, panels: &[&str]) {
         if self.shown(panels) == Some(panel) {

@@ -2,11 +2,10 @@
 //! what the computer as a whole does.
 
 use gpui::accesskit::Role;
-use gpui::{
-    ClickEvent, Context, Div, FontWeight, SharedString, Stateful, div, font, prelude::*, px,
-};
+use gpui::{ClickEvent, Context, div, prelude::*, px};
 use overterm_activity::column::MISSING;
 use overterm_activity::page::{Section, Summary, thousands};
+use overterm_resource_list::{at_side, caption, side_number, side_row};
 use overterm_window::{Icon, color, icon, status, tip};
 
 use crate::page::ActivityPage;
@@ -50,16 +49,16 @@ impl ActivityPage {
         let busiest = (!busiest.is_empty()).then(|| {
             let rows = busiest.iter().map(|it| (it.id(), it.name().to_owned(), it.cpu()));
             let rows: Vec<_> = rows.collect();
-            div().flex().flex_col().pt(px(12.0)).child(self.caption("Busiest")).children(
+            div().flex().flex_col().pt(px(12.0)).child(caption("Busiest", theme)).children(
                 rows.into_iter().enumerate().map(|(at, (id, name, cpu))| {
                     let cpu = cpu.unwrap_or_default();
                     let shade = if cpu >= 50.0 { theme.orange_text } else { theme.text3 };
                     let says = format!("{name}, {cpu:.1} percent CPU");
-                    self.pressed(("busiest", at), says, 20.0)
+                    side_row(("busiest", at), says, 20.0, theme)
                         .text_size(px(11.0))
                         .text_color(theme.text2)
                         .child(div().flex_1().min_w_0().text_ellipsis_middle().child(name))
-                        .child(self.number(format!("{cpu:.1}%")).text_color(shade))
+                        .child(side_number(format!("{cpu:.1}%"), theme).text_color(shade))
                         .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                             window.focus(&this.focus, cx);
                             this.reveal(id, cx);
@@ -67,10 +66,8 @@ impl ActivityPage {
                 }),
             )
         });
-        div()
+        at_side(div(), WIDE)
             .id("sections")
-            .flex_none()
-            .w(px(WIDE))
             .h_full()
             .bg(theme.card)
             .p(px(12.0))
@@ -82,47 +79,6 @@ impl ActivityPage {
             .children(busiest)
             .child(div().flex_1().min_h(px(16.0)))
             .child(self.figures(summary))
-    }
-
-    fn caption(&self, words: &str) -> Div {
-        div()
-            .px(px(12.0))
-            .pb(px(2.0))
-            .text_size(px(10.0))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(self.theme.text3)
-            .child(words.to_uppercase())
-    }
-
-    fn number(&self, words: String) -> Div {
-        div()
-            .flex_none()
-            .font(font(overterm_fonts::TEXT))
-            .text_size(px(11.0))
-            .text_color(self.theme.text3)
-            .child(words)
-    }
-
-    /// A row that is a button.
-    fn pressed(
-        &self,
-        id: impl Into<gpui::ElementId>,
-        says: impl Into<SharedString>,
-        high: f32,
-    ) -> Stateful<Div> {
-        let hovered = self.theme.row_hovered;
-        div()
-            .id(id)
-            .role(Role::Button)
-            .aria_label(says.into())
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(6.0))
-            .h(px(high))
-            .px(px(12.0))
-            .rounded(px(6.0))
-            .hover(move |style| style.bg(hovered))
     }
 
     fn section_row(
@@ -144,12 +100,12 @@ impl ActivityPage {
             Some(count) => format!("{title}, {count}"),
             None => title.to_owned(),
         };
-        self.pressed(title, says, 28.0)
+        side_row(title, says, 28.0, theme)
             .when(is_shown, |it| it.bg(theme.row_selected))
             .text_color(shade)
             .child(icon(picture(section), px(15.0), shade))
             .child(div().flex_1().min_w_0().truncate().child(title))
-            .children(count.map(|it| self.number(thousands(it))))
+            .children(count.map(|it| side_number(thousands(it), theme)))
             .tooltip(tip(format!("{title}  {}", section as usize + 1), theme))
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 window.focus(&this.focus, cx);
@@ -162,12 +118,12 @@ impl ActivityPage {
         let theme = &self.theme;
         let help = "Listeners bound past this computer itself, or published by a tunnel client or \
                     an ssh -R: Listening filtered to them (is:exposed). The firewall isn’t read.";
-        self.pressed("exposed", format!("Reachable from the network, {count}"), 22.0)
+        side_row("exposed", format!("Reachable from the network, {count}"), 22.0, theme)
             .pl(px(14.0))
             .text_size(px(11.0))
             .text_color(theme.orange_text)
             .child(div().flex_1().min_w_0().truncate().child("Reachable from the network"))
-            .child(self.number(count.to_string()).text_color(theme.orange_text))
+            .child(side_number(count.to_string(), theme).text_color(theme.orange_text))
             .tooltip(tip(help, theme))
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 window.focus(&this.focus, cx);
@@ -257,7 +213,7 @@ impl ActivityPage {
             .flex_none()
             .flex_col()
             .gap(px(5.0))
-            .child(self.caption("CPU").px_0())
+            .child(caption("CPU", theme).px_0())
             .children((!cores.is_empty()).then(|| {
                 div()
                     .flex()

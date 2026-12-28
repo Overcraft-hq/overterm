@@ -1,0 +1,35 @@
+{"answer":"Night Owl","input":{"existing":[],"name":"Night Owl"}}
+{"answer":"Night-Owl","input":{"existing":[],"name":"Night/Owl"}}
+{"answer":"spaced","input":{"existing":[],"name":"  spaced  "}}
+{"answer":"Imported","input":{"existing":[],"name":""}}
+{"answer":"Imported","input":{"existing":[],"name":"   "}}
+{"answer":"a-b-c","input":{"existing":[],"name":"a/b/c"}}
+{"answer":"Dracula","input":{"existing":[],"name":"Dracula"}}
+{"answer":"Night Owl 2","input":{"existing":["Night Owl"],"name":"Night Owl"}}
+{"answer":"Night-Owl","input":{"existing":["Night Owl"],"name":"Night/Owl"}}
+{"answer":"spaced","input":{"existing":["Night Owl"],"name":"  spaced  "}}
+{"answer":"Imported","input":{"existing":["Night Owl"],"name":""}}
+{"answer":"Imported","input":{"existing":["Night Owl"],"name":"   "}}
+{"answer":"a-b-c","input":{"existing":["Night Owl"],"name":"a/b/c"}}
+{"answer":"Dracula","input":{"existing":["Night Owl"],"name":"Dracula"}}
+{"answer":"Night Owl 3","input":{"existing":["Night Owl","Night Owl 2"],"name":"Night Owl"}}
+{"answer":"Night-Owl","input":{"existing":["Night Owl","Night Owl 2"],"name":"Night/Owl"}}
+{"answer":"spaced","input":{"existing":["Night Owl","Night Owl 2"],"name":"  spaced  "}}
+{"answer":"Imported","input":{"existing":["Night Owl","Night Owl 2"],"name":""}}
+{"answer":"Imported","input":{"existing":["Night Owl","Night Owl 2"],"name":"   "}}
+{"answer":"a-b-c","input":{"existing":["Night Owl","Night Owl 2"],"name":"a/b/c"}}
+{"answer":"Dracula","input":{"existing":["Night Owl","Night Owl 2"],"name":"Dracula"}}
+{"answer":"Night Owl","input":{"existing":["Imported"," 2"],"name":"Night Owl"}}
+{"answer":"Night-Owl","input":{"existing":["Imported"," 2"],"name":"Night/Owl"}}
+{"answer":"spaced","input":{"existing":["Imported"," 2"],"name":"  spaced  "}}
+{"answer":" 3","input":{"existing":["Imported"," 2"],"name":""}}
+{"answer":" 3","input":{"existing":["Imported"," 2"],"name":"   "}}
+{"answer":"a-b-c","input":{"existing":["Imported"," 2"],"name":"a/b/c"}}
+{"answer":"Dracula","input":{"existing":["Imported"," 2"],"name":"Dracula"}}
+{"answer":"Night Owl","input":{"existing":["Dracula","Dracula 2","Dracula 4"],"name":"Night Owl"}}
+{"answer":"Night-Owl","input":{"existing":["Dracula","Dracula 2","Dracula 4"],"name":"Night/Owl"}}
+{"answer":"spaced","input":{"existing":["Dracula","Dracula 2","Dracula 4"],"name":"  spaced  "}}
+{"answer":"Imported","input":{"existing":["Dracula","Dracula 2","Dracula 4"],"name":""}}
+{"answer":"Imported","input":{"existing":["Dracula","Dracula 2","Dracula 4"],"name":"   "}}
+{"answer":"a-b-c","input":{"existing":["Dracula","Dracula 2","Dracula 4"],"name":"a/b/c"}}
+{"answer":"Dracula 3","input":{"existing":["Dracula","Dracula 2","Dracula 4"],"name":"Dracula"}}

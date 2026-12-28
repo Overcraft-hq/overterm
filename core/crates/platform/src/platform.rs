@@ -3,6 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
+use crate::awake::Awake;
 use crate::environment;
 use crate::folders::{App, Folder, Folders};
 use crate::openers::Openers;
@@ -162,9 +163,21 @@ impl Platform {
         self.0.secure_input.as_ref()
     }
 
+    /// What keeps the computer awake, where the system has it: for the one in the app
+    /// that says when. An isolated run has none.
+    pub fn awake(&self) -> Option<Awake> {
+        if self.is_isolated() { None } else { Awake::system() }
+    }
+
     /// The watchers that whoever follows the same folder shares.
     pub fn watchers(&self) -> &Watchers {
         &self.0.watchers
+    }
+
+    /// Whether the person asked the system for less motion. None where that isn't known,
+    /// and in an isolated run. It doesn't wait.
+    pub fn reduces_motion(&self) -> Option<bool> {
+        if self.is_isolated() { None } else { crate::motion::is_reduced() }
     }
 
     /// The programs that open files, or in an isolated run those that a test installs.

@@ -34,7 +34,7 @@ pub use action::{
 pub use color::{CellColor, Rgb};
 pub use config::{
     Adjustment, ClipboardAccess, Command, Config, CopyOnSelect, CursorStyle, FontFeature,
-    OptionAsAlt, ScrollMultiplier, ShellFeatures, ShellIntegration,
+    OptionAsAlt, PictureFit, ScrollMultiplier, ShellFeatures, ShellIntegration,
 };
 pub use keybind::{Binding, BoundKey, Keybinds, Modifiers, Press, Trigger};
 pub use keys::PhysicalKey;

@@ -22,10 +22,10 @@ use overterm_terminal::TerminalPane;
 
 use crate::card::{self, tip};
 use crate::commands::{
-    Close, EqualizePanes, MovePaneOut, RenamePane, RotateSplit, SplitBestFit, SplitDown,
-    SplitRight, SwapPanes, ZoomPane,
+    AskSelection, Close, EqualizePanes, MovePaneOut, QueuePrompt, RenamePane, RotateSplit,
+    SplitBestFit, SplitDown, SplitRight, SwapPanes, ZoomPane,
 };
-use crate::icons::Icon;
+use crate::icons::{Icon, icon};
 use crate::keys;
 use crate::menu::Entry;
 use crate::pane::{Content, Pane, Shade, Word, WordIs};
@@ -34,8 +34,6 @@ use crate::workspace::Workspace;
 
 /// The bar of a pane is this high.
 pub(crate) const BAR: Pixels = px(38.0);
-/// The terminal's ground over a pane without the keyboard: this much of it.
-pub(crate) const DIM: f32 = 0.35;
 /// How far from its line, on either side, a divider is held.
 const GRAB: f32 = 4.0;
 
@@ -173,7 +171,7 @@ impl Workspace {
     }
 
     /// To a pane, wherever its tab is, with the keyboard.
-    pub(crate) fn go_to_pane(&mut self, pane: PaneId, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn go_to_pane(&mut self, pane: PaneId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.tabs.of_pane(pane).map(|it| it.id) else { return };
         if let Some(tab) = self.tabs.get_mut(tab) {
             tab.go_to(pane);
@@ -315,12 +313,17 @@ impl Workspace {
             let all = Self::line(words::SELECT_ALL, cx, move |_, _, cx| {
                 of.update(cx, |it, cx| it.select_all(cx));
             });
+            let asks = self.line_for::<AskSelection>(false, cx, move |it, window, cx| {
+                it.ask_about(id, window, cx);
+            });
             entries.extend([
                 copy.key(key(&Action::Copy(ghostty_config::CopyFormat::Mixed)))
                     .enabled(has_selection)
                     .into(),
                 paste.key(key(&Action::Paste)).into(),
                 all.key(key(&Action::SelectAll)).into(),
+                Entry::Line,
+                asks.enabled(has_selection).into(),
                 Entry::Line,
             ]);
         }
@@ -366,6 +369,12 @@ impl Workspace {
             it.begin_rename(id, window, cx);
         });
         entries.push(rename.into());
+        if self.has_agent(id) {
+            let queue = self.line_for::<QueuePrompt>(false, cx, move |it, window, cx| {
+                it.host.clone().queue_prompt(id, it, window, cx);
+            });
+            entries.push(queue.into());
+        }
         if let Some(terminal) = pane.terminal().cloned() {
             let clear = Self::line("Clear the Screen", cx, move |_, window, cx| {
                 terminal.update(cx, |it, cx| it.clear(window, cx));
@@ -431,7 +440,7 @@ impl Workspace {
         let dim = (tab.zoomed.is_none() && tab.focused != id).then(|| {
             let over = div().absolute().top_0().left_0().size_full();
             over.debug_selector(move || format!("dim {}", id.number()))
-                .bg(self.theme.term.opacity(DIM))
+                .bg(self.theme.term.opacity(self.host.wishes(cx).dim))
         });
         let drawn = div()
             .debug_selector(move || format!("pane {}", id.number()))
@@ -509,6 +518,7 @@ impl Workspace {
             this.pane_menu(id, event.position, window, cx);
         });
         let said = pane.terminal().map(|it| self.said_in_bar(it, cx));
+        let is_guarded = pane.terminal().is_some_and(|it| it.read(cx).is_guarded());
         div()
             .id(("bar", id.number()))
             .debug_selector(move || format!("bar {}", id.number()))
@@ -535,6 +545,14 @@ impl Workspace {
                 // Where there is no room they give way, never the buttons.
                 let said = div().children(said).flex().items_center().gap(px(6.0));
                 said.min_w_0().overflow_hidden()
+            }))
+            .children(is_guarded.then(|| {
+                let says = "Secure Keyboard Entry is on: no other app can read what you type here";
+                let lock = div().id("guarded").debug_selector(|| "guarded".into()).flex_none();
+                lock.role(Role::Image)
+                    .aria_label(says)
+                    .child(icon(Icon::LOCK, px(12.0), theme.text2))
+                    .tooltip(tip(says, theme))
             }))
             .children(self.stands(tab, id))
             .child(self.bar_buttons(tab, id, cx).map(|it| match has_keyboard {
@@ -567,6 +585,11 @@ impl Workspace {
                     .px(px(6.0))
                     .rounded(px(4.0))
                     .text_color(theme.legible(status::FAILED))
+                    .hover(move |style| style.bg(theme.row_hovered)),
+                WordIs::Opens => words
+                    .px(px(6.0))
+                    .rounded(px(4.0))
+                    .text_color(theme.text2)
                     .hover(move |style| style.bg(theme.row_hovered)),
             };
             let terminal = terminal.clone();

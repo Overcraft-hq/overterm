@@ -34,40 +34,42 @@ const PATHS: usize = 12;
 impl Revision {
     /// The oldest first.
     pub(super) fn all(source: Source, list: &Value, owner: Option<&str>) -> Vec<Self> {
-        let read = |item: &Value| {
-            let annotations = &item["metadata"]["annotations"];
-            let (number, template) = match source {
-                Source::ReplicaSets => {
-                    let number = text(&annotations["deployment.kubernetes.io/revision"])
-                        .or_else(|| text(&annotations["rollout.argoproj.io/revision"]));
-                    (number?.parse().ok()?, &item["spec"]["template"])
-                }
-                Source::ControllerRevisions => {
-                    (whole(&item["revision"])?, &item["data"]["spec"]["template"])
-                }
-                Source::Writers => return None,
-            };
-            let was = text(&annotations["deployment.kubernetes.io/revision-history"]);
-            let was = was.into_iter().flat_map(|it| it.split(','));
-            let template = own(template);
-            let spec = &template["spec"];
-            let containers = each(&spec["initContainers"]).chain(each(&spec["containers"]));
-            let image = |it: &Value| {
-                let (container, image) = (text(&it["name"])?, text(&it["image"])?);
-                Some(Image { container: container.into(), image: image.into() })
-            };
-            Some(Self {
-                number,
-                name: text(&item["metadata"]["name"])?.into(),
-                created: time(&item["metadata"]["creationTimestamp"]),
-                was: was.filter_map(|it| it.trim().parse().ok()).collect(),
-                images: containers.filter_map(image).collect(),
-                template,
-            })
-        };
+        let read = |item: &Value| Self::read(source, item);
         let mut all: Vec<_> = owned(list, owner).filter_map(read).collect();
         all.sort_by_key(|it| it.number);
         all
+    }
+
+    pub(crate) fn read(source: Source, item: &Value) -> Option<Self> {
+        let annotations = &item["metadata"]["annotations"];
+        let (number, template) = match source {
+            Source::ReplicaSets => {
+                let number = text(&annotations["deployment.kubernetes.io/revision"])
+                    .or_else(|| text(&annotations["rollout.argoproj.io/revision"]));
+                (number?.parse().ok()?, &item["spec"]["template"])
+            }
+            Source::ControllerRevisions => {
+                (whole(&item["revision"])?, &item["data"]["spec"]["template"])
+            }
+            Source::Writers => return None,
+        };
+        let was = text(&annotations["deployment.kubernetes.io/revision-history"]);
+        let was = was.into_iter().flat_map(|it| it.split(','));
+        let template = own(template);
+        let spec = &template["spec"];
+        let containers = each(&spec["initContainers"]).chain(each(&spec["containers"]));
+        let image = |it: &Value| {
+            let (container, image) = (text(&it["name"])?, text(&it["image"])?);
+            Some(Image { container: container.into(), image: image.into() })
+        };
+        Some(Self {
+            number,
+            name: text(&item["metadata"]["name"])?.into(),
+            created: time(&item["metadata"]["creationTimestamp"]),
+            was: was.filter_map(|it| it.trim().parse().ok()).collect(),
+            images: containers.filter_map(image).collect(),
+            template,
+        })
     }
 
     fn restarted(&self) -> Option<&str> {

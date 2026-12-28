@@ -1,0 +1,42 @@
+{"answer":"`my-project`.`shop\\`s`.INFORMATION_SCHEMA","input":{"information-schema":["my-project","shop`s"]}}
+{"answer":"SELECT k.column_name, k.ordinal_position FROM `my-project`.`shop\\`s`.INFORMATION_SCHEMA.TABLE_CONSTRAINTS c\nJOIN `my-project`.`shop\\`s`.INFORMATION_SCHEMA.KEY_COLUMN_USAGE k ON k.constraint_name = c.constraint_name AND k.table_name = c.table_name\nWHERE c.table_name = 'orders' AND c.constraint_type = 'PRIMARY KEY' ORDER BY k.ordinal_position","input":{"key-sql":"orders"}}
+{"answer":{"name":"orders","schema":"shop"},"input":{"table":[null,"shop.orders",""]}}
+{"answer":{"name":"orders","schema":"shop"},"input":{"table":[null,"p.shop.orders",""]}}
+{"answer":null,"input":{"table":[null,".orders",""]}}
+{"answer":{"name":"orders","schema":"shop"},"input":{"table":[null,"orders","shop"]}}
+{"answer":null,"input":{"table":[null,"orders",""]}}
+{"answer":{"name":"orders","schema":"other"},"input":{"table":["other","orders","shop"]}}
+{"answer":{"name":"b","schema":"a"},"input":{"table":[null,"a..b",""]}}
+{"answer":true,"input":{"unwritable":"STRUCT<a INT64>"}}
+{"answer":true,"input":{"unwritable":"array<string>"}}
+{"answer":true,"input":{"unwritable":"JSON"}}
+{"answer":true,"input":{"unwritable":"BYTES"}}
+{"answer":true,"input":{"unwritable":"GEOGRAPHY"}}
+{"answer":true,"input":{"unwritable":"RANGE<DATE>"}}
+{"answer":false,"input":{"unwritable":"STRING"}}
+{"answer":false,"input":{"unwritable":"INT64"}}
+{"answer":false,"input":{"unwritable":"NUMERIC(10, 2)"}}
+{"answer":"CAST('5' AS INT64)","input":{"cast":"INT64"}}
+{"answer":"CAST('5' AS NUMERIC(10, 2))","input":{"cast":" NUMERIC(10, 2) "}}
+{"answer":"'5'","input":{"cast":"STRING"}}
+{"answer":"'5'","input":{"cast":"string(10)"}}
+{"answer":"'5'","input":{"cast":""}}
+{"answer":"'5'","input":{"cast":"TIMESTAMP\n"}}
+{"answer":"'5'","input":{"cast":"INT64; DROP"}}
+{"answer":"'5'","input":{"cast":"9INT"}}
+{"answer":"'5'","input":{"cast":"DATE\n\n"}}
+{"answer":"CAST('5' AS BIGNUMERIC)","input":{"cast":"BIGNUMERIC "}}
+{"answer":"'5'","input":{"cast":"INT64\r\n"}}
+{"answer":{"order":["id","note","total","day","x"],"types":{"day":"DATE","id":"INT64","note":"STRING","total":"ARRAY<INT64>","x":""}},"input":{"types":{"columns":["column_name","data_type"],"rows":[["id","INT64"],["note","STRING"],["total","ARRAY<INT64>"],["day","DATE"],[null,"INT64"],["x",null]]}}}
+{"answer":{"columns":["id","day"],"fixed":[],"kind":"primary","label":"key not enforced","name":"orders","note":"BigQuery declares the key, doesn't enforce it: each change is checked to touch one row.","read-only":["total"],"schema":"shop","summary":"primary key id, day"},"input":{"key":["BASE TABLE",true]}}
+{"answer":{"refused":"orders is a view: rows are edited in a table."},"input":{"key":["VIEW",true]}}
+{"answer":{"refused":"orders is a materialized view: rows are edited in a table."},"input":{"key":["MATERIALIZED VIEW",true]}}
+{"answer":{"refused":"orders declares no primary key, and BigQuery enforces none: rows are edited only where one is declared (ALTER TABLE … ADD PRIMARY KEY (…) NOT ENFORCED)."},"input":{"key":["BASE TABLE",false]}}
+{"answer":{"script":"BEGIN\n  BEGIN TRANSACTION;\n  DELETE FROM `shop`.`orders` WHERE `id` = CAST('2' AS INT64);\n  IF @@row_count <> 1 THEN RAISE USING MESSAGE = FORMAT('Statement 1 changed %d rows, not 1 — the row has changed or gone since it was read, or the key isn\\'t unique. Nothing was saved.', @@row_count); END IF;\n  UPDATE `shop`.`orders` SET `note` = 'new \\\\ \\'value\\'\\n' WHERE `id` = CAST('1' AS INT64);\n  IF @@row_count <> 1 THEN RAISE USING MESSAGE = FORMAT('Statement 2 changed %d rows, not 1 — the row has changed or gone since it was read, or the key isn\\'t unique. Nothing was saved.', @@row_count); END IF;\n  INSERT INTO `shop`.`orders` (`note`) VALUES ('added');\n  IF @@row_count <> 1 THEN RAISE USING MESSAGE = FORMAT('Statement 3 changed %d rows, not 1 — the row has changed or gone since it was read, or the key isn\\'t unique. Nothing was saved.', @@row_count); END IF;\n  COMMIT TRANSACTION;\nEXCEPTION WHEN ERROR THEN\n  ROLLBACK TRANSACTION;\n  RAISE USING MESSAGE = @@error.message;\nEND;","statements":[{"count":null,"expected":1,"note":null,"sql":"DELETE FROM `shop`.`orders` WHERE `id` = CAST('2' AS INT64)","terminator":";"},{"count":null,"expected":1,"note":null,"sql":"UPDATE `shop`.`orders` SET `note` = 'new \\\\ \\'value\\'\\n' WHERE `id` = CAST('1' AS INT64)","terminator":";"},{"count":null,"expected":1,"note":null,"sql":"INSERT INTO `shop`.`orders` (`note`) VALUES ('added')","terminator":";"}]},"input":{"statements":"mixed"}}
+{"answer":{"statements":{"refused":"A new row needs a value in one column at least."}},"input":{"statements":"empty-row"}}
+{"answer":{"script":"BEGIN\n  BEGIN TRANSACTION;\n  UPDATE `shop`.`orders` SET `day` = CAST('2027-01-01' AS DATE) WHERE `id` = CAST('1' AS INT64);\n  IF @@row_count <> 1 THEN RAISE USING MESSAGE = FORMAT('Statement 1 changed %d rows, not 1 — the row has changed or gone since it was read, or the key isn\\'t unique. Nothing was saved.', @@row_count); END IF;\n  COMMIT TRANSACTION;\nEXCEPTION WHEN ERROR THEN\n  ROLLBACK TRANSACTION;\n  RAISE USING MESSAGE = @@error.message;\nEND;","statements":[{"count":null,"expected":1,"note":null,"sql":"UPDATE `shop`.`orders` SET `day` = CAST('2027-01-01' AS DATE) WHERE `id` = CAST('1' AS INT64)","terminator":";"}]},"input":{"statements":"fixed-column"}}
+{"answer":{"statements":{"refused":"“total” isn't one of the table's columns."}},"input":{"statements":"typed"}}
+{"answer":{"statements":{"refused":"The key's values aren't all there."}},"input":{"statements":"no-key"}}
+{"answer":{"statements":{"refused":"“total” isn't one of the table's columns."}},"input":{"statements":"read-only"}}
+{"answer":{"statements":{"refused":"The key's values aren't all there."}},"input":{"statements":"past-the-rows"}}
+{"answer":"BigQuery: one script, in a transaction — each statement must change exactly one row (@@row_count), else none is kept. The key is declared, not enforced. Rows still in the streaming buffer can't be updated or deleted.","input":{"note":"save"}}

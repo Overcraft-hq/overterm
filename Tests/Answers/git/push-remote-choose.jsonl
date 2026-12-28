@@ -1,0 +1,8 @@
+{"answer":{"remote":"upstream"},"input":{"branch":"Feat/X","config":{"branch.Feat/X.pushremote":"upstream","branch.Feat/X.remote":"origin","branch.main.remote":"origin","remote.pushdefault":"fork"},"remotes":["origin","upstream","fork"]}}
+{"answer":{"remote":"fork"},"input":{"branch":"main","config":{"branch.Feat/X.pushremote":"upstream","branch.Feat/X.remote":"origin","branch.main.remote":"origin","remote.pushdefault":"fork"},"remotes":["origin","upstream","fork"]}}
+{"answer":{"remote":"fork"},"input":{"branch":null,"config":{"branch.Feat/X.pushremote":"upstream","branch.Feat/X.remote":"origin","branch.main.remote":"origin","remote.pushdefault":"fork"},"remotes":["origin","fork"]}}
+{"answer":{"ask":["origin","upstream"],"suggested":"origin"},"input":{"branch":"other","config":{},"remotes":["origin","upstream"]}}
+{"answer":{"ask":["upstream","fork"],"suggested":"upstream"},"input":{"branch":"other","config":{},"remotes":["upstream","fork"]}}
+{"answer":{"remote":"solo"},"input":{"branch":"other","config":{},"remotes":["solo"]}}
+{"answer":"none","input":{"branch":"other","config":{"branch.Feat/X.pushremote":"upstream","branch.Feat/X.remote":"origin","branch.main.remote":"origin","remote.pushdefault":"fork"},"remotes":[]}}
+{"answer":{"ask":["origin","upstream"],"suggested":"origin"},"input":{"branch":null,"config":{"remote.pushdefault":"gone"},"remotes":["origin","upstream"]}}

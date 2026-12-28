@@ -472,6 +472,64 @@ fn an_address_in_the_text_is_opened_with_the_key(cx: &mut TestAppContext) {
     assert_eq!(marked(cx), []);
 }
 
+/// What a press on a name says to whoever has the pane.
+#[gpui::test]
+fn a_file_in_the_text_is_marked_and_said_with_the_key(cx: &mut TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir(root.path().join("src")).unwrap();
+    std::fs::write(root.path().join("src/main.rs"), "").unwrap();
+    let main = root.path().join("src/main.rs");
+    let (pane, cx) = open(cx);
+    let beside = vec![root.path().to_owned()];
+    let said = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let hears = said.clone();
+    cx.update(|_, cx| {
+        pane.update(cx, |pane, _| {
+            pane.set_folders(move |_| Folders { beside: beside.clone(), home: None });
+        });
+        let hears = cx.subscribe(&pane, move |_, event, _| {
+            if let PaneEvent::Named(named) = event {
+                hears.borrow_mut().push(named.clone());
+            }
+        });
+        hears.detach();
+    });
+    let link = format!("\x1b]8;;file://{}\x1b\\link\x1b]8;;\x1b\\", main.display());
+    feed(&pane, &format!("src/main.rs:12:5: error\r\nsrc/none.rs:3\r\n{link}"), cx);
+    let key = cx.update(|_, cx| gpui::Modifiers::secondary_key(cx));
+    let marked = |cx: &mut VisualTestContext| pane.update(cx, |pane, _| pane.linked(&pane.frame));
+    let (name, none) = (cell(&pane, 5, 0, cx), cell(&pane, 5, 1, cx));
+    cx.simulate_mouse_move(name, None, gpui::Modifiers::none());
+    cx.simulate_click(name, gpui::Modifiers::none());
+    assert_eq!((marked(cx), said.borrow().len()), (vec![], 0));
+    // Marked once it is found, and let go with the key.
+    cx.simulate_modifiers_change(key);
+    cx.run_until_parked();
+    assert_eq!(marked(cx), [(0, 0..16)]);
+    cx.simulate_click(name, key);
+    cx.run_until_parked();
+    let named = Named { path: main.clone(), line: Some(12), column: Some(5) };
+    assert_eq!(said.take(), [named]);
+    assert_eq!(cx.opened_url(), None);
+    cx.simulate_modifiers_change(gpui::Modifiers::none());
+    assert_eq!(marked(cx), []);
+    // One that isn't there is text.
+    cx.simulate_mouse_move(none, None, key);
+    cx.run_until_parked();
+    assert_eq!(marked(cx), []);
+    cx.simulate_click(none, key);
+    cx.run_until_parked();
+    assert!(said.borrow().is_empty());
+    // A program's own link to a file.
+    #[cfg(unix)]
+    {
+        let own = cell(&pane, 1, 2, cx);
+        cx.simulate_click(own, key);
+        cx.run_until_parked();
+        assert_eq!(said.take(), [Named { path: main, line: None, column: None }]);
+    }
+}
+
 #[test]
 fn only_addresses_of_pages_and_mail_are_opened() {
     for uri in ["https://a.b/c?d", "HTTP://a.b", "mailto:a@b.c"] {
@@ -1080,6 +1138,38 @@ fn the_guard_is_the_persons_to_turn_off(cx: &mut TestAppContext) {
     apply(&pane, |settings| settings.auto_secure_input = true, cx);
     a_while(cx);
     assert_eq!(told(), [true, false, true]);
+}
+
+/// By hand it is on without a question, and only while the pane has the keyboard.
+#[gpui::test]
+fn the_guard_is_the_persons_to_leave_on(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    let (asking, told) = guarded(&pane, cx);
+    let told = || told.lock().unwrap().clone();
+    let said = Arc::new(Mutex::new(0));
+    let counts = said.clone();
+    let _subscription = cx.update(|_, cx| {
+        cx.subscribe(&pane, move |_, event, _| {
+            *counts.lock().unwrap() += usize::from(matches!(event, PaneEvent::Guarded));
+        })
+    });
+    apply(&pane, |settings| settings.secure_input = true, cx);
+    assert_eq!(told(), [true], "at once");
+    // A question that comes and goes changes nothing.
+    for is_asked in [true, false] {
+        asking.store(is_asked, Ordering::SeqCst);
+        a_while(cx);
+        assert_eq!(told(), [true]);
+    }
+    cx.deactivate_window();
+    assert_eq!(told(), [true, false]);
+    cx.update(|window, _| window.activate_window());
+    a_while(cx);
+    assert_eq!(told(), [true, false, true]);
+    apply(&pane, |settings| settings.secure_input = false, cx);
+    a_while(cx);
+    assert_eq!(told(), [true, false, true, false]);
+    assert_eq!(*said.lock().unwrap(), 4);
 }
 
 #[gpui::test]

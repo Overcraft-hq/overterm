@@ -14,7 +14,7 @@ use overterm_window::{AskPanel, ShowPanel, is_free, only_shown, written};
 use crate::host::PANELS;
 use crate::{NAME, Quit, QuitWhenAgentsFinish, taking};
 
-actions!(overterm, [About, Hide, HideOthers, Website]);
+actions!(overterm, [About, Hide, HideOthers, SecureKeyboardEntry, Website]);
 
 const MAC: bool = cfg!(target_os = "macos");
 const WEBSITE: &str = "https://github.com/Overcraft-hq/overterm";
@@ -120,10 +120,24 @@ fn known(name: &'static str, action: impl gpui::Action, system: OsAction) -> Men
     MenuItem::os_action(name, action, system)
 }
 
+/// What a list of everything doesn't offer: a letter too many there would put the app away.
+pub fn is_left_to_it(action: &dyn gpui::Action) -> bool {
+    let is = action.as_any();
+    is.is::<Hide>() || is.is::<HideOthers>() || is.is::<Quit>()
+}
+
 pub fn menus() -> Vec<Menu> {
+    made(false)
+}
+
+/// With a tick at what is on.
+pub fn made(is_secure: bool) -> Vec<Menu> {
     let or = MenuItem::separator;
-    // Hiding an app is a Mac's.
+    // A Mac's: to keep what is typed from other apps, and to hide one.
+    let secure = MenuItem::action("Secure Keyboard Entry", SecureKeyboardEntry).checked(is_secure);
     let hides = [
+        secure,
+        or(),
         MenuItem::action(format!("Hide {NAME}"), Hide),
         MenuItem::action("Hide Others", HideOthers),
         or(),
@@ -146,7 +160,9 @@ pub fn menus() -> Vec<Menu> {
         line::<NewPiTab>(),
         line::<NewGeminiTab>(),
         line::<NewTask>(),
+        line::<QueuePrompt>(),
         line::<PinTab>(),
+        line::<CopyLink>(),
         line::<MuteTab>(),
         line::<MarkUnread>(),
         line::<SuspendTab>(),
@@ -169,6 +185,8 @@ pub fn menus() -> Vec<Menu> {
         known(words::SELECT_ALL, edit::SelectAll, OsAction::SelectAll),
         or(),
         MenuItem::action(words::FIND, edit::Find),
+        or(),
+        line::<AskSelection>(),
     ]);
     let groups = Menu::new("Groups").items([
         line::<GoToGroup1>(),

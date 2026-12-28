@@ -20,7 +20,7 @@ fn text(stage: &mut Stage, pane: PaneId) -> String {
 fn kept(stage: &mut Stage) -> (Session, HashMap<String, String>) {
     stage.read(|it, cx| {
         let name = |pane: PaneId| pane.number().to_string();
-        let session = it.session(|pane| Some(name(pane)), |_| None, cx);
+        let session = it.session(|pane| Some(name(pane)), |_| None, |_| None, cx);
         let texts = it.shells().map(|(id, it)| (name(id), it.read(cx).printed(100)().unwrap()));
         (session, texts.collect())
     })

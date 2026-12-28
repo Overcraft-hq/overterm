@@ -25,6 +25,18 @@ pub enum Event {
     },
 }
 
+impl Event {
+    /// Whether an agent that says this has ended its turn: it stopped working, or it waits
+    /// for the person. `was_working`: before it said so.
+    pub fn ends_a_turn(&self, was_working: bool) -> bool {
+        match self {
+            Self::Stopped | Self::Failed => was_working,
+            Self::Finished | Self::Notification { .. } => true,
+            Self::Bell | Self::Working(_) | Self::CommandEnded { .. } => false,
+        }
+    }
+}
+
 /// What a tab has to tell you, by urgency: it shows the most urgent since you
 /// last looked.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]

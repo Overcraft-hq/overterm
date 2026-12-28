@@ -1,0 +1,11 @@
+{"answer":{"belongs":true,"closeness":0},"input":{"checkout":"/w/shop","isRepository":true,"workingDir":"/w/shop"}}
+{"answer":{"belongs":true,"closeness":1},"input":{"checkout":"/w/shop/api","isRepository":false,"workingDir":"/w/shop"}}
+{"answer":{"belongs":true,"closeness":null},"input":{"checkout":"/w","isRepository":false,"workingDir":"/w/shop"}}
+{"answer":{"belongs":true,"closeness":2},"input":{"checkout":"/w","isRepository":true,"workingDir":"/w/shop"}}
+{"answer":{"belongs":false,"closeness":null},"input":{"checkout":"/","isRepository":true,"workingDir":"/w/shop"}}
+{"answer":{"belongs":false,"closeness":null},"input":{"checkout":"/w/shop","isRepository":true,"workingDir":"/"}}
+{"answer":{"belongs":false,"closeness":null},"input":{"checkout":"/w/shopping","isRepository":true,"workingDir":"/w/shop"}}
+{"answer":{"belongs":true,"closeness":3},"input":{"checkout":"/w/shop","isRepository":true,"workingDir":"/w/shop/services/api"}}
+{"answer":{"belongs":true,"closeness":3},"input":{"checkout":"/a/b","isRepository":true,"workingDir":"/a/b/c/d"}}
+{"answer":{"belongs":false,"closeness":null},"input":{"checkout":"","isRepository":true,"workingDir":""}}
+{"answer":{"belongs":true,"closeness":1},"input":{"checkout":"/w/shop/","isRepository":true,"workingDir":"/w/shop"}}

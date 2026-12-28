@@ -1,0 +1,11 @@
+{"answer":10,"input":{"timeout":null}}
+{"answer":5,"input":{"timeout":5}}
+{"answer":2.5,"input":{"timeout":2.5}}
+{"answer":0.10000000000000001,"input":{"timeout":0}}
+{"answer":0.10000000000000001,"input":{"timeout":-3}}
+{"answer":0.10000000000000001,"input":{"timeout":0.050000000000000003}}
+{"answer":30,"input":{"timeout":30}}
+{"answer":30,"input":{"timeout":31}}
+{"answer":30,"input":{"timeout":1000}}
+{"answer":10,"input":{"timeout":"7"}}
+{"answer":10,"input":{"timeout":[1]}}

@@ -5,8 +5,13 @@
 //! [`KeyFile`]; Ghostty's own defaults are asked of the caller.
 
 mod commands;
+mod other;
 
 pub use commands::COMMANDS;
+pub use other::{
+    GHOSTTY_KEPT, OTHER_KEYS, OtherKeys, Place, RESERVED_LINUX, RESERVED_WINDOWS, System,
+    TEXT_COMMANDS, other_keys,
+};
 
 use serde_json::Value as Json;
 
@@ -70,6 +75,10 @@ pub const GROUPS: &[&str] = &[
 pub const PERFORMABLE_DEFAULTS: &[(&str, &str)] =
     &[("start_search", "cmd+f"), ("search_selection", "cmd+e"), ("end_search", "shift+cmd+f")];
 
+/// The same on Linux and Windows (Ghostty's `Keybinds.init` there).
+pub const PERFORMABLE_DEFAULTS_OTHER: &[(&str, &str)] =
+    &[("start_search", "ctrl+shift+f"), ("end_search", "escape")];
+
 /// keybindings.json.
 pub trait KeyFile {
     fn read(&self) -> Option<String>;
@@ -97,6 +106,7 @@ pub type GhosttyDefault = Box<dyn Fn(&str) -> Option<KeyCombo>>;
 /// The keys in effect.
 pub struct Keybindings<F: KeyFile> {
     file: F,
+    system: System,
     ghostty_default: GhosttyDefault,
     entries: Vec<Entry>,
     problems: Vec<String>,
@@ -106,15 +116,26 @@ pub struct Keybindings<F: KeyFile> {
 const HEADER: &str = "// Overterm keybindings (Settings ▸ Keyboard Shortcuts writes this file; editing it by hand works too).\n// { \"key\": \"cmd+shift+d\", \"command\": \"splits.down\" } binds a key; \"-splits.down\" removes that key from it.\n// Two keys, one after the other: { \"key\": \"cmd+j d\", \"command\": \"splits.down\" }.";
 
 impl<F: KeyFile> Keybindings<F> {
-    /// The file as it is; `ghostty_default` says Ghostty's own key for an
-    /// action, without Overterm's overrides.
+    /// The file as it is, over the Mac's defaults, as the Swift app has
+    /// them; `ghostty_default` says Ghostty's own key for an action, without
+    /// Overterm's overrides.
     pub fn load(
+        file: F,
+        ghostty_default: impl Fn(&str) -> Option<KeyCombo> + 'static,
+    ) -> Keybindings<F> {
+        Keybindings::load_on(System::Mac, file, ghostty_default)
+    }
+
+    /// The same with `system`'s defaults ([`Command::key_on`]).
+    pub fn load_on(
+        system: System,
         file: F,
         ghostty_default: impl Fn(&str) -> Option<KeyCombo> + 'static,
     ) -> Keybindings<F> {
         let text = file.read();
         let mut keys = Keybindings {
             file,
+            system,
             ghostty_default: Box::new(ghostty_default),
             entries: Vec::new(),
             problems: Vec::new(),
@@ -141,18 +162,33 @@ impl<F: KeyFile> Keybindings<F> {
         self.file.read().unwrap_or_else(|| text_of(&[]))
     }
 
-    /// Its default key: its own, else Ghostty's for its action.
+    pub fn system(&self) -> System {
+        self.system
+    }
+
+    /// Its default key: its own on this system, else Ghostty's for its
+    /// action. A default of two keys is [`Keybindings::default_sequence`].
     pub fn default_key(&self, command: &Command) -> Option<KeyCombo> {
-        if let Some(text) = command.key {
+        if let Some(text) = command.key_on(self.system) {
             return KeyCombo::parse(text);
         }
         let action = command.ghostty?;
+        let performable = match self.system {
+            System::Mac => PERFORMABLE_DEFAULTS,
+            System::Linux | System::Windows => PERFORMABLE_DEFAULTS_OTHER,
+        };
         (self.ghostty_default)(action).or_else(|| {
-            PERFORMABLE_DEFAULTS
+            performable
                 .iter()
                 .find(|(name, _)| *name == action)
                 .and_then(|(_, key)| KeyCombo::parse(key))
         })
+    }
+
+    /// Its default of two keys, one after the other: the editor's
+    /// `ctrl+k ctrl+0` on Linux and Windows. None on the Mac.
+    pub fn default_sequence(&self, command: &Command) -> Option<KeySequence> {
+        command.key_on(self.system).and_then(KeySequence::parse)
     }
 
     /// The key that does it now: the file's last word on it, else the default.

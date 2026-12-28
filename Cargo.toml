@@ -15,8 +15,11 @@ publish = false
 # `name.workspace = true`. One crate's own dependency stays in its Cargo.toml
 # until a second needs it (core/crates/workspace-rules checks both).
 [workspace.dependencies]
+base64 = "0.22"
 block2 = "0.6"
 bytes = "1"
+# gzip: a Kafka batch, a Helm release. In Rust alone, no zlib.
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 futures = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.4"
 # Exact: before 1.0, any release may change what we use. gpui_platform, the
@@ -39,11 +42,17 @@ image = { version = "0.25", default-features = false }
 # Names on a disk may be written with their accents apart (NFD). GPUI's own
 # choice, by way of `url`: in the program already.
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
+icu_properties = { version = "2", default-features = false, features = ["compiled_data"] }
 # The time zone is the computer's: no table of our own but on Windows, which has
 # none.
 jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
 libc = "0.2"
+# MD5: MongoDB's SCRAM-SHA-1 password digest, an Oracle 11g verifier's
+# session keys.
+md-5 = "0.11"
 memchr = "2.8"
+# DEFLATE: a 3D model's textures, a gRPC message sent gzipped.
+miniz_oxide = "0.9"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std"] }
@@ -52,6 +61,9 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 proptest = "1"
 raw-window-handle = "0.6"
 regex = "1"
+# The ring rustls already builds: a service account's JWT signed RS256 (the
+# databases), an update's Ed25519 signature.
+ring = "0.17"
 rustix = "1"
 # TLS over a socket of a crate's own (HTTP, the database drivers): ring, no
 # aws-lc, and the system's certificates through its verifier. Each crate
@@ -64,12 +76,14 @@ same-file = "1"
 saphyr-parser = "0.5"
 serde = "1"
 serde_json = "1"
+sha1 = "0.11"
 sha2 = "0.11"
 skrifa = "0.44"
 tempfile = "3"
 tokio = "1"
 tokio-rustls = { version = "0.26", default-features = false }
 toml = "1"
+unicode-normalization = "0.1"
 unicode-segmentation = "1.12"
 zeroize = "1"
 # GPUI's own version of it.

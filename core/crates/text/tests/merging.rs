@@ -204,6 +204,14 @@ fn a_long_name_is_cut_between_two_letters() {
     assert_eq!((sides.ours.name.len(), sides.theirs.name.as_str()), (398, "b"));
 }
 
+/// What once came of the random lines, meant as none: it is a mark, alone.
+#[test]
+fn a_line_of_seven_bars_and_a_name_is_a_mark() {
+    assert_eq!(said("||||||| x\n"), ["Alone ||||||| x\n"]);
+    assert!(is_mark("||||||| x") && is_mark("=======") && is_mark(">>>>>>>\tb"));
+    assert!(!is_mark("|||||||x") && !is_mark("======") && !is_mark("<<<<<<<<") && !is_mark("x"));
+}
+
 #[test]
 fn whether_a_line_may_be_a_mark() {
     let text = Rope::from_str("one\ntwo\n======= \nfour");
@@ -245,8 +253,20 @@ fn lines() -> impl Strategy<Value = String> {
         // Past a leaf of the rope.
         1 => Just("ş".repeat(700)),
     ];
+    // Seven of a sign and then a space and a name is a mark, of a conflict
+    // half there: `||||||| x` once came of the letters above.
+    let line = line.prop_filter("a mark", |line| !is_mark(line));
     proptest::collection::vec(line, 0..4)
         .prop_map(|lines| lines.into_iter().map(|line| line + "\n").collect())
+}
+
+/// As git writes one: [`MARK_SIZE`] of a sign, then nothing or a space or a tab.
+fn is_mark(line: &str) -> bool {
+    let Some(sign) = line.chars().next().filter(|sign| "<|=>".contains(*sign)) else {
+        return false;
+    };
+    let rest = line.strip_prefix(&sign.to_string().repeat(MARK_SIZE));
+    rest.is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', '\t']))
 }
 
 fn part() -> impl Strategy<Value = Part> {

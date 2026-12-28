@@ -136,6 +136,23 @@ impl Store {
         self.connections.iter().find(|it| it.id == id)
     }
 
+    /// The one saved for the server `new` is of, with its user and database.
+    /// The address alone isn't enough: two projects' databases take turns on
+    /// one port, and the other's would open — nor is one that says it came
+    /// from somewhere else.
+    pub fn saved_like(&self, new: &Connection) -> Option<&Connection> {
+        let login = || {
+            self.connections.iter().filter(|it| it.user == new.user && it.database == new.database)
+        };
+        let same_origin = |it: &&Connection| {
+            it.kind == new.kind
+                && it.origin.as_ref().is_some_and(|it| it.is_same(new.origin.as_ref()))
+        };
+        login().find(same_origin).or_else(|| {
+            login().find(|it| it.is_same_server(new) && !it.is_from_elsewhere(new.origin.as_ref()))
+        })
+    }
+
     pub fn unread_count(&self) -> usize {
         self.unread.len()
     }

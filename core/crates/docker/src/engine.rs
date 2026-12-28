@@ -13,9 +13,10 @@ use serde_json::Value;
 use crate::endpoint::{Address, Endpoint};
 use crate::frames::{LineSplitter, LogChunk, LogDemuxer};
 use crate::models::{
-    ContainerSummary, EngineInfo, Event, ImageSummary, NetworkSummary, PruneReport, VolumeList,
-    VolumeSummary,
+    ContainerSummary, DiskUsage, EngineInfo, Event, ImageSummary, NetworkSummary, PruneReport,
+    VolumeList, VolumeSummary,
 };
+use crate::platform::Platform;
 use crate::ssh::Forwards;
 use crate::stats::StatsSample;
 
@@ -30,6 +31,11 @@ pub struct DockerError {
 impl DockerError {
     pub fn new(status: u16, message: impl Into<String>) -> DockerError {
         DockerError { status, message: message.into() }
+    }
+
+    /// A volume a helper was to mount, gone (Swift's `volumeGone`).
+    pub fn volume_gone(name: &str) -> DockerError {
+        DockerError::new(410, format!("The volume {name} is gone."))
     }
 }
 
@@ -130,6 +136,20 @@ impl ContainerAction {
             ContainerAction::Kill => "kill",
         }
     }
+
+    /// The verb a word names: `stop` → Stop.
+    pub fn from_word(word: &str) -> Option<ContainerAction> {
+        [
+            ContainerAction::Start,
+            ContainerAction::Stop,
+            ContainerAction::Restart,
+            ContainerAction::Pause,
+            ContainerAction::Unpause,
+            ContainerAction::Kill,
+        ]
+        .into_iter()
+        .find(|it| it.word() == word)
+    }
 }
 
 /// What a prune removes.
@@ -211,6 +231,12 @@ impl Engine {
         &self.endpoint
     }
 
+    /// Whether `other` is this engine, a clone of it — not another made for
+    /// the same endpoint (Swift's `===`).
+    pub fn same(&self, other: &Engine) -> bool {
+        Arc::ptr_eq(&self.state, &other.state)
+    }
+
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
@@ -270,7 +296,22 @@ impl Engine {
         body: Option<Vec<u8>>,
         version: Option<String>,
     ) -> Result<Response, DockerError> {
-        self.check_write(&method, false)?;
+        self.send_as(method, path, query, body, version, false).await
+    }
+
+    /// `send`, `reading` for a call that changes nothing of the person's —
+    /// Overterm's own helpers, made to read and removed after — which a
+    /// read-only engine takes too.
+    async fn send_as(
+        &self,
+        method: Method,
+        path: &str,
+        query: &BTreeMap<String, String>,
+        body: Option<Vec<u8>>,
+        version: Option<String>,
+        reading: bool,
+    ) -> Result<Response, DockerError> {
+        self.check_write(&method, reading)?;
         let version = version.unwrap_or_else(|| self.version());
         let mut request = Request::new(method, versioned_path(&version, path, query));
         if let Some(body) = body {
@@ -281,6 +322,27 @@ impl Engine {
             return Err(DockerError::new(response.status, response.error_message()));
         }
         Ok(response)
+    }
+
+    /// A JSON body sent, `reading` for a call that changes nothing of the
+    /// person's (a listing's exec), which a read-only engine takes too.
+    pub(crate) async fn send_reading(
+        &self,
+        method: Method,
+        path: &str,
+        body: String,
+        reading: bool,
+    ) -> Result<Response, DockerError> {
+        self.send_as(method, path, &BTreeMap::new(), Some(body.into_bytes()), None, reading).await
+    }
+
+    /// Whether a write may go now, for one sent past `send`.
+    pub(crate) fn check_write_now(&self) -> Result<(), DockerError> {
+        self.check_write(&Method::PUT, false)
+    }
+
+    pub(crate) fn transport(&self) -> &Transport {
+        &self.transport
     }
 
     /// A call whose answer is JSON.
@@ -379,6 +441,104 @@ impl Engine {
         Ok(())
     }
 
+    /// Its inspect, typed as far as Overterm reads it.
+    pub async fn container_detail(
+        &self,
+        id: &str,
+    ) -> Result<crate::detail::ContainerDetail, DockerError> {
+        self.get(&format!("/containers/{id}/json"), &BTreeMap::new(), None).await
+    }
+
+    /// The env an image sets itself.
+    pub async fn image_env(&self, name: &str) -> Result<Vec<String>, DockerError> {
+        let image: Value =
+            self.get(&format!("/images/{name}/json"), &BTreeMap::new(), None).await?;
+        let env = image["Config"]["Env"].as_array().cloned().unwrap_or_default();
+        Ok(env.iter().filter_map(|it| it.as_str().map(str::to_owned)).collect())
+    }
+
+    /// `docker commit`: the container's files as an image, named when
+    /// `name` is given (`repository`, `tag`), `changes` put over its config.
+    /// Its id back.
+    pub async fn commit(
+        &self,
+        id: &str,
+        name: Option<(&str, &str)>,
+        comment: &str,
+        changes: &[String],
+    ) -> Result<String, DockerError> {
+        let mut query = query(&[("container", id)]);
+        if let Some((repository, tag)) = name {
+            query.insert("repo".to_owned(), repository.to_owned());
+            query.insert("tag".to_owned(), tag.to_owned());
+        }
+        if !comment.is_empty() {
+            query.insert("comment".to_owned(), comment.to_owned());
+        }
+        if !changes.is_empty() {
+            query.insert("changes".to_owned(), changes.join("\n"));
+        }
+        let response = self.send(Method::POST, "/commit", &query, None, None).await?;
+        let answer: Value = serde_json::from_slice(&response.body).unwrap_or_default();
+        answer["Id"].as_str().map(str::to_owned).ok_or_else(|| {
+            DockerError::new(response.status, "Docker's answer to a commit didn't read.")
+        })
+    }
+
+    /// A commit whose image keeps nothing `changes` take out. The classic
+    /// image store writes the container's own config into the image too
+    /// (secrets, Compose's labels), so the container is committed untagged
+    /// with the changes; a container made from that (never started) is
+    /// committed under the name, its own config the changed one; and it is
+    /// removed. Swift's `commitAnew`.
+    pub async fn commit_anew(
+        &self,
+        id: &str,
+        helper: &str,
+        name: (&str, &str),
+        comment: &str,
+        changes: &[String],
+    ) -> Result<String, DockerError> {
+        let first = self.commit(id, None, "", changes).await?;
+        let body = serde_json::json!({"Image": first}).to_string().into_bytes();
+        let made = self
+            .send(Method::POST, "/containers/create", &query(&[("name", helper)]), Some(body), None)
+            .await
+            .and_then(|it| {
+                let made: Value = serde_json::from_slice(&it.body).unwrap_or_default();
+                made["Id"].as_str().map(str::to_owned).ok_or_else(|| {
+                    DockerError::new(it.status, "Docker's answer to a create didn't read.")
+                })
+            });
+        let made = match made {
+            Ok(made) => made,
+            Err(error) => {
+                let _ = self.remove_image(&first, false).await;
+                return Err(error);
+            }
+        };
+        let image = self.commit(&made, Some(name), comment, &[]).await;
+        let _ = self.remove_container(&made, true, true).await;
+        if image.is_err() {
+            let _ = self.remove_image(&first, false).await;
+        }
+        image
+    }
+
+    /// `docker update`: only what changed; the engine's warnings back.
+    pub async fn update_container(
+        &self,
+        id: &str,
+        change: &crate::settings::ContainerUpdate,
+    ) -> Result<Vec<String>, DockerError> {
+        let body = serde_json::to_vec(change).map_err(|it| DockerError::new(0, it.to_string()))?;
+        let path = format!("/containers/{id}/update");
+        let response = self.send(Method::POST, &path, &BTreeMap::new(), Some(body), None).await?;
+        let answer: Value = serde_json::from_slice(&response.body).unwrap_or_default();
+        let warnings = answer["Warnings"].as_array().cloned().unwrap_or_default();
+        Ok(warnings.iter().filter_map(|it| it.as_str().map(str::to_owned)).collect())
+    }
+
     pub async fn rename_container(&self, id: &str, name: &str) -> Result<(), DockerError> {
         self.send(
             Method::POST,
@@ -438,6 +598,29 @@ impl Engine {
         .await
     }
 
+    /// The same, given up when `cancel` is: its connection closed, so a read
+    /// that hangs (a shim that stopped answering) doesn't hold a thread. A
+    /// read, which a read-only engine takes too.
+    pub async fn one_shot_stats_until(
+        &self,
+        id: &str,
+        cancel: &Cancel,
+    ) -> Result<StatsSample, DockerError> {
+        let path = format!("/containers/{id}/stats");
+        let query = query(&[("one-shot", "true"), ("stream", "false")]);
+        let request = Request::new(Method::GET, versioned_path(&self.version(), &path, &query));
+        let response = self.transport.send(request, cancel).await?;
+        if !(200..300).contains(&response.status) {
+            return Err(DockerError::new(response.status, response.error_message()));
+        }
+        serde_json::from_slice(&response.body).map_err(|error| {
+            DockerError::new(
+                response.status,
+                format!("Docker's answer to {path} didn't read: {error}"),
+            )
+        })
+    }
+
     /// What changes the lists, as it happens, from now on.
     pub async fn events(&self, cancel: &Cancel) -> Result<JsonLines<Event>, DockerError> {
         let words = |words: &[&str]| {
@@ -465,6 +648,49 @@ impl Engine {
 
     pub async fn images(&self) -> Result<Vec<ImageSummary>, DockerError> {
         self.get("/images/json", &BTreeMap::new(), None).await
+    }
+
+    /// What an image is built for, from its inspect; None when it says no
+    /// architecture.
+    pub async fn platform_of_image(&self, id: &str) -> Result<Option<Platform>, DockerError> {
+        #[derive(serde::Deserialize)]
+        struct Image {
+            #[serde(rename = "Os", default)]
+            os: Option<String>,
+            #[serde(rename = "Architecture", default)]
+            architecture: Option<String>,
+            #[serde(rename = "Variant", default)]
+            variant: Option<String>,
+        }
+        let image: Image = self.get(&format!("/images/{id}/json"), &BTreeMap::new(), None).await?;
+        Ok(Platform::of_image(
+            image.os.as_deref(),
+            image.architecture.as_deref(),
+            image.variant.as_deref(),
+        ))
+    }
+
+    /// Several images' platforms, eight asked at a time; one that can't be
+    /// read (gone, or no architecture said) is left out.
+    pub async fn platforms_of_images(&self, ids: &[String]) -> BTreeMap<String, Platform> {
+        let mut found = BTreeMap::new();
+        for chunk in ids.chunks(8) {
+            let answers = futures::future::join_all(
+                chunk.iter().map(|id| async move { (id, self.platform_of_image(id).await) }),
+            )
+            .await;
+            for (id, answer) in answers {
+                if let Ok(Some(platform)) = answer {
+                    found.insert(id.clone(), platform);
+                }
+            }
+        }
+        found
+    }
+
+    /// What the images, volumes, containers and build cache take.
+    pub async fn disk_usage(&self) -> Result<DiskUsage, DockerError> {
+        self.get("/system/df", &BTreeMap::new(), None).await
     }
 
     pub async fn remove_image(&self, id: &str, force: bool) -> Result<(), DockerError> {
@@ -531,6 +757,118 @@ impl Engine {
         };
         let response = self.send(Method::POST, path, &query, None, None).await?;
         Ok(serde_json::from_slice(&response.body).unwrap_or_default())
+    }
+
+    /// An empty volume, as `docker volume create` makes one.
+    pub async fn create_volume(&self, name: &str) -> Result<(), DockerError> {
+        let body = serde_json::to_vec(&serde_json::json!({"Name": name})).unwrap_or_default();
+        self.send(Method::POST, "/volumes/create", &BTreeMap::new(), Some(body), None)
+            .await
+            .map(|_| ())
+    }
+
+    /// A bridge network, as `docker network create` makes one.
+    pub async fn create_network(&self, name: &str) -> Result<(), DockerError> {
+        let body = serde_json::json!({"Name": name, "Driver": "bridge", "CheckDuplicate": true});
+        let body = serde_json::to_vec(&body).unwrap_or_default();
+        self.send(Method::POST, "/networks/create", &BTreeMap::new(), Some(body), None)
+            .await
+            .map(|_| ())
+    }
+
+    /// The volume there, or why not: a container bound to a name the engine
+    /// doesn't know makes an empty volume of it — one removed in a terminal,
+    /// or pruned, would come back, and a save would land in it.
+    pub async fn require_volume(&self, name: &str) -> Result<(), DockerError> {
+        match self
+            .send(Method::GET, &format!("/volumes/{name}"), &BTreeMap::new(), None, None)
+            .await
+        {
+            Err(error) if error.status == 404 => Err(DockerError::volume_gone(name)),
+            other => other.map(|_| ()),
+        }
+    }
+
+    /// A container of Overterm's own made (`crate::helpers`), named `name`
+    /// from `body`: on a read-only engine too, as what is done with it is
+    /// checked on its own. Its ID.
+    pub async fn create_helper(&self, name: &str, body: &Value) -> Result<String, DockerError> {
+        #[derive(serde::Deserialize)]
+        struct Created {
+            #[serde(rename = "Id")]
+            id: String,
+        }
+        let response = self
+            .send_as(
+                Method::POST,
+                "/containers/create",
+                &query(&[("name", name)]),
+                Some(body.to_string().into_bytes()),
+                None,
+                true,
+            )
+            .await?;
+        let created: Created = serde_json::from_slice(&response.body).map_err(|error| {
+            DockerError::new(
+                response.status,
+                format!("Docker's answer to a create didn't read: {error}"),
+            )
+        })?;
+        Ok(created.id)
+    }
+
+    /// A helper started (a Files tab's, which runs); read-only engines too.
+    pub async fn start_helper(&self, id: &str) -> Result<(), DockerError> {
+        self.send_as(
+            Method::POST,
+            &format!("/containers/{id}/start"),
+            &BTreeMap::new(),
+            None,
+            None,
+            true,
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// A helper's removal itself: with force, a running one too, and with
+    /// its anonymous volumes — an image's `VOLUME` (postgres', redis') made
+    /// one at create, and AutoRemove would take them only when its sleep
+    /// ends. The volume it was given by name is never one of them. Gone
+    /// already (AutoRemove, a 404) is no failure; a removal on its way
+    /// elsewhere (a 409) is waited for, at most `patience`, till the engine
+    /// no longer has it. Answers when done, whatever the engine said.
+    pub async fn delete_helper(&self, id: &str, patience: std::time::Duration) {
+        let removed = self
+            .send_as(
+                Method::DELETE,
+                &format!("/containers/{id}"),
+                &query(&[("force", "1"), ("v", "1")]),
+                None,
+                None,
+                true,
+            )
+            .await;
+        if !matches!(&removed, Err(error) if error.status == 409) {
+            return;
+        }
+        let until = std::time::Instant::now() + patience;
+        while std::time::Instant::now() < until {
+            let path = format!("/containers/{id}/json");
+            if self.send(Method::GET, &path, &BTreeMap::new(), None, None).await.is_err() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    }
+
+    /// Overterm's helpers as the engine lists them, whichever run made them.
+    pub async fn helpers(&self) -> Result<Vec<ContainerSummary>, DockerError> {
+        let filters = format!(r#"{{"label":["{}=1"]}}"#, crate::helpers::LABEL);
+        let list: Vec<ContainerSummary> = self
+            .get("/containers/json", &query(&[("all", "1"), ("filters", &filters)]), None)
+            .await?;
+        Ok(list.into_iter().filter(ContainerSummary::is_helper).collect())
     }
 }
 

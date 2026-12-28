@@ -12,6 +12,8 @@
 //! | [`transfer`] | moving and copying over nothing | `renameatx_np`, a clone | `renameat2` | `MoveFileExW` |
 //! | [`trash`] | deleting | `NSFileManager` | the freedesktop specification | `IFileOperation` |
 //! | [`secure_input`] | what is typed kept from other programs | Secure Event Input | nothing | nothing |
+//! | [`awake`] | no sleep while something runs | a power assertion | nothing | the execution state |
+//! | [`Platform::reduces_motion`] | whether less is to move | Reduce Motion | not read | Animation effects |
 //! | [`wsl`] | a Linux beside Windows | nothing | nothing | text only so far |
 //! | [`Platform`] | folders, and the switch of an isolated run | `~/Library` | XDG | `%APPDATA%` |
 //!
@@ -24,15 +26,17 @@
 //!   no global of either.
 //! - Everything here blocks, on purpose ([`process`] says why): none of it on
 //!   the interface's thread. [`process::Runner`] gives futures.
-//!   ([`secure_input`] is the one exception.)
+//!   ([`secure_input`], [`awake`] and [`Platform::reduces_motion`] are the exceptions.)
 //! - A test makes [`Platform::isolated`]; the person's is refused to it.
 
+pub mod awake;
 mod checkout;
 mod deleted;
 mod environment;
 mod folders;
 pub mod kept;
 mod machine;
+mod motion;
 pub mod openers;
 mod platform;
 mod private;

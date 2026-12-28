@@ -13,16 +13,17 @@ use gpui::{
 };
 use gpui::{Subscription, Task, Window};
 use overterm_layout::{
-    Agent, Aside, FilePlace, GRACE, Kind, PanePlace, PaneTitle, Program, Sidebar, TabId, Tile,
+    Agent, Aside, FilePlace, GRACE, Kind, PaneId, PanePlace, PaneTitle, Program, Sidebar, TabId,
+    Tile,
 };
 use overterm_platform::is_this_machine;
-use overterm_terminal::{TerminalPane, TerminalSettings};
+use overterm_terminal::{Named, TerminalPane, TerminalSettings};
 
 use crate::attending::Looked;
 use crate::over::Over;
 use crate::session::LINES;
 use crate::suspending::Suspension;
-use crate::{Panel, Takes, TellCheckout, Workspace};
+use crate::{Front, Panel, Row, Takes, TellCheckout, Workspace};
 
 /// How long a command runs before the tab shows what it is: `ls` is over
 /// sooner, and a mark that comes and goes with each is only noise.
@@ -109,6 +110,8 @@ pub enum WordIs {
     Pill(Shade),
     /// What became of one, for a moment. Nothing to press.
     Told(Shade),
+    /// The same as `Pressed`, and nothing is wrong: it opens what it tells of.
+    Opens,
 }
 
 /// How a pill in a bar looks.
@@ -120,8 +123,17 @@ pub enum Shade {
     Quiet,
 }
 
-/// What a person sets about tabs.
+/// When the checkout that an agent works in is worth keeping as it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moment {
+    /// It stopped working, or waits for the person.
+    TurnEnded,
+    /// Something is about to be typed to it, by whatever way that isn't the keyboard.
+    BeforePrompt,
+}
+
+/// What a person sets about tabs.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Wishes {
     /// Closing asks when nothing runs, too.
     pub asks_always: bool,
@@ -132,11 +144,37 @@ pub struct Wishes {
     /// A new tab is in the person's own folder, and not in that of the tab
     /// beside it.
     pub opens_at_home: bool,
+    /// What a program's bell does.
+    pub bell: Bell,
+    /// How long a command has run for its end to be news.
+    pub long_command: Duration,
+    /// How much of the ground lies over a pane without the keyboard: 0 to 1.
+    pub dim: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bell {
+    /// The tab waits for the person, where they don't look at it.
+    pub marks: bool,
+    /// Where they do, it is heard.
+    pub sounds: bool,
+}
+
+impl Bell {
+    pub const BOTH: Self = Self { marks: true, sounds: true };
 }
 
 impl Default for Wishes {
     fn default() -> Self {
-        Self { asks_always: true, grace: GRACE, lines: LINES, opens_at_home: false }
+        Self {
+            asks_always: true,
+            grace: GRACE,
+            lines: LINES,
+            opens_at_home: false,
+            bell: Bell::BOTH,
+            long_command: overterm_layout::Listening::LONG_COMMAND,
+            dim: 0.35,
+        }
     }
 }
 
@@ -164,6 +202,31 @@ pub trait Host: 'static {
 
     /// Asks in a sheet what a new task is, for the repository of the tab in front.
     fn new_task(&self, _: &Workspace, _: &mut Window, _: &mut Context<Workspace>) {}
+
+    /// Asks in a sheet which agent something goes to and with what, and sends it there.
+    fn ask_agent(
+        &self,
+        _: overterm_agents::brief::Brief,
+        _: &mut Workspace,
+        _: &mut Window,
+        _: &mut Context<Workspace>,
+    ) {
+    }
+
+    /// The link that goes to a tab, where links come to this app at all.
+    fn link_to(&self, _: TabId, _name: &str) -> Option<String> {
+        None
+    }
+
+    /// Shows what waits for the agent in a pane, to put another prompt behind it.
+    fn queue_prompt(
+        &self,
+        _: PaneId,
+        _: &mut Workspace,
+        _: &mut Window,
+        _: &mut Context<Workspace>,
+    ) {
+    }
 
     /// Whether the person's shell doesn't find this agent's program. `None` where that
     /// can't be told: then its tab is opened, and the shell says it.
@@ -194,6 +257,11 @@ pub trait Host: 'static {
     /// How the person wants tabs to open and close.
     fn wishes(&self, _: &App) -> Wishes {
         Wishes::default()
+    }
+
+    /// The system's own sound for a bell.
+    fn rings(&self, window: &Window) {
+        window.play_system_bell();
     }
 
     /// What a tab's menu has besides, after Tab Info.
@@ -230,6 +298,17 @@ pub trait Host: 'static {
         Vec::new()
     }
 
+    /// An agent that works in `folder` is at such a moment. Nobody waits for what is done
+    /// about it.
+    fn agent_is_at(
+        &self,
+        _: Moment,
+        _: overterm_agents::card::Agent,
+        _folder: &Path,
+        _: &mut Context<Workspace>,
+    ) {
+    }
+
     /// What a panel under a tab tells of it: made as the panel opens, and gone
     /// with it. None where the app has nothing to tell.
     fn tab_info(&self, _: TabId, _: &mut Context<Workspace>) -> Option<AnyView> {
@@ -240,6 +319,21 @@ pub trait Host: 'static {
     /// strip has a button then that opens them as one.
     fn menus(&self) -> Vec<gpui::Menu> {
         Vec::new()
+    }
+
+    /// The same whatever the system has: what a list of everything has its commands of.
+    fn commands(&self) -> Vec<gpui::Menu> {
+        self.menus()
+    }
+
+    /// Whether that list leaves this one to the menus and its key.
+    fn leaves_to_menus(&self, _: &dyn gpui::Action) -> bool {
+        false
+    }
+
+    /// What of the app's own that list has, as [`Panel::rows`].
+    fn rows(&self, _: &Front, _: &mut App) -> Option<Task<Vec<Row>>> {
+        None
     }
 
     /// The panels of a new window, in the rail's order, and the pages.
@@ -279,6 +373,10 @@ pub trait Host: 'static {
 
     /// Offers what a file's checkout has to run, to type it into a terminal.
     fn offer_runnables(&self, _: &Path, _: &mut Window, _: &mut Context<Workspace>) {}
+
+    /// Opens a file or a folder whose name was pressed in a terminal. What is in it, a
+    /// program chose: nothing is run by that.
+    fn open_named(&self, _: &Named, _: &mut Window, _: &mut Context<Workspace>) {}
 
     /// Shows a file or a folder where the system shows files.
     fn reveal(&self, path: &Path, cx: &mut App) {

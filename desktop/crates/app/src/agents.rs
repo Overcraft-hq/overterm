@@ -15,7 +15,7 @@ mod starts;
 mod walls;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -25,6 +25,7 @@ use ghostty_vt::Event;
 use gpui::{App, AppContext as _, Context, Entity, EntityId, SharedString, Subscription, Task};
 use gpui::{WeakEntity, Window};
 use overterm_activity::agent::Agent;
+use overterm_agents::hooks;
 use overterm_agents::told::Line;
 use overterm_ask::{Card, CardEvent, Look};
 use overterm_bridge::{Bridge, Feature, Host, Options, PaneOptions, Reply, Request, Who};
@@ -36,6 +37,7 @@ use overterm_terraform_agents::Agents as Terraform;
 use overterm_terraform_view::Judge;
 use overterm_window::{ChromeTheme, Says, Word, WordIs, Workspace, window_of, windows};
 
+use crate::prompts::Prompts;
 use crate::settings::{Changed, Settings};
 use crate::terraform::Terraforms;
 pub use returning::kept;
@@ -45,6 +47,9 @@ use starts::{Found, PATIENCE, Started, Starts};
 /// The panes' config files, a folder for each run of the app: two may run at once.
 const CONFIGS: &str = "agents";
 
+/// So many words of hooks may wait for the app.
+const MOST_HEARD: usize = 1000;
+
 /// What the bridge's threads read of the app, and tell it.
 struct Known {
     panes: Mutex<HashMap<Arc<str>, Pane>>,
@@ -52,6 +57,8 @@ struct Known {
     changed: UnboundedSender<()>,
     /// What is production, as the panel and its questions say it.
     judge: Judge,
+    /// What the agents' own hooks said, each by its pane's name, until the app has it.
+    heard: Mutex<Vec<(Arc<str>, hooks::Event)>>,
     home: PathBuf,
 }
 
@@ -61,6 +68,11 @@ struct Set {
     coordination: bool,
     always_allowed: Vec<String>,
     has_terraform: bool,
+    /// What an agent's browser goes by.
+    browser: overterm_browser_column::AgentWishes,
+    docker: overterm_docker_page::AgentWishes,
+    /// Off only by the person's own word for it.
+    hears_hooks: bool,
     /// Their terraform, where it isn't the first on the path.
     terraform: Option<PathBuf>,
     marked: Arc<Marked>,
@@ -77,6 +89,29 @@ impl Set {
                 .and_then(|it| it.as_list().map(<[_]>::to_vec))
                 .unwrap_or_default(),
             has_terraform: is_on("terraform.enabled") && is_on("terraform.agentAccess"),
+            browser: overterm_browser_column::AgentWishes {
+                // Only where a page can be laid in the window.
+                is_on: is_on("browser.enabled")
+                    && is_on("browser.agentControl")
+                    && overterm_browser_column::can_lay_pages(),
+                hosts: settings
+                    .value("browser.agentHosts")
+                    .and_then(|it| it.as_list().map(<[_]>::to_vec))
+                    .unwrap_or_default(),
+                engine: settings.browser().engine,
+                // Masked unless turned off: one that has no value masks.
+                mask_screenshots: settings
+                    .value("browser.agentScreenshotMasking")
+                    .and_then(|it| it.as_bool())
+                    != Some(false),
+            },
+            docker: overterm_docker_page::AgentWishes {
+                is_on: is_on("docker.enabled") && is_on("docker.agentAccess"),
+                writes: is_on("docker.enabled")
+                    && is_on("docker.agentAccess")
+                    && is_on("docker.agentWrites"),
+            },
+            hears_hooks: settings.value("agents.hooks").and_then(|it| it.as_bool()) != Some(false),
             terraform: crate::terraform::program(settings),
             marked: Arc::new(Marked::of(settings.marks())),
         }
@@ -100,6 +135,10 @@ impl Known {
 
     fn set(&self) -> MutexGuard<'_, Set> {
         self.set.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn takes_heard(&self) -> Vec<(Arc<str>, hooks::Event)> {
+        std::mem::take(&mut *self.heard.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
     fn tell(&self) {
@@ -126,6 +165,23 @@ impl Host for Known {
     fn questions_changed(&self) {
         self.tell();
     }
+
+    fn takes_hooks(&self) -> bool {
+        self.set().hears_hooks
+    }
+
+    fn hook(&self, pane: &str, event: &[u8]) {
+        let event = hooks::Event::read(event).filter(|_| self.set().hears_hooks);
+        if let Some(event) = event {
+            let mut heard = self.heard.lock().unwrap_or_else(PoisonError::into_inner);
+            // Nobody takes them any more: the app ends.
+            if heard.len() < MOST_HEARD {
+                heard.push((pane.into(), event));
+            }
+            drop(heard);
+            self.tell();
+        }
+    }
 }
 
 impl overterm_agent_tools::Host for Known {
@@ -142,13 +198,41 @@ impl overterm_agent_tools::Host for Known {
 }
 
 /// What agents are given.
-fn features(known: &Arc<Known>, terraform: Terraform) -> Vec<Feature> {
-    let (coordination, set) = (known.clone(), known.clone());
+fn features(
+    known: &Arc<Known>,
+    terraform: Terraform,
+    browsing: UnboundedSender<overterm_browser_column::Asked>,
+    docker: overterm_docker_page::ForAgents,
+) -> Vec<Feature> {
+    let (coordination, set, browser) = (known.clone(), known.clone(), known.clone());
+    let (docking, panes) = (known.clone(), known.clone());
+    let checkout: overterm_docker_page::Checkout =
+        Arc::new(move |pane| overterm_terraform_agents::Host::checkout(&*panes, pane));
     vec![
         overterm_agent_tools::feature(known.clone(), move || coordination.set().coordination),
         // Off while nobody knows what the person marked, whatever this says.
         terraform.feature(move || set.set().has_terraform),
+        overterm_browser_column::feature(browsing, move || browser.set().browser.clone()),
+        overterm_docker_page::agent_feature(docker, move || docking.set().docker, checkout),
     ]
+}
+
+/// What Docker's tools ask of the app: a line typed into a tab of the window in front.
+fn docker(
+    hub: &Entity<overterm_docker_page::Docker>,
+    home: PathBuf,
+    cx: &mut App,
+) -> overterm_docker_page::ForAgents {
+    let types: overterm_docker_page::TypesInFront = std::rc::Rc::new(move |typed, cx| {
+        let Some(window) = windows(cx).into_iter().next() else { return false };
+        let folder = typed.folder.unwrap_or_else(|| home.clone());
+        window
+            .update(cx, |workspace, window, cx| {
+                crate::host::type_in(workspace, folder, typed.line, false, window, cx);
+            })
+            .is_ok()
+    });
+    overterm_docker_page::ForAgents::new(hub, types, cx)
 }
 
 /// Terraform's tools, over the runs and the session that the app has of them.
@@ -190,20 +274,31 @@ pub struct Agents {
     /// How long a shell is waited for.
     patience: Duration,
     settings: Entity<Settings>,
+    /// What waits for them.
+    prompts: Entity<Prompts>,
     /// The panes whose tab was closed and may come back.
     closed: Vec<Arc<str>>,
     /// The windows are looked at once this update is over.
     is_due: bool,
     _setting: Subscription,
+    _browsing: Task<()>,
     _hearing: Task<()>,
 }
 
 impl Agents {
+    /// Whether a checkout has a root that the person marked as production, or may have:
+    /// also where that isn't known. It reads the checkout, so not where a window is drawn.
+    pub fn may_be_production(&self) -> impl Fn(&Path) -> bool + Send + Sync + use<> {
+        let guards = self.starts.guards.clone();
+        move |top| guards.look(top) != overterm_terraform_agents::Found::None
+    }
+
     pub fn new(
         launch: &Launch,
         settings: &Entity<Settings>,
         terraforms: &Entity<Terraforms>,
         judge: Judge,
+        docker_hub: &Entity<overterm_docker_page::Docker>,
         cx: &mut App,
     ) -> Entity<Self> {
         let platform = &launch.platform;
@@ -214,13 +309,18 @@ impl Agents {
             set,
             changed,
             judge,
+            heard: Mutex::default(),
             home: launch.platform.folders().path(Folder::Home).to_owned(),
         });
         let terraform = terraform(&known, launch, terraforms.read(cx));
+        let (browsing, mut asked) = unbounded::<overterm_browser_column::Asked>();
+        let home = launch.platform.folders().path(Folder::Home).to_owned();
+        let docking = docker(docker_hub, home, cx);
         let folder = own_folder(platform).map_err(|error| error.to_string());
         let bridge = folder.clone().and_then(|folder| {
             let options = Options { folder, version: env!("CARGO_PKG_VERSION").to_owned() };
-            Bridge::new(options, features(&known, terraform), known.clone())
+            let docking = docking.clone();
+            Bridge::new(options, features(&known, terraform, browsing, docking), known.clone())
                 .map_err(|it| it.to_string())
         });
         if let Err(error) = &bridge {
@@ -228,6 +328,7 @@ impl Agents {
         }
         let folder = folder.ok();
         let starts = Arc::new(Starts::new(folder.clone(), &known, launch));
+        let prompts = Prompts::new(cx);
         cx.new(|cx| Self {
             bridge: bridge.ok(),
             folder,
@@ -243,10 +344,18 @@ impl Agents {
             starts,
             patience: PATIENCE,
             settings: settings.clone(),
+            prompts,
             closed: Vec::new(),
             is_due: false,
             _setting: cx.subscribe(settings, |this: &mut Self, settings, _: &Changed, cx| {
                 this.takes(Set::of(settings.read(cx)));
+            }),
+            _browsing: cx.spawn(async move |this, cx| {
+                while let Some(asked) = asked.next().await {
+                    if this.update(cx, |this, cx| this.browse(asked, cx)).is_err() {
+                        return;
+                    }
+                }
             }),
             _hearing: cx.spawn(async move |this, cx| {
                 while changes.next().await.is_some() {
@@ -257,6 +366,27 @@ impl Agents {
                 }
             }),
         })
+    }
+
+    /// An agent's question about its tab's pages, handed to that tab's window.
+    fn browse(&self, asked: overterm_browser_column::Asked, cx: &mut Context<Self>) {
+        let found = windows(cx).into_iter().find_map(|window| {
+            let workspace = window.read(cx).ok()?;
+            let mut terminals = workspace.terminals();
+            let is_its = |id: EntityId| self.names.get(&id).is_some_and(|it| **it == *asked.pane);
+            let (tab, _) = terminals.find(|(_, terminal)| is_its(terminal.entity_id()))?;
+            Some((window, tab))
+        });
+        match found {
+            Some((window, tab)) => overterm_browser_column::serve(asked, window, tab, cx),
+            None => {
+                let _ = asked.answer.send(Err("This pane's tab is gone.".to_owned()));
+            }
+        }
+    }
+
+    pub fn prompts(&self) -> &Entity<Prompts> {
+        &self.prompts
     }
 
     /// The person set something else: every agent whose tools are others now is told.
@@ -349,6 +479,11 @@ impl Agents {
 
     /// An agent asks or says something, or its question is over.
     fn hears(&mut self, cx: &mut Context<Self>) {
+        for (tag, event) in self.known.takes_heard() {
+            if let Some(pane) = self.terminals.get(&tag).and_then(WeakEntity::upgrade) {
+                self.prompts.update(cx, |it, cx| it.hears(&pane, event, cx));
+            }
+        }
         self.look(cx);
         for window in windows(cx) {
             let _ = window.update(cx, |_, _, cx| cx.notify());
@@ -356,6 +491,7 @@ impl Agents {
     }
 
     fn changed(&mut self, cx: &mut Context<Self>) {
+        self.prompts.update(cx, |it, cx| it.soon(cx));
         if std::mem::replace(&mut self.is_due, true) {
             return;
         }

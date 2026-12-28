@@ -23,7 +23,7 @@ use overterm_layout::{
     Tabs, Tile, WindowPlace,
 };
 use overterm_platform::is_this_machine;
-use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
+use overterm_terminal::{Folders, PaneEvent, TerminalPane, TerminalSettings};
 
 use crate::asking::{Asked, Question};
 use crate::bars::Broadcast;
@@ -345,6 +345,11 @@ impl Workspace {
         self.tabs.selected()?.directory.as_deref()
     }
 
+    pub fn link_to_front(&self) -> Option<String> {
+        let tab = self.tabs.selected()?;
+        self.host.link_to(tab.id, tab.title())
+    }
+
     /// The pane with the keyboard, or that gets it back: the selected tab's.
     pub fn front(&self) -> Option<PaneId> {
         self.tabs.selected().map(|it| it.focused)
@@ -423,7 +428,7 @@ impl Workspace {
         opening.detach();
     }
 
-    fn open_agent_tab(
+    pub(crate) fn open_agent_tab(
         &mut self,
         agent: Agent,
         directory: Option<PathBuf>,
@@ -462,6 +467,34 @@ impl Workspace {
     ) -> TabId {
         let pane = self.new_pane(directory.clone(), window, cx);
         self.add_tab(Tab::new(pane, directory), placement, after, window, cx)
+    }
+
+    /// A terminal of the window's making in no tab and no pane of it: one a page
+    /// holds itself (a container's shell in Docker's detail), until it is
+    /// handed back with [`Self::adopt_terminal`] or dropped, which ends it.
+    pub fn loose_terminal(
+        &mut self,
+        directory: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Entity<TerminalPane>, String> {
+        self.host.terminal(directory, window, cx)
+    }
+
+    /// A loose terminal in a tab of its own, after the selected one, in front.
+    pub fn adopt_terminal(
+        &mut self,
+        terminal: Entity<TerminalPane>,
+        directory: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> TabId {
+        let after = self.tabs.selected_id();
+        let pane = self.add_pane(Content::Terminal(terminal), directory.clone(), window, cx);
+        let placement = self.tabs.placement(Opening::Here, after, directory.as_deref());
+        let id = self.add_tab(Tab::new(pane, directory), placement, after, window, cx);
+        self.go_to(id, window, cx);
+        id
     }
 
     /// A pane with a terminal in it, in no tab yet.
@@ -536,10 +569,16 @@ impl Workspace {
         });
         let mut all = vec![followed];
         if let Some(terminal) = pane.terminal() {
-            let this = cx.weak_entity();
+            let (this, own) = (cx.weak_entity(), cx.weak_entity());
+            let strips = cx.weak_entity();
             terminal.update(cx, |terminal, _| {
                 terminal.set_can(move |action, cx| {
                     this.upgrade().is_some_and(|this| this.read(cx).can(action))
+                });
+                terminal.set_strip(move |cx| Self::selection_strip(&strips, id, cx));
+                terminal.set_folders(move |cx| {
+                    let folders = own.upgrade().map(|this| this.read(cx).folders(id));
+                    folders.unwrap_or_default()
                 });
             });
             // Its shell may end, and the window with it.
@@ -719,6 +758,10 @@ impl Workspace {
                 self.retitle(id, window, cx);
             }
             PaneEvent::Bell => self.hears(id, Event::Bell, window, cx),
+            PaneEvent::Picture => self.paste_a_picture(id, cx),
+            PaneEvent::Named(named) => self.host.clone().open_named(named, window, cx),
+            // The bar says so.
+            PaneEvent::Guarded => cx.notify(),
             PaneEvent::Closed => self.pane_ended(id, window, cx),
             PaneEvent::Menu(at) => self.pane_menu(id, *at, window, cx),
             PaneEvent::Asked(action) => {
@@ -829,6 +872,38 @@ impl Workspace {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Where a file is looked for that a pane's text names: beside its shell, then beside
+    /// the tab's, then in the checkout, whose names compilers and Git print.
+    fn folders(&self, id: PaneId) -> Folders {
+        let tab = self.tabs.of_pane(id);
+        let own = self.panes.get(&id).and_then(|it| it.directory.clone());
+        let tabs = tab.and_then(|it| it.directory.clone());
+        let top = tab.and_then(|it| self.checkout(it)).map(|it| it.top.clone());
+        let mut beside: Vec<PathBuf> = Vec::new();
+        for folder in [own, tabs, top].into_iter().flatten() {
+            if !beside.contains(&folder) {
+                beside.push(folder);
+            }
+        }
+        Folders { beside, home: self.host.home() }
+    }
+
+    /// Only a picture was copied, which a terminal can't send. An agent reads it from the
+    /// clipboard itself at a key of its own; to anything else that key means something
+    /// else, and it isn't pressed.
+    fn paste_a_picture(&mut self, id: PaneId, cx: &mut Context<Self>) {
+        use overterm_layout::Agent;
+        let Some(pane) = self.panes.get(&id).filter(|it| !it.is_suspended()) else { return };
+        let agent = pane.command().and_then(Agent::of_the_person);
+        let Some(agent) = agent.filter(|it| it.takes_a_picture()) else { return };
+        // On Windows Ctrl+V is a terminal's own paste, and Claude Code took another.
+        let is_alt = cfg!(windows) && agent == Agent::Claude;
+        let held = if is_alt { ghostty_vt::Modifiers::ALT } else { ghostty_vt::Modifiers::CONTROL };
+        if let Some(terminal) = pane.terminal().cloned() {
+            terminal.update(cx, |it, cx| it.press_char('v', held, cx));
         }
     }
 
@@ -1211,7 +1286,6 @@ impl Workspace {
         cx.notify();
     }
 
-    #[cfg(test)]
     pub(crate) fn menu(&self) -> Option<&Entity<Menu>> {
         self.menu.as_ref().map(|it| &it.0)
     }

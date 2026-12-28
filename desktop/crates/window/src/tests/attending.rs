@@ -1,13 +1,16 @@
 //! What a tab has to tell, by all who say something of it.
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui::TestAppContext;
-use overterm_agents::attention::Source;
+use overterm_agents::attention::{Event, Source};
+use overterm_agents::card::Agent;
 use overterm_layout::{Direction, Mark, PaneId, TabId};
 
 use super::support::{Scripted, Stage};
 use crate::commands::{MarkUnread, MoveTabOut};
+use crate::{Bell, Moment, Wishes};
 
 /// As Codex asks, on a cleared screen.
 pub(super) const ASKS: &str = "\x1b[2J\x1b[H\
@@ -225,4 +228,73 @@ fn what_isnt_known_of_a_tabs_agent_is_said_so(cx: &mut TestAppContext) {
     });
     let waits = stands(&mut stage);
     assert!(waits.waiting.is_some() && waits.knows_waiting);
+}
+
+/// A turn's end, and only an agent's: whoever keeps the checkout as it was hears of it once.
+#[gpui::test]
+fn the_end_of_an_agents_turn_is_told(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let tab = stage.ids()[0];
+    let root = if cfg!(windows) { "/C:" } else { "" };
+    let folder = PathBuf::from(if cfg!(windows) { "C:/work/shop" } else { "/work/shop" });
+    let (begins, ends) = ("\x1b]9;4;3;0\x07", "\x1b]9;4;0;0\x07");
+    stage.feed(tab, &format!("\x1b]7;file://localhost{root}/work/shop\x07"));
+    // A build's progress is no turn.
+    stage.feed(tab, begins);
+    stage.feed(tab, ends);
+    runs("claude", tab, &mut stage);
+    // It says so again: there was no turn between.
+    for said in [ends, begins, begins] {
+        stage.feed(tab, said);
+    }
+    assert!(stage.host.moments.borrow().is_empty());
+    stage.feed(tab, ends);
+    stage.feed(tab, ends);
+    let ended = (Moment::TurnEnded, Agent::Claude, folder);
+    assert_eq!(stage.host.moments.take(), std::slice::from_ref(&ended));
+    // It asks something in the middle of one.
+    stage.feed(tab, "\x1b]9;May I?\x07");
+    assert_eq!(stage.host.moments.take(), std::slice::from_ref(&ended));
+    // Its words alone are no end, nor is a bell.
+    stage.feed(tab, "done\r\n\x07");
+    assert!(stage.host.moments.borrow().is_empty());
+}
+
+/// What the person set is asked as it happens.
+#[gpui::test]
+fn a_bell_and_a_long_command_do_what_the_person_set(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let [away, front] = stage.ids()[..] else { panic!() };
+    let set = |marks, sounds, stage: &mut Stage| {
+        stage.host.wishes.set(Wishes { bell: Bell { marks, sounds }, ..Wishes::default() });
+    };
+    // Heard of the tab one looks at, marked on the other.
+    for (marks, sounds) in [(true, true), (true, false), (false, true), (false, false)] {
+        set(marks, sounds, &mut stage);
+        stage.host.rung.set(0);
+        stage.feed(front, "\x07");
+        assert_eq!(stage.host.rung.get(), usize::from(sounds), "{marks} {sounds}");
+        assert_eq!(says(front, &mut stage), NOTHING);
+        stage.feed(away, "\x07");
+        assert_eq!(stage.host.rung.get(), usize::from(sounds), "{marks} {sounds}");
+        assert_eq!(says(away, &mut stage).0 == Mark::Waiting, marks, "{marks} {sounds}");
+        stage.update(|it, _, cx| it.look_at(away, cx));
+    }
+    set(true, true, &mut stage);
+    stage.host.rung.set(0);
+    stage.update(|it, window, cx| it.change(front, |tab| tab.muted = true, window, cx));
+    stage.feed(front, "\x07");
+    assert_eq!(stage.host.rung.get(), 0);
+
+    let ran = |seconds, stage: &mut Stage| {
+        let long_command = Duration::from_secs(20);
+        stage.host.wishes.set(Wishes { long_command, ..Wishes::default() });
+        let (exit_code, ran) = (Some(0), Duration::from_secs(seconds));
+        let pane = stage.pane_id(away);
+        let ended = Event::CommandEnded { exit_code, ran };
+        stage.update(|it, window, cx| it.hears(pane, ended, window, cx));
+        says(away, stage).0
+    };
+    assert_eq!(ran(19, &mut stage), Mark::None);
+    assert_eq!(ran(20, &mut stage), Mark::Done);
 }

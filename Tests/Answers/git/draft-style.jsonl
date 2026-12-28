@@ -1,0 +1,8 @@
+{"answer":{"areaPrefixed":true,"lowercase":true,"period":false},"input":{"subjects":["diff: cards fold past eight files","tabs: a new tab joins no island","diff: the badge counts renames once","docs: the changes pane"]}}
+{"answer":{"areaPrefixed":false,"lowercase":false,"period":true},"input":{"subjects":["Add the thing.","Fix the other.","Remove a third."]}}
+{"answer":{"areaPrefixed":false,"lowercase":false,"period":false},"input":{"subjects":["diff: one"]}}
+{"answer":{"areaPrefixed":false,"lowercase":false,"period":false},"input":{"subjects":[]}}
+{"answer":{"areaPrefixed":true,"lowercase":false,"period":false},"input":{"subjects":["a: B","b: C","c: d."]}}
+{"answer":{"areaPrefixed":true,"lowercase":true,"period":false},"input":{"subjects":["x: y","Plain one","Another","z: w","q: r"]}}
+{"answer":{"areaPrefixed":false,"lowercase":false,"period":false},"input":{"subjects":["1 thing","2 things","Three"]}}
+{"answer":{"areaPrefixed":true,"lowercase":true,"period":false},"input":{"subjects":["ünï: émile","ö: über","a: Énorme"]}}

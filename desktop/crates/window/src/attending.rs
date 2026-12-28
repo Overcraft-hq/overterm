@@ -15,9 +15,9 @@ use overterm_agents::attention::{Attention, Event, Listening, Mark, Source};
 use overterm_agents::card::Agent;
 use overterm_agents::question::Asks;
 use overterm_agents::watch::{EVERY, is_read};
-use overterm_layout::{Activity, PaneId, TabId};
+use overterm_layout::{Activity, PaneId, Tab, TabId};
 
-use crate::pane::Pane;
+use crate::pane::{Moment, Pane, Wishes};
 use crate::wanted::known;
 use crate::workspace::Workspace;
 
@@ -85,8 +85,27 @@ impl Workspace {
             self.unlook(pane, window, cx);
         }
         let Some(id) = self.tabs.of_pane(pane).map(|it| it.id) else { return };
-        let (how, now) = (Listening::new(self.is_seen(id, window)), now(cx));
+        let (visible, now) = (self.is_seen(id, window), now(cx));
+        let Wishes { bell, long_command, .. } = self.host.wishes(cx);
+        let how = Listening { visible, long_command, bell_marks: bell.marks };
+        let is_muted = self.tabs.get(id).is_some_and(|it| it.muted);
+        if event == Event::Bell && bell.sounds && visible && !is_muted {
+            self.host.rings(window);
+        }
+        let was_working = self.attention.get(&id).is_some_and(Attention::is_working);
+        let is_over = event.ends_a_turn(was_working);
         self.by(pane, id, |it| it.hear(event, how, now), cx);
+        if is_over {
+            self.agent_is_at(Moment::TurnEnded, pane, cx);
+        }
+    }
+
+    /// Says so of the agent in a pane, if one runs there and its folder is known.
+    pub(crate) fn agent_is_at(&self, moment: Moment, pane: PaneId, cx: &mut Context<Self>) {
+        let Some(it) = self.panes.get(&pane) else { return };
+        if let (Some(agent), Some(folder)) = (it.agent(), it.directory.clone()) {
+            self.host.clone().agent_is_at(moment, known(agent), &folder, cx);
+        }
     }
 
     /// Somebody else than its terminal has something to say of a pane: that it
@@ -166,6 +185,18 @@ impl Workspace {
         let would_say = |it: &&Pane| it.agent().is_none() || it.gives_signs || it.looked.is_some();
         let knows_waiting = waiting.is_some() || knows_agent && terminals.iter().all(would_say);
         Standing { agent, knows_agent, waiting, knows_waiting }
+    }
+
+    /// How many of its tabs have an agent in the middle of a turn. One that waits for the
+    /// person works for nobody, and one that is stopped does nothing.
+    pub fn turns(&self) -> usize {
+        let is_turn = |tab: &&Tab| {
+            let works = |it: &Attention| it.is_working() && it.mark() != Mark::Waiting;
+            self.attention(tab.id).is_some_and(works)
+                && self.standing(tab.id).agent.is_some()
+                && !self.is_suspended(tab)
+        };
+        self.tabs.iter().filter(is_turn).count()
     }
 
     // Agents that give no sign.

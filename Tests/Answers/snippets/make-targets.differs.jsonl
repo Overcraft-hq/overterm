@@ -1,0 +1,1 @@
+{"input":{"text":"win:\r\n\techo\r\nwin2: \\\r\n  x\r\n"},"rust":[{"comment":null,"name":"win","phony":false},{"comment":null,"name":"win2","phony":false}],"why":"Swift splits on the Character \"\\n\", and \"\\r\\n\" is one Character: a Makefile with Windows' line endings is read as one line, its first target alone. Rust reads each line."}

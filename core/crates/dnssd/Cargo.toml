@@ -1,0 +1,13 @@
+[package]
+name = "overterm-dnssd"
+description = "macOS's system resolver through dnssd's DNSServiceQueryRecord: a name's records as the Mac resolves them, scoped resolvers (a VPN's split DNS) included; the crate's purpose is that C binding"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc.workspace = true

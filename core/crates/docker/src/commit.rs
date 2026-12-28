@@ -9,10 +9,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use overterm_masking::arguments::mask_arguments;
-use overterm_masking::names::{is_secret, mask_url, mask_urls};
+use overterm_masking::names::{is_secret, mask_url, mask_urls, values};
 use regex::Regex;
 
+use crate::detail::ContainerDetail;
 use crate::image_reference::split;
+use crate::models::{ContainerState, ContainerSummary};
 
 /// What Compose and Testcontainers find their containers by. In an image,
 /// every container run from it would be counted as theirs.
@@ -131,6 +133,53 @@ pub struct Plan {
     pub keeps: Vec<String>,
     /// A running one is paused while it is copied.
     pub running: bool,
+}
+
+/// Where its volumes and bind mounts are: what a commit doesn't take.
+pub fn volumes(container: &ContainerSummary) -> Vec<String> {
+    let mounts = container.mounts.as_deref().unwrap_or_default();
+    let kept = mounts.iter().filter(|it| matches!(it.kind.as_deref(), Some("volume" | "bind")));
+    kept.map(|it| it.destination.clone()).collect()
+}
+
+/// What saving `container` leaves out and what it can't, from its inspect
+/// and its image's own env (a value the container didn't give stays).
+pub fn plan(container: &ContainerSummary, detail: &ContainerDetail, image_env: &[String]) -> Plan {
+    let env = detail.config.env.clone().unwrap_or_default();
+    let labels = detail.config.labels.clone().unwrap_or_default();
+    let secrets = secret_keys(&env, image_env);
+    let entrypoint = detail.config.entrypoint.clone().unwrap_or_default();
+    let command: Vec<String> =
+        entrypoint.into_iter().chain(detail.config.cmd.clone().unwrap_or_default()).collect();
+    // A dev stack's password is often a name it says anyway
+    // (`POSTGRES_PASSWORD=postgres`, and `postgres` runs): no secret.
+    let (image, _) = split(&container.image);
+    let last = image.rsplit('/').next().unwrap_or_default().to_owned();
+    let mut names: Vec<String> =
+        [Some(container.name()), container.compose_project().map(str::to_owned)]
+            .into_iter()
+            .chain([container.compose_service().map(str::to_owned), Some(last)])
+            .flatten()
+            .collect();
+    names.extend(command.iter().map(|it| it.rsplit('/').next().unwrap_or(it).to_owned()));
+    let besides: Vec<&str> = names.iter().map(String::as_str).collect();
+    let pairs: Vec<(String, String)> =
+        detail.env().into_iter().filter(|(key, _)| secrets.contains(key)).collect();
+    let values: Vec<String> = values(&pairs, &besides).into_iter().map(str::to_owned).collect();
+    let test =
+        detail.config.healthcheck.as_ref().and_then(|it| it.test.clone()).unwrap_or_default();
+    let keeps = [
+        holds_secret(&command, &values).then(|| "command".to_owned()),
+        holds_secret(&test, &values).then(|| "health check".to_owned()),
+    ];
+    Plan {
+        changes: changes(&env, image_env, &labels),
+        labels: bookkeeping_labels(&labels),
+        secrets,
+        volumes: volumes(container),
+        keeps: keeps.into_iter().flatten().collect(),
+        running: container.container_state() == ContainerState::Running,
+    }
 }
 
 /// The question's detail: what is in the image, and what isn't.

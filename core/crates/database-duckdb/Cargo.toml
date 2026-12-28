@@ -1,0 +1,21 @@
+[package]
+name = "overterm-database-duckdb"
+description = "A DuckDB file as a database connection: DuckDB's own release library, fetched pinned and SHA-checked, read through its C interface as the Swift app reads it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+# One crate links DuckDB's library (DEP_DUCKDB_LIB in a dependent's build script).
+links = "duckdb"
+
+[lints]
+workspace = true
+
+[dependencies]
+futures = { workspace = true, features = ["executor"] }
+# The page's "changed" time, in this computer's zone.
+jiff.workspace = true
+overterm-database = { path = "../database" }
+
+[dev-dependencies]
+tempfile.workspace = true

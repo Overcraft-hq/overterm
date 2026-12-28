@@ -18,6 +18,7 @@ use crate::host::{First, workspace};
 
 mod again;
 mod isolated;
+mod prompting;
 mod starting;
 mod together;
 
@@ -151,9 +152,15 @@ impl Stage {
         });
     }
 
+    /// Keeps what was set outside: each held setting that changed is asked on its own.
     fn keeps(&self, cx: &mut TestAppContext) {
-        self.window.update(cx, |it, window, cx| it.answer(Some(0), window, cx)).unwrap();
-        cx.run_until_parked();
+        for _ in 0..4 {
+            self.window.update(cx, |it, window, cx| it.answer(Some(0), window, cx)).unwrap();
+            cx.run_until_parked();
+            if self.window.update(cx, |it, _, _| it.question().is_none()).unwrap() {
+                return;
+            }
+        }
     }
 
     /// Whether one is drawn.
@@ -339,7 +346,13 @@ fn a_pane_without_the_bridge_starts_and_says_so(cx: &mut TestAppContext) {
 fn agents_have_tools_of_their_own_and_terraforms(cx: &mut TestAppContext) {
     let tools = Stage::new(cx).agent.tools();
     assert_eq!(tools[..2], ["set_status", "ask_user"]);
-    assert!(tools.len() > 2 && tools[2..].iter().all(|it| it.starts_with("tf_")), "{tools:?}");
+    assert!(tools.iter().any(|it| it.starts_with("tf_")), "{tools:?}");
+    let is_known =
+        |it: &&String| ["tf_", "browser_", "docker_"].iter().any(|at| it.starts_with(at));
+    assert!(tools[2..].iter().all(|it| is_known(&it)), "{tools:?}");
+    // The browser's, only where a page can be laid in the window.
+    let has_browser = tools.contains(&"browser_navigate".to_owned());
+    assert_eq!(has_browser, overterm_browser_column::can_lay_pages(), "{tools:?}");
 }
 
 /// He meant something by it, so any root may be production: an agent has none of the tools,
@@ -349,7 +362,12 @@ fn terraforms_tools_are_off_while_nobody_knows_what_is_marked(cx: &mut TestAppCo
     let odd = r#"{ "terraform.productionAccounts": ["12345678901"] }"#;
     let (_editing, _window, folder) = Stage::pane(Some(odd), None, cx);
     let agent = Agent::of(&folder.path().join("made"));
-    assert_eq!(agent.tools(), ["set_status", "ask_user"]);
+    let tools = agent.tools();
+    let others: Vec<_> = tools
+        .iter()
+        .filter(|it| !it.starts_with("browser_") && !it.starts_with("docker_"))
+        .collect();
+    assert_eq!(others, ["set_status", "ask_user"]);
     let said = answer(agent.calls("tf_roots", json!({})), cx);
     let why = "doesn't know what the person marked as production (terraform.roots)";
     assert!(said.contains(why), "{said}");
@@ -388,13 +406,19 @@ fn terraforms_tools_go_by_the_marks_of_the_panes_checkout(cx: &mut TestAppContex
     );
 }
 
+/// All that agents have of the app: their tools, and that it listens to their hooks.
+const OFF: &str = r#"{
+    "agents.coordination": false, "agents.hooks": false, "terraform.agentAccess": false,
+    "browser.agentControl": false, "docker.agentAccess": false
+}"#;
+
 /// Off is no failure: the pane has none of it, and nothing in its bar.
 #[gpui::test]
 fn switched_off_no_pane_is_given_a_way_in(cx: &mut TestAppContext) {
-    let off = r#"{ "agents.coordination": false, "terraform.agentAccess": false }"#;
-    let (editing, window, folder) = Stage::pane(Some(off), None, cx);
+    let (editing, window, folder) = Stage::pane(Some(OFF), None, cx);
     let given = std::fs::read_to_string(folder.path().join("made")).unwrap();
     assert!(given.contains("OVERTERM_TAB_ID=") && !given.contains("OVERTERM_MCP"), "{given}");
+    assert!(!given.contains("OVERTERM_HOOK_URL"), "{given}");
     let terminal = window.update(cx, |it, _, _| it.front_terminal().unwrap().clone()).unwrap();
     let says = editing.agents.read_with(cx, |it, _| it.says_of(&terminal));
     assert_eq!(says, Says::default());
@@ -406,13 +430,12 @@ fn a_switch_holds_until_the_person_has_seen_that_it_is_another(cx: &mut TestAppC
     let stage = Stage::new(cx);
     let host = stage.agent.address["http://".len()..].split('/').next().unwrap().to_owned();
     let listens = |_: &mut TestAppContext| TcpStream::connect(&host).is_ok();
-    let off = r#"{ "agents.coordination": false, "terraform.agentAccess": false }"#;
-    stage.is_set(off, cx);
+    stage.is_set(OFF, cx);
     assert!(listens(cx), "nobody has kept it");
     stage.keeps(cx);
     until(cx, "nothing listens any more", |cx| !listens(cx));
     // Back on, the pane that runs finds it where it was, by the key it has.
-    stage.is_set("{}", cx);
+    stage.is_set(r#"{ "agents.hooks": false }"#, cx);
     assert!(!listens(cx));
     stage.keeps(cx);
     until(cx, "it listens again", listens);

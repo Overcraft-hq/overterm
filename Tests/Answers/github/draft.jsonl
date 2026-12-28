@@ -1,0 +1,15 @@
+{"answer":{"body":"The body.","commits":[["Fix login","The body."]],"title":"Fix login"},"input":{"branch":"feat/kupon-kodu","log":"Fix login\u001fThe body.\n\n\u001e\n"}}
+{"answer":{"body":"The body.","commits":[["Fix login","The body."]],"title":"Fix login"},"input":{"branch":"fix_the_thing","log":"Fix login\u001fThe body.\n\n\u001e\n"}}
+{"answer":{"body":"The body.","commits":[["Fix login","The body."]],"title":"Fix login"},"input":{"branch":"plain","log":"Fix login\u001fThe body.\n\n\u001e\n"}}
+{"answer":{"body":"- First\n- Second\n- Third","commits":[["Third",""],["Second","b"],["First",""]],"title":"Kupon kodu"},"input":{"branch":"feat/kupon-kodu","log":"Third\u001f\u001e\nSecond\u001fb\u001e\nFirst\u001f\u001e\n"}}
+{"answer":{"body":"- First\n- Second\n- Third","commits":[["Third",""],["Second","b"],["First",""]],"title":"Fix the thing"},"input":{"branch":"fix_the_thing","log":"Third\u001f\u001e\nSecond\u001fb\u001e\nFirst\u001f\u001e\n"}}
+{"answer":{"body":"- First\n- Second\n- Third","commits":[["Third",""],["Second","b"],["First",""]],"title":"Plain"},"input":{"branch":"plain","log":"Third\u001f\u001e\nSecond\u001fb\u001e\nFirst\u001f\u001e\n"}}
+{"answer":{"body":"","commits":[],"title":"Kupon kodu"},"input":{"branch":"feat/kupon-kodu","log":"\u001fno subject\u001e"}}
+{"answer":{"body":"","commits":[],"title":"Fix the thing"},"input":{"branch":"fix_the_thing","log":"\u001fno subject\u001e"}}
+{"answer":{"body":"","commits":[],"title":"Plain"},"input":{"branch":"plain","log":"\u001fno subject\u001e"}}
+{"answer":{"body":"","commits":[],"title":"Kupon kodu"},"input":{"branch":"feat/kupon-kodu","log":""}}
+{"answer":{"body":"","commits":[],"title":"Fix the thing"},"input":{"branch":"fix_the_thing","log":""}}
+{"answer":{"body":"","commits":[],"title":"Plain"},"input":{"branch":"plain","log":""}}
+{"answer":{"body":"","commits":[["Only",""]],"title":"Only"},"input":{"branch":"feat/kupon-kodu","log":"Only\u001e"}}
+{"answer":{"body":"","commits":[["Only",""]],"title":"Only"},"input":{"branch":"fix_the_thing","log":"Only\u001e"}}
+{"answer":{"body":"","commits":[["Only",""]],"title":"Only"},"input":{"branch":"plain","log":"Only\u001e"}}

@@ -14,6 +14,8 @@ workspace = true
 overterm-command-line = { path = "../command-line" }
 # No address's password is kept, and no plugin's token said.
 overterm-masking = { path = "../masking" }
+# A cell that would run in a spreadsheet made inert, as every list's is.
+overterm-swift-text = { path = "../swift-text" }
 # Where in a text a manifest begins.
 regex.workspace = true
 # Its visitors: a row is made as its JSON is read, with no tree of it between.

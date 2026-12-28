@@ -1,0 +1,16 @@
+{"answer":[],"input":{"files":{},"large":null,"links":{}}}
+{"answer":[["make","build",null],["yarn","dev","vite"],["just","fmt",null]],"input":{"files":{"justfile":"fmt:\n    cargo fmt\n","Makefile":"build:\n\techo\n","package.json":"{\"scripts\":{\"dev\":\"vite\"}}","yarn.lock":""},"large":null,"links":{}}}
+{"answer":[["make","here",null]],"input":{"files":{"Makefile":"include other.mk\nhere:\n\techo\n","other.mk":"there:\n\techo\n"},"large":null,"links":{}}}
+{"answer":[["make","gnu",null]],"input":{"files":{"GNUmakefile":"gnu:\n","Makefile":"upper:\n"},"large":null,"links":{}}}
+{"answer":[["make","lower",null]],"input":{"files":{"makefile":"lower:\n"},"large":null,"links":{}}}
+{"answer":[["just","j",null]],"input":{"files":{".justfile":"dot:\n","Justfile":"j:\n"},"large":null,"links":{}}}
+{"answer":[["just","loud","a b — Doc"]],"input":{"files":{"JUSTFILE":"# Doc\nloud a b:\n"},"large":null,"links":{}}}
+{"answer":[],"input":{"files":{"package.json":"not json","pnpm-lock.yaml":""},"large":null,"links":{}}}
+{"answer":[["bun","a","y"],["bun","b","x"]],"input":{"files":{"package.json":"{\"scripts\":{\"b\":\"x\",\"a\":\"y\"},\"packageManager\":\"bun@1\"}"},"large":null,"links":{}}}
+{"answer":[["just","build","target='debug' — Build it"],["just","plain",null],["just","doc","Only doc"]],"input":{"files":{"justfile":"# Build it\nbuild target='debug':\n    x\nplain:\n# Only doc\ndoc:\n"},"large":null,"links":{}}}
+{"answer":[],"input":{"files":{},"large":null,"links":{"Makefile":"evil:\n\techo\n"}}}
+{"answer":[["just","j",null]],"input":{"files":{"justfile":"j:\n"},"large":"package.json","links":{"Makefile":"evil:\n"}}}
+{"answer":[["make","lower",null]],"input":{"files":{"makefile":"lower:\n"},"large":null,"links":{"GNUmakefile":"evil:\n"}}}
+{"answer":[],"input":{"files":{},"large":null,"links":{"package.json":"{\"scripts\":{\"evil\":\"x\"}}"}}}
+{"answer":[],"input":{"files":{},"large":"Makefile","links":{}}}
+{"answer":[["make","fallback",null]],"input":{"files":{"makefile":"fallback:\n"},"large":"GNUmakefile","links":{}}}

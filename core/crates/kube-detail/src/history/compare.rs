@@ -6,6 +6,7 @@ use overterm_masking::{MASK, scrub};
 use serde_json::{Map, Value};
 
 use super::Revision;
+use crate::object::Object;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Change {
@@ -29,14 +30,41 @@ const LONGEST: usize = 2_000;
 
 /// `new` against `old`; against nothing, all of it is added.
 pub fn compare(old: Option<&Revision>, new: &Revision) -> Vec<Line> {
-    let (before, after) = match old {
+    match old {
         Some(old) => {
             let (before, after) = together(&old.template, &new.template);
-            (crate::yaml::write(&before), after)
+            changed(&crate::yaml::write(&before), &crate::yaml::write(&after))
         }
-        None => (String::new(), together(&Value::Null, &new.template).1),
+        None => changed("", &crate::yaml::write(&together(&Value::Null, &new.template).1)),
+    }
+}
+
+/// What names one copy of an object, and is another wherever it is.
+const OWN: [&str; 5] = ["uid", "creationTimestamp", "generation", "selfLink", "namespace"];
+
+/// The same object at two places, without what differs wherever one is: its state, and
+/// what names the copy. None where they are the same.
+pub fn elsewhere(here: &Object, there: &Object) -> Vec<Line> {
+    let meant = |it: &Object| {
+        let mut it = it.json().clone();
+        if let Some(whole) = it.as_object_mut() {
+            whole.remove("status");
+        }
+        if let Some(metadata) = it["metadata"].as_object_mut() {
+            metadata.retain(|key, _| key != "resourceVersion" && !OWN.contains(&&**key));
+            if let Some(Value::Array(owners)) = metadata.get_mut("ownerReferences") {
+                owners.iter_mut().filter_map(Value::as_object_mut).for_each(|it| {
+                    it.remove("uid");
+                });
+            }
+        }
+        it
     };
-    let after = crate::yaml::write(&after);
+    let (here, there) = together(&meant(here), &meant(there));
+    changed(&crate::yaml::write(&here), &crate::yaml::write(&there))
+}
+
+pub(crate) fn changed(before: &str, after: &str) -> Vec<Line> {
     let (before, after): (Vec<_>, Vec<_>) = (before.lines().collect(), after.lines().collect());
     let mut lines = shortened(lines(&before, &after));
     for line in &mut lines {

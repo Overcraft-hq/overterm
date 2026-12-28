@@ -273,17 +273,6 @@ fn picture(dark: bool, wide: bool) {
     };
     until(&mut cx, "an apply", &over);
     shoot(&mut cx, "apply-failed");
-    cx.update_window(window.into(), |_, window, cx| {
-        let at = gpui::point(px(if wide { 1_050.0 } else { 600.0 }), px(170.0));
-        plans.update(cx, |it, cx| it.ask_why(at, window, cx));
-    })
-    .unwrap();
-    until(&mut cx, "whom to ask", &|cx| workspace.read(cx).menu_labels(cx).is_some());
-    shoot(&mut cx, "why");
-    cx.update_window(window.into(), |_, window, cx| {
-        window.dispatch_keystroke(gpui::Keystroke::parse("escape").unwrap(), cx);
-    })
-    .unwrap();
     super::unlocking::is_locked(&desk);
     plan(&mut cx);
     shoot(&mut cx, "locked");

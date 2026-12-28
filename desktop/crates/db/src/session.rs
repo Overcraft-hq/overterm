@@ -1,0 +1,293 @@
+//! One connection, opened when the page or a console needs it (Swift's
+//! `DatabaseSession`): its driver and tunnel, the catalog read a part at a
+//! time, as the tree opens. What couldn't be read is said beside the part
+//! it is of, never an empty list.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use gpui::{AppContext as _, Context, Task, WeakEntity};
+use overterm_database::completion::{CatalogColumn, CatalogTable};
+use overterm_database::connection::Connection;
+use overterm_database::result::{DatabaseError, QueryResult};
+use overterm_database::store::Store;
+use overterm_database_drivers::{Drivers, Opened, Secrets};
+
+use crate::hub::{Databases, secrets_of};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum State {
+    Closed,
+    Opening,
+    Open,
+    Failed(String),
+}
+
+impl State {
+    /// Said beside its row, so that its dot isn't all that says it.
+    pub fn word(&self) -> &'static str {
+        match self {
+            State::Closed => "not connected",
+            State::Opening => "connecting",
+            State::Open => "connected",
+            State::Failed(_) => "failed",
+        }
+    }
+}
+
+/// A part of the catalog, for what couldn't be read of it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Part {
+    Schemas,
+    Tables(String),
+    Columns(String),
+}
+
+/// What a statement came to, and how long it took.
+#[derive(Clone, Debug)]
+pub enum Ran {
+    Answered(QueryResult),
+    Failed(DatabaseError),
+}
+
+pub struct Session {
+    pub connection: Connection,
+    pub state: State,
+    pub schemas: Vec<String>,
+    pub tables: HashMap<String, Vec<CatalogTable>>,
+    pub columns: HashMap<String, Vec<CatalogColumn>>,
+    /// What couldn't be read, in the server's words.
+    pub gaps: HashMap<Part, String>,
+    /// Parts being read.
+    pub reading: HashSet<Part>,
+    /// A statement runs.
+    pub is_running: bool,
+    opened: Option<Arc<Opened>>,
+    running: Option<Task<()>>,
+    hub: WeakEntity<Databases>,
+    store: Arc<Mutex<Store>>,
+    _opening: Option<Task<()>>,
+    reads: Vec<Task<()>>,
+}
+
+impl Session {
+    pub(crate) fn new(
+        connection: Connection,
+        hub: WeakEntity<Databases>,
+        store: Arc<Mutex<Store>>,
+    ) -> Self {
+        Self {
+            connection,
+            state: State::Closed,
+            schemas: Vec::new(),
+            tables: HashMap::new(),
+            columns: HashMap::new(),
+            gaps: HashMap::new(),
+            reading: HashSet::new(),
+            is_running: false,
+            opened: None,
+            running: None,
+            hub,
+            store,
+            _opening: None,
+            reads: Vec::new(),
+        }
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.state == State::Open
+    }
+
+    /// Opens it, if it isn't open or opening: the secrets from the keychain,
+    /// the driver through its tunnel, then the schemas.
+    pub fn open(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.state, State::Open | State::Opening) {
+            return;
+        }
+        let drivers = match self.hub.update(cx, |it, _| it.drivers()) {
+            Ok(Ok(drivers)) => drivers,
+            Ok(Err(why)) => return self.fail(why, cx),
+            Err(_) => return,
+        };
+        self.state = State::Opening;
+        self.gaps.clear();
+        let (connection, store) = (self.connection.clone(), self.store.clone());
+        let opening = cx.background_spawn(async move {
+            let secrets = secrets_of(&store, &connection.id).map_err(DatabaseError::failed)?;
+            let opened = open(&drivers, &connection, &secrets).await?;
+            let schemas = opened.driver.schemas().await;
+            Ok::<_, DatabaseError>((opened, schemas))
+        });
+        self._opening = Some(cx.spawn(async move |this, cx| {
+            let answer = opening.await;
+            let _ = this.update(cx, |this, cx| {
+                match answer {
+                    Ok((opened, schemas)) => {
+                        this.opened = Some(Arc::new(opened));
+                        this.state = State::Open;
+                        match schemas {
+                            Ok(schemas) => this.schemas = schemas,
+                            Err(error) => {
+                                this.gaps.insert(Part::Schemas, error.to_string());
+                            }
+                        }
+                    }
+                    Err(error) => this.state = State::Failed(error.to_string()),
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    fn fail(&mut self, why: String, cx: &mut Context<Self>) {
+        self.state = State::Failed(why);
+        cx.notify();
+    }
+
+    /// Lets the driver go; a statement running is let go with it.
+    pub fn close(&mut self, cx: &mut Context<Self>) {
+        self._opening = None;
+        self.reads.clear();
+        self.running = None;
+        if let Some(opened) = self.opened.take() {
+            cx.background_spawn(async move { opened.driver.close().await }).detach();
+        }
+        self.state = State::Closed;
+        self.schemas.clear();
+        self.tables.clear();
+        self.columns.clear();
+        self.gaps.clear();
+        self.reading.clear();
+        self.is_running = false;
+        cx.notify();
+    }
+
+    /// A schema's tables, read once; again after a refresh.
+    pub fn read_tables(&mut self, schema: &str, cx: &mut Context<Self>) {
+        let part = Part::Tables(schema.to_owned());
+        if self.tables.contains_key(schema) || self.reading.contains(&part) {
+            return;
+        }
+        let Some(opened) = self.opened.clone() else { return };
+        self.reading.insert(part.clone());
+        self.gaps.remove(&part);
+        let wanted = schema.to_owned();
+        let read = cx.background_spawn(async move { opened.driver.tables(&wanted).await });
+        let schema = schema.to_owned();
+        self.reads.push(cx.spawn(async move |this, cx| {
+            let answer = read.await;
+            let _ = this.update(cx, |this, cx| {
+                this.reading.remove(&part);
+                match answer {
+                    Ok(tables) => {
+                        this.tables.insert(schema, tables);
+                    }
+                    Err(error) => {
+                        this.gaps.insert(part, error.to_string());
+                    }
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    /// Reads the schemas again, and forgets the tables.
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        let Some(opened) = self.opened.clone() else { return self.open(cx) };
+        self.tables.clear();
+        self.columns.clear();
+        self.gaps.clear();
+        let read = cx.background_spawn(async move { opened.driver.schemas().await });
+        self.reads.push(cx.spawn(async move |this, cx| {
+            let answer = read.await;
+            let _ = this.update(cx, |this, cx| {
+                match answer {
+                    Ok(schemas) => this.schemas = schemas,
+                    Err(error) => {
+                        this.gaps.insert(Part::Schemas, error.to_string());
+                    }
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    /// One statement, at most `limit` rows kept. The answer comes to `then`;
+    /// none comes where it is stopped. `false`: it isn't open, or a statement
+    /// runs already.
+    pub fn run(
+        &mut self,
+        sql: String,
+        limit: usize,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(Ran, &mut gpui::App) + 'static,
+    ) -> bool {
+        let Some(opened) = self.opened.clone() else { return false };
+        if self.is_running {
+            return false;
+        }
+        self.is_running = true;
+        cx.notify();
+        let started = Instant::now();
+        let work = cx.background_spawn(async move { opened.driver.execute(&sql, limit).await });
+        self.running = Some(cx.spawn(async move |this, cx| {
+            let ran = match work.await {
+                Ok(mut result) => {
+                    if result.duration.is_zero() {
+                        result.duration = started.elapsed();
+                    }
+                    Ran::Answered(result)
+                }
+                Err(error) => Ran::Failed(error),
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.is_running = false;
+                this.running = None;
+                cx.notify();
+            });
+            cx.update(|cx| then(ran, cx));
+        }));
+        true
+    }
+
+    /// Stops what runs: the server is asked to stop it where the driver can,
+    /// and its answer isn't waited for. Whether the server was asked.
+    pub fn stop(&mut self, cx: &mut Context<Self>) -> bool {
+        self.running = None;
+        self.is_running = false;
+        cx.notify();
+        let Some(opened) = self.opened.clone() else { return false };
+        if opened.driver.cancel_running().is_none() {
+            return false;
+        }
+        cx.background_spawn(async move {
+            if let Some(cancel) = opened.driver.cancel_running() {
+                let _ = cancel.await;
+            }
+        })
+        .detach();
+        true
+    }
+
+    /// The driver, while it is open: for what reads beside the statements.
+    pub fn opened(&self) -> Option<Arc<Opened>> {
+        self.opened.clone()
+    }
+}
+
+/// The driver opened and connected; closed again when connecting fails.
+pub(crate) async fn open(
+    drivers: &Drivers,
+    connection: &Connection,
+    secrets: &Secrets,
+) -> Result<Opened, DatabaseError> {
+    let opened = drivers.open(connection, secrets).await?;
+    if let Err(error) = opened.driver.connect().await {
+        opened.driver.close().await;
+        return Err(error);
+    }
+    Ok(opened)
+}

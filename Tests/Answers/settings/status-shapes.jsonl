@@ -1,0 +1,12 @@
+{"answer":false,"input":{"always":false,"override":null,"system":false}}
+{"answer":true,"input":{"always":false,"override":null,"system":true}}
+{"answer":true,"input":{"always":true,"override":null,"system":false}}
+{"answer":true,"input":{"always":true,"override":null,"system":true}}
+{"answer":false,"input":{"always":false,"override":false,"system":false}}
+{"answer":false,"input":{"always":false,"override":false,"system":true}}
+{"answer":false,"input":{"always":true,"override":false,"system":false}}
+{"answer":false,"input":{"always":true,"override":false,"system":true}}
+{"answer":true,"input":{"always":false,"override":true,"system":false}}
+{"answer":true,"input":{"always":false,"override":true,"system":true}}
+{"answer":true,"input":{"always":true,"override":true,"system":false}}
+{"answer":true,"input":{"always":true,"override":true,"system":true}}

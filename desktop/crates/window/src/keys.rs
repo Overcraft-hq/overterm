@@ -49,12 +49,17 @@ pub(crate) fn after(first: &Keystroke, cx: &App) -> Vec<(String, &'static str)> 
 }
 
 /// The name a panel's key has in the file of a person's keys.
-fn command_of(about: &About) -> String {
+pub(crate) fn command_of(about: &About) -> String {
     match about.stands {
         _ if about.id == crate::TAB_LIST.id => "tabs.list".into(),
         // The shipped app has it by this name: it is of the same tasks.
         _ if about.id == "tasks" => "agents.overview".into(),
         _ if about.id == "terraform-roots" => "terraform.page".into(),
+        // Beside the terminal, as the shipped app names it; full size is `browser.page`.
+        _ if about.id == "browser" => "browser.toggle".into(),
+        _ if about.id == "browser-page" => "browser.page".into(),
+        // The rail's, as the shipped app names it; the page is `docker.page`.
+        _ if about.id == "docker-panel" => "docker.panel".into(),
         Stands::Over => format!("{}.page", about.id),
         Stands::Beside | Stands::Right => format!("{}.show", about.id),
     }
@@ -383,6 +388,7 @@ mod tests {
             ("tasks.new", "ctrl-shift-x shift-n"),
             ("tabs.reopenClosed", "ctrl-shift-r"),
             ("tabs.nextAttention", "ctrl-shift-y"),
+            ("agents.askSelection", "ctrl-shift-d"),
             ("tabs.info", "ctrl-shift-x t"),
             ("tabs.peek", "ctrl-shift-x o"),
             ("sidebar.toggle", "ctrl-shift-b"),

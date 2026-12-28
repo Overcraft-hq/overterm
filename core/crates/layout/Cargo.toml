@@ -12,6 +12,7 @@ serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 
 [dev-dependencies]
+overterm-answers = { path = "../answers" }
 proptest.workspace = true
 
 [lints]

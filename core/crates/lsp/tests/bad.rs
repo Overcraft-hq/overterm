@@ -310,3 +310,32 @@ fn is_there(pid: u32) -> bool {
     let said = processes.run(Run::new(command), &Cancel::new()).unwrap().stdout;
     String::from_utf8_lossy(&said).split_whitespace().any(|word| word == pid.to_string())
 }
+
+/// A provider came that nobody has said yes to: what runs may start it any moment.
+#[test]
+fn terraforms_is_ended_at_once_and_none_starts_until_it_may() {
+    // Nor is it waited for.
+    let limits = Limits { farewell: Duration::from_secs(600), ..Limits::default() };
+    let bench = bench_with(&["silent=shutdown"], limits);
+    bench.serve("terraform", &["silent=shutdown"]);
+    let editor = bench.open("repo/live/main.tf", "a = 1");
+    until("it runs", || editor.is_running());
+    let go = bench.open("repo/a.go", "a");
+    until("it runs", || go.is_running());
+    let root = overterm_lsp::Servers::starts_providers_in(&bench.path("repo/live/main.tf"));
+    let root = root.unwrap();
+    bench.servers.hold_providers(&root);
+    until("it is gone", || bench.processes.running().len() == 1);
+    assert_eq!(editor.server.hover(0).wait(), Err(Fault::NoServer));
+    until("it is off", || editor.server.status() == Status::Off);
+    editor.server.restart();
+    assert_eq!(editor.server.status(), Status::Off);
+    let file = bench.path("repo/live/main.tf");
+    assert!(bench.servers.open(&file, editor.buffer.text(), || {}).is_none());
+    assert_eq!(bench.starts(), 2);
+    assert!(go.is_running(), "another language's goes on");
+    bench.servers.release_providers(&root);
+    let again = bench.open_at(&file, "a = 1");
+    assert_eq!(again.served(), "a = 1");
+    assert_eq!(bench.starts(), 3);
+}

@@ -149,8 +149,8 @@ impl Workspace {
     /// buttons there.
     pub(crate) fn corner_area(&self, window: &Window, cx: &gpui::App) -> Rect {
         let mut area = rect(self.body.get());
-        if let Some((_, lies)) = self.aside_lies(window, cx) {
-            area.width -= lies.width + f32::from(GAP);
+        if let Some((_, width)) = self.aside_width(window, cx) {
+            area.width -= width + f32::from(GAP);
         }
         area
     }

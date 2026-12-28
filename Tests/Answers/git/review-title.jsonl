@@ -1,0 +1,11 @@
+{"answer":{"subtitle":"feat/x against origin/main, with uncommitted changes","title":"feat/x"},"input":{"base":"origin/main","branch":"feat/x","kind":"branch","mergeBase":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
+{"answer":{"subtitle":"Changes on main not yet committed","title":"Uncommitted"},"input":{"branch":"main","kind":"uncommitted"}}
+{"answer":{"subtitle":"Changes not yet committed","title":"Uncommitted"},"input":{"branch":null,"kind":"uncommitted"}}
+{"answer":{"subtitle":"What feat/x has that main doesn't","title":"main…feat/x"},"input":{"base":"main","head":"feat/x","kind":"range"}}
+{"answer":{"subtitle":"What 0123456789abcdef0123456789abcdef01234567 has that aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa doesn't","title":"aaaaaaa…0123456"},"input":{"base":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","head":"0123456789abcdef0123456789abcdef01234567","kind":"range"}}
+{"answer":{"subtitle":"One commit","title":"aaaaaaa"},"input":{"from":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","kind":"commits","to":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
+{"answer":{"subtitle":"Commits aaaaaaa through 0123456","title":"aaaaaaa…0123456"},"input":{"from":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","kind":"commits","to":"0123456789abcdef0123456789abcdef01234567"}}
+{"answer":{"subtitle":"Commits v1.0 through HEAD","title":"v1.0…HEAD"},"input":{"from":"v1.0","kind":"commits","to":"HEAD"}}
+{"answer":{"subtitle":"Pull request #12","title":"#12"},"input":{"kind":"pullRequest","number":12}}
+{"answer":{"subtitle":"aaaaaaa to 0123456 under apps/web, the repository's root","title":"aaaaaaa..0123456"},"input":{"base":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","head":"0123456789abcdef0123456789abcdef01234567","kind":"paths","paths":["apps/web","."]}}
+{"answer":{"subtitle":"Commits ABCDEF0 through gaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","title":"ABCDEF0…gaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"input":{"from":"ABCDEF0123456789ABCDEF0123456789ABCDEF01","kind":"commits","to":"gaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}

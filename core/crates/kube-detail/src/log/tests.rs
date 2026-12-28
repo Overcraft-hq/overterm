@@ -188,3 +188,62 @@ fn many_pods_are_merged_and_no_more_than_so_many() {
     );
     assert!(merged.summary().contains("1 ended"));
 }
+
+#[test]
+fn what_was_logged_from_a_time_on_is_read_once_and_its_first_lines_kept() {
+    let mut log = log();
+    log.read_from(Some("side"), "2026-01-01T00:00:00Z");
+    assert!(matches!(log.next(now(0)), Some(Wants::CloseAll)));
+    let (job, path) = asked(log.next(now(0)));
+    let time = "sinceTime=2026-01-01T00%3A00%3A00Z&limitBytes=8388608&timestamps=true";
+    assert_eq!(path, format!("/api/v1/namespaces/shop/pods/web-1/log?container=side&{time}"));
+    let lines: String =
+        (0..KEEP + 7).map(|at| format!("2026-01-01T00:00:01Z line {at}\n")).collect();
+    for part in lines.as_bytes().chunks(40_000) {
+        log.heard(&job, Heard::Bytes(part), now(1));
+    }
+    log.heard(&job, Heard::Ended, now(2));
+    let _ = log.next(now(5_000));
+    let all = messages(&log.feed);
+    assert_eq!((all.len(), all[0], log.is_cut), (KEEP, "line 0", true));
+    assert_eq!(log.reading(), Reading::Ended(None));
+    log.older();
+    assert!(log.next(now(6_000)).is_none());
+    // Seen whole, it isn't read again; the whole log is another.
+    log.show(false);
+    assert!(matches!(log.next(now(7_000)), Some(Wants::CloseAll)));
+    log.show(true);
+    assert!(log.next(now(7_000)).is_none());
+    log.read_whole();
+    assert!(!log.is_cut && matches!(log.next(now(7_000)), Some(Wants::CloseAll)));
+    assert!(asked(log.next(now(7_000))).1.contains("container=side&follow=true"));
+}
+
+#[test]
+fn a_filter_picks_pods_containers_and_lines() {
+    let mut merged = Merged::new("shop", 9);
+    merged.pods(["web-1", "web-canary", "db-0"].map(str::to_owned));
+    let filter = |words: [&str; 5]| Filter::new(words.map(str::to_owned));
+    let wrong = filter(["", "", "", "(", ""]).unwrap_err();
+    assert_eq!(wrong, "Lines: not a regular expression");
+    let picks = filter(["WEB", "canary", "app", "error|took=9", "healthz"]).unwrap();
+    assert_eq!(picks.count(), 5);
+    merged.pick(picks);
+    merged.show(true);
+    assert!(matches!(merged.next(now(0)), Some(Wants::CloseAll)));
+    let (job, path) = asked(merged.next(now(0)));
+    assert!(path.ends_with("/pods/web-1"));
+    assert!(merged.next(now(0)).is_none(), "the others aren't even read");
+    let body = pod(json!({ "running": {} })).to_string();
+    let answer = Heard::Answer { code: 200, retry_after: None, body: body.as_bytes() };
+    merged.heard(&job, answer, now(1));
+    let (job, path) = asked(merged.next(now(1)));
+    assert!(path.contains("container=app"));
+    assert!(merged.next(now(1)).is_none());
+    let lines = b"2026-01-01T00:00:01Z an Error\n2026-01-01T00:00:02Z fine\n\
+        2026-01-01T00:00:03Z error at /healthz\n2026-01-01T00:00:04Z {\"msg\":\"ok\",\"took\":9}\n";
+    merged.heard(&job, Heard::Bytes(lines), now(2));
+    let _ = merged.next(now(5_000));
+    assert_eq!(messages(&merged.feed), ["an Error", "ok"]);
+    assert!(merged.summary().starts_with("1 container of 1 pod followed"), "{}", merged.summary());
+}

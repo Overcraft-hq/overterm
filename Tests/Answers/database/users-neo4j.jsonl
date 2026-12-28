@@ -1,0 +1,985 @@
+{"answer":{"account":null,"account-fill":null,"create-databases":false,"create-roles":false,"grant-kinds":[],"grant-option":false,"grants-note":null,"login":false,"no-grants":"Community has no roles or privileges.","noun":"User","password-note":"The password goes as its salted SHA-256 (SET ENCRYPTED PASSWORD), never in the clear, and is never kept here.","sql":false,"superuser":null,"valid-until":false},"input":{"form":"community"}}
+{"answer":[{"shown":"CREATE USER ann SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"CREATE USER ann SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"}],"input":{"create":"plain"}}
+{"answer":[{"shown":"CREATE USER ann SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"CREATE USER ann SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"}],"input":{"create":"short"}}
+{"answer":{"refused":"A password, please."},"input":{"create":"no-password"}}
+{"answer":{"refused":"A password, please."},"input":{"create":"role"}}
+{"answer":[{"shown":"CREATE USER boss SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"CREATE USER boss SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"}],"input":{"create":"admin"}}
+{"answer":[{"shown":"CREATE USER `a\"b``c` SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"CREATE USER `a\"b``c` SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"}],"input":{"create":"quoted"}}
+{"answer":[{"shown":"CREATE USER `a/b` SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"CREATE USER `a/b` SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"}],"input":{"create":"slashed"}}
+{"answer":{"refused":"A name, please."},"input":{"create":"blank"}}
+{"answer":[{"shown":"CREATE USER `Ünal` SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"CREATE USER `Ünal` SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"}],"input":{"create":"unicode"}}
+{"answer":[{"shown":"CREATE USER ann SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"CREATE USER ann SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"}],"input":{"create":"seven"}}
+{"answer":{"shown":"ALTER USER ann SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER ann SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"password":"ann","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"ann","to":""}}
+{"answer":{"shown":"ALTER USER ann SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER ann SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"password":"ann","to":"short"}}
+{"answer":{"shown":"DROP USER ann","sql":"DROP USER ann"},"input":{"drop":"ann"}}
+{"answer":{"shown":"GRANT ROLE readers TO ann","sql":"GRANT ROLE readers TO ann"},"input":{"grant-role":"ann"}}
+{"answer":true,"input":{"offers":"password","on":"ann"}}
+{"answer":false,"input":{"offers":"grant","on":"ann"}}
+{"answer":false,"input":{"offers":"grant-role","on":"ann"}}
+{"answer":true,"input":{"offers":"drop","on":"ann"}}
+{"answer":["readers","admin"],"input":{"role-candidates":"ann"}}
+{"answer":{"shown":"REVOKE ROLE readers FROM ann","sql":"REVOKE ROLE readers FROM ann"},"input":{"from":"ann","revoke":0}}
+{"answer":{"shown":"REVOKE ROLE `we``ird` FROM ann","sql":"REVOKE ROLE `we``ird` FROM ann"},"input":{"from":"ann","revoke":1}}
+{"answer":null,"input":{"from":"ann","revoke":2}}
+{"answer":null,"input":{"from":"ann","revoke":3}}
+{"answer":null,"input":{"from":"ann","revoke":4}}
+{"answer":null,"input":{"from":"ann","revoke":5}}
+{"answer":null,"input":{"from":"ann","revoke":6}}
+{"answer":null,"input":{"from":"ann","revoke":7}}
+{"answer":null,"input":{"from":"ann","revoke":8}}
+{"answer":null,"input":{"from":"ann","revoke":9}}
+{"answer":null,"input":{"from":"ann","revoke":10}}
+{"answer":null,"input":{"from":"ann","revoke":11}}
+{"answer":null,"input":{"from":"ann","revoke":12}}
+{"answer":null,"input":{"from":"ann","revoke":13}}
+{"answer":{"shown":"ALTER USER `mixed Case` SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER `mixed Case` SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"password":"mixed Case","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"mixed Case","to":""}}
+{"answer":{"shown":"ALTER USER `mixed Case` SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER `mixed Case` SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"password":"mixed Case","to":"short"}}
+{"answer":{"shown":"DROP USER `mixed Case`","sql":"DROP USER `mixed Case`"},"input":{"drop":"mixed Case"}}
+{"answer":{"shown":"GRANT ROLE readers TO `mixed Case`","sql":"GRANT ROLE readers TO `mixed Case`"},"input":{"grant-role":"mixed Case"}}
+{"answer":true,"input":{"offers":"password","on":"mixed Case"}}
+{"answer":false,"input":{"offers":"grant","on":"mixed Case"}}
+{"answer":false,"input":{"offers":"grant-role","on":"mixed Case"}}
+{"answer":true,"input":{"offers":"drop","on":"mixed Case"}}
+{"answer":["readers","admin"],"input":{"role-candidates":"mixed Case"}}
+{"answer":{"shown":"REVOKE ROLE readers FROM `mixed Case`","sql":"REVOKE ROLE readers FROM `mixed Case`"},"input":{"from":"mixed Case","revoke":0}}
+{"answer":{"shown":"REVOKE ROLE `we``ird` FROM `mixed Case`","sql":"REVOKE ROLE `we``ird` FROM `mixed Case`"},"input":{"from":"mixed Case","revoke":1}}
+{"answer":null,"input":{"from":"mixed Case","revoke":2}}
+{"answer":null,"input":{"from":"mixed Case","revoke":3}}
+{"answer":null,"input":{"from":"mixed Case","revoke":4}}
+{"answer":null,"input":{"from":"mixed Case","revoke":5}}
+{"answer":null,"input":{"from":"mixed Case","revoke":6}}
+{"answer":null,"input":{"from":"mixed Case","revoke":7}}
+{"answer":null,"input":{"from":"mixed Case","revoke":8}}
+{"answer":null,"input":{"from":"mixed Case","revoke":9}}
+{"answer":null,"input":{"from":"mixed Case","revoke":10}}
+{"answer":null,"input":{"from":"mixed Case","revoke":11}}
+{"answer":null,"input":{"from":"mixed Case","revoke":12}}
+{"answer":null,"input":{"from":"mixed Case","revoke":13}}
+{"answer":{"shown":"ALTER USER readers SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER readers SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"password":"role","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"role","to":""}}
+{"answer":{"shown":"ALTER USER readers SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER readers SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"password":"role","to":"short"}}
+{"answer":{"shown":"DROP ROLE readers","sql":"DROP ROLE readers"},"input":{"drop":"role"}}
+{"answer":{"shown":"GRANT ROLE readers TO readers","sql":"GRANT ROLE readers TO readers"},"input":{"grant-role":"role"}}
+{"answer":false,"input":{"offers":"password","on":"role"}}
+{"answer":false,"input":{"offers":"grant","on":"role"}}
+{"answer":false,"input":{"offers":"grant-role","on":"role"}}
+{"answer":true,"input":{"offers":"drop","on":"role"}}
+{"answer":["readers","admin"],"input":{"role-candidates":"role"}}
+{"answer":{"shown":"REVOKE ROLE readers FROM readers","sql":"REVOKE ROLE readers FROM readers"},"input":{"from":"role","revoke":0}}
+{"answer":{"shown":"REVOKE ROLE `we``ird` FROM readers","sql":"REVOKE ROLE `we``ird` FROM readers"},"input":{"from":"role","revoke":1}}
+{"answer":{"shown":"REVOKE GRANT ACCESS ON DATABASE * FROM readers","sql":"REVOKE GRANT ACCESS ON DATABASE * FROM readers"},"input":{"from":"role","revoke":2}}
+{"answer":null,"input":{"from":"role","revoke":3}}
+{"answer":null,"input":{"from":"role","revoke":4}}
+{"answer":null,"input":{"from":"role","revoke":5}}
+{"answer":null,"input":{"from":"role","revoke":6}}
+{"answer":null,"input":{"from":"role","revoke":7}}
+{"answer":null,"input":{"from":"role","revoke":8}}
+{"answer":null,"input":{"from":"role","revoke":9}}
+{"answer":null,"input":{"from":"role","revoke":10}}
+{"answer":null,"input":{"from":"role","revoke":11}}
+{"answer":null,"input":{"from":"role","revoke":12}}
+{"answer":null,"input":{"from":"role","revoke":13}}
+{"answer":{"shown":"ALTER USER admin SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER admin SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"password":"admin-role","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"admin-role","to":""}}
+{"answer":{"shown":"ALTER USER admin SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER admin SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"password":"admin-role","to":"short"}}
+{"answer":{"shown":"DROP ROLE admin","sql":"DROP ROLE admin"},"input":{"drop":"admin-role"}}
+{"answer":{"shown":"GRANT ROLE readers TO admin","sql":"GRANT ROLE readers TO admin"},"input":{"grant-role":"admin-role"}}
+{"answer":false,"input":{"offers":"password","on":"admin-role"}}
+{"answer":false,"input":{"offers":"grant","on":"admin-role"}}
+{"answer":false,"input":{"offers":"grant-role","on":"admin-role"}}
+{"answer":true,"input":{"offers":"drop","on":"admin-role"}}
+{"answer":["readers","admin"],"input":{"role-candidates":"admin-role"}}
+{"answer":{"shown":"REVOKE ROLE readers FROM admin","sql":"REVOKE ROLE readers FROM admin"},"input":{"from":"admin-role","revoke":0}}
+{"answer":{"shown":"REVOKE ROLE `we``ird` FROM admin","sql":"REVOKE ROLE `we``ird` FROM admin"},"input":{"from":"admin-role","revoke":1}}
+{"answer":null,"input":{"from":"admin-role","revoke":2}}
+{"answer":null,"input":{"from":"admin-role","revoke":3}}
+{"answer":null,"input":{"from":"admin-role","revoke":4}}
+{"answer":null,"input":{"from":"admin-role","revoke":5}}
+{"answer":null,"input":{"from":"admin-role","revoke":6}}
+{"answer":null,"input":{"from":"admin-role","revoke":7}}
+{"answer":null,"input":{"from":"admin-role","revoke":8}}
+{"answer":null,"input":{"from":"admin-role","revoke":9}}
+{"answer":null,"input":{"from":"admin-role","revoke":10}}
+{"answer":null,"input":{"from":"admin-role","revoke":11}}
+{"answer":null,"input":{"from":"admin-role","revoke":12}}
+{"answer":null,"input":{"from":"admin-role","revoke":13}}
+{"answer":{"shown":"ALTER USER PUBLIC SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER PUBLIC SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"password":"public","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"public","to":""}}
+{"answer":{"shown":"ALTER USER PUBLIC SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER PUBLIC SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"password":"public","to":"short"}}
+{"answer":{"shown":"DROP ROLE PUBLIC","sql":"DROP ROLE PUBLIC"},"input":{"drop":"public"}}
+{"answer":{"shown":"GRANT ROLE readers TO PUBLIC","sql":"GRANT ROLE readers TO PUBLIC"},"input":{"grant-role":"public"}}
+{"answer":false,"input":{"offers":"password","on":"public"}}
+{"answer":false,"input":{"offers":"grant","on":"public"}}
+{"answer":false,"input":{"offers":"grant-role","on":"public"}}
+{"answer":true,"input":{"offers":"drop","on":"public"}}
+{"answer":["readers","admin"],"input":{"role-candidates":"public"}}
+{"answer":{"shown":"REVOKE ROLE readers FROM PUBLIC","sql":"REVOKE ROLE readers FROM PUBLIC"},"input":{"from":"public","revoke":0}}
+{"answer":{"shown":"REVOKE ROLE `we``ird` FROM PUBLIC","sql":"REVOKE ROLE `we``ird` FROM PUBLIC"},"input":{"from":"public","revoke":1}}
+{"answer":null,"input":{"from":"public","revoke":2}}
+{"answer":null,"input":{"from":"public","revoke":3}}
+{"answer":null,"input":{"from":"public","revoke":4}}
+{"answer":null,"input":{"from":"public","revoke":5}}
+{"answer":null,"input":{"from":"public","revoke":6}}
+{"answer":null,"input":{"from":"public","revoke":7}}
+{"answer":null,"input":{"from":"public","revoke":8}}
+{"answer":null,"input":{"from":"public","revoke":9}}
+{"answer":null,"input":{"from":"public","revoke":10}}
+{"answer":null,"input":{"from":"public","revoke":11}}
+{"answer":null,"input":{"from":"public","revoke":12}}
+{"answer":null,"input":{"from":"public","revoke":13}}
+{"answer":{"shown":"ALTER USER ops SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER ops SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"password":"tagged","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"tagged","to":""}}
+{"answer":{"shown":"ALTER USER ops SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER ops SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"password":"tagged","to":"short"}}
+{"answer":{"shown":"DROP USER ops","sql":"DROP USER ops"},"input":{"drop":"tagged"}}
+{"answer":{"shown":"GRANT ROLE readers TO ops","sql":"GRANT ROLE readers TO ops"},"input":{"grant-role":"tagged"}}
+{"answer":true,"input":{"offers":"password","on":"tagged"}}
+{"answer":false,"input":{"offers":"grant","on":"tagged"}}
+{"answer":false,"input":{"offers":"grant-role","on":"tagged"}}
+{"answer":true,"input":{"offers":"drop","on":"tagged"}}
+{"answer":["readers","admin"],"input":{"role-candidates":"tagged"}}
+{"answer":{"shown":"REVOKE ROLE readers FROM ops","sql":"REVOKE ROLE readers FROM ops"},"input":{"from":"tagged","revoke":0}}
+{"answer":{"shown":"REVOKE ROLE `we``ird` FROM ops","sql":"REVOKE ROLE `we``ird` FROM ops"},"input":{"from":"tagged","revoke":1}}
+{"answer":null,"input":{"from":"tagged","revoke":2}}
+{"answer":null,"input":{"from":"tagged","revoke":3}}
+{"answer":null,"input":{"from":"tagged","revoke":4}}
+{"answer":null,"input":{"from":"tagged","revoke":5}}
+{"answer":null,"input":{"from":"tagged","revoke":6}}
+{"answer":null,"input":{"from":"tagged","revoke":7}}
+{"answer":null,"input":{"from":"tagged","revoke":8}}
+{"answer":null,"input":{"from":"tagged","revoke":9}}
+{"answer":null,"input":{"from":"tagged","revoke":10}}
+{"answer":null,"input":{"from":"tagged","revoke":11}}
+{"answer":null,"input":{"from":"tagged","revoke":12}}
+{"answer":null,"input":{"from":"tagged","revoke":13}}
+{"answer":{"shown":"ALTER USER `we\"i'rd``` SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER `we\"i'rd``` SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"password":"quoted","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"quoted","to":""}}
+{"answer":{"shown":"ALTER USER `we\"i'rd``` SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER `we\"i'rd``` SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"password":"quoted","to":"short"}}
+{"answer":{"shown":"DROP USER `we\"i'rd```","sql":"DROP USER `we\"i'rd```"},"input":{"drop":"quoted"}}
+{"answer":{"shown":"GRANT ROLE readers TO `we\"i'rd```","sql":"GRANT ROLE readers TO `we\"i'rd```"},"input":{"grant-role":"quoted"}}
+{"answer":true,"input":{"offers":"password","on":"quoted"}}
+{"answer":false,"input":{"offers":"grant","on":"quoted"}}
+{"answer":false,"input":{"offers":"grant-role","on":"quoted"}}
+{"answer":true,"input":{"offers":"drop","on":"quoted"}}
+{"answer":["readers","admin"],"input":{"role-candidates":"quoted"}}
+{"answer":{"shown":"REVOKE ROLE readers FROM `we\"i'rd```","sql":"REVOKE ROLE readers FROM `we\"i'rd```"},"input":{"from":"quoted","revoke":0}}
+{"answer":{"shown":"REVOKE ROLE `we``ird` FROM `we\"i'rd```","sql":"REVOKE ROLE `we``ird` FROM `we\"i'rd```"},"input":{"from":"quoted","revoke":1}}
+{"answer":null,"input":{"from":"quoted","revoke":2}}
+{"answer":null,"input":{"from":"quoted","revoke":3}}
+{"answer":null,"input":{"from":"quoted","revoke":4}}
+{"answer":null,"input":{"from":"quoted","revoke":5}}
+{"answer":null,"input":{"from":"quoted","revoke":6}}
+{"answer":null,"input":{"from":"quoted","revoke":7}}
+{"answer":null,"input":{"from":"quoted","revoke":8}}
+{"answer":null,"input":{"from":"quoted","revoke":9}}
+{"answer":null,"input":{"from":"quoted","revoke":10}}
+{"answer":null,"input":{"from":"quoted","revoke":11}}
+{"answer":null,"input":{"from":"quoted","revoke":12}}
+{"answer":null,"input":{"from":"quoted","revoke":13}}
+{"answer":{"shown":"ALTER USER `a/b c` SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER `a/b c` SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"password":"slashed","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"slashed","to":""}}
+{"answer":{"shown":"ALTER USER `a/b c` SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER `a/b c` SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"password":"slashed","to":"short"}}
+{"answer":{"shown":"DROP USER `a/b c`","sql":"DROP USER `a/b c`"},"input":{"drop":"slashed"}}
+{"answer":{"shown":"GRANT ROLE readers TO `a/b c`","sql":"GRANT ROLE readers TO `a/b c`"},"input":{"grant-role":"slashed"}}
+{"answer":true,"input":{"offers":"password","on":"slashed"}}
+{"answer":false,"input":{"offers":"grant","on":"slashed"}}
+{"answer":false,"input":{"offers":"grant-role","on":"slashed"}}
+{"answer":true,"input":{"offers":"drop","on":"slashed"}}
+{"answer":["readers","admin"],"input":{"role-candidates":"slashed"}}
+{"answer":{"shown":"REVOKE ROLE readers FROM `a/b c`","sql":"REVOKE ROLE readers FROM `a/b c`"},"input":{"from":"slashed","revoke":0}}
+{"answer":{"shown":"REVOKE ROLE `we``ird` FROM `a/b c`","sql":"REVOKE ROLE `we``ird` FROM `a/b c`"},"input":{"from":"slashed","revoke":1}}
+{"answer":null,"input":{"from":"slashed","revoke":2}}
+{"answer":null,"input":{"from":"slashed","revoke":3}}
+{"answer":null,"input":{"from":"slashed","revoke":4}}
+{"answer":null,"input":{"from":"slashed","revoke":5}}
+{"answer":null,"input":{"from":"slashed","revoke":6}}
+{"answer":null,"input":{"from":"slashed","revoke":7}}
+{"answer":null,"input":{"from":"slashed","revoke":8}}
+{"answer":null,"input":{"from":"slashed","revoke":9}}
+{"answer":null,"input":{"from":"slashed","revoke":10}}
+{"answer":null,"input":{"from":"slashed","revoke":11}}
+{"answer":null,"input":{"from":"slashed","revoke":12}}
+{"answer":null,"input":{"from":"slashed","revoke":13}}
+{"answer":{"refused":"A name, please."},"input":{"password":"blank","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A name, please."},"input":{"password":"blank","to":""}}
+{"answer":{"refused":"A name, please."},"input":{"password":"blank","to":"short"}}
+{"answer":{"refused":"A name, please."},"input":{"drop":"blank"}}
+{"answer":{"refused":"A name, please."},"input":{"grant-role":"blank"}}
+{"answer":true,"input":{"offers":"password","on":"blank"}}
+{"answer":false,"input":{"offers":"grant","on":"blank"}}
+{"answer":false,"input":{"offers":"grant-role","on":"blank"}}
+{"answer":true,"input":{"offers":"drop","on":"blank"}}
+{"answer":["readers","admin"],"input":{"role-candidates":"blank"}}
+{"answer":null,"input":{"from":"blank","revoke":0}}
+{"answer":null,"input":{"from":"blank","revoke":1}}
+{"answer":null,"input":{"from":"blank","revoke":2}}
+{"answer":null,"input":{"from":"blank","revoke":3}}
+{"answer":null,"input":{"from":"blank","revoke":4}}
+{"answer":null,"input":{"from":"blank","revoke":5}}
+{"answer":null,"input":{"from":"blank","revoke":6}}
+{"answer":null,"input":{"from":"blank","revoke":7}}
+{"answer":null,"input":{"from":"blank","revoke":8}}
+{"answer":null,"input":{"from":"blank","revoke":9}}
+{"answer":null,"input":{"from":"blank","revoke":10}}
+{"answer":null,"input":{"from":"blank","revoke":11}}
+{"answer":null,"input":{"from":"blank","revoke":12}}
+{"answer":null,"input":{"from":"blank","revoke":13}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"password":"nul","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"password":"nul","to":""}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"password":"nul","to":"short"}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"drop":"nul"}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"grant-role":"nul"}}
+{"answer":true,"input":{"offers":"password","on":"nul"}}
+{"answer":false,"input":{"offers":"grant","on":"nul"}}
+{"answer":false,"input":{"offers":"grant-role","on":"nul"}}
+{"answer":true,"input":{"offers":"drop","on":"nul"}}
+{"answer":["readers","admin"],"input":{"role-candidates":"nul"}}
+{"answer":null,"input":{"from":"nul","revoke":0}}
+{"answer":null,"input":{"from":"nul","revoke":1}}
+{"answer":null,"input":{"from":"nul","revoke":2}}
+{"answer":null,"input":{"from":"nul","revoke":3}}
+{"answer":null,"input":{"from":"nul","revoke":4}}
+{"answer":null,"input":{"from":"nul","revoke":5}}
+{"answer":null,"input":{"from":"nul","revoke":6}}
+{"answer":null,"input":{"from":"nul","revoke":7}}
+{"answer":null,"input":{"from":"nul","revoke":8}}
+{"answer":null,"input":{"from":"nul","revoke":9}}
+{"answer":null,"input":{"from":"nul","revoke":10}}
+{"answer":null,"input":{"from":"nul","revoke":11}}
+{"answer":null,"input":{"from":"nul","revoke":12}}
+{"answer":null,"input":{"from":"nul","revoke":13}}
+{"answer":{"shown":"ALTER USER ann SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER ann SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"password":"member","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"member","to":""}}
+{"answer":{"shown":"ALTER USER ann SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER ann SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"password":"member","to":"short"}}
+{"answer":{"shown":"DROP USER ann","sql":"DROP USER ann"},"input":{"drop":"member"}}
+{"answer":{"shown":"GRANT ROLE readers TO ann","sql":"GRANT ROLE readers TO ann"},"input":{"grant-role":"member"}}
+{"answer":true,"input":{"offers":"password","on":"member"}}
+{"answer":false,"input":{"offers":"grant","on":"member"}}
+{"answer":false,"input":{"offers":"grant-role","on":"member"}}
+{"answer":true,"input":{"offers":"drop","on":"member"}}
+{"answer":["admin"],"input":{"role-candidates":"member"}}
+{"answer":{"shown":"REVOKE ROLE readers FROM ann","sql":"REVOKE ROLE readers FROM ann"},"input":{"from":"member","revoke":0}}
+{"answer":{"shown":"REVOKE ROLE `we``ird` FROM ann","sql":"REVOKE ROLE `we``ird` FROM ann"},"input":{"from":"member","revoke":1}}
+{"answer":null,"input":{"from":"member","revoke":2}}
+{"answer":null,"input":{"from":"member","revoke":3}}
+{"answer":null,"input":{"from":"member","revoke":4}}
+{"answer":null,"input":{"from":"member","revoke":5}}
+{"answer":null,"input":{"from":"member","revoke":6}}
+{"answer":null,"input":{"from":"member","revoke":7}}
+{"answer":null,"input":{"from":"member","revoke":8}}
+{"answer":null,"input":{"from":"member","revoke":9}}
+{"answer":null,"input":{"from":"member","revoke":10}}
+{"answer":null,"input":{"from":"member","revoke":11}}
+{"answer":null,"input":{"from":"member","revoke":12}}
+{"answer":null,"input":{"from":"member","revoke":13}}
+{"answer":["ACCESS","START","STOP","INDEX MANAGEMENT","CONSTRAINT MANAGEMENT","NAME MANAGEMENT","TRANSACTION MANAGEMENT","ALL DATABASE PRIVILEGES"],"input":{"privileges":"server"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":0,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":0,"on":"server","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":0,"on":"server","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":1,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":1,"on":"server","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":1,"on":"server","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":2,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":2,"on":"server","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":2,"on":"server","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":3,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":3,"on":"server","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":3,"on":"server","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":4,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":4,"on":"server","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":4,"on":"server","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":5,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":5,"on":"server","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":5,"on":"server","to":"blank"}}
+{"answer":["ACCESS","START","STOP","INDEX MANAGEMENT","CONSTRAINT MANAGEMENT","NAME MANAGEMENT","TRANSACTION MANAGEMENT","ALL DATABASE PRIVILEGES"],"input":{"privileges":"database"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":0,"on":"database","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":0,"on":"database","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":0,"on":"database","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":1,"on":"database","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":1,"on":"database","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":1,"on":"database","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":2,"on":"database","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":2,"on":"database","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":2,"on":"database","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":3,"on":"database","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":3,"on":"database","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":3,"on":"database","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":4,"on":"database","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":4,"on":"database","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":4,"on":"database","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":5,"on":"database","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":5,"on":"database","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":5,"on":"database","to":"blank"}}
+{"answer":["ACCESS","START","STOP","INDEX MANAGEMENT","CONSTRAINT MANAGEMENT","NAME MANAGEMENT","TRANSACTION MANAGEMENT","ALL DATABASE PRIVILEGES"],"input":{"privileges":"empty-database"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":0,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":0,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":0,"on":"empty-database","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":1,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":1,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":1,"on":"empty-database","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":2,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":2,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":2,"on":"empty-database","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":3,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":3,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":3,"on":"empty-database","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":4,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":4,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":4,"on":"empty-database","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":5,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":5,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":5,"on":"empty-database","to":"blank"}}
+{"answer":["ACCESS","START","STOP","INDEX MANAGEMENT","CONSTRAINT MANAGEMENT","NAME MANAGEMENT","TRANSACTION MANAGEMENT","ALL DATABASE PRIVILEGES"],"input":{"privileges":"odd-database"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":0,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":0,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":0,"on":"odd-database","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":1,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":1,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":1,"on":"odd-database","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":2,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":2,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":2,"on":"odd-database","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":3,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":3,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":3,"on":"odd-database","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":4,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":4,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":4,"on":"odd-database","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":5,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":5,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":5,"on":"odd-database","to":"blank"}}
+{"answer":["ACCESS","START","STOP","INDEX MANAGEMENT","CONSTRAINT MANAGEMENT","NAME MANAGEMENT","TRANSACTION MANAGEMENT","ALL DATABASE PRIVILEGES"],"input":{"privileges":"table"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":0,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":0,"on":"table","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":0,"on":"table","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":1,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":1,"on":"table","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":1,"on":"table","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":2,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":2,"on":"table","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":2,"on":"table","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":3,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":3,"on":"table","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":3,"on":"table","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":4,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":4,"on":"table","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":4,"on":"table","to":"blank"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":5,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":5,"on":"table","to":"role"}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"grant":5,"on":"table","to":"blank"}}
+{"answer":["TRAVERSE","READ {*}","MATCH {*}","WRITE","ALL GRAPH PRIVILEGES"],"input":{"privileges":"graph"}}
+{"answer":{"shown":"GRANT TRAVERSE ON GRAPH movies TO `mixed Case`","sql":"GRANT TRAVERSE ON GRAPH movies TO `mixed Case`"},"input":{"grant":0,"on":"graph","to":"mixed Case"}}
+{"answer":{"shown":"GRANT TRAVERSE ON GRAPH movies TO readers","sql":"GRANT TRAVERSE ON GRAPH movies TO readers"},"input":{"grant":0,"on":"graph","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":0,"on":"graph","to":"blank"}}
+{"answer":{"shown":"GRANT READ {*} ON GRAPH movies TO `mixed Case`;\nGRANT MATCH {*} ON GRAPH movies TO `mixed Case`","sql":"GRANT READ {*} ON GRAPH movies TO `mixed Case`;\nGRANT MATCH {*} ON GRAPH movies TO `mixed Case`"},"input":{"grant":1,"on":"graph","to":"mixed Case"}}
+{"answer":{"shown":"GRANT READ {*} ON GRAPH movies TO readers;\nGRANT MATCH {*} ON GRAPH movies TO readers","sql":"GRANT READ {*} ON GRAPH movies TO readers;\nGRANT MATCH {*} ON GRAPH movies TO readers"},"input":{"grant":1,"on":"graph","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":1,"on":"graph","to":"blank"}}
+{"answer":{"refused":"READ isn't a privilege on a graph."},"input":{"grant":2,"on":"graph","to":"mixed Case"}}
+{"answer":{"refused":"READ isn't a privilege on a graph."},"input":{"grant":2,"on":"graph","to":"role"}}
+{"answer":{"refused":"READ isn't a privilege on a graph."},"input":{"grant":2,"on":"graph","to":"blank"}}
+{"answer":{"refused":"ALL isn't a privilege on a graph."},"input":{"grant":3,"on":"graph","to":"mixed Case"}}
+{"answer":{"refused":"ALL isn't a privilege on a graph."},"input":{"grant":3,"on":"graph","to":"role"}}
+{"answer":{"refused":"ALL isn't a privilege on a graph."},"input":{"grant":3,"on":"graph","to":"blank"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"graph","to":"mixed Case"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"graph","to":"role"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"graph","to":"blank"}}
+{"answer":{"refused":"NOPE isn't a privilege on a graph."},"input":{"grant":5,"on":"graph","to":"mixed Case"}}
+{"answer":{"refused":"NOPE isn't a privilege on a graph."},"input":{"grant":5,"on":"graph","to":"role"}}
+{"answer":{"refused":"NOPE isn't a privilege on a graph."},"input":{"grant":5,"on":"graph","to":"blank"}}
+{"answer":["TRAVERSE","READ {*}","MATCH {*}","WRITE","ALL GRAPH PRIVILEGES"],"input":{"privileges":"all-graphs"}}
+{"answer":{"shown":"GRANT TRAVERSE ON GRAPH * TO `mixed Case`","sql":"GRANT TRAVERSE ON GRAPH * TO `mixed Case`"},"input":{"grant":0,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"shown":"GRANT TRAVERSE ON GRAPH * TO readers","sql":"GRANT TRAVERSE ON GRAPH * TO readers"},"input":{"grant":0,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":0,"on":"all-graphs","to":"blank"}}
+{"answer":{"shown":"GRANT READ {*} ON GRAPH * TO `mixed Case`;\nGRANT MATCH {*} ON GRAPH * TO `mixed Case`","sql":"GRANT READ {*} ON GRAPH * TO `mixed Case`;\nGRANT MATCH {*} ON GRAPH * TO `mixed Case`"},"input":{"grant":1,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"shown":"GRANT READ {*} ON GRAPH * TO readers;\nGRANT MATCH {*} ON GRAPH * TO readers","sql":"GRANT READ {*} ON GRAPH * TO readers;\nGRANT MATCH {*} ON GRAPH * TO readers"},"input":{"grant":1,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":1,"on":"all-graphs","to":"blank"}}
+{"answer":{"refused":"READ isn't a privilege on a graph."},"input":{"grant":2,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"refused":"READ isn't a privilege on a graph."},"input":{"grant":2,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"READ isn't a privilege on a graph."},"input":{"grant":2,"on":"all-graphs","to":"blank"}}
+{"answer":{"refused":"ALL isn't a privilege on a graph."},"input":{"grant":3,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"refused":"ALL isn't a privilege on a graph."},"input":{"grant":3,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"ALL isn't a privilege on a graph."},"input":{"grant":3,"on":"all-graphs","to":"blank"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"all-graphs","to":"blank"}}
+{"answer":{"refused":"NOPE isn't a privilege on a graph."},"input":{"grant":5,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"refused":"NOPE isn't a privilege on a graph."},"input":{"grant":5,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"NOPE isn't a privilege on a graph."},"input":{"grant":5,"on":"all-graphs","to":"blank"}}
+{"answer":["ACCESS","START","STOP","INDEX MANAGEMENT","CONSTRAINT MANAGEMENT","NAME MANAGEMENT","TRANSACTION MANAGEMENT","ALL DATABASE PRIVILEGES"],"input":{"privileges":"named-database"}}
+{"answer":{"shown":"GRANT ACCESS ON DATABASE neo4j TO `mixed Case`","sql":"GRANT ACCESS ON DATABASE neo4j TO `mixed Case`"},"input":{"grant":0,"on":"named-database","to":"mixed Case"}}
+{"answer":{"shown":"GRANT ACCESS ON DATABASE neo4j TO readers","sql":"GRANT ACCESS ON DATABASE neo4j TO readers"},"input":{"grant":0,"on":"named-database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":0,"on":"named-database","to":"blank"}}
+{"answer":{"shown":"GRANT START ON DATABASE neo4j TO `mixed Case`;\nGRANT STOP ON DATABASE neo4j TO `mixed Case`","sql":"GRANT START ON DATABASE neo4j TO `mixed Case`;\nGRANT STOP ON DATABASE neo4j TO `mixed Case`"},"input":{"grant":1,"on":"named-database","to":"mixed Case"}}
+{"answer":{"shown":"GRANT START ON DATABASE neo4j TO readers;\nGRANT STOP ON DATABASE neo4j TO readers","sql":"GRANT START ON DATABASE neo4j TO readers;\nGRANT STOP ON DATABASE neo4j TO readers"},"input":{"grant":1,"on":"named-database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":1,"on":"named-database","to":"blank"}}
+{"answer":{"refused":"READ isn't a privilege on a database."},"input":{"grant":2,"on":"named-database","to":"mixed Case"}}
+{"answer":{"refused":"READ isn't a privilege on a database."},"input":{"grant":2,"on":"named-database","to":"role"}}
+{"answer":{"refused":"READ isn't a privilege on a database."},"input":{"grant":2,"on":"named-database","to":"blank"}}
+{"answer":{"refused":"ALL isn't a privilege on a database."},"input":{"grant":3,"on":"named-database","to":"mixed Case"}}
+{"answer":{"refused":"ALL isn't a privilege on a database."},"input":{"grant":3,"on":"named-database","to":"role"}}
+{"answer":{"refused":"ALL isn't a privilege on a database."},"input":{"grant":3,"on":"named-database","to":"blank"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"named-database","to":"mixed Case"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"named-database","to":"role"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"named-database","to":"blank"}}
+{"answer":{"refused":"NOPE isn't a privilege on a database."},"input":{"grant":5,"on":"named-database","to":"mixed Case"}}
+{"answer":{"refused":"NOPE isn't a privilege on a database."},"input":{"grant":5,"on":"named-database","to":"role"}}
+{"answer":{"refused":"NOPE isn't a privilege on a database."},"input":{"grant":5,"on":"named-database","to":"blank"}}
+{"answer":["ACCESS","START","STOP","INDEX MANAGEMENT","CONSTRAINT MANAGEMENT","NAME MANAGEMENT","TRANSACTION MANAGEMENT","ALL DATABASE PRIVILEGES"],"input":{"privileges":"vhost"}}
+{"answer":{"shown":"GRANT ACCESS ON Vhost `/` TO `mixed Case`","sql":"GRANT ACCESS ON Vhost `/` TO `mixed Case`"},"input":{"grant":0,"on":"vhost","to":"mixed Case"}}
+{"answer":{"shown":"GRANT ACCESS ON Vhost `/` TO readers","sql":"GRANT ACCESS ON Vhost `/` TO readers"},"input":{"grant":0,"on":"vhost","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":0,"on":"vhost","to":"blank"}}
+{"answer":{"shown":"GRANT START ON Vhost `/` TO `mixed Case`;\nGRANT STOP ON Vhost `/` TO `mixed Case`","sql":"GRANT START ON Vhost `/` TO `mixed Case`;\nGRANT STOP ON Vhost `/` TO `mixed Case`"},"input":{"grant":1,"on":"vhost","to":"mixed Case"}}
+{"answer":{"shown":"GRANT START ON Vhost `/` TO readers;\nGRANT STOP ON Vhost `/` TO readers","sql":"GRANT START ON Vhost `/` TO readers;\nGRANT STOP ON Vhost `/` TO readers"},"input":{"grant":1,"on":"vhost","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":1,"on":"vhost","to":"blank"}}
+{"answer":{"refused":"READ isn't a privilege on a vhost."},"input":{"grant":2,"on":"vhost","to":"mixed Case"}}
+{"answer":{"refused":"READ isn't a privilege on a vhost."},"input":{"grant":2,"on":"vhost","to":"role"}}
+{"answer":{"refused":"READ isn't a privilege on a vhost."},"input":{"grant":2,"on":"vhost","to":"blank"}}
+{"answer":{"refused":"ALL isn't a privilege on a vhost."},"input":{"grant":3,"on":"vhost","to":"mixed Case"}}
+{"answer":{"refused":"ALL isn't a privilege on a vhost."},"input":{"grant":3,"on":"vhost","to":"role"}}
+{"answer":{"refused":"ALL isn't a privilege on a vhost."},"input":{"grant":3,"on":"vhost","to":"blank"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"vhost","to":"mixed Case"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"vhost","to":"role"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"vhost","to":"blank"}}
+{"answer":{"refused":"NOPE isn't a privilege on a vhost."},"input":{"grant":5,"on":"vhost","to":"mixed Case"}}
+{"answer":{"refused":"NOPE isn't a privilege on a vhost."},"input":{"grant":5,"on":"vhost","to":"role"}}
+{"answer":{"refused":"NOPE isn't a privilege on a vhost."},"input":{"grant":5,"on":"vhost","to":"blank"}}
+{"answer":["ACCESS","START","STOP","INDEX MANAGEMENT","CONSTRAINT MANAGEMENT","NAME MANAGEMENT","TRANSACTION MANAGEMENT","ALL DATABASE PRIVILEGES"],"input":{"privileges":"odd-vhost"}}
+{"answer":{"shown":"GRANT ACCESS ON Vhost `prod/eu` TO `mixed Case`","sql":"GRANT ACCESS ON Vhost `prod/eu` TO `mixed Case`"},"input":{"grant":0,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"shown":"GRANT ACCESS ON Vhost `prod/eu` TO readers","sql":"GRANT ACCESS ON Vhost `prod/eu` TO readers"},"input":{"grant":0,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":0,"on":"odd-vhost","to":"blank"}}
+{"answer":{"shown":"GRANT START ON Vhost `prod/eu` TO `mixed Case`;\nGRANT STOP ON Vhost `prod/eu` TO `mixed Case`","sql":"GRANT START ON Vhost `prod/eu` TO `mixed Case`;\nGRANT STOP ON Vhost `prod/eu` TO `mixed Case`"},"input":{"grant":1,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"shown":"GRANT START ON Vhost `prod/eu` TO readers;\nGRANT STOP ON Vhost `prod/eu` TO readers","sql":"GRANT START ON Vhost `prod/eu` TO readers;\nGRANT STOP ON Vhost `prod/eu` TO readers"},"input":{"grant":1,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":1,"on":"odd-vhost","to":"blank"}}
+{"answer":{"refused":"READ isn't a privilege on a vhost."},"input":{"grant":2,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"refused":"READ isn't a privilege on a vhost."},"input":{"grant":2,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"READ isn't a privilege on a vhost."},"input":{"grant":2,"on":"odd-vhost","to":"blank"}}
+{"answer":{"refused":"ALL isn't a privilege on a vhost."},"input":{"grant":3,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"refused":"ALL isn't a privilege on a vhost."},"input":{"grant":3,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"ALL isn't a privilege on a vhost."},"input":{"grant":3,"on":"odd-vhost","to":"blank"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"odd-vhost","to":"blank"}}
+{"answer":{"refused":"NOPE isn't a privilege on a vhost."},"input":{"grant":5,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"refused":"NOPE isn't a privilege on a vhost."},"input":{"grant":5,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"NOPE isn't a privilege on a vhost."},"input":{"grant":5,"on":"odd-vhost","to":"blank"}}
+{"answer":["ACCESS","START","STOP","INDEX MANAGEMENT","CONSTRAINT MANAGEMENT","NAME MANAGEMENT","TRANSACTION MANAGEMENT","ALL DATABASE PRIVILEGES"],"input":{"privileges":"topic"}}
+{"answer":{"shown":"GRANT ACCESS ON Topic `/` TO `mixed Case`","sql":"GRANT ACCESS ON Topic `/` TO `mixed Case`"},"input":{"grant":0,"on":"topic","to":"mixed Case"}}
+{"answer":{"shown":"GRANT ACCESS ON Topic `/` TO readers","sql":"GRANT ACCESS ON Topic `/` TO readers"},"input":{"grant":0,"on":"topic","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":0,"on":"topic","to":"blank"}}
+{"answer":{"shown":"GRANT START ON Topic `/` TO `mixed Case`;\nGRANT STOP ON Topic `/` TO `mixed Case`","sql":"GRANT START ON Topic `/` TO `mixed Case`;\nGRANT STOP ON Topic `/` TO `mixed Case`"},"input":{"grant":1,"on":"topic","to":"mixed Case"}}
+{"answer":{"shown":"GRANT START ON Topic `/` TO readers;\nGRANT STOP ON Topic `/` TO readers","sql":"GRANT START ON Topic `/` TO readers;\nGRANT STOP ON Topic `/` TO readers"},"input":{"grant":1,"on":"topic","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":1,"on":"topic","to":"blank"}}
+{"answer":{"refused":"READ isn't a privilege on a topic."},"input":{"grant":2,"on":"topic","to":"mixed Case"}}
+{"answer":{"refused":"READ isn't a privilege on a topic."},"input":{"grant":2,"on":"topic","to":"role"}}
+{"answer":{"refused":"READ isn't a privilege on a topic."},"input":{"grant":2,"on":"topic","to":"blank"}}
+{"answer":{"refused":"ALL isn't a privilege on a topic."},"input":{"grant":3,"on":"topic","to":"mixed Case"}}
+{"answer":{"refused":"ALL isn't a privilege on a topic."},"input":{"grant":3,"on":"topic","to":"role"}}
+{"answer":{"refused":"ALL isn't a privilege on a topic."},"input":{"grant":3,"on":"topic","to":"blank"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"topic","to":"mixed Case"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"topic","to":"role"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"topic","to":"blank"}}
+{"answer":{"refused":"NOPE isn't a privilege on a topic."},"input":{"grant":5,"on":"topic","to":"mixed Case"}}
+{"answer":{"refused":"NOPE isn't a privilege on a topic."},"input":{"grant":5,"on":"topic","to":"role"}}
+{"answer":{"refused":"NOPE isn't a privilege on a topic."},"input":{"grant":5,"on":"topic","to":"blank"}}
+{"answer":{"account":null,"account-fill":null,"create-databases":false,"create-roles":false,"grant-kinds":[{"fields":[["Database (* for all)","database"]],"title":"Database"},{"fields":[["Graph (* for all)","database"]],"title":"Graph"}],"grant-option":false,"grants-note":"A user's privileges are its roles': grant to a role, and the role to the user.","login":true,"no-grants":"No roles, no privileges.","noun":"User","password-note":"The password goes as its salted SHA-256 (SET ENCRYPTED PASSWORD), never in the clear, and is never kept here.","sql":false,"superuser":"Admin (the admin role)","valid-until":false},"input":{"enterprise":{"form":"enterprise"}}}
+{"answer":[{"shown":"CREATE USER ann SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"CREATE USER ann SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"}],"input":{"enterprise":{"create":"plain"}}}
+{"answer":[{"shown":"CREATE USER ann SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"CREATE USER ann SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"}],"input":{"enterprise":{"create":"short"}}}
+{"answer":{"refused":"A password, please."},"input":{"enterprise":{"create":"no-password"}}}
+{"answer":[{"shown":"CREATE ROLE readers","sql":"CREATE ROLE readers"}],"input":{"enterprise":{"create":"role"}}}
+{"answer":[{"shown":"CREATE USER boss SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"CREATE USER boss SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},{"shown":"GRANT ROLE admin TO boss","sql":"GRANT ROLE admin TO boss"}],"input":{"enterprise":{"create":"admin"}}}
+{"answer":[{"shown":"CREATE USER `a\"b``c` SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"CREATE USER `a\"b``c` SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"}],"input":{"enterprise":{"create":"quoted"}}}
+{"answer":[{"shown":"CREATE USER `a/b` SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"CREATE USER `a/b` SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"}],"input":{"enterprise":{"create":"slashed"}}}
+{"answer":{"refused":"A name, please."},"input":{"enterprise":{"create":"blank"}}}
+{"answer":[{"shown":"CREATE USER `Ünal` SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"CREATE USER `Ünal` SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"}],"input":{"enterprise":{"create":"unicode"}}}
+{"answer":[{"shown":"CREATE USER ann SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"CREATE USER ann SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"}],"input":{"enterprise":{"create":"seven"}}}
+{"answer":{"shown":"ALTER USER ann SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER ann SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"enterprise":{"password":"ann","to":"n3w'pass\"word"}}}
+{"answer":{"refused":"A password, please."},"input":{"enterprise":{"password":"ann","to":""}}}
+{"answer":{"shown":"ALTER USER ann SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER ann SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"enterprise":{"password":"ann","to":"short"}}}
+{"answer":{"shown":"DROP USER ann","sql":"DROP USER ann"},"input":{"enterprise":{"drop":"ann"}}}
+{"answer":{"shown":"GRANT ROLE readers TO ann","sql":"GRANT ROLE readers TO ann"},"input":{"enterprise":{"grant-role":"ann"}}}
+{"answer":true,"input":{"enterprise":{"offers":"password","on":"ann"}}}
+{"answer":false,"input":{"enterprise":{"offers":"grant","on":"ann"}}}
+{"answer":true,"input":{"enterprise":{"offers":"grant-role","on":"ann"}}}
+{"answer":true,"input":{"enterprise":{"offers":"drop","on":"ann"}}}
+{"answer":["readers","admin"],"input":{"enterprise":{"role-candidates":"ann"}}}
+{"answer":{"shown":"REVOKE ROLE readers FROM ann","sql":"REVOKE ROLE readers FROM ann"},"input":{"enterprise":{"from":"ann","revoke":0}}}
+{"answer":{"shown":"REVOKE ROLE `we``ird` FROM ann","sql":"REVOKE ROLE `we``ird` FROM ann"},"input":{"enterprise":{"from":"ann","revoke":1}}}
+{"answer":null,"input":{"enterprise":{"from":"ann","revoke":2}}}
+{"answer":null,"input":{"enterprise":{"from":"ann","revoke":3}}}
+{"answer":null,"input":{"enterprise":{"from":"ann","revoke":4}}}
+{"answer":null,"input":{"enterprise":{"from":"ann","revoke":5}}}
+{"answer":null,"input":{"enterprise":{"from":"ann","revoke":6}}}
+{"answer":null,"input":{"enterprise":{"from":"ann","revoke":7}}}
+{"answer":null,"input":{"enterprise":{"from":"ann","revoke":8}}}
+{"answer":null,"input":{"enterprise":{"from":"ann","revoke":9}}}
+{"answer":null,"input":{"enterprise":{"from":"ann","revoke":10}}}
+{"answer":null,"input":{"enterprise":{"from":"ann","revoke":11}}}
+{"answer":null,"input":{"enterprise":{"from":"ann","revoke":12}}}
+{"answer":null,"input":{"enterprise":{"from":"ann","revoke":13}}}
+{"answer":{"shown":"ALTER USER `mixed Case` SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER `mixed Case` SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"enterprise":{"password":"mixed Case","to":"n3w'pass\"word"}}}
+{"answer":{"refused":"A password, please."},"input":{"enterprise":{"password":"mixed Case","to":""}}}
+{"answer":{"shown":"ALTER USER `mixed Case` SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER `mixed Case` SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"enterprise":{"password":"mixed Case","to":"short"}}}
+{"answer":{"shown":"DROP USER `mixed Case`","sql":"DROP USER `mixed Case`"},"input":{"enterprise":{"drop":"mixed Case"}}}
+{"answer":{"shown":"GRANT ROLE readers TO `mixed Case`","sql":"GRANT ROLE readers TO `mixed Case`"},"input":{"enterprise":{"grant-role":"mixed Case"}}}
+{"answer":true,"input":{"enterprise":{"offers":"password","on":"mixed Case"}}}
+{"answer":false,"input":{"enterprise":{"offers":"grant","on":"mixed Case"}}}
+{"answer":true,"input":{"enterprise":{"offers":"grant-role","on":"mixed Case"}}}
+{"answer":true,"input":{"enterprise":{"offers":"drop","on":"mixed Case"}}}
+{"answer":["readers","admin"],"input":{"enterprise":{"role-candidates":"mixed Case"}}}
+{"answer":{"shown":"REVOKE ROLE readers FROM `mixed Case`","sql":"REVOKE ROLE readers FROM `mixed Case`"},"input":{"enterprise":{"from":"mixed Case","revoke":0}}}
+{"answer":{"shown":"REVOKE ROLE `we``ird` FROM `mixed Case`","sql":"REVOKE ROLE `we``ird` FROM `mixed Case`"},"input":{"enterprise":{"from":"mixed Case","revoke":1}}}
+{"answer":null,"input":{"enterprise":{"from":"mixed Case","revoke":2}}}
+{"answer":null,"input":{"enterprise":{"from":"mixed Case","revoke":3}}}
+{"answer":null,"input":{"enterprise":{"from":"mixed Case","revoke":4}}}
+{"answer":null,"input":{"enterprise":{"from":"mixed Case","revoke":5}}}
+{"answer":null,"input":{"enterprise":{"from":"mixed Case","revoke":6}}}
+{"answer":null,"input":{"enterprise":{"from":"mixed Case","revoke":7}}}
+{"answer":null,"input":{"enterprise":{"from":"mixed Case","revoke":8}}}
+{"answer":null,"input":{"enterprise":{"from":"mixed Case","revoke":9}}}
+{"answer":null,"input":{"enterprise":{"from":"mixed Case","revoke":10}}}
+{"answer":null,"input":{"enterprise":{"from":"mixed Case","revoke":11}}}
+{"answer":null,"input":{"enterprise":{"from":"mixed Case","revoke":12}}}
+{"answer":null,"input":{"enterprise":{"from":"mixed Case","revoke":13}}}
+{"answer":{"shown":"ALTER USER readers SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER readers SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"enterprise":{"password":"role","to":"n3w'pass\"word"}}}
+{"answer":{"refused":"A password, please."},"input":{"enterprise":{"password":"role","to":""}}}
+{"answer":{"shown":"ALTER USER readers SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER readers SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"enterprise":{"password":"role","to":"short"}}}
+{"answer":{"shown":"DROP ROLE readers","sql":"DROP ROLE readers"},"input":{"enterprise":{"drop":"role"}}}
+{"answer":{"shown":"GRANT ROLE readers TO readers","sql":"GRANT ROLE readers TO readers"},"input":{"enterprise":{"grant-role":"role"}}}
+{"answer":false,"input":{"enterprise":{"offers":"password","on":"role"}}}
+{"answer":true,"input":{"enterprise":{"offers":"grant","on":"role"}}}
+{"answer":false,"input":{"enterprise":{"offers":"grant-role","on":"role"}}}
+{"answer":true,"input":{"enterprise":{"offers":"drop","on":"role"}}}
+{"answer":["readers","admin"],"input":{"enterprise":{"role-candidates":"role"}}}
+{"answer":{"shown":"REVOKE ROLE readers FROM readers","sql":"REVOKE ROLE readers FROM readers"},"input":{"enterprise":{"from":"role","revoke":0}}}
+{"answer":{"shown":"REVOKE ROLE `we``ird` FROM readers","sql":"REVOKE ROLE `we``ird` FROM readers"},"input":{"enterprise":{"from":"role","revoke":1}}}
+{"answer":{"shown":"REVOKE GRANT ACCESS ON DATABASE * FROM readers","sql":"REVOKE GRANT ACCESS ON DATABASE * FROM readers"},"input":{"enterprise":{"from":"role","revoke":2}}}
+{"answer":null,"input":{"enterprise":{"from":"role","revoke":3}}}
+{"answer":null,"input":{"enterprise":{"from":"role","revoke":4}}}
+{"answer":null,"input":{"enterprise":{"from":"role","revoke":5}}}
+{"answer":null,"input":{"enterprise":{"from":"role","revoke":6}}}
+{"answer":null,"input":{"enterprise":{"from":"role","revoke":7}}}
+{"answer":null,"input":{"enterprise":{"from":"role","revoke":8}}}
+{"answer":null,"input":{"enterprise":{"from":"role","revoke":9}}}
+{"answer":null,"input":{"enterprise":{"from":"role","revoke":10}}}
+{"answer":null,"input":{"enterprise":{"from":"role","revoke":11}}}
+{"answer":null,"input":{"enterprise":{"from":"role","revoke":12}}}
+{"answer":null,"input":{"enterprise":{"from":"role","revoke":13}}}
+{"answer":{"shown":"ALTER USER admin SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER admin SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"enterprise":{"password":"admin-role","to":"n3w'pass\"word"}}}
+{"answer":{"refused":"A password, please."},"input":{"enterprise":{"password":"admin-role","to":""}}}
+{"answer":{"shown":"ALTER USER admin SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER admin SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"enterprise":{"password":"admin-role","to":"short"}}}
+{"answer":{"shown":"DROP ROLE admin","sql":"DROP ROLE admin"},"input":{"enterprise":{"drop":"admin-role"}}}
+{"answer":{"shown":"GRANT ROLE readers TO admin","sql":"GRANT ROLE readers TO admin"},"input":{"enterprise":{"grant-role":"admin-role"}}}
+{"answer":false,"input":{"enterprise":{"offers":"password","on":"admin-role"}}}
+{"answer":true,"input":{"enterprise":{"offers":"grant","on":"admin-role"}}}
+{"answer":false,"input":{"enterprise":{"offers":"grant-role","on":"admin-role"}}}
+{"answer":true,"input":{"enterprise":{"offers":"drop","on":"admin-role"}}}
+{"answer":["readers","admin"],"input":{"enterprise":{"role-candidates":"admin-role"}}}
+{"answer":{"shown":"REVOKE ROLE readers FROM admin","sql":"REVOKE ROLE readers FROM admin"},"input":{"enterprise":{"from":"admin-role","revoke":0}}}
+{"answer":{"shown":"REVOKE ROLE `we``ird` FROM admin","sql":"REVOKE ROLE `we``ird` FROM admin"},"input":{"enterprise":{"from":"admin-role","revoke":1}}}
+{"answer":null,"input":{"enterprise":{"from":"admin-role","revoke":2}}}
+{"answer":null,"input":{"enterprise":{"from":"admin-role","revoke":3}}}
+{"answer":null,"input":{"enterprise":{"from":"admin-role","revoke":4}}}
+{"answer":null,"input":{"enterprise":{"from":"admin-role","revoke":5}}}
+{"answer":null,"input":{"enterprise":{"from":"admin-role","revoke":6}}}
+{"answer":null,"input":{"enterprise":{"from":"admin-role","revoke":7}}}
+{"answer":null,"input":{"enterprise":{"from":"admin-role","revoke":8}}}
+{"answer":null,"input":{"enterprise":{"from":"admin-role","revoke":9}}}
+{"answer":null,"input":{"enterprise":{"from":"admin-role","revoke":10}}}
+{"answer":null,"input":{"enterprise":{"from":"admin-role","revoke":11}}}
+{"answer":null,"input":{"enterprise":{"from":"admin-role","revoke":12}}}
+{"answer":null,"input":{"enterprise":{"from":"admin-role","revoke":13}}}
+{"answer":{"shown":"ALTER USER PUBLIC SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER PUBLIC SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"enterprise":{"password":"public","to":"n3w'pass\"word"}}}
+{"answer":{"refused":"A password, please."},"input":{"enterprise":{"password":"public","to":""}}}
+{"answer":{"shown":"ALTER USER PUBLIC SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER PUBLIC SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"enterprise":{"password":"public","to":"short"}}}
+{"answer":{"shown":"DROP ROLE PUBLIC","sql":"DROP ROLE PUBLIC"},"input":{"enterprise":{"drop":"public"}}}
+{"answer":{"shown":"GRANT ROLE readers TO PUBLIC","sql":"GRANT ROLE readers TO PUBLIC"},"input":{"enterprise":{"grant-role":"public"}}}
+{"answer":false,"input":{"enterprise":{"offers":"password","on":"public"}}}
+{"answer":true,"input":{"enterprise":{"offers":"grant","on":"public"}}}
+{"answer":false,"input":{"enterprise":{"offers":"grant-role","on":"public"}}}
+{"answer":true,"input":{"enterprise":{"offers":"drop","on":"public"}}}
+{"answer":["readers","admin"],"input":{"enterprise":{"role-candidates":"public"}}}
+{"answer":{"shown":"REVOKE ROLE readers FROM PUBLIC","sql":"REVOKE ROLE readers FROM PUBLIC"},"input":{"enterprise":{"from":"public","revoke":0}}}
+{"answer":{"shown":"REVOKE ROLE `we``ird` FROM PUBLIC","sql":"REVOKE ROLE `we``ird` FROM PUBLIC"},"input":{"enterprise":{"from":"public","revoke":1}}}
+{"answer":null,"input":{"enterprise":{"from":"public","revoke":2}}}
+{"answer":null,"input":{"enterprise":{"from":"public","revoke":3}}}
+{"answer":null,"input":{"enterprise":{"from":"public","revoke":4}}}
+{"answer":null,"input":{"enterprise":{"from":"public","revoke":5}}}
+{"answer":null,"input":{"enterprise":{"from":"public","revoke":6}}}
+{"answer":null,"input":{"enterprise":{"from":"public","revoke":7}}}
+{"answer":null,"input":{"enterprise":{"from":"public","revoke":8}}}
+{"answer":null,"input":{"enterprise":{"from":"public","revoke":9}}}
+{"answer":null,"input":{"enterprise":{"from":"public","revoke":10}}}
+{"answer":null,"input":{"enterprise":{"from":"public","revoke":11}}}
+{"answer":null,"input":{"enterprise":{"from":"public","revoke":12}}}
+{"answer":null,"input":{"enterprise":{"from":"public","revoke":13}}}
+{"answer":{"shown":"ALTER USER ops SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER ops SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"enterprise":{"password":"tagged","to":"n3w'pass\"word"}}}
+{"answer":{"refused":"A password, please."},"input":{"enterprise":{"password":"tagged","to":""}}}
+{"answer":{"shown":"ALTER USER ops SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER ops SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"enterprise":{"password":"tagged","to":"short"}}}
+{"answer":{"shown":"DROP USER ops","sql":"DROP USER ops"},"input":{"enterprise":{"drop":"tagged"}}}
+{"answer":{"shown":"GRANT ROLE readers TO ops","sql":"GRANT ROLE readers TO ops"},"input":{"enterprise":{"grant-role":"tagged"}}}
+{"answer":true,"input":{"enterprise":{"offers":"password","on":"tagged"}}}
+{"answer":false,"input":{"enterprise":{"offers":"grant","on":"tagged"}}}
+{"answer":true,"input":{"enterprise":{"offers":"grant-role","on":"tagged"}}}
+{"answer":true,"input":{"enterprise":{"offers":"drop","on":"tagged"}}}
+{"answer":["readers","admin"],"input":{"enterprise":{"role-candidates":"tagged"}}}
+{"answer":{"shown":"REVOKE ROLE readers FROM ops","sql":"REVOKE ROLE readers FROM ops"},"input":{"enterprise":{"from":"tagged","revoke":0}}}
+{"answer":{"shown":"REVOKE ROLE `we``ird` FROM ops","sql":"REVOKE ROLE `we``ird` FROM ops"},"input":{"enterprise":{"from":"tagged","revoke":1}}}
+{"answer":null,"input":{"enterprise":{"from":"tagged","revoke":2}}}
+{"answer":null,"input":{"enterprise":{"from":"tagged","revoke":3}}}
+{"answer":null,"input":{"enterprise":{"from":"tagged","revoke":4}}}
+{"answer":null,"input":{"enterprise":{"from":"tagged","revoke":5}}}
+{"answer":null,"input":{"enterprise":{"from":"tagged","revoke":6}}}
+{"answer":null,"input":{"enterprise":{"from":"tagged","revoke":7}}}
+{"answer":null,"input":{"enterprise":{"from":"tagged","revoke":8}}}
+{"answer":null,"input":{"enterprise":{"from":"tagged","revoke":9}}}
+{"answer":null,"input":{"enterprise":{"from":"tagged","revoke":10}}}
+{"answer":null,"input":{"enterprise":{"from":"tagged","revoke":11}}}
+{"answer":null,"input":{"enterprise":{"from":"tagged","revoke":12}}}
+{"answer":null,"input":{"enterprise":{"from":"tagged","revoke":13}}}
+{"answer":{"shown":"ALTER USER `we\"i'rd``` SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER `we\"i'rd``` SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"enterprise":{"password":"quoted","to":"n3w'pass\"word"}}}
+{"answer":{"refused":"A password, please."},"input":{"enterprise":{"password":"quoted","to":""}}}
+{"answer":{"shown":"ALTER USER `we\"i'rd``` SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER `we\"i'rd``` SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"enterprise":{"password":"quoted","to":"short"}}}
+{"answer":{"shown":"DROP USER `we\"i'rd```","sql":"DROP USER `we\"i'rd```"},"input":{"enterprise":{"drop":"quoted"}}}
+{"answer":{"shown":"GRANT ROLE readers TO `we\"i'rd```","sql":"GRANT ROLE readers TO `we\"i'rd```"},"input":{"enterprise":{"grant-role":"quoted"}}}
+{"answer":true,"input":{"enterprise":{"offers":"password","on":"quoted"}}}
+{"answer":false,"input":{"enterprise":{"offers":"grant","on":"quoted"}}}
+{"answer":true,"input":{"enterprise":{"offers":"grant-role","on":"quoted"}}}
+{"answer":true,"input":{"enterprise":{"offers":"drop","on":"quoted"}}}
+{"answer":["readers","admin"],"input":{"enterprise":{"role-candidates":"quoted"}}}
+{"answer":{"shown":"REVOKE ROLE readers FROM `we\"i'rd```","sql":"REVOKE ROLE readers FROM `we\"i'rd```"},"input":{"enterprise":{"from":"quoted","revoke":0}}}
+{"answer":{"shown":"REVOKE ROLE `we``ird` FROM `we\"i'rd```","sql":"REVOKE ROLE `we``ird` FROM `we\"i'rd```"},"input":{"enterprise":{"from":"quoted","revoke":1}}}
+{"answer":null,"input":{"enterprise":{"from":"quoted","revoke":2}}}
+{"answer":null,"input":{"enterprise":{"from":"quoted","revoke":3}}}
+{"answer":null,"input":{"enterprise":{"from":"quoted","revoke":4}}}
+{"answer":null,"input":{"enterprise":{"from":"quoted","revoke":5}}}
+{"answer":null,"input":{"enterprise":{"from":"quoted","revoke":6}}}
+{"answer":null,"input":{"enterprise":{"from":"quoted","revoke":7}}}
+{"answer":null,"input":{"enterprise":{"from":"quoted","revoke":8}}}
+{"answer":null,"input":{"enterprise":{"from":"quoted","revoke":9}}}
+{"answer":null,"input":{"enterprise":{"from":"quoted","revoke":10}}}
+{"answer":null,"input":{"enterprise":{"from":"quoted","revoke":11}}}
+{"answer":null,"input":{"enterprise":{"from":"quoted","revoke":12}}}
+{"answer":null,"input":{"enterprise":{"from":"quoted","revoke":13}}}
+{"answer":{"shown":"ALTER USER `a/b c` SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER `a/b c` SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"enterprise":{"password":"slashed","to":"n3w'pass\"word"}}}
+{"answer":{"refused":"A password, please."},"input":{"enterprise":{"password":"slashed","to":""}}}
+{"answer":{"shown":"ALTER USER `a/b c` SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER `a/b c` SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"enterprise":{"password":"slashed","to":"short"}}}
+{"answer":{"shown":"DROP USER `a/b c`","sql":"DROP USER `a/b c`"},"input":{"enterprise":{"drop":"slashed"}}}
+{"answer":{"shown":"GRANT ROLE readers TO `a/b c`","sql":"GRANT ROLE readers TO `a/b c`"},"input":{"enterprise":{"grant-role":"slashed"}}}
+{"answer":true,"input":{"enterprise":{"offers":"password","on":"slashed"}}}
+{"answer":false,"input":{"enterprise":{"offers":"grant","on":"slashed"}}}
+{"answer":true,"input":{"enterprise":{"offers":"grant-role","on":"slashed"}}}
+{"answer":true,"input":{"enterprise":{"offers":"drop","on":"slashed"}}}
+{"answer":["readers","admin"],"input":{"enterprise":{"role-candidates":"slashed"}}}
+{"answer":{"shown":"REVOKE ROLE readers FROM `a/b c`","sql":"REVOKE ROLE readers FROM `a/b c`"},"input":{"enterprise":{"from":"slashed","revoke":0}}}
+{"answer":{"shown":"REVOKE ROLE `we``ird` FROM `a/b c`","sql":"REVOKE ROLE `we``ird` FROM `a/b c`"},"input":{"enterprise":{"from":"slashed","revoke":1}}}
+{"answer":null,"input":{"enterprise":{"from":"slashed","revoke":2}}}
+{"answer":null,"input":{"enterprise":{"from":"slashed","revoke":3}}}
+{"answer":null,"input":{"enterprise":{"from":"slashed","revoke":4}}}
+{"answer":null,"input":{"enterprise":{"from":"slashed","revoke":5}}}
+{"answer":null,"input":{"enterprise":{"from":"slashed","revoke":6}}}
+{"answer":null,"input":{"enterprise":{"from":"slashed","revoke":7}}}
+{"answer":null,"input":{"enterprise":{"from":"slashed","revoke":8}}}
+{"answer":null,"input":{"enterprise":{"from":"slashed","revoke":9}}}
+{"answer":null,"input":{"enterprise":{"from":"slashed","revoke":10}}}
+{"answer":null,"input":{"enterprise":{"from":"slashed","revoke":11}}}
+{"answer":null,"input":{"enterprise":{"from":"slashed","revoke":12}}}
+{"answer":null,"input":{"enterprise":{"from":"slashed","revoke":13}}}
+{"answer":{"refused":"A name, please."},"input":{"enterprise":{"password":"blank","to":"n3w'pass\"word"}}}
+{"answer":{"refused":"A name, please."},"input":{"enterprise":{"password":"blank","to":""}}}
+{"answer":{"refused":"A name, please."},"input":{"enterprise":{"password":"blank","to":"short"}}}
+{"answer":{"refused":"A name, please."},"input":{"enterprise":{"drop":"blank"}}}
+{"answer":{"refused":"A name, please."},"input":{"enterprise":{"grant-role":"blank"}}}
+{"answer":true,"input":{"enterprise":{"offers":"password","on":"blank"}}}
+{"answer":false,"input":{"enterprise":{"offers":"grant","on":"blank"}}}
+{"answer":true,"input":{"enterprise":{"offers":"grant-role","on":"blank"}}}
+{"answer":true,"input":{"enterprise":{"offers":"drop","on":"blank"}}}
+{"answer":["readers","admin"],"input":{"enterprise":{"role-candidates":"blank"}}}
+{"answer":null,"input":{"enterprise":{"from":"blank","revoke":0}}}
+{"answer":null,"input":{"enterprise":{"from":"blank","revoke":1}}}
+{"answer":null,"input":{"enterprise":{"from":"blank","revoke":2}}}
+{"answer":null,"input":{"enterprise":{"from":"blank","revoke":3}}}
+{"answer":null,"input":{"enterprise":{"from":"blank","revoke":4}}}
+{"answer":null,"input":{"enterprise":{"from":"blank","revoke":5}}}
+{"answer":null,"input":{"enterprise":{"from":"blank","revoke":6}}}
+{"answer":null,"input":{"enterprise":{"from":"blank","revoke":7}}}
+{"answer":null,"input":{"enterprise":{"from":"blank","revoke":8}}}
+{"answer":null,"input":{"enterprise":{"from":"blank","revoke":9}}}
+{"answer":null,"input":{"enterprise":{"from":"blank","revoke":10}}}
+{"answer":null,"input":{"enterprise":{"from":"blank","revoke":11}}}
+{"answer":null,"input":{"enterprise":{"from":"blank","revoke":12}}}
+{"answer":null,"input":{"enterprise":{"from":"blank","revoke":13}}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"enterprise":{"password":"nul","to":"n3w'pass\"word"}}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"enterprise":{"password":"nul","to":""}}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"enterprise":{"password":"nul","to":"short"}}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"enterprise":{"drop":"nul"}}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"enterprise":{"grant-role":"nul"}}}
+{"answer":true,"input":{"enterprise":{"offers":"password","on":"nul"}}}
+{"answer":false,"input":{"enterprise":{"offers":"grant","on":"nul"}}}
+{"answer":true,"input":{"enterprise":{"offers":"grant-role","on":"nul"}}}
+{"answer":true,"input":{"enterprise":{"offers":"drop","on":"nul"}}}
+{"answer":["readers","admin"],"input":{"enterprise":{"role-candidates":"nul"}}}
+{"answer":null,"input":{"enterprise":{"from":"nul","revoke":0}}}
+{"answer":null,"input":{"enterprise":{"from":"nul","revoke":1}}}
+{"answer":null,"input":{"enterprise":{"from":"nul","revoke":2}}}
+{"answer":null,"input":{"enterprise":{"from":"nul","revoke":3}}}
+{"answer":null,"input":{"enterprise":{"from":"nul","revoke":4}}}
+{"answer":null,"input":{"enterprise":{"from":"nul","revoke":5}}}
+{"answer":null,"input":{"enterprise":{"from":"nul","revoke":6}}}
+{"answer":null,"input":{"enterprise":{"from":"nul","revoke":7}}}
+{"answer":null,"input":{"enterprise":{"from":"nul","revoke":8}}}
+{"answer":null,"input":{"enterprise":{"from":"nul","revoke":9}}}
+{"answer":null,"input":{"enterprise":{"from":"nul","revoke":10}}}
+{"answer":null,"input":{"enterprise":{"from":"nul","revoke":11}}}
+{"answer":null,"input":{"enterprise":{"from":"nul","revoke":12}}}
+{"answer":null,"input":{"enterprise":{"from":"nul","revoke":13}}}
+{"answer":{"shown":"ALTER USER ann SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER ann SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"enterprise":{"password":"member","to":"n3w'pass\"word"}}}
+{"answer":{"refused":"A password, please."},"input":{"enterprise":{"password":"member","to":""}}}
+{"answer":{"shown":"ALTER USER ann SET ENCRYPTED PASSWORD '••••••••' CHANGE NOT REQUIRED","sql":"ALTER USER ann SET ENCRYPTED PASSWORD '<hash>' CHANGE NOT REQUIRED"},"input":{"enterprise":{"password":"member","to":"short"}}}
+{"answer":{"shown":"DROP USER ann","sql":"DROP USER ann"},"input":{"enterprise":{"drop":"member"}}}
+{"answer":{"shown":"GRANT ROLE readers TO ann","sql":"GRANT ROLE readers TO ann"},"input":{"enterprise":{"grant-role":"member"}}}
+{"answer":true,"input":{"enterprise":{"offers":"password","on":"member"}}}
+{"answer":false,"input":{"enterprise":{"offers":"grant","on":"member"}}}
+{"answer":true,"input":{"enterprise":{"offers":"grant-role","on":"member"}}}
+{"answer":true,"input":{"enterprise":{"offers":"drop","on":"member"}}}
+{"answer":["admin"],"input":{"enterprise":{"role-candidates":"member"}}}
+{"answer":{"shown":"REVOKE ROLE readers FROM ann","sql":"REVOKE ROLE readers FROM ann"},"input":{"enterprise":{"from":"member","revoke":0}}}
+{"answer":{"shown":"REVOKE ROLE `we``ird` FROM ann","sql":"REVOKE ROLE `we``ird` FROM ann"},"input":{"enterprise":{"from":"member","revoke":1}}}
+{"answer":null,"input":{"enterprise":{"from":"member","revoke":2}}}
+{"answer":null,"input":{"enterprise":{"from":"member","revoke":3}}}
+{"answer":null,"input":{"enterprise":{"from":"member","revoke":4}}}
+{"answer":null,"input":{"enterprise":{"from":"member","revoke":5}}}
+{"answer":null,"input":{"enterprise":{"from":"member","revoke":6}}}
+{"answer":null,"input":{"enterprise":{"from":"member","revoke":7}}}
+{"answer":null,"input":{"enterprise":{"from":"member","revoke":8}}}
+{"answer":null,"input":{"enterprise":{"from":"member","revoke":9}}}
+{"answer":null,"input":{"enterprise":{"from":"member","revoke":10}}}
+{"answer":null,"input":{"enterprise":{"from":"member","revoke":11}}}
+{"answer":null,"input":{"enterprise":{"from":"member","revoke":12}}}
+{"answer":null,"input":{"enterprise":{"from":"member","revoke":13}}}
+{"answer":["named","DATABASE","shop"],"input":{"enterprise":{"fields":["shop","orders"],"target":"Database"}}}
+{"answer":["named","DATABASE","/"],"input":{"enterprise":{"fields":[" / "],"target":"Database"}}}
+{"answer":["named","DATABASE",""],"input":{"enterprise":{"fields":["  "],"target":"Database"}}}
+{"answer":["named","DATABASE",""],"input":{"enterprise":{"fields":[],"target":"Database"}}}
+{"answer":["named","GRAPH","shop"],"input":{"enterprise":{"fields":["shop","orders"],"target":"Graph"}}}
+{"answer":["named","GRAPH","/"],"input":{"enterprise":{"fields":[" / "],"target":"Graph"}}}
+{"answer":["named","GRAPH",""],"input":{"enterprise":{"fields":["  "],"target":"Graph"}}}
+{"answer":["named","GRAPH",""],"input":{"enterprise":{"fields":[],"target":"Graph"}}}
+{"answer":["ACCESS","START","STOP","INDEX MANAGEMENT","CONSTRAINT MANAGEMENT","NAME MANAGEMENT","TRANSACTION MANAGEMENT","ALL DATABASE PRIVILEGES"],"input":{"enterprise":{"privileges":"server"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":0,"on":"server","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":0,"on":"server","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":0,"on":"server","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":1,"on":"server","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":1,"on":"server","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":1,"on":"server","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":2,"on":"server","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":2,"on":"server","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":2,"on":"server","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":3,"on":"server","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":3,"on":"server","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":3,"on":"server","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":4,"on":"server","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":4,"on":"server","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":4,"on":"server","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":5,"on":"server","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":5,"on":"server","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":5,"on":"server","to":"blank"}}}
+{"answer":["ACCESS","START","STOP","INDEX MANAGEMENT","CONSTRAINT MANAGEMENT","NAME MANAGEMENT","TRANSACTION MANAGEMENT","ALL DATABASE PRIVILEGES"],"input":{"enterprise":{"privileges":"database"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":0,"on":"database","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":0,"on":"database","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":0,"on":"database","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":1,"on":"database","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":1,"on":"database","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":1,"on":"database","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":2,"on":"database","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":2,"on":"database","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":2,"on":"database","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":3,"on":"database","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":3,"on":"database","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":3,"on":"database","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":4,"on":"database","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":4,"on":"database","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":4,"on":"database","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":5,"on":"database","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":5,"on":"database","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":5,"on":"database","to":"blank"}}}
+{"answer":["ACCESS","START","STOP","INDEX MANAGEMENT","CONSTRAINT MANAGEMENT","NAME MANAGEMENT","TRANSACTION MANAGEMENT","ALL DATABASE PRIVILEGES"],"input":{"enterprise":{"privileges":"empty-database"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":0,"on":"empty-database","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":0,"on":"empty-database","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":0,"on":"empty-database","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":1,"on":"empty-database","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":1,"on":"empty-database","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":1,"on":"empty-database","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":2,"on":"empty-database","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":2,"on":"empty-database","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":2,"on":"empty-database","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":3,"on":"empty-database","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":3,"on":"empty-database","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":3,"on":"empty-database","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":4,"on":"empty-database","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":4,"on":"empty-database","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":4,"on":"empty-database","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":5,"on":"empty-database","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":5,"on":"empty-database","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":5,"on":"empty-database","to":"blank"}}}
+{"answer":["ACCESS","START","STOP","INDEX MANAGEMENT","CONSTRAINT MANAGEMENT","NAME MANAGEMENT","TRANSACTION MANAGEMENT","ALL DATABASE PRIVILEGES"],"input":{"enterprise":{"privileges":"odd-database"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":0,"on":"odd-database","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":0,"on":"odd-database","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":0,"on":"odd-database","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":1,"on":"odd-database","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":1,"on":"odd-database","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":1,"on":"odd-database","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":2,"on":"odd-database","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":2,"on":"odd-database","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":2,"on":"odd-database","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":3,"on":"odd-database","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":3,"on":"odd-database","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":3,"on":"odd-database","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":4,"on":"odd-database","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":4,"on":"odd-database","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":4,"on":"odd-database","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":5,"on":"odd-database","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":5,"on":"odd-database","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":5,"on":"odd-database","to":"blank"}}}
+{"answer":["ACCESS","START","STOP","INDEX MANAGEMENT","CONSTRAINT MANAGEMENT","NAME MANAGEMENT","TRANSACTION MANAGEMENT","ALL DATABASE PRIVILEGES"],"input":{"enterprise":{"privileges":"table"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":0,"on":"table","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":0,"on":"table","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":0,"on":"table","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":1,"on":"table","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":1,"on":"table","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":1,"on":"table","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":2,"on":"table","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":2,"on":"table","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":2,"on":"table","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":3,"on":"table","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":3,"on":"table","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":3,"on":"table","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":4,"on":"table","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":4,"on":"table","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":4,"on":"table","to":"blank"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":5,"on":"table","to":"mixed Case"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":5,"on":"table","to":"role"}}}
+{"answer":{"refused":"Neo4j grants on a database or a graph."},"input":{"enterprise":{"grant":5,"on":"table","to":"blank"}}}
+{"answer":["TRAVERSE","READ {*}","MATCH {*}","WRITE","ALL GRAPH PRIVILEGES"],"input":{"enterprise":{"privileges":"graph"}}}
+{"answer":{"shown":"GRANT TRAVERSE ON GRAPH movies TO `mixed Case`","sql":"GRANT TRAVERSE ON GRAPH movies TO `mixed Case`"},"input":{"enterprise":{"grant":0,"on":"graph","to":"mixed Case"}}}
+{"answer":{"shown":"GRANT TRAVERSE ON GRAPH movies TO readers","sql":"GRANT TRAVERSE ON GRAPH movies TO readers"},"input":{"enterprise":{"grant":0,"on":"graph","to":"role"}}}
+{"answer":{"refused":"A name, please."},"input":{"enterprise":{"grant":0,"on":"graph","to":"blank"}}}
+{"answer":{"shown":"GRANT READ {*} ON GRAPH movies TO `mixed Case`;\nGRANT MATCH {*} ON GRAPH movies TO `mixed Case`","sql":"GRANT READ {*} ON GRAPH movies TO `mixed Case`;\nGRANT MATCH {*} ON GRAPH movies TO `mixed Case`"},"input":{"enterprise":{"grant":1,"on":"graph","to":"mixed Case"}}}
+{"answer":{"shown":"GRANT READ {*} ON GRAPH movies TO readers;\nGRANT MATCH {*} ON GRAPH movies TO readers","sql":"GRANT READ {*} ON GRAPH movies TO readers;\nGRANT MATCH {*} ON GRAPH movies TO readers"},"input":{"enterprise":{"grant":1,"on":"graph","to":"role"}}}
+{"answer":{"refused":"A name, please."},"input":{"enterprise":{"grant":1,"on":"graph","to":"blank"}}}
+{"answer":{"refused":"READ isn't a privilege on a graph."},"input":{"enterprise":{"grant":2,"on":"graph","to":"mixed Case"}}}
+{"answer":{"refused":"READ isn't a privilege on a graph."},"input":{"enterprise":{"grant":2,"on":"graph","to":"role"}}}
+{"answer":{"refused":"READ isn't a privilege on a graph."},"input":{"enterprise":{"grant":2,"on":"graph","to":"blank"}}}
+{"answer":{"refused":"ALL isn't a privilege on a graph."},"input":{"enterprise":{"grant":3,"on":"graph","to":"mixed Case"}}}
+{"answer":{"refused":"ALL isn't a privilege on a graph."},"input":{"enterprise":{"grant":3,"on":"graph","to":"role"}}}
+{"answer":{"refused":"ALL isn't a privilege on a graph."},"input":{"enterprise":{"grant":3,"on":"graph","to":"blank"}}}
+{"answer":{"refused":"Pick a privilege."},"input":{"enterprise":{"grant":4,"on":"graph","to":"mixed Case"}}}
+{"answer":{"refused":"Pick a privilege."},"input":{"enterprise":{"grant":4,"on":"graph","to":"role"}}}
+{"answer":{"refused":"Pick a privilege."},"input":{"enterprise":{"grant":4,"on":"graph","to":"blank"}}}
+{"answer":{"refused":"NOPE isn't a privilege on a graph."},"input":{"enterprise":{"grant":5,"on":"graph","to":"mixed Case"}}}
+{"answer":{"refused":"NOPE isn't a privilege on a graph."},"input":{"enterprise":{"grant":5,"on":"graph","to":"role"}}}
+{"answer":{"refused":"NOPE isn't a privilege on a graph."},"input":{"enterprise":{"grant":5,"on":"graph","to":"blank"}}}
+{"answer":["TRAVERSE","READ {*}","MATCH {*}","WRITE","ALL GRAPH PRIVILEGES"],"input":{"enterprise":{"privileges":"all-graphs"}}}
+{"answer":{"shown":"GRANT TRAVERSE ON GRAPH * TO `mixed Case`","sql":"GRANT TRAVERSE ON GRAPH * TO `mixed Case`"},"input":{"enterprise":{"grant":0,"on":"all-graphs","to":"mixed Case"}}}
+{"answer":{"shown":"GRANT TRAVERSE ON GRAPH * TO readers","sql":"GRANT TRAVERSE ON GRAPH * TO readers"},"input":{"enterprise":{"grant":0,"on":"all-graphs","to":"role"}}}
+{"answer":{"refused":"A name, please."},"input":{"enterprise":{"grant":0,"on":"all-graphs","to":"blank"}}}
+{"answer":{"shown":"GRANT READ {*} ON GRAPH * TO `mixed Case`;\nGRANT MATCH {*} ON GRAPH * TO `mixed Case`","sql":"GRANT READ {*} ON GRAPH * TO `mixed Case`;\nGRANT MATCH {*} ON GRAPH * TO `mixed Case`"},"input":{"enterprise":{"grant":1,"on":"all-graphs","to":"mixed Case"}}}
+{"answer":{"shown":"GRANT READ {*} ON GRAPH * TO readers;\nGRANT MATCH {*} ON GRAPH * TO readers","sql":"GRANT READ {*} ON GRAPH * TO readers;\nGRANT MATCH {*} ON GRAPH * TO readers"},"input":{"enterprise":{"grant":1,"on":"all-graphs","to":"role"}}}
+{"answer":{"refused":"A name, please."},"input":{"enterprise":{"grant":1,"on":"all-graphs","to":"blank"}}}
+{"answer":{"refused":"READ isn't a privilege on a graph."},"input":{"enterprise":{"grant":2,"on":"all-graphs","to":"mixed Case"}}}
+{"answer":{"refused":"READ isn't a privilege on a graph."},"input":{"enterprise":{"grant":2,"on":"all-graphs","to":"role"}}}
+{"answer":{"refused":"READ isn't a privilege on a graph."},"input":{"enterprise":{"grant":2,"on":"all-graphs","to":"blank"}}}
+{"answer":{"refused":"ALL isn't a privilege on a graph."},"input":{"enterprise":{"grant":3,"on":"all-graphs","to":"mixed Case"}}}
+{"answer":{"refused":"ALL isn't a privilege on a graph."},"input":{"enterprise":{"grant":3,"on":"all-graphs","to":"role"}}}
+{"answer":{"refused":"ALL isn't a privilege on a graph."},"input":{"enterprise":{"grant":3,"on":"all-graphs","to":"blank"}}}
+{"answer":{"refused":"Pick a privilege."},"input":{"enterprise":{"grant":4,"on":"all-graphs","to":"mixed Case"}}}
+{"answer":{"refused":"Pick a privilege."},"input":{"enterprise":{"grant":4,"on":"all-graphs","to":"role"}}}
+{"answer":{"refused":"Pick a privilege."},"input":{"enterprise":{"grant":4,"on":"all-graphs","to":"blank"}}}
+{"answer":{"refused":"NOPE isn't a privilege on a graph."},"input":{"enterprise":{"grant":5,"on":"all-graphs","to":"mixed Case"}}}
+{"answer":{"refused":"NOPE isn't a privilege on a graph."},"input":{"enterprise":{"grant":5,"on":"all-graphs","to":"role"}}}
+{"answer":{"refused":"NOPE isn't a privilege on a graph."},"input":{"enterprise":{"grant":5,"on":"all-graphs","to":"blank"}}}
+{"answer":["ACCESS","START","STOP","INDEX MANAGEMENT","CONSTRAINT MANAGEMENT","NAME MANAGEMENT","TRANSACTION MANAGEMENT","ALL DATABASE PRIVILEGES"],"input":{"enterprise":{"privileges":"named-database"}}}
+{"answer":{"shown":"GRANT ACCESS ON DATABASE neo4j TO `mixed Case`","sql":"GRANT ACCESS ON DATABASE neo4j TO `mixed Case`"},"input":{"enterprise":{"grant":0,"on":"named-database","to":"mixed Case"}}}
+{"answer":{"shown":"GRANT ACCESS ON DATABASE neo4j TO readers","sql":"GRANT ACCESS ON DATABASE neo4j TO readers"},"input":{"enterprise":{"grant":0,"on":"named-database","to":"role"}}}
+{"answer":{"refused":"A name, please."},"input":{"enterprise":{"grant":0,"on":"named-database","to":"blank"}}}
+{"answer":{"shown":"GRANT START ON DATABASE neo4j TO `mixed Case`;\nGRANT STOP ON DATABASE neo4j TO `mixed Case`","sql":"GRANT START ON DATABASE neo4j TO `mixed Case`;\nGRANT STOP ON DATABASE neo4j TO `mixed Case`"},"input":{"enterprise":{"grant":1,"on":"named-database","to":"mixed Case"}}}
+{"answer":{"shown":"GRANT START ON DATABASE neo4j TO readers;\nGRANT STOP ON DATABASE neo4j TO readers","sql":"GRANT START ON DATABASE neo4j TO readers;\nGRANT STOP ON DATABASE neo4j TO readers"},"input":{"enterprise":{"grant":1,"on":"named-database","to":"role"}}}
+{"answer":{"refused":"A name, please."},"input":{"enterprise":{"grant":1,"on":"named-database","to":"blank"}}}
+{"answer":{"refused":"READ isn't a privilege on a database."},"input":{"enterprise":{"grant":2,"on":"named-database","to":"mixed Case"}}}
+{"answer":{"refused":"READ isn't a privilege on a database."},"input":{"enterprise":{"grant":2,"on":"named-database","to":"role"}}}
+{"answer":{"refused":"READ isn't a privilege on a database."},"input":{"enterprise":{"grant":2,"on":"named-database","to":"blank"}}}
+{"answer":{"refused":"ALL isn't a privilege on a database."},"input":{"enterprise":{"grant":3,"on":"named-database","to":"mixed Case"}}}
+{"answer":{"refused":"ALL isn't a privilege on a database."},"input":{"enterprise":{"grant":3,"on":"named-database","to":"role"}}}
+{"answer":{"refused":"ALL isn't a privilege on a database."},"input":{"enterprise":{"grant":3,"on":"named-database","to":"blank"}}}
+{"answer":{"refused":"Pick a privilege."},"input":{"enterprise":{"grant":4,"on":"named-database","to":"mixed Case"}}}
+{"answer":{"refused":"Pick a privilege."},"input":{"enterprise":{"grant":4,"on":"named-database","to":"role"}}}
+{"answer":{"refused":"Pick a privilege."},"input":{"enterprise":{"grant":4,"on":"named-database","to":"blank"}}}
+{"answer":{"refused":"NOPE isn't a privilege on a database."},"input":{"enterprise":{"grant":5,"on":"named-database","to":"mixed Case"}}}
+{"answer":{"refused":"NOPE isn't a privilege on a database."},"input":{"enterprise":{"grant":5,"on":"named-database","to":"role"}}}
+{"answer":{"refused":"NOPE isn't a privilege on a database."},"input":{"enterprise":{"grant":5,"on":"named-database","to":"blank"}}}
+{"answer":["ACCESS","START","STOP","INDEX MANAGEMENT","CONSTRAINT MANAGEMENT","NAME MANAGEMENT","TRANSACTION MANAGEMENT","ALL DATABASE PRIVILEGES"],"input":{"enterprise":{"privileges":"vhost"}}}
+{"answer":{"shown":"GRANT ACCESS ON Vhost `/` TO `mixed Case`","sql":"GRANT ACCESS ON Vhost `/` TO `mixed Case`"},"input":{"enterprise":{"grant":0,"on":"vhost","to":"mixed Case"}}}
+{"answer":{"shown":"GRANT ACCESS ON Vhost `/` TO readers","sql":"GRANT ACCESS ON Vhost `/` TO readers"},"input":{"enterprise":{"grant":0,"on":"vhost","to":"role"}}}
+{"answer":{"refused":"A name, please."},"input":{"enterprise":{"grant":0,"on":"vhost","to":"blank"}}}
+{"answer":{"shown":"GRANT START ON Vhost `/` TO `mixed Case`;\nGRANT STOP ON Vhost `/` TO `mixed Case`","sql":"GRANT START ON Vhost `/` TO `mixed Case`;\nGRANT STOP ON Vhost `/` TO `mixed Case`"},"input":{"enterprise":{"grant":1,"on":"vhost","to":"mixed Case"}}}
+{"answer":{"shown":"GRANT START ON Vhost `/` TO readers;\nGRANT STOP ON Vhost `/` TO readers","sql":"GRANT START ON Vhost `/` TO readers;\nGRANT STOP ON Vhost `/` TO readers"},"input":{"enterprise":{"grant":1,"on":"vhost","to":"role"}}}
+{"answer":{"refused":"A name, please."},"input":{"enterprise":{"grant":1,"on":"vhost","to":"blank"}}}
+{"answer":{"refused":"READ isn't a privilege on a vhost."},"input":{"enterprise":{"grant":2,"on":"vhost","to":"mixed Case"}}}
+{"answer":{"refused":"READ isn't a privilege on a vhost."},"input":{"enterprise":{"grant":2,"on":"vhost","to":"role"}}}
+{"answer":{"refused":"READ isn't a privilege on a vhost."},"input":{"enterprise":{"grant":2,"on":"vhost","to":"blank"}}}
+{"answer":{"refused":"ALL isn't a privilege on a vhost."},"input":{"enterprise":{"grant":3,"on":"vhost","to":"mixed Case"}}}
+{"answer":{"refused":"ALL isn't a privilege on a vhost."},"input":{"enterprise":{"grant":3,"on":"vhost","to":"role"}}}
+{"answer":{"refused":"ALL isn't a privilege on a vhost."},"input":{"enterprise":{"grant":3,"on":"vhost","to":"blank"}}}
+{"answer":{"refused":"Pick a privilege."},"input":{"enterprise":{"grant":4,"on":"vhost","to":"mixed Case"}}}
+{"answer":{"refused":"Pick a privilege."},"input":{"enterprise":{"grant":4,"on":"vhost","to":"role"}}}
+{"answer":{"refused":"Pick a privilege."},"input":{"enterprise":{"grant":4,"on":"vhost","to":"blank"}}}
+{"answer":{"refused":"NOPE isn't a privilege on a vhost."},"input":{"enterprise":{"grant":5,"on":"vhost","to":"mixed Case"}}}
+{"answer":{"refused":"NOPE isn't a privilege on a vhost."},"input":{"enterprise":{"grant":5,"on":"vhost","to":"role"}}}
+{"answer":{"refused":"NOPE isn't a privilege on a vhost."},"input":{"enterprise":{"grant":5,"on":"vhost","to":"blank"}}}
+{"answer":["ACCESS","START","STOP","INDEX MANAGEMENT","CONSTRAINT MANAGEMENT","NAME MANAGEMENT","TRANSACTION MANAGEMENT","ALL DATABASE PRIVILEGES"],"input":{"enterprise":{"privileges":"odd-vhost"}}}
+{"answer":{"shown":"GRANT ACCESS ON Vhost `prod/eu` TO `mixed Case`","sql":"GRANT ACCESS ON Vhost `prod/eu` TO `mixed Case`"},"input":{"enterprise":{"grant":0,"on":"odd-vhost","to":"mixed Case"}}}
+{"answer":{"shown":"GRANT ACCESS ON Vhost `prod/eu` TO readers","sql":"GRANT ACCESS ON Vhost `prod/eu` TO readers"},"input":{"enterprise":{"grant":0,"on":"odd-vhost","to":"role"}}}
+{"answer":{"refused":"A name, please."},"input":{"enterprise":{"grant":0,"on":"odd-vhost","to":"blank"}}}
+{"answer":{"shown":"GRANT START ON Vhost `prod/eu` TO `mixed Case`;\nGRANT STOP ON Vhost `prod/eu` TO `mixed Case`","sql":"GRANT START ON Vhost `prod/eu` TO `mixed Case`;\nGRANT STOP ON Vhost `prod/eu` TO `mixed Case`"},"input":{"enterprise":{"grant":1,"on":"odd-vhost","to":"mixed Case"}}}
+{"answer":{"shown":"GRANT START ON Vhost `prod/eu` TO readers;\nGRANT STOP ON Vhost `prod/eu` TO readers","sql":"GRANT START ON Vhost `prod/eu` TO readers;\nGRANT STOP ON Vhost `prod/eu` TO readers"},"input":{"enterprise":{"grant":1,"on":"odd-vhost","to":"role"}}}
+{"answer":{"refused":"A name, please."},"input":{"enterprise":{"grant":1,"on":"odd-vhost","to":"blank"}}}
+{"answer":{"refused":"READ isn't a privilege on a vhost."},"input":{"enterprise":{"grant":2,"on":"odd-vhost","to":"mixed Case"}}}
+{"answer":{"refused":"READ isn't a privilege on a vhost."},"input":{"enterprise":{"grant":2,"on":"odd-vhost","to":"role"}}}
+{"answer":{"refused":"READ isn't a privilege on a vhost."},"input":{"enterprise":{"grant":2,"on":"odd-vhost","to":"blank"}}}
+{"answer":{"refused":"ALL isn't a privilege on a vhost."},"input":{"enterprise":{"grant":3,"on":"odd-vhost","to":"mixed Case"}}}
+{"answer":{"refused":"ALL isn't a privilege on a vhost."},"input":{"enterprise":{"grant":3,"on":"odd-vhost","to":"role"}}}
+{"answer":{"refused":"ALL isn't a privilege on a vhost."},"input":{"enterprise":{"grant":3,"on":"odd-vhost","to":"blank"}}}
+{"answer":{"refused":"Pick a privilege."},"input":{"enterprise":{"grant":4,"on":"odd-vhost","to":"mixed Case"}}}
+{"answer":{"refused":"Pick a privilege."},"input":{"enterprise":{"grant":4,"on":"odd-vhost","to":"role"}}}
+{"answer":{"refused":"Pick a privilege."},"input":{"enterprise":{"grant":4,"on":"odd-vhost","to":"blank"}}}
+{"answer":{"refused":"NOPE isn't a privilege on a vhost."},"input":{"enterprise":{"grant":5,"on":"odd-vhost","to":"mixed Case"}}}
+{"answer":{"refused":"NOPE isn't a privilege on a vhost."},"input":{"enterprise":{"grant":5,"on":"odd-vhost","to":"role"}}}
+{"answer":{"refused":"NOPE isn't a privilege on a vhost."},"input":{"enterprise":{"grant":5,"on":"odd-vhost","to":"blank"}}}
+{"answer":["ACCESS","START","STOP","INDEX MANAGEMENT","CONSTRAINT MANAGEMENT","NAME MANAGEMENT","TRANSACTION MANAGEMENT","ALL DATABASE PRIVILEGES"],"input":{"enterprise":{"privileges":"topic"}}}
+{"answer":{"shown":"GRANT ACCESS ON Topic `/` TO `mixed Case`","sql":"GRANT ACCESS ON Topic `/` TO `mixed Case`"},"input":{"enterprise":{"grant":0,"on":"topic","to":"mixed Case"}}}
+{"answer":{"shown":"GRANT ACCESS ON Topic `/` TO readers","sql":"GRANT ACCESS ON Topic `/` TO readers"},"input":{"enterprise":{"grant":0,"on":"topic","to":"role"}}}
+{"answer":{"refused":"A name, please."},"input":{"enterprise":{"grant":0,"on":"topic","to":"blank"}}}
+{"answer":{"shown":"GRANT START ON Topic `/` TO `mixed Case`;\nGRANT STOP ON Topic `/` TO `mixed Case`","sql":"GRANT START ON Topic `/` TO `mixed Case`;\nGRANT STOP ON Topic `/` TO `mixed Case`"},"input":{"enterprise":{"grant":1,"on":"topic","to":"mixed Case"}}}
+{"answer":{"shown":"GRANT START ON Topic `/` TO readers;\nGRANT STOP ON Topic `/` TO readers","sql":"GRANT START ON Topic `/` TO readers;\nGRANT STOP ON Topic `/` TO readers"},"input":{"enterprise":{"grant":1,"on":"topic","to":"role"}}}
+{"answer":{"refused":"A name, please."},"input":{"enterprise":{"grant":1,"on":"topic","to":"blank"}}}
+{"answer":{"refused":"READ isn't a privilege on a topic."},"input":{"enterprise":{"grant":2,"on":"topic","to":"mixed Case"}}}
+{"answer":{"refused":"READ isn't a privilege on a topic."},"input":{"enterprise":{"grant":2,"on":"topic","to":"role"}}}
+{"answer":{"refused":"READ isn't a privilege on a topic."},"input":{"enterprise":{"grant":2,"on":"topic","to":"blank"}}}
+{"answer":{"refused":"ALL isn't a privilege on a topic."},"input":{"enterprise":{"grant":3,"on":"topic","to":"mixed Case"}}}
+{"answer":{"refused":"ALL isn't a privilege on a topic."},"input":{"enterprise":{"grant":3,"on":"topic","to":"role"}}}
+{"answer":{"refused":"ALL isn't a privilege on a topic."},"input":{"enterprise":{"grant":3,"on":"topic","to":"blank"}}}
+{"answer":{"refused":"Pick a privilege."},"input":{"enterprise":{"grant":4,"on":"topic","to":"mixed Case"}}}
+{"answer":{"refused":"Pick a privilege."},"input":{"enterprise":{"grant":4,"on":"topic","to":"role"}}}
+{"answer":{"refused":"Pick a privilege."},"input":{"enterprise":{"grant":4,"on":"topic","to":"blank"}}}
+{"answer":{"refused":"NOPE isn't a privilege on a topic."},"input":{"enterprise":{"grant":5,"on":"topic","to":"mixed Case"}}}
+{"answer":{"refused":"NOPE isn't a privilege on a topic."},"input":{"enterprise":{"grant":5,"on":"topic","to":"role"}}}
+{"answer":{"refused":"NOPE isn't a privilege on a topic."},"input":{"enterprise":{"grant":5,"on":"topic","to":"blank"}}}
+{"answer":"1,e868d3a351c68e1f26b8703abca40949c59d7ef0714fa7fb31d45f03722ead0b,0101010101010101010101010101010101010101010101010101010101010101","input":{"encrypted":"pw","salt":"0101010101010101010101010101010101010101010101010101010101010101"}}
+{"answer":"1,83bcb2ac6c09b88bcb199afcd5403afadbaaab03662510566377b7546f05f910,","input":{"encrypted":"","salt":""}}
+{"answer":"1,3c074c90a35966fd5c98f64bc306719757d57e0ca0e4a0da3928ebbca7e91021,00070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9","input":{"encrypted":"ü'x","salt":"00070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9"}}
+{"answer":{"attributes":["home movies"],"host":null,"limit":null,"login":true,"member-of":["admin"],"name":"neo4j","role":false,"superuser":true,"valid-until":null},"input":{"user-row":{"home":"movies","passwordChangeRequired":false,"roles":["admin","PUBLIC"],"suspended":false,"user":"neo4j"}}}
+{"answer":{"attributes":["must change password"],"host":null,"limit":null,"login":true,"member-of":["reader"],"name":"ann","role":false,"superuser":false,"valid-until":null},"input":{"user-row":{"passwordChangeRequired":true,"roles":["reader",3,"PUBLIC"],"user":"ann"}}}
+{"answer":{"attributes":["suspended"],"host":null,"limit":null,"login":false,"member-of":[],"name":"gone","role":false,"superuser":false,"valid-until":null},"input":{"user-row":{"roles":"admin","suspended":true,"user":"gone"}}}
+{"answer":{"attributes":[],"host":null,"limit":null,"login":true,"member-of":[],"name":"c","role":false,"superuser":false,"valid-until":null},"input":{"user-row":{"passwordChangeRequired":false,"user":"c"}}}
+{"answer":null,"input":{"user-row":{"roles":["admin"]}}}
+{"answer":null,"input":{"user-row":{"user":5}}}

@@ -1,0 +1,37 @@
+[package]
+name = "overterm-database-page"
+description = "Databases: the saved connections, a console over each and its results, as a page of the window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+futures.workspace = true
+getrandom.workspace = true
+gpui.workspace = true
+overterm-database = { path = "../../../core/crates/database" }
+overterm-database-drivers = { path = "../../../core/crates/database-drivers" }
+overterm-database-http = { path = "../../../core/crates/database-http" }
+overterm-database-kafka = { path = "../../../core/crates/database-kafka" }
+overterm-database-mongo = { path = "../../../core/crates/database-mongo" }
+overterm-editor = { path = "../editor" }
+overterm-field = { path = "../field" }
+overterm-net = { path = "../../../core/crates/net" }
+overterm-platform = { path = "../../../core/crates/platform" }
+overterm-resource-list = { path = "../resource-list" }
+overterm-syntax = { path = "../../../core/crates/syntax" }
+overterm-window = { path = "../window" }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+zeroize.workspace = true
+
+[dev-dependencies]
+overterm-answers = { path = "../../../core/crates/answers" }
+serde_json.workspace = true
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
+gpui = { workspace = true, features = ["test-support"] }
+overterm-terminal = { path = "../terminal", features = ["test-support"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

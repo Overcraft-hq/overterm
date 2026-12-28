@@ -56,11 +56,10 @@ fn deployment(object: &Value) -> Rollout {
     if is_unseen(object) {
         return is(State::WaitingForSpec, "Waiting for deployment spec update to be observed");
     }
+    // The first Progressing condition, as `kubectl` finds it.
     let conditions = status["conditions"].as_array();
-    let is_late = conditions
-        .into_iter()
-        .flatten()
-        .any(|it| it["type"] == "Progressing" && it["reason"] == "ProgressDeadlineExceeded");
+    let progressing = conditions.into_iter().flatten().find(|it| it["type"] == "Progressing");
+    let is_late = progressing.is_some_and(|it| it["reason"] == "ProgressDeadlineExceeded");
     if is_late {
         let words = format!("deployment \"{name}\" exceeded its progress deadline");
         return is(State::Stuck, words);
@@ -179,8 +178,11 @@ mod tests {
         assert_eq!(done, is(State::Complete, "deployment \"web\" successfully rolled out"));
         let paused = json!({ "replicas": 3, "paused": true });
         assert_eq!(web(&paused, &status(3, 3, 3)).state, State::Paused);
-        let late = json!([{ "type": "Progressing", "reason": "ProgressDeadlineExceeded" }]);
-        assert_eq!(web(&wanted, &json!({ "conditions": late })).state, State::Stuck);
+        let late = json!({ "type": "Progressing", "reason": "ProgressDeadlineExceeded" });
+        assert_eq!(web(&wanted, &json!({ "conditions": [late] })).state, State::Stuck);
+        let going = json!({ "type": "Progressing", "reason": "ReplicaSetUpdated" });
+        let first = web(&wanted, &json!({ "conditions": [going, late] }));
+        assert_eq!(first.state, State::Progressing, "the first Progressing condition says");
     }
 
     #[test]

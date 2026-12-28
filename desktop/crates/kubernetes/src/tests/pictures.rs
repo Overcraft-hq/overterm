@@ -36,7 +36,7 @@ fn theme(is_dark: bool) -> overterm_window::ChromeTheme {
 /// A page that is drawn as it would be in a window, with nothing else in it.
 struct Drawn {
     cx: HeadlessAppContext,
-    window: gpui::WindowHandle<Page>,
+    window: gpui::AnyWindowHandle,
     page: Entity<Page>,
     _fake: Fake,
 }
@@ -75,7 +75,7 @@ impl Drawn {
             theirs.replace(Some(made.clone()));
             made
         });
-        let window = opened.unwrap();
+        let window = opened.unwrap().into();
         let page = page.borrow().clone().unwrap();
         let mut drawn = Self { cx, window, page, _fake: fake };
         drawn.until(|it, cx| it.clusters.read(cx).is_read);
@@ -87,7 +87,7 @@ impl Drawn {
     fn update(&mut self, change: impl FnOnce(&mut Page, &mut Window, &mut Context<Page>)) {
         let page = self.page.clone();
         self.cx
-            .update_window(self.window.into(), |_, window, cx| {
+            .update_window(self.window, |_, window, cx| {
                 page.update(cx, |it, cx| change(it, window, cx));
             })
             .unwrap();
@@ -110,7 +110,7 @@ impl Drawn {
     fn keep(mut self, name: &str) {
         for _ in 0..8 {
             self.cx
-                .update_window(self.window.into(), |_, window, cx| {
+                .update_window(self.window, |_, window, cx| {
                     window.refresh();
                     window.draw(cx).clear(cx);
                 })
@@ -119,7 +119,7 @@ impl Drawn {
             std::thread::sleep(Duration::from_millis(20));
             self.cx.background_executor().advance_clock(Duration::from_millis(100));
         }
-        let picture = self.cx.capture_screenshot(self.window.into()).unwrap();
+        let picture = self.cx.capture_screenshot(self.window).unwrap();
         if let Some(folder) = std::env::var_os("OVERTERM_PICTURES") {
             std::fs::create_dir_all(&folder).unwrap();
             picture.save(Path::new(&folder).join(format!("{name}.png"))).unwrap();
@@ -180,6 +180,17 @@ fn an_object() {
             });
             is_there && (tab != Tab::Logs || !it.log_text(cx).is_empty())
         });
+        if tab == Tab::Logs {
+            drawn.update(|it, window, cx| {
+                it.log.filters.update(cx, |it, cx| it.set_text("till", cx));
+                (it.log.is_marked, it.log.has_errors) = (true, true);
+                if kind == "pods" {
+                    it.pin(overterm_logs::errors::pin_text("one\ntwo"), cx);
+                } else {
+                    it.turn_form(window, cx);
+                }
+            });
+        }
         if tab == Tab::History {
             drawn.update(|it, _, cx| {
                 let history = it.opened_detail().unwrap();
@@ -195,6 +206,56 @@ fn an_object() {
 }
 
 /// Everything that charts are made of.
+#[test]
+fn what_deploys() {
+    for (name, is_dark) in [("deploys-dark", true), ("deploys-light", false)] {
+        let link = RefCell::new(None);
+        let serves = |fake: &Fake| {
+            link.replace(Some(super::gitops::deploys(fake)));
+        };
+        let Some(mut drawn) = Drawn::over(is_dark, "fake-dev", options(), serves) else { return };
+        let link = link.take().unwrap();
+        drawn.update(|it, _, cx| it.follow_link(&link, cx));
+        drawn.until(|it, _| {
+            let header = it.opened_detail().unwrap().kept.read(|it| it.deploys(clusters::wall()));
+            header.is_some_and(|it| it.cause.is_some())
+        });
+        drawn.keep(name);
+    }
+}
+
+#[test]
+fn the_runs() {
+    let link = RefCell::new(None);
+    let serves = |fake: &Fake| {
+        link.replace(Some(super::runs::runs(fake)));
+    };
+    let Some(mut drawn) = Drawn::over(true, "fake-dev", options(), serves) else { return };
+    let link = link.take().unwrap();
+    drawn.update(|it, _, cx| {
+        it.tab = Tab::Runs;
+        it.follow_link(&link, cx);
+    });
+    drawn.until(|it, _| it.opened_detail().unwrap().kept.read(|it| it.runs().is_some()));
+    drawn.keep("runs-dark");
+}
+
+#[test]
+fn the_changes() {
+    let link = RefCell::new(None);
+    let serves = |fake: &Fake| {
+        link.replace(Some(super::changes::changes(fake)));
+    };
+    let Some(mut drawn) = Drawn::over(false, "fake-dev", options(), serves) else { return };
+    let link = link.take().unwrap();
+    drawn.update(|it, _, cx| {
+        it.tab = Tab::History;
+        it.follow_link(&link, cx);
+    });
+    drawn.until(|it, _| it.opened_detail().unwrap().kept.read(|it| it.changes().is_some()));
+    drawn.keep("changes-light");
+}
+
 fn measured(fake: &Fake) {
     use super::metrics::{measures, node, queried, scaler, served};
     fake.serves(served(true));
@@ -270,4 +331,122 @@ fn the_overview() {
         }
         drawn.keep(name);
     }
+}
+
+#[test]
+fn the_releases() {
+    let Some(mut drawn) = Drawn::over(true, "fake-dev", options(), super::helm::releases) else {
+        return;
+    };
+    drawn.update(|it, _, cx| it.show_section(crate::catalog::Section::Helm, cx));
+    drawn.until(|it, _| it.looks.as_ref().unwrap().helm.found.is_some());
+    drawn.update(|it, _, cx| {
+        it.helm_key("end", cx);
+        it.helm_key("enter", cx);
+    });
+    drawn.keep("helm-dark");
+    let serves = |fake: &Fake| {
+        super::helm::releases(fake);
+        super::helm::records(fake);
+    };
+    let Some(mut drawn) = Drawn::over(true, "fake-dev", options(), serves) else { return };
+    drawn.update(|it, _, cx| it.show_section(crate::catalog::Section::Helm, cx));
+    drawn.until(|it, _| it.looks.as_ref().unwrap().helm.found.is_some());
+    drawn.update(|it, window, cx| {
+        it.helm_key("end", cx);
+        it.helm_key("enter", cx);
+        it.show_part(crate::helm::Part::Manifest, window, cx);
+    });
+    drawn.until(|it, _| super::helm::record(it).is_some());
+    drawn.keep("helm-manifest-dark");
+}
+
+#[test]
+fn what_deploys_here() {
+    let all: [(_, _, fn(&Fake)); 3] = [
+        ("gitops-dark", true, super::gitops::flux),
+        ("gitops-light", false, super::gitops::flux),
+        ("gitops-marks-dark", true, super::gitops::marked),
+    ];
+    for (name, is_dark, serves) in all {
+        let Some(mut drawn) = Drawn::over(is_dark, "fake-dev", options(), serves) else { return };
+        drawn.update(|it, _, cx| it.show_section(crate::catalog::Section::GitOps, cx));
+        drawn.until(|it, cx| {
+            it.gitops().is_some_and(|it| {
+                let it = it.read(cx);
+                !it.lines().is_empty() && !it.made.is_reading
+            })
+        });
+        if name == "gitops-marks-dark" {
+            drawn.update(|it, _, cx| {
+                let gitops = it.gitops().unwrap().clone();
+                gitops.update(cx, |it, cx| {
+                    let row = it.made.row(0).unwrap().of.clone();
+                    it.open_app(row.app().unwrap().clone(), cx);
+                });
+            });
+            drawn.until(|it, cx| it.gitops().unwrap().read(cx).app_lines().len() == 3);
+        }
+        if name == "gitops-light" {
+            drawn.update(|it, window, cx| {
+                it.press("G", window, cx);
+            });
+        }
+        drawn.keep(name);
+    }
+}
+
+#[test]
+fn the_reach() {
+    let link = RefCell::new(None);
+    let serves = |fake: &Fake| {
+        link.replace(Some(super::reach::closed(fake)));
+    };
+    let Some(mut drawn) = Drawn::over(true, "fake-dev", options(), serves) else { return };
+    let link = link.take().unwrap();
+    drawn.update(|it, _, cx| {
+        it.tab = Tab::Network;
+        it.follow_link(&link, cx);
+    });
+    drawn.until(|it, _| it.opened_detail().unwrap().kept.read(|it| it.reach().is_some()));
+    drawn.keep("reach-dark");
+}
+
+#[test]
+fn the_switcher() {
+    let Some(mut drawn) = Drawn::new(true, "fake-dev") else { return };
+    drawn.update(|it, _, cx| it.hold(true, cx));
+    drawn.until(|it, _| it.names().0.len() == 3);
+    let page = drawn.page.clone();
+    let opened = drawn.cx.open_window(size(px(1_000.), px(560.)), move |window, cx| {
+        let nobody = gpui::WeakEntity::new_invalid();
+        cx.new(|cx| crate::switcher::Switcher::new(page, nobody, theme(true), false, window, cx))
+    });
+    drawn.window = opened.unwrap().into();
+    drawn.keep("contexts-dark");
+}
+
+#[test]
+fn the_card() {
+    let serves = |fake: &Fake| super::quick::falls(fake);
+    let Some(mut drawn) = Drawn::over(true, "fake-dev", options(), serves) else { return };
+    drawn.until(|it, _| it.view.len() == 2);
+    drawn.update(|it, _, cx| it.open_quick(1, std::time::Duration::ZERO, cx));
+    drawn.until(|it, _| super::quick::card(it).is_some_and(|it| it.1));
+    drawn.keep("quick-dark");
+}
+
+#[test]
+fn two_compared() {
+    let serves = |fake: &Fake| super::compare::carts(fake);
+    let Some(mut drawn) = Drawn::over(true, "fake-dev", options(), serves) else { return };
+    drawn.update(|it, _, cx| it.show_kind("deployments.apps", cx));
+    drawn.until(|it, _| it.view.len() == 1);
+    drawn.update(|it, _, cx| {
+        let cart = overterm_resource_list::Lists::name(it, 0).unwrap();
+        it.listing.chosen.one(cart);
+        it.compare(None, Some("payments".into()), cx);
+    });
+    drawn.until(|it, _| super::compare::compared(it).is_some());
+    drawn.keep("compared-dark");
 }

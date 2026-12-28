@@ -10,7 +10,11 @@ use super::*;
 use crate::editing::Editing;
 use crate::host::{First, workspace};
 
-pub fn until(what: &str, cx: &mut TestAppContext, is_so: impl Fn(&mut TestAppContext) -> bool) {
+pub fn until(
+    what: &str,
+    cx: &mut TestAppContext,
+    mut is_so: impl FnMut(&mut TestAppContext) -> bool,
+) {
     let begun = Instant::now();
     while !is_so(cx) {
         assert!(begun.elapsed().as_secs() < 30, "never: {what}");
@@ -66,8 +70,16 @@ fn a_write_in_a_pane_is_named_and_can_be_let_end(cx: &mut TestAppContext) {
     until("it runs", cx, |cx| !is_free(cx));
     assert_eq!(asks(cx).0, "Quit Overterm?");
     cx.simulate_prompt_answer("Cancel");
-    VisualTestContext::from_window(window.into(), cx).simulate_keystrokes("ctrl-c");
-    until("a prompt again", cx, is_free);
+    // One that comes before the shell has given the program the terminal is nobody's:
+    // again, as a person does.
+    let mut looks = 0;
+    until("a prompt again", cx, |cx| {
+        if !is_free(cx) && looks % 20 == 0 {
+            VisualTestContext::from_window(window.into(), cx).simulate_keystrokes("ctrl-c");
+        }
+        looks += 1;
+        is_free(cx)
+    });
 
     types("./terraform apply", window, cx);
     until("it runs", cx, |cx| !is_free(cx));

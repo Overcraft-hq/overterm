@@ -450,14 +450,18 @@ impl SyncedResource {
 pub(crate) struct Resources {
     pub(crate) count: usize,
     pub(crate) namespaces: BTreeSet<String>,
+    pub(crate) has_more: bool,
     pub(crate) to_prune: usize,
 }
 
 impl Resources {
     fn add(&mut self, namespace: Option<String>) {
         self.count += 1;
-        if let Some(namespace) = namespace.filter(|_| self.namespaces.len() < MOST_NAMESPACES) {
+        let Some(namespace) = namespace else { return };
+        if self.namespaces.len() < MOST_NAMESPACES {
             self.namespaces.insert(namespace);
+        } else if !self.namespaces.contains(&namespace) {
+            self.has_more = true;
         }
     }
 }

@@ -13,6 +13,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/*` | what has no interface: files, processes, protocols, rules. Never GPUI, never a desktop crate |
 | `desktop/crates/*` | the app, over the core. `app` is the program (`overterm-app`) |
 | `core/crates/workspace-rules` | the rules below, as tests |
+| `core/crates/links` | an `overterm://` link read as untrusted text: the four forms it may be (a tab, a folder, a setting, a review) or why it is none, a tab's link written, the repository a review's number is in |
 | `core/crates/licenses` | what the app ships and under which licences, for its Acknowledgements |
 | `core/crates/ghostty-vt-sys` | Ghostty's terminal core, built from its pinned source and linked |
 | `core/crates/ghostty-vt` | a terminal over that core: output, frames, events, input, scrollback, images |
@@ -24,10 +25,12 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/agents` | the coding agents in the panes: what each asks and does, how it is answered, started and picked up again, who needs the person first |
 | `core/crates/agent-tools` | what an agent tells and asks the person of itself, as tools of the bridge: a line of what it does, a question with a few answers |
 | `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
+| `core/crates/browser` | the browser column's rules, apart from any web view: its row of chrome, which links it takes, what agents may reach, what extensions are granted |
 | `core/crates/masking` | what must not be read in a text somebody else wrote: credentials, an address's password |
 | `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
 | `core/crates/kube` | the way to a cluster: a person's contexts from `kubectl`'s own files, and what is asked of one |
 | `core/crates/kube-detail` | one object: what is said of it, what hangs on it, its events, history, YAML and logs, and when each is read |
+| `core/crates/fakes` | servers that are made up, for tests: where one listens (the loopback, or a socket in an isolated run's folder), its end with its value, an area's own in its folder; the Swift scenarios' Docker engine and Kubernetes API server run on the Mac until an area has its own (docs/scenarios/README.md) |
 | `core/crates/kube-fake` | a cluster's API server that is made up, for tests: as values, and over HTTP on 127.0.0.1 |
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
 | `core/crates/kube-metrics` | what a cluster's pods and nodes use, from metrics-server while somebody looks, and what objects say of themselves in numbers |
@@ -35,45 +38,81 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/kube-charts` | what a cluster's numbers look like: its charts, when a volume is full, what a container should ask for |
 | `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
 | `core/crates/settings` | what a person can set, and their keys: `settings.json` and `keybindings.json` read, edited in place, and what of a change is held back |
+| `core/crates/themes` | Settings ▸ Themes without a window: a Ghostty theme file read for drawing it, the catalogue (the person's folder before Ghostty's own table from `ghostty-config`), the gallery's filter, grid and Back, a theme file edited in place, a VS Code theme imported. A crate of its own: `ghostty-config` reads a configuration by Ghostty's rules for the terminal; this is the settings page's, which draws, filters and writes theme files |
+| `core/crates/palette` | ⌘K without a window: rows ranked for what is typed, every command with its key as bound now, every setting a row (a security one never turned from there), the command history kept — never a line with a secret —, ranked and browsed |
 | `core/crates/terraform-run` | what starts terraform: which program, with which variables, and the few command lines there are |
 | `core/crates/terraform-agents` | what an agent may ask of Terraform, as the bridge's tools |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `core/crates/runnables` | what a checkout has to run, by its Makefile, `package.json` and justfile: read, never run |
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
-| `core/crates/docker` | the Docker engine as Overterm speaks to it: found as the CLI finds it, reached over `overterm-net` (a remote one through the system's ssh forwarding its socket, started by `overterm-platform`), the `docker` CLI run through `overterm-platform` for what the API doesn't say (Compose's resolved files, buildx's history, Scout, a runtime's status), a fake engine of the tests' own; its answers, its log and JSON streams, archives, builds, Scout's reports, image names, stats, platforms, the lists' filter, Testcontainers' runs, Compose's projects — its files read, never written — and what they say (`facts`), an image older than its code (`stale`), a commit's plan, a volume's and a container's files, a tag's news from its registry, Apple's `container`, an agent's brief's parts; what a resource page's state shares, `page-state.md` |
+| `core/crates/docker` | the Docker engine as Overterm speaks to it: found as the CLI finds it, reached over `overterm-net` (a remote one through the system's ssh forwarding its socket, started by `overterm-platform`), the `docker` CLI run through `overterm-platform` for what the API doesn't say (Compose's resolved files, buildx's history, Scout, a runtime's status), a fake engine of the tests' own; its answers, its log and JSON streams, archives, builds, Scout's reports, image names, stats, platforms, the lists' filter, Testcontainers' runs, Compose's projects — its files read, never written — and what they say (`facts`), an image older than its code (`stale`), a commit's plan, a volume's and a container's files, a tag's news from its registry, Apple's `container`, an agent's brief's parts, the list's CPU and memory read while a page wants them (`usage`), the containers' events kept for an Events tab (`events`); what a resource page's state shares, `page-state.md` |
 | `core/crates/usage` | what the agents used and what is left, what they are doing, the conversations they kept and why they changed a file, from the files that they write themselves |
 | `core/crates/tasks` | what New Task began: each task's text, worktree, agent and pull request, kept beyond its tab; what a new one begins with, and one put away and taken up again |
 | `core/crates/checkpoints` | a checkout as it was at an agent's every turn, kept beside the repository; compared with, and put back |
 | `core/crates/bridge` | the server by which agents reach the app's tools, and the one place where a person is asked for a yes |
 | `core/crates/logs` | a log read and kept, whoever writes it (Docker, Kubernetes): lines, the feed's bounded store, errors and pins, the paths a line names, a source followed again |
 | `core/crates/blocks` | what a pane has run: the command ledger from the shell's titles, its exits and the scrollbar; the list of its commands, each one's output out of the scrollback, what is said of one; its whole output as it goes out |
-| `core/crates/clipboard` | the clipboard history's rules: what a copy is, whether it is kept and how — never Overterm's own secrets nor a password manager's, what looks like a credential only when asked —, how an item is said |
-| `core/crates/foundation` | the Swift app's state files as Foundation writes them: `JSONEncoder`'s pretty JSON byte for byte, a file written whole, one that can't be read set aside |
-| `core/crates/snippets` | saved commands and their `{{placeholders}}`: the person's in `snippets.json`, a repository's `.overterm/snippets.json` read and added to without moving the team's bytes |
-| `core/crates/saved-layouts` | an island kept by name, its tabs, panes, folders, agents and pins, in `layouts.json` as the Swift app writes it |
-| `core/crates/onboarding` | learning as you go: which launch this is, what a fresh install sets once, the welcome sheet, the Start card's steps and tips and every sentence they say, the setup check's rows |
+| `core/crates/clipboard` | the clipboard history's rules: what a copy is, whether it is kept and how — never Overterm's own secrets nor a password manager's, what looks like a credential only when asked —, how an item is said; the history's SQLite file, 0600 before SQLite opens it, in a 0700 folder, never through a link, deleted rows zeroed |
+| `core/crates/swift-text` | text as the Swift app reads and writes it where Rust's own differs: a number as `Double(String)` reads one and as Swift prints it, and a list's cell kept from running in a spreadsheet (`ListExport.inert`) — the one copy the database's, a cluster's and Activity's lists use |
+| `core/crates/foundation` | the Swift app's state files as Foundation writes them: `JSONEncoder`'s pretty JSON byte for byte (and `JSONSerialization`'s compact one), a file written whole, one that can't be read set aside |
+| `core/crates/snippets` | saved commands and their `{{placeholders}}`: the person's in `snippets.json`, a repository's `.overterm/snippets.json` read and added to without moving the team's bytes — never through a link —, Run… on a file's `{{file}}`, `{{line}}` and `{{selection}}`, and the checkout's own entry points beside them (a Makefile's targets, package.json's scripts, a justfile's recipes — read, never run) |
+| `core/crates/saved-layouts` | an island kept by name, its tabs, panes, folders, agents and pins, in `layouts.json` as the Swift app writes it; what a checkout is worked with — its pages cut to their first segment, API environment, database, compose project — in `working-sets.json`, readable by its owner alone |
+| `core/crates/onboarding` | learning as you go: which launch this is, what a fresh install sets once, the welcome sheet, the Start card's steps and tips and every sentence they say, the setup check's rows and what it finds — each agent's CLI on the PATH or in a known place, looked at and never run, nothing in a folder macOS guards |
 | `core/crates/search` | ⌘F's and Go to File's rules: the fuzzy score and file names ranked, git grep's arguments and its output read back, the panes that printed a query, which rows each scope shows |
-| `core/crates/github` | what the person's `gh` answers, read: pull requests, their checks, conversation and review threads, CI gone red and a failed job's log, masked, the inbox across repositories in one GraphQL call and what of it is unread; `gh` itself, run through `overterm-platform` with git's environment, its login its own |
+| `core/crates/github` | what the person's `gh` answers, read: pull requests, their checks, conversation and review threads, CI gone red and a failed job's log, masked, the inbox across repositories in one GraphQL call and what of it is unread; a review's comments where GitHub anchors them, the one request that posts them and its question, the notes and briefs an agent is handed (`review`); `gh` itself, run through `overterm-platform` with git's environment, its login its own |
+| `core/crates/answers` | the shared answers' reader: the cases the Swift app records under `Tests/Answers`, checked byte for byte (docs/rust-answers.md) |
+| `core/crates/settings` | settings.json and keybindings.json as the Swift app reads and edits them: JSON5 read, edited in place, the schema, what is held when changed outside |
+| `core/crates/cli` | the `overterm` command: its words, the app it reaches and what it is told |
+| `core/crates/git` | git as Overterm reads it: status, diffs, the log and its graph, refs, stashes, worktrees, blame, search, conflicts, stacks' readers, a remote's address without its password; a review's patch cut into files, its rows side by side, its file list and filter (`review`), what changed inside an edited line (`highlight`); By Reason's hunks under the reason of the edit that made them and the composer's Draft (`reasons`) |
+| `core/crates/net` | HTTP/1.1 — or HTTP/2 (`Protocol::Http2`: prior knowledge over TCP or a unix socket, ALPN `h2` over TLS) — to a server over TCP, TLS (the system's certificates, or a configuration of the caller's) or a unix socket: bounded, cancellable, streamed, upgraded into bytes both ways; a body written as it goes beside its answer read as it comes (`duplex`), an answer's trailers |
+| `core/crates/api` | the API client's files and plans: Bruno's `.bru` written back byte for byte, a request, variables, the plan that goes out, AWS SigV4, the importers (cURL, `.http`, Postman, OpenAPI in JSON or YAML), GraphQL's schema and its Prettify (`graphql_format`), Protobuf by descriptor, saved examples, the mock server's answers, a collection on disk, cookies, MCP servers' configs and OAuth's pure parts, an environment's secrets, a WebSocket's plan, a gRPC request's plan (`grpc`: metadata, auth, messages, .proto files, the client certificate bruno.json names), what a checkout offers to start from (`discovery`: OpenAPI, Postman and .http files) |
+| `core/crates/api-script` | the API client running: Bruno's scripts in Boa over the Swift app's own prelude, a request from start to end, the HTTP client over `overterm-net`, the collection runner, WebSockets; the MCP client (`mcp`: JSON-RPC over a process's stdio started by `overterm-platform`, Streamable HTTP and the 2024 SSE transport, the server's own requests answered, refused or waited on) and MCP authorization's network side (`mcp_sign_in`: discovery, registration, the loopback redirect, the token exchange and refresh); gRPC (`grpc`: over `overterm-net`'s HTTP/2, unary and every stream, length-prefixed messages by `overterm_api::protobuf`, gzip read, status and trailers, server reflection, a call left open; mTLS — `identity`: bruno.json's files read, a PEM certificate and key, PKCS#8 encrypted or not, or a PKCS#12 bundle, by `overterm-database-tls`'s loader and presented through it; `protoc`: a collection's .proto files compiled by the machine's protoc, run through `overterm-platform`, its descriptor set read by `overterm_api::protobuf::file_set`); an API a tab serves, found at the paths frameworks publish OpenAPI at (`discovery`); the agents' `api_` tools as far as they are pure (`agent`: their definitions, arguments, what an agent is told — credentials masked, secrets taken out) and a request's responses this session (`history`) |
+| `core/crates/database` | the database client's core: SQL's text and dialects, completion, export, every console language and the per-kind dispatcher, connections and their secrets, table edits, a table browsed (`browse`: a one-table SELECT's WHERE and ORDER BY written again in place or refused, a cell as a condition, the filter bar's completion), S3's signer, the SSH tunnel, Kafka's wire, BSON and Mongo's sign-in; sizes in `ByteCountFormatter`'s English words (`byte_count`: a file's in thousands, a server's in 1,024s, pinned to Swift's answers); a server's page (`monitoring`: `Driver::monitoring` gives the `Monitoring` a driver has — its parts, the overview's facts, sessions, slow queries, locks, sizes, each said when the engine can't) |
+| `core/crates/database-sqlite` | SQLite through its C library, bundled: the one database crate with `unsafe`, each block with its reason; a file of the app's own beside the client (`file`: opened only if there, never through a link, values bound, rows as SQLite holds them); the server page's overview (the file, pages, free pages, journal, encoding, tables) and `integrity_check` on request |
+| `core/crates/database-postgres` | PostgreSQL's protocol: SCRAM, TLS, cancel, the catalog, values as the server writes them; the server page (`monitor`: every part, Redshift's from its own system tables; sessions stopped by `pg_cancel_backend`/`pg_terminate_backend`, never its own) |
+| `core/crates/database-kafka` | Kafka over `KafkaWire` on a socket: SASL PLAIN, SCRAM and OAUTHBEARER (the client credentials grant at the token URL, its token kept until 80 % of its life), GSSAPI with the system's Kerberos ticket (`kerberos`: RFC 4752 through `overterm-gssapi`, the default ticket or the user's principal, `<service>@<host>`, no security layer; macOS and Linux, said on Windows — Swift's `KafkaKerberos`), TLS with a client certificate when the connection names one (`identity`: the PEM chain's file, the key or PKCS#12 bundle and its passphrase the keychain's — Swift's `KafkaClientIdentity`), each partition's leader, topics, PEEK by offset (gzip, Snappy, LZ4, zstd), PUBLISH, groups and their lag; topics created, deleted, their configs read and changed; an empty group's offsets reset, the plan first, EXECUTE an admin's OffsetCommit; a Schema Registry's values (`schema`: Confluent's five-byte frame, the schema fetched by id over `overterm-net` and kept for the connection, a failure a minute; Avro's binary encoding and Protobuf's wire format against the registry's own text — both read here, every count and nesting bounded —, JSON Schema as text, a `schema` column saying how); TAIL (`tail`: a topic followed as an `overterm-logs` source, by offset from each leader as no consumer group, on connections of its own; its own place kept, so a dropped stream goes on with nothing twice; shown again, a partition far behind skips to its newest, said; a failure tried again from where it was, longer each time, unless the topic is gone or the broker refused; 500 records a partition a round, a fetch grown to 16 MB at most; stopped by dropping its stream); the server page's overview (brokers, topics, partitions under-replicated or leaderless, groups — what the protocol says, no JMX) |
+| `core/crates/database-mongo` | MongoDB's and DocumentDB's OP_MSG on a socket: SCRAM, TLS, a replica set's primary, `mongodb+srv://`'s DNS (`dns::system`: macOS's own resolver through `overterm-dnssd`, a VPN's split DNS too; elsewhere `/etc/resolv.conf`'s servers over UDP), cursors, the catalog by sampling, the mongo shell's statements; the server page (`monitor`, read over the driver's connection in `page`: serverStatus and hello, `$currentOp`'s operations as sessions and lock waits, the profiler or `$queryStats`, storage; killOp — DocumentDB's without slow queries and locks) |
+| `core/crates/dnssd` | macOS's system resolver through dnssd's `DNSServiceQueryRecord`, as Swift's `MongoSRV` asks it: a name's records as the Mac resolves them, scoped resolvers included, five seconds at most; the C binding is the crate's purpose and its `unsafe`, each block with its reason; empty elsewhere |
+| `core/crates/gssapi` | Kerberos through the system's GSS-API (RFC 2744): macOS's GSS.framework, MIT krb5's or Heimdal's libgssapi on Linux, loaded with `dlopen` when first asked (never linked, so a Linux machine without Kerberos runs everything else); a credential, an initiator's and an acceptor's context, wrap and unwrap; the C binding is the crate's purpose and its `unsafe`, each block with its reason; empty on Windows (SSPI's). `tests/realm` makes a throwaway MIT KDC realm for tests — skipped without its tools |
+| `core/crates/database-mysql` | MySQL's and MariaDB's protocol, spoken here: the v10 handshake, mysql_native_password and caching_sha2_password (its RSA step too), TLS, text queries, values as the server writes them, KILL QUERY; the server page (`monitor`: every part, MariaDB told by the server's version; KILL QUERY / KILL, never its own thread) |
+| `core/crates/database-oracle` | Oracle's protocol, spoken here with no Instant Client (after OracleNIO and python-oracledb's thin mode, Apache-2.0): TNS packets, the connect and the listener's refusal, TCPS (its renegotiation too), O5LOGON with 11g and 12c verifiers and the server's proof checked, 23ai's fast sign-in, execute, define and fetch, a CLOB's start by a LOB read, the server's break answered with a reset; values as Swift's `OracleValueText` says them, DBMS_OUTPUT after a block, DESC; the server page (`monitor`: every part from the v$ views and dba_segments, a user without SELECT_CATALOG_ROLE told the grant and given user_segments; ALTER SYSTEM CANCEL SQL / KILL SESSION, never its own session nor killing one of Overterm's own, never on a read-only connection); recorded and stand-in exchanges in its tests, a real server only with `OVERTERM_ORACLE_URL` |
+| `core/crates/database-duckdb` | DuckDB through its own release library, fetched pinned and SHA-checked (Building, DuckDB): values cast to text in DuckDB, the catalog, keys and a Save in one transaction; its C calls written by hand, the crate's `unsafe` in two modules, each block with its reason; the server page's overview (the file, blocks, WAL, memory, tables, threads) |
+| `core/crates/database-redis` | Redis over RESP, plain or TLS; the server page (`monitor`: INFO, CLIENT LIST, the slow log with secrets masked; CLIENT KILL ID) |
+| `core/crates/database-tls` | TLS for the databases' sockets (and the API client's trusted hosts): any certificate, the system's, or a CA's bundle; a client's certificate presented when the server asks (`client_with`), read by the one loader the drivers and the API client share (`identity`: a PEM chain and key — PKCS#8 encrypted or not, PKCS#1, SEC1 — or a PKCS#12 bundle with p12-keystore, AES or the legacy 3DES/RC2; what failed said as a kind, its words the caller's) |
+| `core/crates/database-http` | the databases reached over HTTP: ClickHouse, InfluxDB, Neo4j, Elasticsearch/OpenSearch, RabbitMQ, Kafka Connect, ksqlDB, DynamoDB, Prometheus/Loki/Tempo; the server pages (`*_monitor`, each engine's answers read pure and checked against Swift's: RabbitMQ's overview and nodes, connections as sessions, queues by size; DynamoDB's tables; ClickHouse's system tables; BigQuery's jobs and INFORMATION_SCHEMA; InfluxDB's by version; Neo4j's transactions and counts; Elasticsearch's and OpenSearch's health, tasks, Query Insights and indices) |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
 | `desktop/crates/activity` | the Activity page: every process and port of the computer, read only while it shows |
+| `desktop/crates/disk` | the Disk page: what each checkout and each tool's cache takes, read only while it shows |
+| `desktop/crates/api` | the API client (⌥⌘R): the Bruno collections of the checkout in front, a request open as a form over its file's text in the editor (every edit an edit to the text, ⌘S Bruno's file), sent (secrets from the platform's store) and answered, its responses kept for the session and compared; requests and folders made, renamed, put in the Trash, a collection imported, a folder run; read only while it shows |
+| `desktop/crates/db` | the Databases page (⌥⌘B): the saved connections in their groups, schemas and tables under an opened one, the connection form (secrets to the platform's store, never the file); opened and read only while it shows |
+| `desktop/crates/docker` | the Docker page (⌥⌘P): containers by compose project with their CPU and memory, images, volumes, networks, a container's overview, log and events beside the list; read only while it shows |
+| `desktop/crates/logs` | a log tab, whoever writes the log (Docker's container, later a pod's): the filter (words, a regular expression, marking), levels, a merged feed's sources, the errors strip and pins, Copy and Save As; the lines `overterm-logs`' |
 | `desktop/crates/resource-list` | the list of any page that shows many of one kind: columns, sort, choice and keys, its rows the page's |
 | `desktop/crates/chart-view` | a chart over time, drawn: one for every page that has any |
 | `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list, one object beside it; it only reads |
 | `desktop/crates/terraform` | Terraform in the window: a checkout's roots in the sidebar, a plan and its apply at the right |
+| `desktop/crates/checkpoints-view` | an agent's checkpoints of a checkout: what changed since one, why, and the way back |
 | `desktop/crates/inbox` | all that waits for the person in one list, and answered there |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
 | `desktop/crates/quick-look` | a Mac's own preview of a file, for the files' panel |
+| `desktop/crates/webview` | a web page in a window: the system's engine laid over the place GPUI keeps for it (WebKit on a Mac; none yet elsewhere), its state read, a script run in it, a picture taken; its data in memory unless asked to be kept |
+| `desktop/crates/browser` | the browser at the right of the window (⇧⌘B): each terminal tab's pages, the address with Back, Forward and Reload, a page's chips, how far it loaded or why it didn't, the browser's keys; where a system has no engine in a window, pages open in the person's browser |
+| `desktop/crates/simulator` | the iOS simulator beside the terminal, on a Mac: what `simctl` lists and is asked, where a tap lands and the keys that type a text, the screenshots' fallback, the agents' `sim_` tools; what needs no Xcode, built everywhere |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
+| `desktop/crates/update` | is there a newer Overterm: versions compared, the preview's releases read and its file picked for this computer, the release's signed sums checked before a download is used, what each system does with it, what is said of it, the changelog's entries and the What's new chip (Building, Updates) |
 | `desktop/crates/import` | what the shipped app keeps for a person, copied into the preview's own folder |
 | `desktop/packaging/macos` | the app as a Mac's bundle: its programs, its icon, what it says of itself, signed |
+| `core/crates/links` | an `overterm://` link read as untrusted text: the four forms it may be (a tab, a folder, a setting, a review) or why it is none, a tab's link written, the repository a review's number is in |
 | `core/crates/command-line` | a command line read as a shell splits it, never run: its commands, and the program behind `sudo` and the like |
 | `core/crates/layout` | what a window holds and by which rules: tabs, their order and islands, panes, the sidebar |
 | `desktop/crates/window` | the app's window: the strip in the title bar, the sidebar, panes, menus, keys |
+| `desktop/crates/e2e` | the app tried end to end from inside: scenarios an area a folder, the window read as text, the runner (Scenarios) |
 | `desktop/crates/files` | the sidebar's files: a checkout as a tree, kept as the disk has it |
 | `desktop/crates/notify` | what the system tells the person of a tab that needs him: which notice, its words and buttons, until when, on each system |
 | `desktop/crates/field` | one line to type in; Undo, Copy and their like, one set for all that has the keyboard |
+| `desktop/crates/ask-agent` | what the person hands an agent to look at: to which, with what, and the very text that is sent |
 | `desktop/crates/ask` | what an agent asks the person, as a card over its pane: what is an answer and what is none |
 | `desktop/crates/tasks` | New Task's sheet: what is asked, what is said while it is typed, the worktree made; the board of all tasks, and agents compared |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
@@ -293,6 +332,282 @@ linked.
 Visual Studio's Build Tools with "Desktop development with C++", for the
 linker and the Windows SDK. Git is only needed for the repository itself.
 
+### DuckDB
+
+The DuckDB driver links DuckDB's own library as its release ships it, never
+its C++ compiled here (minutes, and gigabytes of disk). Fetch it once a
+machine, a version:
+
+```sh
+Scripts/fetch-duckdb.sh --rust
+```
+
+It is the Swift app's script and pin: the release's archive for this system
+(macOS's universal one, Linux's and Windows' for x86-64 and arm64), each
+checked against its SHA-256, put with `duckdb.h` in
+`$CARGO_HOME/overterm/duckdb/<version>-<system>` — or `OVERTERM_DUCKDB_DIR`,
+which the crate's build.rs reads too. The build fetches nothing. Without the
+library the crate builds all the same, says so in a warning, and its driver
+says so when it connects; its tests skip. `OVERTERM_DUCKDB_REQUIRED=1` makes
+that a failure, as CI and a release build have it. build.rs links a hard link
+to the library (else a copy) in its OUT_DIR, which Cargo puts on the loader's
+path for every test and `cargo run`. Nothing puts it there for a shipped app:
+that is the packaging's, below.
+
+To bump DuckDB: the script's version and its five digests, from the release's
+page, and `core/crates/licenses/pinned/duckdb` (its version, pin and
+LICENSE; `make rust-licenses CHECK=1` refuses the old pin).
+
+#### What the packaging must do for DuckDB
+
+Linux's packager is `desktop/packaging/linux` (#166), Windows'
+`desktop/packaging/windows` (#168) — Packages, below; macOS's is `overterm-bundle`. `overterm-app` links the library by name (the Databases page
+depends on the drivers) when the build found it, and the loader finds it at run time, never
+from the build machine's folder. Each packager does the following.
+
+- **Build with `OVERTERM_DUCKDB_REQUIRED=1`.** A release without the library
+  builds otherwise, and its DuckDB kind only says so when it connects.
+- **macOS.** The release's `libduckdb.dylib` is universal (x86_64, arm64).
+  Its install name is `@rpath/libduckdb.dylib`, and it links only
+  `libc++` and `libSystem`.
+  - Copy it to `Overterm.app/Contents/Frameworks/libduckdb.dylib`, thinned
+    to the app's architectures with `lipo` if the app isn't universal.
+  - Give the binary an rpath `@executable_path/../Frameworks`. Either
+    `overterm-app`'s own build.rs prints
+    `cargo::rustc-link-arg-bins=-Wl,-rpath,@executable_path/../Frameworks`
+    (a dependency's build script can't add link arguments to the binary,
+    so `database-duckdb`'s can't do it), or the packager runs
+    `install_name_tool -add_rpath` before signing.
+  - Sign the dylib again with the app's identity, before the app.
+    DuckDB's own signature (hardened runtime, their team) fails the hardened
+    runtime's library validation in an app signed by another team. Any
+    `strip` or `lipo` happens before signing.
+  - Check: `otool -l` on the binary shows the `LC_RPATH`, and the bundle opens
+    a DuckDB connection with `DYLD_*` unset.
+  - `overterm-bundle` does all of this when `overterm-app` names the library: it takes the
+    one `database-duckdb`'s build script left beside the programs, copies it to
+    `Contents/Frameworks`, adds the rpath with `install_name_tool` and signs it before the
+    programs. A build without the library carries none.
+- **Linux.**
+  - Ship `libduckdb.so` in the package's own library folder: the AppImage's
+    `usr/lib`, or the .deb's `/usr/lib/overterm`. Never the system's
+    `/usr/lib`, where it could clash with a distribution's DuckDB.
+  - Link the binary with a RUNPATH to that folder relative to itself
+    (`-Wl,-rpath,$ORIGIN/../lib`, or wherever the package puts it beside
+    the binary).
+  - Check with `readelf -d` that the binary's `NEEDED` names `libduckdb.so`
+    and its `RUNPATH` is there.
+  - `LD_LIBRARY_PATH` must not be what finds it.
+- **Windows.** Ship `duckdb.dll` beside `overterm.exe`: the loader searches
+  the executable's own folder first. `duckdb.lib` is only the import library
+  for linking, and doesn't ship.
+- **The licence.** DuckDB's MIT text is on the Acknowledgements page already.
+  `core/crates/licenses/pinned/duckdb`, pinned to the script's
+  `DUCKDB_VERSION`, puts it in `target/licenses`, the folder the packager
+  ships, for all three systems.
+
+### Packages
+
+The preview's packages are made by `.github/workflows/rust-packages.yml` on
+GitHub's machines, from a release build, checked from the package alone and
+kept as the run's artifacts for 14 days — never a release: the release
+workflow calls it for one (Releasing the preview).
+It runs for a push to `rust` that changes the Rust code, a pull request that
+changes `desktop/packaging`, or by hand; it doesn't wait for `rust.yml`.
+
+**Linux** (`desktop/packaging/linux`, #166): `package.sh` makes a .deb and an
+AppImage of `target/release`, `target/licenses` and DuckDB's library;
+`verify.sh` checks them. Both hold one tree, `usr/lib/overterm`: the app and
+its three readers, `libduckdb.so`, `licenses/`. The app's RUNPATH is
+`$ORIGIN`, set by `patchelf` when packaging, so the build itself is the same
+as `make rust`'s. `/usr/bin/overterm-app` links to the app — `overterm` is the
+CLI's name. The desktop file and the icon are `io.github.overcraft-hq.overterm`,
+the Swift app's bundle identifier. The .deb's dependencies are what
+`dpkg-shlibdeps` reads off the binaries, and `libvulkan1`, which GPUI loads
+when it starts. Built on Ubuntu 22.04: its glibc (2.35) is the oldest the
+packages run on — Ubuntu 22.04, Debian 12 and newer. The workflow installs and
+removes the .deb on a stock Ubuntu and starts the AppImage on a screenless X
+server; what it can't see is a person's to try:
+
+- a window on X11 and on Wayland (GNOME, KDE), on a clean Ubuntu 22.04 and 24.04;
+- the menu entry, its icon, and the dock's icon matching it — GPUI is given no
+  `app_id` yet, so Wayland can't tie the window to the desktop file;
+- `overterm://` links: the app has no handler, so the desktop file claims none;
+- Turkish and Japanese input (IBus, Fcitx), Orca, and Claude Code in a pane.
+
+**Windows** (`desktop/packaging/windows`, #168): `package.ps1` puts the four
+programs, `duckdb.dll` beside them and `licenses\` in one folder and gives it
+to Inno Setup (`overterm.iss`). Inno Setup, not MSI or MSIX: MSIX installs
+nothing unsigned, so a preview without a certificate couldn't be tried at all;
+an MSI per user is awkward in WiX and its toolset is a download of its own,
+where Inno Setup is one script, on GitHub's Windows image, installs for the
+person alone without an administrator (or for everyone, if they choose), and
+its uninstaller removes what it installed and nothing more — `%APPDATA%\Overterm`
+and `%LOCALAPPDATA%\Overterm` stay. The shortcut carries the AppUserModelID
+`io.github.overcraft-hq.overterm`, which notifications and the taskbar go by.
+
+Signing is a step that runs only when the repository has the secrets
+`WINDOWS_CERTIFICATE_PFX` (the code-signing certificate and its key as a
+PFX, base64) and `WINDOWS_CERTIFICATE_PASSWORD`: the certificate is put in the
+runner's user store for the run, `signtool` names it by thumbprint, every
+program, the installer and its uninstaller are signed and timestamped
+(`duckdb.dll` keeps the DuckDB Foundation's own signature), and the check
+then refuses anything not validly signed. Without them everything is unsigned
+and SmartScreen warns. No certificate is in the
+repository, a test one neither. `verify.ps1` installs the installer silently
+for the runner's user, checks the folder, the Start menu's shortcut and Apps &
+features, starts the app for 20 s, removes it, and checks that a file in
+`%APPDATA%\Overterm` stayed. A person still has to try:
+
+- installing, opening and removing it on a clean Windows 11, and what
+  SmartScreen says of an unsigned one;
+- a notification and the taskbar's button — the app doesn't set its
+  AppUserModelID yet, so Windows may not tie its window to the shortcut;
+- the programs have no icon of their own (no resource is linked into them): the
+  shortcut and Apps & features show `overterm.ico`, the taskbar may not;
+- Narrator, and Turkish input.
+
+### Updates
+
+How the preview finds a newer preview, which file each system takes, and how
+that file is checked before it is used: `desktop/crates/update`
+(`overterm-update`, issue-tracker#181). Its rules and words that the Swift
+app has too (`UpdateChecker`, `Changelog`) answer as Swift's do
+(`Tests/Answers/updates`).
+
+**Its own releases, apart from the Swift app's.** A preview is released as
+a GitHub release tagged `preview-v<version>`, always a pre-release and never
+"latest". The Swift app asks `releases/latest`, which is neither, so it never
+sees one. The preview asks for the newest thirty releases and takes only its
+own tags, published and marked pre-release, so it never sees the Swift app's.
+Its version is the workspace's (`Cargo.toml`, `3.0.0-preview.N`), compared as
+SemVer: a pre-release comes before its release, and pre-releases compare by
+their identifiers (the one way it answers otherwise than Swift's
+`isNewer`). GitHub is asked without gh and without signing in: the
+repository is public, and gh is no tool a Linux or Windows machine has.
+
+**What a release carries.** The packages, named as the packaging names them,
+and the checksums signed:
+
+| File | For |
+|---|---|
+| `Overterm-Preview-<v>-arm64.dmg` | macOS, Apple silicon |
+| `Overterm-<v>-x86_64.AppImage` | Linux, run from the AppImage (`APPIMAGE` set) |
+| `overterm_<v>_amd64.deb` | Linux, installed by the .deb |
+| `Overterm-<v>-x64-setup.exe` | Windows |
+| `SHA256SUMS`, `SHA256SUMS.sig` | `sha256sum`'s lines for all of the above, and their Ed25519 signature |
+
+In both Linux names the version's `-` is a `~`, which Debian sorts before
+the release it precedes (`3.0.0~preview.1`). A system or processor with no
+file of its own (Intel Macs, Linux and Windows on ARM), or a release with
+two, is sent to the release's page.
+
+**The signature is Overterm's own.** Ed25519 over `SHA256SUMS`, made by the
+release workflow with a key only the repository's secrets hold
+(`UPDATE_SIGNING_KEY`), checked by the public half built into the app: the
+workflow builds with `OVERTERM_UPDATE_PUBLIC_KEY`, the repository's variable
+`UPDATE_PUBLIC_KEY` (`verify::PUBLIC_KEY`). One key, free, the same check on
+three systems — where each system's own code signing is another tool, two of
+them cost money, and none is bought yet; when one is, it signs the packages
+as well, and this check stays. A build without the key (`make rust`, the
+packages workflow's artifacts) checks for updates but downloads none: it
+sends the person to the page.
+
+**Checked before it is used, in this order**: the signature is the key's over
+the sums' exact bytes; the sums name the file once; GitHub's own digest of
+the file, where it says one, is the signed sum; the download is the size the
+release says and hashes to the sum. A download goes to a hidden file beside
+where it is going (`.overterm-update-*.part`), deleted at any failure or when
+the person gives it up, and takes its name only once all of that passed — so
+a file of that name already there stays whole until then. GitHub sends a
+download on to its storage once; redirects are followed five times at most,
+never from https to plain http.
+
+**What each system does with it** (`install::Plan`), so that an update that
+stops half-way leaves the app that runs as it was:
+
+- **macOS**: the disk image goes to Downloads and is opened; the person quits
+  the preview and drags the new one to Applications — as the Swift app's
+  update does. Installed by Homebrew, the preview's cask is
+  `overterm-preview`, never the Swift app's `overterm`, and its upgrade line
+  is typed into a tab, never run.
+- **Linux, AppImage**: downloaded beside the running AppImage and renamed
+  over it — one step on one disk; the running program keeps its file open
+  and runs on until it is started again. A folder it can't write in falls
+  the person is sent to the page.
+- **Linux, .deb**: downloaded to Downloads; `sudo apt install <file>` is typed
+  into a tab for the person to run, never run — it needs root. A repository
+  of our own for apt is a later step.
+- **Windows**: the installer goes to Downloads and is started with
+  `/SILENT /SUPPRESSMSGBOXES /NORESTART`; the app quits for it. Inno Setup
+  closes what is left of the app (`CloseApplications`), keeps the person's
+  choice of "for me" or "for everyone", and puts the old files back if it
+  fails part way.
+
+Not done yet: the app's side — Settings ▸ About's check and the strip's chip,
+the daily check (`updates.checkDaily`), and starting each plan through
+`overterm-platform`.
+
+### Releasing the preview
+
+`.github/workflows/rust-release.yml`, run by hand only (Actions → Rust
+release → Run workflow) on `rust`; nothing triggers it otherwise, since it
+runs a macOS machine and ends in a release. Bump the workspace's version
+(`Cargo.toml`, `[workspace.package]`) to the next pre-release in a commit
+first: it refuses a version that isn't one, or whose tag or release exists.
+It checks the update key before building, calls `rust-packages.yml` with the
+version (the .deb, the AppImage and the installer, each checked as on every
+push, built with the key's public half), makes the Mac's disk image itself,
+writes and signs `SHA256SUMS`, checks the signature with the public half alone,
+and makes a **draft** pre-release `preview-v<version>` with every file
+attached. A draft makes no tag and is seen by nobody but the repository's
+people.
+
+The owner sets the key once — free, and only theirs to make:
+
+```sh
+openssl genpkey -algorithm ed25519 -out update-key.pem
+gh secret set UPDATE_SIGNING_KEY < update-key.pem
+gh variable set UPDATE_PUBLIC_KEY --body "$(openssl pkey -in update-key.pem -pubout -outform DER | tail -c 32 | base64)"
+```
+
+and keeps `update-key.pem` somewhere safe off the computer. Lost, no preview
+updates itself again (each is installed by hand once, with a new key); out,
+anybody can sign an update, so a new key is made at once, and the previews
+built with the old one are installed by hand again. Ticking `unsigned` releases
+without it: downloaded by hand, never updated to.
+
+Then, before publishing the draft — publishing makes the tag, and it stays a
+pre-release, never "latest", so the Swift app never offers it:
+
+1. Write **What works where** into its notes: what works on macOS, Linux and
+   Windows, and what doesn't yet.
+2. Install each file on a clean machine: the disk image on a Mac (Apple
+   silicon), the .deb and the AppImage on Ubuntu 22.04 and 24.04, the installer
+   on Windows 11. Each opens, says this version in About, and runs a shell in a
+   tab; the Mac's runs beside Overterm and leaves its files alone.
+3. Overterm (the Swift app), on the same Mac, still checks for updates and
+   offers none of the preview's.
+
+Once published, from the previous preview on each of the three:
+
+4. It finds this version and updates to it: the AppImage in place, the .deb by
+   the `apt` line it types, the installer over the installed app, the disk
+   image opened. The updated app opens, says the new version, and the
+   person's settings are there.
+5. An update stopped half-way — the network cut, the app quit while it
+   downloads — leaves the old app running and opening, and no file of the
+   update behind but in Downloads.
+
+A step that fails before publishing: delete the draft. After: delete the
+release and its tag. Then fix, and run it again with the next version. Until the app's side of updates is done (Updates,
+Not done yet), 4 and 5 wait; 1–3 don't.
+
+What costs money or publishes is the owner's alone: running the workflow (a
+macOS machine), publishing the release, a Developer ID and notarization for
+the Mac, a certificate for Windows (Packages), and the preview's Homebrew
+cask, `overterm-preview`, in the tap.
+
 ## Ten minutes by hand
 
 What no test can show and would hurt most if it were wrong, the worst first. On
@@ -395,6 +710,13 @@ crate; its `lib.rs` says which module does what. What holds it together:
   a program's reading is, and a refusal answers it with nothing, unless the
   person's configuration says otherwise. An
   isolated run has a clipboard of its own.
+- **A paste of a picture alone goes to an agent as its own key**: a terminal can't
+  send a picture, and Claude Code, Codex, pi and Gemini CLI read it from the
+  clipboard themselves at Ctrl+V (Claude Code on Windows at Alt+V, which nobody has
+  tried there yet). The pane only says that it was one (`PaneEvent::Picture`); the
+  window knows what runs, and presses the key for one of those started by the person
+  himself, not behind `sudo`. In a shell, `vim` or opencode nothing is pressed: there
+  the key means something else.
 - **A link is opened only for `http`, `https` and `mailto`**: the program chose
   the address.
 - **Addresses in plain text** (`addresses`) are found by Ghostty's rules, for
@@ -402,6 +724,19 @@ crate; its `lib.rs` says which module does what. What holds it together:
   under the pointer (`Terminal::run_at`, over wrapped rows). Hidden text and
   cells that hold more than they show end one. `link-url = false` turns them
   off; a program's own links stay.
+- **A file's name in plain text is a link too** (`paths`), with the same key: where one
+  begins and ends is Ghostty's rule, and so is that it has a separator in it
+  (`src/main.rs`, not `main.rs`); one with a blank in it isn't found. Which file it is, is
+  the Swift app's: as written, then without `:12`, `:12:5` or `(12,5)`, and what `git
+  grep` prints behind the line; beside the shell's folder, the tab's, then the checkout's
+  top. It is looked up beside the interface and marked only when it is there. A program's
+  own link with `file://` goes the same way, if it names this machine. On Windows a name
+  that begins with another computer isn't looked at: that would tell it who asks.
+- **A press on one runs nothing** (`overterm-app`'s `named`), for a program printed it:
+  text goes to the editor at its line and column, a script as well; what there is a
+  preview of is shown in that; a film or a sound that isn't marked as a program goes to
+  the system. All else, a program, an archive, an installer or a folder, is shown where it
+  lies.
 - **Finding text is Ghostty's search** (`pane::search`), read beside the
   interface a millisecond of the terminal at a time and only while the pane is
   drawn; the matches marked are asked for with the frame, under one lock. Which
@@ -423,7 +758,9 @@ crate; its `lib.rs` says which module does what. What holds it together:
   echoes nothing, looked for five times a second while the pane has the
   keyboard. It shuts every other app's shortcuts out, so it is held by a value
   whose drop ends it, and an isolated run has none. `macos-auto-secure-input =
-  false` turns it off, at once.
+  false` turns it off, at once. With `terminal.secureKeyboardEntry`, which is the
+  line in the app's menu, it is on whatever runs, for as long as a terminal has
+  the keyboard. A lock in the pane's bar says that it is on, by either.
 - **Kitty's keyboard is told of releases too** (`pane::tests::protocols` has
   every flag). A Mac tells no app that a key was let go of while ⌘ is held, so
   the pane says it as ⌘ goes. Flags a program left behind go with a reset, or
@@ -870,6 +1207,8 @@ prompt unless it says otherwise.
 | Trackpad, slowly, over a long scrollback; then in `less` and `vim` | The text follows the finger by the pixel and stays where it is let go of, with no jump of a line; a flick runs out smoothly. In the programs whole lines, none lost in a slow move |
 | Drop a file named `a b'ş.txt` from the file manager, then two at once | The paths, quoted for the shell, with a space between; nothing is run. `ls` with them finds the files |
 | Mac: `sudo -k true`, and look at the password prompt; then change to another app and back; then Ctrl-C | Secure Keyboard Entry is on only while the prompt waits and this app is in front (`ioreg -l -w 0 \| grep SecureInput` has its process's number); after it, other apps' shortcuts work again. Nothing of it on Linux |
+| `"appearance.backgroundImage"` with a photograph's full path in `settings.json`; `…ImageFit` as `contain`, `stretch`, `none`; `vim`; Tab Peek; then the line taken away | The picture under the text of every terminal, pale, at once; no upside-down photograph; `vim` with a theme covers it with its own ground; small in Tab Peek too; gone again |
+| Mac: Secure Keyboard Entry in the app's menu; a second pane; a file's tab; another app; the menu again | A lock in the bar of the terminal that has the keyboard and in no other; none while a file or another app has it; the line has a tick, also after a new start |
 | Copy, paste, and on Linux select and middle click, to and from another app | The same text, `ş` and emoji too; a paste of two lines asks first where the shell doesn't take pastes whole |
 | Click in a command that is typed, on a wide character, past the end | The cursor goes there |
 | Windows, in PowerShell and in `cmd`: the letters and dead keys above, AltGr, the arrows, Esc alone, Shift+Enter, Ctrl+C at a `ping -t`, a paste of two lines, a narrower window; then close the tab with the `ping` running | Each does what it does in Windows Terminal, and no `PING.EXE` is left |
@@ -1524,7 +1863,8 @@ the head of each crate's `lib.rs`.
   how it is sorted and grouped, by the page's name and a name of the page's own
   for each. It is in `pages.json`, among the app's own files, and no setting. A
   value that can't be read, from an older or a newer version, is passed over and
-  the page has its own; nobody is told of it.
+  the page has its own; nobody is told of it. Activity keeps its lists so, and
+  Terraform's panel which of its lists are folded.
 - **What a reading is told of the tabs** (`Panes::tell` in `app`): the
   repository, checkout and branch of each, its agent, since when that waits for
   the person, and the processes that Suspend Tab stopped, by pid and start. What
@@ -1815,6 +2155,21 @@ tab, which knows whose word is the most urgent and when it is over (`attending`)
   (2.7 ms at most in 99 of 100): `measure_quiet_agents`, on a Mac with other work
   going on.
 
+### Awake while an agent works
+
+The computer doesn't fall asleep in the middle of an agent's turn
+(`agents.keepAwake`, on as in the Swift app). A turn is an agent that runs in a tab
+and works: not one that asks something, nor one in a suspended tab
+(`Workspace::turns`). They are counted anew over all windows after each change of any
+of them (`awake` in `overterm-app`), so whatever ends the last one lets go. The screen
+may still go dark.
+
+`overterm-platform`'s `awake` is the system's own way: on a Mac an assertion of IOKit's
+(`PreventUserIdleSystemSleep`), which goes with the process even when that is killed;
+on Windows `SetThreadExecutionState` of the interface's thread, which is
+there as long as the app. **On Linux there is none yet**: it would take logind's or the desktop's
+inhibitor over D-Bus. An isolated run asks the system for nothing.
+
 ### An answer from outside the pane
 
 `Workspace::answer_agent` and `Workspace::reply` are the one way by which an agent is
@@ -1835,6 +2190,54 @@ the screen at that moment, whatever the person has read, so
 What came of it is always said (`Answered::says`), by whoever gave the answer. It
 goes on where the pane goes to another window meanwhile. `host/tests/answers.rs`
 has a made-up agent in a real shell that writes down every key it gets.
+
+### Something handed to an agent
+
+⌘L (Ctrl+Shift+D) with text selected in a terminal, or Ask an Agent on the strip that
+comes over a selection made with the mouse: a sheet asks to which agent it goes, what goes
+with it, and what that one should do. The strip also copies, copies as Markdown, and
+searches the web.
+
+| Where | What |
+|---|---|
+| `brief` in `overterm-agents` | what is sent: the question, the command and how it ended, the text, further parts; the mask; what is left out where it is too long |
+| `selecting` in `overterm-window` | the strip, the command, and who can be asked |
+| `selected_of` in `overterm-terminal` | which command a text came from, by the shell's marks: of older text the one that printed it, not the last that ran |
+| `desktop/crates/ask-agent` | the sheet |
+| `asking` in `overterm-app` | sending it, to an agent that runs or to one that is started for it |
+
+- **A page that has something to ask about calls `Workspace::ask_agent` with a `Brief`**, and
+  no page types to an agent itself or asks to which one it goes. Its text is `is_made`: all
+  that is sent is shown from the start, what is masked in it stays masked, and of a long text
+  the start goes, for what matters most is said first there. Terraform's and Kubernetes' Ask
+  Why go this way.
+- **A checkout that a page asks about** is the `Brief`'s `folder`. An agent at work in it comes
+  first and is chosen; one that works elsewhere is there with where that is, and gets it only
+  if the person says so. With nobody there a new one is started in that checkout. A worktree
+  inside another checkout is its own. Of what belongs to no checkout, a cluster's, the first
+  agent in the window is chosen.
+- **Each agent that Overterm knows can be started for it**, in a tab of its own, the one of New
+  Task first. One whose program isn't in the shell's `PATH` says so and isn't chosen by
+  itself; the person may, for it can be a function of his shell's.
+- **Copy** puts what would be sent on the clipboard and sends nothing.
+- **What is sent has gone through one mask** (`Brief::prompt`). The sheet says how many
+  values that took, and the person can send those as they are. Not what came from `kubectl`,
+  `terraform` and others that print what a cluster or a state holds: that is masked before
+  the sheet has it.
+- **It is typed by `reply_with_lines` alone**: whole, as one paste, and nowhere where
+  something is asked, for there words would be an answer. An agent that asks can't be
+  chosen. What wasn't sent is said, and can be copied.
+- **To an agent at work it is queued** (`agents.queuePrompt`'s own queue): whether it works is
+  its hooks' word, looked at as Send is pressed. The sheet says so beside its name, and the
+  corner afterwards, from where the queue opens. It goes with the others there, in their order,
+  once the turn is over. An agent whose hooks say nothing gets it at once, as before. Where no
+  more are held, that is said and the text can be copied.
+- 8,000 letters go at once. Of a longer selection the end goes, where a program says what
+  went wrong, and the sheet says so. The person's own question is never cut.
+- An agent's own pane isn't offered for what it says itself. Those of other windows aren't
+  either.
+- **Not there yet**: text selected in the editor or a review, a checkout's diff as a part,
+  and typing without sending.
 
 ### The Inbox
 
@@ -1990,10 +2393,33 @@ the app depends on it.
   the others are among what wasn't applied. A theme is one by its name, not a
   file by its path, whose lines could name a program to start; the corner says so
   to a person whose file has a path.
+- **A picture behind the text** (`appearance.backgroundImage` and Ghostty's
+  `background-image`; `behind` in the terminal): one for all panes, on the pane's own
+  ground and under what a program draws. It is read beside the interface, a side
+  over 4,096 pixels made smaller. A picture from the settings is a quarter as strong
+  and covers the pane until the person says otherwise, one from Ghostty's files is as
+  Ghostty has it. The file is read once: written again it shows at the next start.
+  `background-image-position` and `-repeat` aren't there.
+- **`appearance.backgroundOpacity` and `backgroundBlur` do nothing yet.** GPUI can make
+  a window see-through, but the window's ground, the cards and the terminal lie over
+  one another as full colours, and the cards' round corners are the ground's colour
+  drawn over them. Letters lose their subpixels in such a window too.
 - **How tabs open and close** (`Host::wishes`): `general.confirmClose` with
   `whenRunning` closes unasked what nobody would miss. Whatever runs is asked
   about still, and so are closed tabs that run out their time and would end with
   the window.
+- **What a tab has to tell** (`Host::wishes` too, asked as it happens):
+  `terminal.bell` marks the tab nobody looks at, sounds in the one in front by
+  the system's own sound, or both; a muted tab makes none.
+  `notifications.longCommandSeconds` is from when a command's end is news, and
+  `appearance.unfocusedPaneDim` how dark the panes without the keyboard are.
+- **What moves by itself** (`accessibility.motion`): with `system` the Mac's Reduce
+  Motion and Windows' Animation effects are asked (`Platform::reduces_motion`), at
+  the start and as a window comes to the front; every Linux desktop keeps it in a
+  place of its own, which isn't read. GPUI's animations go by
+  `cx.reduce_motion()`, and a moving picture in the preview stands until the
+  person starts it. A new animation asks it too. The caret's blinking is a setting
+  of its own.
 - **A test and an isolated run have a file of their own**, in their own folder.
 
 **The keys** are in `keybindings.json` beside it, as in the Swift app: `{ "key":
@@ -2098,12 +2524,64 @@ Nothing in `overterm-window` changes for it. Besides that there are:
   it has that already.
 - `Workspace::close_aside`: for the view's own ×.
 
-**A terminal beside it has 80 columns at least**, in its own letters. In a
-narrower window the view gets narrower first, down to 340 points; where that
-isn't enough it lies over the terminal, which keeps its size. Each view is as
+**It lies over nothing.** In a narrower window the view gets narrower first, down
+to 340 points, so that a terminal beside it keeps 80 columns in its own letters;
+after that the terminal gets narrower, down to 440 points, as a page does. Where
+there is no room for both, what was opened last closes the other: a view closes
+the page, and beside a terminal the sidebar's panel, whose rail stays; a page or
+a panel closes the view. Dragging the window's edge closes nothing: what is there
+shares what is left. Each view is as
 wide as the person dragged it, a double click on its edge undoes that, and both
 the widths and what stood there are kept (`kept` in `app`). The notice in the
 corner lies beside it.
+
+### The browser (`overterm-browser-column`)
+
+The browser is a view at the right (`BROWSER`, ⇧⌘B, Browser Beside the
+Terminal). Its rules are `overterm-browser`'s; the page is `overterm-webview`'s.
+
+- **Each terminal tab has its own pages**, those of the tab in front show; a
+  tab's pages go with the tab. A page's view lives as long as the page, so one
+  behind another tab goes on running, as in the Swift app.
+- **The page is the system's view laid over the room GPUI keeps for it**: a
+  WKWebView in the window's own view on a Mac, placed each frame where its room
+  is, hidden when the column or the page isn't on screen. It lies over what
+  GPUI draws there: a menu or a tooltip over the page is under it for now.
+- **The keyboard**: a press in the page gives it the keyboard, and the column
+  takes GPUI's focus within a fifth of a second so that its keys are heard; a
+  press anywhere else in the window gives it back. The browser's keys (⌘T, ⌘W,
+  ⇧⌘T, ⌘L, ⌘R, ⇧⌘R, ⌘[, ⌘], ⌘.; Ctrl's off a Mac) are the registry's `browser:
+  true` commands, or the person's (`keys`), heard only in the column.
+- **The address**: what is typed is read by `url_from_typed` (an address, a
+  host, `:5173` on this machine, else a search with `browser.searchEngine`). A
+  link from elsewhere (`BrowserPanel::open`) goes where `placement` says.
+- **Its data**: an isolated run's pages keep nothing (`Store::Memory`); the
+  person's app keeps WebKit's own store for the app.
+- **Off a Mac** no page is laid in the window yet; the column says so and what
+  is typed opens in the person's browser. WebView2 and WebKitGTK are to come.
+
+- **Agents** (`agents`, given through the bridge as the feature Browser, on
+  with `browser.enabled` and `browser.agentControl`, only where a page can be
+  laid): `browser_navigate`, `_snapshot`, `_click`, `_type`, `_hover`, `_back`,
+  `_reload`, `_scroll`, `_press`, `_select`, `_wait` (its `network_idle` not yet
+  checked, and said so), `_tabs`, `_tab_new`, `_tab_select`, `_tab_close`, on the pages of
+  the agent's own tab. A tool runs on a bridge thread and asks the interface's
+  thread what it needs (`Ask`); the app finds the pane's tab and hands it to
+  that window's column (`serve`). The scripts are Swift's, word for word
+  (`overterm_browser::agent`), run in a world of the app's that the page can't
+  see; the snapshot is said as Swift says it (`describe`, held to Swift's
+  answers). A host off `browser.agentHosts` is asked once a run before it is
+  opened, read or acted on (`agent_hosts::Gate`); a tool that acts asks as its
+  tool (Allow, for the session, always, Deny). A page an agent opens in the tab
+  in front brings the browser beside the terminal.
+
+Still to come: the other agents' tools (screenshot with its mask, console,
+network, evaluate, dialogs, cookies, storage), the
+page's own navigation held to the allowed hosts while an agent's call runs, the
+driving band (Take Over, Give Back, Stop), the console,
+network and storage drawer and the status line's counts, the new page's
+servers, full size (⌥⌘L), the site menu, private pages, profiles, passwords,
+extensions, the inspector's commands, Device Mode, history and downloads.
 
 ### The files beside it (`overterm-files`)
 
@@ -2235,6 +2713,8 @@ takes it back; any other key goes to the program, the first one before it.
 | Files: the row's menu | M | M | ours |
 | Activity | ⌥⌘A | Ctrl+Shift+X, then A | ours; the page's own keys are under `?` |
 | Its switcher: a port or a busy process, to show, open or free | ⌃⌘A | Ctrl+Shift+G, then A | ours |
+| Ask an agent about the selection | ⌘L | Ctrl+Shift+D | ours; L selects all matches in a file |
+| Kubernetes’ switcher: a context, a namespace, a kind, a row, or a terminal in a context | ⌃⌘J | Ctrl+Shift+G, then J | ours |
 | Terraform’s switcher: a root, in any window’s checkout | ⌃⌘E | Ctrl+Shift+G, then E | ours |
 
 What is still to be built, and where it will be:
@@ -2246,7 +2726,6 @@ What is still to be built, and where it will be:
 | Overgit, API client, notes, database | ⌥⌘G, R, N, B | Ctrl+Shift+X, then G, R, N, B | ours |
 | Docker | ⌥⌘P | Ctrl+Shift+X, then P | ours |
 | Disk, usage, changes | ⌥⌘V, U, D | Ctrl+Shift+X, then V, U, D | ours |
-| Ask an agent about the selection | ⌘L | Ctrl+Shift+D | ours; L selects all matches in a file |
 | The commands run in this pane | ⇧⌘H | Ctrl+Shift+H | ours |
 | Clear the screen | ⇧⌘K | Ctrl+Shift+K | ours, in a terminal; in a file it deletes the line |
 
@@ -2270,6 +2749,68 @@ and a test in the app (`THE_EDITORS_ON_A_MAC` and two more) fails for one that i
 
 A key whose command can't be done now does nothing. It isn't typed into the
 terminal, where a program that asked for every key would hear of it.
+
+#### Every command's default, decided (#161)
+
+The tables above are the window's. Every command's default on Linux and
+Windows, all 308 of them beside the Mac's, is one table in `core/crates/settings`
+(`keybindings/other.rs`, `OTHER_KEYS`; `Command::key_on(System)`,
+`Command::place`; `Keybindings::load_on` reads the file over a system's
+defaults). The Swift app had none; the owner left the decision to this work,
+and this is it. A person changes any of them in `keybindings.json`, as on the
+Mac; the defaults themselves change in that table, whose tests say what may not
+be done.
+
+- **Kept as decided**: every key of the window's and the editor's above
+  (`overterm-window`'s commands, `overterm-editor`'s VS Code keys), Ghostty's own
+  for its actions (Ctrl+Shift+T, Ctrl+Shift+O, Ctrl+Tab, Ctrl+Super+], Alt+F4…).
+- **Ctrl+Shift+X, then the ⌥⌘ letter**: every panel and page, and Claude's and
+  Codex's tabs (C, X). **With Shift** after it: a ⇧⌘ command whose Ctrl+Shift
+  key is already Ghostty's or the window's — New Task (N: Ctrl+Shift+N is a new
+  window), the agents' overview (A: Select All), Review Branch (R: Reopen Closed
+  Tab), the browser (B: the sidebar), Copy Output (C: Copy) — and the two ⌥⌘
+  letters the window had given away before: opencode's tab (O, every tab at once)
+  and today's note (T, Tab Info). History is Ctrl+Shift+X, Y (⌘Y; the browsers'
+  Ctrl+H is Backspace in a terminal). Find in Files is Ctrl+Shift+X, F
+  (Ctrl+Shift+F is the terminal's search).
+- **Ctrl+Shift+G, then the ⌃⌘ letter**: the groups as before, and now the
+  switchers (Docker P, Kubernetes J, Activity A, Terraform E), the browser's
+  address (L), Mirror Keys (M), Equalize Panes (=), and with Shift presentation
+  (⇧⌃⌘P).
+- **Two keys of Ctrl+Shift left free were taken**: L for Rerun (⌘R; R reopens a
+  tab) and M for Copy Mode (⇧⌘X; X leads, and M is Windows Terminal's mark mode).
+  In the editor both are VS Code's (Select All Matches, Problems), as are O, K
+  and Enter: the tests name each key the editor or the browser has over the
+  window's, and fail at a new one.
+- **Where text is typed**, the system's own (`Place::Text`: Ctrl+Z, Ctrl+Y,
+  Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A, Ctrl+F, Ctrl+S), heard in a field and the
+  editor and never taken from a terminal, where Ghostty's Ctrl+Shift+C and V
+  copy and paste.
+- **The browser, while it has the keyboard**, the browsers' own: Ctrl+T, Ctrl+W,
+  Ctrl+Shift+T, Ctrl+L, Ctrl+R, Ctrl+Shift+R, Alt+←/→, Ctrl+P, Ctrl+D, Ctrl+F,
+  Ctrl+Shift+I (inspector), Ctrl+Shift+J (console), Ctrl+Shift+C (pick an
+  element), Ctrl+U (source).
+- **No key** off the Mac, each for a reason beside it in the table: Hide and Hide
+  Others, Minimize (the desktop's); the columns' ⌃⌥⌘ digits and F6 (AltGr; the
+  programs'); Git's eight ⌃⌥⌘ commands (no counterpart, and both leading keys
+  full: ≡, ⌘K and Overgit have them); Save All; a private page (Ctrl+Shift+X
+  Shift+N is New Task); the timeline; Stop (Esc would be the page's).
+- **Linux apart from Windows**, where a desktop holds VS Code's key: Next and
+  Previous Conflict are Ctrl+F8 and Ctrl+Shift+F8 (Alt+F8 resizes the window on
+  GNOME and KDE), Next and Previous Change F7 and Shift+F7 (Alt+F5 restores it on
+  GNOME), Duplicate Line has none (Ctrl+Shift+Alt+↑↓ moves the window to another
+  workspace on GNOME), Format is Ctrl+Shift+I.
+
+What the tests hold (`keybindings/other/tests.rs`): every command has its row,
+in order; every key is one the file can write; no two commands share a key where
+both are heard (the window, the editor with fields, the browser), and a leading
+key is nothing else there; no default is on a key the system or a desktop holds
+(`RESERVED_LINUX`, `RESERVED_WINDOWS`, Super, Ctrl+Alt, Ctrl+Shift and a digit),
+but Ghostty's own six (`GHOSTTY_KEPT`); every key of the window's has Ctrl and
+Shift; none is one Ghostty has for another action (the window gives way to
+those), but Close Tab's and the palette's, the same purpose; a Mac key left
+without one is named. `overterm-window` and `overterm-editor` still have their
+own lists; moving them onto this one is theirs to do.
 
 ### The menus: a Mac's bar, and ≡ elsewhere
 
@@ -2296,6 +2837,7 @@ it.
 |---|---|---|---|---|
 | Overterm | About Overterm | | always | — |
 | | From Overterm… (What a person has already) | | always | — |
+| | Secure Keyboard Entry, with a tick | | always | nothing of the kind there |
 | | Hide Overterm; Hide Others | ⌘H; ⌥⌘H | always | the window's button; the system's |
 | | Quit When Agents Finish | | always | the strip's chip while it waits |
 | | Quit Overterm | ⌘Q G | always | Ctrl+Shift+Q |
@@ -2318,7 +2860,7 @@ it.
 | | Inbox | ⌘I | always | Ctrl+Shift+X, then I; the tray at the strip's end |
 | | Tasks; Compare Agents | ⇧⌘A | always | Ctrl+Shift+X, then Shift+A; the rail |
 | | Activity; Activity Switcher; Activity: Listening; Free a Port…; Tell Me When a Port Listens…; Open a Port When It Listens…; Tell Me When a Port Is Free… | ⌥⌘A; ⌃⌘A | always | Ctrl+Shift+X, then A; Ctrl+Shift+G, then A; the rail's foot |
-| | Kubernetes | ⌥⌘J | always | Ctrl+Shift+X, then J; the rail |
+| | Kubernetes; Kubernetes Switcher; Terminal in Kubernetes Context…; Export List as CSV… | ⌥⌘J; ⌃⌘J | always | Ctrl+Shift+X, then J; Ctrl+Shift+G, then J; the rail |
 | | Terraform; Terraform Switcher; Terminal in Terraform Root…; Plan Terraform Root; Terraform Plan; Copy Terraform Plan Summary; Terraform: Every Checkout’s Roots | ⌥⌘E; ⌃⌘E | always | Ctrl+Shift+X, then E; Ctrl+Shift+G, then E; the rail |
 | Groups | Go to Group 1 … 9 | ⌃⌘1 … ⌃⌘9 | there is one at that place | Ctrl+Shift+G, 1 … 9 |
 | | Group Selected Tabs; Group Switcher; Focus on This Group; Stash Group; Broadcast Input to Group… | ⌃⌘N; ⌃⌘G; ⌃⌘F; ⌃⌘S; ⌃⌘B | a tab is there; a group; the tab is in one | Ctrl+Shift+G, then N, G, F, S, B |
@@ -2349,6 +2891,28 @@ question of the window's with the version in it, Overterm on GitHub, and Save
 All, for which no key is free there (Keys). **≡ itself has no key**: F10 and Alt,
 which open menus there, are the programs' in a terminal. That waits for the
 command palette.
+
+**A list of everything, the command palette, has its rows from one place**:
+`Workspace::ask_rows` (`rows` in `overterm-window`). Its view is not written yet;
+it goes in `desktop/crates/palette`, over the ranking in `core/crates/palette`.
+
+- **It asks as it opens, before it takes the keyboard**: which commands can be done
+  is up to what has that. Until then nobody reads anything for it, and nothing
+  is followed after.
+- **`Rows` is two things**: `at_hand`, the commands, the tabs and the agents of all
+  windows, and `reading`, a task for each feature that reads something, to be
+  added as each is done. Dropped with the view, the reading ends.
+- **A `Row`** has an `id` that is the same the next time, a `kind`, its `title`,
+  a `detail`, and the `key` it is on now, apart from the words. `Row::run` does
+  it: for a command the view gives the keyboard back first. The view makes
+  its own row of it (`Ranked`): a `Command` or a `Preset` is an `Action` there,
+  `Tab` and `Agent` a `Tab`, `Task` and `Checkout` a `Worktree`, a `Port` is
+  `Activity`.
+- **Who says what**: the commands are the menus' (`Host::commands`), without the
+  edits, hiding and quitting, those that can't be done now and a second
+  one of the same words; presets of New Task are `Host::rows`; tasks and
+  checkouts are the board's `Panel::rows`, ports the Activity page's. A new
+  feature answers `Panel::rows`, and nothing else changes.
 
 What GPUI's menus can't do on a Mac, and what comes of it:
 
@@ -2401,6 +2965,11 @@ Mac by hand.
 | Claude Code in two tabs, each asked to run something that needs a yes; ⌘I; read, Return; ⌫ on the other; then one whose command is longer than twelve lines; and one answered in its tab with the Inbox open | Each answer arrives once, and the agent does what was chosen; the long one takes no Return before all of it was read; the card of the one answered elsewhere goes within two seconds; the keyboard is the tab's after the last |
 | Claude Code in two tabs of one folder, each asked something else, and Codex in a third; quit, start, look at each; then `/clear` in one, ask it something, and quit half a minute later | Each has its own conversation again, Codex its folder's last; nothing starts before its tab is looked at; after `/clear` the new one comes back |
 | Claude Code at something long in one tab; ⌘Q, Quit When Agents Finish; the chip, its menu; the same with a file changed after that; with Claude asking for a yes | The app ends five seconds after the turn; the chip counts down; the changed file is asked about at the end; the question holds it, in orange |
+| Claude Code at something long, and `pmset -g assertions` in another tab; again when it asks for a yes, when it is done, and with `"agents.keepAwake": false` | A line of Overterm's while it works, by any other time none |
+| Lines of a failed build selected with the mouse; the strip; Ask an Agent; one that runs in another tab, Stay Here, Return; again with a new one | The strip over the lines and never in the way of the drag; the text arrives as one message, with the command; the corner says so; the new one gets it once it is ready |
+| A plan that fails; Ask Why, with an agent in that checkout, with one elsewhere, with none; Copy; a new Codex | The sheet has the question and all that is sent; the one of that checkout is chosen, else a new one, which starts in the checkout; what is pasted from Copy is what the sheet showed |
+| Claude Code at something long; text selected elsewhere, ⌘L, that one, Return; the corner's Show the Queue | The sheet says that it gets it after its turn; the pane's bar says "1 queued"; it goes when the turn is over, and nothing is typed into the turn |
+| A pod that restarts, `a`; the same from its row's menu; a pod that is well; `a` on an app in the GitOps section | It opens, and the sheet says what is wrong with it and its last events, with no value of its environment; of one that is well the page says that nothing is wrong |
 | A new tab for an agent that isn't installed | The window asks first; Open the Tab Anyway opens it, and the shell says that it knows no such program |
 | VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
 
@@ -2942,6 +3511,254 @@ else that an agent gets.
 
 These numbers are held to Swift's by shared answers. How a tick or a tip is said is not yet.
 
+## The Docker page (`overterm-docker-page`)
+
+`desktop/crates/docker` is the page (⌥⌘P, or Ctrl+Shift+X and P). `Docker` is the app's:
+one `DockerModel`, one `UsageMonitor` and one `EventLog`, made at the first page shown — no
+network, no thread before — and heard on the interface's thread. `DockerPage` is a window's:
+which section it shows and what the person made of each.
+
+- **It reads only while it shows.** Shown, it starts the model's list and its slow poll; on
+  Containers it has the use read (four one-shot reads at a time, five seconds each); on
+  Images, Volumes or Networks that list. Hidden, all of it goes and its rows stay. A
+  container's log is followed only while its Logs tab shows on a page on screen.
+- **Containers are grouped** by compose project, then Testcontainers' runs, then the rest;
+  ← and → fold a group. Each section keeps its own filter (`overterm_docker::filter`), and
+  `:` goes to a section by name.
+- **One list of verbs** (`verbs`) for the right-click menu and the keys, one that can't be
+  done greyed with why. Start, stop, restart and pause go to the engine at once, as Swift's do
+  on an engine that isn't production; removing a container, an image, a volume or a network,
+  Kill and a project's Down ask first, saying which engine they reach.
+- **The page runs no `docker` itself.** Shell in a Tab, a followed log (`t`) and a project's up
+  (`u`) and down (`D`) are typed into a new tab for Return (`Types`), so tests record them. An
+  isolated run reaches no engine but `OVERTERM_DOCKER_HOST`'s.
+- **A container's shell in its detail** (`e`, the Terminal tab; `terminal`): a terminal of the
+  window's making in no tab (`Workspace::loose_terminal`, through `Shells`), its line
+  `exec docker exec -it …` run once its shell waits. One a container, kept through another
+  container, another tab, the page hidden; an ended one says so and goes with its container.
+  The tab's × asks first (its shell ends); Move to a Tab hands the live terminal to the strip
+  (`Workspace::adopt_terminal`).
+- **Inspect** (`y`, `inspect`): the container's JSON read when the tab opens, its env's secrets
+  and every address's password taken out (`overterm_docker::inspect::redacted`), folded by its
+  structure (Fold: top-level keys, two levels, all; a double-click on an object's first line)
+  and searched (↩ the next match; a fold opens around one). Copy takes the masked text.
+- **Files** (`f`, `files`): a container's folders a folder at a time, listed through `exec`
+  (`overterm_docker::exec`: `list_folder`, a read a read-only engine runs too; an image with no
+  shell said plainly). A file is saved to this computer where the person says (`read_entry`,
+  its archive); files and folders picked are copied into the folder shown, asked first with the
+  engine named (`copy_in`: one tar made in memory, `.DS_Store`, sockets and links above the
+  copy left here, over 512 MB refused for `docker cp` in a tab; `put_archive`). Changes is what
+  the engine says changed since it started. The fake engine answers `exec`, `archive` (HEAD,
+  GET, PUT) and `changes` from files a test gives it.
+- **Settings… and Rename…** (`,`, `change`, over a sheet of the page's own, `ask`): a
+  container's memory, CPUs and restart policy changed in place, as `docker update` does
+  (`overterm_docker::settings`: what the engine would refuse said as it is typed, the same
+  `docker update` line under it; only what changed is sent), and its name (`docker rename`; a
+  compose service's container asked about first, a name another has said back in the sheet).
+- **Save as Image…** (`change`): the container's inspect, typed (`overterm_docker::detail`), and
+  its image's env read first, so the sheet says what is left out — its env's secrets, Compose's
+  and Testcontainers' labels — and what can't be (a password in its command, `commit::plan`);
+  the name checked as it is typed; committed with those blanked, twice where the image store
+  isn't containerd's (`Engine::commit_anew`: its helper removed), Images read again after.
+- **Vulnerabilities** (`v`, `scout`): an image's tab, a container's `v` its image's on Images.
+  Docker Scout runs only on Scan — it sends the image's packages to Docker's service — through
+  the person's own `docker` (`registry`: `Docker::cli`, found where the installers put it; an
+  isolated run only `OVERTERM_DOCKER_CLI`'s, a test's own through `Docker::use_cli`). The
+  app's scans are one book by image ID (`overterm_docker::scans`: one at a time an image, its
+  progress line by line, Cancel ending the process and forgetting it; a tag that moved means
+  the new image). The report by severity, worst first, filtered by chips, Fixable only and
+  words; a row opens on its advisory's words, its menu copies the ID, package and fix. The
+  image's row says `2C 1H` once scanned.
+- **Check for Updates** (`C`, `updates`, `overterm_docker::image_updates::Updates`): the
+  selected images' tags (all if none) asked of their registries through `docker buildx
+  imagetools inspect`, four at a time, each tag once, one built or tagged here never, a
+  registry that didn't answer asked once, no buildx stopping it all (`ask_all`). Kept for the
+  app's run; the local side read again whenever the images change, so a pull anywhere makes an
+  update current with no second question. A row says `update` or `differs`; an image's
+  Overview says where each tag stands (Registry), digests compared. Pull Update and Pull Again
+  are typed into a tab, where the CLI signs in.
+- **A project's Up looks at the ports first** (`u`, `compose`): Compose is asked which host
+  ports the stack would publish (`Cli::stack_config`, every profile's), each looked for among
+  the other stacks' containers and on this computer (`compose_ports::taken`, a bind probe,
+  `is_bound`); one taken, or a name another checkout's stack has, asks first. Up on Free Ports
+  (`U`) writes an override into Overterm's support folder (`overterm_docker::port_store`,
+  `Compose/Ports`: `index.json` and one `<project>-<hash>.yaml` a checkout) and runs the stack
+  under its own name on free ports; every later Up, Watch and command that reads the files
+  passes it after the checkout's files, a forgotten one's path left out. The repository's
+  compose files are never written. Back to the File's Ports… forgets it, asked first; Up as
+  Written skips the look. It needs Compose 2.24.4 (`!override`).
+- **What only the files say** (`overterm_docker::facts`): which services `compose watch`
+  watches and the profiles, asked of Compose when a project's verbs are drawn and kept for the
+  page's life; Watch in a Tab (`w`) and Up With Profile “…” come from them.
+- **The checkout's stack before it runs**: the tab in front's checkout (`Panel::look_at`), its
+  compose files as `docker compose config` reads them, read only while the page shows; listed
+  first as “not created yet” with its Up until a project takes its place.
+- **Builds, Models, Apple Containers** (5–7, `sections`): read by the page itself, only while
+  the section shows on a page on screen, every three seconds. Builds is buildx's history
+  (`Cli::build_records`); a build's detail reads its inspect and follows its log
+  (`build_log`, `BuildProgress`) while it shows; Follow Log in a Tab (`t`). Models is Docker
+  Model Runner's own API (`overterm_docker::model_runner`: Docker Desktop's under
+  `/exp/vDD4.40` on the engine's socket, an engine's `docker/model-runner` container at its
+  port), never `docker model`, which installs a runner the first time it runs; an engine
+  with none says what installs one; Run in a Tab, Copy Endpoint. Apple Containers is listed
+  only while Apple's `container` is where its installer puts it (`/usr/local/bin`; an
+  isolated run only `OVERTERM_APPLE_CONTAINER`'s): Start and Stop (`s`) run it, Kill and
+  Remove ask first, Shell (`e`) and logs (`t`) are typed into a tab.
+- **Clean Up…** (`c`, the head's Clean Up menu; `clean`): the engine's lists read now and what
+  nothing uses listed in the question before anything goes (`overterm_docker::prune::Plan`,
+  Swift's `DockerPrunePlan`): stopped containers, unused untagged images, unused networks,
+  build cache not in use; Clean Up Everything Unused… adds tagged images and named volumes,
+  their data said to go. Then the engine's prunes, containers first. **New Volume…** and **New
+  Network…** (`n` on their sections): a name, checked as it is typed (`prune::refusal`), made
+  through the engine. **Copy Rows as TSV / CSV** and **Export List as CSV…**: the list as it
+  shows, its columns' titles first, every cell inert (`overterm_database::export::list_text`).
+- **Its commands** (`About::commands`, in the View menu under Docker, the palette and the keys
+  file): Check Images for Updates (`docker.checkUpdates`: every tag, from Images), Clean Up…
+  (`docker.cleanUp`), Export Docker List as CSV… (`docker.exportCSV`); each shows the page first.
+- **An agent's brief** (`overterm_docker::briefing`, Swift's `DockerAgentBriefing`): Ask Why's
+  — the container's inspect (`brief::about`, what it is and how it ended, a line each), its
+  last log lines and its compose service, every word scrubbed of its env's secrets — and the
+  brief for picked log lines of a container or a project; what is wrong with it is
+  `overterm_docker::attention` (Swift's `DockerAttention.Trouble`). **Ask an Agent Why…**
+  (`a`, `asking`) reads it once, for a container that is failing, and opens the window's Ask
+  an Agent sheet over it (`Workspace::ask_agent`): its question, what is sent shown, nothing
+  typed from the page.
+- **The Logs tab is the shared log pane** (`overterm-log-pane`, `desktop/crates/logs`):
+  Swift's `LogsPane` — the filter as words or a regular expression, picking or marking, the
+  level, a merged feed's source, the errors strip and pins, Copy Lines, Save As, Follow Logs
+  in a Tab. Its owner hands it the lines (`append`, `merge`, `begin` for another source's)
+  and says whether they are followed (`Following`); the pane keeps how they are looked at.
+
+## The API client (`overterm-api-page`)
+
+`desktop/crates/api` is the page (⌥⌘R, or Ctrl+Shift+X and R), over the window as the
+Databases page is: Swift's sidebar panel and its requests in the editor in one place, so the
+app's editor tabs and the sidebar are left as they are. `Apis` is the app's: the settings
+(`api.*`), the environment picked for each collection, the store an environment's secrets go
+to (`overterm-api`'s `EnvironmentSecrets`, Swift's keychain items). `ApiPage` is a window's:
+the checkout of the tab in front (`checkout_of`, a folder in no checkout read for nothing),
+its collections (`Collection::find`, six folders down, then each read whole), the requests
+open.
+
+- **It reads only while it shows.** Hidden, no folder is read; the tab in front is followed
+  (`Panel::look_at`) and its checkout read when the page shows again. A request saved reads
+  the collection again, so the tree says what the file says.
+- **The tree** (`tree`, pure) is Bruno's order, the collection's own reading: folders first,
+  each list by `seq` then name; ← → fold, ↩ opens a request or folds a folder, `/` filters
+  (the folders around what it finds kept, all open), `r` reads again. A folder's and the
+  collection's menu open their `folder.bru` and `collection.bru` as Folder and Collection
+  Settings.
+- **A request is its file** (`request`): an `EditorPane` over the `.bru`, and a form drawn
+  from its text. Every edit in the form — the method's menu, the URL, a tab's rows (a tick
+  is Bruno's `~`), a body or a script in an editor of its own, the body's and the auth's
+  modes — is the file changed through `BruFile`'s blocks (`form`, pure) and handed to the
+  editor as one step to undo; what is typed in the text (Text shows it) comes back into the
+  form, only what differs set again so a field keeps its caret. The URL typed makes its
+  query the enabled params and its `:name` segments the path params, the params edited make
+  the URL's query again (Swift's `setURL`, `setQueryParams`; `page-set-url`,
+  `page-set-params`). ⌘S saves as the editor saves any file; closing one with an edit not
+  saved asks first.
+- **The environment** is picked for the session (the page's chip, the request's): never
+  written into the collection's files, and a name the collection no longer has is no pick.
+- **Send** (the address bar's, ⌘↩; Stop, ⌘.) runs the request as the editor holds it,
+  saved or not, through `overterm-api-script`'s `run_request` off the interface's thread:
+  the collection's and its folders' files, the environment picked — its `vars:secret` filled
+  in from the platform's secret store, never from a file —, `.env` over the program's
+  environment, and what the runs before it left (`send::Left`, only what a run changed, as
+  Swift's `record`). The app's `api.timeout`, `api.followRedirects` and `api.verifyTLS`, under
+  the request's own `settings` block. A collection has one `Client`, its cookies kept
+  together; the network is made at the first send.
+- **Production is the person's mark** (`marks`; the environment menu's Mark “…” as
+  Production): kept in Overterm's folder as Swift keeps it (`api-environments.json`, by the
+  collection's name and the environment's), never in the collection and never guessed from a
+  name. The chip says "· Production". A send of a method that may change something (any but
+  GET, HEAD, OPTIONS) to it is asked first with the environment's name typed, and a run of a
+  folder or a collection always; nothing is sent meanwhile.
+- **The response** (`response`): status, time, size and where it went (method, URL, the
+  environment), the body in a read-only editor (JSON indented, `overterm-api`'s `format`),
+  headers, tests and assertions. Each response is kept for the session, newest first
+  (`history::adding`, 20 a request); History shows one again, Compare the difference from it
+  to the newest (`history::difference`, the clock's own time on each side). An event
+  stream's events come with its end, not yet as they come.
+- **A GraphQL request** (New GraphQL Request; `graphql`) has a Schema tab: the schema read by
+  introspection from the request's own URL, headers and auth (`introspection`: the plan Send
+  would make, POST, the introspection query as its JSON body), kept by that URL for the
+  session — read once, again on Refresh, a failure tried again —, shown as GraphQL's own
+  language writes types (`graphql::text`, pure, the schema's own `__` types left out). Its
+  query goes as GraphQL's JSON (the core's plan).
+- **An environment** (a collection's Open Environment “…”) opens as its table: the Vars tab
+  over `vars`, each row with Secret, which moves the value to the platform's secret store
+  (under Swift's names), the name into `vars:secret` and out of `vars` — the file never holds
+  it (`form::make_secret`, pure) —; Not Secret brings the stored value back into the file. A
+  send fills a secret in from the store.
+- **A collection's files** (`files`, `manage`): New Request, New Folder and Rename… ask a
+  name in a field over the tree's foot (Return does it, Escape doesn't), as Swift names them
+  (`fileName`: no slash or colon; a request after its folder's last `seq`; a rename moves the
+  file and writes its meta name, a folder's in its folder.bru). A request open follows its
+  file; one with an edit not saved isn't renamed under it ("Save it first"). Duplicate makes
+  "<name> copy" beside it. ⌫ or Move to Trash… asks, then the platform's Trash (an isolated
+  run's folder): never removed for good; what of it is open closes.
+- **A collection made or imported**: a checkout without one offers New Collection… (bruno.json
+  as Swift writes it, a Local environment) and Import…, which takes an OpenAPI document (JSON
+  or YAML), a Postman collection or a `.http` file from the system's dialog
+  (`files::read_import`, the core's importers) and writes it as a collection of its own
+  (Swift's `writeCollection`) in `bruno/`, or beside it when that is taken. What couldn't
+  come across is said under the tree, not in an alert. New Request from cURL on the
+  Clipboard makes the command a request in the folder (`curl::parse`).
+- **A run** (Run Folder, Run Collection; `run`): the core's `Runner` off the interface's
+  thread, each request read from its file — its saved text — and set up as a send is, the
+  run's own variables carried from one to the next; a row a request as it goes, Stop, and
+  Copy Report (`agent::summary`). The results go into each request's history; the run is
+  shown in a request's place, a tab of its own.
+- **Under the address** are the names the URL and headers use that nothing defines now
+  (`plan::unresolved`), or what the last thing done said: Copy as cURL (`Plan::curl`, or why
+  nothing was copied) and Prettify (a JSON body indented, or left as it is with why).
+
+## The Databases page (`overterm-database-page`)
+
+`desktop/crates/db` is the page (⌥⌘B, or Ctrl+Shift+X and B), over the window as Docker's
+is: Swift's panel and its consoles in one place, so the app's editor tabs and the sidebar are
+left as they are. `Databases` is the app's: the store over `connections.json` (Swift's file
+and keychain items), the drivers (`overterm-database-drivers`, with a runtime of their own,
+made at the first connection opened), and a `Session` a connection. `DatabasePage` is a
+window's: the tree, what is open of it, the form.
+
+- **It reads only while it shows.** Hidden, nothing is opened and no catalog read; a session
+  open stays open. A schema's tables are read as it opens.
+- **The form** (`form`, pure; `sheet`) asks what Swift's asks for each kind. A secret typed
+  stays in memory (`secret`: dots, never copied out) until Save hands it to the store, which
+  gives it to the platform's secret store (an isolated run's in memory); the file never has
+  it. Test Connection opens a driver of its own and closes it.
+- **Every change that can't be undone asks first**: Delete (its secrets go with it).
+- **A console a connection** (`console`; `c`, a connection's New Console, a table's ↩ with
+  its rows' statement — `statements`, pure): an `EditorPane` over its text, kept in
+  `Database/Consoles/<name> — <id>.sql` as Swift names it. ⌘↩ runs the selection's
+  statements or the one at the caret, ⇧⌘↩ all; one after another, a failure stops the rest. A
+  statement that destroys is asked first (`database.confirmDestructive`; production always,
+  its name typed; what Kafka or Connect names typed), a read-only connection refuses a write
+  in its driver and isn't asked. Stop (⌘.) asks the server to stop it where the driver can,
+  and its answer isn't waited for. A connection not open is opened first.
+- **The result** (`grid`) is a `resource-list` list: only the rows in sight are drawn, so
+  100,000 scroll as ten do (`database.rowLimit` rows fetched). A header sorts the fetched
+  rows here (`export::sorted_indexes`); ⌘C copies the chosen rows (all where none is) as
+  tab-separated text, the menu in each of the export's formats.
+- **A result's rows edited** (`edit`, `row`): its kind's own way (`TableEditing::editable_result`:
+  documents, items, hits, nodes), else the SQL way — one table (`EditableQuery`), its key, its
+  columns from the catalog —, or why not, said. ↩ on a row is its values in a sheet; ⌫ marks
+  the chosen rows deleted; nothing is sent until Save (⌘S), which shows every statement the
+  driver makes (`save_confirmation`; production's name typed), applies them together in the
+  driver and reads the rows again. A read-only connection saves nothing and isn't asked.
+- **The Server page** (`server`; a console's Server button where the driver has
+  `Monitoring` parts): each tab its own read, the one shown read again every 5 s, Slow Queries
+  and Sizes when they open; nothing is read while the page or the console isn't on screen.
+  It only reads: stopping a session is still to come.
+- **The Users page** (`users`; a console's Users button where the driver has
+  `UserManagement`): users and roles, a user's grants as it is chosen; New User… and Drop…
+  made by the engine's own `UserStatementMaking`, asked first with every statement shown (a
+  password masked; Drop with the user's name typed, as Swift's; production's name typed), sent
+  once and kept nowhere. A read-only connection changes nothing and isn't asked. Read only
+  while it shows.
+
 ## The Kubernetes page (`overterm-kubernetes`)
 
 `desktop/crates/kubernetes` is the page (⌥⌘J, or Ctrl+Shift+X and J). `Clusters` is the
@@ -2967,6 +3784,42 @@ cluster, kind and namespaces it looks at.
   pods by phase, the workloads, the nodes and the warnings, followed as a list is and only
   while it shows, all of them within the watches that one list may have. What it couldn't
   read it says, and calls nothing fine before all of it was read.
+- **A log is searched as it is read**: text or an expression, kept or marked, what to leave
+  out, a list of its errors, and all of a container from a line's time on.
+- **An object says what is wrong with it** (`kube-detail`'s `health`): the findings of its own
+  fields on its Overview, those that need other objects on the cluster's. Of the lists that
+  are read for that only the fields that a check reads are kept (`health::slim`).
+- **Helm's releases are listed by their records' labels alone** (`helm`), as metadata. What
+  is in a record is asked for by a press on Values, Manifest, Notes or a comparison: that one
+  Secret, for as long as its release is open on a page that shows. `kube-detail` masks it
+  before anything else sees it (`helm::opened`); a part of a manifest that can't be read
+  whole is left out, and said. On production the person is asked first, once. Of any other
+  Secret only the name is known.
+- **GitOps is read in one section** (`gitops`; what it means is `kube-gitops`): Argo CD's and
+  Flux's kinds, each once as rows that are followed and once as objects, and after that only
+  the object whose row changed. Where a cluster has no Applications, the apps are made of the
+  marks that Argo CD leaves on what it deploys: rows first, then one object at a time, within
+  one minute's places for all pages. What was read stays for five minutes after the section
+  showed. The rows are made off the main thread and drawn here; the section tells the page
+  what was pressed and never reaches into it, for the page is at work meanwhile.
+  An app of marks has a page of its own (`gitops/marked`): its objects with what is under
+  them, read once, and six rows that say where its Application would know more. An object is
+  opened over it, and Escape or `[` leads back to it.
+- **An object's YAML is without who wrote what and without `kubectl`'s copy of it.** "As
+  served" asks for the object once more and shows both (`detail/served`), until it is pressed
+  again; what looks secret in the copy is masked too, and a Secret has none.
+- **Who may reach a pod** (`reach`) is told by the standard NetworkPolicies and says so above
+  each answer. A rule that can't be read allows nothing; what isn't known is undecided.
+- **Space is a glance** (`quick`): each part asked for once, and not for a row that somebody
+  only passes. `C` sets the same object of another place beside it (`compare`), without what
+  differs wherever one is.
+- **An agent is told why something isn't well** (`asking`): `a`, a row's menu, the button
+  beside an object's name or an app's. The object opens, so that the person sees what is told
+  of it: what is wrong, what it says of itself, its newest fifteen events, which are read for
+  this alone, and the line by which `kubectl` reads more (`kube-detail`'s `brief`). What a tool
+  deploys and an app of marks are told as `kube-gitops` puts them. On production it says that
+  nothing may be changed there. No environment is in it, no ConfigMap and no Secret, and of
+  what nothing is wrong with nothing is asked. A chart isn't handed over yet.
 - **It only reads.** No write, no shell, no port forward. Each of their keys, and each line
   of a row's menu, is there, greyed, and says why (`keys`). So does what isn't built yet.
 - **Production is what the person marked** in `kubernetes.contexts`, and nothing else is
@@ -2975,10 +3828,81 @@ cluster, kind and namespaces it looks at.
   its context and namespace, quoted for a shell.
 - **On Windows it says why it can't connect yet**: the way there is a socket that `net`
   doesn't open there.
-- **What it remembers** is which context, which namespaces of each, and each kind's columns
-  and sort (`remembered`): names and no more.
+- **Its switcher lies over any tab** (`switcher`) and looks at the cluster by the page, which
+  is held for as long (`Page::hold`): the contexts, the namespaces' names and the rows of the
+  kind it is on, and nothing else of it. What is picked opens the page, which goes on with
+  what was read.
+- **A terminal goes to a context by a file with names in it** (`overterm_kube::pin`): context,
+  cluster, user, namespace. It comes first in that terminal's `KUBECONFIG`, before the
+  person's own files, where the server and the credentials stay. The variable is set in the
+  words of the shell after it has read its own files, which may set one too. For production
+  it asks first. Nothing says of the tab that it is pinned, so one that is opened again after
+  a start is a plain one.
+- **What it remembers** is which context and which namespaces of each, in a file of its own,
+  and each kind's columns and sort and the detail's width, which the window keeps as every
+  page's (`remembered`): names and no more.
 
 The tests go to the stand-in server (`overterm-kube-fake`) through a kubeconfig of their own.
+
+### Changing something in a cluster (a design, not built)
+
+Restart, Scale and Delete come first, of one object at a time. All go the same way, and
+there is no other:
+
+1. **May it be at all?** The kind has the verb, and the context isn't `writable: false`.
+   Otherwise the key and the menu say why, and nothing is asked.
+2. **An access review**: whether this person may `patch deployments.apps/scale` there. A no,
+   or no answer, ends it. A review is a POST, though it changes nothing, so it can't go by
+   the proxy that everything is read by. It is made when somebody wants the change, not for
+   every row they pass; what was answered greys the verb for the next minutes.
+3. **What the question has to say** is read as everything is, by GET: how many replicas
+   there are now. Scaling to as many as there are is said to be so, and ends.
+4. **The question** (`Workspace::confirm`): the object, the context and the namespace, what
+   will happen, and the `kubectl` that would do the same. Production is in red, only where a
+   person marked it. The name has to be typed for what can't be undone.
+5. **Looked at once more**: the same cluster, user, class and `writable` as were reviewed,
+   and the kubeconfig read anew. If any of it is another now, nothing is sent.
+6. **One request**, and what became of it, in words. The list hears of it by its watch.
+
+**A write has a proxy of its own**, started after the yes, never before, and closed when the
+answer is there or after thirty seconds. Its flags let through one path to the letter
+(`--accept-paths=^…/deployments/cart/scale$`) and one method (every other is refused, by
+the same pattern that `GET` has now), beside what every proxy refuses. A review has one like
+it: that path, `POST`. The proxies that read stay as they are: one that was open before can't
+be used to change anything, and neither can one that stays open. While a write's proxy
+lives, for about a second, another program of this person could send the same method to the
+same object; it could start `kubectl` as well.
+
+They don't count toward `kubernetes.maxProxies`: a page that follows its lists has all the
+places, and a write must not wait for it. There is one write at a time in the app. A
+context that isn't connected, or whose sign-in is under way, takes none.
+
+**It is sent once.** No answer is no reason to send it again: after a connection that broke
+the page says that nobody knows whether it was done, and reads the object anew.
+
+**What comes back isn't kept.** A PATCH is answered with the whole object and a DELETE may
+be, a Secret's values with it. Only its metadata is asked for (`PartialObjectMetadata`), and
+of a success nothing is read but its code; of a refusal the `Status` message, its secrets
+masked.
+
+**Only a person can.** `Ways::write` takes a `Confirmed`, which holds the request and the
+context that was reviewed. It is made in one place, by the answer to the question, and can't
+be copied: one yes is one request. Nothing that serves agents has a way to make one, and a
+test looks for that.
+
+| | Request, as `kubectl` makes it | Name typed |
+|---|---|---|
+| Restart | strategic merge patch, `kubectl.kubernetes.io/restartedAt` on the template | no |
+| Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 on production |
+| Delete | DELETE, in the background, the object's own grace period | on production; a namespace; what deletes others with it: an Application, a Kustomization, a HelmRelease |
+
+`fieldManager` is `overterm`. What a namespace or a GitOps object takes with it is said for
+the worst case: it isn't counted in this version. An object that Argo CD deploys by its marks
+says that Argo CD may undo the change.
+
+The tests' server records each request with its method and body and refuses whatever a test
+didn't expect. The flags are tried with the `kubectl` that is installed against that server
+on 127.0.0.1: another path, another method and a second object must not come through.
 
 ## Terraform
 
@@ -3297,9 +4221,9 @@ thread that draws, and shown.
 - **Ask Why** hands a plan, an init, a validate, tests or an apply that has failed to an agent
   (`terraform::agent::failure`): the root, whether it is or may be production, terraform's
   version, the locked providers, who has the lock, what is wrong and the last lines, each
-  word masked once more. The person chooses whom in a menu, where the same words can be copied
-  and read first: an agent at work in that checkout in this window, or a new one in a tab of
-  its own. Nothing is typed to one that asks something (`Workspace::reply_with_lines`).
+  word masked once more. To which agent it goes is said in the window's one sheet for that
+  (Something handed to an agent), with the question to be changed and the last lines to be
+  left out.
   Of an apply only an explanation is asked for, and never a second one: the question says that
   a part may have been applied, with what was done, what failed and what never began by
   address, and where nobody knows how it ended it says just that. Its words are its own output
@@ -3400,12 +4324,17 @@ formats a text and has something against it.
   `active = false` whose files are there all the same, and a link in a root that git
   doesn't have.
   The command asks, once for what is there: another file, or one written over, is asked
-  about again. Their yes is kept until the app quits. Without a repository nobody
+  about again, also one that came while the question stood. Their yes is kept until the
+  app quits. Pressed during a save's validate, it validates once more after that. Without a repository nobody
   brought them.
 - **terraform-ls waits for the same yes** (`Terraforms::may_start`): it starts the
   providers too, as soon as a file is open, and those of every folder in the checkout,
-  so all of that is looked at, each time a file is opened. The foot says that it waits,
-  and a press there asks. It runs the terraform of `terraform.path`. For the servers of
+  so all of that is looked at, each time a file is opened and once more after the yes.
+  The foot says that it waits, and a press there asks. While one may run the checkout is
+  watched (`follows.rs`), git's index with it: where such a provider comes or changes,
+  the server is ended at once with all it started, and waits again
+  (`Servers::hold_providers`). A folder that can't be watched whole, or is a home folder,
+  is looked at once a minute. It runs the terraform of `terraform.path`. For the servers of
   other languages, whether a project is trusted is still to be decided.
 - **A folder that needs an init is said to**, and not looked at again with each save.
   A press opens a terminal in it with `terraform init` typed and not run: it fetches
@@ -3749,7 +4678,7 @@ the terraform they have set.
   production root isn't shown.
 - **A test with real providers is asked about each time**, runs on a root whose state is
   elsewhere only where the person has said that it may be written to, and never on
-  production. One that is mocked runs at once.
+  production. Both are looked at again after the yes. One that is mocked runs at once.
 - **What it reads** is written from `agent::ForAgent` alone, and the bridge masks it once
   more. A run is told only to an agent of the same checkout, and a plan is compared only
   with those of the same repository's worktrees.
@@ -4125,6 +5054,75 @@ Sizes are `du`'s to the kilobyte on both. `cargo run --release -p overterm-disk
 --example measure_disk` says them again; `… checkout <folder>` and `… idle` the
 others.
 
+### The page (`overterm-disk-page`)
+
+`desktop/crates/disk` draws it over the core's `Census`, `Meter` and `Guard`, in
+the list that others use too (`overterm-resource-list`). What a figure means, how
+rows are grouped, filtered and worded is the core's.
+
+- **It reads while it shows.** Its handles live from `set_shown(true)` to
+  `set_shown(false)`; turned off in the settings there are none. Only what the
+  scope lets in sight is walked, so that one checkout looked at alone costs one.
+- **Which checkouts there are** is what the tabs of all windows say, and Git of
+  each of their repositories (`known`): a worktree without a tab is there too.
+  What isn't known, whether a branch is merged or which agent made it, is left
+  out and not guessed.
+- **A figure has its age.** The line below says when the oldest one in sight was
+  read. What was read is kept in the app's own folder, sizes and times only
+  (`disk.keptReadings`), and is there the next time with that age; it is read
+  again where it is old.
+- **Rows are made off the window's thread** (`making::Job`), one job at a time.
+  What a checkout frees where others lie inside it is counted once for each
+  reading.
+- **What a system can't tell is a dash**, a sentence or `≥`, never a zero.
+- **Only `Cleaner` takes anything away** (`doing`). ⌫ in Folders, or `c` in Tools,
+  asks it in three steps: what the row already says refuses at once, with why;
+  then each folder is looked at again, off the window's thread, and
+  `Workspace::confirm` asks in the core's words; after the yes it is all read once
+  more, one by one, just before each goes. What stays is said over the window.
+  Dependencies in a checkout with an open tab, and anything in one that is
+  production or may be, have their name typed. Which is, the guard of agents'
+  writes says (`Agents::may_be_production`), which asks Terraform's `Judge`.
+- **What goes on in a folder** (`around`) is the Activity sampler's processes, the
+  containers that mount it and a terraform in its checkout. An engine that can't
+  be asked (over ssh, a named pipe, or off in the settings while it answers) is a
+  reason to stay.
+- **Delete Permanently… is for build output alone**, one folder at a time, from the
+  menu and on no key. The core refuses the rest (`Policy::delete_refusal`), its
+  name is typed each time, and it takes the same steps. One that was stopped half
+  way is read again, and what is left of it is said.
+- **A disk that is almost full is said once** (`room`), in the corner of the window
+  in front, with the way to Tools; who isn't there is told as they come back
+  (`disk.lowSpaceNotifies`). The disks are asked once a minute while there is a
+  window, and not at all in an isolated run.
+- **Other views lead here by `overterm_disk_page::show(Link, …)`**: Tab Info to the
+  tab's checkout.
+- **Ticks (`x`)** hold what may go, once: what lies in a ticked folder isn't
+  ticked too. They follow each new reading, and a scan older than ten minutes is
+  read again before the question.
+- **A tool's own command is typed into a new tab, never run** (`Hands`).
+- **A worktree goes by the app's one removal** (`Hands::remove_worktree`), the same
+  as from the board of tasks: `overterm_tasks::removing` says what would be lost,
+  and it is asked about there. `DiskPage::stays` says why another one can't.
+- **Folders reads a checkout, or a folder that the person chose** (`scanning`),
+  their home too. Such a one is walked because they asked, goes on while another
+  section is looked at, and isn't walked again for being seen again. Nothing in it
+  is ticked, and it has no treemap: both need a checkout's classes.
+- **A reading is compared once with an earlier one** (`compared::Histories`), for
+  all windows: Changes and the column of that name. Sizes are written down for
+  folders in a checkout alone, and for none with `disk.history` off.
+- **The treemap is a picture of the list** (`map`): its rows, its choice, ← and →
+  beside. The list says each row to who can't see it.
+- **Volume says where each figure comes from** (`volume`), and `≥` or "not known"
+  while not every checkout and tool was read. Only the app itself asks the Mac for
+  its snapshots; a test's never does.
+- **What Grew compares with a checkpoint** (`grown`). One is taken when the page
+  stops looking at Checkouts or at What Grew, of what was read anyway and whole:
+  tools and agents' files only where they were measured within the hour.
+- **Tests move things only in a home and a trash of their own** (an isolated
+  `Platform`), and on the Mac alone: elsewhere cleaning is off, and they check
+  that it says so.
+
 ### To compare by hand on Windows
 
 Its half compiles and is tested on GitHub's Windows machine alone: also that a
@@ -4451,6 +5449,89 @@ agent's turn ended, before Overterm typed to one, and before another was put bac
 40,000 files of 5 KB and 20,000 ignored ones: 6.8 s for the first, which reads every
 file, then 0.3 s with nothing changed, 0.5 s for a turn of twelve files, for the
 question and for the restore each; the store took 3 MB.
+
+**In the app** (`desktop/crates/app/src/records.rs`) one is taken when an agent's turn ends
+and before the app types to it. The window says when that is (`Host::agent_is_at`, `Moment`):
+
+- **A turn ends** where the agent says that it stopped, is done, failed, or waits for the
+  person (`Event::ends_a_turn` in `overterm-layout`), and only in a pane where an agent runs.
+  One that gives no sign has no such end; it has a checkpoint before each prompt.
+- **Before a prompt** is in the one way by which words go to an agent (`answering`), so it
+  holds for the Inbox, for New Task and for whatever types there later. What the person types
+  in the pane himself isn't one.
+- **Nobody waits for it.** While git is at one, what comes for the same folder is one more at
+  most, and a turn's end isn't lost for a prompt.
+- They lie in the app's own Support folder, `Checkpoints`: the preview has its own, and takes
+  none of the Swift app's over. Those of checkouts that were deleted go ten seconds after the
+  start. `agents.checkpoints` turns them off.
+
+**Checkpoints** (`desktop/crates/checkpoints-view`, `overterm-checkpoints-view`) is a view at the
+right, with a line in the View menu and no key: the files that are other than at a checkpoint,
+each with the reason that its agent gave, and Restore….
+
+- **Since when**: the last checkpoint that the checkout differs from (`first_choice`), or the
+  one that the person picks from the menu.
+- **Why** is read from the agents' own logs (`overterm_usage::edits`) after the files are
+  there, and only edits since the checkpoint count. The newest reason stands under the file;
+  a press opens the file's lines and up to three reasons. An agent whose logs aren't read is
+  named, where no reason was found.
+- **It reads only while it is on screen**: as it comes, every 15 seconds, and whenever a
+  checkpoint was taken. Each reading is one picture of the checkout (0.3 s of git with 40,000
+  files), so there is no watcher.
+- **Restore… asks**, with the files by name, what goes first, twelve at most and how many
+  more, and with the agents that work in that checkout. If the checkout isn't the same any
+  more after the yes, nothing is written and the new question is asked. What was cut off is
+  offered to be finished, undone or left.
+- **It isn't the changes pane**, which stages, commits and shows the whole diff, and has Swift's
+  Changes' command and key to itself. That one opens this for the checkout of the tab in front
+  with `workspace.show_panel(overterm_checkpoints_view::CHECKPOINTS.id, window, cx)`.
+- **Not there yet**: By Reason, and unticking a file in the question (the core can).
+
+**Prompts that wait** (`desktop/crates/app/src/prompts.rs`; `overterm_agents::queue` says when).
+Queue a Prompt for This Agent… (`agents.queuePrompt`: the palette, the File menu, a pane's own menu; it has no
+key) shows what waits for the agent of a pane. Each prompt is typed once that agent's turn is over
+and nothing is asked in its tab.
+
+- **When a turn is over is the word of the agent's hooks**, and of nothing on the screen: Claude
+  Code's, started from Overterm, and not on Windows (`hooks::settings`). They post to the pane's
+  own address on the bridge (`Host::hook`), and with them the tab says what Claude asks to run.
+  `agents.hooks` turns them off. Without them nothing is sent, and the sheet says so.
+- **It goes by `reply_with_lines`** as New Task's does: never into a question, never into a shell.
+  What couldn't be typed is back in its place; what stands in the agent's field without its Return
+  is no longer in the queue, which is then paused, and the person is told.
+- **When the agent ends, what is left is paused**: it was for that one.
+- **One with a time**, once or every day, is kept in the session (`panePrompts`, ours: Swift has
+  another form under another name). It is paused the next time unless its agent goes on there.
+- **Known**: one that begins no turn (a slash command) leaves the next at "waits for the last one
+  to start" until a turn has gone by.
+
+## Links
+
+`overterm://` links are read by `overterm_links` (`core/crates/links`), whole or not at all, as
+Swift reads them (`Tests/Answers/links`), and done by `desktop/crates/app/src/links.rs`. What only
+this app has is in `links/read.rs` beside it: `attention`, `new-task` and a folder of Windows. Any page can hold one, so a link goes to a place or
+opens a sheet: it starts nothing, types nothing and changes nothing by itself.
+
+| Link | What it does |
+|---|---|
+| `overterm://tab?id=…&name=…` | goes to that tab: by its id in this run (a UUID made of the run and the tab), else by a name that only one open tab has |
+| `overterm://attention` | goes to the tab that needs you first |
+| `overterm://new-task` | opens New Task's sheet |
+| `overterm://open?path=/a/folder` | asks, then opens a tab there. The question shows where the path really leads |
+| `overterm://settings`, `overterm://settings/<key>` | read, and refused: there is no settings page yet |
+| `overterm://review?repo=owner/name&number=12` | read, and refused: there are no reviews yet |
+
+- `attention` and `new-task` aren't Swift's: with `open` they stand in for its three Shortcuts
+  actions, which only Swift can have. A shortcut opens the link in their place.
+- **A link that comes while something is asked is refused**, never put behind the question. A
+  refusal says why in the window's corner and never repeats the link's own words.
+- **Folders are this computer's**: `/net`, `/network` and Windows' `\\host\share` are refused
+  before anything looks there, and again for what a path turns out to be.
+- **Links come only to the shipped app** (`links::come_here`): the bundle of `App::OVERTERM` claims
+  the scheme, the preview's doesn't, and a preview or an isolated run asks the system for none.
+  Copy Link to Tab is there under the same condition. To try one: `overterm-app 'overterm://…'`.
+- **Linux and Windows** hand a link to a new process as its argument, and it is done there. Nothing
+  registers the scheme on them yet, and nothing hands a link to an Overterm that already runs.
 
 ## An agent that is isolated
 
@@ -5324,7 +6405,8 @@ elsewhere, beside one that somebody is trying. `overterm-bundle`
   installed, and nothing tells the system about it.
 - **What is in it**: the app and the three programs that read files in
   `Contents/MacOS`, which is where the app looks for them; the `overterm` command
-  in `Contents/Helpers`, a folder that can be on a `PATH` without the others; the
+  in `Contents/Helpers`, a folder that can be on a `PATH` without the others, and is
+  the first on that of each of the app's panes (`helpers`), nowhere else; the
   licences and the icon. Fonts, themes, grammars and the terminal's description
   are inside the app's own program. 80 MB in all, 58 of them the app: what its
   functions are called stays in, so that a crash report can be read.
@@ -5349,6 +6431,7 @@ from one is tried by hand.
 |---|---|
 | Open it beside the shipped app; ⌘-Tab, the Dock, the menu bar | Two apps, by name and icon; its own tabs, none of the other's |
 | A 3D file, a PDF and a picture | Each shown: its reader was found |
+| `which overterm` in a tab, then in another terminal | The bundle's own; what was there before, if anything |
 | `ls ~/Library/Application\ Support` before and after | One new folder, "Overterm Preview" |
 | Finder's Open With on a text file, and a web link in Mail | No preview among them |
 | A second `make rust-app`, then open it again | The same tabs, the same settings |
@@ -5425,7 +6508,8 @@ Swift app's fields (`group`, `name`, `version`, `license`, `url`), with
 It holds the crates in `overterm-app` for `deny.toml`'s targets, not those that
 only run in a build or a test (build scripts', procedural macros'), then
 Ghostty's terminal core, what is linked into it, the fonts, tree-sitter's
-grammars and Helix's queries, and Zig's and Rust's own libraries.
+grammars and Helix's queries, Zig's and Rust's own libraries, and DuckDB's
+release library.
 
 **The list isn't checked in.** It is made from `Cargo.lock` and the crates' own
 sources, so it can't fall behind and two people can't conflict over it: a
@@ -5440,17 +6524,80 @@ and CI fails (`make rust-licenses CHECK=1`) when one is missing or out of date:
   pass and a new series is looked at. Where the authors gave no text, `note`
   says so. A line whose crate is gone or has its own text now is refused.
 - `pinned/<part>`: what isn't a crate. `pin` is a line that has to stand in
-  `pin_file`: a new Ghostty, Zig or Rust asks for its texts to be looked at.
+  `pin_file`: a new Ghostty, Zig, Rust or DuckDB asks for its texts to be
+  looked at. `group` names its group ("Database" for DuckDB), else it is
+  "Terminal and runtime".
 
 cargo-about was tried in its place (0.9.3). For a crate without a text it fills
 in a blank one ("Copyright (c) <year> <copyright holders>"), it shows one
 crate's copyright line under another's name, and it lists procedural macros.
 
+## Scenarios
+
+`desktop/crates/e2e` (`overterm-e2e`) tries the app end to end, from inside it:
+a scenario drives one fresh window of an isolated run through `Drive`, and
+never the desktop's input, so it can't type into anything else on the screen.
+What the Swift scenarios asked, and which of it a scenario here will ask, is
+in `docs/scenarios/`, a file an area.
+
+- **A scenario is a file in its area's folder**, `src/areas/<area>/<name>.rs`
+  with `pub fn scenario() -> Scenario`, named once in that folder's `mod.rs` by
+  `crate::scenarios![…]`. Its name is `area::name`. The areas are declared once,
+  an issue each; adding a scenario changes no file another area uses. A Rust
+  module has to be named by its parent anyway: that one line registers it too.
+  A link-time registry (inventory, linkme) would save nothing, and a build
+  script that found the files would hide them from rustfmt and the editor.
+- **Most need no screen** (`Needs::Headless`: GPUI's test window, seconds); one
+  that needs a picture, the system's drag or full screen says `.window()`, and
+  one for a system's own things `.only(&[System::Mac])`.
+- **A check** is `run.check(what, ok, || what was seen)`, said as the Swift ones
+  were (`E2E PASS area::name: …`, `E2E FAIL … — why`, `E2E DONE <failures>`). A
+  scenario that panics, checks nothing, or names a command `keybindings.json`
+  doesn't have fails; the others still run. `runner::select` takes
+  `area::name`, `area` or `*`, and a word that names nothing is an error.
+- **A server it needs is a fake** (`overterm-fakes`); its files are the isolated
+  run's (`Drive::platform`). Nothing of the person's is reached.
+
+**What the window has to give** (issue-tracker#160) is `Drive`, over GPUI's test
+window and over a real one, the app one fresh isolated run a scenario:
+
+- `view()`: the window as text, a tree of what is drawn (`View`): each node its
+  role (`window`, `strip`, `tab`, `pane`, `button`, `field`, `row`…), the id the
+  code gave it, stable across runs (`tab.1`), its states (`selected`,
+  `focused`, `disabled`), the words it shows — never a secret's. Its text form,
+  a line a node (`tab #tab.1 [selected] "zsh"`), is what the diagnostic mode
+  can write too; `View::parse` reads it back.
+- `perform(id)`: a command by its `keybindings.json` id, as its menu item or
+  key would do it, or why it couldn't.
+- `press(id)`: the node with that id pressed, as a click on it.
+- `type_text(text)`: to what has the keyboard, through the app's own input.
+- `settle(most)`: the app run until it has nothing left to do.
+- `platform()`: the isolated run it is.
+
+**Without a screen it is the app's own** (`desktop/crates/app/src/e2e.rs`): each
+scenario gets a fresh `TestAppContext`, an isolated `Editing` and its first
+window, bash where there is one (its integration says the folder). `cargo test
+-p overterm-app e2e::` runs `app` and `window`; `OVERTERM_E2E=window::splits`
+(or an area, or `*`) picks others. The window describes itself
+(`Workspace::describe`, `overterm-window`'s `described.rs`): ids are the code's
+numbers while the window lives (`tab.<n>`, `island.<n>`, `pane.<n>`), a panel's
+by its id (`panel.<id>`, `icon.<id>` its icon in the rail, `aside.<id>`,
+`page.<id>`), `menu.<label>` a line of the open menu, `answer.<n>` a button of
+what the window asks inline, and `prompt.<label>` a button of what the system
+asks (the test window's prompt). `tab.<n>.close`, `.menu` and `.mark` are its ×,
+a right press and a ⌘-press. Every window is a root, the front one `[front]`:
+the driver takes a new window as the front one, as the system does, and
+advances the app's clock with the real one while it settles, so that what
+waits a second (the session's write) waits one. A real window's driver, and
+with it the scenarios that say `.window()`, is still to come; the runner's
+stand-in (`tests/runner.rs`) stays.
+
 ## CI
 
 `.github/workflows/rust.yml` runs for pull requests into `rust` and pushes to
 it: formatting, licences, their texts and advisories on Linux; clippy with warnings refused,
-the tests and the app's build on macOS, Linux and Windows. A push builds the
+the tests and the app's build on macOS, Linux and Windows, DuckDB's pinned
+library fetched first for its crate (Building, DuckDB). A push builds the
 app in release. The Swift app's CI (`ci.yml`), its version rule with it, is for
 `main` alone and doesn't run for `rust`.
 
