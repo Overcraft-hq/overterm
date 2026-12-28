@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 overterm-database = { path = "../database" }
 overterm-database-tls = { path = "../database-tls" }
+sha2.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] }
 zeroize.workspace = true
 

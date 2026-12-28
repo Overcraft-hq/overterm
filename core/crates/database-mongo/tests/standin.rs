@@ -25,6 +25,8 @@ use zeroize::Zeroizing;
 struct Behaviour {
     /// A secondary whose primary is at this port.
     primary_at: Option<u16>,
+    /// A replica set member: its writes go in transactions.
+    replica: bool,
     seen: Arc<Mutex<Vec<String>>>,
 }
 
@@ -100,7 +102,14 @@ fn answer(
         Some(Value::String(it)) => it.clone(),
         _ => String::new(),
     };
-    behaviour.seen.lock().unwrap().push(format!("{name}@{database}"));
+    let mut flags = String::new();
+    if body.get("lsid").is_some() {
+        flags.push_str(" in a transaction");
+    }
+    if body.get("startTransaction").is_some() {
+        flags.push_str(", started");
+    }
+    behaviour.seen.lock().unwrap().push(format!("{name}@{database}{flags}"));
     match name.as_str() {
         "hello" => {
             let mut said = vec![
@@ -108,6 +117,9 @@ fn answer(
                 ("maxWireVersion", Value::Int32(21)),
                 ("saslSupportedMechs", Value::Array(vec![text("SCRAM-SHA-256")])),
             ];
+            if behaviour.replica {
+                said.push(("setName", text("rs0")));
+            }
             if let Some(port) = behaviour.primary_at {
                 said.push(("primary", text(&format!("127.0.0.1:{port}"))));
             }
@@ -196,6 +208,50 @@ fn answer(
             };
             ok(vec![("n", Value::Int32(count))])
         }
+        "update" | "delete" => {
+            let key = if name == "update" { "updates" } else { "deletes" };
+            let first = match body.get(key) {
+                Some(Value::Array(items)) => items.first().cloned(),
+                _ => None,
+            };
+            let id = match first {
+                Some(Value::Document(it)) => match it.get("q") {
+                    Some(Value::Document(q)) => q.get("_id").and_then(Value::int),
+                    _ => None,
+                },
+                _ => None,
+            };
+            ok(vec![("n", Value::Int32(if id == Some(9) { 0 } else { 1 }))])
+        }
+        "commitTransaction" | "abortTransaction" | "createUser" | "dropUser" => ok(vec![]),
+        "usersInfo" if matches!(body.get("usersInfo"), Some(Value::Document(_))) => refused(
+            13,
+            "Unauthorized",
+            "not authorized on admin to execute command { usersInfo: { forAllDBs: true } }",
+        ),
+        "usersInfo" => ok(vec![(
+            "users",
+            Value::Array(vec![Value::Document(doc(vec![
+                ("user", text("ann")),
+                ("db", text("shop")),
+                (
+                    "roles",
+                    Value::Array(vec![Value::Document(doc(vec![
+                        ("role", text("readWrite")),
+                        ("db", text("shop")),
+                    ]))]),
+                ),
+            ]))]),
+        )]),
+        "rolesInfo" if database == "shop" => ok(vec![(
+            "roles",
+            Value::Array(vec![Value::Document(doc(vec![
+                ("role", text("auditors")),
+                ("db", text("shop")),
+                ("isBuiltin", Value::Bool(false)),
+            ]))]),
+        )]),
+        "rolesInfo" => ok(vec![("roles", Value::Array(vec![]))]),
         "serverStatus" => refused(
             13,
             "Unauthorized",
@@ -492,5 +548,102 @@ fn the_server_page() {
     let before = seen.lock().unwrap().len();
     let refused = block_on(reader.monitoring().unwrap().stop_session("5", false));
     assert!(matches!(refused, Err(DatabaseError::ReadOnly(_))));
+    assert_eq!(seen.lock().unwrap().len(), before);
+}
+
+fn save(sql: &str) -> overterm_database::editing::EditStatement {
+    overterm_database::editing::EditStatement::new(sql.into(), None)
+}
+
+const ONE: &str = "db.getSiblingDB(\"shop\").getCollection(\"users\").updateOne({ \"_id\": 1 }, { \"$set\": { \"name\": \"x\" } })";
+const GONE: &str = "db.getSiblingDB(\"shop\").getCollection(\"users\").updateOne({ \"_id\": 9 }, { \"$set\": { \"name\": \"x\" } })";
+const DELETE: &str = "db.getSiblingDB(\"shop\").getCollection(\"users\").deleteOne({ \"_id\": 2 })";
+
+fn writes(seen: &Arc<Mutex<Vec<String>>>) -> Vec<String> {
+    seen.lock()
+        .unwrap()
+        .iter()
+        .filter(|it| !it.starts_with("hello") && !it.starts_with("sasl"))
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn a_standalone_servers_save_goes_one_by_one() {
+    let standin = Standin::new();
+    let behaviour = Behaviour::default();
+    let seen = behaviour.seen.clone();
+    let port = standin.start(behaviour);
+    let driver = standin.driver(config(format!("127.0.0.1:{port}")));
+    let editing = driver.editing().expect("documents are edited");
+    assert!(block_on(editing.save_note()).starts_with("One by one"));
+    block_on(editing.apply(vec![save(DELETE), save(ONE)])).expect("saved");
+    let stopped = block_on(editing.apply(vec![save(GONE), save(ONE)])).unwrap_err();
+    assert!(
+        stopped.to_string().ends_with(
+            "found 0 documents, not 1 — it may have been changed or deleted since it was read."
+        ),
+        "{stopped}"
+    );
+    assert_eq!(writes(&seen), ["delete@shop", "update@shop", "update@shop"]);
+    let refused = block_on(editing.apply(vec![save("db.users.find()")])).unwrap_err();
+    assert!(refused.to_string().starts_with("Not a write: "), "{refused}");
+}
+
+#[test]
+fn a_replica_sets_save_is_one_transaction() {
+    let standin = Standin::new();
+    let behaviour = Behaviour { replica: true, ..Behaviour::default() };
+    let seen = behaviour.seen.clone();
+    let port = standin.start(behaviour);
+    let driver = standin.driver(config(format!("127.0.0.1:{port}")));
+    let editing = driver.editing().unwrap();
+    assert!(block_on(editing.save_note()).starts_with("In one transaction"));
+    block_on(editing.apply(vec![save(DELETE), save(ONE)])).expect("saved");
+    assert!(block_on(editing.apply(vec![save(ONE), save(GONE)])).is_err());
+    assert_eq!(
+        writes(&seen),
+        [
+            "delete@shop in a transaction, started",
+            "update@shop in a transaction",
+            "commitTransaction@admin in a transaction",
+            "update@shop in a transaction, started",
+            "update@shop in a transaction",
+            "abortTransaction@admin in a transaction",
+        ]
+    );
+}
+
+#[test]
+fn users_fall_back_to_the_auth_database_and_read_only_changes_nothing() {
+    use overterm_database::monitoring::Monitored;
+    use overterm_database::users::UserStatement;
+    let standin = Standin::new();
+    let behaviour = Behaviour::default();
+    let seen = behaviour.seen.clone();
+    let port = standin.start(behaviour);
+    let mut config = config(format!("127.0.0.1:{port}"));
+    config.auth_source = "shop".into();
+    let driver = standin.driver(config.clone());
+    let manage = driver.user_management().expect("MongoDB has users");
+    let Monitored::Value(users) = block_on(manage.users()).unwrap() else { panic!() };
+    let names: Vec<String> = users.iter().map(|it| it.display()).collect();
+    assert_eq!(names, ["ann@shop", "auditors@shop"]);
+    assert_eq!(block_on(manage.statements()).form().account_fill.as_deref(), Some("shop"));
+    let create = "db.getSiblingDB(\"shop\").runCommand({ \"createUser\": \"bo\", \"roles\": [], \"pwd\": \"pw\" })";
+    block_on(manage.run(vec![UserStatement::new(create)])).expect("ran");
+    assert_eq!(writes(&seen).last().unwrap(), "createUser@shop");
+
+    config.read_only = true;
+    let driver = standin.driver(config);
+    let before = seen.lock().unwrap().len();
+    assert_eq!(
+        block_on(driver.user_management().unwrap().run(vec![UserStatement::new(create)])),
+        Err(DatabaseError::ReadOnly("a user change".into()))
+    );
+    assert_eq!(
+        block_on(driver.editing().unwrap().apply(vec![save(ONE)])),
+        Err(DatabaseError::ReadOnly("a write".into()))
+    );
     assert_eq!(seen.lock().unwrap().len(), before);
 }

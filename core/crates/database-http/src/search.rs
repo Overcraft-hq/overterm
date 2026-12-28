@@ -123,6 +123,10 @@ impl Search {
         self.product.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
+    pub(crate) fn config(&self) -> &Connection {
+        &self.config
+    }
+
     fn title(&self) -> &'static str {
         self.config.kind.title()
     }
@@ -345,6 +349,14 @@ fn table(schema: &str, name: &str, is_view: bool, detail: Option<String>) -> Cat
 
 impl Driver for Search {
     fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+
+    fn editing(&self) -> Option<&dyn overterm_database::editing::TableEditing> {
+        Some(self)
+    }
+
+    fn user_management(&self) -> Option<&dyn overterm_database::users::UserManagement> {
         Some(self)
     }
 

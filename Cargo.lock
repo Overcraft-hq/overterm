@@ -5389,10 +5389,12 @@ dependencies = [
  "overterm-database-tls",
  "overterm-net",
  "overterm-platform",
+ "regex",
  "ring",
  "serde_json",
  "sha2",
  "tempfile",
+ "unicode-segmentation",
  "zeroize",
 ]
 
@@ -5534,6 +5536,7 @@ dependencies = [
  "overterm-database",
  "overterm-database-tls",
  "serde_json",
+ "sha2",
  "tokio",
  "zeroize",
 ]

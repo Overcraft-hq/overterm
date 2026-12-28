@@ -1,0 +1,495 @@
+{"answer":{"account":null,"account-fill":null,"create-databases":false,"create-roles":false,"grant-kinds":[],"grant-option":false,"grants-note":"Its tokens, by description and what each may do — never a token's value. Revoke deletes one.","login":false,"no-grants":"No tokens.","noun":"User","password-note":"The password is sent once, in the request's body as InfluxDB 2's API takes it, and never kept here.","sql":false,"superuser":null,"valid-until":false},"input":{"form":"influx2"}}
+{"answer":[{"shown":"NEW POST /api/v2/users {\"name\":\"ann\",\"status\":\"active\"}","sql":"NEW POST /api/v2/users {\"name\":\"ann\",\"status\":\"active\"}"},{"shown":"POST /api/v2/users/{user:ann}/password {\"password\":\"••••••••\"}","sql":"POST /api/v2/users/{user:ann}/password {\"password\":\"s3cret'pass\"}"},{"shown":"POST /api/v2/orgs/{org}/members {\"id\":\"{user:ann}\"}","sql":"POST /api/v2/orgs/{org}/members {\"id\":\"{user:ann}\"}"}],"input":{"create":"plain"}}
+{"answer":{"refused":"InfluxDB 2 wants a password of 8 characters or more."},"input":{"create":"short"}}
+{"answer":{"refused":"A password, please."},"input":{"create":"no-password"}}
+{"answer":{"refused":"A password, please."},"input":{"create":"role"}}
+{"answer":[{"shown":"NEW POST /api/v2/users {\"name\":\"boss\",\"status\":\"active\"}","sql":"NEW POST /api/v2/users {\"name\":\"boss\",\"status\":\"active\"}"},{"shown":"POST /api/v2/users/{user:boss}/password {\"password\":\"••••••••\"}","sql":"POST /api/v2/users/{user:boss}/password {\"password\":\"longenough\"}"},{"shown":"POST /api/v2/orgs/{org}/members {\"id\":\"{user:boss}\"}","sql":"POST /api/v2/orgs/{org}/members {\"id\":\"{user:boss}\"}"}],"input":{"create":"admin"}}
+{"answer":[{"shown":"NEW POST /api/v2/users {\"name\":\"a\\\"b`c\",\"status\":\"active\"}","sql":"NEW POST /api/v2/users {\"name\":\"a\\\"b`c\",\"status\":\"active\"}"},{"shown":"POST /api/v2/users/{user:a%22b%60c}/password {\"password\":\"••••••••\"}","sql":"POST /api/v2/users/{user:a%22b%60c}/password {\"password\":\"x\\\\y'z\\\"12\"}"},{"shown":"POST /api/v2/orgs/{org}/members {\"id\":\"{user:a%22b%60c}\"}","sql":"POST /api/v2/orgs/{org}/members {\"id\":\"{user:a%22b%60c}\"}"}],"input":{"create":"quoted"}}
+{"answer":[{"shown":"NEW POST /api/v2/users {\"name\":\"a/b\",\"status\":\"active\"}","sql":"NEW POST /api/v2/users {\"name\":\"a/b\",\"status\":\"active\"}"},{"shown":"POST /api/v2/users/{user:a%2Fb}/password {\"password\":\"••••••••\"}","sql":"POST /api/v2/users/{user:a%2Fb}/password {\"password\":\"12345678\"}"},{"shown":"POST /api/v2/orgs/{org}/members {\"id\":\"{user:a%2Fb}\"}","sql":"POST /api/v2/orgs/{org}/members {\"id\":\"{user:a%2Fb}\"}"}],"input":{"create":"slashed"}}
+{"answer":{"refused":"A name, please."},"input":{"create":"blank"}}
+{"answer":[{"shown":"NEW POST /api/v2/users {\"name\":\"Ünal\",\"status\":\"active\"}","sql":"NEW POST /api/v2/users {\"name\":\"Ünal\",\"status\":\"active\"}"},{"shown":"POST /api/v2/users/{user:%C3%9Cnal}/password {\"password\":\"••••••••\"}","sql":"POST /api/v2/users/{user:%C3%9Cnal}/password {\"password\":\"üüüüüüüü\"}"},{"shown":"POST /api/v2/orgs/{org}/members {\"id\":\"{user:%C3%9Cnal}\"}","sql":"POST /api/v2/orgs/{org}/members {\"id\":\"{user:%C3%9Cnal}\"}"}],"input":{"create":"unicode"}}
+{"answer":{"refused":"InfluxDB 2 wants a password of 8 characters or more."},"input":{"create":"seven"}}
+{"answer":{"shown":"POST /api/v2/users/{user:ann}/password {\"password\":\"••••••••\"}","sql":"POST /api/v2/users/{user:ann}/password {\"password\":\"n3w'pass\\\"word\"}"},"input":{"password":"ann","to":"n3w'pass\"word"}}
+{"answer":{"refused":"InfluxDB 2 wants a password of 8 characters or more."},"input":{"password":"ann","to":""}}
+{"answer":{"refused":"InfluxDB 2 wants a password of 8 characters or more."},"input":{"password":"ann","to":"short"}}
+{"answer":{"shown":"DELETE /api/v2/users/{user:ann}","sql":"DELETE /api/v2/users/{user:ann}"},"input":{"drop":"ann"}}
+{"answer":{"refused":"InfluxDB has no roles."},"input":{"grant-role":"ann"}}
+{"answer":true,"input":{"offers":"password","on":"ann"}}
+{"answer":false,"input":{"offers":"grant","on":"ann"}}
+{"answer":false,"input":{"offers":"grant-role","on":"ann"}}
+{"answer":true,"input":{"offers":"drop","on":"ann"}}
+{"answer":[],"input":{"role-candidates":"ann"}}
+{"answer":null,"input":{"from":"ann","revoke":0}}
+{"answer":null,"input":{"from":"ann","revoke":1}}
+{"answer":null,"input":{"from":"ann","revoke":2}}
+{"answer":null,"input":{"from":"ann","revoke":3}}
+{"answer":null,"input":{"from":"ann","revoke":4}}
+{"answer":null,"input":{"from":"ann","revoke":5}}
+{"answer":null,"input":{"from":"ann","revoke":6}}
+{"answer":null,"input":{"from":"ann","revoke":7}}
+{"answer":null,"input":{"from":"ann","revoke":8}}
+{"answer":{"shown":"DELETE /api/v2/authorizations/0a1b2c","sql":"DELETE /api/v2/authorizations/0a1b2c"},"input":{"from":"ann","revoke":9}}
+{"answer":null,"input":{"from":"ann","revoke":10}}
+{"answer":null,"input":{"from":"ann","revoke":11}}
+{"answer":null,"input":{"from":"ann","revoke":12}}
+{"answer":null,"input":{"from":"ann","revoke":13}}
+{"answer":{"shown":"POST /api/v2/users/{user:mixed%20Case}/password {\"password\":\"••••••••\"}","sql":"POST /api/v2/users/{user:mixed%20Case}/password {\"password\":\"n3w'pass\\\"word\"}"},"input":{"password":"mixed Case","to":"n3w'pass\"word"}}
+{"answer":{"refused":"InfluxDB 2 wants a password of 8 characters or more."},"input":{"password":"mixed Case","to":""}}
+{"answer":{"refused":"InfluxDB 2 wants a password of 8 characters or more."},"input":{"password":"mixed Case","to":"short"}}
+{"answer":{"shown":"DELETE /api/v2/users/{user:mixed%20Case}","sql":"DELETE /api/v2/users/{user:mixed%20Case}"},"input":{"drop":"mixed Case"}}
+{"answer":{"refused":"InfluxDB has no roles."},"input":{"grant-role":"mixed Case"}}
+{"answer":true,"input":{"offers":"password","on":"mixed Case"}}
+{"answer":false,"input":{"offers":"grant","on":"mixed Case"}}
+{"answer":false,"input":{"offers":"grant-role","on":"mixed Case"}}
+{"answer":true,"input":{"offers":"drop","on":"mixed Case"}}
+{"answer":[],"input":{"role-candidates":"mixed Case"}}
+{"answer":null,"input":{"from":"mixed Case","revoke":0}}
+{"answer":null,"input":{"from":"mixed Case","revoke":1}}
+{"answer":null,"input":{"from":"mixed Case","revoke":2}}
+{"answer":null,"input":{"from":"mixed Case","revoke":3}}
+{"answer":null,"input":{"from":"mixed Case","revoke":4}}
+{"answer":null,"input":{"from":"mixed Case","revoke":5}}
+{"answer":null,"input":{"from":"mixed Case","revoke":6}}
+{"answer":null,"input":{"from":"mixed Case","revoke":7}}
+{"answer":null,"input":{"from":"mixed Case","revoke":8}}
+{"answer":{"shown":"DELETE /api/v2/authorizations/0a1b2c","sql":"DELETE /api/v2/authorizations/0a1b2c"},"input":{"from":"mixed Case","revoke":9}}
+{"answer":null,"input":{"from":"mixed Case","revoke":10}}
+{"answer":null,"input":{"from":"mixed Case","revoke":11}}
+{"answer":null,"input":{"from":"mixed Case","revoke":12}}
+{"answer":null,"input":{"from":"mixed Case","revoke":13}}
+{"answer":{"shown":"POST /api/v2/users/{user:readers}/password {\"password\":\"••••••••\"}","sql":"POST /api/v2/users/{user:readers}/password {\"password\":\"n3w'pass\\\"word\"}"},"input":{"password":"role","to":"n3w'pass\"word"}}
+{"answer":{"refused":"InfluxDB 2 wants a password of 8 characters or more."},"input":{"password":"role","to":""}}
+{"answer":{"refused":"InfluxDB 2 wants a password of 8 characters or more."},"input":{"password":"role","to":"short"}}
+{"answer":{"shown":"DELETE /api/v2/users/{user:readers}","sql":"DELETE /api/v2/users/{user:readers}"},"input":{"drop":"role"}}
+{"answer":{"refused":"InfluxDB has no roles."},"input":{"grant-role":"role"}}
+{"answer":true,"input":{"offers":"password","on":"role"}}
+{"answer":false,"input":{"offers":"grant","on":"role"}}
+{"answer":false,"input":{"offers":"grant-role","on":"role"}}
+{"answer":true,"input":{"offers":"drop","on":"role"}}
+{"answer":[],"input":{"role-candidates":"role"}}
+{"answer":null,"input":{"from":"role","revoke":0}}
+{"answer":null,"input":{"from":"role","revoke":1}}
+{"answer":null,"input":{"from":"role","revoke":2}}
+{"answer":null,"input":{"from":"role","revoke":3}}
+{"answer":null,"input":{"from":"role","revoke":4}}
+{"answer":null,"input":{"from":"role","revoke":5}}
+{"answer":null,"input":{"from":"role","revoke":6}}
+{"answer":null,"input":{"from":"role","revoke":7}}
+{"answer":null,"input":{"from":"role","revoke":8}}
+{"answer":{"shown":"DELETE /api/v2/authorizations/0a1b2c","sql":"DELETE /api/v2/authorizations/0a1b2c"},"input":{"from":"role","revoke":9}}
+{"answer":null,"input":{"from":"role","revoke":10}}
+{"answer":null,"input":{"from":"role","revoke":11}}
+{"answer":null,"input":{"from":"role","revoke":12}}
+{"answer":null,"input":{"from":"role","revoke":13}}
+{"answer":{"shown":"POST /api/v2/users/{user:admin}/password {\"password\":\"••••••••\"}","sql":"POST /api/v2/users/{user:admin}/password {\"password\":\"n3w'pass\\\"word\"}"},"input":{"password":"admin-role","to":"n3w'pass\"word"}}
+{"answer":{"refused":"InfluxDB 2 wants a password of 8 characters or more."},"input":{"password":"admin-role","to":""}}
+{"answer":{"refused":"InfluxDB 2 wants a password of 8 characters or more."},"input":{"password":"admin-role","to":"short"}}
+{"answer":{"shown":"DELETE /api/v2/users/{user:admin}","sql":"DELETE /api/v2/users/{user:admin}"},"input":{"drop":"admin-role"}}
+{"answer":{"refused":"InfluxDB has no roles."},"input":{"grant-role":"admin-role"}}
+{"answer":true,"input":{"offers":"password","on":"admin-role"}}
+{"answer":false,"input":{"offers":"grant","on":"admin-role"}}
+{"answer":false,"input":{"offers":"grant-role","on":"admin-role"}}
+{"answer":true,"input":{"offers":"drop","on":"admin-role"}}
+{"answer":[],"input":{"role-candidates":"admin-role"}}
+{"answer":null,"input":{"from":"admin-role","revoke":0}}
+{"answer":null,"input":{"from":"admin-role","revoke":1}}
+{"answer":null,"input":{"from":"admin-role","revoke":2}}
+{"answer":null,"input":{"from":"admin-role","revoke":3}}
+{"answer":null,"input":{"from":"admin-role","revoke":4}}
+{"answer":null,"input":{"from":"admin-role","revoke":5}}
+{"answer":null,"input":{"from":"admin-role","revoke":6}}
+{"answer":null,"input":{"from":"admin-role","revoke":7}}
+{"answer":null,"input":{"from":"admin-role","revoke":8}}
+{"answer":{"shown":"DELETE /api/v2/authorizations/0a1b2c","sql":"DELETE /api/v2/authorizations/0a1b2c"},"input":{"from":"admin-role","revoke":9}}
+{"answer":null,"input":{"from":"admin-role","revoke":10}}
+{"answer":null,"input":{"from":"admin-role","revoke":11}}
+{"answer":null,"input":{"from":"admin-role","revoke":12}}
+{"answer":null,"input":{"from":"admin-role","revoke":13}}
+{"answer":{"shown":"POST /api/v2/users/{user:PUBLIC}/password {\"password\":\"••••••••\"}","sql":"POST /api/v2/users/{user:PUBLIC}/password {\"password\":\"n3w'pass\\\"word\"}"},"input":{"password":"public","to":"n3w'pass\"word"}}
+{"answer":{"refused":"InfluxDB 2 wants a password of 8 characters or more."},"input":{"password":"public","to":""}}
+{"answer":{"refused":"InfluxDB 2 wants a password of 8 characters or more."},"input":{"password":"public","to":"short"}}
+{"answer":{"shown":"DELETE /api/v2/users/{user:PUBLIC}","sql":"DELETE /api/v2/users/{user:PUBLIC}"},"input":{"drop":"public"}}
+{"answer":{"refused":"InfluxDB has no roles."},"input":{"grant-role":"public"}}
+{"answer":true,"input":{"offers":"password","on":"public"}}
+{"answer":false,"input":{"offers":"grant","on":"public"}}
+{"answer":false,"input":{"offers":"grant-role","on":"public"}}
+{"answer":true,"input":{"offers":"drop","on":"public"}}
+{"answer":[],"input":{"role-candidates":"public"}}
+{"answer":null,"input":{"from":"public","revoke":0}}
+{"answer":null,"input":{"from":"public","revoke":1}}
+{"answer":null,"input":{"from":"public","revoke":2}}
+{"answer":null,"input":{"from":"public","revoke":3}}
+{"answer":null,"input":{"from":"public","revoke":4}}
+{"answer":null,"input":{"from":"public","revoke":5}}
+{"answer":null,"input":{"from":"public","revoke":6}}
+{"answer":null,"input":{"from":"public","revoke":7}}
+{"answer":null,"input":{"from":"public","revoke":8}}
+{"answer":{"shown":"DELETE /api/v2/authorizations/0a1b2c","sql":"DELETE /api/v2/authorizations/0a1b2c"},"input":{"from":"public","revoke":9}}
+{"answer":null,"input":{"from":"public","revoke":10}}
+{"answer":null,"input":{"from":"public","revoke":11}}
+{"answer":null,"input":{"from":"public","revoke":12}}
+{"answer":null,"input":{"from":"public","revoke":13}}
+{"answer":{"shown":"POST /api/v2/users/{user:ops}/password {\"password\":\"••••••••\"}","sql":"POST /api/v2/users/{user:ops}/password {\"password\":\"n3w'pass\\\"word\"}"},"input":{"password":"tagged","to":"n3w'pass\"word"}}
+{"answer":{"refused":"InfluxDB 2 wants a password of 8 characters or more."},"input":{"password":"tagged","to":""}}
+{"answer":{"refused":"InfluxDB 2 wants a password of 8 characters or more."},"input":{"password":"tagged","to":"short"}}
+{"answer":{"shown":"DELETE /api/v2/users/{user:ops}","sql":"DELETE /api/v2/users/{user:ops}"},"input":{"drop":"tagged"}}
+{"answer":{"refused":"InfluxDB has no roles."},"input":{"grant-role":"tagged"}}
+{"answer":true,"input":{"offers":"password","on":"tagged"}}
+{"answer":false,"input":{"offers":"grant","on":"tagged"}}
+{"answer":false,"input":{"offers":"grant-role","on":"tagged"}}
+{"answer":true,"input":{"offers":"drop","on":"tagged"}}
+{"answer":[],"input":{"role-candidates":"tagged"}}
+{"answer":null,"input":{"from":"tagged","revoke":0}}
+{"answer":null,"input":{"from":"tagged","revoke":1}}
+{"answer":null,"input":{"from":"tagged","revoke":2}}
+{"answer":null,"input":{"from":"tagged","revoke":3}}
+{"answer":null,"input":{"from":"tagged","revoke":4}}
+{"answer":null,"input":{"from":"tagged","revoke":5}}
+{"answer":null,"input":{"from":"tagged","revoke":6}}
+{"answer":null,"input":{"from":"tagged","revoke":7}}
+{"answer":null,"input":{"from":"tagged","revoke":8}}
+{"answer":{"shown":"DELETE /api/v2/authorizations/0a1b2c","sql":"DELETE /api/v2/authorizations/0a1b2c"},"input":{"from":"tagged","revoke":9}}
+{"answer":null,"input":{"from":"tagged","revoke":10}}
+{"answer":null,"input":{"from":"tagged","revoke":11}}
+{"answer":null,"input":{"from":"tagged","revoke":12}}
+{"answer":null,"input":{"from":"tagged","revoke":13}}
+{"answer":{"shown":"POST /api/v2/users/{user:we%22i%27rd%60}/password {\"password\":\"••••••••\"}","sql":"POST /api/v2/users/{user:we%22i%27rd%60}/password {\"password\":\"n3w'pass\\\"word\"}"},"input":{"password":"quoted","to":"n3w'pass\"word"}}
+{"answer":{"refused":"InfluxDB 2 wants a password of 8 characters or more."},"input":{"password":"quoted","to":""}}
+{"answer":{"refused":"InfluxDB 2 wants a password of 8 characters or more."},"input":{"password":"quoted","to":"short"}}
+{"answer":{"shown":"DELETE /api/v2/users/{user:we%22i%27rd%60}","sql":"DELETE /api/v2/users/{user:we%22i%27rd%60}"},"input":{"drop":"quoted"}}
+{"answer":{"refused":"InfluxDB has no roles."},"input":{"grant-role":"quoted"}}
+{"answer":true,"input":{"offers":"password","on":"quoted"}}
+{"answer":false,"input":{"offers":"grant","on":"quoted"}}
+{"answer":false,"input":{"offers":"grant-role","on":"quoted"}}
+{"answer":true,"input":{"offers":"drop","on":"quoted"}}
+{"answer":[],"input":{"role-candidates":"quoted"}}
+{"answer":null,"input":{"from":"quoted","revoke":0}}
+{"answer":null,"input":{"from":"quoted","revoke":1}}
+{"answer":null,"input":{"from":"quoted","revoke":2}}
+{"answer":null,"input":{"from":"quoted","revoke":3}}
+{"answer":null,"input":{"from":"quoted","revoke":4}}
+{"answer":null,"input":{"from":"quoted","revoke":5}}
+{"answer":null,"input":{"from":"quoted","revoke":6}}
+{"answer":null,"input":{"from":"quoted","revoke":7}}
+{"answer":null,"input":{"from":"quoted","revoke":8}}
+{"answer":{"shown":"DELETE /api/v2/authorizations/0a1b2c","sql":"DELETE /api/v2/authorizations/0a1b2c"},"input":{"from":"quoted","revoke":9}}
+{"answer":null,"input":{"from":"quoted","revoke":10}}
+{"answer":null,"input":{"from":"quoted","revoke":11}}
+{"answer":null,"input":{"from":"quoted","revoke":12}}
+{"answer":null,"input":{"from":"quoted","revoke":13}}
+{"answer":{"shown":"POST /api/v2/users/{user:a%2Fb%20c}/password {\"password\":\"••••••••\"}","sql":"POST /api/v2/users/{user:a%2Fb%20c}/password {\"password\":\"n3w'pass\\\"word\"}"},"input":{"password":"slashed","to":"n3w'pass\"word"}}
+{"answer":{"refused":"InfluxDB 2 wants a password of 8 characters or more."},"input":{"password":"slashed","to":""}}
+{"answer":{"refused":"InfluxDB 2 wants a password of 8 characters or more."},"input":{"password":"slashed","to":"short"}}
+{"answer":{"shown":"DELETE /api/v2/users/{user:a%2Fb%20c}","sql":"DELETE /api/v2/users/{user:a%2Fb%20c}"},"input":{"drop":"slashed"}}
+{"answer":{"refused":"InfluxDB has no roles."},"input":{"grant-role":"slashed"}}
+{"answer":true,"input":{"offers":"password","on":"slashed"}}
+{"answer":false,"input":{"offers":"grant","on":"slashed"}}
+{"answer":false,"input":{"offers":"grant-role","on":"slashed"}}
+{"answer":true,"input":{"offers":"drop","on":"slashed"}}
+{"answer":[],"input":{"role-candidates":"slashed"}}
+{"answer":null,"input":{"from":"slashed","revoke":0}}
+{"answer":null,"input":{"from":"slashed","revoke":1}}
+{"answer":null,"input":{"from":"slashed","revoke":2}}
+{"answer":null,"input":{"from":"slashed","revoke":3}}
+{"answer":null,"input":{"from":"slashed","revoke":4}}
+{"answer":null,"input":{"from":"slashed","revoke":5}}
+{"answer":null,"input":{"from":"slashed","revoke":6}}
+{"answer":null,"input":{"from":"slashed","revoke":7}}
+{"answer":null,"input":{"from":"slashed","revoke":8}}
+{"answer":{"shown":"DELETE /api/v2/authorizations/0a1b2c","sql":"DELETE /api/v2/authorizations/0a1b2c"},"input":{"from":"slashed","revoke":9}}
+{"answer":null,"input":{"from":"slashed","revoke":10}}
+{"answer":null,"input":{"from":"slashed","revoke":11}}
+{"answer":null,"input":{"from":"slashed","revoke":12}}
+{"answer":null,"input":{"from":"slashed","revoke":13}}
+{"answer":{"refused":"A name, please."},"input":{"password":"blank","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A name, please."},"input":{"password":"blank","to":""}}
+{"answer":{"refused":"A name, please."},"input":{"password":"blank","to":"short"}}
+{"answer":{"refused":"A name, please."},"input":{"drop":"blank"}}
+{"answer":{"refused":"InfluxDB has no roles."},"input":{"grant-role":"blank"}}
+{"answer":true,"input":{"offers":"password","on":"blank"}}
+{"answer":false,"input":{"offers":"grant","on":"blank"}}
+{"answer":false,"input":{"offers":"grant-role","on":"blank"}}
+{"answer":true,"input":{"offers":"drop","on":"blank"}}
+{"answer":[],"input":{"role-candidates":"blank"}}
+{"answer":null,"input":{"from":"blank","revoke":0}}
+{"answer":null,"input":{"from":"blank","revoke":1}}
+{"answer":null,"input":{"from":"blank","revoke":2}}
+{"answer":null,"input":{"from":"blank","revoke":3}}
+{"answer":null,"input":{"from":"blank","revoke":4}}
+{"answer":null,"input":{"from":"blank","revoke":5}}
+{"answer":null,"input":{"from":"blank","revoke":6}}
+{"answer":null,"input":{"from":"blank","revoke":7}}
+{"answer":null,"input":{"from":"blank","revoke":8}}
+{"answer":{"shown":"DELETE /api/v2/authorizations/0a1b2c","sql":"DELETE /api/v2/authorizations/0a1b2c"},"input":{"from":"blank","revoke":9}}
+{"answer":null,"input":{"from":"blank","revoke":10}}
+{"answer":null,"input":{"from":"blank","revoke":11}}
+{"answer":null,"input":{"from":"blank","revoke":12}}
+{"answer":null,"input":{"from":"blank","revoke":13}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"password":"nul","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"password":"nul","to":""}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"password":"nul","to":"short"}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"drop":"nul"}}
+{"answer":{"refused":"InfluxDB has no roles."},"input":{"grant-role":"nul"}}
+{"answer":true,"input":{"offers":"password","on":"nul"}}
+{"answer":false,"input":{"offers":"grant","on":"nul"}}
+{"answer":false,"input":{"offers":"grant-role","on":"nul"}}
+{"answer":true,"input":{"offers":"drop","on":"nul"}}
+{"answer":[],"input":{"role-candidates":"nul"}}
+{"answer":null,"input":{"from":"nul","revoke":0}}
+{"answer":null,"input":{"from":"nul","revoke":1}}
+{"answer":null,"input":{"from":"nul","revoke":2}}
+{"answer":null,"input":{"from":"nul","revoke":3}}
+{"answer":null,"input":{"from":"nul","revoke":4}}
+{"answer":null,"input":{"from":"nul","revoke":5}}
+{"answer":null,"input":{"from":"nul","revoke":6}}
+{"answer":null,"input":{"from":"nul","revoke":7}}
+{"answer":null,"input":{"from":"nul","revoke":8}}
+{"answer":{"shown":"DELETE /api/v2/authorizations/0a1b2c","sql":"DELETE /api/v2/authorizations/0a1b2c"},"input":{"from":"nul","revoke":9}}
+{"answer":null,"input":{"from":"nul","revoke":10}}
+{"answer":null,"input":{"from":"nul","revoke":11}}
+{"answer":null,"input":{"from":"nul","revoke":12}}
+{"answer":null,"input":{"from":"nul","revoke":13}}
+{"answer":{"shown":"POST /api/v2/users/{user:ann}/password {\"password\":\"••••••••\"}","sql":"POST /api/v2/users/{user:ann}/password {\"password\":\"n3w'pass\\\"word\"}"},"input":{"password":"member","to":"n3w'pass\"word"}}
+{"answer":{"refused":"InfluxDB 2 wants a password of 8 characters or more."},"input":{"password":"member","to":""}}
+{"answer":{"refused":"InfluxDB 2 wants a password of 8 characters or more."},"input":{"password":"member","to":"short"}}
+{"answer":{"shown":"DELETE /api/v2/users/{user:ann}","sql":"DELETE /api/v2/users/{user:ann}"},"input":{"drop":"member"}}
+{"answer":{"refused":"InfluxDB has no roles."},"input":{"grant-role":"member"}}
+{"answer":true,"input":{"offers":"password","on":"member"}}
+{"answer":false,"input":{"offers":"grant","on":"member"}}
+{"answer":false,"input":{"offers":"grant-role","on":"member"}}
+{"answer":true,"input":{"offers":"drop","on":"member"}}
+{"answer":[],"input":{"role-candidates":"member"}}
+{"answer":null,"input":{"from":"member","revoke":0}}
+{"answer":null,"input":{"from":"member","revoke":1}}
+{"answer":null,"input":{"from":"member","revoke":2}}
+{"answer":null,"input":{"from":"member","revoke":3}}
+{"answer":null,"input":{"from":"member","revoke":4}}
+{"answer":null,"input":{"from":"member","revoke":5}}
+{"answer":null,"input":{"from":"member","revoke":6}}
+{"answer":null,"input":{"from":"member","revoke":7}}
+{"answer":null,"input":{"from":"member","revoke":8}}
+{"answer":{"shown":"DELETE /api/v2/authorizations/0a1b2c","sql":"DELETE /api/v2/authorizations/0a1b2c"},"input":{"from":"member","revoke":9}}
+{"answer":null,"input":{"from":"member","revoke":10}}
+{"answer":null,"input":{"from":"member","revoke":11}}
+{"answer":null,"input":{"from":"member","revoke":12}}
+{"answer":null,"input":{"from":"member","revoke":13}}
+{"answer":[],"input":{"privileges":"server"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"server","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"server","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"server","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"server","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"server","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"server","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"server","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"server","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"server","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"server","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"server","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"server","to":"blank"}}
+{"answer":[],"input":{"privileges":"database"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"database","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"database","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"database","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"database","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"database","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"database","to":"blank"}}
+{"answer":[],"input":{"privileges":"empty-database"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"empty-database","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"empty-database","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"empty-database","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"empty-database","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"empty-database","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"empty-database","to":"blank"}}
+{"answer":[],"input":{"privileges":"odd-database"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"odd-database","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"odd-database","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"odd-database","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"odd-database","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"odd-database","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"odd-database","to":"blank"}}
+{"answer":[],"input":{"privileges":"table"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"table","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"table","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"table","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"table","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"table","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"table","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"table","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"table","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"table","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"table","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"table","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"table","to":"blank"}}
+{"answer":[],"input":{"privileges":"graph"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"graph","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"graph","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"graph","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"graph","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"graph","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"graph","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"graph","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"graph","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"graph","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"graph","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"graph","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"graph","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"graph","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"graph","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"graph","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"graph","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"graph","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"graph","to":"blank"}}
+{"answer":[],"input":{"privileges":"all-graphs"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"all-graphs","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"all-graphs","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"all-graphs","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"all-graphs","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"all-graphs","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"all-graphs","to":"blank"}}
+{"answer":[],"input":{"privileges":"named-database"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"named-database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"named-database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"named-database","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"named-database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"named-database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"named-database","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"named-database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"named-database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"named-database","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"named-database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"named-database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"named-database","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"named-database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"named-database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"named-database","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"named-database","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"named-database","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"named-database","to":"blank"}}
+{"answer":[],"input":{"privileges":"vhost"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"vhost","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"vhost","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"vhost","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"vhost","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"vhost","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"vhost","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"vhost","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"vhost","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"vhost","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"vhost","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"vhost","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"vhost","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"vhost","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"vhost","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"vhost","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"vhost","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"vhost","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"vhost","to":"blank"}}
+{"answer":[],"input":{"privileges":"odd-vhost"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"odd-vhost","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"odd-vhost","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"odd-vhost","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"odd-vhost","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"odd-vhost","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"odd-vhost","to":"blank"}}
+{"answer":[],"input":{"privileges":"topic"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"topic","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"topic","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":0,"on":"topic","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"topic","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"topic","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":1,"on":"topic","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"topic","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"topic","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":2,"on":"topic","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"topic","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"topic","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":3,"on":"topic","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"topic","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"topic","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":4,"on":"topic","to":"blank"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"topic","to":"mixed Case"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"topic","to":"role"}}
+{"answer":{"refused":"Tokens are made with `influx auth create`: a new token's value would have to be shown."},"input":{"grant":5,"on":"topic","to":"blank"}}
+{"answer":"ann","input":{"new-name":"{\"name\":\"ann\",\"status\":\"active\"}"}}
+{"answer":null,"input":{"new-name":"{\"name\":5}"}}
+{"answer":null,"input":{"new-name":"not json"}}
+{"answer":null,"input":{"new-name":""}}
+{"answer":[{"attributes":[],"host":null,"limit":null,"login":true,"member-of":[],"name":"ann","role":false,"superuser":false,"valid-until":null},{"attributes":["inactive"],"host":null,"limit":null,"login":false,"member-of":[],"name":"bob","role":false,"superuser":false,"valid-until":null},{"attributes":[],"host":null,"limit":null,"login":true,"member-of":[],"name":"cy","role":false,"superuser":false,"valid-until":null}],"input":{"users2":"{\"users\":[{\"id\":\"1\",\"name\":\"ann\",\"status\":\"active\"},{\"id\":\"2\",\"name\":\"bob\",\"status\":\"inactive\"},{\"id\":\"3\",\"name\":\"cy\"},{\"id\":\"4\"}]}"}}
+{"answer":[],"input":{"users2":"{\"users\":[{\"name\":\"ann\"},5]}"}}
+{"answer":[],"input":{"users2":"not json"}}
+{"answer":[],"input":{"users2":"{}"}}
+{"answer":[{"grantable":false,"kind":"token","object":"ci","privileges":["read buckets metrics","write buckets","? ?"],"target":["named","token","0a1"]},{"grantable":false,"kind":"token","object":"token 0b2 (inactive)","privileges":[],"target":["named","token","0b2"]},{"grantable":false,"kind":"token","object":"token 0c3","privileges":[],"target":["named","token","0c3"]}],"input":{"tokens":"{\"authorizations\":[{\"id\":\"0a1\",\"description\":\"ci\",\"status\":\"active\",\"permissions\":[{\"action\":\"read\",\"resource\":{\"type\":\"buckets\",\"name\":\"metrics\"}},{\"action\":\"write\",\"resource\":{\"type\":\"buckets\"}},{\"resource\":{}}]},{\"id\":\"0b2\",\"description\":\"\",\"status\":\"inactive\",\"permissions\":[]},{\"description\":\"no id\"},{\"id\":\"0c3\"}]}"}}
+{"answer":[{"grantable":false,"kind":"token","object":"token x","privileges":[],"target":["named","token","x"]}],"input":{"tokens":"{\"authorizations\":[{\"id\":\"x\",\"permissions\":[5]}]}"}}
+{"answer":[],"input":{"tokens":"[]"}}

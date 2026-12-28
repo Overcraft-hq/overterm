@@ -309,6 +309,10 @@ impl RabbitMq {
 }
 
 impl Driver for RabbitMq {
+    fn user_management(&self) -> Option<&dyn overterm_database::users::UserManagement> {
+        Some(self)
+    }
+
     fn monitoring(&self) -> Option<&dyn Monitoring> {
         Some(self)
     }
@@ -455,5 +459,95 @@ impl Monitoring for RabbitMq {
 
     fn session_stops(&self, session: &Session) -> Option<Vec<SessionStop>> {
         Some(rabbit_monitor::session_stops(session))
+    }
+}
+
+// MARK: Users
+
+impl overterm_database::users::UserManagement for RabbitMq {
+    fn users(&self) -> Answer<'_, Monitored<Vec<overterm_database::users::DatabaseUser>>> {
+        use crate::rabbit_users;
+        Box::pin(async move {
+            // Never `password_hash`: only the columns asked for come back.
+            match self.get("/api/users?columns=name,tags").await {
+                Ok(list) => Ok(Monitored::Value(
+                    objects(&list).iter().filter_map(rabbit_users::user).collect(),
+                )),
+                Err(error) => {
+                    let message = error.to_string();
+                    // A user who isn't an administrator is answered 401 (or
+                    // 403), its credentials good — `connect` has checked them.
+                    if message.contains("403")
+                        || message.contains("refused")
+                        || message.to_lowercase().contains("not_authorised")
+                    {
+                        return Ok(Monitored::Unavailable(rabbit_users::users_unread(
+                            &self.config.user,
+                        )));
+                    }
+                    Err(error)
+                }
+            }
+        })
+    }
+
+    fn grants<'a>(
+        &'a self,
+        user: &'a overterm_database::users::DatabaseUser,
+    ) -> Answer<'a, Monitored<Vec<overterm_database::users::DatabaseGrant>>> {
+        use crate::rabbit_users;
+        Box::pin(async move {
+            let name = rabbit::segment(&user.name);
+            let permissions = self.get(&format!("/api/users/{name}/permissions")).await?;
+            let topics =
+                self.get(&format!("/api/users/{name}/topic-permissions")).await.unwrap_or_default();
+            Ok(Monitored::Value(rabbit_users::grants(&objects(&permissions), &objects(&topics))))
+        })
+    }
+
+    /// Each statement a request — `METHOD /path {json}` — sent once. `NEW`
+    /// before it: only where nothing is there yet (a new user never replaces
+    /// one).
+    fn run(&self, statements: Vec<overterm_database::users::UserStatement>) -> Answer<'_, ()> {
+        use overterm_database::users::UserRequest;
+        Box::pin(async move {
+            if self.config.read_only {
+                return Err(DatabaseError::ReadOnly("changing users".into()));
+            }
+            for statement in &statements {
+                let unread =
+                    || DatabaseError::failed(format!("Couldn't read {}.", statement.shown));
+                let request = UserRequest::parse(&statement.sql).ok_or_else(unread)?;
+                let method = Method::from_bytes(request.method.as_bytes()).map_err(|_| unread())?;
+                if request.only_new {
+                    match self.request(Method::GET, &request.path, None).await {
+                        Ok(_) => {
+                            return Err(DatabaseError::failed(format!(
+                                "There is already one at {} — nothing was changed.",
+                                request.path
+                            )));
+                        }
+                        Err(Failure::NotFound(_)) => {}
+                        Err(Failure::Said(error)) => return Err(error),
+                    }
+                }
+                let body = request.body.map(String::into_bytes);
+                if let Err(failure) = self.request(method, &request.path, body).await {
+                    let said = failure.said().to_string();
+                    return Err(DatabaseError::failed(statement.scrub(&said)));
+                }
+            }
+            Ok(())
+        })
+    }
+
+    fn statements(
+        &self,
+    ) -> overterm_database::driver::Told<'_, Box<dyn overterm_database::users::UserStatementMaking>>
+    {
+        Box::pin(async {
+            Box::new(crate::rabbit_users::RabbitUserStatements)
+                as Box<dyn overterm_database::users::UserStatementMaking>
+        })
     }
 }

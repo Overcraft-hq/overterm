@@ -343,6 +343,10 @@ impl Driver for InfluxDb {
         Some(self)
     }
 
+    fn user_management(&self) -> Option<&dyn overterm_database::users::UserManagement> {
+        Some(self)
+    }
+
     fn connect(&self) -> Answer<'_, ()> {
         Box::pin(async move {
             match self.resolved_version().await? {
@@ -688,5 +692,215 @@ impl Monitoring for InfluxDb {
 
     fn session_stops(&self, session: &Session) -> Option<Vec<SessionStop>> {
         Some(page::session_stops(session))
+    }
+}
+
+// MARK: Users
+
+/// `%41` as `A`; `None` where a sequence isn't one, or isn't UTF-8 (Swift's
+/// `removingPercentEncoding`).
+fn percent_decoded(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at] == b'%' {
+            let hex = std::str::from_utf8(bytes.get(at + 1..at + 3)?).ok()?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            at += 3;
+        } else {
+            out.push(bytes[at]);
+            at += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+impl InfluxDb {
+    /// A 2.x user's id by name; `None`: there's none.
+    async fn user_id(&self, name: &str) -> Result<Option<String>, DatabaseError> {
+        let data = match self.get("/api/v2/users", &[("name", name)]).await {
+            Ok(data) => data,
+            // No such user is a 404.
+            Err(error) if error.to_string().contains("not found") => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        let object: Value = serde_json::from_slice(&data).unwrap_or_default();
+        let found = object["users"].as_array().and_then(|users| {
+            users.iter().find(|it| it["name"].as_str() == Some(name))?["id"]
+                .as_str()
+                .map(str::to_owned)
+        });
+        Ok(found)
+    }
+
+    /// `{user:alice}` → alice's id, `{org}` → the organization's.
+    async fn resolved(&self, text: &str) -> Result<String, DatabaseError> {
+        let mut out = text.to_owned();
+        while let Some(start) = out.find("{user:") {
+            let Some(length) = out[start..].find('}') else { break };
+            let encoded = out[start + 6..start + length].to_owned();
+            let name = percent_decoded(&encoded).unwrap_or_else(|| encoded.clone());
+            let Some(id) = self.user_id(&name).await? else {
+                return Err(DatabaseError::failed(format!("There's no user {name}.")));
+            };
+            out.replace_range(start..=start + length, &id);
+        }
+        if out.contains("{org}") {
+            let organization = self.organization().to_owned();
+            let data = self.get("/api/v2/orgs", &[("org", &organization)]).await?;
+            let object: Value = serde_json::from_slice(&data).unwrap_or_default();
+            let Some(id) = object["orgs"].as_array().and_then(|it| it.first()?["id"].as_str())
+            else {
+                return Err(DatabaseError::failed(format!(
+                    "There's no organization {organization}."
+                )));
+            };
+            out = out.replace("{org}", id);
+        }
+        Ok(out)
+    }
+
+    /// One user statement: 1.x's InfluxQL a POST; 2.x's a request, its ids
+    /// looked up first.
+    async fn run_user_statement(
+        &self,
+        statement: &overterm_database::users::UserStatement,
+        version: Version,
+    ) -> Result<(), DatabaseError> {
+        use crate::influx_users::Influx2UserStatements;
+        use overterm_database::users::UserRequest;
+        if version != Version::V2 {
+            self.influxql(&statement.sql, None, true).await?;
+            return Ok(());
+        }
+        let Some(request) = UserRequest::parse(&statement.sql) else {
+            return Err(DatabaseError::failed(format!("Couldn't read {}.", statement.shown)));
+        };
+        let path = self.resolved(&request.path).await?;
+        let body = match &request.body {
+            Some(raw) => Some(self.resolved(raw).await?),
+            None => None,
+        };
+        if request.only_new {
+            let name = Influx2UserStatements::new_name(request.body.as_deref()).unwrap_or_default();
+            if self.user_id(&name).await?.is_some() {
+                return Err(DatabaseError::failed(
+                    "There is already such a user — nothing was changed.",
+                ));
+            }
+        }
+        let method = Method::from_bytes(request.method.as_bytes())
+            .map_err(|_| DatabaseError::failed(format!("Couldn't read {}.", statement.shown)))?;
+        let body = body.map(|it| (it.into_bytes(), "application/json"));
+        self.send(method, &path, &[], body, "application/json").await?;
+        Ok(())
+    }
+}
+
+impl overterm_database::users::UserManagement for InfluxDb {
+    fn users(&self) -> Answer<'_, Monitored<Vec<overterm_database::users::DatabaseUser>>> {
+        use crate::influx_users;
+        Box::pin(async move {
+            match self.resolved_version().await? {
+                Version::V1 => Ok(match self.admin("SHOW USERS").await? {
+                    Monitored::Value(series) => Monitored::Value(influx_users::users1(&series)),
+                    Monitored::Unavailable(gap) => Monitored::Unavailable(gap),
+                }),
+                Version::V2 => {
+                    // A page is 100 at most.
+                    let mut users = Vec::new();
+                    let mut offset = 0;
+                    loop {
+                        let offset_text = offset.to_string();
+                        let page = match self
+                            .get("/api/v2/users", &[("limit", "100"), ("offset", &offset_text)])
+                            .await
+                        {
+                            Ok(data) => influx_users::users2(&data),
+                            Err(error) => {
+                                return Ok(Monitored::Unavailable(MonitorGap {
+                                    reason: format!("This token may not read the users: {error}"),
+                                    fix: Some(
+                                        "influx auth create --read-users …  (or the operator token)"
+                                            .into(),
+                                    ),
+                                }));
+                            }
+                        };
+                        let count = page.len();
+                        users.extend(page);
+                        if count < 100 || users.len() >= 10_000 {
+                            break;
+                        }
+                        offset += 100;
+                    }
+                    Ok(Monitored::Value(users))
+                }
+                Version::V3 => Ok(Monitored::gap(
+                    "InfluxDB 3 has tokens, not users — `influxdb3 create token` makes them.",
+                )),
+            }
+        })
+    }
+
+    fn grants<'a>(
+        &'a self,
+        user: &'a overterm_database::users::DatabaseUser,
+    ) -> Answer<'a, Monitored<Vec<overterm_database::users::DatabaseGrant>>> {
+        use crate::influx_users;
+        Box::pin(async move {
+            match self.resolved_version().await? {
+                Version::V1 => {
+                    if user.superuser {
+                        return Ok(Monitored::Value(vec![influx_users::admin_grant()]));
+                    }
+                    let statement = format!("SHOW GRANTS FOR {}", influx_users::name(&user.name));
+                    let series =
+                        self.influxql(&statement, None, false).await?.pop().unwrap_or_default();
+                    Ok(Monitored::Value(influx_users::grants1(&series)))
+                }
+                Version::V2 => {
+                    let Some(id) = self.user_id(&user.name).await? else {
+                        return Ok(Monitored::gap(&format!("{} is gone.", user.name)));
+                    };
+                    let data = self.get("/api/v2/authorizations", &[("userID", &id)]).await?;
+                    Ok(Monitored::Value(influx_users::tokens(&data)))
+                }
+                Version::V3 => Ok(Monitored::gap("InfluxDB 3 has tokens, not users.")),
+            }
+        })
+    }
+
+    /// 1.x: each statement InfluxQL, a POST. 2.x: each a request, its
+    /// `{user:name}` and `{org}` the ids they name, looked up first.
+    fn run(&self, statements: Vec<overterm_database::users::UserStatement>) -> Answer<'_, ()> {
+        Box::pin(async move {
+            if self.config.read_only {
+                return Err(DatabaseError::ReadOnly("changing users".into()));
+            }
+            let version = self.resolved_version().await?;
+            for statement in &statements {
+                if let Err(error) = self.run_user_statement(statement, version).await {
+                    return Err(DatabaseError::failed(statement.scrub(&error.to_string())));
+                }
+            }
+            Ok(())
+        })
+    }
+
+    fn statements(
+        &self,
+    ) -> overterm_database::driver::Told<'_, Box<dyn overterm_database::users::UserStatementMaking>>
+    {
+        use crate::influx_users::{Influx2UserStatements, InfluxUserStatements};
+        use overterm_database::users::UserStatementMaking;
+        Box::pin(async move {
+            if self.resolved_version().await.ok() == Some(Version::V2) {
+                Box::new(Influx2UserStatements) as Box<dyn UserStatementMaking>
+            } else {
+                Box::new(InfluxUserStatements) as Box<dyn UserStatementMaking>
+            }
+        })
     }
 }
