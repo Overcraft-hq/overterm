@@ -64,6 +64,7 @@ pub struct Session {
     /// A statement runs.
     pub is_running: bool,
     opened: Option<Arc<Opened>>,
+    running: Option<Task<()>>,
     hub: WeakEntity<Databases>,
     store: Arc<Mutex<Store>>,
     _opening: Option<Task<()>>,
@@ -86,6 +87,7 @@ impl Session {
             reading: HashSet::new(),
             is_running: false,
             opened: None,
+            running: None,
             hub,
             store,
             _opening: None,
@@ -148,6 +150,7 @@ impl Session {
     pub fn close(&mut self, cx: &mut Context<Self>) {
         self._opening = None;
         self.reads.clear();
+        self.running = None;
         if let Some(opened) = self.opened.take() {
             cx.background_spawn(async move { opened.driver.close().await }).detach();
         }
@@ -212,22 +215,26 @@ impl Session {
         }));
     }
 
-    /// One statement, at most `limit` rows kept. The answer comes to `then`.
+    /// One statement, at most `limit` rows kept. The answer comes to `then`;
+    /// none comes where it is stopped. `false`: it isn't open, or a statement
+    /// runs already.
     pub fn run(
         &mut self,
         sql: String,
         limit: usize,
         cx: &mut Context<Self>,
         then: impl FnOnce(Ran, &mut gpui::App) + 'static,
-    ) -> Option<Task<()>> {
-        let opened = self.opened.clone()?;
+    ) -> bool {
+        let Some(opened) = self.opened.clone() else { return false };
+        if self.is_running {
+            return false;
+        }
         self.is_running = true;
         cx.notify();
         let started = Instant::now();
         let work = cx.background_spawn(async move { opened.driver.execute(&sql, limit).await });
-        Some(cx.spawn(async move |this, cx| {
-            let answer = work.await;
-            let ran = match answer {
+        self.running = Some(cx.spawn(async move |this, cx| {
+            let ran = match work.await {
                 Ok(mut result) => {
                     if result.duration.is_zero() {
                         result.duration = started.elapsed();
@@ -238,14 +245,20 @@ impl Session {
             };
             let _ = this.update(cx, |this, cx| {
                 this.is_running = false;
+                this.running = None;
                 cx.notify();
             });
             cx.update(|cx| then(ran, cx));
-        }))
+        }));
+        true
     }
 
-    /// Asks the server to stop what runs now; `false` where this driver can't.
-    pub fn cancel(&mut self, cx: &mut Context<Self>) -> bool {
+    /// Stops what runs: the server is asked to stop it where the driver can,
+    /// and its answer isn't waited for. Whether the server was asked.
+    pub fn stop(&mut self, cx: &mut Context<Self>) -> bool {
+        self.running = None;
+        self.is_running = false;
+        cx.notify();
         let Some(opened) = self.opened.clone() else { return false };
         if opened.driver.cancel_running().is_none() {
             return false;

@@ -26,6 +26,10 @@ impl DatabasePage {
                     self.edit(Some(connection), window, cx);
                     true
                 }
+                ("c", Some(connection)) => {
+                    self.console_of(&connection, None, window, cx);
+                    true
+                }
                 ("d", Some(connection)) => {
                     self.disconnect(&connection.id, cx);
                     true
@@ -93,6 +97,45 @@ impl DatabasePage {
     }
 }
 
+impl DatabasePage {
+    /// A tab a console, the shown one marked; × closes one.
+    fn console_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = self.theme;
+        let tabs = self.consoles.iter().enumerate().map(|(at, console)| {
+            let name = console.read(cx).connection.name.clone();
+            let is_shown = self.console == Some(at);
+            let close =
+                button(("close console", at), Icon::CLOSE, px(16.0), "Close Console", &theme)
+                    .on_click(cx.listener(move |this, _, _, cx| this.close_console(at, cx)));
+            div()
+                .id(("console tab", at))
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .px(px(8.0))
+                .py(px(3.0))
+                .rounded(px(5.0))
+                .when(is_shown, |it| it.bg(theme.row_selected))
+                .child(name)
+                .child(close)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.console = Some(at);
+                    cx.notify();
+                }))
+        });
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(4.0))
+            .px(px(8.0))
+            .py(px(5.0))
+            .border_b_1()
+            .border_color(theme.border)
+            .children(tabs)
+    }
+}
+
 impl Render for DatabasePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
@@ -110,21 +153,37 @@ impl Render for DatabasePage {
         let cannot = self.hub.read(cx).cannot.clone().map(|it| {
             div().flex_none().px(px(12.0)).py(px(4.0)).text_color(theme.orange_text).child(it)
         });
-        div()
+        let tree = div()
             .id("database page")
             .track_focus(&self.focus)
             .key_context("Databases")
             .on_key_down(cx.listener(Self::key))
-            .size_full()
+            .h_full()
             .flex()
             .flex_col()
-            .bg(theme.term)
-            .text_color(theme.text)
-            .text_size(px(12.0))
             .child(self.head(cx))
             .child(div().flex_none().h(px(1.0)).w_full().bg(theme.border))
             .children(cannot)
             .child(div().flex_1().min_h_0().child(list))
-            .children(said)
+            .children(said);
+        let shown = self.console.and_then(|at| self.consoles.get(at)).cloned();
+        let body =
+            div().size_full().flex().bg(theme.term).text_color(theme.text).text_size(px(12.0));
+        match shown {
+            None => body.child(tree.flex_1()),
+            Some(console) => body
+                .child(tree.w(px(320.0)).flex_none())
+                .child(div().w(px(1.0)).h_full().flex_none().bg(theme.border))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .flex()
+                        .flex_col()
+                        .child(self.console_tabs(cx))
+                        .child(div().flex_1().min_h_0().child(console)),
+                ),
+        }
     }
 }

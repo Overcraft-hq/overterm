@@ -177,7 +177,7 @@ impl Editing {
             platform: launch.platform.clone(),
             processes: launch.processes.clone(),
         };
-        let databases = overterm_database_page::Databases::new(ground, cx);
+        let databases = databases(ground, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
@@ -270,7 +270,7 @@ impl Editing {
             platform: launch.platform.clone(),
             processes: launch.processes.clone(),
         };
-        let databases = overterm_database_page::Databases::new(ground, cx);
+        let databases = databases(ground, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let checkouts = None;
@@ -330,6 +330,26 @@ fn clusters(launch: &Launch, settings: &Entity<Settings>, cx: &mut App) -> Entit
     })
     .detach();
     clusters
+}
+
+/// The app's databases, run by the settings as they are and as they will be.
+fn databases(
+    ground: overterm_database_page::Ground,
+    settings: &Entity<Settings>,
+    cx: &mut App,
+) -> Entity<overterm_database_page::Databases> {
+    let databases = overterm_database_page::Databases::new(ground, cx);
+    let wishes = settings.read(cx).databases();
+    databases.update(cx, |it, cx| it.set(wishes, cx));
+    let told = databases.clone();
+    cx.subscribe(settings, move |settings, Changed(keys), cx| {
+        if keys.iter().any(|key| key.starts_with("database.")) {
+            let wishes = settings.read(cx).databases();
+            told.update(cx, |it, cx| it.set(wishes, cx));
+        }
+    })
+    .detach();
+    databases
 }
 
 /// The app's Docker, by the settings as they are and as they will be.

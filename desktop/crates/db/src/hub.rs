@@ -92,6 +92,10 @@ pub struct Databases {
     sessions: HashMap<String, Entity<Session>>,
     /// The pages on screen.
     shown: HashSet<EntityId>,
+    /// Where the consoles' texts are kept; none: in memory only.
+    pub consoles: Option<PathBuf>,
+    /// What the settings say of running.
+    pub wishes: crate::console::Wishes,
 }
 
 /// A secret typed in the form, for Save; `None` keeps what is saved.
@@ -102,7 +106,12 @@ impl Databases {
     pub fn new(ground: Ground, cx: &mut App) -> Entity<Self> {
         let app_id = ground.platform.app().id;
         let store = Store::open(ground.file(), ground.platform.secrets(), app_id);
-        cx.new(|_| Self::with(store, Some(ground), None))
+        let consoles = ground.file().with_file_name("Consoles");
+        cx.new(|_| {
+            let mut this = Self::with(store, Some(ground), None);
+            this.consoles = Some(consoles);
+            this
+        })
     }
 
     /// Over a store and drivers made elsewhere: a test's.
@@ -118,6 +127,8 @@ impl Databases {
             cannot: None,
             sessions: HashMap::new(),
             shown: HashSet::new(),
+            consoles: None,
+            wishes: crate::console::Wishes::default(),
         }
     }
 
@@ -163,6 +174,12 @@ impl Databases {
         } else {
             self.shown.remove(&page);
         }
+    }
+
+    /// What the settings say now.
+    pub fn set(&mut self, wishes: crate::console::Wishes, cx: &mut Context<Self>) {
+        self.wishes = wishes;
+        cx.notify();
     }
 
     pub fn is_shown(&self) -> bool {
