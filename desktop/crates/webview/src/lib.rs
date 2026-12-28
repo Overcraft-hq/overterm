@@ -94,6 +94,19 @@ pub enum Event {
     Console { level: String, message: String, uncaught: bool },
     /// What the engine said of one of the page's requests.
     Network(overterm_browser::network::Event),
+    /// The page asks for the camera, the microphone or both: answered with
+    /// [`WebView::answer_permission`] by its number.
+    Permission(Permission),
+}
+
+/// A page's request to use a device.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Permission {
+    pub id: u64,
+    pub kinds: Vec<overterm_browser::permissions::Kind>,
+    /// `scheme://host[:port]`, as decisions are kept.
+    pub site: String,
+    pub host: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -312,6 +325,14 @@ impl WebView {
         return self.inner.records_network();
         #[cfg(not(target_os = "macos"))]
         false
+    }
+
+    /// Answers the request of that number: granted or denied.
+    pub fn answer_permission(&self, id: u64, grant: bool) {
+        #[cfg(target_os = "macos")]
+        self.inner.answer_permission(id, grant);
+        #[cfg(not(target_os = "macos"))]
+        let _ = (id, grant);
     }
 
     /// Every cookie of its store.

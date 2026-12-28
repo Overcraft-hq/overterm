@@ -299,6 +299,47 @@ mod mac {
         assert_eq!(ring, Ok("true".into()));
     }
 
+    /// A page asking for the microphone is told by the app's answer — denied
+    /// here, so the test never reaches a device.
+    fn devices(page: &WebView, told: &mut mpsc::UnboundedReceiver<Event>, address: &str) {
+        page.load(address);
+        pump_until("the page", || page.state().address == address && !page.state().is_loading);
+        let has = wait(
+            "devices",
+            page.evaluate("!!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)"),
+        );
+        if has != Ok("true".into()) {
+            println!("page: no media devices in this web view; not asked");
+            return;
+        }
+        heard(told);
+        let ask = "window.said = 'waiting'; navigator.mediaDevices.getUserMedia({audio: true}).then(() => { window.said = 'granted' }, e => { window.said = e.name })";
+        let _ = wait("a request", page.evaluate(ask));
+        let mut asked = None;
+        let start = Instant::now();
+        while asked.is_none() && start.elapsed() < Duration::from_secs(5) {
+            let until = NSDate::dateWithTimeIntervalSinceNow(0.02);
+            NSRunLoop::currentRunLoop().runUntilDate(&until);
+            for event in heard(told) {
+                if let Event::Permission(it) = event {
+                    asked = Some(it);
+                }
+            }
+        }
+        let Some(asked) = asked else {
+            println!("page: WebKit asked nothing for the microphone here");
+            return;
+        };
+        assert_eq!(asked.kinds, [overterm_browser::permissions::Kind::Microphone]);
+        assert_eq!(asked.site, address.trim_end_matches('/'));
+        page.answer_permission(asked.id, false);
+        pump_until("the page told", || {
+            let said = wait("its answer", page.evaluate("window.said"));
+            said.is_ok_and(|it| it != "\"waiting\"")
+        });
+        assert_eq!(wait("denied", page.evaluate("window.said")), Ok("\"NotAllowedError\"".into()));
+    }
+
     pub fn run() {
         let main = MainThreadMarker::new().expect("the first thread");
         let _app = NSApplication::sharedApplication(main);
@@ -377,6 +418,7 @@ mod mac {
         dialogs_and_cookies(&page, &mut told);
         console_and_network(&page, &mut told);
         mask_scripts(&page, &address);
+        devices(&page, &mut told, &address);
 
         page.load("http://127.0.0.1:1/");
         let mut failed = false;

@@ -18,17 +18,24 @@ use objc2_foundation::{
     NSURLResponse,
 };
 use objc2_web_kit::{
-    WKContentWorld, WKFrameInfo, WKNavigation, WKNavigationAction, WKNavigationActionPolicy,
-    WKNavigationDelegate, WKScriptMessage, WKScriptMessageHandler, WKUIDelegate,
-    WKUserContentController, WKUserScript, WKUserScriptInjectionTime, WKWebView,
-    WKWebViewConfiguration, WKWebsiteDataStore, WKWindowFeatures,
+    WKContentWorld, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction,
+    WKNavigationActionPolicy, WKNavigationDelegate, WKPermissionDecision, WKScriptMessage,
+    WKScriptMessageHandler, WKSecurityOrigin, WKUIDelegate, WKUserContentController, WKUserScript,
+    WKUserScriptInjectionTime, WKWebView, WKWebViewConfiguration, WKWebsiteDataStore,
+    WKWindowFeatures,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 use overterm_browser::agent_hosts::{is_personal, stops};
 use overterm_browser::network::{self, Header, Kind};
 
-use crate::{Answer, Config, Cookie, Dialog, DialogKind, Event, Guard, Place, State, Store, World};
+use crate::{
+    Answer, Config, Cookie, Dialog, DialogKind, Event, Guard, Permission, Place, State, Store,
+    World,
+};
+
+/// How a device's request is answered: WebKit's handler, kept until then.
+type Decides = block2::RcBlock<dyn Fn(WKPermissionDecision)>;
 
 /// How a dialog is answered: WebKit's handler, kept until then.
 enum Waiting {
@@ -52,6 +59,9 @@ pub struct Told {
     stopped_at: RefCell<Option<String>>,
     /// The dialogs the page waits on, first first.
     dialogs: RefCell<Vec<(Dialog, Waiting)>>,
+    /// The devices' requests waiting on an answer, by number.
+    asks: RefCell<Vec<(u64, Decides)>>,
+    next_ask: Cell<u64>,
 }
 
 define_class!(
@@ -120,6 +130,34 @@ define_class!(
             }
             // The page is the browser's to open, through its own rule.
             None
+        }
+
+        #[unsafe(method(webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:))]
+        fn media(
+            &self,
+            _: &WKWebView,
+            origin: &WKSecurityOrigin,
+            _: &WKFrameInfo,
+            kind: WKMediaCaptureType,
+            decision: &block2::DynBlock<dyn Fn(WKPermissionDecision)>,
+        ) {
+            use overterm_browser::permissions::{self, Kind};
+            let kinds = match kind {
+                WKMediaCaptureType::Camera => vec![Kind::Camera],
+                WKMediaCaptureType::Microphone => vec![Kind::Microphone],
+                _ => vec![Kind::Camera, Kind::Microphone],
+            };
+            // SAFETY: the origin's properties, read on the main thread.
+            let (scheme, host, port) = unsafe {
+                (origin.protocol().to_string(), origin.host().to_string(), origin.port())
+            };
+            let site = permissions::site(&scheme, &host, port as i64);
+            let told = self.ivars();
+            let id = told.next_ask.get() + 1;
+            told.next_ask.set(id);
+            told.asks.borrow_mut().push((id, decision.copy()));
+            let _ =
+                told.tell.unbounded_send(Event::Permission(Permission { id, kinds, site, host }));
         }
 
         #[unsafe(method(webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:))]
@@ -401,6 +439,8 @@ impl Delegate {
             committed: RefCell::new(String::new()),
             stopped_at: RefCell::new(None),
             dialogs: RefCell::new(Vec::new()),
+            asks: RefCell::new(Vec::new()),
+            next_ask: Cell::new(0),
         };
         let this = Self::alloc(main).set_ivars(told);
         // SAFETY: NSObject's own initialiser.
@@ -610,6 +650,21 @@ impl Page {
         }
     }
 
+    pub fn answer_permission(&self, id: u64, grant: bool) {
+        let waiting = {
+            let mut asks = self.delegate.ivars().asks.borrow_mut();
+            let at = asks.iter().position(|it| it.0 == id);
+            at.map(|at| asks.remove(at).1)
+        };
+        if let Some(done) = waiting {
+            done.call((if grant {
+                WKPermissionDecision::Grant
+            } else {
+                WKPermissionDecision::Deny
+            },));
+        }
+    }
+
     pub fn records_network(&self) -> bool {
         self.network.is_some()
     }
@@ -792,6 +847,10 @@ impl Drop for Page {
         let dialogs = std::mem::take(&mut *self.delegate.ivars().dialogs.borrow_mut());
         for (_, waiting) in dialogs {
             answer(waiting, false, None);
+        }
+        let asks = std::mem::take(&mut *self.delegate.ivars().asks.borrow_mut());
+        for (_, done) in asks {
+            done.call((WKPermissionDecision::Deny,));
         }
         // SAFETY: on the main thread. WebKit may keep the view a while; it must
         // not call a delegate that is gone.
