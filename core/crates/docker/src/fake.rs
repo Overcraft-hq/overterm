@@ -777,6 +777,24 @@ fn route(method: &str, full: &str, body: &[u8], state: &Mutex<State>) -> Answer 
                 _ => Answer::error(404, &format!("page not found: {method} {full}")),
             }
         }
+        ("DELETE", ["images", id]) => {
+            let before = state.images.len();
+            state.images.retain(|it| it.id != *id && !it.tags.iter().any(|tag| tag == id));
+            if state.images.len() == before {
+                return Answer::error(404, &format!("No such image: {id}"));
+            }
+            state.emit("image", "delete", id);
+            Answer::json(200, &json!([{"Deleted": id}]))
+        }
+        ("DELETE", ["volumes", name]) => {
+            state.volumes.retain(|it| it != name);
+            state.emit("volume", "destroy", name);
+            Answer::empty(204)
+        }
+        ("DELETE", ["networks", id]) => {
+            state.emit("network", "destroy", id);
+            Answer::empty(204)
+        }
         ("DELETE", ["containers", id]) if state.conflicting.iter().any(|it| it == id) => {
             state.conflicting.retain(|it| it != id);
             state.removing.push(((*id).to_owned(), now + Duration::from_millis(150)));
