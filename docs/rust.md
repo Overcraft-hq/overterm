@@ -3553,6 +3553,14 @@ which section it shows and what the person made of each.
   only while Apple's `container` is where its installer puts it (`/usr/local/bin`; an
   isolated run only `OVERTERM_APPLE_CONTAINER`'s): Start and Stop (`s`) run it, Kill and
   Remove ask first, Shell (`e`) and logs (`t`) are typed into a tab.
+- **Clean Up…** (`c`, the head's Clean Up menu; `clean`): the engine's lists read now and what
+  nothing uses listed in the question before anything goes (`overterm_docker::prune::Plan`,
+  Swift's `DockerPrunePlan`): stopped containers, unused untagged images, unused networks,
+  build cache not in use; Clean Up Everything Unused… adds tagged images and named volumes,
+  their data said to go. Then the engine's prunes, containers first. **New Volume…** and **New
+  Network…** (`n` on their sections): a name, checked as it is typed (`prune::refusal`), made
+  through the engine. **Copy Rows as TSV / CSV** and **Export List as CSV…**: the list as it
+  shows, its columns' titles first, every cell inert (`overterm_database::export::list_text`).
 - **An agent's brief** (`overterm_docker::briefing`, Swift's `DockerAgentBriefing`): Ask Why's
   — the container's inspect (`brief::about`, what it is and how it ended, a line each), its
   last log lines and its compose service, every word scrubbed of its env's secrets — and the
