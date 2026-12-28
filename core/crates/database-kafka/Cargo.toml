@@ -30,6 +30,10 @@ tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] 
 unicode-segmentation.workspace = true
 zeroize.workspace = true
 
+# GSSAPI's Kerberos, through the system's library (none on Windows).
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+overterm-gssapi = { path = "../gssapi" }
+
 [dev-dependencies]
 futures = { workspace = true, features = ["executor"] }
 overterm-logs = { path = "../logs" }

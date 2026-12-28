@@ -210,6 +210,7 @@ impl Drivers {
                     port: connection.port.and_then(|it| u16::try_from(it).ok()),
                     user: connection.user.clone(),
                     password,
+                    kerberos_service: connection.kerberos_service.clone(),
                     mechanism: connection.auth_source.clone(),
                     ssl_mode: connection.ssl_mode,
                     ca_file: connection.ca_file.clone(),

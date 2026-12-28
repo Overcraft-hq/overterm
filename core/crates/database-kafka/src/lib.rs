@@ -2,9 +2,10 @@
 //! own protocol with no client library (`overterm_database::kafka_wire`):
 //! the bootstrap servers, then each partition's leader as Metadata names it
 //! — or, through an SSH tunnel, the one address given for everything. TLS
-//! from the first byte or none; SASL PLAIN, SCRAM-SHA-256/512 or
-//! OAUTHBEARER (the connection's `authSource`; [`oauth`]), the password or
-//! client secret from the keychain; over TLS, a client certificate when the
+//! from the first byte or none; SASL PLAIN, SCRAM-SHA-256/512, OAUTHBEARER
+//! (the connection's `authSource`; [`oauth`]), the password or client
+//! secret from the keychain, or GSSAPI with the system's Kerberos ticket
+//! ([`kerberos`]; macOS and Linux); over TLS, a client certificate when the
 //! connection names one ([`identity`]).
 //!
 //! Never a consumer group of its own: PEEK fetches by offset, so nobody's
@@ -22,11 +23,10 @@
 //!
 //! TAIL follows a topic's new records as a log ([`tail`]), by offset as
 //! PEEK reads, nobody's position moved.
-//!
-//! Not here yet, said when asked: GSSAPI.
 
 pub mod compression;
 pub mod identity;
+pub mod kerberos;
 pub mod oauth;
 pub mod schema;
 pub mod tail;
@@ -57,7 +57,8 @@ use tokio::sync::Mutex;
 use zeroize::Zeroizing;
 
 /// SASL mechanisms this driver signs in with; none is no SASL.
-pub const MECHANISMS: [&str; 4] = ["PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512", "OAUTHBEARER"];
+pub const MECHANISMS: [&str; 5] =
+    ["PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512", "OAUTHBEARER", "GSSAPI"];
 
 /// What a Kafka connection opens.
 #[derive(Clone)]
@@ -65,8 +66,12 @@ pub struct KafkaConfig {
     /// The bootstrap servers: `a:9092,b:9092`.
     pub host: String,
     pub port: Option<u16>,
+    /// The SASL user; for GSSAPI the principal whose ticket signs in
+    /// (empty: the default ticket's).
     pub user: String,
     pub password: Option<Zeroizing<String>>,
+    /// GSSAPI's broker service (`kafka` when empty): `<service>@<host>`.
+    pub kerberos_service: String,
     /// The SASL mechanism (the connection's `authSource`); empty, none.
     pub mechanism: String,
     /// Disable and Prefer are plain; Require encrypts without checking;
@@ -276,10 +281,6 @@ pub fn time(milliseconds: i64) -> String {
     }
 }
 
-fn not_yet(what: &str) -> DatabaseError {
-    DatabaseError::failed(format!("{what} isn't in this version of Overterm yet."))
-}
-
 impl KafkaDriver {
     pub fn new(config: KafkaConfig, runtime: Handle) -> KafkaDriver {
         KafkaDriver { config, runtime, state: Arc::default(), ceilings: BTreeMap::new() }
@@ -445,7 +446,7 @@ impl Session {
                 ));
             }
         }
-        self.authenticate(&state.versions, &mut link).await?;
+        self.authenticate(&state.versions, &mut link, host).await?;
         Ok(link)
     }
 
@@ -453,6 +454,7 @@ impl Session {
         &self,
         versions: &BTreeMap<i16, (i16, i16)>,
         link: &mut Link,
+        host: &str,
     ) -> Result<(), DatabaseError> {
         let mechanism = self.config.mechanism();
         if mechanism.is_empty() {
@@ -462,10 +464,7 @@ impl Session {
             "PLAIN" => None,
             "SCRAM-SHA-256" => Some(Mechanism::Sha256),
             "SCRAM-SHA-512" => Some(Mechanism::Sha512),
-            "OAUTHBEARER" => None,
-            "GSSAPI" => {
-                return Err(not_yet(&format!("Signing in to Kafka with {mechanism}")));
-            }
+            "OAUTHBEARER" | "GSSAPI" => None,
             other => {
                 return Err(DatabaseError::failed(format!(
                     "Overterm signs in to Kafka with PLAIN, SCRAM-SHA-256, SCRAM-SHA-512, OAUTHBEARER or GSSAPI, not {other}."
@@ -473,7 +472,7 @@ impl Session {
             }
         };
         let password = self.config.password.as_ref().map(|it| it.as_str()).unwrap_or_default();
-        if password.is_empty() {
+        if mechanism != "GSSAPI" && password.is_empty() {
             return Err(DatabaseError::failed(if mechanism == "OAUTHBEARER" {
                 "Kafka signs in with OAUTHBEARER and the client secret, and none was given (authMechanismRequiresPassword).".to_string()
             } else {
@@ -495,10 +494,10 @@ impl Session {
             )));
         }
         let version = self.version(versions, Api::SaslAuthenticate, None)?;
-        let wrong = if mechanism == "OAUTHBEARER" {
-            "the broker refused the token"
-        } else {
-            "the user or the password is wrong"
+        let wrong = match mechanism.as_str() {
+            "OAUTHBEARER" => "the broker refused the token",
+            "GSSAPI" => "the broker refused the Kerberos ticket",
+            _ => "the user or the password is wrong",
         };
         let round = async |token: &[u8], link: &mut Link| -> Result<Vec<u8>, DatabaseError> {
             let body = wire::sasl_authenticate_request(token, version);
@@ -522,6 +521,35 @@ impl Session {
                 }
             }
         };
+        if mechanism == "GSSAPI" {
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            {
+                let mut kerberos = kerberos::Kerberos::start(
+                    &self.config.kerberos_service,
+                    host,
+                    &self.config.user,
+                )
+                .await?;
+                let mut input = None;
+                loop {
+                    let step = kerberos.step(input.take()).await?;
+                    if step.done {
+                        // The last token, if the mechanism had one, else an
+                        // empty message: the broker answers with its offer.
+                        let offer = round(&step.token, link).await?;
+                        let reply = kerberos.answer(offer).await?;
+                        round(&reply, link).await?;
+                        return Ok(());
+                    }
+                    input = Some(round(&step.token, link).await?);
+                }
+            }
+            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+            {
+                let _ = host;
+                return Err(kerberos::unavailable());
+            }
+        }
         if mechanism == "OAUTHBEARER" {
             let Some(oauth) = self.config.oauth.clone() else {
                 return Err(DatabaseError::failed(
@@ -2056,6 +2084,7 @@ mod tests {
             port: None,
             user: String::new(),
             password: None,
+            kerberos_service: String::new(),
             mechanism: String::new(),
             ssl_mode: SslMode::Disable,
             ca_file: String::new(),
