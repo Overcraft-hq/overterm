@@ -231,8 +231,10 @@ fn same_image(object: &Object, workloads: &[&Bound]) -> Vec<MemberKey> {
     let to = object.destination.as_ref().and_then(|to| to.namespace.as_deref());
     let managed = object.managed.iter().flat_map(|managed| &managed.namespaces);
     let namespaces: HashSet<_> = to.into_iter().chain(managed.map(|name| &**name)).collect();
+    let has_more = object.managed.as_ref().is_some_and(|managed| managed.has_more);
     let is_there = |key: &MemberKey| {
         namespaces.is_empty()
+            || has_more
             || key.namespace.as_deref().is_some_and(|name| namespaces.contains(name))
     };
     let has = |workload: &&&Bound| {

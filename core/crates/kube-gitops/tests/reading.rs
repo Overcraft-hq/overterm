@@ -192,7 +192,8 @@ fn an_application_as_it_is_read() {
         shop.destination,
         Some(Destination { elsewhere: None, namespace: Some("shop".into()) })
     );
-    let managed = Managed { count: 1, namespaces: ["shop".into()].into(), to_prune: 0 };
+    let managed =
+        Managed { count: 1, namespaces: ["shop".into()].into(), has_more: false, to_prune: 0 };
     assert_eq!(shop.managed, Some(managed));
     assert_eq!(shop.revisions.applied, [APPLIED]);
     assert_eq!((shop.last_error, shop.parent, shop.made_by), (None, None, None));
@@ -274,7 +275,8 @@ fn fluxs_objects_as_they_are_read() {
     assert_eq!((own.interval, own.retry_interval, own.prunes), (Some(600_000), None, true));
     let fleet = Key::new(Role::GitRepository, Some("flux-system"), "acme-fleet");
     assert_eq!(own.source, Some(fleet.clone()), "in its own namespace, where none is said");
-    let managed = Managed { count: 2, namespaces: ["shop".into()].into(), to_prune: 0 };
+    let managed =
+        Managed { count: 2, namespaces: ["shop".into()].into(), has_more: false, to_prune: 0 };
     assert_eq!((apps.managed.clone(), apps.revision()), (Some(managed), "main@a77b0d1".into()));
     assert_eq!(apps.sources[0].to_string(), "./deploy/fake-dev");
     assert_eq!((apps.generation, apps.observed_generation), (Some(1), Some(1)));

@@ -23,6 +23,7 @@ use overterm_kube_gitops::manifests::{Limits, Manifests};
 use overterm_kube_gitops::object::{Object, Role};
 use overterm_kube_gitops::owner::{Mark, Owner};
 use overterm_kube_gitops::repository::Repository;
+use overterm_kube_rows::scope::Scope;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -327,6 +328,18 @@ fn the_same_image_counts_where_it_is_deployed_to() {
     assert_eq!(images(of(json!({}), json!({})), api()), same, "it doesn't say where to");
     let managed = json!({ "resources": [{ "kind": "Service", "namespace": "shop", "name": "x" }] });
     assert_eq!(images(of(json!({ "namespace": "web" }), managed), api()), same);
+    // Of so many namespaces not all are kept: this one may be among the others.
+    let many = |count: usize| {
+        let one = |at| json!({ "kind": "Service", "namespace": format!("a-{at:03}"), "name": "x" });
+        json!({ "resources": (0..count).map(one).collect::<Vec<_>>() })
+    };
+    assert_eq!(images(of(json!({ "namespace": "web" }), many(65)), api()), same);
+    assert_eq!(images(of(json!({ "namespace": "web" }), many(64)), api()), [""; 0]);
+    let is_in = |count| {
+        let app = of(json!({ "namespace": "web" }), many(count));
+        overterm_kube_gitops::summary::is_in(&app, &Scope::of(["shop"]))
+    };
+    assert!(is_in(65) && !is_in(64));
     // A database that everybody has says nothing.
     let nowhere = [""; 0];
     assert_eq!(images(of(json!({ "namespace": "web" }), json!({})), api()), nowhere);
