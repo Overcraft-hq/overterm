@@ -3553,8 +3553,13 @@ open.
   environment, and what the runs before it left (`send::Left`, only what a run changed, as
   Swift's `record`). The app's `api.timeout`, `api.followRedirects` and `api.verifyTLS`, under
   the request's own `settings` block. A collection has one `Client`, its cookies kept
-  together; the network is made at the first send. Nothing is asked before an unsafe method
-  on production yet (an environment's production mark is still to come).
+  together; the network is made at the first send.
+- **Production is the person's mark** (`marks`; the environment menu's Mark “…” as
+  Production): kept in Overterm's folder as Swift keeps it (`api-environments.json`, by the
+  collection's name and the environment's), never in the collection and never guessed from a
+  name. The chip says "· Production". A send of a method that may change something (any but
+  GET, HEAD, OPTIONS) to it is asked first with the environment's name typed, and a run of a
+  folder or a collection always; nothing is sent meanwhile.
 - **The response** (`response`): status, time, size and where it went (method, URL, the
   environment), the body in a read-only editor (JSON indented, `overterm-api`'s `format`),
   headers, tests and assertions. Each response is kept for the session, newest first
