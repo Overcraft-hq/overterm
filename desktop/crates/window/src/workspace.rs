@@ -200,6 +200,7 @@ pub fn performs(action: &Action) -> bool {
             | Action::ToggleMaximize
             | Action::Quit
             | Action::ReloadConfig
+            | Action::ToggleCommandPalette
     )
 }
 
@@ -1069,6 +1070,13 @@ impl Workspace {
             Action::ToggleMaximize => window.zoom_window(),
             Action::NewWindow | Action::Quit | Action::ReloadConfig => {
                 self.host.clone().perform(action, self, cx);
+                return true;
+            }
+            // Ghostty's own key for it, where the window gives way to Ghostty.
+            Action::ToggleCommandPalette => {
+                if !self.has_sheet() {
+                    self.host.clone().palette(self, window, cx);
+                }
                 return true;
             }
             _ => return false,

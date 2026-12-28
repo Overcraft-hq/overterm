@@ -389,6 +389,8 @@ mod tests {
             ("tabs.nextAttention", "ctrl-shift-y"),
             ("agents.askSelection", "ctrl-shift-d"),
             ("tabs.info", "ctrl-shift-x t"),
+            // Ghostty's toggle_command_palette in a terminal, the same purpose.
+            ("palette.show", "ctrl-shift-p"),
             ("tabs.peek", "ctrl-shift-x o"),
             ("sidebar.toggle", "ctrl-shift-b"),
             ("groups.new", "ctrl-shift-g n"),

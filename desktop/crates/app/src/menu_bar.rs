@@ -244,6 +244,7 @@ pub fn made(is_secure: bool) -> Vec<Menu> {
         line::<NextAttention>(),
         line::<TabInfo>(),
         line::<TabPeek>(),
+        line::<CommandPalette>(),
         or(),
         line::<ToggleSidebar>(),
     ];
