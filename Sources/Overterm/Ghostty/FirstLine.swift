@@ -103,6 +103,9 @@ package struct FirstLine: Equatable, Sendable {
     /// From the start: its minute begins anew.
     package var again: FirstLine { FirstLine(bytes: bytes, marks: marks, staysInLines: staysInLines) }
 
+    /// From the start, for another line: its size is the new one's.
+    package func again(bytes: Int) -> FirstLine { FirstLine(bytes: bytes, marks: marks, staysInLines: staysInLines) }
+
     package mutating func look(_ look: Look, at now: TimeInterval) -> Step {
         let start = began ?? now
         began = start
@@ -215,7 +218,8 @@ extension TerminalView {
     package func typeFirstLineAgain(as line: String? = nil) {
         guard let held = untyped, held.gaveUp else { return }
         // What is typed of a line there by now goes first, as at the start.
-        untyped = Untyped(line: line ?? held.line, runs: held.runs, state: held.state.again, typed: held.typed)
+        let line = line ?? held.line
+        untyped = Untyped(line: line, runs: held.runs, state: held.state.again(bytes: line.utf8.count), typed: held.typed)
         onFirstLine?()
         watchForPrompt()
     }

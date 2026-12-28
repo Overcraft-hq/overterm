@@ -201,6 +201,10 @@ final class FirstLineTests: XCTestCase {
         XCTAssertEqual(again([0x0E, 0x24])?.typed, false, "answered: nothing is on the line")
         XCTAssertEqual(again([0x24, 0x0E])?.typed, true)
         XCTAssertEqual(again([0x24], as: "claude --more")?.line, "claude --more")
+        XCTAssertEqual(again([0x24], as: "claude --more")?.state.bytes, 13, "the size guard measures the line typed now")
+        let long = "claude " + String(repeating: "x", count: FirstLine.lineModeHolds)
+        XCTAssertEqual(again([], as: long)?.state.bytes, long.utf8.count)
+        XCTAssertEqual(again([])?.state.bytes, 6)
         XCTAssertEqual(pane.untyped?.gaveUp, false)
     }
 
