@@ -1,5 +1,5 @@
 [package]
-name = "overterm-changes"
+name = "overterm-checkpoints-view"
 description = "What changed in a checkout since an agent's turn, why, and the way back"
 version.workspace = true
 edition.workspace = true

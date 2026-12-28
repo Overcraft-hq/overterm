@@ -33,12 +33,13 @@ const EVERY: Duration = Duration::from_secs(15);
 /// So many files are listed.
 const FILES: usize = 300;
 
-/// Its key is the one that the settled list has for Swift's Changes.
-pub static CHANGES: About = About {
-    id: "changes",
-    name: "Changes",
+/// It has no key and no command of its own: in Swift this is a part of Changes, and that
+/// one's are for the pane that stages and commits.
+pub static CHECKPOINTS: About = About {
+    id: "checkpoints",
+    name: "Checkpoints",
     icon: Icon::BACK_IN_TIME,
-    key: Some(("alt-cmd-d", "ctrl-shift-x d")),
+    key: None,
     stands: Stands::Right,
 };
 
@@ -137,9 +138,9 @@ pub fn changed(cx: &mut App) {
     }
 }
 
-pub struct Changes(Entity<List>);
+pub struct Checkpoints(Entity<List>);
 
-impl Changes {
+impl Checkpoints {
     pub fn new(source: Rc<dyn Source>, cx: &mut Context<Workspace>) -> Self {
         let workspace = cx.weak_entity();
         let list = cx.new(|cx| List::new(source, workspace, cx));
@@ -150,9 +151,9 @@ impl Changes {
     }
 }
 
-impl Panel for Changes {
+impl Panel for Checkpoints {
     fn about(&self) -> &'static About {
-        &CHANGES
+        &CHECKPOINTS
     }
 
     fn view(&self) -> AnyView {
@@ -391,7 +392,7 @@ impl List {
     fn close(&self, window: &mut Window, cx: &mut Context<Self>) {
         let workspace = self.workspace.clone();
         window.defer(cx, move |window, cx| {
-            let _ = workspace.update(cx, |it, cx| it.close_aside(CHANGES.id, window, cx));
+            let _ = workspace.update(cx, |it, cx| it.close_aside(CHECKPOINTS.id, window, cx));
         });
     }
 

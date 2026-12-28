@@ -83,9 +83,9 @@ impl Host for Scripted {
     }
 
     fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
-        let changes = Changes::new(Rc::new(Teller(self.told.clone())), cx);
-        self.list.replace(Some(changes.0.clone()));
-        vec![Rc::new(changes)]
+        let checkpoints = Checkpoints::new(Rc::new(Teller(self.told.clone())), cx);
+        self.list.replace(Some(checkpoints.0.clone()));
+        vec![Rc::new(checkpoints)]
     }
 
     fn perform(&self, _: &Action, _: &Workspace, _: &mut App) {}
@@ -145,7 +145,7 @@ impl Stage {
         });
         let mut cx = VisualTestContext::from_window(window.into(), cx);
         cx.update(|window, cx| {
-            overterm_window::bind_keys(&ghostty_config::Keybinds::default(), &[&CHANGES], cx);
+            overterm_window::bind_keys(&ghostty_config::Keybinds::default(), &[&CHECKPOINTS], cx);
             window.activate_window();
         });
         let list = host.list.borrow().clone().unwrap();
@@ -169,7 +169,7 @@ impl Stage {
     }
 
     fn toggles(&mut self) {
-        self.update(|it, window, cx| it.show_panel(CHANGES.id, window, cx));
+        self.update(|it, window, cx| it.show_panel(CHECKPOINTS.id, window, cx));
     }
 
     fn pass(&mut self, time: Duration) {
@@ -209,7 +209,7 @@ fn it_reads_only_while_it_is_on_screen(cx: &mut TestAppContext) {
     stage.tab("/work/site");
     assert_eq!(stage.told.reads.take(), [(PathBuf::from("/work/site"), None)]);
     assert_eq!(stage.reads(|it| (it.files().len(), it.empty())), (0, Some("None yet".into())));
-    stage.update(|it, window, cx| it.close_aside(CHANGES.id, window, cx));
+    stage.update(|it, window, cx| it.close_aside(CHECKPOINTS.id, window, cx));
     stage.told.reads.take();
     stage.pass(EVERY * 3);
     assert!(stage.told.reads.borrow().is_empty());
@@ -246,8 +246,8 @@ fn a_file_opens_with_all_its_reasons(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_keys_walk_and_escape_closes(cx: &mut TestAppContext) {
     let mut stage = Stage::new(since(&["a.rs", "b.rs"], "now"), cx);
-    let key = if cfg!(target_os = "macos") { "alt-cmd-d" } else { "ctrl-shift-x d" };
-    stage.cx.simulate_keystrokes(key);
+    // Without a key it is opened by its line in the menu, and has the keyboard then.
+    stage.toggles();
     stage.cx.simulate_keystrokes("down down enter");
     assert_eq!(stage.reads(|it| it.open.as_ref().map(|it| it.file.clone())), Some("b.rs".into()));
     stage.cx.simulate_keystrokes("enter up");

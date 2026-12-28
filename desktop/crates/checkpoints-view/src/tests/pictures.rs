@@ -94,7 +94,7 @@ fn what_changed_in_a_column() {
         let picture = cx.capture_screenshot(window.into()).unwrap();
         if let Some(folder) = std::env::var_os("OVERTERM_PICTURES") {
             std::fs::create_dir_all(&folder).unwrap();
-            picture.save(Path::new(&folder).join(format!("changes-{shade}.png"))).unwrap();
+            picture.save(Path::new(&folder).join(format!("checkpoints-{shade}.png"))).unwrap();
         }
         let ground = picture.get_pixel(2, 2);
         assert!((0..picture.height()).any(|y| picture.get_pixel(30, y) != ground));

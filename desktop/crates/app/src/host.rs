@@ -17,7 +17,7 @@ use gpui::{
 };
 use overterm_activity::agent::Agent;
 use overterm_agents::start::Conversation;
-use overterm_changes::{CHANGES, Changes};
+use overterm_checkpoints_view::{CHECKPOINTS, Checkpoints};
 use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
 use overterm_files::{FILES, Files};
@@ -47,7 +47,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 6] = [&FILES, &TAB_LIST, &INBOX, &CHANGES, &BOARD, &COMPARISON];
+pub static PANELS: [&About; 6] = [&FILES, &TAB_LIST, &INBOX, &CHECKPOINTS, &BOARD, &COMPARISON];
 
 impl Host for Editing {
     fn terminal(
@@ -142,14 +142,14 @@ impl Host for Editing {
     fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let files = Files::new(self.launch.platform.clone(), cx);
         let records = Rc::new(crate::records::Shown(self.records.clone()));
-        let changes = Changes::new(records, cx);
+        let checkpoints = Checkpoints::new(records, cx);
         let shown = Rc::new(crate::tasks::Shown(self.clone()));
         let (board, comparison) = overterm_tasks_view::panels(shown, cx);
         vec![
             Rc::new(files),
             Rc::new(TabList::new(cx)),
             Rc::new(Inbox::new(cx)),
-            Rc::new(changes),
+            Rc::new(checkpoints),
             Rc::new(board),
             Rc::new(comparison),
         ]

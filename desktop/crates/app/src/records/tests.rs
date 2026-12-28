@@ -5,7 +5,7 @@ use std::process::Command;
 use std::time::Instant;
 
 use gpui::{Modifiers, TestAppContext, VisualTestContext, WindowHandle};
-use overterm_changes::CHANGES;
+use overterm_checkpoints_view::CHECKPOINTS;
 use overterm_window::Host as _;
 
 use super::*;
@@ -295,7 +295,7 @@ fn the_view_says_what_changed_and_why(cx: &mut TestAppContext) {
     assert_ne!(rig.waits(task, cx).unwrap(), Diff::default());
 
     // In the window, by its key's action.
-    rig.window.update(cx, |it, window, cx| it.show_panel(CHANGES.id, window, cx)).unwrap();
+    rig.window.update(cx, |it, window, cx| it.show_panel(CHECKPOINTS.id, window, cx)).unwrap();
     let mut inside = VisualTestContext::from_window(rig.window.into(), cx);
     until(cx, "the file is listed", |_| {
         inside.update(|window, _| window.refresh());

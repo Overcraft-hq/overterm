@@ -55,7 +55,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
-| `desktop/crates/changes` | what changed in a checkout since an agent's turn, why, and the way back |
+| `desktop/crates/checkpoints-view` | an agent's checkpoints of a checkout: what changed since one, why, and the way back |
 | `desktop/crates/inbox` | all that waits for the person in one list, and answered there |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
@@ -3952,9 +3952,9 @@ and before the app types to it. The window says when that is (`Host::agent_is_at
   none of the Swift app's over. Those of checkouts that were deleted go ten seconds after the
   start. `agents.checkpoints` turns them off.
 
-**Changes** (`desktop/crates/changes`, `overterm-changes`; ⌥⌘D, Ctrl+Shift+X D) is a view at
-the right: the files that are other than at a checkpoint, each with the reason that its agent
-gave, and Restore….
+**Checkpoints** (`desktop/crates/checkpoints-view`, `overterm-checkpoints-view`) is a view at the
+right, with a line in the View menu and no key: the files that are other than at a checkpoint,
+each with the reason that its agent gave, and Restore….
 
 - **Since when**: the last checkpoint that the checkout differs from (`first_choice`), or the
   one that the person picks from the menu.
@@ -3969,8 +3969,10 @@ gave, and Restore….
   more, and with the agents that work in that checkout. If the checkout isn't the same any
   more after the yes, nothing is written and the new question is asked. What was cut off is
   offered to be finished, undone or left.
-- **Not there yet**: what is uncommitted and what the branch has, By Reason, staging and
-  committing, and unticking a file in the question (the core can).
+- **It isn't the changes pane**, which stages, commits and shows the whole diff, and has Swift's
+  Changes' command and key to itself. That one opens this for the checkout of the tab in front
+  with `workspace.show_panel(overterm_checkpoints_view::CHECKPOINTS.id, window, cx)`.
+- **Not there yet**: By Reason, and unticking a file in the question (the core can).
 
 **Prompts that wait** (`desktop/crates/app/src/prompts.rs`; `overterm_agents::queue` says when).
 Queue a Prompt for This Agent… (`agents.queuePrompt`: the palette, the File menu, a pane's own menu; it has no

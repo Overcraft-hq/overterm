@@ -1,5 +1,5 @@
 //! The checkouts as they were at the agents' turns: when one is kept, and what the view at
-//! the right (`overterm-changes`) is shown of them.
+//! the right (`overterm-checkpoints-view`) is shown of them.
 //!
 //! One is taken when an agent's turn ends, and before something is typed to it. Nobody waits
 //! for it: git takes a while in a large checkout, on a thread of its own. What a checkpoint
@@ -16,10 +16,10 @@ use gpui::{
 };
 use jiff::Timestamp;
 use overterm_activity::agent::Agent;
-use overterm_changes::{Diff, Does, Read, Source, Why, changed};
 use overterm_checkpoints::checkpoint::first_choice;
 use overterm_checkpoints::restore::{Change, Question, Refused, What};
 use overterm_checkpoints::{Checkpoint, Checkpoints, Reason, Since, Trouble};
+use overterm_checkpoints_view::{Diff, Does, Read, Source, Why, changed};
 use overterm_field::here;
 use overterm_git::program::Git;
 use overterm_git::status::ChangedFile;
@@ -310,7 +310,7 @@ impl Source for Shown {
 
 fn says(this: &WeakEntity<Workspace>, words: Option<String>, cx: &mut AsyncWindowContext) {
     if let Some(words) = words {
-        here::update(this, cx, |it, window, cx| say_of("Changes", it, words, window, cx));
+        here::update(this, cx, |it, window, cx| say_of("Checkpoints", it, words, window, cx));
     }
 }
 

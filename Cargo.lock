@@ -4600,8 +4600,8 @@ dependencies = [
  "overterm-ask",
  "overterm-bridge",
  "overterm-bundle",
- "overterm-changes",
  "overterm-checkpoints",
+ "overterm-checkpoints-view",
  "overterm-command-line",
  "overterm-disk",
  "overterm-editor",
@@ -4694,25 +4694,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "overterm-changes"
-version = "0.0.0"
-dependencies = [
- "ghostty-config",
- "gpui",
- "gpui_platform_apple",
- "gpui_renderer_wgpu",
- "image",
- "jiff 1.1.1",
- "overterm-checkpoints",
- "overterm-fonts",
- "overterm-git",
- "overterm-layout",
- "overterm-terminal",
- "overterm-usage",
- "overterm-window",
-]
-
-[[package]]
 name = "overterm-chart"
 version = "0.0.0"
 dependencies = [
@@ -4730,6 +4711,25 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
+]
+
+[[package]]
+name = "overterm-checkpoints-view"
+version = "0.0.0"
+dependencies = [
+ "ghostty-config",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "jiff 1.1.1",
+ "overterm-checkpoints",
+ "overterm-fonts",
+ "overterm-git",
+ "overterm-layout",
+ "overterm-terminal",
+ "overterm-usage",
+ "overterm-window",
 ]
 
 [[package]]

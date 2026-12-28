@@ -16,7 +16,7 @@ use overterm_window::{
     ChromeTheme, Icon, button, color, icon, panel_header, plain, push, status as tones, tip,
 };
 
-use crate::{CHANGES, Diff, Does, FILES, List};
+use crate::{CHECKPOINTS, Diff, Does, FILES, List};
 
 /// `3 files  +12 −4`
 fn counts(files: &[ChangedFile]) -> String {
@@ -42,9 +42,9 @@ impl List {
         let says = "What changed in this checkout since an agent’s turn";
         let again = button("read again", Icon::REFRESH, px(20.0), "Read it again", theme)
             .on_click(cx.listener(|this, _, _, cx| this.reads(cx)));
-        let close = button("close the changes", Icon::CLOSE, px(20.0), "Close", theme)
+        let close = button("close the checkpoints", Icon::CLOSE, px(20.0), "Close", theme)
             .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)));
-        panel_header(CHANGES.name, says, theme).child(again).child(close)
+        panel_header(CHECKPOINTS.name, says, theme).child(again).child(close)
     }
 
     fn small(&self) -> Div {
