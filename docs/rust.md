@@ -3850,18 +3850,32 @@ there is no other:
 
 1. **May it be at all?** The kind has the verb, and the context isn't `writable: false`.
    Otherwise the key and the menu say why, and nothing is asked.
-2. **An access review**: whether this person may `patch deployments.apps/scale` there. A no,
-   or no answer, ends it. A review is a POST, though it changes nothing, so it can't go by
-   the proxy that everything is read by. It is made when somebody wants the change, not for
-   every row they pass; what was answered greys the verb for the next minutes.
-3. **What the question has to say** is read as everything is, by GET: how many replicas
-   there are now. Scaling to as many as there are is said to be so, and ends.
+2. **An access review**: whether this person may `patch deployments.apps/scale` there. It is a
+   POST, though it changes nothing, so it can't go by the proxy that everything is read by. It
+   is made when somebody wants the change, not for every row they pass. A no ends it, and greys
+   the verb for that object for a minute. A review that can't be answered (refused, timed out) is
+   said in the question, which is asked all the same: the server decides, as with `kubectl`.
+3. **What the question is about** is read as everything is, by GET: which object it is (its
+   `uid`), and how many replicas there are now. Scaling to as many as there are is said to be
+   so, and ends.
 4. **The question** (`Workspace::confirm`): the object, the context and the namespace, what
-   will happen, and the `kubectl` that would do the same. Production is in red, only where a
-   person marked it. The name has to be typed for what can't be undone.
+   will happen, and the `kubectl` that would do the same. Production is in red. For what
+   can't be undone there the name has to be typed.
 5. **Looked at once more**: the same cluster, user, class and `writable` as were reviewed,
    and the kubeconfig read anew. If any of it is another now, nothing is sent.
 6. **One request**, and what became of it, in words. The list hears of it by its watch.
+
+**Production is what a person marked**, here as everywhere. A mark that can't be understood
+(`"class": "prod"`) counts as production for a change, and the question says so: whoever
+wrote it meant something by it.
+
+**It hits the object that was asked about, or none.** Another one may have its name by the
+time of the yes. A Delete has the `uid` as its precondition; a Restart has it in its patch,
+where another one's is refused; a Scale has the `resourceVersion` that its replicas were read
+at, just before it is sent, after a look whether it still is that object with as many replicas
+as the question said. When the server refuses for that (a 409, or a 422 that names the `uid`),
+the page says that the object was replaced or changed meanwhile and that nothing was done: the
+person looks again.
 
 **A write has a proxy of its own**, started after the yes, never before, and closed when the
 answer is there or after thirty seconds. Its flags let through one path to the letter
@@ -3873,31 +3887,35 @@ lives, for about a second, another program of this person could send the same me
 same object; it could start `kubectl` as well.
 
 They don't count toward `kubernetes.maxProxies`: a page that follows its lists has all the
-places, and a write must not wait for it. There is one write at a time in the app. A
-context that isn't connected, or whose sign-in is under way, takes none.
+places, and a write must not wait for it. There is one write at a time in the app; a second
+one waits, says so, and is looked at once more when its turn comes. A context that isn't
+connected, or whose sign-in is under way, takes none.
 
-**It is sent once.** No answer is no reason to send it again: after a connection that broke
-the page says that nobody knows whether it was done, and reads the object anew.
+**It is sent once.** No answer is no reason to send it again: after a connection that broke, or
+an answer that says that the server failed, the page says that it isn't known whether it was
+done, reads the object again and says how it is now. A page that is closed before a change was
+sent sends none; what was sent goes on to its end.
 
 **What comes back isn't kept.** A PATCH is answered with the whole object and a DELETE may
 be, a Secret's values with it. Only its metadata is asked for (`PartialObjectMetadata`), and
 of a success nothing is read but its code; of a refusal the `Status` message, its secrets
 masked.
 
-**Only a person can.** `Ways::write` takes a `Confirmed`, which holds the request and the
+**Only a person can.** `Ways::change` takes a `Confirmed`, which holds the change and the
 context that was reviewed. It is made in one place, by the answer to the question, and can't
 be copied: one yes is one request. Nothing that serves agents has a way to make one, and a
 test looks for that.
 
-| | Request, as `kubectl` makes it | Name typed |
+| | Request, as `kubectl` makes it | Name typed on production |
 |---|---|---|
 | Restart | strategic merge patch, `kubectl.kubernetes.io/restartedAt` on the template | no |
-| Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 on production |
-| Delete | DELETE, in the background, the object's own grace period | on production; a namespace; what deletes others with it: an Application, a Kustomization, a HelmRelease |
+| Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 |
+| Delete | DELETE, in the background, the object's own grace period | yes |
 
-`fieldManager` is `overterm`. What a namespace or a GitOps object takes with it is said for
-the worst case: it isn't counted in this version. An object that Argo CD deploys by its marks
-says that Argo CD may undo the change.
+`fieldManager` is `overterm`. What takes others with it isn't deleted before they are counted,
+and is greyed with that as the reason: a namespace, an Application, an ApplicationSet, a
+Kustomization, a HelmRelease. An object that Argo CD deploys by its marks says that Argo CD may
+undo the change.
 
 The tests' server records each request with its method and body and refuses whatever a test
 didn't expect. The flags are tried with the `kubectl` that is installed against that server
