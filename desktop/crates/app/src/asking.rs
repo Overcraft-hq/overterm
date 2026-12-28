@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui::{App, AppContext as _, Context, Window};
+use gpui::{App, AppContext as _, Context, Entity, Window};
 use overterm_agents::brief::Brief;
 use overterm_agents::card::Agent;
 use overterm_ask_agent::{AskAgent, AskEvent, Goes, Target};
@@ -12,6 +12,7 @@ use overterm_field::here;
 use overterm_layout::PaneId;
 use overterm_platform::{Folder, checkout_of};
 use overterm_settings::value::Value;
+use overterm_terminal::TerminalPane;
 use overterm_window::{Answered, Corner, Question, Workspace};
 
 use crate::editing::Editing;
@@ -29,7 +30,7 @@ pub fn ask(
     if brief.is_empty() || workspace.has_sheet() {
         return;
     }
-    let targets = targets(&brief, workspace);
+    let targets = targets(editing, &brief, workspace, cx);
     let Some(about) = brief.folder.clone().filter(|_| brief.is_made) else {
         let targets = targets.into_iter().map(|it| it.0).collect();
         return open(editing, brief, targets, workspace, window, cx);
@@ -110,7 +111,9 @@ fn open(
                     if !stays {
                         it.go_to_pane(*pane, window, cx);
                     }
-                    send(it, *pane, name, text.clone(), *stays, window, cx);
+                    if !waits(it, &editing, *pane, &name, text, window, cx) {
+                        send(it, *pane, name, text.clone(), *stays, window, cx);
+                    }
                 }
             }
         }
@@ -132,26 +135,78 @@ fn news(editing: &Editing, cx: &App) -> Vec<Agent> {
 }
 
 /// Each with the folder that it is in.
-fn targets(brief: &Brief, workspace: &Workspace) -> Vec<(Target, Option<PathBuf>)> {
+fn targets(
+    editing: &Editing,
+    brief: &Brief,
+    workspace: &Workspace,
+    cx: &App,
+) -> Vec<(Target, Option<PathBuf>)> {
     // What a page asks about no pane has said.
     let but = workspace.front().filter(|_| !brief.is_made);
     let agents = workspace.agents_to_ask(but).into_iter();
+    let prompts = editing.agents.read(cx).prompts().read(cx);
     let targets = agents.map(|(pane, agent, name)| {
         let tab = workspace.tabs().of_pane(pane);
         let asks = tab.is_some_and(|it| workspace.standing(it.id).waiting.is_some());
         let works = tab.is_some_and(|it| it.activity.is_working());
-        let does = match (asks, works) {
-            (true, _) => ", asks you something",
-            (false, true) => ", working",
+        let terminal = terminal_of(workspace, pane);
+        let waits = terminal.is_some_and(|it| prompts.works(it));
+        let does = match (asks, waits, works) {
+            (true, ..) => ", asks you something",
+            (_, true, _) => ", at work: it gets this after its turn",
+            (_, _, true) => ", working",
             _ => "",
         };
         let is = format!("{}{does}", agent.product());
-        let mut terminals = workspace.terminals().map(|it| it.1);
-        let terminal = terminals.find(|it| workspace.pane_of(it) == Some(pane));
         let folder = terminal.and_then(|it| workspace.folder_of(it)).map(ToOwned::to_owned);
         (Target { pane, name, is, asks, is_elsewhere: false }, folder)
     });
     targets.collect()
+}
+
+fn terminal_of(workspace: &Workspace, pane: PaneId) -> Option<&Entity<TerminalPane>> {
+    let mut terminals = workspace.terminals().map(|it| it.1);
+    terminals.find(|it| workspace.pane_of(it) == Some(pane))
+}
+
+/// Among those that wait for that pane, if its agent is at work: it goes once that turn is
+/// over, by the same rules as any other of them. Whether it was one for the queue.
+fn waits(
+    workspace: &mut Workspace,
+    editing: &Editing,
+    pane: PaneId,
+    name: &str,
+    text: &str,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) -> bool {
+    let prompts = editing.agents.read(cx).prompts().clone();
+    let terminal = terminal_of(workspace, pane).filter(|it| prompts.read(cx).works(it)).cloned();
+    let Some(terminal) = terminal else { return false };
+    if !prompts.update(cx, |it, cx| it.adds(&terminal, text, cx)) {
+        let text = text.to_owned();
+        let answered = move |it: &mut Workspace,
+                             answer: Option<usize>,
+                             _: &mut Window,
+                             cx: &mut Context<Workspace>| {
+            if answer == Some(0) {
+                it.copy(text, cx);
+            }
+        };
+        let why = "It is at work, and as many prompts as are held wait for it already.";
+        workspace.ask_corner(unsent(name, why), answered, window, cx);
+        return true;
+    }
+    let corner = Corner {
+        title: format!("Queued for {name}").into(),
+        words: "It is at work. This goes to it once its turn is over.".into(),
+        open: Some("Show the Queue".into()),
+    };
+    let opened = move |it: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>| {
+        crate::prompts::show(&prompts, pane, it, window, cx);
+    };
+    workspace.show_corner(corner, opened, window, cx);
+    true
 }
 
 fn send(

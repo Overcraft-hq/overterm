@@ -4,6 +4,7 @@
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use overterm_agents::attention::Source;
+use overterm_agents::brief::Brief;
 use overterm_agents::queue::{Now, Queue};
 use overterm_window::commands::{NewClaudeTab, QueuePrompt};
 
@@ -254,4 +255,51 @@ fn one_with_a_time_is_kept(cx: &mut TestAppContext) {
     until(cx, "it waits again", |cx| word(&rig, cx).is_some());
     let word = word(&rig, cx).unwrap().0;
     assert!(word.starts_with("1 queued, next "), "{word}");
+}
+
+/// What is handed to an agent goes the way of the prompts while that is at work, and at once
+/// where it isn't.
+#[gpui::test]
+fn what_is_asked_of_one_at_work_waits_for_its_turn(cx: &mut TestAppContext) {
+    let rig = with_agent(cx);
+    let asks = |text: &str, cx: &mut TestAppContext| {
+        let brief = Brief { text: text.into(), is_made: true, ..Brief::default() };
+        rig.window.update(cx, |it, window, cx| it.ask_agent(brief, window, cx)).unwrap();
+        assert!(has_sheet(&rig, cx));
+        rig.inside(cx).simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert!(!has_sheet(&rig, cx));
+    };
+    let corner = |cx: &mut TestAppContext| {
+        rig.window.update(cx, |it, _, _| it.corner_words()).unwrap().unwrap_or_default()
+    };
+    begins(&rig);
+    let pane = rig.front(cx);
+    until(cx, "it is at work", |cx| {
+        rig.editing.agents.read_with(cx, |it, cx| it.prompts().read(cx).works(&pane))
+    });
+    asks("why is it red", cx);
+    assert_eq!(word(&rig, cx).unwrap().0, "1 queued");
+    assert!(corner(cx).contains("once its turn is over"), "{}", corner(cx));
+    waits(cx);
+    assert_eq!(said(&rig), "");
+    ends(&rig);
+    until(cx, "it goes", |_| said(&rig) == "why is it red\n");
+    waits(cx);
+    asks("and this", cx);
+    until(cx, "it goes at once", |_| said(&rig) == "why is it red\nand this\n");
+
+    // No more are held than so many: that is said, and the text isn't lost.
+    begins(&rig);
+    until(cx, "it is at work again", |cx| {
+        rig.editing.agents.read_with(cx, |it, cx| it.prompts().read(cx).works(&pane))
+    });
+    let fills = |it: &mut crate::prompts::Prompts, cx: &mut Context<crate::prompts::Prompts>| {
+        while it.adds(&pane, "another", cx) {}
+    };
+    let prompts = rig.editing.agents.read_with(cx, |it, _| it.prompts().clone());
+    prompts.update(cx, fills);
+    asks("one too many", cx);
+    let asked = rig.window.update(cx, |it, _, _| it.question().cloned()).unwrap().unwrap();
+    assert!(asked.words.contains("wait for it already"), "{}", asked.words);
 }

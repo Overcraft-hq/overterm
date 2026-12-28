@@ -17,7 +17,7 @@ use gpui::{
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use overterm_agents::attention::{Mark, Source};
-use overterm_agents::hooks::{Agent, Event};
+use overterm_agents::hooks::{Agent, Event, Phase};
 use overterm_agents::queue::{Held, Kept, Now, Pane, Queue, when};
 use overterm_field::here;
 use overterm_layout::PaneId;
@@ -299,6 +299,24 @@ impl Prompts {
         let why = it.why().unwrap_or_else(|| "sending…".into());
         let says = format!("Prompts for this pane’s agent: {why}. Press to see them.");
         Some(Word { word: word.into(), says: says.into(), is: WordIs::Opens })
+    }
+
+    /// Its hooks say that it is at work: what is typed now would be in the way of that.
+    pub fn works(&self, terminal: &Entity<TerminalPane>) -> bool {
+        let it = self.panes.get(&terminal.entity_id());
+        it.and_then(|it| it.agent.as_ref()).is_some_and(|it| it.phase == Phase::Working)
+    }
+
+    /// `text` goes to that pane's agent after those that wait there. `false`: no more are
+    /// held.
+    pub fn adds(
+        &mut self,
+        terminal: &Entity<TerminalPane>,
+        text: &str,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        self.of(terminal, cx);
+        self.change(terminal.entity_id(), |it| it.add_lines(text), cx).unwrap_or_default()
     }
 
     fn queue(&self, id: EntityId) -> Option<&Waiting> {

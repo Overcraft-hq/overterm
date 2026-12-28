@@ -1912,13 +1912,17 @@ searches the web.
 - **It is typed by `reply_with_lines` alone**: whole, as one paste, and nowhere where
   something is asked, for there words would be an answer. An agent that asks can't be
   chosen. What wasn't sent is said, and can be copied.
+- **To an agent at work it is queued** (`agents.queuePrompt`'s own queue): whether it works is
+  its hooks' word, looked at as Send is pressed. The sheet says so beside its name, and the
+  corner afterwards, from where the queue opens. It goes with the others there, in their order,
+  once the turn is over. An agent whose hooks say nothing gets it at once, as before. Where no
+  more are held, that is said and the text can be copied.
 - 8,000 letters go at once. Of a longer selection the end goes, where a program says what
   went wrong, and the sheet says so. The person's own question is never cut.
 - An agent's own pane isn't offered for what it says itself. Those of other windows aren't
   either.
 - **Not there yet**: text selected in the editor or a review, a checkout's diff as a part,
-  and typing without sending. What is sent while an agent works waits in that agent's own
-  input, not in the pane's queue.
+  and typing without sending.
 
 ### The Inbox
 
@@ -2512,6 +2516,7 @@ Mac by hand.
 | Claude Code at something long, and `pmset -g assertions` in another tab; again when it asks for a yes, when it is done, and with `"agents.keepAwake": false` | A line of Overterm's while it works, by any other time none |
 | Lines of a failed build selected with the mouse; the strip; Ask an Agent; one that runs in another tab, Stay Here, Return; again with a new one | The strip over the lines and never in the way of the drag; the text arrives as one message, with the command; the corner says so; the new one gets it once it is ready |
 | A plan that fails; Ask Why, with an agent in that checkout, with one elsewhere, with none; Copy; a new Codex | The sheet has the question and all that is sent; the one of that checkout is chosen, else a new one, which starts in the checkout; what is pasted from Copy is what the sheet showed |
+| Claude Code at something long; text selected elsewhere, ⌘L, that one, Return; the corner's Show the Queue | The sheet says that it gets it after its turn; the pane's bar says "1 queued"; it goes when the turn is over, and nothing is typed into the turn |
 | A pod that restarts, `a`; the same from its row's menu; a pod that is well; `a` on an app in the GitOps section | It opens, and the sheet says what is wrong with it and its last events, with no value of its environment; of one that is well the page says that nothing is wrong |
 | A new tab for an agent that isn't installed | The window asks first; Open the Tab Anyway opens it, and the shell says that it knows no such program |
 | VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
