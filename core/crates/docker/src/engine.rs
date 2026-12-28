@@ -13,9 +13,10 @@ use serde_json::Value;
 use crate::endpoint::{Address, Endpoint};
 use crate::frames::{LineSplitter, LogChunk, LogDemuxer};
 use crate::models::{
-    ContainerSummary, EngineInfo, Event, ImageSummary, NetworkSummary, PruneReport, VolumeList,
-    VolumeSummary,
+    ContainerSummary, DiskUsage, EngineInfo, Event, ImageSummary, NetworkSummary, PruneReport,
+    VolumeList, VolumeSummary,
 };
+use crate::platform::Platform;
 use crate::ssh::Forwards;
 use crate::stats::StatsSample;
 
@@ -465,6 +466,49 @@ impl Engine {
 
     pub async fn images(&self) -> Result<Vec<ImageSummary>, DockerError> {
         self.get("/images/json", &BTreeMap::new(), None).await
+    }
+
+    /// What an image is built for, from its inspect; None when it says no
+    /// architecture.
+    pub async fn platform_of_image(&self, id: &str) -> Result<Option<Platform>, DockerError> {
+        #[derive(serde::Deserialize)]
+        struct Image {
+            #[serde(rename = "Os", default)]
+            os: Option<String>,
+            #[serde(rename = "Architecture", default)]
+            architecture: Option<String>,
+            #[serde(rename = "Variant", default)]
+            variant: Option<String>,
+        }
+        let image: Image = self.get(&format!("/images/{id}/json"), &BTreeMap::new(), None).await?;
+        Ok(Platform::of_image(
+            image.os.as_deref(),
+            image.architecture.as_deref(),
+            image.variant.as_deref(),
+        ))
+    }
+
+    /// Several images' platforms, eight asked at a time; one that can't be
+    /// read (gone, or no architecture said) is left out.
+    pub async fn platforms_of_images(&self, ids: &[String]) -> BTreeMap<String, Platform> {
+        let mut found = BTreeMap::new();
+        for chunk in ids.chunks(8) {
+            let answers = futures::future::join_all(
+                chunk.iter().map(|id| async move { (id, self.platform_of_image(id).await) }),
+            )
+            .await;
+            for (id, answer) in answers {
+                if let Ok(Some(platform)) = answer {
+                    found.insert(id.clone(), platform);
+                }
+            }
+        }
+        found
+    }
+
+    /// What the images, volumes, containers and build cache take.
+    pub async fn disk_usage(&self) -> Result<DiskUsage, DockerError> {
+        self.get("/system/df", &BTreeMap::new(), None).await
     }
 
     pub async fn remove_image(&self, id: &str, force: bool) -> Result<(), DockerError> {

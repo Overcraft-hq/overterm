@@ -24,6 +24,8 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use futures::executor::block_on;
 use overterm_net::{Cancel, Net};
 
@@ -31,11 +33,19 @@ use crate::compose::{self, ComposeProject};
 use crate::database::address::{Docker, EngineConnection};
 use crate::endpoint::{Address, Endpoint};
 use crate::engine::{ContainerAction, DockerError, Engine};
-use crate::models::{ContainerSummary, EngineInfo, Event, NetworkSummary};
+use crate::models::{
+    ContainerSummary, DiskUsage, EngineInfo, Event, ImageSummary, NetworkSummary, VolumeSummary,
+};
+use crate::platform::Platform;
 use crate::runtime::{Runtime, Status};
 use crate::ssh::Forwards;
 use crate::stats::PublishedPort;
 use crate::testcontainers::{self, Session};
+
+mod platforms;
+mod resources;
+
+pub use resources::Resource;
 
 /// Where to look, asked at each (re)connection: None while Docker is off in
 /// Settings, or a run must not reach the person's.
@@ -100,6 +110,10 @@ pub enum Change {
     Runtime,
     /// The containers, and so the projects, the loose and the test runs.
     Containers,
+    /// Images, volumes (and the disk's use) or networks.
+    Resource(Resource),
+    /// What images and containers are built for, or the epoch.
+    Platforms,
     Event(Box<Event>),
 }
 
@@ -124,6 +138,26 @@ pub struct Snapshot {
     /// Testcontainers' runs, taken out of `projects` and `loose` first: a
     /// test's compose stack is its run's, not a checkout's.
     pub testcontainers: Vec<Session>,
+    /// What a section lists besides containers, read only while one shows
+    /// it ([`DockerModel::want`]), then kept current by its events.
+    pub images: Vec<ImageSummary>,
+    /// From `/system/df`, which says each one's size and users.
+    pub volumes: Vec<VolumeSummary>,
+    pub networks: Vec<NetworkSummary>,
+    /// What the images, volumes, containers and build cache take.
+    pub disk_usage: Option<DiskUsage>,
+    /// Each image's platform, by its ID, as its inspect last said: read
+    /// only for what shows or an agent asks about, once an ID till the next
+    /// image event.
+    pub platforms: BTreeMap<String, Platform>,
+    /// Each container's, by its ID, as its image's said when first read
+    /// for it: in the containerd image store an ID is the image's index,
+    /// and a pull can add the engine's own platform to it. One that says
+    /// its own (API 1.48) isn't kept here.
+    pub container_platforms: BTreeMap<String, Platform>,
+    /// One more at each burst of image events: what shows an image asks
+    /// again ([`DockerModel::platform_key`]).
+    pub platform_epoch: u64,
 }
 
 impl Default for Snapshot {
@@ -139,6 +173,13 @@ impl Default for Snapshot {
             projects: Vec::new(),
             loose: Vec::new(),
             testcontainers: Vec::new(),
+            images: Vec::new(),
+            volumes: Vec::new(),
+            networks: Vec::new(),
+            disk_usage: None,
+            platforms: BTreeMap::new(),
+            container_platforms: BTreeMap::new(),
+            platform_epoch: 0,
         }
     }
 }
@@ -178,6 +219,13 @@ struct State {
     listeners: Vec<Sender<Change>>,
     /// Said once the lock is let go.
     pending: Vec<Change>,
+    /// The sections showing each resource.
+    wanted: BTreeMap<Resource, usize>,
+    /// Being read now; asked for again while a read was on its way: read
+    /// once more after it.
+    loading: BTreeSet<Resource>,
+    again: BTreeSet<Resource>,
+    platform: platforms::Reading,
 }
 
 impl State {
@@ -224,6 +272,8 @@ impl State {
         if had {
             self.say(Change::Containers);
         }
+        resources::clear(self);
+        platforms::clear(self);
     }
 
     /// The list as read: helpers out, by name, grouped.
@@ -241,6 +291,7 @@ impl State {
         self.shown.projects = projects;
         self.shown.loose = loose;
         self.say(Change::Containers);
+        platforms::pin(self);
     }
 }
 
@@ -655,6 +706,7 @@ fn follow(inner: &Arc<Inner>, generation: u64, endpoint: &Endpoint, engine: Engi
         runtime
     };
     reload(inner);
+    resources::load_wanted(inner);
     loop {
         match events.next_blocking() {
             Some(Ok(event)) => {
@@ -667,10 +719,15 @@ fn follow(inner: &Arc<Inner>, generation: u64, endpoint: &Endpoint, engine: Engi
                     state.say(Change::Event(Box::new(event)));
                 }
                 match kind.as_str() {
-                    // Images, volumes and networks are read as a list asks
-                    // for them; an image pulled or removed changes what
-                    // containers say they run.
-                    "volume" | "network" => {}
+                    "image" => {
+                        resources::reload_wanted(inner, Resource::Images);
+                        // An image pulled or removed changes what
+                        // containers say they run.
+                        schedule_reload(inner, generation);
+                        platforms::image_changed(inner, generation);
+                    }
+                    "volume" => resources::reload_wanted(inner, Resource::Volumes),
+                    "network" => resources::reload_wanted(inner, Resource::Networks),
                     _ => schedule_reload(inner, generation),
                 }
             }
@@ -890,7 +947,8 @@ impl DockerModel {
     pub fn end_look(&self) {
         let mut state = self.inner().lock();
         state.lookers = state.lookers.saturating_sub(1);
-        if state.lookers > 0 || !state.looked_only || state.viewers > 0 {
+        if state.lookers > 0 || !state.looked_only || state.viewers > 0 || !state.wanted.is_empty()
+        {
             return;
         }
         state.looked_only = false;

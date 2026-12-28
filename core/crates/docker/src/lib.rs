@@ -3,7 +3,8 @@
 //! ([`frames`]), an image's name as the CLI reads it ([`image_reference`]), a
 //! container's use from its stats ([`stats`]), sizes as Docker's lists say
 //! them ([`bytes`]), what an image is built for ([`platform`]) and a remote
-//! engine's socket forwarded by the system's ssh ([`ssh`]).
+//! engine's socket forwarded by the system's ssh ([`ssh`]); and the app's
+//! Docker, its engine watched and its lists kept current ([`model`]).
 //!
 //! Each reader answers as the Swift app's does, case for case: the shared
 //! answers in `Tests/Answers/docker` hold both to it (docs/rust-answers.md).
