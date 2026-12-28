@@ -2,6 +2,7 @@
 //! (`Scripts/database-test-servers.sh`, `ot-pg` on :55432, `ot` / `otpass`,
 //! database `shop`). Run with `OVERTERM_DB_TESTS=1`; without it every test
 //! passes by doing nothing, as Swift's `DatabaseDriverTests` do.
+//! `OVERTERM_PG_PORT` names another port for a server started by hand.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,7 +23,10 @@ fn config() -> PostgresConfig {
     PostgresConfig {
         kind: Kind::Postgres,
         host: "127.0.0.1".into(),
-        port: 55432,
+        port: std::env::var("OVERTERM_PG_PORT")
+            .ok()
+            .and_then(|it| it.parse().ok())
+            .unwrap_or(55432),
         user: "ot".into(),
         password: Some(Zeroizing::new("otpass".into())),
         database: "shop".into(),
@@ -347,6 +351,9 @@ fn the_server_page() {
     let Monitored::Value(sessions) = block_on(page.activity()).unwrap() else { panic!() };
     let own = sessions.iter().find(|it| it.is_own).expect("this connection's own session");
     assert_eq!(Some(own.id.parse::<i64>().unwrap()), driver.backend_pid());
+    // The client's address as a host, never inet's text with its mask
+    // ("127.0.0.1/32").
+    assert_eq!(own.client.as_deref(), Some("127.0.0.1"));
     assert_eq!(
         block_on(page.stop_session(&own.id, false)).unwrap_err().to_string(),
         "That is this connection's own session."
