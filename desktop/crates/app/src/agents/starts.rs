@@ -276,7 +276,7 @@ pub(super) struct Starts {
     /// The app's own, not the login shell's: what is set in that one's files isn't seen.
     pub(super) environment: Environment,
     is_isolated: bool,
-    guards: Guards,
+    pub(super) guards: Arc<Guards>,
 }
 
 impl Starts {
@@ -286,7 +286,12 @@ impl Starts {
             folder,
             home: launch.platform.folders().path(Folder::Home).to_owned(),
             is_isolated: launch.platform.is_isolated(),
-            guards: Guards::new(known.clone(), &launch.platform, &launch.processes, &environment),
+            guards: Arc::new(Guards::new(
+                known.clone(),
+                &launch.platform,
+                &launch.processes,
+                &environment,
+            )),
             environment,
         }
     }

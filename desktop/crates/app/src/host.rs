@@ -18,6 +18,7 @@ use gpui::{
 use overterm_activity::agent::Agent;
 use overterm_activity_page::{ACTIVITY, Activity, Link};
 use overterm_agents::start::Conversation;
+use overterm_disk_page::{DISK, Disk};
 use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
 use overterm_files::{FILES, Files};
@@ -49,8 +50,8 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 9] =
-    [&FILES, &TAB_LIST, &INBOX, &BOARD, &COMPARISON, &ACTIVITY, &KUBERNETES, &ROOTS, &PLAN];
+pub static PANELS: [&About; 10] =
+    [&FILES, &TAB_LIST, &INBOX, &BOARD, &COMPARISON, &ACTIVITY, &DISK, &KUBERNETES, &ROOTS, &PLAN];
 
 impl Host for Editing {
     fn terminal(
@@ -169,6 +170,10 @@ impl Host for Editing {
             let tab = overterm_activity::context::TabId(tab.number());
             overterm_activity_page::show(Link::LeftBehind(tab), window, cx);
         };
+        let settings = self.settings.clone();
+        let wishes = move |cx: &App| settings.read(cx).disk();
+        let disk =
+            Disk::new(self.disk.clone(), crate::tasks::Shown(self.clone()), wishes, window, cx);
         let shown = Rc::new(crate::tasks::Shown(self.clone()));
         let (board, comparison) = overterm_tasks_view::panels(shown, cx);
         let home = self.launch.platform.folders().path(Folder::Home).to_owned();
@@ -194,6 +199,7 @@ impl Host for Editing {
             Rc::new(board),
             Rc::new(comparison),
             Rc::new(activity),
+            Rc::new(disk),
             Rc::new(kubernetes),
             Rc::new(roots),
             Rc::new(plans),
@@ -236,8 +242,10 @@ impl Host for Editing {
 
     fn tab_info(&self, tab: TabId, cx: &mut Context<Workspace>) -> Option<AnyView> {
         let window = cx.weak_entity();
+        let of_disk = window.clone();
         let panes = self.panes.clone();
         let home = self.home().map(|it| it.display().to_string().into());
+        let settings = self.settings.clone();
         let seen = move |cx: &App| {
             let Some(window) = window.upgrade() else { return Seen::default() };
             let it = window.read(cx);
@@ -251,6 +259,7 @@ impl Host for Editing {
                 panes: called
                     .filter_map(|(it, name)| Some((known.tag(&it)?, name.into())))
                     .collect(),
+                has_disk: it.checkout(about).is_some() && settings.read(cx).disk().is_on,
                 home: home.clone(),
                 theme: Some(*it.theme()),
             }
@@ -265,6 +274,20 @@ impl Host for Editing {
             let link = match shown {
                 Shown::Free(port, protocol) => {
                     return overterm_activity_page::free(port, protocol, id, window, cx);
+                }
+                Shown::Disk => {
+                    let top = of_disk.upgrade().and_then(|it| {
+                        let it = it.read(cx);
+                        Some(it.checkout(it.tabs().get(tab)?)?.top.clone())
+                    });
+                    if let Some(top) = top {
+                        overterm_disk_page::show(
+                            overterm_disk_page::Link::Checkout(top),
+                            window,
+                            cx,
+                        );
+                    }
+                    return;
                 }
                 Shown::Tab => Link::Tab(id),
                 Shown::Process(process) => Link::Process(process, Some(id)),

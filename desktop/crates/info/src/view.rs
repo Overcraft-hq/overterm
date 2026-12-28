@@ -48,6 +48,8 @@ pub struct Seen {
     /// Where it is, as it is written for a person.
     pub folder: Option<SharedString>,
     pub branch: Option<SharedString>,
+    /// Whether it is in a checkout, whose space can be shown.
+    pub has_disk: bool,
     /// Its panes by the names their programs carry, and what each is called.
     pub panes: Vec<(Arc<str>, SharedString)>,
     /// The person's own folder, called `~` in a command line.
@@ -64,6 +66,8 @@ pub enum Shown {
     Port(u16, Protocol),
     /// The same, to be let go of. It is asked about first.
     Free(u16, Protocol),
+    /// What takes space in its checkout.
+    Disk,
 }
 
 type Shows = Rc<dyn Fn(Shown, &mut Window, &mut App)>;
@@ -501,7 +505,13 @@ impl Render for TabInfo {
         };
         let folder = seen.folder.clone().map(|it| line(Icon::FOLDER, it));
         let branch = seen.branch.clone().map(|it| line(Icon::BRANCH, it));
-        let place = section().text_color(theme.text2).children(folder).children(branch);
+        let place = section().flex_1().min_w_0().children(folder).children(branch);
+        let disk = self.leads(Shown::Disk).filter(|_| seen.has_disk).map(|it| {
+            let says = "What takes space in this tab’s checkout, on the Disk page";
+            push(("disk", 0), "Show in Disk", &theme).tooltip(tip(says, &theme)).on_click(it)
+        });
+        let place = div().flex().items_start().gap(px(8.0)).child(place).children(disk);
+        let place = place.text_color(theme.text2);
         let title = div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).truncate();
         div()
             .flex()

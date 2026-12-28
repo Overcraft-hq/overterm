@@ -58,6 +58,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
 | `desktop/crates/activity` | the Activity page: every process and port of the computer, read only while it shows |
+| `desktop/crates/disk` | the Disk page: what each checkout and each tool's cache takes, read only while it shows |
 | `desktop/crates/resource-list` | the list of any page that shows many of one kind: columns, sort, choice and keys, its rows the page's |
 | `desktop/crates/chart-view` | a chart over time, drawn: one for every page that has any |
 | `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list, one object beside it; it only reads |
@@ -4148,6 +4149,75 @@ empty files, fifty in a folder:
 Sizes are `du`'s to the kilobyte on both. `cargo run --release -p overterm-disk
 --example measure_disk` says them again; `… checkout <folder>` and `… idle` the
 others.
+
+### The page (`overterm-disk-page`)
+
+`desktop/crates/disk` draws it over the core's `Census`, `Meter` and `Guard`, in
+the list that others use too (`overterm-resource-list`). What a figure means, how
+rows are grouped, filtered and worded is the core's.
+
+- **It reads while it shows.** Its handles live from `set_shown(true)` to
+  `set_shown(false)`; turned off in the settings there are none. Only what the
+  scope lets in sight is walked, so that one checkout looked at alone costs one.
+- **Which checkouts there are** is what the tabs of all windows say, and Git of
+  each of their repositories (`known`): a worktree without a tab is there too.
+  What isn't known, whether a branch is merged or which agent made it, is left
+  out and not guessed.
+- **A figure has its age.** The line below says when the oldest one in sight was
+  read. What was read is kept in the app's own folder, sizes and times only
+  (`disk.keptReadings`), and is there the next time with that age; it is read
+  again where it is old.
+- **Rows are made off the window's thread** (`making::Job`), one job at a time.
+  What a checkout frees where others lie inside it is counted once for each
+  reading.
+- **What a system can't tell is a dash**, a sentence or `≥`, never a zero.
+- **Only `Cleaner` takes anything away** (`doing`). ⌫ in Folders, or `c` in Tools,
+  asks it in three steps: what the row already says refuses at once, with why;
+  then each folder is looked at again, off the window's thread, and
+  `Workspace::confirm` asks in the core's words; after the yes it is all read once
+  more, one by one, just before each goes. What stays is said over the window.
+  Dependencies in a checkout with an open tab, and anything in one that is
+  production or may be, have their name typed. Which is, the guard of agents'
+  writes says (`Agents::may_be_production`), which asks Terraform's `Judge`.
+- **What goes on in a folder** (`around`) is the Activity sampler's processes, the
+  containers that mount it and a terraform in its checkout. An engine that can't
+  be asked (over ssh, a named pipe, or off in the settings while it answers) is a
+  reason to stay.
+- **Delete Permanently… is for build output alone**, one folder at a time, from the
+  menu and on no key. The core refuses the rest (`Policy::delete_refusal`), its
+  name is typed each time, and it takes the same steps. One that was stopped half
+  way is read again, and what is left of it is said.
+- **A disk that is almost full is said once** (`room`), in the corner of the window
+  in front, with the way to Tools; who isn't there is told as they come back
+  (`disk.lowSpaceNotifies`). The disks are asked once a minute while there is a
+  window, and not at all in an isolated run.
+- **Other views lead here by `overterm_disk_page::show(Link, …)`**: Tab Info to the
+  tab's checkout.
+- **Ticks (`x`)** hold what may go, once: what lies in a ticked folder isn't
+  ticked too. They follow each new reading, and a scan older than ten minutes is
+  read again before the question.
+- **A tool's own command is typed into a new tab, never run** (`Hands`).
+- **A worktree goes by the app's one removal** (`Hands::remove_worktree`), the same
+  as from the board of tasks: `overterm_tasks::removing` says what would be lost,
+  and it is asked about there. `DiskPage::stays` says why another one can't.
+- **Folders reads a checkout, or a folder that the person chose** (`scanning`),
+  their home too. Such a one is walked because they asked, goes on while another
+  section is looked at, and isn't walked again for being seen again. Nothing in it
+  is ticked, and it has no treemap: both need a checkout's classes.
+- **A reading is compared once with an earlier one** (`compared::Histories`), for
+  all windows: Changes and the column of that name. Sizes are written down for
+  folders in a checkout alone, and for none with `disk.history` off.
+- **The treemap is a picture of the list** (`map`): its rows, its choice, ← and →
+  beside. The list says each row to who can't see it.
+- **Volume says where each figure comes from** (`volume`), and `≥` or "not known"
+  while not every checkout and tool was read. Only the app itself asks the Mac for
+  its snapshots; a test's never does.
+- **What Grew compares with a checkpoint** (`grown`). One is taken when the page
+  stops looking at Checkouts or at What Grew, of what was read anyway and whole:
+  tools and agents' files only where they were measured within the hour.
+- **Tests move things only in a home and a trash of their own** (an isolated
+  `Platform`), and on the Mac alone: elsewhere cleaning is off, and they check
+  that it says so.
 
 ### To compare by hand on Windows
 

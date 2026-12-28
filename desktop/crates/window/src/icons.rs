@@ -81,6 +81,10 @@ impl Icon {
     ));
     /// What runs on the computer, as a pulse.
     pub const ACTIVITY: Self = Self(line!("<path d='M2.5 12.5h4l3-8 5 15 3-7h4'/>"));
+    /// A disk drive, with its light.
+    pub const DISK: Self = Self(line!(
+        "<path d='M6.2 5h11.6l3.7 8.5V18a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18v-4.5zM2.5 13.5h19M17.5 16.5h.1'/>"
+    ));
     pub const KEYS: Self = Self(line!(
         "<rect x='2.5' y='6' width='19' height='12' rx='2'/><path d='M6 9.8h.1M9 9.8h.1M12 9.8h.1M15 9.8h.1M18 9.8h.1M8 14.2h8'/>"
     ));

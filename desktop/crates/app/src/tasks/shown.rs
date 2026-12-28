@@ -22,7 +22,7 @@ use overterm_field::here;
 use overterm_git::program::Git;
 use overterm_info::Logs;
 use overterm_layout::{Opening, TabId};
-use overterm_platform::is_deleted;
+use overterm_platform::{Folder, is_deleted};
 use overterm_tasks::archive::{self, Facts};
 use overterm_tasks::board::Worktree;
 use overterm_tasks::compare::{Changed, Cost};
@@ -159,7 +159,7 @@ impl Source for Shown {
             Does::OpenNew(folder) => self.open(folder, false, window, cx),
             Does::Restore(task) => self.restore(*task, window, cx),
             Does::Archive(worktree) => self.archive(worktree, window, cx),
-            Does::Remove(worktree) => self.remove(worktree, window, cx),
+            Does::Remove(worktree) => self.remove(worktree, window, cx).detach(),
             Does::CloseTabs(worktree) => close_tabs(worktree, window, cx),
             Does::Forget(task) => self.notes(window, cx, move |tasks| tasks.forget(&task)),
             Does::Keep { worktree, title, detail } => {
@@ -329,11 +329,18 @@ impl Shown {
         self.0.agents.update(cx, |it, cx| it.start(pane, agent, conversation, is_isolated, cx));
     }
 
-    fn remove(&self, worktree: PathBuf, window: &mut Window, cx: &mut Context<Workspace>) {
+    /// Whether it is gone. Every way to remove one asks here.
+    fn remove(
+        &self,
+        worktree: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) -> Task<bool> {
         let (git, began) = (self.git(), self.0.began.clone());
         let sampler = self.0.panes.read(cx).readings().read(cx).sampler().clone();
         let is_isolated = self.0.launch.platform.is_isolated();
         cx.spawn_in(window, async move |this, cx| {
+            let mut is_gone = false;
             let gone = async {
                 let git = git.ok_or("There is no git on this app’s PATH.")?;
                 let tabs = tabs_in(&worktree, cx).await;
@@ -360,7 +367,10 @@ impl Shown {
                     let (git, agreed) = (git.clone(), losses);
                     let removed = async move { removing::remove(&git, &agreed) };
                     match cx.background_executor().spawn(removed).await? {
-                        Removed::Gone => break,
+                        Removed::Gone => {
+                            is_gone = true;
+                            break;
+                        }
                         // There is more to lose by now: that is asked about too.
                         Removed::Another(now) => losses = *now,
                     }
@@ -375,8 +385,8 @@ impl Shown {
             };
             let gone = gone.await;
             tells(&this, gone, cx);
+            is_gone
         })
-        .detach();
     }
 
     fn archive(&self, worktree: PathBuf, window: &mut Window, cx: &mut Context<Workspace>) {
@@ -476,6 +486,29 @@ impl Shown {
             });
         })
         .detach();
+    }
+}
+
+impl overterm_disk_page::Hands for Shown {
+    fn type_in_new_tab(
+        &self,
+        line: String,
+        workspace: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) {
+        let home = self.0.launch.platform.folders().path(Folder::Home).to_owned();
+        crate::host::type_in(workspace, home, line, false, window, cx);
+    }
+
+    fn remove_worktree(
+        &self,
+        worktree: PathBuf,
+        _: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) -> Task<bool> {
+        self.remove(worktree, window, cx)
     }
 }
 

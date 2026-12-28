@@ -15,7 +15,7 @@ mod starts;
 mod walls;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -199,6 +199,13 @@ pub struct Agents {
 }
 
 impl Agents {
+    /// Whether a checkout has a root that the person marked as production, or may have:
+    /// also where that isn't known. It reads the checkout, so not where a window is drawn.
+    pub fn may_be_production(&self) -> impl Fn(&Path) -> bool + Send + Sync + use<> {
+        let guards = self.starts.guards.clone();
+        move |top| guards.look(top) != overterm_terraform_agents::Found::None
+    }
+
     pub fn new(
         launch: &Launch,
         settings: &Entity<Settings>,
