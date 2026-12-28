@@ -87,7 +87,8 @@ final class GitStackAnswerTests: XCTestCase {
                         "stacks": stacks.map(Self.json),
                         "candidates": BranchStacks.restackCandidates(stacks).map { [$0.branch, $0.onto] },
                         "onto": Self.locals.map { BranchStacks.onto($0, parents: parents, trunk: "main", pullRequests: prs()) },
-                        "text": StackText.text(stacks, current: "feat/mid"), "offers": StackRetarget.offers(stacks).map { offer in
+                        "text": StackText.text(stacks, current: "feat/mid"),
+                        "offers": StackRetarget.offers(stacks).map { offer in
                             ["arguments": offer.arguments, "title": offer.title, "detail": offer.detail] as [String: Any]
                         },
                     ]))
