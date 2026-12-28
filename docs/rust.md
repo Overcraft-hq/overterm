@@ -3820,7 +3820,7 @@ cluster, kind and namespaces it looks at.
   deploys and an app of marks are told as `kube-gitops` puts them. On production it says that
   nothing may be changed there. No environment is in it, no ConfigMap and no Secret, and of
   what nothing is wrong with nothing is asked. A chart isn't handed over yet.
-- **It reads, and changes one object after a yes** (`changing`; "Changing something in a
+- **It reads, and changes an object only after a yes** (`changing`; "Changing something in a
   cluster"). No shell and no port forward yet. Each of their keys, and each line of a row's
   menu, is there, greyed, and says why (`keys`). So does what isn't built yet.
 - **Production is what the person marked** in `kubernetes.contexts`, and nothing else is
@@ -3847,8 +3847,9 @@ The tests go to the stand-in server (`overterm-kube-fake`) through a kubeconfig 
 
 ### Changing something in a cluster
 
-Restart, Scale and Delete, of one object at a time (`overterm_kube::change`,
-`ways/changes`; on the page `changing`). All go the same way, and there is no other:
+Restart and Scale, of one object at a time, and Delete, of one or of several rows
+(`overterm_kube::change`, `ways/changes`; on the page `changing`). All go the same way, and
+there is no other:
 
 1. **May it be at all?** The kind has the verb, and the context isn't `writable: false`.
    Otherwise the key and the menu say why, and nothing is asked.
@@ -3904,16 +3905,35 @@ be, a Secret's values with it. Only its metadata is asked for (`PartialObjectMet
 of a success nothing is read but its code; of a refusal the `Status` message, its secrets
 masked.
 
-**Only a person can.** `Ways::change` takes a `Confirmed`, which holds the change and the
+**Several rows are deleted after one question** that names each of them, 50 at most and of
+one kind. The rules are those of one:
+
+- Each has a review and a look of its own before the question, eight at a time, the reviews by
+  one proxy that lets nothing else through. A no to one ends it for all; one that is gone by
+  then is left out, and the question says so.
+- On production their number is typed, since no name is that of all of them.
+- The requests go one after another, each with its object's own `uid`, by one proxy that lets
+  `DELETE` through to those paths and to no other. Before each it is looked whether the context
+  is still what it was.
+- One that the cluster refuses keeps no other. After one that isn't answered, or doesn't get to
+  the cluster, or is told that the cluster is busy, no more are sent; nor once the page is
+  closed.
+- What wasn't deleted is said, each with why: beside the list, or in a card where it is more
+  than three.
+
+A row's menu is for what is selected in the list; a key is for the object that is open beside
+it, if one is.
+
+**Only a person can.** `Ways::change` takes a `Confirmed` for each object, which holds the change and the
 context that was reviewed. It is made in one place, by the answer to the question, and can't
-be copied: one yes is one request. Nothing that serves agents has a way to make one, and a
+be copied: a yes is one request for each object that the question named. Nothing that serves agents has a way to make one, and a
 test looks for that.
 
 | | Request, as `kubectl` makes it | Name typed on production |
 |---|---|---|
 | Restart | strategic merge patch, `kubectl.kubernetes.io/restartedAt` on the template | no |
 | Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 |
-| Delete | DELETE, in the background, the object's own grace period | yes |
+| Delete | DELETE, in the background, the object's own grace period | yes; of several, their number |
 
 `fieldManager` is `overterm`. What takes others with it isn't deleted before they are counted,
 and is greyed with that as the reason: a namespace, an Application, an ApplicationSet, a

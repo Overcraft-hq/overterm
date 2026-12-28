@@ -13,8 +13,9 @@
 //! is asked at, and nothing else of the cluster.
 //!
 //! A change that a person said yes to, and the review before it, go by a proxy of their own
-//! ([`Only`]): one method, one path to the letter, for as long as that one request takes. What
-//! no proxy lets through, that one doesn't either.
+//! ([`Only`]): one method, one path to the letter, for as long as that one request takes. A yes
+//! to several has the path of each of them, and no other. What no proxy lets through, that one
+//! doesn't either.
 //!
 //! `kubectl` looks for each pattern anywhere in the path, once it was decoded, so
 //! each begins with `^`. A path with `//` or `/./` in it is sent back, not on.
@@ -60,39 +61,45 @@ pub enum Lets<'a> {
     Cluster,
     /// The queries of a Prometheus in it.
     Prometheus(&'a Service),
-    /// One request.
+    /// What one yes was for, or its review.
     Only(&'a Only),
 }
 
-/// One method at one path. Nobody but this crate makes one.
+/// One method at one path, or at those of several objects. Nobody but this crate makes one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Only {
     method: Method,
-    /// As `kubectl` has it: decoded.
-    path: String,
+    /// As `kubectl` has them: decoded.
+    paths: Vec<String>,
 }
 
 impl Only {
-    pub(crate) fn of(request: &Request) -> Self {
-        Self { method: request.method.clone(), path: decoded(&request.path) }
+    /// All that `first` and `others` ask for, which is by one method.
+    pub(crate) fn of(first: &Request, others: &[Request]) -> Self {
+        let all = std::iter::once(first).chain(others);
+        let paths = all.filter(|it| it.method == first.method).map(|it| decoded(&it.path));
+        Self { method: first.method.clone(), paths: paths.collect() }
     }
 
     /// `PATCH /apis/apps/v1/namespaces/shop/deployments/cart`.
     pub fn said(&self) -> String {
-        format!("{} {}", self.method, self.path)
+        format!("{} {}", self.method, self.paths.join(" "))
     }
 
     /// `kubectl` takes a list of patterns with commas between them. A name may have one in it,
     /// so all but the plainest signs are said by their numbers.
     fn accepts(&self) -> String {
-        let mut pattern = String::from("^");
-        for sign in self.path.chars() {
-            match sign {
-                'a'..='z' | 'A'..='Z' | '0'..='9' | '/' | '-' => pattern.push(sign),
-                _ => pattern += &format!("\\x{{{:x}}}", u32::from(sign)),
+        let pattern = |path: &String| {
+            let mut pattern = String::from("^");
+            for sign in path.chars() {
+                match sign {
+                    'a'..='z' | 'A'..='Z' | '0'..='9' | '/' | '-' => pattern.push(sign),
+                    _ => pattern += &format!("\\x{{{:x}}}", u32::from(sign)),
+                }
             }
-        }
-        pattern + "$"
+            pattern + "$"
+        };
+        self.paths.iter().map(pattern).collect::<Vec<_>>().join(",")
     }
 }
 
@@ -188,7 +195,12 @@ mod tests {
             all_methods_but(&Method::POST),
             "^(?:[^P]|P$|P[^O]|PO$|PO[^S]|POS$|POS[^T]|POST.)",
         );
-        let only = |path: &str| Only { method: Method::PATCH, path: decoded(path) }.accepts();
+        let of = |paths: &[&str]| Only {
+            method: Method::PATCH,
+            paths: paths.iter().map(|it| decoded(it)).collect(),
+        };
+        let only = |path: &str| of(&[path]).accepts();
+        assert_eq!(of(&["/api/v1/a", "/api/v1/b"]).accepts(), "^/api/v1/a$,^/api/v1/b$");
         assert_eq!(
             only("/apis/apps/v1/namespaces/shop/deployments/cart/scale"),
             "^/apis/apps/v1/namespaces/shop/deployments/cart/scale$",

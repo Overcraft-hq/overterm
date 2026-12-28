@@ -184,16 +184,14 @@ fn of_prometheus_only_its_queries_go_through() {
 /// What a change's own proxy lets through is that request and no other.
 #[test]
 fn of_a_change_only_that_one_request_goes_through() {
-    let only = |method, path: &str| {
-        let request = Request {
-            method,
-            path: path.into(),
-            query: "",
-            content_type: "application/json",
-            body: Vec::new(),
-        };
-        Only::of(&request)
+    let request = |method, path: &str| Request {
+        method,
+        path: path.into(),
+        query: "",
+        content_type: "application/json",
+        body: Vec::new(),
     };
+    let only = |method, path: &str| Only::of(&request(method, path), &[]);
     let cart = "/apis/apps/v1/namespaces/shop/deployments/cart";
     let patches = only(Method::PATCH, cart);
     let Some((_world, server, proxy)) = proxy_to(Lets::Only(&patches)) else { return };
@@ -243,6 +241,21 @@ fn of_a_change_only_that_one_request_goes_through() {
     }
     assert_eq!(sends("PATCH", role), 403);
     assert_eq!(server.asked().len(), 1, "{:?}", server.asked());
+    drop(proxy);
+
+    // A yes to several is to each of them and to no other.
+    let pods = "/api/v1/namespaces/shop/pods";
+    let two = [&format!("{pods}/a"), &format!("{pods}/b%2C1")];
+    let two = two.map(|path| request(Method::DELETE, path));
+    let several = Only::of(&two[0], &two[1..]);
+    let Some((_world, server, proxy)) = proxy_to(Lets::Only(&several)) else { return };
+    let sends = |method: &str, path: &str| ask(proxy.socket(), method, path, "localhost");
+    assert_eq!([sends("DELETE", &two[0].path), sends("DELETE", &two[1].path)], [200, 200]);
+    for path in [pods, &format!("{pods}/b"), &format!("{pods}/a%2C1"), &format!("{pods}/c")] {
+        assert_eq!(sends("DELETE", path), 403, "{path}");
+    }
+    assert_eq!(sends("GET", &two[0].path), 403);
+    assert_eq!(server.asked().len(), 2, "{:?}", server.asked());
     drop(proxy);
 
     let review = only(Method::POST, REVIEWS);

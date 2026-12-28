@@ -129,16 +129,26 @@ pub fn change(
     id: Id,
     change: Change,
 ) -> String {
-    let (line, what) = (at(context, id.namespace), resource(served, discovery));
-    if change == Change::Delete {
-        return format!("{line} delete {} {}", quoted(&what), quoted(id.name));
-    }
-    let object = quoted(&format!("{what}/{}", id.name));
+    let object = || quoted(&format!("{}/{}", resource(served, discovery), id.name));
+    let line = at(context, id.namespace);
     match change {
-        Change::Restart => format!("{line} rollout restart {object}"),
-        Change::Delete => format!("{line} delete {object}"),
-        Change::Scale { to, .. } => format!("{line} scale {object} --replicas={to}"),
+        Change::Restart => format!("{line} rollout restart {}", object()),
+        Change::Scale { to, .. } => format!("{line} scale {} --replicas={to}", object()),
+        Change::Delete => delete(context, served, discovery, id.namespace, &[id.name]),
     }
+}
+
+/// Those of one namespace.
+pub fn delete(
+    context: &str,
+    served: &Served,
+    discovery: &Discovery,
+    namespace: Option<&str>,
+    names: &[&str],
+) -> String {
+    let what = resource(served, discovery);
+    let names: Vec<_> = names.iter().map(|it| quoted(it)).collect();
+    format!("{} delete {} {}", at(context, namespace), quoted(&what), names.join(" "))
 }
 
 /// One object. A Secret is described, which says how long its values are: `-o yaml` would

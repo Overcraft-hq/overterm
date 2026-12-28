@@ -52,6 +52,15 @@ impl Page {
                 let all = div().flex().flex_col().child(title).child(small).child(asks);
                 (400.0, all.child(hint("↩ goes on to the question · Esc close", theme)))
             }
+            Over::Left { title, lines } => {
+                let head = div().flex_none().px(px(14.0)).pt(px(10.0)).child(title.clone());
+                let lines = lines.iter().map(|it| div().flex_none().child(it.clone()));
+                let all = div().id("left").min_h_0().overflow_y_scroll().flex().flex_col();
+                let all = all.gap(px(6.0)).px(px(14.0)).py(px(8.0)).text_color(theme.text2);
+                let head = head.font_weight(FontWeight::SEMIBOLD);
+                let card = div().flex().flex_col().min_h_0().child(head).child(all.children(lines));
+                (560.0, card.child(hint("Esc closes this", theme)))
+            }
             Over::Keys => (560.0, self.keys()),
             Over::Compared(it) => (900.0, self.compared_drawn(it, cx)),
             Over::Quick(card) => (640.0, self.quick_drawn(card)),

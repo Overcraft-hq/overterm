@@ -1,5 +1,6 @@
 //! One change after a person's yes: the review before the question, what the question is
-//! about, and the one request, each by a proxy of its own but for what is read.
+//! about, and the one request, each by a proxy of its own but for what is read. A yes to
+//! several is as many requests, one after another by one proxy.
 //!
 //! These ways don't count among the others, which a page that follows its lists has all of:
 //! there is one change at a time, and its proxy is there for a moment.
@@ -21,8 +22,8 @@ use overterm_platform::process::Cancel;
 
 use super::{GivesUp, Stand, Way, Ways};
 use crate::change::{
-    Access, Act, Asked, CHANGED_CONTEXT, Confirmed, GONE_CONTEXT, METADATA, May, ONLY_METADATA,
-    Object, Outcome, Request, SCALE, Wish, said, spoken,
+    Access, Act, Asked, CHANGED_CONTEXT, Change, Confirmed, GONE_CONTEXT, METADATA, May,
+    ONLY_METADATA, Object, Outcome, Request, SCALE, Several, Wish, said, spoken,
 };
 use crate::{Context, Only, told};
 
@@ -35,6 +36,8 @@ const A_WHILE: Duration = Duration::from_secs(10);
 const LONGEST: usize = 256 << 10;
 /// The longest metadata of one object.
 const LONGEST_OBJECT: usize = 8 << 20;
+/// How many of several are reviewed, or read, at a time.
+const TOGETHER: usize = 8;
 /// For how long a review holds.
 const HOLDS: Duration = Duration::from_secs(60);
 
@@ -71,13 +74,12 @@ impl Reviews {
     }
 }
 
-/// A change whose turn it is, with its way open: all but sent. Nothing is sent by one that is
-/// dropped.
+/// What a person said yes to, when its turn has come and its way is open: all but sent.
+/// Nothing is sent by one that is dropped.
 #[must_use = "nothing is sent before it goes"]
 pub struct Changing {
     ways: Ways,
-    asked: Asked,
-    request: Request,
+    all: Vec<(Asked, Request)>,
     way: Box<dyn Way>,
     turn: OwnedMutexGuard<()>,
 }
@@ -158,15 +160,10 @@ impl Ways {
             }
             ways.still(&context, since)?;
             let access = act.access(&place);
-            let note = match ways.review(&context, &access, &place).await {
-                May::Yes => None,
-                May::No(why) => return Err(access.refused(&place, why.as_deref())),
-                May::Unsaid(why) => {
-                    let why = why.trim_end_matches('.');
-                    Some(format!(
-                        "Whether you may {access} couldn't be reviewed: {why}. The cluster decides."
-                    ))
-                }
+            let may = ways.reviews(&context, &access, std::slice::from_ref(&place)).await.pop();
+            let note = match may {
+                Some(May::No(why)) => return Err(access.refused(&place, why.as_deref())),
+                may => may.and_then(|it| it.note(&access)),
             };
             let object = match ways.look(&context, &place).await {
                 Ok(Some(object)) if act == Act::Scale => {
@@ -199,33 +196,101 @@ impl Ways {
         }
     }
 
-    /// Waits for its turn and opens the way for what a person said yes to. Or why nothing is
-    /// changed.
+    /// The same for several of one kind that are to be deleted after one yes. Those that are
+    /// gone by now are left out; one that may not be deleted ends it for all.
+    pub fn asks_of_several(
+        &self,
+        context: &Context,
+        served: &Served,
+        places: Vec<Place>,
+    ) -> impl Future<Output = Result<Several, String>> + Send + 'static {
+        let (ways, context) = (self.clone(), context.clone());
+        let is_one_kind = places.iter().all(|it| it.kind == served.kind);
+        let refused = Act::Delete.refused(served, &context);
+        let refused = refused.or_else(|| Act::Delete.refused_of(places.len()));
+        let since = self.lock().rules.since(&context.name);
+        async move {
+            if let Some(why) = refused {
+                return Err(why);
+            }
+            let Some(first) = places.first().filter(|_| is_one_kind) else {
+                return Err("Nothing of one kind is selected.".into());
+            };
+            ways.still(&context, since)?;
+            let access = Act::Delete.access(first);
+            let reviews = ways.reviews(&context, &access, &places).await;
+            for (place, may) in places.iter().zip(&reviews) {
+                if let May::No(why) = may {
+                    let why = access.refused(place, why.as_deref());
+                    let (object, why) = (spoken(place), why.trim_end_matches('.'));
+                    return Err(format!("{why} — of {object}. Nothing was changed."));
+                }
+            }
+            let (mut asked, mut gone) = (Vec::new(), Vec::new());
+            for some in places.iter().zip(&reviews).collect::<Vec<_>>().chunks(TOGETHER) {
+                let looks = some.iter().map(|(place, _)| ways.look(&context, place));
+                for ((place, may), object) in some.iter().zip(future::join_all(looks).await) {
+                    match object {
+                        Ok(Some(object)) => asked.push(Asked {
+                            context: context.clone(),
+                            since,
+                            place: (*place).clone(),
+                            change: Change::Delete,
+                            object,
+                            note: may.note(&access),
+                        }),
+                        Ok(None) => gone.push((*place).clone()),
+                        Err(why) => return Err(format!("Couldn't read {}: {why}", spoken(place))),
+                    }
+                }
+            }
+            match asked.is_empty() {
+                true => Err("None of them is there any more: nothing to delete.".into()),
+                false => Ok(Several { asked, gone }),
+            }
+        }
+    }
+
+    /// Waits for its turn and opens the way for what a person said yes to, one object or
+    /// several. Or why nothing is changed.
     pub fn change(
         &self,
-        confirmed: Confirmed,
+        confirmed: Vec<Confirmed>,
     ) -> impl Future<Output = Result<Changing, String>> + Send + 'static {
         let ways = self.clone();
         async move {
-            let Confirmed(mut asked) = confirmed;
+            let asked: Vec<_> = confirmed.into_iter().map(|it| it.0).collect();
             let turn = ways.0.turn.clone().lock_owned().await;
-            ways.still(&asked.context, asked.since)?;
+            let Some(first) = asked.first() else { return Err("Nothing was changed.".into()) };
+            let (context, since, act) = (first.context.clone(), first.since, first.change.act());
+            // One question is of one context, and of one thing that is done to all.
+            let of = |it: &Asked| (it.context.name.clone(), it.since, it.change.act());
+            if asked.iter().any(|it| of(it) != of(first)) {
+                return Err(CHANGED_CONTEXT.into());
+            }
+            if let Some(why) = act.refused_of(asked.len()) {
+                return Err(why);
+            }
+            ways.still(&context, since)?;
             let now = ways.0.clock.now().clock;
-            let request = asked.request(now);
-            let way = ways.alone(&asked.context, &request).await.map_err(|problem| {
-                format!("Nothing was changed. {}", problem.said(&asked.context.name))
+            let requests: Vec<_> = asked.iter().map(|it| it.request(now)).collect();
+            let only = Only::of(&requests[0], &requests[1..]);
+            let way = ways.alone(&context, only).await.map_err(|problem| {
+                format!("Nothing was changed. {}", problem.said(&context.name))
             })?;
-            if !asked.counts() {
-                return Ok(Changing { ways, asked, request, way, turn });
+            let mut all: Vec<_> = asked.into_iter().zip(requests).collect();
+            for (asked, request) in all.iter_mut().filter(|it| it.0.counts()) {
+                // As late as can be: its version is another with every pod that comes.
+                match ways.counted(&context, &asked.place).await {
+                    Ok(Some(now)) => asked.still(now)?,
+                    Ok(None) => return Err(asked.replaced()),
+                    Err(why) => {
+                        return Err(format!("Nothing was changed. It couldn't be read: {why}"));
+                    }
+                }
+                *request = asked.request(now);
             }
-            // As late as can be: its version is another with every pod that comes.
-            match ways.counted(&asked.context, &asked.place).await {
-                Ok(Some(now)) => asked.still(now)?,
-                Ok(None) => return Err(asked.replaced()),
-                Err(why) => return Err(format!("Nothing was changed. It couldn't be read: {why}")),
-            }
-            let request = asked.request(now);
-            Ok(Changing { ways, asked, request, way, turn })
+            Ok(Changing { ways, all, way, turn })
         }
     }
 
@@ -250,28 +315,51 @@ impl Ways {
         }
     }
 
-    async fn review(&self, context: &Context, access: &Access, place: &Place) -> May {
-        let of = Of::new(context, access.clone(), place);
-        let known = self.lock().reviews.known(&of, self.now()).cloned();
-        if let Some(known) = known {
-            return known;
-        }
-        let request = access.review(place);
-        let may = match self.alone(context, &request).await {
-            Err(problem) => May::Unsaid(problem.said(&context.name)),
-            Ok(way) => match self.sends(way.as_ref(), context, request, true).await {
-                Came::Success(body) => May::read(&body),
-                Came::Refused(status) => May::Unsaid(said(&status)),
-                Came::NotSent(why) | Came::Lost(why) => May::Unsaid(why),
-            },
+    /// Whether this person may do that to each of `places`, by one way that lets nothing but
+    /// reviews through.
+    async fn reviews(&self, context: &Context, access: &Access, places: &[Place]) -> Vec<May> {
+        let of = |place: &Place| Of::new(context, access.clone(), place);
+        let mut all: Vec<Option<May>> = {
+            let (now, known) = (self.now(), self.lock());
+            places.iter().map(|it| known.reviews.known(&of(it), now).cloned()).collect()
         };
-        self.with(|all, now| {
+        let unknown: Vec<_> = (0..places.len()).filter(|at| all[*at].is_none()).collect();
+        let Some(first) = unknown.first() else { return all.into_iter().flatten().collect() };
+        let mut unsaid = None;
+        let only = Only::of(&access.review(&places[*first]), &[]);
+        let way = self.alone(context, only).await;
+        let way = way.map_err(|problem| unsaid = Some(May::Unsaid(problem.said(&context.name))));
+        for some in unknown.chunks(TOGETHER) {
+            // Who doesn't answer isn't asked fifty times.
+            let (Ok(way), None) = (&way, &unsaid) else { break };
+            let asks = some.iter().map(async |at| {
+                match self.sends(way.as_ref(), context, access.review(&places[*at]), true).await {
+                    Came::Success(body) => May::read(&body),
+                    Came::Refused(status) => May::Unsaid(said(&status)),
+                    Came::NotSent(why) | Came::Lost(why) => May::Unsaid(why),
+                }
+            });
+            for (at, may) in some.iter().zip(future::join_all(asks).await) {
+                if matches!(may, May::Unsaid(_)) {
+                    unsaid = Some(may.clone());
+                }
+                all[*at] = Some(may);
+            }
+        }
+        drop(way);
+        self.with(|kept, now| {
             // It was of another cluster, if that has changed meanwhile.
-            if all.rules.contexts().get(&context.name).is_some_and(|it| it.is_same_way(context)) {
-                all.reviews.keep(of, &may, now);
+            let contexts = kept.rules.contexts();
+            if contexts.get(&context.name).is_some_and(|it| it.is_same_way(context)) {
+                for at in unknown {
+                    if let Some(may) = &all[at] {
+                        kept.reviews.keep(of(&places[at]), may, now);
+                    }
+                }
             }
         });
-        may
+        let unsaid = unsaid.unwrap_or(May::Unsaid("nobody was asked".into()));
+        all.into_iter().map(|it| it.unwrap_or_else(|| unsaid.clone())).collect()
     }
 
     /// Which object is there now, if there is one.
@@ -311,12 +399,12 @@ impl Ways {
         }
     }
 
-    /// A way for that one request, opened on a thread of its own.
-    async fn alone(&self, context: &Context, request: &Request) -> Result<Box<dyn Way>, Problem> {
+    /// A way for that and nothing else, opened on a thread of its own.
+    async fn alone(&self, context: &Context, only: Only) -> Result<Box<dyn Way>, Problem> {
         let (says, said) = oneshot::channel();
         let cancel = Cancel::new();
         let mut waits = Waits(Some(cancel.clone()));
-        let (opens, context, only) = (self.0.opens.clone(), context.clone(), Only::of(request));
+        let (opens, context) = (self.0.opens.clone(), context.clone());
         // One that comes when nobody waits for it is closed by being dropped.
         let opens = move || drop(says.send(opens.open_only(&context, &only, &cancel)));
         let thread = std::thread::Builder::new().name("overterm-kube".into()).spawn(opens);
@@ -338,6 +426,7 @@ impl Ways {
             "" => request.path,
             query => format!("{}?{query}", request.path),
         };
+        way.asks(&path);
         let sent = overterm_net::Request::new(request.method, path)
             .header("Accept", if reads { "application/json" } else { METADATA })
             .header("Content-Type", request.content_type)
@@ -404,17 +493,53 @@ impl Came {
 }
 
 impl Changing {
-    /// Sends it and says what came of it. To be run to its end: whoever lets go of it now
-    /// never hears whether it was done.
-    pub async fn goes(self) -> Outcome {
-        let Self { ways, asked, request, way, turn } = self;
-        // Nothing is waited for between this and the sending.
-        if let Err(why) = ways.still(&asked.context, asked.since) {
-            return Outcome::Not(why);
+    /// Sends each, one after another, and says what came of it. To be run to its end: whoever
+    /// lets go of it now never hears whether it was done.
+    ///
+    /// `begins` hears which one is next, and says whether it is to be sent at all. Once one
+    /// wasn't answered, or never got to the cluster, no other is sent.
+    pub async fn goes(self, mut begins: impl FnMut(usize) -> bool) -> Vec<(Place, Outcome)> {
+        let Self { ways, all, way, turn } = self;
+        let count = all.len();
+        // Closed as soon as nothing more is sent, and others have their turn.
+        let mut open = Some((way, turn));
+        let (mut became, mut ends) = (Vec::with_capacity(count), String::new());
+        for (at, (asked, request)) in all.into_iter().enumerate() {
+            if open.is_some() {
+                // Nothing is waited for between this and the sending.
+                let may = match begins(at) {
+                    true => ways.still(&asked.context, asked.since),
+                    false => Err("The page was closed before it was sent.".into()),
+                };
+                if let Err(why) = may {
+                    (open, ends) = (None, why);
+                }
+            }
+            let Some((way, _)) = &open else {
+                became.push((asked.place, Outcome::Left(ends.clone())));
+                continue;
+            };
+            let came = ways.sends(way.as_ref(), &asked.context, request, false).await;
+            let ended = match &came {
+                Came::Success(_) => None,
+                Came::Refused(status) if status.code == 429 => Some("The cluster is busy."),
+                Came::Refused(_) => None,
+                Came::NotSent(_) => Some("The one before it didn't get to the cluster."),
+                Came::Lost(_) => Some("The one before it wasn't answered."),
+            };
+            if ended.is_some() || at + 1 == count {
+                way.close();
+                (open, ends) = (None, ended.unwrap_or_default().into());
+            }
+            let outcome = ways.became(&asked, came).await;
+            became.push((asked.place, outcome));
         }
-        let came = ways.sends(way.as_ref(), &asked.context, request, false).await;
-        way.close();
-        drop((way, turn));
+        became
+    }
+}
+
+impl Ways {
+    async fn became(&self, asked: &Asked, came: Came) -> Outcome {
         let why = match came {
             Came::Success(_) => return Outcome::Done(asked.done()),
             Came::Refused(status) => return Outcome::Not(asked.refused(&status)),
@@ -426,11 +551,11 @@ impl Changing {
         };
         let looks = std::pin::pin!(async {
             match asked.counts() {
-                true => ways.counted(&asked.context, &asked.place).await,
-                false => ways.look(&asked.context, &asked.place).await,
+                true => self.counted(&asked.context, &asked.place).await,
+                false => self.look(&asked.context, &asked.place).await,
             }
         });
-        let sleeps = ways.0.clock.sleep_until(ways.now() + A_WHILE);
+        let sleeps = self.0.clock.sleep_until(self.now() + A_WHILE);
         let now = match future::select(looks, sleeps).await {
             Either::Left((now, _)) => now,
             Either::Right(_) => Err("the cluster doesn't answer.".into()),

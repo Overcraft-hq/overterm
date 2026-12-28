@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use gpui::{Context, FocusHandle, FontWeight, Pixels, Point, Window, div, prelude::*, px};
+use overterm_kube::change::{Act, Wish};
 use overterm_kube_detail::tab::Tab;
 use overterm_kube_rows::health::Tone;
 use overterm_kube_rows::label;
@@ -234,20 +235,31 @@ impl Lists for Page {
             entries.extend([compare.key(Some("C".into())).into(), Entry::Line]);
         }
         // What isn't there yet is there to be read, and why.
-        let one = chosen.first().filter(|_| chosen.len() == 1);
-        let one = one.and_then(|id| self.place_of_row(id));
+        let places: Vec<_> = chosen.iter().filter_map(|it| self.place_of_row(it)).collect();
         entries.extend(keys::verbs(&self.kind).map(|(label, sign)| {
             let why = keys::find(sign).and_then(|key| key.why).map(ToOwned::to_owned);
-            let why = why.or_else(|| match (keys::act(sign), &one) {
-                (_, None) => Some(ONE.into()),
-                (Some(act), Some(place)) => self.why_not(act, place, cx),
-                (None, Some(_)) => None,
+            let act = keys::act(sign);
+            let why = why.or_else(|| match act {
+                Some(act) => self.why_not(act, &places, cx),
+                None => (chosen.len() != 1).then(|| ONE.into()),
             });
-            let page = page.clone();
+            let label = match act {
+                Some(Act::Delete) if chosen.len() > 1 => format!("Delete {}…", chosen.len()),
+                _ => label.to_owned(),
+            };
+            let (page, targets) = (page.clone(), places.clone());
+            // To these rows, whatever is open beside them.
             let item = MenuItem::new(label, move |window, cx| {
-                let _ = page.update(cx, |it, cx| it.press(sign, window, cx));
+                let _ = page.update(cx, |it, cx| match act {
+                    Some(Act::Restart) => it.wants_of(Wish::Restart, targets.clone(), window, cx),
+                    Some(Act::Scale) => it.open_scale_of(targets.clone(), window, cx),
+                    Some(Act::Delete) => it.wants_of(Wish::Delete, targets.clone(), window, cx),
+                    None => drop(it.press(sign, window, cx)),
+                });
             });
-            let item = item.enabled(why.is_none()).key(Some(sign.into()));
+            // The key is the open object's, if there is one.
+            let is_it = act.is_none() || self.target().is_ok_and(|it| it == places);
+            let item = item.enabled(why.is_none()).key(Some(sign.into())).key_if(is_it);
             <Entry as std::convert::From<_>>::from(item.detail(why.map(Into::into)))
         }));
         entries

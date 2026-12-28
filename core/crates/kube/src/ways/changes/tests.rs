@@ -13,7 +13,7 @@ use overterm_kube_rows::kind::Kind;
 use overterm_kube_rows::problem::Why;
 
 use super::*;
-use crate::change::{Change, NO_NUMBER, READ_ONLY, REVIEWS, Replicas};
+use crate::change::{Change, NO_NUMBER, READ_ONLY, REVIEWS, Replicas, summed};
 use crate::settings::{Class, ContextSettings};
 use crate::ways::tests::{ALL, World, contexts, contexts_set, until};
 
@@ -110,10 +110,35 @@ impl Shop {
     }
 
     fn change(&self, asked: Asked) -> Outcome {
-        match block_on(self.0.ways.change(asked.person_said_yes())) {
-            Ok(changing) => block_on(changing.goes()),
+        match block_on(self.0.ways.change(vec![asked.person_said_yes()])) {
+            Ok(changing) => goes(changing),
             Err(why) => Outcome::Not(why),
         }
+    }
+
+    /// Several pods of `shop`, each with a uid of its own, and which of them are there.
+    fn asks_of(&self, names: &[&str], there: &[&str]) -> Result<Several, String> {
+        for name in names {
+            let text = format!(
+                "{{\"metadata\": {{\"name\": \"{name}\", \"namespace\": \"shop\", \
+                 \"uid\": \"u-{name}\"}}}}"
+            );
+            let is_there = there.contains(name);
+            self.0.fake.says(&pod(name).path(), is_there.then(|| Reply::json(200, text)));
+            self.0.fake.takes("DELETE", &pod(name).path(), |_| Some(Reply::json(200, "{}")));
+        }
+        let places = names.iter().map(|it| pod(it)).collect();
+        block_on(self.0.ways.asks_of_several(self.0.context("shop"), &served("pods"), places))
+    }
+
+    fn changing(&self, several: Several) -> Result<Changing, String> {
+        let confirmed = several.asked.into_iter().map(Asked::person_said_yes);
+        block_on(self.0.ways.change(confirmed.collect()))
+    }
+
+    fn deleted(&self) -> Vec<String> {
+        let sent = self.sent().into_iter().filter(|it| it.method == "DELETE");
+        sent.map(|it| it.path.rsplit('/').next().unwrap().to_owned()).collect()
     }
 
     /// Everything that wasn't a GET.
@@ -132,6 +157,17 @@ impl Shop {
         let of = doors.only.iter();
         of.map(|(name, door)| (name.clone(), *door.is_closed.lock().unwrap())).collect()
     }
+}
+
+fn pod(name: &str) -> Place {
+    Place::new(Kind::new("", "v1", "pods", true), "Pod", Some("shop"), name)
+}
+
+/// What came of the one.
+fn goes(changing: Changing) -> Outcome {
+    let mut became = block_on(changing.goes(|_| true));
+    assert_eq!(became.len(), 1);
+    became.remove(0).1
 }
 
 fn version() -> Ask {
@@ -267,14 +303,16 @@ fn a_context_that_changed_while_it_was_asked_gets_nothing() {
             let asked = shop.asks().unwrap();
             let ways = &shop.0.ways;
             let outcome = if is_late {
-                let changing = block_on(ways.change(asked.person_said_yes())).unwrap();
+                let changing = block_on(ways.change(vec![asked.person_said_yes()])).unwrap();
                 ways.tell(&contexts);
-                block_on(changing.goes())
+                goes(changing)
             } else {
                 ways.tell(&contexts);
                 shop.change(asked)
             };
-            assert_eq!(outcome, Outcome::Not(says.into()));
+            let says = says.to_owned();
+            let expected = if is_late { Outcome::Left(says) } else { Outcome::Not(says) };
+            assert_eq!(outcome, expected);
             assert_eq!(shop.sent_changes(), 0);
             assert!(shop.only().iter().all(|it| it.1), "{:?}", shop.only());
         }
@@ -381,15 +419,15 @@ fn one_change_at_a_time_and_none_for_who_has_left() {
         Some(Reply::json(200, "{}"))
     });
     let ways = &shop.0.ways;
-    let changing = block_on(ways.change(first.person_said_yes())).unwrap();
-    let going = shop.0.pool.spawn_with_handle(changing.goes()).unwrap();
+    let changing = block_on(ways.change(vec![first.person_said_yes()])).unwrap();
+    let going = shop.0.pool.spawn_with_handle(changing.goes(|_| true)).unwrap();
     until("it is sent", || shop.sent_changes() == 1);
     assert!(ways.is_changing());
 
     // The second waits for its turn. Whoever leaves before that sends nothing.
     let ready = Arc::new(AtomicUsize::new(0));
     let counts = ready.clone();
-    let waiting = ways.change(second.person_said_yes());
+    let waiting = ways.change(vec![second.person_said_yes()]);
     let waiting = shop.0.pool.spawn_with_handle(async move {
         let changing = waiting.await;
         counts.fetch_add(1, Ordering::SeqCst);
@@ -398,7 +436,7 @@ fn one_change_at_a_time_and_none_for_who_has_left() {
     std::thread::sleep(Duration::from_millis(50));
     assert_eq!(ready.load(Ordering::SeqCst), 0);
     goes_on.send(()).unwrap();
-    assert!(matches!(block_on(going), Outcome::Done(_)));
+    assert!(matches!(block_on(going)[..], [(_, Outcome::Done(_))]));
     let changing = block_on(waiting.unwrap()).unwrap();
     drop(changing);
     assert!(!ways.is_changing());
@@ -406,7 +444,7 @@ fn one_change_at_a_time_and_none_for_who_has_left() {
     assert!(shop.only().iter().all(|it| it.1), "each is closed: {:?}", shop.only());
 
     // One that is left while its way opens.
-    drop(ways.change(third.person_said_yes()));
+    drop(ways.change(vec![third.person_said_yes()]));
     assert_eq!(shop.sent_changes(), 1);
 }
 
@@ -591,4 +629,139 @@ fn a_delete_whose_answer_is_lost_says_whether_it_is_there() {
         assert!(why.contains(says), "{why}");
         assert_eq!(shop.sent_changes(), before + 1);
     }
+}
+
+#[test]
+fn several_are_deleted_one_after_another_each_by_its_uid() {
+    let shop = Shop::new();
+    let several = shop.asks_of(&["a", "b", "c", "d"], &["a", "b", "d"]).unwrap();
+    assert_eq!(several.gone, [pod("c")]);
+    assert_eq!(shop.sent_changes(), 0, "nobody has said yes");
+    // One way for all the reviews, and one review for each.
+    assert_eq!(shop.only(), [(format!("shop POST {REVIEWS}"), true)]);
+    assert_eq!(shop.sent().len(), 4);
+    let changing = shop.changing(several).unwrap();
+    let mut begun = Vec::new();
+    let became = block_on(changing.goes(|at| {
+        begun.push(at);
+        true
+    }));
+    assert!(became.iter().all(|it| matches!(it.1, Outcome::Done(_))), "{became:?}");
+    assert_eq!((begun, shop.deleted()), (vec![0, 1, 2], vec!["a".into(), "b".into(), "d".into()]));
+    let paths = ["a", "b", "d"].map(|it| pod(it).path()).join(" ");
+    assert_eq!(shop.only()[1..], [(format!("shop DELETE {paths}"), true)]);
+    for (sent, name) in shop.sent()[4..].iter().zip(["a", "b", "d"]) {
+        let body = String::from_utf8_lossy(&sent.body).into_owned();
+        assert!(body.contains(&format!("\"preconditions\":{{\"uid\":\"u-{name}\"}}")), "{body}");
+    }
+    assert!(!shop.0.ways.is_changing());
+}
+
+#[test]
+fn one_that_is_refused_doesnt_keep_the_others() {
+    let shop = Shop::new();
+    let several = shop.asks_of(&["a", "b", "c"], &["a", "b", "c"]).unwrap();
+    let no = "Precondition failed: UID in precondition: u-b, UID in object meta: u-9";
+    shop.0.fake.takes("DELETE", &pod("b").path(), move |_| Some(status(409, no, "")));
+    let became = block_on(shop.changing(several).unwrap().goes(|_| true));
+    let says = summed(&became, "shop");
+    assert_eq!(says.0, "Deleted 2 of 3 pods in shop.");
+    let [why] = &says.1[..] else { panic!("{says:?}") };
+    assert!(why.starts_with("pod shop/b was replaced meanwhile"), "{why}");
+    assert_eq!(shop.deleted(), ["a", "b", "c"]);
+}
+
+/// Nobody knows what the one that wasn't answered did, or why: the others stay.
+#[test]
+fn after_one_that_isnt_answered_no_other_is_sent() {
+    let busy = || Some(status(429, "too many requests", ""));
+    for (is_lost, says, why) in [
+        (true, "It isn't known whether pod shop/b was deleted", "wasn't answered."),
+        (false, "The cluster is busy (429)", "The cluster is busy."),
+    ] {
+        let shop = Shop::new();
+        let several = shop.asks_of(&["a", "b", "c", "d"], &["a", "b", "c", "d"]).unwrap();
+        let answer = move |_: &Request| if is_lost { None } else { busy() };
+        shop.0.fake.takes("DELETE", &pod("b").path(), answer);
+        let became = block_on(shop.changing(several).unwrap().goes(|_| true));
+        let (line, others) = summed(&became, "shop");
+        assert_eq!((&*line, others.len()), ("Deleted 1 of 4 pods in shop.", 2));
+        assert!(others[0].starts_with(says), "{others:?}");
+        assert!(others[1].starts_with("Not deleted: shop/c, shop/d. "), "{others:?}");
+        assert!(others[1].ends_with(why), "{others:?}");
+        assert_eq!(shop.deleted(), ["a", "b"]);
+        assert!(shop.only().iter().all(|it| it.1), "{:?}", shop.only());
+        assert!(!shop.0.ways.is_changing());
+    }
+}
+
+#[test]
+fn a_context_that_changes_between_two_ends_it() {
+    let shop = Shop::new();
+    let several = shop.asks_of(&["a", "b", "c"], &["a", "b", "c"]).unwrap();
+    let read_only = set(ContextSettings { writable: Some(false), ..Default::default() });
+    let changing = shop.changing(several).unwrap();
+    let became = block_on(changing.goes(|at| {
+        if at == 1 {
+            shop.0.ways.tell(&read_only);
+        }
+        true
+    }));
+    let left = Outcome::Left(CHANGED_CONTEXT.into());
+    assert!(matches!(became[0].1, Outcome::Done(_)));
+    assert_eq!((&became[1].1, &became[2].1), (&left, &left));
+    assert_eq!(shop.deleted(), ["a"]);
+
+    // Nobody looks at it any more.
+    let shop = Shop::new();
+    let several = shop.asks_of(&["a", "b"], &["a", "b"]).unwrap();
+    let became = block_on(shop.changing(several).unwrap().goes(|at| at == 0));
+    assert!(matches!(became[1].1, Outcome::Left(_)));
+    assert_eq!(shop.deleted(), ["a"]);
+}
+
+#[test]
+fn several_that_cant_be_asked_about_are_said() {
+    let shop = Shop::new();
+    let none = shop.asks_of(&["a", "b"], &[]).unwrap_err();
+    assert_eq!(none, "None of them is there any more: nothing to delete.");
+    // One that may not be is enough.
+    shop.0.ways.tell(&crate::Contexts::default());
+    let shop = Shop::new();
+    shop.0.fake.takes("POST", REVIEWS, |asked| {
+        let is_b = String::from_utf8_lossy(&asked.body).contains("\"name\":\"b\"");
+        Some(Reply::json(201, format!("{{\"status\": {{\"allowed\": {}}}}}", !is_b)))
+    });
+    let no = "The cluster's access review says you may not delete pods in shop — of pod shop/b. \
+              Nothing was changed.";
+    assert_eq!(shop.asks_of(&["a", "b"], &["a", "b"]).unwrap_err(), no);
+    let context = shop.0.context("shop");
+    assert!(shop.0.ways.refused(context, Act::Delete, &pod("b")).is_some());
+    assert_eq!(shop.0.ways.refused(context, Act::Delete, &pod("a")), None);
+
+    let names: Vec<_> = (0..51).map(|it| format!("p{it}")).collect();
+    let names: Vec<_> = names.iter().map(|it| &**it).collect();
+    let before = shop.sent().len();
+    assert!(shop.asks_of(&names, &[]).unwrap_err().starts_with("51 are selected: at most 50"));
+    assert_eq!(shop.sent().len(), before);
+    // Who doesn't answer isn't asked for each of them.
+    shop.0.fake.takes("POST", REVIEWS, |_| None);
+    let several = shop.asks_of(&names[..50], &names[..50]).unwrap();
+    assert!(several.asked.iter().all(|it| it.note().is_some()));
+    assert_eq!(shop.sent().len(), before + TOGETHER);
+}
+
+/// One yes is for one question: what is put together from two of them isn't sent.
+#[test]
+fn what_wasnt_asked_together_isnt_done_together() {
+    let shop = Shop::new();
+    let restarts = [shop.asks().unwrap(), shop.asks().unwrap()];
+    let several = Several { asked: restarts.into(), gone: Vec::new() };
+    assert!(shop.changing(several).is_err());
+    let restart = shop.asks().unwrap();
+    let mut several = shop.asks_of(&["a"], &["a"]).unwrap();
+    several.asked.push(restart);
+    assert!(shop.changing(several).is_err());
+    assert!(shop.changing(Several { asked: Vec::new(), gone: Vec::new() }).is_err());
+    assert_eq!(shop.sent_changes(), 0);
 }

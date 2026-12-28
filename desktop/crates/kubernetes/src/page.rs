@@ -84,6 +84,11 @@ pub enum Over {
     Keys,
     Quick(crate::quick::Card),
     Compared(crate::compare::Compared),
+    /// Those of several that weren't changed, and why.
+    Left {
+        title: String,
+        lines: Vec<String>,
+    },
     /// How many replicas an object is to have.
     Scale {
         place: Place,
@@ -1442,6 +1447,14 @@ impl Page {
             Some(Over::Keys | Over::Compared(_)) => {
                 self.over = None;
                 cx.notify();
+                true
+            }
+            // It came by itself: whoever types on hasn't read it yet.
+            Some(Over::Left { .. }) => {
+                if matches!(&*key.key, "escape" | "enter") {
+                    self.over = None;
+                    cx.notify();
+                }
                 true
             }
             Some(Over::Quick(_)) => self.quick_key(&key.key, cx),

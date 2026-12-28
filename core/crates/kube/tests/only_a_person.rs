@@ -42,8 +42,5 @@ fn a_yes_is_made_in_one_place() {
     let page = "desktop/crates/kubernetes/src/changing.rs: 1";
     assert_eq!(uses("person_said_yes("), ["core/crates/kube/src/change.rs: 1", page]);
     // Made nowhere but there.
-    assert_eq!(
-        uses("Confirmed("),
-        ["core/crates/kube/src/change.rs: 2", "core/crates/kube/src/ways/changes.rs: 1"]
-    );
+    assert_eq!(uses("Confirmed("), ["core/crates/kube/src/change.rs: 2"]);
 }

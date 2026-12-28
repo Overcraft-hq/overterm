@@ -1,5 +1,6 @@
-//! What a person may change of one object, in values: whether it may be at all, the one
-//! request that it is, and what an answer to it means.
+//! What a person may change of an object, in values: whether it may be at all, the one
+//! request that it is, and what an answer to it means. Several can be deleted after one yes;
+//! each is asked about, sent and answered as one alone is.
 //!
 //! Each goes one way, and there is no other ([`Ways::asks`](crate::Ways::asks), a person's
 //! yes, [`Ways::change`](crate::Ways::change)). What is sent is in [`Asked`] from the
@@ -97,6 +98,16 @@ pub enum Outcome {
     Not(String),
     /// It was sent, and nobody said whether it was done.
     Unknown(String),
+    /// It never had its turn, for this happened before it: nothing was changed.
+    Left(String),
+}
+
+/// Several that are to be deleted together, each read just now.
+#[derive(Clone, Debug)]
+pub struct Several {
+    pub asked: Vec<Asked>,
+    /// Those that were gone by the time somebody looked.
+    pub gone: Vec<Place>,
 }
 
 /// What an access review is asked: `patch deployments.apps`.
@@ -153,6 +164,9 @@ pub const NOT_COUNTED: &str = "What goes with it isn't counted in this version y
 
 /// The most replicas that are asked for: more is a slip of the finger.
 pub const MOST_REPLICAS: u32 = 10_000;
+/// The most that are deleted after one yes: a question names each of them, and it is to be
+/// read.
+pub const MOST_AT_ONCE: usize = 50;
 pub const NO_NUMBER: &str = "A whole number of replicas, 0 to 10000.";
 
 /// The longest that is said of a server's own words.
@@ -215,6 +229,18 @@ impl Act {
             return Some(READ_ONLY.into());
         }
         (self == Self::Delete && takes_others(&served.kind)).then(|| NOT_COUNTED.to_owned())
+    }
+
+    /// Why it isn't done to so many objects after one yes.
+    pub fn refused_of(self, many: usize) -> Option<String> {
+        match self {
+            _ if many < 2 => None,
+            Self::Delete if many <= MOST_AT_ONCE => None,
+            Self::Delete => Some(format!(
+                "{many} are selected: at most {MOST_AT_ONCE} are deleted at once. Select fewer."
+            )),
+            _ => Some(format!("Several are selected: {} is for one at a time.", self.word())),
+        }
     }
 
     pub(crate) fn access(self, place: &Place) -> Access {
@@ -328,6 +354,13 @@ impl Access {
 }
 
 impl May {
+    /// What a person is told before they decide, where nobody knows whether they may.
+    pub fn note(&self, access: &Access) -> Option<String> {
+        let Self::Unsaid(why) = self else { return None };
+        let why = why.trim_end_matches('.');
+        Some(format!("Whether you may {access} couldn't be reviewed: {why}. The cluster decides."))
+    }
+
     /// From the answer to a review, which is a success.
     pub fn read(body: &[u8]) -> Self {
         let read: Option<Value> = serde_json::from_slice(body).ok();
@@ -568,15 +601,49 @@ impl Asked {
     }
 }
 
+/// What became of all that one yes was for: in a line, and one for each that wasn't done or
+/// that nobody knows of, with why.
+pub fn summed(became: &[(Place, Outcome)], context: &str) -> (String, Vec<String>) {
+    if let [(_, Outcome::Done(it) | Outcome::Not(it) | Outcome::Unknown(it) | Outcome::Left(it))] =
+        became
+    {
+        return (it.clone(), Vec::new());
+    }
+    let is_done = |it: &&(Place, Outcome)| matches!(it.1, Outcome::Done(_));
+    let (many, done) = (became.len(), became.iter().filter(is_done).count());
+    let what = became.first().map_or("objects", |it| &*it.0.kind.resource);
+    let line = match done == many {
+        true => format!("Deleted {many} {what} in {context}."),
+        false => format!("Deleted {done} of {many} {what} in {context}."),
+    };
+    let mut others = Vec::new();
+    // They all have the same reason, and are the last ones.
+    let mut left: Option<(&str, Vec<String>)> = None;
+    for (place, outcome) in became {
+        match outcome {
+            Outcome::Done(_) => {}
+            Outcome::Not(why) | Outcome::Unknown(why) => others.push(why.clone()),
+            Outcome::Left(why) => left.get_or_insert((why, Vec::new())).1.push(named(place)),
+        }
+    }
+    others.extend(left.map(|(why, names)| format!("Not deleted: {}. {why}", names.join(", "))));
+    (line, others)
+}
+
 /// A server's words, with nothing in them that looks secret.
 pub(crate) fn said(status: &Status) -> String {
     masking::excerpt(&status.message, WORDS).trim_end_matches('.').to_owned()
 }
 
+/// `shop/cart`, `one`.
+pub fn named(place: &Place) -> String {
+    let namespace = place.namespace.as_ref().map(|it| format!("{it}/")).unwrap_or_default();
+    namespace + &place.name
+}
+
 /// `deployment shop/cart`, `node one`.
 pub fn spoken(place: &Place) -> String {
-    let namespace = place.namespace.as_ref().map(|it| format!("{it}/")).unwrap_or_default();
-    format!("{} {namespace}{}", place.title.to_lowercase(), place.name)
+    format!("{} {}", place.title.to_lowercase(), named(place))
 }
 
 /// `2026-12-28T10:00:00Z`, from milliseconds since 1970.

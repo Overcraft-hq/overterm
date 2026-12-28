@@ -3,6 +3,7 @@
 use std::sync::mpsc;
 
 use overterm_kube_fake::{Asked, Reply};
+use overterm_resource_list::Lists;
 use overterm_window::Confirmation;
 
 use super::*;
@@ -110,7 +111,9 @@ fn a_restart_is_asked_and_sent_once(cx: &mut TestAppContext) {
     assert_eq!(stage.ends(), "Restarted deployment shop/cart's rollout in fake-dev.");
     let sent = stage.sent();
     assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].path, format!("{CART}?fieldManager=overterm"));
+    let whole = format!("{CART}?fieldManager=overterm");
+    assert_eq!((stage.asked(REVIEWS), stage.asked(&whole)), (1, 1));
+    assert_eq!(sent[0].path, whole);
     assert!(String::from_utf8_lossy(&sent[0].body).contains("\"uid\":\"u-1\""));
     let doors = stage.doors.lock().unwrap();
     assert_eq!(doors.only, [format!("fake-dev POST {REVIEWS}"), format!("fake-dev PATCH {CART}")]);
@@ -141,7 +144,7 @@ fn who_may_not_is_told_so(cx: &mut TestAppContext) {
     let why = stage.update(|it, _, cx| {
         let id = it.listing.chosen.iter().next().unwrap().clone();
         let place = it.place_of_row(&id).unwrap();
-        it.why_not(overterm_kube::change::Act::Restart, &place, cx)
+        it.why_not(overterm_kube::change::Act::Restart, &[place], cx)
     });
     assert_eq!(why.as_deref(), Some(no));
 
@@ -345,7 +348,7 @@ fn it_is_done_to_one_object_that_has_it(cx: &mut TestAppContext) {
     stage.until("another", |it| it.names().len() == 2);
     stage.keys("shift-down");
     stage.types("r");
-    assert_eq!(stage.says(), crate::changing::ONE);
+    assert_eq!(stage.says(), "Several are selected: restart is for one at a time.");
     stage.update(|it, _, cx| it.show_kind("pods", cx));
     stage.until("its pods", |it| it.names().len() == 2);
     stage.types("r");
@@ -620,4 +623,204 @@ fn what_takes_others_with_it_isnt_deleted_yet(cx: &mut TestAppContext) {
     stage.keys("backspace");
     assert_eq!(stage.says(), overterm_kube::change::NOT_COUNTED);
     assert!(stage.doors.lock().unwrap().only.is_empty());
+}
+
+fn pod(namespace: &str, name: &str) -> String {
+    format!("/api/v1/namespaces/{namespace}/pods/{name}")
+}
+
+/// What `kind` says of one that has a uid of its own.
+pub fn is_there(fake: &Fake, path: &str, namespace: &str, name: &str, more: &str) {
+    let text = format!(
+        "{{\"metadata\": {{\"name\": \"{name}\", \"namespace\": \"{namespace}\", \
+         \"uid\": \"u-{name}\"{more}}}}}"
+    );
+    fake.says(path, Some(Reply::json(200, text)));
+    fake.takes("DELETE", path, |_| Some(Reply::json(200, "{}")));
+}
+
+impl Stage {
+    /// On `context`, with every pod there is selected: `many` of `shop`, and one of
+    /// `payments`.
+    fn on_pods(context: &str, many: usize, cx: &mut TestAppContext) -> Self {
+        let mut stage = Self::on_cart(context, cx);
+        for at in 2..many {
+            let name = format!("p{at}");
+            stage.fake.list(PODS, |it| it.put("shop", &name, "Running"));
+            is_there(&stage.fake, &pod("shop", &name), "shop", &name, "");
+        }
+        for (namespace, name) in
+            [("shop", "cart-7f9"), ("shop", "desk-2b1"), ("payments", "till-0")]
+        {
+            is_there(&stage.fake, &pod(namespace, name), namespace, name, "");
+        }
+        stage.update(|it, _, cx| {
+            it.show_namespaces(Scope::all(), cx);
+            it.show_kind("pods", cx);
+        });
+        stage.until("all are listed", |it| it.names().len() == many + 1);
+        stage.keys("down");
+        for _ in 0..many {
+            stage.keys("shift-down");
+        }
+        stage
+    }
+
+    fn deletes(&mut self) -> Confirmation {
+        self.keys("backspace");
+        self.until("it asks", |it| it.asks().is_some());
+        self.asks().unwrap()
+    }
+}
+
+#[gpui::test]
+fn several_are_deleted_after_one_question_that_names_each(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_pods("fake-dev", 2, cx);
+    let argos = ", \"annotations\": {\"argocd.argoproj.io/tracking-id\": \
+                 \"shop:/Pod:shop/desk-2b1\"}";
+    is_there(&stage.fake, &pod("shop", "desk-2b1"), "shop", "desk-2b1", argos);
+    let asks = stage.deletes();
+    assert_eq!((&*asks.title, &*asks.button), ("Delete 3 pods?", "Delete 3"));
+    assert_eq!(asks.scope.unwrap(), "fake-dev · 2 namespaces");
+    assert!(!asks.is_grave && asks.is_destructive && asks.typed.is_none());
+    let mut names = asks.lines[1..4].to_vec();
+    names.sort();
+    assert_eq!(names, ["  payments/till-0", "  shop/cart-7f9", "  shop/desk-2b1"]);
+    assert!(asks.lines[4].starts_with("Argo CD deploys 1 of them"), "{:?}", asks.lines);
+    let equals = "Equals one kubectl for each namespace: \
+                  kubectl --context fake-dev -n payments delete po till-0 …";
+    assert_eq!(asks.lines[5], equals);
+    // Return says no.
+    stage.keys("enter");
+    assert_eq!((stage.asks(), stage.sent().len()), (None, 0));
+    stage.deletes();
+    stage.press("say yes");
+    assert_eq!(stage.ends(), "Deleted 3 pods in fake-dev.");
+    let sent = stage.sent();
+    assert_eq!(sent.len(), 3);
+    for asked in sent {
+        let name = asked.path.rsplit('/').next().unwrap();
+        let uid = format!("\"preconditions\":{{\"uid\":\"u-{name}\"}}");
+        assert!(String::from_utf8_lossy(&asked.body).contains(&uid), "{name}");
+    }
+    let doors = stage.doors.lock().unwrap();
+    // The reviews hold for a minute, so the second question needed no others.
+    assert_eq!(doors.only.len(), 2, "{:?}", doors.only);
+}
+
+#[gpui::test]
+fn several_on_production_want_their_number(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_pods("fake-prod", 2, cx);
+    // One goes by itself before anybody has asked.
+    stage.fake.says(&pod("shop", "cart-7f9"), None);
+    let asks = stage.deletes();
+    assert_eq!((&*asks.title, asks.typed.as_deref()), ("Delete 2 pods?", Some("2")));
+    assert!(asks.is_grave);
+    let gone = "Not there any more, and left out: shop/cart-7f9.";
+    assert!(asks.lines.iter().any(|it| *it == gone), "{:?}", asks.lines);
+    stage.types("3");
+    stage.keys("enter");
+    stage.rests();
+    assert!(stage.asks().is_some() && stage.sent().is_empty());
+    stage.keys("backspace");
+    stage.types("2");
+    stage.keys("enter");
+    assert_eq!(stage.ends(), "Deleted 2 pods in fake-prod.");
+    assert_eq!(stage.sent().len(), 2);
+}
+
+#[gpui::test]
+fn those_that_werent_deleted_are_said_with_why(cx: &mut TestAppContext) {
+    let no = "{\"kind\": \"Status\", \"message\": \"no such role\"}";
+    let refuses = |stage: &Stage, name: &str| {
+        stage.fake.takes("DELETE", &pod("shop", name), move |_| Some(Reply::json(403, no)));
+    };
+    let mut stage = Stage::on_pods("fake-dev", 7, cx);
+    refuses(&stage, "p2");
+    stage.deletes();
+    stage.press("say yes");
+    let says = stage.ends();
+    let why = "fake-dev refused it — you may not delete pod shop/p2: no such role";
+    assert_eq!(says, format!("Deleted 7 of 8 pods in fake-dev.\n{why}"));
+    assert_eq!(stage.sent().len(), 8, "the others went");
+    assert!(stage.update(|it, _, _| it.over.is_none()));
+
+    // More of them than a line has room for.
+    ["p3", "p4", "p5"].iter().for_each(|it| refuses(&stage, it));
+    stage.deletes();
+    stage.press("say yes");
+    let says = stage.ends();
+    assert!(says.starts_with("Deleted 4 of 8 pods in fake-dev.\n"), "{says}");
+    assert!(says.ends_with("\n…and 1 more."), "{says}");
+    let left = |stage: &mut Stage| {
+        stage.update(|it, _, _| match &it.over {
+            Some(Over::Left { lines, .. }) => lines.len(),
+            _ => 0,
+        })
+    };
+    assert_eq!(left(&mut stage), 4);
+    // Who types on hasn't read it.
+    stage.keys("down");
+    assert_eq!(left(&mut stage), 4);
+    stage.keys("escape");
+    assert_eq!(left(&mut stage), 0);
+}
+
+/// The one under way is heard of by nobody; those behind it stay.
+#[gpui::test]
+fn of_several_no_more_go_once_the_page_is_closed(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_pods("fake-dev", 2, cx);
+    let (goes_on, waits) = mpsc::channel::<()>();
+    let waits = Arc::new(Mutex::new(waits));
+    for (namespace, name) in [("shop", "cart-7f9"), ("shop", "desk-2b1"), ("payments", "till-0")] {
+        let waits = waits.clone();
+        stage.fake.takes("DELETE", &pod(namespace, name), move |_| {
+            let _ = waits.lock().unwrap().recv();
+            Some(Reply::json(200, "{}"))
+        });
+    }
+    stage.deletes();
+    stage.press("say yes");
+    stage.until("the first is sent", |it| it.sent().len() == 1);
+    // A page that goes takes what it waits for with it.
+    let waits = stage.update(|it, _, _| it.changing.take());
+    drop(waits);
+    stage.cx.run_until_parked();
+    drop(goes_on);
+    stage.rests();
+    assert_eq!(stage.sent().len(), 1);
+}
+
+/// A row's menu is for that row, whatever is open beside the list.
+#[gpui::test]
+fn a_rows_menu_is_for_what_is_selected(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_pods("fake-dev", 2, cx);
+    let opened = stage.update(|it, _, cx| {
+        let id = it.row(0, |row, _| row.id().to_owned()).unwrap();
+        let place = it.place_of_row(&id).unwrap();
+        it.open_place(place.clone(), crate::detail::From::List, cx);
+        place.name
+    });
+    let last = |stage: &mut Stage| {
+        // Delete is the last of them.
+        stage.update(|it, window, cx| {
+            let chosen = overterm_resource_list::chosen_names(it);
+            let entries = Lists::menu(it, &chosen, cx);
+            Lists::open_menu(it, entries, gpui::point(px(40.0), px(40.0)), window, cx);
+        });
+        stage.keys("up enter");
+        stage.until("it asks", |it| it.asks().is_some());
+        let title = stage.asks().unwrap().title;
+        stage.keys("escape");
+        title
+    };
+    assert_eq!(last(&mut stage), "Delete 3 pods?");
+    let other = stage.update(|it, _, _| {
+        let id = it.row(1, |row, _| row.id().to_owned()).unwrap();
+        it.listing.chosen.one(id.clone());
+        id
+    });
+    assert_ne!(other.as_ref().name, opened);
+    let title = last(&mut stage);
+    assert_eq!(title, format!("Delete pod {other}?", other = other.as_ref()));
 }

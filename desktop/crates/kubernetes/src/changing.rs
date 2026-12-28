@@ -1,12 +1,17 @@
 //! What a person changes in a cluster from the page: one object, one question, one request.
+//! Several rows can be deleted after one question that names each, by a request for each.
 //!
 //! What may be, what is sent and what an answer means is [`overterm_kube::change`]'s. Here is
 //! which object is meant, the question, and the one place where a yes is one.
 
-use futures::channel::oneshot;
+use futures::StreamExt as _;
+use futures::channel::{mpsc, oneshot};
+use futures::future::FutureExt as _;
 use gpui::{Context as Cx, SharedString, Window};
+use overterm_kube::Context;
 use overterm_kube::change::{
-    Act, Asked, Change, MOST_REPLICAS, NO_NUMBER, NOT_COUNTED, Outcome, Replicas, Wish, spoken,
+    Act, Asked, Change, MOST_REPLICAS, NO_NUMBER, NOT_COUNTED, Replicas, Several, Wish, named,
+    spoken, summed,
 };
 use overterm_kube_detail::object::Place;
 use overterm_kube_rows::discovery::Served;
@@ -22,7 +27,34 @@ pub const ONE: &str = "Several are selected: this is done to one object at a tim
 const NOT_ASKED: &str = "Nothing was changed: the page went elsewhere while it was checked.";
 const OFF: &str = "The clusters are off now: nothing was changed.";
 const WRITTEN: &str = "A kubeconfig is being written just now: nothing was changed. Try it again.";
+/// How many reasons are said where there is little room.
+const FEW: usize = 3;
 const NOT_SAID: &str = "It isn't known whether it was done: look at it again.";
+const APP: &str = "whether selfHeal is on is in its Application";
+
+/// The one by its kind and name, or how many there are.
+fn spoken_all(places: &[Place]) -> String {
+    match places {
+        [one] => spoken(one),
+        [first, ..] => format!("{} {}", places.len(), first.kind.resource),
+        [] => String::new(),
+    }
+}
+
+/// What a question says of where it is about.
+fn in_context(context: &Context, at: &str) -> Confirmation {
+    let is_grave = context.is_as_production();
+    let production = if is_grave { "PRODUCTION · " } else { "" };
+    let unclear = is_grave && !context.is_production();
+    Confirmation {
+        scope: Some(format!("{production}{} · {at}", context.title()).into()),
+        is_grave,
+        note: unclear.then_some(
+            "The class that is set for this context isn't one: it is taken for production.".into(),
+        ),
+        ..Confirmation::default()
+    }
+}
 
 impl Page {
     fn served(&self, place: &Place) -> Option<&Served> {
@@ -30,51 +62,79 @@ impl Page {
         discovery.kinds().iter().find(|it| it.kind == place.kind)
     }
 
-    /// The object that a key is meant for: the open one, else the one that is selected.
-    fn target(&self) -> Result<Place, &'static str> {
+    /// What a key is meant for: the open object, else what is selected.
+    pub fn target(&self) -> Result<Vec<Place>, &'static str> {
         if let Some(opened) = self.opened_detail() {
-            return Ok(opened.place.clone());
+            return Ok(vec![opened.place.clone()]);
         }
         if self.shows != Shows::List {
             return Err("Open the object first.");
         }
-        match &chosen_names(self)[..] {
-            [] => Err("Nothing is selected."),
-            [one] => self.place_of_row(one).ok_or("It isn't served any more."),
-            _ => Err(ONE),
+        let names = chosen_names(self);
+        if names.is_empty() {
+            return Err("Nothing is selected.");
         }
+        let places: Option<_> = names.iter().map(|it| self.place_of_row(it)).collect();
+        places.ok_or("It isn't served any more.")
     }
 
-    /// Why `act` isn't done to that object, as far as it is known without asking.
-    pub fn why_not(&self, act: Act, place: &Place, cx: &gpui::App) -> Option<String> {
+    /// Why `act` isn't done to those objects of one kind, as far as it is known without asking.
+    pub fn why_not(&self, act: Act, places: &[Place], cx: &gpui::App) -> Option<String> {
         let looks = self.looks.as_ref()?;
-        let Some(served) = self.served(place) else {
+        let Some(served) = places.first().and_then(|it| self.served(it)) else {
             return Some("The cluster doesn't serve this kind any more.".into());
         };
-        let known = || self.clusters.read(cx).ways()?.refused(&looks.context, act, place);
-        act.refused(served, &looks.context).or_else(known)
+        let known = || {
+            let (clusters, context) = (self.clusters.read(cx), &looks.context);
+            let ways = clusters.ways()?;
+            places.iter().find_map(|it| ways.refused(context, act, it))
+        };
+        let refused = act.refused(served, &looks.context);
+        refused.or_else(|| act.refused_of(places.len())).or_else(known)
     }
 
-    /// The object that `act` may be done to, as far as it is known; it is said why not.
-    fn may(&mut self, act: Act, cx: &mut Cx<Self>) -> Option<Place> {
-        let place = match self.changing {
-            Some(_) => Err(BUSY.to_owned()),
-            None => self.target().map_err(|why| match act {
-                // Nothing else is listed there.
-                Act::Delete if self.shows == Shows::GitOps => NOT_COUNTED.to_owned(),
-                _ => why.to_owned(),
-            }),
+    /// Whether `act` may be done to them, as far as it is known; it is said why not.
+    fn may(&mut self, act: Act, places: &[Place], cx: &mut Cx<Self>) -> bool {
+        let why = match self.changing {
+            Some(_) => Some(BUSY.to_owned()),
+            None => self.why_not(act, places, cx),
         };
-        let place = place.and_then(|place| match self.why_not(act, &place, cx) {
-            Some(why) => Err(why),
-            None => Ok(place),
-        });
-        place.map_err(|why| self.say(why, cx)).ok()
+        let may = why.is_none();
+        if let Some(why) = why {
+            self.say(why, cx);
+        }
+        may
+    }
+
+    /// The same as [`Self::target`]; it is said why there is none.
+    fn meant(&mut self, act: Act, cx: &mut Cx<Self>) -> Option<Vec<Place>> {
+        let why = match self.target() {
+            Ok(places) => return Some(places),
+            // Nothing else is listed there.
+            Err(_) if act == Act::Delete && self.shows == Shows::GitOps => NOT_COUNTED,
+            Err(why) => why,
+        };
+        self.say(why, cx);
+        None
     }
 
     /// `=`: how many it is to have, with how many it has to begin with.
     pub fn open_scale(&mut self, window: &mut Window, cx: &mut Cx<Self>) {
-        let Some(place) = self.may(Act::Scale, cx) else { return };
+        if let Some(places) = self.meant(Act::Scale, cx) {
+            self.open_scale_of(places, window, cx);
+        }
+    }
+
+    pub fn open_scale_of(
+        &mut self,
+        mut places: Vec<Place>,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) {
+        if !self.may(Act::Scale, &places, cx) {
+            return;
+        }
+        let Some(place) = places.pop() else { return };
         let ways = self.clusters.read(cx).ways().cloned();
         let (Some(looks), Some(ways)) = (&self.looks, ways) else { return };
         let context = looks.context.name.clone();
@@ -113,28 +173,42 @@ impl Page {
         };
         let place = place.clone();
         self.close_over(window, cx);
-        self.wants_of(Wish::Scale(Replicas::To(many)), place, window, cx);
+        self.wants_of(Wish::Scale(Replicas::To(many)), vec![place], window, cx);
     }
 
     /// A key, or a press, that would do `wish`. Nothing is changed by it: when it is known
     /// that it may be done and to what, the person is asked.
     pub fn wants(&mut self, wish: Wish, window: &mut Window, cx: &mut Cx<Self>) {
-        if let Some(place) = self.may(wish.act(), cx) {
-            self.wants_of(wish, place, window, cx);
+        if let Some(places) = self.meant(wish.act(), cx) {
+            self.wants_of(wish, places, window, cx);
         }
     }
 
-    fn wants_of(&mut self, wish: Wish, place: Place, window: &mut Window, cx: &mut Cx<Self>) {
-        if self.changing.is_some() {
-            return self.say(BUSY, cx);
+    /// The same of `places`, which are of one kind.
+    pub fn wants_of(
+        &mut self,
+        wish: Wish,
+        places: Vec<Place>,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) {
+        if !self.may(wish.act(), &places, cx) {
+            return;
         }
         let ways = self.clusters.read(cx).ways().cloned();
-        let (Some(looks), Some(served), Some(ways)) = (&self.looks, self.served(&place), ways)
-        else {
+        let (Some(looks), Some(first), Some(ways)) = (&self.looks, places.first(), ways) else {
             return;
         };
-        let asks = cx.background_executor().spawn(ways.asks(&looks.context, wish, served, &place));
-        self.say(format!("Checking… {}", spoken(&place)), cx);
+        let Some(served) = self.served(first) else { return };
+        let checks = format!("Checking… {}", spoken_all(&places));
+        let asks = if places.len() == 1 {
+            let asks = ways.asks(&looks.context, wish, served, first);
+            asks.map(|it| it.map(|it| Several { asked: vec![it], gone: Vec::new() })).boxed()
+        } else {
+            ways.asks_of_several(&looks.context, served, places).boxed()
+        };
+        let asks = cx.background_executor().spawn(asks);
+        self.say(checks, cx);
         self.changing = Some(cx.spawn_in(window, async move |this, cx| {
             let asked = asks.await;
             let _ = this.update_in(cx, |this, window, cx| {
@@ -147,20 +221,29 @@ impl Page {
         }));
     }
 
-    fn asks_about(&mut self, asked: Asked, window: &mut Window, cx: &mut Cx<Self>) {
+    fn asks_about(&mut self, several: Several, window: &mut Window, cx: &mut Cx<Self>) {
+        let Some(first) = several.asked.first() else { return };
         let is_there = self.is_shown
-            && self.looks.as_ref().is_some_and(|it| it.context.name == asked.context().name);
+            && self.looks.as_ref().is_some_and(|it| it.context.name == first.context().name);
         let stands = self.window.read_with(cx, |it, cx| it.confirmation(cx).is_some());
         if !is_there || stands.unwrap_or(true) {
             return self.say(NOT_ASKED, cx);
         }
         self.says = None;
         cx.notify();
-        let asks = self.question(&asked);
+        let mut asks = match &several.asked[..] {
+            [one] => self.question(one),
+            all => self.question_of_several(all),
+        };
+        if !several.gone.is_empty() {
+            let names: Vec<_> = several.gone.iter().map(named).collect();
+            let gone = format!("Not there any more, and left out: {}.", names.join(", "));
+            asks.lines.insert(asks.lines.len().saturating_sub(1), gone.into());
+        }
         let page = cx.weak_entity();
         let answered = move |yes: bool, window: &mut Window, cx: &mut gpui::App| {
             let _ = page.update(cx, |it, cx| match yes {
-                true => it.does(asked, window, cx),
+                true => it.does(several.asked, window, cx),
                 false => it.say("Nothing was changed.", cx),
             });
         };
@@ -200,32 +283,70 @@ impl Page {
             }
         };
         if asked.marked().is_argos() {
-            let app = "whether selfHeal is on is in its Application";
-            lines.push(format!("Argo CD deploys it and may undo this: {app}."));
+            lines.push(format!("Argo CD deploys it and may undo this: {APP}."));
         }
         lines.extend(asked.note().map(ToOwned::to_owned));
         lines.extend(self.equals(asked).map(|line| format!("Equals: {line}")));
-        let is_grave = context.is_as_production();
-        let production = if is_grave { "PRODUCTION · " } else { "" };
         let at = match &place.namespace {
             Some(namespace) => format!("namespace {namespace}"),
             None => "cluster-wide".into(),
         };
-        let unclear = is_grave && !context.is_production();
         Confirmation {
             title: title.into(),
-            scope: Some(format!("{production}{} · {at}", context.title()).into()),
-            is_grave,
-            note: unclear.then_some(
-                "The class that is set for this context isn't one: it is taken for production."
-                    .into(),
-            ),
             lines: lines.into_iter().map(SharedString::from).collect(),
             typed: asked.wants_the_name().then(|| place.name.clone().into()),
             button: button.into(),
             is_destructive: asked.change().is_grave(),
-            ..Confirmation::default()
+            ..in_context(context, &at)
         }
+    }
+
+    /// The one question for all that are to be deleted: each is named in it. On production
+    /// their number is typed, for no name is that of all of them.
+    fn question_of_several(&self, all: &[Asked]) -> Confirmation {
+        let (first, many) = (&all[0], all.len());
+        let mut namespaces: Vec<_> = all.iter().map(|it| it.place().namespace.as_deref()).collect();
+        namespaces.sort_unstable();
+        namespaces.dedup();
+        let at = match namespaces[..] {
+            [None] => "cluster-wide".to_owned(),
+            [Some(one)] => format!("namespace {one}"),
+            _ => format!("{} namespaces", namespaces.len()),
+        };
+        let pods = if first.place().is_pod() { " A pod stops after its grace period." } else { "" };
+        let goes = "Each is deleted in the background: what it owns goes after it.";
+        let mut lines = vec![format!("{goes}{pods}")];
+        lines.extend(all.iter().map(|it| format!("  {}", named(it.place()))));
+        let argos = all.iter().filter(|it| it.marked().is_argos()).count();
+        if argos > 0 {
+            lines.push(format!("Argo CD deploys {argos} of them and may undo this: {APP}."));
+        }
+        let mut notes: Vec<_> = all.iter().filter_map(Asked::note).collect();
+        notes.dedup();
+        lines.extend(notes.into_iter().map(ToOwned::to_owned));
+        lines.extend(self.equals_all(all, &namespaces));
+        Confirmation {
+            title: format!("Delete {many} {}?", first.place().kind.resource).into(),
+            lines: lines.into_iter().map(SharedString::from).collect(),
+            typed: first.wants_the_name().then(|| many.to_string().into()),
+            button: format!("Delete {many}").into(),
+            is_destructive: true,
+            ..in_context(first.context(), &at)
+        }
+    }
+
+    /// `kubectl` deletes in one namespace at a time.
+    fn equals_all(&self, all: &[Asked], namespaces: &[Option<&str>]) -> Option<String> {
+        let (first, namespace) = (&all[0], *namespaces.first()?);
+        let discovery = self.looks.as_ref()?.discovery.as_ref()?;
+        let of = all.iter().map(Asked::place).filter(|it| it.namespace.as_deref() == namespace);
+        let names: Vec<_> = of.map(|it| &*it.name).collect();
+        let (context, served) = (&first.context().name, self.served(first.place())?);
+        let line = kubectl::delete(context, served, discovery, namespace, &names);
+        Some(match namespaces.len() {
+            1 => format!("Equals: {line}"),
+            _ => format!("Equals one kubectl for each namespace: {line} …"),
+        })
     }
 
     /// The `kubectl` that would do the same.
@@ -237,12 +358,15 @@ impl Page {
     }
 
     /// **The one place where a yes is one**: the answer to the question, by a person.
-    fn does(&mut self, asked: Asked, window: &mut Window, cx: &mut Cx<Self>) {
+    fn does(&mut self, asked: Vec<Asked>, window: &mut Window, cx: &mut Cx<Self>) {
         if self.changing.is_some() {
             return self.say(BUSY, cx);
         }
-        self.say(format!("On its way: {}…", spoken(asked.place())), cx);
-        let confirmed = asked.person_said_yes();
+        let Some(context) = asked.first().map(|it| it.context().name.clone()) else { return };
+        let places: Vec<_> = asked.iter().map(|it| it.place().clone()).collect();
+        let many = places.len();
+        self.say(format!("On its way: {}…", spoken_all(&places)), cx);
+        let confirmed = asked.into_iter().map(|it| it.person_said_yes()).collect();
         // Somebody may have written another context meanwhile.
         let read = self.clusters.update(cx, |it, cx| it.read_now(cx));
         self.changing = Some(cx.spawn_in(window, async move |this, cx| {
@@ -262,36 +386,69 @@ impl Page {
                 Ok(Err(why)) => Err(why),
                 Err(_) => return,
             };
-            // A page that is closed by now sends nothing. What is sent goes on without it.
+            // A page that is closed by now sends nothing. What is sent goes on without it, and
+            // what comes after that isn't sent.
+            let (begins, mut begun) = mpsc::unbounded();
             let sent = this.update(cx, |this, cx| {
                 let (tells, told) = oneshot::channel();
                 let changing = ready?;
                 this.say("Sent: waiting for the cluster's answer…", cx);
-                let goes = async move { drop(tells.send(changing.goes().await)) };
+                let begins = move |at: usize| begins.unbounded_send(at).is_ok();
+                let goes = async move { drop(tells.send(changing.goes(begins).await)) };
                 cx.background_executor().spawn(goes).detach();
                 Ok::<_, String>(told)
             });
-            let outcome = match sent {
-                Ok(Ok(told)) => told.await.unwrap_or_else(|_| Outcome::Unknown(NOT_SAID.into())),
-                Ok(Err(why)) => Outcome::Not(why),
+            let (line, others) = match sent {
+                Ok(Ok(told)) => {
+                    while let Some(at) = begun.next().await {
+                        if many == 1 {
+                            continue;
+                        }
+                        let says = format!("Deleting {} of {many}…", at + 1);
+                        if this.update_in(cx, |this, _, cx| this.say(says, cx)).is_err() {
+                            return;
+                        }
+                    }
+                    match told.await {
+                        Ok(became) => summed(&became, &context),
+                        Err(_) => (NOT_SAID.into(), Vec::new()),
+                    }
+                }
+                Ok(Err(why)) => (why, Vec::new()),
                 Err(_) => return,
             };
             let _ = this.update_in(cx, |this, window, cx| {
                 this.changing = None;
-                this.became(outcome, window, cx);
+                this.became(line, others, window, cx);
             });
         }));
     }
 
     /// Said on the page, and over the window where the page isn't on screen or has stopped.
-    fn became(&mut self, outcome: Outcome, window: &mut Window, cx: &mut Cx<Self>) {
-        let (Outcome::Done(words) | Outcome::Not(words) | Outcome::Unknown(words)) = outcome;
+    /// Of several, each of the `others` that weren't done is said with why.
+    fn became(
+        &mut self,
+        line: String,
+        others: Vec<String>,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) {
+        let all = |some: &[String]| [std::slice::from_ref(&line), some].concat().join("\n");
+        let brief = match others.len() {
+            0..=FEW => all(&others),
+            many => all(&others[..FEW]) + &format!("\n…and {} more.", many - FEW),
+        };
         if !self.is_shown || self.looks.is_none() {
-            let words = words.clone().into();
+            let words = brief.clone().into();
             let corner = Corner { title: "Kubernetes".into(), words, open: None };
             let _ = self.window.update(cx, |it, cx| {
                 it.show_corner(corner, |_, _, _| (), window, cx);
             });
+        }
+        let is_free = self.over.is_none() && self.looks.is_some();
+        let words = if others.len() > FEW && !is_free { all(&others) } else { brief };
+        if others.len() > FEW && is_free {
+            self.over = Some(Over::Left { title: line, lines: others });
         }
         self.say(words, cx);
         // An open object is followed; one whose follow failed is read again.

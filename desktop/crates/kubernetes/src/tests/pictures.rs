@@ -470,3 +470,17 @@ fn a_number_of_replicas_to_type() {
         drawn.keep(name);
     }
 }
+
+#[test]
+fn those_that_werent_deleted() {
+    let Some(mut drawn) = Drawn::new(true, "fake-dev") else { return };
+    drawn.update(|it, _, cx| {
+        let lines = (1..5).map(|it| {
+            format!("fake-dev refused it — you may not delete pod shop/p{it}: no such role")
+        });
+        let title = "Deleted 2 of 6 pods in fake-dev.".into();
+        it.over = Some(Over::Left { title, lines: lines.collect() });
+        cx.notify();
+    });
+    drawn.keep("left-dark");
+}
