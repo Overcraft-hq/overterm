@@ -222,6 +222,14 @@ final class KubeGitOpsMatchTests: XCTestCase {
             let found = KubeGitOpsMatch.sameImage(app, workloads: [(web, ["ghcr.io/acme/shop-api:a77b0d1"])], namespace: "shop")
             XCTAssertEqual(found, isHere ? [web] : [], "\(destination) \(resources)")
         }
+        // More namespaces than are kept: the one that isn't there may be one of them.
+        let wide = object(
+            "Application", "acme-wide", namespace: "argocd", spec: ["source": ["repoURL": "https://git.acme.example/acme/fleet", "path": "x"]],
+            status: [
+                "summary": ["images": ["ghcr.io/acme/shop-api:a77b0d1"]],
+                "resources": (0..<KubeGitOpsWire.namespacesKept + 1).map { ["kind": "ConfigMap", "name": "a", "namespace": "ns-\($0)"] },
+            ])
+        XCTAssertEqual(KubeGitOpsMatch.sameImage(wide, workloads: [(web, ["ghcr.io/acme/shop-api:a77b0d1"])], namespace: "ns-64"), [web])
         let managed = [KubeGitOpsWire.ManagedEntry(group: "apps", kind: "Deployment", namespace: "shop", name: "shop-api")]
         XCTAssertTrue(KubeGitOpsMatch.manages(managed, web, namespace: "shop"))
         XCTAssertFalse(KubeGitOpsMatch.manages(managed, web, namespace: "other"))
