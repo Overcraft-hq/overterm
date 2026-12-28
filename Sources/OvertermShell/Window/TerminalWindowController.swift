@@ -4525,14 +4525,16 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// (3.3): the text would land in the agent's permission prompt. Only
     /// `AgentText`: what is typed into an agent has been scrubbed (SEC-N1).
     /// `staying`: "Stay here" — typed without switching to its tab.
+    /// `into`: the pane already waited on, kept whatever the tab's focus
+    /// or census says since.
     @discardableResult
-    package func type(_ prompt: AgentText, intoAgent target: Tab, staying: Bool = false) -> Bool {
+    package func type(_ prompt: AgentText, intoAgent target: Tab, staying: Bool = false, into chosen: TerminalView? = nil) -> Bool {
         guard !terraformAsking(target) else {
             NSSound.beep()
             return false
         }
         // The pane its agent runs in, never the shell beside it (AGT-U8).
-        let pane = target.askableAgent?.pane ?? target.terminal
+        let pane = chosen ?? target.askableAgent?.pane ?? target.terminal
         if !staying { revealAgentPane(pane, of: target) }
         checkpointBeforePrompt(in: target, pane: pane)
         // A pane locked by hand takes nothing (TERM-N3): its header says so.

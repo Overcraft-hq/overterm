@@ -41,9 +41,12 @@ extension TerminalWindowController {
     /// yet, and be cleared from it before the agent's line (`FirstLine`).
     @discardableResult
     package func typeOnceUp(_ prompt: AgentText, intoAgent tab: Tab, timeout: TimeInterval = TaskPromptWait.timeout) async -> TaskTextOutcome {
-        var why = await agentIsUp(in: tab, pane: tab.terminal, timeout: timeout, now: Date.init)
+        // The pane waited on is the one typed into: a split made meanwhile,
+        // its own agent focused, isn't where the question goes.
+        let pane = tab.terminal
+        var why = await agentIsUp(in: tab, pane: pane, timeout: timeout, now: Date.init)
         // Somewhere else by now: typed there without a switch.
-        if why == nil, !type(prompt, intoAgent: tab, staying: store.selected !== tab) { why = "Its pane takes no typing now." }
+        if why == nil, !type(prompt, intoAgent: tab, staying: store.selected !== tab, into: pane) { why = "Its pane takes no typing now." }
         guard let why else { return .sent }
         return textNotSent(prompt.text, title: "The question wasn't typed into \(tab.title)", copy: "Copy the Question", why: why)
     }
