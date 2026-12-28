@@ -22,6 +22,7 @@ struct Order {
     /// Its place in [`Grouping::ALL`].
     grouping: usize,
     follows_tab: bool,
+    shows_map: bool,
 }
 
 /// `None`: as the page comes by itself.
@@ -36,6 +37,9 @@ fn name(section: Section) -> &'static str {
         Section::Checkouts => "checkouts",
         Section::Tools => "tools",
         Section::Folders => "folders",
+        Section::Volume => "volume",
+        Section::Agents => "agents",
+        Section::Grew => "grew",
     }
 }
 
@@ -55,6 +59,7 @@ impl DiskPage {
             section: self.section as usize,
             grouping: grouping.unwrap_or_default(),
             follows_tab: self.scope == Scope::Tab,
+            shows_map: self.shows_map,
         };
         let list = |section: Section| {
             let at = section as usize;
@@ -87,6 +92,7 @@ impl DiskPage {
         let order: Order = look(PAGE, ARRANGED, cx).unwrap_or_default();
         self.section = Section::ALL.get(order.section).copied().unwrap_or(self.section);
         self.grouping = Grouping::ALL.get(order.grouping).copied().unwrap_or(self.grouping);
+        self.shows_map = order.shows_map;
         if order.follows_tab {
             self.scope = Scope::Tab;
         }

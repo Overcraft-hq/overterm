@@ -7,6 +7,7 @@ use overterm_field::{edit, here};
 use overterm_resource_list::{self as resource_list, Bar, BarEvent, Place, Sheet, Sort, typed};
 
 use crate::folders::FolderColumn;
+use crate::grown::GrewColumn;
 use crate::page::DiskPage;
 use crate::rows::{CheckoutColumn, Col, Section, ToolColumn};
 
@@ -25,6 +26,9 @@ pub(crate) enum Does {
     Clean,
     Group,
     Sort(By),
+    Map,
+    Earlier,
+    Later,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +60,9 @@ const PLACES: [Place<Section>; Section::ALL.len()] = [
         title: "Folders",
         aliases: &["big", "bigfiles"],
     },
+    Place { id: Section::Volume, name: "volume", title: "Volume", aliases: &[] },
+    Place { id: Section::Agents, name: "agents", title: "Agents", aliases: &[] },
+    Place { id: Section::Grew, name: "grew", title: "What Grew", aliases: &[] },
 ];
 
 const SECTIONS: &str = "Sections";
@@ -63,7 +70,7 @@ const NAVIGATION: &str = "Navigation";
 const ROW: &str = "The selection";
 const LIST: &str = "The list";
 
-const KEYS: [Key; 18] = [
+const KEYS: [Key; 24] = [
     key(
         SECTIONS,
         "1",
@@ -75,7 +82,25 @@ const KEYS: [Key; 18] = [
         SECTIONS,
         "3",
         Does::Show(Section::Folders),
-        "Folders: a checkout from the inside, the largest first",
+        "Folders: a checkout or a folder from the inside, the largest first",
+    ),
+    key(
+        SECTIONS,
+        "4",
+        Does::Show(Section::Volume),
+        "Volume: the disk’s figures and where each comes from",
+    ),
+    key(
+        SECTIONS,
+        "5",
+        Does::Show(Section::Agents),
+        "Agents: their transcripts and sessions, and the worktrees they made — read only",
+    ),
+    key(
+        SECTIONS,
+        "6",
+        Does::Show(Section::Grew),
+        "What Grew: checkouts, tools and agents’ files against an earlier checkpoint",
     ),
     key(NAVIGATION, "/", Does::Filter, "Filter — name:api is:idle is:running class:build >1gb"),
     key(
@@ -93,6 +118,9 @@ const KEYS: [Key; 18] = [
     key(ROW, "x", Does::Tick, "Tick a build output or dependencies folder, to go with others"),
     key(ROW, "c", Does::Clean, "Clean a tool’s cache: its command typed, or its folders moved"),
     key(LIST, "G", Does::Group, "Group Checkouts by repository, by class, by tab group, or flat"),
+    key(LIST, "m", Does::Map, "The treemap of a checkout’s folder, over Folders’ list"),
+    key(LIST, "<", Does::Earlier, "What Grew: compare with an earlier checkpoint"),
+    key(LIST, ">", Does::Later, "What Grew: compare with a later checkpoint"),
     key(LIST, "S", Does::Sort(By::Size), "Sort by size"),
     key(LIST, "F", Does::Sort(By::Frees), "Sort by what it frees"),
     key(LIST, "N", Does::Sort(By::Name), "Sort by name"),
@@ -100,9 +128,9 @@ const KEYS: [Key; 18] = [
 ];
 
 const OF_THE_LIST: [(&str, &str); 3] = [
-    ("← →", "Fold or unfold a group"),
+    ("← →", "Fold or unfold a group; in the treemap, the tile beside"),
     ("⇧↑ ⇧↓", "Choose more of them"),
-    ("m", "What can be done with it (⇧F10 too)"),
+    ("⇧F10", "What can be done with it"),
 ];
 
 const OF_THE_ROW: [(&str, &str); 3] = [
@@ -140,6 +168,11 @@ impl DiskPage {
         if matches!(&*key.key, "backspace" | "delete") && !key.modifiers.modified() {
             self.said = None;
             self.remove(window, cx);
+            return cx.stop_propagation();
+        }
+        if matches!(&*key.key, "left" | "right") && !key.modifiers.modified() && self.map_is_shown()
+        {
+            self.step_tile(key.key == "right", cx);
             return cx.stop_propagation();
         }
         let own = typed(event).and_then(|sign| KEYS.iter().find(|it| it.sign == sign));
@@ -185,6 +218,9 @@ impl DiskPage {
         let is_checkouts = self.section == Section::Checkouts;
         match does {
             Does::Show(section) => self.go(section, cx),
+            Does::Filter if self.section == Section::Volume => {
+                self.refuse(crate::volume::NO_ROWS, cx);
+            }
             Does::Filter => {
                 window.focus(&gpui::Focusable::focus_handle(&self.filter, cx), cx);
                 self.filter.update(cx, |field, cx| field.select_all(cx));
@@ -207,6 +243,9 @@ impl DiskPage {
             }
             Does::Group => self.set_grouping(self.grouping.next(), cx),
             Does::Sort(by) => self.sort_by(by, cx),
+            Does::Map => self.toggle_map(cx),
+            Does::Earlier => self.step_checkpoint(false, cx),
+            Does::Later => self.step_checkpoint(true, cx),
         }
     }
 
@@ -216,15 +255,18 @@ impl DiskPage {
             (Section::Checkouts, By::Frees) => Col::Checkout(CheckoutColumn::Frees),
             (Section::Checkouts, By::Name) => Col::Checkout(CheckoutColumn::Name),
             (Section::Checkouts, By::Used) => Col::Checkout(CheckoutColumn::Used),
-            (Section::Tools, By::Size) => Col::Tool(ToolColumn::Size),
-            (Section::Tools, By::Name) => Col::Tool(ToolColumn::Name),
+            (Section::Tools | Section::Agents, By::Size) => Col::Tool(ToolColumn::Size),
+            (Section::Tools | Section::Agents, By::Name) => Col::Tool(ToolColumn::Name),
             (Section::Folders, By::Size) => Col::Folder(FolderColumn::Size),
             (Section::Folders, By::Frees) => Col::Folder(FolderColumn::Frees),
             (Section::Folders, By::Name) => Col::Folder(FolderColumn::Name),
             (Section::Folders, By::Used) => {
                 return self.refuse("U sorts Checkouts (1): here S, F and N sort", cx);
             }
-            (Section::Tools, By::Frees | By::Used) => {
+            (Section::Grew, By::Size) => Col::Grew(GrewColumn::Now),
+            (Section::Grew, By::Name) => Col::Grew(GrewColumn::Name),
+            (Section::Volume, _) => return self.refuse(crate::volume::NO_ROWS, cx),
+            (Section::Tools | Section::Agents | Section::Grew, By::Frees | By::Used) => {
                 let sign = if by == By::Frees { "F" } else { "U" };
                 return self.refuse(format!("{sign} sorts Checkouts (1): here S and N sort"), cx);
             }

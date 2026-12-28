@@ -8,6 +8,11 @@
 //! | `reads` | what the disk is read with, one for the app |
 //! | `known` | the checkouts of the tabs, and their repositories' worktrees |
 //! | `folders` | Folders: a checkout from the inside, and what of it is ticked |
+//! | `scanning` | a folder that the person chose, their home too |
+//! | `compared` | a folder's reading against an earlier one of it |
+//! | `map` | the treemap over Folders' list |
+//! | `volume` | Volume: the disk's figures, and where each comes from |
+//! | `grown` | What Grew: now against an earlier checkpoint |
 //! | `around` | what goes on in a folder that is about to go |
 //! | `doing` | what goes, from the key to the end: looked at, asked, looked at again |
 //! | `hands` | what the page needs of the app to do something |
@@ -19,21 +24,26 @@
 //! | `remembering` | how the page was looked at last |
 
 mod around;
+mod compared;
 mod doing;
 mod folders;
+mod grown;
 mod hands;
 mod head;
 mod keys;
 mod known;
 mod making;
+mod map;
 mod page;
 mod panel;
 mod reads;
 mod remembering;
 mod rows;
+mod scanning;
 mod side;
 #[cfg(test)]
 mod tests;
+mod volume;
 
 pub use around::Docker;
 pub use hands::Hands;

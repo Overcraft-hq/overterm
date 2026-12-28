@@ -1,27 +1,32 @@
 //! What the page shows, what the person made of it, and when it reads.
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    App, Context, Entity, FocusHandle, Render, Subscription, Task, WeakEntity, Window, div,
-    prelude::*, px,
+    App, Bounds, Context, Entity, FocusHandle, Pixels, Render, Subscription, Task, WeakEntity,
+    Window, div, prelude::*, px,
 };
 use jiff::Timestamp;
-use overterm_disk::census::{How, Want};
+use overterm_disk::census::Want;
 use overterm_disk::checkout::Checkout;
 use overterm_disk::checkouts::{Group, Grouping, Id};
+use overterm_disk::grew::Checkpoints;
+use overterm_disk::meter::{self, Meter};
+use overterm_disk::snapshots::Snapshots;
 use overterm_disk::space::Line;
 use overterm_disk::system::Os;
-use overterm_disk::{guard, kept, meter};
+use overterm_disk::{guard, kept};
 use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_layout::TabId;
 use overterm_resource_list::{self as resource_list, Bar, Listing};
 use overterm_window::{ChromeTheme, Workspace};
 
 use crate::around::Docker;
+use crate::compared;
 use crate::folders::{Open, Ticked};
 use crate::hands::Hands;
 use crate::known::{self, Listed, Tabs};
@@ -39,13 +44,15 @@ pub struct Wishes {
     pub low: f64,
     /// What an earlier run read is shown until it is read again.
     pub keeps: bool,
+    /// So are the sizes that a later reading is compared with.
+    pub history: bool,
     pub docker: Docker,
 }
 
 impl Default for Wishes {
     fn default() -> Self {
         let docker = Docker { is_on: true, ..Docker::default() };
-        Self { is_on: true, low: 10.0, keeps: true, docker }
+        Self { is_on: true, low: 10.0, keeps: true, history: true, docker }
     }
 }
 
@@ -83,6 +90,16 @@ pub(crate) struct DiskPage {
     pub folded: HashSet<Group>,
     /// What Folders shows.
     pub open: Option<Open>,
+    /// What grew or shrank in it, in place of what is in it.
+    pub shows_changes: bool,
+    pub shows_map: bool,
+    /// Where the treemap was drawn last.
+    pub map_at: Rc<Cell<Bounds<Pixels>>>,
+    /// The checkpoint that the person picked in What Grew.
+    pub since: Option<Timestamp>,
+    /// `None`: not asked yet since Volume is on screen.
+    pub snapshots: Option<Snapshots>,
+    pub reading_snapshots: Option<Task<()>>,
     pub ticked: Ticked,
     /// Chosen as soon as it is among the rows.
     pub choose_next: Option<At>,
@@ -112,6 +129,7 @@ pub(crate) struct DiskPage {
     // What is read while the page is there.
     wants: HashMap<PathBuf, Want>,
     looks_at_tools: Option<meter::Look>,
+    looks_at_agents: Option<meter::Look>,
     looks_at_volumes: Option<guard::Look>,
     kept: Arc<Vec<kept::Reading>>,
     reading_kept: Option<Task<()>>,
@@ -164,6 +182,12 @@ impl DiskPage {
             scope: Scope::Computer,
             folded: HashSet::new(),
             open: None,
+            shows_changes: false,
+            shows_map: false,
+            map_at: Rc::default(),
+            since: None,
+            snapshots: None,
+            reading_snapshots: None,
             ticked: Ticked::default(),
             choose_next: None,
             done: None,
@@ -181,6 +205,7 @@ impl DiskPage {
             is_listed_anew: false,
             wants: HashMap::new(),
             looks_at_tools: None,
+            looks_at_agents: None,
             looks_at_volumes: None,
             kept: Arc::default(),
             reading_kept: None,
@@ -222,6 +247,12 @@ impl DiskPage {
             self.gather(cx);
         } else {
             self.keep(cx);
+            self.take(cx);
+            // Such a folder may take minutes: it isn’t read anew for being seen again.
+            if let Some(open) = self.open.as_mut().filter(|it| it.is_chosen) {
+                open.is_asked = false;
+            }
+            (self.snapshots, self.reading_snapshots) = (None, None);
             (self.said, self.shows_keys, self.bar) = (None, false, None);
             (self.is_due, self.is_listed_anew) = (false, false);
             (self.making, self.listing, self.listed) = (None, None, None);
@@ -248,28 +279,47 @@ impl DiskPage {
             self.reads.guard.set(Some(line), checkouts);
             self.looks_at_volumes = Some(self.reads.guard.look());
         }
-        let looks_at_tools = is_reading && self.section == Section::Tools && self.listed.is_some();
-        if !looks_at_tools {
+        let looks = |own: Section| {
+            let is_shown = self.section == own || self.section == Section::Grew;
+            is_reading && is_shown && self.listed.is_some()
+        };
+        if !looks(Section::Tools) {
             self.looks_at_tools = None;
         } else if self.looks_at_tools.is_none() {
             self.looks_at_tools = Some(self.reads.meter.look());
         }
+        if !looks(Section::Agents) {
+            self.looks_at_agents = None;
+        } else if self.looks_at_agents.is_none() {
+            self.looks_at_agents = Some(self.reads.agents.look());
+        }
+        if is_reading && self.section == Section::Volume && self.reading_snapshots.is_none() {
+            self.read_snapshots(cx);
+        }
         let mut wanted: HashSet<PathBuf> = match self.section {
             _ if !is_reading => HashSet::new(),
             Section::Checkouts => self.in_scope().into_iter().map(|it| it.path).collect(),
-            Section::Folders => self.open.iter().map(|it| it.root.clone()).collect(),
-            Section::Tools => HashSet::new(),
+            Section::Grew => self.known.iter().map(|it| it.path.clone()).collect(),
+            Section::Folders => {
+                self.open.iter().filter(|it| it.is_asked).map(|it| it.root.clone()).collect()
+            }
+            Section::Tools | Section::Volume | Section::Agents => HashSet::new(),
         };
         if is_reading {
+            // One that takes minutes goes on while another section is looked at.
+            let is_going = |it: &&Open| {
+                it.is_chosen && it.is_asked && self.reads.census.progress(&it.root).is_some()
+            };
+            wanted.extend(self.open.iter().filter(is_going).map(|it| it.root.clone()));
             // What is ticked is asked about by a young reading.
             wanted.extend(self.ticked.readings.keys().cloned());
         }
         self.wants.retain(|path, _| wanted.contains(path));
         for path in wanted {
-            let census = &self.reads.census;
-            self.wants
-                .entry(path)
-                .or_insert_with_key(|path| census.want(path, How::checkout(path.clone())));
+            if !self.wants.contains_key(&path) {
+                let want = self.reads.census.want(&path, self.how(&path));
+                self.wants.insert(path, want);
+            }
         }
         self.make(cx);
     }
@@ -371,7 +421,9 @@ impl DiskPage {
 
     fn tell_meter(&self) {
         let (checkouts, downloads) = (self.known.to_vec(), self.downloads.clone());
-        self.reads.meter.set_about(meter::About { checkouts, docker: false, downloads });
+        let about = meter::About { checkouts, docker: false, downloads };
+        self.reads.agents.set_about(about.clone());
+        self.reads.meter.set_about(about);
     }
 
     /// Only because the person asks: a Mac may ask them in turn.
@@ -398,7 +450,12 @@ impl DiskPage {
 
     fn read_kept(&mut self, cx: &mut Context<Self>) {
         let (folder, keeps) = (self.reads.kept.clone(), self.wished.keeps);
+        let history = self.wished.history;
         let read = cx.background_executor().spawn(async move {
+            if !history {
+                compared::sweep(&folder, false);
+                let _ = Checkpoints::forget(&folder);
+            }
             if keeps {
                 return kept::load(&folder, Timestamp::now());
             }
@@ -444,6 +501,7 @@ impl DiskPage {
             return;
         }
         let part = self.part();
+        let is_measured = |it: &Meter| it.measured().is_some() && !it.is_measuring();
         let job = Job {
             section: self.section,
             census: self.reads.census.clone(),
@@ -457,7 +515,15 @@ impl DiskPage {
             filter: part.filter.clone(),
             sort: part.listing.sort.as_ref().map(|it| (it.column, it.is_descending)),
             tools: self.reads.meter.list(),
+            agents: self.reads.agents.list(),
+            is_measured: (is_measured(&self.reads.meter), is_measured(&self.reads.agents)),
             open: self.open.clone(),
+            shows_changes: self.shows_changes,
+            histories: self.reads.histories.clone(),
+            checkpoints: self.reads.checkpoints.clone(),
+            since: self.since,
+            space: self.reads.guard.volumes().first().map(|it| it.space),
+            files: (self.reads.kept.clone(), self.wished.history),
             cleaner: self.reads.cleaner.clone(),
             home: self.reads.home.clone(),
             now: Timestamp::now(),
@@ -490,8 +556,21 @@ impl DiskPage {
             {
                 open.shown.clone_from(&opened.shown);
             }
-            if let Some(next) = self.choose_next.take_if(|it| places.contains_key(it)) {
-                self.part_mut().listing.chosen.one(next);
+            // Whichever group it is in.
+            let same = |one: &At, other: &At| match (one, other) {
+                (
+                    At::Checkout(Id::Checkout { path, .. }),
+                    At::Checkout(Id::Checkout { path: other, group: None }),
+                ) => path == other,
+                _ => one == other,
+            };
+            let next = self.choose_next.as_ref();
+            let next = next.and_then(|it| made.rows.iter().position(|row| same(&row.at(), it)));
+            if let Some(at) = next {
+                self.choose_next = None;
+                let listing = &mut self.part_mut().listing;
+                listing.chosen.one(made.rows[at].at());
+                listing.show(at);
             }
         }
         self.shown = Some(made);
@@ -522,15 +601,15 @@ impl DiskPage {
         self.shown.as_ref().filter(|it| it.section == self.section)
     }
 
-    #[cfg(test)]
     pub fn wanted(&self) -> HashSet<PathBuf> {
         self.wants.keys().cloned().collect()
     }
 
-    /// The tools, the volumes.
+    /// The tools, the agents, the volumes.
     #[cfg(test)]
-    pub fn looks_at(&self) -> (bool, bool) {
-        (self.looks_at_tools.is_some(), self.looks_at_volumes.is_some())
+    pub fn looks_at(&self) -> (bool, bool, bool) {
+        let agents = self.looks_at_agents.is_some();
+        (self.looks_at_tools.is_some(), agents, self.looks_at_volumes.is_some())
     }
 
     pub fn row(&self, at: usize) -> Option<&Row> {
@@ -590,7 +669,10 @@ impl DiskPage {
 
     pub fn go(&mut self, section: Section, cx: &mut Context<Self>) {
         if self.section != section {
+            self.take(cx);
             self.section = section;
+            self.choose_next = None;
+            (self.snapshots, self.reading_snapshots) = (None, None);
             (self.said, self.done) = (None, None);
             // The checkout one is in, until another is opened.
             if section == Section::Folders && self.open.is_none() {
@@ -683,15 +765,29 @@ impl DiskPage {
 
     /// The chosen row is read again, or all of Tools where none is chosen.
     pub fn measure_again(&mut self, cx: &mut Context<Self>) {
-        if let (Section::Folders, Some(open)) = (self.section, &self.open) {
+        match self.section {
             // A folder's size is its checkout's reading.
-            self.read_again(&open.root.clone());
-            return self.make(cx);
+            Section::Folders => return self.scan_again(cx),
+            Section::Volume => {
+                self.reads.guard.again();
+                return self.read_snapshots(cx);
+            }
+            Section::Grew => {
+                self.wants.values().for_each(Want::again);
+                self.reads.meter.again();
+                self.reads.agents.again();
+                return self.make(cx);
+            }
+            Section::Checkouts | Section::Tools | Section::Agents => {}
         }
+        let meter = match self.section {
+            Section::Agents => self.reads.agents.clone(),
+            _ => self.reads.meter.clone(),
+        };
         let names = resource_list::chosen_names(self);
         if names.is_empty() {
-            if self.section == Section::Tools {
-                self.reads.meter.again();
+            if self.section != Section::Checkouts {
+                meter.again();
                 return cx.notify();
             }
             return self.refuse(crate::keys::NOTHING_CHOSEN, cx);
@@ -714,8 +810,8 @@ impl DiskPage {
                     return self
                         .refuse("Not for this row: a group’s checkouts are read one by one", cx);
                 }
-                At::Tool(id) => self.reads.meter.again_one(&id),
-                At::Folder(..) => {}
+                At::Tool(id) => meter.again_one(&id),
+                At::Folder(..) | At::Grew(_) => {}
             }
         }
         // What a person asks for anew may have come or gone as well.
@@ -756,8 +852,14 @@ impl Render for DiskPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
         let line = || div().flex_none().bg(theme.border);
-        let empty = self.empty();
-        let list = resource_list::list(self, "disk", Some(empty), window, cx);
+        let list = match self.section {
+            Section::Volume => self.volume_page().into_any_element(),
+            _ => {
+                let empty = self.empty();
+                let list = resource_list::list(self, "disk", Some(empty), window, cx);
+                div().flex_1().min_h_0().child(list).into_any_element()
+            }
+        };
         let (banner, status) = (self.banner(cx), self.status());
         let body = div()
             .flex()
@@ -769,7 +871,8 @@ impl Render for DiskPage {
             .child(line().h(px(1.0)).w_full())
             .children(banner)
             .children(self.folder_bar(cx))
-            .child(div().flex_1().min_h_0().child(list))
+            .children(self.map(cx))
+            .child(list)
             .children(status.map(|it| {
                 div().flex_none().w_full().border_t_1().border_color(theme.border).child(it)
             }));

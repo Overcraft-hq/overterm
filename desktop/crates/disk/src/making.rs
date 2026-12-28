@@ -12,12 +12,17 @@ use overterm_disk::checkout::{Checkout, Figures};
 use overterm_disk::checkouts::{self, Group, Grouping, Id, Shown};
 use overterm_disk::cleaner::Cleaner;
 use overterm_disk::filter::{Filter, Subject};
+use overterm_disk::grew::{self, Checkpoint, Line};
+use overterm_disk::history::Change;
 use overterm_disk::place::Known;
 use overterm_disk::rows::{self, Of};
+use overterm_disk::space::Space;
 use overterm_disk::system::Computer;
 use overterm_disk::{kept, text};
 
+use crate::compared::Histories;
 use crate::folders::{Folder, FolderColumn, Open, Opened};
+use crate::grown::{self, GrewColumn, Grown, Kept};
 use crate::rows::{CheckoutColumn, Col, Section, ToolColumn};
 
 /// What a row is called, wherever it stands.
@@ -26,6 +31,7 @@ pub(crate) enum At {
     Checkout(Id),
     Tool(String),
     Folder(Of, PathBuf),
+    Grew(grew::Subject),
 }
 
 #[derive(Clone, Debug)]
@@ -33,6 +39,7 @@ pub(crate) enum Row {
     Checkout(Box<checkouts::Row>),
     Tool(Box<caches::Row>),
     Folder(Box<Folder>),
+    Grew(Box<Line>),
 }
 
 impl Row {
@@ -41,6 +48,7 @@ impl Row {
             Self::Checkout(row) => At::Checkout(row.id.clone()),
             Self::Tool(row) => At::Tool(row.cache.id.clone()),
             Self::Folder(it) => At::Folder(it.row.of, it.row.path.clone()),
+            Self::Grew(line) => At::Grew(line.subject.clone()),
         }
     }
 }
@@ -71,6 +79,8 @@ pub(crate) struct Made {
     pub count: usize,
     /// In Folders, once its checkout was read.
     pub opened: Option<Opened>,
+    /// In What Grew, once there is a checkpoint.
+    pub grown: Option<Grown>,
 }
 
 pub(crate) struct Job {
@@ -89,7 +99,17 @@ pub(crate) struct Job {
     pub filter: String,
     pub sort: Option<(Col, bool)>,
     pub tools: caches::List,
+    pub agents: caches::List,
+    /// Whether all of the tools and of the agents' is measured.
+    pub is_measured: (bool, bool),
     pub open: Option<Open>,
+    pub shows_changes: bool,
+    pub histories: Histories,
+    pub checkpoints: Kept,
+    pub since: Option<Timestamp>,
+    pub space: Option<Space>,
+    /// Disk's own files, and whether the person wants what grew kept there.
+    pub files: (PathBuf, bool),
     pub cleaner: Arc<Cleaner>,
     pub home: PathBuf,
     pub now: Timestamp,
@@ -98,14 +118,23 @@ pub(crate) struct Job {
 impl Job {
     pub fn make(self) -> Made {
         let filter = Filter::new(&self.filter);
-        let mut opened = None;
+        let (mut opened, mut grown) = (None, None);
         let (counts, rows) = match self.section {
             Section::Checkouts => {
                 let (counts, reading) = self.count();
                 let rows = self.checkouts(&counts, &reading, &filter);
                 (Arc::new(counts), rows)
             }
-            Section::Tools => (self.counts.clone(), self.tools(&filter)),
+            Section::Tools => (self.counts.clone(), self.tools(&self.tools, &filter)),
+            Section::Agents => (self.counts.clone(), self.tools(&self.agents, &filter)),
+            Section::Volume => (Arc::new(self.count().0), Vec::new()),
+            Section::Grew => {
+                let counts = self.count().0;
+                let lines = self.grew(&counts, &filter);
+                let (since, rows) = lines.map_or((None, Vec::new()), |it| (Some(it.0), it.1));
+                grown = since;
+                (Arc::new(counts), rows)
+            }
             Section::Folders => {
                 opened = self.opened();
                 let rows = opened.as_ref().map(|it| self.folders(it, &filter));
@@ -113,7 +142,7 @@ impl Job {
             }
         };
         let places = rows.iter().enumerate().map(|(at, it)| (it.at(), at)).collect();
-        Made { section: self.section, rows, places, counts, count: self.shown.len(), opened }
+        Made { section: self.section, rows, places, counts, count: self.shown.len(), opened, grown }
     }
 
     /// The figures of every checkout, and which are being read.
@@ -183,7 +212,67 @@ impl Job {
         let shown = open.shown.ancestors().take_while(|it| it.starts_with(&open.root));
         let mut shown = shown;
         let shown = shown.find(is_there)?.to_owned();
-        Some(Opened { reading: latest.reading, is_stale: latest.is_stale, shown })
+        let is_in_checkout = self.known.iter().any(|it| open.root.starts_with(&it.path));
+        // Of other folders nothing is written down.
+        let kept = (self.files.1 && is_in_checkout).then_some(&*self.files.0);
+        let compared = self.histories.of(&latest.reading, kept);
+        Some(Opened { reading: latest.reading, is_stale: latest.is_stale, shown, compared })
+    }
+
+    /// The folders that grew or shrank, wherever they are, by their way from the
+    /// folder that was read.
+    fn changed(&self, opened: &Opened) -> Vec<rows::Row> {
+        let (reading, root) = (&opened.reading, &opened.reading.scan.path);
+        let before = opened.compared.before.as_ref();
+        let of = |change: &Change| {
+            let beside = rows::rows(reading, change.path.parent()?, before, &self.home);
+            let row = beside.into_iter().find(|it| it.path == change.path)?;
+            let mut name = text::inside(&change.path, root);
+            if change.is_new {
+                name.push_str(" — new");
+            }
+            Some(rows::Row { name, change: Some(change.delta), ..row })
+        };
+        opened.compared.changes.iter().filter_map(of).collect()
+    }
+
+    fn grew(&self, counts: &Counts, filter: &Filter) -> Option<(Grown, Vec<Row>)> {
+        let figures = counts.iter().map(|(path, it)| (path.clone(), it.figures.clone()));
+        let mut now = Checkpoint::of(&self.known, &figures.collect(), None, self.now);
+        if self.is_measured.0 {
+            now = now.with_tools(&self.tools);
+            if let Some(space) = &self.space {
+                now = now.with_rest(space, &self.tools, self.known.len());
+            }
+        }
+        if self.is_measured.1 {
+            now = now.with_agents(&self.agents);
+        }
+        let kept = self.checkpoints.list(&self.files.0, self.files.1);
+        let (grown, mut lines) = grown::grown(&now, kept, self.since)?;
+        lines.retain(|it| {
+            let (name, size) = (it.name.clone(), Some(it.now));
+            filter.matches(&Subject { name, size, ..Subject::default() })
+        });
+        // As they come they are by what they grew.
+        match self.sort {
+            Some((Col::Grew(GrewColumn::Name), is_descending)) => {
+                lines.sort_by_key(|it| it.name.to_lowercase());
+                if is_descending {
+                    lines.reverse();
+                }
+            }
+            Some((Col::Grew(GrewColumn::Now), true)) => {
+                lines.sort_by_key(|it| std::cmp::Reverse(it.now));
+            }
+            Some((Col::Grew(GrewColumn::Now), false)) => lines.sort_by_key(|it| it.now),
+            Some((Col::Grew(GrewColumn::Change), false)) => {
+                // What isn't known comes last either way.
+                lines.sort_by_key(|it| (it.delta().is_none(), it.delta()));
+            }
+            _ => {}
+        }
+        Some((grown, lines.into_iter().map(|it| Row::Grew(Box::new(it))).collect()))
     }
 
     fn folders(&self, opened: &Opened, filter: &Filter) -> Vec<Row> {
@@ -208,7 +297,13 @@ impl Job {
             }
             _ => rows::Sort::default(),
         };
-        let mut rows = rows::rows(reading, &opened.shown, None, &self.home);
+        let mut rows = match self.shows_changes {
+            true => self.changed(opened),
+            false => {
+                let before = opened.compared.before.as_ref();
+                rows::rows(reading, &opened.shown, before, &self.home)
+            }
+        };
         rows.retain(matches);
         rows.sort_by(|one, other| sort.order(one, other));
         let of = |row: rows::Row| {
@@ -224,7 +319,7 @@ impl Job {
         rows.into_iter().map(of).collect()
     }
 
-    fn tools(&self, filter: &Filter) -> Vec<Row> {
+    fn tools(&self, list: &caches::List, filter: &Filter) -> Vec<Row> {
         let matches = |row: &&caches::Row| {
             let paths = row.cache.paths.iter().map(|it| it.to_string_lossy());
             filter.matches(&Subject {
@@ -234,7 +329,7 @@ impl Job {
                 ..Subject::default()
             })
         };
-        let mut rows: Vec<&caches::Row> = self.tools.rows().iter().filter(matches).collect();
+        let mut rows: Vec<&caches::Row> = list.rows().iter().filter(matches).collect();
         rows.sort_by_key(|it| it.cache.name.to_lowercase());
         match self.sort {
             Some((Col::Tool(ToolColumn::Name), true)) => rows.reverse(),
@@ -269,6 +364,7 @@ impl FolderColumn {
             Self::Name => rows::Column::Name,
             Self::Frees => rows::Column::Frees,
             Self::Class => rows::Column::Class,
+            Self::Change => rows::Column::Change,
             // The share is the size's, and the files' number isn't sorted by.
             Self::Size | Self::Share | Self::Files => rows::Column::Size,
         }

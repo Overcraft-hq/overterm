@@ -19,6 +19,7 @@ use overterm_window::{ChromeTheme, Entry, MenuItem, go_to_tab};
 use serde::{Deserialize, Serialize};
 
 use crate::folders::{Act, FolderColumn};
+use crate::grown::{self, GrewColumn};
 use crate::making::{At, Row};
 use crate::page::DiskPage;
 
@@ -27,16 +28,23 @@ pub(crate) enum Section {
     Checkouts,
     Tools,
     Folders,
+    Volume,
+    Agents,
+    Grew,
 }
 
 impl Section {
-    pub const ALL: [Self; 3] = [Self::Checkouts, Self::Tools, Self::Folders];
+    pub const ALL: [Self; 6] =
+        [Self::Checkouts, Self::Tools, Self::Folders, Self::Volume, Self::Agents, Self::Grew];
 
     pub fn title(self) -> &'static str {
         match self {
             Self::Checkouts => "Checkouts",
             Self::Tools => "Tools",
             Self::Folders => "Folders",
+            Self::Volume => "Volume",
+            Self::Agents => "Agents",
+            Self::Grew => "What Grew",
         }
     }
 }
@@ -74,7 +82,11 @@ pub(crate) enum Col {
     Checkout(CheckoutColumn),
     Tool(ToolColumn),
     Folder(FolderColumn),
+    Grew(GrewColumn),
 }
+
+/// How the core calls an agent's worktree, before its path.
+const WORKTREE: &str = "agent:worktree:";
 
 /// From so much on, a size is worth a look.
 const MUCH_OF_A_CHECKOUT: u64 = 10_000_000_000;
@@ -134,9 +146,38 @@ pub(crate) fn columns(section: Section) -> Listing<At, Col> {
                 folder(FolderColumn::Share, "Share", 70.0).number().unsorted().help(share),
                 folder(FolderColumn::Frees, "Frees", 90.0).number().help(frees),
                 folder(FolderColumn::Class, "Class", 140.0).help(class),
+                folder(FolderColumn::Change, "Change", 100.0)
+                    .number()
+                    .help("Since the scan that it is compared with"),
                 folder(FolderColumn::Files, "Files", 80.0).number().unsorted().hidden(),
             ];
             (all, Col::Folder(FolderColumn::Size))
+        }
+        Section::Volume => (Vec::new(), Col::Tool(ToolColumn::Size)),
+        Section::Agents => {
+            let keeps = "Who keeps it and for how long: nothing here cleans it";
+            let all = vec![
+                tool(ToolColumn::Name, "Agent’s", 300.0).least(120.0),
+                tool(ToolColumn::Size, "Size", 110.0).number(),
+                tool(ToolColumn::Clean, "Kept By", 340.0).unsorted().help(keeps),
+                tool(ToolColumn::Note, "Note", 280.0).unsorted(),
+            ];
+            (all, Col::Tool(ToolColumn::Size))
+        }
+        Section::Grew => {
+            let line = |id, title: &'static str, wide: f32| {
+                resource_list::Column::new(Col::Grew(id), title, wide).least(70.0)
+            };
+            let what = "A checkout’s class, a tool, an agent’s files, or Elsewhere";
+            let all = vec![
+                line(GrewColumn::Name, "What", 360.0).least(140.0).help(what),
+                line(GrewColumn::Then, "Then", 110.0).number().unsorted().help("At the checkpoint"),
+                line(GrewColumn::Now, "Now", 110.0).number(),
+                line(GrewColumn::Change, "Change", 120.0)
+                    .number()
+                    .help("Two readings of the same thing, never a cause"),
+            ];
+            (all, Col::Grew(GrewColumn::Change))
         }
     };
     let mut listing = Listing::new(columns);
@@ -330,6 +371,7 @@ impl DiskPage {
                 (Row::Checkout(row), Col::Checkout(column)) => Some(self.words_of(row, column)),
                 (Row::Tool(row), Col::Tool(column)) => Some(self.tool_words(row, column)),
                 (Row::Folder(it), Col::Folder(column)) => Some(self.folder_words(it, column)),
+                (Row::Grew(line), Col::Grew(column)) => Some(grown::words(line, column)),
                 _ => None,
             };
             match row {
@@ -452,6 +494,10 @@ impl Lists for DiskPage {
                 let spoken = format!("{}, {size}{ticked}", it.row.name);
                 Look { spoken: spoken.into(), ..Look::default() }
             }
+            Some(Row::Grew(line)) => {
+                let spoken = line.copied().replace('\t', ", ");
+                Look { spoken: spoken.into(), ..Look::default() }
+            }
             None => Look::default(),
         }
     }
@@ -476,6 +522,7 @@ impl Lists for DiskPage {
             (Some(Row::Checkout(row)), Col::Checkout(column)) => self.checkout_cell(row, *column),
             (Some(Row::Tool(row)), Col::Tool(column)) => self.tool_cell(row, *column),
             (Some(Row::Folder(it)), Col::Folder(column)) => self.folder_cell(it, *column),
+            (Some(Row::Grew(line)), Col::Grew(column)) => self.grew_cell(line, *column),
             _ => Cell::words(""),
         }
     }
@@ -504,6 +551,13 @@ impl Lists for DiskPage {
                 }
             }
             Some(At::Folder(..)) => self.refuse("Not for this row: it isn’t a folder", cx),
+            Some(At::Grew(subject)) => self.show_subject(&subject, cx),
+            Some(At::Tool(id)) if self.section == Section::Agents => {
+                match id.strip_prefix(WORKTREE) {
+                    Some(path) => self.show_checkout(path.into(), cx),
+                    None => self.refuse("Not for this row: its agent keeps it", cx),
+                }
+            }
             _ => self.refuse("Not for this row: a tool’s cache has nothing to open", cx),
         }
     }
@@ -560,6 +614,27 @@ impl Lists for DiskPage {
             entries.push(open.key(Some("↩".into())).into());
             let go = item("Go to Tab", Self::go_to).refused(why);
             entries.push(go.key(Some("g".into())).into());
+        }
+        if let [At::Grew(subject)] = chosen {
+            let show: Act = |it, _, cx| {
+                if let Some(subject) = it.chosen_subject() {
+                    it.show_subject(&subject, cx);
+                }
+            };
+            let show = act(Self::subject_title(subject).to_owned(), show);
+            entries.push(show.key(Some("↩".into())).into());
+            let line = Some(self.text_of_chosen());
+            entries.push(copy("Copy Row", line).into());
+            return entries;
+        }
+        if let ([At::Tool(id)], Section::Agents) = (chosen, self.section)
+            && let Some(path) = id.strip_prefix(WORKTREE)
+        {
+            let (page, path) = (page.clone(), PathBuf::from(path));
+            let show = MenuItem::new("Show in Checkouts", move |_: &mut Window, cx: &mut App| {
+                let _ = page.update(cx, |it, cx| it.show_checkout(path.clone(), cx));
+            });
+            entries.push(show.key(Some("↩".into())).into());
         }
         if self.section == Section::Folders {
             self.folder_verbs(chosen.len(), &act, &mut entries);

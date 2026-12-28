@@ -5,6 +5,7 @@ use gpui::{ClickEvent, Context, div, prelude::*, px, relative};
 use overterm_disk::space::{Level, Volume};
 use overterm_disk::system::Os;
 use overterm_disk::text;
+use overterm_layout::Symbol;
 use overterm_resource_list::{caption, side_number, side_row};
 use overterm_window::{Icon, icon, tip};
 
@@ -18,6 +19,9 @@ fn picture(section: Section) -> Icon {
         Section::Checkouts => Icon::BRANCH,
         Section::Tools => Icon::SHELF,
         Section::Folders => Icon::FOLDER,
+        Section::Volume => Icon::DISK,
+        Section::Agents => Symbol::Spark.into(),
+        Section::Grew => Icon::BACK_IN_TIME,
     }
 }
 

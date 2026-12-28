@@ -25,6 +25,7 @@ use crate::rows::Section;
 mod doing;
 mod folders;
 mod lists;
+mod more;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
 
@@ -203,7 +204,7 @@ impl Stage<'_> {
             it.read(|it| {
                 let is_read = |row: &Row| match row {
                     Row::Checkout(row) => row.figures.is_some() && !row.is_reading,
-                    Row::Tool(_) | Row::Folder(_) => true,
+                    Row::Tool(_) | Row::Folder(_) | Row::Grew(_) => true,
                 };
                 it.made().is_some_and(|it| !it.rows.is_empty() && it.rows.iter().all(is_read))
             })
@@ -239,6 +240,7 @@ pub fn name(row: &Row) -> String {
         Row::Checkout(row) => format!("  {}", row.name),
         Row::Tool(row) => row.cache.name.clone(),
         Row::Folder(it) => it.row.name.clone(),
+        Row::Grew(line) => line.name.clone(),
     }
 }
 

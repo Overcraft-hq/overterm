@@ -9,17 +9,21 @@ use futures::StreamExt as _;
 use futures::channel::mpsc;
 use gpui::{App, AppContext as _, Entity, Task};
 use overterm_activity::sampler::Sampler;
+use overterm_disk::agents;
 use overterm_disk::census::Census;
 use overterm_disk::cleaner::Cleaner;
 use overterm_disk::git::{self, Program};
 use overterm_disk::guard::Guard;
 use overterm_disk::meter::Meter;
+use overterm_disk::snapshots::{self, Snapshots};
 use overterm_disk::sources::Source;
 use overterm_git::program::Git;
 use overterm_platform::process::Processes;
 use overterm_platform::{Folder, Platform};
 
 use crate::around::{Around, Here};
+use crate::compared::Histories;
+use crate::grown::Kept;
 
 /// Also `true` where it isn't known.
 pub(crate) type Production = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
@@ -28,7 +32,9 @@ pub(crate) type Production = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
 #[derive(Clone)]
 pub struct Reads {
     pub(crate) census: Census,
+    /// Of the tools' caches, and of what the agents keep.
     pub(crate) meter: Meter,
+    pub(crate) agents: Meter,
     pub(crate) guard: Guard,
     pub(crate) git: Option<Git>,
     /// What a rule asks of git. Without one there are no classes, and nothing
@@ -43,6 +49,10 @@ pub struct Reads {
     pub(crate) downloads: PathBuf,
     /// Disk's own files.
     pub(crate) kept: PathBuf,
+    pub(crate) histories: Histories,
+    pub(crate) checkpoints: Kept,
+    /// Asks the system for its snapshots, and waits. `None` where nobody may.
+    pub(crate) snapshots: Option<Arc<dyn Fn() -> Snapshots + Send + Sync>>,
     /// Notified after each piece of news.
     pub(crate) news: Entity<News>,
 }
@@ -84,6 +94,20 @@ impl Reads {
         let classes = classes.map(|it| Arc::new(it) as Arc<dyn git::Git>);
         let is_isolated = platform.is_isolated();
         let git = Git::new(processes, &environment);
+        let named = |name| environment.get(name).map(PathBuf::from).filter(|it| it.is_absolute());
+        let agents = agents::Kept {
+            claude: Some(named("CLAUDE_CONFIG_DIR").unwrap_or_else(|| home.join(".claude")))
+                .map(|it| it.join("projects")),
+            codex: Some(named("CODEX_HOME").unwrap_or_else(|| home.join(".codex")))
+                .map(|it| it.join("sessions")),
+        };
+        // They are the computer's: a test's app has no other to ask about.
+        let snapshots = (!is_isolated).then(|| {
+            let (processes, environment) = (processes.clone(), environment.clone());
+            let tmutil = Path::new("/usr/bin/tmutil");
+            let read = move || snapshots::read(&processes, &environment, tmutil);
+            Arc::new(read) as Arc<dyn Fn() -> Snapshots + Send + Sync>
+        });
         let around = Here { sampler, environment, home: home.clone(), is_isolated };
         Self {
             census: Census::new(&home, classes.clone(), wake()),
@@ -92,7 +116,11 @@ impl Reads {
             around: Arc::new(around),
             production: Arc::new(production),
             meter: Meter::of_tools(&home, sources(platform, processes), wake()),
+            agents: Meter::of_agents(agents, wake()),
             guard: Guard::new(platform, wake()),
+            histories: Histories::default(),
+            checkpoints: Kept::default(),
+            snapshots,
             git,
             kept: folders.path(Folder::Support).join(FOLDER),
             downloads: folders.path(Folder::Downloads).to_owned(),

@@ -31,14 +31,14 @@ fn it_reads_only_while_it_shows_and_only_what_is_in_sight(cx: &mut TestAppContex
     it.press("2");
     assert_eq!(section(&mut it), Section::Tools);
     assert!(wanted(&mut it).is_empty());
-    assert!(it.read(|it| it.looks_at()) == (true, true));
+    assert!(it.read(|it| it.looks_at()) == (true, false, true));
     it.press("1");
     it.press("[");
     assert_eq!(wanted(&mut it), [it.home.real("code/shop")].into());
     it.page.update(it.cx, |it, cx| it.set_shown(false, cx));
     it.cx.run_until_parked();
     assert!(wanted(&mut it).is_empty());
-    assert!(it.read(|it| it.looks_at()) == (false, false));
+    assert!(it.read(|it| it.looks_at()) == (false, false, false));
     assert!(it.read(|it| it.shown.is_none()));
 }
 
@@ -49,7 +49,7 @@ fn off_in_the_settings_it_reads_nothing_and_says_so(cx: &mut TestAppContext) {
     let off = Rc::new(|_: &gpui::App| Wishes { is_on: false, ..Wishes::default() });
     let mut it = open_with(home, tabs, None, off, cx);
     assert!(wanted(&mut it).is_empty());
-    assert!(it.read(|it| it.looks_at()) == (false, false));
+    assert!(it.read(|it| it.looks_at()) == (false, false, false));
     assert!(it.read(|it| it.made().is_none()));
 }
 

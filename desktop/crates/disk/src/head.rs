@@ -10,9 +10,10 @@ use gpui::{
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use overterm_disk::checkouts::Grouping;
+use overterm_disk::history::THRESHOLD;
 use overterm_disk::space::Level;
 use overterm_disk::system::Os;
-use overterm_disk::{kept, text};
+use overterm_disk::{agents, grew, kept, text};
 use overterm_resource_list as parts;
 use overterm_resource_list::filter_box;
 use overterm_window::{Entry, Icon, MenuItem, button, icon, tip};
@@ -45,13 +46,18 @@ impl DiskPage {
         let title = div().flex_none().text_size(px(20.0)).font_weight(FontWeight::SEMIBOLD);
         // The first to give way in a narrow window.
         let sums = self.sums().map(|it| div().truncate().text_color(theme.text2).child(it));
-        let again = (self.section == Section::Tools).then(|| {
-            let help = "Every cache’s size read again, four at a time";
+        let measures = matches!(self.section, Section::Tools | Section::Agents);
+        let again = measures.then(|| {
+            let help = match self.section {
+                Section::Agents => "The agents’ folders measured again",
+                _ => "Every cache’s size read again, four at a time",
+            };
             parts::words("measure", "Measure Again", help, theme).on_click(cx.listener(
                 |this, _: &ClickEvent, window, cx| {
                     window.focus(&this.focus, cx);
                     this.said = None;
-                    this.reads.meter.again();
+                    this.part_mut().listing.chosen.clear();
+                    this.measure_again(cx);
                     cx.notify();
                 },
             ))
@@ -70,14 +76,22 @@ impl DiskPage {
             .children(is_checkouts.then(|| self.scope_menu(cx)))
             .children(is_checkouts.then(|| self.grouping_menu(cx)))
             .children(again)
-            .child(
+            .children((self.section == Section::Folders).then(|| self.folder_toggles(cx)))
+            .children((self.section == Section::Grew).then(|| self.since_menu(cx)))
+            .children(
+                (self.section == Section::Volume)
+                    .then(|| self.volume_buttons(cx))
+                    .into_iter()
+                    .flatten(),
+            )
+            .children((self.section != Section::Volume).then(|| {
                 filter_box(&self.filter, Icon::SEARCH, theme)
                     .id("filter")
                     .flex_shrink(1.0)
                     .min_w(px(90.0))
                     .w(px(200.0))
-                    .tooltip(tip(help, theme)),
-            )
+                    .tooltip(tip(help, theme))
+            }))
             .child(keys)
     }
 
@@ -90,8 +104,39 @@ impl DiskPage {
                 (made.count > 0).then_some(count)
             }
             Section::Tools => self.reads.meter.list().could_go(),
-            Section::Folders => None,
+            Section::Grew => self.grown().map(|it| it.summary.clone()),
+            Section::Folders | Section::Volume | Section::Agents => None,
         }
+    }
+
+    /// What else Folders can show of the folder.
+    fn folder_toggles(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let theme = &self.theme;
+        let one = |title: &'static str, is_on: bool, help: &str| {
+            let it = parts::words(title, title, help.to_owned(), theme);
+            it.aria_toggled(is_on.into())
+                .when(is_on, |it| it.bg(theme.row_selected).text_color(theme.text))
+        };
+        let help = format!(
+            "The folders that grew or shrank by {} or more since an earlier scan, a day old or \
+             more where there is one",
+            text::size(THRESHOLD)
+        );
+        let changes = one("Changes", self.shows_changes, &help).on_click(cx.listener(
+            |this, _: &ClickEvent, window, cx| {
+                window.focus(&this.focus, cx);
+                this.toggle_changes(cx);
+            },
+        ));
+        let help = "The folder as tiles by size, coloured by class  m";
+        let map = one("Treemap", self.shows_map, help).on_click(cx.listener(
+            |this, _: &ClickEvent, window, cx| {
+                window.focus(&this.focus, cx);
+                this.said = None;
+                this.toggle_map(cx);
+            },
+        ));
+        div().flex().flex_none().gap(px(6.0)).child(changes).child(map)
     }
 
     pub(crate) fn scope_title(&self) -> String {
@@ -238,13 +283,13 @@ impl DiskPage {
                 Section::Checkouts => "No checkouts are open — Disk lists the checkouts of your \
                                        tabs and their worktrees."
                     .to_owned(),
-                Section::Folders => match &self.open {
-                    None => "No checkout is open here: ↩ on one in Checkouts (1) opens it.".into(),
-                    Some(open) if self.reads.census.has_failed(&open.root) => {
-                        format!("“{}” couldn’t be read.", text::name(&open.root))
-                    }
-                    Some(_) if self.opened_folder().is_none() => "Reading…".to_owned(),
-                    Some(_) => "This folder is empty.".to_owned(),
+                Section::Folders => self.no_folders(),
+                Section::Volume => String::new(),
+                Section::Agents if self.reads.agents.is_measuring() => "Reading…".to_owned(),
+                Section::Agents => agents::NONE.to_owned(),
+                Section::Grew => match self.grown() {
+                    Some(it) => format!("{}.", it.summary),
+                    None => grew::NONE.to_owned(),
                 },
                 Section::Tools if self.reads.meter.is_measuring() => "Reading…".to_owned(),
                 Section::Tools => {
@@ -300,9 +345,28 @@ impl DiskPage {
         let made = self.made()?;
         let now = Timestamp::now();
         if self.section == Section::Folders {
-            let seen = self.reads.census.progress(&self.open.as_ref()?.root)?;
+            let seen = self.reads.census.progress(&self.open.as_ref()?.root);
+            let Some(seen) = seen else { return self.about_folder() };
             let files = text::count(seen.files, "file", "files");
             return Some(format!("Reading: {files}, {} so far", text::size(seen.size)));
+        }
+        if self.section == Section::Agents {
+            if self.reads.agents.is_measuring() {
+                return Some("Measuring…".to_owned());
+            }
+            return Some(format!("Measured {}.", kept::age(self.reads.agents.measured()?, now)));
+        }
+        if self.section == Section::Grew {
+            let is_going = self.reads.meter.is_measuring()
+                || self.reads.agents.is_measuring()
+                || self.reads.census.is_running();
+            return Some(match is_going {
+                true => "Reading: what isn’t read yet has no line.".to_owned(),
+                false => crate::grown::summary_help(),
+            });
+        }
+        if self.section == Section::Volume {
+            return None;
         }
         if self.section == Section::Tools {
             if self.reads.meter.is_measuring() {

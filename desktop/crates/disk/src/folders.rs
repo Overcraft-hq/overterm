@@ -8,6 +8,7 @@ use std::sync::Arc;
 use gpui::{AnyElement, ClickEvent, Context, FontWeight, Window, div, prelude::*, px};
 use jiff::Timestamp;
 use overterm_disk::census::Reading;
+use overterm_disk::history::THRESHOLD;
 use overterm_disk::review;
 use overterm_disk::rows::{self, Of};
 use overterm_disk::rules::Class;
@@ -18,6 +19,7 @@ use overterm_resource_list::Cell;
 use overterm_window::{Entry, Icon, MenuItem, icon};
 use serde::{Deserialize, Serialize};
 
+use crate::compared::Compared;
 use crate::making::{At, Row};
 use crate::page::DiskPage;
 use crate::rows::{MUCH, Section};
@@ -31,6 +33,7 @@ pub(crate) enum FolderColumn {
     Frees,
     Class,
     Files,
+    Change,
 }
 
 /// A row of a folder, and what the core's rules say of moving it.
@@ -48,18 +51,27 @@ pub(crate) struct Opened {
     pub reading: Arc<Reading>,
     pub is_stale: bool,
     pub shown: PathBuf,
+    pub compared: Arc<Compared>,
 }
 
-/// A checkout, and the folder of it that is looked at.
+/// What is read, and the folder of it that is looked at.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Open {
     pub root: PathBuf,
     pub shown: PathBuf,
+    /// No checkout: one that the person chose. It may take minutes to read.
+    pub is_chosen: bool,
+    /// It is read while it shows.
+    pub is_asked: bool,
 }
 
 impl Open {
     pub fn new(root: PathBuf) -> Self {
-        Self { shown: root.clone(), root }
+        Self { shown: root.clone(), root, is_chosen: false, is_asked: true }
+    }
+
+    pub fn chosen(root: PathBuf) -> Self {
+        Self { is_chosen: true, ..Self::new(root) }
     }
 }
 
@@ -131,7 +143,10 @@ impl DiskPage {
             return false;
         }
         let root = opened.reading.scan.path.clone();
-        self.open = Some(Open { root, shown: path.to_owned() });
+        let open = self.open.take().filter(|it| it.root == root);
+        let open = open.unwrap_or_else(|| Open::new(root));
+        self.open = Some(Open { shown: path.to_owned(), ..open });
+        self.shows_changes = false;
         self.make(cx);
         cx.notify();
         true
@@ -142,6 +157,10 @@ impl DiskPage {
         let Some(open) = self.open.clone().filter(|_| self.section == Section::Folders) else {
             return false;
         };
+        if self.shows_changes {
+            self.toggle_changes(cx);
+            return true;
+        }
         let above = open.shown.parent().filter(|_| open.shown != open.root).map(Path::to_owned);
         let Some(above) = above else { return false };
         self.choose_next = Some(At::Folder(Of::Folder, open.shown));
@@ -170,6 +189,9 @@ impl DiskPage {
             return self.refuse(NO_TICK, cx);
         }
         let Some(reading) = self.opened_folder().map(|it| it.reading.clone()) else { return };
+        if reading.how.checkout.is_none() {
+            return self.refuse(NO_TICK, cx);
+        }
         let chosen: Vec<Folder> = self.chosen_folders().into_iter().cloned().collect();
         if chosen.is_empty() {
             return self.refuse(crate::keys::NOTHING_CHOSEN, cx);
@@ -266,6 +288,10 @@ impl DiskPage {
             FolderColumn::Frees => row.frees.map_or_else(unknown, text::size),
             FolderColumn::Class => row.class.map_or_else(unknown, |it| it.title().to_owned()),
             FolderColumn::Files => row.files.map_or_else(unknown, text::grouped),
+            FolderColumn::Change => {
+                let much = row.change.filter(|it| it.unsigned_abs() >= THRESHOLD);
+                much.map_or_else(unknown, text::change)
+            }
         }
     }
 
@@ -320,15 +346,49 @@ impl DiskPage {
                     _ => cell,
                 }
             }
+            FolderColumn::Change => {
+                let before = self.opened_folder().and_then(|it| it.compared.before.as_ref());
+                let when = before.map(|it| kept::age(it.at, Timestamp::now()));
+                let cell = Cell::words(words.clone());
+                match (when, row.change) {
+                    (None, _) => cell.color(theme.text3).help("No earlier scan to compare with"),
+                    (Some(when), None) => cell
+                        .color(theme.text3)
+                        .help(format!("Not in the scan {when}, or too small there")),
+                    (Some(when), Some(_)) if words == "—" => cell
+                        .color(theme.text3)
+                        .help(format!("Less than {} since {when}", text::size(THRESHOLD))),
+                    (Some(when), Some(change)) => {
+                        let color = if change > 0 { theme.orange_text } else { theme.text2 };
+                        cell.color(color).help(format!("Since the scan {when}"))
+                    }
+                }
+            }
             _ if words == "—" => Cell::words(words).color(theme.text3),
             _ => Cell::words(words),
         }
     }
 
-    /// Where one is, with the way back up, and what of it was read.
+    /// What of it was read, and when.
+    pub(crate) fn about_folder(&self) -> Option<String> {
+        let it = self.opened_folder()?;
+        let read = kept::age(it.reading.scan.at, Timestamp::now());
+        let old = if it.is_stale { " · changed since: r reads it again" } else { "" };
+        Some(format!("{} Read {read}{old}", it.reading.said()))
+    }
+
+    /// Where one is, with the way back up, and which folder it is about.
     pub(crate) fn folder_bar(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let theme = &self.theme;
-        let open = self.open.as_ref().filter(|_| self.section == Section::Folders)?;
+        if self.section != Section::Folders {
+            return None;
+        }
+        let bar = div().flex_none().h(px(32.0)).w_full().px(px(14.0)).flex().items_center();
+        let bar = bar.gap(px(12.0)).text_size(px(11.0)).border_b_1().border_color(theme.border);
+        let Some(open) = &self.open else {
+            let row = div().flex_1();
+            return Some(bar.child(row).children(self.scan_buttons(cx)).into_any_element());
+        };
         let opened = self.opened_folder().filter(|it| it.reading.scan.path == open.root);
         let crumbs = match opened {
             Some(it) => rows::crumbs(&it.reading, &it.shown, &self.reads.home),
@@ -350,16 +410,6 @@ impl DiskPage {
                     this.enter(&path, cx);
                 })));
         }
-        let said = opened.map(|it| {
-            let read = kept::age(it.reading.scan.at, Timestamp::now());
-            let old = if it.is_stale { " · changed since: r reads it again" } else { "" };
-            format!("{} Read {read}{old}", it.reading.said())
-        });
-        let said = said.map(|it| {
-            div().flex_shrink(2.0).min_w_0().truncate().text_color(theme.text3).child(it)
-        });
-        let bar = div().flex_none().h(px(32.0)).w_full().px(px(14.0)).flex().items_center();
-        let bar = bar.gap(px(12.0)).text_size(px(11.0)).border_b_1().border_color(theme.border);
-        Some(bar.child(row).children(said).into_any_element())
+        Some(bar.child(row).children(self.scan_buttons(cx)).into_any_element())
     }
 }

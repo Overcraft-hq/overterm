@@ -8,6 +8,10 @@ use std::time::{Duration, Instant};
 
 use gpui::{Entity, HeadlessAppContext, Rgba, WeakEntity, prelude::*, px, size};
 
+use jiff::{SignedDuration, Timestamp};
+use overterm_disk::grew::{Checkpoint, Sizes};
+use overterm_disk::rules::Class;
+
 use super::doing::Hand;
 use super::{Home, theme, volume, wishes};
 use crate::known::Tabs;
@@ -49,6 +53,8 @@ fn draw(
         overterm_fonts::register(|fonts| cx.text_system().add_fonts(fonts)).unwrap();
     });
     let home = Home::new();
+    home.write(".claude/projects/-w-shop/one.jsonl", &[1; 2_300_000]);
+    home.write(".codex/sessions/2026/12/01/one.jsonl", &[1; 900_000]);
     home.write(".npm/_cacache/content/one", &[3; 400_000]);
     home.write(".cargo/registry/cache/one", &[3; 700_000]);
     let mut web = home.tab("web", "code/shop", "main");
@@ -86,10 +92,13 @@ fn draw(
             let page = page.read(cx);
             let is_read = |row: &Row| match row {
                 Row::Checkout(row) => row.figures.is_some() && !row.is_reading,
-                Row::Tool(_) => !page.reads.meter.is_measuring(),
-                Row::Folder(_) => true,
+                Row::Tool(_) => {
+                    !page.reads.meter.is_measuring() && !page.reads.agents.is_measuring()
+                }
+                Row::Folder(_) | Row::Grew(_) => true,
             };
-            page.made().is_some_and(|it| it.rows.iter().all(is_read) && !it.rows.is_empty())
+            let is_there = |rows: &[Row]| !rows.is_empty() || page.section == Section::Volume;
+            page.made().is_some_and(|it| it.rows.iter().all(is_read) && is_there(&it.rows))
                 && !page.reads.guard.volumes().is_empty()
         });
         if is_read {
@@ -152,4 +161,47 @@ fn folders() {
 #[test]
 fn keys() {
     draw("keys", true, |it, _, _| it.shows_keys = true);
+}
+
+#[test]
+fn treemap() {
+    for dark in [true, false] {
+        draw("treemap", dark, |it, _, cx| {
+            let shop = it.made_up.clone().unwrap().1.unwrap();
+            it.shows_map = true;
+            it.open_checkout(shop, cx);
+        });
+    }
+}
+
+#[test]
+fn agents() {
+    draw("agents", true, |it, _, cx| it.go(Section::Agents, cx));
+}
+
+#[test]
+fn volume_page() {
+    draw("volume", true, |it, _, cx| it.go(Section::Volume, cx));
+}
+
+#[test]
+fn grew() {
+    draw("grew", true, |it, _, cx| {
+        let shop = it.reads.home.join("code/shop").canonicalize().unwrap();
+        let sizes = |build, dependencies| Sizes {
+            path: shop.clone(),
+            name: "shop · main".into(),
+            by_class: [(Class::Build, build), (Class::Dependencies, dependencies)].into(),
+            total: build + dependencies,
+        };
+        let then = Checkpoint {
+            at: Timestamp::now() - SignedDuration::from_hours(30),
+            checkouts: vec![sizes(9_400_000_000, 700_000_000)],
+            tools: None,
+            agents: None,
+            elsewhere: None,
+        };
+        it.reads.checkpoints.take(then, &it.reads.kept, true);
+        it.go(Section::Grew, cx);
+    });
 }

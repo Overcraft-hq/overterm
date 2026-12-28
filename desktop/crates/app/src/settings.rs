@@ -344,6 +344,7 @@ impl Settings {
             is_on: self.is_on("disk.enabled"),
             low: self.number("disk.lowSpaceGB"),
             keeps: self.is_on("disk.keptReadings"),
+            history: self.is_on("disk.history"),
             docker: overterm_disk_page::Docker {
                 is_on: self.is_on("docker.enabled"),
                 endpoint: self.word("docker.endpoint"),

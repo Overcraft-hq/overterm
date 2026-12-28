@@ -220,6 +220,16 @@ impl DiskPage {
             Section::Folders if !self.ticked.rows.is_empty() => self.review_ticked(window, cx),
             Section::Folders => self.move_chosen(window, cx),
             Section::Tools => self.clean(window, cx),
+            Section::Volume => self.refuse(crate::volume::NO_ROWS, cx),
+            Section::Agents => {
+                self.refuse(
+                    "Nothing here goes: its agent keeps it, for as long as the row says",
+                    cx,
+                );
+            }
+            Section::Grew => {
+                self.refuse("Nothing goes from here: ↩ shows where the line is read", cx);
+            }
             Section::Checkouts => {
                 let checkout = self.chosen_checkout().cloned();
                 let why = match checkout {

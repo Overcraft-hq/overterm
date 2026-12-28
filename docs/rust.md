@@ -4094,6 +4094,21 @@ rows are grouped, filtered and worded is the core's.
 - **A worktree goes by the app's one removal** (`Hands::remove_worktree`), the same
   as from the board of tasks: `overterm_tasks::removing` says what would be lost,
   and it is asked about there. `DiskPage::stays` says why another one can't.
+- **Folders reads a checkout, or a folder that the person chose** (`scanning`),
+  their home too. Such a one is walked because they asked, goes on while another
+  section is looked at, and isn't walked again for being seen again. Nothing in it
+  is ticked, and it has no treemap: both need a checkout's classes.
+- **A reading is compared once with an earlier one** (`compared::Histories`), for
+  all windows: Changes and the column of that name. Sizes are written down for
+  folders in a checkout alone, and for none with `disk.history` off.
+- **The treemap is a picture of the list** (`map`): its rows, its choice, ← and →
+  beside. The list says each row to who can't see it.
+- **Volume says where each figure comes from** (`volume`), and `≥` or "not known"
+  while not every checkout and tool was read. Only the app itself asks the Mac for
+  its snapshots; a test's never does.
+- **What Grew compares with a checkpoint** (`grown`). One is taken when the page
+  stops looking at Checkouts or at What Grew, of what was read anyway and whole:
+  tools and agents' files only where they were measured within the hour.
 - **Tests move things only in a home and a trash of their own** (an isolated
   `Platform`), and on the Mac alone: elsewhere cleaning is off, and they check
   that it says so.
