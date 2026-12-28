@@ -5344,6 +5344,7 @@ dependencies = [
  "overterm-platform",
  "ring",
  "serde_json",
+ "sha2",
  "tempfile",
  "zeroize",
 ]

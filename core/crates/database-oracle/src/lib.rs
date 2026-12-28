@@ -19,6 +19,7 @@ pub mod packet;
 pub mod request;
 pub mod response;
 pub mod types;
+pub mod users;
 
 use std::future::Future;
 use std::pin::Pin;
