@@ -345,6 +345,12 @@ fn what_is_further_down_waits_until_it_is_on_the_screen(cx: &mut TestAppContext)
     stage.keys("down");
     stage.types("m");
     stage.until("a line", |it| it.drawn().contains(&"Node/one/cpu".to_owned()));
+    // Nothing is further down before Prometheus has said what it holds, and what is there
+    // goes down again with each chart above that gets its line.
+    stage.until("all that is above", |it| {
+        let place = it.cx.debug_bounds("Disks and network (node-exporter)");
+        place.is_some() && it.drawn().len() == 3
+    });
     stage.passes(20);
     let of_disks =
         |it: &Stage| it.queries().iter().any(|it| it.contains("node_filesystem_size_bytes{"));
