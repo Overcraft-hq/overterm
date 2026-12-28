@@ -8,7 +8,7 @@ version is tagged `v<version>`.
 
 ## 2.0.7 — 2026-12-27
 
-- Agents: with a Terraform root marked production, no Claude Code started there: its command was longer than the 1,024 bytes macOS takes before a shell reads keys, and was dropped whole. The same held for a Kubernetes cluster marked production, an isolated Codex and, by its length, opencode with its default settings. A command is typed once the shell waits for it now; what you type into the new tab before that is cleared
+- Agents: with a Terraform root marked production, no Claude Code started there: its command was longer than the 1,024 bytes macOS takes before a shell reads keys, and was dropped whole. The same held for a Kubernetes cluster marked production, an isolated Codex and, by its length, opencode with its default settings. A command is typed once the shell waits for it now; what you type into the new tab before that is cleared. Try Again goes by what is marked production by then
 - Agents: an isolated Claude Code is started with the setting that makes it stop when its sandbox can't be had, instead of going on without one
 - Terraform: providers that come with the repository (a committed `.terraform`) aren't started by the editor until you press Validate
 - Terraform: a root's mark counts however its path or account is written (`./envs/prod`, `envs/dev/../prod`, `1234-5678-9012`), and for a backend changed since init

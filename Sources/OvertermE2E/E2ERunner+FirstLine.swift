@@ -115,9 +115,32 @@ extension E2ERunner {
         check("and loads its integration", GhosttyRuntime.shared.configWord("shell-integration") == "detect")
         // Its startup files ask for a passphrase, which nobody types for a minute.
         let asking = app.newTab(in: files, environment: ["E2E_ASKS": "1"], kubePin: nil, running: "\(said) asked")
+        let marking = app.newTab(in: files, environment: ["E2E_ASKS": "1"], kubePin: nil, running: "\(said) marked")
         await firstLineTypedInto(in: files, said: said)
         await firstLineOfAgents(in: files)
         await firstLineNeverTyped(asking, in: files)
+        await agentsLineAfterAMark(marking, said: "\(said) marked", in: files)
+    }
+
+    /// An agent's line that was never typed, and a root marked production
+    /// since: Try Again starts it with what is denied it now.
+    private func agentsLineAfterAMark(_ tab: Tab?, said: String, in files: URL) async {
+        guard let tab, let pane = tab.terminal as TerminalView? else { return check("a second tab whose shell asks first", false) }
+        await eventually(FirstLine.limit + 10) { app.blocks(of: pane).untypedLine != nil }
+        let checkout = scratch.appendingPathComponent("acme")
+        app.blocks(of: pane).agentStart = AgentStart(
+            command: said, launch: .none, kills: .none, policy: .none, sandbox: .none,
+            request: AgentStartRequest(agent: .claude, base: said, directory: checkout))
+        Settings.shared.set("terraform.roots", Self.prodRootMarked)
+        defer { Settings.shared.set("terraform.roots", nil) }
+        await TerraformAgentGuards.shared.decide(checkout)
+        let (_, given) = await started("an agent's line typed again after a mark runs", in: files) {
+            pane.pressReturn()
+            app.typeFirstLineAgain(in: pane)
+        }
+        check("with Terraform's writes denied it now", given?.words.contains { $0.hasPrefix(TerraformAgentGuard.claudeRules.joined(separator: ",")) } == true, end(of: pane))
+        check("and its header says so", pane.terraformAgentGuard == .denied)
+        app.closeTabsWithoutAsking([tab])
     }
 
     /// A person types while the tab starts, a key every 15 ms: none of it is in the line, and the line is whole.
@@ -173,6 +196,8 @@ extension E2ERunner {
         // Answered: Try Again types it at the prompt.
         let answered = await started("answered, Try Again runs it", in: files) {
             pane.pressReturn()
+            // Words left on the line since: gone, never run with it.
+            pane.typeAsKeys("echo ")
             pane.typeFirstLineAgain()
         }
         check("and only once", answered.given?.words == ["asked"] && pane.untyped == nil && blocks.untypedLine == nil)
@@ -196,8 +221,6 @@ extension E2ERunner {
         do {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             try "resource \"terraform_data\" \"acme\" {}\n".write(to: root.appendingPathComponent("main.tf"), atomically: true, encoding: .utf8)
-            // Words left on the line since: gone, never run with it.
-            pane.typeAsKeys("echo ")
             try await git(["init", "-q", "-b", "main"], in: checkout)
             try await git(["add", "."], in: checkout)
             try await git(["commit", "-q", "-m", "init"], in: checkout)

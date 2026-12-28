@@ -43,7 +43,7 @@ package struct AgentStart {
     /// The line to type; nil when the agent isn't started.
     package var line: String? { refused == nil ? command : nil }
 
-    init(
+    package init(
         command: String, launch: TerraformAgentGuard.Launch, kills: AgentKillGuard.Launch, policy: AgentPolicy.Launch, sandbox: AgentSandbox.Launch,
         request: AgentStartRequest
     ) {
@@ -76,8 +76,23 @@ extension TerminalWindowController {
         pane.killGuard = start?.kills ?? .none
         pane.policyGuard = start?.policy ?? .none
         pane.sandbox = start?.sandbox ?? .none
+        blocks(of: pane).agentStart = start
         guard let start, let refused = start.refused else { return }
         blocks(of: pane).refusedStart = .init(refusal: refused, request: start.request)
+    }
+
+    /// Try Again on a pane whose first line was never typed (`FirstLine`). An
+    /// agent's is made again: what is denied it goes by the marks and the
+    /// settings of now, not of when the tab was opened.
+    package func typeFirstLineAgain(in pane: TerminalView) {
+        guard let line = pane.untyped?.line, let was = blocks(of: pane).agentStart as? AgentStart, !was.command.isEmpty, line.contains(was.command) else {
+            return pane.typeFirstLineAgain()
+        }
+        let start = agentCommand(was.request)
+        note(start, in: pane)
+        // Refused now: its own Try Again takes over, and nothing is typed.
+        guard let command = start.line else { return pane.forgetFirstLine() }
+        pane.typeFirstLineAgain(as: line.replacingOccurrences(of: was.command, with: command))
     }
 
     /// Try Again on a pane whose agent wasn't started: its file written

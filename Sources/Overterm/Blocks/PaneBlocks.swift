@@ -125,6 +125,9 @@ package final class PaneBlocks: ObservableObject {
     /// (`FirstLine`). Said in the header with Try Again.
     @Published package var untypedLine: String?
 
+    /// The shell's `AgentStart` this pane was opened with, if any.
+    package var agentStart: Any?
+
     /// The agent this pane was to start and didn't (`AgentRefusal`): said in
     /// the header with Try Again, until it is started.
     @Published package var refusedStart: RefusedStart?

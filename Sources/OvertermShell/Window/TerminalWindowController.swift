@@ -1692,7 +1692,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             copyBridgeLine: { [weak self] hint, pane in self?.copyBridgeLine(hint, in: pane) },
             startAgentAgain: { [weak self] pane in self?.startAgentAgain(in: pane) },
             typeFirstLineAgain: { [weak self] pane in
-                pane.typeFirstLineAgain()
+                self?.typeFirstLineAgain(in: pane)
                 self?.window?.makeFirstResponder(pane)
             },
             showPromptQueue: { [weak self] pane in self?.showPromptQueue(for: pane) },
