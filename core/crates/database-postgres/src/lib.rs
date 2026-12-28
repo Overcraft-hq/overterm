@@ -9,6 +9,7 @@
 //! is open. TLS is rustls: Prefer and Require encrypt without checking whose
 //! certificate it is, as libpq does; Verify Full checks it and the host's name.
 
+pub mod edit;
 pub mod monitor;
 mod tls;
 mod wire;

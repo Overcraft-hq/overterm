@@ -5470,7 +5470,9 @@ dependencies = [
  "futures",
  "jiff 1.1.1",
  "libsqlite3-sys",
+ "overterm-answers",
  "overterm-database",
+ "serde_json",
  "tempfile",
 ]
 

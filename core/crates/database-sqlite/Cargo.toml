@@ -18,4 +18,6 @@ libsqlite3-sys = { version = "0.41", features = ["bundled"] }
 overterm-database = { path = "../database" }
 
 [dev-dependencies]
+overterm-answers = { path = "../answers" }
+serde_json.workspace = true
 tempfile.workspace = true

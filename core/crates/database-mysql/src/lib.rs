@@ -12,6 +12,7 @@
 //! Verify Full (Swift's MySQLNIO went on in plain), used in plain under
 //! Prefer.
 
+pub mod edit;
 pub mod monitor;
 mod rsa;
 pub mod wire;

@@ -13,6 +13,7 @@
 pub mod auth;
 pub mod buf;
 pub mod connection;
+pub mod edit;
 pub mod monitor;
 pub mod packet;
 pub mod request;
