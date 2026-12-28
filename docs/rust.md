@@ -3020,6 +3020,66 @@ cluster, kind and namespaces it looks at.
 
 The tests go to the stand-in server (`overterm-kube-fake`) through a kubeconfig of their own.
 
+### Changing something in a cluster (a design, not built)
+
+Restart, Scale and Delete come first, of one object at a time. All go the same way, and
+there is no other:
+
+1. **May it be at all?** The kind has the verb, and the context isn't `writable: false`.
+   Otherwise the key and the menu say why, and nothing is asked.
+2. **An access review**: whether this person may `patch deployments.apps/scale` there. A no,
+   or no answer, ends it. A review is a POST, though it changes nothing, so it can't go by
+   the proxy that everything is read by. It is made when somebody wants the change, not for
+   every row they pass; what was answered greys the verb for the next minutes.
+3. **What the question has to say** is read as everything is, by GET: how many replicas
+   there are now. Scaling to as many as there are is said to be so, and ends.
+4. **The question** (`Workspace::confirm`): the object, the context and the namespace, what
+   will happen, and the `kubectl` that would do the same. Production is in red, only where a
+   person marked it. The name has to be typed for what can't be undone.
+5. **Looked at once more**: the same cluster, user, class and `writable` as were reviewed,
+   and the kubeconfig read anew. If any of it is another now, nothing is sent.
+6. **One request**, and what became of it, in words. The list hears of it by its watch.
+
+**A write has a proxy of its own**, started after the yes, never before, and closed when the
+answer is there or after thirty seconds. Its flags let through one path to the letter
+(`--accept-paths=^…/deployments/cart/scale$`) and one method (every other is refused, by
+the same pattern that `GET` has now), beside what every proxy refuses. A review has one like
+it: that path, `POST`. The proxies that read stay as they are: one that was open before can't
+be used to change anything, and neither can one that stays open. While a write's proxy
+lives, for about a second, another program of this person could send the same method to the
+same object; it could start `kubectl` as well.
+
+They don't count toward `kubernetes.maxProxies`: a page that follows its lists has all the
+places, and a write must not wait for it. There is one write at a time in the app. A
+context that isn't connected, or whose sign-in is under way, takes none.
+
+**It is sent once.** No answer is no reason to send it again: after a connection that broke
+the page says that nobody knows whether it was done, and reads the object anew.
+
+**What comes back isn't kept.** A PATCH is answered with the whole object and a DELETE may
+be, a Secret's values with it. Only its metadata is asked for (`PartialObjectMetadata`), and
+of a success nothing is read but its code; of a refusal the `Status` message, its secrets
+masked.
+
+**Only a person can.** `Ways::write` takes a `Confirmed`, which holds the request and the
+context that was reviewed. It is made in one place, by the answer to the question, and can't
+be copied: one yes is one request. Nothing that serves agents has a way to make one, and a
+test looks for that.
+
+| | Request, as `kubectl` makes it | Name typed |
+|---|---|---|
+| Restart | strategic merge patch, `kubectl.kubernetes.io/restartedAt` on the template | no |
+| Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 on production |
+| Delete | DELETE, in the background, the object's own grace period | on production; a namespace; what deletes others with it: an Application, a Kustomization, a HelmRelease |
+
+`fieldManager` is `overterm`. What a namespace or a GitOps object takes with it is said for
+the worst case: it isn't counted in this version. An object that Argo CD deploys by its marks
+says that Argo CD may undo the change.
+
+The tests' server records each request with its method and body and refuses whatever a test
+didn't expect. The flags are tried with the `kubectl` that is installed against that server
+on 127.0.0.1: another path, another method and a second object must not come through.
+
 ## Terraform
 
 `core/crates/terraform` (`overterm-terraform`) reads what Terraform and its files
