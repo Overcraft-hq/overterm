@@ -357,12 +357,17 @@ impl Clusters {
             let reading = files.read(&options.contexts, SystemTime::now());
             let remembered = is_first.then(|| Remembered::read(&platform));
             let net = is_first.then(|| Net::new().map_err(|error| error.to_string()));
-            Read { environment, files, reading, remembered, net }
+            Read { by: options, environment, files, reading, remembered, net }
         })
     }
 
+    /// When they are to be read again, if one of them was being written.
     fn take(&mut self, read: Read, cx: &mut Context<Self>) -> Option<Duration> {
-        let Read { environment, files, reading, remembered, net } = read;
+        let Read { by, environment, files, reading, remembered, net } = read;
+        if by != self.options {
+            // Which files there are, and which context is production, is said otherwise now.
+            return self.options.is_on.then_some(Duration::ZERO);
+        }
         match net {
             Some(Ok(net)) if self.reach.is_none() => {
                 self.reach = Some(self.reach(environment, net, cx));
@@ -449,6 +454,8 @@ impl Clusters {
 
 /// What a look at the files came to.
 struct Read {
+    /// The settings they were read by.
+    by: Options,
     environment: Environment,
     files: Kubeconfigs,
     reading: Reading,
