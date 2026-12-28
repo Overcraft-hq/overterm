@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::color::TabColor;
 use crate::groups::{Group, Piece};
@@ -75,6 +76,10 @@ pub struct SavedTab {
     /// The agents that ran in them.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pane_agents: Option<Vec<Option<SavedAgent>>>,
+    /// The prompts that wait in them for a time, as whoever keeps them writes them. Ours:
+    /// the Swift app has another form, under another name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pane_prompts: Option<Vec<Option<Value>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group: Option<usize>,
 }
@@ -185,6 +190,7 @@ pub struct SavedPane {
     pub scrollback: Option<String>,
     pub name: Option<String>,
     pub agent: Option<SavedAgent>,
+    pub prompts: Option<Value>,
 }
 
 /// JSON has text, and a path that is none can't be written there.
@@ -258,6 +264,7 @@ impl SavedTab {
         let place = |of: PaneId| leaves.iter().position(|it| *it == of);
         let names: Vec<_> = leaves.iter().map(|it| pane(*it).name).collect();
         let agents: Vec<_> = leaves.iter().map(|it| pane(*it).agent).collect();
+        let prompts: Vec<_> = leaves.iter().map(|it| pane(*it).prompts).collect();
         let split = tab.is_split();
         let only = if split { SavedPane::default() } else { pane(tab.focused) };
         Self {
@@ -274,6 +281,7 @@ impl SavedTab {
             zoomed_pane: tab.zoomed.and_then(place),
             pane_names: names.iter().any(Option::is_some).then_some(names),
             pane_agents: agents.iter().any(Option::is_some).then_some(agents),
+            pane_prompts: prompts.iter().any(Option::is_some).then_some(prompts),
             group: None,
         }
     }
@@ -283,9 +291,11 @@ impl SavedTab {
     pub fn open(&self, mut made: impl FnMut(SavedPane) -> PaneId) -> Tab {
         let mut names = self.pane_names.iter().flatten().cloned();
         let mut agents = self.pane_agents.iter().flatten().cloned();
+        let mut prompts = self.pane_prompts.iter().flatten().cloned();
         let mut made = |pane: SavedPane| {
             let (name, agent) = (names.next().flatten(), agents.next().flatten());
-            made(SavedPane { name, agent, ..pane })
+            let prompts = prompts.next().flatten();
+            made(SavedPane { name, agent, prompts, ..pane })
         };
         let panes = match &self.panes {
             Some(panes) => panes.open(&mut made),

@@ -18,6 +18,7 @@ use gpui::{
 use overterm_activity::agent::Agent;
 use overterm_activity_page::{ACTIVITY, Activity, Link};
 use overterm_agents::start::Conversation;
+use overterm_checkpoints_view::{CHECKPOINTS, Checkpoints};
 use overterm_command_line::typed::Shell;
 use overterm_disk_page::{DISK, Disk};
 use overterm_editor::{EditorEvent, Target};
@@ -32,8 +33,8 @@ use overterm_tasks_view::{BOARD, COMPARISON};
 use overterm_terminal::{Named, TerminalPane, TerminalSettings};
 use overterm_terraform_view::{PLAN, Plans, ROOTS, Roots};
 use overterm_window::{
-    About, Corner, Entry, Front, Host, Item, Left, MenuItem, Panel, Recalled, Row, Says, TAB_LIST,
-    TabList, Takes, TellCheckout, Where, Wishes, Word, WordIs, Workspace,
+    About, Corner, Entry, Front, Host, Item, Left, MenuItem, Moment, Panel, Recalled, Row, Says,
+    TAB_LIST, TabList, Takes, TellCheckout, Where, Wishes, Word, WordIs, Workspace,
 };
 
 use crate::NAME;
@@ -51,8 +52,19 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 10] =
-    [&FILES, &TAB_LIST, &INBOX, &BOARD, &COMPARISON, &ACTIVITY, &DISK, &KUBERNETES, &ROOTS, &PLAN];
+pub static PANELS: [&About; 11] = [
+    &FILES,
+    &TAB_LIST,
+    &INBOX,
+    &CHECKPOINTS,
+    &BOARD,
+    &COMPARISON,
+    &ACTIVITY,
+    &DISK,
+    &KUBERNETES,
+    &ROOTS,
+    &PLAN,
+];
 
 impl Host for Editing {
     fn terminal(
@@ -175,6 +187,8 @@ impl Host for Editing {
         let wishes = move |cx: &App| settings.read(cx).disk();
         let disk =
             Disk::new(self.disk.clone(), crate::tasks::Shown(self.clone()), wishes, window, cx);
+        let records = Rc::new(crate::records::Shown(self.records.clone()));
+        let checkpoints = Checkpoints::new(records, cx);
         let shown = Rc::new(crate::tasks::Shown(self.clone()));
         let (board, comparison) = overterm_tasks_view::panels(shown, cx);
         let home = self.launch.platform.folders().path(Folder::Home).to_owned();
@@ -204,6 +218,7 @@ impl Host for Editing {
             Rc::new(files),
             Rc::new(TabList::new(cx)),
             Rc::new(Inbox::showing(left_behind, cx)),
+            Rc::new(checkpoints),
             Rc::new(board),
             Rc::new(comparison),
             Rc::new(activity),
@@ -214,8 +229,25 @@ impl Host for Editing {
         ]
     }
 
+    fn link_to(&self, tab: TabId, name: &str) -> Option<String> {
+        crate::links::come_here(&self.launch.platform).then(|| crate::links::to_tab(tab, name))
+    }
+
+    fn queue_prompt(
+        &self,
+        pane: PaneId,
+        workspace: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) {
+        let prompts = self.agents.read(cx).prompts().clone();
+        crate::prompts::show(&prompts, pane, workspace, window, cx);
+    }
+
     fn says_of(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Says {
-        let mut says = self.agents.read(cx).says_of(terminal);
+        let agents = self.agents.read(cx);
+        let mut says = agents.says_of(terminal);
+        says.bar.extend(agents.prompts().read(cx).says_of(terminal));
         // The ports last, beside what the tab's mark says.
         says.bar.extend(self.reads.port_words(terminal, cx));
         says
@@ -224,6 +256,10 @@ impl Host for Editing {
     fn word_pressed(&self, terminal: &Entity<TerminalPane>, word: &Word, cx: &mut App) {
         match word.is {
             WordIs::Pill(_) => self.reads.open_port(terminal, word, cx),
+            WordIs::Opens => {
+                let prompts = self.agents.read(cx).prompts().clone();
+                crate::prompts::show_of(&prompts, terminal, cx);
+            }
             _ => self.agents.update(cx, |it, cx| it.word_pressed(terminal, cx)),
         }
     }
@@ -231,6 +267,16 @@ impl Host for Editing {
     fn word_lines(&self, terminal: &Entity<TerminalPane>, word: &Word, cx: &App) -> Vec<Entry> {
         let has_page = self.settings.read(cx).activity().is_on;
         self.reads.port_lines(terminal, word, has_page, cx)
+    }
+
+    fn agent_is_at(
+        &self,
+        moment: Moment,
+        agent: Agent,
+        folder: &Path,
+        cx: &mut Context<Workspace>,
+    ) {
+        self.records.update(cx, |it, cx| it.at(moment, agent, folder, cx));
     }
 
     fn can_suspend(&self) -> bool {
@@ -679,6 +725,16 @@ impl Left for Before {
 
     fn goes_on(&mut self, pane: &Entity<TerminalPane>, agent: &SavedAgent, cx: &mut App) {
         self.0.update(cx, |left, cx| left.goes_on(pane, agent, cx));
+    }
+
+    fn waits(
+        &mut self,
+        pane: &Entity<TerminalPane>,
+        prompts: serde_json::Value,
+        its: bool,
+        cx: &mut App,
+    ) {
+        self.0.update(cx, |left, cx| left.waits(pane, prompts, its, cx));
     }
 }
 

@@ -345,6 +345,11 @@ impl Workspace {
         self.tabs.selected()?.directory.as_deref()
     }
 
+    pub fn link_to_front(&self) -> Option<String> {
+        let tab = self.tabs.selected()?;
+        self.host.link_to(tab.id, tab.title())
+    }
+
     /// The pane with the keyboard, or that gets it back: the selected tab's.
     pub fn front(&self) -> Option<PaneId> {
         self.tabs.selected().map(|it| it.focused)

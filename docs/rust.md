@@ -13,6 +13,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/*` | what has no interface: files, processes, protocols, rules. Never GPUI, never a desktop crate |
 | `desktop/crates/*` | the app, over the core. `app` is the program (`overterm-app`) |
 | `core/crates/workspace-rules` | the rules below, as tests |
+| `core/crates/links` | an `overterm://` link, read: a stranger's text, whole or not at all |
 | `core/crates/licenses` | what the app ships and under which licences, for its Acknowledgements |
 | `core/crates/ghostty-vt-sys` | Ghostty's terminal core, built from its pinned source and linked |
 | `core/crates/ghostty-vt` | a terminal over that core: output, frames, events, input, scrollback, images |
@@ -63,6 +64,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/chart-view` | a chart over time, drawn: one for every page that has any |
 | `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list, one object beside it; it only reads |
 | `desktop/crates/terraform` | Terraform in the window: a checkout's roots in the sidebar, a plan and its apply at the right |
+| `desktop/crates/checkpoints-view` | an agent's checkpoints of a checkout: what changed since one, why, and the way back |
 | `desktop/crates/inbox` | all that waits for the person in one list, and answered there |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
 | `desktop/crates/quick-look` | a Mac's own preview of a file, for the files' panel |
@@ -4687,6 +4689,88 @@ agent's turn ended, before Overterm typed to one, and before another was put bac
 40,000 files of 5 KB and 20,000 ignored ones: 6.8 s for the first, which reads every
 file, then 0.3 s with nothing changed, 0.5 s for a turn of twelve files, for the
 question and for the restore each; the store took 3 MB.
+
+**In the app** (`desktop/crates/app/src/records.rs`) one is taken when an agent's turn ends
+and before the app types to it. The window says when that is (`Host::agent_is_at`, `Moment`):
+
+- **A turn ends** where the agent says that it stopped, is done, failed, or waits for the
+  person (`Event::ends_a_turn` in `overterm-layout`), and only in a pane where an agent runs.
+  One that gives no sign has no such end; it has a checkpoint before each prompt.
+- **Before a prompt** is in the one way by which words go to an agent (`answering`), so it
+  holds for the Inbox, for New Task and for whatever types there later. What the person types
+  in the pane himself isn't one.
+- **Nobody waits for it.** While git is at one, what comes for the same folder is one more at
+  most, and a turn's end isn't lost for a prompt.
+- They lie in the app's own Support folder, `Checkpoints`: the preview has its own, and takes
+  none of the Swift app's over. Those of checkouts that were deleted go ten seconds after the
+  start. `agents.checkpoints` turns them off.
+
+**Checkpoints** (`desktop/crates/checkpoints-view`, `overterm-checkpoints-view`) is a view at the
+right, with a line in the View menu and no key: the files that are other than at a checkpoint,
+each with the reason that its agent gave, and Restore….
+
+- **Since when**: the last checkpoint that the checkout differs from (`first_choice`), or the
+  one that the person picks from the menu.
+- **Why** is read from the agents' own logs (`overterm_usage::edits`) after the files are
+  there, and only edits since the checkpoint count. The newest reason stands under the file;
+  a press opens the file's lines and up to three reasons. An agent whose logs aren't read is
+  named, where no reason was found.
+- **It reads only while it is on screen**: as it comes, every 15 seconds, and whenever a
+  checkpoint was taken. Each reading is one picture of the checkout (0.3 s of git with 40,000
+  files), so there is no watcher.
+- **Restore… asks**, with the files by name, what goes first, twelve at most and how many
+  more, and with the agents that work in that checkout. If the checkout isn't the same any
+  more after the yes, nothing is written and the new question is asked. What was cut off is
+  offered to be finished, undone or left.
+- **It isn't the changes pane**, which stages, commits and shows the whole diff, and has Swift's
+  Changes' command and key to itself. That one opens this for the checkout of the tab in front
+  with `workspace.show_panel(overterm_checkpoints_view::CHECKPOINTS.id, window, cx)`.
+- **Not there yet**: By Reason, and unticking a file in the question (the core can).
+
+**Prompts that wait** (`desktop/crates/app/src/prompts.rs`; `overterm_agents::queue` says when).
+Queue a Prompt for This Agent… (`agents.queuePrompt`: the palette, the File menu, a pane's own menu; it has no
+key) shows what waits for the agent of a pane. Each prompt is typed once that agent's turn is over
+and nothing is asked in its tab.
+
+- **When a turn is over is the word of the agent's hooks**, and of nothing on the screen: Claude
+  Code's, started from Overterm, and not on Windows (`hooks::settings`). They post to the pane's
+  own address on the bridge (`Host::hook`), and with them the tab says what Claude asks to run.
+  `agents.hooks` turns them off. Without them nothing is sent, and the sheet says so.
+- **It goes by `reply_with_lines`** as New Task's does: never into a question, never into a shell.
+  What couldn't be typed is back in its place; what stands in the agent's field without its Return
+  is no longer in the queue, which is then paused, and the person is told.
+- **When the agent ends, what is left is paused**: it was for that one.
+- **One with a time**, once or every day, is kept in the session (`panePrompts`, ours: Swift has
+  another form under another name). It is paused the next time unless its agent goes on there.
+- **Known**: one that begins no turn (a slash command) leaves the next at "waits for the last one
+  to start" until a turn has gone by.
+
+## Links
+
+`overterm://` links are read by `overterm_links` (`core/crates/links`), whole or not at all, and
+done by `desktop/crates/app/src/links.rs`. Any page can hold one, so a link goes to a place or
+opens a sheet: it starts nothing, types nothing and changes nothing by itself.
+
+| Link | What it does |
+|---|---|
+| `overterm://tab?id=…&name=…` | goes to that tab: by its id in this run, else by a name that only one open tab has |
+| `overterm://attention` | goes to the tab that needs you first |
+| `overterm://new-task` | opens New Task's sheet |
+| `overterm://open?path=/a/folder` | asks, then opens a tab there. The question shows where the path really leads |
+| `overterm://settings`, `overterm://settings/<key>` | read, and refused: there is no settings page yet |
+| `overterm://review?repo=owner/name&number=12` | read, and refused: there are no reviews yet |
+
+- `attention` and `new-task` aren't Swift's: with `open` they stand in for its three Shortcuts
+  actions, which only Swift can have. A shortcut opens the link in their place.
+- **A link that comes while something is asked is refused**, never put behind the question. A
+  refusal says why in the window's corner and never repeats the link's own words.
+- **Folders are this computer's**: `/net`, `/network` and Windows' `\\host\share` are refused
+  before anything looks there, and again for what a path turns out to be.
+- **Links come only to the shipped app** (`links::come_here`): the bundle of `App::OVERTERM` claims
+  the scheme, the preview's doesn't, and a preview or an isolated run asks the system for none.
+  Copy Link to Tab is there under the same condition. To try one: `overterm-app 'overterm://…'`.
+- **Linux and Windows** hand a link to a new process as its argument, and it is done there. Nothing
+  registers the scheme on them yet, and nothing hands a link to an Overterm that already runs.
 
 ## An agent that is isolated
 

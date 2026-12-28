@@ -22,6 +22,7 @@ use crate::glance::Glance;
 use crate::kept::Kept;
 use crate::notices::Told;
 use crate::panes::Panes;
+use crate::records::Records;
 use crate::session::Keeper;
 use crate::settings::{Changed, Settings};
 use crate::tasks::Began;
@@ -32,8 +33,18 @@ use crate::terraform::{Terraforms, known};
 const LAUNCHED: Duration = Duration::from_secs(10);
 
 /// The file the program was started with.
-pub fn asked() -> Option<PathBuf> {
-    named(std::env::args_os().nth(1)?)
+pub fn asked() -> Option<Asked> {
+    let word = std::env::args_os().nth(1)?;
+    match word.to_str().filter(|it| overterm_links::is_one(it)) {
+        Some(link) => Some(Asked::Link(link.to_owned())),
+        None => named(word).map(Asked::File),
+    }
+}
+
+pub enum Asked {
+    File(PathBuf),
+    /// As Linux and Windows hand one over.
+    Link(String),
 }
 
 fn named(file: OsString) -> Option<PathBuf> {
@@ -74,6 +85,7 @@ pub struct Editing {
     pub began: Began,
     /// Nothing is read of any before a window shows the page.
     pub clusters: Entity<Clusters>,
+    pub records: Entity<Records>,
     /// Of the agents, for whoever tells what they used.
     pub logs: Logs,
     #[cfg(target_os = "macos")]
@@ -156,6 +168,7 @@ impl Editing {
         let disk = disk(&launch, &panes, &agents, cx);
         let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
+        let records = Records::new(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
         Self {
@@ -177,6 +190,7 @@ impl Editing {
             turns,
             began,
             clusters,
+            records,
             logs,
             #[cfg(target_os = "macos")]
             glance,
@@ -239,6 +253,7 @@ impl Editing {
         let disk = disk(&launch, &panes, &agents, cx);
         let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
+        let records = Records::new(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let checkouts = None;
         Self {
@@ -260,6 +275,7 @@ impl Editing {
             turns,
             began,
             clusters,
+            records,
             logs,
             #[cfg(target_os = "macos")]
             glance,

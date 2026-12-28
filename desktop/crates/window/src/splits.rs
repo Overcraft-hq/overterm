@@ -22,8 +22,8 @@ use overterm_terminal::TerminalPane;
 
 use crate::card::{self, tip};
 use crate::commands::{
-    AskSelection, Close, EqualizePanes, MovePaneOut, RenamePane, RotateSplit, SplitBestFit,
-    SplitDown, SplitRight, SwapPanes, ZoomPane,
+    AskSelection, Close, EqualizePanes, MovePaneOut, QueuePrompt, RenamePane, RotateSplit,
+    SplitBestFit, SplitDown, SplitRight, SwapPanes, ZoomPane,
 };
 use crate::icons::Icon;
 use crate::keys;
@@ -371,6 +371,12 @@ impl Workspace {
             it.begin_rename(id, window, cx);
         });
         entries.push(rename.into());
+        if self.has_agent(id) {
+            let queue = self.line_for::<QueuePrompt>(false, cx, move |it, window, cx| {
+                it.host.clone().queue_prompt(id, it, window, cx);
+            });
+            entries.push(queue.into());
+        }
         if let Some(terminal) = pane.terminal().cloned() {
             let clear = Self::line("Clear the Screen", cx, move |_, window, cx| {
                 terminal.update(cx, |it, cx| it.clear(window, cx));
@@ -572,6 +578,11 @@ impl Workspace {
                     .px(px(6.0))
                     .rounded(px(4.0))
                     .text_color(theme.legible(status::FAILED))
+                    .hover(move |style| style.bg(theme.row_hovered)),
+                WordIs::Opens => words
+                    .px(px(6.0))
+                    .rounded(px(4.0))
+                    .text_color(theme.text2)
                     .hover(move |style| style.bg(theme.row_hovered)),
             };
             let terminal = terminal.clone();

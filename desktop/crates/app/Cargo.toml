@@ -36,6 +36,8 @@ overterm-agents = { path = "../../../core/crates/agents" }
 overterm-ask = { path = "../ask" }
 overterm-ask-agent = { path = "../ask-agent" }
 overterm-bridge = { path = "../../../core/crates/bridge" }
+overterm-checkpoints-view = { path = "../checkpoints-view" }
+overterm-checkpoints = { path = "../../../core/crates/checkpoints" }
 overterm-command-line = { path = "../../../core/crates/command-line" }
 # What New Task clones into a worktree; the menu bar's readings of the disk.
 overterm-disk = { path = "../../../core/crates/disk" }
@@ -50,6 +52,7 @@ overterm-inbox = { path = "../inbox" }
 overterm-info = { path = "../info" }
 overterm-kubernetes = { path = "../kubernetes" }
 overterm-layout = { path = "../../../core/crates/layout" }
+overterm-links = { path = "../../../core/crates/links" }
 overterm-masking = { path = "../../../core/crates/masking" }
 overterm-notify = { path = "../notify" }
 overterm-platform = { path = "../../../core/crates/platform" }
@@ -88,9 +91,17 @@ windows = { workspace = true, features = ["Win32_System_ProcessStatus", "Win32_S
 [dev-dependencies]
 futures = { workspace = true, features = ["executor"] }
 gpui = { workspace = true, features = ["test-support"] }
+image = { workspace = true, features = ["png"] }
 overterm-bundle = { path = "../../packaging/macos" }
 overterm-lsp = { path = "../../../core/crates/lsp" }
 overterm-terminal = { path = "../terminal", features = ["test-support"] }
+
+# What draws a picture where there is no screen.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_platform_apple = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gpui_renderer_wgpu = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

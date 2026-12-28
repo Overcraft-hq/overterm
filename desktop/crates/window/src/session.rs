@@ -9,6 +9,7 @@ use overterm_layout::{
     GroupId, PaneId, SavedAgent, SavedPane, SavedTab, Session, Tab, TabId, trimmed,
 };
 use overterm_terminal::TerminalPane;
+use serde_json::Value;
 
 use crate::pane::{Content, Pane};
 use crate::workspace::Workspace;
@@ -32,6 +33,9 @@ pub trait Left {
 
     /// An agent ran in this pane: it goes on, if it does.
     fn goes_on(&mut self, _: &Entity<TerminalPane>, _: &SavedAgent, _: &mut App) {}
+
+    /// Prompts waited for the agent in this pane. `is_its_agents`: that one goes on there.
+    fn waits(&mut self, _: &Entity<TerminalPane>, _: Value, _is_its_agents: bool, _: &mut App) {}
 }
 
 impl<F: FnMut(PaneId, &str, &mut App) -> Option<Recalled>> Left for F {
@@ -52,15 +56,22 @@ pub(crate) struct Closed {
 
 impl Workspace {
     /// The window as it is now. `scrollback` has the name of the file a pane's
-    /// text is in, where it is in one, and `agent` what is known of the agent in it.
+    /// text is in, where it is in one, `agent` what is known of the agent in it, and
+    /// `prompts` what waits for that one.
     pub fn session(
         &self,
         scrollback: impl Fn(PaneId) -> Option<String>,
         agent: impl Fn(&Entity<TerminalPane>) -> Option<SavedAgent>,
+        prompts: impl Fn(&Entity<TerminalPane>) -> Option<Value>,
         cx: &App,
     ) -> Session {
         let agent = |id| agent(self.panes.get(&id)?.terminal()?);
-        let saved = |id| SavedPane { agent: agent(id), ..self.saved(id, scrollback(id), cx) };
+        let prompts = |id| prompts(self.panes.get(&id)?.terminal()?);
+        let saved = |id| SavedPane {
+            agent: agent(id),
+            prompts: prompts(id),
+            ..self.saved(id, scrollback(id), cx)
+        };
         let tabs = Session::of(&self.tabs, saved);
         Session { window: self.place().cloned(), ..tabs }
     }
@@ -75,6 +86,7 @@ impl Workspace {
             name: pane.name.clone(),
             // Of a tab that is closed and opened again it isn't started anew.
             agent: None,
+            prompts: None,
         }
     }
 
@@ -164,8 +176,11 @@ impl Workspace {
         if let (Some(Recalled { text, note }), Some(terminal)) = (recalled, &terminal) {
             terminal.update(cx, |it, cx| it.recall(text, &note, window, cx));
         }
-        if let (Some(agent), Some(terminal)) = (saved.agent, &terminal) {
-            left.goes_on(terminal, &agent, cx);
+        if let (Some(agent), Some(terminal)) = (&saved.agent, &terminal) {
+            left.goes_on(terminal, agent, cx);
+        }
+        if let (Some(prompts), Some(terminal)) = (saved.prompts, &terminal) {
+            left.waits(terminal, prompts, saved.agent.is_some(), cx);
         }
         if let Some(pane) = self.panes.get_mut(&id) {
             pane.name = saved.name;

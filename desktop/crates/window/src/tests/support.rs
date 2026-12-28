@@ -15,7 +15,7 @@ use overterm_layout::{Aside, PaneId, Sidebar, TabId};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
 use crate::{
-    About, ChromeTheme, Entry, Front, Host, Icon, Item, MenuItem, Panel, PanelCommand, Row,
+    About, ChromeTheme, Entry, Front, Host, Icon, Item, MenuItem, Moment, Panel, PanelCommand, Row,
     RowKind, Runs, Says, Stands, TAB_LIST, TabList, Takes, TellCheckout, Wishes, Word, Workspace,
 };
 
@@ -197,6 +197,8 @@ pub(crate) struct Scripted {
     pub agents: RefCell<Vec<(Agent, Option<PathBuf>)>>,
     /// The words in panes' bars that were pressed.
     pub pressed: RefCell<Vec<(EntityId, Word)>>,
+    /// The moments of the agents, and where they were.
+    pub moments: RefCell<Vec<(Moment, Agent, PathBuf)>>,
     pub fails: Cell<bool>,
     pub boards: Cell<&'static [About]>,
     /// What the panels were told, one after another.
@@ -233,6 +235,7 @@ impl Scripted {
             opened: RefCell::default(),
             agents: RefCell::default(),
             pressed: RefCell::default(),
+            moments: RefCell::default(),
             fails: Cell::new(false),
             boards: Cell::new(&[]),
             told: Rc::default(),
@@ -254,6 +257,10 @@ impl Scripted {
 }
 
 impl Host for Scripted {
+    fn agent_is_at(&self, moment: Moment, agent: Agent, folder: &Path, _: &mut Context<Workspace>) {
+        self.moments.borrow_mut().push((moment, agent, folder.to_owned()));
+    }
+
     fn terminal(
         &self,
         directory: Option<PathBuf>,

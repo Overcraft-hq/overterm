@@ -80,7 +80,7 @@ fn measure_a_frame_beside_other_tabs() {
         say("the whole window drawn anew", whole.collect());
         let kept = (0..ROUNDS).map(|_| {
             let begun = Instant::now();
-            shot.update(|it, _, cx| drop(it.session(|_| None, |_| None, cx)));
+            shot.update(|it, _, cx| drop(it.session(|_| None, |_| None, |_| None, cx)));
             begun.elapsed()
         });
         say("the window as it is kept", kept.collect());

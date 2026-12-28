@@ -17,7 +17,7 @@ use overterm_agents::question::Asks;
 use overterm_agents::watch::{EVERY, is_read};
 use overterm_layout::{Activity, PaneId, Tab, TabId};
 
-use crate::pane::Pane;
+use crate::pane::{Moment, Pane};
 use crate::wanted::known;
 use crate::workspace::Workspace;
 
@@ -86,7 +86,20 @@ impl Workspace {
         }
         let Some(id) = self.tabs.of_pane(pane).map(|it| it.id) else { return };
         let (how, now) = (Listening::new(self.is_seen(id, window)), now(cx));
+        let was_working = self.attention.get(&id).is_some_and(Attention::is_working);
+        let is_over = event.ends_a_turn(was_working);
         self.by(pane, id, |it| it.hear(event, how, now), cx);
+        if is_over {
+            self.agent_is_at(Moment::TurnEnded, pane, cx);
+        }
+    }
+
+    /// Says so of the agent in a pane, if one runs there and its folder is known.
+    pub(crate) fn agent_is_at(&self, moment: Moment, pane: PaneId, cx: &mut Context<Self>) {
+        let Some(it) = self.panes.get(&pane) else { return };
+        if let (Some(agent), Some(folder)) = (it.agent(), it.directory.clone()) {
+            self.host.clone().agent_is_at(moment, known(agent), &folder, cx);
+        }
     }
 
     /// Somebody else than its terminal has something to say of a pane: that it

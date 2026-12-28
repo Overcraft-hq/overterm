@@ -4615,6 +4615,8 @@ dependencies = [
  "ghostty-vt",
  "gpui",
  "gpui_platform",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
  "image",
  "jiff 1.1.1",
  "objc2 0.6.5",
@@ -4630,6 +4632,8 @@ dependencies = [
  "overterm-ask-agent",
  "overterm-bridge",
  "overterm-bundle",
+ "overterm-checkpoints",
+ "overterm-checkpoints-view",
  "overterm-command-line",
  "overterm-disk",
  "overterm-disk-page",
@@ -4643,6 +4647,7 @@ dependencies = [
  "overterm-info",
  "overterm-kubernetes",
  "overterm-layout",
+ "overterm-links",
  "overterm-lsp",
  "overterm-masking",
  "overterm-menu-bar",
@@ -4770,6 +4775,25 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
+]
+
+[[package]]
+name = "overterm-checkpoints-view"
+version = "0.0.0"
+dependencies = [
+ "ghostty-config",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "jiff 1.1.1",
+ "overterm-checkpoints",
+ "overterm-fonts",
+ "overterm-git",
+ "overterm-layout",
+ "overterm-terminal",
+ "overterm-usage",
+ "overterm-window",
 ]
 
 [[package]]
@@ -5258,6 +5282,13 @@ version = "0.0.0"
 dependencies = [
  "serde_json",
  "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
+name = "overterm-links"
+version = "0.0.0"
+dependencies = [
+ "overterm-settings",
 ]
 
 [[package]]
@@ -5789,6 +5820,7 @@ dependencies = [
  "overterm-terminal",
  "overterm-terraform",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -13,7 +13,8 @@ use gpui::{
 };
 use gpui::{Subscription, Task, Window};
 use overterm_layout::{
-    Agent, Aside, FilePlace, GRACE, Kind, PanePlace, PaneTitle, Program, Sidebar, TabId, Tile,
+    Agent, Aside, FilePlace, GRACE, Kind, PaneId, PanePlace, PaneTitle, Program, Sidebar, TabId,
+    Tile,
 };
 use overterm_platform::is_this_machine;
 use overterm_terminal::{Named, TerminalPane, TerminalSettings};
@@ -109,6 +110,8 @@ pub enum WordIs {
     Pill(Shade),
     /// What became of one, for a moment. Nothing to press.
     Told(Shade),
+    /// The same as `Pressed`, and nothing is wrong: it opens what it tells of.
+    Opens,
 }
 
 /// How a pill in a bar looks.
@@ -118,6 +121,15 @@ pub enum Shade {
     /// It isn't as it was asked to be.
     Waits,
     Quiet,
+}
+
+/// When the checkout that an agent works in is worth keeping as it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moment {
+    /// It stopped working, or waits for the person.
+    TurnEnded,
+    /// Something is about to be typed to it, by whatever way that isn't the keyboard.
+    BeforePrompt,
 }
 
 /// What a person sets about tabs.
@@ -169,6 +181,21 @@ pub trait Host: 'static {
     fn ask_agent(
         &self,
         _: overterm_agents::brief::Brief,
+        _: &mut Workspace,
+        _: &mut Window,
+        _: &mut Context<Workspace>,
+    ) {
+    }
+
+    /// The link that goes to a tab, where links come to this app at all.
+    fn link_to(&self, _: TabId, _name: &str) -> Option<String> {
+        None
+    }
+
+    /// Shows what waits for the agent in a pane, to put another prompt behind it.
+    fn queue_prompt(
+        &self,
+        _: PaneId,
         _: &mut Workspace,
         _: &mut Window,
         _: &mut Context<Workspace>,
@@ -238,6 +265,17 @@ pub trait Host: 'static {
     /// The menu of a pill in a terminal's bar. None opens where it is empty.
     fn word_lines(&self, _: &Entity<TerminalPane>, _: &Word, _: &App) -> Vec<crate::Entry> {
         Vec::new()
+    }
+
+    /// An agent that works in `folder` is at such a moment. Nobody waits for what is done
+    /// about it.
+    fn agent_is_at(
+        &self,
+        _: Moment,
+        _: overterm_agents::card::Agent,
+        _folder: &Path,
+        _: &mut Context<Workspace>,
+    ) {
     }
 
     /// What a panel under a tab tells of it: made as the panel opens, and gone

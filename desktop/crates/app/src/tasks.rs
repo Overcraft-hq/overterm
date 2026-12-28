@@ -391,7 +391,7 @@ fn say(workspace: &mut Workspace, words: String, window: &mut Window, cx: &mut C
     say_of("New Task", workspace, words, window, cx);
 }
 
-fn say_of(
+pub(crate) fn say_of(
     title: &'static str,
     workspace: &mut Workspace,
     words: String,

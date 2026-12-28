@@ -1,12 +1,15 @@
 //! What a tab has to tell, by all who say something of it.
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui::TestAppContext;
 use overterm_agents::attention::Source;
+use overterm_agents::card::Agent;
 use overterm_layout::{Direction, Mark, PaneId, TabId};
 
 use super::support::{Scripted, Stage};
+use crate::Moment;
 use crate::commands::{MarkUnread, MoveTabOut};
 
 /// As Codex asks, on a cleared screen.
@@ -225,4 +228,34 @@ fn what_isnt_known_of_a_tabs_agent_is_said_so(cx: &mut TestAppContext) {
     });
     let waits = stands(&mut stage);
     assert!(waits.waiting.is_some() && waits.knows_waiting);
+}
+
+/// A turn's end, and only an agent's: whoever keeps the checkout as it was hears of it once.
+#[gpui::test]
+fn the_end_of_an_agents_turn_is_told(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let tab = stage.ids()[0];
+    let root = if cfg!(windows) { "/C:" } else { "" };
+    let folder = PathBuf::from(if cfg!(windows) { "C:/work/shop" } else { "/work/shop" });
+    let (begins, ends) = ("\x1b]9;4;3;0\x07", "\x1b]9;4;0;0\x07");
+    stage.feed(tab, &format!("\x1b]7;file://localhost{root}/work/shop\x07"));
+    // A build's progress is no turn.
+    stage.feed(tab, begins);
+    stage.feed(tab, ends);
+    runs("claude", tab, &mut stage);
+    // It says so again: there was no turn between.
+    for said in [ends, begins, begins] {
+        stage.feed(tab, said);
+    }
+    assert!(stage.host.moments.borrow().is_empty());
+    stage.feed(tab, ends);
+    stage.feed(tab, ends);
+    let ended = (Moment::TurnEnded, Agent::Claude, folder);
+    assert_eq!(stage.host.moments.take(), std::slice::from_ref(&ended));
+    // It asks something in the middle of one.
+    stage.feed(tab, "\x1b]9;May I?\x07");
+    assert_eq!(stage.host.moments.take(), std::slice::from_ref(&ended));
+    // Its words alone are no end, nor is a bell.
+    stage.feed(tab, "done\r\n\x07");
+    assert!(stage.host.moments.borrow().is_empty());
 }

@@ -1,0 +1,13 @@
+[package]
+name = "overterm-links"
+description = "An overterm:// link, read"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+overterm-settings = { path = "../settings" }
+
+[lints]
+workspace = true

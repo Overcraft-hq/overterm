@@ -187,3 +187,16 @@ fn a_waiting_tab_shows_its_question() {
     bell.handle(Event::Bell, Listening::new(false), Instant::now());
     assert_eq!(bell.question(), None);
 }
+
+#[test]
+fn a_turn_ends_where_the_agent_says_so() {
+    let said = Event::Notification { title: String::new(), body: "May I?".into() };
+    for was_working in [false, true] {
+        assert!(said.ends_a_turn(was_working) && Event::Finished.ends_a_turn(was_working));
+        assert!(!Event::Bell.ends_a_turn(was_working));
+        assert!(!Event::Working(None).ends_a_turn(was_working));
+        // One that says it again has ended nothing.
+        assert_eq!(Event::Stopped.ends_a_turn(was_working), was_working);
+        assert_eq!(Event::Failed.ends_a_turn(was_working), was_working);
+    }
+}
