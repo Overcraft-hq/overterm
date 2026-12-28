@@ -14,7 +14,8 @@ use std::time::Duration;
 use futures::StreamExt as _;
 use futures::channel::mpsc;
 use gpui::{App, Context as Cx, Entity, EntityId, Task, prelude::*};
-use overterm_kube::settings::{ContextSettings, Metrics};
+use overterm_kube::settings::ContextSettings;
+pub use overterm_kube::settings::Use;
 use overterm_kube::{Client, Kept};
 use overterm_kube_metrics::asked::{Measured, Shown as Sampled};
 use overterm_kube_metrics::polls::Polls;
@@ -28,34 +29,6 @@ use overterm_kube_rows::wire::Occasion;
 const APART: Duration = Duration::from_millis(100);
 /// A search that failed is made again no sooner, unless a person asks for it.
 const AGAIN: Duration = Duration::from_secs(60);
-
-/// What the person set for a context.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum Use {
-    #[default]
-    Off,
-    /// It is looked for in the usual places.
-    Detect,
-    At(Service),
-    /// What is set isn't a Service.
-    Invalid(String),
-}
-
-impl Use {
-    pub fn of(settings: &ContextSettings) -> Self {
-        match (settings.metrics, &settings.prometheus) {
-            (Some(Metrics::Nothing | Metrics::Server), _) => Self::Off,
-            (_, Some(text)) => match Service::of_setting(text) {
-                Some(service) => Self::At(service),
-                None => Self::Invalid(format!(
-                    "The context's prometheus setting isn't namespace/service:port: {text}"
-                )),
-            },
-            (Some(Metrics::Prometheus | Metrics::Auto), None) => Self::Detect,
-            (None, None) => Self::Off,
-        }
-    }
-}
 
 /// What is run for as long as this is held.
 struct Runs<A> {
@@ -249,6 +222,8 @@ fn tell(tells: &mpsc::UnboundedSender<()>) -> impl Fn() + Send + Sync + 'static 
 
 #[cfg(test)]
 mod tests {
+    use overterm_kube::settings::Metrics;
+
     use super::*;
 
     fn set(metrics: Option<Metrics>, prometheus: Option<&str>) -> Use {

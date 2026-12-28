@@ -555,7 +555,8 @@ impl Ways {
         self.0.minutes.clone()
     }
 
-    pub(crate) fn clock(&self) -> Arc<dyn Clock> {
+    /// What its waits go by: a test's own, there.
+    pub fn clock(&self) -> Arc<dyn Clock> {
         self.0.clock.clone()
     }
 
