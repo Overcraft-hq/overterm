@@ -24,6 +24,7 @@ use overterm_docker::compose::ComposeProject;
 use overterm_docker::database::address::EngineConnection;
 use overterm_docker::detail::ContainerDetail;
 use overterm_docker::engine::{ContainerAction, Engine, LogOptions};
+use overterm_docker::engines::{EngineGuard, Gate, Write};
 use overterm_docker::model::DockerModel;
 use overterm_docker::models::{ContainerState, ContainerSummary};
 use overterm_docker::tools::{self, Executed, Refused, Scope};
@@ -79,6 +80,8 @@ pub enum Ask {
 pub struct ForAgents {
     model: Arc<Mutex<Option<DockerModel>>>,
     asks: mpsc::UnboundedSender<Ask>,
+    /// What the person set: each engine's own settings among it.
+    wishes: Arc<Mutex<crate::hub::Wishes>>,
 }
 
 /// Types a line into a new tab of the window in front: false where there is none.
@@ -89,6 +92,7 @@ impl ForAgents {
     pub fn new(hub: &Entity<Docker>, types: TypesInFront, cx: &mut App) -> Self {
         let (asks, mut asked) = mpsc::unbounded::<Ask>();
         let model = hub.read(cx).for_agents.clone();
+        let wishes = hub.read(cx).shared_wishes();
         let hub = hub.downgrade();
         cx.spawn(async move |cx| {
             while let Some(ask) = asked.next().await {
@@ -107,12 +111,24 @@ impl ForAgents {
             }
         })
         .detach();
-        Self { model, asks }
+        Self { model, asks, wishes }
     }
 
-    /// Over a model and a channel of the tests' own.
-    pub fn over(model: Arc<Mutex<Option<DockerModel>>>, asks: mpsc::UnboundedSender<Ask>) -> Self {
-        Self { model, asks }
+    /// Over a model, a channel and settings of the tests' own.
+    pub fn over(
+        model: Arc<Mutex<Option<DockerModel>>>,
+        asks: mpsc::UnboundedSender<Ask>,
+        wishes: crate::hub::Wishes,
+    ) -> Self {
+        Self { model, asks, wishes: Arc::new(Mutex::new(wishes)) }
+    }
+
+    /// The engine connected now, as its writes see it.
+    fn guard(&self, model: &DockerModel) -> Option<EngineGuard> {
+        let snapshot = model.snapshot();
+        let endpoint = snapshot.endpoint.as_ref()?;
+        let wishes = self.wishes.lock().unwrap_or_else(PoisonError::into_inner);
+        Some(EngineGuard::new(endpoint, snapshot.runtime, &wishes.engines))
     }
 
     fn model(&self) -> Option<DockerModel> {
@@ -416,9 +432,34 @@ impl Tools {
         ))
     }
 
-    /// Writes as the person set them: refused where agents only read.
-    fn may_write(&self) -> Result<(), ToolError> {
-        if self.wishes().writes { Ok(()) } else { Err(ToolError::refused(READ_ONLY)) }
+    /// Writes as the person set them and the engine allows them: refused
+    /// where agents only read, on a read-only engine, and on a remote or
+    /// production one whose entry doesn't let agents change it.
+    fn may_write(&self, model: &DockerModel) -> Result<Option<EngineGuard>, ToolError> {
+        let guard = self.docker.guard(model);
+        let writes = self.wishes().writes;
+        let refusal = match &guard {
+            Some(engine) => engine.agent_refusal(writes),
+            None => (!writes).then(|| READ_ONLY.to_owned()),
+        };
+        match refusal {
+            Some(why) => Err(ToolError::refused(why)),
+            None => Ok(guard),
+        }
+    }
+
+    /// Whether the engine, or its settings, are what they were when asked.
+    fn same_engine(
+        &self,
+        model: &DockerModel,
+        asked: &Option<EngineGuard>,
+    ) -> Result<(), ToolError> {
+        if self.docker.guard(model) == *asked {
+            return Ok(());
+        }
+        Err(ToolError::refused(
+            "The engine, or its settings, changed while it was asked: nothing was changed.",
+        ))
     }
 
     /// What a write's title adds for another checkout's container.
@@ -430,13 +471,24 @@ impl Tools {
 
     /// The question every write is asked with: all of it shown; Return is
     /// "Don't"'s for a remove or a down.
-    fn question(model: &DockerModel, title: String, detail: &str, destroys: bool) -> Question {
-        let snapshot = model.snapshot();
+    fn question(
+        guard: Option<&EngineGuard>,
+        write: Write,
+        title: String,
+        detail: &str,
+        destroys: bool,
+    ) -> Question {
         let mut question = Question::new(title, shown(detail), "Allow").or_says(DECLINED);
+        if let Some(Gate::Typed(name)) = guard.map(|it| it.gate(write)) {
+            question = question.typed(name);
+        }
         question.cancel = "Don't".into();
         question.destroys = destroys;
-        question.scope =
-            snapshot.endpoint.as_ref().map(|it| it.confirmation_scope(snapshot.runtime));
+        question.scope = guard.map(EngineGuard::question_scope);
+        if let Some(engine) = guard.filter(|it| it.is_production()) {
+            (question.production, question.critical) = (true, true);
+            question.scope = Some(engine.question_scope());
+        }
         question
     }
 
@@ -448,13 +500,19 @@ impl Tools {
                 "“action” is one of start, stop, restart, pause, unpause, kill, remove.",
             )
         })?;
-        tools.may_write()?;
+        let guard = tools.may_write(&model)?;
         let action = action.to_owned();
         let title =
             format!("An agent wants to {action} “{}”{}", target.name(), tools.note(call, &target));
         let detail = format!("{} — {}", target.image, target.status);
-        let question = Self::question(&model, title, &detail, action == "remove");
+        let write = match action.as_str() {
+            "remove" => Write::Remove,
+            word => ContainerAction::from_word(word).map_or(Write::Other, Write::of),
+        };
+        let question = Self::question(guard.as_ref(), write, title, &detail, action == "remove");
+        let tools = tools.clone();
         Ok(Plan::ask(question, move |_, _| {
+            tools.same_engine(&model, &guard)?;
             let done = match action.as_str() {
                 "remove" => model.remove(&target.id, true, false),
                 word => {
@@ -501,7 +559,7 @@ impl Tools {
             Refused::Arguments(why) => ToolError::arguments(why),
             Refused::Answer(why) => ToolError::refused(why),
         })?;
-        tools.may_write()?;
+        let guard = tools.may_write(&model)?;
         let whose = tools
             .checkout(call)
             .and_then(|it| Scope::of_project(&project, &it).title_note())
@@ -511,9 +569,16 @@ impl Tools {
             "An agent wants to run compose {action} on “{}”{narrowed}{whose}",
             project.name
         );
-        let question = Self::question(&model, title, &command, action == "down");
+        let write = match action.as_str() {
+            "down" => Write::Down,
+            "stop" => Write::Stop,
+            "restart" => Write::Restart,
+            _ => Write::Other,
+        };
+        let question = Self::question(guard.as_ref(), write, title, &command, action == "down");
         let tools = tools.clone();
         Ok(Plan::ask(question, move |call, _| {
+            tools.same_engine(&model, &guard)?;
             if matches!(action.as_str(), "up" | "rebuild" | "down") {
                 let folder = project.working_dir.as_deref().map(PathBuf::from);
                 let (sent, typed) = oneshot::channel();
@@ -552,15 +617,17 @@ impl Tools {
                 None => return Err(ToolError::arguments("docker_exec needs “command”.")),
             },
         };
-        tools.may_write()?;
+        let guard = tools.may_write(&model)?;
         let quoted: Vec<String> = command.iter().map(|it| commands::quote(it)).collect();
         let title = format!(
             "An agent wants to run this in “{}”{}",
             target.name(),
             tools.note(call, &target)
         );
-        let question = Self::question(&model, title, &quoted.join(" "), false);
+        let question = Self::question(guard.as_ref(), Write::Exec, title, &quoted.join(" "), false);
+        let tools = tools.clone();
         Ok(Plan::ask(question, move |call, _| {
+            tools.same_engine(&model, &guard)?;
             // An agent's command may never end, or never stop writing.
             let (ended, deadline) = oneshot::channel::<()>();
             std::thread::spawn(move || {

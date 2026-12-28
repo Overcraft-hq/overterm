@@ -20,11 +20,19 @@ struct Bench {
     trial: Trial,
     asked: Arc<Mutex<Vec<String>>>,
     typed: Arc<Mutex<Vec<String>>>,
+    /// The name each question wanted typed.
+    typed_names: Arc<Mutex<Vec<Option<String>>>>,
     _fake: Fake,
 }
 
 fn bench(writes: bool, yes: bool) -> Bench {
+    bench_on(writes, yes, None)
+}
+
+/// `entry`: the tests' engine's own in `docker.engines`.
+fn bench_on(writes: bool, yes: bool, entry: Option<Value>) -> Bench {
     let fake = fake(shop());
+    let engines = entry.map_or_else(crate::Wishes::default, |it| on_this(&fake, it));
     let host = fake.engine.host();
     let endpoint =
         Endpoint { address: Endpoint::address_of(&host), context: None, source: "test".into() };
@@ -51,18 +59,20 @@ fn bench(writes: bool, yes: bool) -> Bench {
             }
         });
     });
-    let docker = ForAgents::over(Arc::new(Mutex::new(Some(model))), asks);
+    let docker = ForAgents::over(Arc::new(Mutex::new(Some(model))), asks, engines);
     let wishes = move || AgentWishes { is_on: true, writes };
     let checkout: crate::Checkout = Arc::new(|_| Some("/work/shop".into()));
     let asked = Arc::new(Mutex::new(Vec::new()));
-    let questions = asked.clone();
+    let typed_names = Arc::new(Mutex::new(Vec::new()));
+    let (questions, names) = (asked.clone(), typed_names.clone());
     let person = move |request: &Request| {
         let question = &request.question;
+        names.lock().unwrap().push(question.typed_name.clone());
         questions.lock().unwrap().push(format!("{} | {}", question.title, question.detail));
         if yes { Reply::Yes(String::new()) } else { Reply::No }
     };
     let trial = Trial::new(vec![feature(docker, wishes, checkout)], person).unwrap();
-    Bench { trial, asked, typed, _fake: fake }
+    Bench { trial, asked, typed, typed_names, _fake: fake }
 }
 
 impl Bench {
@@ -83,7 +93,7 @@ impl Bench {
 #[test]
 fn the_tools_are_described_as_swifts_are() {
     let feature = feature(
-        ForAgents::over(Arc::default(), mpsc::unbounded().0),
+        ForAgents::over(Arc::default(), mpsc::unbounded().0, crate::Wishes::default()),
         AgentWishes::default,
         Arc::new(|_| None),
     );
@@ -161,4 +171,37 @@ fn a_yes_does_it() {
     let wrong = bench
         .call("docker_compose", json!({"project": "shop", "action": "down", "service": "web"}));
     assert!(wrong.unwrap_err().contains("down takes the whole project"));
+}
+
+/// Each engine's own settings for one engine: the tests', by its address.
+fn on_this(fake: &Fake, fields: serde_json::Value) -> crate::Wishes {
+    let endpoint = Endpoint {
+        address: Endpoint::address_of(&fake.engine.host()),
+        context: None,
+        source: "test".into(),
+    };
+    let entries = json!({ endpoint.host(): fields });
+    crate::Wishes {
+        engines: overterm_docker::engines::EngineSettings::all(Some(&entries)),
+        ..crate::Wishes::default()
+    }
+}
+
+#[test]
+fn a_production_engine_is_changed_by_agents_only_where_its_entry_says() {
+    let refused = bench_on(true, true, Some(json!({"class": "production"})));
+    let said = refused.call("docker_action", json!({"container": "shop-web-1", "action": "stop"}));
+    let said = said.unwrap_err();
+    assert!(said.starts_with("Agents don't change the production engine "), "{said}");
+    assert!(refused.asked.lock().unwrap().is_empty());
+    let read_only = bench_on(true, true, Some(json!({"writable": false})));
+    let said = read_only.call("docker_exec", json!({"container": "shop-web-1", "command": "ls"}));
+    assert!(said.unwrap_err().contains("is read-only in Settings ▸ Docker ▸ Engines"));
+    // Allowed there: the question says production, and a remove wants the name typed.
+    let allowed = bench_on(true, false, Some(json!({"class": "production", "agentWrites": true})));
+    let said =
+        allowed.call("docker_action", json!({"container": "shop-web-1", "action": "remove"}));
+    assert_eq!(said.unwrap_err(), "The user declined.");
+    assert_eq!(allowed.asked.lock().unwrap().len(), 1);
+    assert_eq!(allowed.typed_names.lock().unwrap().as_slice(), [Some("Docker Engine".to_owned())]);
 }
