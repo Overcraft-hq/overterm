@@ -211,7 +211,9 @@ fn call_of(messages: &[u8]) -> (u8, String) {
     let sql = ["SELECT", "SET TRANSACTION", "BEGIN", "UPDATE", "WITH"]
         .iter()
         .find_map(|word| {
-            text.find(word).map(|at| text[at..].chars().take_while(|c| !c.is_control()).collect())
+            text.find(word).map(|at| {
+                text[at..].chars().take_while(|c| !c.is_control() || *c == '\n').collect()
+            })
         })
         .unwrap_or_default();
     (code, sql)
@@ -478,6 +480,33 @@ async fn statements(mut socket: Box<dyn Io>, behaviour: Behaviour) {
                 send(&mut socket, &packet::frame(packet::MARKER, 0, &[1, 0, 2], true)).await;
                 error(&mut w, 942, "ORA-00942: table or view \"NOWHERE\" does not exist", 0, 0);
             }
+            (94, sql) if sql.starts_with("SELECT column_name") && sql.contains("'DUAL'") => {
+                // DESC dual: none of the schema's own; SYS's has DUMMY.
+                describe(&mut w, &DICTIONARY_COLUMNS);
+                if sql.contains("owner = 'SYS'") {
+                    row_header(&mut w, None);
+                    w.u8(7);
+                    for value in [&b"DUMMY"[..], b"Y", b"VARCHAR2", &number(1)] {
+                        w.bytes(value);
+                    }
+                    w.u8(0);
+                    w.u8(0);
+                    w.bytes(&number(1));
+                    w.bytes(b"B");
+                    error(&mut w, 1403, "ORA-01403: no data found", 12, 1);
+                } else {
+                    error(&mut w, 1403, "ORA-01403: no data found", 12, 0);
+                }
+            }
+            (94, sql) if sql.starts_with("SELECT table_owner") => {
+                // The public synonym DUAL names SYS.DUAL.
+                describe(&mut w, &[("TABLE_OWNER", 1, 1, 128), ("TABLE_NAME", 1, 1, 128)]);
+                row_header(&mut w, None);
+                w.u8(7);
+                w.bytes(b"SYS");
+                w.bytes(b"DUAL");
+                error(&mut w, 1403, "ORA-01403: no data found", 13, 1);
+            }
             (94, sql) if sql.starts_with("UPDATE") => error(&mut w, 0, "", 0, 3),
             (9, _) => {
                 // Logoff.
@@ -498,6 +527,18 @@ async fn statements(mut socket: Box<dyn Io>, behaviour: Behaviour) {
         send(&mut socket, &data(&w.out)).await;
     }
 }
+
+/// What DESC asks of `all_tab_columns`.
+const DICTIONARY_COLUMNS: [(&str, u8, u8, u32); 8] = [
+    ("COLUMN_NAME", 1, 1, 128),
+    ("NULLABLE", 1, 1, 1),
+    ("DATA_TYPE", 1, 1, 128),
+    ("DATA_LENGTH", 2, 0, 22),
+    ("DATA_PRECISION", 2, 0, 22),
+    ("DATA_SCALE", 2, 0, 22),
+    ("CHAR_LENGTH", 2, 0, 22),
+    ("CHAR_USED", 1, 1, 1),
+];
 
 fn start(behaviour: Behaviour) -> (tokio::runtime::Runtime, u16) {
     let runtime =
@@ -709,4 +750,28 @@ fn nothing_listening_is_said() {
     let driver = OracleDriver::new(config(port, PASSWORD), runtime.handle().clone());
     let said = block_on(driver.connect()).expect_err("nobody").to_string();
     assert!(said.starts_with("Nothing answers at 127.0.0.1:"), "{said}");
+}
+
+/// DESC of a name only a synonym gives — `dual`, the public synonym for
+/// `SYS.DUAL` — describes what it names, as SQL*Plus does: a real 23ai
+/// answered ORA-04043 when only the schema's own objects were looked at.
+#[test]
+fn desc_follows_a_public_synonym() {
+    let behaviour = Behaviour::default();
+    let (runtime, port) = start(behaviour.clone());
+    let driver = OracleDriver::new(config(port, PASSWORD), runtime.handle().clone());
+    block_on(driver.connect()).expect("signed in");
+    let desc = block_on(driver.execute("DESC dual", 10)).expect("described");
+    assert_eq!(desc.columns, ["Name", "Null?", "Type"]);
+    assert_eq!(desc.rows, [[Some("DUMMY".to_string()), None, Some("VARCHAR2(1)".to_string())]]);
+    let seen = behaviour.seen.lock().unwrap().clone();
+    let asked: Vec<&String> = seen.iter().filter(|it| it.starts_with("94 SELECT")).collect();
+    assert_eq!(asked.len(), 3, "{asked:?}");
+    assert!(asked[0].contains("owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')"), "{}", asked[0]);
+    assert!(
+        asked[1].contains("owner IN (SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA'), 'PUBLIC')"),
+        "{}",
+        asked[1]
+    );
+    assert!(asked[2].contains("owner = 'SYS' AND table_name = 'DUAL'"), "{}", asked[2]);
 }
