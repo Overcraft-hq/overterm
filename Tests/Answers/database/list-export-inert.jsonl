@@ -1,0 +1,45 @@
+{"answer":"","input":{"cell":""}}
+{"answer":"plain","input":{"cell":"plain"}}
+{"answer":"'=1+1","input":{"cell":"=1+1"}}
+{"answer":"'=HYPERLINK(\"http://x\")","input":{"cell":"=HYPERLINK(\"http://x\")"}}
+{"answer":"'+1","input":{"cell":"+1"}}
+{"answer":"'+","input":{"cell":"+"}}
+{"answer":"'@SUM(A1)","input":{"cell":"@SUM(A1)"}}
+{"answer":"'@","input":{"cell":"@"}}
+{"answer":"'\tx","input":{"cell":"\tx"}}
+{"answer":"'\rx","input":{"cell":"\rx"}}
+{"answer":"'\r\nx","input":{"cell":"\r\nx"}}
+{"answer":"\nx","input":{"cell":"\nx"}}
+{"answer":"-","input":{"cell":"-"}}
+{"answer":"-1","input":{"cell":"-1"}}
+{"answer":"-1.5","input":{"cell":"-1.5"}}
+{"answer":"-.5","input":{"cell":"-.5"}}
+{"answer":"-5.","input":{"cell":"-5."}}
+{"answer":"-1e3","input":{"cell":"-1e3"}}
+{"answer":"-1E-3","input":{"cell":"-1E-3"}}
+{"answer":"-inf","input":{"cell":"-inf"}}
+{"answer":"-Infinity","input":{"cell":"-Infinity"}}
+{"answer":"-nan","input":{"cell":"-nan"}}
+{"answer":"-NaN","input":{"cell":"-NaN"}}
+{"answer":"-0x1p3","input":{"cell":"-0x1p3"}}
+{"answer":"-0x10","input":{"cell":"-0x10"}}
+{"answer":"'-1_000","input":{"cell":"-1_000"}}
+{"answer":"'-1,5","input":{"cell":"-1,5"}}
+{"answer":"'- 1","input":{"cell":"- 1"}}
+{"answer":"'-1 ","input":{"cell":"-1 "}}
+{"answer":"'-x","input":{"cell":"-x"}}
+{"answer":"'--","input":{"cell":"--"}}
+{"answer":"'-=1","input":{"cell":"-=1"}}
+{"answer":"-́","input":{"cell":"-́"}}
+{"answer":"'-é","input":{"cell":"-é"}}
+{"answer":"1","input":{"cell":"1"}}
+{"answer":"a=b","input":{"cell":"a=b"}}
+{"answer":" =1","input":{"cell":" =1"}}
+{"answer":"'=1","input":{"cell":"'=1"}}
+{"answer":"ok, with \"quotes\"","input":{"cell":"ok, with \"quotes\""}}
+{"answer":"line\nbreak","input":{"cell":"line\nbreak"}}
+{"answer":"tab\tinside","input":{"cell":"tab\tinside"}}
+{"answer":"é","input":{"cell":"é"}}
+{"answer":"😀","input":{"cell":"😀"}}
+{"answer":"'=😀","input":{"cell":"=😀"}}
+{"answer":"'-😀","input":{"cell":"-😀"}}
