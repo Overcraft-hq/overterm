@@ -12,6 +12,7 @@ pub mod bigquery_monitor;
 pub mod clickhouse;
 pub mod clickhouse_edit;
 pub mod clickhouse_monitor;
+pub mod clickhouse_users;
 pub mod connect;
 pub mod dynamo;
 pub mod dynamo_monitor;

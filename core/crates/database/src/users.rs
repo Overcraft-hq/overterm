@@ -296,6 +296,12 @@ fn is_blank(c: char) -> bool {
             && !matches!(c, '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}'))
 }
 
+/// Text without the blanks around it (Swift's
+/// `trimmingCharacters(in: .whitespaces)`).
+pub fn trimmed(text: &str) -> &str {
+    text.trim_matches(is_blank)
+}
+
 /// A name, checked: something besides blanks, and no NUL.
 pub fn check_name(name: &str, what: &str) -> Result<(), UserRefusal> {
     if name.trim_matches(is_blank).is_empty() {
@@ -1075,5 +1081,252 @@ pub fn json_strings(text: &str) -> Vec<String> {
             strings.unwrap_or_default()
         }
         _ => Vec::new(),
+    }
+}
+
+/// The users' shapes as JSON, as the shared answers record them
+/// (`Tests/Answers/database/users-*`), and what an engine's own maker is
+/// asked there (Swift's `DatabaseUsersEnginesAnswerTests`): one place for
+/// every driver crate's test.
+pub mod shape {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    pub fn statement(statement: &UserStatement) -> Value {
+        json!({"sql": statement.sql, "shown": statement.shown})
+    }
+
+    pub fn made<T>(made: Result<T, UserRefusal>, shape: impl Fn(&T) -> Value) -> Value {
+        match made {
+            Ok(it) => shape(&it),
+            Err(why) => json!({"refused": why.message()}),
+        }
+    }
+
+    pub fn target(target: &GrantTarget) -> Value {
+        match target {
+            GrantTarget::Server => json!(["server"]),
+            GrantTarget::Database(name) => json!(["database", name]),
+            GrantTarget::Schema(name) => json!(["schema", name]),
+            GrantTarget::AllTables(name) => json!(["all-tables", name]),
+            GrantTarget::Table(table) => json!(["table", table.schema, table.name]),
+            GrantTarget::Named { kind, name } => json!(["named", kind, name]),
+        }
+    }
+
+    pub fn form(form: &UserForm) -> Value {
+        json!({
+            "account": form.account, "account-fill": form.account_fill, "login": form.login,
+            "superuser": form.superuser, "create-databases": form.create_databases,
+            "create-roles": form.create_roles, "valid-until": form.valid_until,
+            "password-note": form.password_note,
+            "grant-kinds": form.grant_kinds.iter().map(|kind| json!({
+                "title": kind.title,
+                "fields": kind.fields.iter().map(|field| match &field.fill {
+                    GrantFill::Empty => json!([field.title, "empty"]),
+                    GrantFill::Database => json!([field.title, "database"]),
+                    GrantFill::Schema => json!([field.title, "schema"]),
+                    GrantFill::Text(text) => json!([field.title, "text", text]),
+                }).collect::<Vec<_>>(),
+            })).collect::<Vec<_>>(),
+            "grant-option": form.grant_option, "grants-note": form.grants_note,
+            "no-grants": form.no_grants, "noun": form.noun, "sql": form.sql,
+        })
+    }
+
+    /// The attribute words ClickHouse and Oracle mark users with — their
+    /// crates' `CONFIG_USER`, `LDAP_USER`, `MAINTAINED`.
+    const CONFIG_USER: &str = "from users.xml — SQL can't change it, its config file does";
+    const LDAP_USER: &str = "from LDAP — changed there, not here";
+    const MAINTAINED: &str = "Oracle's own";
+
+    pub const PEOPLE: [&str; 9] =
+        ["ann", "mixed Case", "role", "config", "ldap", "oracles", "quoted", "blank", "member"];
+
+    pub fn person(name: &str) -> DatabaseUser {
+        let mut user = DatabaseUser::new(match name {
+            "role" => "readers",
+            "config" => "default",
+            "ldap" => "ldapper",
+            "oracles" => "DBA",
+            "quoted" => "we\"ird",
+            "blank" => " ",
+            "member" => "ann",
+            other => other,
+        });
+        match name {
+            "role" | "oracles" => {
+                user.is_role = true;
+                user.can_login = false;
+            }
+            _ => {}
+        }
+        match name {
+            "config" => user.attributes = vec![CONFIG_USER.into()],
+            "ldap" => user.attributes = vec![LDAP_USER.into()],
+            "oracles" => user.attributes = vec![MAINTAINED.into()],
+            "member" => user.member_of = vec!["readers".into()],
+            _ => {}
+        }
+        user
+    }
+
+    pub fn targets() -> Vec<(&'static str, GrantTarget)> {
+        let table = |schema: &str, name: &str| {
+            GrantTarget::Table(TableName { schema: Some(schema.into()), name: name.into() })
+        };
+        vec![
+            ("server", GrantTarget::Server),
+            ("database", GrantTarget::Database("shop".into())),
+            ("table", table("shop", "orders")),
+            ("bare-table", table(" ", "orders")),
+            ("odd-table", table("app user", "my`t\"")),
+            ("schema", GrantTarget::Schema("public".into())),
+            ("empty-database", GrantTarget::Database(String::new())),
+        ]
+    }
+
+    pub fn new_user(name: &str) -> NewUser {
+        let with = |name: &str, password: &str| NewUser {
+            name: name.into(),
+            password: password.into(),
+            ..NewUser::default()
+        };
+        match name {
+            "plain" => with("ann", "s3cret'"),
+            "mixed" => with(" Ann_1$# ", "p\\w"),
+            "no-password" => with("ann", ""),
+            "role" => NewUser { login: false, ..with("readers", "") },
+            "role-password" => NewUser { login: false, ..with("readers", "x") },
+            "dated" => NewUser { valid_until: "2027-01-31".into(), ..with("ann", "x") },
+            "bad-date" => NewUser { valid_until: "2027-02-30".into(), ..with("ann", "x") },
+            "quoted" => with("a\"b", "x"),
+            "quoted-password" => with("ann", "x\"y"),
+            "blank" => with("  ", "x"),
+            "unicode" => with("Ünal", "ü"),
+            "digit" => with("1st", "x"),
+            other => panic!("no new user {other}"),
+        }
+    }
+
+    pub fn grants() -> Vec<DatabaseGrant> {
+        let grant = |kind: &str, object: &str, privileges: &[&str], target: Option<GrantTarget>| {
+            DatabaseGrant {
+                kind: kind.into(),
+                object: object.into(),
+                privileges: privileges.iter().map(|it| it.to_string()).collect(),
+                grantable: false,
+                target,
+            }
+        };
+        let table = |schema: Option<&str>, name: &str| {
+            Some(GrantTarget::Table(TableName {
+                schema: schema.map(str::to_string),
+                name: name.into(),
+            }))
+        };
+        vec![
+            grant("role", "readers", &["MEMBER"], None),
+            grant("role", "we\"ird", &["MEMBER"], None),
+            grant("system", "CREATE SESSION", &["CREATE SESSION"], None),
+            grant("system", "drop; x", &[], None),
+            grant(
+                "table",
+                "SHOP.ORDERS",
+                &["SELECT", "UPDATE", "odd()"],
+                table(Some("SHOP"), "ORDERS"),
+            ),
+            grant("table", "ORDERS", &["SELECT"], table(None, "ORDERS")),
+            grant(
+                "table",
+                "shop.orders",
+                &["SELECT", "ALTER UPDATE", "revoked INSERT", "SELECT(a)", "dictGet"],
+                table(Some("shop"), "orders"),
+            ),
+            grant("database", "shop", &["SHOW"], Some(GrantTarget::Database("shop".into()))),
+            grant("server", "*.*", &["ALL"], Some(GrantTarget::Server)),
+            grant("table", "x", &["SELECT"], None),
+            grant("table", "shop.orders", &["revoked SELECT"], table(Some("shop"), "orders")),
+        ]
+    }
+
+    fn text(value: &Value) -> &str {
+        value.as_str().expect("a string")
+    }
+
+    /// What an engine's maker answers to one of the shared asks; `None` for
+    /// an ask of the engine's own, which its test answers.
+    pub fn answer(
+        maker: &dyn UserStatementMaking,
+        input: &Value,
+        create: &dyn Fn(&NewUser) -> Result<Vec<UserStatement>, UserRefusal>,
+        password: &dyn Fn(&DatabaseUser, &str) -> Result<UserStatement, UserRefusal>,
+    ) -> Option<Value> {
+        let get = |key: &str| input.get(key);
+        if let Some(name) = get("create") {
+            return Some(made(create(&new_user(text(name))), |it| {
+                json!(it.iter().map(statement).collect::<Vec<_>>())
+            }));
+        }
+        if let Some(name) = get("password") {
+            return Some(made(password(&person(text(name)), text(&input["to"])), statement));
+        }
+        if let Some(name) = get("drop") {
+            return Some(made(maker.drop(&person(text(name))), statement));
+        }
+        if let Some(name) = get("grant-role") {
+            return Some(made(maker.grant_role(&person("role"), &person(text(name))), statement));
+        }
+        if let Some(name) = get("role-of") {
+            return Some(made(maker.grant_role(&person(text(name)), &person("ann")), statement));
+        }
+        if let Some(action) = get("offers") {
+            let action = match text(action) {
+                "password" => UserAction::Password,
+                "grant" => UserAction::Grant,
+                "grant-role" => UserAction::GrantRole,
+                _ => UserAction::Drop,
+            };
+            return Some(json!(maker.offers(action, &person(text(&input["on"])))));
+        }
+        if let Some(name) = get("role-candidates") {
+            let users: Vec<DatabaseUser> = PEOPLE.iter().map(|it| person(it)).collect();
+            let found = maker.role_candidates(&person(text(name)), &users);
+            return Some(json!(found.iter().map(DatabaseUser::display).collect::<Vec<_>>()));
+        }
+        if let Some(index) = get("revoke") {
+            let grant = &grants()[index.as_u64()? as usize];
+            let made = maker.revoke(grant, &person(text(&input["from"])));
+            return Some(made.as_ref().map_or(Value::Null, statement));
+        }
+        if let Some(title) = get("target") {
+            let form = maker.form();
+            let kind = form.grant_kinds.iter().find(|it| it.title == text(title))?;
+            let fields: Vec<String> =
+                input["fields"].as_array()?.iter().map(|it| text(it).to_string()).collect();
+            return Some(target(&maker.target(kind, &fields)));
+        }
+        let on = |name: &str| targets().into_iter().find(|it| it.0 == name).map(|it| it.1);
+        if let Some(name) = get("privileges") {
+            return Some(json!(maker.privileges(&on(text(name))?)));
+        }
+        if let Some(index) = get("grant") {
+            let on = on(text(&input["on"]))?;
+            let all = maker.privileges(&on);
+            let privileges: Vec<String> = match index.as_u64()? {
+                0 => all.iter().take(1).cloned().collect(),
+                1 => all.iter().skip(1).take(2).cloned().collect(),
+                2 => vec!["SELECT".into(), "ALL".into()],
+                3 => Vec::new(),
+                _ => vec!["NOPE".into()],
+            };
+            let option = input["option"].as_bool()?;
+            return Some(made(
+                maker.grant(&privileges, &on, &person("mixed Case"), option),
+                statement,
+            ));
+        }
+        None
     }
 }
