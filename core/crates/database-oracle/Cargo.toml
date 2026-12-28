@@ -30,8 +30,10 @@ tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] 
 zeroize.workspace = true
 
 [dev-dependencies]
+overterm-answers = { path = "../answers" }
 futures = { workspace = true, features = ["executor"] }
 # The stand-in listener's TCPS, and its renegotiation.
 rustls = { workspace = true, features = ["ring", "std", "tls12"] }
+serde_json.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 tokio-rustls = { workspace = true, features = ["ring", "tls12"] }
