@@ -223,3 +223,70 @@ fn an_agents_call_holds_its_pages_and_lets_go_after_the_tail(cx: &mut TestAppCon
     stage.cx.run_until_parked();
     assert_eq!(stage.column_held(tab), [false, false]);
 }
+
+#[gpui::test]
+fn the_band_take_over_give_back_and_stop(cx: &mut TestAppContext) {
+    use futures::channel::oneshot;
+    use overterm_browser::actions::Outcome;
+    use overterm_browser::driving;
+
+    use crate::agents::{Ask, Reply};
+
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let tab =
+        stage.window.update(&mut stage.cx, |it, _, _| it.tabs().selected_id()).unwrap().unwrap();
+    let ask = |stage: &mut Stage, ask: Ask| {
+        let (answer, answered) = oneshot::channel();
+        let column = column.clone();
+        stage.cx.update(|window, cx| {
+            column.update(cx, |it, cx| it.agent(tab, ask, answer, window, cx))
+        });
+        stage.cx.run_until_parked();
+        futures::executor::block_on(answered).unwrap()
+    };
+    let end = |action: &str| Ask::End {
+        began: true,
+        asker: "Codex in the tab “api”".into(),
+        tool: "browser_click".into(),
+        action: action.into(),
+        outcome: Outcome::Done,
+    };
+    let band = |stage: &mut Stage| {
+        let column = stage.column();
+        stage.cx.update(|_, cx| column.read(cx).band())
+    };
+    assert_eq!(ask(&mut stage, Ask::Load("http://localhost:3000/".into())), Ok(Reply::Done));
+    assert_eq!(band(&mut stage), None);
+    assert_eq!(ask(&mut stage, Ask::Begin("Codex in the tab “api”".into())), Ok(Reply::Done));
+    assert_eq!(band(&mut stage).as_deref(), Some("Codex in the tab “api” is using this page."));
+    assert_eq!(ask(&mut stage, end("click e3 “Save”")), Ok(Reply::Done));
+    assert_eq!(
+        band(&mut stage).as_deref(),
+        Some("Codex in the tab “api” is using this page — click e3 “Save”.")
+    );
+    // It lingers, then goes.
+    stage.cx.executor().advance_clock(driving::LINGER);
+    stage.cx.run_until_parked();
+    assert_eq!(band(&mut stage), None);
+
+    // Take Over while a call runs: it ends at its next step, the next is held.
+    assert_eq!(ask(&mut stage, Ask::Begin("Codex in the tab “api”".into())), Ok(Reply::Done));
+    stage.cx.update(|_, cx| column.update(cx, |it, cx| it.take_over(cx)));
+    assert_eq!(ask(&mut stage, Ask::Page), Err(driving::TAKEN_OVER_IN_FLIGHT.into()));
+    assert_eq!(ask(&mut stage, end("")), Ok(Reply::Done));
+    assert_eq!(
+        ask(&mut stage, Ask::Begin("Codex".into())),
+        Err(driving::TAKEN_OVER_REFUSAL.into())
+    );
+    assert!(band(&mut stage).is_some_and(|it| it.starts_with("You have taken over this page")));
+    stage.cx.update(|_, cx| column.update(cx, |it, cx| it.give_back(cx)));
+    assert_eq!(band(&mut stage), None);
+
+    // Stop: the call in flight ends; the next one runs.
+    assert_eq!(ask(&mut stage, Ask::Begin("Codex".into())), Ok(Reply::Done));
+    stage.cx.update(|_, cx| column.update(cx, |it, cx| it.stop_agent(cx)));
+    assert_eq!(ask(&mut stage, Ask::Page), Err(driving::STOPPED_BY_PERSON.into()));
+    assert_eq!(ask(&mut stage, end("")), Ok(Reply::Done));
+    assert!(matches!(ask(&mut stage, Ask::Page), Ok(Reply::Page(Some(_)))));
+}

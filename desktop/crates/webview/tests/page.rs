@@ -252,7 +252,7 @@ mod mac {
     fn mask_scripts(page: &WebView, address: &str) {
         use overterm_browser::screenshot::{PLACE_SCRIPT, RECTS_SCRIPT, SCAN_SCRIPT};
         let html = "<!doctype html><body style='margin:0'><input type=password value=hunter2 style='width:100px'>\
-            <p id=t>key ghp_abcdefghijklmnopqrstuvwxyz0123456789</p></body>";
+            <p id=t>key ghp_abcdefghijklmnopqrstuvwxyz0123456789</p><button data-overterm-ref=e1>Save</button></body>";
         page.load_html(html, Some(address));
         pump_until("the page", || {
             let state = page.state();
@@ -282,6 +282,21 @@ mod mac {
         );
         let place = wait("the place", page.call(PLACE_SCRIPT, World::Mask)).expect("a place");
         assert!(place.starts_with('['), "{place}");
+
+        // An agent's target: read, and ringed over the page without touching it.
+        let mut arguments = serde_json::Map::new();
+        arguments.insert("ref".into(), "e1".into());
+        arguments.insert("ring".into(), true.into());
+        arguments.insert("duration".into(), 1200.into());
+        let script =
+            overterm_browser::agent::script(overterm_browser::actions::MARK_TARGET, &arguments);
+        let said = wait("the target", page.call(&script, World::Agent)).expect("the target");
+        assert_eq!(said, r#"{"name":"Save","secret":false,"ringed":true}"#);
+        let ring = wait(
+            "the ring",
+            page.evaluate("!!document.querySelector('[data-overterm-agent-ring]')"),
+        );
+        assert_eq!(ring, Ok("true".into()));
     }
 
     pub fn run() {

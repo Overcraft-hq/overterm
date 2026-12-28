@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::agents::NetworkReading;
+use overterm_browser::actions::Outcome;
 
 #[derive(Default)]
 struct Pages {
@@ -27,6 +28,11 @@ struct Pages {
     dialog: Option<overterm_webview::Dialog>,
     console: String,
     network: Option<NetworkReading>,
+    /// The person holds the tab's browser.
+    taken_over: bool,
+    /// The Agent tab's rows: what, and how it ended.
+    rows: Vec<(String, Outcome)>,
+    calls: i32,
 }
 
 impl Pages {
@@ -62,7 +68,17 @@ fn titled(address: &str) -> PageNow {
 impl Browse for Fake {
     fn ask(&self, _: &Call, ask: Ask) -> Result<Reply, ToolError> {
         let mut pages = self.0.lock().unwrap();
-        if !matches!(ask, Ask::Page | Ask::Pages | Ask::TakeStopped | Ask::Dialog | Ask::Cookies) {
+        let quiet = matches!(
+            ask,
+            Ask::Page
+                | Ask::Pages
+                | Ask::TakeStopped
+                | Ask::Dialog
+                | Ask::Cookies
+                | Ask::Begin(_)
+                | Ask::End { .. }
+        );
+        if !quiet {
             pages.asked.push(ask.clone());
         }
         let current = pages.active.and_then(|at| pages.list.get(at)).cloned();
@@ -109,6 +125,27 @@ impl Browse for Fake {
             }
             Ask::TakeStopped => Reply::Stopped(pages.stopped.take()),
             Ask::Cookies => Reply::Cookies(pages.cookies.clone()),
+            Ask::Begin(asker) => {
+                assert!(!asker.is_empty());
+                if pages.taken_over {
+                    return Err(ToolError::refused(overterm_browser::driving::TAKEN_OVER_REFUSAL));
+                }
+                pages.calls += 1;
+                Reply::Done
+            }
+            Ask::End { began, action, outcome, .. } => {
+                pages.calls -= i32::from(began);
+                pages.rows.push((action, outcome));
+                Reply::Done
+            }
+            Ask::Run(script) if script.contains("data-overterm-agent-ring") && script.contains("const ref = \"e9\"") => {
+                Reply::Value(json!({"missing": true}).to_string())
+            }
+            Ask::Run(script) if script.contains("data-overterm-agent-ring") => {
+                let secret = script.contains("const ref = \"e5\"");
+                let ring = script.contains("const ring = true;");
+                Reply::Value(json!({"name": if secret { "Password" } else { "Save" }, "secret": secret, "ringed": ring}).to_string())
+            }
             Ask::Console(only_errors, _) => Reply::Value(if only_errors {
                 pages
                     .console
@@ -743,4 +780,34 @@ fn a_screenshot_has_its_secrets_boxed_out() {
     // The token's text at (10, 10, 3, 2).
     assert!(boxed(17, 17) && boxed(29, 27));
     assert!(!boxed(39, 29));
+}
+
+#[test]
+fn each_call_is_a_row_and_a_held_page_refuses_the_next() {
+    let fake = Fake::default();
+    let trial = trial(&fake, |_| Person::Yes(String::new()));
+    trial.call("browser_navigate", json!({"url": "localhost:3000/"})).unwrap();
+    trial.call("browser_click", json!({"ref": "e1"})).unwrap();
+    trial.call("browser_type", json!({"ref": "e5", "text": "hunter2"})).unwrap();
+    let _ = trial.call("browser_click", json!({"ref": "e9"}));
+    let rows = fake.0.lock().unwrap().rows.clone();
+    assert_eq!(rows[0], ("navigate localhost:3000/".to_owned(), Outcome::Done));
+    assert_eq!(rows[1], ("click e1 “Save”".to_owned(), Outcome::Done));
+    assert_eq!(rows[2], ("type into e5 “Password”: ‹hidden›".to_owned(), Outcome::Done));
+    assert!(
+        matches!(&rows[3], (action, Outcome::Failed(why)) if action == "click e9" && why.contains("No element e9")),
+        "{rows:?}"
+    );
+    assert_eq!(fake.0.lock().unwrap().calls, 0, "every call ended");
+    let ringed = fake
+        .asked()
+        .into_iter()
+        .filter(|it| matches!(it, Ask::Run(script) if script.contains("const ring = true;")))
+        .count();
+    assert_eq!(ringed, 3, "a ring over each element clicked or typed into");
+
+    fake.0.lock().unwrap().taken_over = true;
+    let held = trial.call("browser_snapshot", json!({}));
+    assert_eq!(held, Err(overterm_browser::driving::TAKEN_OVER_REFUSAL.into()));
+    assert!(trial.call("browser_tabs", json!({})).is_ok(), "listing still runs");
 }

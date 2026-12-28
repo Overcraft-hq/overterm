@@ -1,0 +1,43 @@
+{"answer":"navigate https://u:••••••@a.test/x?token=••••••","input":{"arguments":{"url":"https://u:pw@a.test/x?token=abc"},"target":null,"tool":"browser_navigate"}}
+{"answer":"read the page","input":{"arguments":{},"target":null,"tool":"browser_snapshot"}}
+{"answer":"click e3 “Save”","input":{"arguments":{"ref":"e3"},"target":{"name":"Save","secret":false},"tool":"browser_click"}}
+{"answer":"click e3","input":{"arguments":{"ref":"e3"},"target":null,"tool":"browser_click"}}
+{"answer":"click (no ref)","input":{"arguments":{},"target":null,"tool":"browser_click"}}
+{"answer":"type into e5 “Password”: ‹hidden›, then Enter","input":{"arguments":{"ref":"e5","submit":true,"text":"hunter2"},"target":{"name":"Password","secret":true},"tool":"browser_type"}}
+{"answer":"type into e5 “api token”: ‹hidden›","input":{"arguments":{"ref":"e5","text":"hunter2"},"target":{"name":"api token","secret":false},"tool":"browser_type"}}
+{"answer":"type into e6 “Name”: “Ada Lovelace”","input":{"arguments":{"ref":"e6","text":"Ada\nLovelace"},"target":{"name":"Name","secret":false},"tool":"browser_type"}}
+{"answer":"type into e6 “Name”: “”","input":{"arguments":{"ref":"e6","text":""},"target":{"name":"Name","secret":false},"tool":"browser_type"}}
+{"answer":"type into e6 “Note”: “ghp_••••••”","input":{"arguments":{"ref":"e6","text":"ghp_abcdefghijklmnopqrstuvwxyz0123456789"},"target":{"name":"Note","secret":false},"tool":"browser_type"}}
+{"answer":"screenshot","input":{"arguments":{},"target":null,"tool":"browser_screenshot"}}
+{"answer":"read the console's errors","input":{"arguments":{"errors_only":true},"target":null,"tool":"browser_console"}}
+{"answer":"read the console","input":{"arguments":{},"target":null,"tool":"browser_console"}}
+{"answer":"read request #4's headers","input":{"arguments":{"id":4},"target":null,"tool":"browser_network"}}
+{"answer":"read the network log","input":{"arguments":{},"target":null,"tool":"browser_network"}}
+{"answer":"read request #4's body","input":{"arguments":{"id":4},"target":null,"tool":"browser_network_request"}}
+{"answer":"evaluate document.title   + 1","input":{"arguments":{"script":"document.title\n  + 1"},"target":null,"tool":"browser_evaluate"}}
+{"answer":"go back","input":{"arguments":{},"target":null,"tool":"browser_back"}}
+{"answer":"reload","input":{"arguments":{},"target":null,"tool":"browser_reload"}}
+{"answer":"list tabs","input":{"arguments":{},"target":null,"tool":"browser_tabs"}}
+{"answer":"open a tab","input":{"arguments":{},"target":null,"tool":"browser_tab_new"}}
+{"answer":"open a tab: localhost:3000","input":{"arguments":{"url":"localhost:3000"},"target":null,"tool":"browser_tab_new"}}
+{"answer":"switch to tab 2","input":{"arguments":{"index":2},"target":null,"tool":"browser_tab_select"}}
+{"answer":"close tab ?","input":{"arguments":{},"target":null,"tool":"browser_tab_close"}}
+{"answer":"wait for selector .done, text “Ready”, address /x, the load, an idle network to go","input":{"arguments":{"gone":true,"load":true,"network_idle":true,"selector":".done","text":"Ready","url":"/x"},"target":null,"tool":"browser_wait"}}
+{"answer":"wait for nothing","input":{"arguments":{},"target":null,"tool":"browser_wait"}}
+{"answer":"scroll to e2 “List”","input":{"arguments":{"ref":"e2"},"target":{"name":"List","secret":false},"tool":"browser_scroll"}}
+{"answer":"scroll amount 300, direction down","input":{"arguments":{"amount":300,"direction":"down"},"target":null,"tool":"browser_scroll"}}
+{"answer":"scroll to bottom","input":{"arguments":{"to":"bottom"},"target":null,"tool":"browser_scroll"}}
+{"answer":"scroll","input":{"arguments":{},"target":null,"tool":"browser_scroll"}}
+{"answer":"hover over e1","input":{"arguments":{"ref":"e1"},"target":null,"tool":"browser_hover"}}
+{"answer":"press Enter","input":{"arguments":{"key":"Enter"},"target":null,"tool":"browser_press"}}
+{"answer":"press Control+a in e4 “Search”","input":{"arguments":{"key":"Control+a","ref":"e4"},"target":{"name":"Search","secret":false},"tool":"browser_press"}}
+{"answer":"choose “S”, “M”, “L”, “XL”, “XXL” in e7 “Size”","input":{"arguments":{"ref":"e7","values":["S","M","L","XL","XXL","3XL"]},"target":{"name":"Size","secret":false},"tool":"browser_select"}}
+{"answer":"choose ‹hidden› in e7 “PIN”","input":{"arguments":{"ref":"e7","value":"M"},"target":{"name":"PIN","secret":true},"tool":"browser_select"}}
+{"answer":"read the dialog","input":{"arguments":{},"target":null,"tool":"browser_dialog"}}
+{"answer":"answer the dialog with Cancel","input":{"arguments":{"accept":false,"text":"secret"},"target":null,"tool":"browser_dialog"}}
+{"answer":"read cookies (names only)","input":{"arguments":{},"target":null,"tool":"browser_cookies"}}
+{"answer":"read stored values","input":{"arguments":{"values":true},"target":null,"tool":"browser_storage"}}
+{"answer":"read stored keys","input":{"arguments":{},"target":null,"tool":"browser_storage"}}
+{"answer":"set “token” in sessionStorage","input":{"arguments":{"key":"token","kind":"session","value":"x"},"target":null,"tool":"browser_storage_set"}}
+{"answer":"remove “theme” from localStorage","input":{"arguments":{"key":"theme","kind":"local","remove":true},"target":null,"tool":"browser_storage_set"}}
+{"answer":"something new","input":{"arguments":{},"target":null,"tool":"browser_something_new"}}

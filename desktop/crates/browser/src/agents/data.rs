@@ -226,10 +226,26 @@ impl Tools {
         );
         let this = self.clone();
         Ok(Plan::ask(question(asked).or_says(declined), move |call, _| {
+            this.driven("browser_storage_set", call, || {
+                this.set_storage(call, kind, &key, value.as_deref(), &origin)
+            })
+        }))
+    }
+
+    fn set_storage(
+        &self,
+        call: &Call,
+        kind: StorageKind,
+        key: &str,
+        value: Option<&str>,
+        origin: &str,
+    ) -> Result<Answer, ToolError> {
+        let this = self;
+        {
             let mut arguments = Map::new();
             arguments.insert("kind".into(), json!(kind.word()));
             arguments.insert("key".into(), json!(key));
-            arguments.insert("value".into(), json!(value.clone().unwrap_or_default()));
+            arguments.insert("value".into(), json!(value.unwrap_or_default()));
             arguments.insert("remove".into(), json!(value.is_none()));
             let said =
                 this.object(call, Ask::Run(agent::script(agent::SET_STORAGE, &arguments)))?;
@@ -243,7 +259,7 @@ impl Tools {
                 None => format!("Removed “{key}” from {} on {origin}.", kind.name()),
                 Some(_) => format!("Set “{key}” in {} on {origin}.", kind.name()),
             }))
-        }))
+        }
     }
 
     pub(super) fn plan_dialog(&self, call: &Call) -> Result<Plan, ToolError> {
@@ -258,15 +274,17 @@ impl Tools {
         let act = Act { doing: doing(name).to_owned(), what: what(name, call), place };
         let this = self.clone();
         Ok(Plan::act(act, move |call, _| {
-            this.on_allowed_host(call, "answer the page's dialog")?;
-            let text = call.text("text").map(ToOwned::to_owned);
-            let kind = dialog.kind.name();
-            let answer = || match this.ask(call, Ask::AnswerDialog(accept, text))? {
-                Reply::Done => Ok(()),
-                _ => Err(ToolError::refused("No dialog is open on the page.")),
-            };
-            let button = if accept { "OK" } else { "Cancel" };
-            this.after(call, answer, |()| Some(format!("Answered the {kind} with {button}.")))
+            this.driven(name, call, || {
+                this.on_allowed_host(call, "answer the page's dialog")?;
+                let text = call.text("text").map(ToOwned::to_owned);
+                let kind = dialog.kind.name();
+                let answer = || match this.ask(call, Ask::AnswerDialog(accept, text))? {
+                    Reply::Done => Ok(()),
+                    _ => Err(ToolError::refused("No dialog is open on the page.")),
+                };
+                let button = if accept { "OK" } else { "Cancel" };
+                this.after(call, answer, |()| Some(format!("Answered the {kind} with {button}.")))
+            })
         }))
     }
 
