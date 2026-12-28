@@ -215,3 +215,22 @@ fn what_was_saved_meanwhile_is_known() {
     buffer.undo();
     assert!(!buffer.is_edited());
 }
+
+/// Two places in one step, and the next one taking out, from the second,
+/// what the first put in: no longer beside the second's text alone.
+#[test]
+fn taking_out_into_another_place_is_a_step_of_its_own() {
+    let mut buffer = Buffer::new("ab");
+    let at = vec![3..3, 3..3];
+    let first = vec![Change::new(0..0, "xyz"), Change::new(0..1, "")];
+    buffer.edit(Edit { changes: first, selections: at.clone() }, Kind::Deleting, &[0..0]).unwrap();
+    assert_eq!(*buffer.text(), "xyzb");
+    // The second's start, taken back over the first's "yz".
+    let next = vec![Change::new(0..1, ""), Change::new(1..3, "")];
+    buffer.edit(Edit { changes: next, selections: vec![0..0, 0..0] }, Kind::Deleting, &at).unwrap();
+    assert_eq!(*buffer.text(), "b");
+    buffer.undo().unwrap();
+    assert_eq!(*buffer.text(), "xyzb");
+    buffer.undo().unwrap();
+    assert_eq!(*buffer.text(), "ab");
+}
