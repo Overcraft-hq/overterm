@@ -44,6 +44,31 @@ pub struct FakeContainer {
     pub env: Vec<String>,
     /// When it was made, in seconds.
     pub created: i64,
+    /// Its image's ID, as the list says it.
+    pub image_id: String,
+}
+
+/// An image the fake engine has.
+#[derive(Clone, Debug)]
+pub struct FakeImage {
+    pub id: String,
+    pub tags: Vec<String>,
+    /// Go's name, as inspect says it: amd64, arm64.
+    pub architecture: String,
+}
+
+impl FakeImage {
+    pub fn new(id: &str, tag: &str, architecture: &str) -> FakeImage {
+        FakeImage {
+            id: id.to_owned(),
+            tags: vec![tag.to_owned()],
+            architecture: architecture.to_owned(),
+        }
+    }
+
+    fn summary(&self) -> Value {
+        json!({"Id": self.id, "RepoTags": self.tags, "Created": 1, "Size": 1000})
+    }
 }
 
 impl FakeContainer {
@@ -59,6 +84,7 @@ impl FakeContainer {
             ports: Vec::new(),
             env: Vec::new(),
             created: 1_700_000_000,
+            image_id: "sha256:0000".to_owned(),
         }
     }
 
@@ -76,7 +102,7 @@ impl FakeContainer {
 
     fn summary(&self) -> Value {
         json!({
-            "Id": self.id, "Names": [format!("/{}", self.name)], "Image": self.image, "ImageID": "sha256:0000",
+            "Id": self.id, "Names": [format!("/{}", self.name)], "Image": self.image, "ImageID": self.image_id,
             "Created": self.created, "State": self.state,
             "Status": if self.state == "running" { "Up 2 minutes" } else { "Exited (0) 1 minute ago" },
             "Labels": self.labels,
@@ -99,6 +125,7 @@ impl FakeContainer {
 #[derive(Default)]
 struct State {
     containers: Vec<FakeContainer>,
+    images: Vec<FakeImage>,
     requests: Vec<Recorded>,
     api_version: String,
     /// `/events` held open, its lines sent as they are emitted (`hold_events`).
@@ -168,6 +195,7 @@ impl FakeEngine {
     fn made(containers: Vec<FakeContainer>, listening: Listening) -> FakeEngine {
         let state = State {
             containers,
+            images: vec![FakeImage::new("sha256:0000", "fake:latest", "arm64")],
             requests: Vec::new(),
             api_version: "1.44".to_owned(),
             holding: false,
@@ -230,6 +258,21 @@ impl FakeEngine {
             };
             locked.emit("container", action, id);
         }
+    }
+
+    /// One more image, `pull` said.
+    pub fn add_image(&self, image: FakeImage) {
+        let mut state = lock(&self.state);
+        let id = image.id.clone();
+        state.images.push(image);
+        state.emit("image", "pull", &id);
+    }
+
+    /// An image gone, `delete` said.
+    pub fn remove_image(&self, id: &str) {
+        let mut state = lock(&self.state);
+        state.images.retain(|it| it.id != id);
+        state.emit("image", "delete", id);
     }
 
     /// `/events` held open from now on, as an engine's is: each line sent
@@ -439,17 +482,41 @@ fn route(method: &str, full: &str, state: &Mutex<State>) -> Answer {
             200,
             &Value::Array(state.containers.iter().map(FakeContainer::summary).collect()),
         ),
-        ("GET", ["images", "json"]) => Answer::json(
+        ("GET", ["images", "json"]) => {
+            Answer::json(200, &Value::Array(state.images.iter().map(FakeImage::summary).collect()))
+        }
+        ("GET", ["images", id, "json"]) => match state.images.iter().find(|it| it.id == *id) {
+            Some(image) => Answer::json(
+                200,
+                &json!({"Id": image.id, "Os": "linux", "Architecture": image.architecture}),
+            ),
+            None => Answer::error(404, &format!("No such image: {id}")),
+        },
+        ("GET", ["system", "df"]) => Answer::json(
             200,
-            &json!([{"Id": "sha256:0000", "RepoTags": ["fake:latest"], "Created": 1, "Size": 1000}]),
+            &json!({
+                "LayersSize": 1000 * state.images.len(),
+                "Images": state.images.iter().map(FakeImage::summary).collect::<Vec<_>>(),
+                "Containers": [],
+                "Volumes": [
+                    {"Name": "data", "Driver": "local", "Mountpoint": "/fake/data", "UsageData": {"Size": 2048, "RefCount": 1}},
+                    {"Name": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "Driver": "local", "Mountpoint": "/fake/anon", "Labels": {"com.docker.volume.anonymous": ""}},
+                    {"Name": "cache", "Driver": "local", "Mountpoint": "/fake/cache"}
+                ],
+                "BuildCache": []
+            }),
         ),
         ("GET", ["volumes"]) => Answer::json(
             200,
             &json!({"Volumes": [{"Name": "data", "Driver": "local", "Mountpoint": "/fake/data"}]}),
         ),
-        ("GET", ["networks"]) => {
-            Answer::json(200, &json!([{"Name": "bridge", "Id": "n1", "Driver": "bridge"}]))
-        }
+        ("GET", ["networks"]) => Answer::json(
+            200,
+            &json!([
+                {"Name": "bridge", "Id": "n1", "Driver": "bridge"},
+                {"Name": "shop_default", "Id": "n2", "Driver": "bridge"}
+            ]),
+        ),
         ("GET", ["events"]) if state.holding => {
             let (sender, receiver) = channel();
             state.feeds.push(sender);

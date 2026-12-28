@@ -14,8 +14,8 @@ use overterm_database::origin::{Origin, Place};
 use overterm_docker::database::address::{EngineConnection, address};
 use overterm_docker::endpoint::Endpoint;
 use overterm_docker::engine::ContainerAction;
-use overterm_docker::fake::{FakeContainer, FakeEngine};
-use overterm_docker::model::{Change, DockerModel, Options};
+use overterm_docker::fake::{FakeContainer, FakeEngine, FakeImage};
+use overterm_docker::model::{Change, DockerModel, Options, Resource};
 use overterm_docker::runtime::{Runtime, Status};
 use overterm_net::Net;
 
@@ -405,4 +405,152 @@ fn the_last_handle_gone_ends_the_watch() {
     assert!(other.is_watching(), "a clone is the same model");
     drop(other);
     until("given up", || fake.engine.event_streams() == 0);
+}
+
+fn reads(fake: &Fake, path: &str) -> usize {
+    fake.engine.requests().iter().filter(|it| it.path.contains(path)).count()
+}
+
+#[test]
+fn images_volumes_and_networks_are_read_while_wanted() {
+    let fake = fake(vec![FakeContainer::new("w", "web", "nginx")]);
+    let model = model(&fake);
+    let changes = model.subscribe();
+    model.want(Resource::Images);
+    model.want(Resource::Volumes);
+    model.want(Resource::Networks);
+    assert!(model.is_wanted(Resource::Images));
+    until("read", || {
+        !model.images().is_empty() && !model.volumes().is_empty() && !model.networks().is_empty()
+    });
+    let tags = |model: &DockerModel| {
+        model.images().iter().map(|it| it.tags().join(",")).collect::<Vec<_>>()
+    };
+    assert_eq!(tags(&model), ["fake:latest"]);
+    let volumes: Vec<String> = model.volumes().iter().map(|it| it.short_name()).collect();
+    assert_eq!(volumes, ["cache", "data", "0123456789ab"], "named first, each by name");
+    assert_eq!(model.snapshot().disk_usage.and_then(|it| it.layers_size), Some(1000));
+    let networks: Vec<String> = model.networks().iter().map(|it| it.name.clone()).collect();
+    assert_eq!(networks, ["shop_default", "bridge"], "Docker's own last");
+    let said = drain(&changes);
+    for resource in [Resource::Images, Resource::Volumes, Resource::Networks] {
+        assert!(said.contains(&Change::Resource(resource)), "{said:?}");
+    }
+
+    // An image's event reads the images again; untagged ones go last.
+    until("following", || fake.engine.event_streams() == 1);
+    fake.engine.add_image(FakeImage {
+        id: "sha256:9999".into(),
+        tags: vec![],
+        architecture: "arm64".into(),
+    });
+    fake.engine.add_image(FakeImage::new("sha256:1111", "alpine:3", "arm64"));
+    until("pulled", || model.images().len() == 3);
+    assert_eq!(tags(&model), ["alpine:3", "fake:latest", ""]);
+    // Wanted no more: its events read nothing.
+    model.unwant(Resource::Images);
+    assert!(!model.is_wanted(Resource::Images));
+    std::thread::sleep(Duration::from_millis(100));
+    let before = reads(&fake, "/images/json");
+    fake.engine.remove_image("sha256:9999");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(reads(&fake, "/images/json"), before);
+    let before = reads(&fake, "/system/df");
+    fake.engine.emit("volume", "create", "more");
+    until("the volumes read again", || reads(&fake, "/system/df") > before);
+    model.stop();
+    assert!(model.images().is_empty() && model.volumes().is_empty() && model.networks().is_empty());
+    assert_eq!(model.snapshot().disk_usage, None);
+}
+
+#[test]
+fn a_want_keeps_a_look_watching() {
+    let fake = fake(vec![FakeContainer::new("w", "web", "nginx")]);
+    let model = model(&fake);
+    model.look();
+    model.want(Resource::Networks);
+    model.end_look();
+    assert!(model.is_watching(), "a section still wants its networks");
+    until("read", || !model.networks().is_empty());
+}
+
+fn amd64(fake: &Fake) -> FakeContainer {
+    fake.engine.add_image(FakeImage::new("sha256:amd", "legacy:1", "amd64"));
+    let mut container = FakeContainer::new("old", "legacy", "legacy:1");
+    container.image_id = "sha256:amd".into();
+    container
+}
+
+#[test]
+fn a_platform_is_read_for_what_shows_it_once_till_an_image_event() {
+    let fake = fake(vec![FakeContainer::new("w", "web", "nginx")]);
+    let container = amd64(&fake);
+    fake.engine.add(container);
+    let model = model(&fake);
+    model.start();
+    until("listed", || model.containers().len() == 2);
+    until("the engine's platform", || model.engine_platform().is_some());
+    assert_eq!(model.engine_platform().map(|it| it.to_string()).as_deref(), Some("linux/arm64"));
+    let legacy = model.container("legacy").expect("listed");
+    let web = model.container("web").expect("listed");
+    assert_eq!(model.platform_key_of(&legacy), "sha256:amd#0");
+    model.want_platform_of(&legacy);
+    model.want_platform_of(&web);
+    until("read", || model.platform_of(&legacy).is_some() && model.platform_of(&web).is_some());
+    assert_eq!(model.platform_of(&legacy).map(|it| it.to_string()).as_deref(), Some("linux/amd64"));
+    assert_eq!(
+        model.emulation_of(&legacy).map(|it| it.title()).as_deref(),
+        Some("Emulated: linux/amd64 on a linux/arm64 engine")
+    );
+    assert_eq!(model.emulation_of(&web), None, "native");
+    assert_eq!(
+        model.emulation_of_image(Some("sha256:amd")).map(|it| it.image.to_string()).as_deref(),
+        Some("linux/amd64")
+    );
+    until("kept to what its image said", || {
+        model.snapshot().container_platforms.contains_key("old")
+    });
+    assert_eq!(model.platform_key_of(&legacy), "old", "settled");
+    let inspected = reads(&fake, "/images/sha256:amd/json");
+    assert_eq!(inspected, 1);
+    model.want_platform(Some("sha256:amd"));
+    model.want_platform(Some("sha256:0000"));
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(reads(&fake, "/images/sha256:amd/json"), 1, "asked once till an image event");
+
+    // An image event: what shows asks again once the burst settles.
+    until("following", || fake.engine.event_streams() == 1);
+    fake.engine.emit("image", "tag", "sha256:0000");
+    until("a new epoch", || model.snapshot().platform_epoch == 1);
+    assert_eq!(model.platform_key(Some("sha256:0000")), "sha256:0000#1");
+    model.want_platform(Some("sha256:0000"));
+    until("read again", || reads(&fake, "/images/sha256:0000/json") == 2);
+    model.stop();
+    assert!(
+        model.snapshot().platforms.is_empty() && model.snapshot().container_platforms.is_empty()
+    );
+}
+
+#[test]
+fn an_agent_waits_for_the_platforms_it_asks_about() {
+    let fake = fake(vec![]);
+    let container = amd64(&fake);
+    fake.engine.add(container);
+    let model = model(&fake);
+    assert!(model.read_platforms(&["sha256:amd".into()]).is_empty(), "nothing before a connection");
+    model.start();
+    until("the engine's platform", || model.engine_platform().is_some());
+    let found = model.read_platforms(&["sha256:amd".into(), "sha256:gone".into(), String::new()]);
+    assert_eq!(
+        found.iter().map(|(id, it)| format!("{id} {it}")).collect::<Vec<_>>(),
+        ["sha256:amd linux/amd64"],
+        "a miss left out"
+    );
+    let before = reads(&fake, "/images/");
+    assert_eq!(model.read_platforms(&["sha256:gone".into()]).len(), 0);
+    assert_eq!(reads(&fake, "/images/"), before, "a miss isn't asked again till an image event");
+    until("listed", || model.containers().len() == 1);
+    let containers = model.containers();
+    model.read_platforms_for(&containers);
+    until("pinned", || model.snapshot().container_platforms.contains_key("old"));
 }
