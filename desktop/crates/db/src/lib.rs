@@ -12,6 +12,7 @@
 //! | `edit` | a result's rows edited: whether, the Save's statements, its question |
 //! | `row` | a row's values in a sheet, into the grid's edits |
 //! | `server` | a connection's Server page: its tabs, read only while shown |
+//! | `users` | a connection's users and grants, a change asked first, sent once |
 //! | `statements` | what the page writes (a table's rows) and asks before a run (pure) |
 //! | `sheet` | the form, over the window; its secrets kept in memory until Save |
 //! | `secret` | a password's field: dots, never copied out |
@@ -41,6 +42,7 @@ mod statements;
 #[cfg(test)]
 mod tests;
 mod tree;
+mod users;
 mod view;
 
 pub use console::Wishes;
