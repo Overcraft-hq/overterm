@@ -129,6 +129,7 @@ fn a_shell_is_greyed_when_it_doesnt_run(cx: &mut TestAppContext) {
             "Follow Logs in a Tab",
             "Settings…",
             "Rename…",
+            "Save as Image…",
             "Copy Name",
             "Copy ID",
             "Remove…"
@@ -284,4 +285,30 @@ fn a_rename_says_why_a_name_wont_do(cx: &mut TestAppContext) {
     assert!(stage.update(|it, _, _| it.asked.is_none()), "asked before the sheet");
     stage.answer("say yes");
     assert!(stage.update(|it, _, _| it.asked.is_some()));
+}
+
+#[gpui::test]
+fn a_container_is_saved_as_an_image_its_secrets_left_out(cx: &mut TestAppContext) {
+    let mut containers = super::shop();
+    containers[3].env = vec!["REDIS_PASSWORD=hunter22".into()];
+    let mut stage = Stage::with(containers, cx);
+    stage.toggle();
+    stage.until("the containers are there", |it| it.containers().len() == 4);
+    stage.choose("cache");
+    stage.update(|it, window, cx| {
+        let container = it.lead_container(cx).unwrap();
+        it.ask_save_as_image(container, window, cx);
+    });
+    stage.until("the sheet", |it| it.update(|it, _, _| it.asked.is_some()));
+    let about = stage.update(|it, _, cx| {
+        it.asked.as_ref().and_then(|it| it.sheet.read(cx).about.clone()).unwrap_or_default()
+    });
+    assert!(about.contains("Its env's secrets (REDIS_PASSWORD) are left out."), "{about}");
+    stage.type_in_sheet(0, "Shop/Cache:1");
+    assert_eq!(stage.sheet_problem().as_deref(), Some("An image's name is lower-case."));
+    stage.type_in_sheet(0, "shop/cache:1");
+    stage.answer("ask yes");
+    stage.until("saved", |it| it.said().is_some_and(|it| it.starts_with("cache is the image")));
+    let commits = stage.fake.engine.requests().into_iter().filter(|it| it.path.contains("/commit"));
+    assert_eq!(commits.count(), 2, "made anew where the store isn't known: the secret out of it");
 }

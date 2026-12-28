@@ -60,6 +60,8 @@ pub enum Does {
     Settings(Box<ContainerSummary>),
     /// The rename sheet.
     Rename(Box<ContainerSummary>),
+    /// Its inspect read, then the name asked.
+    SaveAsImage(Box<ContainerSummary>),
     /// `up` or `down` of a project, in a tab; down asked first.
     Compose(ComposeProject, &'static str),
     Copy(String),
@@ -209,6 +211,8 @@ impl DockerPage {
             let settings = verb("Settings…", Some(","), Does::Settings(Box::new(lead.clone())));
             verbs.push(settings.refused(one).apart());
             verbs.push(verb("Rename…", None, Does::Rename(Box::new(lead.clone()))).refused(one));
+            let save = verb("Save as Image…", None, Does::SaveAsImage(Box::new(lead.clone())));
+            verbs.push(save.refused(one));
         }
         let made = self.made(cx);
         let names: Vec<String> = rows.iter().map(|it| it.text(Col::Name, &made)).collect();
@@ -334,6 +338,7 @@ impl DockerPage {
             Does::ShellHere(container) => self.open_shell_here(&container, window, cx),
             Does::Settings(container) => self.edit_settings(*container, window, cx),
             Does::Rename(container) => self.ask_rename(*container, window, cx),
+            Does::SaveAsImage(container) => self.ask_save_as_image(*container, window, cx),
             Does::Compose(project, verb) => self.compose(project, verb, window, cx),
             Does::Copy(text) => {
                 let _ = self.window.update(cx, |it, cx| it.copy(text, cx));

@@ -3503,6 +3503,11 @@ which section it shows and what the person made of each.
   (`overterm_docker::settings`: what the engine would refuse said as it is typed, the same
   `docker update` line under it; only what changed is sent), and its name (`docker rename`; a
   compose service's container asked about first, a name another has said back in the sheet).
+- **Save as Image…** (`change`): the container's inspect, typed (`overterm_docker::detail`), and
+  its image's env read first, so the sheet says what is left out — its env's secrets, Compose's
+  and Testcontainers' labels — and what can't be (a password in its command, `commit::plan`);
+  the name checked as it is typed; committed with those blanked, twice where the image store
+  isn't containerd's (`Engine::commit_anew`: its helper removed), Images read again after.
 - **The Logs tab is the shared log pane** (`overterm-log-pane`, `desktop/crates/logs`):
   Swift's `LogsPane` — the filter as words or a regular expression, picking or marking, the
   level, a merged feed's source, the errors strip and pins, Copy Lines, Save As, Follow Logs
