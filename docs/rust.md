@@ -2563,7 +2563,8 @@ Terminal). Its rules are `overterm-browser`'s; the page is `overterm-webview`'s.
 - **Agents** (`agents`, given through the bridge as the feature Browser, on
   with `browser.enabled` and `browser.agentControl`, only where a page can be
   laid): `browser_navigate`, `_snapshot`, `_click`, `_type`, `_hover`, `_back`,
-  `_reload`, `_tabs`, `_tab_new`, `_tab_select`, `_tab_close`, on the pages of
+  `_reload`, `_scroll`, `_press`, `_select`, `_wait` (its `network_idle` not yet
+  checked, and said so), `_tabs`, `_tab_new`, `_tab_select`, `_tab_close`, on the pages of
   the agent's own tab. A tool runs on a bridge thread and asks the interface's
   thread what it needs (`Ask`); the app finds the pane's tab and hands it to
   that window's column (`serve`). The scripts are Swift's, word for word
@@ -2575,7 +2576,7 @@ Terminal). Its rules are `overterm-browser`'s; the page is `overterm-webview`'s.
   in front brings the browser beside the terminal.
 
 Still to come: the other agents' tools (screenshot with its mask, console,
-network, evaluate, wait, scroll, press, select, dialogs, cookies, storage), the
+network, evaluate, dialogs, cookies, storage), the
 page's own navigation held to the allowed hosts while an agent's call runs, the
 driving band (Take Over, Give Back, Stop), the console,
 network and storage drawer and the status line's counts, the new page's

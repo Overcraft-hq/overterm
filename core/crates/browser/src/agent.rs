@@ -11,7 +11,8 @@
 use std::sync::LazyLock;
 
 use regex::Regex;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
+use unicode_segmentation::UnicodeSegmentation as _;
 
 /// The mask a secret field's value is given.
 pub const SECRET_MASK: &str = "‹hidden›";
@@ -193,6 +194,113 @@ for (const [type, bubbles] of [['pointerover', true], ['pointerenter', false], [
 }
 return 'ok';"#;
 
+pub const SCROLL: &str = r#"const el = ref ? __ot.find(ref) : null;
+if (ref && !el) return JSON.stringify({missing: true});
+if (el && !direction && !to) el.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
+const doc = el ? el.ownerDocument : document;
+const pageScroller = doc.scrollingElement || doc.documentElement;
+const target = el && (direction || to) ? el : pageScroller;
+const view = __ot.view(target);
+const isPage = target === pageScroller;
+const height = isPage ? view.innerHeight : target.clientHeight;
+const width = isPage ? view.innerWidth : target.clientWidth;
+if (to === 'top') target.scrollTo({top: 0, behavior: 'instant'});
+else if (to === 'bottom') target.scrollTo({top: target.scrollHeight, behavior: 'instant'});
+else if (to === 'left') target.scrollTo({left: 0, behavior: 'instant'});
+else if (to === 'right') target.scrollTo({left: target.scrollWidth, behavior: 'instant'});
+if (direction) {
+  const vertical = direction === 'up' || direction === 'down';
+  const d = amount > 0 ? amount : Math.round((vertical ? height : width) * 0.8);
+  target.scrollBy({left: direction === 'left' ? -d : direction === 'right' ? d : 0, top: direction === 'up' ? -d : direction === 'down' ? d : 0, behavior: 'instant'});
+}
+return JSON.stringify({x: target.scrollLeft, y: target.scrollTop, maxX: Math.max(0, target.scrollWidth - width), maxY: Math.max(0, target.scrollHeight - height)});"#;
+
+pub const PRESS_KEY: &str = r#"let target = ref ? __ot.find(ref) : __ot.active();
+if (ref && !target) return JSON.stringify({missing: true});
+if (ref && target.focus) target.focus();
+if (!target || target === document.documentElement) target = document.body || document.documentElement;
+const init = {key, code, keyCode, which: keyCode, ctrlKey: ctrl, shiftKey: shift, altKey: alt, metaKey: meta, bubbles: true, cancelable: true, composed: true};
+const doc = target.ownerDocument || document;
+const textField = (t) => !t.readOnly && !t.disabled && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT'
+  && ['text', 'search', 'email', 'url', 'tel', 'password', 'number', ''].includes((t.getAttribute('type') || '').toLowerCase())));
+const setValue = (t, value) => {
+  const proto = t.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, 'value').set.call(t, value);
+};
+const insert = (t, s) => {
+  try {
+    if (t.selectionStart === null) throw 0;
+    t.setRangeText(s, t.selectionStart, t.selectionEnd, 'end');
+  } catch (e) { setValue(t, t.value + s); }
+  t.dispatchEvent(new InputEvent('input', {bubbles: true, composed: true, inputType: 'insertText', data: s}));
+};
+let did = '';
+const down = target.dispatchEvent(new KeyboardEvent('keydown', init));
+if (!down) did = 'the page took it';
+else {
+  if (printable || key === 'Enter') target.dispatchEvent(new KeyboardEvent('keypress', Object.assign({charCode: key === 'Enter' ? 13 : key.charCodeAt(0)}, init)));
+  if (printable && textField(target)) { insert(target, key); did = 'typed'; }
+  else if (printable && target.isContentEditable) { doc.execCommand('insertText', false, key); did = 'typed'; }
+  else if (key === 'Backspace' && textField(target)) {
+    try {
+      let s = target.selectionStart, e = target.selectionEnd;
+      if (s === null) throw 0;
+      if (s === e && s > 0) s--;
+      target.setRangeText('', s, e, 'end');
+    } catch (x) { setValue(target, target.value.slice(0, -1)); }
+    target.dispatchEvent(new InputEvent('input', {bubbles: true, composed: true, inputType: 'deleteContentBackward'}));
+    did = 'deleted';
+  } else if (key === 'Enter') {
+    if (target.tagName === 'TEXTAREA') { insert(target, '\n'); did = 'new line'; }
+    else if (target.tagName === 'INPUT' && target.form) { target.form.requestSubmit ? target.form.requestSubmit() : target.form.submit(); did = 'submitted'; }
+    else if (['BUTTON', 'A', 'SUMMARY'].includes(target.tagName) || target.getAttribute('role') === 'button') { target.click(); did = 'clicked'; }
+  } else if (key === ' ' && (['BUTTON', 'SUMMARY'].includes(target.tagName) || ['checkbox', 'radio'].includes(target.type) || target.getAttribute('role') === 'button')) {
+    target.click(); did = 'clicked';
+  } else if (key === 'Tab') {
+    const all = Array.from(doc.querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex],[contenteditable=true]'))
+      .filter(e => e.tabIndex >= 0 && !e.disabled && e.type !== 'hidden' && __ot.visible(e));
+    if (all.length) {
+      const at = all.indexOf(target);
+      const next = shift ? (at <= 0 ? all.length - 1 : at - 1) : (at + 1) % all.length;
+      all[next].focus();
+      did = 'focus moved';
+    }
+  }
+}
+target.dispatchEvent(new KeyboardEvent('keyup', init));
+return JSON.stringify({did});"#;
+
+pub const SELECT: &str = r#"const el = __ot.find(ref);
+if (!el) return JSON.stringify({missing: true});
+if (el.tagName !== 'SELECT') return JSON.stringify({notSelect: el.getAttribute('role') || el.tagName.toLowerCase()});
+if (el.disabled) return JSON.stringify({disabled: true});
+const options = Array.from(el.options);
+const label = o => (o.label || o.text || '').trim();
+const picked = [], unknown = [];
+for (const v of values) {
+  const o = options.find(o => o.value === v) || options.find(o => label(o) === v) || options.find(o => label(o).toLowerCase() === String(v).toLowerCase());
+  if (o && !o.disabled) picked.push(o); else unknown.push(v);
+}
+if (unknown.length) return JSON.stringify({unknown, options: options.slice(0, 30).map(label)});
+if (!el.multiple && picked.length > 1) return JSON.stringify({single: true});
+el.focus();
+for (const o of options) o.selected = picked.includes(o);
+el.dispatchEvent(new Event('input', {bubbles: true, composed: true}));
+el.dispatchEvent(new Event('change', {bubbles: true}));
+return JSON.stringify({chosen: picked.map(label)});"#;
+
+pub const PROBE: &str = r#"let shown = false;
+if (selector) {
+  for (const root of __ot.roots()) {
+    let found;
+    try { found = root.querySelectorAll(selector); } catch (e) { return JSON.stringify({bad: String(e.message)}); }
+    for (const el of found) { if (__ot.visible(el)) { shown = true; break; } }
+    if (shown) break;
+  }
+}
+const said = text ? __ot.texts().some(t => t.includes(text)) : false;
+return JSON.stringify({selector: shown, text: said, url: location.href});"#;
+
 /// `body` after its arguments and the walk every script starts with: what a
 /// web view runs. Each argument is a constant of its name, its value JSON.
 pub fn script(body: &str, arguments: &Map<String, Value>) -> String {
@@ -324,4 +432,201 @@ pub fn describe(page: &Map<String, Value>) -> String {
         out.push_str(&format!("\n(text cut at {SNAPSHOT_TEXT_LIMIT} of {total} characters)"));
     }
     out
+}
+
+/// `browser_wait`'s timeout, in seconds, when none is given, and the most.
+pub const DEFAULT_WAIT: f64 = 10.0;
+pub const MAX_WAIT: f64 = 30.0;
+
+/// A wait's timeout as given, bounded.
+pub fn wait_timeout(given: Option<&Value>) -> f64 {
+    let seconds = given.and_then(Value::as_f64).unwrap_or(DEFAULT_WAIT);
+    seconds.clamp(0.1, MAX_WAIT)
+}
+
+/// A number as Foundation writes it in JSON: a whole one without a point.
+pub fn json_number(it: f64) -> Value {
+    if it.fract() == 0.0 && it.abs() < 9.0e15 { json!(it as i64) } else { json!(it) }
+}
+
+/// A key as the page's KeyboardEvent says it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Key {
+    pub key: String,
+    pub code: String,
+    pub key_code: u32,
+    pub control: bool,
+    pub shift: bool,
+    pub alt: bool,
+    pub meta: bool,
+}
+
+/// What a person sees as one character: Swift's `Character`.
+fn characters(text: &str) -> usize {
+    text.graphemes(true).count()
+}
+
+impl Key {
+    /// A character typed into a field: one character, no Control or Meta.
+    pub fn is_printable(&self) -> bool {
+        characters(&self.key) == 1 && !self.control && !self.meta
+    }
+
+    /// What the press script is given.
+    pub fn arguments(&self) -> Map<String, Value> {
+        let mut out = Map::new();
+        out.insert("key".into(), json!(self.key));
+        out.insert("code".into(), json!(self.code));
+        out.insert("keyCode".into(), json!(self.key_code));
+        out.insert("ctrl".into(), json!(self.control));
+        out.insert("shift".into(), json!(self.shift));
+        out.insert("alt".into(), json!(self.alt));
+        out.insert("meta".into(), json!(self.meta));
+        out.insert("printable".into(), json!(self.is_printable()));
+        out
+    }
+}
+
+fn named(name: &str) -> Option<(&'static str, &'static str, u32)> {
+    Some(match name {
+        "enter" | "return" => ("Enter", "Enter", 13),
+        "tab" => ("Tab", "Tab", 9),
+        "escape" | "esc" => ("Escape", "Escape", 27),
+        "backspace" => ("Backspace", "Backspace", 8),
+        "delete" => ("Delete", "Delete", 46),
+        "space" | "spacebar" => (" ", "Space", 32),
+        "arrowup" | "up" => ("ArrowUp", "ArrowUp", 38),
+        "arrowdown" | "down" => ("ArrowDown", "ArrowDown", 40),
+        "arrowleft" | "left" => ("ArrowLeft", "ArrowLeft", 37),
+        "arrowright" | "right" => ("ArrowRight", "ArrowRight", 39),
+        "home" => ("Home", "Home", 36),
+        "end" => ("End", "End", 35),
+        "pageup" => ("PageUp", "PageUp", 33),
+        "pagedown" => ("PageDown", "PageDown", 34),
+        "insert" => ("Insert", "Insert", 45),
+        _ => return None,
+    })
+}
+
+/// `Enter`, `a`, `Control+a`, `Shift+Tab`, `Meta+Shift+K`, `F5`, `+`: none
+/// for what isn't one key.
+pub fn key(text: &str) -> Option<Key> {
+    // Foundation's `.whitespaces`: spaces and tabs, not line ends.
+    let trimmed = text.trim_matches(|it: char| {
+        it == '\t'
+            || (it.is_whitespace()
+                && !matches!(
+                    it,
+                    '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+                ))
+    });
+    if trimmed.is_empty() || characters(trimmed) > 40 {
+        return None;
+    }
+    let mut parts: Vec<&str> =
+        if trimmed == "+" { vec!["+"] } else { trimmed.split('+').collect() };
+    // "Control++": the last key is the plus.
+    if let Some(held) = trimmed.strip_suffix("++") {
+        parts = held.split('+').collect();
+        parts.push("+");
+    }
+    let last = parts.pop().filter(|it| !it.is_empty())?;
+    let mut made = Key::default();
+    for modifier in parts {
+        match modifier.to_lowercase().as_str() {
+            "control" | "ctrl" => made.control = true,
+            "shift" => made.shift = true,
+            "alt" | "option" | "opt" => made.alt = true,
+            "meta" | "cmd" | "command" | "super" => made.meta = true,
+            _ => return None,
+        }
+    }
+    let count = characters(last);
+    let lowered = last.to_lowercase();
+    if let Some((key, code, key_code)) = named(&lowered) {
+        (made.key, made.code, made.key_code) = (key.into(), code.into(), key_code);
+    } else if (2..=3).contains(&count)
+        && lowered.starts_with('f')
+        && let Some(number) = swift_int(&last[1..]).filter(|it| (1..=12).contains(it))
+    {
+        made.key = format!("F{number}");
+        made.code = made.key.clone();
+        made.key_code = 111 + number as u32;
+    } else if count == 1 {
+        let scalar = last.chars().next()?;
+        let upper = last.to_uppercase();
+        if scalar.is_ascii_alphabetic() {
+            made.key = if made.shift { upper.clone() } else { last.to_owned() };
+            made.code = format!("Key{upper}");
+            made.key_code = upper.chars().next().map_or(0, u32::from);
+        } else if scalar.is_ascii_digit() {
+            made.key = last.to_owned();
+            made.code = format!("Digit{last}");
+            made.key_code = u32::from(scalar);
+        } else {
+            made.key = last.to_owned();
+        }
+    } else {
+        return None;
+    }
+    Some(made)
+}
+
+/// `Int(String)`: digits with a sign in front at most.
+fn swift_int(text: &str) -> Option<i64> {
+    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+    if digits.is_empty() || !digits.bytes().all(|it| it.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
+}
+
+/// Where a page or an element is scrolled, as the script read it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ScrollPlace {
+    pub x: f64,
+    pub y: f64,
+    pub max_x: f64,
+    pub max_y: f64,
+}
+
+impl ScrollPlace {
+    pub fn described(&self) -> String {
+        let int = |it: f64| it.trunc() as i64;
+        let mut out = format!("Scrolled to y={} of {}", int(self.y), int(self.max_y));
+        if self.max_x > 0.0 {
+            out.push_str(&format!(", x={} of {}", int(self.x), int(self.max_x)));
+        }
+        if self.max_y > 0.0 && self.y >= self.max_y - 1.0 {
+            out.push_str(" (the bottom)");
+        } else if self.y <= 0.0 {
+            out.push_str(" (the top)");
+        }
+        out + "."
+    }
+}
+
+/// `browser_scroll`'s arguments, checked: a direction or an edge, or a ref
+/// alone. What the scroll script is given, or what the agent is told.
+pub fn scroll_arguments(arguments: &Map<String, Value>) -> Result<Map<String, Value>, String> {
+    let text = |name: &str| arguments.get(name).and_then(Value::as_str);
+    let (element, direction, to) = (text("ref"), text("direction"), text("to"));
+    if direction.is_some_and(|it| !["up", "down", "left", "right"].contains(&it)) {
+        return Err("browser_scroll's direction is up, down, left or right.".into());
+    }
+    if to.is_some_and(|it| !["top", "bottom", "left", "right"].contains(&it)) {
+        return Err("browser_scroll's to is top, bottom, left or right.".into());
+    }
+    if direction.is_none() && to.is_none() && element.is_none_or(str::is_empty) {
+        return Err(
+            "browser_scroll needs a direction, a “to” edge, or a ref to scroll into view.".into()
+        );
+    }
+    let amount = arguments.get("amount").and_then(Value::as_f64);
+    let mut out = Map::new();
+    out.insert("ref".into(), json!(element.unwrap_or_default()));
+    out.insert("direction".into(), json!(direction.unwrap_or_default()));
+    out.insert("to".into(), json!(to.unwrap_or_default()));
+    out.insert("amount".into(), json_number(amount.map_or(0.0, |it| it.clamp(1.0, 100_000.0))));
+    Ok(out)
 }

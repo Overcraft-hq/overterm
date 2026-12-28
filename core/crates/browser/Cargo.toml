@@ -14,6 +14,8 @@ workspace = true
 regex.workspace = true
 # A tool's arguments are described as JSON Schema.
 serde_json.workspace = true
+# A key's length as Swift counts it: what a person sees as one character.
+unicode-segmentation.workspace = true
 
 [dev-dependencies]
 overterm-answers = { path = "../answers" }

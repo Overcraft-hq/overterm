@@ -33,3 +33,46 @@ fn a_scripts_arguments_come_before_it_as_constants() {
     );
     assert!(script.ends_with("return 'ok';"));
 }
+
+#[test]
+fn keys() {
+    load("browser", "agent-key").check(|input| match agent::key(input.as_str().unwrap()) {
+        None => Value::Null,
+        Some(key) => json!({
+            "key": key.key, "code": key.code, "keyCode": key.key_code, "control": key.control,
+            "shift": key.shift, "alt": key.alt, "meta": key.meta, "printable": key.is_printable(),
+        }),
+    });
+}
+
+#[test]
+fn wait_timeouts() {
+    load("browser", "agent-wait-timeout").check(|input| {
+        let given = input.get("timeout").filter(|it| !it.is_null());
+        agent::json_number(agent::wait_timeout(given))
+    });
+}
+
+#[test]
+fn scroll_arguments() {
+    load("browser", "agent-scroll-arguments").check(|input| {
+        match agent::scroll_arguments(input.as_object().unwrap()) {
+            Ok(arguments) => json!({"arguments": arguments}),
+            Err(error) => json!({"error": error}),
+        }
+    });
+}
+
+#[test]
+fn scroll_places() {
+    load("browser", "agent-scroll-place").check(|input| {
+        let number = |name: &str| input[name].as_f64().unwrap();
+        let place = agent::ScrollPlace {
+            x: number("x"),
+            y: number("y"),
+            max_x: number("maxX"),
+            max_y: number("maxY"),
+        };
+        json!(place.described())
+    });
+}
