@@ -27,7 +27,7 @@ use overterm_disk::text;
 use overterm_window::Confirmation;
 
 use crate::around::{Around, Docker, Watching};
-use crate::folders::Ticked;
+use crate::folders::{Folder, Ticked};
 use crate::hands::Hands;
 use crate::keys::NOTHING_CHOSEN;
 use crate::making::{At, Row};
@@ -84,6 +84,16 @@ impl Scene {
         let looks = Looks { known: &known, git, watch: &watch };
         let ask = |may: &[(Item, Place)], left: &[Left]| words(self, &known, may, left);
         self.cleaner.ask_to_move(items, source, looks, ask)
+    }
+
+    /// One is looked at, to be deleted for good. Its name is typed each time.
+    fn ask_to_delete(&self, row: &review::Row, source: &Source) -> Result<Asked, Left> {
+        let known = self.known();
+        let folders = [&*row.item.path];
+        let watching = Watching::over(&folders, &*self.around, &self.docker, &self.checkouts);
+        let watch = |folder: &Path| Some(watching.live(folder));
+        let looks = Looks { known: &known, git: &*self.classes, watch: &watch };
+        self.cleaner.ask_to_delete(row, source, looks)
     }
 
     /// The person said yes to it.
@@ -247,25 +257,49 @@ impl DiskPage {
 
     /// The one chosen folder. Several are ticked, so that each is meant.
     pub(crate) fn move_chosen(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let Some(reading) = self.opened_folder().map(|it| it.reading.clone()) else {
-            return self.refuse(NOTHING_CHOSEN, cx);
+        const SEVERAL: &str = "Tick each of them with x, then ⌫ reviews them together";
+        match self.chosen_one(|it| it.refusal.as_ref(), SEVERAL) {
+            Ok(ticked) => self.review(ticked, window, cx),
+            Err(why) => self.refuse(why, cx),
+        }
+    }
+
+    /// The one chosen folder, gone at once and for good: build output alone. What is
+    /// ticked isn't meant.
+    pub(crate) fn delete_chosen(&mut self, window: &Window, cx: &mut Context<Self>) {
+        const SEVERAL: &str = "One folder at a time is deleted permanently";
+        let ticked = match self.chosen_one(|it| it.no_delete.as_ref(), SEVERAL) {
+            Ok(ticked) => ticked,
+            Err(why) => return self.refuse(why, cx),
         };
-        let chosen = self.chosen_folders();
-        let why = match chosen[..] {
-            [] => NOTHING_CHOSEN.to_owned(),
-            [one] => match (&one.refusal, one.row.review(&reading)) {
-                (Some(why), _) => why.clone(),
-                (None, None) => "Not for this row".to_owned(),
+        if self.reads_old_again(&ticked, "delete it again", cx) {
+            return;
+        }
+        let (Some(source), Some(row)) = (source_of(&ticked), ticked.rows.into_iter().next()) else {
+            return;
+        };
+        self.run(window, cx, async move |run| run.delete(row, source).await);
+    }
+
+    /// With its reading. The error is why not.
+    fn chosen_one(
+        &self,
+        refusal: impl Fn(&Folder) -> Option<&String>,
+        several: &str,
+    ) -> Result<Ticked, String> {
+        let reading = self.opened_folder().map(|it| it.reading.clone()).ok_or(NOTHING_CHOSEN)?;
+        match self.chosen_folders()[..] {
+            [] => Err(NOTHING_CHOSEN.to_owned()),
+            [one] => match (refusal(one), one.row.review(&reading)) {
+                (Some(why), _) => Err(why.clone()),
+                (None, None) => Err("Not for this row".to_owned()),
                 (None, Some(row)) => {
                     let root = reading.scan.path.clone();
-                    let ticked =
-                        Ticked { rows: vec![row], readings: HashMap::from([(root, reading)]) };
-                    return self.review(ticked, window, cx);
+                    Ok(Ticked { rows: vec![row], readings: HashMap::from([(root, reading)]) })
                 }
             },
-            _ => "Tick each of them with x, then ⌫ reviews them together".to_owned(),
-        };
-        self.refuse(why, cx);
+            _ => Err(several.to_owned()),
+        }
     }
 
     pub(crate) fn review_ticked(&mut self, window: &Window, cx: &mut Context<Self>) {
@@ -274,14 +308,22 @@ impl DiskPage {
         self.review(ticked, window, cx);
     }
 
-    fn review(&mut self, ticked: Ticked, window: &Window, cx: &mut Context<Self>) {
+    /// What was read long ago is read again before anything of it goes.
+    fn reads_old_again(&mut self, ticked: &Ticked, then: &str, cx: &mut Context<Self>) -> bool {
         let is_old = |at: Timestamp| Timestamp::now().duration_since(at) > LISTED_FOR;
         let old = ticked.readings.iter().filter(|(_, it)| is_old(it.scan.at));
         let old: Vec<PathBuf> = old.map(|(root, _)| root.clone()).collect();
+        old.iter().for_each(|root| self.read_again(root));
         if !old.is_empty() {
-            old.iter().for_each(|root| self.read_again(root));
-            let why = "Reading it again first: its scan is older than 10 minutes. Then ⌫ again";
-            return self.refuse(why, cx);
+            let why = "Reading it again first: its scan is older than 10 minutes. Then";
+            self.refuse(format!("{why} {then}"), cx);
+        }
+        !old.is_empty()
+    }
+
+    fn review(&mut self, ticked: Ticked, window: &Window, cx: &mut Context<Self>) {
+        if self.reads_old_again(&ticked, "⌫ again", cx) {
+            return;
         }
         let Some(source) = source_of(&ticked) else { return };
         self.run(window, cx, async move |run| run.review(ticked, source).await);
@@ -513,6 +555,28 @@ impl Run {
             text::size(size)
         );
         self.told(&outcome, Some(said))
+    }
+
+    async fn delete(&mut self, row: review::Row, source: Source) -> Done {
+        const NOT: &str = "Not deleted";
+        let own = row.clone();
+        let asked = self.away(move |scene| scene.ask_to_delete(&own, &source)).await;
+        let asked = asked.map_err(|left| {
+            No::Told(NOT.to_owned(), left_out(&[left], &self.reads.home).join("\n"))
+        })?;
+        self.ask(asked.question(), true).await?;
+        let outcome = self.go(asked).await;
+        let left = outcome.said(&self.reads.home);
+        if left.is_empty() {
+            let frees = row.frees.map(|it| format!(" — about {} freed", text::size(it)));
+            let frees = frees.unwrap_or_default();
+            return Ok(Some(format!("“{}” is deleted{frees}.", text::name(&row.item.path))));
+        }
+        // How much of it is left is for a new reading to say.
+        let _ = self.page.update(&mut self.cx, |it, _| it.read_again(&row.scan));
+        self.reads.guard.again();
+        let title = if outcome.partly.is_empty() { NOT } else { "Only partly deleted" };
+        Err(No::Told(title.to_owned(), left.join("\n")))
     }
 
     /// Typed, and left for the person's Return.

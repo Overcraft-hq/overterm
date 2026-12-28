@@ -13,7 +13,7 @@ use overterm_window::{Confirmation, Host, Item, Panel, Runs, Takes, Workspace};
 use super::*;
 use crate::around::{Around, Container, Docker, Terraform};
 use crate::reads::Production;
-use crate::{DISK, Disk, Hands};
+use crate::{DISK, Disk, Hands, Link, Low};
 
 /// The lines that were typed, none of them run, and the worktrees that were to go.
 #[derive(Clone, Default)]
@@ -207,6 +207,60 @@ fn a_worktree_goes_by_the_apps_own_removal(cx: &mut TestAppContext) {
     assert!(said.contains("“fix/prices” is removed"), "{said}");
 }
 
+/// It is said once, in the window in front, and leads to what could go.
+#[gpui::test]
+fn a_disk_that_is_almost_full_leads_here(cx: &mut TestAppContext) {
+    let mut it = desk(cx);
+    let window = it.window;
+    let reads = it.stage.read(|it| it.reads.clone());
+    let page = |it: &mut Desk<'_>| {
+        window.update(it.stage.cx, |it, _, _| it.shown_page().map(|it| it.about().id)).unwrap()
+    };
+    let show = if cfg!(target_os = "macos") { "alt-cmd-v" } else { "ctrl-shift-x v" };
+    it.stage.press(show);
+    assert_eq!(page(&mut it), None);
+    let low = |line, says| Low { line, says };
+    let after = |it: &mut Desk<'_>, low| {
+        it.stage.cx.update(|_, cx| reads.looks_after_the_disks(low, cx));
+        it.stage.cx.run_until_parked();
+    };
+    after(&mut it, low(Some(10.0), true));
+    assert!(it.stage.cx.update(|_, cx| reads.is_looked_after(cx)));
+    let press = |it: &mut Stage<'_>| {
+        window.update(it.cx, |it, window, cx| it.open_corner(window, cx)).unwrap();
+        it.cx.run_until_parked();
+        window.update(it.cx, |it, _, _| it.shown_page().is_some()).unwrap()
+    };
+    assert!(!press(&mut it.stage), "there is room");
+    let full = |available| {
+        let mut volumes = reads.guard.volumes();
+        volumes[0].space.available = available;
+        assert!(reads.guard.make_up(volumes));
+    };
+    full(8_000_000_000);
+    it.stage.until(press);
+    assert_eq!(page(&mut it), Some("disk"));
+    assert_eq!(it.stage.read(|it| it.section), Section::Tools);
+    // Off, nobody looks any more.
+    it.stage.press(show);
+    after(&mut it, low(None, true));
+    assert!(!it.stage.cx.update(|_, cx| reads.is_looked_after(cx)));
+}
+
+#[gpui::test]
+fn a_link_opens_the_checkout_from_the_inside(cx: &mut TestAppContext) {
+    let mut it = desk(cx);
+    it.stage.press(if cfg!(target_os = "macos") { "alt-cmd-v" } else { "ctrl-shift-x v" });
+    let shop = it.stage.home.real("code/shop");
+    let link = Link::Checkout(shop);
+    it.stage.cx.update(|window, cx| crate::show(link, window, cx));
+    it.stage.until(|it| it.names().iter().any(|it| it == "target"));
+    assert_eq!(it.stage.read(|it| it.section), Section::Folders);
+    // With its classes, though nobody knew yet which checkouts there are.
+    let checkout = it.stage.read(|it| it.opened_folder().unwrap().reading.how.checkout.clone());
+    assert!(checkout.is_some());
+}
+
 #[cfg(target_os = "macos")]
 mod going {
     use gpui::Modifiers;
@@ -348,6 +402,50 @@ mod going {
         assert_eq!(it.trash().len(), 2);
         assert!(it.stage.said().unwrap().starts_with("2 folders moved to the Trash"));
         assert!(it.stage.read(|it| it.ticked.rows.is_empty()));
+    }
+
+    #[gpui::test]
+    fn build_output_alone_is_deleted_for_good(cx: &mut TestAppContext) {
+        let mut it = desk(cx);
+        it.folders();
+        let delete = |it: &mut Desk<'_>, name: &str| {
+            it.stage.choose(name);
+            let page = it.stage.page.clone();
+            it.stage.cx.update(|window, cx| {
+                page.update(cx, |it, cx| it.delete_chosen(window, cx));
+            });
+        };
+        for name in ["node_modules", "src"] {
+            delete(&mut it, name);
+            assert!(it.stage.said().is_some(), "{name}");
+            assert!(it.asked().is_none() && !it.stage.read(|it| it.is_acting), "{name}");
+        }
+        delete(&mut it, "target");
+        let asked = it.question();
+        assert_eq!(asked.title.as_ref(), "Delete “target” permanently?");
+        assert_eq!(asked.typed.as_deref(), Some("target"));
+        // Not before its name is there.
+        it.answer("say yes");
+        assert!(it.asked().is_some() && it.has(TARGET));
+        // What begins to run keeps it.
+        it.told.0.lock().unwrap().0 = vec!["shop (pid 7)".into()];
+        it.stage.cx.simulate_input("target");
+        it.answer("say yes");
+        let (title, why) = it.told();
+        assert!(title == "Not deleted" && why.contains("shop (pid 7)"), "{title}: {why}");
+        it.stage.cx.simulate_prompt_answer("OK");
+        it.rest();
+        assert!(it.has(TARGET));
+        it.told.0.lock().unwrap().0.clear();
+        delete(&mut it, "target");
+        it.question();
+        it.stage.cx.simulate_input("target");
+        it.answer("say yes");
+        it.rest();
+        assert!(!it.has("code/shop/target") && it.has("code/shop/src/main.rs"));
+        assert!(it.trash().is_empty(), "it isn’t in the trash");
+        let said = it.stage.said().unwrap();
+        assert!(said.starts_with("“target” is deleted — about 2.4 MB freed"), "{said}");
     }
 
     /// One that is production, or may be, has its name typed.

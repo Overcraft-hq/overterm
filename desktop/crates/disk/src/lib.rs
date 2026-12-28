@@ -15,6 +15,8 @@
 //! | `grown` | What Grew: now against an earlier checkpoint |
 //! | `around` | what goes on in a folder that is about to go |
 //! | `doing` | what goes, from the key to the end: looked at, asked, looked at again |
+//! | `links` | from another view to what it is about here |
+//! | `room` | how full the disks are, looked after while there is a window |
 //! | `hands` | what the page needs of the app to do something |
 //! | `making` | what was read made into rows, away from the interface |
 //! | `rows` | the lists: their columns, a row, a cell |
@@ -32,12 +34,14 @@ mod hands;
 mod head;
 mod keys;
 mod known;
+mod links;
 mod making;
 mod map;
 mod page;
 mod panel;
 mod reads;
 mod remembering;
+mod room;
 mod rows;
 mod scanning;
 mod side;
@@ -47,6 +51,8 @@ mod volume;
 
 pub use around::Docker;
 pub use hands::Hands;
+pub use links::{Link, show};
 pub use page::Wishes;
 pub use panel::{DISK, Disk};
 pub use reads::Reads;
+pub use room::Low;

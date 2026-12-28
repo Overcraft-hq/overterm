@@ -130,7 +130,7 @@ const KEYS: [Key; 24] = [
 const OF_THE_LIST: [(&str, &str); 3] = [
     ("← →", "Fold or unfold a group; in the treemap, the tile beside"),
     ("⇧↑ ⇧↓", "Choose more of them"),
-    ("⇧F10", "What can be done with it"),
+    ("⇧F10", "What can be done with it, deleting build output for good too"),
 ];
 
 const OF_THE_ROW: [(&str, &str); 3] = [

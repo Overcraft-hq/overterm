@@ -307,14 +307,20 @@ impl Job {
         rows.retain(matches);
         rows.sort_by(|one, other| sort.order(one, other));
         let of = |row: rows::Row| {
-            let refusal = match row.item(reading) {
-                Some(item) => self.cleaner.refusal(&item, &source, &known, false),
+            let item = row.item(reading);
+            let why = |is_forever| {
+                let item = item.as_ref()?;
+                self.cleaner.refusal(item, &source, &known, is_forever)
+            };
+            let refusal = match &item {
+                Some(_) => why(false),
                 None if row.is_other_volume => {
                     Some(format!("“{}” is another volume: not read, never moved.", row.name))
                 }
                 None => Some("Not for this row: it is no folder of its own".to_owned()),
             };
-            Row::Folder(Box::new(Folder { row, refusal }))
+            let no_delete = refusal.clone().or_else(|| why(true));
+            Row::Folder(Box::new(Folder { row, refusal, no_delete }))
         };
         rows.into_iter().map(of).collect()
     }

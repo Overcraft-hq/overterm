@@ -227,8 +227,10 @@ impl Host for Editing {
 
     fn tab_info(&self, tab: TabId, cx: &mut Context<Workspace>) -> Option<AnyView> {
         let window = cx.weak_entity();
+        let of_disk = window.clone();
         let panes = self.panes.clone();
         let home = self.home().map(|it| it.display().to_string().into());
+        let settings = self.settings.clone();
         let seen = move |cx: &App| {
             let Some(window) = window.upgrade() else { return Seen::default() };
             let it = window.read(cx);
@@ -242,6 +244,7 @@ impl Host for Editing {
                 panes: called
                     .filter_map(|(it, name)| Some((known.tag(&it)?, name.into())))
                     .collect(),
+                has_disk: it.checkout(about).is_some() && settings.read(cx).disk().is_on,
                 home: home.clone(),
                 theme: Some(*it.theme()),
             }
@@ -256,6 +259,20 @@ impl Host for Editing {
             let link = match shown {
                 Shown::Free(port, protocol) => {
                     return overterm_activity_page::free(port, protocol, id, window, cx);
+                }
+                Shown::Disk => {
+                    let top = of_disk.upgrade().and_then(|it| {
+                        let it = it.read(cx);
+                        Some(it.checkout(it.tabs().get(tab)?)?.top.clone())
+                    });
+                    if let Some(top) = top {
+                        overterm_disk_page::show(
+                            overterm_disk_page::Link::Checkout(top),
+                            window,
+                            cx,
+                        );
+                    }
+                    return;
                 }
                 Shown::Tab => Link::Tab(id),
                 Shown::Process(process) => Link::Process(process, Some(id)),

@@ -24,6 +24,7 @@ use overterm_platform::{Folder, Platform};
 use crate::around::{Around, Here};
 use crate::compared::Histories;
 use crate::grown::Kept;
+use crate::room::{Room, room};
 
 /// Also `true` where it isn't known.
 pub(crate) type Production = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
@@ -53,6 +54,7 @@ pub struct Reads {
     pub(crate) checkpoints: Kept,
     /// Asks the system for its snapshots, and waits. `None` where nobody may.
     pub(crate) snapshots: Option<Arc<dyn Fn() -> Snapshots + Send + Sync>>,
+    pub(crate) room: Entity<Room>,
     /// Notified after each piece of news.
     pub(crate) news: Entity<News>,
 }
@@ -121,6 +123,7 @@ impl Reads {
             histories: Histories::default(),
             checkpoints: Kept::default(),
             snapshots,
+            room: room(cx),
             git,
             kept: folders.path(Folder::Support).join(FOLDER),
             downloads: folders.path(Folder::Downloads).to_owned(),

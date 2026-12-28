@@ -339,6 +339,15 @@ impl Settings {
         }
     }
 
+    /// Which disk is almost full, and whether the person is told.
+    pub fn low_disk(&self) -> overterm_disk_page::Low {
+        let is_on = self.is_on("disk.enabled");
+        overterm_disk_page::Low {
+            line: is_on.then(|| self.number("disk.lowSpaceGB")),
+            says: self.is_on("disk.lowSpaceNotifies"),
+        }
+    }
+
     pub fn disk(&self) -> overterm_disk_page::Wishes {
         overterm_disk_page::Wishes {
             is_on: self.is_on("disk.enabled"),

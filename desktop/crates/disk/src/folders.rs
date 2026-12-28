@@ -43,6 +43,8 @@ pub(crate) struct Folder {
     /// Why it isn't offered. Without one, it is asked again what runs in it, and
     /// what it is by then.
     pub refusal: Option<String>,
+    /// The same of deleting it for good, which only build output is.
+    pub no_delete: Option<String>,
 }
 
 /// The folder that is shown, and what it was read from.
@@ -197,7 +199,7 @@ impl DiskPage {
             return self.refuse(crate::keys::NOTHING_CHOSEN, cx);
         }
         let mut why = None;
-        for Folder { row, refusal } in chosen {
+        for Folder { row, refusal, .. } in chosen {
             if self.ticked.has(&row.path) {
                 self.ticked.rows.retain(|it| it.item.path != row.path);
                 continue;
@@ -247,6 +249,10 @@ impl DiskPage {
                 .refused(why.filter(|_| is_one).map(Into::into)),
         };
         entries.push(tick.key(Some("x".into())).into());
+        let why = chosen.iter().find_map(|it| it.no_delete.clone());
+        let alone = (!is_one).then(|| "One folder at a time is deleted permanently".to_owned());
+        let deletes = act("Delete Permanently…".to_owned(), Self::delete_chosen);
+        entries.push(deletes.refused(alone.or(why).map(Into::into)).into());
         if !self.ticked.rows.is_empty() {
             let title = format!("Review {} Ticked…", self.ticked.rows.len());
             entries.push(act(title, Self::review_ticked).into());

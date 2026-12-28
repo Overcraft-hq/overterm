@@ -17,7 +17,6 @@ use overterm_disk::checkouts::{Group, Grouping, Id};
 use overterm_disk::grew::Checkpoints;
 use overterm_disk::meter::{self, Meter};
 use overterm_disk::snapshots::Snapshots;
-use overterm_disk::space::Line;
 use overterm_disk::system::Os;
 use overterm_disk::{guard, kept};
 use overterm_field::{Field, FieldColors, FieldEvent, here};
@@ -274,9 +273,8 @@ impl DiskPage {
         if !is_reading {
             self.looks_at_volumes = None;
         } else if self.looks_at_volumes.is_none() {
-            let line = Line { gigabytes: self.wished.low };
-            let checkouts = self.known.iter().map(|it| it.path.clone()).collect();
-            self.reads.guard.set(Some(line), checkouts);
+            let checkouts = self.known.iter().map(|it| it.path.clone());
+            self.reads.minds(self.wished.low, checkouts, cx);
             self.looks_at_volumes = Some(self.reads.guard.look());
         }
         let looks = |own: Section| {
@@ -409,9 +407,8 @@ impl DiskPage {
         let known = listed.checkouts(&self.tabs.all);
         if self.known != known {
             self.known = known;
-            let checkouts: Vec<PathBuf> = self.known.iter().map(|it| it.path.clone()).collect();
-            let line = Line { gigabytes: self.wished.low };
-            self.reads.guard.set(Some(line), checkouts);
+            let checkouts = self.known.iter().map(|it| it.path.clone());
+            self.reads.minds(self.wished.low, checkouts, cx);
             // Docker has no page of its own yet that could clean what is its.
             self.tell_meter();
         }

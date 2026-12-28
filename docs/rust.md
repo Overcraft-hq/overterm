@@ -4087,6 +4087,16 @@ rows are grouped, filtered and worded is the core's.
   containers that mount it and a terraform in its checkout. An engine that can't
   be asked (over ssh, a named pipe, or off in the settings while it answers) is a
   reason to stay.
+- **Delete Permanently… is for build output alone**, one folder at a time, from the
+  menu and on no key. The core refuses the rest (`Policy::delete_refusal`), its
+  name is typed each time, and it takes the same steps. One that was stopped half
+  way is read again, and what is left of it is said.
+- **A disk that is almost full is said once** (`room`), in the corner of the window
+  in front, with the way to Tools; who isn't there is told as they come back
+  (`disk.lowSpaceNotifies`). The disks are asked once a minute while there is a
+  window, and not at all in an isolated run.
+- **Other views lead here by `overterm_disk_page::show(Link, …)`**: Tab Info to the
+  tab's checkout.
 - **Ticks (`x`)** hold what may go, once: what lies in a ticked folder isn't
   ticked too. They follow each new reading, and a scan older than ten minutes is
   read again before the question.
