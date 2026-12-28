@@ -136,10 +136,15 @@ package final class PaneBlocks: ObservableObject {
         package let refusal: AgentRefusal
         /// The shell's `AgentStartRequest`: what Try Again asks for again.
         package let request: Any
+        /// What its first line held before the agent's command — a New
+        /// Task's setup, `{ …; } && ` — inert until Try Again starts the
+        /// agent, then typed in front of the command made then.
+        package var before: String?
 
-        package init(refusal: AgentRefusal, request: Any) {
+        package init(refusal: AgentRefusal, request: Any, before: String? = nil) {
             self.refusal = refusal
             self.request = request
+            self.before = before
         }
     }
 

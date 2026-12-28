@@ -85,14 +85,21 @@ extension TerminalWindowController {
     /// agent's is made again: what is denied it goes by the marks and the
     /// settings of now, not of when the tab was opened.
     package func typeFirstLineAgain(in pane: TerminalView) {
-        guard let line = pane.untyped?.line, let was = blocks(of: pane).agentStart as? AgentStart, !was.command.isEmpty, line.contains(was.command) else {
+        // The agent's command ends the line (`TaskSetup.firstLine`): only
+        // that part is made again, the setup in front of it left as it is.
+        guard let line = pane.untyped?.line, let was = blocks(of: pane).agentStart as? AgentStart, !was.command.isEmpty, line.hasSuffix(was.command) else {
             return pane.typeFirstLineAgain()
         }
+        let before = String(line.dropLast(was.command.count))
         let start = agentCommand(was.request)
         note(start, in: pane)
-        // Refused now: its own Try Again takes over, and nothing is typed.
-        guard let command = start.line else { return pane.forgetFirstLine() }
-        pane.typeFirstLineAgain(as: line.replacingOccurrences(of: was.command, with: command))
+        // Refused now: its own Try Again takes over, and nothing is typed —
+        // the setup kept with it, run once the agent is started.
+        guard let command = start.line else {
+            if !before.isEmpty { blocks(of: pane).refusedStart?.before = before }
+            return pane.forgetFirstLine()
+        }
+        pane.typeFirstLineAgain(as: before + command)
     }
 
     /// Try Again on a pane whose agent wasn't started: its file written
@@ -102,9 +109,14 @@ extension TerminalWindowController {
         let blocks = blocks(of: pane)
         guard let request = blocks.refusedStart?.request as? AgentStartRequest else { return }
         guard !pane.needsConfirmClose else { return blocks.say(AgentRefusal.paneBusy, done: false) }
+        let before = blocks.refusedStart?.before ?? ""
         let start = agentCommand(request)
         note(start, in: pane)
-        guard let line = start.line else { return blocks.say(AgentRefusal.again, done: false) }
+        guard let command = start.line else {
+            if !before.isEmpty { blocks.refusedStart?.before = before }
+            return blocks.say(AgentRefusal.again, done: false)
+        }
+        let line = before + command
         blocks.refusedStart = nil
         // An isolated run starts no agent of the person's: the line is recorded, not typed.
         if AppEnvironment.isIsolated { return restoredAgentCommands[ObjectIdentifier(pane)] = line + "\n" }
