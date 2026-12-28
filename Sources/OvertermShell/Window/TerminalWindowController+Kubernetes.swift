@@ -327,9 +327,15 @@ extension TerminalWindowController {
         let directory = KubeTerminalDirectory.choose(setting: context.settings.terminalDirectory, checkout: checkout, home: home)
         Task { @MainActor [weak self] in
             // The files are the proxies' list; blocking the first time (the shell is asked).
-            let files = await KubeBlocking.run { AppEnvironment.kubectlKubeconfigs(extra: extra) }
+            let (files, moved) = await KubeBlocking.run {
+                let files = AppEnvironment.kubectlKubeconfigs(extra: extra)
+                return (files, KubeContextList.moved(context, in: files, guarded: AppEnvironment.guardsKubeconfig))
+            }
             guard let self else { return }
             do {
+                // Checked first: no kubeconfig at all has its own words.
+                try KubeTerminalLaunch.check(kubeconfigs: files)
+                if let moved { throw KubeTerminalLaunch.Problem.file(moved) }
                 let ready = try KubeTerminalLaunch.prepare(pin, kubeconfigs: files)
                 self.kubernetesPage.terminalProblem = nil
                 if self.store.showingOverlay != nil { self.hideOverlay(focus: false) }
@@ -925,12 +931,16 @@ extension TerminalWindowController: KubeManifestHost {
 // MARK: New Task pinned to a context (docs/design/kubernetes/analysis.md, 3.11)
 
 extension TerminalWindowController {
+    /// Where each context stood when New Task last offered them (`KubeContext.origin`).
+    private static var kubernetesOffered: [String: [URL?]] = [:]
+
     /// What New Task offers: Overterm's contexts but production, the
     /// repository's bound one first (`KubeTaskPin`). Read off the main thread.
     package static func kubernetesTaskOffer(for repo: URL) async -> KubeTaskPin.Offer {
         let extra = Settings.shared.kubernetesKubeconfigs
         let settings = Settings.shared.kubernetesContexts
         let list = await KubeBlocking.run { KubeContextList.load(files: AppEnvironment.kubeconfigs(extra: extra), settings: settings, guarded: AppEnvironment.guardsKubeconfig) }
+        kubernetesOffered = Dictionary(list.contexts.map { ($0.name, $0.origin) }, uniquingKeysWith: { first, _ in first })
         return KubeTaskPin.offer(list, binding: KubeBindingStore.shared.binding(for: repo))
     }
 
@@ -949,6 +959,10 @@ extension TerminalWindowController {
         }
         if let refused = KubeTaskPin.refused(name, in: list) { throw KubeTerminalLaunch.Problem.file(refused) }
         guard let context = list.context(named: name) else { throw KubeTerminalLaunch.Problem.noKubeconfig }
+        // Its cluster or user from another file than when it was offered.
+        if let offered = Self.kubernetesOffered[name], offered != context.origin {
+            throw KubeTerminalLaunch.Problem.file(KubeContextList.movedWords(name))
+        }
         let binding = KubeBindingStore.shared.binding(for: repo)
         let namespace = binding?.context == name ? binding?.namespace : nil
         try KubeTerminalLaunch.check(kubeconfigs: files)

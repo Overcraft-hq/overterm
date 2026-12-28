@@ -359,6 +359,11 @@ package enum KubeTerminalRestore {
         guarded: Bool = AppEnvironment.guardsKubeconfig, home: URL = FileManager.default.homeDirectoryForCurrentUser
     ) -> Outcome {
         guard !kubeconfigs.isEmpty else { return .lost(KubeTerminalLost(pin: saved, reason: "There is no kubeconfig to pin it to.")) }
+        // A file it was pinned with is there and can't be read: the context may
+        // be another file's now, or its cluster and user.
+        if let broken = saved.kubeconfigs.first(where: { path in list.problems.contains { $0.hasPrefix(path + " ") } }) {
+            return .lost(KubeTerminalLost(pin: saved, reason: "\(broken) can't be read now, and what \(saved.context) is may stand there."))
+        }
         guard let context = list.context(named: saved.context) else {
             return .lost(KubeTerminalLost(pin: saved, reason: "No kubeconfig of Overterm's names \(saved.context) any more."))
         }

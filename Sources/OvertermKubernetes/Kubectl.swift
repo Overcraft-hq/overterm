@@ -153,10 +153,12 @@ package struct KubeProxyPlanner: Sendable {
             let files = KubeContextList.forKubectl(listed, guarded: guarded, home: home)
             // Guarded with none to read: nothing is asked, nothing starts. Nor
             // where none is left of those there are, or the context's own is
-            // broken by now: kubectl would take ~/.kube/config, or the next
-            // file's context of that name, which is another cluster.
+            // or its cluster's or user's is broken by now: kubectl would take
+            // ~/.kube/config, or the next file's of that name, which is
+            // another cluster.
             if files.isEmpty, guarded || !listed.isEmpty { return nil }
-            if let file = context.file?.standardizedFileURL, !files.contains(where: { $0.standardizedFileURL == file }) { return nil }
+            let given = Set(files.map(\.standardizedFileURL))
+            if context.origin.contains(where: { $0.map { !given.contains($0) } ?? false }) { return nil }
             return KubeProxyEnvironment.make(base: base(), kubeconfigs: files, guarded: guarded, home: home, isolatedHome: isolatedHome)
         }
         guard let environment else { throw KubeProxyProblem.noKubeconfig }

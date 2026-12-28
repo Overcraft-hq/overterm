@@ -90,8 +90,16 @@ package struct KubeContext: Identifiable, Equatable, Sendable {
     package let file: URL?
     package let contextClass: KubeContextClass
     package let settings: KubeContextSettings
+    /// The files its cluster and its user are of, which needn't be its own.
+    package let clusterFile: URL?
+    package let userFile: URL?
 
-    package init(name: String, cluster: String, server: String?, namespace: String?, user: String, auth: KubeAuth?, file: URL?, contextClass: KubeContextClass, settings: KubeContextSettings) {
+    package init(
+        name: String, cluster: String, server: String?, namespace: String?, user: String, auth: KubeAuth?, file: URL?, contextClass: KubeContextClass, settings: KubeContextSettings,
+        clusterFile: URL? = nil, userFile: URL? = nil
+    ) {
+        self.clusterFile = clusterFile
+        self.userFile = userFile
         self.name = name
         self.cluster = cluster
         self.server = server
@@ -104,6 +112,9 @@ package struct KubeContext: Identifiable, Equatable, Sendable {
     }
 
     package var id: String { name }
+    /// Where all that a kubectl takes for it stands: with one of these gone,
+    /// another file's cluster or user of the same name takes its place.
+    package var origin: [URL?] { [file, clusterFile, userFile].map { $0?.standardizedFileURL } }
     package var displayName: String { settings.displayName ?? name }
     package var isProduction: Bool { contextClass == .production }
     /// Whether Overterm may change objects here: its `writable` flag, yes
@@ -144,7 +155,7 @@ package struct KubeContextList: Equatable, Sendable {
                     name: context.name, cluster: context.cluster, server: clusters[context.cluster]?.server,
                     namespace: context.namespace, user: context.user, auth: users[context.user]?.auth, file: context.file,
                     contextClass: KubeClassifier.classify(context: context.name, set: own.contextClass),
-                    settings: own))
+                    settings: own, clusterFile: clusters[context.cluster]?.file, userFile: users[context.user]?.file))
         }
         return list
     }
@@ -206,6 +217,24 @@ package struct KubeContextList: Equatable, Sendable {
             case .unreadable, .another: false
             }
         }
+    }
+
+    /// Why a kubectl given `files` isn't started for `context`, or nil: with
+    /// a file of its own out of them — broken since it was picked — the next
+    /// file's cluster or user of that name is another, with other rights.
+    /// Blocking.
+    package static func moved(
+        _ context: KubeContext, in files: [URL], guarded: Bool, home: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> String? {
+        guard context.origin.contains(where: { $0 != nil }) else { return nil }
+        let now = load(files: files, settings: [:], guarded: guarded, home: home).context(named: context.name)
+        // What wasn't known when it was picked can't have moved.
+        let isSame = zip(context.origin, now?.origin ?? [nil, nil, nil]).allSatisfy { $0 == nil || $0 == $1 }
+        return isSame ? nil : movedWords(context.name)
+    }
+
+    package static func movedWords(_ name: String) -> String {
+        "The kubeconfig files changed: \(name) isn't the cluster and user you picked any more, or one of its files can't be read. Look at it on the Kubernetes page, then pick it again."
     }
 
     /// The contexts this run may see: `AppEnvironment.kubeconfigs`' files,
