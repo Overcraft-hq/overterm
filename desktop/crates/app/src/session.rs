@@ -36,8 +36,11 @@ const SOON: Duration = Duration::from_secs(1);
 const PASS: Duration = Duration::from_secs(30);
 /// The app was quit and is started again at once: the one before writes its last
 /// word for so long. A program it starts just then has the lock, too, until it
-/// is one of its own.
-const LEAVES: Duration = Duration::from_millis(500);
+/// is one of its own. Its last write is synced to the disk, which a busy
+/// Windows, a scanner looking at each new file, has taken past half a second
+/// for; given up on, this run restores nothing and keeps nothing, while the
+/// wait costs only a second app beside a first, which is rare.
+const LEAVES: Duration = Duration::from_secs(2);
 /// More than the lines there can be of a wide screen. A larger file isn't ours.
 const LARGEST: u64 = 16 << 20;
 
@@ -516,7 +519,11 @@ impl Disk {
             self.tidy(self.run.trim_end_matches(LAST), &names);
         }
         self.is_over = true;
-        self.lock = None;
+        // Said, not left to the handle's closing: Windows frees the locks of a
+        // closed handle when it gets to it.
+        if let Some(held) = self.lock.take() {
+            let _ = held.unlock();
+        }
     }
 
     /// The file of a text, unless its name is another place's.

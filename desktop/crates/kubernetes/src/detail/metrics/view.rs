@@ -383,8 +383,19 @@ impl Page {
                 )
                 .child(held.view.clone())
         });
+        // With no line, its place is the chart's all the same, as the Swift
+        // app's is: what is further down doesn't move as answers come, nor
+        // comes on the screen for a moment before they have.
         let why = panel.why.clone().or_else(|| (!has_lines).then(|| "No data".to_owned()));
-        column().gap(px(4.0)).child(head).children(drawn).children(why.map(|it| note(it, theme)))
+        let (empty, why) = match drawn {
+            Some(_) => (None, why),
+            None => {
+                let place = div().h(px(HEIGHT)).flex().items_center().justify_center();
+                (Some(place.children(why.map(|it| note(it, theme)))), None)
+            }
+        };
+        let column = column().gap(px(4.0)).child(head).children(drawn).children(empty);
+        column.children(why.map(|it| note(it, theme)))
     }
 
     fn chart_menu(
