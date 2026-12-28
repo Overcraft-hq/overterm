@@ -58,6 +58,8 @@ pub struct Place {
     /// What starts `docker` when the page asks it something: Scout,
     /// buildx.
     pub processes: Processes,
+    /// Overterm's own folder: the stacks' overrides go in `Compose/Ports`.
+    pub support: PathBuf,
 }
 
 impl Place {
@@ -146,6 +148,12 @@ pub struct Docker {
     pub checked: Option<String>,
     /// A test's `docker`, in place of the person's.
     pub(crate) stand_in: Option<(PathBuf, Processes)>,
+    /// The stacks on ports of their own, read at first use.
+    pub(crate) ports: Option<overterm_docker::port_store::PortStore>,
+    /// A test's folder for them.
+    pub(crate) ports_folder: Option<PathBuf>,
+    /// `docker compose version --short`, once it answered.
+    pub compose_version: Option<String>,
 }
 
 impl Docker {
@@ -202,6 +210,9 @@ impl Docker {
             checking: None,
             checked: None,
             stand_in: None,
+            ports: None,
+            ports_folder: None,
+            compose_version: None,
         }
     }
 

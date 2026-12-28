@@ -477,3 +477,28 @@ pub fn runtime_status(
         Err(_) => Status::Unknown,
     }
 }
+
+impl Cli {
+    /// `docker compose version --short`; None when it doesn't answer.
+    pub fn compose_version(&self, cancel: &Cancel) -> Option<String> {
+        let arguments = words(&["compose", "version", "--short"]);
+        let output =
+            self.run(&arguments, None, &[0], Duration::from_secs(10), None, cancel).ok()?;
+        let version = output.trim();
+        (!version.is_empty()).then(|| version.to_owned())
+    }
+
+    /// What a checkout's stack would publish: Compose's own reading of
+    /// `base` in `folder`, every profile's, env files left out.
+    pub fn stack_config(
+        &self,
+        base: &[String],
+        folder: &Path,
+        cancel: &Cancel,
+    ) -> Option<ComposeConfig> {
+        let arguments = crate::compose_ports::config_arguments(base);
+        let json =
+            self.compose_config(&arguments, Some(folder), Duration::from_secs(15), cancel).ok()?;
+        ComposeConfig::parse(&json).ok()
+    }
+}

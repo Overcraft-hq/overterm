@@ -145,7 +145,7 @@ fn a_projects_up_is_typed_and_its_down_asked(cx: &mut TestAppContext) {
     let typed = stage.typed();
     assert_eq!(typed.len(), 1);
     assert!(typed[0].line.starts_with("docker compose -p shop"), "{}", typed[0].line);
-    assert!(typed[0].line.ends_with(" up"), "{}", typed[0].line);
+    assert!(typed[0].line.ends_with(" up -d"), "{}", typed[0].line);
     stage.keys("shift-d");
     assert_eq!(stage.question(), "Down “shop”?");
     stage.answer("say no");
