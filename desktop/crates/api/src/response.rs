@@ -48,12 +48,50 @@ impl RequestView {
         }
     }
 
-    pub fn send(&mut self, cx: &mut Context<Self>) {
+    /// Sends the request; one that may change something, to a production
+    /// environment, is asked first with the environment's name typed (Swift's
+    /// `sendQuestion`).
+    pub fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.kind != crate::form::Kind::Request {
             return;
         }
-        self.showing = Showing::Latest;
         let ask = self.ask();
+        let method = self.file.method();
+        let production = ask.collection.as_ref().and_then(|it| {
+            let name = self.hub.read(cx).production(it)?;
+            Some((name, it.name.clone()))
+        });
+        let Some((environment, collection)) = production.filter(|_| !crate::marks::reads(&method))
+        else {
+            return self.send_now(ask, cx);
+        };
+        let request = self.name();
+        let asks = overterm_window::Confirmation {
+            title: format!("Send {method} “{request}” to production?").into(),
+            scope: Some(crate::marks::scope(&environment, &collection).into()),
+            is_grave: true,
+            lines: vec![
+                format!(
+                    "“{environment}” is a production environment. Type “{environment}” to send it."
+                )
+                .into(),
+            ],
+            typed: Some(environment.into()),
+            button: "Send".into(),
+            is_destructive: true,
+            ..overterm_window::Confirmation::default()
+        };
+        let view = cx.weak_entity();
+        let answered = move |yes: bool, _: &mut Window, cx: &mut gpui::App| {
+            if yes {
+                let _ = view.update(cx, |it, cx| it.send_now(ask, cx));
+            }
+        };
+        let _ = self.window.update(cx, |it, cx| it.confirm(asks, answered, window, cx));
+    }
+
+    fn send_now(&mut self, ask: Ask, cx: &mut Context<Self>) {
+        self.showing = Showing::Latest;
         self.hub.update(cx, |it, cx| it.send(ask, cx));
     }
 

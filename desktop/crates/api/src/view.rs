@@ -28,7 +28,7 @@ impl ApiPage {
         {
             // ⌘↩ is the tree's: the request opened and sent.
             let request = self.open(path, window, cx);
-            request.update(cx, |it, cx| it.send(cx));
+            request.update(cx, |it, cx| it.send(window, cx));
             cx.stop_propagation();
             return;
         }
@@ -62,8 +62,7 @@ impl ApiPage {
     fn environment_chip(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let collection = self.collection()?.clone();
         let theme = self.theme;
-        let picked = self.hub.read(cx).environment(&collection);
-        let words = picked.unwrap_or_else(|| "No Environment".into());
+        let words = crate::marks::chip_words(&self.hub, &collection, cx);
         let chip = push(words, false, &theme)
             .debug_selector(|| "environment".into())
             .h(px(22.0))
@@ -97,6 +96,7 @@ impl ApiPage {
                     .checked(checked),
                 )
             })
+            .chain(crate::marks::mark_entries(&self.hub, collection, cx))
             .collect()
     }
 
@@ -329,8 +329,7 @@ impl RequestView {
                 this.open_menu(entries, event, window, cx);
             }));
         let environment = self.collection.clone().map(|collection| {
-            let picked = self.hub.read(cx).environment(&collection);
-            let words = picked.unwrap_or_else(|| "No Environment".into());
+            let words = crate::marks::chip_words(&self.hub, &collection, cx);
             push(words, false, &theme)
                 .debug_selector(|| "request environment".into())
                 .h(px(22.0))
@@ -378,7 +377,7 @@ impl RequestView {
             push("Send", true, &theme)
                 .debug_selector(|| "send".into())
                 .h(px(22.0))
-                .on_click(cx.listener(|this, _, _, cx| this.send(cx)))
+                .on_click(cx.listener(|this, _, window, cx| this.send(window, cx)))
         };
         Some(button.into_any_element())
     }

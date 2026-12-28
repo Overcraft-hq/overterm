@@ -94,7 +94,7 @@ fn each_response_is_kept_newest_first_and_compared(cx: &mut TestAppContext) {
     stage.request(&request, |it, window, cx| {
         it.edit(|file| crate::form::set_url(file, "{{baseUrl}}/missing"), window, cx)
     });
-    stage.request(&request, |it, _, cx| it.send(cx));
+    stage.request(&request, |it, window, cx| it.send(window, cx));
     stage.until("answered again", |it| status(it, &request) == Some(404));
     let sent = stage.cx.update(|_, cx| request.read(cx).sent(cx));
     assert_eq!(sent.len(), 2);
@@ -134,7 +134,7 @@ fn a_secret_is_filled_in_from_the_store(cx: &mut TestAppContext) {
             cx,
         )
     });
-    stage.request(&request, |it, _, cx| it.send(cx));
+    stage.request(&request, |it, window, cx| it.send(window, cx));
     stage.until("answered", |it| status(it, &request).is_some());
     assert_eq!(server.asked()[0].header("authorization"), Some("Bearer made-up-token"));
     let text = std::fs::read_to_string(stage.path("api/environments/Staging.bru")).unwrap();
@@ -154,7 +154,7 @@ fn a_variable_nothing_defines_is_named(cx: &mut TestAppContext) {
     assert!(undefined.is_empty(), "{undefined:?}");
     // With nothing to send to, the error is the answer.
     pick(&mut stage, "Gone");
-    stage.request(&request, |it, _, cx| it.send(cx));
+    stage.request(&request, |it, window, cx| it.send(window, cx));
     stage.until("refused", |it| {
         it.cx.update(|_, cx| {
             let path = request.read(cx).path.clone();
@@ -231,7 +231,7 @@ fn an_environment_opens_as_its_table_and_keeps_secrets_out_of_its_file(cx: &mut 
     stage.request(&request, |it, window, cx| {
         let header = vec![overterm_api::bru::Pair::new("X-Token", "{{token}}")];
         it.edit(|file| file.set_pairs("headers", header, false), window, cx);
-        it.send(cx);
+        it.send(window, cx);
     });
     stage.until("answered", |it| status(it, &request).is_some());
     assert_eq!(server.asked()[0].header("x-token"), Some("made-up-s3cret"));
@@ -239,4 +239,61 @@ fn an_environment_opens_as_its_table_and_keeps_secrets_out_of_its_file(cx: &mut 
     stage.request(&environment, |it, window, cx| it.make_plain("token", window, cx));
     let text = stage.text(&environment);
     assert!(text.contains("  token: made-up-s3cret\n") && !text.contains("vars:secret"), "{text}");
+}
+
+#[gpui::test]
+fn a_write_to_production_is_asked_with_its_name_typed(cx: &mut TestAppContext) {
+    let server = Server::start();
+    let mut stage = stage(&server, cx);
+    pick(&mut stage, "Local");
+    let collection = stage.update(|it, _, _| it.collections[0].clone());
+    let before = stage.file_text("api/environments/Local.bru");
+    assert_eq!(
+        stage.cx.update(|_, cx| stage.hub.read(cx).production(&collection)),
+        None,
+        "nothing marked"
+    );
+    stage.cx.update(|_, cx| stage.hub.update(cx, |it, cx| it.mark(true, "Local", &collection, cx)));
+    assert_eq!(
+        stage.file_text("api/environments/Local.bru"),
+        before,
+        "the collection's files byte for byte"
+    );
+    assert!(stage.file_text("api/bruno.json").contains("\"Shop\""));
+    let request = stage.open("api/users/create.bru");
+    let words = stage.cx.update(|_, cx| crate::marks::chip_words(&stage.hub, &collection, cx));
+    assert_eq!(words, "Local · Production", "the address bar says so");
+    stage.press("send");
+    let asked = stage.confirming().expect("asked first");
+    assert_eq!(asked.title.as_ref(), "Send POST “Create user” to production?");
+    assert_eq!(asked.typed.as_deref(), Some("Local"));
+    assert!(server.asked().is_empty(), "nothing sent meanwhile");
+    stage.press("say no");
+    assert!(server.asked().is_empty(), "Cancel sends nothing");
+    stage.press("send");
+    stage.types("Local");
+    stage.keys("enter");
+    stage.until("answered", |it| status(it, &request).is_some());
+    assert_eq!(server.asked()[0].line, "POST /users HTTP/1.1");
+    // A read goes without a question.
+    let health = stage.open("api/health.bru");
+    stage.request(&health, |it, window, cx| it.send(window, cx));
+    assert!(stage.confirming().is_none());
+    stage.until("answered", |it| status(it, &health).is_some());
+    // A run of a folder is asked too.
+    let node = crate::tree::Node::Folder(stage.path("api/users"));
+    stage.update(|it, window, cx| it.ask_run(&node, window, cx));
+    let asked = stage.confirming().expect("a run asked");
+    assert_eq!(asked.title.as_ref(), "Run “Users” on production?");
+    assert!(
+        asked.lines[0].contains("2 requests, 1 of which may change something"),
+        "{:?}",
+        asked.lines
+    );
+    stage.press("say no");
+    // The mark taken off: asked no more.
+    stage
+        .cx
+        .update(|_, cx| stage.hub.update(cx, |it, cx| it.mark(false, "Local", &collection, cx)));
+    assert_eq!(stage.cx.update(|_, cx| stage.hub.read(cx).production(&collection)), None);
 }

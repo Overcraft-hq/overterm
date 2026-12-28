@@ -41,7 +41,7 @@ fn a_graphql_request_reads_its_schema_and_sends_its_query(cx: &mut TestAppContex
     // The query sent as GraphQL's JSON.
     stage.request(&request, |it, window, cx| {
         it.edit(|file| file.set_text("body:graphql", Some("query { users { id } }")), window, cx);
-        it.send(cx);
+        it.send(window, cx);
     });
     stage.until("answered", |_| server.asked().len() == 2);
     let sent = &server.asked()[1];
