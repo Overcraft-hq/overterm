@@ -179,9 +179,10 @@ fn a_picture_behind_the_text() {
         let [red, _, blue, _] = of.get_pixel(x, y).0;
         i32::from(red) - i32::from(blue)
     };
-    // Below the prompt, at the terminal's left and right.
+    // Below the prompt, at the terminal's left and right: the sidebar is at the
+    // window's left.
     let (wide, high) = before.dimensions();
-    for x in [wide / 8, wide - wide / 8] {
+    for x in [wide * 3 / 8, wide - wide / 8] {
         let y = high * 3 / 4;
         assert!(red(&covered, x, y) > red(&before, x, y) + 20, "{x}");
     }
