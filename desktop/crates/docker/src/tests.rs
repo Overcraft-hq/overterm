@@ -80,10 +80,22 @@ struct Scripted {
     typed: Rc<RefCell<Vec<Typed>>>,
     /// What the detail's Terminal tab ran.
     shelled: Rc<RefCell<Vec<Typed>>>,
+    /// What was handed to an agent.
+    told: Rc<RefCell<Vec<overterm_agents::brief::Brief>>>,
 }
 
 impl Host for Scripted {
     fn open_with(&self, _: Takes, _: &Workspace, _: &mut App) {}
+
+    fn ask_agent(
+        &self,
+        brief: overterm_agents::brief::Brief,
+        _: &mut Workspace,
+        _: &mut Window,
+        _: &mut Context<Workspace>,
+    ) {
+        self.told.borrow_mut().push(brief);
+    }
 
     fn terminal(
         &self,
@@ -157,6 +169,7 @@ impl Stage {
             page: RefCell::default(),
             typed: Rc::default(),
             shelled: Rc::default(),
+            told: Rc::default(),
         });
         let made = host.clone();
         let window = cx.open_window(size(px(1_300.), px(800.)), |window, cx| {
@@ -256,6 +269,10 @@ impl Stage {
 
     pub fn typed(&self) -> Vec<Typed> {
         self.host.typed.borrow().clone()
+    }
+
+    pub fn told(&self) -> Vec<overterm_agents::brief::Brief> {
+        self.host.told.borrow().clone()
     }
 
     pub fn shelled(&self) -> Vec<Typed> {

@@ -23,6 +23,7 @@
 //! | `verbs` | what can be done to the selection |
 
 mod ask;
+mod asking;
 mod change;
 mod clean;
 mod compose;

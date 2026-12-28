@@ -3565,8 +3565,10 @@ which section it shows and what the person made of each.
   — the container's inspect (`brief::about`, what it is and how it ended, a line each), its
   last log lines and its compose service, every word scrubbed of its env's secrets — and the
   brief for picked log lines of a container or a project; what is wrong with it is
-  `overterm_docker::attention` (Swift's `DockerAttention.Trouble`). The page's Ask Why comes
-  with the rail and the agents' tools.
+  `overterm_docker::attention` (Swift's `DockerAttention.Trouble`). **Ask an Agent Why…**
+  (`a`, `asking`) reads it once, for a container that is failing, and opens the window's Ask
+  an Agent sheet over it (`Workspace::ask_agent`): its question, what is sent shown, nothing
+  typed from the page.
 - **The Logs tab is the shared log pane** (`overterm-log-pane`, `desktop/crates/logs`):
   Swift's `LogsPane` — the filter as words or a regular expression, picking or marking, the
   level, a merged feed's source, the errors strip and pins, Copy Lines, Save As, Follow Logs
