@@ -36,6 +36,13 @@ pub struct FakeContainer {
     pub labels: BTreeMap<String, String>,
     /// Its log, a line each: `(stderr, text)`; a timestamp is put first.
     pub log: Vec<(bool, String)>,
+    /// Its ports: the one inside, and where it is published on every
+    /// address, if it is.
+    pub ports: Vec<(u16, Option<u16>)>,
+    /// `NAME=value`, as inspect's `Config.Env` lists them.
+    pub env: Vec<String>,
+    /// When it was made, in seconds.
+    pub created: i64,
 }
 
 impl FakeContainer {
@@ -48,15 +55,34 @@ impl FakeContainer {
             tty: false,
             labels: BTreeMap::new(),
             log: Vec::new(),
+            ports: Vec::new(),
+            env: Vec::new(),
+            created: 1_700_000_000,
         }
+    }
+
+    /// One of a compose project's services, made in `folder`.
+    pub fn service(mut self, project: &str, service: &str, folder: &str) -> FakeContainer {
+        for (name, value) in [
+            ("com.docker.compose.project", project),
+            ("com.docker.compose.service", service),
+            ("com.docker.compose.project.working_dir", folder),
+        ] {
+            self.labels.insert(name.to_owned(), value.to_owned());
+        }
+        self
     }
 
     fn summary(&self) -> Value {
         json!({
             "Id": self.id, "Names": [format!("/{}", self.name)], "Image": self.image, "ImageID": "sha256:0000",
-            "Created": 1_700_000_000, "State": self.state,
+            "Created": self.created, "State": self.state,
             "Status": if self.state == "running" { "Up 2 minutes" } else { "Exited (0) 1 minute ago" },
             "Labels": self.labels,
+            "Ports": self.ports.iter().map(|(inside, published)| match published {
+                Some(port) => json!({"IP": "0.0.0.0", "PrivatePort": inside, "PublicPort": port, "Type": "tcp"}),
+                None => json!({"PrivatePort": inside, "Type": "tcp"}),
+            }).collect::<Vec<_>>(),
         })
     }
 
@@ -64,7 +90,7 @@ impl FakeContainer {
         json!({
             "Id": self.id, "Name": format!("/{}", self.name), "Image": "sha256:0000",
             "State": {"Status": self.state, "Running": self.state == "running"},
-            "Config": {"Image": self.image, "Tty": self.tty, "Labels": self.labels},
+            "Config": {"Image": self.image, "Tty": self.tty, "Labels": self.labels, "Env": self.env},
         })
     }
 }
@@ -164,6 +190,23 @@ impl FakeEngine {
 
     pub fn container(&self, id: &str) -> Option<FakeContainer> {
         lock(&self.state).containers.iter().find(|it| it.id == id).cloned()
+    }
+
+    /// One more, listed after the others.
+    pub fn add(&self, container: FakeContainer) {
+        lock(&self.state).containers.push(container);
+    }
+
+    /// Gone, as `docker rm` leaves it.
+    pub fn remove(&self, id: &str) {
+        lock(&self.state).containers.retain(|it| it.id != id);
+    }
+
+    /// running, exited, paused…
+    pub fn set_state(&self, id: &str, state: &str) {
+        if let Some(container) = lock(&self.state).containers.iter_mut().find(|it| it.id == id) {
+            container.state = state.to_owned();
+        }
     }
 }
 
