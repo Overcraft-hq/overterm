@@ -553,3 +553,46 @@ fn inspect_shows_the_json_with_its_secrets_hidden(cx: &mut TestAppContext) {
     stage.keys("y");
     assert_eq!(stage.said().as_deref(), Some("y is a container's: select one"));
 }
+
+#[gpui::test]
+fn files_are_listed_and_copied_in_when_asked(cx: &mut TestAppContext) {
+    let mut containers = shop();
+    containers[0] = containers[0].clone().file("/etc/nginx/nginx.conf", "worker_processes 1;\n");
+    containers[0].changes = vec![("/etc/nginx".into(), 0)];
+    let mut stage = Stage::with(containers, cx);
+    stage.toggle();
+    stage.until("the containers are there", |it| it.containers().len() == 4);
+    stage.choose("shop-web-1");
+    stage.keys("f");
+    assert_eq!(stage.update(|it, _, _| it.tab), Tab::Files);
+    let names = |stage: &mut Stage| {
+        stage.update(|it, _, _| match &it.files.entries {
+            Some(Ok(entries)) => entries.iter().map(|it| it.name.clone()).collect::<Vec<_>>(),
+            _ => Vec::new(),
+        })
+    };
+    stage.until("the root", |it| names(it) == ["etc"]);
+    stage.update(|it, window, cx| it.entry_pressed(0, true, window, cx));
+    stage.until("into etc", |it| names(it) == ["nginx"]);
+    assert_eq!(stage.update(|it, _, _| it.files.folder.clone()), "/etc");
+    // Copied in, asked first: nothing is sent before the yes.
+    let here = tempfile::tempdir().unwrap();
+    std::fs::write(here.path().join("extra.conf"), "x").unwrap();
+    let plan = overterm_docker::copy_in::plan(&[here.path().join("extra.conf")]).unwrap();
+    stage.update(|it, window, cx| it.ask_copy_in(plan, window, cx));
+    let puts =
+        |stage: &Stage| stage.fake.engine.requests().iter().filter(|it| it.method == "PUT").count();
+    assert_eq!(puts(&stage), 0);
+    stage.answer("say yes");
+    stage.until("copied", |it| names(it) == ["nginx", "extra.conf"]);
+    assert_eq!(puts(&stage), 1);
+    assert_eq!(stage.said().as_deref(), Some("Copied extra.conf."));
+    // What changed since it started.
+    stage.update(|it, _, cx| {
+        it.files.showing_changes = true;
+        it.read_files(cx);
+    });
+    stage.until("its changes", |it| {
+        it.update(|it, _, _| matches!(&it.files.changes, Some(Ok(changes)) if changes.len() == 1))
+    });
+}

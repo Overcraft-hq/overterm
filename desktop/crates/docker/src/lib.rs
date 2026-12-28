@@ -11,11 +11,13 @@
 //! | `list` | a row's look and cells, and what a press does |
 //! | `view` | the sections, the head, the detail |
 //! | `logs` | the detail's Logs tab, followed while it shows |
+//! | `files` | the detail's Files tab: a container's folders, a file saved here, files copied in, what changed |
 //! | `inspect` | the detail's Inspect tab: the JSON, its secrets hidden, folded and searched |
 //! | `keys` | every key of its own, and the sheet of them |
 //! | `terminal` | the detail's Terminal tab: a container's shell, in no tab, kept while the window lives |
 //! | `verbs` | what can be done to the selection |
 
+mod files;
 mod hub;
 mod inspect;
 mod keys;

@@ -54,6 +54,12 @@ pub struct FakeContainer {
     pub stats: StatsAnswer,
     /// Its CPU counter and the system's, as far as they have gone.
     cpu_counters: (i64, i64),
+    /// Its files by absolute path: a folder's contents `None`. `/` is there.
+    pub files: BTreeMap<String, Option<Vec<u8>>>,
+    /// What changed since it started, as `/changes` says: path and kind.
+    pub changes: Vec<(String, i64)>,
+    /// Its image has a shell: an exec of `sh` runs. Without, 127.
+    pub has_shell: bool,
 }
 
 /// How a container's stats are answered.
@@ -109,7 +115,47 @@ impl FakeContainer {
             usage: (10.0, 64 << 20),
             stats: StatsAnswer::Read,
             cpu_counters: (0, 0),
+            files: BTreeMap::from([("/".to_owned(), None)]),
+            changes: Vec::new(),
+            has_shell: true,
         }
+    }
+
+    /// A file it has, its folders made.
+    pub fn file(mut self, path: &str, contents: &str) -> FakeContainer {
+        self.put(path, Some(contents.as_bytes().to_vec()));
+        self
+    }
+
+    fn put(&mut self, path: &str, contents: Option<Vec<u8>>) {
+        let mut folder = String::new();
+        let parts: Vec<&str> = path.split('/').filter(|it| !it.is_empty()).collect();
+        for part in &parts[..parts.len().saturating_sub(1)] {
+            folder = format!("{folder}/{part}");
+            self.files.entry(folder.clone()).or_insert(None);
+        }
+        self.files.insert(format!("/{}", parts.join("/")), contents);
+    }
+
+    /// `files::SCRIPT`'s output for `folder`, or why not.
+    fn listing(&self, folder: &str) -> Result<String, String> {
+        let folder = format!("/{}", folder.trim_matches('/'));
+        if !matches!(self.files.get(&folder), Some(None)) {
+            return Err(format!("No such folder: {folder}\n"));
+        }
+        let prefix = if folder == "/" { "/".to_owned() } else { format!("{folder}/") };
+        let mut out = String::new();
+        for (path, contents) in &self.files {
+            let Some(name) = path.strip_prefix(&prefix) else { continue };
+            if name.is_empty() || name.contains('/') {
+                continue;
+            }
+            match contents {
+                Some(data) => out += &format!("f\t{}\t{name}\n", data.len()),
+                None => out += &format!("d\t-\t{name}\n"),
+            }
+        }
+        Ok(out)
     }
 
     /// A one-shot read: no `precpu_stats`, its counters on by a second of
@@ -182,6 +228,8 @@ struct State {
     removing: Vec<(String, Instant)>,
     /// How long a removal takes before it answers.
     removal_delay: Option<Duration>,
+    /// Execs made: the container, the command, and what it exited with once run.
+    execs: Vec<(String, Vec<String>, Option<i64>)>,
 }
 
 /// Where the fake listens.
@@ -256,6 +304,7 @@ impl FakeEngine {
             conflicting: Vec::new(),
             removing: Vec::new(),
             removal_delay: None,
+            execs: Vec::new(),
         };
         FakeEngine { state: Arc::new(Mutex::new(state)), stopped: Arc::default(), listening }
     }
@@ -577,6 +626,55 @@ pub fn frame(stderr: bool, text: &str) -> Vec<u8> {
     out
 }
 
+/// A query's value with its `%XX`s read.
+fn decoded(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        let hex = |it: u8| (it as char).to_digit(16);
+        match (
+            bytes[at],
+            bytes.get(at + 1).copied().and_then(hex),
+            bytes.get(at + 2).copied().and_then(hex),
+        ) {
+            (b'%', Some(high), Some(low)) => {
+                out.push((high * 16 + low) as u8);
+                at += 3;
+            }
+            (b'+', _, _) => {
+                out.push(b' ');
+                at += 1;
+            }
+            (byte, _, _) => {
+                out.push(byte);
+                at += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Bytes in base64, padded: what a path-stat header is.
+fn encoded(bytes: &[u8]) -> String {
+    const LETTERS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let word = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |word, (at, it)| word | (u32::from(*it) << (16 - 8 * at)));
+        for at in 0..4 {
+            if at <= chunk.len() {
+                out.push(LETTERS[(word >> (18 - 6 * at) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
 /// A query's value, as sent (the fake's names need no decoding).
 fn query_value<'a>(query: &'a str, name: &str) -> Option<&'a str> {
     query.split('&').find_map(|pair| pair.strip_prefix(name)?.strip_prefix('='))
@@ -708,14 +806,114 @@ fn route(method: &str, full: &str, body: &[u8], state: &Mutex<State>) -> Answer 
         (_, ["containers", "prune"]) => {
             Answer::json(200, &json!({"ContainersDeleted": [], "SpaceReclaimed": 0}))
         }
+        ("POST", ["exec", exec, "start"]) => {
+            let Some(at) = exec.strip_prefix("exec-").and_then(|it| it.parse::<usize>().ok())
+            else {
+                return Answer::error(404, "No such exec instance");
+            };
+            let Some((container, command, _)) = state.execs.get(at).cloned() else {
+                return Answer::error(404, "No such exec instance");
+            };
+            let found = state.containers.iter().find(|it| it.id == container);
+            let (out, exit) = match found {
+                Some(it) if !it.has_shell => (frame(true, "exec: \"sh\": not found\n"), 127),
+                Some(it) if command.len() == 5 && command[3] == "overterm-ls" => {
+                    match it.listing(&command[4]) {
+                        Ok(listing) => (frame(false, &listing), 0),
+                        Err(why) => (frame(true, &why), 2),
+                    }
+                }
+                Some(_) => (Vec::new(), 0),
+                None => return Answer::error(404, "No such container"),
+            };
+            state.execs[at].2 = Some(exit);
+            Answer::stream(vec![out, Vec::new()], "application/vnd.docker.multiplexed-stream")
+        }
+        ("GET", ["exec", exec, "json"]) => {
+            let at = exec.strip_prefix("exec-").and_then(|it| it.parse::<usize>().ok());
+            match at.and_then(|at| state.execs.get(at)) {
+                Some((_, _, exit)) => {
+                    Answer::json(200, &json!({"ExitCode": exit, "Running": exit.is_none()}))
+                }
+                None => Answer::error(404, "No such exec instance"),
+            }
+        }
         (_, ["containers", id, verb]) | (_, ["containers", id, verb, ..]) => {
             let Some(container) =
                 state.containers.iter_mut().find(|it| it.id == *id || it.name == *id)
             else {
                 return Answer::error(404, &format!("No such container: {id}"));
             };
+            let path = query_value(query, "path").map(decoded).unwrap_or_default();
             match (method, *verb) {
                 ("GET", "json") => Answer::json(200, &container.detail()),
+                ("POST", "exec") => {
+                    let asked: Value = serde_json::from_slice(body).unwrap_or_default();
+                    let command: Vec<String> = asked["Cmd"]
+                        .as_array()
+                        .map(|it| {
+                            it.iter().filter_map(|it| it.as_str().map(str::to_owned)).collect()
+                        })
+                        .unwrap_or_default();
+                    if container.state != "running" {
+                        let id = container.id.clone();
+                        return Answer::error(409, &format!("container {id} is not running"));
+                    }
+                    let id = container.id.clone();
+                    state.execs.push((id, command, None));
+                    Answer::json(201, &json!({"Id": format!("exec-{}", state.execs.len() - 1)}))
+                }
+                ("HEAD", "archive") => match container.files.get(&path) {
+                    Some(contents) => {
+                        let folder = contents.is_none();
+                        let name = path.rsplit('/').next().unwrap_or("").to_owned();
+                        let size = contents.as_ref().map_or(4096, Vec::len);
+                        let mode: u64 = if folder { (1 << 31) | 0o755 } else { 0o644 };
+                        let stat = json!({"name": name, "size": size, "mode": mode,
+                            "mtime": "2026-01-01T00:00:00Z", "linkTarget": ""});
+                        let mut answer = Answer::empty(200);
+                        let header = encoded(stat.to_string().as_bytes());
+                        answer.headers.push(("X-Docker-Container-Path-Stat".to_owned(), header));
+                        answer
+                    }
+                    None => Answer::empty(404),
+                },
+                ("GET", "archive") => match container.files.get(&path) {
+                    Some(Some(data)) => {
+                        let name = path.rsplit('/').next().unwrap_or("file");
+                        let archive = crate::tar::archive(name, data, 0o644, 1_767_225_600, 0, 0);
+                        Answer::stream(vec![archive.unwrap_or_default()], "application/x-tar")
+                    }
+                    Some(None) => Answer::error(400, "the fake hands over files only"),
+                    None => Answer::error(404, &format!("Could not find the file {path}")),
+                },
+                ("PUT", "archive") => {
+                    if !matches!(container.files.get(&path), Some(None)) {
+                        return Answer::error(404, &format!("Could not find the file {path}"));
+                    }
+                    for entry in crate::tar::entries(body) {
+                        let name = entry.header.name.trim_end_matches('/');
+                        let at = format!("{}/{name}", path.trim_end_matches('/'));
+                        let contents = match entry.header.kind {
+                            crate::tar::Kind::Directory => None,
+                            _ => Some(entry.data),
+                        };
+                        container.put(&at, contents);
+                    }
+                    Answer::empty(200)
+                }
+                ("GET", "changes") => {
+                    let changes: Vec<Value> = container
+                        .changes
+                        .iter()
+                        .map(|(path, kind)| json!({"Path": path, "Kind": kind}))
+                        .collect();
+                    if changes.is_empty() {
+                        Answer::json(200, &Value::Null)
+                    } else {
+                        Answer::json(200, &Value::from(changes))
+                    }
+                }
                 ("GET", "logs") => {
                     let pieces = container
                         .log

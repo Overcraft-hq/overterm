@@ -20,6 +20,7 @@ pub enum Does {
     Events,
     Overview,
     Inspect,
+    Files,
 }
 
 pub struct Key {
@@ -44,7 +45,7 @@ const SECTIONS: &str = "Sections";
 const NAVIGATION: &str = "Navigation";
 const ROW: &str = "The selection";
 
-pub const KEYS: [Key; 11] = [
+pub const KEYS: [Key; 12] = [
     key(SECTIONS, "1", Does::Show(Section::Containers), "Containers"),
     key(SECTIONS, "2", Does::Show(Section::Images), "Images"),
     key(SECTIONS, "3", Does::Show(Section::Volumes), "Volumes"),
@@ -65,6 +66,7 @@ pub const KEYS: [Key; 11] = [
     key(ROW, "l", Does::Logs, "Logs, in the detail"),
     key(ROW, "v", Does::Events, "Events, in the detail: what the engine said happened to it"),
     key(ROW, "i", Does::Overview, "Overview, in the detail"),
+    key(ROW, "f", Does::Files, "Files — its folders; a file saved here, files copied in"),
     key(ROW, "y", Does::Inspect, "Inspect — the container's raw JSON, its secrets hidden"),
 ];
 
@@ -142,11 +144,12 @@ impl DockerPage {
             Does::Filter => self.focus_filter(window, cx),
             Does::Command => self.open_bar(window, cx),
             Does::Keys => self.shows_keys = true,
-            Does::Logs | Does::Events | Does::Overview | Does::Inspect => {
+            Does::Logs | Does::Events | Does::Overview | Does::Inspect | Does::Files => {
                 let tab = match does {
                     Does::Logs => Tab::Logs,
                     Does::Events => Tab::Events,
                     Does::Inspect => Tab::Inspect,
+                    Does::Files => Tab::Files,
                     _ => Tab::Overview,
                 };
                 self.show_tab(tab, cx);
@@ -166,6 +169,7 @@ impl DockerPage {
             let words = match tab {
                 Tab::Logs => "l",
                 Tab::Inspect => "y",
+                Tab::Files => "f",
                 _ => "v",
             };
             return self.refuse(format!("{words} is a container's: select one"), cx);
