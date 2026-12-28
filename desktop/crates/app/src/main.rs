@@ -221,6 +221,7 @@ fn bind_keys(settings: &Entity<Settings>, configuration: &Entity<Configuration>,
     overterm_window::bind_keys(&keybinds, &host::PANELS, cx);
     overterm_editor::bind_keys(cx);
     overterm_preview::bind_keys(cx);
+    overterm_browser_column::bind_keys(cx);
     document::bind_keys(cx);
     if quits || chosen::is_chosen("app.quit", cx) {
         let key = if cfg!(target_os = "macos") { "cmd-q" } else { "ctrl-shift-q" };

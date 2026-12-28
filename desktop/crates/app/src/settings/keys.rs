@@ -254,7 +254,7 @@ mod tests {
         assert_eq!((has("tabs.pin"), has("files.show"), has("app.hide")), (0, 0, 0));
         // The editor's is heard in the editor; what nobody does yet, nowhere; and
         // an action the app can't do isn't put on a key for nothing.
-        let others = ["editor.fold", "browser.toggle", "app.settings"];
+        let others = ["editor.fold", "browser.history", "app.settings"];
         assert_eq!(others.map(has), [1, 1, 1]);
     }
 
