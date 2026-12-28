@@ -21,6 +21,7 @@ pub mod compose_ports;
 pub mod database;
 pub mod endpoint;
 pub mod engine;
+pub mod events;
 pub mod facts;
 pub mod fake;
 pub mod files;
