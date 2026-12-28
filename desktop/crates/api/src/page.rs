@@ -65,6 +65,11 @@ pub struct ApiPage {
     /// The requests open, and the one shown.
     pub requests: Vec<Entity<RequestView>>,
     pub request: Option<usize>,
+    /// The name being typed, and what for.
+    pub naming: Option<(crate::manage::Naming, Entity<Field>, Subscription)>,
+    /// The last run, and whether it is shown in a request's place.
+    pub run: Option<(Entity<crate::run::RunView>, Subscription)>,
+    pub shows_run: bool,
     reading: Option<Task<()>>,
     placing: Option<Task<()>>,
     /// Read again once the reading going on ends.
@@ -106,6 +111,9 @@ impl ApiPage {
             seen: Seen::Nothing,
             requests: Vec::new(),
             request: None,
+            naming: None,
+            run: None,
+            shows_run: false,
             reading: None,
             placing: None,
             is_due: false,
@@ -312,6 +320,7 @@ impl ApiPage {
             }
         };
         self.request = Some(at);
+        self.shows_run = false;
         let request = self.requests[at].clone();
         let focus = request.read(cx).focus.clone();
         window.focus(&focus, cx);
@@ -345,6 +354,10 @@ impl ApiPage {
             }
         };
         let _ = self.window.update(cx, |it, cx| it.confirm(asks, answered, window, cx));
+    }
+
+    pub(crate) fn forget(&mut self, at: usize, cx: &mut Context<Self>) {
+        self.forget_request(at, cx);
     }
 
     fn forget_request(&mut self, at: usize, cx: &mut Context<Self>) {
@@ -402,6 +415,14 @@ impl ApiPage {
             }
         }
         entries.push(Entry::Line);
+        for (label, verb) in self.more_verbs(node) {
+            entries.push(item(
+                label,
+                Box::new(move |it, window, cx| it.act(verb.clone(), window, cx)),
+            ));
+        }
+        entries.push(Entry::Line);
+        entries.push(item("Import…", Box::new(|it, window, cx| it.choose_import(window, cx))));
         entries.push(item("Reload", Box::new(|it, _, cx| it.read(cx))));
         entries
     }

@@ -22,6 +22,7 @@ use crate::request::RequestView;
 use crate::tree::Node;
 use crate::{API, ApiPanel, Apis};
 
+mod manage;
 mod request;
 mod send;
 mod server;
