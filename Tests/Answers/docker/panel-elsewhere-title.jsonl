@@ -1,0 +1,4 @@
+{"answer":"Running elsewhere","input":{"failing":false,"showAll":true}}
+{"answer":"Elsewhere","input":{"failing":true,"showAll":true}}
+{"answer":"Failed elsewhere","input":{"failing":true,"showAll":false}}
+{"answer":"Failed elsewhere","input":{"failing":false,"showAll":false}}

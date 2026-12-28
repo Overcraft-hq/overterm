@@ -6,6 +6,8 @@
 //! |---|---|
 //! | `hub` | the app's Docker: one model, one reader of the use, one log of events |
 //! | `panel` | the page as a window has it |
+//! | `rail` | the rail's panel: the checkout's stack, what runs elsewhere, what went wrong there |
+//! | `slot` | the container the rail picked, in the window's place at the right |
 //! | `page` | what it shows and what the person made of it; when it reads |
 //! | `rows` | the lists: their columns, a row, the rows made from the engine's word |
 //! | `list` | a row's look and cells, and what a press does |
@@ -35,10 +37,12 @@ mod list;
 mod logs;
 mod page;
 mod panel;
+mod rail;
 mod registry;
 mod rows;
 mod scout;
 mod sections;
+mod slot;
 mod terminal;
 #[cfg(test)]
 mod tests;
@@ -47,4 +51,6 @@ mod verbs;
 mod view;
 
 pub use hub::{Docker, Place, Wishes};
-pub use panel::{DOCKER, DockerPanel, Shells, Typed, Types};
+pub use panel::{DOCKER, DockerPanel, Shells, Typed, Types, panels};
+pub use rail::{DockerRail, RAIL};
+pub use slot::{DockerSlot, SLOT};

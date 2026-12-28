@@ -297,7 +297,7 @@ impl DockerPage {
         note(title, words, theme).into_any_element()
     }
 
-    fn detail(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn detail(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let opened = self.opened.clone()?;
         let theme = self.theme;
         let snapshot = &self.hub.read(cx).snapshot;
@@ -424,8 +424,12 @@ impl DockerPage {
         });
         let shut =
             overterm_window::button("close detail", Icon::CLOSE, px(20.0), "Close  Esc", &theme)
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.close_detail(cx);
+                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    if this.alone {
+                        this.shut_slot(window, cx);
+                    } else {
+                        this.close_detail(cx);
+                    }
                 }));
         let top = div()
             .flex()
@@ -577,6 +581,9 @@ impl DockerPage {
 
 impl Render for DockerPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.alone {
+            return self.render_alone(window, cx);
+        }
         let theme = self.theme;
         if std::mem::take(&mut self.wants_focus) {
             window.focus(&self.focus, cx);
@@ -614,5 +621,6 @@ impl Render for DockerPage {
             .children(self.shows_keys.then(|| self.sheet(cx)))
             .children(self.bar.as_ref().map(|(bar, _)| bar.clone()))
             .children(self.asked.as_ref().map(|it| it.sheet.clone()))
+            .into_any_element()
     }
 }

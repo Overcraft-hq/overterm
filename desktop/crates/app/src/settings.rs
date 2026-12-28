@@ -354,6 +354,7 @@ impl Settings {
             is_on: self.is_on("docker.enabled"),
             endpoint: self.word("docker.endpoint"),
             context: self.word("docker.context"),
+            show_all: self.is_on("docker.showAllContainers"),
         }
     }
 

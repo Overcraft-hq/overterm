@@ -67,6 +67,26 @@ pub type Shells = Rc<
 
 pub struct DockerPanel(pub(crate) Entity<DockerPage>);
 
+/// The page, the rail's panel and the right slot's container, for a window:
+/// the rail reads through the slot's page and opens its containers there.
+pub fn panels(
+    hub: Entity<Docker>,
+    types: Types,
+    shells: Shells,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) -> (DockerPanel, crate::rail::DockerRail, crate::slot::DockerSlot) {
+    let page = DockerPanel::new(hub.clone(), types.clone(), shells.clone(), window, cx);
+    let workspace = cx.weak_entity();
+    let slot = cx.new(|cx| {
+        let mut it = DockerPage::new(hub.clone(), workspace.clone(), types, shells, window, cx);
+        it.alone = true;
+        it
+    });
+    let rail = cx.new(|cx| crate::rail::Rail::new(slot.clone(), hub, workspace, cx));
+    (page, crate::rail::DockerRail(rail), crate::slot::DockerSlot(slot))
+}
+
 impl DockerPanel {
     pub fn new(
         hub: Entity<Docker>,

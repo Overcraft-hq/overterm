@@ -39,11 +39,21 @@ pub struct Wishes {
     pub endpoint: String,
     /// Empty: the one `docker` uses now.
     pub context: String,
+    /// The rail's panel lists what runs outside the checkout too.
+    pub show_all: bool,
+}
+
+impl Wishes {
+    /// The same engine either way: nothing to connect to again.
+    fn reaches_as(&self, other: &Self) -> bool {
+        (self.is_on, &self.endpoint, &self.context)
+            == (other.is_on, &other.endpoint, &other.context)
+    }
 }
 
 impl Default for Wishes {
     fn default() -> Self {
-        Self { is_on: true, endpoint: String::new(), context: String::new() }
+        Self { is_on: true, endpoint: String::new(), context: String::new(), show_all: true }
     }
 }
 
@@ -156,6 +166,9 @@ pub struct Docker {
     pub compose_version: Option<String>,
     /// A test's Apple `container`, in place of any the computer has.
     pub apple_stand_in: Option<(PathBuf, Processes)>,
+    /// The stops someone asked for lately, from the events: their exits are
+    /// no failure.
+    pub stops: overterm_docker::elsewhere::StopsAsked,
 }
 
 impl Docker {
@@ -216,6 +229,7 @@ impl Docker {
             ports_folder: None,
             compose_version: None,
             apple_stand_in: None,
+            stops: overterm_docker::elsewhere::StopsAsked::default(),
         }
     }
 
@@ -282,9 +296,10 @@ impl Docker {
         if *now == wishes {
             return;
         }
+        let reconnects = !now.reaches_as(&wishes);
         *now = wishes;
         drop(now);
-        if let Some(model) = self.model() {
+        if reconnects && let Some(model) = self.model() {
             model.reconnect();
         }
         cx.notify();
@@ -301,6 +316,7 @@ impl Docker {
         for heard in heard {
             match heard {
                 Heard::Model(Change::Event(event)) => {
+                    self.stops.note(&event, std::time::SystemTime::now());
                     changed |= self.events.add(&event, now);
                 }
                 Heard::Model(_) => changed = true,
@@ -388,5 +404,10 @@ impl Docker {
 
     pub fn is_shown(&self) -> bool {
         !self.shown.is_empty()
+    }
+
+    /// What the person set for Docker now.
+    pub fn wishes(&self) -> Wishes {
+        self.wishes.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 }

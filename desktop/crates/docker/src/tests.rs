@@ -23,10 +23,11 @@ use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
 
 use crate::page::{DockerPage, Tab};
 use crate::rows::{Col, Name, Row, Section, Tone};
-use crate::{DOCKER, Docker, DockerPanel, Typed};
+use crate::{DOCKER, Docker, Typed};
 
 #[cfg(unix)]
 mod compose;
+mod rail;
 #[cfg(unix)]
 mod registry;
 #[cfg(unix)]
@@ -77,6 +78,7 @@ pub fn shop() -> Vec<FakeContainer> {
 struct Scripted {
     hub: Entity<Docker>,
     page: RefCell<Option<Entity<DockerPage>>>,
+    rail: RefCell<Option<Entity<crate::rail::Rail>>>,
     typed: Rc<RefCell<Vec<Typed>>>,
     /// What the detail's Terminal tab ran.
     shelled: Rc<RefCell<Vec<Typed>>>,
@@ -122,9 +124,12 @@ impl Host for Scripted {
             shelled.borrow_mut().push(line);
             workspace.loose_terminal(None, window, cx)
         });
-        let page = DockerPanel::new(self.hub.clone(), types, shells, window, cx);
+        let (page, rail, slot) = crate::panels(self.hub.clone(), types, shells, window, cx);
         self.page.replace(Some(page.0.clone()));
-        vec![Rc::new(page)]
+        self.rail.replace(Some(rail.0.clone()));
+        // The sidebar's first is on screen from the start: never the rail.
+        let tabs = Rc::new(overterm_window::TabList::new(cx));
+        vec![tabs, Rc::new(page), Rc::new(rail), Rc::new(slot)]
     }
 
     fn perform(&self, _: &ghostty_config::Action, _: &Workspace, _: &mut App) {}
@@ -167,6 +172,7 @@ impl Stage {
         let host = Rc::new(Scripted {
             hub: hub.clone(),
             page: RefCell::default(),
+            rail: RefCell::default(),
             typed: Rc::default(),
             shelled: Rc::default(),
             told: Rc::default(),
@@ -177,7 +183,8 @@ impl Stage {
         });
         let mut cx = VisualTestContext::from_window(window.into(), cx);
         cx.update(|window, cx| {
-            overterm_window::bind_keys(&ghostty_config::Keybinds::default(), &[&DOCKER], cx);
+            let panels = [&DOCKER, &crate::RAIL, &crate::SLOT];
+            overterm_window::bind_keys(&ghostty_config::Keybinds::default(), &panels, cx);
             window.activate_window();
         });
         let mut stage = Self { cx, window, fake, hub, host };
@@ -202,6 +209,10 @@ impl Stage {
 
     pub fn page(&self) -> Entity<DockerPage> {
         self.host.page.borrow().clone().unwrap()
+    }
+
+    pub fn rail(&self) -> Entity<crate::rail::Rail> {
+        self.host.rail.borrow().clone().unwrap()
     }
 
     pub fn update<R>(

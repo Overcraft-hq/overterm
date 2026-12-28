@@ -24,7 +24,7 @@ use overterm_checkpoints_view::{CHECKPOINTS, Checkpoints};
 use overterm_command_line::typed::Shell;
 use overterm_database_page::{DATABASE, DatabasePanel};
 use overterm_disk_page::{DISK, Disk};
-use overterm_docker_page::{DOCKER, DockerPanel};
+use overterm_docker_page::{DOCKER, RAIL as DOCKER_RAIL, SLOT as DOCKER_SLOT};
 use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
 use overterm_files::{FILES, Files};
@@ -56,7 +56,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 15] = [
+pub static PANELS: [&About; 17] = [
     &FILES,
     &TAB_LIST,
     &INBOX,
@@ -67,6 +67,8 @@ pub static PANELS: [&About; 15] = [
     &DISK,
     &KUBERNETES,
     &DOCKER,
+    &DOCKER_RAIL,
+    &DOCKER_SLOT,
     &DATABASE,
     &API,
     &ROOTS,
@@ -225,7 +227,8 @@ impl Host for Editing {
             .detach();
             Ok(terminal)
         });
-        let docker = DockerPanel::new(self.docker.clone(), types, shells, window, cx);
+        let (docker, docker_rail, docker_slot) =
+            overterm_docker_page::panels(self.docker.clone(), types, shells, window, cx);
         let databases = DatabasePanel::new(self.databases.clone(), window, cx);
         let apis = ApiPanel::new(self.apis.clone(), window, cx);
         let around = Rc::new(crate::terraform::Beside);
@@ -256,6 +259,8 @@ impl Host for Editing {
             Rc::new(disk),
             Rc::new(kubernetes),
             Rc::new(docker),
+            Rc::new(docker_rail),
+            Rc::new(docker_slot),
             Rc::new(databases),
             Rc::new(apis),
             Rc::new(roots),
