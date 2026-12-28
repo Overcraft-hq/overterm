@@ -97,6 +97,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/inbox` | all that waits for the person in one list, and answered there |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
 | `desktop/crates/quick-look` | a Mac's own preview of a file, for the files' panel |
+| `desktop/crates/webview` | a web page in a window: the system's engine laid over the place GPUI keeps for it (WebKit on a Mac; none yet elsewhere), its state read, a script run in it, a picture taken; its data in memory unless asked to be kept |
 | `desktop/crates/simulator` | the iOS simulator beside the terminal, on a Mac: what `simctl` lists and is asked, where a tap lands and the keys that type a text, the screenshots' fallback, the agents' `sim_` tools; what needs no Xcode, built everywhere |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
 | `desktop/crates/update` | is there a newer Overterm: versions compared, the preview's releases read and its file picked for this computer, the release's signed sums checked before a download is used, what each system does with it, what is said of it, the changelog's entries and the What's new chip (Building, Updates) |

@@ -1,0 +1,253 @@
+//! A web page in a window of the app (Swift's `WKWebView` in
+//! `BrowserSession`): the system's own engine, laid over the place GPUI keeps
+//! for it, its state read when asked, a script run in it, a picture taken.
+//!
+//! On a Mac the engine is WebKit, a view of its own over GPUI's. Elsewhere
+//! there is none in a window yet ([`WebView::is_supported`]): WebView2 and
+//! WebKitGTK are to come, and until then the browser says so and opens pages
+//! in the system's browser.
+//!
+//! Nothing here is drawn by GPUI. The view lies over everything in its
+//! place, sheets too, so whoever lays it hides it while something is over it
+//! ([`WebView::place`] with `None`).
+//!
+//! A page's data stays where it was asked to be ([`Store`]): a test or an
+//! isolated run keeps it in memory and never reaches the person's.
+
+#[cfg(target_os = "macos")]
+mod mac;
+
+use futures::channel::mpsc::UnboundedSender;
+use futures::channel::oneshot;
+use raw_window_handle::HasWindowHandle;
+
+/// Where a page's cookies, storage and caches are kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Store {
+    /// The app's own, kept between launches.
+    Kept,
+    /// In memory only, gone with the last page that has it: a private page,
+    /// a test, an isolated run.
+    Memory,
+}
+
+/// How a page is made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Config {
+    pub store: Store,
+    /// Its Web Inspector may be opened, as Safari's Develop menu does.
+    pub inspectable: bool,
+    /// What it says it is, where not the engine's own.
+    pub user_agent: Option<String>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self { store: Store::Memory, inspectable: true, user_agent: None }
+    }
+}
+
+/// A place in the window, in points from its top left corner: GPUI's.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Place {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// What a page is at, read when asked.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct State {
+    pub title: String,
+    /// The address it shows, empty before the first.
+    pub address: String,
+    pub is_loading: bool,
+    /// 0 to 1.
+    pub progress: f64,
+    pub can_go_back: bool,
+    pub can_go_forward: bool,
+    /// The keyboard is the page's: a press in it took it.
+    pub has_keyboard: bool,
+}
+
+/// What a page says of itself, as it comes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// It asked for a page of its own (a link with a target, `window.open`):
+    /// the address, which is not loaded here.
+    Opens(String),
+    /// A load ended in an error: the address and the engine's words.
+    Failed { address: String, error: String },
+    /// A load started, or one ended.
+    Changed,
+}
+
+/// A script's answer: its value as JSON, or the page's error.
+pub type Answer = Result<String, String>;
+
+/// One page in one window.
+pub struct WebView {
+    #[cfg(target_os = "macos")]
+    inner: mac::Page,
+}
+
+impl WebView {
+    /// Whether a page can be laid in a window on this system.
+    pub const fn is_supported() -> bool {
+        cfg!(target_os = "macos")
+    }
+
+    /// A page in `window`, not yet on screen. None where there is no engine,
+    /// off the interface's thread, or the window has none of the system's.
+    pub fn new(
+        window: &impl HasWindowHandle,
+        config: &Config,
+        tell: UnboundedSender<Event>,
+    ) -> Option<Self> {
+        #[cfg(target_os = "macos")]
+        return mac::Page::new(window, config, tell).map(|inner| Self { inner });
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (window, config, tell);
+            None
+        }
+    }
+
+    /// Goes to an address, which is taken as it is.
+    pub fn load(&self, address: &str) {
+        #[cfg(target_os = "macos")]
+        self.inner.load(address);
+        #[cfg(not(target_os = "macos"))]
+        let _ = address;
+    }
+
+    /// A page of its own text, at `base`.
+    pub fn load_html(&self, html: &str, base: Option<&str>) {
+        #[cfg(target_os = "macos")]
+        self.inner.load_html(html, base);
+        #[cfg(not(target_os = "macos"))]
+        let _ = (html, base);
+    }
+
+    pub fn reload(&self, from_origin: bool) {
+        #[cfg(target_os = "macos")]
+        self.inner.reload(from_origin);
+        #[cfg(not(target_os = "macos"))]
+        let _ = from_origin;
+    }
+
+    pub fn stop(&self) {
+        #[cfg(target_os = "macos")]
+        self.inner.stop();
+    }
+
+    pub fn back(&self) {
+        #[cfg(target_os = "macos")]
+        self.inner.back();
+    }
+
+    pub fn forward(&self) {
+        #[cfg(target_os = "macos")]
+        self.inner.forward();
+    }
+
+    /// Where it lies in its window, or hidden.
+    pub fn place(&self, place: Option<Place>) {
+        #[cfg(target_os = "macos")]
+        self.inner.place(place);
+        #[cfg(not(target_os = "macos"))]
+        let _ = place;
+    }
+
+    /// Gives it the keyboard.
+    pub fn focus(&self) {
+        #[cfg(target_os = "macos")]
+        self.inner.focus();
+    }
+
+    /// Gives the keyboard back to GPUI's view, where the page has it.
+    pub fn give_keyboard_back(&self) {
+        #[cfg(target_os = "macos")]
+        self.inner.give_keyboard_back();
+    }
+
+    pub fn state(&self) -> State {
+        #[cfg(target_os = "macos")]
+        return self.inner.state();
+        #[cfg(not(target_os = "macos"))]
+        State::default()
+    }
+
+    /// Runs `expression` in the page's own world and answers its value as
+    /// JSON (`null` for nothing). A promise is not waited for.
+    pub fn evaluate(&self, expression: &str) -> oneshot::Receiver<Answer> {
+        let (tell, answer) = oneshot::channel();
+        let script = wrapped(expression);
+        #[cfg(target_os = "macos")]
+        self.inner.evaluate(&script, tell);
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (script, tell.send(Err("No web view on this system.".into())));
+        }
+        answer
+    }
+
+    /// What it shows, as a PNG.
+    pub fn snapshot(&self) -> oneshot::Receiver<Result<Vec<u8>, String>> {
+        let (tell, answer) = oneshot::channel();
+        #[cfg(target_os = "macos")]
+        self.inner.snapshot(tell);
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = tell.send(Err("No web view on this system.".into()));
+        }
+        answer
+    }
+}
+
+/// The expression run so that its answer is always text: JSON of its value.
+/// The expression is handed in as a string, so nothing of it is read as this
+/// wrapper's own code.
+pub fn wrapped(expression: &str) -> String {
+    format!(
+        "(function(){{const v=(0,eval)({});return JSON.stringify(v===undefined?null:v);}})()",
+        quoted(expression)
+    )
+}
+
+/// A JavaScript string literal of `text`.
+pub fn quoted(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for it in text.chars() {
+        match it {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            // Ends a line in JavaScript though not in JSON, and closes a script tag.
+            '\u{2028}' => out.push_str("\\u2028"),
+            '\u{2029}' => out.push_str("\\u2029"),
+            '<' => out.push_str("\\u003c"),
+            it if (it as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", it as u32)),
+            it => out.push(it),
+        }
+    }
+    out.push('"');
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_script_is_handed_in_as_a_string() {
+        assert_eq!(quoted("a\"b\\c\n</script>\u{2028}"), r#""a\"b\\c\n\u003c/script>\u2028""#);
+        assert_eq!(quoted("\u{1}"), r#""\u0001""#);
+        let script = wrapped("1+1");
+        assert!(script.contains(r#"eval)("1+1")"#), "{script}");
+    }
+}
