@@ -1164,6 +1164,94 @@ fn a_broker_asking_for_a_certificate_hears_the_one_given() {
     assert!(refused.to_string().contains("the broker asks for a client certificate"), "{refused}");
 }
 
+/// A server's socket whose writes are dropped from its second flight on: a
+/// TLS server's alert after the client's handshake never reaches the client,
+/// as on Windows, where a peer's reset drops what the socket hadn't read.
+struct AlertLost<S> {
+    inner: S,
+    /// What it has done: 0 nothing, 1 read, 2 written after reading, 3 read
+    /// again — from then on what it writes is lost.
+    stage: u8,
+}
+
+impl<S: AsyncRead + Unpin> AsyncRead for AlertLost<S> {
+    fn poll_read(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &mut tokio::io::ReadBuf<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        let before = buf.filled().len();
+        let polled = std::pin::Pin::new(&mut self.inner).poll_read(cx, buf);
+        if buf.filled().len() > before && self.stage % 2 == 0 && self.stage < 3 {
+            self.stage += 1;
+        }
+        polled
+    }
+}
+
+impl<S: AsyncWrite + Unpin> AsyncWrite for AlertLost<S> {
+    fn poll_write(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        data: &[u8],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        match self.stage {
+            3 => std::task::Poll::Ready(Ok(data.len())),
+            stage => {
+                if stage == 1 {
+                    self.stage = 2;
+                }
+                std::pin::Pin::new(&mut self.inner).poll_write(cx, data)
+            }
+        }
+    }
+
+    fn poll_flush(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.inner).poll_flush(cx)
+    }
+
+    fn poll_shutdown(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
+}
+
+#[test]
+fn a_broker_whose_refusal_is_lost_is_still_said_to_want_a_certificate() {
+    // Windows CI lost the broker's alert now and then, and the refusal was
+    // said as a broker that doesn't speak TLS.
+    let standin = Standin::start("");
+    let listener = standin.runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let config = mtls_config();
+    standin.runtime.spawn(async move {
+        while let Ok((socket, _)) = listener.accept().await {
+            let acceptor = tokio_rustls::TlsAcceptor::from(config.clone());
+            tokio::spawn(async move {
+                let refused = acceptor.accept(AlertLost { inner: socket, stage: 0 }).await;
+                assert!(refused.is_err(), "no certificate, no handshake");
+            });
+        }
+    });
+    let config = KafkaConfig {
+        host: format!("127.0.0.1:{port}"),
+        mechanism: String::new(),
+        ssl_mode: SslMode::VerifyFull,
+        ca_file: fixture("ca.pem").display().to_string(),
+        registry: None,
+        ..standin.config("")
+    };
+    let driver = KafkaDriver::new(config, standin.runtime.handle().clone());
+    let refused = block_on(driver.connect()).expect_err("refused");
+    let said = refused.to_string();
+    assert!(said.contains("the broker asks for a client certificate"), "{said}");
+}
+
 #[test]
 fn a_client_certificate_that_cant_be_read_is_said_before_connecting() {
     let standin = Standin::start_with("", Some(mtls_config()));

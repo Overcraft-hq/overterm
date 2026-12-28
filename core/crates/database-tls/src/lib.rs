@@ -8,7 +8,9 @@
 pub mod identity;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
+use rustls::client::ResolvesClientCert;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::{CryptoProvider, verify_tls12_signature, verify_tls13_signature};
 use rustls::pki_types::pem::PemObject;
@@ -136,6 +138,59 @@ pub fn client_with(
         config.enable_sni = *sni;
     }
     Ok(Arc::new(config))
+}
+
+/// `config`, noting when a server asks for a client certificate it has
+/// none to present for — the only word of it there may be: in TLS 1.3 the
+/// server refuses such a client after the client's handshake is done, and
+/// its alert can be lost (Windows drops what a socket hadn't read yet when
+/// the peer resets it, as a server closing with the client's first request
+/// unread does), so the client sees only a closed connection.
+pub fn noting_certificate_requests(config: &Arc<ClientConfig>) -> (Arc<ClientConfig>, Asked) {
+    let asked = Asked::default();
+    let mut noting = ClientConfig::clone(config);
+    noting.client_auth_cert_resolver =
+        Arc::new(Noting { inner: config.client_auth_cert_resolver.clone(), asked: asked.clone() });
+    (Arc::new(noting), asked)
+}
+
+/// Whether the server asked for a client certificate none was presented
+/// for (`noting_certificate_requests`).
+#[derive(Clone, Debug, Default)]
+pub struct Asked(Arc<AtomicBool>);
+
+impl Asked {
+    pub fn is_set(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+#[derive(Debug)]
+struct Noting {
+    inner: Arc<dyn ResolvesClientCert>,
+    asked: Asked,
+}
+
+impl ResolvesClientCert for Noting {
+    fn resolve(
+        &self,
+        root_hint_subjects: &[&[u8]],
+        sigschemes: &[SignatureScheme],
+    ) -> Option<Arc<rustls::sign::CertifiedKey>> {
+        let presented = self.inner.resolve(root_hint_subjects, sigschemes);
+        if presented.is_none() {
+            self.asked.0.store(true, Ordering::SeqCst);
+        }
+        presented
+    }
+
+    fn only_raw_public_keys(&self) -> bool {
+        self.inner.only_raw_public_keys()
+    }
+
+    fn has_certs(&self) -> bool {
+        self.inner.has_certs()
+    }
 }
 
 /// The handshake over `stream`, the certificate checked for `name` as
