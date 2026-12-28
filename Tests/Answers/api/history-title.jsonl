@@ -1,0 +1,15 @@
+{"answer":"<time> — 200 OK · 12 ms","input":{"duration":12,"status":200}}
+{"answer":"<time> — 404 Not Found · 0 ms","input":{"duration":0.5,"status":404}}
+{"answer":"<time> — 201 Created · 2 ms","input":{"duration":1.5,"status":201}}
+{"answer":"<time> — 500 Internal Server Error · 2 ms","input":{"duration":2.5,"status":500}}
+{"answer":"<time> — 200 OK · 999 ms","input":{"duration":999.39999999999998,"status":200}}
+{"answer":"<time> — 200 OK · 1000 ms","input":{"duration":999.5,"status":200}}
+{"answer":"<time> — 200 OK · 1.00 s","input":{"duration":1000,"status":200}}
+{"answer":"<time> — 200 OK · 1.23 s","input":{"duration":1234.567,"status":200}}
+{"answer":"<time> — 503 Service Unavailable · 61.01 s","input":{"duration":61005,"status":503}}
+{"answer":"<time> — 200 OK · 12 ms · 2/3 passed","input":{"duration":12,"status":200,"tests":[true,false,true]}}
+{"answer":"<time> — 418 I'm a teapot · 3 ms · 0/1 passed","input":{"duration":3,"status":418,"tests":[false]}}
+{"answer":"<time> — 204 No Content · 7 ms · 1/1 passed","input":{"duration":7,"status":204,"tests":[true]}}
+{"answer":"<time> — The request timed out.","input":{"error":"The request timed out."}}
+{"answer":"<time> — Could not connect to the server.","input":{"error":"Could not connect to the server.","tests":[true]}}
+{"answer":"<time> — No response","input":{}}

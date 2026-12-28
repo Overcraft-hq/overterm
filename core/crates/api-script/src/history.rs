@@ -3,7 +3,7 @@
 //! cut at [`BODY_LIMIT`]. In memory only — nothing of it is written
 //! anywhere, and it is gone when Overterm quits.
 
-use overterm_api::response::{format, status_text};
+use overterm_api::response::{format, format_duration, status_text};
 
 use crate::execution::RunResult;
 use crate::line_diff::{self, Unified};
@@ -59,6 +59,24 @@ impl Entry {
             body,
             cut,
         }
+    }
+
+    /// The menu's line: when, then the status (or the error), the time it
+    /// took and its tests — `time` saying when as the menu does (the
+    /// computer's own way: Swift's `APIHistory.time`).
+    pub fn title(&self, time: impl Fn(jiff::Timestamp) -> String) -> String {
+        let time = time(self.sent);
+        let Some(status) = self.status else {
+            return format!("{time} — {}", self.error.as_deref().unwrap_or("No response"));
+        };
+        let took =
+            self.duration.map(|it| format!(" · {}", format_duration(it))).unwrap_or_default();
+        let checks = if self.tests > 0 {
+            format!(" · {}/{} passed", self.passed, self.tests)
+        } else {
+            String::new()
+        };
+        format!("{time} — {status} {}{took}{checks}", self.status_text)
     }
 
     /// What two responses are compared by: the status, the headers, then

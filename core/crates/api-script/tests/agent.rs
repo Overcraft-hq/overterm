@@ -121,6 +121,40 @@ fn history_compared() {
 }
 
 #[test]
+fn a_history_entrys_menu_line() {
+    load("api", "history-title").check(|input| {
+        let tests = input["tests"]
+            .as_array()
+            .map(|tests| {
+                tests
+                    .iter()
+                    .enumerate()
+                    .map(|(at, passed)| TestResult {
+                        name: format!("test {at}"),
+                        passed: passed.as_bool().unwrap(),
+                        error: None,
+                        milliseconds: 0.0,
+                        is_assertion: false,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut result = RunResult {
+            error: input["error"].as_str().map(str::to_owned),
+            tests,
+            ..RunResult::default()
+        };
+        if let Some(status) = input["status"].as_u64() {
+            let mut answered = response(status as u16, &[], "");
+            answered.duration = input["duration"].as_f64().unwrap();
+            result.response = Some(answered);
+        }
+        let entry = HistoryEntry::new(&result, jiff::Timestamp::UNIX_EPOCH);
+        json!(entry.title(|_| "<time>".into()))
+    });
+}
+
+#[test]
 fn a_history_keeps_twenty_and_cuts_a_long_body() {
     let long = "é".repeat(history::BODY_LIMIT + 5);
     let result = RunResult { response: Some(response(200, &[], &long)), ..RunResult::default() };
