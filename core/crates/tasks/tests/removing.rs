@@ -7,7 +7,7 @@ use jiff::Timestamp;
 use overterm_git::program::Git;
 use overterm_platform::process::warden::Guard;
 use overterm_platform::process::{Cancel, Processes};
-use overterm_platform::{App, Folder, Platform};
+use overterm_platform::{App, Folder, Platform, real_path};
 use overterm_tasks::compare::Changed;
 use overterm_tasks::fields::Location;
 use overterm_tasks::making::{Wanted, have_room, settled};
@@ -26,9 +26,8 @@ impl Office {
     /// A repository with one commit on `main`, and a worktree `shop-fix` on `fix`.
     fn new() -> Self {
         let platform = Platform::isolated(APP).unwrap();
-        let home = platform.folders().path(Folder::Home).to_owned();
-        #[cfg(unix)]
-        let home = home.canonicalize().unwrap();
+        // As git says it: through no link, and by no short name of Windows'.
+        let home = real_path(platform.folders().path(Folder::Home)).unwrap();
         let root = home.join("work");
         fs::create_dir_all(root.join("shop")).unwrap();
         let mut environment = platform.environment();
