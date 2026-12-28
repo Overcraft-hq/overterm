@@ -10,12 +10,17 @@ use gpui::{App, KeyBinding, KeyBindingContextPredicate, Keystroke};
 use overterm_field::chosen;
 
 use crate::commands::{self, Nevermind};
-use crate::panel::About;
+use crate::panel::{About, PanelCommand, Stands};
 
 /// A panel or a page, by its id: shown, or put away when it has the keyboard.
 #[derive(Clone, PartialEq, gpui::Action)]
 #[action(namespace = window, no_json)]
 pub struct ShowPanel(pub &'static str);
+
+/// Does one of a panel's own commands, by its name.
+#[derive(Clone, PartialEq, gpui::Action)]
+#[action(namespace = window, no_json)]
+pub struct AskPanel(pub &'static str);
 
 /// The name the window has for the keyboard.
 pub(crate) const CONTEXT: &str = "OvertermWindow";
@@ -45,11 +50,12 @@ pub(crate) fn after(first: &Keystroke, cx: &App) -> Vec<(String, &'static str)> 
 
 /// The name a panel's key has in the file of a person's keys.
 fn command_of(about: &About) -> String {
-    match about.id {
-        id if id == crate::TAB_LIST.id => "tabs.list".into(),
-        // The Mac app's own name for it, which is in people's files.
-        "kubernetes" => "kubernetes.page".into(),
-        id => format!("{id}.show"),
+    match about.stands {
+        _ if about.id == crate::TAB_LIST.id => "tabs.list".into(),
+        // The shipped app has it by this name: it is of the same tasks.
+        _ if about.id == "tasks" => "agents.overview".into(),
+        Stands::Over => format!("{}.page", about.id),
+        Stands::Beside | Stands::Right => format!("{}.show", about.id),
     }
 }
 
@@ -58,9 +64,18 @@ fn panel_keys(about: &About, cx: &App) -> Vec<String> {
     chosen::keys(&command_of(about), ours.as_slice(), cx)
 }
 
+fn asked_keys(command: &PanelCommand, cx: &App) -> Vec<String> {
+    let ours = command.key.and_then(|(mac, other)| here(mac, Some(other)));
+    chosen::keys(command.id, ours.as_slice(), cx)
+}
+
 /// Whether the window does what is called so, itself or by one of its panels.
 pub fn has(id: &str, panels: &[&'static About]) -> bool {
-    commands::named(id).is_some() || panels.iter().any(|it| command_of(it) == id)
+    commands::named(id).is_some() || {
+        let is_its =
+            |it: &&'static About| command_of(it) == id || it.commands.iter().any(|it| it.id == id);
+        panels.iter().any(is_its)
+    }
 }
 
 /// None for a key that GPUI doesn't know. Where a sign isn't on this keyboard, it
@@ -105,6 +120,11 @@ pub fn bind_keys(theirs: &Keybinds, panels: &[&'static About], cx: &mut App) {
         let is_chosen = chosen::is_chosen(&command_of(panel), cx);
         let shows = |key| (key, is_chosen, Box::new(ShowPanel(panel.id)) as _);
         all.extend(panel_keys(panel, cx).into_iter().map(shows));
+        for command in panel.commands {
+            let is_chosen = chosen::is_chosen(command.id, cx);
+            let asks = |key| (key, is_chosen, Box::new(AskPanel(command.id)) as _);
+            all.extend(asked_keys(command, cx).into_iter().map(asks));
+        }
     }
     // The second of two that wasn't meant.
     let leads = all.iter().filter_map(|it| it.0.split_once(' ').map(|(first, _)| first.to_owned()));
@@ -191,6 +211,11 @@ pub fn words_of_both(key: &str) -> String {
 pub(crate) fn words_of_panel(about: &'static About, cx: &App) -> Option<String> {
     is_bound(&ShowPanel(about.id), cx)?;
     panel_keys(about, cx).first().map(|key| words_of_both(key))
+}
+
+pub(crate) fn words_of_asked(command: &'static PanelCommand, cx: &App) -> Option<String> {
+    is_bound(&AskPanel(command.id), cx)?;
+    asked_keys(command, cx).first().map(|key| words_of_both(key))
 }
 
 /// The key any other action is on: the first that was bound, as a Mac's bar has
@@ -344,6 +369,35 @@ mod tests {
         bound.predicate().is_some_and(|it| it.to_string() == NOWHERE)
     }
 
+    /// The decided list's, for Linux and Windows (docs/rust.md, Keys). Those that aren't
+    /// here are Ghostty's there, or have none.
+    #[test]
+    fn the_keys_off_the_mac_are_the_decided_ones() {
+        let ours = commands::all().iter().filter_map(|it| Some((it.id, it.elsewhere()?)));
+        let ours: Vec<_> = ours.filter(|it| !it.0.starts_with("groups.goto")).collect();
+        let decided = [
+            ("tabs.newClaude", "ctrl-shift-x c"),
+            ("tabs.newCodex", "ctrl-shift-x x"),
+            ("tabs.newOpencode", "ctrl-shift-x shift-o"),
+            ("tasks.new", "ctrl-shift-x shift-n"),
+            ("tabs.reopenClosed", "ctrl-shift-r"),
+            ("tabs.nextAttention", "ctrl-shift-y"),
+            ("tabs.info", "ctrl-shift-x t"),
+            ("tabs.peek", "ctrl-shift-x o"),
+            ("sidebar.toggle", "ctrl-shift-b"),
+            ("groups.new", "ctrl-shift-g n"),
+            ("groups.switcher", "ctrl-shift-g g"),
+            ("groups.focus", "ctrl-shift-g f"),
+            ("groups.stash", "ctrl-shift-g s"),
+            ("groups.broadcast", "ctrl-shift-g b"),
+            ("splits.equalize", "ctrl-shift-g ="),
+            ("columns.sidebar", "ctrl-shift-s"),
+            ("tabs.back", "ctrl-shift-["),
+            ("tabs.forward", "ctrl-shift-]"),
+        ];
+        assert_eq!(ours, decided);
+    }
+
     #[gpui::test]
     fn two_keys_one_after_the_other(cx: &mut gpui::TestAppContext) {
         let theirs = Keybinds::new();
@@ -359,7 +413,8 @@ mod tests {
         } else {
             assert_eq!(new, Some("Ctrl+Shift+G N".into()));
             assert!(islands.contains(&("N".into(), "Group Selected Tabs")));
-            assert_eq!(islands.len(), 14);
+            assert!(islands.contains(&("=".into(), "Equalize Panes")));
+            assert_eq!(islands.len(), 15);
         }
         assert!(leads("ctrl-shift-r", cx).is_empty());
     }

@@ -79,6 +79,11 @@ impl Icon {
     pub const BROADCAST: Self = Self(line!(
         "<circle cx='12' cy='12' r='1.6'/><path d='M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9.2 9.2 0 0 0 0 13M18.5 5.5a9.2 9.2 0 0 1 0 13'/>"
     ));
+    /// What runs on the computer, as a pulse.
+    pub const ACTIVITY: Self = Self(line!("<path d='M2.5 12.5h4l3-8 5 15 3-7h4'/>"));
+    pub const KEYS: Self = Self(line!(
+        "<rect x='2.5' y='6' width='19' height='12' rx='2'/><path d='M6 9.8h.1M9 9.8h.1M12 9.8h.1M15 9.8h.1M18 9.8h.1M8 14.2h8'/>"
+    ));
     pub const SEARCH: Self =
         Self(line!("<circle cx='10.5' cy='10.5' r='6.5'/><path d='M15.5 15.5l5 5'/>"));
 
@@ -116,6 +121,8 @@ impl Icon {
     /// A tab closed a moment ago, still there.
     pub const BACK_IN_TIME: Self =
         Self(line!("<path d='M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5M12 8v4.5l3 2'/>"));
+    /// What was kept by a name.
+    pub const BOOKMARK: Self = Self(line!("<path d='M7 4.5h10v15.5l-5-4-5 4z'/>"));
     pub const BELL: Self =
         Self(line!("<path d='M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10.5 21h3'/>"));
     pub const MUTED: Self =
@@ -145,6 +152,15 @@ impl Icon {
     pub const BAR: Self = Self(concat!(
         "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 2' ",
         "preserveAspectRatio='none'><rect width='100' height='2' rx='1'/></svg>"
+    ));
+
+    /// A checkout's roots: blocks on one another.
+    pub const TERRAFORM: Self = Self(line!(
+        "<path d='M9 3.5l6 3.4v6.6l-6-3.4zM3 4v6.4l5 2.9V6.9zM21 7.4l-5 2.9v6.3l5-2.9zM9 12.2v6.4l6 3.4v-6.4z'/>"
+    ));
+    /// What will be made, changed and taken away.
+    pub const PLAN: Self = Self(line!(
+        "<path d='M4 7h6M7 4v6M14 7h6M4 17h6M14 15c1-1.6 2-1.6 3 0s2 1.6 3 0M14 19h6'/>"
     ));
 
     // A window's buttons, where the system leaves them to us.
@@ -270,6 +286,7 @@ mod tests {
             Icon::MORE,
             Icon::DOWN,
             Icon::BACK_IN_TIME,
+            Icon::BOOKMARK,
             Icon::MUTED,
             Icon::WAITS,
             Icon::FAILED,

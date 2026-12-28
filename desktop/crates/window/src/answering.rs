@@ -42,6 +42,9 @@ pub enum Answered {
     Gone,
     /// The words are typed, and don't show: no Return was pressed.
     Unsent,
+    /// It takes no paste as one, and the words have several lines: each would have been
+    /// sent by itself. Nothing was typed.
+    ByLines,
 }
 
 impl Answered {
@@ -54,6 +57,7 @@ impl Answered {
             Self::Busy => "The answer before this one is still on its way.",
             Self::Suspended => "Its tab is suspended. Resume it to answer.",
             Self::Gone => "No agent runs there any more.",
+            Self::ByLines => "It takes only one line at a time. Nothing was typed.",
             Self::Unsent => "Your words were typed there and not sent: look in the tab.",
         })
     }
@@ -108,15 +112,37 @@ impl Workspace {
         })
     }
 
-    /// Words for an agent that waits for some.
+    /// Words for an agent that waits for some, on one line.
     pub fn reply(&mut self, pane: PaneId, words: &str, cx: &mut Context<Self>) -> Task<Answered> {
+        self.types(pane, |now| Reply::new(words, now), cx)
+    }
+
+    /// The same of words as they are, whole and with their lines.
+    pub fn reply_with_lines(
+        &mut self,
+        pane: PaneId,
+        words: &str,
+        cx: &mut Context<Self>,
+    ) -> Task<Answered> {
+        self.types(pane, |now| Reply::with_lines(words, now), cx)
+    }
+
+    fn types(
+        &mut self,
+        pane: PaneId,
+        reply: impl FnOnce(&Screen) -> Option<Reply>,
+        cx: &mut Context<Self>,
+    ) -> Task<Answered> {
         let (terminal, going) = match self.answerable(pane) {
             Ok(it) => it,
             Err(why) => return Task::ready(why),
         };
-        let Some(mut reply) = Reply::new(words, &screen(&terminal, cx)) else {
+        let Some(mut reply) = reply(&screen(&terminal, cx)) else {
             return Task::ready(Answered::Changed);
         };
+        if reply.is_by_lines() && !terminal.read(cx).takes_a_paste() {
+            return Task::ready(Answered::ByLines);
+        }
         terminal.update(cx, |it, cx| it.paste_text(reply.line(), cx));
         go(going, cx, async move |cx| {
             loop {

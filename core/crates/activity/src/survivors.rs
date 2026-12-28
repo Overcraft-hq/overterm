@@ -55,7 +55,9 @@ impl Survivors {
         let mut survivors = Self::default();
         let mut seen = HashSet::new();
         for tag in tags {
-            let Some(slice) = snapshot.pane(tag) else { continue };
+            // Its own shell would be among them where nobody knows it yet.
+            let slice = snapshot.pane(tag).filter(|slice| slice.is_known);
+            let Some(slice) = slice else { continue };
             let terminal = context.pane(tag).and_then(|pane| pane.terminal);
             let set = PaneSet::of(slice, snapshot, terminal, &context.checkouts);
             let in_tree: HashSet<Id> = slice.tree.iter().copied().collect();

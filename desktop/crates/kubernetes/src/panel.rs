@@ -14,6 +14,7 @@ pub static KUBERNETES: About = About {
     icon: Icon::KUBERNETES,
     key: Some(("alt-cmd-j", "ctrl-shift-x j")),
     stands: Stands::Over,
+    commands: &[],
 };
 
 /// Types a line into a new terminal, for the person to run.

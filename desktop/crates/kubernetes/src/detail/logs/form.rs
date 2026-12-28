@@ -90,7 +90,7 @@ impl Page {
         let is_wrong = problem.is_some();
         let field = |(at, (title, _)): (usize, &(&str, &str))| {
             let title = div().flex_none().w(px(92.0)).text_right().child((*title).to_owned());
-            let field = crate::view::field(&form.fields[at], Icon::SEARCH, theme);
+            let field = overterm_resource_list::filter_box(&form.fields[at], Icon::SEARCH, theme);
             let line = div().flex().items_center().gap(px(8.0)).child(title);
             line.child(field.flex_1().min_w_0())
         };

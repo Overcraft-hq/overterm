@@ -8,7 +8,7 @@ use crate::context::{Pane, Tab, TabId, Title};
 use crate::ended::{Ending, Finished, Parent};
 use crate::list::{Group, Outside};
 use crate::made::{Bullets, Computer, Program, Readings, one_pane, udp};
-use crate::process::{Os, Status};
+use crate::process::{Id, Os, Status};
 use crate::snapshot::Demand;
 
 pub(crate) const WEB: TabId = TabId(1);
@@ -490,6 +490,24 @@ fn a_new_process_is_marked_and_an_ended_one_shown_once_more() {
     assert!(!is_new(shown.census.as_ref().unwrap(), 1_102));
 }
 
+/// The rows are oldest first, which is by number only until the numbers come round.
+#[test]
+fn every_row_is_found_once_the_numbers_have_come_round() {
+    let mut shown = Shown::new(small());
+    for (at, pid) in [90_000, 99_998, 150, 151, 40, 700].into_iter().enumerate() {
+        let mut late = Program::new(pid, 1, "acme-late");
+        late.process.id.start = 3_600_000_000 + at as u64;
+        shown.computer.add(late);
+    }
+    shown.computer.advance(Duration::from_secs(3_700));
+    let census = shown.next();
+    for row in &census.rows {
+        assert_eq!(census.row(row.id()).map(|it| it.id()), Some(row.id()));
+    }
+    let another = Id::new(150, 7);
+    assert!(census.row(another).is_none());
+}
+
 #[test]
 fn a_new_process_is_new_for_a_moment() {
     let mut shown = Shown::new(small());
@@ -557,6 +575,7 @@ fn what_was_left_behind_is_listed_by_checkout() {
         title: Title::masked("old", &Bullets),
         checkout: Some(checkout.to_owned()),
         agent: None,
+        unknown: crate::context::Unknown::default(),
         closed: jiff::Timestamp::UNIX_EPOCH,
     };
     shown.context.retired =
@@ -579,6 +598,35 @@ fn what_was_left_behind_is_listed_by_checkout() {
     // Those of a checkout are in its scope, wherever its tabs are.
     let view = View { scope: Scope::Checkout("/work/shop".into()), ..View::default() };
     assert_eq!(Page::new(census, &view, &Beside::default()).summary.left_behind, 2);
+}
+
+/// Not in a checkout, and nobody can tell: these are two things.
+#[test]
+fn what_isnt_known_of_a_checkout_is_said_as_that() {
+    let unknown = crate::context::Unknown { checkout: true, ..Default::default() };
+    let mut shown = Shown::new(busy());
+    let web = shown.context.tabs.iter_mut().find(|tab| tab.id == TabId(1)).unwrap();
+    (web.checkout, web.branch, web.repository, web.unknown) = (None, None, None, unknown);
+    let closed = |tag: &str, unknown| crate::context::Retired {
+        tag: tag.into(),
+        tab: TabId(9),
+        title: Title::masked("old", &Bullets),
+        checkout: None,
+        agent: None,
+        unknown,
+        closed: jiff::Timestamp::UNIX_EPOCH,
+    };
+    let known = crate::context::Unknown::default();
+    shown.context.retired = vec![closed("pane-x", unknown), closed("pane-y", known)];
+    shown.computer.add(Program::new(1_600, 1, "acme-left").tag("pane-x"));
+    shown.computer.add(Program::new(1_602, 1, "acme-other").tag("pane-y"));
+    let page = shown.page(&View::default());
+    let said = titles(&page.items);
+    let outside = said.iter().position(|it| *it == "Tabs outside a checkout").unwrap();
+    assert_eq!(said[outside + 1], "“notes”");
+    let beyond = said.iter().position(|it| *it == "Tabs whose checkout isn’t known").unwrap();
+    assert!(beyond > outside && said[beyond + 1] == "“web”", "{said:?}");
+    assert_eq!(titles(&page.left_behind), ["Checkout not known", "Outside a checkout"]);
 }
 
 #[test]
@@ -605,4 +653,92 @@ fn a_folder_is_spelled_as_its_checkout_is() {
 fn the_systems_own_group_is_named_after_it() {
     let names = [Os::Mac, Os::Linux, Os::Windows].map(|os| Outside::System.title(os));
     assert_eq!(names, ["macOS", "The kernel", "Windows"]);
+}
+
+/// Sorted by what they use, and the person has the pointer on one.
+#[test]
+fn a_page_is_held_in_its_order() {
+    let mut shown = Shown::new(small());
+    let view = View { grouping: Grouping::None, is_tree: false, ..View::default() };
+    shown.next();
+    let work = |shown: &mut Shown, pid| {
+        shown.computer.advance(Duration::from_secs(2));
+        shown.computer.work(pid, Duration::from_millis(900));
+    };
+    work(&mut shown, 1_102);
+    shown.next();
+    let first = shown.page(&view);
+    let names = |page: &Page| -> Vec<String> {
+        page.items.iter().filter_map(|it| Some(it.row()?.name().to_owned())).collect()
+    };
+    assert_eq!(names(&first)[0], "node");
+    work(&mut shown, 1_103);
+    shown.computer.remove(1_104);
+    shown.computer.add(Program::new(1_105, 1_101, "late").on(3));
+    shown.next();
+    // Gone, it is said to have ended for one reading, then not at all.
+    let page = shown.page(&view);
+    let held = first.held(&page);
+    let ended = |page: &Page, name: &str| {
+        page.items.iter().filter_map(Item::row).any(|row| row.name() == name && row.is_ended)
+    };
+    assert!(ended(&held, "acme-job"));
+    work(&mut shown, 1_103);
+    shown.next();
+    let page = shown.page(&view);
+    let held = held.held(&page);
+    assert_eq!(names(&page)[0], "python3");
+    assert_eq!(names(&held), names(&first), "nothing moved, came or went");
+    assert!(ended(&held, "acme-job"));
+    let cpu = |page: &Page| {
+        page.items.iter().filter_map(Item::row).find(|row| row.name() == "python3")?.cpu()
+    };
+    assert!(cpu(&held).is_some() && cpu(&held) == cpu(&page), "what it says is new");
+    assert!(names(&page).contains(&"late".into()) && held.summary == page.summary);
+    let places = Page::places(&held.items);
+    assert_eq!(places.len(), held.items.len());
+    assert!(held.items.iter().enumerate().all(|(at, it)| places[&it.name()] == at));
+}
+
+/// A reading may come before the system has said which process a pane's shell is.
+#[test]
+fn nothing_is_said_to_have_left_a_pane_that_isnt_known_yet() {
+    let (computer, mut context) = small();
+    computer.add(Program::new(1_110, 1, "worker").tag("pane-a"));
+    let root = context.panes[0].root.take();
+    let mut shown = Shown::new((computer, context));
+    let has_left = |shown: &mut Shown| {
+        shown.next();
+        let page = shown.page(&View::default());
+        let row = page.rows.iter().find(|row| row.id().pid == 1_110).unwrap().clone();
+        let owner = row.owner.as_ref().unwrap();
+        (owner.marks.left_terminal, row.is_left_behind(), row.tab)
+    };
+    assert_eq!(has_left(&mut shown), (false, false, Some(WEB)));
+    shown.context.panes[0].root = root;
+    assert_eq!(has_left(&mut shown), (true, false, Some(WEB)));
+}
+
+#[test]
+fn what_is_said_beside_a_name() {
+    let mut shown = Shown::new(small());
+    let tagged = Program::new(1_110, 1, "left").tag("pane-a").nohup();
+    shown.computer.add(tagged);
+    shown.computer.update(1_103, |it| it.process.status = Status::Stopped);
+    let stopped = shown.next().snapshot.table.with_pid(1_103).unwrap().id;
+    shown.known.stopped.insert(stopped);
+    shown.next();
+    let page = shown.page(&View::default());
+    let calendar = &shown.census.as_ref().unwrap().calendar;
+    let chips = |pid| {
+        let line = page.items.iter().find_map(|item| match item {
+            Item::Process(line) if line.row.id().pid == pid => Some(line),
+            _ => None,
+        });
+        let chips = line.unwrap().chips(Timestamp::UNIX_EPOCH, calendar);
+        chips.into_iter().map(|it| it.text).collect::<Vec<_>>()
+    };
+    assert_eq!(chips(1_103), ["suspended here"]);
+    assert!(chips(1_110).contains(&"nohup".to_owned()), "{:?}", chips(1_110));
+    assert!(chips(1_102).is_empty());
 }

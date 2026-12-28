@@ -3,6 +3,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::{App, Entity};
 use overterm_editor::{Files, Opener, Options, Others, Servers, Serving, VimMemory};
@@ -10,6 +11,7 @@ use overterm_info::Logs;
 use overterm_kubernetes::Clusters;
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::Launch;
+use overterm_terraform_view::Terraform;
 
 use crate::agents::Agents;
 use crate::checkouts::Checkouts;
@@ -21,7 +23,12 @@ use crate::notices::Told;
 use crate::panes::Panes;
 use crate::session::Keeper;
 use crate::settings::{Changed, Settings};
-use crate::terraform::Terraforms;
+use crate::tasks::Began;
+use crate::terraform::{Terraforms, known};
+
+/// What an earlier run left is asked about so long after the start, once the shells of
+/// the windows are there.
+const LAUNCHED: Duration = Duration::from_secs(10);
 
 /// The file the program was started with.
 pub fn asked() -> Option<PathBuf> {
@@ -42,7 +49,10 @@ fn named(file: OsString) -> Option<PathBuf> {
 pub struct Editing {
     pub launch: Launch,
     pub settings: Entity<Settings>,
+    /// For the editor.
     pub terraforms: Entity<Terraforms>,
+    /// What was planned and applied, in every window.
+    pub terraform: Entity<Terraform>,
     pub configuration: Entity<Configuration>,
     /// The servers, the checkouts' files and where the person was, all in it,
     /// are the same for all of them. What the person sets isn't in it.
@@ -54,8 +64,11 @@ pub struct Editing {
     pub kept: Kept,
     pub session: Entity<Keeper>,
     pub panes: Entity<Panes>,
+    /// For every window's page of what runs.
+    pub reads: overterm_activity_page::Reads,
     pub told: Entity<Told>,
     pub agents: Entity<Agents>,
+    pub began: Began,
     /// Nothing is read of any before a window shows the page.
     pub clusters: Entity<Clusters>,
     /// Of the agents, for whoever tells what they used.
@@ -65,6 +78,29 @@ pub struct Editing {
 }
 
 impl Editing {
+    /// What an agent leaves running, and what the person waits for, is said on its tab
+    /// from now on; what an earlier run of the app left is asked about. Once, as the app
+    /// starts.
+    pub fn says_what_happens(&self, cx: &mut App) {
+        let told = self.told.clone();
+        let tells = move |said: overterm_activity_page::Said, cx: &mut App| {
+            // Another mark is heard of as every one is.
+            if !said.is_marked {
+                told.update(cx, |it, cx| it.more(said.tab, cx));
+            }
+        };
+        let settings = self.settings.clone();
+        let minds = move |cx: &App| settings.read(cx).minds();
+        let settings = self.settings.clone();
+        let is_on = move |cx: &App| settings.read(cx).minds().looks;
+        self.reads.tells_what_agents_left(minds, tells.clone(), cx);
+        self.reads.tells_what_came_true(is_on.clone(), tells, cx);
+        // One that runs apart from the person's app isn't the next run of his.
+        if !self.launch.platform.is_isolated() {
+            self.reads.asks_about_an_earlier_run(LAUNCHED, is_on, cx);
+        }
+    }
+
     pub fn new(
         launch: Launch,
         settings: Entity<Settings>,
@@ -77,25 +113,36 @@ impl Editing {
         let files = Files::new(&launch.platform, &launch.processes, environment);
         let shares_selection = !launch.platform.is_isolated();
         let terraforms = Terraforms::new(&launch, &settings, servers, cx);
+        let terraform = known::terraform(&launch, &settings, &terraforms, cx);
         let kept = Kept::open(&launch.platform);
+        kept.tells_pages(cx);
         let options = options(servers, &terraforms, &kept);
         let options = Options { files: Some(files), shares_selection, ..options };
-        let session = Keeper::open(&launch.platform, &settings, cx);
         let panes = Panes::new(&launch.platform, cx);
         let logs = logs(&launch.platform);
+        let readings = panes.read(cx).readings().clone();
+        let hands = crate::panes::Hands(panes.clone());
+        let (platform, processes) = (&launch.platform, &launch.processes);
+        let holding = panes.read(cx).holding().clone();
+        let reads =
+            overterm_activity_page::Reads::new(readings, hands, holding, platform, processes, cx);
         #[cfg(target_os = "macos")]
         let glance = {
             let readings = panes.read(cx).readings().clone();
             Glance::new(&launch.platform, &settings, &readings, cx)
         };
         let told = Told::new(&launch.platform, &settings, cx);
-        let agents = Agents::new(&launch, &settings, &terraforms, cx);
+        let judge = terraform.read(cx).judge().clone();
+        let agents = Agents::new(&launch, &settings, &terraforms, judge, cx);
+        let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
+        let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
         Self {
             launch,
             settings,
             terraforms,
+            terraform,
             configuration,
             options,
             memory,
@@ -103,8 +150,10 @@ impl Editing {
             kept,
             session,
             panes,
+            reads,
             told,
             agents,
+            began,
             clusters,
             logs,
             #[cfg(target_os = "macos")]
@@ -143,25 +192,36 @@ impl Editing {
         let nothing = overterm_platform::process::Environment::empty();
         let servers = Servers::new(&launch.platform, launch.processes.clone(), nothing);
         let kept = Kept::open(&launch.platform);
-        let session = Keeper::open(&launch.platform, &settings, cx);
+        kept.tells_pages(cx);
         let panes = Panes::new(&launch.platform, cx);
         let servers = Arc::new(servers);
         let terraforms = Terraforms::new(&launch, &settings, &servers, cx);
+        let terraform = known::terraform(&launch, &settings, &terraforms, cx);
         let (options, memory) = (options(&servers, &terraforms, &kept), VimMemory::default());
         let logs = logs(&launch.platform);
+        let readings = panes.read(cx).readings().clone();
+        let hands = crate::panes::Hands(panes.clone());
+        let (platform, processes) = (&launch.platform, &launch.processes);
+        let holding = panes.read(cx).holding().clone();
+        let reads =
+            overterm_activity_page::Reads::new(readings, hands, holding, platform, processes, cx);
         #[cfg(target_os = "macos")]
         let glance = {
             let readings = panes.read(cx).readings().clone();
             Glance::new(&launch.platform, &settings, &readings, cx)
         };
         let told = Told::new(&launch.platform, &settings, cx);
-        let agents = Agents::new(&launch, &settings, &terraforms, cx);
+        let judge = terraform.read(cx).judge().clone();
+        let agents = Agents::new(&launch, &settings, &terraforms, judge, cx);
+        let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
+        let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let checkouts = None;
         Self {
             launch,
             settings,
             terraforms,
+            terraform,
             configuration,
             options,
             memory,
@@ -169,8 +229,10 @@ impl Editing {
             kept,
             session,
             panes,
+            reads,
             told,
             agents,
+            began,
             clusters,
             logs,
             #[cfg(target_os = "macos")]

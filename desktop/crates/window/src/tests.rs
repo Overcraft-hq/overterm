@@ -8,6 +8,7 @@ mod attending;
 mod checkout;
 mod closing;
 mod commands;
+mod confirming;
 mod corner;
 mod dropping;
 mod free;
@@ -22,8 +23,10 @@ mod peek;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
 mod place;
+mod quitting;
 mod random;
 mod session;
+mod sheet;
 mod sidebar;
 mod splits;
 mod strip;

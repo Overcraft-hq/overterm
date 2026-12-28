@@ -21,6 +21,7 @@ use overterm_terraform::version::{self, OpenTofu, Version};
 use crate::environment::{self, Purpose};
 use crate::find::{Asked, NotFound, Places};
 use crate::line::Line;
+use crate::long::is_hcp;
 use crate::plan_file::{self, PlanFile};
 use crate::scratch::Scratch;
 use crate::session::Session;
@@ -99,17 +100,19 @@ impl Runs {
 
     /// The terraform of `folder`, which it will run in. It may ask a version manager.
     pub async fn find(&self, folder: &Path, asked: Asked<'_>) -> Result<Terraform, NotFound> {
-        let program = self.places.find(&self.runner, plain(folder), asked).await?;
-        Ok(Terraform { runs: self.clone(), program, folder: plain(folder).to_owned() })
+        let program = self.places.find(&self.runner, &plain(folder), asked).await?;
+        Ok(Terraform { runs: self.clone(), program, folder: plain(folder) })
     }
 }
 
 /// The same folder as people write it. Windows gives a path without links as
-/// `\\?\C:\acme`, which not every program takes for the folder it is in.
-fn plain(folder: &Path) -> &Path {
+/// `\\?\C:\acme`, which not every program takes for the folder it is in, and a root's own path
+/// has the `/` of its repository: `C:\acme\envs/dev`.
+fn plain(folder: &Path) -> PathBuf {
     let rest = folder.to_str().and_then(|it| it.strip_prefix(r"\\?\"));
     let on_a_drive = rest.filter(|rest| cfg!(windows) && rest.as_bytes().get(1) == Some(&b':'));
-    on_a_drive.map_or(folder, Path::new)
+    let folder = on_a_drive.map_or(folder, Path::new);
+    if cfg!(windows) { folder.components().collect() } else { folder.to_owned() }
 }
 
 /// A folder's terraform: a root's, or a module's.
@@ -173,7 +176,8 @@ impl Terraform {
     /// `text` as `terraform fmt` has it. No file is read and none written.
     pub async fn format(&self, text: &str) -> Result<String, Error> {
         let line = Line::Format;
-        let ended = self.run_in(&self.folder, line, None, Some(text.as_bytes().to_vec())).await?;
+        let ended =
+            self.run_in(&self.folder, line, None, None, Some(text.as_bytes().to_vec())).await?;
         match ended.exit {
             Exit::Code(0) => {
                 String::from_utf8(ended.stdout).map_err(|_| Error::Unreadable(line.name()))
@@ -187,10 +191,10 @@ impl Terraform {
     pub async fn unformatted(&self, files: Files<'_>) -> Result<Vec<String>, Error> {
         let (folder, below) = match files {
             Files::Below(checkout) => (plain(checkout.top()), true),
-            Files::OfTheFolder => (&*self.folder, false),
+            Files::OfTheFolder => (self.folder.clone(), false),
         };
         let line = Line::CheckFormat { below };
-        let ended = self.run_in(folder, line, None, None).await?;
+        let ended = self.run_in(&folder, line, None, None, None).await?;
         let listed = String::from_utf8_lossy(&ended.stdout);
         let listed: Vec<String> =
             listed.lines().filter(|name| !name.is_empty()).map(str::to_owned).collect();
@@ -240,6 +244,26 @@ impl Terraform {
         Ok(names.filter(|name| is_workspace(name)).map(str::to_owned).collect())
     }
 
+    /// Has the folder of `root` be in the workspace `name` from now on, for whoever runs a
+    /// terraform there next. One that isn't there is an error, and isn't made.
+    pub async fn select(&self, root: &Root, name: &str) -> Result<(), Refused> {
+        if root.backend().as_ref().is_some_and(is_hcp) {
+            return Err(Refused::RunsElsewhere);
+        }
+        if root.has_changed_since_init() {
+            return Err(Refused::BackendChanged);
+        }
+        if !is_workspace(name) {
+            return Err(Refused::NoWorkspace(escaped(name).into_owned()));
+        }
+        let line = Line::Select;
+        let ended = self.run_in(&self.folder, line, Some(name), None, None).await;
+        match ended.map_err(Refused::NotSelected)? {
+            ended if ended.exit.succeeded() => Ok(()),
+            ended => Err(Refused::NotSelected(failed(line.name(), &ended))),
+        }
+    }
+
     /// The workspace that `root` has selected, if a run may go there.
     pub(crate) async fn workspace<'r>(&self, root: &'r Root) -> Result<&'r str, Refused> {
         if root.has_changed_since_init() {
@@ -257,13 +281,14 @@ impl Terraform {
     }
 
     pub(crate) async fn run(&self, line: Line, workspace: Option<&str>) -> Result<Finished, Error> {
-        self.run_in(&self.folder, line, workspace, None).await
+        self.run_in(&self.folder, line, None, workspace, None).await
     }
 
     async fn run_in(
         &self,
         folder: &Path,
         line: Line,
+        last: Option<&str>,
         workspace: Option<&str>,
         input: Option<Vec<u8>>,
     ) -> Result<Finished, Error> {
@@ -271,7 +296,7 @@ impl Terraform {
         runs.scratch.make().map_err(Error::Scratch)?;
         let environment = self.environment(line.purpose(), workspace, folder);
         let command = Command::new(&self.program, environment)
-            .args(line.arguments().iter().copied())
+            .args(line.arguments().iter().copied().chain(last))
             .directory(folder);
         let time = self.time(line.time());
         let mut run = Run::new(command)
@@ -360,6 +385,7 @@ pub enum Refused {
     OddWorkspace,
     NoWorkspace(String),
     Unlisted(Error),
+    NotSelected(Error),
     Address(String),
     /// So many: none, or more than anybody picks.
     Addresses(usize),
@@ -401,6 +427,7 @@ impl fmt::Display for Refused {
                 "there is no workspace {name}: terraform would make it, and a plan everything in it"
             ),
             Self::Unlisted(error) => write!(out, "the workspaces can't be listed: {error}"),
+            Self::NotSelected(error) => write!(out, "the workspace is as it was: {error}"),
             Self::Address(address) => write!(out, "no resource's address: {}", escaped(address)),
             Self::Addresses(count) => write!(out, "a plan of {count} addresses"),
             Self::File(file) => {
@@ -461,10 +488,14 @@ mod tests {
     #[test]
     fn a_folder_is_written_as_people_do() {
         let plainly = |path| plain(Path::new(path)).to_str().unwrap().to_owned();
-        assert_eq!(plainly(r"\\?\C:\acme"), r"C:\acme");
-        for same in [r"C:\acme", r"\\?\UNC\globex\acme", r"\\globex\acme"] {
+        for odd in [r"\\?\C:\acme\envs\dev", r"\\?\C:\acme\envs/dev", r"C:\acme\envs/dev"] {
+            assert_eq!(plainly(odd), r"C:\acme\envs\dev");
+        }
+        for same in [r"C:\acme", r"\\?\UNC\globex\acme", r"\\globex\acme\dev"] {
             assert_eq!(plainly(same), same);
         }
+        // A share's root is written as a drive's is.
+        assert_eq!(plainly(r"\\globex\acme"), r"\\globex\acme\");
     }
 
     #[test]

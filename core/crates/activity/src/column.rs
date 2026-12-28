@@ -3,7 +3,10 @@
 
 use std::cmp::Ordering;
 
+use serde::{Deserialize, Serialize};
+
 use crate::ports::{PortKind, PortRow};
+use crate::process::Os;
 use crate::ring::Key;
 use crate::row::Row;
 use crate::snapshot::Snapshot;
@@ -13,7 +16,8 @@ use crate::text::{size, size_order};
 pub const MISSING: &str = "—";
 
 /// Of the processes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Column {
     Name,
     Pid,
@@ -78,6 +82,78 @@ impl Column {
         Self::Command,
     ];
 
+    /// Whether this system says anything there.
+    pub fn is_on(self, os: Os) -> bool {
+        match self {
+            Self::Energy | Self::WakeUps | Self::Awake | Self::Kind => os == Os::Mac,
+            Self::Nice | Self::Group | Self::Terminal => os != Os::Windows,
+            _ => true,
+        }
+    }
+
+    /// Those that a list has until the person says otherwise.
+    pub const FIRST: [Self; 11] = [
+        Self::Name,
+        Self::Pid,
+        Self::Cpu,
+        Self::History,
+        Self::Memory,
+        Self::Threads,
+        Self::State,
+        Self::Started,
+        Self::Ports,
+        Self::User,
+        Self::Place,
+    ];
+
+    /// What it is, where its title doesn't say it.
+    pub fn help(self, os: Os) -> Option<&'static str> {
+        Some(match self {
+            Self::Cpu => "100% is one core, as in htop and Tab Info",
+            Self::History => {
+                "Its CPU over the last 15 minutes, a bar for each 15 seconds: the most it used in \
+                 them. A tick where nothing was read"
+            }
+            Self::Memory => match os {
+                Os::Mac => "The footprint: Activity Monitor’s Memory",
+                Os::Linux => "What is in memory and not shared with others",
+                Os::Windows => "The private working set: Task Manager’s Memory",
+            },
+            Self::State => "R running, S sleeping, T stopped, Z ended and not collected",
+            Self::Ports => "The TCP ports it listens on",
+            Self::Place => "Its tab · checkout · agent, or who it belongs to",
+            Self::Resident => "What of it is in memory now",
+            Self::Time => "The time it had a core since it started",
+            Self::Energy => "Watts, an estimate from macOS’s energy counter",
+            Self::WakeUps => "How often a second it woke the processor from idle",
+            Self::DiskRead => "Read a second",
+            Self::DiskWritten => "Written a second",
+            Self::Awake => "What it keeps from sleeping: the system, the display",
+            Self::Priority => "The scheduler’s, a plain number",
+            Self::Kind => "For Apple’s processors, or Intel’s under Rosetta",
+            Self::Command => "Masked: a secret in it is never shown",
+            _ => return None,
+        })
+    }
+
+    /// Its cells are numbers, which stand under one another.
+    pub fn is_number(self) -> bool {
+        !matches!(
+            self,
+            Self::Name
+                | Self::History
+                | Self::State
+                | Self::Ports
+                | Self::User
+                | Self::Place
+                | Self::Awake
+                | Self::Terminal
+                | Self::Kind
+                | Self::Path
+                | Self::Command
+        )
+    }
+
     pub fn title(self) -> &'static str {
         match self {
             Self::Name => "Name",
@@ -123,7 +199,10 @@ impl Column {
             Self::History => return None,
             Self::Memory => or_missing(row.memory().map(size)),
             Self::Threads => or_missing(usage.map(|usage| usage.threads.to_string())),
-            Self::State => row.state.letter().to_owned(),
+            Self::State => match row.state.letter() {
+                "" => MISSING.to_owned(),
+                letter => letter.to_owned(),
+            },
             Self::Started => row.started_text.to_string(),
             Self::Ports => ports(&row.ports),
             Self::User => row.user.to_string(),
@@ -178,7 +257,8 @@ pub fn time(nanoseconds: u64) -> String {
 }
 
 /// Of the ports.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum PortColumn {
     Port,
     Protocol,

@@ -94,6 +94,12 @@ impl Bench {
         self.told(task)
     }
 
+    fn tell(&mut self, words: &str) -> Rc<RefCell<Option<Answered>>> {
+        let pane = self.stage.pane_id(self.tab);
+        let task = self.stage.update(|it, _, cx| it.reply_with_lines(pane, words, cx));
+        self.told(task)
+    }
+
     /// All that was written to the agent.
     fn keys(&mut self) -> String {
         let pane = self.stage.pane(self.tab);
@@ -229,6 +235,23 @@ fn words_are_sent_once_they_are_there(cx: &mut TestAppContext) {
     bench.shows(&next);
     assert_eq!(*bench.reply("no").borrow(), Some(Answered::Changed));
     assert_eq!(*bench.reply(" \n ").borrow(), Some(Answered::Changed));
+}
+
+/// Each of its lines would be one that is sent, where a paste isn't taken as one.
+#[gpui::test]
+fn lines_go_only_where_a_paste_is_one(cx: &mut TestAppContext) {
+    let mut bench = Bench::new("claude", cx);
+    bench.shows("> ");
+    let words = " the first\r\none\n\n";
+    assert_eq!(*bench.tell(words).borrow(), Some(Answered::ByLines));
+    assert_eq!(bench.keys(), "");
+    bench.shows("\u{1b}[?2004h");
+    let told = bench.tell(words);
+    let pasted = "\u{1b}[200~the first\none\u{1b}[201~";
+    assert_eq!((bench.keys().as_str(), *told.borrow()), (pasted, None));
+    bench.shows("the first\r\n  one");
+    bench.pass(400);
+    assert_eq!((bench.keys(), *told.borrow()), (format!("{pasted}\r"), Some(Answered::Done)));
 }
 
 /// Its tab goes to another window while it is on its way, and nobody waits for

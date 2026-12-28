@@ -3,12 +3,12 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use gpui::{TestAppContext, point, px};
+use gpui::{Modifiers, TestAppContext, point, px};
 use overterm_layout::{Direction, Event, Listening, TabId};
 
 use super::support::Stage;
 use crate::hover::HoverCard;
-use crate::{Checkout, Says, Word, WordIs};
+use crate::{Checkout, Says, Shade, Word, WordIs};
 
 fn waits(stage: &mut Stage, milliseconds: u64) {
     stage.cx.executor().advance_clock(Duration::from_millis(milliseconds));
@@ -127,7 +127,12 @@ fn each_pane_with_what_runs_and_where(cx: &mut TestAppContext) {
         |stage: &Stage| stage.host.asked.borrow().iter().map(|it| it.0.clone()).collect::<Vec<_>>();
     assert_eq!(asked(&stage), vec![shop.clone()]);
     let tell = stage.host.asked.borrow()[0].1.clone();
-    tell.unbounded_send(Some(Checkout { top: shop, branch: Some("fix/cart".into()) })).unwrap();
+    tell.unbounded_send(Some(Checkout {
+        repository: Some("shop".into()),
+        top: shop,
+        branch: Some("fix/cart".into()),
+    }))
+    .unwrap();
     stage.cx.run_until_parked();
     let branches: Vec<_> =
         card(&mut stage).unwrap().panes.into_iter().map(|it| it.branch).collect();
@@ -220,4 +225,28 @@ fn a_word_in_a_bar_is_pressed(cx: &mut TestAppContext) {
     stage.cx.simulate_input("a");
     let pane = stage.pane(tab);
     assert_eq!(stage.cx.update(|_, cx| pane.read(cx).written()), b"a");
+}
+
+/// A pill opens a menu of its own, or does its first thing at once; what became
+/// of one is only read.
+#[gpui::test]
+fn a_pill_in_a_bar_has_a_menu(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let mut presses = |is, held| {
+        let word = Word { word: ":3000".into(), says: "node".into(), is };
+        stage.host.says.replace(Says { bar: vec![word], card: None });
+        stage.update(|_, _, cx| cx.notify());
+        stage.cx.run_until_parked();
+        let at = stage.cx.debug_bounds("said in the bar").unwrap().center();
+        stage.cx.simulate_click(at, held);
+        stage.cx.run_until_parked();
+        let menu = stage.read(|it, cx| it.menu_labels(cx));
+        stage.cx.simulate_keystrokes("escape");
+        (menu, stage.host.pressed.take().len())
+    };
+    let held = if cfg!(target_os = "macos") { Modifiers::command() } else { Modifiers::control() };
+    let pill = WordIs::Pill(Shade::Good);
+    assert_eq!(presses(pill, Modifiers::none()), (Some(vec!["Of :3000".into()]), 0));
+    assert_eq!(presses(pill, held), (None, 1));
+    assert_eq!(presses(WordIs::Told(Shade::Good), Modifiers::none()), (None, 0));
 }

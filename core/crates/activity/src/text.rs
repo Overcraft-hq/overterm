@@ -193,7 +193,7 @@ fn in_units(count: u64) -> (f64, usize) {
 }
 
 /// `1 child`, `3 children`.
-pub(crate) fn count(number: usize, one: &str, more: &str) -> String {
+pub fn count(number: usize, one: &str, more: &str) -> String {
     format!("{number} {}", if number == 1 { one } else { more })
 }
 

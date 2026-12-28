@@ -1,4 +1,4 @@
-//! Closing: a tab, the window, the app. It asks, always unless the person wants
+//! Closing: a tab, the window. It asks, always unless the person wants
 //! that only where something runs ([`Wishes`](crate::Wishes)), and says what does; a
 //! shell's own end is the one close that never asks. What runs in a tab goes on
 //! for half a minute after it is closed, and comes back with it.
@@ -6,28 +6,33 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::{AnyWindowHandle, App, AsyncWindowContext, Context, PromptLevel, Window, WindowHandle};
+use gpui::{
+    AnyWindowHandle, App, AsyncWindowContext, Context, PromptButton, PromptLevel, Window,
+    WindowHandle,
+};
 use overterm_field::here;
 use overterm_layout::{PaneId, Placement, Tab, TabId, close_words, ending_words, hidden_words};
 
 use crate::commands::{PinTab, ReopenTab, command};
+use crate::losses::{Closes, Going, beside, may_lose, stayed};
 use crate::menu::{Entry, MenuItem};
 use crate::pane::{Item, Runs};
+use crate::quitting::{quit_when_done, quits_when_done, read_agents};
 use crate::workspace::Workspace;
 
 /// A tab as a question names it.
-struct Asked {
-    id: TabId,
-    name: String,
+pub(crate) struct Asked {
+    pub id: TabId,
+    pub name: String,
     runs: Vec<Runs>,
     /// What may have something unsaved in it.
-    items: Vec<Rc<dyn Item>>,
+    pub items: Vec<Rc<dyn Item>>,
     /// Files alone need no question but their own.
-    has_terminal: bool,
+    pub has_terminal: bool,
 }
 
 /// What still runs, by its name.
-fn warning(all: usize, busy: &[String], grace: Option<Duration>, back: &str) -> String {
+pub(crate) fn warning(all: usize, busy: &[String], grace: Option<Duration>, back: &str) -> String {
     if busy.is_empty() {
         return if all == 1 { "Its shell is idle." } else { "Their shells are idle." }.into();
     }
@@ -44,7 +49,7 @@ fn warning(all: usize, busy: &[String], grace: Option<Duration>, back: &str) -> 
 }
 
 /// Which of them run something, by their names.
-async fn busy(tabs: &mut [Asked], cx: &AsyncWindowContext) -> Vec<TabId> {
+pub(crate) async fn busy(tabs: &mut [Asked], cx: &AsyncWindowContext) -> Vec<TabId> {
     let runs = tabs.iter_mut().map(|it| (it.id, std::mem::take(&mut it.runs))).collect::<Vec<_>>();
     let look = async move {
         let runs = runs.into_iter().filter(|it| it.1.iter().any(|runs| runs()));
@@ -53,12 +58,12 @@ async fn busy(tabs: &mut [Asked], cx: &AsyncWindowContext) -> Vec<TabId> {
     cx.background_executor().spawn(look).await
 }
 
-fn named(tabs: &[Asked], busy: &[TabId]) -> Vec<String> {
+pub(crate) fn named(tabs: &[Asked], busy: &[TabId]) -> Vec<String> {
     tabs.iter().filter(|it| busy.contains(&it.id)).map(|it| it.name.clone()).collect()
 }
 
 /// Each asks for itself; the ones that may go.
-async fn may_go(asked: &[Asked], cx: &mut AsyncWindowContext) -> Vec<TabId> {
+pub(crate) async fn may_go(asked: &[Asked], cx: &mut AsyncWindowContext) -> Vec<TabId> {
     let mut going = Vec::new();
     'tabs: for tab in asked {
         for item in &tab.items {
@@ -73,7 +78,7 @@ async fn may_go(asked: &[Asked], cx: &mut AsyncWindowContext) -> Vec<TabId> {
 }
 
 impl Workspace {
-    fn asked(&self, ids: &[TabId], cx: &App) -> Vec<Asked> {
+    pub(crate) fn asked(&self, ids: &[TabId], cx: &App) -> Vec<Asked> {
         let tabs = ids.iter().filter_map(|it| self.tabs.get(*it));
         tabs.map(|tab| self.asked_of(tab, cx)).collect()
     }
@@ -169,7 +174,11 @@ impl Workspace {
         }
         self.asking = true;
         let closing = cx.spawn_in(window, async move |this, cx| {
-            if let Some((going, busy)) = Self::ask_for_tabs(&this, &ids, &hidden, cx).await {
+            let answer = Self::ask_for_tabs(&this, &ids, &hidden, cx).await;
+            if answer.as_ref().is_none_or(|(going, _)| going.len() < ids.len()) {
+                let _ = cx.update(|_, cx| stayed(cx));
+            }
+            if let Some((going, busy)) = answer {
                 here::update(&this, cx, |this, window, cx| this.end(&going, &busy, window, cx));
             }
             let _ = this.update(cx, |this, _| this.asking = false);
@@ -196,6 +205,8 @@ impl Workspace {
             })
             .ok()?;
         let ends = ends(&mut ending, cx).await;
+        let closes = |cx: &App| if is_last { last_or_not(cx) } else { Closes::Tab };
+        let mut also = cx.update(|_, cx| beside(closes(cx), cx)).ok()?;
         let shells = asked.iter().filter(|it| it.has_terminal).count();
         // Files ask for themselves, but not for what the strip hides, nor for a
         // tab that ends with them.
@@ -235,7 +246,8 @@ impl Workspace {
                 0 => String::new(),
                 more => hidden_words(more, runs_hidden.len(), &why),
             };
-            let detail = [warning, more].into_iter().filter(|it| !it.is_empty()).chain(ends);
+            let detail = [warning, more].into_iter().filter(|it| !it.is_empty());
+            let detail = detail.chain(ends).chain(also.take());
             let detail = detail.collect::<Vec<_>>().join("\n\n");
             let all = (!hidden.is_empty())
                 .then(|| format!("Close All {} Tabs", asked.len() + hidden.len()));
@@ -250,6 +262,18 @@ impl Workspace {
                 runs.clear();
             }
         }
+        let ids: Vec<TabId> = asked.iter().map(|it| it.id).collect();
+        let going = this.read_with(cx, |this, cx| {
+            let terminals = if is_last { this.all_terminals() } else { this.terminals_of(&ids) };
+            Going { closes: closes(cx), terminals }
+        });
+        let (tabs, window) = (this.clone(), cx.window_handle());
+        let again = move |cx: &mut App| {
+            let _ = window.update(cx, |_, window, cx| {
+                tabs.update(cx, |this, cx| this.close_tabs(ids.clone(), window, cx))
+            });
+        };
+        may_lose(going.ok()?, None, also, again, cx).await?;
         let going = may_go(&asked, cx).await;
         Some((going, runs))
     }
@@ -257,7 +281,7 @@ impl Workspace {
     /// The tabs that were closed a moment ago and run out their time: they end
     /// with the window. Each by its title, and what runs in it where that says
     /// something else: it is in no strip any more to be looked at.
-    fn ending(&self, cx: &App) -> Vec<Asked> {
+    pub(crate) fn ending(&self, cx: &App) -> Vec<Asked> {
         let named = |tab: &Tab| {
             let runs = tab.panes.leaves().into_iter().filter_map(|id| self.panes.get(&id));
             // The person's own words, and a question may be seen by others.
@@ -336,9 +360,10 @@ impl Workspace {
         window.remove_window();
     }
 
-    /// A shell ended by itself, or was made to: nothing is asked. Its pane
-    /// goes, and with a tab's last one the tab.
-    pub(crate) fn pane_ended(&mut self, id: PaneId, window: &mut Window, cx: &mut Context<Self>) {
+    /// A shell ended by itself, or was made to, or the person said yes to its end
+    /// already: nothing is asked. Its pane goes, and with a tab's last one the
+    /// tab.
+    pub fn pane_ended(&mut self, id: PaneId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.tabs.of_pane(id).map(|it| it.id) else { return };
         let split = self.tabs.live_mut(tab).filter(|it| it.is_split());
         if let Some(split) = split {
@@ -394,9 +419,18 @@ impl Workspace {
         let Some(pane) = self.panes.get(&id).filter(|_| !self.asking) else { return };
         let runs = pane.terminal().map(|it| self.host.runs(it, cx));
         let item = pane.item().cloned();
+        let title = self.tabs.of_pane(id).map(|it| it.title().to_owned()).unwrap_or_default();
+        let terminal = pane.terminal().map(|it| (it.clone(), title));
+        let (this, handle) = (cx.weak_entity(), window.window_handle());
+        let again = move |cx: &mut App| {
+            let _ = handle.update(cx, |_, window, cx| {
+                this.update(cx, |this, cx| this.close_pane(id, window, cx))
+            });
+        };
         self.asking = true;
         let closing = cx.spawn_in(window, async move |this, cx| {
-            if ask_for_pane(runs, item, cx).await.is_some() {
+            let going = Going { closes: Closes::Pane, terminals: terminal.into_iter().collect() };
+            if ask_for_pane(runs, item, going, again, cx).await.is_some() {
                 here::update(&this, cx, |this, window, cx| this.pane_ended(id, window, cx));
             }
             let _ = this.update(cx, |this, _| this.asking = false);
@@ -473,17 +507,25 @@ impl Workspace {
         self.settle(window, cx);
     }
 
-    /// Closes the window, having asked.
+    /// Closes the window, having asked. The app ends with its last one, which can wait for
+    /// the agents too.
     pub fn close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.asking {
             return;
         }
         self.asking = true;
         let closing = cx.spawn_in(window, async move |this, cx| {
-            if Self::ask_for_window(&this, cx).await == Some(true) {
+            let answer = Self::ask_for_window(&this, cx).await;
+            if answer == Some(Answer::Closes) {
                 here::update(&this, cx, |this, window, cx| this.go(window, cx));
             }
             let _ = this.update(cx, |this, _| this.asking = false);
+            if answer.is_none() {
+                let _ = cx.update(|_, cx| stayed(cx));
+            }
+            if answer == Some(Answer::Waits) {
+                let _ = cx.update(|_, cx| cx.defer(quit_when_done));
+            }
         });
         closing.detach();
     }
@@ -491,7 +533,7 @@ impl Workspace {
     async fn ask_for_window(
         this: &gpui::WeakEntity<Self>,
         cx: &mut AsyncWindowContext,
-    ) -> Option<bool> {
+    ) -> Option<Answer> {
         let (mut asked, mut ending, wishes) = this
             .update(cx, |this, cx| {
                 let ids: Vec<TabId> = this.tabs.iter().map(|it| it.id).collect();
@@ -500,27 +542,65 @@ impl Workspace {
             .ok()?;
         let runs = busy(&mut asked, cx).await;
         let ends = ends(&mut ending, cx).await;
+        // One that waits already isn't offered to.
+        let closes = cx.update(|_, cx| (last_or_not(cx), quits_when_done(cx))).ok()?;
+        let mut also = cx.update(|_, cx| beside(closes.0, cx)).ok()?;
+        let turns = match closes {
+            (Closes::App, false) => read_agents(cx).await.question(0),
+            _ => None,
+        };
         let count = asked.len();
         let shells = asked.iter().filter(|it| it.has_terminal).count();
         let asks = shells > 0 && (wishes.asks_always || !runs.is_empty());
-        if asks || ends.is_some() {
+        if asks || ends.is_some() || turns.is_some() {
             let question = match count {
                 1 => "Close the window?".to_owned(),
                 _ => format!("Close the window and its {count} tabs?"),
             };
             // Files alone have no shell that could be idle.
             let still = (shells > 0).then(|| warning(shells, &named(&asked, &runs), None, ""));
-            let detail = still.into_iter().chain(ends).collect::<Vec<_>>();
-            let answers = ["Close Window".into(), "Cancel".into()];
-            ask(&question, &detail.join("\n\n"), &answers, cx).await?;
+            let waits = turns.is_some().then(|| "Quit When Agents Finish".to_owned());
+            let is_offered = waits.is_some();
+            let detail = turns.into_iter().chain(still).chain(ends).chain(also.take());
+            let detail = detail.collect::<Vec<_>>();
+            let answers = waits.into_iter().chain(["Close Window".into(), "Cancel".into()]);
+            let answers: Vec<String> = answers.collect();
+            let answer = ask(&question, &detail.join("\n\n"), &answers, cx).await?;
+            if is_offered && answer == 0 {
+                return Some(Answer::Waits);
+            }
         }
-        Some(may_go(&asked, cx).await.len() == count)
+        let going = this.read_with(cx, |this, cx| Going {
+            closes: last_or_not(cx),
+            terminals: this.all_terminals(),
+        });
+        let (closed, window) = (this.clone(), cx.window_handle());
+        let again = move |cx: &mut App| {
+            let _ = window.update(cx, |_, window, cx| {
+                closed.update(cx, |this, cx| this.close_window(window, cx))
+            });
+        };
+        may_lose(going.ok()?, None, also, again, cx).await?;
+        (may_go(&asked, cx).await.len() == count).then_some(Answer::Closes)
     }
+}
+
+/// What the person wants of a window that he closes.
+#[derive(PartialEq)]
+enum Answer {
+    Closes,
+    /// The app is to end once the agents have finished, and the window stays until then.
+    Waits,
+}
+
+/// What a window's close is: the app ends with its last.
+fn last_or_not(cx: &App) -> Closes {
+    if cx.windows().len() > 1 { Closes::Window } else { Closes::App }
 }
 
 /// What there is to say of the tabs that were closed a moment ago, where
 /// something still runs in one.
-async fn ends(ending: &mut [Asked], cx: &AsyncWindowContext) -> Option<String> {
+pub(crate) async fn ends(ending: &mut [Asked], cx: &AsyncWindowContext) -> Option<String> {
     let runs = busy(ending, cx).await;
     let names = named(ending, &runs);
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -531,6 +611,8 @@ async fn ends(ending: &mut [Asked], cx: &AsyncWindowContext) -> Option<String> {
 async fn ask_for_pane(
     runs: Option<Runs>,
     item: Option<Rc<dyn Item>>,
+    going: Going,
+    again: impl Fn(&mut App) + 'static,
     cx: &mut AsyncWindowContext,
 ) -> Option<()> {
     let busy = match runs {
@@ -541,19 +623,24 @@ async fn ask_for_pane(
         let detail = "Something is still running in it. Closing kills it.";
         ask("Close this pane?", detail, &["Close Pane".into(), "Cancel".into()], cx).await?;
     }
+    may_lose(going, None, None, again, cx).await?;
     let Some(item) = item else { return Some(()) };
     let may = cx.update(|window, cx| item.may_close(window, cx)).ok()?;
     may.await.then_some(())
 }
 
 /// Which of the answers it is, None for the last, which is Cancel.
-async fn ask(
+pub async fn ask(
     question: &str,
     detail: &str,
     answers: &[String],
     cx: &mut AsyncWindowContext,
 ) -> Option<usize> {
-    let buttons: Vec<&str> = answers.iter().map(String::as_str).collect();
+    let mut buttons: Vec<PromptButton> = answers.iter().map(|it| it.as_str().into()).collect();
+    // Escape's, whatever it is called.
+    if let [_, .., last] = &mut buttons[..] {
+        *last = PromptButton::cancel(last.label().clone());
+    }
     let answer = cx.update(|window, cx| {
         window.prompt(PromptLevel::Warning, question, Some(detail), &buttons, cx)
     });
@@ -569,81 +656,6 @@ pub fn windows(cx: &App) -> Vec<WindowHandle<Workspace>> {
 pub fn window_of(pane: PaneId, cx: &App) -> Option<WindowHandle<Workspace>> {
     let has = |it: &Workspace| it.panes.contains_key(&pane);
     windows(cx).into_iter().find(|it| it.read(cx).is_ok_and(has))
-}
-
-/// Ends the app, having asked: once for all that runs, in the window in
-/// front, then for each file with something unsaved, where it is.
-pub fn quit(cx: &mut App) {
-    let windows = windows(cx);
-    let front = cx.active_window().and_then(|it| it.downcast::<Workspace>());
-    let Some(front) = front.or(windows.first().copied()) else { return cx.quit() };
-    let asking = |it: &WindowHandle<Workspace>| it.read(cx).is_ok_and(|it| it.asking);
-    if windows.iter().any(asking) {
-        return;
-    }
-    let asked = cx.spawn(async move |cx| {
-        let set = |asking: bool, cx: &mut gpui::AsyncApp| {
-            for window in &windows {
-                let _ = window.update(cx, |this, _, _| this.asking = asking);
-            }
-        };
-        set(true, cx);
-        let may = ask_to_quit(&windows, front, cx).await;
-        set(false, cx);
-        if may.is_some() {
-            cx.update(|cx| cx.quit());
-        }
-    });
-    asked.detach();
-}
-
-async fn ask_to_quit(
-    windows: &[WindowHandle<Workspace>],
-    front: WindowHandle<Workspace>,
-    cx: &mut gpui::AsyncApp,
-) -> Option<()> {
-    let (mut all, mut ending, mut full) = (Vec::new(), Vec::new(), 0);
-    for window in windows {
-        // A window that is gone has nothing left to ask.
-        let _ = window.update(cx, |this, _, cx| {
-            let ids: Vec<TabId> = this.tabs.iter().map(|it| it.id).collect();
-            full += usize::from(!ids.is_empty());
-            all.push((*window, this.asked(&ids, cx)));
-            ending.extend(this.ending(cx));
-        });
-    }
-    let count: usize = all.iter().map(|it| it.1.len()).sum();
-    let shells = all.iter().flat_map(|it| &it.1).filter(|it| it.has_terminal).count();
-    let mut inside = front.update(cx, |_, window, cx| window.to_async(cx)).ok()?;
-    let ends = ends(&mut ending, &inside).await;
-    if shells > 0 || ends.is_some() {
-        let mut names = Vec::new();
-        for (_, asked) in &mut all {
-            let busy = busy(asked, &inside).await;
-            names.extend(named(asked, &busy));
-        }
-        let asks_always = front.read_with(cx, |it, cx| it.host.wishes(cx).asks_always).ok()?;
-        if asks_always || !names.is_empty() || ends.is_some() {
-            let question = match (count, full) {
-                (1, _) => "Quit Overterm?".to_owned(),
-                (_, 1) => format!("Quit Overterm and close {count} tabs?"),
-                _ => format!("Quit Overterm and close {count} tabs in {full} windows?"),
-            };
-            let still = (shells > 0).then(|| warning(shells, &names, None, ""));
-            let detail = still.into_iter().chain(ends).collect::<Vec<_>>();
-            let answers = ["Quit".into(), "Cancel".into()];
-            ask(&question, &detail.join("\n\n"), &answers, &mut inside).await?;
-        }
-    }
-    for (window, asked) in &all {
-        let Ok(mut inside) = window.update(cx, |_, window, cx| window.to_async(cx)) else {
-            continue;
-        };
-        if may_go(asked, &mut inside).await.len() < asked.len() {
-            return None;
-        }
-    }
-    Some(())
 }
 
 #[cfg(test)]

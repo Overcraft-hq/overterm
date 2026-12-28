@@ -4,8 +4,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    CursorStyle, Div, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    Pixels, SharedString, Stateful, StyleRefinement, Window, accesskit, div, prelude::*, px,
+    AnyView, CursorStyle, Div, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, Pixels, SharedString, Stateful, StyleRefinement, Window, accesskit, div,
+    prelude::*, px,
 };
 use overterm_layout::Sidebar;
 
@@ -40,12 +41,17 @@ impl Workspace {
         self.panels.iter().find(|it| it.about().id == id)
     }
 
+    /// The view of a panel or a page of this window, shown or not.
+    pub fn view_of(&self, id: &str) -> Option<AnyView> {
+        self.panel(id).map(|it| it.view())
+    }
+
     /// The panel on screen beside the rail.
     pub fn shown_panel(&self) -> Option<&Rc<dyn Panel>> {
         self.panel(self.sidebar.shown(&self.beside())?)
     }
 
-    pub(crate) fn shown_page(&self) -> Option<&Rc<dyn Panel>> {
+    pub fn shown_page(&self) -> Option<&Rc<dyn Panel>> {
         self.panel(self.page?)
     }
 
@@ -162,6 +168,20 @@ impl Workspace {
         if !had {
             window.focus(&panel.focus_handle(cx), cx);
         }
+    }
+
+    /// A page over the tabs, which stays if it is there. Its view, for whoever leads
+    /// the person to something on it.
+    pub fn show_page(
+        &mut self,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyView> {
+        let panel = self.panel(id).filter(|it| it.about().stands == Stands::Over)?.clone();
+        self.set_page(Some(panel.about().id), window, cx);
+        window.focus(&panel.focus_handle(cx), cx);
+        Some(panel.view())
     }
 
     /// The page over the tabs, or none.

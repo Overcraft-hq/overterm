@@ -8,9 +8,10 @@ use std::rc::Rc;
 use ghostty_config::{Action, GotoSplit, NewSplit, ResizeSplit};
 use gpui::accesskit::Role;
 use gpui::{
-    AnyElement, App, Bounds, Context, CursorStyle, Entity, FontWeight, IntoElement, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString, StyleRefinement,
-    Window, canvas, deferred, div, point, prelude::*, px, size,
+    AnyElement, App, Bounds, ClickEvent, Context, CursorStyle, Div, Entity, FontWeight, Hsla,
+    IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
+    SharedString, Stateful, StyleRefinement, Window, canvas, deferred, div, point, prelude::*, px,
+    size,
 };
 use overterm_layout::{
     Axis, Direction, Divider, Focus, Mark, Opening, PaneId, PaneTitle, Rect, SplitTree, Tab, TabId,
@@ -27,8 +28,8 @@ use crate::commands::{
 use crate::icons::Icon;
 use crate::keys;
 use crate::menu::Entry;
-use crate::pane::{Content, Pane, Word, WordIs};
-use crate::theme::{color, status};
+use crate::pane::{Content, Pane, Shade, Word, WordIs};
+use crate::theme::{ChromeTheme, color, status};
 use crate::workspace::Workspace;
 
 /// The bar of a pane is this high.
@@ -530,7 +531,11 @@ impl Workspace {
             .children(folder.map(beside))
             .children(island.map(beside))
             .child(div().flex_1())
-            .children(said.into_iter().flatten())
+            .children(said.filter(|it| !it.is_empty()).map(|said| {
+                // Where there is no room they give way, never the buttons.
+                let said = div().children(said).flex().items_center().gap(px(6.0));
+                said.min_w_0().overflow_hidden()
+            }))
             .children(self.stands(tab, id))
             .child(self.bar_buttons(tab, id, cx).map(|it| match has_keyboard {
                 true => it,
@@ -551,22 +556,35 @@ impl Workspace {
                 .truncate()
                 .child(word.word.clone())
                 .tooltip(tip(word.says.clone(), &theme));
-            if word.is == WordIs::Quiet {
-                return words.text_color(theme.text3).into_any_element();
-            }
+            let words = match word.is {
+                WordIs::Quiet => return words.text_color(theme.text3).into_any_element(),
+                WordIs::Told(shade) => return pill(words, shade, &theme).into_any_element(),
+                WordIs::Pill(shade) => {
+                    let ink = shaded(shade, &theme);
+                    pill(words, shade, &theme).hover(move |style| style.bg(ink.opacity(0.26)))
+                }
+                WordIs::Pressed => words
+                    .px(px(6.0))
+                    .rounded(px(4.0))
+                    .text_color(theme.legible(status::FAILED))
+                    .hover(move |style| style.bg(theme.row_hovered)),
+            };
             let terminal = terminal.clone();
             words
                 .role(Role::Button)
                 .aria_label(format!("{}. {}", word.word, word.says))
-                .px(px(6.0))
-                .rounded(px(4.0))
-                .text_color(theme.legible(status::FAILED))
-                .hover(move |style| style.bg(theme.row_hovered))
                 // Not the bar's: a press on it leaves the keyboard where it is.
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                     let (host, terminal, word) =
                         (this.host.clone(), terminal.clone(), word.clone());
+                    if matches!(word.is, WordIs::Pill(_)) && !event.modifiers().secondary(cx) {
+                        let lines = host.word_lines(&terminal, &word, cx);
+                        if !lines.is_empty() {
+                            this.open_menu(lines, event.position(), window, cx);
+                        }
+                        return;
+                    }
                     // It may look at this window, which is at work now.
                     cx.defer(move |cx| host.word_pressed(&terminal, &word, cx));
                 }))
@@ -628,6 +646,31 @@ impl Workspace {
             .on_click(cx.listener(move |it, _, window, cx| it.close_pane(id, window, cx)));
         div().flex().flex_none().items_center().child(right).child(down).children(zoom).child(close)
     }
+}
+
+fn shaded(shade: Shade, theme: &ChromeTheme) -> Hsla {
+    match shade {
+        Shade::Good => theme.green_text,
+        Shade::Waits => theme.orange_text,
+        Shade::Quiet => theme.text2,
+    }
+}
+
+/// A port is short and is to be read; what became of it may be cut after that.
+fn pill(words: Stateful<Div>, shade: Shade, theme: &ChromeTheme) -> Stateful<Div> {
+    let ink = shaded(shade, theme);
+    let words = match shade {
+        Shade::Waits => words.min_w(px(58.0)),
+        Shade::Good | Shade::Quiet => words.flex_none(),
+    };
+    words
+        .px(px(8.0))
+        .py(px(3.0))
+        .rounded_full()
+        .bg(ink.opacity(0.16))
+        .text_color(ink)
+        .text_size(px(11.0))
+        .font_weight(FontWeight::SEMIBOLD)
 }
 
 fn cursor(axis: Axis) -> CursorStyle {

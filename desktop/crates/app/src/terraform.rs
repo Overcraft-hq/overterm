@@ -10,14 +10,15 @@
 //!   edited since shows none of it.
 //! - A folder that isn't initialised is said to be so, once, and isn't asked again
 //!   with each save.
-//! - **Providers that came with the repository aren't started unasked** (`carried`).
+//! - **Providers that came with the repository aren't started unasked** (`terraform::carried`).
 //!   A save is the person's word for those that their own init fetched; for these they
 //!   say it, once for what is there. terraform-ls starts them too, as soon as a file is
 //!   open, and those of the whole checkout: it isn't started either until then.
 
-mod carried;
+pub mod known;
+mod losses;
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -26,9 +27,11 @@ use gpui::{App, AppContext as _, AsyncApp, Context, Entity, EntityId, Task, Weak
 use overterm_editor::{
     EditorEvent, EditorPane, Found, Helper, Helps, Permission, Servers, Stands, Target, Wants,
 };
+use overterm_git::program::Git;
 use overterm_platform::Folder;
-use overterm_platform::process::{Environment, Processes};
+use overterm_platform::process::{Cancel, Environment, Processes};
 use overterm_terminal::Launch;
+use overterm_terraform::carried::{self, Agreed, Carried};
 use overterm_terraform::diagnostic::{Diagnostic, Severity, Validation};
 use overterm_terraform::disk::{Checkout, root_at};
 use overterm_terraform_run::session::Session;
@@ -36,7 +39,22 @@ use overterm_terraform_run::{Asked, Files, NotFound, Runs, Terraform};
 use overterm_text::Rope;
 
 use crate::settings::{Changed, Settings};
-use carried::{Carried, carried};
+pub use losses::register as asks_before_a_close;
+
+/// What the repository brings of the programs there. It waits for git.
+fn carried(
+    folder: &Path,
+    is_whole: bool,
+    processes: &Processes,
+    environment: &Environment,
+) -> Option<Carried> {
+    let git = Git::new(processes, environment);
+    // Neither of the two gets the person's settings.
+    carried::carried(folder, is_whole, None, |folder, words| {
+        let said = git.as_ref()?.run(folder, words, &Cancel::new()).ok()?;
+        (!said.cut).then_some(said.text)
+    })
+}
 
 const VALIDATE: &str = "terraform validate";
 
@@ -171,8 +189,9 @@ pub struct Terraforms {
     settings: Entity<Settings>,
     /// By the folders of the files that are open.
     served: HashMap<PathBuf, Served>,
-    /// What of a repository's own providers the person let start.
-    agreed: HashSet<String>,
+    /// What was agreed to here, where it was said that they get no credentials. A yes to a
+    /// plan's or an agent's is one for these too, and never the other way.
+    agreed: Agreed,
     modules: HashMap<PathBuf, Module>,
     scopes: HashMap<PathBuf, Scope>,
     panes: Vec<WeakEntity<EditorPane>>,
@@ -223,7 +242,7 @@ impl Terraforms {
             home,
             settings: settings.clone(),
             served: HashMap::new(),
-            agreed: HashSet::new(),
+            agreed: Agreed::default(),
             modules: HashMap::new(),
             scopes: HashMap::new(),
             panes: Vec::new(),
@@ -347,14 +366,14 @@ impl Terraforms {
             return;
         }
         (module.says, module.reads) = (Says::Running, reads);
-        let agreed = self.agreed.clone();
+        let agreed = [self.agreed.clone(), self.session.agreed().clone()];
         self.tell(folder, &[], cx);
         let finds = self.finds(folder, cx);
         let of = folder.to_owned();
         let (processes, environment) = (self.processes.clone(), self.environment.clone());
         let runs = cx.background_executor().spawn(async move {
             let carried = carried(&of, false, &processes, &environment);
-            let carried = carried.filter(|it| !it.is_among(&agreed));
+            let carried = carried.filter(|it| !agreed.iter().any(|agreed| agreed.has(it)));
             if carried.is_some() {
                 return (Says::Carries, BTreeMap::new(), carried);
             }
@@ -420,7 +439,7 @@ impl Terraforms {
         }
         let detail = format!(
             "terraform validate and Terraform’s language server start the providers {}: \
-             programs that no init of yours fetched. They get none of your credentials, but \
+             programs that no registry has checked. They get none of your credentials, but \
              run as you.",
             carried.said()
         );
@@ -439,7 +458,7 @@ impl Terraforms {
                 if !is_yes {
                     return Vec::new();
                 }
-                it.agreed.extend(carried.files);
+                it.agreed.add(&carried);
                 if validates {
                     it.validate(&folder, Some(pane), cx);
                 }
@@ -470,7 +489,11 @@ impl Terraforms {
         let folder = folder(file);
         let served = self.served.entry(folder.clone()).or_default();
         let may = match &served.looked {
-            Some(Some(carried)) if !carried.is_among(&self.agreed) => Permission::NotYet,
+            Some(Some(carried))
+                if !self.agreed.has(carried) && !self.session.agreed().has(carried) =>
+            {
+                Permission::NotYet
+            }
             Some(_) => Permission::Given,
             None => Permission::Looking,
         };

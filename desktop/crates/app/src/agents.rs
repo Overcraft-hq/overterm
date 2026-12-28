@@ -8,8 +8,11 @@
 //!
 //! How one is started is in [`starts`].
 
+mod looking;
+mod returning;
 mod roots;
 mod starts;
+mod walls;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -29,12 +32,13 @@ use overterm_layout::PaneId;
 use overterm_platform::process::ProcessId;
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::{Launch, PaneEvent, TerminalPane};
-use overterm_terraform::marked::States;
 use overterm_terraform_agents::Agents as Terraform;
+use overterm_terraform_view::Judge;
 use overterm_window::{ChromeTheme, Says, Word, WordIs, Workspace, window_of, windows};
 
 use crate::settings::{Changed, Settings};
 use crate::terraform::Terraforms;
+pub use returning::kept;
 use roots::Marked;
 use starts::{Found, PATIENCE, Started, Starts};
 
@@ -46,8 +50,8 @@ struct Known {
     panes: Mutex<HashMap<Arc<str>, Pane>>,
     set: Mutex<Set>,
     changed: UnboundedSender<()>,
-    /// The states that a mark has made production, for as long as the app runs.
-    states: Mutex<States>,
+    /// What is production, as the panel and its questions say it.
+    judge: Judge,
     home: PathBuf,
 }
 
@@ -85,6 +89,8 @@ struct Pane {
     who: Who,
     line: Option<Line>,
     directory: Option<PathBuf>,
+    /// What its agent is told of itself, with the tools.
+    told: Option<&'static str>,
 }
 
 impl Known {
@@ -94,10 +100,6 @@ impl Known {
 
     fn set(&self) -> MutexGuard<'_, Set> {
         self.set.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn states(&self) -> MutexGuard<'_, States> {
-        self.states.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn tell(&self) {
@@ -116,6 +118,10 @@ impl Host for Known {
 
     /// The app doesn't write settings yet. No tool that offers it is given to agents.
     fn allow_always(&self, _: &str) {}
+
+    fn told(&self, pane: &str) -> Option<String> {
+        self.panes().get(pane)?.told.map(str::to_owned)
+    }
 
     fn questions_changed(&self) {
         self.tell();
@@ -177,6 +183,9 @@ pub struct Agents {
     /// Those that were started here and haven't ended, by their terminals: one without a
     /// name, and so without tools, is started all the same.
     started: HashMap<EntityId, Started>,
+    /// What runs in each by the last look, or is still to go on there.
+    running: HashMap<EntityId, returning::Known>,
+    shell: looking::Shell,
     starts: Arc<Starts>,
     /// How long a shell is waited for.
     patience: Duration,
@@ -194,6 +203,7 @@ impl Agents {
         launch: &Launch,
         settings: &Entity<Settings>,
         terraforms: &Entity<Terraforms>,
+        judge: Judge,
         cx: &mut App,
     ) -> Entity<Self> {
         let platform = &launch.platform;
@@ -203,7 +213,7 @@ impl Agents {
             panes: Mutex::default(),
             set,
             changed,
-            states: Mutex::default(),
+            judge,
             home: launch.platform.folders().path(Folder::Home).to_owned(),
         });
         let terraform = terraform(&known, launch, terraforms.read(cx));
@@ -228,6 +238,8 @@ impl Agents {
             shown: HashMap::new(),
             found: HashMap::new(),
             started: HashMap::new(),
+            running: HashMap::new(),
+            shell: looking::Shell::new(&launch.processes),
             starts,
             patience: PATIENCE,
             settings: settings.clone(),
@@ -313,7 +325,7 @@ impl Agents {
     pub fn says_of(&self, pane: &Entity<TerminalPane>) -> Says {
         let started = self.says_of_start(pane.entity_id());
         let Some(tag) = self.names.get(&pane.entity_id()) else {
-            return Says { bar: started.into_iter().collect(), card: None };
+            return Says { bar: started, card: None };
         };
         let why = self.without.get(tag);
         let line = self.known.panes().get(tag).and_then(|it| it.line.clone());

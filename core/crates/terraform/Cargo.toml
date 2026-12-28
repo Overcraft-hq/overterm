@@ -16,6 +16,8 @@ overterm-command-line = { path = "../command-line" }
 overterm-masking = { path = "../masking" }
 # The person's pattern for what is production.
 regex.workspace = true
+# Which lines of a long value are others.
+overterm-text = { path = "../text" }
 # Whether a path still leads to the file that was opened by it.
 same-file.workspace = true
 serde = { workspace = true, features = ["derive"] }

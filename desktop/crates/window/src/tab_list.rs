@@ -20,8 +20,14 @@ use crate::theme::{ChromeTheme, color};
 use crate::tile;
 use crate::workspace::Workspace;
 
-pub static TAB_LIST: About =
-    About { id: "tabs", name: "Tab List", icon: Icon::LIST, key: None, stands: Stands::Beside };
+pub static TAB_LIST: About = About {
+    id: "tabs",
+    name: "Tab List",
+    icon: Icon::LIST,
+    key: None,
+    stands: Stands::Beside,
+    commands: &[],
+};
 
 /// The panel as a window has it.
 pub struct TabList(Entity<List>);

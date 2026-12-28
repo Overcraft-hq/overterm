@@ -10,7 +10,7 @@ use overterm_platform::Folder;
 use overterm_platform::process::ProcessId;
 use overterm_terraform::apply::Unfit;
 use overterm_terraform::disk::Checkout;
-use overterm_terraform::marked::Mark;
+use overterm_terraform::marked::{Answer, Judged, Mark, Unknown, Why};
 use overterm_terraform_run::session::{Place, PlanNow, PlanRun, Session};
 use overterm_terraform_run::{
     ApplyHow, ApplyNow, ApplyRun, Ask, Does, Moved, NotApplied, Now, Old, Ready, Runs, Scope,
@@ -71,9 +71,19 @@ impl Office {
         Self::with(&Ask::default(), NONE, &[])
     }
 
+    /// With this for the root's configuration.
+    fn of(config: &str) -> Self {
+        Self::set_up(&Ask::default(), NONE, &[], config)
+    }
+
     fn with(ask: &Ask, mark: Mark, changes: &[(&str, Value)]) -> Self {
+        Self::set_up(ask, mark, changes, S3)
+    }
+
+    fn set_up(ask: &Ask, mark: Mark, changes: &[(&str, Value)], config: &str) -> Self {
         let desk = Desk::launching();
         set_up(&desk, changes);
+        desk.root(ROOT, config);
         let session = Session::default();
         let runs = desk.runs_of(&["bin"], &session);
         let plan = planned(&desk, &runs, &session, ask, mark);
@@ -82,17 +92,17 @@ impl Office {
     }
 
     fn asks_as(&self, mark: Mark) -> Result<Ready, NotApplied> {
-        self.asks(&|| mark, |_| {})
+        self.asks(&|| judged(mark), |_| {})
     }
 
     /// `Session::ready`, with what only the caller knows.
     fn asks(
         &self,
-        mark: &(dyn Fn() -> Mark + Sync),
+        judged: &(dyn Fn() -> Judged + Sync),
         change: impl FnOnce(&mut Now<'_>),
     ) -> Result<Ready, NotApplied> {
         let terraform = self.desk.find(&self.runs, ROOT);
-        let mut now = now(&self.checkout, mark);
+        let mut now = now(&self.checkout, judged);
         change(&mut now);
         block_on(self.session.ready(&terraform, &self.plan, &now))
     }
@@ -224,12 +234,22 @@ fn dump(state: &str) -> String {
     format!("{{\"@message\":\"Emergency state dump\",\"type\":\"log\",\"state\":{state}}}\n")
 }
 
-fn unmarked() -> Mark {
-    NONE
+/// What `mark` is told by, for a person who has marked this root or none.
+fn judged(mark: Mark) -> Judged {
+    let answer = match mark {
+        Mark { is_not_known: true, .. } => Answer::NotKnown(Unknown::Workspace),
+        Mark { is_production: true, .. } => Answer::Marked(Why::Set),
+        _ => Answer::NotMarked { unseen: Vec::new() },
+    };
+    Judged { answer, is_writable: mark.is_writable, has_marks: mark != NONE }
 }
 
-fn now<'n>(checkout: &'n Checkout, mark: &'n (dyn Fn() -> Mark + Sync)) -> Now<'n> {
-    Now { checkout, mark, state_elsewhere: None, most_age: Now::MOST_AGE }
+fn unmarked() -> Judged {
+    judged(NONE)
+}
+
+fn now<'n>(checkout: &'n Checkout, judged: &'n (dyn Fn() -> Judged + Sync)) -> Now<'n> {
+    Now { checkout, judged, state_elsewhere: None, most_age: Now::MOST_AGE }
 }
 
 fn planned(desk: &Desk, runs: &Runs, session: &Session, ask: &Ask, mark: Mark) -> PlanRun {
@@ -307,7 +327,44 @@ fn production_wants_the_name_and_a_mark_that_has_risen_another_plan() {
     assert!(matches!(refused, NotApplied::Unfit(Unfit::PlanOnly)));
 
     let refused = Office::new().asks_as(PRODUCTION).unwrap_err();
-    assert!(matches!(refused, NotApplied::IsProductionNow));
+    let words = "since it was planned this root counts as production (production: set by hand in \
+                 terraform.roots): plan it again";
+    assert_eq!(refused.to_string(), words);
+    let not_known = Mark { is_not_known: true, ..PRODUCTION };
+    let refused = Office::new().asks_as(not_known).unwrap_err();
+    assert!(refused.to_string().contains("(may be production: which workspace"), "{refused}");
+}
+
+/// The yes was to other words, whenever they became others.
+#[test]
+fn a_mark_that_is_said_otherwise_is_asked_about_again() {
+    let office = Office::with(&Ask::default(), PRODUCTION, &[]);
+    let ready = office.asks_as(PRODUCTION).unwrap();
+    let yes = Yes { typed: "envs/dev", ..Yes::default() };
+    let by_account = || Judged {
+        answer: Answer::Marked(Why::Account("123456789012".to_owned())),
+        ..judged(PRODUCTION)
+    };
+    let refused = block_on(ready.apply(&now(&office.checkout, &by_account), yes));
+    let Err(NotApplied::AskAgain(again)) = refused else { panic!("{refused:?}") };
+    let lines = &again.question().lines;
+    assert!(lines.contains(&"Production: account 123456789012".to_owned()), "{lines:?}");
+    // At whichever look it is another one, up to the last, just before terraform is let go.
+    let is_last = |look: usize| {
+        let asked = std::sync::atomic::AtomicUsize::new(0);
+        let changes = || match asked.fetch_add(1, Relaxed) {
+            before if before < look => judged(PRODUCTION),
+            _ => by_account(),
+        };
+        let refused = block_on(ready.apply(&now(&office.checkout, &changes), yes)).unwrap_err();
+        assert!(
+            matches!(refused, NotApplied::AskAgain(_) | NotApplied::MarkChanged),
+            "{refused:?}"
+        );
+        assert_eq!(office.count(), 0);
+        matches!(refused, NotApplied::MarkChanged)
+    };
+    assert!((1..10).any(is_last));
 }
 
 /// What is looked at can take a minute, and a person marks a root meanwhile.
@@ -321,11 +378,11 @@ fn the_mark_that_counts_is_the_last_one() {
     // Marked before the first time that anybody asks, before the second, and so on.
     for before in 0.. {
         asked.store(0, Relaxed);
-        let mark = || if asked.fetch_add(1, Relaxed) >= before { PRODUCTION } else { NONE };
+        let mark = || judged(if asked.fetch_add(1, Relaxed) >= before { PRODUCTION } else { NONE });
         let applied = block_on(ready.apply(&now(&office.checkout, &mark), yes));
         let Err(refused) = applied else { break };
         whys.push(matches!(refused, NotApplied::MarkChanged));
-        assert!(matches!(refused, NotApplied::IsProductionNow | NotApplied::MarkChanged));
+        assert!(matches!(refused, NotApplied::IsProductionNow(_) | NotApplied::MarkChanged));
         assert_eq!((office.count(), office.names().len()), (0, 0));
     }
     assert_eq!(whys, [false, false, true], "the last is right before it is let go");
@@ -784,10 +841,10 @@ fn of_two_apps_that_come_at_the_same_moment_not_both_apply() {
     // The last thing that is asked before ours is written down.
     let mark = || {
         other.get_or_init(|| office.desk.app());
-        NONE
+        unmarked()
     };
     let asked = std::sync::atomic::AtomicUsize::new(0);
-    let last = || if asked.fetch_add(1, Relaxed) == 1 { mark() } else { NONE };
+    let last = || if asked.fetch_add(1, Relaxed) == 1 { mark() } else { unmarked() };
     let applied = block_on(ready.apply(&now(&office.checkout, &last), Yes::default()));
     assert!(other.get().is_some());
     assert!(matches!(applied, Err(NotApplied::Elsewhere(_))), "{applied:?}");
@@ -1008,8 +1065,10 @@ fn leaves_behind(name: &str, exit: &str) -> (Office, ApplyRun) {
     office.desk.says("behind.hears", "");
     let run = office.applied();
     office.desk.waits("behind");
-    // Longer than it takes to look what runs.
+    // Longer than it takes to look what runs. Whatever the one behind has inherited, a plan
+    // that is open for one: the launcher doesn't wait for it, and tells who was left.
     std::thread::sleep(Duration::from_millis(1_200));
+    assert!(!office.launcher().is_running(), "it waits for something: {:?}", office.names());
     (office, run)
 }
 
@@ -1050,6 +1109,7 @@ fn a_terraform_behind_a_script_that_has_ended_holds_its_state() {
         assert_eq!(end.how, ApplyHow::NotKnown(Unsaid::NotWrittenDown), "{name} {exit}");
         assert_eq!(end.unsaved, Some(Unsaved::NotKnown(None)));
         assert!(office.session.going().0.is_empty());
+        assert!(!office.has_a_copy(), "terraform had the plan open until now");
         assert!(is_in_the_way(&office, &office.desk.checkout()).is_some());
     }
 }
@@ -1072,6 +1132,32 @@ fn one_behind_a_script_is_applied_once_it_says_so() {
         }
         let refused = refusal(&office, &office.desk.checkout());
         assert!(refused.is_none(), "{refused:?}");
+    }
+}
+
+/// It ends while no app is there, and the next one finds only the script's exit code.
+#[test]
+fn one_behind_a_script_that_ended_unseen_is_applied_too() {
+    for exit in ["0", "1"] {
+        let (office, run) = leaves_behind("terraform-1.17.1", exit);
+        let kept = office.names().into_iter().map(|name| {
+            let path = office.kept().join(&name);
+            let text = fs::read(&path).unwrap();
+            (name, text)
+        });
+        let kept: Vec<_> = kept.collect();
+        office.desk.says("behind.go", "");
+        ended(&run);
+        // As it was when terraform still ran.
+        for name in office.names() {
+            fs::remove_file(office.kept().join(name)).unwrap();
+        }
+        kept.into_iter()
+            .for_each(|(name, text)| fs::write(office.kept().join(name), text).unwrap());
+        office.leaves();
+        let (_session, found) = office.found();
+        let end = ended(&found[0]).end.unwrap();
+        assert_eq!((end.how, end.unsaved), (ApplyHow::Applied, None), "{exit}");
     }
 }
 
@@ -1378,7 +1464,89 @@ fn a_piece_of_a_file_is_no_state() {
     how(&run);
     let (unsaved, said) = is_unsaved(&office, &run);
     assert!(matches!(unsaved, Unsaved::NotKnown(Some(_))), "{unsaved:?}");
-    assert!(said.contains("isn't a whole state: don't push it"), "{said}");
+    assert!(said.contains("is broken, not a whole state: don't push it"), "{said}");
+    assert!(said.contains("don't delete it before"), "{said}");
+    assert!(!said.contains("state push"), "{said}");
+}
+
+/// The disk that had no room for `errored.tfstate` had none for the state either. Terraform
+/// refuses to push into a file that it can't read.
+#[test]
+fn a_state_file_that_may_be_cut_is_put_aside_first() {
+    let dumped = [dump(STATE), error("Failed to create local state file")].concat();
+    for (said_by, has_backup) in [(&*dumped, false), ("", true)] {
+        let office = Office::of("terraform {\n  backend \"local\" {}\n}\n");
+        office.desk.says("apply.stdout", format!("{STARTS}\n{said_by}"));
+        office.desk.says("apply.exit", "1");
+        let said = ended(&office.applied()).end.unwrap().left_behind.unwrap();
+        assert!(is_in_the_way(&office, &office.desk.checkout()).is_some());
+        // As a person reads and copies it, by the system's own rules alone.
+        let folder = office.desk.checkout().canonicalize().unwrap().join("envs").join("dev");
+        let folder = folder.to_str().unwrap();
+        let folder = folder.strip_prefix(r"\\?\").unwrap_or(folder);
+        let file = std::path::Path::new(folder).join("terraform.tfstate");
+        let file = file.display();
+        let names = said.matches(folder).count();
+        assert!(names > 1 && names == said.matches("acme").count(), "{folder}: {said}");
+        assert!(said.contains(&format!("{file} was cut short too: move it aside")), "{said}");
+        assert_eq!(said.contains(&format!("{file}.backup")), has_backup, "{said}");
+    }
+    let office = Office::new();
+    office.desk.says("apply.stdout", dumped);
+    office.desk.says("apply.exit", "1");
+    let (_, said) = is_unsaved(&office, &office.applied());
+    assert!(!said.contains("aside"), "a bucket's isn't: {said}");
+}
+
+/// `workspace select default` fails there: "workspaces not supported".
+#[test]
+fn a_backend_without_workspaces_is_asked_to_select_none() {
+    let office =
+        Office::of("terraform {\n  backend \"http\" {\n    address = \"http://a\"\n  }\n}\n");
+    office.waits(&error("Failed to persist state to backend"), "1");
+    let run = office.applied();
+    office.desk.waits("apply");
+    office.desk.has("envs/dev/errored.tfstate", STATE);
+    office.go();
+    let said = ended(&run).end.unwrap().left_behind.unwrap();
+    assert!(said.contains("Run “terraform state push errored.tfstate” in"), "{said}");
+    assert!(!said.contains("workspace select"), "{said}");
+}
+
+/// It lets go of the lock last. Whatever fails before that has an error of its own.
+#[test]
+fn a_lock_that_isnt_released_is_no_failure_of_the_apply() {
+    let locked = error("Error releasing the state lock");
+    let office = Office::new();
+    office.desk.says("apply.stdout", format!("{STARTS}\n{DONE}\n{locked}"));
+    office.desk.says("apply.exit", "1");
+    let run = office.applied();
+    let end = ended(&run).end.unwrap();
+    assert_eq!((&end.how, &end.unsaved), (&ApplyHow::StillLocked, &None));
+    let said = end.left_behind.unwrap();
+    assert!(said.contains("the state is saved") && said.contains("names the lock"), "{said}");
+    assert_eq!(is_in_the_way(&office, &twin(&office)), None);
+    // The next app sees the same.
+    office.leaves();
+    let (_session, found) = office.found();
+    assert_eq!(how(&found[0]), ApplyHow::StillLocked);
+
+    // With anything else in what it said, or something missing from it, nobody can say that.
+    let not_saved = error("Failed to save state");
+    for (said, is_unsaved) in [
+        (format!("{STARTS}\n{}{locked}", error("No room")), false),
+        // In words that aren't known here, as another terraform may have them.
+        (format!("{STARTS}\n{DONE}\n{}", error("Failed to unlock the state")), false),
+        (format!("{STARTS}\n{not_saved}{locked}"), true),
+        (format!("{STARTS}\n{}\n{locked}", &DONE[..20]), true),
+    ] {
+        let office = Office::new();
+        office.desk.says("apply.stdout", &said);
+        office.desk.says("apply.exit", "1");
+        let end = ended(&office.applied()).end.unwrap();
+        assert!(matches!(end.how, ApplyHow::Failed(_)), "{said}: {:?}", end.how);
+        assert_eq!(end.unsaved.is_some(), is_unsaved, "{said}");
+    }
 }
 
 /// It ends at the interrupt itself, as something does that isn't terraform. What it has said

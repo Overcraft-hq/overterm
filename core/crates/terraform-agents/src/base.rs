@@ -1,35 +1,78 @@
-//! A lock file that isn't the base branch's. It says which providers may start, and an
-//! agent may have written it and committed it, with the hash of a program of its own. So a
-//! person hears of it before a provider starts by it, once for a root and for what stands
-//! in it.
+//! What a person hears of before a provider starts for an agent: a lock file that isn't
+//! the base branch's, and providers that came with the repository ([`carried`]).
+//! One yes to those is for the person's own plans too, as theirs is for an agent.
+//!
+//! The lock file says which providers may start, and an
+//! agent may have written it and committed it, with the hash of a program of its own, or the
+//! program itself. So a person hears of it before a provider starts by it, once for a root
+//! and for what stands in it.
 //!
 //! The base branch is the remote's as this repository knows it, or a local one beside the
 //! branch that is checked out. *An agent that moves that branch too* isn't noticed: what a
 //! repository says of itself, whoever works in it can change.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use overterm_bridge::{Call, Question, ToolError};
+use overterm_terraform::carried::{self, Carried};
 use overterm_terraform::config::locked;
 use overterm_terraform::said::escaped;
+use overterm_terraform_run::environment::settings;
 
 use crate::Agents;
 use crate::places::{At, Here};
 
-/// A lock file that a person hasn't heard of.
+/// What a person hasn't heard of.
 pub(crate) struct Foreign {
+    lock: Option<Lock>,
+    carried: Option<Carried>,
+}
+
+struct Lock {
     text: String,
     /// "Its lock file isn't main's: hashicorp/aws 5.80.0 → 6.2.0."
-    pub(crate) said: String,
+    said: String,
+}
+
+impl Foreign {
+    /// For a question.
+    pub(crate) fn said(&self) -> String {
+        let lock = self.lock.as_ref().map(|lock| {
+            let which = "The lock file says which providers may start";
+            format!("{} {which}, and the agent may have written this one.", lock.said)
+        });
+        let carried = self.carried.as_ref();
+        let carried = carried.map(|it| format!("{it} Your yes is for your own plans too."));
+        lock.into_iter().chain(carried).collect::<Vec<_>>().join("\n\n")
+    }
 }
 
 /// What a person has agreed to: this lock file, for a root at this path.
 pub(crate) type Known = (String, String);
 
 impl Agents {
-    /// Whether a lock file is one that a person should hear of first. Not the base
-    /// branch's, as it is now or was where this branch began, nor one they have agreed to.
-    pub(crate) fn foreign(&self, call: &Call, here: &Here, at: &At) -> Option<Foreign> {
+    /// Whether there is something that a person should hear of before a provider starts.
+    /// What `reaches` real things has the person's variables, and so their settings.
+    pub(crate) fn foreign(
+        &self,
+        call: &Call,
+        here: &Here,
+        at: &At,
+        reaches: bool,
+    ) -> Option<Foreign> {
+        let settings = if reaches { settings(&self.environment) } else { Vec::new() };
+        let settings = settings.iter().map(PathBuf::as_path);
+        let git = |folder: &Path, asked: &[&str]| self.git_in(call, folder, asked);
+        let carried = carried::carried(&at.folder, false, settings, git);
+        let carried = carried.filter(|it| !self.session.agreed().has(it));
+        let lock = self.foreign_lock(call, here, at);
+        (lock.is_some() || carried.is_some()).then_some(Foreign { lock, carried })
+    }
+
+    /// Not the base branch's, as it is now or was where this branch began, nor one they
+    /// have agreed to.
+    fn foreign_lock(&self, call: &Call, here: &Here, at: &At) -> Option<Lock> {
         let text = here.text(&at.lock())?;
         if self.known().contains(&(at.path.clone(), text.clone())) {
             return None;
@@ -43,7 +86,7 @@ impl Agents {
                 "There is no other branch to compare its lock file with. It names {}.",
                 all(&text)
             );
-            return Some(Foreign { text, said });
+            return Some(Lock { text, said });
         };
         let theirs = of(&base);
         if theirs.as_ref() == Some(&text) {
@@ -61,16 +104,21 @@ impl Agents {
                 format!("Its lock file isn't {name}'s: {}.", difference(&theirs, &text))
             }
         };
-        Some(Foreign { text, said })
+        Some(Lock { text, said })
     }
 
     /// A person has said yes to it.
     pub(crate) fn agree(&self, at: &At, foreign: Foreign) {
-        self.known().insert((at.path.clone(), foreign.text));
+        if let Some(lock) = foreign.lock {
+            self.known().insert((at.path.clone(), lock.text));
+        }
+        if let Some(carried) = &foreign.carried {
+            self.session.agreed().add(carried);
+        }
     }
 
     /// Whether the providers of a root may start for an agent, a person asked where the
-    /// lock file is another. `Some` says why they may not.
+    /// lock file is another or the repository brings them. `Some` says why they may not.
     pub(crate) fn may_start(
         &self,
         call: &Call,
@@ -83,12 +131,11 @@ impl Agents {
             if let Some(why) = self.withheld(call, here, at) {
                 return Ok(Some(why));
             }
-            let Some(foreign) = self.foreign(call, here, at) else { return Ok(None) };
+            let Some(foreign) = self.foreign(call, here, at, false) else { return Ok(None) };
             let detail = format!(
-                "{} A provider is a program. It would run on this computer outside whatever \
-                 keeps the agent in, without your credentials. The lock file says which ones \
-                 may, and the agent may have written this one.",
-                foreign.said
+                "A provider is a program. It would run on this computer outside whatever keeps \
+                 the agent in, without your credentials.\n\n{}",
+                foreign.said()
             );
             let title = format!("Start the providers of {} for the agent?", at.name());
             let mut question = Question::new(title, detail, "Start Them");
@@ -96,7 +143,7 @@ impl Agents {
             call.ask(question)?;
             self.agree(at, foreign);
         }
-        Ok(Some("its lock file changes faster than a person can agree to it".to_owned()))
+        Ok(Some("what starts there changes faster than a person can agree to it".to_owned()))
     }
 
     /// The branch that this one is compared with, by its whole name.

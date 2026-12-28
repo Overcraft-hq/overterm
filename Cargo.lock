@@ -4515,10 +4515,38 @@ dependencies = [
  "overterm-platform",
  "overterm-terraform",
  "rustix",
+ "serde",
  "serde_json",
  "tempfile",
  "windows 0.62.2",
  "zeroize",
+]
+
+[[package]]
+name = "overterm-activity-page"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "ghostty-config",
+ "ghostty-vt",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "jiff 1.1.1",
+ "overterm-activity",
+ "overterm-agents",
+ "overterm-chart",
+ "overterm-chart-view",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-info",
+ "overterm-layout",
+ "overterm-platform",
+ "overterm-resource-list",
+ "overterm-terminal",
+ "overterm-window",
+ "serde",
 ]
 
 [[package]]
@@ -4595,6 +4623,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
  "overterm-activity",
+ "overterm-activity-page",
  "overterm-agent-tools",
  "overterm-agents",
  "overterm-ask",
@@ -4620,11 +4649,15 @@ dependencies = [
  "overterm-preview",
  "overterm-runnables",
  "overterm-settings",
+ "overterm-tasks",
+ "overterm-tasks-view",
  "overterm-terminal",
  "overterm-terraform",
  "overterm-terraform-agents",
  "overterm-terraform-run",
+ "overterm-terraform-view",
  "overterm-text",
+ "overterm-usage",
  "overterm-window",
  "raw-window-handle",
  "serde",
@@ -4900,6 +4933,7 @@ dependencies = [
  "overterm-fonts",
  "overterm-layout",
  "overterm-platform",
+ "overterm-quick-look",
  "overterm-terminal",
  "overterm-window",
  "proptest",
@@ -5384,6 +5418,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-quick-look"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "raw-window-handle",
+]
+
+[[package]]
 name = "overterm-reader"
 version = "0.0.0"
 dependencies = [
@@ -5400,8 +5445,10 @@ dependencies = [
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
  "image",
+ "overterm-field",
  "overterm-fonts",
  "overterm-window",
+ "serde",
 ]
 
 [[package]]
@@ -5489,10 +5536,36 @@ dependencies = [
  "jiff 1.1.1",
  "overterm-activity",
  "overterm-answers",
+ "overterm-disk",
+ "overterm-git",
  "overterm-layout",
  "overterm-platform",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "overterm-tasks-view"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "ghostty-config",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "jiff 1.1.1",
+ "overterm-activity",
+ "overterm-agents",
+ "overterm-disk",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-git",
+ "overterm-layout",
+ "overterm-platform",
+ "overterm-tasks",
+ "overterm-terminal",
+ "overterm-window",
 ]
 
 [[package]]
@@ -5526,6 +5599,7 @@ dependencies = [
  "overterm-answers",
  "overterm-command-line",
  "overterm-masking",
+ "overterm-text",
  "proptest",
  "regex",
  "same-file",
@@ -5561,6 +5635,31 @@ dependencies = [
  "overterm-masking",
  "overterm-platform",
  "overterm-terraform",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "overterm-terraform-view"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "ghostty-config",
+ "gpui",
+ "gpui-base",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-git",
+ "overterm-layout",
+ "overterm-platform",
+ "overterm-terminal",
+ "overterm-terraform",
+ "overterm-terraform-run",
+ "overterm-window",
  "serde",
  "serde_json",
  "tempfile",
@@ -5636,6 +5735,7 @@ dependencies = [
  "overterm-settings",
  "overterm-terminal",
  "overterm-terraform",
+ "serde",
 ]
 
 [[package]]

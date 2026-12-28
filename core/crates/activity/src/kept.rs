@@ -1,6 +1,7 @@
 //! What must outlive Overterm's own end: which processes the person said to
-//! keep, and which are stopped because Overterm stopped them. A crash would
-//! leave the last ones stopped with nobody who knows.
+//! keep, which are stopped because Overterm stopped them, and which they were
+//! asked about when an app started. A crash would leave the stopped ones so with
+//! nobody who knows.
 //!
 //! Written are pids and starts alone: no name, no path.
 
@@ -19,6 +20,9 @@ use crate::table::Table;
 pub struct Record {
     pub kept: BTreeSet<Id>,
     pub stopped: BTreeSet<Id>,
+    /// What the person said what to do with, as the app started or ended: nobody
+    /// is asked twice.
+    pub answered: BTreeSet<Id>,
 }
 
 impl Record {
@@ -34,11 +38,16 @@ impl Record {
         Self {
             kept: self.kept.iter().filter(live).copied().collect(),
             stopped: self.stopped.iter().filter(is_stopped).copied().collect(),
+            answered: self.answered.iter().filter(live).copied().collect(),
         }
     }
 
     fn and(&self, other: &Self) -> Self {
-        Self { kept: &self.kept | &other.kept, stopped: &self.stopped | &other.stopped }
+        Self {
+            kept: &self.kept | &other.kept,
+            stopped: &self.stopped | &other.stopped,
+            answered: &self.answered | &other.answered,
+        }
     }
 
     fn json(&self, boot: Option<&str>) -> Value {
@@ -49,6 +58,9 @@ impl Record {
         let mut all = Map::new();
         all.insert("kept".into(), list(&self.kept).into());
         all.insert("stopped".into(), list(&self.stopped).into());
+        if !self.answered.is_empty() {
+            all.insert("answered".into(), list(&self.answered).into());
+        }
         if let Some(boot) = boot {
             all.insert("boot".into(), boot.into());
         }
@@ -68,7 +80,10 @@ impl Record {
             };
             all.get(key)?.as_array()?.iter().take(Self::MOST).map(id).collect()
         };
-        Some(Self { kept: list("kept")?, stopped: list("stopped")? })
+        // An older one hasn't it.
+        let answered =
+            all.get("answered").map_or_else(|| Some(BTreeSet::new()), |_| list("answered"));
+        Some(Self { kept: list("kept")?, stopped: list("stopped")?, answered: answered? })
     }
 }
 
@@ -118,7 +133,7 @@ mod tests {
 
     fn record(kept: &[Id], stopped: &[Id]) -> Record {
         let set = |ids: &[Id]| ids.iter().copied().collect();
-        Record { kept: set(kept), stopped: set(stopped) }
+        Record { kept: set(kept), stopped: set(stopped), ..Record::default() }
     }
 
     #[test]
@@ -154,6 +169,11 @@ mod tests {
         assert_eq!(next.restore(&table), Record::default());
         next.write(&record(&[kept, own], &[])).unwrap();
         assert_eq!(Records::open(path.clone(), None).earlier, Some(record(&[kept, own], &[])));
+        // Neither is anybody asked twice, as long as it runs.
+        let answered = Record { answered: [kept, ended].into(), ..record(&[], &[]) };
+        next.write(&answered).unwrap();
+        let mut last = Records::open(path.clone(), None);
+        assert_eq!(last.restore(&table).answered, [kept].into());
         next.write(&Record::default()).unwrap();
         assert!(!path.exists());
         next.write(&Record::default()).unwrap();

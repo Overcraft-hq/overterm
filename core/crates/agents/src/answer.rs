@@ -29,6 +29,7 @@
 use std::time::Duration;
 
 use crate::question::{Asks, Question};
+use crate::queue::with_lines;
 use crate::screen::Screen;
 
 /// A key, pressed as one. Typed as text a digit is a paste, and a list of choices
@@ -132,6 +133,18 @@ impl Reply {
     pub fn of(prompt: String, now: &Screen) -> Option<Self> {
         let is_taken = !prompt.is_empty() && now.asks().takes_words();
         is_taken.then(|| Self { line: prompt, before: now.clone(), looks: 0 })
+    }
+
+    /// The same of `text` as somebody wrote it, whole and with its lines: see
+    /// [`is_by_lines`](Self::is_by_lines).
+    pub fn with_lines(text: &str, now: &Screen) -> Option<Self> {
+        Self::of(with_lines(text), now)
+    }
+
+    /// Whether it may only go to a program that takes a paste as one. Any other would take
+    /// each end of a line for a Return, and a tab for a key.
+    pub fn is_by_lines(&self) -> bool {
+        self.line.contains(['\n', '\t'])
     }
 
     /// `text` as it is typed: on one line, without what a terminal would take for a

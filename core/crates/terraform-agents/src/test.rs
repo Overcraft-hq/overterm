@@ -52,12 +52,12 @@ pub(crate) fn planned(agents: &Arc<Agents>, call: &Call) -> Result<Plan, ToolErr
     if let Some(why) = why {
         return Err(needs_init(&at, &why));
     }
-    let foreign = if starts { agents.foreign(call, &here, &at) } else { None };
+    let foreign = if starts { agents.foreign(call, &here, &at, !reaches.is_empty()) } else { None };
     let files: Vec<_> = tests.files.iter().map(|file| escaped(&file.path)).collect();
     let files = files.join(", ");
     let question = match reaches.is_empty() {
         true => None,
-        false => Some(question(&at, &reaches, &files, foreign.as_ref())?),
+        false => Some(question(&at, &reaches, &files, foreign.as_ref(), &agents.credentials())?),
     };
     let agents = agents.clone();
     let run = move |call: &Call| {
@@ -85,6 +85,7 @@ fn question(
     reaches: &BTreeSet<Reach>,
     files: &str,
     foreign: Option<&Foreign>,
+    credentials: &str,
 ) -> Result<Question, ToolError> {
     const SAID: usize = 20;
     let root = at.name();
@@ -103,11 +104,11 @@ fn question(
              it sets it to false ({why})."
         )));
     }
-    let mut detail = "terraform test then creates real infrastructure with your credentials, and \
-                      runs what its code runs on this computer. It takes away what it has made, \
-                      unless that fails. When Overterm quits it goes on without it.\n\nWhat the \
-                      tests do besides looking at the code:"
-        .to_owned();
+    let mut detail = format!(
+        "terraform test then creates real infrastructure with {credentials}, and runs what its \
+         code runs on this computer. It takes away what it has made, unless that fails. When \
+         Overterm quits it goes on without it.\n\nWhat the tests do besides looking at the code:"
+    );
     for reach in reaches.iter().take(SAID) {
         detail.push_str(&format!("\n• {reach}"));
     }
@@ -115,7 +116,7 @@ fn question(
         detail.push_str(&format!("\n• and {more} more"));
     }
     if let Some(foreign) = foreign {
-        detail.push_str(&format!("\n\n{} The agent may have written it.", foreign.said));
+        detail.push_str(&format!("\n\n{}", foreign.said()));
     }
     detail.push_str(&format!("\n\nFiles: {files}"));
     let title = format!("Run {root}'s tests with real providers?");
@@ -143,9 +144,9 @@ fn run(
         if let Some(why) = agents.withheld(call, here, &at) {
             return Err(needs_init(&at, &why));
         }
-        if agents.foreign(call, here, &at).is_some() {
+        if agents.foreign(call, here, &at, !agreed.is_empty()).is_some() {
             return Err(ToolError::refused(format!(
-                "The lock file of {} has changed since the person was asked: nothing was run.",
+                "What starts in {} has changed since the person was asked: nothing was run.",
                 at.name()
             )));
         }

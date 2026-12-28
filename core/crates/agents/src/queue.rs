@@ -330,7 +330,7 @@ fn time(seconds: i32) -> Time {
 }
 
 /// `text` with its lines, and without what a terminal would take for a key.
-fn with_lines(text: &str) -> String {
+pub(crate) fn with_lines(text: &str) -> String {
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
     let kept: String = text.chars().filter(|it| !it.is_control() || "\n\t".contains(*it)).collect();
     kept.trim().to_owned()

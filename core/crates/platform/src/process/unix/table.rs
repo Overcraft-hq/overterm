@@ -2,8 +2,6 @@
 
 #![cfg_attr(target_os = "macos", allow(unsafe_code, reason = "libproc has no safe wrapper"))]
 
-use rustix::process::{Pid, getsid};
-
 use crate::process::ProcessId;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,16 +97,21 @@ impl ProcessId {
             .filter(|entry| {
                 !entry.zombie && entry.id.start >= self.start && entry.id.boot == self.boot
             })
-            .filter(|entry| {
-                let session = Pid::from_raw(entry.id.pid.cast_signed())
-                    .and_then(|pid| getsid(Some(pid)).ok());
-                session.is_some_and(|session| {
-                    session.as_raw_nonzero().get().cast_unsigned() == self.pid
-                })
-            })
+            .filter(|entry| session_of(entry.id.pid) == Some(self.pid))
             .map(|entry| entry.id)
             .collect()
     }
+}
+
+/// The session that a process is in, by its leader's number. `None` of one that is
+/// gone, and of one that is in none: Linux answers 0 for the kernel's own and for one
+/// that is just ending, which `rustix` takes for a thing that can't be.
+#[allow(unsafe_code, reason = "rustix's own can't say that there is none")]
+pub fn session_of(pid: u32) -> Option<u32> {
+    let pid = libc::pid_t::try_from(pid).ok().filter(|pid| *pid > 0)?;
+    // SAFETY: it takes a number and gives one.
+    let session = unsafe { libc::getsid(pid) };
+    u32::try_from(session).ok().filter(|session| *session > 0)
 }
 
 #[cfg(target_os = "linux")]
@@ -274,5 +277,29 @@ mod tests {
         let stat = b"77 (a) S 1 (b) R 5 6 7 0 -1 0 0 0 0 0 0 0 0 0 0 0 1 0 987 0 0";
         let entry = parse(77, stat).unwrap();
         assert_eq!((entry.parent, entry.group, entry.id.start, entry.zombie), (5, 6, 987, false));
+    }
+
+    /// The kernel's own are in none, and a child that ends is asked about all the while.
+    #[test]
+    fn what_is_in_no_session_says_so() {
+        assert_eq!(session_of(0), None);
+        for _ in 0..40 {
+            let mut child = std::process::Command::new("true").spawn().unwrap();
+            let pid = child.id();
+            let asks = std::thread::spawn(move || {
+                let mut last = session_of(pid);
+                for _ in 0..2_000 {
+                    last = session_of(pid);
+                    assert_ne!(last, Some(0));
+                }
+                last
+            });
+            child.wait().unwrap();
+            asks.join().unwrap();
+        }
+        #[cfg(target_os = "linux")]
+        if std::fs::read_to_string("/proc/2/comm").is_ok_and(|name| name.trim() == "kthreadd") {
+            assert_eq!(session_of(2), None);
+        }
     }
 }

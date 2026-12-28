@@ -33,6 +33,19 @@ pub struct About {
     /// The key that shows it, on a Mac and elsewhere, as GPUI writes one.
     pub key: Option<(&'static str, &'static str)>,
     pub stands: Stands,
+    /// What it does besides, wherever the keyboard is: each is in the menus under
+    /// its name, and on its key.
+    pub commands: &'static [PanelCommand],
+}
+
+/// One thing a panel does, shown or not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PanelCommand {
+    /// Its name in the file of a person's keys.
+    pub id: &'static str,
+    pub title: &'static str,
+    /// As [`About::key`].
+    pub key: Option<(&'static str, &'static str)>,
 }
 
 /// What the person has in front, for a panel to be about.
@@ -57,4 +70,6 @@ pub trait Panel: 'static {
     /// on screen, and before it is told that it is.
     fn look_at(&self, front: &Front, window: &mut Window, cx: &mut App);
     fn apply(&self, theme: &ChromeTheme, cx: &mut App);
+    /// One of its [`About::commands`] was asked for.
+    fn run(&self, _command: &'static str, _: &mut Window, _: &mut App) {}
 }

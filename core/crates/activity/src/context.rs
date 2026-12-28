@@ -59,6 +59,17 @@ pub struct Tab {
     pub agent: Option<Agent>,
     /// Since when its agent waits for the person.
     pub waiting: Option<Timestamp>,
+    /// Which of these are `None` because nobody can tell.
+    pub unknown: Unknown,
+}
+
+/// What isn't known of a tab, and so isn't said to be nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct Unknown {
+    /// Its checkout, and with it the branch and the repository.
+    pub checkout: bool,
+    pub agent: bool,
+    pub waiting: bool,
 }
 
 impl Tab {
@@ -71,6 +82,7 @@ impl Tab {
             repository: None,
             agent: None,
             waiting: None,
+            unknown: Unknown::default(),
         }
     }
 }
@@ -97,6 +109,8 @@ pub struct Retired {
     pub title: Title,
     pub checkout: Option<String>,
     pub agent: Option<Agent>,
+    /// What wasn't known of its tab then.
+    pub unknown: Unknown,
     pub closed: Timestamp,
 }
 

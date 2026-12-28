@@ -5,7 +5,7 @@
 //!
 //! A page keeps a [`Listing`], says what its rows are by [`Lists`], puts
 //! [`list`] where it wants it and gives [`key`] the keys that it has no use for
-//! itself.
+//! itself. [`Bar`] is the `:` of a page with several sections.
 
 use std::hash::Hash;
 use std::ops::Range;
@@ -16,9 +16,11 @@ use gpui::{
 };
 use overterm_window::{ChromeTheme, Entry, Icon};
 
+mod bar;
 mod chosen;
 mod columns;
 mod detail;
+mod filter;
 mod hold;
 mod keys;
 mod side;
@@ -26,11 +28,13 @@ mod side;
 mod tests;
 mod view;
 
+pub use bar::{Bar, BarEvent, Command, Place};
 pub use chosen::Chosen;
-pub use columns::{Column, Columns, Kept, Sort};
+pub use columns::{Arranged, Column, Columns, Kept, Sort};
 pub use detail::{Detail, with_detail};
+pub use filter::filter_box;
 pub use hold::{Hold, held};
-pub use keys::{key, typed};
+pub use keys::{below_lead, key, typed};
 pub use view::list;
 
 /// Every row's.
@@ -183,6 +187,22 @@ impl<K: Clone + Eq + Hash, C: Clone + Eq> Listing<K, C> {
         self.columns.set(columns);
         self.sort = self.sort.take().filter(|it| self.columns.find(&it.column).is_some());
         self.drag = None;
+    }
+
+    /// For who [remembers](overterm_window::keep_look) it. `None` while a column is
+    /// being dragged: that isn't how it will be.
+    pub fn arranged(&self) -> Option<Arranged<C>> {
+        let now = Arranged { columns: self.columns.kept().clone(), sort: self.sort.clone() };
+        self.drag.is_none().then_some(now)
+    }
+
+    /// As it was. A column that is sorted by stays as it comes where that one is gone.
+    pub fn arrange(&mut self, by: Arranged<C>) {
+        self.columns.restore(by.columns);
+        let sorts = |it: &Sort<C>| self.columns.find(&it.column).is_some_and(Column::sorts);
+        if let Some(sort) = by.sort.filter(sorts) {
+            self.sort = Some(sort);
+        }
     }
 
     /// Scrolls no further than it takes to see the row.

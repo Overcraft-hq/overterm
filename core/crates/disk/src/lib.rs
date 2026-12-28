@@ -17,6 +17,7 @@
 //!   and takes the person's answer to a [`question`]: about a checkout's folders
 //!   ([`review`]) or several caches ([`plan`]). [`clean_up`]: what Clean Up
 //!   Merged says of a worktree that stays.
+//! - [`clone`]: a checkout's dependencies in a new worktree, for no room at all.
 //! - [`tools`]: what agents may ask, and may ask for.
 //! - [`system`]: what is asked of the computer.
 //!
@@ -32,6 +33,7 @@ pub mod checkouts;
 pub mod classify;
 pub mod clean_up;
 pub mod cleaner;
+pub mod clone;
 mod files;
 pub mod filter;
 pub mod git;

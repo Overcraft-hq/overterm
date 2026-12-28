@@ -230,6 +230,18 @@ impl Picked {
         self.of.as_ref().is_some_and(|it| it.1.is_newest_first)
     }
 
+    /// The row at the top where lines go on sideways. GPUI says it to tests alone.
+    fn top(&self) -> Option<usize> {
+        let state = self.sideways.0.borrow();
+        if let Some(goes) = state.deferred_scroll_to_item {
+            return Some(goes.item_index);
+        }
+        let all = f32::from(state.last_item_size?.contents.height);
+        let gone = -f32::from(state.base_handle.offset().y);
+        let each = all / self.rows.len() as f32;
+        (each > 0.0).then(|| (gone.max(0.0) / each) as usize)
+    }
+
     fn is_at_top(&self) -> bool {
         self.sideways.0.borrow().base_handle.offset().y >= px(0.0)
     }
@@ -251,7 +263,7 @@ impl Picked {
         let is_turned = is_first != was_first;
         let is_at_end = is_turned || self.is_at_end(false);
         let is_followed = is_turned || self.is_at_end(true);
-        let top = self.rows.get(self.sideways.logical_scroll_top_index()).map(|it| it.id);
+        let top = self.top().and_then(|at| self.rows.get(at)).map(|it| it.id);
         let place = self.wrapped.logical_scroll_top();
         let wrapped_top = self.rows.get(place.item_ix).map(|it| it.id);
         let zone = TimeZone::system();
@@ -420,6 +432,8 @@ pub fn drawn(
 
 #[cfg(test)]
 mod tests {
+    use gpui::{Context, Render, TestAppContext, VisualTestContext, point};
+
     use super::*;
 
     fn takes(words: &str, is_expression: bool, is_marked: bool) -> Takes {
@@ -546,5 +560,55 @@ mod tests {
         picked.turn(&feed, 0, &Shown::default());
         assert_eq!(picked.texts(), ["a", "b", "c", "d"]);
         assert!(picked.wrapped.is_following_tail());
+    }
+
+    struct Log(Picked, LogFeed);
+
+    impl Render for Log {
+        fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            self.0.turn(&self.1, 0, &Shown::default());
+            let theme = ChromeTheme::default();
+            let lines = drawn(&self.0, false, false, Rc::new(|_, _, _| {}), &theme);
+            div().size(window.viewport_size().width).child(lines)
+        }
+    }
+
+    fn lines(range: Range<usize>) -> Vec<LogLine> {
+        range.map(|at| LogLine::new(None, None, &format!("line {at}"))).collect()
+    }
+
+    #[gpui::test]
+    fn who_reads_above_stays_there(cx: &mut TestAppContext) {
+        let mut feed = LogFeed::new();
+        feed.append(lines(1_000..2_000));
+        let window = cx.add_window(|_, _| Log(Picked::default(), feed));
+        let cx = &mut VisualTestContext::from_window(window.into(), cx);
+        cx.run_until_parked();
+        let top = |cx: &mut VisualTestContext| {
+            let text = |log: &mut Log| log.0.rows[log.0.top().unwrap()].text.to_string();
+            window.update(cx, |log, _, _| text(log)).unwrap()
+        };
+        let adds = |older: bool, cx: &mut VisualTestContext| {
+            let add = |log: &mut Log| match older {
+                true => log.1.insert_older(lines(500..1_000), std::time::Instant::now()),
+                false => log.1.append(lines(2_000..2_010)),
+            };
+            window.update(cx, |log, _, cx| (add(log), cx.notify()).1).unwrap();
+            cx.run_until_parked();
+        };
+        window
+            .update(cx, |log, _, cx| {
+                let state = log.0.sideways.0.borrow();
+                let each = state.last_item_size.unwrap().contents.height / 1_000.0;
+                state.base_handle.set_offset(point(px(0.0), -(each * 300.5)));
+                cx.notify();
+            })
+            .unwrap();
+        cx.run_until_parked();
+        assert_eq!(top(cx), "line 1300");
+        adds(false, cx);
+        assert_eq!(top(cx), "line 1300");
+        adds(true, cx);
+        assert_eq!(top(cx), "line 1300", "older ones came above it");
     }
 }

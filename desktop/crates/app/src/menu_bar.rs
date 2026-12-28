@@ -9,10 +9,10 @@ use gpui::{App, KeyBinding, Menu, MenuItem, OsAction, actions};
 use overterm_field::chosen;
 use overterm_field::edit::{self, words};
 use overterm_window::commands::{self, *};
-use overterm_window::{ShowPanel, is_free, only_shown, written};
+use overterm_window::{AskPanel, ShowPanel, is_free, only_shown, written};
 
 use crate::host::PANELS;
-use crate::{NAME, Quit, taking};
+use crate::{NAME, Quit, QuitWhenAgentsFinish, taking};
 
 actions!(overterm, [About, Hide, HideOthers, Website]);
 
@@ -129,7 +129,11 @@ pub fn menus() -> Vec<Menu> {
     let app = [MenuItem::action(format!("About {NAME}"), About), or()].into_iter();
     let app = app.chain([MenuItem::action(taking::NAME, taking::FromOverterm), or()]);
     let app = app.chain(hides.into_iter().filter(|_| MAC));
-    let app = app.chain([MenuItem::action(format!("Quit {NAME}"), Quit)]);
+    let quits = [
+        MenuItem::action("Quit When Agents Finish", QuitWhenAgentsFinish),
+        MenuItem::action(format!("Quit {NAME}"), Quit),
+    ];
+    let app = app.chain(quits);
     let app = Menu::new(NAME).items(app);
     let file = Menu::new("File").items([
         line::<NewWindow>(),
@@ -139,6 +143,7 @@ pub fn menus() -> Vec<Menu> {
         line::<NewOpencodeTab>(),
         line::<NewPiTab>(),
         line::<NewGeminiTab>(),
+        line::<NewTask>(),
         line::<PinTab>(),
         line::<MuteTab>(),
         line::<MarkUnread>(),
@@ -211,7 +216,10 @@ pub fn menus() -> Vec<Menu> {
         of_file("editor.foldLevel2"),
         of_file("editor.foldLevel3"),
     ]);
-    let panels = PANELS.iter().map(|it| MenuItem::action(it.name, ShowPanel(it.id)));
+    let panels = PANELS.iter().flat_map(|it| {
+        let asks = it.commands.iter().map(|it| MenuItem::action(it.title, AskPanel(it.id)));
+        std::iter::once(MenuItem::action(it.name, ShowPanel(it.id))).chain(asks)
+    });
     let view = [
         line::<NextAttention>(),
         line::<TabInfo>(),

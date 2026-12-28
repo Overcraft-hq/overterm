@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
+use futures::future::{Either, select};
 use ghostty_config::{Action, CloseTab};
 use ghostty_vt::{CommandMark, CommandStep, Event as Said, Progress, StatusState};
 use gpui::{
@@ -24,21 +25,23 @@ use overterm_layout::{
 use overterm_platform::is_this_machine;
 use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
 
-use crate::asking::Asked;
+use crate::asking::{Asked, Question};
 use crate::bars::Broadcast;
 use crate::card::{GAP, card, keeps_keyboard};
-use crate::checkout::{Checkout, Followed};
+use crate::checkout::{Checkout, Follows};
 use crate::corner::Shown;
 use crate::dropping::Dropping;
 use crate::files::{Unsaved, note_unsaved};
 use crate::groups::Under;
 use crate::info::Info;
-use crate::keys::{self, CONTEXT, ShowPanel};
+use crate::keys::{self, AskPanel, CONTEXT, ShowPanel};
+use crate::laid::Over;
 use crate::menu::{Entry, Menu};
 use crate::pane::{Content, Host, Item, Pane, Running, SETTLED};
 use crate::panel::{Front, Panel};
 use crate::peek::Peeking;
 use crate::session::Closed;
+use crate::sheet::Sheet;
 use crate::sidebar::Edge;
 use crate::splits::{Area, Held};
 use crate::strip::{Places, Strip};
@@ -115,9 +118,9 @@ pub struct Workspace {
     pub(crate) strip: Entity<Strip>,
     /// Where it drew the tabs.
     pub(crate) places: Places,
-    /// What was last heard of the tabs that were in front.
-    pub(crate) checkouts: HashMap<TabId, Checkout>,
-    pub(crate) followed: Option<Followed>,
+    /// What was last heard of each tab; none in a tab that is in no checkout.
+    pub(crate) checkouts: HashMap<TabId, Option<Checkout>>,
+    pub(crate) followed: Follows,
     menu: Option<(Entity<Menu>, Subscription)>,
     pub(crate) renaming: Option<Renaming>,
     /// What stands under an island's chip.
@@ -125,6 +128,7 @@ pub struct Workspace {
     /// One line for every tab of an island, while it is typed.
     pub(crate) broadcast: Option<Broadcast>,
     pub(crate) switcher: Option<(Entity<Switcher>, Subscription)>,
+    pub(crate) over: Option<Over>,
     /// The first of two keys was pressed, and the second is being thought of.
     leading: Option<Task<()>>,
     pub(crate) is_leading: bool,
@@ -142,6 +146,10 @@ pub struct Workspace {
     pub(crate) corner: Option<Shown>,
     /// What is asked there, until somebody answers.
     pub(crate) asked: Option<Asked>,
+    /// What is asked over all of it.
+    pub(crate) confirming: Option<crate::confirming::Stands>,
+    /// What is filled in over all of it.
+    pub(crate) sheet: Option<Sheet>,
     /// Where all below the strip was drawn.
     pub(crate) body: Area,
     /// Where the system last had the window.
@@ -194,6 +202,9 @@ pub fn performs(action: &Action) -> bool {
             | Action::ReloadConfig
     )
 }
+
+/// How long it is looked for an agent's program, before its tab is opened anyhow.
+const LOOKS: Duration = Duration::from_millis(300);
 
 impl Workspace {
     /// A window with nothing in it yet; `isolated` keeps it from the person's
@@ -255,12 +266,14 @@ impl Workspace {
             strip,
             places,
             checkouts: HashMap::new(),
-            followed: None,
+            followed: Follows::new(),
             menu: None,
             renaming: None,
             under: None,
             broadcast: None,
             switcher: None,
+            over: None,
+            confirming: None,
             leading: None,
             is_leading: false,
             asking: false,
@@ -270,6 +283,7 @@ impl Workspace {
             info: None,
             corner: None,
             asked: None,
+            sheet: None,
             body: Area::default(),
             place: None,
             clipboard: isolated.then_some(None),
@@ -304,6 +318,9 @@ impl Workspace {
         self.theme = ChromeTheme::of_terminal(settings);
         for panel in &self.panels {
             panel.apply(&self.theme, cx);
+        }
+        if let Some(it) = &self.confirming {
+            it.view.update(cx, |it, cx| it.apply(&self.theme, cx));
         }
         cx.notify();
     }
@@ -367,20 +384,59 @@ impl Workspace {
         self.open_terminal(directory, Opening::Here, after, window, cx)
     }
 
-    /// A tab with an agent in it, in the folder of the one in front.
-    pub fn new_agent_tab(
-        &mut self,
-        agent: Agent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> TabId {
+    /// A tab with an agent in it, in the folder of the one in front. Where its program
+    /// isn't found the person is asked first.
+    pub fn new_agent_tab(&mut self, agent: Agent, window: &mut Window, cx: &mut Context<Self>) {
         let after = self.tabs.selected_id();
         // Also where a new tab opens at home: an agent is for what is worked on here.
         let directory = self.directory().map(Path::to_owned);
+        let Some(missing) = self.host.clone().is_missing(agent, cx) else {
+            return self.open_agent_tab(agent, directory, after, window, cx);
+        };
+        let opening = cx.spawn_in(window, async move |this, cx| {
+            // A folder that doesn't answer holds no tab up.
+            let limit = cx.background_executor().timer(LOOKS);
+            let is_missing = match select(missing, limit).await {
+                Either::Left((is_missing, _)) => is_missing,
+                Either::Right(_) => false,
+            };
+            here::update(&this, cx, |this, window, cx| {
+                if !is_missing {
+                    return this.open_agent_tab(agent, directory, after, window, cx);
+                }
+                let question = Question {
+                    title: format!("{} isn’t on your PATH.", agent.product()).into(),
+                    words: "Overterm looked where a new tab’s shell looks.".into(),
+                    answers: vec!["Open the Tab Anyway".into(), "Cancel".into()],
+                };
+                let answered = move |this: &mut Self,
+                                     answer: Option<usize>,
+                                     window: &mut Window,
+                                     cx: &mut Context<Self>| {
+                    if answer == Some(0) {
+                        this.open_agent_tab(agent, directory, after, window, cx);
+                    }
+                };
+                this.ask_corner(question, answered, window, cx);
+            });
+        });
+        opening.detach();
+    }
+
+    fn open_agent_tab(
+        &mut self,
+        agent: Agent,
+        directory: Option<PathBuf>,
+        after: Option<TabId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // It may have been closed since.
+        let after = after.filter(|it| self.tabs.index(*it).is_some());
         let opened = self.host.clone().new_agent(agent, directory.clone(), window, cx);
         let pane = self.add_pane(Content::of(opened), directory.clone(), window, cx);
         let placement = self.tabs.placement(Opening::Here, after, directory.as_deref());
-        self.add_tab(Tab::new(pane, directory), placement, after, window, cx)
+        self.add_tab(Tab::new(pane, directory), placement, after, window, cx);
     }
 
     pub fn open_terminal(
@@ -522,7 +578,7 @@ impl Workspace {
 
     /// To a tab wherever it is: its island opened, or back from the shelf.
     pub fn go_to(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
-        self.switcher = None;
+        (self.switcher, self.over) = (None, None);
         self.tabs.reveal(id);
         // Also when it was the selected one, behind a page.
         self.set_page(None, window, cx);
@@ -568,7 +624,7 @@ impl Workspace {
         }
         self.tell_unsaved(window, cx);
         self.tell_panels(window, cx);
-        self.follow_checkout(cx);
+        self.follow_checkouts(cx);
         cx.notify();
     }
 
@@ -797,6 +853,9 @@ impl Workspace {
             tab.directory.clone_from(&pane.directory);
             if self.tabs.selected_id() == Some(id) {
                 self.settle(window, cx);
+            } else {
+                // One at the back may have gone to another folder.
+                self.follow_checkouts(cx);
             }
             cx.notify();
         }
@@ -1019,6 +1078,11 @@ impl Workspace {
         self.renaming.as_ref().filter(|it| it.what == what).map(|it| &it.field)
     }
 
+    /// A tab that the app opened for something is called by its name.
+    pub fn name_tab(&mut self, id: TabId, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.change(id, |tab| tab.custom_title = Some(name.to_owned()), window, cx);
+    }
+
     pub fn color_field(&self, field: &Entity<Field>, cx: &mut Context<Self>) {
         let theme = self.theme;
         field.update(cx, |field, _| {
@@ -1034,6 +1098,14 @@ impl Workspace {
         }
     }
 
+    /// What was copied last, here or in an isolated run's own clipboard.
+    pub fn copied(&self, cx: &App) -> Option<String> {
+        match &self.clipboard {
+            Some(own) => own.clone(),
+            None => cx.read_from_clipboard().and_then(|it| it.text()),
+        }
+    }
+
     /// A field's clipboard, which it leaves to whoever has it.
     pub fn field_said(
         &mut self,
@@ -1044,11 +1116,7 @@ impl Workspace {
         match event {
             FieldEvent::Copied(text) => self.copy(text.clone(), cx),
             FieldEvent::Pasted => {
-                let text = match &self.clipboard {
-                    Some(own) => own.clone(),
-                    None => cx.read_from_clipboard().and_then(|it| it.text()),
-                };
-                if let Some(text) = text {
+                if let Some(text) = self.copied(cx) {
                     field.update(cx, |field, cx| field.insert(&text, cx));
                 }
             }
@@ -1224,6 +1292,13 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, show: &ShowPanel, window, cx| {
                 this.show_panel(show.0, window, cx);
             }))
+            .on_action(cx.listener(|this, asked: &AskPanel, window, cx| {
+                let does =
+                    |it: &&Rc<dyn Panel>| it.about().commands.iter().any(|it| it.id == asked.0);
+                if let Some(panel) = this.panels.iter().find(does).cloned() {
+                    panel.run(asked.0, window, cx);
+                }
+            }))
             .map(|it| self.answers(it, window, cx))
             .size_full()
             .flex()
@@ -1240,7 +1315,15 @@ impl Render for Workspace {
             .children(self.line_held(cx))
             .children(self.leads(window, cx))
             .children(self.switcher.as_ref().map(|it| it.0.clone()))
+            .children(self.over.as_ref().map(|it| it.view.clone()))
             .children(self.menu.as_ref().map(|it| it.0.clone()));
-        title_bar::framed(content, &theme, window)
+        let window_is = title_bar::framed(content, &theme, window);
+        // Beside it, not in it: what is pressed in a sheet or a question goes nowhere else.
+        let sheet = self.sheet_shown(window, cx).map(IntoElement::into_any_element);
+        let question = self.confirming.as_ref().map(|it| it.view.clone().into_any_element());
+        if sheet.is_none() && question.is_none() {
+            return window_is;
+        }
+        div().size_full().child(window_is).children(sheet).children(question).into_any_element()
     }
 }

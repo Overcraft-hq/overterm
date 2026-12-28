@@ -90,7 +90,7 @@ impl Agents {
         self.git_in(call, checkout.top(), asked)
     }
 
-    fn git_in(&self, call: &Call, folder: &Path, asked: &[&str]) -> Option<String> {
+    pub(crate) fn git_in(&self, call: &Call, folder: &Path, asked: &[&str]) -> Option<String> {
         let cancel = Cancel::new();
         let press = cancel.clone();
         let _given_up = call.on_cancel(move || press.cancel());

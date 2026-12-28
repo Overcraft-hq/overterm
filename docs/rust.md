@@ -57,11 +57,14 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
+| `desktop/crates/activity` | the Activity page: every process and port of the computer, read only while it shows |
 | `desktop/crates/resource-list` | the list of any page that shows many of one kind: columns, sort, choice and keys, its rows the page's |
 | `desktop/crates/chart-view` | a chart over time, drawn: one for every page that has any |
 | `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list, one object beside it; it only reads |
+| `desktop/crates/terraform` | Terraform in the window: a checkout's roots in the sidebar, a plan and its apply at the right |
 | `desktop/crates/inbox` | all that waits for the person in one list, and answered there |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
+| `desktop/crates/quick-look` | a Mac's own preview of a file, for the files' panel |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
 | `desktop/crates/import` | what the shipped app keeps for a person, copied into the preview's own folder |
 | `desktop/packaging/macos` | the app as a Mac's bundle: its programs, its icon, what it says of itself, signed |
@@ -72,6 +75,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/notify` | what the system tells the person of a tab that needs him: which notice, its words and buttons, until when, on each system |
 | `desktop/crates/field` | one line to type in; Undo, Copy and their like, one set for all that has the keyboard |
 | `desktop/crates/ask` | what an agent asks the person, as a card over its pane: what is an answer and what is none |
+| `desktop/crates/tasks` | New Task's sheet: what is asked, what is said while it is typed, the worktree made; the board of all tasks, and agents compared |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders, Overterm's own small files |
 | `core/crates/reader` | a file from anywhere, read by a program that closes itself off first: both halves of that |
@@ -1175,7 +1179,7 @@ the interface; it is one type, `EditorPane`.
   goes.
 - **The marks beside the lines** (`marks.rs`, `Options::git_marks`) say which
   were added or changed since the last commit, and where some were taken away.
-  Alt-F5 and Shift-Alt-F5 go from one to the next, and the foot says what it
+  Alt-F5 and Shift-Alt-F5, on Linux F7 and Shift-F7, go from one to the next, and the foot says what it
   is. Git is asked by the runner of Go to File (`Files::committed`): `rev-parse`
   for the name of what the commit has, and `cat-file blob` only when that is
   another than before, so no filter of the repository's runs (a file kept by
@@ -1245,7 +1249,7 @@ the interface; it is one type, `EditorPane`.
   its shade, and over the text it says which one this is, "Conflict 1 of 2 · ours
   HEAD, theirs cart", with Accept Ours, Theirs and Both beside it. Each takes the
   marks away with what isn't wanted, is one step to undo, and goes to the next.
-  Alt-F8 and ⇧ with it go round all of them.
+  Alt-F8 and ⇧ with it, on Linux Ctrl-F8, go round all of them.
   - What reads the marks is `overterm_text::MergeConflict`, without a pane, and is
     there for the conflict screen too. It knows git's three ways to write one,
     `\r\n`, and a mark longer than seven signs: `.gitattributes` may say so, and
@@ -1448,14 +1452,14 @@ Wayland.
 | The caret through a file's functions, by the arrows held down and by clicks; the window made narrow | The line over the text follows when the caret rests, without a flicker; what it loses is its beginning |
 | Linux, on X11 and on Wayland: a word selected in another program, then the middle button in the text; a word selected here, then the button in a terminal and in another program; Ctrl-F and a word it finds, then the button | Each time what was selected last by hand arrives where the pointer is, and Ctrl-V still pastes what was copied |
 | ⌥⌘[ (Ctrl-K Ctrl-[) a few times in a function, then type at the end of the line that stays; Enter some lines over it; ⌥⌘] (Ctrl-K Ctrl-]) | It folds what is around the caret, then what is around that; it stays folded, and goes down with its line; it opens |
-| A file with a merge's conflicts: Alt-F8 a few times, on GNOME too; Accept Ours, then Accept Both; undo twice; in a narrow pane; with a screen reader on | It goes round them, and the line over the text says which; each is taken and comes back; the buttons go under the words; the reader says where one is, without cutting in. GNOME resizes the window with Alt-F8 unless that is turned off: then it needs another key there |
+| A file with a merge's conflicts: Alt-F8 a few times, on Linux Ctrl-F8; Accept Ours, then Accept Both; undo twice; in a narrow pane; with a screen reader on | It goes round them, and the line over the text says which; each is taken and comes back; the buttons go under the words; the reader says where one is, without cutting in. |
 | The pointer beside the text, a press on an arrow, on the "⋯", and a search for something folded | Arrows come and go with the pointer; the press folds and opens without the text being selected; the match is seen |
 | A right click on a word, on something selected, and near the window's corner; the pointer on Folding, and slantwise into its list; there arrows, a letter, Return, Esc, a click elsewhere; the Menu key on Windows and Linux; with VoiceOver on | The menu is whole in the window; it does what a system's menu does, and the text has the keyboard afterwards; each command is said as it is chosen |
 | ⌘P (Ctrl-P) in a big repository, some letters at once and Return right after; again, and Return alone | The list is there at once and the files soon after; it goes to what was typed; it goes back to the file before |
 | VoiceOver (Mac), Orca (Linux) | It says the file's name and that it is a text; reads by letter, word and line as the caret moves, and what is selected; in the find bar the count |
 | ⌥⇧⌘F (Ctrl-H) with three lines selected, "Sel", a word, Tab, another; Return a few times, then All; Esc and undo | Only those lines are tinted and searched; Return goes from one to the next; All is one undo step; with VoiceOver each field and button has its name, and the count is said |
 | ⌘F with the caret in the first line, for something at the right end of the first lines; Return and Shift-Return through them; ⌥⇧⌘F; Esc | No match is ever under the bar, nor under its second row; nothing jumps when the bar comes or goes |
-| A file of a repository changed here and there, then `git commit` in a terminal; Alt-F5 a few times before it | Green, yellow and red beside the numbers, as `git diff` has it; the foot says each one; the commit takes them away without a click |
+| A file of a repository changed here and there, then `git commit` in a terminal; Alt-F5 (on Linux F7) a few times before it | Green, yellow and red beside the numbers, as `git diff` has it; the foot says each one; the commit takes them away without a click |
 | The caret held down through a long file of a repository, then left; the pointer over what the foot says | Nothing stutters; who last changed the line a moment after it rests, as `git blame` has it; the whole summary and the commit's short name. A press there: all that the commit says; Esc, or a press elsewhere, and the text has the keyboard |
 | There, a press on a mark of each colour; the wheel over many old lines and over few; Revert, undo, Copy; Esc; the same with lines wrapped, and in the last lines of the window | The old lines are under the new ones and nothing else jumps; many scroll by themselves, few with the text; one undo brings the change back; `git status` says what it said |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
@@ -1493,22 +1497,39 @@ the head of each crate's `lib.rs`.
 - **A panel says itself what it is** (`About`: its name, icon, key, whether it
   stands beside the tabs or over them), and the host lists them (`PANELS`).
   The rail, the keys and the menu come of that. A new one adds itself there.
+  What it does besides, shown or not, is in `About::commands`: each has a name in
+  the person's keys and a line under the panel's own, and comes to `Panel::run`.
 - **A panel off the screen reads nothing.** `set_shown` tells it, `look_at`
   what is in front. It asks the window for things with `window.defer`: what it
   asks may come back to it.
-- **The tab in front says its branch**, and no other does. The host tells it
-  (`Host::tell_checkout`; `checkouts` in `app`): the person's git is asked, on
-  other threads, when a tab comes to the front or goes to another folder, and
-  again when what is in the checkout's `HEAD` is other. On Windows that is
-  watched from the top of the repository, as a file is (The editor). At a
-  commit and in a rebase a checkout is on no branch, and a home folder kept in
-  git makes no checkout of what is in it. Until git has answered, a tab goes on
-  saying what it did, but not outside of that checkout.
+- **Every tab knows its checkout and branch**, whether it is in front, pinned or
+  neither, and the one in front says it. The host tells it
+  (`Host::tell_checkout`; `checkouts` in `app`), once for each folder however
+  many tabs are in it: the folders above are looked at for a `.git` and its
+  `HEAD` is read, on another thread, and again when that file is written or a tab
+  goes to another folder. Git is run only for a repository that keeps its
+  branches in `reftable`, which has no such file. Nothing is asked when a tab
+  comes to the front. On Windows a `HEAD` is watched from the top of the
+  repository, as a file is (The editor). At a commit and in a rebase a checkout
+  is on no branch, and a home folder kept in git makes no checkout of what is in
+  it. Until it is read, a tab goes on saying what it did, but not outside of that
+  checkout; `Workspace::knows_checkout` says whether it was read at all.
 - **A file is shown where the system shows files** by GPUI (`Host::reveal`),
   under each system's own words for it (`REVEAL`); `overterm-platform` has
   nothing for that.
 - What the person did to the sidebar is in `window.json`, among the app's own
   files.
+- **A page is as it was left** (`look`, `keep_look` and `forget_look` in
+  `overterm-window` over `Looks` in `overterm-layout`): its columns, their order,
+  how it is sorted and grouped, by the page's name and a name of the page's own
+  for each. It is in `pages.json`, among the app's own files, and no setting. A
+  value that can't be read, from an older or a newer version, is passed over and
+  the page has its own; nobody is told of it.
+- **What a reading is told of the tabs** (`Panes::tell` in `app`): the
+  repository, checkout and branch of each, its agent, since when that waits for
+  the person, and the processes that Suspend Tab stopped, by pid and start. What
+  isn't known yet is said to be so (`Tab::unknown` in `overterm-activity`), and
+  never as if there were none.
 
 - **The pointer resting on a tab brings a card** (`hover.rs`): what it asks, in
   whole, and each pane with what runs in it, where, on which branch, and how it
@@ -1546,9 +1567,11 @@ The window only has the place for it (`Host::tab_info`).
   a process has; where it doesn't, and another one runs anywhere, nothing is
   shown. Two Codex in one folder can't be told apart: both show the one that was
   written to last.
+- **It leads to Activity** (`TabInfo::showing`): the tab, a process, a port, and
+  "Free…" beside a port, which asks over the tab. It knows nothing of that page; the app says where to go.
 - It lacks what the Swift app has besides: what the checkout takes on the disk
   (`overterm-disk`); containers, Terraform, an agent's calls; the last 15 minutes
-  as a strip, and the way to Activity.
+  as a strip.
 
 ### A tab that is suspended
 
@@ -1694,6 +1717,16 @@ button for each answer and an × to put it aside, and stands until one is
 pressed: no time takes it away, and a notice lies beside it. Like a notice it
 never has the keyboard.
 
+### A question over the window
+
+`Workspace::confirm` asks before something that can't be undone or that reaches
+what others use, and whoever asks hears yes or no once. It lies over all of the
+window and isn't in the window's own part of the tree: no key and no press gets
+to what is behind it, and the keyboard is there again afterwards. Esc is no.
+Return is no where something is destroyed (`is_destructive`), else yes. With a
+name to type the yes is grey until the name is there to the letter, and Return
+is a yes from then on. One that is asked in its place answers the first with no.
+
 ### A file in another program
 
 "Open With…" on a file, in the files' panel and in the editor's menu, lists the
@@ -1730,6 +1763,12 @@ is still a shell. Anything else would be given the line, an agent or a program t
 waits for a "yes", so what isn't known counts as a no and a new terminal is opened. A
 shell that makes no marks (`sh`) always has a new one.
 
+In a new terminal the line waits until the shell does (`host::type_in`): what the shell
+reads first may ask something, as oh-my-zsh does of its updates, and would take the line
+for the answer. A shell that never says so, `sh`, is given it once it has printed
+something and nothing else runs in it. After twenty seconds, or when something else was
+typed there first, it isn't typed and a corner says so.
+
 The repository chose the names. One with a character in it that a terminal acts on isn't
 offered, nor one that begins with `-`, and the others are quoted.
 
@@ -1747,6 +1786,13 @@ seen around it, and the notice in the corner keeps clear of it.
 It leaves the keyboard where that is: what the person types meanwhile is the
 program's, never an answer. Someone who goes into it, with Tab or a press on a
 field, is back in the pane when it goes.
+
+### A question over the window
+
+`Workspace::show_sheet` lays a view over all of a window, for what is asked before there is
+a tab for it; `hide_sheet` takes it away. One a window, the newest. Nothing behind it hears
+a key or a press, a command of the window's neither, and a tab that comes to the front
+meanwhile doesn't take the keyboard from it. After it the keyboard is where it was.
 
 ### What a tab has to tell the person
 
@@ -1817,7 +1863,9 @@ card says what is `overterm_agents::inbox`, the list and the view are
 
 `Host::says_of` gives words for a pane's bar, with all of each over it, and
 a line for the pane in the card under its tab. A word about which something can be
-done is a button (`WordIs::Pressed`), and `Host::word_pressed` does it. The window asks as it is drawn,
+done is a button (`WordIs::Pressed`), and `Host::word_pressed` does it. One with
+a menu is a pill (`WordIs::Pill`): `Host::word_lines` are its lines, and with ⌘
+or Ctrl held it is pressed as a button is. The window asks as it is drawn,
 so the app says what it has at hand and reads nothing; when that is another, it
 calls `cx.notify()` on the window's `Workspace`, which draws both anew. The line
 is one, cut at its end. It may be an agent's own: whoever hands it on says so in
@@ -1932,8 +1980,10 @@ the app depends on it.
   that may change something goes by `Marks::Read` alone. A mark that nobody
   understands (a pattern that is no regular expression, an account of eleven
   digits) is "not read" too, for the person meant something by it, and the
-  window says which. *Not asked about* is such a pattern or list taken out of the
-  file by somebody else: it held nothing, so nothing seems to change.
+  window says which. It stays so until the person sets it in the app
+  (`Settings::set`) or keeps what somebody else has put there, though the setting
+  held nothing by it: the app remembers it beside what is confirmed, over a
+  restart.
 - **At once, in what is open**: the editor's (`EditorPane::prefer`: the text, its
   folds, the caret and what can be undone stay) and those over Ghostty's
   configuration. Of `appearance.*` and `terminal.*` that is what the pane does;
@@ -2015,7 +2065,8 @@ has that isn't here yet is passed over, and a pane that is a file is ours.
 - A tab closed a while ago opens again the same way, with its panes and texts,
   which are only in memory.
 
-Still to be built: the agents' conversations taken up again, and of a pane's secrets:
+Agents go on with their conversations: The agents' bridge. Still to be built, of a pane's
+secrets:
 
 - Terraform run by a script, noticed among the processes.
 - The other commands whose answer is a secret, by the same rule as Terraform's
@@ -2061,8 +2112,34 @@ tab's folder. It is read folder by folder, those that are open, never on the
 interface's thread, and what changes comes by the platform's watcher: on macOS
 and Windows the one that follows the whole checkout for everybody, on Linux one
 of the open folders only. Of a person's own folder only the open folders are
-followed everywhere. Git's marks have their place in a row (`Entry`) and aren't
-there yet; nor are dragging, Duplicate, Quick Look and Open With.
+followed everywhere.
+
+Git's marks aren't there yet. The panel reads no repository; it draws what it is given
+(`Files::set_marks`): of each file or folder a colour, whether it is faint, and
+the words for who can't see it. Whoever reads a checkout's changes says what they
+mean.
+
+What is renamed, moved or copied takes nothing's place: the system is asked to do
+it only where there is nothing (`overterm_platform::transfer`), not asked first
+whether there is. A copy is a clone where the disk can (APFS), keeps links as
+links, says that it goes on after 0.4 s and can be stopped; what was copied until
+then stays, and the panel says that it isn't whole. Nothing of it deletes.
+
+A row is dragged as what another program drops (`ExternalPaths`), so a terminal
+takes it as it takes the Finder's. On a folder's row, or on the header for the
+checkout itself, it moves there; with ⌥ held, elsewhere Ctrl, it is copied. Past
+the window's edge GPUI hands it to the system, on a Mac and in Wayland; on X11
+and Windows it can't, and the row stays in the window. The system doesn't say
+which keys are held then, so what comes back into the tree, or from another
+window, is asked about: Move or Copy.
+
+On a Mac, Space shows the selected row in the system's own preview
+(`overterm-quick-look`), and the preview's arrows move the selection. The system
+has one such panel for an app and asks the responders behind the window with the
+keyboard what to show, so there is one responder for all windows, set behind each
+that asks. The framework is loaded at the first Space, not with the app. The panel
+calls the window back at once, so it is only spoken to between two updates of
+GPUI's.
 
 ### What it costs
 
@@ -2119,14 +2196,17 @@ takes it back; any other key goes to the program, the first one before it.
 | | Mac | Linux, Windows | |
 |---|---|---|---|
 | New tab | ⌘T | Ctrl+Shift+T | Ghostty's |
-| New Claude tab, Codex tab, opencode tab | ⌥⌘C, ⌥⌘X, ⌥⌘O | Ctrl+Shift+X, then C, X; none | ours |
+| New Claude tab, Codex tab, opencode tab | ⌥⌘C, ⌥⌘X, ⌥⌘O | Ctrl+Shift+X, then C, X, Shift+O | ours |
+| New task | ⇧⌘N | Ctrl+Shift+X, then Shift+N | ours; N is the notes’ |
 | Close the pane, or the tab | ⌘W | Ctrl+Shift+W | Ghostty's; it closes the tab there |
 | Next, previous tab | ⇧⌘], ⇧⌘[ | Ctrl+Tab, Ctrl+Shift+Tab; Ctrl+Page Down, Ctrl+Page Up | Ghostty's |
 | Tab 1 to 8, the last | ⌘1 … ⌘9 | Alt+1 … Alt+9 | Ghostty's |
 | Move the tab | — | Ctrl+Shift+Page Up, Page Down | Ghostty's |
 | Open the closed tab again | ⇧⌘T | Ctrl+Shift+R | ours |
 | Tab Info | ⌃⌘I | Ctrl+Shift+X, T | ours |
-| Kubernetes | ⌥⌘J | Ctrl+Shift+X, J | ours |
+| Kubernetes, Terraform | ⌥⌘J, ⌥⌘E | Ctrl+Shift+X, then J, E | ours |
+| Inbox | ⌘I | Ctrl+Shift+X, I | ours |
+| Tasks, the agents’ board | ⇧⌘A | Ctrl+Shift+X, Shift+A | ours |
 | Every tab at once | ⇧⌘E | Ctrl+Shift+X, O | ours |
 | Back, forward over tabs | ⌃⌘[, ⌃⌘] | Ctrl+Shift+[, Ctrl+Shift+] | ours |
 | The next that needs you | ⌥⌘↓ | Ctrl+Shift+Y | ours |
@@ -2138,7 +2218,7 @@ takes it back; any other key goes to the program, the first one before it.
 | Next, previous pane | ⌘], ⌘[ | Ctrl+Super+], Ctrl+Super+[ | Ghostty's |
 | The pane beside it | ⌥⌘ and an arrow | Ctrl+Alt and an arrow | Ghostty's |
 | The pane alone, and back | ⇧⌘↩ | Ctrl+Shift+Enter | Ghostty's |
-| A pane's size | ⌃⌘ and an arrow; ⌃⌘= all the same | Ctrl+Shift+Super and an arrow | Ghostty's |
+| A pane's size | ⌃⌘ and an arrow; ⌃⌘= all the same | Ctrl+Shift+Super and an arrow; Ctrl+Shift+G, = | Ghostty's; the last ours |
 | New window | ⌘N | Ctrl+Shift+N | Ghostty's |
 | The window minimized; the app hidden, the others | ⌘M; ⌘H, ⌥⌘H | — | ours; the system's elsewhere |
 | Every unsaved file saved | ⌥⌘S | — | ours |
@@ -2153,6 +2233,8 @@ takes it back; any other key goes to the program, the first one before it.
 | Files: another name | F2 | F2 | ours |
 | Files: to the trash | ⌘⌫ | Delete | ours |
 | Files: the row's menu | M | M | ours |
+| Activity | ⌥⌘A | Ctrl+Shift+X, then A | ours; the page's own keys are under `?` |
+| Its switcher: a port or a busy process, to show, open or free | ⌃⌘A | Ctrl+Shift+G, then A | ours |
 
 What is still to be built, and where it will be:
 
@@ -2161,9 +2243,8 @@ What is still to be built, and where it will be:
 | Command palette | ⌘K | Ctrl+Shift+P | Ghostty's |
 | Settings | ⌘, | Ctrl+, | Ghostty's |
 | Overgit, API client, notes, database | ⌥⌘G, R, N, B | Ctrl+Shift+X, then G, R, N, B | ours |
-| Docker, Terraform | ⌥⌘P, E | Ctrl+Shift+X, then P, E | ours |
-| Activity, disk, usage, changes | ⌥⌘A, V, U, D | Ctrl+Shift+X, then A, V, U, D | ours |
-| Inbox | ⌘I | Ctrl+Shift+X, then I | ours |
+| Docker | ⌥⌘P | Ctrl+Shift+X, then P | ours |
+| Disk, usage, changes | ⌥⌘V, U, D | Ctrl+Shift+X, then V, U, D | ours |
 | Ask an agent about the selection | ⌘L | Ctrl+Shift+D | ours; L selects all matches in a file |
 | The commands run in this pane | ⇧⌘H | Ctrl+Shift+H | ours |
 | Clear the screen | ⇧⌘K | Ctrl+Shift+K | ours, in a terminal; in a file it deletes the line |
@@ -2215,9 +2296,11 @@ it.
 | Overterm | About Overterm | | always | — |
 | | From Overterm… (What a person has already) | | always | — |
 | | Hide Overterm; Hide Others | ⌘H; ⌥⌘H | always | the window's button; the system's |
+| | Quit When Agents Finish | | always | the strip's chip while it waits |
 | | Quit Overterm | ⌘Q G | always | Ctrl+Shift+Q |
 | File | New Window; New Tab | ⌘N G; ⌘T G | always, with no window too; in a window | the same keys with Ctrl+Shift, the strip's + and its menu |
 | | New Claude Tab; New Codex Tab; New opencode Tab; New pi Tab; New Gemini Tab | ⌥⌘C; ⌥⌘X; ⌥⌘O | in a window | the strip's menu |
+| | New Task… | ⇧⌘N | in a window | Ctrl+Shift+X, then Shift+N; the menu of the strip's + |
 | | Pin / Unpin Tab; Mute / Unmute Tab; Mark Tab as Unread | | a tab is there; the last: it isn't marked | the tab's menu |
 | | Suspend / Resume Tab | | a terminal is in the tab; not on Windows | the tab's menu |
 | | Save | ⌘S | the file isn't saved, or a save formats it | Ctrl+S |
@@ -2232,6 +2315,10 @@ it.
 | | Tab Peek | ⇧⌘E | the strip has two tabs | Ctrl+Shift+X, then O |
 | | Toggle Sidebar; Files; Tab List | ⌘B | always | Ctrl+Shift+B; the rail |
 | | Inbox | ⌘I | always | Ctrl+Shift+X, then I; the tray at the strip's end |
+| | Tasks; Compare Agents | ⇧⌘A | always | Ctrl+Shift+X, then Shift+A; the rail |
+| | Activity; Activity Switcher; Activity: Listening; Free a Port…; Tell Me When a Port Listens…; Open a Port When It Listens…; Tell Me When a Port Is Free… | ⌥⌘A; ⌃⌘A | always | Ctrl+Shift+X, then A; Ctrl+Shift+G, then A; the rail's foot |
+| | Kubernetes | ⌥⌘J | always | Ctrl+Shift+X, then J; the rail |
+| | Terraform; Terraform Plan | ⌥⌘E | always | Ctrl+Shift+X, then E; the rail |
 | Groups | Go to Group 1 … 9 | ⌃⌘1 … ⌃⌘9 | there is one at that place | Ctrl+Shift+G, 1 … 9 |
 | | Group Selected Tabs; Group Switcher; Focus on This Group; Stash Group; Broadcast Input to Group… | ⌃⌘N; ⌃⌘G; ⌃⌘F; ⌃⌘S; ⌃⌘B | a tab is there; a group; the tab is in one | Ctrl+Shift+G, then N, G, F, S, B |
 | Panes | Split Right; Split Down; Split Best Fit | ⌘D G; ⇧⌘D G; | a tab is there | Ctrl+Shift+O; Ctrl+Shift+E; the pane's menu |
@@ -2306,9 +2393,14 @@ Mac by hand.
 | `sleep 5; printf '\a'` in two tabs of two windows, then another app in front; the tray in the menu bar; its menu, left open for ten seconds; a line of it; the app's picture in the Dock, held; a line there | The tray with a 2, light on a dark bar and dark on a light one; CPU, memory and the disk within a second, changing while it is open; each line goes to its tab, also in the other window and with the app hidden; the tray is gone with the last of them |
 | `settings.json` open in an editor of another app: `"editor.tabSize": 8`, saved, with a file open here; then half of a line, saved; then `"terraform.productionPattern": "prod"`, saved | The open file has the other width at once, its caret where it was; the corner says the line that is wrong, and Open goes there; it asks about the pattern and waits, and after Take Back the line is gone from the file |
 | Open With… on a `.rs` and on a picture, in the files' panel and in the editor; Other… on a Mac; then "Open in" that one; the program removed, and once more; on GNOME, KDE and Windows | The editors first and the system's own marked; the file opens there and Overterm stays; removed, it asks again; quitting Overterm leaves the program |
+| A row of the files' panel dragged onto a terminal, a folder, the header, with ⌥ or Ctrl; into the Finder, Nautilus and Dolphin (Wayland), and back; a large folder copied and stopped; a file clicked twice | Its path typed; moved, or copied with the pointer's plus; another program has a copy of it; back in the tree it asks; Stop leaves what was copied and says so; the second click opens it in the other program |
+| Space on a file, a folder and a picture of the files' panel, on a Mac: the arrows and `j` `k` in the preview, Space and Esc; with two windows; from the row's menu; a click in the terminal while it is up | The system's preview over the window, the selection moving under it; put away, the list has the keyboard; the second window's file takes the place of the first's |
 | Run… on a file in a folder of a workspace, in the files' panel and in the editor; a letter; Return on one, and Return again in the terminal; on Windows too | The nearest `package.json` first, with the program that its lock file means; the letter goes to the next that begins so; the line stands at a prompt in that folder and runs with the second Return |
 | Run… with a terminal beside the file, at its prompt in the file's folder; again with a letter typed there; again with an agent in it, and with one that was begun by `exec`; on Windows in PowerShell, cmd and Git's bash | Into that terminal the first time; into a new tab the other times, and the terminal beside it is as it was |
 | Claude Code in two tabs, each asked to run something that needs a yes; ⌘I; read, Return; ⌫ on the other; then one whose command is longer than twelve lines; and one answered in its tab with the Inbox open | Each answer arrives once, and the agent does what was chosen; the long one takes no Return before all of it was read; the card of the one answered elsewhere goes within two seconds; the keyboard is the tab's after the last |
+| Claude Code in two tabs of one folder, each asked something else, and Codex in a third; quit, start, look at each; then `/clear` in one, ask it something, and quit half a minute later | Each has its own conversation again, Codex its folder's last; nothing starts before its tab is looked at; after `/clear` the new one comes back |
+| Claude Code at something long in one tab; ⌘Q, Quit When Agents Finish; the chip, its menu; the same with a file changed after that; with Claude asking for a yes | The app ends five seconds after the turn; the chip counts down; the changed file is asked about at the end; the question holds it, in orange |
+| A new tab for an agent that isn't installed | The window asks first; Open the Tab Anyway opens it, and the shell says that it knows no such program |
 | VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
 
 
@@ -2937,6 +3029,34 @@ After an error, or where a part of the plan wasn't understood, nothing found isn
 "no drift". *The app's:* to say when it was looked at, and once the state was written or
 the files changed since, that it was so then.
 
+**A plan as its page shows it** is here too, without the page:
+
+- **The list** (`rows`): drift, then what can't be undone, then what grows, then what only
+  gets another address; the same change to many instances is one row. A row names its
+  changes by their places in the plan and says its words when it is asked, since of twenty
+  thousand forty are on the screen. `Row::id` finds it again after another filter.
+- **Why** (`cause`): from what can't be changed in place over what that reads to the line
+  where the value is written, and whether this branch has changed that line. A module's
+  variable is what its call gives it, whatever the root has under the same name, and a value
+  that is nothing but another name is followed. One that has to be worked out isn't: the
+  line where that is done is the last. Only names and places are kept, never a value.
+  `Checkout::sources` reads the files, in the order in which terraform takes them. *Not
+  seen* is a variable that the environment sets (`TF_VAR_…`).
+- **What becomes of one resource** (`difference`): its attributes before and after, those
+  that force the replacement, and of a long text or of JSON in a text the lines.
+
+`Tests/Answers/terraform` holds the three against Swift.
+
+**A root as the panel's list has it** (`card`): where its state is, on one line, and what
+to know before anything is run there, what may destroy something first: its state is in
+another worktree's folder; not all of its files can be read; the workspace that is selected
+is none; it is OpenTofu's; its backend has changed, or its lock file lacks a provider; its
+terraform is another version than it asks for; another worktree locks other providers, or
+has the same state. The other worktrees are read by `Checkout::twin`, and no more of them
+than the card says. A state is only looked for, never opened. *Beside it* stands whether
+the root is production, and by which mark. The words are Swift's, whose three parts that
+can be asked by themselves are held against it too.
+
 A root is read without terraform:
 
 - **Configuration is read for its shape** (`hcl`, private): blocks, labels and
@@ -3125,6 +3245,83 @@ An isolated run looks for terraform only in its own home, so no test finds the
 person's. The tests have a program of their own in its place, which writes down how it
 was started (`src/bin/overterm-terraform-stand-in.rs`).
 
+### In the window (`overterm-terraform-view`)
+
+`desktop/crates/terraform` has a panel in the sidebar, the place at the right that a plan, its
+apply, an init, a validate and tests share, and the question over the window. What is true of a root, a plan or an apply
+is said by the two crates above, in their words. Here it is read at the right time, off the
+thread that draws, and shown.
+
+- **The panel** (`Roots`) lists the roots of the checkout in front by their folders
+  (`terraform::list`), then Terragrunt's, the modules with who calls them, and the examples.
+  A press opens a root's card (`terraform::card`): its state, its workspace, its terraform,
+  its notes, and Plan. It reads only while it is on screen, again when something of
+  Terraform's changes, and rests between two readings. On Linux only the checkout's top is
+  followed: for the rest there is Read Again.
+- **A badge is a mark of the person's and nothing else**: PRODUCTION, or MAY BE PRODUCTION
+  where a mark exists that can't be ruled out. With no mark anywhere nothing is said about
+  it. MARKS NOT READ is said of every root while nobody knows the marks, and while one of them
+  is nothing that can be read: each counts as production, so the person is asked before a plan
+  and types the name for an apply, and an agent has none of the tools. The states that a mark has made production are written down
+  (`terraform-states.json` among what the app remembers), so that the same state under
+  another folder's name is still known after a restart.
+- **One place says what is production** (`Judge`): to the card, to the questions and to the
+  tools of agents, so that none of them knows of a mark, or of a state that one has made
+  production, before the others do. The runs and the session are the app's as well: a plan of
+  the person's and one of an agent's on the same state wait for each other, an apply makes the
+  plans of both old, and an agent reads what the person has planned.
+- **A plan** begins with a press and never by itself. Before the first of a production root
+  in this run of the app the person is asked, with all that its code runs or reaches; and on
+  any root where the repository brings its own providers (`terraform::carried`), for those
+  that nobody has agreed to. Its rows are lines of one height, risky ones first, equal ones
+  as one, each with its cause under it.
+- **One yes to a repository's providers is for the person's runs and the agents' tools**
+  (`Session::agreed`), as long as the files are the same. The question says who asks, and
+  whom else the yes is for. One that was said in the editor, to providers without a
+  credential, is for the editor alone.
+- **An apply** is asked about in the question that `overterm-terraform-run` makes, and the
+  window asks it (`Workspace::confirm`): with the name to type and the box to tick, where it
+  has them. Its yes is to that question alone. All that the plan goes by is read again after
+  it, and where something changed the new question stands there with a word that it is one.
+  Return is a no where something goes, but in the field once the name is typed.
+- **An apply is shown until its end was seen**, also one of an app that is gone: the panel
+  says that there is one, whichever checkout it is of.
+- **An init is asked about each time**, with all that it gets from elsewhere
+  (`Checkout::fetches`): the providers with the versions that are locked, and each module of
+  no folder here, those first that may be another the next time (a branch, no version, plain
+  HTTP). The modules of the checkout are followed, and what can't be read is said. It never
+  writes the lock file: where that is missing or lacks a provider, the question says that this
+  init won't go through and is one for a terminal. Files with the backend's settings are
+  chosen in the menu and given by name (`-backend-config=dev.tfbackend`); a setting itself
+  can't be, for it would stand in the list of processes. No root of HCP Terraform's has one
+  from here, nor one whose backend has changed since the last.
+- **A validate and mocked tests run at once**, without a credential, unless the repository
+  brings the providers. What is wrong is shown with its file and line. The editor's own
+  validate stays where the text is.
+- **A test that makes real things is asked about each time**, with what it reaches; on
+  production the root's name is typed, and where `terraform.roots` says that a root isn't
+  written to, none runs.
+- An init that is on its way when the app quits ends with it: the quit says so and waits for
+  nothing.
+- **Another workspace is chosen in the card.** Those that are here come at once; the backend
+  is asked for the others only when the person wants them. One that is or may be production
+  says so. `terraform workspace select` goes there, which never makes one; every terraform in
+  that root follows, one in a terminal too, and the menu says that.
+- **State shows what is in it**: the outputs, and the objects by module, each with its values
+  once it is opened, everything sensitive masked. The addresses are read first, which starts
+  no provider: where the repository brings those, the values are read after a yes. It says
+  when the state was written since. An agent is answered from it for 15 minutes, and not where
+  it was written while it was read.
+- **A new worktree's roots are got ready for validate** once New Task has made it, before its
+  setup's command and its agent, which wait 3 minutes at most: `init -backend=false
+  -lockfile=readonly`, with no credential, no key for git and no SSH. Nobody is asked, so it is
+  only for a root that is initialised in the main checkout and gets exactly what is locked and
+  called there: another version, a module that isn't the registry's or has no exact version,
+  and it says why and leaves it for Init…. Never a root of HCP Terraform's. A plan there needs
+  an Init first. `terraform.newWorktreeInit` turns it off.
+- **Check Drift** is a plan that only looks; what it found stands over its rows in words, and
+  Accept writes the state alone, through all that an apply is checked by.
+
 ### In the editor
 
 `terraform` in the app joins the two that only read, `fmt` and `validate`, to the
@@ -3143,10 +3340,22 @@ formats a text and has something against it.
   lines among a server's problems, until the text is another. How the folder stands is
   at the editor's foot; a press there goes to the first thing that is wrong, in
   whichever file, or validates again.
-- **Providers that came with the repository aren't started unasked** (`carried`).
+- **Providers that came with the repository aren't started unasked** (`carried` in
+  `overterm-terraform`).
   Validate starts the programs in `.terraform`; a save is a person's word for those
   that their own init fetched. Where git tracks anything of that folder, by whatever
-  name the disk takes for the same, or doesn't answer, a save only says so at the foot.
+  name the disk takes for the same, in a submodule too, or doesn't answer, a save only
+  says so at the foot. The same goes for what an init took from the repository's files:
+  a link in `.terraform` is what it leads to, and a root's own `terraform.d/plugins`
+  counts once there was an init, which leaves a copy of one that is packed. Where a run
+  gets the person's variables (a plan, a test with real things), what terraform's settings
+  name counts as well: `dev_overrides` starts any program without an init, and an init takes
+  what a `filesystem_mirror` has. Those are the file that a variable names, or the person's
+  usual ones (`~/.terraformrc`, `~/.terraform.d/*.tfrc` and `*.tfrc.json`, on Windows in
+  `%APPDATA%`), in the home that the run gets. They hold credentials, so nothing is kept of
+  them but these places. Settings that are a file of the repository are said by themselves. Not found over a whole checkout: a submodule with
+  `active = false` whose files are there all the same, and a link in a root that git
+  doesn't have.
   The command asks, once for what is there: another file, or one written over, is asked
   about again. Their yes is kept until the app quits. Without a repository nobody
   brought them.
@@ -3314,7 +3523,8 @@ what they answered, and looks at everything again. No agent has a tool for eithe
   leaves it in `errored.tfstate` in the root's folder then, and says itself that another
   apply forks the state. Where it can't write that file, it prints the whole state, and
   that is the only copy there is. So what was printed counts for more than the file, and
-  either is believed only when it is a whole state: a disk that is full leaves a piece.
+  either is believed only when it is a whole state: a disk that is full leaves a piece. That
+  is said to be broken, and that nobody is to push it or to delete it yet.
   What terraform has said may be cut short on such a disk too. Where it failed and gave no
   reason, or a line is broken, the state *may* be unsaved, and it is said like that, never
   passed over. So it is where nobody knows how terraform ended and its last words, which
@@ -3326,6 +3536,10 @@ what they answered, and looks at everything again. No agent has a tool for eithe
   apply goes on for everybody else. The words are Terraform's own, by its source at 1.17.3,
   and are told before anything in them is masked. *Not seen* is an `errored.tfstate` that a
   terminal has left in another worktree.
+- **The way back was gone with the real one**, as a person is told it. The state of a `local`
+  backend is a file on the same full disk, and is cut as well: Terraform pushes nothing into
+  what it can't read, so that file is put aside first. `http` has no workspaces, and
+  `workspace select default` fails there.
 - **A file that no apply has claimed is given no command**, and no workspace is named for
   it: an empty one takes any state that is pushed to it, and its next plan manages or
   destroys what isn't its own. An apply claims it only where terraform said that this state
@@ -3366,13 +3580,21 @@ it does last, once the state is saved. 0 alone may be a script's that never wait
 terraform, or a full disk has cut the words short: then how it ended is *not known*. So it
 is where there is no exit code, for the launcher or terraform was killed or the computer
 restarted, and after a crash, by any code but 0 and 1. That is never said as "failed" or as
-"went well". 1 is a failure that terraform has said. The person hears that the state may
-still be locked, and to plan again, for then terraform names the lock. On a full disk the launcher can't write the
-code down. An app that has started it sees the code that the launcher ends with itself; the
+"went well". 1 is a failure that terraform has said, but for one: it lets go of the state's
+lock last, and where that is its only error, the plan was applied and the state is saved
+(`ApplyHow::StillLocked`). The person hears that the state may
+still be locked, and to plan again, for then terraform names the lock. On a full disk the
+launcher can't write the code down. An app that has started it sees the code that the launcher ends with itself; the
 next app doesn't know, and on Windows no app, where a killed launcher may end with any code.
 That it never began is said only where the launcher hadn't written down that it was about
 to start it, or where an interrupt ended it before it had said a word: terraform hears
 interrupts before it says anything.
+
+That the summary comes once the state is saved, and never where it isn't, is asked of the
+real one by `tests/runs/real.rs`: `OVERTERM_TF_TESTS=1 cargo test -p overterm-terraform-run
+--test runs real::`, with `OVERTERM_TF_TEST_TERRAFORM` or Homebrew's. It fetches no provider
+and reaches nothing but a server of its own, which is slow to save or refuses to. Held so by
+Terraform 1.17.3; *not tried* are OpenTofu, and a backend but `local` and `http`.
 
 **What was started may not be terraform**: a script of the same name that starts it and
 waits dies of the interrupt that terraform still tidies up after. The launcher finds the
@@ -3456,7 +3678,9 @@ the terraform they have set.
   base branch's, now or where this branch began, a person is asked once for that root and
   for what stands in it: which version is another, which provider is new, or that the
   hashes are others. A plan and a test with real providers have it in their own question.
-  With no other branch to compare with it is asked as well. *Not noticed* is an agent that
+  With no other branch to compare with it is asked as well. **Programs that the
+  repository itself brings**, a `.terraform` that git tracks, are named in the same
+  questions, whatever the lock file says of them. *Not noticed* is an agent that
   moves the base branch too, `origin/main` in this repository.
 - **A plan that an agent has saved** is copied and then read, so that it is the file that
   was looked at.
@@ -3633,6 +3857,119 @@ its memory. One reading as a tab closes, with the number and start of all it saw
 there in a small file, would find what outlives the tab. The first has to be
 tried on a real Windows machine before anything is built on it. `ssh-agent`,
 which leaves its console, stays among those that don't say.
+
+### The page (`overterm-activity-page`)
+
+`desktop/crates/activity` draws it over the core's `Census` and `Page`, in the
+list that others use too (`overterm-resource-list`). What is counted, how rows
+are grouped, filtered and worded is the core's; the page keeps how the person
+has it.
+
+- **It reads while it shows.** Its `Want` lives from `set_shown(true)` to
+  `set_shown(false)`; paused (`Z`) or turned off in the settings there is none.
+  Off screen it holds no reading either, only the columns, scopes, filters and
+  folds.
+- **Rows are made off the window's thread** (`making::Job`), one job at a time:
+  what comes meanwhile is made after it, once. A reading that didn't change and
+  a list that did use the last `Census` again.
+- **Held, a reading still counts.** While the person works the list, the next
+  page goes into the order that is shown (`Page::held`); the one it should have
+  is kept and taken when the hold ends. What the person asks for, a sort or a
+  filter, is never held back.
+- **Each section has its own** filter, scope, columns and choice.
+- **Led to a process** (`reveal`), nothing hides it: the filter goes, the scope
+  widens where it must, what is above it unfolds.
+- **Other views lead here with a `Link`** (`links::show`): a tab, a process, a
+  port. The page is opened if it isn't there. What was seen elsewhere a moment
+  ago may be in no whole reading yet, so only a reading newer than the link says
+  that it is gone; a key, a choice or another filter ends the waiting.
+- **The switcher lies over any tab** (`switcher.rs`; `Workspace::lay_over`, for
+  others too). It is read until its rates are there and then no more, so that a
+  list one chooses from doesn't move. What it frees or stops is asked about over
+  that tab; and what isn't done, or runs on after all, is said in a box, for the
+  page isn't there to say it on.
+- **What a system can't tell is a dash** or a sentence, never a zero.
+- **One row is looked at closely** (`Closer`): of a process its command, where
+  it belongs and why, its tree, ports, files and the last quarter of an hour;
+  of a port who has it, or a sentence that says how far that is known. It is
+  made with the rows; only that process is read at `Level::Focus`, and only
+  while the detail shows. Its open files are read when asked for, once.
+- **What others listen on is asked while Listening shows** (`Reads::sources`,
+  one for the app): on a Mac a program of the system's, every ten seconds, and
+  never with `activity.otherListeners` off.
+- **A verb is one list** (`verbs::offers`): the menu, the buttons beside a
+  process and the keys have it in common, and what can't be done says why. What
+  may be done at all is the core's `Policy`.
+- **A verb reads three times** (`doing`): the list showed the process, it is
+  read again when it is asked about and once more after the yes. It is sent to by
+  the number and the start that were asked about; one that ended, or that falls
+  under another rule by then, gets nothing, and that is said. The core's
+  `Signals` is the only way to a signal.
+- **What belongs to a pane is done by the pane**: a foreground job hears Ctrl-C
+  from its own terminal as long as it has the keyboard there, a pane's shell goes
+  with its pane, and what Suspend Tab stops is stopped and resumed by the tab.
+- **What the page needs of the app is `Hands`**: the signals, the name that a
+  terminal's programs carry, a line in a new tab. What Suspend Tab stopped is in
+  the reading's `Context`.
+- **What was suspended here is known once for the app** (`Holding`), and goes on
+  before the app ends. Quitting and closing the last window ask about it
+  (`quitting.rs`, over the window's `would_lose`). What the person leaves stopped
+  is so for that quit alone: where the app stays after all, that word is
+  forgotten.
+- **`:` is `Bar` of `overterm-resource-list`**, for every page with several
+  sections: the page gives it their names and hears a section and a filter.
+- **What a closed tab left is known by what the tab was** (`Panes` in `app`): each
+  pane is remembered as it was told of last, and retired into `Holding`'s
+  `Ledger` when it is gone. From there every reading's `Context` has it, whether
+  a page shows or not.
+- **Keep sends nothing.** What the person keeps isn't left behind for as long as
+  it runs. That, and what is stopped from here, is in `activity-identities.json`
+  in the app's own folder: only pids and starts, no names. The next start takes
+  over what is still so; after a crash Resume All knows what was stopped.
+- **Stop All Certain** takes those of one checkout that are certain, never one
+  that was kept, chose to outlive its terminal or is only probably left. The
+  question names each with its ports and why it is there.
+- **What an earlier run left is asked about once** (`earlier.rs`), in the window's
+  corner, ten seconds after the start and never of a run apart: first what
+  Activity stopped and nobody let go on, then what the run before left. What was
+  answered is written down beside what is kept; one that was set aside ("Later")
+  is asked about at the next start. "Stop N…" only leads to the question that
+  names them, which reads them again before and after the yes. A question of
+  somebody else's in the corner is waited for, not pushed out.
+- **What an agent leaves running is said on its tab** (`left.rs`), and in the
+  Inbox, which leads to Left Behind. A pane is read when a command begins and when
+  one ends where an agent ran; two seconds later what stayed is left behind. It is
+  said, with `activity.leftBehindNotice`, and nothing is done to it.
+- **What ended in the tabs is under the list** for a quarter of an hour
+  (`ended.rs`), and is kept over a hide. How one ended is said only where it is
+  known: by the shell that ran it in the foreground (`Reads::follows` hears its
+  commands' codes) or because it was sent something from here just before
+  (`Holding::sent`). Otherwise the row says why nobody can tell.
+- **"Tell me when"** (`watching.rs`) waits for a process to end, a port to listen
+  or to be let go, also while no page shows; every reading that somebody else
+  wanted is looked at, and one is asked for only as long as somebody waits. It
+  is said once, on the tab that it was asked in, or in the window's corner to
+  who has that tab in front. It ends with the app and after four hours.
+- **A filter has a name** (`filters.rs`): Overterm's own, then the person's in
+  `activity-filters.json`, read and written off the window's thread. The
+  bookmark beside the box shows, saves and removes them.
+- **One line over the window** (`typed.rs`) asks for a name or a port. What can't
+  be taken stays there with why.
+- **A pane's ports are in its bar** (`pills.rs`): to open, to copy, to free. Read
+  are the tabs in front of the windows that are seen, at `activity.interval`;
+  with nobody looking nothing is. They stay with `activity.enabled` off, without
+  the line that leads to the page. A port that only UDP has isn't among them.
+- **Freeing a port from a bar or from Tab Info** (`Run::free_in_pane`) follows the
+  core's `port_free`: only what that pane runs now, asked over its tab, read
+  again after the answer. `Link::Free` asks the same on the page, for whoever
+  has it.
+- **Rows are in the order of their start**, as the table is: one is found by its
+  `Id` (`Census::row`), never by its number alone.
+- **A tab whose checkout nobody can tell** is in a group that says so, not among
+  those that are in none.
+- **It is as it was left** (`remembering.rs`): section, grouping, tree, each
+  list's columns and sort, the detail's width. Of the scopes only "All tabs" is
+  kept; a tab and a checkout are this start's.
 
 ### To compare by hand on Windows
 
@@ -3916,18 +4253,101 @@ interface. It asks neither git nor an agent; what is learnt elsewhere is noted.
 - **An archived task keeps its place in the list**, also when another task takes its
   folder: `archive::place` finds one beside it when it is taken up again.
 - **Deleted is a worktree that is gone from a disk that is there**
-  (`overterm_platform::is_deleted`). The task of one on a disk that nobody has
-  plugged in stays, however long.
+  (`overterm_platform::is_deleted`), and that stays in this computer: the system's
+  own, one built in (`DRIVE_FIXED` on Windows), one that `/etc/fstab` names by its
+  UUID. The task of one on a disk that nobody has plugged in stays, however long;
+  so does one on a stick that is there, since another may have its name.
 - **What a new one begins with** is the person's own, by repository, in three files
   beside it: `setup` (files to copy, a command before the agent starts, the ones for Run
   and before a worktree goes), `ports` and `presets`. A command that came with the
   repository would be somebody else's. Files are copied (`copy`) only out of the
   repository and only into the worktree, whatever links are there, and over nothing.
+- **Its dependencies are cloned** (`overterm_disk::clone`), never copied: `node_modules`
+  and the like share what is on the disk with the checkout's own until one changes.
+  Only what a rule names dependencies and Git ignores on both sides; one file that
+  can't be cloned, and none of that folder is there. APFS, Btrfs and XFS can. On
+  Windows nothing is cloned yet, not on a Dev Drive either.
 - **A block of ports** (`ports`) lies where no system takes one for a connection by
   itself: from 42000, and on Linux, which begins with that at 32768, from 20000.
 - **An agent's idea is never taken for the person's** (`is_an_agents`), also when the
   file says it in a way that this version can't read; the same goes for an archived
   one, which has no worktree on purpose.
+
+### New Task
+
+⇧⌘N, over the repository of the tab in front (`desktop/crates/app/src/tasks.rs`): a branch,
+its worktree, a tab in it and an agent at work there. The sheet is `desktop/crates/tasks`
+(the crate `overterm-tasks-view`), its rules are `overterm_tasks::{fields, making, words}`.
+
+- **A name is checked while it is typed**, by git's own rules (`branch_problem`), and Create
+  waits for it. A branch that is there is taken as it is, and From is not asked then. What
+  From names is asked of git, off the main thread. That it is behind is said "as of the
+  last fetch", and nothing is fetched until somebody presses Fetch.
+- **The command that will run is in sight before it runs**: it is the person's own, kept for
+  the repository in `task-setups.json`, never one that came with the repository.
+- **`making::make` is the worktree, then the setup's files, then the dependencies cloned.**
+  What can be refused is refused before the first of them. A step that fails says what is
+  there by then, the branch and the folder, and leaves it: nothing is deleted by itself. A
+  file or a folder that didn't come in stops nothing and is named.
+- **One step waits for the one before.** The setup's command is typed once the shell waits
+  for a line. The agent is started by `Agents::start`, as every other is, after the command
+  ended with 0; ended otherwise, or in a shell that doesn't say when one is over, the window
+  asks first. `cmd` is one of those: it marks its prompts and never says how a command
+  ended (`TerminalPane::says_how_one_ends`). In it, as in `sh`, no agent is started: nobody
+  here knows how they take a word with quotes in it, and the pane's bar says so.
+- **What the agent is to do goes to the agent alone** (`words::Waits`, `Workspace::reply_with_lines`):
+  once its screen has stood still and asks nothing. An agent that hasn't yet said that it
+  takes a paste may not have drawn its screen: it gets ten seconds instead of one and a half,
+  so that the task doesn't answer a question that is about to come. Whether a new folder is trusted is the
+  person's to say, however long that takes. Where he typed something else first, or it isn't
+  ready within a minute, it isn't sent, and the window offers to copy it.
+- **Several lines go as one paste**, and only to an agent that has said it takes one (the
+  terminal's bracketed paste). To any other each Return would send a part of it, so nothing
+  is typed and the window says why. More than 8,000 letters are refused in the sheet, never
+  cut.
+- **A preset** fills the sheet and starts nothing: branch and base, agent, arguments,
+  isolation, files, command, text. They are in Swift's `task-presets.json`, a repository's
+  each. What one has that isn't done here yet (its layout, its Compose stack) is named under
+  it and kept in the file. Its setup is its own and doesn't become the repository's.
+- The setup is `agents.newTaskAgent`, `agents.worktreeLocation` and
+  `agents.cloneDependencies` in the settings.
+- **Try with several agents**: two or three get the same task, each in a worktree and on a
+  branch of its own (`feat/cart-claude`, `feat/cart-codex`), all from the commit that From
+  names as Create is pressed. They are made one after the other, and nothing is made if one
+  of the names or folders is taken. Where a later one fails, those before it stay and begin,
+  and the window says which didn't. Dependencies aren't cloned for several, and no arguments
+  are asked. Their tabs are a group named after the branch, and all begin, not only the one
+  in front (`TerminalPane::starts_unseen`): a pane starts its shell when it is first drawn.
+- **Not there yet**: ports, a Compose stack or a cluster of its own, a preset's layout.
+
+### The board
+
+⇧⌘A (`agents.overview`): every task that is kept, and the worktrees of the repository in
+front that no task is of, by what they need: Needs You, Working, In Review, Open, No Tab,
+Done, Archived. It is a panel over the window (`overterm_tasks_view::BOARD`), and Compare
+Agents one at its right (`COMPARISON`). Both read through `Source`, which the app has
+(`desktop/crates/app/src/tasks/shown.rs`), and only while one of them is on screen: the
+tasks and git every five seconds, the tabs as they change.
+
+- **A worktree goes only by `overterm_tasks::removing::remove`**, which is given the losses
+  that the person was shown: commits that are on no branch, changed files, new ones, by
+  name. After the yes all of it is read again. If there is more by then, nothing is done and
+  there is a new question. The branch always stays, and its commits with it.
+- **Not while a tab is in it**, of any window, one closed a moment ago too. That is asked
+  before the question and after it. What else runs in the folder is named in the question.
+- **A checkout on a disk that isn't connected isn't deleted** (`overterm_platform::is_deleted`):
+  its task stays and its card says that it can't be reached. It can't be removed until then.
+- **Archive** commits what isn't committed on the task's branch, if the person says so, and
+  takes the folder away. What git ignores there goes, and the question says it. Restore
+  makes the worktree again and asks before the agent goes on in its conversation, isolated
+  if it was begun so (`isolated` in `tasks.json`, which only this app writes).
+- **Compare Agents** has for each: how long since it began, what it changed since the
+  branches parted, what it has used at list prices, an estimate, and whether its tab waits.
+  Keep This One… only marks it. The others are then offered to be removed, each by the same
+  question; nothing is merged.
+- **Not there yet**: Review and Compare with… (there are no review tabs here), pull requests
+  read from GitHub (those that `tasks.json` has are shown), and the repository's own archive
+  command, which the question names and doesn't run.
 
 ## The checkpoints
 
@@ -3971,6 +4391,50 @@ agent's turn ended, before Overterm typed to one, and before another was put bac
 40,000 files of 5 KB and 20,000 ignored ones: 6.8 s for the first, which reads every
 file, then 0.3 s with nothing changed, 0.5 s for a turn of twelve files, for the
 question and for the restore each; the store took 3 MB.
+
+## An agent that is isolated
+
+`overterm_agents::isolation` turns on the sandbox that an agent's own program has, for
+one start (`Start::isolated`). Its commands then write in their checkout and in what git
+needs, and read neither the person's credentials nor another task's worktree.
+
+- **It is held, or it isn't started.** Where it can't be held, nobody starts it but the
+  person (`NotStarted::NotIsolated`), also when a session comes back. Start Anyway
+  (`Asked::anyway`) is for one start. The pane says "Not isolated" for as long as that
+  agent lives (`Started::isolation`), and the agent is told once (`Isolation::told`).
+- **Nothing says "isolated" that wasn't seen** (`was_seen`). Codex on macOS and Linux
+  is tried by `tests/isolation.rs` with the real program: a made-up key, another
+  worktree, git's hooks and config are refused, and the same commands work without it.
+  `OVERTERM_CODEX` says where one is, and without it the test skips. So it does on
+  GitHub, which has no Codex yet: only who sets it on their own computer runs it. Claude
+  Code's settings are made (`isolation::claude`) and not given to anybody until somebody
+  saw them hold. On Windows neither was seen.
+- **opencode and pi have no sandbox**, and Gemini CLI's wasn't tried: `offered` says why.
+- **A mode of Codex's that only reads stays its own.** It is the stricter one for
+  writing and reads everything, which the pane says too.
+- **What the person writes for an agent decides before Overterm** (`own_sandbox`). A
+  flag of his that picks a sandbox or a profile makes it "not isolated", since what
+  holds then isn't known.
+- **Linux** may lack bubblewrap, socat or the right to make namespaces (`linux_lacks`,
+  pure: who asks has looked).
+
+**In the window** (`desktop/crates/app/src/agents/starts.rs`, `walls.rs`) it is part of the
+one way in which an agent is started, so one that comes back is no exception.
+
+- What it is held from is read from the disk for each start: the checkout's git folders,
+  the repository's other worktrees, the person's keys that are there. A `.git` that can't
+  be read is a reason too, since nobody could say then which worktrees are another's.
+- Where it can't be held the window asks in its corner, with the reason: Start Anyway or
+  Cancel. It asks by itself only for the pane in front and in no other question's place;
+  else the bar says "wasn't started", and a press there asks.
+- **Start Anyway is a yes to the reason that was read.** If there is another one by the
+  time that it starts, it is asked about anew. It isn't kept: the session's file has
+  `isolation`, as the Swift app's, and the next start is refused again.
+- The bar says "Not isolated", or "Isolated", until the agent has ended, and the agent of
+  that pane alone is told it isn't, among its tools' instructions (`Host::told`).
+- New Task asks for one that is isolated, and a session's file may. Which agents can be is
+  asked before (`isolation::refused`, by the same rules): the others have the reason there
+  instead of a tick.
 
 ## The agents' bridge
 
@@ -4067,7 +4531,8 @@ Terraform's tools (`core/crates/terraform-agents`) are behind `terraform.enabled
 production (`agents/roots.rs`): an agent that calls one reads that. They and the editor's
 help have one `Runs` and one `Session`. *Not as in a terminal*: terraform has the app's own
 environment and not the login shell's, so what only the person's shell sets, `AWS_PROFILE`
-say, an agent's plan hasn't got. An agent finds the bridge only if it is started with it.
+say, an agent's plan hasn't got. The question says which profile it is, or that none is
+set. An agent finds the bridge only if it is started with it.
 
 **An agent is started in one place** (`agents/starts.rs`), a new one as one that goes on
 with a conversation, so that nobody who starts one can forget what it is to be refused.
@@ -4092,9 +4557,85 @@ shell is there again when the agent has ended.
 In zsh with oh-my-zsh's paste helpers 9,000 characters take 1.6 seconds, in zsh as it is
 0.1. The shells' scripts tell the pane at most 1,900 bytes of a command: the terminal
 leaves out a mark of more than 2,048, and the tab would never say that Claude runs in
-it. Not as Swift has it: Swift doesn't wait for the shell, and asks a login shell for
-its `PATH` to say beforehand that a program isn't installed. Here the shell says it, and
-the bar after it. fish and PowerShell are written for by their manuals and not tried.
+it. Not as Swift has it: Swift doesn't wait for the shell. fish and PowerShell are
+written for by their manuals and not tried.
+
+**A program that isn't there is said before its tab is opened** (`agents/looking.rs`,
+`overterm_agents::finder`): the window asks in its corner whether to open the tab anyhow.
+It is looked for on the `PATH` that the person's own shell says, which is asked once as
+the app starts, in the background and ten seconds at most (`login_environment`), and
+again after an agent wasn't found. For Claude Code its installers' folders count too, as
+an alias may lead there. No agent is run for it.
+
+- As long as that isn't known, the tab opens as before, and so it does when a folder
+  doesn't answer within 0.3 seconds. It isn't known in an isolated run, where the
+  configuration has a `command` in the shell's place, and when the shell doesn't say.
+- A folder that macOS guards (Desktop, Documents, Downloads, iCloud Drive) isn't looked
+  into, or the system would ask the person. With one of them in the `PATH` nothing is
+  said to be missing.
+
+**Agents go on where they were** (`agents/returning.rs`) when the app is opened again, if
+`general.restoreTabs` is on: by the same one place, so with the guard read anew. The
+session has each pane's agent (`paneAgents`, as the Swift app's file has it).
+
+- **What runs is read among the processes** (`Panes::agents`), when another program was
+  begun in a pane, every half minute, for `/clear` turns to another conversation in the
+  same process, and once more as the app quits. One that has ended isn't started.
+- **Each gets its own conversation** (`overterm_agents::start::restored`). Claude Code's is
+  known, from what it writes about itself while it runs. Of Codex, pi and Gemini CLI it
+  isn't, and it is the folder's last one; where two of a kind were in one folder the
+  person picks, if the agent has a list for that. One that was asked nothing begins anew.
+- **It starts when its tab is first looked at**, as the shells do. If the app is quit
+  before, it is still to go on the next time.
+- **A conversation that is gone is said** in the bar, "Claude Code didn't go on", and a
+  press there starts a new one: when its folder isn't there any more, and when the agent
+  ends within 15 seconds with a failure. For what it said itself one looks into the
+  terminal.
+- A tab that is closed and opened again has a shell alone, as in the Swift app. Taking the
+  Swift app's tabs over takes no agents: they go on there.
+
+**Quitting can wait for the agents** (`desktop/crates/window/src/quitting.rs`; the rules
+are `overterm_agents::quit`'s). Where one is in the middle of a turn, the question at
+quitting has Quit When Agents Finish first, then Quit Now. The menu has a line for it,
+`app.quitWhenAgentsFinish`, without a key of ours.
+
+- Every window's strip says it meanwhile: "Quits when 2 agents finish", in orange
+  "Waiting: … needs you" while one asks, and the last five seconds. A press there has
+  the agents to go to, Don't Quit and Quit Now….
+- All must have been quiet for five seconds. A question of an agent's holds it.
+- An agent that never says when it works isn't waited for, and the question says so.
+  One whose tab is suspended counts as one of those.
+- **Unsaved files are asked about first**, and at the end again only if they were changed
+  since (`Item::unsaved`). One that is to stay open ends the wait. While any of these
+  questions stands, nothing ends by itself.
+- It is written down nowhere. When the system logs the person out it doesn't come
+  through here, and nothing is offered.
+- **The last window's close offers it too**, for the app ends with that window. Closing
+  the last tab doesn't.
+
+**What a close would take is asked about in one place** (`desktop/crates/window/src/losses.rs`),
+whatever the person has set about closing: of a pane, a tab, a window and the app.
+
+- A feature says once, by `would_lose`, how to find what it would lose, each thing by a
+  name of its own; what is asked about them and what each button does is its own too. The
+  window asks, and at the end of a wait only about what is new since.
+- What ends with the app and nobody has to be asked for (`ends_with_the_app`), a plan on its
+  way, is said in the question that is asked anyway. Where none is, the app just goes.
+- An answer may let something end first (`Then::Ends`). Nothing is closed meanwhile, the
+  person goes on working, and is asked once more when it has ended. Or it goes once
+  something is done (`Then::GoesAfter`).
+- **An answer is for that close alone.** Who keeps one hears by `on_stay` that the app
+  stays after all, at whichever question that was said.
+- **A yes that can't be undone is pressed, not given by Return** (`Losing::is_destructive`):
+  Return and Escape both stay, and the button is the colour of one that destroys. The
+  system's own box gives its first button Return, so such a question is the window's own.
+- **Terraform is in there** (`desktop/crates/app/src/terraform/losses.rs`; the words are
+  `overterm_terraform::closing`'s): a write that somebody typed in a pane, read among the
+  processes at that moment, and with the app its own applies, which go on without it, and
+  the tests that make real things. Interrupt sends to the terraform in the pane what
+  Ctrl-C does.
+- *Not yet:* the pane doesn't say that its terraform was interrupted and is ending, beyond
+  what terraform prints.
 
 ## The notices
 
@@ -4770,7 +5311,8 @@ it starts, before it reads anything of its own (`taking` in the app).
   one, and take from one that can't be written to. A run that is isolated has a
   made-up one too, so no test sees a person's.
 - **What is taken**: `settings.json`, `keybindings.json`, `snippets.json`,
-  `layouts.json` and the database's `connections.json`. Another file is a line in
+  `layouts.json`, New Task's `task-presets.json` and `task-setups.json`, and the
+  database's `connections.json`. Another file is a line in
   `What`, once something here reads it. One that is broken is left and said.
 - **What isn't**: SQLite's files, as even who reads one may write beside it; the
   command history, as commands hold passwords; tokens, sockets and the folders of

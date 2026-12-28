@@ -12,10 +12,13 @@
 //!
 //! [`waits`]: TerminalPane::waits_for_a_line
 
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use futures::StreamExt as _;
+use futures::channel::mpsc::{Receiver, channel};
 use futures::future::{Either, select};
 use ghostty_vt::{CommandMark, CommandStep, Event, Key, Modifiers};
 use gpui::{App, AsyncApp, Context, Entity, EntityId, Subscription, Task, WeakEntity};
@@ -23,16 +26,19 @@ use overterm_activity::agent::Agent;
 use overterm_activity::system;
 use overterm_agents::guards::{self, Kind};
 use overterm_agents::hooks;
-use overterm_agents::start::{Conversation, NoConversation, NoWords, Start, Tools, words};
+use overterm_agents::isolation::{self, Asked, Isolation, Lack, NotIsolated};
+use overterm_agents::start::{
+    Conversation, NoConversation, NoWords, NotStarted, Start, Tools, words,
+};
 use overterm_command_line::typed::Shell;
 use overterm_platform::process::Environment;
 use overterm_platform::{Folder, checkout_of, kept};
 use overterm_settings::value::Value;
 use overterm_terminal::{Launch, PaneEvent, TerminalPane};
 use overterm_terraform_agents::{Guards, Marks};
-use overterm_window::{Word, WordIs, windows};
+use overterm_window::{Question, Word, WordIs, Workspace, windows};
 
-use super::{Agents, Known};
+use super::{Agents, Known, walls};
 
 /// From when the pane has its shell: a home whose files take longer is slow every day.
 /// By the clock, not by a count of [`MOMENT`]s: what is asked in between takes its time.
@@ -42,8 +48,21 @@ const MOMENT: Duration = Duration::from_millis(50);
 const LONG: Duration = Duration::from_secs(1);
 /// What a shell doesn't know it says at once.
 const AT_ONCE: Duration = Duration::from_secs(2);
+/// How often a pane that nobody has seen is asked for its shell, if it says nothing itself.
+const UNSEEN: Duration = Duration::from_secs(2);
+/// An agent that doesn't find its conversation has said so by then.
+const GIVES_UP: Duration = Duration::from_secs(15);
+/// What a program ends with that failed. From 126 on they are the shell's words, for one
+/// that couldn't be run, was interrupted or killed.
+const FAILED: Range<i32> = 1..126;
 /// A shell's word for a program that isn't there.
 const NOT_FOUND: i32 = 127;
+/// How a session's file calls an agent's own sandbox. Any other way isn't here.
+pub(super) const SANDBOX: &str = "sandbox";
+const NO_SUCH_WAY: Lack = Lack {
+    why: "Overterm has no such way to isolate one here yet",
+    help: "An agent's own sandbox is the one that there is.",
+};
 
 /// What a pane's agent finds the bridge by.
 #[derive(Clone, Debug, Default)]
@@ -63,10 +82,50 @@ impl Found {
     }
 }
 
+/// What is asked for.
+#[derive(Clone, Debug)]
+pub(super) struct Wanted {
+    pub agent: Agent,
+    pub conversation: Conversation,
+    /// Where it had its conversation. In another folder it doesn't find it, and would go
+    /// on with one that isn't meant.
+    pub folder: Option<PathBuf>,
+    pub isolated: Option<Isolated>,
+    /// For this one alone, behind those that the agent has in the settings.
+    pub arguments: String,
+}
+
+/// That it is to be isolated.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Isolated {
+    /// By the file's word for it.
+    pub how: String,
+    /// Why it can't be, where the person read that and wants this one start all the same.
+    /// For another reason he is asked again.
+    pub anyway: Option<NotIsolated>,
+}
+
+impl Isolated {
+    pub fn by(how: impl Into<String>) -> Self {
+        Self { how: how.into(), anyway: None }
+    }
+}
+
+impl Wanted {
+    pub(super) fn new(agent: Agent) -> Self {
+        Self {
+            agent,
+            conversation: Conversation::New,
+            folder: None,
+            isolated: None,
+            arguments: String::new(),
+        }
+    }
+}
+
 /// An agent in a pane, from when it was asked for until it has ended.
 pub(super) struct Started {
-    agent: Agent,
-    conversation: Conversation,
+    wanted: Wanted,
     stands: Stands,
     /// Over when it was typed, or won't be.
     _going: Option<Task<()>>,
@@ -75,23 +134,31 @@ pub(super) struct Started {
     _gone: Subscription,
 }
 
-#[cfg(test)]
 impl Started {
+    /// How it was to be isolated, whatever came of it.
+    pub(super) fn isolated(&self) -> Option<&str> {
+        self.wanted.isolated.as_ref().map(|it| it.how.as_str())
+    }
+
+    #[cfg(all(test, unix))]
     pub(super) fn runs(&self) -> bool {
-        matches!(self.stands, Stands::Runs { .. })
+        matches!(self.stands, Stands::Runs(_))
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Stands {
-    Going {
-        is_long: bool,
-    },
-    /// Typed. What it should be refused and isn't.
-    Runs {
-        unguarded: Option<Unguarded>,
-    },
+    Going { is_long: bool },
+    Runs(Holds),
     Not(Why),
+}
+
+/// What holds an agent that was typed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Holds {
+    /// What it should be refused and isn't.
+    unguarded: Option<Unguarded>,
+    isolation: Isolation,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -115,9 +182,20 @@ enum Why {
     /// The person was first.
     TypedInto,
     NotFound,
+    /// The conversation's folder isn't there any more.
+    Folder(PathBuf),
+    /// One that was to go on with a conversation ended at once, with this.
+    Ended(i32),
+    /// It was to be isolated and can't be.
+    NotIsolated(NotIsolated),
 }
 
 impl Why {
+    /// To try the same again leads nowhere.
+    fn is_gone(&self) -> bool {
+        matches!(self, Self::Folder(_) | Self::Ended(_))
+    }
+
     fn words(&self, agent: Agent) -> String {
         match self {
             Self::Arguments(why) => {
@@ -135,8 +213,27 @@ impl Why {
             }
             Self::TypedInto => "Something was typed into the shell before it was ready.".into(),
             Self::NotFound => format!("The shell knows no “{}”.", agent.command()),
+            Self::Folder(folder) => {
+                format!(
+                    "The folder of its conversation isn’t there any more: {}.",
+                    folder.display()
+                )
+            }
+            Self::Ended(code) => format!(
+                "It ended at once with {code}: its conversation may be gone. What it said of that \
+                 is in the terminal."
+            ),
+            Self::NotIsolated(why) => {
+                format!("It is to be isolated, and can’t be: {}", reason(why))
+            }
         }
     }
+}
+
+/// Why it can't be isolated, and what would help.
+fn reason(NotIsolated { why, help }: &NotIsolated) -> String {
+    let help = help.as_ref().map(|it| format!(" {it}")).unwrap_or_default();
+    format!("{why}.{help}")
 }
 
 /// What a line goes by. Where one of these is another by the time that it can be typed, it
@@ -153,13 +250,14 @@ struct Ground {
     reaches_a_cluster: bool,
     /// None: the person lets agents write with Terraform.
     marks: Option<Marks>,
+    /// An isolated one may have servers of its own, and reaches the person's.
+    has_ports: bool,
 }
 
 /// What else there is to a line, and no other from one moment to the next.
 #[derive(Clone)]
 struct Making {
-    agent: Agent,
-    conversation: Conversation,
+    wanted: Wanted,
     found: Found,
     shell: String,
     starts: Arc<Starts>,
@@ -167,16 +265,16 @@ struct Making {
 
 struct Made {
     line: String,
-    unguarded: Option<Unguarded>,
+    holds: Holds,
 }
 
 /// What every start needs, once for the app.
 pub(super) struct Starts {
     /// This run's, for the files that a line names.
     folder: Option<PathBuf>,
-    home: PathBuf,
+    pub(super) home: PathBuf,
     /// The app's own, not the login shell's: what is set in that one's files isn't seen.
-    environment: Environment,
+    pub(super) environment: Environment,
     is_isolated: bool,
     guards: Guards,
 }
@@ -199,14 +297,22 @@ impl Starts {
 
     /// Reads the checkout, and writes the files that the line names.
     fn make(&self, making: &Making, ground: &Ground) -> Result<Made, Why> {
+        let folder = making.wanted.folder.as_ref().filter(|it| !it.is_dir());
+        if let Some(folder) = folder {
+            return Err(Why::Folder(folder.clone()));
+        }
         let shell = Shell::named(&making.shell).ok_or_else(|| Why::Shell(making.shell.clone()))?;
         let is_windows = cfg!(windows);
-        let words = words(&ground.arguments, is_windows, |name| {
+        let named = |name: &str| {
             if name == "HOME" {
                 return Some(self.home.to_string_lossy().into_owned());
             }
             self.variable(name).map(str::to_owned)
-        });
+        };
+        // Each by itself: a quote that one leaves open isn't closed by the other.
+        let read =
+            [&ground.arguments, &making.wanted.arguments].map(|it| words(it, is_windows, named));
+        let words = read.into_iter().collect::<Result<Vec<_>, _>>().map(|it| it.concat());
         let terraform = ground.marks.is_some().then(|| {
             let top = checkout_of(&ground.folder, Some(&self.home));
             // Each time: another branch may have been checked out since.
@@ -218,20 +324,51 @@ impl Starts {
             .after(terraform.then(guards::terraform));
         let folder = self.folder.as_deref().unwrap_or(Path::new("")).to_string_lossy();
         let gemini = Gemini::here(self);
-        let start = Start {
-            conversation: making.conversation.clone(),
+        let agent = making.wanted.agent;
+        let isolated = making.wanted.isolated.as_ref();
+        let read = isolated.map(|it| {
+            let top = checkout_of(&ground.folder, Some(&self.home));
+            match it.how == SANDBOX {
+                true => walls::Read::of(&top, &self.home),
+                false => Err(NO_SUCH_WAY),
+            }
+        });
+        let nothing = walls::Read::default();
+        let words = words.map_err(Why::Arguments)?;
+        let settings = ground.hears_hooks.then(|| hooks::settings(is_windows)).flatten();
+        let start = |anyway: bool| Start {
+            isolated: read.as_ref().map(|read| Asked {
+                walls: read.as_ref().unwrap_or(&nothing).walls(ground.has_ports),
+                system: walls::SYSTEM,
+                lacks: read
+                    .as_ref()
+                    .err()
+                    .copied()
+                    .or_else(|| walls::lacks(agent, &self.environment)),
+                anyway,
+            }),
+            conversation: making.wanted.conversation.clone(),
             mode: ground.mode.as_deref(),
-            words: words.map_err(Why::Arguments)?,
+            words: words.clone(),
             tools: making.found.tools(),
-            settings: ground.hears_hooks.then(|| hooks::settings(is_windows)).flatten(),
-            denials,
+            settings: settings.clone(),
+            denials: denials.clone(),
             folder: &folder,
             config_content: self.variable("OPENCODE_CONFIG_CONTENT"),
             permission: self.variable("OPENCODE_PERMISSION"),
             has_system_defaults: gemini.has_defaults,
             has_system_policies: gemini.has_policies,
         };
-        let started = start.of(making.agent).map_err(Why::Conversation)?;
+        let mut started = start(false).of(agent);
+        if let Err(NotStarted::NotIsolated(why)) = &started
+            && isolated.is_some_and(|it| it.anyway.as_ref() == Some(why))
+        {
+            started = start(true).of(agent);
+        }
+        let started = started.map_err(|why| match why {
+            NotStarted::Conversation(why) => Why::Conversation(why),
+            NotStarted::NotIsolated(why) => Why::NotIsolated(why),
+        })?;
         for file in &started.files {
             if self.folder.is_none() {
                 return Err(Why::File("there is no folder for it".into()));
@@ -244,7 +381,10 @@ impl Starts {
         let word = if terraform { "terraform writes not guarded" } else { "not guarded" };
         Ok(Made {
             line: line.ok_or_else(|| Why::Letter(making.shell.clone()))?,
-            unguarded: started.unguarded.map(|says| Unguarded { word, says }),
+            holds: Holds {
+                unguarded: started.unguarded.map(|says| Unguarded { word, says }),
+                isolation: started.isolation,
+            },
         })
     }
 }
@@ -277,42 +417,169 @@ impl Gemini {
 }
 
 impl Agents {
-    /// Starts an agent in a pane, as soon as its shell waits for a line.
+    /// Starts an agent in a pane, as soon as its shell waits for a line. One that is to be
+    /// isolated and can't be isn't started, and the person is asked.
     pub fn start(
         &mut self,
         pane: &Entity<TerminalPane>,
         agent: Agent,
         conversation: Conversation,
+        is_isolated: bool,
         cx: &mut Context<Self>,
     ) {
-        self.begin(pane, agent, conversation, false, cx);
+        let isolated = is_isolated.then(|| Isolated::by(SANDBOX));
+        let wanted = Wanted { conversation, isolated, ..Wanted::new(agent) };
+        self.begin(pane, wanted, false, cx);
     }
 
-    /// The word that says that it wasn't started was pressed.
-    pub fn start_again(&mut self, pane: &Entity<TerminalPane>, cx: &mut Context<Self>) {
-        let Some(started) = self.started.get(&pane.entity_id()) else { return };
-        if matches!(started.stands, Stands::Not(_)) {
-            let (agent, conversation) = (started.agent, started.conversation.clone());
-            self.begin(pane, agent, conversation, true, cx);
-        }
-    }
-
-    fn begin(
+    /// The same for a new task, with arguments of its own.
+    pub fn start_task(
         &mut self,
         pane: &Entity<TerminalPane>,
         agent: Agent,
-        conversation: Conversation,
+        arguments: String,
+        is_isolated: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let isolated = is_isolated.then(|| Isolated::by(SANDBOX));
+        self.begin(pane, Wanted { arguments, isolated, ..Wanted::new(agent) }, false, cx);
+    }
+
+    /// Whether the agent that was asked for in a pane has been typed there, or has ended
+    /// since. Until then its shell isn't ready, or the person hasn't said what to do.
+    pub fn is_started(&self, pane: &Entity<TerminalPane>) -> bool {
+        let started = self.started.get(&pane.entity_id());
+        started.is_none_or(|it| matches!(it.stands, Stands::Runs(_)))
+    }
+
+    /// Why each agent can't be isolated on this computer, before one is asked for. Not for
+    /// the interface's thread: it looks for programs.
+    pub fn isolations(
+        &self,
+        cx: &App,
+    ) -> impl FnOnce() -> Vec<(Agent, Option<NotIsolated>)> + Send + use<> {
+        let settings = self.settings.read(cx);
+        let own = Agent::ALL.map(|agent| {
+            let key = format!("agents.{}Arguments", agent.command());
+            let own = settings.value(&key).as_ref().and_then(Value::as_str).map(str::to_owned);
+            (agent, own.unwrap_or_default())
+        });
+        let starts = self.starts.clone();
+        move || {
+            let refused = own.into_iter().map(|(agent, own)| {
+                // Those that can't be read are said as it is started.
+                let own =
+                    words(&own, cfg!(windows), |name| starts.variable(name).map(str::to_owned));
+                let lacks = walls::lacks(agent, &starts.environment);
+                let own = own.unwrap_or_default();
+                (agent, isolation::refused(agent, walls::SYSTEM, lacks, &own))
+            });
+            refused.collect()
+        }
+    }
+
+    /// The word that says that it wasn't started was pressed.
+    pub fn word_pressed(&mut self, pane: &Entity<TerminalPane>, cx: &mut Context<Self>) {
+        match self.refused(pane.entity_id()) {
+            Some(_) => self.ask_for(pane, false, cx),
+            None => self.start_again(pane, cx),
+        }
+    }
+
+    /// Why the agent of a pane, which is to be isolated, can't be.
+    fn refused(&self, pane: EntityId) -> Option<&NotIsolated> {
+        match &self.started.get(&pane)?.stands {
+            Stands::Not(Why::NotIsolated(why)) => Some(why),
+            _ => None,
+        }
+    }
+
+    /// Asks in the pane's window whether to start it as one that isn't isolated. `is_new`:
+    /// nobody pressed anything yet, so only where the person sees the pane, and in no other
+    /// question's place.
+    fn ask_for(&mut self, pane: &Entity<TerminalPane>, is_new: bool, cx: &mut Context<Self>) {
+        let id = pane.entity_id();
+        let Some(why) = self.refused(id).cloned() else { return };
+        let product = self.started[&id].wanted.agent.product();
+        let question = Question {
+            title: format!("{product} can’t be isolated here.").into(),
+            words: format!(
+                "It isn’t started: {} Its commands could do what you can.",
+                reason(&why)
+            )
+            .into(),
+            answers: vec!["Start Anyway".into(), "Cancel".into()],
+        };
+        let (this, pane) = (cx.weak_entity(), pane.clone());
+        // Not yet: the window may be at its own work.
+        cx.defer(move |cx| {
+            let has = |it: &Workspace| it.pane_of(&pane).is_some();
+            let mut all = windows(cx).into_iter();
+            let Some(window) = all.find(|it| it.read(cx).is_ok_and(has)) else { return };
+            let _ = window.update(cx, |workspace, window, cx| {
+                let is_seen = workspace.front_terminal() == Some(&pane);
+                if is_new && !(is_seen && workspace.question().is_none()) {
+                    return;
+                }
+                let answered = move |_: &mut Workspace, answer, _: &mut _, cx: &mut Context<_>| {
+                    if answer == Some(0) {
+                        let _ = this.update(cx, |this, cx| this.start_anyway(&pane, &why, cx));
+                    }
+                };
+                workspace.ask_corner(question, answered, window, cx);
+            });
+        });
+    }
+
+    /// The person read why it can't be isolated, and starts it all the same: this once.
+    fn start_anyway(
+        &mut self,
+        pane: &Entity<TerminalPane>,
+        read: &NotIsolated,
+        cx: &mut Context<Self>,
+    ) {
+        let id = pane.entity_id();
+        if self.refused(id) != Some(read) {
+            return;
+        }
+        let mut wanted = self.started[&id].wanted.clone();
+        if let Some(isolated) = &mut wanted.isolated {
+            isolated.anyway = Some(read.clone());
+        }
+        self.begin(pane, wanted, true, cx);
+    }
+
+    fn start_again(&mut self, pane: &Entity<TerminalPane>, cx: &mut Context<Self>) {
+        let Some(started) = self.started.get(&pane.entity_id()) else { return };
+        let Stands::Not(why) = &started.stands else { return };
+        let wanted = match why.is_gone() {
+            // Another start: what he said of the one before doesn't hold for it.
+            true => Wanted {
+                arguments: started.wanted.arguments.clone(),
+                isolated: started.wanted.isolated.as_ref().map(|it| Isolated::by(&it.how)),
+                ..Wanted::new(started.wanted.agent)
+            },
+            false => started.wanted.clone(),
+        };
+        self.begin(pane, wanted, true, cx);
+    }
+
+    pub(super) fn begin(
+        &mut self,
+        pane: &Entity<TerminalPane>,
+        wanted: Wanted,
         is_again: bool,
         cx: &mut Context<Self>,
     ) {
-        let asked = (agent, conversation.clone());
+        let asked = wanted.clone();
         let terminal = pane.downgrade();
         // From now on: the shell isn't there yet, and what the person types waits for it.
         let typed = pane.read(cx).typed_into();
+        let (mut tell, looked_at) = channel(1);
         let going = cx.spawn(async move |this, cx| {
-            let end = types(&this, &terminal, asked, (typed, is_again), cx).await;
+            let end = types(&this, &terminal, asked, (typed, is_again), looked_at, cx).await;
             let stands = match end {
-                Some(Ok(unguarded)) => Stands::Runs { unguarded },
+                Some(Ok(holds)) => Stands::Runs(holds),
                 Some(Err(why)) => Stands::Not(why),
                 // The pane is gone.
                 None => return,
@@ -323,19 +590,23 @@ impl Agents {
         let id = pane.entity_id();
         let gone = cx.observe_release(pane, move |this, _, _| {
             this.started.remove(&id);
+            this.running.remove(&id);
         });
-        let (_going, _heard) = (Some(going), None);
-        let started = Started { agent, conversation, stands, _going, _heard, _gone: gone };
+        // Its shell is started as it is drawn.
+        let drawn = cx.observe(pane, move |_, _, _| drop(tell.try_send(())));
+        let (_going, _heard) = (Some(going), Some(drawn));
+        let started = Started { wanted, stands, _going, _heard, _gone: gone };
         self.started.insert(id, started);
         redraw(cx);
     }
 
     fn stands(&mut self, pane: &WeakEntity<TerminalPane>, stands: Stands, cx: &mut Context<Self>) {
         let Some(pane) = pane.upgrade() else { return };
-        let heard = matches!(stands, Stands::Runs { .. })
+        let heard = matches!(stands, Stands::Runs(_))
             .then(|| cx.subscribe(&pane, |this, pane, event, cx| this.said(&pane, event, cx)));
         let Some(started) = self.started.get_mut(&pane.entity_id()) else { return };
         (started.stands, started._heard) = (stands, heard);
+        self.ask_for(&pane, true, cx);
         redraw(cx);
     }
 
@@ -349,33 +620,63 @@ impl Agents {
         else {
             return;
         };
+        let id = pane.entity_id();
+        self.tells(id, None);
+        let wanted = self.started.get(&id).map(|it| &it.wanted.conversation);
+        let goes_on = wanted.is_some_and(|it| *it != Conversation::New);
         if *exit_code == Some(NOT_FOUND) && *ran < AT_ONCE {
             self.stands(&pane.downgrade(), Stands::Not(Why::NotFound), cx);
-        } else if self.started.remove(&pane.entity_id()).is_some() {
+        } else if let Some(code) = exit_code.filter(|it| FAILED.contains(it) && *ran < GIVES_UP)
+            && goes_on
+        {
+            self.running.remove(&id);
+            self.stands(&pane.downgrade(), Stands::Not(Why::Ended(code)), cx);
+        } else if self.started.remove(&id).is_some() {
+            // The shell knows it for certain, and a look at a busy computer may not. One that
+            // was only stopped is found again by the next.
+            self.running.remove(&id);
             redraw(cx);
         }
     }
 
     /// What the bar of a pane says of the agent that is started in it.
-    pub(super) fn says_of_start(&self, pane: EntityId) -> Option<Word> {
-        let started = self.started.get(&pane)?;
-        let product = started.agent.product();
-        Some(match &started.stands {
-            Stands::Going { is_long: false } | Stands::Runs { unguarded: None } => return None,
+    pub(super) fn says_of_start(&self, pane: EntityId) -> Vec<Word> {
+        let Some(started) = self.started.get(&pane) else { return Vec::new() };
+        let agent = started.wanted.agent;
+        let product = agent.product();
+        let word = match &started.stands {
+            Stands::Going { is_long: false } => return Vec::new(),
             Stands::Going { is_long: true } => Word {
                 word: format!("Starting {product}…").into(),
                 says: "As soon as the shell waits for a line.".into(),
                 is: WordIs::Quiet,
             },
-            Stands::Runs { unguarded: Some(Unguarded { word, says }) } => {
-                Word { word: (*word).into(), says: says.clone().into(), is: WordIs::Quiet }
+            Stands::Runs(Holds { unguarded, isolation }) => {
+                let isolation = isolation.label().zip(isolation.help());
+                let isolation = isolation.map(|(word, says)| (word, says.into()));
+                let unguarded = unguarded.as_ref().map(|it| (it.word, it.says.clone().into()));
+                let words = isolation.into_iter().chain(unguarded);
+                return words
+                    .map(|(word, says)| Word { word: word.into(), says, is: WordIs::Quiet })
+                    .collect();
             }
-            Stands::Not(why) => Word {
+            Stands::Not(why @ Why::NotIsolated(_)) => Word {
                 word: format!("{product} wasn’t started").into(),
-                says: format!("{} Press to try again.", why.words(started.agent)).into(),
+                says: format!("{} Press to choose.", why.words(agent)).into(),
                 is: WordIs::Pressed,
             },
-        })
+            Stands::Not(why) if why.is_gone() => Word {
+                word: format!("{product} didn’t go on").into(),
+                says: format!("{} Press to start a new one.", why.words(agent)).into(),
+                is: WordIs::Pressed,
+            },
+            Stands::Not(why) => Word {
+                word: format!("{product} wasn’t started").into(),
+                says: format!("{} Press to try again.", why.words(agent)).into(),
+                is: WordIs::Pressed,
+            },
+        };
+        vec![word]
     }
 
     fn takes_long(&mut self, pane: EntityId, cx: &mut Context<Self>) {
@@ -383,6 +684,15 @@ impl Agents {
         if started.stands == (Stands::Going { is_long: false }) {
             started.stands = Stands::Going { is_long: true };
             redraw(cx);
+        }
+    }
+
+    /// What the agent of a pane is told of itself, once it asks for its tools.
+    fn tells(&self, pane: EntityId, told: Option<&'static str>) {
+        if let Some(tag) = self.names.get(&pane)
+            && let Some(pane) = self.known.panes().get_mut(tag)
+        {
+            pane.told = told;
         }
     }
 
@@ -417,31 +727,38 @@ impl Agents {
             refused: Kind::ALL.into_iter().filter(|it| is_on(it.setting())).collect(),
             reaches_a_cluster: is_on("kubernetes.enabled")
                 && self.known.set().marked.may_reach_a_cluster(),
+            has_ports: settings.value("agents.sandboxLoopback").and_then(|it| it.as_bool())
+                == Some(true),
             marks: guards_terraform.then(|| self.known.set().marked.marks),
         }
     }
 }
 
-/// Types an agent's line. What it isn't refused though it should be, or why there is no
-/// line. None: the pane is gone, or the app.
+/// Types an agent's line. What holds it then, or why there is no line. None: the pane is gone, or the app.
 async fn types(
     this: &WeakEntity<Agents>,
     pane: &WeakEntity<TerminalPane>,
-    (agent, conversation): (Agent, Conversation),
+    wanted: Wanted,
     (mut typed, is_again): (u64, bool),
+    mut looked_at: Receiver<()>,
     cx: &mut AsyncApp,
-) -> Option<Result<Option<Unguarded>, Why>> {
+) -> Option<Result<Holds, Why>> {
     // A pane that nobody has seen yet has no shell.
     let shell = loop {
         let shell = pane.read_with(cx, |it, _| it.root().and(it.program()).map(str::to_owned));
         match shell.ok()? {
             Some(shell) => break shell,
-            None => cx.background_executor().timer(MOMENT).await,
+            // Its tab may be looked at in a moment or never.
+            None => {
+                let limit = cx.background_executor().timer(UNSEEN);
+                select(looked_at.next(), limit).await;
+                cx.background_executor().timer(MOMENT).await;
+            }
         }
     };
+    let agent = wanted.agent;
     let making = this.read_with(cx, |this, _| Making {
-        agent,
-        conversation,
+        wanted,
         found: this.found_of(pane.entity_id()),
         shell,
         starts: this.starts.clone(),
@@ -495,13 +812,15 @@ async fn types(
             typed = clears(pane, limit, cx).await?;
             continue;
         }
-        let Some((_, Made { line, unguarded })) = &made else { continue };
+        let Some((_, Made { line, holds })) = &made else { continue };
         // At once with the last look, so that nobody types in between.
         let is_typed = this.update(cx, |this, cx| {
             let pane = pane.upgrade()?;
             let is_same = pane.read(cx).typed_into() == typed
                 && made.as_ref().is_some_and(|it| it.0 == this.ground(agent, &pane, folder, cx));
             if is_same {
+                // Before it runs: it asks for its tools at once.
+                this.tells(pane.entity_id(), holds.isolation.told());
                 pane.update(cx, |pane, cx| {
                     pane.paste_text(line, cx);
                     pane.press(Key::Enter, Modifiers::NONE, cx);
@@ -510,7 +829,7 @@ async fn types(
             Some(is_same)
         });
         if is_typed.ok()?? {
-            return Some(Ok(unguarded.clone()));
+            return Some(Ok(holds.clone()));
         }
     }
 }

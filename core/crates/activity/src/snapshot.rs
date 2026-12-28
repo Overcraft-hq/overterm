@@ -263,6 +263,10 @@ pub struct PaneSlice {
     pub tab: TabId,
     /// What was started in it, while it runs.
     pub root: Option<Id>,
+    /// Whether it is known what was started in it, running or not. Until then
+    /// its shell is among the `tagged` with all that is below it, and none of
+    /// them is known to have left anything.
+    pub is_known: bool,
     /// Everything below the root, each followed by its own.
     pub tree: Vec<Id>,
     /// What carries the pane's tag outside its tree, with everything below:
@@ -278,6 +282,13 @@ pub struct PaneSlice {
 impl PaneSlice {
     pub fn placed(&self) -> impl Iterator<Item = Id> {
         self.tree.iter().chain(&self.tagged).copied()
+    }
+
+    /// All that runs in it, with its shell: `placed` leaves out what was
+    /// started in it. A `login` above the shell is the system's.
+    pub fn everything(&self, snapshot: &Snapshot) -> impl Iterator<Item = Id> {
+        let root = self.root.filter(|root| snapshot.name(*root) != "login");
+        root.into_iter().chain(self.placed())
     }
 
     /// The pane itself: its shell, or the `login` that the shell runs under.

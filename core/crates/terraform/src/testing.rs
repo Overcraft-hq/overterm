@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use crate::config::{Address, Config};
+use crate::config::{self, Address, Config};
 use crate::hcl::{Body, Expression};
 use crate::said::escaped;
 
@@ -111,6 +111,17 @@ const IN_A_RUN: [&str; 9] = [
     "state_store",
     "variables",
 ];
+
+/// The modules that the runs of a test file call, in place of the root's code. `None` where
+/// not all of it is understood.
+pub(crate) fn modules(text: &str) -> Option<Vec<config::Module>> {
+    let body = Body::read(text);
+    if body.is_cut {
+        return None;
+    }
+    let called = body.blocks("run").flat_map(|run| run.body.blocks("module"));
+    called.map(|module| config::Module::of("", &module.body)).collect()
+}
 
 /// What one test file says of its own.
 #[derive(Default)]

@@ -101,3 +101,24 @@ fn the_others_are_suspended(cx: &mut TestAppContext) {
     let held = stage.read(|it, _| it.reach(island).held.iter().map(|it| it.1).collect::<Vec<_>>());
     assert_eq!(held, ["it is suspended"]);
 }
+
+/// One pane of a split, and the tab's Resume is for that one.
+#[gpui::test]
+fn one_pane_alone(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let tab = stage.ids()[0];
+    let pane = stage.pane_id(tab);
+    stage.update(|it, window, cx| {
+        it.split(pane, Some(Direction::Right), window, cx);
+        it.suspend_pane(pane, window, cx);
+    });
+    assert_eq!(suspended(&mut stage), [tab]);
+    let stopped = |stage: &mut Stage| {
+        stage.read(|it, _| it.panes.values().filter(|it| it.is_suspended()).count())
+    };
+    assert_eq!(stopped(&mut stage), 1);
+    assert!(stage.read(|it, _| it.panes[&pane].is_suspended()));
+    stage.update(|it, window, cx| it.resume(tab, window, cx));
+    assert_eq!(stopped(&mut stage), 0);
+    assert_eq!(*stage.host.suspended.borrow(), [(true, 1), (false, 1)]);
+}

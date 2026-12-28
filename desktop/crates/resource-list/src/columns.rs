@@ -4,6 +4,7 @@
 use std::ops::Range;
 
 use gpui::SharedString;
+use serde::{Deserialize, Serialize};
 
 /// One that is dragged narrower than this can't be taken hold of again.
 const NARROWEST: f32 = 32.0;
@@ -72,14 +73,15 @@ impl<C> Column<C> {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Sort<C> {
     pub column: C,
     pub is_descending: bool,
 }
 
 /// What the person made of the columns, for who keeps it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Kept<C> {
     pub widths: Vec<(C, f32)>,
     /// Those that were shown or hidden by hand.
@@ -90,6 +92,13 @@ impl<C> Default for Kept<C> {
     fn default() -> Self {
         Self { widths: Vec::new(), shown: Vec::new() }
     }
+}
+
+/// How a list looks, for a page that remembers it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Arranged<C> {
+    pub columns: Kept<C>,
+    pub sort: Option<Sort<C>>,
 }
 
 /// The first is the rows' name: it is always there, stays while the others go

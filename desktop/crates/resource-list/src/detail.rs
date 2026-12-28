@@ -33,6 +33,11 @@ pub struct Detail {
 }
 
 impl Detail {
+    /// Its width isn't one to remember yet.
+    pub fn is_dragged(&self) -> bool {
+        self.drag.is_some()
+    }
+
     pub fn width(&self) -> f32 {
         width(self.room.get(), self.wanted)
     }

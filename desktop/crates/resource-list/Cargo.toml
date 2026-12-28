@@ -9,8 +9,10 @@ publish.workspace = true
 [dependencies]
 gpui.workspace = true
 gpui-base.workspace = true
+overterm-field = { path = "../field" }
 overterm-fonts = { path = "../fonts" }
 overterm-window = { path = "../window" }
+serde = { workspace = true, features = ["derive"] }
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }

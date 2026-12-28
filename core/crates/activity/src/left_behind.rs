@@ -154,6 +154,11 @@ impl Sign {
         }
     }
 
+    /// Nobody could tell which checkout its pane was in.
+    pub fn is_unplaced(&self) -> bool {
+        matches!(self, Self::ClosedPane(pane) if pane.unknown.checkout)
+    }
+
     pub fn tab(&self) -> Option<TabId> {
         match self {
             Self::ClosedPane(pane) => Some(pane.tab),
@@ -313,7 +318,8 @@ pub struct Item {
 
 /// What a run left in its pane, those that listen first.
 pub fn left_by(run: &AgentRun, snapshot: &Snapshot, context: &Context) -> Vec<Item> {
-    let Some(pane) = snapshot.pane(&run.tag) else { return Vec::new() };
+    let pane = snapshot.pane(&run.tag).filter(|pane| pane.is_known);
+    let Some(pane) = pane else { return Vec::new() };
     let mut items: Vec<Item> = pane
         .tagged
         .iter()
@@ -414,6 +420,7 @@ impl Ledger {
             title: tab.map(|tab| tab.title.clone()).unwrap_or_default(),
             checkout: tab.and_then(|tab| tab.checkout.clone()),
             agent: tab.and_then(|tab| tab.agent),
+            unknown: tab.map(|tab| tab.unknown).unwrap_or_default(),
             closed,
         });
         self.retired.drain(..self.retired.len().saturating_sub(Self::KEPT));
@@ -475,6 +482,18 @@ impl AtLaunch {
         all
     }
 
+    /// Without those that somebody was asked about.
+    #[must_use]
+    pub fn without(mut self, is_known: impl Fn(Id) -> bool) -> Self {
+        self.earlier.retain(|it| !is_known(it.id));
+        self.test.retain(|it| !is_known(it.id));
+        self
+    }
+
+    pub fn all(&self) -> impl Iterator<Item = &Found> {
+        self.earlier.iter().chain(&self.test)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.earlier.is_empty() && self.test.is_empty()
     }
@@ -492,7 +511,7 @@ impl AtLaunch {
         if !self.earlier.is_empty() && !self.test.is_empty() {
             lines.push(format!("Left by a test run: {}.", counted(self.test.iter())));
         }
-        let all = || self.earlier.iter().chain(&self.test).filter(|found| !found.stops);
+        let all = || self.all().filter(|found| !found.stops);
         if all().next().is_some() {
             lines.push(format!(
                 "Not in Stop All — they ignore SIGHUP, are terraform’s or are only probably its: \

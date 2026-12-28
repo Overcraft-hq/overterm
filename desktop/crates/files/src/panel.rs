@@ -16,23 +16,40 @@ use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace}
 
 use crate::disk;
 use crate::follow::{Follower, News, Read, Way};
+use crate::marks::Marks;
+use crate::moves::Copying;
 use crate::tree::Tree;
 use crate::verbs::Naming;
 
-pub static FILES: About =
-    About { id: "files", name: "Files", icon: Icon::FILES, key: None, stands: Stands::Beside };
+pub static FILES: About = About {
+    id: "files",
+    name: "Files",
+    icon: Icon::FILES,
+    key: None,
+    stands: Stands::Beside,
+    commands: &[],
+};
 
 /// Between two readings of a folder that goes on changing, at least this many
 /// times as long as one takes.
 const REST: u32 = 5;
 
 /// The panel as a window has it.
+#[derive(Clone)]
 pub struct Files(pub(crate) Entity<FilesPanel>);
 
 impl Files {
     pub fn new(platform: Platform, cx: &mut Context<Workspace>) -> Self {
         let window = cx.weak_entity();
         Self(cx.new(|cx| FilesPanel::new(platform, window, cx)))
+    }
+
+    /// What is said of the rows from now on, in place of what was.
+    pub fn set_marks(&self, marks: Marks, cx: &mut App) {
+        self.0.update(cx, |it, cx| {
+            it.marks = marks;
+            cx.notify();
+        });
     }
 }
 
@@ -102,6 +119,12 @@ pub(crate) struct FilesPanel {
     /// What didn't work, until something else is done.
     pub failed: Option<String>,
     pub naming: Option<Naming>,
+    pub copying: Vec<Copying>,
+    pub marks: Marks,
+    /// The row that is being dragged, while the pointer is in the window.
+    pub dragged: Option<PathBuf>,
+    #[cfg(target_os = "macos")]
+    pub quick_look: Option<crate::quick_look::QuickLook>,
     /// How often folders were read, and for how many a change was drawn.
     #[cfg(test)]
     pub reads: usize,
@@ -132,6 +155,11 @@ impl FilesPanel {
             deaf: None,
             failed: None,
             naming: None,
+            copying: Vec::new(),
+            marks: Marks::new(),
+            dragged: None,
+            #[cfg(target_os = "macos")]
+            quick_look: None,
             #[cfg(test)]
             reads: 0,
             #[cfg(test)]
@@ -147,6 +175,8 @@ impl FilesPanel {
             (self.placed, self.placing, self.naming) = (None, None, None);
             (self.opening, self.refreshing) = (None, None);
             self.stop_hearing(cx);
+            #[cfg(target_os = "macos")]
+            self.close_quick_look(cx);
         }
     }
 

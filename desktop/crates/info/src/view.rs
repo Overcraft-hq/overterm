@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 
 use gpui::accesskit::Role;
 use gpui::{
-    App, ClipboardItem, Context, Div, Entity, FontWeight, Hsla, Pixels, Render, SharedString,
-    Stateful, Subscription, Task, Window, div, prelude::*, px,
+    App, ClickEvent, ClipboardItem, Context, Div, Entity, FontWeight, Hsla, Pixels, Render,
+    SharedString, Stateful, Subscription, Task, Window, div, prelude::*, px,
 };
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
@@ -21,6 +21,7 @@ use overterm_activity::process::Id;
 use overterm_activity::row::Calendar;
 use overterm_activity::sampler::Want;
 use overterm_activity::snapshot::{Demand, Level, Snapshot};
+use overterm_activity::sockets::Protocol;
 use overterm_activity::tab::{Line, PaneRuns, TabRuns};
 use overterm_activity::text::size;
 use overterm_usage::prices::short_name;
@@ -54,6 +55,19 @@ pub struct Seen {
     pub theme: Option<ChromeTheme>,
 }
 
+/// What of a tab is looked at more closely elsewhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shown {
+    /// All that runs in it.
+    Tab,
+    Process(Id),
+    Port(u16, Protocol),
+    /// The same, to be let go of. It is asked about first.
+    Free(u16, Protocol),
+}
+
+type Shows = Rc<dyn Fn(Shown, &mut Window, &mut App)>;
+
 pub struct TabInfo {
     tab: TabId,
     readings: Entity<Readings>,
@@ -74,6 +88,8 @@ pub struct TabInfo {
     reading: Option<Task<()>>,
     /// It is gone: a long log needn't be read to its end.
     is_gone: Arc<AtomicBool>,
+    /// Where there is more of it to see.
+    shows: Option<Shows>,
     _observing: Subscription,
 }
 
@@ -99,8 +115,20 @@ impl TabInfo {
             asked: None,
             reading: None,
             is_gone: Arc::default(),
+            shows: None,
             _observing: cx.observe(readings, |this, _, cx| this.read(cx)),
         }
+    }
+
+    /// Leads from what is told here to where more of it is.
+    pub fn showing(mut self, shows: impl Fn(Shown, &mut Window, &mut App) + 'static) -> Self {
+        self.shows = Some(Rc::new(shows));
+        self
+    }
+
+    fn leads(&self, to: Shown) -> Option<impl Fn(&ClickEvent, &mut Window, &mut App) + use<>> {
+        let shows = self.shows.clone()?;
+        Some(move |_: &ClickEvent, window: &mut Window, cx: &mut App| shows(to, window, cx))
     }
 
     fn read(&mut self, cx: &mut Context<Self>) {
@@ -205,11 +233,20 @@ impl TabInfo {
             .h(ROW)
             .flex_none()
             .tooltip(tip(says, theme))
+            .when_some(self.leads(Shown::Process(line.id)), |it, leads| {
+                let hovered = theme.row_hovered;
+                it.cursor_pointer().hover(move |it| it.bg(hovered)).on_click(leads)
+            })
     }
 
     fn running(&self, seen: &Seen, theme: &ChromeTheme) -> Div {
         let quiet = theme.text3;
+        let all = self.leads(Shown::Tab).map(|it| {
+            let says = "All that runs in this tab, on the Activity page";
+            push(("activity", 0), "Show in Activity", theme).tooltip(tip(says, theme)).on_click(it)
+        });
         let head = heading("Running", theme).flex_1();
+        let head = head.flex().items_center().gap(px(8.0)).children(all);
         let head = numbers(head, ("CPU".into(), quiet), ("Memory".into(), quiet));
         let empty = SharedString::default();
         let runs = self.runs.as_ref();
@@ -289,7 +326,17 @@ impl TabInfo {
         if ports.is_empty() {
             return None;
         }
-        let rows = ports.iter().enumerate().map(|(at, it)| port(at, it, theme));
+        let rows = ports.iter().enumerate().map(|(at, it)| {
+            let shows = self.leads(Shown::Port(it.port, it.protocol)).map(|leads| {
+                let says = format!("Show :{} in Activity", it.port);
+                push(("show", at), "Show", theme).tooltip(tip(says, theme)).on_click(leads)
+            });
+            let frees = self.leads(Shown::Free(it.port, it.protocol)).map(|leads| {
+                let says = format!("Free :{}, once you were asked", it.port);
+                push(("free", at), "Free…", theme).tooltip(tip(says, theme)).on_click(leads)
+            });
+            port(at, it, theme).children(shows).children(frees)
+        });
         Some(section().child(heading("Listening", theme)).children(rows))
     }
 }

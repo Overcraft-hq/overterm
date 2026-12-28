@@ -10,13 +10,13 @@ use super::support::{Scripted, Stage};
 use crate::commands::{MarkUnread, MoveTabOut};
 
 /// As Codex asks, on a cleared screen.
-const ASKS: &str = "\x1b[2J\x1b[H\
+pub(super) const ASKS: &str = "\x1b[2J\x1b[H\
 Would you like to run the following command?\r\n\r\n\
   $ make test\r\n\r\n\
 › 1. Yes, proceed (y)\r\n\
   2. No, and tell Codex what to do differently (esc)\r\n\r\n\
   Press enter to confirm or esc to cancel\r\n";
-const CLEAR: &str = "\x1b[2J\x1b[H• Working on it\r\n";
+pub(super) const CLEAR: &str = "\x1b[2J\x1b[H• Working on it\r\n";
 
 fn pass(seconds: u64, stage: &mut Stage) {
     for _ in 0..seconds {
@@ -202,4 +202,27 @@ fn it_goes_with_the_tab(cx: &mut TestAppContext) {
         it.pane_ended(pane, window, cx);
     });
     assert!(second.read(|it, _| !it.attention.contains_key(&tab)));
+}
+
+/// For who tells of the agents elsewhere: what nobody can tell isn't told as none.
+#[gpui::test]
+fn what_isnt_known_of_a_tabs_agent_is_said_so(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let tab = stage.ids()[0];
+    let stands = |stage: &mut Stage| stage.read(|it, _| it.standing(tab));
+    let known = |it: crate::Standing| (it.agent.is_some(), it.knows_agent, it.knows_waiting);
+    // Its shell says nothing of itself: an agent may run in it.
+    assert_eq!(known(stands(&mut stage)), (false, false, false));
+    let place = if cfg!(windows) { "/C:/work" } else { "/work" };
+    stage.feed(tab, &format!("\x1b]7;file://localhost{place}\x07"));
+    assert_eq!(known(stands(&mut stage)), (false, true, true));
+    runs("claude", tab, &mut stage);
+    let agent = stands(&mut stage).agent;
+    assert_eq!(agent, Some(overterm_agents::card::Agent::Claude));
+    let pane = stage.pane_id(tab);
+    stage.update(|it, window, cx| {
+        it.tell(pane, Source::Hook, Mark::Waiting, "Bash: make test", window, cx)
+    });
+    let waits = stands(&mut stage);
+    assert!(waits.waiting.is_some() && waits.knows_waiting);
 }

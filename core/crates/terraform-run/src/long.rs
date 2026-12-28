@@ -14,7 +14,7 @@ use overterm_terraform::backend::Backend;
 use overterm_terraform::disk::Root;
 use overterm_terraform::hidden::Hidden;
 
-use crate::ask::{Ask, INIT};
+use crate::ask::{self, Ask};
 use crate::basis::{Basis, Ground};
 use crate::ending::{Early, Ending, Holds, Stopper, left_behind};
 use crate::environment::Purpose;
@@ -112,9 +112,18 @@ impl<O: Out + Unpin> Work for Plan<O> {
 
 impl Terraform {
     /// Downloads what `root` needs, by its lock file, which is left as it is. `root` is
-    /// what this folder says now.
-    pub async fn init(&self, root: &Root) -> Result<Waiting<Init>, Refused> {
-        self.line_up(root, Init(()), INIT.map(Into::into).into()).await
+    /// what this folder says now. `settings` are files with its backend's, from the folder.
+    pub async fn init(&self, root: &Root, settings: &[String]) -> Result<Waiting<Init>, Refused> {
+        self.line_up(root, Init(()), ask::init(settings)?, Purpose::Reaching).await
+    }
+
+    /// The same without its backend and without anything of the person's: enough for a
+    /// validate, and nobody is asked. The caller has seen that there is nothing in it to ask
+    /// about ([`Fetches::is_new_beside`](overterm_terraform::fetch::Fetches::is_new_beside)).
+    pub async fn prepare(&self, root: &Root) -> Result<Waiting<Init>, Refused> {
+        self.runs().scratch.make().map_err(Refused::Scratch)?;
+        let arguments = ask::PREPARE.map(std::ffi::OsString::from).into();
+        self.line_up(root, Init(()), arguments, Purpose::Fetching).await
     }
 
     /// Plans `root`, which is what this folder says now, into `out`.
@@ -125,7 +134,13 @@ impl Terraform {
         out: O,
     ) -> Result<Waiting<Plan<O>>, Refused> {
         let arguments = ask.arguments(out.path())?;
-        self.line_up(root, Plan { out, ground: self.ground(), before: None }, arguments).await
+        self.line_up(
+            root,
+            Plan { out, ground: self.ground(), before: None },
+            arguments,
+            Purpose::Reaching,
+        )
+        .await
     }
 
     async fn line_up<W: Work>(
@@ -133,6 +148,7 @@ impl Terraform {
         root: &Root,
         work: W,
         arguments: Vec<std::ffi::OsString>,
+        purpose: Purpose,
     ) -> Result<Waiting<W>, Refused> {
         let backend = root.backend();
         if backend.as_ref().is_some_and(is_hcp) {
@@ -141,9 +157,9 @@ impl Terraform {
         self.reads(root)?;
         let workspace = self.workspace(root).await?;
         // Nobody may choose another while it waits. Before the first init there is none.
-        let is_said = root.workspace.is_named() || W::DOES == Does::Plan;
-        let environment =
-            self.environment(Purpose::Reaching, is_said.then_some(workspace), self.folder());
+        let is_said =
+            purpose == Purpose::Reaching && (root.workspace.is_named() || W::DOES == Does::Plan);
+        let environment = self.environment(purpose, is_said.then_some(workspace), self.folder());
         let is_init = W::DOES == Does::Init;
         let cache = is_init.then(|| cache(&environment, self.folder())).flatten();
         let command =
@@ -179,6 +195,19 @@ impl Terraform {
 /// Whether the root is HCP Terraform's, or a Terraform Enterprise's.
 pub(crate) fn is_hcp(backend: &Backend) -> bool {
     matches!(&*backend.kind, "cloud" | "remote")
+}
+
+/// Why no init of `root` is even asked about: it would be refused after the yes.
+pub fn no_init(root: &Root) -> Option<Refused> {
+    if root.backend().as_ref().is_some_and(is_hcp) {
+        return Some(Refused::RunsElsewhere);
+    }
+    root.has_changed_since_init().then_some(Refused::BackendChanged)
+}
+
+/// The same of its tests.
+pub fn no_test(root: &Root) -> Option<Refused> {
+    root.backend().as_ref().is_some_and(is_hcp).then_some(Refused::TestsElsewhere)
 }
 
 /// Without links, where it is there.

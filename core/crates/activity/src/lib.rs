@@ -12,7 +12,7 @@
 //!   [`left_behind`]: what outlived its tab, its agent or its Overterm, by the
 //!   marks that [`origin`] reads.
 //! - [`page::Page`]: what the screen shows: [`row`]s in [`list`]s, [columns](mod@column)
-//!   to sort by, a [`filter`] and those that were [`saved`], the [`ports`] with
+//!   to sort by, small words beside a name ([`chips`]), a [`filter`] and those that were [`saved`], the [`ports`] with
 //!   what [`beside`] the processes is read for them, [`export`] as text.
 //!   [`detail`] and [`open`]: one process, closely. [`ended`]: those that did.
 //!   [`switcher`], [`checkout`], [`watch`], [`tab`]: the same said elsewhere.
@@ -38,6 +38,7 @@ pub mod agent_stop;
 pub mod beside;
 pub mod brief;
 pub mod checkout;
+pub mod chips;
 pub mod column;
 pub mod command;
 pub mod context;

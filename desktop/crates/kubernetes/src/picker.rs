@@ -208,7 +208,9 @@ impl Picker {
 
     /// Another in its place: what was typed and is chosen stays.
     pub fn take(&mut self, next: Self) {
-        let chosen = self.selected().map(|item| item.choice);
+        // What was typed is first only while nothing else fits: the person chose nothing yet.
+        let is_first = |item: &Item| item.is_typed && self.index == 0;
+        let chosen = self.selected().filter(|item| !is_first(item)).map(|item| item.choice);
         *self = Self { query: std::mem::take(&mut self.query), ..next };
         let place = self.results().iter().position(|item| Some(&item.choice) == chosen.as_ref());
         self.index = place.unwrap_or(0);
@@ -378,6 +380,12 @@ mod tests {
         picker.step(-1);
         picker.step(5);
         assert!(picker.selected().is_some());
+        // Whoever types before the list is there means what comes with it.
+        let mut picker = Picker::namespaces(Known::default(), &Scope::of(["shop"]));
+        picker.set_query("she");
+        assert!(picker.selected().unwrap().is_typed);
+        picker.learn(Known { listed: &more, ..Known::default() });
+        assert_eq!(picker.selected().unwrap().title, "shell");
     }
 
     #[test]

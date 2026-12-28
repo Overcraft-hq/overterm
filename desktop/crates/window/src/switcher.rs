@@ -2,15 +2,16 @@
 
 use gpui::accesskit::Role;
 use gpui::{
-    BoxShadow, Context, DismissEvent, Div, Entity, EventEmitter, FocusHandle, Focusable,
-    FontWeight, KeyDownEvent, Pixels, Render, ScrollHandle, Stateful, Subscription, WeakEntity,
-    Window, black, deferred, div, prelude::*, px,
+    Context, DismissEvent, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
+    KeyDownEvent, Pixels, Render, ScrollHandle, Stateful, Subscription, WeakEntity, Window,
+    deferred, div, prelude::*, px,
 };
 use overterm_field::{Field, FieldEvent, here};
 use overterm_layout::{GroupId, Tab, TabId, Tabs};
 
 use crate::icons::{Icon, icon};
 use crate::island;
+use crate::laid::{over_card, over_field, over_ground, over_keys};
 use crate::theme::{ChromeTheme, color};
 use crate::tile;
 use crate::workspace::Workspace;
@@ -255,17 +256,7 @@ impl Render for Switcher {
             let list = div().id(id).role(Role::ListBox).flex().flex_col().flex_1().min_h_0();
             list.overflow_y_scroll().track_scroll(scroll)
         };
-        let field = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(8.0))
-            .h(px(40.0))
-            .px(px(12.0))
-            .border_b_1()
-            .border_color(theme.border)
-            .child(icon(Icon::SEARCH, px(14.0), theme.text3))
-            .child(div().flex_1().min_w_0().child(self.field.clone()));
+        let field = over_field(&self.field, &theme);
         let left = div()
             .flex()
             .flex_col()
@@ -288,60 +279,17 @@ impl Render for Switcher {
                 ("Esc", "Close"),
             ],
         };
-        let keys = keys.map(|(key, does)| {
-            let key = div().text_color(theme.text).child(key.to_owned());
-            div().flex().gap(px(5.0)).child(key).child(does)
-        });
-        let foot = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(16.0))
-            .h(px(30.0))
-            .px(px(12.0))
-            .border_t_1()
-            .border_color(theme.border)
-            .text_size(px(11.0))
-            .text_color(theme.text3)
-            .children(keys);
-        let shadow = BoxShadow::new(px(0.), px(10.), black().opacity(0.35)).blur_radius(px(30.));
-        let room = window.viewport_size();
-        let card = div()
-            .id("switcher")
-            .role(Role::Dialog)
-            .aria_label("Groups")
-            .occlude()
-            .flex()
-            .flex_col()
-            .w(WIDE.min(room.width - px(40.0)))
-            .h(HIGH.min(room.height - px(80.0)))
-            .rounded(px(14.0))
-            .overflow_hidden()
-            .bg(theme.menu)
-            .border_1()
-            .border_color(theme.menu_edge)
-            .shadow(vec![shadow])
-            .text_color(theme.text)
+        let foot = over_keys(keys.map(|(key, does)| (key, does.into())), &theme);
+        let card = over_card("Groups", (WIDE, HIGH), window, &theme)
             .child(field)
             .child(div().flex().flex_1().min_h_0().child(left).child(right))
             .child(foot);
-        let behind = div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .occlude()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(black().opacity(0.35))
-            .capture_key_down(cx.listener(Self::key))
-            .on_any_mouse_down(cx.listener(|_, event: &gpui::MouseDownEvent, window, cx| {
+        let behind = over_ground(card).capture_key_down(cx.listener(Self::key)).on_any_mouse_down(
+            cx.listener(|_, _: &gpui::MouseDownEvent, _, cx| {
                 cx.stop_propagation();
-                let _ = (event, window);
                 cx.emit(DismissEvent);
-            }))
-            .child(card.on_any_mouse_down(|_, _, cx| cx.stop_propagation()));
+            }),
+        );
         deferred(behind).with_priority(1).into_any_element()
     }
 }
@@ -366,7 +314,7 @@ impl Workspace {
             return;
         }
         self.end_rename(true, window, cx);
-        self.under = None;
+        (self.under, self.over) = (None, None);
         let field = cx.new(|cx| Field::new("Type to filter", cx));
         self.color_field(&field, cx);
         let (this, theme) = (cx.entity(), self.theme);

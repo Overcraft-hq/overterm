@@ -30,6 +30,9 @@ pub struct Preset {
     pub text: String,
     /// A saved layout, opened beside the task's tab.
     pub layout: Option<String>,
+    /// Whether the agent runs in its own sandbox. None: it says nothing of that, as one that
+    /// the shipped app wrote, or it is another way, which this version doesn't have.
+    pub is_isolated: Option<bool>,
     rest: Map<String, Value>,
 }
 
@@ -94,6 +97,54 @@ impl Preset {
         (it, notes)
     }
 
+    /// What this version has no way for yet, for the person who picks it. It stays in the
+    /// preset, whatever else of it is saved again.
+    pub fn not_here(&self) -> Vec<String> {
+        let mut notes = Vec::new();
+        if let Some(agent) = self.rest.get("agent").and_then(Value::as_str) {
+            notes.push(format!("Its agent “{agent}” isn’t known here: only a shell is started."));
+        }
+        if let Some(way) = self.rest.get(ISOLATION).and_then(Value::as_str)
+            && self.is_isolated.is_none()
+        {
+            notes.push(format!(
+                "It isolates its agent by “{way}”, which isn’t there here: nothing isolates it \
+                 unless you choose so."
+            ));
+        }
+        if let Some(context) = &self.kube_context {
+            notes.push(format!(
+                "Its Kubernetes context “{context}” isn’t pinned here yet: your current context \
+                 is used."
+            ));
+        }
+        if self.starts_stack {
+            notes.push("Its compose stack isn’t started here yet.".to_owned());
+        }
+        if let Some(layout) = &self.layout {
+            notes.push(format!("Its layout “{layout}” isn’t opened here yet."));
+        }
+        notes
+    }
+
+    /// This one as the fields say it now, and all that they have no place for as `before`
+    /// has it.
+    #[must_use]
+    pub fn over(self, before: &Self) -> Self {
+        let mut rest = before.rest.clone();
+        // An agent was chosen in place of one that isn't known.
+        if self.agent.is_some() {
+            rest.remove("agent");
+        }
+        Self {
+            starts_stack: before.starts_stack,
+            kube_context: before.kube_context.clone(),
+            layout: before.layout.clone(),
+            rest,
+            ..self
+        }
+    }
+
     /// What it starts, in short.
     pub fn summary(&self) -> String {
         let mut parts = vec![self.agent.map_or("Shell only", Agent::name).to_owned()];
@@ -116,8 +167,18 @@ impl Preset {
         let agent =
             Agent::ALL.into_iter().find(|agent| Some(agent.command()) == found["agent"].as_str());
         let mut rest = found.as_object()?.clone();
-        // An agent that this version doesn't know is a shell here, and stays what it is.
-        let is_known = |name: &str| NAMES.contains(&name) || name == "agent" && agent.is_some();
+        let is_isolated = match found[ISOLATION].as_str() {
+            Some("sandbox") => Some(true),
+            Some("none") => Some(false),
+            _ => None,
+        };
+        // An agent that this version doesn't know is a shell here, and stays what it is; so
+        // does a way to isolate one.
+        let is_known = |name: &str| {
+            NAMES.contains(&name)
+                || name == "agent" && agent.is_some()
+                || name == ISOLATION && is_isolated.is_some()
+        };
         rest.retain(|name, value| !is_known(name) && !value.is_null());
         Some(Self {
             name: text("name")?,
@@ -130,6 +191,7 @@ impl Preset {
             kube_context: text("kubeContext"),
             text: text("task").unwrap_or_default(),
             layout: text("layout"),
+            is_isolated,
             rest,
         })
     }
@@ -141,6 +203,7 @@ impl Preset {
             "arguments": self.arguments,
             "base": self.base,
             "copy": self.copy,
+            "isolation": self.is_isolated.map(|it| if it { "sandbox" } else { "none" }),
             "kubeContext": self.kube_context,
             "layout": self.layout,
             "name": self.name,
@@ -153,6 +216,9 @@ impl Preset {
         Value::Object(all)
     }
 }
+
+/// By the names that saved layouts have for it. The shipped app doesn't read it.
+const ISOLATION: &str = "isolation";
 
 const NAMES: [&str; 9] = [
     "arguments",

@@ -11,7 +11,7 @@
 use std::fmt;
 
 use crate::drift::Drift;
-use crate::marked::Mark;
+use crate::marked::{Judged, Mark};
 use crate::plan::{Action, Plan, ResourceChange};
 use crate::said::escaped;
 use crate::value::{Step, Value};
@@ -69,7 +69,7 @@ impl fmt::Display for Unfit {
             Self::Errored => "the plan ended with an error",
             Self::NotApplicable => "terraform says that this plan can't be applied",
             Self::Partial => {
-                "it is a part of the changes only, and this is production: plan the whole root"
+                "it is a part of the changes only, and this counts as production: plan the whole root"
             }
             Self::NotUnderstood(parts) => {
                 let parts: Vec<_> = parts.iter().map(|part| escaped(part)).collect();
@@ -127,7 +127,7 @@ pub struct Place<'a> {
     pub workspace: &'a str,
     /// `s3 acme-state/prod.tfstate`; `None` where the settings don't say.
     pub state: Option<&'a str>,
-    pub mark: Mark,
+    pub judged: &'a Judged,
     /// Another worktree that has the state of this root, where this one has none.
     pub state_elsewhere: Option<&'a str>,
 }
@@ -172,10 +172,11 @@ impl Question {
         let Planned { plan, purpose, .. } = *planned;
         let root = escaped(place.root);
         let everything = creates_everything(plan, purpose, place);
-        let is_production = place.mark.is_production;
+        let Mark { is_production, is_not_known, .. } = place.judged.mark();
         let is_typed = is_production || purpose == Purpose::Destroy || everything.is_some();
 
         let mut lines = vec![format!("In {}", escaped(place.checkout))];
+        lines.extend(place.judged.words());
         match purpose {
             Purpose::Drift => {
                 if let Some(drift) = Drift::of(plan) {
@@ -201,12 +202,15 @@ impl Question {
         lines.extend(beside.notes);
 
         let state = place.state.map(|state| format!(" · {}", escaped(state)));
-        let kind = if is_production { "PRODUCTION · " } else { "" };
+        let kind = place.judged.badge().map(|badge| format!("{badge} · ")).unwrap_or_default();
         let workspace = escaped(place.workspace);
         Self {
             title: match purpose {
                 Purpose::Destroy => format!("Destroy everything in {root}?"),
                 Purpose::Drift => format!("Accept what changed into the state of {root}?"),
+                Purpose::Change if is_not_known => {
+                    format!("Apply this plan to {root}, which may be production?")
+                }
                 Purpose::Change if is_production => {
                     format!("Apply this plan to production, {root}?")
                 }

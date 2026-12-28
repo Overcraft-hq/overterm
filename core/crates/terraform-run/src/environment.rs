@@ -1,7 +1,7 @@
 //! Which of the person's variables terraform gets, by what it is run for.
 
 use std::ffi::OsStr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use overterm_platform::process::Environment;
 
@@ -17,6 +17,10 @@ pub enum Purpose {
     /// This list says what stays. One of what goes would always miss a credential, and
     /// `validate` starts every provider of a checkout that may be anybody's.
     Reading,
+    /// To download what is locked, and nothing else: as for reading, but by settings that
+    /// take it from its registry, into the folder that the person shares between roots. Git
+    /// gets a registry's modules over HTTPS alone, with no settings and no key of theirs.
+    Fetching,
     /// To ask the backend and the clouds, as in the person's terminal: with their
     /// credentials, passed on unread, and without what is in [`changes_unseen`].
     Reaching,
@@ -77,6 +81,11 @@ const MANAGERS: [&str; 24] = [
     "TFENV_VERSION_FILE",
 ];
 
+/// Its helper for passwords is in the computer's settings, and ssh finds the person's keys
+/// wherever `HOME` is.
+const GITS: [(&str, &str); 3] =
+    [("GIT_CONFIG_NOSYSTEM", "1"), ("GIT_TERMINAL_PROMPT", "0"), ("GIT_ALLOW_PROTOCOL", "https")];
+
 fn is_same(one: &str, other: &str) -> bool {
     if cfg!(windows) { one.eq_ignore_ascii_case(other) } else { one == other }
 }
@@ -100,6 +109,36 @@ pub fn changes_unseen(name: &str) -> bool {
         || matches!(&*name, "TF_REATTACH_PROVIDERS" | "TF_WORKSPACE" | "TF_DATA_DIR")
 }
 
+/// The files that terraform has its own settings from. One that a variable names is the only
+/// one, as it takes the two names: the second where the first is empty. It is from the folder
+/// that terraform runs in, if it isn't a full path. Otherwise they are those that are there
+/// of the person's usual ones, in the home that the run gets. Only a run with
+/// [`Purpose::Reaching`] gets any of them.
+///
+/// They hold credentials: they are for `carried` to look for a provider's place in, which
+/// keeps nothing else of them.
+pub fn settings(of: &Environment) -> Vec<PathBuf> {
+    let get = |name| of.get(name).filter(|it| !it.is_empty()).map(PathBuf::from);
+    if let Some(named) = get("TF_CLI_CONFIG_FILE").or_else(|| get("TERRAFORM_CONFIG")) {
+        return vec![named];
+    }
+    let (home, file, folder) = match cfg!(windows) {
+        true => (get("APPDATA"), "terraform.rc", "terraform.d"),
+        false => (get("HOME"), ".terraformrc", ".terraform.d"),
+    };
+    let Some(home) = home else { return Vec::new() };
+    let inside = home.join(folder).read_dir().into_iter().flatten().flatten();
+    let is_one = |it: &PathBuf| {
+        let name = it.file_name().unwrap_or_default().to_string_lossy();
+        name.ends_with(".tfrc") || name.ends_with(".tfrc.json")
+    };
+    let mut all: Vec<PathBuf> = inside.map(|it| it.path()).filter(is_one).collect();
+    all.sort();
+    all.insert(0, home.join(file));
+    all.retain(|it| it.symlink_metadata().is_ok());
+    all
+}
+
 /// `workspace` is one that was found to be there; without one it is that which is selected
 /// in `folder`, where terraform runs. `base` is the login shell's.
 pub(crate) fn of(
@@ -111,8 +150,10 @@ pub(crate) fn of(
 ) -> Environment {
     let mut environment = base.clone();
     match purpose {
-        Purpose::Reading => {
-            environment.retain(|name, _| is_kept(name));
+        Purpose::Reading | Purpose::Fetching => {
+            let is_fetching = purpose == Purpose::Fetching;
+            environment
+                .retain(|name, _| is_kept(name) || (is_fetching && name == "TF_PLUGIN_CACHE_DIR"));
             full_path(&mut environment);
             // Its versions are in the home it would now look for in ours.
             let home = base.get(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
@@ -124,7 +165,13 @@ pub(crate) fn of(
             for name in ["TENV_AUTO_INSTALL", "TFENV_AUTO_INSTALL"] {
                 environment.set(name, "false");
             }
-            environment.set("TF_CLI_CONFIG_FILE", scratch.settings());
+            let settings = if is_fetching { scratch.fetching() } else { scratch.settings() };
+            environment.set("TF_CLI_CONFIG_FILE", settings);
+            if is_fetching {
+                for (name, value) in GITS {
+                    environment.set(name, value);
+                }
+            }
             let homes: &[&str] = match cfg!(windows) {
                 true => &["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"],
                 false => &["HOME"],
@@ -183,11 +230,45 @@ fn full_path(environment: &mut Environment) {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
-    use std::path::PathBuf;
 
     use super::*;
 
     const SECRET: &str = "acme-hunter2";
+
+    #[test]
+    fn whose_settings_terraform_has() {
+        let of = |one: Option<&str>, other: Option<&str>| {
+            let named = [("TF_CLI_CONFIG_FILE", one), ("TERRAFORM_CONFIG", other)];
+            let named = named.into_iter().filter_map(|(name, it)| Some((name, it?)));
+            settings(&named.fold(Environment::empty(), |all, (name, it)| all.with(name, it)))
+        };
+        assert!(of(None, None).is_empty());
+        assert_eq!(of(Some("a"), Some("b")), [Path::new("a")]);
+        assert_eq!(of(Some(""), Some("b")), [Path::new("b")]);
+        assert!(of(Some(""), Some("")).is_empty());
+    }
+
+    #[test]
+    fn the_usual_ones_where_no_variable_names_any() {
+        let home = tempfile::tempdir().unwrap();
+        let (name, file, folder) = match cfg!(windows) {
+            true => ("APPDATA", "terraform.rc", "terraform.d"),
+            false => ("HOME", ".terraformrc", ".terraform.d"),
+        };
+        let of = Environment::empty().with(name, home.path());
+        assert!(settings(&of).is_empty(), "none is there");
+        let folder = home.path().join(folder);
+        std::fs::create_dir(&folder).unwrap();
+        for name in ["b.tfrc", "credentials.tfrc.json", "checkpoint_signature"] {
+            std::fs::write(folder.join(name), "").unwrap();
+        }
+        let more = [folder.join("b.tfrc"), folder.join("credentials.tfrc.json")];
+        assert_eq!(settings(&of), more);
+        std::fs::write(home.path().join(file), "").unwrap();
+        assert_eq!(settings(&of), [&[home.path().join(file)], &more[..]].concat());
+        assert_eq!(settings(&of.with("TF_CLI_CONFIG_FILE", "a")), [Path::new("a")]);
+    }
+
     /// What a shell may have, and nothing that reads may.
     const THEIRS: [&str; 34] = [
         "AWS_PROFILE",
@@ -237,6 +318,19 @@ mod tests {
         "TF_REATTACH_PROVIDERS",
         "TF_WORKSPACE",
     ];
+
+    #[test]
+    fn what_downloads_has_no_credential_either() {
+        let scratch = Scratch::new(root().join("scratch"));
+        let of = |purpose| super::of(purpose, None, &hostile(), &root(), &scratch);
+        let (reading, fetching) = (names(&of(Purpose::Reading)), names(&of(Purpose::Fetching)));
+        let more: Vec<_> = fetching.difference(&reading).map(String::as_str).collect();
+        let gits = ["GIT_ALLOW_PROTOCOL", "GIT_CONFIG_NOSYSTEM", "GIT_TERMINAL_PROMPT"];
+        assert_eq!(more, [&gits[..], &["TF_PLUGIN_CACHE_DIR"]].concat());
+        assert!(reading.is_subset(&fetching));
+        let settings = of(Purpose::Fetching).get("TF_CLI_CONFIG_FILE").unwrap().to_owned();
+        assert_eq!(Path::new(&settings), scratch.fetching());
+    }
 
     fn root() -> PathBuf {
         Path::new(if cfg!(windows) { r"C:\work\acme" } else { "/work/acme" }).to_owned()

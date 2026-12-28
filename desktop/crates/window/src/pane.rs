@@ -36,6 +36,11 @@ pub trait Item: 'static {
     /// The file it is of, opened once however often it is asked for.
     fn file(&self, cx: &App) -> PathBuf;
     fn is_unsaved(&self, cx: &App) -> bool;
+    /// Which text is unsaved in it, by a number that is another for another one. `None`:
+    /// nothing is.
+    fn unsaved(&self, cx: &App) -> Option<u64> {
+        self.is_unsaved(cx).then_some(0)
+    }
     /// Whether it may go, having asked about what is unsaved.
     fn may_close(&self, window: &mut Window, cx: &mut App) -> Task<bool>;
     fn save(&self, window: &mut Window, cx: &mut App);
@@ -99,6 +104,20 @@ pub enum WordIs {
     Quiet,
     /// A press on it does something about what it says: [`Host::word_pressed`].
     Pressed,
+    /// Something of the pane's, with a menu: [`Host::word_lines`]. With ⌘ or
+    /// Ctrl held a press is as on `Pressed`.
+    Pill(Shade),
+    /// What became of one, for a moment. Nothing to press.
+    Told(Shade),
+}
+
+/// How a pill in a bar looks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shade {
+    Good,
+    /// It isn't as it was asked to be.
+    Waits,
+    Quiet,
 }
 
 /// What a person sets about tabs.
@@ -143,6 +162,15 @@ pub trait Host: 'static {
         Err(format!("There is no way to start {} here.", agent.product()))
     }
 
+    /// Asks in a sheet what a new task is, for the repository of the tab in front.
+    fn new_task(&self, _: &Workspace, _: &mut Window, _: &mut Context<Workspace>) {}
+
+    /// Whether the person's shell doesn't find this agent's program. `None` where that
+    /// can't be told: then its tab is opened, and the shell says it.
+    fn is_missing(&self, _: overterm_agents::card::Agent, _: &mut App) -> Option<Task<bool>> {
+        None
+    }
+
     /// Whether something runs in one. It is asked of the system, so not where
     /// the window is drawn.
     fn runs(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Runs {
@@ -168,6 +196,11 @@ pub trait Host: 'static {
         Wishes::default()
     }
 
+    /// What a tab's menu has besides, after Tab Info.
+    fn tab_lines(&self, _: TabId, _: &App) -> Vec<crate::MenuItem> {
+        Vec::new()
+    }
+
     /// Whether programs can be stopped where they are and go on from there. Not
     /// on Windows.
     fn can_suspend(&self) -> bool {
@@ -191,6 +224,11 @@ pub trait Host: 'static {
 
     /// That word in a terminal's bar was pressed.
     fn word_pressed(&self, _: &Entity<TerminalPane>, _: &Word, _: &mut App) {}
+
+    /// The menu of a pill in a terminal's bar. None opens where it is empty.
+    fn word_lines(&self, _: &Entity<TerminalPane>, _: &Word, _: &App) -> Vec<crate::Entry> {
+        Vec::new()
+    }
 
     /// What a panel under a tab tells of it: made as the panel opens, and gone
     /// with it. None where the app has nothing to tell.

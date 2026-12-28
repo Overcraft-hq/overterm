@@ -20,7 +20,10 @@ use overterm_terminal::TerminalSettings;
 use super::support::{RIGHT, Scripted, note, settings};
 use crate::strip::Part;
 use crate::theme::{ChromeTheme, color, status};
-use crate::{Checkout, Corner, Entry, LINES, MenuItem, Recalled, TAB_LIST, Workspace};
+use crate::{
+    Checkout, Corner, Entry, LINES, MenuItem, Recalled, Says, Shade, TAB_LIST, Word, WordIs,
+    Workspace,
+};
 
 pub(crate) struct Shot {
     pub cx: HeadlessAppContext,
@@ -285,6 +288,34 @@ fn a_menu_that_is_long() {
 }
 
 /// A tab that is suspended, before and after somebody typed over it.
+/// The ports in a pane's bar, and in a bar that has no room for them.
+#[test]
+fn the_ports_in_a_bar() {
+    for dark in [true, false] {
+        let word = |word: &'static str, is| Word { word: word.into(), says: "node".into(), is };
+        let host = Scripted::colored(dark);
+        let bar = vec![
+            word(":3000", WordIs::Pill(Shade::Good)),
+            word(":5173 still held — pid 4021", WordIs::Pill(Shade::Waits)),
+            word("+2", WordIs::Pill(Shade::Quiet)),
+            word(":8080 is free", WordIs::Told(Shade::Good)),
+        ];
+        host.says.replace(Says { bar, card: None });
+        let Some(mut shot) = Shot::with(host, (1_300.0, 300.0), dark) else { return };
+        shot.tab("$ npm run dev\r\n");
+        shot.update(|it, window, cx| {
+            it.perform(&Action::NewSplit(NewSplit::Right), window, cx);
+            it.perform(&Action::NewSplit(NewSplit::Right), window, cx);
+        });
+        let picture = shot.picture(if dark { "ports-dark" } else { "ports-light" });
+        let theme = ChromeTheme::of_terminal(&settings(dark));
+        let bars = Bounds::new(gpui::point(px(0.), px(40.)), size(px(1_300.), px(60.)));
+        for ink in [theme.green_text, theme.orange_text] {
+            assert!(count(&picture, bars, 1_300.0, ink) > 50, "a port isn't to be seen");
+        }
+    }
+}
+
 #[test]
 fn a_tab_that_is_suspended() {
     for dark in [true, false] {
@@ -487,6 +518,33 @@ fn a_notice_in_the_corner() {
     }
 }
 
+/// Over the window, with a name to type.
+#[test]
+fn a_question_over_the_window() {
+    for (suffix, dark, typed) in [("dark", true, ""), ("light", false, "57")] {
+        let Some(mut shot) = Shot::new((900.0, 480.0), dark) else { return };
+        shot.tab(PROMPT);
+        shot.update(|it, window, cx| {
+            let lines = "acme-server (pid 4242)\nworker (pid 4243)\n…and 55 more\n\n\
+                         Left alone:\n  terraform (pid 4300): a terraform write";
+            let asks = crate::Confirmation {
+                title: "Stop 57 processes?".into(),
+                scope: Some("Tab “web” · shop".into()),
+                is_grave: true,
+                lines: lines.lines().map(|it| it.to_owned().into()).collect(),
+                typed: Some("57".into()),
+                button: "Stop 57 Processes".into(),
+                is_destructive: true,
+                ..Default::default()
+            };
+            it.confirm(asks, |_, _, _| (), window, cx);
+            let view = it.confirming.as_ref().unwrap().view.clone();
+            view.update(cx, |it, cx| it.write(typed, cx));
+        });
+        shot.picture(&format!("confirmation-{suffix}"));
+    }
+}
+
 /// With every line of it, and room for its answers.
 #[test]
 fn a_question_in_the_corner() {
@@ -575,8 +633,9 @@ fn the_selected_tabs_branch() {
             });
             shot.update(|it, window, cx| {
                 for id in ids {
-                    let checkout = Checkout { top: top.clone(), branch: Some(branch.into()) };
-                    it.checkouts.insert(id, checkout);
+                    let branch = Some(branch.into());
+                    let checkout = Checkout { top: top.clone(), branch, repository: None };
+                    it.checkouts.insert(id, Some(checkout));
                 }
                 it.go_to(ids[0], window, cx);
             });
@@ -826,7 +885,7 @@ fn comes_back(dark: bool) {
         let name = |pane: PaneId| pane.number().to_string();
         let texts = it.shells().map(|(id, it)| (name(id), it.read(cx).printed(LINES)().unwrap()));
         let texts: HashMap<_, _> = texts.collect();
-        (it.session(|pane| Some(name(pane)), cx), texts)
+        (it.session(|pane| Some(name(pane)), |_| None, cx), texts)
     });
 
     let Some(mut shot) = Shot::new((width, height), dark) else { return };
@@ -859,4 +918,40 @@ fn what_comes_back_on_a_dark_theme() {
 #[test]
 fn what_comes_back_on_a_light_theme() {
     comes_back(false);
+}
+
+/// The app waits for its agents: the chip while they work, and while one asks.
+#[test]
+fn a_quit_that_waits() {
+    for dark in [true, false] {
+        let Some(mut shot) = Shot::new((900.0, 420.0), dark) else { return };
+        let works = shot.tab(PROMPT);
+        let asks = shot.tab(PROMPT);
+        shot.tab(PROMPT);
+        shot.runs(works, "claude");
+        shot.runs(asks, "codex");
+        shot.feed(works, "\x1b]9;4;3;0\x07");
+        shot.cx.update(crate::quit_when_done);
+        shot.cx.run_until_parked();
+        let shade = if dark { "dark" } else { "light" };
+        shot.picture(&format!("quitting-{shade}"));
+        let waits = |shot: &mut Shot| shot.cx.update(|cx| Workspace::waits_to_quit(cx).unwrap());
+        assert_eq!(waits(&mut shot).0, "Quits when 1 agent finishes");
+        shot.feed(works, "\x1b]9;4;0;0\x07");
+        shot.feed(asks, super::attending::ASKS);
+        for _ in 0..12 {
+            shot.cx.advance_clock(Duration::from_millis(500));
+            shot.cx.run_until_parked();
+        }
+        let (words, is_held) = waits(&mut shot);
+        assert!(is_held, "{words}");
+        shot.update(|it, window, cx| {
+            it.quitting_menu(gpui::point(px(560.0), px(40.0)), window, cx);
+        });
+        let picture = shot.picture(&format!("quitting-held-{shade}"));
+        let theme = shot.update(|it, _, _| it.theme);
+        let bar = Bounds::new(gpui::point(px(0.), px(0.)), size(px(900.0), px(44.0)));
+        assert!(count(&picture, bar, 900.0, theme.orange_text) > 20, "nothing says that it holds");
+        shot.cx.update(crate::quitting::stay);
+    }
 }

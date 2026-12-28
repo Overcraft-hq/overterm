@@ -40,6 +40,8 @@ impl Stage {
         stage.write(What::Keys, "[{ key: 'cmd+k', command: 'palette' }]");
         stage.write(What::Snippets, &format!("[{snippets}]"));
         stage.write(What::Layouts, "[]");
+        stage.write(What::Presets, "{\"/r/shop\":[{\"name\":\"Fix\"},{\"name\":\"Docs\"}]}");
+        stage.write(What::Setups, "{\"/r/shop\":{\"command\":\"npm ci\"}}");
         stage.write(What::Connections, "{\"connections\":[{\"kind\":\"one of tomorrow\"}]}");
         stage
     }
@@ -84,7 +86,8 @@ fn what_a_person_has_is_there_at_the_first_start() {
     let taken = stage.start();
     assert_eq!(
         taken.says().unwrap(),
-        "Took your settings, keys, 2 snippets and 1 connection from Overterm."
+        "Took your settings, keys, 2 snippets, 2 task presets, 1 task setup and 1 connection from \
+         Overterm."
     );
     assert_eq!(taken.problems, Vec::<String>::new());
     // What loosens a guard is named, and what is only a taste isn't.
@@ -132,7 +135,7 @@ fn nothing_is_written_there() {
         let mut other = other;
         let taken = other.at_start();
         files.iter().for_each(|it| is_there(it, 0o700).unwrap());
-        assert_eq!((taken.files.len(), taken.problems), (5, Vec::new()));
+        assert_eq!((taken.files.len(), taken.problems), (What::ALL.len(), Vec::new()));
     }
 }
 
@@ -158,8 +161,8 @@ fn a_file_follows_until_it_is_changed_here() {
     assert_eq!(
         import.standing().lines(),
         [
-            "Keys, snippets, layouts and connections are Overterm's, and follow it until you \
-             change them here.",
+            "Keys, snippets, layouts, task presets, task setups and connections are Overterm's, \
+             and follow it until you change them here.",
             "Settings are your own here, and stay as they are.",
         ]
     );
@@ -212,15 +215,17 @@ fn what_is_broken_is_left_and_said() {
     let stage = Stage::filled();
     stage.write(What::Settings, "{ \"terminal.fontSize\": ");
     stage.write(What::Connections, "[]");
+    stage.write(What::Presets, "[]");
     fs::remove_file(stage.theirs(What::Keys)).unwrap();
     fs::create_dir(stage.theirs(What::Keys)).unwrap();
     let taken = stage.start();
-    assert_eq!(taken.files, [(What::Snippets, 2), (What::Layouts, 0)]);
+    assert_eq!(taken.files, [(What::Snippets, 2), (What::Layouts, 0), (What::Setups, 1)]);
     assert_eq!(
         taken.problems,
         [
             "Overterm's settings weren't taken: it isn't what it should be.",
             "Overterm's keys weren't taken: it is no file.",
+            "Overterm's task presets weren't taken: it isn't what it should be.",
             "Overterm's connections weren't taken: it isn't what it should be.",
         ]
     );

@@ -84,6 +84,36 @@ fn a_name_makes_nothing_production() {
     }
 }
 
+/// A forgotten mark is news to one who marks roots, and to nobody else.
+#[test]
+fn one_who_marks_nothing_isnt_told_that_this_one_isnt_marked() {
+    let files = root("");
+    let words = |marked: &Marked| marked.judge(&about("envs/dev", &files)).words();
+    assert_eq!(words(&Marked::new([], " ", ["  ".to_owned()], [])), None);
+    // Nor of a file that can't be read, which is nothing of a mark's.
+    let half = root("resource {");
+    let nothing = Marked::default().judge(&about("envs/dev", &half));
+    assert!(nothing.words().is_none() && !nothing.mark().is_production);
+
+    let unmarked = Some("Not marked as production".to_owned());
+    let set = |set| Marked::new([("envs/other".to_owned(), set)], "", [], []);
+    // What a file would say matters only to a mark that goes by it.
+    for (marked, goes_by_files) in [
+        (by_path("envs/prod"), false),
+        (set(Set { is_writable: Some(false), ..Set::default() }), false),
+        (by_pattern(), true),
+        (Marked::new([], "", ["123456789012".to_owned()], []), true),
+        (Marked::new([], "", [], ["acme-prod".to_owned()]), true),
+    ] {
+        assert_eq!(words(&marked), unmarked);
+        let half = marked.judge(&about("envs/dev", &half));
+        assert_eq!(half.mark().is_not_known, goes_by_files);
+    }
+    let odd = Marked::new([], "prod(?!uct)", [], []);
+    assert!(words(&odd).unwrap().starts_with("May be production"));
+    assert!(odd.judge(&about("envs/dev", &files)).has_marks);
+}
+
 #[test]
 fn the_persons_pattern_is_looked_for_in_all_that_a_root_names() {
     let marked = by_pattern();
@@ -259,6 +289,23 @@ fn a_state_that_is_production_is_so_by_any_root() {
     // No longer than the mark stands.
     assert_eq!(states.under(&by_path("envs/other")), []);
     assert_eq!(states.under(&marked).len(), 1);
+}
+
+/// Two servers of one's own may each have a bucket of that name, with that key in it.
+#[test]
+fn a_mark_stays_with_the_store_that_it_is_of() {
+    let on = |more: &str| root(&S3.replace("\"acme-states\"", &format!("\"acme-states\"\n{more}")));
+    let one = on("endpoint = \"http://one.acme.test:9000\"");
+    let marked = by_path("envs/net");
+    let mut states = States::default();
+    states.learn(&marked, &about("envs/net", &one));
+    let known = states.under(&marked);
+    let is_marked = |files: &Root| {
+        why(&marked, &About { states: &known, ..about("scratch/net", files) }).is_some()
+    };
+    assert!(is_marked(&on("endpoints = {\n s3 = \"http://one.acme.test:9000/\"\n}")), "the same");
+    assert!(!is_marked(&on("endpoints = { s3 = \"http://two.acme.test:9000\" }")));
+    assert!(!is_marked(&on("")), "Amazon's");
 }
 
 #[test]

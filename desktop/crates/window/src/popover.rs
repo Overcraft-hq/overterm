@@ -274,14 +274,15 @@ fn around(color: gpui::Hsla) -> BoxShadow {
     BoxShadow::new(px(0.), px(0.), color).spread_radius(px(2.0))
 }
 
-fn tick(
+/// A box to tick, with its words.
+pub fn tick(
     id: &'static str,
-    words: &'static str,
+    words: impl Into<SharedString>,
     more: Option<SharedString>,
     is_on: bool,
     theme: &ChromeTheme,
 ) -> Stateful<Div> {
-    let side = px(14.0);
+    let (words, side): (SharedString, _) = (words.into(), px(14.0));
     let square = div()
         .flex()
         .flex_none()
@@ -298,7 +299,7 @@ fn tick(
         let more = div().text_size(px(11.0)).text_color(theme.text3).whitespace_nowrap();
         more.overflow_hidden().text_ellipsis_middle().child(it)
     });
-    stop(id, words, theme)
+    stop(id, words.clone(), theme)
         .role(Role::CheckBox)
         .aria_toggled(if is_on { Toggled::True } else { Toggled::False })
         .rounded(px(4.0))

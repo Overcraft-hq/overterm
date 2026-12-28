@@ -82,9 +82,25 @@ impl Workspace {
         }
     }
 
-    pub(crate) fn suspend(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn suspend(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.tabs.get(id) else { return };
-        let (panes, title) = (self.to_stop(tab), tab.title().to_owned());
+        self.stop(self.to_stop(tab), tab.title().to_owned(), window, cx);
+    }
+
+    /// What runs in this pane alone, its shell first.
+    pub fn suspend_pane(&mut self, pane: PaneId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.tabs.of_pane(pane) else { return };
+        let panes = self.to_stop(tab).into_iter().filter(|(id, _)| *id == pane).collect();
+        self.stop(panes, tab.title().to_owned(), window, cx);
+    }
+
+    fn stop(
+        &mut self,
+        panes: Vec<(PaneId, Entity<TerminalPane>)>,
+        title: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if panes.is_empty() || !self.host.can_suspend() {
             return;
         }
@@ -113,7 +129,7 @@ impl Workspace {
         work.detach();
     }
 
-    pub(crate) fn resume(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn resume(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.tabs.get(id) else { return };
         let of =
             |id: &PaneId| self.panes.get(id).filter(|it| it.is_suspended())?.terminal().cloned();

@@ -55,12 +55,12 @@ pub use apply::{
     ApplyEnd, ApplyHow, ApplyNow, ApplyRun, Elsewhere, Finding, Moved, NotApplied, Now, Old,
     Progress, Ready, Row, State, Stop, Unsaid, Unsaved, Unseen, Yes,
 };
-pub use ask::{Ask, Patience, Scope};
+pub use ask::{Ask, Patience, Scope, is_backends};
 pub use basis::Part;
 pub use ending::{Ending, Holds, Stopper};
 pub use find::{Asked, NotFound};
 pub use heard::{Heard, Told};
-pub use long::{Ended, Going, Init, Out, Outcome, Plan, Planned, Waiting, Work};
+pub use long::{Ended, Going, Init, Out, Outcome, Plan, Planned, Waiting, Work, no_init, no_test};
 pub use plan_file::{PlanFile, SealedPlan};
 pub use report::{Report, TestedRun, Wrong};
 pub use run::{Error, Files, Refused, Runs, Terraform};
