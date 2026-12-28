@@ -5060,6 +5060,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-api-page"
+version = "0.0.0"
+dependencies = [
+ "ghostty-config",
+ "gpui",
+ "overterm-answers",
+ "overterm-api",
+ "overterm-editor",
+ "overterm-field",
+ "overterm-platform",
+ "overterm-resource-list",
+ "overterm-syntax",
+ "overterm-terminal",
+ "overterm-window",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-api-script"
 version = "0.0.0"
 dependencies = [
@@ -5110,6 +5129,7 @@ dependencies = [
  "overterm-activity-page",
  "overterm-agent-tools",
  "overterm-agents",
+ "overterm-api-page",
  "overterm-ask",
  "overterm-ask-agent",
  "overterm-bridge",

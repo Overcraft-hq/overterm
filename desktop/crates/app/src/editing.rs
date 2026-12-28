@@ -89,6 +89,8 @@ pub struct Editing {
     pub docker: Entity<overterm_docker_page::Docker>,
     /// The same: no connection is opened before a window shows the page.
     pub databases: Entity<overterm_database_page::Databases>,
+    /// The same: no collection is read before a window shows the page.
+    pub apis: Entity<overterm_api_page::Apis>,
     pub records: Entity<Records>,
     /// Of the agents, for whoever tells what they used.
     pub logs: Logs,
@@ -178,6 +180,7 @@ impl Editing {
             processes: launch.processes.clone(),
         };
         let databases = databases(ground, &settings, cx);
+        let apis = apis(&launch, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
@@ -202,6 +205,7 @@ impl Editing {
             clusters,
             docker,
             databases,
+            apis,
             records,
             logs,
             #[cfg(target_os = "macos")]
@@ -271,6 +275,7 @@ impl Editing {
             processes: launch.processes.clone(),
         };
         let databases = databases(ground, &settings, cx);
+        let apis = apis(&launch, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let checkouts = None;
@@ -295,6 +300,7 @@ impl Editing {
             clusters,
             docker,
             databases,
+            apis,
             records,
             logs,
             #[cfg(target_os = "macos")]
@@ -350,6 +356,27 @@ fn databases(
     })
     .detach();
     databases
+}
+
+/// The app's API client, by the settings as they are and as they will be.
+fn apis(
+    launch: &Launch,
+    settings: &Entity<Settings>,
+    cx: &mut App,
+) -> Entity<overterm_api_page::Apis> {
+    let ground = overterm_api_page::Ground { platform: launch.platform.clone() };
+    let apis = overterm_api_page::Apis::new(ground, cx);
+    let wishes = settings.read(cx).apis();
+    apis.update(cx, |it, cx| it.set(wishes, cx));
+    let told = apis.clone();
+    cx.subscribe(settings, move |settings, Changed(keys), cx| {
+        if keys.iter().any(|key| key.starts_with("api.")) {
+            let wishes = settings.read(cx).apis();
+            told.update(cx, |it, cx| it.set(wishes, cx));
+        }
+    })
+    .detach();
+    apis
 }
 
 /// The app's Docker, by the settings as they are and as they will be.

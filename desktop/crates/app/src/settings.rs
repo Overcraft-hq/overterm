@@ -357,6 +357,17 @@ impl Settings {
         }
     }
 
+    /// What the API client sends with.
+    pub fn apis(&self) -> overterm_api_page::Wishes {
+        let timeout = self.number("api.timeout");
+        overterm_api_page::Wishes {
+            is_on: self.is_on("api.enabled"),
+            timeout: if timeout > 0.0 { timeout } else { 30.0 },
+            follow_redirects: self.is_on("api.followRedirects"),
+            verify_tls: self.is_on("api.verifyTLS"),
+        }
+    }
+
     pub fn databases(&self) -> overterm_database_page::Wishes {
         let rows = self.number("database.rowLimit");
         overterm_database_page::Wishes {
