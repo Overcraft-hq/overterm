@@ -51,13 +51,17 @@ mod mac {
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 let Ok(mut stream) = stream else { continue };
-                let mut asked = [0; 4096];
-                let _ = stream.read(&mut asked);
-                let answer = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{PAGE}",
-                    PAGE.len()
-                );
-                let _ = stream.write_all(answer.as_bytes());
+                // Each on its own: WebKit opens connections that it may send nothing by, and
+                // one of those would hold up all that come after it.
+                std::thread::spawn(move || {
+                    let mut asked = [0; 4096];
+                    let _ = stream.read(&mut asked);
+                    let answer = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{PAGE}",
+                        PAGE.len()
+                    );
+                    let _ = stream.write_all(answer.as_bytes());
+                });
             }
         });
         address
