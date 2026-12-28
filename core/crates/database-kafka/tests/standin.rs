@@ -1,6 +1,7 @@
 //! The driver against a stand-in Kafka broker in the test, speaking each
 //! API at its oldest version this client takes: ApiVersions, SASL (PLAIN,
-//! and SCRAM-SHA-512 with the proof checked), Metadata, ListOffsets, Fetch
+//! SCRAM-SHA-512 with the proof checked, and GSSAPI with the system's
+//! GSS-API acceptor against a real KDC — `gss`), Metadata, ListOffsets, Fetch
 //! (record batches as Produce writes them, one compressed with gzip),
 //! Produce, a group's coordinator, description and committed offsets, and
 //! the admin APIs: CreateTopics, DeleteTopics, DescribeConfigs,
@@ -101,7 +102,12 @@ struct Asked {
     body: Vec<u8>,
 }
 
-fn answer(broker: &Broker, asked: &Asked, scram: &mut Option<(String, String)>) -> Vec<u8> {
+fn answer(
+    broker: &Broker,
+    asked: &Asked,
+    scram: &mut Option<(String, String)>,
+    gss: &mut gss::State,
+) -> Vec<u8> {
     let mut w = Writer::new(false);
     let mut r = Reader::new(&asked.body, false);
     let api = versions().into_iter().find(|it| it.0.key() == asked.api).map(|it| it.0);
@@ -120,6 +126,13 @@ fn answer(broker: &Broker, asked: &Asked, scram: &mut Option<(String, String)>) 
             let wanted = r.string().unwrap().unwrap_or_default();
             w.int16(if wanted == broker.mechanism { 0 } else { 33 });
             w.array(Some(&[broker.mechanism]), |w, it| string(w, it));
+        }
+        Some(Api::SaslAuthenticate) if broker.mechanism == "GSSAPI" => {
+            let token = r.data().unwrap().unwrap_or_default();
+            let (ok, back) = gss::round(broker, gss, &token);
+            w.int16(if ok { 0 } else { 58 });
+            w.string(if ok { None } else { Some("Authentication failed during authentication due to invalid credentials with SASL mechanism GSSAPI") });
+            w.data(Some(&back));
         }
         Some(Api::SaslAuthenticate) => {
             let token = r.data().unwrap().unwrap_or_default();
@@ -475,6 +488,7 @@ fn base64(bytes: &[u8]) -> String {
 async fn serve<S: AsyncRead + AsyncWrite + Unpin>(mut socket: S, broker: Broker) {
     let mut buffer: Vec<u8> = Vec::new();
     let mut scram = None;
+    let mut gss = gss::State::default();
     let mut chunk = [0u8; 8192];
     loop {
         while buffer.len() >= 4 {
@@ -489,7 +503,7 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin>(mut socket: S, broker: Broker)
             let correlation = r.int32().unwrap();
             let _client = r.string().unwrap();
             let body = frame[frame.len() - r.remaining()..].to_vec();
-            let said = answer(&broker, &Asked { api, body }, &mut scram);
+            let said = answer(&broker, &Asked { api, body }, &mut scram, &mut gss);
             let mut out = ((said.len() + 4) as i32).to_be_bytes().to_vec();
             out.extend_from_slice(&correlation.to_be_bytes());
             out.extend(said);
@@ -576,6 +590,7 @@ impl Standin {
             user: "ot".into(),
             password: Some(Zeroizing::new(password.into())),
             mechanism: self.broker.mechanism.into(),
+            kerberos_service: String::new(),
             ssl_mode: SslMode::Disable,
             ca_file: String::new(),
             server_name: None,
@@ -652,6 +667,7 @@ fn oauth_driver(standin: &Standin, token_port: u16) -> KafkaDriver {
     .unwrap();
     let config = KafkaConfig {
         mechanism: "OAUTHBEARER".into(),
+        kerberos_service: String::new(),
         password: Some(Zeroizing::new("s3cret".into())),
         oauth: Some(Arc::new(source)),
         client_identity: None,
@@ -1118,6 +1134,7 @@ fn mtls_config() -> Arc<rustls::ServerConfig> {
 fn mtls_driver(standin: &Standin, identity: Option<ClientIdentity>) -> KafkaDriver {
     let config = KafkaConfig {
         mechanism: String::new(),
+        kerberos_service: String::new(),
         ssl_mode: SslMode::VerifyFull,
         ca_file: fixture("ca.pem").display().to_string(),
         client_identity: identity,
@@ -1241,6 +1258,7 @@ fn a_broker_whose_refusal_is_lost_is_still_said_to_want_a_certificate() {
     let config = KafkaConfig {
         host: format!("127.0.0.1:{port}"),
         mechanism: String::new(),
+        kerberos_service: String::new(),
         ssl_mode: SslMode::VerifyFull,
         ca_file: fixture("ca.pem").display().to_string(),
         registry: None,
@@ -1295,6 +1313,7 @@ fn a_client_certificate_that_cant_be_read_is_said_before_connecting() {
     let plain = Standin::start("");
     let config = KafkaConfig {
         mechanism: String::new(),
+        kerberos_service: String::new(),
         client_identity: Some(ClientIdentity { stored: None, ..pem("client.key", "") }),
         registry: None,
         ..plain.config("")
@@ -1398,4 +1417,125 @@ fn the_clusters_page_is_its_overview() {
         ]
     );
     assert_eq!(overview.notes, [format!("Broker 1: 127.0.0.1:{}", standin.broker.port)]);
+}
+
+/// GSSAPI's broker side, as Kafka's SaslServer speaks RFC 4752: the
+/// client's tokens accepted with the service's keytab, then the wrapped
+/// offer of "no security layer", then the client's wrapped answer checked.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod gss {
+    use overterm_gssapi::Acceptor;
+
+    use super::Broker;
+
+    #[derive(Default)]
+    pub struct State {
+        acceptor: Option<Acceptor>,
+        established: bool,
+        offered: bool,
+    }
+
+    /// Whether the round is accepted, and the token back.
+    pub fn round(broker: &Broker, state: &mut State, token: &[u8]) -> (bool, Vec<u8>) {
+        let seen = |said: String| broker.seen.lock().unwrap().push(said);
+        if !state.established {
+            let acceptor = state.acceptor.get_or_insert_with(|| Acceptor::new().unwrap());
+            return match acceptor.step(token) {
+                Ok(step) => {
+                    state.established = step.done;
+                    if step.done {
+                        seen(format!("GSSAPI {}", acceptor.peer().unwrap_or("?")));
+                        if step.token.is_empty() {
+                            state.offered = true;
+                            return (true, acceptor.wrap(&[1, 0, 0x10, 0]).unwrap());
+                        }
+                    }
+                    (true, step.token)
+                }
+                Err(error) => {
+                    seen(format!("GSSAPI refused: {error}"));
+                    (false, Vec::new())
+                }
+            };
+        }
+        let acceptor = state.acceptor.as_mut().unwrap();
+        if !state.offered {
+            // The client's empty message after the context: the offer.
+            state.offered = true;
+            return (true, acceptor.wrap(&[1, 0, 0x10, 0]).unwrap());
+        }
+        match acceptor.unwrap(token) {
+            Ok(reply) if reply.first() == Some(&1) => (true, Vec::new()),
+            _ => (false, Vec::new()),
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+mod gss {
+    use super::Broker;
+
+    #[derive(Default)]
+    pub struct State;
+
+    pub fn round(_: &Broker, _: &mut State, _: &[u8]) -> (bool, Vec<u8>) {
+        (false, Vec::new())
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[path = "../../gssapi/tests/realm/mod.rs"]
+mod realm;
+
+/// GSSAPI against a real KDC (`realm`): kinit's ticket signs in to the
+/// stand-in, whose acceptor checks it with the service's keytab — the
+/// principal the connection names, or the default ticket's; an empty cache
+/// says to run kinit; a service the realm hasn't is GSS's own words.
+/// Skipped, said, without MIT Kerberos's KDC tools.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn gssapi_signs_in_with_a_real_kdcs_ticket() {
+    const NAME: &str = "gssapi_signs_in_with_a_real_kdcs_ticket";
+    if std::env::var_os(realm::INNER).is_some() {
+        return gssapi_inside();
+    }
+    let Some(realm) = realm::Realm::start("ot", &["kafka/localhost", "kafka/127.0.0.1"]) else {
+        return;
+    };
+    realm.kinit("ticket");
+    realm.run_inner(NAME, "ticket", "ticket");
+    realm.run_inner(NAME, "none", "none");
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn gssapi_inside() {
+    let standin = Standin::start("GSSAPI");
+    let config = |user: &str, service: &str| KafkaConfig {
+        host: format!("localhost:{}", standin.broker.port),
+        user: user.into(),
+        password: None,
+        kerberos_service: service.into(),
+        ..standin.config("")
+    };
+    let driver = |config| KafkaDriver::new(config, standin.runtime.handle().clone());
+    if std::env::var("OVERTERM_KDC_MODE").as_deref() == Ok("none") {
+        let said = block_on(driver(config("", "")).connect()).expect_err("no ticket").to_string();
+        assert!(said.contains("Kerberos: no valid ticket on "), "{said}");
+        assert!(said.contains("run kinit in a terminal"), "{said}");
+        return;
+    }
+    for user in ["", "ot@OVERTERM.TEST"] {
+        let signed_in = driver(config(user, ""));
+        block_on(signed_in.connect()).expect("signed in with the ticket");
+        assert_eq!(run(&signed_in, "TOPICS").rows.len(), 1);
+        // The leader, advertised as 127.0.0.1: a link of its own, signed
+        // in to kafka@127.0.0.1.
+        assert_eq!(run(&signed_in, "PEEK orders 3").rows.len(), 3);
+    }
+    let seen = standin.broker.seen.lock().unwrap().clone();
+    assert!(seen.iter().filter(|it| *it == "GSSAPI ot@OVERTERM.TEST").count() >= 4, "{seen:?}");
+
+    let elsewhere = driver(config("", "kfk"));
+    let said = block_on(elsewhere.connect()).expect_err("no such service").to_string();
+    assert!(said.starts_with("Kerberos couldn't get a ticket for kfk@localhost"), "{said}");
 }

@@ -5361,6 +5361,7 @@ dependencies = [
  "lz4_flex",
  "overterm-database",
  "overterm-database-tls",
+ "overterm-gssapi",
  "overterm-logs",
  "overterm-net",
  "rustls",
@@ -5650,6 +5651,13 @@ dependencies = [
  "serde_json",
  "tempfile",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-gssapi"
+version = "0.0.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
