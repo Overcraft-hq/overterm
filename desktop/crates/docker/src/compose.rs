@@ -661,7 +661,7 @@ impl DockerPage {
 
     /// Read again when the page shows, or the tab in front moved.
     pub(crate) fn read_plan(&mut self, cx: &mut Context<Self>) {
-        let Some(directory) = self.front_folder.clone().filter(|_| self.is_shown) else { return };
+        let Some(directory) = self.front_folder.clone().filter(|_| self.reads()) else { return };
         let hub = self.hub.read(cx);
         let home = hub.home().map(Path::to_path_buf);
         let cli = hub.cli();
@@ -701,6 +701,7 @@ impl DockerPage {
         self.plan_task = Some(cx.spawn(async move |this, cx| {
             let read = read.await;
             let _ = this.update(cx, |it, cx| {
+                it.checkout = read.as_ref().map(|it| it.0.clone());
                 match read {
                     None => (it.planned, it.plan_problem) = (None, None),
                     Some((_, Ok(planned))) => (it.planned, it.plan_problem) = (planned, None),

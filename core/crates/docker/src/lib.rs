@@ -23,6 +23,7 @@ pub mod compose_ports;
 pub mod copy_in;
 pub mod database;
 pub mod detail;
+pub mod elsewhere;
 pub mod endpoint;
 pub mod engine;
 pub mod events;

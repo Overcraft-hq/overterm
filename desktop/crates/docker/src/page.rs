@@ -106,6 +106,12 @@ pub struct DockerPage {
     pub asked: Option<crate::change::Asked>,
     /// The keyboard back on the list at the next frame: a sheet went.
     pub wants_focus: bool,
+    /// The right slot's: the detail alone, of what the rail's panel picked.
+    pub alone: bool,
+    /// The rail's panel, which reads what this one has, is on screen.
+    pub rail_shown: bool,
+    /// The front tab's checkout, once its stack was looked for.
+    pub checkout: Option<std::path::PathBuf>,
     _hears: [Subscription; 4],
 }
 
@@ -175,6 +181,9 @@ impl DockerPage {
             extra: crate::sections::Extra::default(),
             asked: None,
             wants_focus: false,
+            alone: false,
+            rail_shown: false,
+            checkout: None,
             _hears,
         }
     }
@@ -199,7 +208,9 @@ impl DockerPage {
         self.wants(cx);
         if !is_shown {
             self.logs.stop(cx);
-            self.plan_task = None;
+            if !self.rail_shown {
+                self.plan_task = None;
+            }
         } else {
             self.follow_logs(cx);
             self.read_plan(cx);
@@ -207,14 +218,36 @@ impl DockerPage {
         self.make(cx);
     }
 
+    /// The rail's panel came on screen, or went: it reads the engine's list
+    /// and the checkout's stack through this one.
+    pub fn set_rail_shown(&mut self, is_shown: bool, cx: &mut Context<Self>) {
+        if self.rail_shown == is_shown {
+            return;
+        }
+        self.rail_shown = is_shown;
+        self.wants(cx);
+        if is_shown {
+            self.read_plan(cx);
+        } else if !self.is_shown {
+            self.plan_task = None;
+        }
+        self.make(cx);
+    }
+
+    /// Whether anything of it is on screen: the page, the slot or the rail.
+    pub fn reads(&self) -> bool {
+        self.is_shown || self.rail_shown
+    }
+
     /// What the app's Docker is asked for by this page now.
     fn wants(&mut self, cx: &mut Context<Self>) {
         self.read_section(cx);
-        let (own, shown, section) = (cx.entity_id(), self.is_shown, self.section);
+        let (own, shown, section) = (cx.entity_id(), self.reads(), self.section);
+        let reads_use = self.is_shown && section == Section::Containers;
         self.hub.update(cx, |it, cx| {
             it.show(own, shown, cx);
             if shown {
-                it.read_use(own, section == Section::Containers);
+                it.read_use(own, reads_use);
                 it.want(own, section.resource());
             }
         });

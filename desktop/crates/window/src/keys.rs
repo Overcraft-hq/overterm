@@ -56,6 +56,8 @@ pub(crate) fn command_of(about: &About) -> String {
         _ if about.id == "tasks" => "agents.overview".into(),
         // Beside the terminal, as the shipped app names it; full size is `browser.page`.
         _ if about.id == "browser" => "browser.toggle".into(),
+        // The rail's, as the shipped app names it; the page is `docker.page`.
+        _ if about.id == "docker-panel" => "docker.panel".into(),
         Stands::Over => format!("{}.page", about.id),
         Stands::Beside | Stands::Right => format!("{}.show", about.id),
     }
