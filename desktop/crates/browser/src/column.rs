@@ -17,7 +17,7 @@ use overterm_browser::agent_hosts::{NavigationGuard, Stopped};
 use overterm_browser::driving;
 use overterm_browser::links::url_from_typed;
 use overterm_browser::network::{Console, NetworkLog};
-use overterm_browser::status_line::{self, Facts, Mode};
+use overterm_browser::status_line::{self, Facts, Mode, Tab};
 use overterm_field::{Field, FieldColors, FieldEvent};
 use overterm_layout::TabId;
 use overterm_webview::{Config, Event, Guard, Place, State, Store, WebView, World};
@@ -108,9 +108,17 @@ pub(crate) struct Column {
     drives: HashMap<TabId, Drive>,
     /// A prompt's answer, typed by the person.
     prompt: Entity<Field>,
+    /// The drawer under the page, open at a tab.
+    drawer: Option<Tab>,
+    /// The page's storage as the drawer last read it.
+    storage: Option<Result<Vec<overterm_browser::agent_data::Storage>, String>>,
     views: HashMap<u64, Shown>,
     next: u64,
     pub(crate) is_shown: bool,
+    /// Where it shows: beside the terminal, full size over the tabs. One
+    /// browser, lent to either — never both at once.
+    aside: bool,
+    full: bool,
     store: Store,
     reading: Option<Task<()>>,
     _heard: Vec<Subscription>,
@@ -160,9 +168,13 @@ impl Column {
             ends: HashMap::new(),
             drives: HashMap::new(),
             prompt: cx.new(|cx| Field::new("Answer", cx)),
+            drawer: None,
+            storage: None,
             views: HashMap::new(),
             next: 1,
             is_shown: false,
+            aside: false,
+            full: false,
             store,
             reading: None,
             _heard: vec![field, left],
@@ -178,6 +190,46 @@ impl Column {
         };
         self.address.update(cx, |it, _| it.colors = colors);
         cx.notify();
+    }
+
+    /// Shown or put away in one of its two places: shown in one, it leaves
+    /// the other.
+    pub(crate) fn set_shown_in(
+        &mut self,
+        full: bool,
+        shown: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let other_shown = if full { self.aside } else { self.full };
+        if full {
+            self.full = shown;
+        } else {
+            self.aside = shown;
+        }
+        if shown && other_shown {
+            let workspace = self.workspace.clone();
+            window.defer(cx, move |window, cx| {
+                let _ = workspace.update(cx, |it, cx| {
+                    if full {
+                        it.close_aside(ABOUT.id, window, cx);
+                    } else {
+                        // The page over the tabs goes as its key would take it.
+                        it.show_panel(crate::BROWSER_PAGE.id, window, cx);
+                    }
+                });
+            });
+        }
+        let shown = self.aside || self.full;
+        if shown != self.is_shown {
+            self.set_shown(shown, window, cx);
+        }
+    }
+
+    /// Where it shows: beside the terminal, full size.
+    #[cfg(test)]
+    pub(crate) fn places(&self) -> (bool, bool) {
+        (self.aside, self.full)
     }
 
     pub(crate) fn set_shown(&mut self, shown: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -1139,8 +1191,15 @@ impl Column {
 
     fn close_column(&self, window: &mut Window, cx: &mut Context<Self>) {
         let workspace = self.workspace.clone();
+        let full = self.full;
         window.defer(cx, move |window, cx| {
-            let _ = workspace.update(cx, |it, cx| it.close_aside(ABOUT.id, window, cx));
+            let _ = workspace.update(cx, |it, cx| {
+                if full {
+                    it.show_panel(crate::BROWSER_PAGE.id, window, cx);
+                } else {
+                    it.close_aside(ABOUT.id, window, cx);
+                }
+            });
         });
     }
 
@@ -1298,9 +1357,11 @@ impl Column {
     }
 
     /// Under the page: how far it loaded, or why it didn't.
-    fn status(&self, shown: Option<&Shown>) -> Option<AnyElement> {
+    fn status(&self, shown: Option<&Shown>, cx: &Context<Self>) -> Option<AnyElement> {
         let theme = &self.theme;
         let shown = shown?;
+        let open = self.drawer.is_some();
+        let facts = facts_of(shown, &self.drives, self.front);
         let (words, color) = match (&shown.failed, shown.state.is_loading) {
             (Some(failed), _) => (failed.clone(), theme.orange_text),
             (None, true) => (
@@ -1308,19 +1369,16 @@ impl Column {
                 theme.text2,
             ),
             (None, false) => {
-                // What its console and network log have to say, in words.
-                let facts = facts_of(shown);
-                if !status_line::shows(Mode::Auto, &facts, false) {
+                // What its console, network log and agents have to say, in words.
+                if !status_line::shows(Mode::Auto, &facts, open) {
                     return None;
                 }
-                let color = if facts.errors > 0 || facts.failed > 0 {
-                    theme.orange_text
-                } else {
-                    theme.text2
-                };
-                (status_line::text(&facts), color)
+                let alarming = facts.errors > 0 || facts.failed > 0 || facts.actions_failed > 0;
+                (status_line::text(&facts), if alarming { theme.orange_text } else { theme.text2 })
             }
         };
+        // A press opens the drawer at what the line says first.
+        let first = status_line::parts(&facts).first().map_or(Tab::Console, |it| it.tab);
         let line = div()
             .id("status")
             .flex_none()
@@ -1334,13 +1392,236 @@ impl Column {
             .text_color(color)
             .overflow_hidden()
             .text_ellipsis()
-            .child(words);
+            .hover(|it| it.bg(theme.row_hovered))
+            .child(words)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                let next = if this.drawer.is_some() { None } else { Some(first) };
+                this.open_drawer(next, window, cx);
+            }));
         Some(line.into_any_element())
+    }
+
+    /// The drawer under the page, at `tab`, or shut.
+    pub(crate) fn open_drawer(
+        &mut self,
+        tab: Option<Tab>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.drawer = tab;
+        if tab == Some(Tab::Storage) {
+            self.read_storage(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// The page's stored keys and values, read for the person.
+    fn read_storage(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = self.active_view(cx) else {
+            self.storage = None;
+            return;
+        };
+        let mut arguments = serde_json::Map::new();
+        arguments.insert("values".into(), true.into());
+        arguments.insert("limit".into(), overterm_browser::agent_data::STORAGE_KEYS.into());
+        arguments.insert("valueLimit".into(), 2_000.into());
+        let script = overterm_browser::agent::script(overterm_browser::agent::STORAGE, &arguments);
+        let ran = view.call(&script, World::Agent);
+        cx.spawn_in(window, async move |this, cx| {
+            let read = match ran.await {
+                Ok(Ok(raw)) => {
+                    serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&raw)
+                        .map(|it| overterm_browser::agent::storages(&it))
+                        .map_err(|it| it.to_string())
+                }
+                Ok(Err(error)) => Err(error),
+                Err(_) => Err("The page went away.".to_owned()),
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.storage = Some(read);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// The drawer's lines for `tab`, newest last.
+    pub(crate) fn drawer_lines(&self, tab: Tab, cx: &App) -> Vec<(String, bool)> {
+        let Some(shown) = self.active_shown(cx) else { return Vec::new() };
+        match tab {
+            Tab::Console => shown
+                .console
+                .entries()
+                .iter()
+                .map(|it| (format!("[{}] {}", it.level, it.message), it.level == "error"))
+                .collect(),
+            Tab::Network => {
+                let available = shown.view.as_ref().is_some_and(|it| it.records_network());
+                if !available {
+                    return vec![(overterm_browser::network::UNAVAILABLE.to_owned(), false)];
+                }
+                shown
+                    .network
+                    .requests()
+                    .iter()
+                    .map(|it| {
+                        let line = format!(
+                            "#{} {} {} {} {} {}",
+                            it.id,
+                            it.method,
+                            overterm_browser::network::status(it),
+                            it.kind.name(),
+                            overterm_browser::network::duration(it),
+                            it.url
+                        );
+                        (line, it.is_failed())
+                    })
+                    .collect()
+            }
+            Tab::Storage => match &self.storage {
+                None => vec![("Reading…".to_owned(), false)],
+                Some(Err(error)) => vec![(format!("Couldn't be read: {error}"), true)],
+                Some(Ok(storages)) => storages
+                    .iter()
+                    .flat_map(|storage| {
+                        let head = match &storage.error {
+                            Some(error) => (
+                                format!("{}: couldn't be read ({error})", storage.kind.name()),
+                                true,
+                            ),
+                            None => {
+                                (format!("{} — {} keys", storage.kind.name(), storage.count), false)
+                            }
+                        };
+                        let items = storage.items.iter().map(|it| {
+                            (
+                                format!("  {} = {}", it.key, it.value.clone().unwrap_or_default()),
+                                false,
+                            )
+                        });
+                        std::iter::once(head).chain(items).collect::<Vec<_>>()
+                    })
+                    .collect(),
+            },
+            Tab::Agent => {
+                let lines = shown.actions.lines(clock);
+                let failed =
+                    |line: &String| line.contains("— failed") || line.contains("— refused");
+                lines
+                    .into_iter()
+                    .map(|it| {
+                        let bad = failed(&it);
+                        (it, bad)
+                    })
+                    .collect()
+            }
+        }
+    }
+
+    /// Under the page: its console, network log, storage and what agents did.
+    fn drawer_view(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        let tab = self.drawer?;
+        let theme = &self.theme;
+        let tabs = status_line::tabs(true).into_iter().map(|it| {
+            let on = it == tab;
+            div()
+                .id(SharedString::from(format!("drawer {}", it.name())))
+                .px(px(8.0))
+                .py(px(2.0))
+                .rounded(px(5.0))
+                .when(on, |it| it.bg(theme.tab).border_1().border_color(theme.tab_edge))
+                .text_color(if on { theme.text } else { theme.text2 })
+                .child(it.title())
+                .on_click(
+                    cx.listener(move |this, _, window, cx| this.open_drawer(Some(it), window, cx)),
+                )
+        });
+        let clear = (tab != Tab::Storage).then(|| {
+            div().id("drawer clear").px(px(6.0)).text_color(theme.text2).child("Clear").on_click(
+                cx.listener(move |this, _, _, cx| {
+                    if let Some(id) = this.pages().and_then(|it| it.active()).map(|it| it.id)
+                        && let Some(shown) = this.views.get_mut(&id)
+                    {
+                        match tab {
+                            Tab::Console => shown.console.clear(),
+                            Tab::Network => shown.network.clear(),
+                            Tab::Agent => shown.actions.clear(),
+                            Tab::Storage => {}
+                        }
+                    }
+                    cx.notify();
+                }),
+            )
+        });
+        let close = button("close the drawer", Icon::CLOSE, px(18.0), "Close", theme)
+            .on_click(cx.listener(|this, _, window, cx| this.open_drawer(None, window, cx)));
+        let head = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(4.0))
+            .px(px(8.0))
+            .h(px(28.0))
+            .border_b_1()
+            .border_color(theme.border)
+            .children(tabs)
+            .child(div().flex_1())
+            .children(clear)
+            .child(close);
+        let lines = self.drawer_lines(tab, cx);
+        let empty = lines.is_empty();
+        let rows = lines.into_iter().map(|(line, bad)| {
+            div()
+                .px(px(8.0))
+                .text_color(if bad { theme.orange_text } else { theme.text })
+                .child(line)
+        });
+        let body = div()
+            .id("drawer lines")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .font(plain())
+            .text_size(px(11.0))
+            .py(px(4.0))
+            .when(empty, |it| {
+                it.child(div().px(px(8.0)).text_color(theme.text3).child("Nothing yet."))
+            })
+            .children(rows);
+        let drawer = div()
+            .id("drawer")
+            .flex_none()
+            .h(px(200.0))
+            .flex()
+            .flex_col()
+            .border_t_1()
+            .border_color(theme.border)
+            .bg(theme.card)
+            .text_size(px(11.0))
+            .child(head)
+            .child(body);
+        Some(drawer.into_any_element())
     }
 }
 
-/// What a page's console and network log have to say.
-fn facts_of(shown: &Shown) -> Facts {
+/// A row's time, on this Mac's clock.
+fn clock(at: f64) -> String {
+    let time = jiff::Timestamp::from_microsecond((at * 1_000_000.0) as i64).unwrap_or_default();
+    time.to_zoned_datetime(jiff::tz::TimeZone::system()).strftime("%H:%M:%S").to_string()
+}
+
+/// What a page's console, network log and agents have to say.
+fn facts_of(shown: &Shown, drives: &HashMap<TabId, Drive>, front: Option<TabId>) -> Facts {
+    let _ = (drives, front);
+    let rows = shown.actions.rows();
+    let refused = rows
+        .iter()
+        .filter(|it| matches!(it.outcome, overterm_browser::actions::Outcome::Refused(_)))
+        .count();
+    let failed = rows
+        .iter()
+        .filter(|it| matches!(it.outcome, overterm_browser::actions::Outcome::Failed(_)))
+        .count();
     let entries = shown.console.entries();
     let count = |level: &str| entries.iter().filter(|it| it.level == level).count();
     Facts {
@@ -1350,6 +1631,9 @@ fn facts_of(shown: &Shown) -> Facts {
         requests: shown.network.requests().len(),
         failed: shown.network.failed_count(),
         network_available: shown.view.as_ref().is_some_and(|it| it.records_network()),
+        actions: rows.len(),
+        refused,
+        actions_failed: failed,
         ..Facts::default()
     }
 }
@@ -1369,7 +1653,8 @@ impl Render for Column {
         }
         let shown = active.and_then(|it| self.views.get(&it));
         let state = shown.map(|it| it.state.clone()).unwrap_or_default();
-        let status = self.status(shown);
+        let status = self.status(shown, cx);
+        let drawer = self.drawer_view(cx);
         let theme = &self.theme;
         div()
             .id("browser")
@@ -1396,6 +1681,7 @@ impl Render for Column {
             .children(self.driving_band(cx))
             .children(self.dialog_band(cx))
             .child(div().flex_1().min_h_0().child(self.page(cx)))
+            .children(drawer)
             .children(status)
     }
 }

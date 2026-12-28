@@ -45,6 +45,17 @@ pub static BROWSER: About = About {
     commands: &[],
 };
 
+/// The same browser, full size over the tabs (⌥⌘L): the column lent, never
+/// a second browser.
+pub static BROWSER_PAGE: About = About {
+    id: "browser-page",
+    name: "Browser Full Size",
+    icon: Icon::GLOBE,
+    key: Some(("alt-cmd-l", "ctrl-shift-x l")),
+    stands: Stands::Over,
+    commands: &[],
+};
+
 /// What the person set, read when it is used.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Wishes {
@@ -107,6 +118,11 @@ impl BrowserPanel {
         Self(column)
     }
 
+    /// The same column, full size over the tabs.
+    pub fn page(&self) -> BrowserPage {
+        BrowserPage(self.0.clone())
+    }
+
     /// Opens an address among the pages of the tab in front, where
     /// `BrowserLinks` puts a link from outside the browser.
     pub fn open(&self, address: &str, window: &mut Window, cx: &mut App) {
@@ -128,7 +144,37 @@ impl Panel for BrowserPanel {
     }
 
     fn set_shown(&self, shown: bool, window: &mut Window, cx: &mut App) {
-        self.0.update(cx, |it, cx| it.set_shown(shown, window, cx));
+        self.0.update(cx, |it, cx| it.set_shown_in(false, shown, window, cx));
+    }
+
+    fn look_at(&self, _: &Front, _: &mut Window, _: &mut App) {}
+
+    fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
+        self.0.update(cx, |it, cx| {
+            it.theme = *theme;
+            it.color(cx);
+        });
+    }
+}
+
+/// The column as the page over the tabs has it: the same one.
+pub struct BrowserPage(Entity<Column>);
+
+impl Panel for BrowserPage {
+    fn about(&self) -> &'static About {
+        &BROWSER_PAGE
+    }
+
+    fn view(&self) -> AnyView {
+        self.0.clone().into()
+    }
+
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.0.read(cx).focus.clone()
+    }
+
+    fn set_shown(&self, shown: bool, window: &mut Window, cx: &mut App) {
+        self.0.update(cx, |it, cx| it.set_shown_in(true, shown, window, cx));
     }
 
     fn look_at(&self, _: &Front, _: &mut Window, _: &mut App) {}
