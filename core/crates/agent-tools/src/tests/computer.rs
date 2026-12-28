@@ -106,7 +106,8 @@ fn the_tools_are_the_ones_that_swift_has() {
             // Nothing is production that nobody has marked.
             .replace("it isn't production", "it isn’t marked as production");
         let text = text.replace("macOS", "the system").replace("This Mac", "This computer");
-        text.replace('’', "'")
+        // Read again: in which order an object is written depends on what else is built.
+        serde_json::from_str::<Value>(&text.replace('’', "'")).unwrap()
     };
     for own in &ours {
         let theirs = swift.cases().iter().find(|case| case.answer["name"] == own["name"]);
