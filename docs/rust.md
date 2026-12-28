@@ -85,6 +85,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
 | `desktop/crates/activity` | the Activity page: every process and port of the computer, read only while it shows |
 | `desktop/crates/disk` | the Disk page: what each checkout and each tool's cache takes, read only while it shows |
+| `desktop/crates/db` | the Databases page (⌥⌘B): the saved connections in their groups, schemas and tables under an opened one, the connection form (secrets to the platform's store, never the file); opened and read only while it shows |
 | `desktop/crates/docker` | the Docker page (⌥⌘P): containers by compose project with their CPU and memory, images, volumes, networks, a container's overview, log and events beside the list; read only while it shows |
 | `desktop/crates/resource-list` | the list of any page that shows many of one kind: columns, sort, choice and keys, its rows the page's |
 | `desktop/crates/chart-view` | a chart over time, drawn: one for every page that has any |
@@ -356,10 +357,9 @@ LICENSE; `make rust-licenses CHECK=1` refuses the old pin).
 #### What the packaging must do for DuckDB
 
 Linux's packager is `desktop/packaging/linux` (#166), Windows'
-`desktop/packaging/windows` (#168) — Packages, below; macOS's bundle is still
-to come, and `overterm-app` doesn't depend on the database drivers yet. When it does, the library is linked by name and
-found by the loader at run time, never from the build machine's folder. Each
-packager then has to do the following.
+`desktop/packaging/windows` (#168) — Packages, below; macOS's is `overterm-bundle`. `overterm-app` links the library by name (the Databases page
+depends on the drivers) when the build found it, and the loader finds it at run time, never
+from the build machine's folder. Each packager does the following.
 
 - **Build with `OVERTERM_DUCKDB_REQUIRED=1`.** A release without the library
   builds otherwise, and its DuckDB kind only says so when it connects.
@@ -380,6 +380,10 @@ packager then has to do the following.
     `strip` or `lipo` happens before signing.
   - Check: `otool -l` on the binary shows the `LC_RPATH`, and the bundle opens
     a DuckDB connection with `DYLD_*` unset.
+  - `overterm-bundle` does all of this when `overterm-app` names the library: it takes the
+    one `database-duckdb`'s build script left beside the programs, copies it to
+    `Contents/Frameworks`, adds the rpath with `install_name_tool` and signs it before the
+    programs. A build without the library carries none.
 - **Linux.**
   - Ship `libduckdb.so` in the package's own library folder: the AppImage's
     `usr/lib`, or the .deb's `/usr/lib/overterm`. Never the system's
@@ -3475,6 +3479,23 @@ which section it shows and what the person made of each.
 - **The page runs no `docker` itself.** A shell (`e`), a followed log (`t`) and a project's up
   (`u`) and down (`D`) are typed into a new tab for Return (`Types`), so tests record them. An
   isolated run reaches no engine but `OVERTERM_DOCKER_HOST`'s.
+
+## The Databases page (`overterm-database-page`)
+
+`desktop/crates/db` is the page (⌥⌘B, or Ctrl+Shift+X and B), over the window as Docker's
+is: Swift's panel and its consoles in one place, so the app's editor tabs and the sidebar are
+left as they are. `Databases` is the app's: the store over `connections.json` (Swift's file
+and keychain items), the drivers (`overterm-database-drivers`, with a runtime of their own,
+made at the first connection opened), and a `Session` a connection. `DatabasePage` is a
+window's: the tree, what is open of it, the form.
+
+- **It reads only while it shows.** Hidden, nothing is opened and no catalog read; a session
+  open stays open. A schema's tables are read as it opens.
+- **The form** (`form`, pure; `sheet`) asks what Swift's asks for each kind. A secret typed
+  stays in memory (`secret`: dots, never copied out) until Save hands it to the store, which
+  gives it to the platform's secret store (an isolated run's in memory); the file never has
+  it. Test Connection opens a driver of its own and closes it.
+- **Every change that can't be undone asks first**: Delete (its secrets go with it).
 
 ## The Kubernetes page (`overterm-kubernetes`)
 
