@@ -12,6 +12,7 @@
 pub mod edit;
 pub mod monitor;
 mod tls;
+pub mod users;
 mod wire;
 
 use std::future::Future;
