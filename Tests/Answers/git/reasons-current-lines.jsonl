@@ -1,0 +1,5 @@
+{"answer":[[[60,62]],[[5,15]]],"input":[{"hunks":[[50,3,50,3]],"reason":"first","time":1},{"hunks":[[5,1,5,11]],"reason":"second","time":2}]}
+{"answer":[[[1,2]],[[12,12],[22,22]]],"input":[{"hunks":[[1,0,1,2]],"reason":"b","time":5},{"hunks":[[10,2,10,0],[20,1,20,1]],"reason":"a","time":1}]}
+{"answer":[[[1,1]],[[1,3]]],"input":[{"hunks":[[1,1,1,1]],"reason":"same time a","time":3},{"hunks":[[1,1,1,3]],"reason":"same time b","time":3}]}
+{"answer":[[[4,5]],[[1,1]]],"input":[{"hunks":[[4,1,4,2]],"reason":"no time"},{"hunks":[[1,1,1,1]],"reason":"timed","time":1}]}
+{"answer":[],"input":[]}

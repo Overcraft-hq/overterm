@@ -1,0 +1,17 @@
+{"answer":"diff","input":{"subject":"diff: cards fold"}}
+{"answer":"build/ci","input":{"subject":"build/ci: pin it"}}
+{"answer":null,"input":{"subject":"Fix the thing"}}
+{"answer":null,"input":{"subject":"Note to self: this is a sentence"}}
+{"answer":null,"input":{"subject":"diff: "}}
+{"answer":"a","input":{"subject":"a: b"}}
+{"answer":null,"input":{"subject":": nothing"}}
+{"answer":null,"input":{"subject":"-dash: x"}}
+{"answer":null,"input":{"subject":"_u: x"}}
+{"answer":"1abc","input":{"subject":"1abc: x"}}
+{"answer":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","input":{"subject":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: x"}}
+{"answer":null,"input":{"subject":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: x"}}
+{"answer":null,"input":{"subject":"tab:no space"}}
+{"answer":"ünï","input":{"subject":"ünï: code"}}
+{"answer":null,"input":{"subject":"a b: c"}}
+{"answer":null,"input":{"subject":"area:  "}}
+{"answer":"x","input":{"subject":"x: y: z"}}
