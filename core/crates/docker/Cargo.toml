@@ -13,6 +13,7 @@ workspace = true
 jiff.workspace = true
 futures = { workspace = true, features = ["executor"] }
 overterm-command-line = { path = "../command-line" }
+overterm-database = { path = "../database" }
 overterm-logs = { path = "../logs" }
 overterm-masking = { path = "../masking" }
 overterm-net = { path = "../net" }

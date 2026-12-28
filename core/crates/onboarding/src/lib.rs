@@ -3,11 +3,13 @@
 //! ([`first_run`]); what a fresh install sets once ([`fresh_install`]); the
 //! welcome sheet ([`welcome`]); the Start card's steps and tips
 //! ([`start_state`]) and every sentence it says ([`start_text`]); the setup
-//! check's rows ([`setup_check`]). What is looked at on the computer, and
-//! when, is the app's: these take the facts.
+//! check's rows ([`setup_check`]), and what it finds — where each agent's CLI
+//! is, by the PATH and a few known places, looking and never running
+//! ([`probe`]). When it is looked at is the app's.
 
 pub mod first_run;
 pub mod fresh_install;
+pub mod probe;
 pub mod setup_check;
 pub mod start_state;
 pub mod start_text;

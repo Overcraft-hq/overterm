@@ -1,0 +1,14 @@
+{"answer":{"lower":"README gets a line","upper":"README gets a line"},"input":{"text":"README gets a line"}}
+{"answer":{"lower":"add it","upper":"Add it"},"input":{"text":"Add it"}}
+{"answer":{"lower":"add it","upper":"Add it"},"input":{"text":"add it"}}
+{"answer":{"lower":"fooBar x","upper":"fooBar x"},"input":{"text":"fooBar x"}}
+{"answer":{"lower":"a.txt y","upper":"a.txt y"},"input":{"text":"a.txt y"}}
+{"answer":{"lower":"émile","upper":"Émile"},"input":{"text":"Émile"}}
+{"answer":{"lower":"émile","upper":"Émile"},"input":{"text":"émile"}}
+{"answer":{"lower":"","upper":""},"input":{"text":""}}
+{"answer":{"lower":" leading","upper":" leading"},"input":{"text":" leading"}}
+{"answer":{"lower":"ßtart","upper":"SStart"},"input":{"text":"ßtart"}}
+{"answer":{"lower":"x","upper":"X"},"input":{"text":"X"}}
+{"answer":{"lower":"x","upper":"X"},"input":{"text":"x"}}
+{"answer":{"lower":"ǆx","upper":"Ǆx"},"input":{"text":"ǅx"}}
+{"answer":{"lower":"Ab1 c","upper":"Ab1 c"},"input":{"text":"Ab1 c"}}

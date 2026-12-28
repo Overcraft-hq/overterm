@@ -1,0 +1,15 @@
+{"answer":["localhost",50051,false,""],"input":"grpc://localhost:50051"}
+{"answer":["api.test",443,true,""],"input":"grpcs://api.test"}
+{"answer":["api.test",8443,true,"/v1"],"input":"api.test:8443/v1/"}
+{"answer":["127.0.0.1",9000,false,""],"input":"127.0.0.1:9000"}
+{"answer":["[::1]",9000,false,""],"input":"[::1]:9000"}
+{"answer":["x.test",80,false,""],"input":"http://x.test"}
+{"answer":null,"input":""}
+{"answer":["API.test",443,true,"/a/b"],"input":"  https://API.test//a/b/  "}
+{"answer":null,"input":"grpc://"}
+{"answer":["localhost",80,false,""],"input":"localhost"}
+{"answer":["LOCALHOST",1,false,""],"input":"LOCALHOST:1"}
+{"answer":["host",443,true,""],"input":"host:"}
+{"answer":["host",443,true,""],"input":"user@host"}
+{"answer":["grpcs",80,false,"/x"],"input":"grpc://grpcs://x"}
+{"answer":["x.test",99999,true,""],"input":"x.test:99999"}

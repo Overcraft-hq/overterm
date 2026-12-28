@@ -1,0 +1,3 @@
+{"answer":"Parent\n\nBody\n\nChild\n","input":{"commit":" Child \n","parent":"Parent\n\nBody\n"}}
+{"answer":"Only\n","input":{"commit":"Only","parent":""}}
+{"answer":"\n","input":{"commit":"","parent":""}}

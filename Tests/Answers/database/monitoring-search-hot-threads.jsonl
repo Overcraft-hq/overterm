@@ -1,0 +1,2 @@
+{"answer":["Hot thread: 45.2% (90.4ms out of 200ms) cpu usage by thread 'search[T#1]'","Hot thread: 10.0% (20ms out of 200ms) cpu usage by thread 'write[T#2]'"],"input":"::: {node-1}{abc}\n   Hot threads at 2026-01-01, interval=200ms:\n   \n   45.2% (90.4ms out of 200ms) cpu usage by thread 'search[T#1]'\n  10.0% (20ms out of 200ms) cpu usage by thread 'write[T#2]'\n"}
+{"answer":[],"input":""}

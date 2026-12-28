@@ -1,0 +1,7 @@
+{"answer":"make build","input":{"command":"make build","cwd":"/repo/my repo","root":"/repo/my repo"}}
+{"answer":"(cd '/repo/my repo' && make build)","input":{"command":"make build","cwd":"/repo","root":"/repo/my repo"}}
+{"answer":"(cd '/repo/my repo' && make build)","input":{"command":"make build","cwd":null,"root":"/repo/my repo"}}
+{"answer":"ls","input":{"command":"ls","cwd":"/repo/acme","root":"/repo/acme/"}}
+{"answer":"ls","input":{"command":"ls","cwd":"/repo/acme","root":"/repo/acme/./x/.."}}
+{"answer":"ls","input":{"command":"ls","cwd":"/repo/acme/sub/..","root":"/repo/acme"}}
+{"answer":"(cd '/repo/it'\\''s' && ls)","input":{"command":"ls","cwd":"/elsewhere","root":"/repo/it's"}}

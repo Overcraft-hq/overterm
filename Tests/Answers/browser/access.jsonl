@@ -1,0 +1,26 @@
+{"answer":"open","input":{"origin":"tab","setting":"tab"}}
+{"answer":"locked","input":{"origin":"full","setting":"tab"}}
+{"answer":"open","input":{"origin":"agent","setting":"tab"}}
+{"answer":"Agents can see pages a tab opens; one opened full size is locked","input":{"label":"tab"}}
+{"answer":"locked","input":{"origin":"tab","setting":"locked"}}
+{"answer":"locked","input":{"origin":"full","setting":"locked"}}
+{"answer":"open","input":{"origin":"agent","setting":"locked"}}
+{"answer":"Every new page starts locked","input":{"label":"locked"}}
+{"answer":"open","input":{"origin":"tab","setting":"open"}}
+{"answer":"open","input":{"origin":"full","setting":"open"}}
+{"answer":"open","input":{"origin":"agent","setting":"open"}}
+{"answer":"Every new page starts open to the tab's agents","input":{"label":"open"}}
+{"answer":"askFirst","input":{"origin":"tab","setting":"ask"}}
+{"answer":"askFirst","input":{"origin":"full","setting":"ask"}}
+{"answer":"open","input":{"origin":"agent","setting":"ask"}}
+{"answer":"Ask at an agent's first call on a page","input":{"label":"ask"}}
+{"answer":"This tab's agents can see this page. Click to lock it: no agent sees it, and it stays when you switch tabs.","input":{"chipTip":false}}
+{"answer":"Lock — no agent can see it","input":{"tabHasAgent":false,"toggleTitle":false}}
+{"answer":"Lock — agents in this tab will no longer see it","input":{"tabHasAgent":true,"toggleTitle":false}}
+{"answer":"Locked: no agent can see this page, and it stays when you switch tabs. Click to let this tab's agents see it.","input":{"chipTip":true}}
+{"answer":"Unlock — agents in this tab will be able to see it","input":{"tabHasAgent":false,"toggleTitle":true}}
+{"answer":"Unlock — agents in this tab will be able to see it","input":{"tabHasAgent":true,"toggleTitle":true}}
+{"answer":"Let the agent use this page?","input":"askTitle"}
+{"answer":"Claude Code in the tab “feat/x” wants to use this page: read it, click, type, run scripts. Allow to let this tab's agents see it; Lock to keep every agent off it.","input":{"askDetail":"Claude Code in the tab “feat/x”"}}
+{"answer":"The pages changed while the call waited: nothing was done. browser_tabs lists them as they are now.","input":"pagesChanged"}
+{"answer":"The person locked this page: no agent can see it. browser_tabs lists this tab's other pages.","input":"lockedAtAsk"}

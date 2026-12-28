@@ -1,0 +1,15 @@
+{"answer":false,"input":"1051.17.7"}
+{"answer":false,"input":"1155.3"}
+{"answer":true,"input":"1155.4"}
+{"answer":true,"input":"1155.10"}
+{"answer":true,"input":"1200.1"}
+{"answer":true,"input":"1155.4.0"}
+{"answer":false,"input":"1155"}
+{"answer":true,"input":"1156"}
+{"answer":false,"input":""}
+{"answer":true,"input":"abc"}
+{"answer":false,"input":"1155.3a"}
+{"answer":false,"input":"999.999"}
+{"answer":true,"input":"01155.4"}
+{"answer":true,"input":"1155.04"}
+{"answer":false,"input":null}

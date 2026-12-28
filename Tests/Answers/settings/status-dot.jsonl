@@ -1,0 +1,8 @@
+{"answer":{"shape":"dot","word":"OK"},"input":{"differentiate":false,"kind":"good"}}
+{"answer":{"shape":{"symbol":"checkmark.circle.fill"},"word":"OK"},"input":{"differentiate":true,"kind":"good"}}
+{"answer":{"shape":"dot","word":"Failed"},"input":{"differentiate":false,"kind":"failed"}}
+{"answer":{"shape":{"symbol":"xmark.circle.fill"},"word":"Failed"},"input":{"differentiate":true,"kind":"failed"}}
+{"answer":{"shape":"dot","word":"In progress"},"input":{"differentiate":false,"kind":"pending"}}
+{"answer":{"shape":"ring","word":"In progress"},"input":{"differentiate":true,"kind":"pending"}}
+{"answer":{"shape":"dot","word":"Idle"},"input":{"differentiate":false,"kind":"idle"}}
+{"answer":{"shape":"dot","word":"Idle"},"input":{"differentiate":true,"kind":"idle"}}

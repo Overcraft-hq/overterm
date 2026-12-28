@@ -1,0 +1,2 @@
+{"answer":["push","--force-with-lease=feat/a:refs/remotes/origin/feat/a","origin","feat/a:feat/a"],"input":{"branch":"feat/a","remote":"origin","target":"feat/a"}}
+{"answer":["push","--force-with-lease=remote-name:refs/remotes/fork/remote-name","fork","local:remote-name"],"input":{"branch":"local","remote":"fork","target":"remote-name"}}

@@ -1,0 +1,10 @@
+{"answer":[],"input":{"text":""}}
+{"answer":[],"input":{"text":"not json"}}
+{"answer":[],"input":{"text":"{\"name\":\"x\"}"}}
+{"answer":[["build","tsc"],["dev","vite"],["postinstall","x"],["test","vitest"]],"input":{"text":"{\"name\":\"x\",\"scripts\":{\"test\":\"vitest\",\"build\":\"tsc\",\"prebuild\":\"rm -rf dist\",\"postinstall\":\"x\",\"dev\":\"vite\"}}"}}
+{"answer":[["c","ok"]],"input":{"text":"{\"scripts\":{\"\":\"empty\",\"a\":1,\"b\":null,\"pre\":\"p\",\"post\":\"q\",\"prepre\":\"x\",\"c\":\"ok\"}}"}}
+{"answer":[],"input":{"text":"{\"scripts\":[]}"}}
+{"answer":[],"input":{"text":"[]"}}
+{"answer":[["10","n"],["9","m"],["Beta","b"],["Zeta","z"],["_x","u"],["alpha","a"],["éclair","e"]],"input":{"text":"{\"scripts\":{\"Zeta\":\"z\",\"alpha\":\"a\",\"Beta\":\"b\",\"éclair\":\"e\",\"_x\":\"u\",\"10\":\"n\",\"9\":\"m\"}}"}}
+{"answer":[["x","a"]],"input":{"text":"{\"scripts\":{\"x\":\"a\",\"x\":\"b\"}}"}}
+{"answer":[["a b","echo"],["it's","echo"],["lint:fix","eslint --fix"]],"input":{"text":"{\"scripts\":{\"lint:fix\":\"eslint --fix\",\"a b\":\"echo\",\"it's\":\"echo\"}}"}}

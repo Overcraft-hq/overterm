@@ -1,0 +1,4 @@
+{"answer":null,"input":{"exists":[]}}
+{"answer":"/opt/homebrew/Caskroom/overterm","input":{"exists":["/opt/homebrew/Caskroom/overterm"]}}
+{"answer":"/usr/local/Caskroom/overterm","input":{"exists":["/usr/local/Caskroom/overterm"]}}
+{"answer":"/opt/homebrew/Caskroom/overterm","input":{"exists":["/usr/local/Caskroom/overterm","/opt/homebrew/Caskroom/overterm"]}}

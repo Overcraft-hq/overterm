@@ -1,0 +1,5 @@
+{"answer":"no such node","input":"{\"node_failures\":[{\"type\":\"failed_node_exception\",\"reason\":\"Failed node [x]\",\"caused_by\":{\"reason\":\"no such node\"}}]}"}
+{"answer":"task not found","input":"{\"task_failures\":[{\"task_id\":3,\"node_id\":\"x\",\"reason\":\"task not found\"}]}"}
+{"answer":"{\"task_id\":3}","input":"{\"task_failures\":[{\"task_id\":3}]}"}
+{"answer":null,"input":"{\"nodes\":{}}"}
+{"answer":null,"input":"not json"}

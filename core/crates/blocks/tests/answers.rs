@@ -228,3 +228,11 @@ fn the_whole_output() {
         }
     });
 }
+
+#[test]
+fn the_file_it_is_saved_to() {
+    load("blocks", "file-name").check(|input| {
+        let at: jiff::civil::DateTime = input["at"].as_str().expect("at").parse().expect("a time");
+        json!(export::file_name(input["title"].as_str().expect("title"), at))
+    });
+}
