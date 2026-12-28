@@ -221,9 +221,9 @@ impl<A> Drop for Kept<A> {
 /// One cluster, as somebody looks at it: what it serves, kept right, and what they
 /// follow of it.
 pub struct Client {
-    ways: Ways,
-    context: Context,
-    whose: For,
+    pub(crate) ways: Ways,
+    pub(crate) context: Context,
+    pub(crate) whose: For,
     cluster: Arc<Kept<Cluster>>,
 }
 
@@ -386,7 +386,7 @@ enum Woken {
 
 type Out = FuturesUnordered<Abortable<BoxFuture<'static, (Request, Came)>>>;
 
-fn keep<A: Asks>(
+pub(crate) fn keep<A: Asks>(
     ways: &Ways,
     context: &Context,
     prometheus: Option<Service>,

@@ -21,6 +21,7 @@
 mod client;
 mod context;
 mod files;
+mod gitops;
 mod kubeconfig;
 mod kubectl;
 pub mod pin;
@@ -32,6 +33,7 @@ mod ways;
 pub use client::{Asks, Client, Kept, seed};
 pub use context::{Context, Contexts, Groups, Heading};
 pub use files::{Kubeconfigs, Reading, Unread, Why};
+pub use gitops::{Marked, OpenApp};
 pub use kubeconfig::{Auth, Program};
 pub use kubectl::Kubectl;
 pub use proxy::Proxy;
