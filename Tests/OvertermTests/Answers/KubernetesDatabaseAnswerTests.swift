@@ -2,6 +2,7 @@ import Foundation
 import XCTest
 
 @testable import OvertermDatabase
+@testable import OvertermDocker
 @testable import OvertermKubernetes
 
 /// `d` on a database pod as Overterm reads it, for the Rust side
