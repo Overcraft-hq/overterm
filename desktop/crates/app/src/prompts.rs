@@ -61,9 +61,9 @@ struct Waiting {
 }
 
 impl Waiting {
-    fn new(terminal: &Entity<TerminalPane>) -> Self {
+    fn of(terminal: WeakEntity<TerminalPane>) -> Self {
         Self {
-            terminal: terminal.downgrade(),
+            terminal,
             queue: Queue::default(),
             agent: None,
             began: None,
@@ -128,7 +128,7 @@ impl Prompts {
                 this.panes.remove(&id);
             });
             gone.detach();
-            Waiting::new(terminal)
+            Waiting::of(terminal.downgrade())
         })
     }
 

@@ -42,25 +42,36 @@ fn is_there(rig: &Rig, cx: &mut TestAppContext) {
     });
 }
 
-/// What one of its hooks posts.
-fn posts(rig: &Rig, event: Value) {
+/// Where the hooks of the agent that began last post, and its pane's token.
+fn way(rig: &Rig) -> (String, String) {
     let all = std::fs::read_to_string(rig.home.join("claude.env")).unwrap();
     let named = |name: &str| {
         all.lines().find_map(|it| it.strip_prefix(name)?.strip_prefix('=')).unwrap().to_owned()
     };
-    let (address, key) = (named("OVERTERM_HOOK_URL"), named("OVERTERM_MCP_TOKEN"));
+    (named("OVERTERM_HOOK_URL"), named("OVERTERM_MCP_TOKEN"))
+}
+
+/// What one of its hooks posts.
+fn posts(rig: &Rig, event: Value) {
+    let (address, key) = way(rig);
+    let back = sends(&address, Some(&key), event);
+    assert!(back.starts_with("HTTP/1.1 2"), "{back}");
+}
+
+fn sends(address: &str, key: Option<&str>, event: Value) -> String {
     let (host, path) = address["http://".len()..].split_once('/').unwrap();
     let body = event.to_string();
+    let key = key.map(|it| format!("Authorization: Bearer {it}\r\n")).unwrap_or_default();
     let mut stream = TcpStream::connect(host).unwrap();
     stream.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
     let head = format!(
-        "POST /{path} HTTP/1.1\r\nHost: {host}\r\nAuthorization: Bearer {key}\r\nContent-Length: {}\r\n\r\n",
+        "POST /{path} HTTP/1.1\r\nHost: {host}\r\n{key}Content-Length: {}\r\n\r\n",
         body.len()
     );
     stream.write_all((head + &body).as_bytes()).unwrap();
     let mut back = String::new();
     let _ = stream.read_to_string(&mut back);
-    assert!(back.starts_with("HTTP/1.1 2"), "{back}");
+    back
 }
 
 fn begins(rig: &Rig) {
@@ -132,6 +143,37 @@ fn each_goes_when_the_turn_before_it_is_over(cx: &mut TestAppContext) {
     ends(&rig);
     until(cx, "the second is sent", |_| said(&rig) == "write the tests\nnow the docs\n");
     until(cx, "nothing waits", |cx| word(&rig, cx).is_none());
+}
+
+/// Else any program on this computer could have it sent.
+#[gpui::test]
+fn only_its_own_hooks_say_that_a_turn_is_over(cx: &mut TestAppContext) {
+    let rig = with_agent(cx);
+    let (address, key) = way(&rig);
+    std::fs::remove_file(rig.home.join("claude.env")).unwrap();
+    rig.does(NewClaudeTab, cx);
+    is_there(&rig, cx);
+    until(cx, "the other has its way", |_| rig.home.join("claude.env").exists());
+    let (others, others_key) = way(&rig);
+    assert!(address != others && key != others_key);
+    queues(&rig, "go on", cx);
+    begins(&rig);
+    says(&rig, "waits for the turn to end", cx);
+
+    let stop = || json!({"hook_event_name": "Stop", "last_assistant_message": "Done."});
+    let tries = [(&others, None), (&others, Some("a guess")), (&others, Some(&*key))];
+    for (address, key) in tries.into_iter().chain([(&address, Some(&*others_key))]) {
+        let back = sends(address, key, stop());
+        assert!(back.starts_with("HTTP/1.1 401"), "{back}");
+    }
+    // The other agent's turn is its own.
+    let back = sends(&address, Some(&key), stop());
+    assert!(back.starts_with("HTTP/1.1 2"), "{back}");
+    waits(cx);
+    assert_eq!(said(&rig), "");
+    says(&rig, "waits for the turn to end", cx);
+    ends(&rig);
+    until(cx, "it is sent", |_| said(&rig) == "go on\n");
 }
 
 #[gpui::test]

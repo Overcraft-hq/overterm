@@ -86,9 +86,17 @@ windows = { workspace = true, features = ["Win32_System_ProcessStatus", "Win32_S
 [dev-dependencies]
 futures = { workspace = true, features = ["executor"] }
 gpui = { workspace = true, features = ["test-support"] }
+image = { workspace = true, features = ["png"] }
 overterm-bundle = { path = "../../packaging/macos" }
 overterm-lsp = { path = "../../../core/crates/lsp" }
 overterm-terminal = { path = "../terminal", features = ["test-support"] }
+
+# What draws a picture where there is no screen.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_platform_apple = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gpui_renderer_wgpu = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

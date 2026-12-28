@@ -361,10 +361,13 @@ impl Render for Sheet {
             )
             .children(error.map(|it| self.small(it).flex_none().text_color(theme.orange_text)))
             .children(late.map(|it| self.small(it).flex_none()))
-            .children(why.map(|it| self.small(it).flex_none()))
+            .children(why.map(|it| self.small(format!("Now: {it}")).flex_none()))
             .child(all.child(div().flex_1()).child(done).child(add))
     }
 }
+
+#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
+mod pictures;
 
 #[cfg(test)]
 mod tests {
