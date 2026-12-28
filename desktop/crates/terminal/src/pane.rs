@@ -41,6 +41,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 mod binds;
+mod commands;
 mod failures;
 mod moving;
 mod search;
@@ -107,6 +108,7 @@ pub struct PaneStats {
 
 type Can = Rc<dyn Fn(&Action, &App) -> bool>;
 
+type Strip = Rc<dyn Fn(&App) -> Option<gpui::AnyElement>>;
 type Beside = Rc<dyn Fn(&App) -> Folders>;
 
 /// Whether the text that may be a name is one: looked up beside the interface, once for
@@ -194,6 +196,10 @@ pub struct TerminalPane {
     /// While the find bar is open.
     search: Option<search::Search>,
     failures: failures::Failures,
+    commands: commands::Commands,
+    strip: Option<Strip>,
+    /// The mouse selected something, and nothing was done with that yet.
+    picked: bool,
     /// Pixels scrolled that are less than a line, and those a program or the
     /// wheel has not been given yet.
     shift: f32,
@@ -316,6 +322,9 @@ impl TerminalPane {
             link_on: Arc::clone(&frame),
             search: None,
             failures: failures::Failures::default(),
+            commands: commands::Commands::default(),
+            strip: None,
+            picked: false,
             shift: 0.0,
             above: None,
             owed: 0.0,
@@ -455,6 +464,45 @@ impl TerminalPane {
     /// goes over such a name.
     pub fn set_folders(&mut self, beside: impl Fn(&App) -> Folders + 'static) {
         self.beside = Some(Rc::new(beside));
+    }
+
+    /// What is drawn over text that the mouse selected, for as long as it is in sight.
+    pub fn set_strip(&mut self, strip: impl Fn(&App) -> Option<gpui::AnyElement> + 'static) {
+        self.strip = Some(Rc::new(strip));
+    }
+
+    /// Something was done with what is selected: it has no strip any more.
+    pub fn unpick(&mut self, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.picked) {
+            cx.notify();
+        }
+    }
+
+    /// Where the strip is: over the first row that is selected, else under the last, and
+    /// never out of the pane.
+    fn strip_at(&self) -> Option<gpui::Point<Pixels>> {
+        // About as large as the window makes it.
+        const WIDE: f32 = 430.;
+        const HIGH: f32 = 34.;
+        const FREE: f32 = 6.;
+        let metrics = self.inks.as_ref()?.metrics;
+        let (wide, high) = (metrics.width / metrics.scale, metrics.height / metrics.scale);
+        let rows = || self.frame.rows.iter().enumerate();
+        let (first, row) = rows().find(|it| it.1.selected.is_some())?;
+        let last = rows().rfind(|it| it.1.selected.is_some())?.0;
+        let left = f32::from(row.selected.as_ref()?.start) * wide;
+        let left = left.min(f32::from(self.size.cols) * wide - WIDE).max(0.);
+        let over = first as f32 * high - HIGH - FREE;
+        let under = (last + 1) as f32 * high + FREE;
+        let bottom = f32::from(self.size.rows) * high - HIGH;
+        let top = if over >= 0. { over } else { under.min(bottom).max(0.) };
+        Some(self.corner + point(px(left), px(top)))
+    }
+
+    fn strip(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        let strip = self.strip.as_ref().filter(|_| self.picked)?;
+        let strip = div().occlude().child(strip(cx)?);
+        Some(gpui::anchored().position(self.strip_at()?).child(strip))
     }
 
     /// Output for a pane without a program.
@@ -728,8 +776,11 @@ impl TerminalPane {
             // A window is the person's to size.
             Event::ResizeRequest { .. } => {}
             Event::Command(mark) => {
-                let failures = &mut self.failures;
-                self.terminal.with(|terminal| failures.step(&mark, terminal));
+                let (failures, commands) = (&mut self.failures, &mut self.commands);
+                self.terminal.with(|terminal| {
+                    failures.step(&mark, terminal);
+                    commands.step(&mark, terminal);
+                });
                 cx.emit(PaneEvent::Said(Event::Command(mark)));
             }
             event => cx.emit(PaneEvent::Said(event)),
@@ -1247,6 +1298,7 @@ impl TerminalPane {
         if event.modifiers.secondary(cx) && self.open_link(event.position, cx) {
             return;
         }
+        self.picked = false;
         let at = self.cells(event.position);
         let (cols, rows, first) = self.shown();
         let point = select::point(at.0, at.1, cols, rows, first);
@@ -1377,6 +1429,8 @@ impl TerminalPane {
         if let Some(click) = dragging.click {
             self.click(click);
         }
+        self.picked = self.selected_text().is_some_and(|it| !it.trim().is_empty());
+        cx.notify();
         if self.settings.copy_on_select != CopyOnSelect::None
             && let Some(text) = self.selected_text()
         {
@@ -2082,6 +2136,7 @@ impl Render for TerminalPane {
             .size_full()
             .on_action(cx.listener(|pane, _: &edit::Find, window, cx| pane.find(window, cx)))
             .child(terminal)
+            .children(self.strip(cx))
             .children(self.find_bar(cx))
     }
 }

@@ -173,6 +173,8 @@ pub fn menus() -> Vec<Menu> {
         known(words::SELECT_ALL, edit::SelectAll, OsAction::SelectAll),
         or(),
         MenuItem::action(words::FIND, edit::Find),
+        or(),
+        line::<AskSelection>(),
     ]);
     let groups = Menu::new("Groups").items([
         line::<GoToGroup1>(),

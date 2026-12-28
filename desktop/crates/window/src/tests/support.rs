@@ -220,6 +220,8 @@ pub(crate) struct Scripted {
     /// What wants a window of its own.
     pub takes: RefCell<Vec<Takes>>,
     pub wishes: Cell<Wishes>,
+    /// What was to go to an agent.
+    pub briefs: RefCell<Vec<overterm_agents::brief::Brief>>,
 }
 
 impl Scripted {
@@ -246,6 +248,7 @@ impl Scripted {
             info: RefCell::default(),
             takes: RefCell::default(),
             wishes: Cell::default(),
+            briefs: RefCell::default(),
         }
     }
 }
@@ -273,6 +276,16 @@ impl Host for Scripted {
     ) -> Result<Entity<TerminalPane>, String> {
         self.agents.borrow_mut().push((agent, directory.clone()));
         self.terminal(directory, window, cx)
+    }
+
+    fn ask_agent(
+        &self,
+        brief: overterm_agents::brief::Brief,
+        _: &mut Workspace,
+        _: &mut Window,
+        _: &mut Context<Workspace>,
+    ) {
+        self.briefs.borrow_mut().push(brief);
     }
 
     fn runs(&self, terminal: &Entity<TerminalPane>, _: &App) -> Runs {

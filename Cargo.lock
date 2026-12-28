@@ -4627,6 +4627,7 @@ dependencies = [
  "overterm-agent-tools",
  "overterm-agents",
  "overterm-ask",
+ "overterm-ask-agent",
  "overterm-bridge",
  "overterm-bundle",
  "overterm-command-line",
@@ -4677,6 +4678,21 @@ dependencies = [
  "overterm-bridge",
  "overterm-field",
  "overterm-fonts",
+ "overterm-window",
+]
+
+[[package]]
+name = "overterm-ask-agent"
+version = "0.0.0"
+dependencies = [
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "overterm-agents",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-layout",
  "overterm-window",
 ]
 

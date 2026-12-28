@@ -74,6 +74,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/files` | the sidebar's files: a checkout as a tree, kept as the disk has it |
 | `desktop/crates/notify` | what the system tells the person of a tab that needs him: which notice, its words and buttons, until when, on each system |
 | `desktop/crates/field` | one line to type in; Undo, Copy and their like, one set for all that has the keyboard |
+| `desktop/crates/ask-agent` | what the person hands an agent to look at: to which, with what, and the very text that is sent |
 | `desktop/crates/ask` | what an agent asks the person, as a card over its pane: what is an answer and what is none |
 | `desktop/crates/tasks` | New Task's sheet: what is asked, what is said while it is typed, the worktree made; the board of all tasks, and agents compared |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
@@ -1872,6 +1873,39 @@ What came of it is always said (`Answered::says`), by whoever gave the answer. I
 goes on where the pane goes to another window meanwhile. `host/tests/answers.rs`
 has a made-up agent in a real shell that writes down every key it gets.
 
+### Something handed to an agent
+
+⌘L (Ctrl+Shift+D) with text selected in a terminal, or Ask an Agent on the strip that
+comes over a selection made with the mouse: a sheet asks to which agent it goes, what goes
+with it, and what that one should do. The strip also copies, copies as Markdown, and
+searches the web.
+
+| Where | What |
+|---|---|
+| `brief` in `overterm-agents` | what is sent: the question, the command and how it ended, the text, further parts; the mask; what is left out where it is too long |
+| `selecting` in `overterm-window` | the strip, the command, and who can be asked |
+| `selected_of` in `overterm-terminal` | which command a text came from, by the shell's marks: of older text the one that printed it, not the last that ran |
+| `desktop/crates/ask-agent` | the sheet |
+| `asking` in `overterm-app` | sending it, to an agent that runs or to one that is started for it |
+
+- **A page that has something to ask about calls `Workspace::ask_agent` with a `Brief`**, and
+  says only its own words in it: `is_made` where the person didn't pick the text, and all
+  that is sent is shown from the start.
+- **What is sent has gone through one mask** (`Brief::prompt`). The sheet says how many
+  values that took, and the person can send those as they are. Not what came from `kubectl`,
+  `terraform` and others that print what a cluster or a state holds: that is masked before
+  the sheet has it.
+- **It is typed by `reply_with_lines` alone**: whole, as one paste, and nowhere where
+  something is asked, for there words would be an answer. An agent that asks can't be
+  chosen. What wasn't sent is said, and can be copied.
+- 8,000 letters go at once. Of a longer text the end goes, where a program says what went
+  wrong, and the sheet says so. The person's own question is never cut.
+- An agent's own pane isn't offered for what it says itself. Those of other windows aren't
+  either.
+- **Not there yet**: text selected in the editor or a review, a checkout's diff as a part,
+  and typing without sending. What is sent while an agent works waits in that agent's own
+  input, not in the pane's queue.
+
 ### The Inbox
 
 ⌘I (Ctrl+Shift+X, then I): all that waits for the person, of every window, at the
@@ -2273,6 +2307,7 @@ takes it back; any other key goes to the program, the first one before it.
 | Files: the row's menu | M | M | ours |
 | Activity | ⌥⌘A | Ctrl+Shift+X, then A | ours; the page's own keys are under `?` |
 | Its switcher: a port or a busy process, to show, open or free | ⌃⌘A | Ctrl+Shift+G, then A | ours |
+| Ask an agent about the selection | ⌘L | Ctrl+Shift+D | ours; L selects all matches in a file |
 
 What is still to be built, and where it will be:
 
@@ -2283,7 +2318,6 @@ What is still to be built, and where it will be:
 | Overgit, API client, notes, database | ⌥⌘G, R, N, B | Ctrl+Shift+X, then G, R, N, B | ours |
 | Docker | ⌥⌘P | Ctrl+Shift+X, then P | ours |
 | Disk, usage, changes | ⌥⌘V, U, D | Ctrl+Shift+X, then V, U, D | ours |
-| Ask an agent about the selection | ⌘L | Ctrl+Shift+D | ours; L selects all matches in a file |
 | The commands run in this pane | ⇧⌘H | Ctrl+Shift+H | ours |
 | Clear the screen | ⇧⌘K | Ctrl+Shift+K | ours, in a terminal; in a file it deletes the line |
 
@@ -2461,6 +2495,7 @@ Mac by hand.
 | Claude Code in two tabs of one folder, each asked something else, and Codex in a third; quit, start, look at each; then `/clear` in one, ask it something, and quit half a minute later | Each has its own conversation again, Codex its folder's last; nothing starts before its tab is looked at; after `/clear` the new one comes back |
 | Claude Code at something long in one tab; ⌘Q, Quit When Agents Finish; the chip, its menu; the same with a file changed after that; with Claude asking for a yes | The app ends five seconds after the turn; the chip counts down; the changed file is asked about at the end; the question holds it, in orange |
 | Claude Code at something long, and `pmset -g assertions` in another tab; again when it asks for a yes, when it is done, and with `"agents.keepAwake": false` | A line of Overterm's while it works, by any other time none |
+| Lines of a failed build selected with the mouse; the strip; Ask an Agent; one that runs in another tab, Stay Here, Return; again with a new one | The strip over the lines and never in the way of the drag; the text arrives as one message, with the command; the corner says so; the new one gets it once it is ready |
 | A new tab for an agent that isn't installed | The window asks first; Open the Tab Anyway opens it, and the shell says that it knows no such program |
 | VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
 

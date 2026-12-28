@@ -102,6 +102,16 @@ impl Host for Editing {
         crate::tasks::ask(self, workspace, None, window, cx);
     }
 
+    fn ask_agent(
+        &self,
+        brief: overterm_agents::brief::Brief,
+        workspace: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) {
+        crate::asking::ask(self, brief, workspace, window, cx);
+    }
+
     fn is_missing(&self, agent: Agent, cx: &mut App) -> Option<Task<bool>> {
         self.agents.update(cx, |it, cx| it.is_missing(agent, cx))
     }

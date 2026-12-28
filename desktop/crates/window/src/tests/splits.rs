@@ -337,6 +337,7 @@ fn the_menu_of_a_pane(cx: &mut TestAppContext) {
         "Rename Pane…",
     ];
     let mut wanted = vec!["(Copy)", "Paste", "Select All", "-"];
+    wanted.extend(["(Ask an Agent About the Selection)", "-"]);
     wanted.extend(common);
     wanted.extend(["Clear the Screen", "-", "Close Pane"]);
     assert_eq!(stage.menu(), wanted);

@@ -26,6 +26,7 @@
 //! | `over` | what somebody lays over a pane to ask something |
 //! | `suspending` | a tab whose programs are stopped, and what lies over it |
 //! | `answering` | the one way by which an agent is answered from outside its pane |
+//! | `selecting` | what is done with text that was selected in a terminal: the strip over it, an agent asked about it |
 //! | `sheet` | a view of the app's over the whole window, to fill something in |
 //! | `asked` | a question of an agent's drawn outside its pane, and how much of it was in sight |
 //! | `attending` | what a tab has to tell the person, by all who say something of it |
@@ -77,6 +78,7 @@ mod place;
 mod popover;
 mod quitting;
 mod rows;
+mod selecting;
 mod session;
 mod sheet;
 mod sidebar;

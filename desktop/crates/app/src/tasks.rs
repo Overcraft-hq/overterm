@@ -447,7 +447,7 @@ async fn goes_on(
     let why = send(agents, terminal, words, cx).await?;
     let question = Question {
         title: format!("The task wasn’t sent to {}.", agent.product()).into(),
-        words: why.into(),
+        words: format!("{why} The task is kept.").into(),
         answers: vec!["Copy the Task".into(), "Dismiss".into()],
     };
     if asks(terminal, &question, cx).await? == Some(0) {
@@ -534,8 +534,8 @@ async fn run(
     })
 }
 
-/// Sends the task once the agent waits for words. Why it wasn't sent, if it wasn't.
-async fn send(
+/// Sends the words once the agent waits for some. Why it wasn't sent, if it wasn't.
+pub(crate) async fn send(
     agents: &Entity<Agents>,
     terminal: &WeakEntity<TerminalPane>,
     words: &str,
@@ -570,10 +570,10 @@ async fn send(
         match waits.look(look, now(cx)) {
             Step::Wait => {}
             Step::Late => {
-                return Some("It wasn’t ready for it within a minute. The task is kept.".into());
+                return Some("It wasn’t ready for it within a minute.".into());
             }
             Step::Typed => {
-                return Some("Something else was typed there first. The task is kept.".into());
+                return Some("Something else was typed there first.".into());
             }
             Step::Deliver => {
                 let words = words.to_owned();
@@ -588,8 +588,8 @@ async fn send(
                     }
                     Answered::ByLines => {
                         return Some(
-                            "It takes only one line at a time, and the task has more: each would \
-                             have been sent by itself. Nothing was typed, and the task is kept."
+                            "It takes only one line at a time, and this has more: each would have \
+                             been sent by itself. Nothing was typed."
                                 .into(),
                         );
                     }
@@ -603,7 +603,7 @@ async fn send(
 
 /// Asks in the window that has the pane, once no other question stands there. None: it is
 /// gone, or the question.
-async fn asks(
+pub(crate) async fn asks(
     terminal: &WeakEntity<TerminalPane>,
     question: &Question,
     cx: &mut AsyncApp,
@@ -634,7 +634,7 @@ async fn asks(
 }
 
 /// None where no window has it just now: it is on its way to another, or closed.
-fn in_its_window<R>(
+pub(crate) fn in_its_window<R>(
     terminal: &WeakEntity<TerminalPane>,
     cx: &mut AsyncApp,
     does: impl FnOnce(&mut Workspace, &mut Window, &mut Context<Workspace>) -> R,

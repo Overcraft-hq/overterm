@@ -1,0 +1,157 @@
+//! Ask an Agent (#162) with its window: who can be asked, and how the words get there. The
+//! sheet is `overterm-ask-agent`'s, what is in them `overterm_agents::brief`'s. They go by
+//! `Workspace::reply_with_lines` alone, which types nothing where something is asked.
+
+use gpui::{App, AppContext as _, Context, Window};
+use overterm_agents::brief::Brief;
+use overterm_agents::card::Agent;
+use overterm_ask_agent::{AskAgent, AskEvent, Goes, Target};
+use overterm_field::here;
+use overterm_layout::PaneId;
+use overterm_settings::value::Value;
+use overterm_window::{Answered, Corner, Question, Workspace};
+
+use crate::editing::Editing;
+use crate::tasks;
+
+const TITLE: &str = "Ask an Agent";
+
+pub fn ask(
+    editing: &Editing,
+    brief: Brief,
+    workspace: &mut Workspace,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    if brief.is_empty() || workspace.has_sheet() {
+        return;
+    }
+    let targets = targets(workspace);
+    let new = new_one(editing, cx);
+    let (theme, folder) = (*workspace.theme(), brief.folder.clone());
+    let sheet = cx.new(|cx| AskAgent::new(brief, targets.clone(), new, theme, cx));
+    let editing = editing.clone();
+    let hears = here::subscribe(&sheet, window, cx, move |it, _, event, window, cx| match event {
+        AskEvent::Closed => it.hide_sheet(window, cx),
+        AskEvent::Said(field, said) => it.field_said(field, said, cx),
+        AskEvent::Sends { text, goes, stays } => {
+            it.hide_sheet(window, cx);
+            match goes {
+                Goes::New => begin(it, &editing, new, folder.clone(), text.clone(), window, cx),
+                Goes::To(pane) => {
+                    let name = targets.iter().find(|it| it.pane == *pane);
+                    let name = name.map(|it| it.name.clone()).unwrap_or_default();
+                    send(it, *pane, name, text.clone(), *stays, window, cx);
+                }
+            }
+        }
+    });
+    // It ends with the sheet.
+    hears.detach();
+    let first = gpui::Focusable::focus_handle(sheet.read(cx), cx);
+    workspace.show_sheet(sheet, first, window, cx);
+}
+
+/// The one that New Task starts; Claude Code where that is only a shell.
+fn new_one(editing: &Editing, cx: &App) -> Agent {
+    let chosen = editing.settings.read(cx).value("agents.newTaskAgent");
+    let chosen = chosen.as_ref().and_then(Value::as_str).unwrap_or_default();
+    Agent::ALL.into_iter().find(|it| it.command() == chosen).unwrap_or(Agent::Claude)
+}
+
+fn targets(workspace: &Workspace) -> Vec<Target> {
+    let agents = workspace.agents_to_ask().into_iter();
+    let targets = agents.map(|(pane, agent, name)| {
+        let tab = workspace.tabs().of_pane(pane);
+        let asks = tab.is_some_and(|it| workspace.standing(it.id).waiting.is_some());
+        let works = tab.is_some_and(|it| it.activity.is_working());
+        let does = match (asks, works) {
+            (true, _) => ", asks you something",
+            (false, true) => ", working",
+            _ => "",
+        };
+        Target { pane, name, is: format!("{}{does}", agent.product()), asks }
+    });
+    targets.collect()
+}
+
+fn send(
+    workspace: &mut Workspace,
+    pane: PaneId,
+    name: String,
+    text: String,
+    stays: bool,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    if !stays {
+        workspace.go_to_pane(pane, window, cx);
+    }
+    let sent = workspace.reply_with_lines(pane, &text, cx);
+    cx.spawn_in(window, async move |this, cx| {
+        let answered = sent.await;
+        here::update(&this, cx, |it, window, cx| {
+            let why = match answered {
+                Answered::Done if stays => {
+                    let words = format!("Sent to {name}.").into();
+                    let corner = Corner { title: TITLE.into(), words, open: None };
+                    it.show_corner(corner, |_, _, _| (), window, cx);
+                    return;
+                }
+                Answered::Done => return,
+                Answered::Changed => {
+                    "It asks something, and words would answer that. Nothing was \
+                                      typed."
+                }
+                Answered::ByLines => {
+                    "It takes only one line at a time, and each would have been \
+                                      sent by itself. Nothing was typed."
+                }
+                other => other.says().unwrap_or_default(),
+            };
+            let answered = move |it: &mut Workspace,
+                                 answer: Option<usize>,
+                                 _: &mut Window,
+                                 cx: &mut Context<Workspace>| {
+                if answer == Some(0) {
+                    it.copy(text, cx);
+                }
+            };
+            it.ask_corner(unsent(&name, why), answered, window, cx);
+        });
+    })
+    .detach();
+}
+
+/// Nothing that was written is lost where it didn't go.
+fn unsent(name: &str, why: &str) -> Question {
+    Question {
+        title: format!("It wasn’t sent to {name}.").into(),
+        words: why.to_owned().into(),
+        answers: vec!["Copy the Text".into(), "Dismiss".into()],
+    }
+}
+
+fn begin(
+    workspace: &mut Workspace,
+    editing: &Editing,
+    agent: Agent,
+    folder: Option<std::path::PathBuf>,
+    text: String,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let Some(terminal) = workspace.open_agent(agent, folder, window, cx) else { return };
+    let (agents, terminal) = (editing.agents.clone(), terminal.downgrade());
+    // The app's: the tab may be another window's before it has begun.
+    let app: &mut App = cx;
+    app.spawn(async move |cx| {
+        let why = tasks::send(&agents, &terminal, &text, cx).await?;
+        let question = unsent(agent.product(), &why);
+        if tasks::asks(&terminal, &question, cx).await? == Some(0) {
+            tasks::in_its_window(&terminal, cx, move |it, _, cx| it.copy(text, cx));
+        }
+        Some(())
+    })
+    .detach();
+}

@@ -382,6 +382,7 @@ mod tests {
             ("tasks.new", "ctrl-shift-x shift-n"),
             ("tabs.reopenClosed", "ctrl-shift-r"),
             ("tabs.nextAttention", "ctrl-shift-y"),
+            ("agents.askSelection", "ctrl-shift-d"),
             ("tabs.info", "ctrl-shift-x t"),
             ("tabs.peek", "ctrl-shift-x o"),
             ("sidebar.toggle", "ctrl-shift-b"),

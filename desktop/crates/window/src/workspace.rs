@@ -423,7 +423,7 @@ impl Workspace {
         opening.detach();
     }
 
-    fn open_agent_tab(
+    pub(crate) fn open_agent_tab(
         &mut self,
         agent: Agent,
         directory: Option<PathBuf>,
@@ -537,10 +537,12 @@ impl Workspace {
         let mut all = vec![followed];
         if let Some(terminal) = pane.terminal() {
             let (this, own) = (cx.weak_entity(), cx.weak_entity());
+            let strips = cx.weak_entity();
             terminal.update(cx, |terminal, _| {
                 terminal.set_can(move |action, cx| {
                     this.upgrade().is_some_and(|this| this.read(cx).can(action))
                 });
+                terminal.set_strip(move |cx| Self::selection_strip(&strips, id, cx));
                 terminal.set_folders(move |cx| {
                     let folders = own.upgrade().map(|this| this.read(cx).folders(id));
                     folders.unwrap_or_default()

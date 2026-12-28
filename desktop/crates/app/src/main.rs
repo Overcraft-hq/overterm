@@ -6,6 +6,7 @@
 
 mod agents;
 mod appearance;
+mod asking;
 mod awake;
 mod checkouts;
 mod config;

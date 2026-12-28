@@ -22,8 +22,8 @@ use overterm_terminal::TerminalPane;
 
 use crate::card::{self, tip};
 use crate::commands::{
-    Close, EqualizePanes, MovePaneOut, RenamePane, RotateSplit, SplitBestFit, SplitDown,
-    SplitRight, SwapPanes, ZoomPane,
+    AskSelection, Close, EqualizePanes, MovePaneOut, RenamePane, RotateSplit, SplitBestFit,
+    SplitDown, SplitRight, SwapPanes, ZoomPane,
 };
 use crate::icons::Icon;
 use crate::keys;
@@ -173,7 +173,7 @@ impl Workspace {
     }
 
     /// To a pane, wherever its tab is, with the keyboard.
-    pub(crate) fn go_to_pane(&mut self, pane: PaneId, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn go_to_pane(&mut self, pane: PaneId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.tabs.of_pane(pane).map(|it| it.id) else { return };
         if let Some(tab) = self.tabs.get_mut(tab) {
             tab.go_to(pane);
@@ -315,12 +315,17 @@ impl Workspace {
             let all = Self::line(words::SELECT_ALL, cx, move |_, _, cx| {
                 of.update(cx, |it, cx| it.select_all(cx));
             });
+            let asks = self.line_for::<AskSelection>(false, cx, move |it, window, cx| {
+                it.ask_about(id, window, cx);
+            });
             entries.extend([
                 copy.key(key(&Action::Copy(ghostty_config::CopyFormat::Mixed)))
                     .enabled(has_selection)
                     .into(),
                 paste.key(key(&Action::Paste)).into(),
                 all.key(key(&Action::SelectAll)).into(),
+                Entry::Line,
+                asks.enabled(has_selection).into(),
                 Entry::Line,
             ]);
         }

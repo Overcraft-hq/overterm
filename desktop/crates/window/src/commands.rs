@@ -88,6 +88,8 @@ actions!(
         MoveTabOut,
         /// The island the tab in front is in, with all its tabs.
         MoveGroupOut,
+        /// What is selected in the terminal in front, to an agent.
+        AskSelection,
         /// Nothing: of two keys the second was not meant, or there is nothing
         /// to do what a key does for.
         Nevermind,
@@ -347,6 +349,13 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
             Workspace::next_attention,
         )
         .on("alt-cmd-down", Some("ctrl-shift-y")),
+        own::<AskSelection>(
+            "agents.askSelection",
+            "Ask an Agent About the Selection",
+            |it, _, _| it.can_ask_about_selection(),
+            Workspace::ask_about_selection,
+        )
+        .on("cmd-l", Some("ctrl-shift-d")),
         own::<TabInfo>("tabs.info", "Tab Info", is_there, Workspace::toggle_info)
             .on("ctrl-cmd-i", Some("ctrl-shift-x t")),
         own::<TabPeek>("tabs.peek", "Tab Peek", |it, _, _| it.can_peek(), Workspace::toggle_peek)

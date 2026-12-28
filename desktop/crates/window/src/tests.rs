@@ -27,6 +27,7 @@ mod place;
 mod quitting;
 mod random;
 mod rows;
+mod selecting;
 mod session;
 mod sheet;
 mod sidebar;
