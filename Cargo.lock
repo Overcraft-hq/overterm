@@ -5320,13 +5320,16 @@ dependencies = [
  "gpui",
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
+ "overterm-answers",
  "overterm-field",
+ "overterm-files",
  "overterm-fonts",
  "overterm-git",
  "overterm-layout",
  "overterm-platform",
  "overterm-terminal",
  "overterm-window",
+ "serde_json",
  "tempfile",
 ]
 

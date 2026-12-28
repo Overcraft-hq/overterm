@@ -2,7 +2,7 @@
 //! it, that it goes on being true, and what the person does to it.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use futures::channel::mpsc;
@@ -12,6 +12,7 @@ use gpui::{
     UniformListScrollHandle, WeakEntity, Window,
 };
 use overterm_field::{Field, FieldColors, FieldEvent, here};
+use overterm_files::{Files, Marks};
 use overterm_git::status::{ChangedFile, Kind};
 use overterm_platform::watch::{Change, Following, Reach};
 use overterm_platform::{Folder, Platform, checkout_of};
@@ -19,9 +20,10 @@ use overterm_window::{ChromeTheme, Confirmation, Workspace};
 
 use crate::CHANGES;
 use crate::card::{self, Action, Card, Hunk, Picks};
+use crate::marks::TreeMarks;
 use crate::read::{self, Failure, Read, Reader};
 use crate::rows::{self, Row};
-use crate::scope::{self, Scope};
+use crate::scope::{self, Badge, Scope};
 
 /// A burst of changes is read once this long after it stops…
 const QUIET: Duration = Duration::from_millis(400);
@@ -82,18 +84,30 @@ pub(crate) struct ChangesPane {
     /// Bumped as the checkout or the scope changes: what was read of another
     /// is dropped when it comes.
     generation: u64,
-    hearing: Option<Hearing>,
+    hearing: Option<Task<()>>,
     doing: Option<Task<()>>,
+    /// The files' panel's checkout while it is on screen, and who draws its marks.
+    files_root: Option<PathBuf>,
+    files: Option<Files>,
+    /// Its marks read where the pane doesn't read that checkout itself.
+    marking: Option<Marking>,
+    /// What the pane's button says; none where nothing is read.
+    pub badge: Option<Badge>,
     _message: Subscription,
     /// How often the checkout was read.
     #[cfg(test)]
     pub reads: usize,
+    /// The files' marks as they were given last.
+    #[cfg(test)]
+    pub given: Option<Marks>,
 }
 
-/// What tells of the checkout shown, from when it is till it isn't.
-struct Hearing {
-    _following: Vec<Following>,
-    _hearing: Task<()>,
+/// The files' marks of a checkout the pane doesn't show: its status alone.
+struct Marking {
+    root: PathBuf,
+    _hearing: Option<Task<()>>,
+    reading: Option<Task<()>>,
+    is_due: bool,
 }
 
 impl ChangesPane {
@@ -146,9 +160,15 @@ impl ChangesPane {
             generation: 0,
             hearing: None,
             doing: None,
+            files_root: None,
+            files: None,
+            marking: None,
+            badge: None,
             _message: listening,
             #[cfg(test)]
             reads: 0,
+            #[cfg(test)]
+            given: None,
         }
     }
 
@@ -174,10 +194,12 @@ impl ChangesPane {
             for open in self.open.values_mut() {
                 open.reading = None;
             }
+            self.settle_marks(cx);
             return;
         }
-        self.hear(cx);
+        self.hearing = self.follow(self.front.clone(), Self::reads, cx);
         self.reads(cx);
+        self.settle_marks(cx);
     }
 
     pub fn look_at(&mut self, directory: Option<PathBuf>, cx: &mut Context<Self>) {
@@ -199,9 +221,10 @@ impl ChangesPane {
         self.message.update(cx, |it, cx| it.set_text(&draft.message, cx));
         self.rows.clear();
         if self.is_shown {
-            self.hear(cx);
+            self.hearing = self.follow(self.front.clone(), Self::reads, cx);
             self.reads(cx);
         }
+        self.settle_marks(cx);
         cx.notify();
     }
 
@@ -211,13 +234,19 @@ impl ChangesPane {
         self.drafts.insert(front, Draft { message, amend: self.amend });
     }
 
-    /// Follows the checkout, and git's state outside it — once git says it is
-    /// a work tree: a tab in the home folder would follow all of it.
-    fn hear(&mut self, cx: &mut Context<Self>) {
-        let (Some(root), Some(reader)) = (self.front.clone(), self.reader.clone()) else { return };
+    /// Follows a checkout, and git's state outside it — once git says it is
+    /// a work tree: a tab in the home folder would follow all of it. `again`
+    /// once a burst of changes is over.
+    fn follow(
+        &self,
+        root: Option<PathBuf>,
+        again: fn(&mut Self, &mut Context<Self>),
+        cx: &mut Context<Self>,
+    ) -> Option<Task<()>> {
+        let (root, reader) = (root?, self.reader.clone()?);
         let watchers = self.platform.watchers().clone();
         let (tell, mut heard) = mpsc::unbounded::<()>();
-        let task = cx.spawn(async move |this, cx| {
+        Some(cx.spawn(async move |this, cx| {
             if !reader.is_work_tree(&root).await {
                 return;
             }
@@ -228,7 +257,8 @@ impl ChangesPane {
             } else {
                 folders.push(root.join(".git"));
             }
-            let following: Vec<Following> = folders
+            // Followed for as long as this task lives.
+            let _following: Vec<Following> = folders
                 .iter()
                 .filter_map(|folder| {
                     let tell = tell.clone();
@@ -240,14 +270,7 @@ impl ChangesPane {
                     watchers.follow(folder, Reach::All, hear).ok()
                 })
                 .collect();
-            let held = this.update(cx, |this, _| {
-                if let Some(hearing) = &mut this.hearing {
-                    hearing._following = following;
-                }
-            });
-            if held.is_err() {
-                return;
-            }
+            drop(tell);
             let executor = cx.background_executor().clone();
             let timer = |it| executor.timer(it);
             loop {
@@ -273,12 +296,11 @@ impl ChangesPane {
                         break;
                     }
                 }
-                if this.update(cx, |this, cx| this.reads(cx)).is_err() {
+                if this.update(cx, again).is_err() {
                     return;
                 }
             }
-        });
-        self.hearing = Some(Hearing { _following: Vec::new(), _hearing: task });
+        }))
     }
 
     /// Reads it again, once for all that asked meanwhile.
@@ -298,7 +320,8 @@ impl ChangesPane {
             self.reads += 1;
         }
         let generation = self.generation;
-        let read = cx.background_spawn(async move { reader.read(&root, true).await });
+        let ignored = self.files_root.as_ref() == Some(&root);
+        let read = cx.background_spawn(async move { reader.read(&root, true, ignored).await });
         self.reading = Some(cx.spawn(async move |this, cx| {
             let read = read.await;
             let _ = this.update(cx, |this, cx| {
@@ -315,6 +338,14 @@ impl ChangesPane {
 
     fn takes(&mut self, read: Result<Read, Failure>, cx: &mut Context<Self>) {
         self.read = Some(read);
+        if let (Some(root), Some(Ok(read))) = (self.front.clone(), &self.read) {
+            let badge = Badge::of(&read.files, &read.branch_files);
+            let read = read.clone();
+            self.set_badge(Some(badge), cx);
+            if self.files_root.as_ref() == Some(&root) {
+                self.give_marks(&root, &read, cx);
+            }
+        }
         let paths: Vec<String> = self.files().iter().map(|it| it.path.clone()).collect();
         // A card not shown before starts as the list says; one shown stays as it was left.
         let starts = self.all_folded.unwrap_or(paths.len() > FOLDED_ABOVE);
@@ -481,6 +512,105 @@ impl ChangesPane {
             self.scroll.scroll_to_item(row, gpui::ScrollStrategy::Center);
         }
         cx.notify();
+    }
+
+    // The files' marks, and the button's counts.
+
+    pub fn mark_files(&mut self, files: Files) {
+        self.files = Some(files);
+    }
+
+    /// The files' panel shows this checkout from now on, or none while it isn't on screen.
+    pub fn files_look(&mut self, root: Option<PathBuf>, cx: &mut Context<Self>) {
+        if self.files_root == root {
+            return;
+        }
+        self.files_root = root;
+        if self.is_shown && self.front.is_some() && self.front == self.files_root {
+            // What the pane read has no ignored files: read again with them.
+            self.reads(cx);
+        }
+        self.settle_marks(cx);
+    }
+
+    /// Who reads the files' marks: the pane where it shows that checkout, else
+    /// a status of its own, else nobody.
+    fn settle_marks(&mut self, cx: &mut Context<Self>) {
+        let pane_reads = self.is_shown && self.front.is_some() && self.front == self.files_root;
+        let Some(root) = self.files_root.clone().filter(|_| !pane_reads) else {
+            self.marking = None;
+            if !self.is_shown && self.files_root.is_none() {
+                self.set_badge(None, cx);
+            }
+            return;
+        };
+        if self.marking.as_ref().is_some_and(|it| it.root == root) {
+            return;
+        }
+        let hearing = self.follow(Some(root.clone()), Self::read_marks, cx);
+        self.marking = Some(Marking { root, _hearing: hearing, reading: None, is_due: false });
+        self.read_marks(cx);
+    }
+
+    fn read_marks(&mut self, cx: &mut Context<Self>) {
+        let Some(reader) = self.reader.clone() else { return };
+        let Some(marking) = &mut self.marking else { return };
+        if marking.reading.is_some() {
+            marking.is_due = true;
+            return;
+        }
+        let root = marking.root.clone();
+        let asked = root.clone();
+        let read = cx.background_spawn(async move { reader.read(&asked, false, true).await });
+        marking.reading = Some(cx.spawn(async move |this, cx| {
+            let read = read.await;
+            let _ = this.update(cx, |this, cx| {
+                let Some(marking) = this.marking.as_mut().filter(|it| it.root == root) else {
+                    return;
+                };
+                marking.reading = None;
+                let again = std::mem::take(&mut marking.is_due);
+                match read {
+                    Ok(read) => {
+                        if !this.is_shown {
+                            this.set_badge(Some(Badge::of(&read.files, &[])), cx);
+                        }
+                        this.give_marks(&root, &read, cx);
+                    }
+                    Err(_) => this.give(Marks::new(), cx),
+                }
+                if again {
+                    this.read_marks(cx);
+                }
+            });
+        }));
+    }
+
+    #[cfg(test)]
+    pub fn marking_root(&self) -> Option<&Path> {
+        self.marking.as_ref().map(|it| it.root.as_path())
+    }
+
+    fn give_marks(&mut self, root: &Path, read: &Read, cx: &mut Context<Self>) {
+        self.give(TreeMarks::of(&read.files).marks(root, &read.ignored), cx);
+    }
+
+    fn give(&mut self, marks: Marks, cx: &mut Context<Self>) {
+        #[cfg(test)]
+        {
+            self.given = Some(marks.clone());
+        }
+        if let Some(files) = &self.files {
+            files.set_marks(marks, cx);
+        }
+    }
+
+    fn set_badge(&mut self, badge: Option<Badge>, cx: &mut Context<Self>) {
+        if self.badge != badge {
+            self.badge = badge;
+            // The strip draws it.
+            let _ = self.workspace.update(cx, |_, cx| cx.notify());
+        }
     }
 
     // What is done.

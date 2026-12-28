@@ -10,11 +10,14 @@ publish.workspace = true
 futures.workspace = true
 gpui.workspace = true
 overterm-field = { path = "../field" }
+overterm-files = { path = "../files" }
 overterm-git = { path = "../../../core/crates/git" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-window = { path = "../window" }
 
 [dev-dependencies]
+overterm-answers = { path = "../../../core/crates/answers" }
+serde_json.workspace = true
 ghostty-config = { path = "../../../core/crates/ghostty-config" }
 gpui = { workspace = true, features = ["test-support"] }
 overterm-fonts = { path = "../fonts" }

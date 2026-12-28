@@ -1,6 +1,7 @@
 //! The rows drawn, and what the pointer and the keys do to them.
 
 use std::ops::Range;
+use std::path::Path;
 use std::sync::atomic::Ordering::Relaxed;
 
 use gpui::accesskit::Role;
@@ -43,6 +44,13 @@ impl Row {
 }
 
 impl FilesPanel {
+    /// In a folder drawn faintly (one git ignores): faint as well.
+    pub(crate) fn in_faint(&self, path: &Path) -> bool {
+        let Some(root) = self.tree.root() else { return false };
+        let above = path.ancestors().skip(1).take_while(|it| it.starts_with(root) && *it != root);
+        above.into_iter().any(|it| self.marks.get(it).is_some_and(|mark| mark.is_faint))
+    }
+
     /// The line that a new name is typed in: its place, and how deep it is.
     pub(crate) fn new_line(&self) -> Option<(usize, usize)> {
         let What::New { folder, .. } = &self.naming.as_ref()?.what else { return None };
@@ -193,7 +201,7 @@ impl FilesPanel {
         let failure = self.tree.failure_of(row);
         let mark = self.marks.get(&path);
         let marked = mark.and_then(|it| it.color).map(|color| color(theme));
-        let is_faint = !is_selected && mark.is_some_and(|it| it.is_faint);
+        let is_faint = !is_selected && (mark.is_some_and(|it| it.is_faint) || self.in_faint(&path));
         let (pressed, menu) = (row.clone(), row.clone());
         let full: SharedString = path.to_string_lossy().into_owned().into();
         let (hovered, taking) = (theme.row_hovered, theme.accent.opacity(TAKING));

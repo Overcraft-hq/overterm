@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use gpui::{AnyView, App, FocusHandle, Task, Window};
+use gpui::{AnyView, App, FocusHandle, SharedString, Task, Window};
 
 use crate::icons::Icon;
 use crate::rows::Row;
@@ -77,6 +77,11 @@ pub trait Panel: 'static {
     /// on screen or not. Read only now that it is asked, and what blocks not on the
     /// interface's thread. None where it has nothing to say.
     fn rows(&self, _: &Front, _: &mut App) -> Option<Task<Vec<Row>>> {
+        None
+    }
+    /// A few words on its button at the strip's end, for one that [`Stands::Right`]:
+    /// the changes' counts. It tells the window when they change.
+    fn badge(&self, _: &App) -> Option<SharedString> {
         None
     }
 }

@@ -15,7 +15,7 @@ fn what_is_uncommitted_is_counted() {
     home.write("shop/notes.txt", "one\ntwo\nthree");
     home.write("shop/picture.png", "\u{0}\u{1}\u{2}");
     home.git(&["add", "src/prices.rs"]);
-    let read = block_on(home.reader().read(&home.shop(), false)).unwrap();
+    let read = block_on(home.reader().read(&home.shop(), false, false)).unwrap();
     let said: Vec<_> = read
         .files
         .iter()
@@ -40,7 +40,7 @@ fn a_folder_in_no_repository_says_so() {
     let elsewhere = home.path("elsewhere");
     std::fs::create_dir_all(&elsewhere).unwrap();
     let reader = home.reader();
-    assert_eq!(block_on(reader.read(&elsewhere, true)), Err(Failure::NotARepository));
+    assert_eq!(block_on(reader.read(&elsewhere, true, false)), Err(Failure::NotARepository));
     assert!(!block_on(reader.is_work_tree(&elsewhere)));
     assert!(block_on(reader.is_work_tree(&home.shop())));
 }
@@ -52,7 +52,7 @@ fn before_the_first_commit_the_empty_tree_is_the_base() {
     git_in(&fresh, &home.platform, &["init", "--quiet", "--initial-branch=main"]);
     home.write("fresh/a.txt", "a\nb\n");
     git_in(&fresh, &home.platform, &["add", "a.txt"]);
-    let read = block_on(home.reader().read(&fresh, true)).unwrap();
+    let read = block_on(home.reader().read(&fresh, true, false)).unwrap();
     assert_eq!((read.files[0].kind, read.files[0].added), (Kind::Added, Some(2)));
     assert_eq!((read.head, read.comparison), (None, Comparison::NoCommits));
 }
@@ -60,14 +60,14 @@ fn before_the_first_commit_the_empty_tree_is_the_base() {
 #[test]
 fn a_branch_is_compared_with_where_it_left_main() {
     let home = Home::new();
-    let read = block_on(home.reader().read(&home.shop(), true)).unwrap();
+    let read = block_on(home.reader().read(&home.shop(), true, false)).unwrap();
     assert_eq!(read.comparison, Comparison::OnBase("main".into()));
     assert_eq!(read.shown_scope(Scope::Branch), Scope::Uncommitted);
     home.git(&["checkout", "--quiet", "-b", "fix/prices"]);
     home.write("shop/src/prices.rs", &numbered(1..=21));
     home.git(&["commit", "--quiet", "--all", "--message=eleven"]);
     home.write("shop/src/tax.rs", "x\n");
-    let read = block_on(home.reader().read(&home.shop(), true)).unwrap();
+    let read = block_on(home.reader().read(&home.shop(), true, false)).unwrap();
     let Comparison::Since { base, .. } = &read.comparison else { panic!("{:?}", read.comparison) };
     assert_eq!(base, "main");
     let branch: Vec<_> = read.branch_files.iter().map(|it| (it.path.as_str(), it.added)).collect();
@@ -88,14 +88,14 @@ fn a_card_stages_a_hunk_and_picked_lines() {
             .replace("line 2\n", "LINE 2\n")
             .replace("line 15\n", "LINE 15\nline 15.5\n"),
     );
-    let read = block_on(reader.read(&shop, false)).unwrap();
+    let read = block_on(reader.read(&shop, false, false)).unwrap();
     let card = block_on(reader.card(&shop, &read.files[0], None, 100));
     assert_eq!(card.hunks.len(), 2, "{:#?}", card.lines);
     let (first, hunk) = card.hunks.iter().next().map(|(id, it)| (*id, it.clone())).unwrap();
     block_on(reader.apply(&shop, &hunk, Action::Stage)).unwrap();
     assert!(home.git(&["diff", "--cached"]).contains("+LINE 2"));
     // Staged now: the card says which part is.
-    let read = block_on(reader.read(&shop, false)).unwrap();
+    let read = block_on(reader.read(&shop, false, false)).unwrap();
     let card = block_on(reader.card(&shop, &read.files[0], None, 100));
     let sides: Vec<Side> = card.hunks.values().map(|it| it.side).collect();
     assert_eq!(sides, [Side::Staged, Side::Unstaged]);
@@ -109,7 +109,7 @@ fn a_card_stages_a_hunk_and_picked_lines() {
     let staged = home.git(&["diff", "--cached"]);
     assert!(staged.contains("+line 15.5") && !staged.contains("+LINE 15"), "{staged}");
     // Taken back out of the index, the file keeps it.
-    let read = block_on(reader.read(&shop, false)).unwrap();
+    let read = block_on(reader.read(&shop, false, false)).unwrap();
     let card = block_on(reader.card(&shop, &read.files[0], None, 100));
     let staged: Vec<_> =
         card.hunks.values().filter(|it| it.side == Side::Staged).cloned().collect();
@@ -136,7 +136,7 @@ fn a_name_with_brackets_is_that_name_alone() {
     home.write("shop/page[1].txt", "A\n");
     home.write("shop/page1.txt", "B\n");
     let reader = home.reader();
-    let read = block_on(reader.read(&home.shop(), false)).unwrap();
+    let read = block_on(reader.read(&home.shop(), false, false)).unwrap();
     let file = read.files.iter().find(|it| it.path == "page[1].txt").unwrap();
     let card = block_on(reader.card(&home.shop(), file, None, 100));
     let patch = &card.hunks.values().next().unwrap().patch;
@@ -148,7 +148,7 @@ fn an_untracked_card_is_its_whole_file() {
     let home = Home::new();
     home.write("shop/new.rs", "a\nb\n");
     let reader = home.reader();
-    let read = block_on(reader.read(&home.shop(), false)).unwrap();
+    let read = block_on(reader.read(&home.shop(), false, false)).unwrap();
     let card = block_on(reader.card(&home.shop(), &read.files[0], None, 100));
     let added: Vec<&str> = card
         .lines

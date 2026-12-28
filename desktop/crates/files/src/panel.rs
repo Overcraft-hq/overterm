@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::Duration;
 
 use futures::StreamExt as _;
@@ -34,6 +35,9 @@ pub static FILES: About = About {
 /// times as long as one takes.
 const REST: u32 = 5;
 
+/// Who is told the folder shown, to say its marks.
+type AsksMarks = Rc<dyn Fn(Option<PathBuf>, &mut App)>;
+
 /// The panel as a window has it.
 #[derive(Clone)]
 pub struct Files(pub(crate) Entity<FilesPanel>);
@@ -42,6 +46,18 @@ impl Files {
     pub fn new(platform: Platform, cx: &mut Context<Workspace>) -> Self {
         let window = cx.weak_entity();
         Self(cx.new(|cx| FilesPanel::new(platform, window, cx)))
+    }
+
+    /// Who says what is said of the rows: told the folder shown whenever that
+    /// changes, and none while the panel isn't on screen. It answers with
+    /// [`set_marks`](Self::set_marks).
+    pub fn ask_marks_of(&self, asked: impl Fn(Option<PathBuf>, &mut App) + 'static, cx: &mut App) {
+        self.0.update(cx, |it, cx| {
+            let asked: AsksMarks = Rc::new(asked);
+            (it.asks_marks, it.told) = (Some(asked), None);
+            let root = it.tree.root().filter(|_| it.is_shown).map(Path::to_owned);
+            it.tell_marks(root, cx);
+        });
     }
 
     /// What is said of the rows from now on, in place of what was.
@@ -121,6 +137,9 @@ pub(crate) struct FilesPanel {
     pub naming: Option<Naming>,
     pub copying: Vec<Copying>,
     pub marks: Marks,
+    asks_marks: Option<AsksMarks>,
+    /// The folder that whoever says the marks was told of last.
+    told: Option<PathBuf>,
     /// The row that is being dragged, while the pointer is in the window.
     pub dragged: Option<PathBuf>,
     #[cfg(target_os = "macos")]
@@ -157,6 +176,8 @@ impl FilesPanel {
             naming: None,
             copying: Vec::new(),
             marks: Marks::new(),
+            asks_marks: None,
+            told: None,
             dragged: None,
             #[cfg(target_os = "macos")]
             quick_look: None,
@@ -177,7 +198,21 @@ impl FilesPanel {
             self.stop_hearing(cx);
             #[cfg(target_os = "macos")]
             self.close_quick_look(cx);
+            self.tell_marks(None, cx);
         }
+    }
+
+    /// Whoever says the marks hears of the folder shown, after this update.
+    fn tell_marks(&mut self, root: Option<PathBuf>, cx: &mut Context<Self>) {
+        if self.told == root {
+            return;
+        }
+        if root.is_none() {
+            self.marks.clear();
+        }
+        self.told = root.clone();
+        let Some(asked) = self.asks_marks.clone() else { return };
+        cx.defer(move |cx| asked(root, cx));
     }
 
     fn look_at(&mut self, front: &Front, cx: &mut Context<Self>) {
@@ -224,6 +259,8 @@ impl FilesPanel {
     fn set_root(&mut self, root: Option<PathBuf>, cx: &mut Context<Self>) {
         if self.tree.root() != root.as_deref() {
             self.tree.set_root(root);
+            // Another checkout's marks say nothing here.
+            self.marks.clear();
             self.stop_hearing(cx);
             (self.naming, self.failed) = (None, None);
             (self.opening, self.refreshing) = (None, None);
@@ -237,6 +274,8 @@ impl FilesPanel {
         }
         self.reveal_front(cx);
         self.read(cx);
+        let root = self.tree.root().map(Path::to_owned);
+        self.tell_marks(root, cx);
     }
 
     fn reveal_front(&mut self, cx: &mut Context<Self>) {

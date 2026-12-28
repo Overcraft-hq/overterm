@@ -10,6 +10,7 @@ use overterm_platform::{App, Folder, Platform};
 use crate::read::Reader;
 
 mod card;
+mod marks;
 mod pane;
 mod read;
 mod scope;

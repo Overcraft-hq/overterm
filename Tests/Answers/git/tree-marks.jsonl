@@ -1,0 +1,12 @@
+{"answer":{"files":{},"folders":{}},"input":{"changed":[]}}
+{"answer":{"files":{"a.rs":"modified"},"folders":{}},"input":{"changed":[["a.rs","modified"]]}}
+{"answer":{"files":{"src/a.rs":"untracked","src/b.rs":"modified"},"folders":{"src":"modified"}},"input":{"changed":[["src/a.rs","untracked"],["src/b.rs","modified"]]}}
+{"answer":{"files":{"src/deep/x/y.rs":"added","src/z.rs":"untracked"},"folders":{"src":"added","src/deep":"added","src/deep/x":"added"}},"input":{"changed":[["src/deep/x/y.rs","added"],["src/z.rs","untracked"]]}}
+{"answer":{"files":{},"folders":{"gone":"modified"}},"input":{"changed":[["gone/old.rs","deleted"]]}}
+{"answer":{"files":{"gone/new.rs":"untracked"},"folders":{"gone":"modified"}},"input":{"changed":[["gone/old.rs","deleted"],["gone/new.rs","untracked"]]}}
+{"answer":{"files":{"a/b.rs":"conflicted","a/c.rs":"modified","a/d/e.rs":"added"},"folders":{"a":"conflicted","a/d":"added"}},"input":{"changed":[["a/b.rs","conflicted"],["a/c.rs","modified"],["a/d/e.rs","added"]]}}
+{"answer":{"files":{"new":"untracked"},"folders":{}},"input":{"changed":[["new/","untracked"]]}}
+{"answer":{"files":{"r/n.rs":"modified","t/k":"modified"},"folders":{"r":"modified","t":"modified"}},"input":{"changed":[["r/n.rs","renamed"],["t/k","typeChanged"]]}}
+{"answer":{"files":{"x.rs":"modified"},"folders":{}},"input":{"changed":[["x.rs","added"],["x.rs","modified"]]}}
+{"answer":{"files":{},"folders":{}},"input":{"changed":[["","modified"],["/","untracked"]]}}
+{"answer":{"files":{"sp ace/é.rs":"modified"},"folders":{"sp ace":"modified"}},"input":{"changed":[["sp ace/é.rs","modified"]]}}

@@ -626,3 +626,28 @@ fn a_row_has_the_mark_it_is_given(cx: &mut TestAppContext) {
     stage.cx.update(|_, cx| panel.set_marks(marks.into_iter().collect(), cx));
     assert_eq!(says(&mut stage), ["src, folder, collapsed, has changes", "readme, modified"]);
 }
+
+/// Whoever says the marks is told the folder shown, and that none is once the
+/// panel is put away; what is in a faint folder is faint too.
+#[gpui::test]
+fn the_marks_are_asked_of_the_folder_shown(cx: &mut TestAppContext) {
+    let mut stage = stage(cx, &["target/debug/shop", "src/main"]);
+    stage.until_rows(&["src", "target"]);
+    let told = Rc::new(RefCell::new(Vec::new()));
+    let panel = Files(stage.files.clone());
+    let hears = told.clone();
+    stage.cx.update(|_, cx| panel.ask_marks_of(move |root, _| hears.borrow_mut().push(root), cx));
+    stage.cx.run_until_parked();
+    let top = stage.files(|it, _, _| it.tree.root().unwrap().to_owned());
+    assert_eq!(told.take(), [Some(top.clone())]);
+    let faint = Mark { is_faint: true, says: "ignored".into(), ..Mark::default() };
+    stage.cx.update(|_, cx| panel.set_marks([(top.join("target"), faint)].into(), cx));
+    let in_faint =
+        |stage: &mut Stage, path: &str| stage.files(|it, _, _| it.in_faint(&top.join(path)));
+    assert!(in_faint(&mut stage, "target/debug") && in_faint(&mut stage, "target/debug/shop"));
+    assert!(!in_faint(&mut stage, "target") && !in_faint(&mut stage, "src/main"));
+    stage.cx.update(|window, cx| panel.set_shown(false, window, cx));
+    stage.cx.run_until_parked();
+    assert_eq!(told.take(), [None]);
+    assert!(stage.files(|it, _, _| it.marks.is_empty()));
+}
