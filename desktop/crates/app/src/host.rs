@@ -123,6 +123,19 @@ impl Host for Editing {
         Ok(pane)
     }
 
+    fn palette(&self, workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+        use overterm_palette_view::rows::{self, Set};
+        let own = self.settings.clone();
+        let set: Set =
+            Rc::new(move |key, value, cx| own.update(cx, |it, cx| it.set(key, value, cx)));
+        let settings = self.settings.read(cx);
+        let extra = rows::setting_entries(&|key| settings.value(key), &set);
+        let now = settings.value(rows::THEME).and_then(|it| it.as_str().map(str::to_owned));
+        let user = crate::config::places(&self.launch.platform).themes;
+        let themes = rows::theme_entries(user, now, set, cx);
+        overterm_palette_view::toggle(workspace, extra, vec![themes], window, cx);
+    }
+
     fn new_task(&self, workspace: &Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
         crate::tasks::ask(self, workspace, None, window, cx);
     }

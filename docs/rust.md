@@ -2715,12 +2715,12 @@ takes it back; any other key goes to the program, the first one before it.
 | Its switcher: a port or a busy process, to show, open or free | ⌃⌘A | Ctrl+Shift+G, then A | ours |
 | Ask an agent about the selection | ⌘L | Ctrl+Shift+D | ours; L selects all matches in a file |
 | Kubernetes’ switcher: a context, a namespace, a kind, a row, or a terminal in a context | ⌃⌘J | Ctrl+Shift+G, then J | ours |
+| The command palette, and away again | ⌘K | Ctrl+Shift+P | ours; Ghostty's `toggle_command_palette` in a terminal, the same |
 
 What is still to be built, and where it will be:
 
 | | Mac | Linux, Windows | |
 |---|---|---|---|
-| Command palette | ⌘K | Ctrl+Shift+P | Ghostty's |
 | Settings | ⌘, | Ctrl+, | Ghostty's |
 | Overgit, API client, notes, database | ⌥⌘G, R, N, B | Ctrl+Shift+X, then G, R, N, B | ours |
 | Docker | ⌥⌘P | Ctrl+Shift+X, then P | ours |
@@ -2892,8 +2892,26 @@ which open menus there, are the programs' in a terminal. That waits for the
 command palette.
 
 **A list of everything, the command palette, has its rows from one place**:
-`Workspace::ask_rows` (`rows` in `overterm-window`). Its view is not written yet;
-it goes in `desktop/crates/palette`, over the ranking in `core/crates/palette`.
+`Workspace::ask_rows` (`rows` in `overterm-window`). Its view is
+`overterm-palette-view` (`desktop/crates/palette`), over the ranking in
+`core/crates/palette`: ⌘K (Ctrl+Shift+P elsewhere — Ghostty's
+`toggle_command_palette` there in a terminal, which the window does too) asks
+`Host::palette`, and the app hands it its own rows beside the window's — every
+setting ⌘K may turn or choose in place (a security setting never), and every
+theme, the person's folder read beside the interface —; `toggle` lays it over
+the window with `Workspace::lay_over`, and the key again puts it away.
+
+- **The field's tabs** are All and each of `Group::SCOPES` that has a row; ⇥ and
+  ⇧⇥ step around them. A tab says how many rows the query finds in it.
+- **Return does the row** once the list is gone, so a command is done to what
+  had the keyboard; ⌥Return its second verb, where it has one; a row of choices
+  (a setting's values) lists them in its place, and Esc goes back. Esc empties
+  the field first, then closes.
+- At most 200 rows are drawn: whoever wants what is further down types a letter
+  more.
+- Not yet: the history and snippets scopes (no store of them in Rust yet), a
+  row made of what is typed (an address, a port), and a setting that only opens
+  in Settings, which waits for the settings page.
 
 - **It asks as it opens, before it takes the keyboard**: which commands can be done
   is up to what has that. Until then nobody reads anything for it, and nothing

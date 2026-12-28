@@ -63,6 +63,7 @@ overterm-layout = { path = "../../../core/crates/layout" }
 overterm-links = { path = "../../../core/crates/links" }
 overterm-masking = { path = "../../../core/crates/masking" }
 overterm-notify = { path = "../notify" }
+overterm-palette-view = { path = "../palette" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-preview = { path = "../preview" }
 overterm-runnables = { path = "../../../core/crates/runnables" }
