@@ -5658,6 +5658,7 @@ dependencies = [
  "overterm-resource-list",
  "overterm-terminal",
  "overterm-window",
+ "serde_json",
  "tempfile",
 ]
 

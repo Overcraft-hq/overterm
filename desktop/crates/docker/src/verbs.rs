@@ -30,6 +30,7 @@ pub const KEYS_OF_THE_ROW: &[(&str, &str)] = &[
     ("r", "Restart"),
     ("p", "Pause or unpause"),
     ("e", "A shell in it, in the detail's Terminal tab"),
+    (",", "Settings: its memory, CPUs and restart policy, changed in place"),
     ("t", "Follow its logs in a terminal tab"),
     ("u", "A compose project's up, in a terminal tab"),
     ("D", "A compose project's down, in a terminal tab (asks first)"),
@@ -55,6 +56,10 @@ pub enum Does {
     Type(Line),
     /// A shell in the detail's Terminal tab.
     ShellHere(Box<ContainerSummary>),
+    /// The settings sheet.
+    Settings(Box<ContainerSummary>),
+    /// The rename sheet.
+    Rename(Box<ContainerSummary>),
     /// `up` or `down` of a project, in a tab; down asked first.
     Compose(ComposeProject, &'static str),
     Copy(String),
@@ -200,6 +205,10 @@ impl DockerPage {
             let shell = verb("Shell in a Tab", None, Does::Type(Line::Shell));
             verbs.push(shell.refused(not_running.as_deref()));
             verbs.push(verb("Follow Logs in a Tab", Some("t"), Does::Type(Line::FollowLogs)));
+            let one = (containers.len() > 1).then_some("One container at a time.");
+            let settings = verb("Settings…", Some(","), Does::Settings(Box::new(lead.clone())));
+            verbs.push(settings.refused(one).apart());
+            verbs.push(verb("Rename…", None, Does::Rename(Box::new(lead.clone()))).refused(one));
         }
         let made = self.made(cx);
         let names: Vec<String> = rows.iter().map(|it| it.text(Col::Name, &made)).collect();
@@ -323,6 +332,8 @@ impl DockerPage {
             Does::Remove(names) => self.ask_remove(names, window, cx),
             Does::Type(line) => self.type_for(line, window, cx),
             Does::ShellHere(container) => self.open_shell_here(&container, window, cx),
+            Does::Settings(container) => self.edit_settings(*container, window, cx),
+            Does::Rename(container) => self.ask_rename(*container, window, cx),
             Does::Compose(project, verb) => self.compose(project, verb, window, cx),
             Does::Copy(text) => {
                 let _ = self.window.update(cx, |it, cx| it.copy(text, cx));

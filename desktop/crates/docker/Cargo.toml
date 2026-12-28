@@ -20,6 +20,7 @@ overterm-platform = { path = "../../../core/crates/platform" }
 overterm-resource-list = { path = "../resource-list" }
 overterm-terminal = { path = "../terminal" }
 overterm-window = { path = "../window" }
+serde_json.workspace = true
 
 [dev-dependencies]
 ghostty-config = { path = "../../../core/crates/ghostty-config" }

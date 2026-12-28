@@ -73,6 +73,10 @@ pub struct DockerPage {
     pub logs: crate::logs::Logs,
     pub inspect: crate::inspect::Inspect,
     pub files: crate::files::Files,
+    /// A sheet asking for words: settings, a new name.
+    pub asked: Option<crate::change::Asked>,
+    /// The keyboard back on the list at the next frame: a sheet went.
+    pub wants_focus: bool,
     _hears: [Subscription; 3],
 }
 
@@ -130,6 +134,8 @@ impl DockerPage {
             logs,
             inspect,
             files: crate::files::Files::default(),
+            asked: None,
+            wants_focus: false,
             _hears,
         }
     }
