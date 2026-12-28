@@ -201,6 +201,53 @@ mod mac {
         assert!(!theme.http_only && theme.expires.is_none());
     }
 
+    /// The page's console lines, and its requests as WebKit reports them.
+    fn console_and_network(page: &WebView, told: &mut mpsc::UnboundedReceiver<Event>) {
+        heard(told);
+        let script = "console.log('hi', {a: 1}); console.error(new Error('boom')); fetch('/api?x=1', {method: 'POST', body: 'a=1', headers: {'X-Test': 'yes'}})";
+        let _ = wait("a script", page.evaluate(script));
+        let mut lines = Vec::new();
+        let mut sent = None;
+        let mut done = false;
+        pump_until("the console and the request", || {
+            for event in heard(told) {
+                match event {
+                    Event::Console { level, message, uncaught } => {
+                        lines.push((level, message, uncaught))
+                    }
+                    Event::Network(overterm_browser::network::Event::Sent {
+                        url,
+                        method,
+                        headers,
+                        body,
+                        ..
+                    }) if url.contains("/api") => {
+                        sent = Some((method, headers, body));
+                    }
+                    Event::Network(overterm_browser::network::Event::Completed { .. }) => {
+                        done = true
+                    }
+                    _ => {}
+                }
+            }
+            lines.len() >= 2 && (!page.records_network() || (sent.is_some() && done))
+        });
+        assert_eq!(lines[0], ("log".to_owned(), "hi {\"a\":1}".to_owned(), false));
+        assert_eq!(lines[1].0, "error");
+        assert!(lines[1].1.contains("boom"), "{:?}", lines[1]);
+        if page.records_network() {
+            let (method, headers, body) = sent.expect("the request");
+            assert_eq!(method, "POST");
+            assert!(
+                headers.iter().any(|it| it.name == "X-Test" && it.value == "yes"),
+                "{headers:?}"
+            );
+            assert_eq!(body.as_deref(), Some(&b"a=1"[..]));
+        } else {
+            println!("page: WebKit's resource-load delegate isn't here; no network log");
+        }
+    }
+
     pub fn run() {
         let main = MainThreadMarker::new().expect("the first thread");
         let _app = NSApplication::sharedApplication(main);
@@ -277,6 +324,7 @@ mod mac {
 
         guarded(&page, &mut told, &address);
         dialogs_and_cookies(&page, &mut told);
+        console_and_network(&page, &mut told);
 
         page.load("http://127.0.0.1:1/");
         let mut failed = false;

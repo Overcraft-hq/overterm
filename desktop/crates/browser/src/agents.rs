@@ -23,11 +23,14 @@
 //! with `browser_dialog`; cookie values never reach an agent; stored values
 //! are read only once asked for the origin, and every write is asked.
 //!
-//! Not yet: the driving band, and the other tools (screenshot, console,
-//! network): they aren't listed. `browser_wait`'s `network_idle` says it
-//! can't be checked yet.
+//! A page's console and network log ([`logs`]): each page keeps its own,
+//! in memory; an agent reads its tab's, credentials masked, a request's body
+//! only once asked for its host.
+//!
+//! Not yet: the driving band, and `browser_screenshot`: it isn't listed.
 
 mod data;
+mod logs;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -44,7 +47,7 @@ use overterm_browser::url::Url;
 use serde_json::{Map, Value, json};
 
 /// The tools given, of the 24 Swift's agents have.
-pub const GIVEN: [&str; 20] = [
+pub const GIVEN: [&str; 23] = [
     "browser_navigate",
     "browser_snapshot",
     "browser_click",
@@ -65,6 +68,9 @@ pub const GIVEN: [&str; 20] = [
     "browser_cookies",
     "browser_storage",
     "browser_storage_set",
+    "browser_console",
+    "browser_network",
+    "browser_network_request",
 ];
 
 /// How long a load is waited for: Swift's.
@@ -110,6 +116,22 @@ pub enum Ask {
     Dialog,
     /// That dialog answered as its OK or Cancel would; a prompt's OK with the text.
     AnswerDialog(bool, Option<String>),
+    /// The console of the page that shows as text: errors and warnings only,
+    /// and the newest so many lines.
+    Console(bool, usize),
+    /// The network log of the page at this index of the tab's, or of the one
+    /// that shows.
+    Network(Option<usize>),
+}
+
+/// A page's network log, as a tool reads it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NetworkReading {
+    pub log: overterm_browser::network::NetworkLog,
+    /// Whether the page's requests are recorded at all.
+    pub available: bool,
+    /// Where the page is.
+    pub address: String,
 }
 
 /// What a page's own navigation may go to while a call holds it, asked on
@@ -148,6 +170,7 @@ pub enum Reply {
     Stopped(Option<Stopped>),
     Cookies(Vec<overterm_webview::Cookie>),
     Dialog(Option<overterm_webview::Dialog>),
+    Network(Option<NetworkReading>),
     Done,
 }
 
@@ -210,6 +233,7 @@ pub fn feature_over(browse: Arc<dyn Browse>, wishes: Wishes) -> Feature {
         wishes,
         gate: Arc::new(Mutex::new(Gate::new())),
         storage: Arc::new(Mutex::new(HashMap::new())),
+        bodies: Arc::new(Mutex::new(HashMap::new())),
     };
     let mut feature = Feature::new("Browser", move || on().is_on, OFF)
         .instructions("The browser beside this tab: its pages, read and acted on.");
@@ -227,6 +251,9 @@ struct Tools {
     /// Each origin's answer this run about agents reading its stored values
     /// (Swift's `BrowserStorageGate`).
     storage: Arc<Mutex<HashMap<String, bool>>>,
+    /// Each host's answer this run about agents reading the bodies of
+    /// requests sent there (Swift's `BrowserBodyGate`).
+    bodies: Arc<Mutex<HashMap<String, bool>>>,
 }
 
 /// What a tool says it does, after "Let the agent" (Swift's `AgentToolGate.doing`).
@@ -741,6 +768,9 @@ impl Tools {
             "browser_wait" => self.wait(call),
             "browser_tabs" => Ok(Answer::text(self.pages(call)?)),
             "browser_cookies" => self.cookies(call),
+            "browser_console" => self.console(call),
+            "browser_network" => self.network(call),
+            "browser_network_request" => self.network_request(call),
             "browser_storage" => self.storage(call),
             "browser_tab_select" => {
                 let index = Self::index(call, name)?;

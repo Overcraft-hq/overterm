@@ -19,8 +19,8 @@ raw-window-handle.workspace = true
 block2.workspace = true
 objc2.workspace = true
 objc2-app-kit = { workspace = true, features = ["NSResponder", "NSView", "NSWindow", "NSImage", "NSBitmapImageRep", "NSImageRep", "NSGraphics"] }
-objc2-foundation = { workspace = true, features = ["NSArray", "NSData", "NSDate", "NSDictionary", "NSError", "NSGeometry", "NSHTTPCookie", "NSObject", "NSRunLoop", "NSString", "NSURL", "NSURLRequest", "NSValue"] }
-objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKNavigationDelegate", "WKUIDelegate", "WKNavigation", "WKNavigationAction", "WKWindowFeatures", "WKFrameInfo", "WKSnapshotConfiguration", "WKPreferences", "WKBackForwardList", "WKBackForwardListItem", "WKContentWorld", "WKHTTPCookieStore", "WKSecurityOrigin"] }
+objc2-foundation = { workspace = true, features = ["NSArray", "NSData", "NSDate", "NSDictionary", "NSError", "NSGeometry", "NSHTTPCookie", "NSKeyValueCoding", "NSURLResponse", "NSEnumerator", "NSStream", "NSObject", "NSRunLoop", "NSString", "NSURL", "NSURLRequest", "NSValue"] }
+objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKNavigationDelegate", "WKUIDelegate", "WKNavigation", "WKNavigationAction", "WKWindowFeatures", "WKFrameInfo", "WKSnapshotConfiguration", "WKPreferences", "WKBackForwardList", "WKBackForwardListItem", "WKContentWorld", "WKHTTPCookieStore", "WKSecurityOrigin", "WKUserContentController", "WKUserScript", "WKScriptMessage", "WKScriptMessageHandler"] }
 
 # WebKit's views are made only on the first thread.
 [[test]]
