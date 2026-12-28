@@ -1,0 +1,204 @@
+//! What is done to the selection: at once, or asked first, through the
+//! engine or typed into a tab — never a `docker` run here.
+
+use gpui::{Modifiers, TestAppContext};
+use overterm_window::Confirmation;
+
+use super::Stage;
+use crate::rows::{Col, Section};
+
+impl Stage {
+    pub fn confirming(&mut self) -> Option<Confirmation> {
+        self.window.update(&mut self.cx, |it, _, cx| it.confirmation(cx).cloned()).unwrap()
+    }
+
+    /// What is asked, once it is.
+    pub fn question(&mut self) -> String {
+        self.until("something is asked", |it| it.confirming().is_some());
+        self.confirming().unwrap().title.to_string()
+    }
+
+    pub fn answer(&mut self, answer: &'static str) {
+        self.cx.update(|window, _| window.refresh());
+        self.cx.run_until_parked();
+        let at = self.cx.debug_bounds(answer).unwrap_or_else(|| panic!("no {answer}")).center();
+        self.cx.simulate_click(at, Modifiers::none());
+        self.cx.run_until_parked();
+    }
+
+    fn sent(&self, method: &str, path: &str) -> usize {
+        let requests = self.fake.engine.requests();
+        requests.iter().filter(|it| it.method == method && it.path.contains(path)).count()
+    }
+
+    /// The menu's lines for the selection, greyed ones with why.
+    fn menu(&mut self) -> Vec<(String, Option<String>)> {
+        self.update(|it, _, cx| {
+            let chosen = overterm_resource_list::chosen_names(it);
+            it.verbs(&chosen, cx).into_iter().map(|it| (it.title, it.refused)).collect()
+        })
+    }
+}
+
+#[gpui::test]
+fn start_and_stop_go_at_once(cx: &mut TestAppContext) {
+    let mut stage = Stage::shown(cx);
+    stage.choose("cache");
+    stage.keys("s");
+    assert!(stage.confirming().is_none(), "a stop isn't asked");
+    stage.until("stopped", |it| it.cell("cache", Col::State).starts_with("Exited"));
+    assert_eq!(stage.sent("POST", "/containers/r1/stop"), 1);
+    stage.keys("s");
+    stage.until("started", |it| it.cell("cache", Col::State).starts_with("Up"));
+    assert_eq!(stage.sent("POST", "/containers/r1/start"), 1);
+    stage.keys("r");
+    stage.until("restarted", |it| it.sent("POST", "/containers/r1/restart") == 1);
+    stage.keys("p");
+    stage.until("paused", |it| it.sent("POST", "/containers/r1/pause") == 1);
+}
+
+#[gpui::test]
+fn a_removal_is_asked_and_cancel_keeps_it(cx: &mut TestAppContext) {
+    let mut stage = Stage::shown(cx);
+    stage.choose("shop-worker-1");
+    stage.keys("backspace");
+    assert_eq!(stage.question(), "Remove “shop-worker-1”?");
+    let asked = stage.confirming().unwrap();
+    assert_eq!(asked.lines, ["Their volumes stay."]);
+    assert!(asked.scope.is_some_and(|it| it.contains("test")), "it says which engine");
+    stage.answer("say no");
+    assert!(stage.confirming().is_none());
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert_eq!(stage.sent("DELETE", "/containers/k1"), 0, "Cancel removes nothing");
+    stage.keys("backspace");
+    stage.question();
+    stage.answer("say yes");
+    stage.until("removed", |it| !it.containers().contains(&"shop-worker-1".to_owned()));
+    assert_eq!(stage.sent("DELETE", "/containers/k1"), 1);
+}
+
+#[gpui::test]
+fn a_running_one_is_stopped_first_and_kill_asks(cx: &mut TestAppContext) {
+    let mut stage = Stage::shown(cx);
+    stage.choose("cache");
+    stage.keys("backspace");
+    stage.question();
+    assert_eq!(
+        stage.confirming().unwrap().lines,
+        ["Running ones are stopped first. Their volumes stay."]
+    );
+    stage.answer("say no");
+    let menu = stage.menu();
+    let kill = menu.iter().find(|it| it.0 == "Kill…").expect("Kill");
+    assert_eq!(kill.1, None);
+    stage.update(|it, window, cx| {
+        let chosen = overterm_resource_list::chosen_names(it);
+        let kill = it.verbs(&chosen, cx).into_iter().find(|it| it.title == "Kill…").unwrap();
+        it.run(kill.does, window, cx);
+    });
+    assert_eq!(stage.question(), "Kill “cache”?");
+    stage.answer("say yes");
+    stage.until("killed", |it| it.sent("POST", "/containers/r1/kill") == 1);
+    // Stopped, it can't be killed: greyed, with why.
+    stage.until("stopped", |it| it.cell("cache", Col::State).starts_with("Exited"));
+    let menu = stage.menu();
+    let kill = menu.iter().find(|it| it.0 == "Kill…").expect("Kill");
+    assert_eq!(kill.1.as_deref(), Some("It isn't running."));
+}
+
+#[gpui::test]
+fn a_shell_is_greyed_when_it_doesnt_run(cx: &mut TestAppContext) {
+    let mut stage = Stage::shown(cx);
+    stage.choose("shop-worker-1");
+    let menu = stage.menu();
+    let shell = menu.iter().find(|it| it.0 == "Shell in a Tab").unwrap();
+    assert_eq!(shell.1.as_deref(), Some("shop-worker-1 isn't running: a shell needs it running"));
+    let titles: Vec<&str> = menu.iter().map(|it| it.0.as_str()).collect();
+    assert_eq!(
+        titles,
+        [
+            "Start",
+            "Restart",
+            "Pause",
+            "Kill…",
+            "Shell in a Tab",
+            "Follow Logs in a Tab",
+            "Copy Name",
+            "Copy ID",
+            "Remove…"
+        ]
+    );
+}
+
+#[gpui::test]
+fn a_projects_up_is_typed_and_its_down_asked(cx: &mut TestAppContext) {
+    let mut stage = Stage::shown(cx);
+    stage.choose("shop");
+    stage.keys("u");
+    let typed = stage.typed();
+    assert_eq!(typed.len(), 1);
+    assert!(typed[0].line.starts_with("docker compose -p shop"), "{}", typed[0].line);
+    assert!(typed[0].line.ends_with(" up"), "{}", typed[0].line);
+    stage.keys("shift-d");
+    assert_eq!(stage.question(), "Down “shop”?");
+    stage.answer("say no");
+    assert_eq!(stage.typed().len(), 1, "Cancel types nothing");
+    stage.keys("shift-d");
+    stage.question();
+    stage.answer("say yes");
+    assert_eq!(stage.typed()[1].line, "docker compose -p shop down");
+    // A container's row has no project's verbs.
+    stage.choose("cache");
+    stage.keys("u");
+    assert_eq!(stage.said().as_deref(), Some("u is a compose project's: select its row"));
+    assert!(stage.fake.engine.requests().iter().all(|it| !it.path.contains("compose")));
+}
+
+#[gpui::test]
+fn images_volumes_and_networks_are_removed_when_nothing_uses_them(cx: &mut TestAppContext) {
+    let mut stage = Stage::shown(cx);
+    stage.update(|it, window, cx| it.go(Section::Images, window, cx));
+    stage.until("images", |it| it.names() == ["fake:latest"]);
+    // Every container here was made from it, and some run.
+    stage.choose("fake:latest");
+    stage.keys("backspace");
+    assert_eq!(stage.said().as_deref(), Some("A running container uses it."));
+    assert!(stage.confirming().is_none());
+
+    stage.update(|it, window, cx| it.go(Section::Volumes, window, cx));
+    stage.until("volumes", |it| it.names().contains(&"cache".to_owned()));
+    stage.choose("cache");
+    stage.keys("backspace");
+    assert_eq!(stage.question(), "Remove the volume “cache”?");
+    assert_eq!(
+        stage.confirming().unwrap().lines,
+        ["Their data is deleted, and can't be brought back."]
+    );
+    stage.answer("say yes");
+    stage.until("removed", |it| it.sent("DELETE", "/volumes/cache") == 1);
+
+    stage.update(|it, window, cx| it.go(Section::Networks, window, cx));
+    stage.until("networks", |it| it.names().len() == 2);
+    assert_eq!(stage.names(), ["shop_default", "bridge"], "the projects' first, Docker's own last");
+    stage.choose("bridge");
+    stage.keys("backspace");
+    assert_eq!(stage.said().as_deref(), Some("It is Docker's own."));
+    stage.choose("shop_default");
+    stage.keys("backspace");
+    assert_eq!(stage.question(), "Remove the network “shop_default”?");
+    stage.answer("say yes");
+    stage.until("removed", |it| it.sent("DELETE", "/networks/n2") == 1);
+}
+
+#[gpui::test]
+fn what_the_engine_refuses_is_said(cx: &mut TestAppContext) {
+    let mut stage = Stage::shown(cx);
+    stage.choose("cache");
+    stage.fake.engine.remove("r1");
+    stage.keys("r");
+    stage.until("said", |it| it.update(|it, _, _| it.problem.clone()).is_some());
+    let problem = stage.update(|it, _, _| it.problem.clone()).unwrap();
+    assert!(problem.starts_with("Restart cache: No such container"), "{problem}");
+    stage.keys("escape");
+    assert_eq!(stage.update(|it, _, _| it.problem.clone()), None);
+}
