@@ -4,8 +4,8 @@
 //! bastion — the driver aimed at its SSH tunnel's local end, TLS still
 //! checking the database's own name.
 //!
-//! The kind not ported yet (Oracle) says so rather than open; DuckDB built
-//! without its library says so when it connects; storage has its own client.
+//! DuckDB built without its library says so when it connects; storage has
+//! its own client.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -35,6 +35,7 @@ use overterm_database_kafka::{KafkaConfig, KafkaDriver};
 use overterm_database_mongo::dns::Resolver;
 use overterm_database_mongo::{MongoConfig, MongoDriver};
 use overterm_database_mysql::{MySqlConfig, MySqlDriver};
+use overterm_database_oracle::{OracleConfig, OracleDriver};
 use overterm_database_postgres::{PostgresConfig, PostgresDriver};
 use overterm_database_redis::{RedisConfig, RedisDriver};
 use overterm_database_sqlite::{SqliteConfig, SqliteDriver};
@@ -63,7 +64,7 @@ pub struct Secrets {
 #[derive(Clone)]
 pub struct Drivers {
     pub net: Net,
-    /// The runtime the socket drivers (PostgreSQL, MySQL, MongoDB, Kafka, Redis) run on.
+    /// The runtime the socket drivers (PostgreSQL, MySQL, Oracle, MongoDB, Kafka, Redis) run on.
     pub runtime: Handle,
     pub processes: Processes,
     /// The person's home: a SQLite file's `~`.
@@ -101,10 +102,6 @@ fn kafka_oauth(
     let made =
         OAuth::new(net, &connection.token_url, &connection.user, secret, &connection.oauth_scope)?;
     Ok(Some(Arc::new(made)))
-}
-
-fn not_yet(kind: Kind) -> DatabaseError {
-    DatabaseError::failed(format!("{} isn't in this version of Overterm yet.", kind.title()))
 }
 
 /// Kafka's client certificate, when the connection names one: the PEM
@@ -270,7 +267,21 @@ impl Drivers {
                 path: expanded(&connection.file_path, &self.home),
                 read_only: connection.read_only,
             })),
-            kind @ Kind::Oracle => return Err(not_yet(kind)),
+            Kind::Oracle => Box::new(OracleDriver::new(
+                OracleConfig {
+                    host: connection.host.clone(),
+                    port: connection.port.and_then(|it| u16::try_from(it).ok()),
+                    user: connection.user.clone(),
+                    password,
+                    database: connection.database.clone(),
+                    sid: connection.location == overterm_database_oracle::SID_MARKER,
+                    ssl_mode: connection.ssl_mode,
+                    ca_file: connection.ca_file.clone(),
+                    server_name: server_name.map(str::to_owned),
+                    read_only: connection.read_only,
+                },
+                self.runtime.clone(),
+            )),
         })
     }
 

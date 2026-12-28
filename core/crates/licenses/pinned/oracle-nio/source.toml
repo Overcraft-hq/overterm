@@ -1,0 +1,8 @@
+name = "OracleNIO"
+version = "1.0.0-rc.4"
+license = "Apache-2.0"
+url = "https://github.com/lovetodream/oracle-nio"
+group = "Database"
+pin_file = "core/crates/database-oracle/src/lib.rs"
+pin = "OracleNIO 1.0.0-rc.4"
+note = "The Oracle driver's TNS and TTC messages are ported from its Swift, and its mock server's recorded exchanges are the driver's test data."
