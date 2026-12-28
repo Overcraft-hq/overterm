@@ -26,6 +26,8 @@ use crate::rows::{Col, Name, Row, Section, Tone};
 use crate::{DOCKER, Docker, DockerPanel, Typed};
 
 #[cfg(unix)]
+mod compose;
+#[cfg(unix)]
 mod registry;
 mod verbs;
 

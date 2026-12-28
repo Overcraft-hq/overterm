@@ -40,6 +40,7 @@ pub mod logs;
 pub mod model;
 pub mod models;
 pub mod platform;
+pub mod port_store;
 pub mod runtime;
 pub mod scans;
 pub mod scout;

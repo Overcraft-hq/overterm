@@ -600,3 +600,39 @@ pub fn is_free(
     }
     !publishing.is_empty() || !is_bound(port, proto)
 }
+
+/// Whether something on this computer holds `port`: a bind of it refused on
+/// the wildcard or loopback address of either family. The probe's socket
+/// is closed at once.
+pub fn is_bound(port: i64, proto: &str) -> bool {
+    use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, UdpSocket};
+    let Ok(port) = u16::try_from(port) else { return false };
+    if port == 0 {
+        return false;
+    }
+    let addresses: [SocketAddr; 4] = [
+        (Ipv4Addr::UNSPECIFIED, port).into(),
+        (Ipv4Addr::LOCALHOST, port).into(),
+        (Ipv6Addr::UNSPECIFIED, port).into(),
+        (Ipv6Addr::LOCALHOST, port).into(),
+    ];
+    addresses.iter().any(|address| {
+        let refused = |error: std::io::Error| error.kind() == std::io::ErrorKind::AddrInUse;
+        if proto == "udp" {
+            UdpSocket::bind(address).err().is_some_and(refused)
+        } else {
+            TcpListener::bind(address).err().is_some_and(refused)
+        }
+    })
+}
+
+/// `compose -f <base>… --profile * config --format json`: what a stack
+/// would publish, every profile's, as Compose reads the checkout's files.
+pub fn config_arguments(base: &[String]) -> Vec<String> {
+    let mut words = vec!["compose".to_owned()];
+    for file in base {
+        words.extend(["-f".to_owned(), file.clone()]);
+    }
+    words.extend(["--profile", "*", "config", "--format", "json"].map(str::to_owned));
+    words
+}

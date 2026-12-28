@@ -33,7 +33,12 @@ pub const KEYS_OF_THE_ROW: &[(&str, &str)] = &[
     ("e", "A shell in it, in the detail's Terminal tab"),
     (",", "Settings: its memory, CPUs and restart policy, changed in place"),
     ("t", "Follow its logs in a terminal tab"),
-    ("u", "A compose project's up, in a terminal tab"),
+    (
+        "u",
+        "A compose project's up, in a terminal tab — another checkout's ports or name taken, asked first",
+    ),
+    ("U", "Compose up on free ports — this checkout's own, an override in Overterm's folder"),
+    ("w", "Compose watch, in a terminal tab — when a service has develop.watch"),
     ("D", "A compose project's down, in a terminal tab (asks first)"),
     ("⌫", "Remove (asks first)"),
 ];
@@ -65,6 +70,13 @@ pub enum Does {
     SaveAsImage(Box<ContainerSummary>),
     /// `up` or `down` of a project, in a tab; down asked first.
     Compose(ComposeProject, &'static str),
+    /// Up, the ports looked at first; with profiles.
+    Up(ComposeProject, crate::compose::FreePorts, Vec<String>),
+    /// Up as its files say, nothing looked at.
+    UpWritten(ComposeProject),
+    Watch(ComposeProject),
+    /// Back to the file's ports, asked first.
+    ForgetPorts(ComposeProject),
     Copy(String),
     /// Scout asked of the image, on its Vulnerabilities tab.
     Scan(Box<ImageSummary>),
@@ -122,7 +134,7 @@ impl DockerPage {
     }
 
     /// Everything that can be done to the chosen rows, in the menu's order.
-    pub(crate) fn verbs(&self, chosen: &[Name], cx: &App) -> Vec<Verb> {
+    pub(crate) fn verbs(&self, chosen: &[Name], cx: &Context<Self>) -> Vec<Verb> {
         let rows = self.chosen_rows(chosen);
         let snapshot = &self.hub.read(cx).snapshot;
         let containers: Vec<ContainerSummary> = rows
@@ -133,6 +145,12 @@ impl DockerPage {
             })
             .collect();
         let mut verbs = Vec::new();
+        if let [Row::Group(group)] = rows.as_slice()
+            && group.id.starts_with("planned:")
+            && let Some(planned) = &self.planned
+        {
+            return self.project_verbs(planned, cx);
+        }
         if let [Row::Group(group)] = rows.as_slice() {
             let project = group.id.strip_prefix("project:");
             let project =
@@ -151,7 +169,7 @@ impl DockerPage {
             let down: Vec<_> =
                 members.iter().filter(|it| !it.container_state().is_up()).cloned().collect();
             if let Some(project) = project {
-                verbs.push(verb("Up in a Tab", Some("u"), Does::Compose(project.clone(), "up")));
+                verbs.extend(self.project_verbs(project, cx));
             }
             verbs.push(verb(
                 "Restart",
@@ -253,6 +271,47 @@ impl DockerPage {
         verbs
     }
 
+    /// A project's Up, on free ports or as written, its profiles, its watch.
+    fn project_verbs(&self, project: &ComposeProject, cx: &Context<Self>) -> Vec<Verb> {
+        use crate::compose::FreePorts;
+        let mut verbs = vec![
+            verb("Up in a Tab", Some("u"), Does::Up(project.clone(), FreePorts::Ask, Vec::new())),
+            verb(
+                "Up on Free Ports",
+                Some("U"),
+                Does::Up(project.clone(), FreePorts::Yes, Vec::new()),
+            ),
+            verb("Up as Written in a Tab", None, Does::UpWritten(project.clone())),
+        ];
+        let facts = self.facts_of(project, cx);
+        let reading = "Compose is being asked what its files say.";
+        let watch = verb("Watch in a Tab", Some("w"), Does::Watch(project.clone()));
+        verbs.push(match &facts {
+            None => watch.refused(Some(reading)),
+            Some(facts) if facts.watched.is_empty() => {
+                let why = facts.problem.as_ref().map_or_else(
+                    || "No service of it has a develop.watch.".to_owned(),
+                    |it| format!("Compose couldn't read its files: {it}"),
+                );
+                Verb { refused: Some(why), ..watch }
+            }
+            Some(_) => watch,
+        });
+        if let Some(facts) = &facts {
+            for profile in &facts.profiles {
+                let title = format!("Up With Profile “{profile}”");
+                let does = Does::Up(project.clone(), FreePorts::Ask, vec![profile.clone()]);
+                verbs.push(verb(title, None, does));
+            }
+        }
+        if self.has_own_ports(project, cx) {
+            verbs.push(
+                verb("Back to the File's Ports…", None, Does::ForgetPorts(project.clone())).apart(),
+            );
+        }
+        verbs
+    }
+
     /// An image's: its registry's update, Check for Updates, Docker Scout.
     fn image_verbs(&self, image: &ImageSummary, targets: &[ImageSummary], cx: &App) -> Vec<Verb> {
         let hub = self.hub.read(cx);
@@ -350,7 +409,7 @@ impl DockerPage {
         let verbs = self.verbs(&chosen, cx);
         let Some(verb) = verbs.into_iter().find(|it| it.key == Some(sign)) else {
             let words = match sign {
-                "u" | "D" => format!("{sign} is a compose project's: select its row"),
+                "u" | "U" | "w" | "D" => format!("{sign} is a compose project's: select its row"),
                 "⌫" => "Nothing selected can be removed".into(),
                 _ => format!("{sign} is a container's: select one"),
             };
@@ -397,6 +456,17 @@ impl DockerPage {
             Does::Rename(container) => self.ask_rename(*container, window, cx),
             Does::SaveAsImage(container) => self.ask_save_as_image(*container, window, cx),
             Does::Compose(project, verb) => self.compose(project, verb, window, cx),
+            Does::Up(project, free, profiles) => {
+                let request = crate::compose::UpRequest { services: Vec::new(), profiles, free };
+                self.start_up(project, request, window, cx);
+            }
+            Does::UpWritten(project) => {
+                let setup = self.up_setup(&project, cx);
+                let request = crate::compose::UpRequest::plain(crate::compose::FreePorts::Ask);
+                self.run_written(&project, setup.as_ref(), &request, window, cx);
+            }
+            Does::Watch(project) => self.watch(&project, window, cx),
+            Does::ForgetPorts(project) => self.ask_forget_ports(&project, window, cx),
             Does::Copy(text) => {
                 let _ = self.window.update(cx, |it, cx| it.copy(text, cx));
             }

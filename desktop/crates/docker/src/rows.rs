@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use jiff::Timestamp;
 use overterm_docker::bytes;
-use overterm_docker::compose::ProjectStatus;
+use overterm_docker::compose::{ComposeProject, ProjectStatus};
 use overterm_docker::filter::{DockerKey, Filter};
 use overterm_docker::model::{Resource, Snapshot};
 use overterm_docker::models::{
@@ -313,6 +313,8 @@ fn volume_size(volume: &VolumeSummary) -> Option<i64> {
 pub struct Made {
     pub usages: HashMap<String, Usage>,
     pub remote_host: Option<String>,
+    /// The checkout's stack before it runs.
+    pub planned: Option<ComposeProject>,
 }
 
 impl Made {
@@ -353,6 +355,27 @@ fn containers(
     made: &Made,
 ) -> Vec<Row> {
     let mut rows = Vec::new();
+    // The checkout's stack before it runs: first, until a project takes its
+    // place.
+    if let Some(planned) = &made.planned
+        && !snapshot.projects.iter().any(|it| overterm_docker::compose::replaces(it, planned))
+        && filter.is_empty()
+    {
+        let services = planned.services.len();
+        let mut said =
+            format!("not created yet · {services} service{}", if services == 1 { "" } else { "s" });
+        if let Some(folder) = &planned.working_dir {
+            said.push_str(&format!(" · {folder}"));
+        }
+        let id = format!("planned:{}", planned.name);
+        rows.push(Row::Group(Group {
+            id,
+            title: planned.name.clone(),
+            said,
+            tone: Tone::Stopped,
+            is_project: true,
+        }));
+    }
     let mut put = |group: Group, members: Vec<&ContainerSummary>| {
         let mut shown: Vec<&ContainerSummary> =
             members.into_iter().filter(|it| filter.matches_container(it)).collect();

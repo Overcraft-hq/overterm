@@ -74,8 +74,12 @@ impl Panel for DockerPanel {
         self.0.update(cx, |it, cx| it.set_shown(shown, cx));
     }
 
-    /// It is about the engine, whatever tab is in front.
-    fn look_at(&self, _: &Front, _: &mut Window, _: &mut App) {}
+    /// It is about the engine; the tab in front's checkout says which stack
+    /// it shows before it runs.
+    fn look_at(&self, front: &Front, _: &mut Window, cx: &mut App) {
+        let directory = front.directory.clone();
+        self.0.update(cx, |it, cx| it.look_at_folder(directory, cx));
+    }
 
     fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
         self.0.update(cx, |it, cx| it.apply(theme, cx));

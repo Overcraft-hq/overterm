@@ -5674,6 +5674,7 @@ dependencies = [
  "gpui",
  "jiff 1.1.1",
  "overterm-answers",
+ "overterm-api",
  "overterm-docker",
  "overterm-field",
  "overterm-fonts",

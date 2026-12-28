@@ -89,6 +89,17 @@ pub struct DockerPage {
     pub inspect: crate::inspect::Inspect,
     pub files: crate::files::Files,
     pub scout: crate::scout::Scout,
+    /// What each project's files say, by its name, once Compose was asked.
+    pub facts: std::collections::HashMap<String, overterm_docker::facts::ComposeFacts>,
+    /// The projects whose files are being read.
+    pub facts_reading: std::cell::RefCell<HashSet<String>>,
+    /// Where the tab in front is.
+    pub front_folder: Option<std::path::PathBuf>,
+    /// Its checkout's stack before it runs, as Compose read its files.
+    pub planned: Option<overterm_docker::compose::ComposeProject>,
+    /// What Compose said when it couldn't read them.
+    pub plan_problem: Option<String>,
+    pub plan_task: Option<gpui::Task<()>>,
     /// A sheet asking for words: settings, a new name.
     pub asked: Option<crate::change::Asked>,
     /// The keyboard back on the list at the next frame: a sheet went.
@@ -153,6 +164,12 @@ impl DockerPage {
             inspect,
             files: crate::files::Files::default(),
             scout,
+            facts: std::collections::HashMap::new(),
+            facts_reading: std::cell::RefCell::default(),
+            front_folder: None,
+            planned: None,
+            plan_problem: None,
+            plan_task: None,
             asked: None,
             wants_focus: false,
             _hears,
@@ -179,8 +196,10 @@ impl DockerPage {
         self.wants(cx);
         if !is_shown {
             self.logs.stop(cx);
+            self.plan_task = None;
         } else {
             self.follow_logs(cx);
+            self.read_plan(cx);
         }
         self.make(cx);
     }
@@ -218,8 +237,11 @@ impl DockerPage {
     /// The rows again, from what the app's Docker holds now.
     pub fn make(&mut self, cx: &mut Context<Self>) {
         let hub = self.hub.read(cx);
-        let made =
-            Made { usages: hub.usages.clone(), remote_host: hub.snapshot.published_host.clone() };
+        let made = Made {
+            usages: hub.usages.clone(),
+            remote_host: hub.snapshot.published_host.clone(),
+            planned: self.planned.clone(),
+        };
         let section = self.section;
         let part = &self.parts[section as usize];
         let rows = rows::make(

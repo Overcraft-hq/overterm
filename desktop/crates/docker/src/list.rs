@@ -37,7 +37,11 @@ pub fn dotted(
 impl DockerPage {
     pub(crate) fn made(&self, cx: &gpui::App) -> Made {
         let hub = self.hub.read(cx);
-        Made { usages: hub.usages.clone(), remote_host: hub.snapshot.published_host.clone() }
+        Made {
+            usages: hub.usages.clone(),
+            remote_host: hub.snapshot.published_host.clone(),
+            planned: self.planned.clone(),
+        }
     }
 }
 
