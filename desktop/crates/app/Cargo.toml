@@ -42,6 +42,9 @@ overterm-command-line = { path = "../../../core/crates/command-line" }
 # What New Task clones into a worktree; the menu bar's readings of the disk.
 overterm-disk = { path = "../../../core/crates/disk" }
 overterm-disk-page = { path = "../disk" }
+# Not used in code: its build script says where it put DuckDB's library (build.rs).
+overterm-database-duckdb = { path = "../../../core/crates/database-duckdb" }
+overterm-database-page = { path = "../db" }
 overterm-docker-page = { path = "../docker" }
 overterm-editor = { path = "../editor" }
 overterm-field = { path = "../field" }
