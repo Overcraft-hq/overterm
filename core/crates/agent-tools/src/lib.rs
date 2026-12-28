@@ -1,9 +1,13 @@
 //! What an agent tells and asks the person of itself, as tools for
 //! [`overterm_bridge`]: a line of what it is doing (`set_status`), and a question with
-//! two to four answers (`ask_user`).
+//! two to four answers (`ask_user`). And what it may ask of the computer: [`activity`]
+//! and [`disk`].
 //!
-//! Every word of both is the agent's own. It is shown as such
+//! Every word of the first two is the agent's own. It is shown as such
 //! ([`overterm_agents::told`]), and nothing it says runs or presses anything.
+
+pub mod activity;
+pub mod disk;
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -70,6 +74,18 @@ pub fn feature(host: Arc<dyn Host>, on: impl Fn() -> bool + Send + Sync + 'stati
         })
         .tool(status.when(move || shows.shows_lines(), UNSEEN))
         .tool(ask)
+}
+
+/// Tools as the crate that answers them lists them: name, description and arguments. A
+/// feature is made once for the app and its words are as long there as that is.
+fn worded(all: Vec<Value>) -> impl Iterator<Item = (&'static str, &'static str, Value)> {
+    all.into_iter().map(|mut tool| {
+        let word = |key: &str| -> &'static str {
+            tool[key].as_str().unwrap_or_default().to_owned().leak()
+        };
+        let (name, description) = (word("name"), word("description"));
+        (name, description, tool["inputSchema"].take())
+    })
 }
 
 /// That it is a question the app says in its own words. The agent's stand below, where

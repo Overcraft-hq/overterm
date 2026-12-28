@@ -6,6 +6,7 @@ use std::sync::Arc;
 use gpui::{App, AppContext as _, Entity};
 use overterm_activity::beside::Sources;
 use overterm_activity::open::OpenFiles;
+use overterm_activity::sampler::Sampler;
 use overterm_activity::system;
 use overterm_info::Readings;
 use overterm_platform::Platform;
@@ -56,5 +57,14 @@ impl Reads {
         let (hands, watching) = (Rc::new(hands), cx.new(|_| Watching::default()));
         let pills = cx.new(|cx| Pills::new(readings.clone(), cx));
         Self { readings, sources, files, hands, holding, filters, watching, pills, is_isolated }
+    }
+
+    /// The app's, for whoever else asks of the computer.
+    pub fn sampler(&self, cx: &App) -> Sampler {
+        self.readings.read(cx).sampler().clone()
+    }
+
+    pub fn sources(&self) -> &Arc<Sources> {
+        &self.sources
     }
 }

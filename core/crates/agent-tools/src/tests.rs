@@ -6,6 +6,8 @@ use serde_json::json;
 
 use super::*;
 
+mod computer;
+
 /// An app that has one pane.
 #[derive(Default)]
 struct App {
