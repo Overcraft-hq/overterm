@@ -465,6 +465,29 @@ impl Engine {
         .await
     }
 
+    /// The same, given up when `cancel` is: its connection closed, so a read
+    /// that hangs (a shim that stopped answering) doesn't hold a thread. A
+    /// read, which a read-only engine takes too.
+    pub async fn one_shot_stats_until(
+        &self,
+        id: &str,
+        cancel: &Cancel,
+    ) -> Result<StatsSample, DockerError> {
+        let path = format!("/containers/{id}/stats");
+        let query = query(&[("one-shot", "true"), ("stream", "false")]);
+        let request = Request::new(Method::GET, versioned_path(&self.version(), &path, &query));
+        let response = self.transport.send(request, cancel).await?;
+        if !(200..300).contains(&response.status) {
+            return Err(DockerError::new(response.status, response.error_message()));
+        }
+        serde_json::from_slice(&response.body).map_err(|error| {
+            DockerError::new(
+                response.status,
+                format!("Docker's answer to {path} didn't read: {error}"),
+            )
+        })
+    }
+
     /// What changes the lists, as it happens, from now on.
     pub async fn events(&self, cancel: &Cancel) -> Result<JsonLines<Event>, DockerError> {
         let words = |words: &[&str]| {

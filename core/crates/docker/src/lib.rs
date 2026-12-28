@@ -40,4 +40,5 @@ pub mod stale;
 pub mod stats;
 pub mod tar;
 pub mod testcontainers;
+pub mod usage;
 pub mod volume_files;
