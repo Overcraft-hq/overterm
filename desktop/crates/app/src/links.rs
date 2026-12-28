@@ -1,7 +1,9 @@
-//! What an `overterm://` link does here (`overterm_links` reads it). Any page can hold one, so
-//! it goes to a tab at once, which changes nothing, or it opens what a person says yes to: New
-//! Task's sheet, or a question about a folder. It starts nothing, types nothing, and never
-//! waits behind another question: it is refused then.
+//! What an `overterm://` link does here; [`read`] says what it asks for. Any page can hold
+//! one, so it goes to a tab at once, which changes nothing, or it opens what a person says yes
+//! to: New Task's sheet, or a question about a folder. It starts nothing, types nothing, and
+//! never waits behind another question: it is refused then.
+
+mod read;
 
 use std::sync::LazyLock;
 use std::time::SystemTime;
@@ -15,6 +17,7 @@ use overterm_window::{Question, Workspace, go_to_tab, wanted, windows};
 
 use crate::APP;
 use crate::tasks::say_of;
+use read::Asked;
 
 const IGNORED: &str = "A link was ignored";
 
@@ -25,23 +28,29 @@ pub fn come_here(platform: &Platform) -> bool {
 }
 
 /// A tab's number is another tab's in the next run, so a link names the run, too.
-static RUN: LazyLock<u128> = LazyLock::new(|| {
+static RUN: LazyLock<u64> = LazyLock::new(|| {
     let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
-    since.unwrap_or_default().as_millis()
+    u64::try_from(since.unwrap_or_default().as_millis()).unwrap_or_default()
 });
 
+/// As a link has a tab's id, a UUID: the run in its first half, the tab in its second.
+fn id(run: u64, tab: u64) -> String {
+    let (run, tab) = (format!("{run:016X}"), format!("{tab:016X}"));
+    format!("{}-{}-{}-{}-{}", &run[..8], &run[8..12], &run[12..], &tab[..4], &tab[4..])
+}
+
 fn id_of(tab: TabId) -> String {
-    format!("{:x}-{}", *RUN, tab.number())
+    id(*RUN, tab.number())
 }
 
 pub fn to_tab(tab: TabId, name: &str) -> String {
-    Link::to_tab(&id_of(tab), name)
+    overterm_links::to_tab(&id_of(tab), name)
 }
 
 pub fn open(text: &str, cx: &mut App) {
-    let link = match Link::read(text) {
+    let link = match read::read(text) {
         Ok(link) => link,
-        Err(problem) => return refuses(problem.to_string(), cx),
+        Err(problem) => return refuses(problem.text(), cx),
     };
     let Some(window) = in_front(cx) else { return };
     let asks = |it: &Workspace| it.has_sheet() || it.question().is_some();
@@ -49,24 +58,26 @@ pub fn open(text: &str, cx: &mut App) {
         return refuses("Answer the question on screen first, then open it again.".into(), cx);
     }
     match link {
-        Link::Tab { id, name } => match tab(id.as_deref(), name.as_deref(), cx) {
+        Asked::For(Link::Tab { id, name }) => match tab(id.as_deref(), name.as_deref(), cx) {
             Ok(tab) => go_to_tab(tab, cx),
             Err(why) => refuses(why, cx),
         },
-        Link::Attention => match wanted(cx).0.first().map(|it| it.tab) {
+        Asked::Attention => match wanted(cx).0.first().map(|it| it.tab) {
             Some(tab) => go_to_tab(tab, cx),
             None => says("Nothing needs you", "No tab waits for you.".into(), cx),
         },
-        Link::NewTask => {
+        Asked::NewTask => {
             cx.activate(true);
             let _ = window.update(cx, |_, window, cx| {
                 window.activate_window();
                 window.dispatch_action(Box::new(NewTask), cx);
             });
         }
-        Link::Folder(path) => asks_for(path, window, cx),
-        Link::Setting(_) => refuses("This version has no settings page yet.".into(), cx),
-        Link::Review { .. } => refuses("This version has no reviews yet.".into(), cx),
+        Asked::For(Link::Folder(path)) => asks_for(path, window, cx),
+        Asked::For(Link::Setting(_)) => {
+            refuses("This version has no settings page yet.".into(), cx)
+        }
+        Asked::For(Link::Review { .. }) => refuses("This version has no reviews yet.".into(), cx),
     }
 }
 
@@ -100,7 +111,7 @@ fn real(path: &str) -> Option<String> {
     let real = std::fs::canonicalize(path).ok().filter(|it| it.is_dir())?;
     let real = real.to_str()?;
     // As Windows says a whole path.
-    overterm_links::folder(real.strip_prefix(r"\\?\").unwrap_or(real))
+    read::folder(real.strip_prefix(r"\\?\").unwrap_or(real))
 }
 
 fn asks_for(path: String, window: WindowHandle<Workspace>, cx: &mut App) {

@@ -39,6 +39,7 @@ image = { version = "0.25", default-features = false }
 # Names on a disk may be written with their accents apart (NFD). GPUI's own
 # choice, by way of `url`: in the program already.
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
+icu_properties = { version = "2", default-features = false, features = ["compiled_data"] }
 # The time zone is the computer's: no table of our own but on Windows, which has
 # none.
 jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }

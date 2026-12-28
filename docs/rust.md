@@ -13,7 +13,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/*` | what has no interface: files, processes, protocols, rules. Never GPUI, never a desktop crate |
 | `desktop/crates/*` | the app, over the core. `app` is the program (`overterm-app`) |
 | `core/crates/workspace-rules` | the rules below, as tests |
-| `core/crates/links` | an `overterm://` link, read: a stranger's text, whole or not at all |
+| `core/crates/links` | an `overterm://` link read as untrusted text: the four forms it may be (a tab, a folder, a setting, a review) or why it is none, a tab's link written, the repository a review's number is in |
 | `core/crates/licenses` | what the app ships and under which licences, for its Acknowledgements |
 | `core/crates/ghostty-vt-sys` | Ghostty's terminal core, built from its pinned source and linked |
 | `core/crates/ghostty-vt` | a terminal over that core: output, frames, events, input, scrollback, images |
@@ -3995,13 +3995,14 @@ and nothing is asked in its tab.
 
 ## Links
 
-`overterm://` links are read by `overterm_links` (`core/crates/links`), whole or not at all, and
-done by `desktop/crates/app/src/links.rs`. Any page can hold one, so a link goes to a place or
+`overterm://` links are read by `overterm_links` (`core/crates/links`), whole or not at all, as
+Swift reads them (`Tests/Answers/links`), and done by `desktop/crates/app/src/links.rs`. What only
+this app has is in `links/read.rs` beside it: `attention`, `new-task` and a folder of Windows. Any page can hold one, so a link goes to a place or
 opens a sheet: it starts nothing, types nothing and changes nothing by itself.
 
 | Link | What it does |
 |---|---|
-| `overterm://tab?id=…&name=…` | goes to that tab: by its id in this run, else by a name that only one open tab has |
+| `overterm://tab?id=…&name=…` | goes to that tab: by its id in this run (a UUID made of the run and the tab), else by a name that only one open tab has |
 | `overterm://attention` | goes to the tab that needs you first |
 | `overterm://new-task` | opens New Task's sheet |
 | `overterm://open?path=/a/folder` | asks, then opens a tab there. The question shows where the path really leads |

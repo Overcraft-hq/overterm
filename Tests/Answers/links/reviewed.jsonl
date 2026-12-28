@@ -1,0 +1,12 @@
+{"answer":{"host":"github.com","path":"acme/shop"},"input":{"config":"remote.origin.url git@github.com:me/shop.git\nremote.upstream.url https://token@github.com/acme/shop\n"}}
+{"answer":{"host":"github.com","path":"me/shop"},"input":{"config":"remote.origin.url git@github.com:me/shop.git\nremote.upstream.url https://token@github.com/acme/shop\nremote.origin.gh-resolved base\n"}}
+{"answer":{"host":"github.com","path":"other/shop"},"input":{"config":"remote.origin.url git@github.com:me/shop.git\nremote.upstream.url https://token@github.com/acme/shop\nremote.origin.gh-resolved other/shop\n"}}
+{"answer":{"host":"github.com","path":"a/b"},"input":{"config":"remote.mine.fetch x\nremote.mine.url https://github.com/a/b\n"}}
+{"answer":null,"input":{"config":""}}
+{"answer":null,"input":{"config":"remote.origin.url /some/local/path\n"}}
+{"answer":{"host":"github.com","path":"g/h"},"input":{"config":"remote.github.url https://github.com/g/h\nremote.origin.url https://github.com/o/p\n"}}
+{"answer":{"host":"github.com","path":"a/a"},"input":{"config":"remote.a.url https://github.com/a/a\nremote.a.url https://github.com/a/b\n"}}
+{"answer":{"host":"gitlab.com","path":"y/z"},"input":{"config":"remote.x.url\nremote.y.url https://gitlab.com/y/z\r\n"}}
+{"answer":{"host":"github.com","path":"o/p"},"input":{"config":"branch.main.remote origin\nremote.origin.url https://github.com/o/p\n"}}
+{"answer":{"host":"github.com","path":"u/p"},"input":{"config":"remote.up.gh-resolved base\nremote.up.url https://github.com/u/p\n"}}
+{"answer":{"host":"github.com","path":"o/p"},"input":{"config":"remote.origin.url  https://github.com/o/p\n"}}

@@ -1,38 +1,47 @@
+use overterm_links::{LONGEST, to_tab};
+
 use super::*;
 
-fn link(text: &str) -> Option<Link> {
-    Link::on(text, false).ok()
+const ID: &str = "6F9619FF-8B86-D011-B42D-00C04FC964FF";
+
+fn link(text: &str) -> Option<Asked> {
+    read_on(text, false).ok()
 }
 
 fn problem(text: &str) -> Option<Problem> {
-    Link::on(text, false).err()
+    read_on(text, false).err()
 }
 
-fn tab(id: Option<&str>, name: Option<&str>) -> Option<Link> {
-    Some(Link::Tab { id: id.map(str::to_owned), name: name.map(str::to_owned) })
+fn of(name: &str) -> Option<Problem> {
+    Some(Problem::Parameter(name.into()))
+}
+
+fn tab(id: Option<&str>, name: Option<&str>) -> Option<Asked> {
+    let (id, name) = (id.map(str::to_owned), name.map(str::to_owned));
+    Some(Asked::For(Link::Tab { id, name }))
 }
 
 #[test]
 fn each_kind_is_read() {
-    // The Swift app's have such an id, and are read too.
-    let id = "6F9619FF-8B86-D011-B42D-00C04FC964FF";
-    assert_eq!(link(&format!("overterm://tab?id={id}")), tab(Some(id), None));
+    assert_eq!(link(&format!("overterm://tab?id={ID}")), tab(Some(ID), None));
     assert_eq!(link("overterm://tab?name=my%20api"), tab(None, Some("my api")));
-    assert_eq!(link("OVERTERM://Tab/?name=a&id=12-3"), tab(Some("12-3"), Some("a")));
-    let folder = |it: &str| Some(Link::Folder(it.into()));
+    let whole = format!("OVERTERM://Tab/?name=a&id={ID}");
+    assert_eq!(link(&whole), tab(Some(ID), Some("a")));
+    let folder = |it: &str| Some(Asked::For(Link::Folder(it.into())));
     assert_eq!(link("overterm://open?path=/home/me/my%20app/"), folder("/home/me/my app"));
     assert_eq!(link("overterm://open?path=%2Fhome%2Fgit%C3%BC"), folder("/home/gitü"));
     for all in ["overterm://settings", "overterm://settings/"] {
-        assert_eq!(link(all), Some(Link::Setting(None)));
+        assert_eq!(link(all), Some(Asked::For(Link::Setting(None))));
     }
     let key = "appearance.paneHeaders";
-    let setting = Link::Setting(Some(key.into()));
+    let setting = Asked::For(Link::Setting(Some(key.into())));
     assert_eq!(link(&format!("overterm://settings/{key}")), Some(setting));
-    let review = Some(Link::Review { repository: "acme/shop.js".into(), number: 12 });
+    let review = Link::Review { repository: "acme/shop.js".into(), number: 12 };
+    let review = Some(Asked::For(review));
     assert_eq!(link("overterm://review?repo=acme/shop.js&number=12"), review);
     assert_eq!(link("overterm://review?repo=acme%2Fshop.js&number=12"), review);
-    assert_eq!(link("overterm://new-task"), Some(Link::NewTask));
-    assert_eq!(link("overterm://attention/"), Some(Link::Attention));
+    assert_eq!(link("overterm://new-task"), Some(Asked::NewTask));
+    assert_eq!(link("overterm://attention/"), Some(Asked::Attention));
 }
 
 #[test]
@@ -79,20 +88,21 @@ fn each_parameter_is_known_and_there_once() {
         "overterm://tab?name=a&run=1",
         "overterm://review?repo=a/b&number=1&number=2",
         "overterm://open?Path=/a",
-        "overterm://open?",
         "overterm://open?path=/a&",
     ] {
         assert_eq!(problem(text), Some(Problem::Malformed), "{text}");
     }
     for (text, name) in [
         ("overterm://open", "path"),
+        ("overterm://open?", "path"),
         ("overterm://open?path", "path"),
         ("overterm://open?path=", "path"),
         ("overterm://tab", "name"),
         ("overterm://tab?id=1%202", "id"),
+        ("overterm://tab?id=12-3&name=a", "id"),
         ("overterm://review?repo=a/b", "number"),
     ] {
-        assert_eq!(problem(text), Some(Problem::Parameter(name)), "{text}");
+        assert_eq!(problem(text), of(name), "{text}");
     }
 }
 
@@ -118,15 +128,16 @@ fn a_folder_is_whole_plain_and_of_this_computer() {
         long.as_str(),
     ] {
         let text = format!("overterm://open?path={path}");
-        assert_eq!(problem(&text), Some(Problem::Parameter("path")), "{path}");
+        assert_eq!(problem(&text), of("path"), "{path}");
     }
 }
 
 #[test]
 fn a_folder_of_windows() {
-    let read = |path: &str| Link::on(&format!("overterm://open?path={path}"), true);
-    assert_eq!(read("C:%5Cwork%5Cmy%20shop%5C"), Ok(Link::Folder("C:\\work\\my shop".into())));
-    assert_eq!(read("d:/work"), Ok(Link::Folder("d:/work".into())));
+    let read = |path: &str| read_on(&format!("overterm://open?path={path}"), true);
+    let folder = |it: &str| Ok(Asked::For(Link::Folder(it.into())));
+    assert_eq!(read("C:%5Cwork%5Cmy%20shop%5C"), folder("C:\\work\\my shop"));
+    assert_eq!(read("d:/work"), folder("d:/work"));
     // Another computer is told who looks there, as soon as somebody does.
     for path in [
         "%5C%5Chost%5Cshare",
@@ -141,9 +152,15 @@ fn a_folder_of_windows() {
         "/work",
         "CC:/work",
         "%C3%BC:/a",
+        "/%5Chost%5Cshare",
+        "C:/a%E2%80%AEb",
     ] {
-        assert!(read(path).is_err(), "{path}");
+        assert_eq!(read(path).err(), of("path"), "{path}");
     }
+    // The others are read as they are elsewhere.
+    assert_eq!(read_on("overterm://attention", true), Ok(Asked::Attention));
+    let twice = "overterm://open?path=C:/a&path=C:/b";
+    assert_eq!(read_on(twice, true), Err(Problem::Malformed));
 }
 
 /// What a question shows is what is there.
@@ -165,11 +182,11 @@ fn text_that_hides_or_turns_is_refused() {
         "%EE%80%80",
         "%FF",
     ] {
-        let of = |kind: &str| problem(&format!("overterm://{kind}a{hidden}b"));
-        assert_eq!(of("open?path=/"), Some(Problem::Parameter("path")), "{hidden}");
-        assert_eq!(of("tab?name="), Some(Problem::Parameter("name")), "{hidden}");
+        let read = |kind: &str| problem(&format!("overterm://{kind}a{hidden}b"));
+        assert_eq!(read("open?path=/"), of("path"), "{hidden}");
+        assert_eq!(read("tab?name="), of("name"), "{hidden}");
     }
-    assert_eq!(problem("overterm://tab?name=%20%20"), Some(Problem::Parameter("name")));
+    assert_eq!(problem("overterm://tab?name=%20%20"), of("name"));
 }
 
 #[test]
@@ -190,11 +207,11 @@ fn a_repository_and_a_number_are_githubs() {
         long.as_str(),
     ] {
         let text = format!("overterm://review?repo={repo}&number=1");
-        assert_eq!(problem(&text), Some(Problem::Parameter("repo")), "{repo}");
+        assert_eq!(problem(&text), of("repo"), "{repo}");
     }
     for number in ["0", "-1", "+1", "1.5", "0x1", "1e3", "abc", "9999999999", "%D9%A1"] {
         let text = format!("overterm://review?repo=a/b&number={number}");
-        assert_eq!(problem(&text), Some(Problem::Parameter("number")), "{number}");
+        assert_eq!(problem(&text), of("number"), "{number}");
     }
 }
 
@@ -203,14 +220,14 @@ fn a_settings_name_is_a_word() {
     let long = "a".repeat(90);
     for key in ["a/b", "a%20b", "../x", "a;b", long.as_str()] {
         let text = format!("overterm://settings/{key}");
-        assert_eq!(problem(&text), Some(Problem::Parameter("setting")), "{key}");
+        assert_eq!(problem(&text), of("setting"), "{key}");
     }
 }
 
 #[test]
 fn a_tabs_link_reads_back() {
     for name in ["api", "a & b = c?", "ünïcode #1", "50% +1"] {
-        assert_eq!(link(&Link::to_tab("12-3", name)), tab(Some("12-3"), Some(name)), "{name}");
+        assert_eq!(link(&to_tab(ID, name)), tab(Some(ID), Some(name)), "{name}");
     }
-    assert_eq!(link(&Link::to_tab("12-3", "a\u{202E}b")), tab(Some("12-3"), None));
+    assert_eq!(link(&to_tab(ID, "a\u{202E}b")), tab(Some(ID), None));
 }
