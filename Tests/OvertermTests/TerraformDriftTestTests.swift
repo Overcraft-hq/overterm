@@ -570,6 +570,7 @@ final class TerraformTestRunTests: XCTestCase {
         let recorder = try recorder()
         let before = Settings.shared.fileText
         defer { Settings.shared.save(text: before) }
+        var started: TerraformTestRun?
         func begin(agent: String?, writableNow: Bool = true, meanwhile: String) async -> String? {
             Settings.shared.save(text: "{\n}\n")
             let outcome = await TerraformTestRun.begin(
@@ -579,8 +580,12 @@ final class TerraformTestRunTests: XCTestCase {
                     Settings.shared.save(text: meanwhile)
                     return true
                 }, show: { _ in })
-            guard case .failure(let refused) = outcome else { return nil }
-            return refused.message
+            switch outcome {
+            case .failure(let refused): return refused.message
+            case .success(let run):
+                started = run
+                return nil
+            }
         }
         let production = #"{ "terraform.roots": { "envs/dev": { "class": "production" } } }"#
         for agent in ["Claude Code in “acme”", nil] {
@@ -594,6 +599,11 @@ final class TerraformTestRunTests: XCTestCase {
         XCTAssertTrue(recorder.calls().isEmpty)
         let same = await begin(agent: nil, meanwhile: "{\n}\n")
         XCTAssertNil(same, "nothing changed: it runs")
+        // …and does run: its terraform test is started, not only allowed.
+        let run = try XCTUnwrap(started)
+        for _ in 0..<200 where run.isGoing { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertFalse(run.isGoing)
+        XCTAssertEqual(recorder.calls().map(\.arguments), [TerraformCommands.test()!])
     }
 
     /// The owner's decision makes roots writable by default for a person;

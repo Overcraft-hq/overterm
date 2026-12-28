@@ -293,7 +293,7 @@ package final class TerraformTestRun: ObservableObject, Identifiable {
         } else if let carried, !providers.isAgreed(carried) {
             guard await ask(question(carried, card: card, agent: agent)) else { return .failure(TerraformReadFailure(message: "")) }
         }
-        if let why = await changedSince(prepared, checkout: checkout, card: card, file: file, agent: agent, writable: writableNow?(card.rootClass) ?? writable) {
+        if let why = await changedSince(prepared, checkout: checkout, card: card, file: file, agent: agent, writable: writable, writableNow: writableNow) {
             return .failure(TerraformReadFailure(message: why))
         }
         if let carried { providers.agree(carried) }
@@ -308,7 +308,8 @@ package final class TerraformTestRun: ObservableObject, Identifiable {
     /// made since, or one nobody understands, a class that rose, a root
     /// made plan-only while the question stood.
     private static func changedSince(
-        _ prepared: Prepared, checkout: URL, card: TerraformRootCard, file: String?, agent: String?, writable: Bool
+        _ prepared: Prepared, checkout: URL, card: TerraformRootCard, file: String?, agent: String?, writable: Bool,
+        writableNow: ((TerraformClass) -> Bool)?
     ) async -> String? {
         guard case .real = prepared.read.mocking else { return nil }
         let folder = card.folder
@@ -327,6 +328,8 @@ package final class TerraformTestRun: ObservableObject, Identifiable {
             return
                 "\(card.name) is \(now.rootClass.title.lowercased()) now (\(now.reason)), not \(card.rootClass.title.lowercased()) as when you were asked: its test isn't run. Start it again."
         }
+        // Read after the folder's read: a root made plan only while it ran is plan only.
+        let writable = writableNow?(now.rootClass) ?? writable
         if case .refused(let why) = gate(prepared, card: card, file: file, agent: agent, writable: writable, settings: classing.settings) { return why }
         return nil
     }
