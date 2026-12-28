@@ -1,0 +1,287 @@
+//! A window whose terminals have no programs, with the page over it and the
+//! settings in memory.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use ghostty_config::Action;
+use gpui::{
+    App, Context, Entity, Subscription, TestAppContext, VisualTestContext, Window, WindowHandle,
+    px, size,
+};
+use overterm_settings::schema::{Kind, SPECS, Section, spec};
+use overterm_settings::value::Value;
+use overterm_terminal::{TerminalPane, TerminalSettings};
+use overterm_window::{Host, Item, Panel, Runs, ShowPanel, Takes, Workspace};
+
+use crate::{File, Hands, SETTINGS, Settings, SettingsPage};
+
+/// The settings, in memory: what was set, and every change heard.
+#[derive(Default)]
+struct Memory {
+    set: RefCell<BTreeMap<&'static str, Value>>,
+    said: RefCell<Vec<(&'static str, Option<Value>)>>,
+    followers: RefCell<usize>,
+}
+
+#[derive(Clone, Default)]
+struct Fake(Rc<Memory>);
+
+impl Hands for Fake {
+    fn value(&self, key: &str, _: &App) -> Option<Value> {
+        let set = self.0.set.borrow().get(key).cloned();
+        set.or_else(|| spec(key).and_then(|it| it.default_value()))
+    }
+
+    fn is_set(&self, key: &str, _: &App) -> bool {
+        self.0.set.borrow().contains_key(key)
+    }
+
+    fn set(&self, key: &'static str, value: Option<Value>, _: &mut App) {
+        match &value {
+            Some(value) => self.0.set.borrow_mut().insert(key, value.clone()),
+            None => self.0.set.borrow_mut().remove(key),
+        };
+        self.0.said.borrow_mut().push((key, value));
+    }
+
+    fn file(&self, which: File, _: &App) -> PathBuf {
+        PathBuf::from(match which {
+            File::Settings => "/nowhere/settings.json",
+            File::Keys => "/nowhere/keybindings.json",
+        })
+    }
+
+    fn themes_folder(&self, _: &App) -> Option<PathBuf> {
+        None
+    }
+
+    fn follow(&self, _: Box<dyn Fn(&mut App)>, _: &mut App) -> Subscription {
+        *self.0.followers.borrow_mut() += 1;
+        let memory = self.0.clone();
+        Subscription::new(move || *memory.followers.borrow_mut() -= 1)
+    }
+}
+
+struct Scripted {
+    hands: Fake,
+    page: RefCell<Option<Entity<SettingsPage>>>,
+}
+
+impl Host for Scripted {
+    fn open_with(&self, _: Takes, _: &Workspace, _: &mut App) {}
+
+    fn terminal(
+        &self,
+        _: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<Entity<TerminalPane>, String> {
+        TerminalPane::scripted(TerminalSettings::default(), window, cx).map_err(|it| it.to_string())
+    }
+
+    fn runs(&self, _: &Entity<TerminalPane>, _: &App) -> Runs {
+        Box::new(|| false)
+    }
+
+    fn file(&self, _: &Path, _: &mut Window, _: &mut Context<Workspace>) -> Rc<dyn Item> {
+        unreachable!("no file is opened here")
+    }
+
+    fn panels(&self, window: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
+        let settings = Settings::new(self.hands.clone(), window, cx);
+        self.page.replace(Some(settings.page().clone()));
+        vec![Rc::new(settings)]
+    }
+
+    fn perform(&self, _: &Action, _: &Workspace, _: &mut App) {}
+}
+
+struct Stage {
+    cx: VisualTestContext,
+    window: WindowHandle<Workspace>,
+    host: Rc<Scripted>,
+}
+
+impl Stage {
+    fn new(cx: &mut TestAppContext) -> Self {
+        let host = Rc::new(Scripted { hands: Fake::default(), page: RefCell::default() });
+        let made = host.clone();
+        let window = cx.open_window(size(px(1_300.), px(800.)), |window, cx| {
+            Workspace::new(made, TerminalSettings::default(), true, window, cx)
+        });
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        cx.update(|window, cx| {
+            overterm_window::bind_keys(&ghostty_config::Keybinds::default(), &[&SETTINGS], cx);
+            window.activate_window();
+        });
+        let mut stage = Self { cx, window, host };
+        stage.update(|it, window, cx| it.new_tab(window, cx));
+        stage.cx.run_until_parked();
+        stage
+    }
+
+    fn update<R>(
+        &mut self,
+        update: impl FnOnce(&mut Workspace, &mut Window, &mut Context<Workspace>) -> R,
+    ) -> R {
+        self.window.update(&mut self.cx, update).unwrap()
+    }
+
+    fn page(&self) -> Entity<SettingsPage> {
+        self.host.page.borrow().clone().unwrap()
+    }
+
+    fn show(&mut self) {
+        self.cx.dispatch_action(ShowPanel("settings"));
+        self.cx.run_until_parked();
+    }
+
+    fn on_page<R>(
+        &mut self,
+        does: impl FnOnce(&mut SettingsPage, &mut Window, &mut Context<SettingsPage>) -> R,
+    ) -> R {
+        let page = self.page();
+        let done = self.cx.update(|window, cx| page.update(cx, |it, cx| does(it, window, cx)));
+        self.cx.run_until_parked();
+        done
+    }
+
+    fn read<R>(&mut self, read: impl FnOnce(&SettingsPage, &App) -> R) -> R {
+        let page = self.page();
+        self.cx.update(|_, cx| read(page.read(cx), cx))
+    }
+
+    fn said(&self) -> Vec<(&'static str, Option<Value>)> {
+        self.host.hands.0.said.borrow().clone()
+    }
+}
+
+#[gpui::test]
+fn its_key_shows_it_and_it_follows_only_while_shown(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    assert_eq!(*stage.host.hands.0.followers.borrow(), 0, "nothing followed off screen");
+    stage.show();
+    assert_eq!(stage.update(|it, _, _| it.shown_page().map(|it| it.about().id)), Some("settings"));
+    assert_eq!(*stage.host.hands.0.followers.borrow(), 1, "followed on screen");
+    let shown = stage.read(|it, cx| it.shown(cx));
+    assert!(shown.contains(&"general.confirmClose"), "General first: {shown:?}");
+    stage.show();
+    assert!(stage.update(|it, _, _| it.shown_page().is_none()), "again: away");
+    assert_eq!(*stage.host.hands.0.followers.borrow(), 0);
+}
+
+#[gpui::test]
+fn the_search_lists_each_section_with_what_it_finds(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.show();
+    stage.on_page(|it, _, cx| it.search("vim", cx));
+    let page = stage.page();
+    let listed = stage.cx.update(|_, cx| page.read(cx).listed(cx));
+    let editor = listed.iter().find(|it| it.0 == Section::Editor).expect("Editor listed");
+    assert!(editor.1 >= 1);
+    let shown = stage.cx.update(|_, cx| page.read(cx).shown(cx));
+    assert!(shown.contains(&"editor.vimMode"), "{shown:?}");
+    assert!(!shown.contains(&"general.confirmClose"));
+    stage.on_page(|it, _, cx| it.search("no such thing anywhere", cx));
+    assert!(stage.cx.update(|_, cx| page.read(cx).listed(cx)).is_empty());
+}
+
+#[gpui::test]
+fn a_toggle_is_turned_and_reset(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.show();
+    stage.on_page(|it, _, cx| it.toggle("editor.vimMode", cx));
+    assert_eq!(stage.said(), [("editor.vimMode", Some(Value::Bool(true)))]);
+    stage.on_page(|it, _, cx| it.toggle("editor.vimMode", cx));
+    stage.on_page(|it, _, cx| it.reset("editor.vimMode", cx));
+    assert_eq!(stage.said().last(), Some(&("editor.vimMode", None)));
+    assert!(!stage.host.hands.0.set.borrow().contains_key("editor.vimMode"));
+}
+
+#[gpui::test]
+fn a_number_typed_outside_its_range_is_refused_in_words(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.show();
+    let integer = SPECS
+        .iter()
+        .find(|it| matches!(it.kind, Kind::Integer { min, max, .. } if min > 0 && max < 100_000))
+        .unwrap();
+    let Kind::Integer { min, max, .. } = integer.kind else { unreachable!() };
+    let key = integer.key;
+    stage.on_page(|it, window, cx| {
+        it.go(integer.section, cx);
+        it.begin_edit(key, window, cx);
+    });
+    let field = stage.read(|it, _| it.editing()).expect("a line");
+    stage.cx.update(|_, cx| field.update(cx, |it, cx| it.set_text(&(max + 1).to_string(), cx)));
+    stage.on_page(|it, window, cx| it.commit_edit(window, cx));
+    assert!(stage.read(|it, _| it.problem().map(str::to_owned)).is_some());
+    assert!(stage.said().is_empty(), "nothing written");
+    stage.cx.update(|_, cx| field.update(cx, |it, cx| it.set_text(&min.to_string(), cx)));
+    stage.on_page(|it, window, cx| it.commit_edit(window, cx));
+    assert_eq!(stage.said(), [(key, Some(Value::Int(min)))]);
+    assert!(stage.read(|it, _| it.editing()).is_none(), "done");
+}
+
+#[gpui::test]
+fn a_choice_is_chosen(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.show();
+    stage.on_page(|it, _, cx| it.choose("general.confirmClose", "whenRunning", cx));
+    assert_eq!(
+        stage.said(),
+        [("general.confirmClose", Some(Value::String("whenRunning".to_owned())))]
+    );
+}
+
+#[gpui::test]
+fn the_gallery_picks_a_theme_and_goes_back(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.show();
+    stage.on_page(|it, _, cx| it.go(Section::Themes, cx));
+    let page = stage.page();
+    let shown = stage.cx.update(|_, cx| page.read(cx).shown_themes(cx));
+    assert_eq!(shown.len(), 10, "the ten to start from: {shown:?}");
+    let first = shown[0].clone();
+    stage.on_page(|it, _, cx| it.pick_theme(&first, cx));
+    assert_eq!(stage.said(), [("appearance.theme", Some(Value::String(first.clone())))]);
+    let second = shown[1].clone();
+    stage.on_page(|it, _, cx| it.pick_theme(&second, cx));
+    let back = stage.cx.update(|_, cx| page.read(cx).back(cx));
+    assert_eq!(back.as_deref(), Some(first.as_str()), "Back goes to the one before");
+    stage.on_page(|it, _, cx| it.gallery.field.update(cx, |it, cx| it.set_text("zzz-none", cx)));
+    assert!(stage.cx.update(|_, cx| page.read(cx).shown_themes(cx)).is_empty());
+}
+
+/// Each section drawn, every kind of row in it.
+#[gpui::test]
+fn every_section_is_drawn(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.show();
+    for section in Section::ALL {
+        stage.on_page(|it, _, cx| it.go(section, cx));
+        stage.cx.update(|window, _| window.refresh());
+        stage.cx.run_until_parked();
+    }
+    stage.on_page(|it, _, cx| it.search("theme", cx));
+    stage.cx.update(|window, _| window.refresh());
+    stage.cx.run_until_parked();
+}
+
+/// ⌘K's row of a setting opens the page there, shown or not.
+#[gpui::test]
+fn a_setting_asked_for_is_shown(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.cx.update(|window, cx| crate::open_at("editor.vimMode", window, cx));
+    stage.cx.run_until_parked();
+    assert_eq!(stage.update(|it, _, _| it.shown_page().map(|it| it.about().id)), Some("settings"));
+    assert_eq!(stage.read(|it, _| it.section), Section::Editor);
+    assert!(stage.read(|it, cx| it.shown(cx)).contains(&"editor.vimMode"));
+    stage.cx.update(|window, cx| crate::open_at("general.confirmClose", window, cx));
+    stage.cx.run_until_parked();
+    assert_eq!(stage.update(|it, _, _| it.shown_page().map(|it| it.about().id)), Some("settings"));
+    assert_eq!(stage.read(|it, _| it.section), Section::General, "shown already: it follows");
+}

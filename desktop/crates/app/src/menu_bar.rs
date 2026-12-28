@@ -142,7 +142,8 @@ pub fn made(is_secure: bool) -> Vec<Menu> {
         MenuItem::action("Hide Others", HideOthers),
         or(),
     ];
-    let app = [MenuItem::action(format!("About {NAME}"), About), or()].into_iter();
+    let settings = MenuItem::action("Settings…", ShowPanel(overterm_settings_page::SETTINGS.id));
+    let app = [MenuItem::action(format!("About {NAME}"), About), or(), settings, or()].into_iter();
     let app = app.chain([MenuItem::action(taking::NAME, taking::FromOverterm), or()]);
     let app = app.chain(hides.into_iter().filter(|_| MAC));
     let quits = [
@@ -236,7 +237,9 @@ pub fn made(is_secure: bool) -> Vec<Menu> {
         of_file("editor.foldLevel2"),
         of_file("editor.foldLevel3"),
     ]);
-    let panels = PANELS.iter().flat_map(|it| {
+    // Settings is the app's, in its own menu.
+    let panels = PANELS.iter().filter(|it| it.id != overterm_settings_page::SETTINGS.id);
+    let panels = panels.flat_map(|it| {
         let asks = it.commands.iter().map(|it| MenuItem::action(it.title, AskPanel(it.id)));
         std::iter::once(MenuItem::action(it.name, ShowPanel(it.id))).chain(asks)
     });
@@ -244,6 +247,7 @@ pub fn made(is_secure: bool) -> Vec<Menu> {
         line::<NextAttention>(),
         line::<TabInfo>(),
         line::<TabPeek>(),
+        line::<CommandPalette>(),
         or(),
         line::<ToggleSidebar>(),
     ];

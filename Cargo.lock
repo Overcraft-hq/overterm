@@ -5180,10 +5180,12 @@ dependencies = [
  "overterm-masking",
  "overterm-menu-bar",
  "overterm-notify",
+ "overterm-palette-view",
  "overterm-platform",
  "overterm-preview",
  "overterm-runnables",
  "overterm-settings",
+ "overterm-settings-page",
  "overterm-tasks",
  "overterm-tasks-view",
  "overterm-terminal",
@@ -6283,6 +6285,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-palette-view"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "ghostty-config",
+ "gpui",
+ "overterm-field",
+ "overterm-layout",
+ "overterm-palette",
+ "overterm-settings",
+ "overterm-terminal",
+ "overterm-themes",
+ "overterm-window",
+]
+
+[[package]]
 name = "overterm-pictures"
 version = "0.0.0"
 dependencies = [
@@ -6428,6 +6446,20 @@ dependencies = [
  "overterm-answers",
  "regex",
  "serde_json",
+]
+
+[[package]]
+name = "overterm-settings-page"
+version = "0.0.0"
+dependencies = [
+ "ghostty-config",
+ "gpui",
+ "overterm-field",
+ "overterm-settings",
+ "overterm-terminal",
+ "overterm-themes",
+ "overterm-window",
+ "tempfile",
 ]
 
 [[package]]

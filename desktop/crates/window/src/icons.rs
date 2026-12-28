@@ -88,6 +88,10 @@ impl Icon {
     pub const KEYS: Self = Self(line!(
         "<rect x='2.5' y='6' width='19' height='12' rx='2'/><path d='M6 9.8h.1M9 9.8h.1M12 9.8h.1M15 9.8h.1M18 9.8h.1M8 14.2h8'/>"
     ));
+    /// Settings: three sliders.
+    pub const SETTINGS: Self = Self(line!(
+        "<path d='M4 6.5h9M17 6.5h3M4 12h3M11 12h9M4 17.5h11M19 17.5h1'/><circle cx='15' cy='6.5' r='2'/><circle cx='9' cy='12' r='2'/><circle cx='17' cy='17.5' r='2'/>"
+    ));
     pub const SEARCH: Self =
         Self(line!("<circle cx='10.5' cy='10.5' r='6.5'/><path d='M15.5 15.5l5 5'/>"));
 
@@ -295,6 +299,7 @@ mod tests {
             Icon::FOCUS,
             Icon::BROADCAST,
             Icon::SEARCH,
+            Icon::SETTINGS,
             Icon::SPLIT_RIGHT,
             Icon::SPLIT_DOWN,
             Icon::ZOOM,
