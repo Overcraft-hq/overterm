@@ -116,6 +116,11 @@ pub enum Does {
     ExportList,
     /// Its brief read, handed to an agent.
     AskWhy(Box<ContainerSummary>),
+    /// A model removed from Model Runner, asked first.
+    RemoveModel {
+        id: String,
+        reference: String,
+    },
 }
 
 /// One thing that can be done to the selection.
@@ -437,6 +442,9 @@ impl DockerPage {
                         verb("Copy Endpoint", None, Does::Copy(here.unwrap_or(inside))).apart(),
                     );
                 }
+                let remove =
+                    Does::RemoveModel { id: model.id.clone(), reference: model.reference() };
+                verbs.push(verb("Remove…", Some("⌫"), remove).apart());
                 verbs
             }
             Row::Apple(container) => {
@@ -704,12 +712,13 @@ impl DockerPage {
             }
             Does::ExportList => self.export_list(cx),
             Does::AskWhy(container) => self.ask_why(*container, window, cx),
+            Does::RemoveModel { id, reference } => self.ask_remove_model(id, reference, window, cx),
         }
         cx.notify();
     }
 
     /// Where a question says it reaches.
-    fn scope(&self, cx: &App) -> Option<SharedString> {
+    pub(crate) fn scope(&self, cx: &App) -> Option<SharedString> {
         let snapshot = &self.hub.read(cx).snapshot;
         let endpoint = snapshot.endpoint.as_ref()?;
         Some(endpoint.confirmation_scope(snapshot.runtime).into())
