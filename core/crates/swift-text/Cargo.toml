@@ -1,0 +1,18 @@
+[package]
+name = "overterm-swift-text"
+description = "Text as the Swift app reads and writes it where Rust's own differs: a number as Double(String) reads one and as Swift prints it, and a list's cell kept from running in a spreadsheet"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Whether a cell is more than one character, as Swift counts them.
+unicode-segmentation.workspace = true
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
+serde_json.workspace = true

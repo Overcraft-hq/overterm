@@ -11,6 +11,8 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::collation::standard_compare;
 use crate::number::double;
+/// Every list's, the same as the Swift app's `ListExport.inert`.
+pub use overterm_swift_text::inert;
 
 /// A value of a row: text, or NULL.
 pub type Value = Option<String>;
@@ -203,19 +205,6 @@ pub fn list_text(format: Format, columns: &[String], rows: &[Vec<String>]) -> St
     let rows: Vec<Vec<Value>> =
         rows.iter().map(|row| row.iter().map(|it| Some(inert(it))).collect()).collect();
     text(format, &columns, &rows, "table_name", true, None)
-}
-
-/// A cell that a spreadsheet opens as text, as OWASP's advice has it: one it
-/// would run as a formula — `=`, `+`, `@`, a tab or a carriage return in front;
-/// `-` too, unless it is a number or `-` alone — gets a `'` before it.
-pub fn inert(cell: &str) -> String {
-    // By scalar: a `\r\n` in front is one grapheme, and neither of the two.
-    let runs = match cell.chars().next() {
-        Some('=' | '+' | '@' | '\t' | '\r') => true,
-        Some('-') => cell.graphemes(true).nth(1).is_some() && double(cell).is_none(),
-        _ => false,
-    };
-    if runs { format!("'{cell}") } else { cell.to_owned() }
 }
 
 /// `rows` as `format`, the header row first where it is asked for.

@@ -13,6 +13,9 @@ workspace = true
 # What a row says of time is said in the person's.
 jiff.workspace = true
 overterm-platform = { path = "../platform" }
+# A process is called what its author likes: a cell that would run in a
+# spreadsheet is made inert, as every list's is.
+overterm-swift-text = { path = "../swift-text" }
 overterm-terraform = { path = "../terraform" }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true

@@ -23,7 +23,8 @@ mod json;
 pub mod kafka_wire;
 pub mod mongo;
 pub mod monitoring;
-pub mod number;
+/// Swift's numbers as text, shared with the lists that aren't a database's.
+pub use overterm_swift_text::number;
 pub mod observability;
 pub mod origin;
 pub mod parameters;

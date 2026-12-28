@@ -4964,6 +4964,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
  "overterm-platform",
+ "overterm-swift-text",
  "overterm-terraform",
  "rustix",
  "serde",
@@ -5329,6 +5330,7 @@ dependencies = [
  "overterm-masking",
  "overterm-model3d",
  "overterm-platform",
+ "overterm-swift-text",
  "pbkdf2",
  "regex",
  "serde_json",
@@ -5898,6 +5900,7 @@ dependencies = [
  "overterm-command-line",
  "overterm-kube-fake",
  "overterm-masking",
+ "overterm-swift-text",
  "proptest",
  "regex",
  "serde",
@@ -6296,6 +6299,15 @@ dependencies = [
  "rustix",
  "serde_json",
  "tempfile",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-swift-text"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "serde_json",
  "unicode-segmentation",
 ]
 
