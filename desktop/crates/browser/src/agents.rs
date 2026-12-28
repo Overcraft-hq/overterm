@@ -27,10 +27,15 @@
 //! in memory; an agent reads its tab's, credentials masked, a request's body
 //! only once asked for its host.
 //!
-//! Not yet: the driving band, and `browser_screenshot`: it isn't listed.
+//! A screenshot ([`picture`]) has what looks secret boxed out unless
+//! `browser.agentScreenshotMasking` is off; where the secret places can't
+//! be read, no picture leaves.
+//!
+//! Not yet: the driving band.
 
 mod data;
 mod logs;
+mod picture;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -46,8 +51,8 @@ use overterm_browser::tools::{Definition, Does, definitions};
 use overterm_browser::url::Url;
 use serde_json::{Map, Value, json};
 
-/// The tools given, of the 24 Swift's agents have.
-pub const GIVEN: [&str; 23] = [
+/// The tools given: all 24 of Swift's.
+pub const GIVEN: [&str; 24] = [
     "browser_navigate",
     "browser_snapshot",
     "browser_click",
@@ -71,6 +76,7 @@ pub const GIVEN: [&str; 23] = [
     "browser_console",
     "browser_network",
     "browser_network_request",
+    "browser_screenshot",
 ];
 
 /// How long a load is waited for: Swift's.
@@ -122,6 +128,10 @@ pub enum Ask {
     /// The network log of the page at this index of the tab's, or of the one
     /// that shows.
     Network(Option<usize>),
+    /// A script in the world of a screenshot's mask, of the page that shows.
+    Mask(String),
+    /// What the page that shows shows, as a PNG.
+    Picture,
 }
 
 /// A page's network log, as a tool reads it.
@@ -171,6 +181,7 @@ pub enum Reply {
     Cookies(Vec<overterm_webview::Cookie>),
     Dialog(Option<overterm_webview::Dialog>),
     Network(Option<NetworkReading>),
+    Picture(Vec<u8>),
     Done,
 }
 
@@ -211,6 +222,8 @@ pub struct AgentWishes {
     /// `browser.agentHosts`.
     pub hosts: Vec<String>,
     pub engine: SearchEngine,
+    /// `browser.agentScreenshotMasking`.
+    pub mask_screenshots: bool,
 }
 
 const OFF: &str = "The browser isn't on for agents: Settings ▸ Browser ▸ Agents can use the browser (browser.agentControl).";
@@ -771,6 +784,7 @@ impl Tools {
             "browser_console" => self.console(call),
             "browser_network" => self.network(call),
             "browser_network_request" => self.network_request(call),
+            "browser_screenshot" => self.screenshot(call),
             "browser_storage" => self.storage(call),
             "browser_tab_select" => {
                 let index = Self::index(call, name)?;

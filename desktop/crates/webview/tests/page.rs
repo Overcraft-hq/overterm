@@ -248,6 +248,42 @@ mod mac {
         }
     }
 
+    /// A screenshot's mask finds the page's secret places, in its own world.
+    fn mask_scripts(page: &WebView, address: &str) {
+        use overterm_browser::screenshot::{PLACE_SCRIPT, RECTS_SCRIPT, SCAN_SCRIPT};
+        let html = "<!doctype html><body style='margin:0'><input type=password value=hunter2 style='width:100px'>\
+            <p id=t>key ghp_abcdefghijklmnopqrstuvwxyz0123456789</p></body>";
+        page.load_html(html, Some(address));
+        pump_until("the page", || {
+            let state = page.state();
+            !state.is_loading && state.address == address
+        });
+        let scan = wait("the scan", page.call(SCAN_SCRIPT, World::Mask)).expect("a scan");
+        let scan: serde_json::Value = serde_json::from_str(&scan).expect("JSON");
+        assert_eq!(scan["fields"][0]["type"], "password");
+        assert!(scan["fields"][0]["value"].is_null(), "a password's value is never read");
+        let text = scan["texts"]
+            .as_array()
+            .expect("texts")
+            .iter()
+            .find(|it| it["t"].as_str().is_some_and(|it| it.contains("ghp_")));
+        let k = text.expect("the token's text")["k"].as_u64().expect("its index");
+        let rects = wait(
+            "the rects",
+            page.call(&format!("const ranges = [[{k}, 4, 44]];\n{RECTS_SCRIPT}"), World::Mask),
+        )
+        .expect("rects");
+        let rects: serde_json::Value = serde_json::from_str(&rects).expect("JSON");
+        assert!(rects[0][0][2].as_f64().is_some_and(|it| it > 10.0), "{rects}");
+        // The page's own scripts never see what it keeps.
+        assert_eq!(
+            wait("the page's world", page.evaluate("typeof window.__overtermMask")),
+            Ok("\"undefined\"".into())
+        );
+        let place = wait("the place", page.call(PLACE_SCRIPT, World::Mask)).expect("a place");
+        assert!(place.starts_with('['), "{place}");
+    }
+
     pub fn run() {
         let main = MainThreadMarker::new().expect("the first thread");
         let _app = NSApplication::sharedApplication(main);
@@ -325,6 +361,7 @@ mod mac {
         guarded(&page, &mut told, &address);
         dialogs_and_cookies(&page, &mut told);
         console_and_network(&page, &mut told);
+        mask_scripts(&page, &address);
 
         page.load("http://127.0.0.1:1/");
         let mut failed = false;

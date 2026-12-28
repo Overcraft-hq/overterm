@@ -99,6 +99,11 @@ impl Set {
                     .and_then(|it| it.as_list().map(<[_]>::to_vec))
                     .unwrap_or_default(),
                 engine: settings.browser().engine,
+                // Masked unless turned off: one that has no value masks.
+                mask_screenshots: settings
+                    .value("browser.agentScreenshotMasking")
+                    .and_then(|it| it.as_bool())
+                    != Some(false),
             },
             docker: overterm_docker_page::AgentWishes {
                 is_on: is_on("docker.enabled") && is_on("docker.agentAccess"),

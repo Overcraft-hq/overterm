@@ -613,6 +613,33 @@ impl Column {
                 self.script_call(id, ran, answer, cx);
                 return;
             }
+            Ask::Mask(script) => {
+                let (Some(view), Some(id)) = (view, active) else {
+                    let _ = answer.send(no_page());
+                    return;
+                };
+                let ran = view.call(&script, World::Mask);
+                self.script_call(id, ran, answer, cx);
+                return;
+            }
+            Ask::Picture => {
+                let Some(view) = view else {
+                    let _ = answer.send(no_page());
+                    return;
+                };
+                let picture = view.snapshot();
+                cx.background_executor()
+                    .spawn(async move {
+                        let reply = match picture.await {
+                            Ok(Ok(png)) => Ok(Reply::Picture(png)),
+                            Ok(Err(error)) => Err(format!("No screenshot: {error}")),
+                            Err(_) => Err("The page went away.".to_owned()),
+                        };
+                        let _ = answer.send(reply);
+                    })
+                    .detach();
+                return;
+            }
             Ask::Cookies => {
                 let Some(view) = view else {
                     let _ = answer.send(Ok(Reply::Cookies(Vec::new())));

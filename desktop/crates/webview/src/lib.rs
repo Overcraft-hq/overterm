@@ -142,6 +142,9 @@ pub type Answer = Result<String, String>;
 pub enum World {
     Page,
     Agent,
+    /// A screenshot's mask: where its secret places are read, seen by no
+    /// page and no agent's script.
+    Mask,
 }
 
 /// One page in one window.
