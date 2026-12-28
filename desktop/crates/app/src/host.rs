@@ -66,6 +66,7 @@ impl Host for Editing {
         if let Some(tag) = &tag {
             variables.extend(self.agents.update(cx, |it, _| it.enter(tag)));
         }
+        let began = directory.clone();
         let launch = overterm_terminal::Launch { directory, variables, ..self.launch.clone() };
         let pane = match TerminalPane::open(launch, settings, window, cx) {
             Ok(pane) => pane,
@@ -76,6 +77,8 @@ impl Host for Editing {
                 return Err(format!("The terminal could not be opened: {error}."));
             }
         };
+        let writes = self.terraforms.read(cx).writes().clone();
+        writes.update(cx, |it, cx| it.follows(&pane, began, cx));
         if let Some(tag) = tag {
             self.agents.update(cx, |it, cx| it.runs(&pane, tag.clone(), cx));
             self.panes.update(cx, |it, cx| it.enter(&pane, tag.clone(), cx));

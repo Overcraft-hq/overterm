@@ -16,7 +16,7 @@ use super::jobs::{MOCKED, TESTED};
 use super::support::{Asked, Desk, Scripted, Views, production};
 use crate::ROOTS;
 use crate::jobs::Job;
-use crate::plan::Shows;
+use crate::plan::{PlanView, Shows};
 
 #[cfg(target_os = "macos")]
 fn headless() -> Option<HeadlessAppContext> {
@@ -251,9 +251,30 @@ fn picture(dark: bool, wide: bool) {
     super::unlocking::is_locked(&desk);
     plan(&mut cx);
     shoot(&mut cx, "locked");
+    typed(&mut cx, &plans);
     cx.update(|cx| plans.update(cx, |it, cx| it.show_runs(cx)));
     until(&mut cx, "they are listed", &|cx| !plans.read(cx).runs.is_empty());
     shoot(&mut cx, "runs");
+}
+
+/// Two that write in a terminal, one of which nobody could place.
+fn typed(cx: &mut HeadlessAppContext, plans: &gpui::Entity<PlanView>) {
+    use overterm_terraform::backend::Identity;
+    use overterm_terraform::command::command;
+    use overterm_terraform_run::Wrote;
+    let (session, place) = cx.update(|cx| {
+        let it = plans.read(cx);
+        match &it.shows {
+            Shows::Plan(run, _) => (it.session(cx), run.place().clone()),
+            _ => unreachable!(),
+        }
+    });
+    let now = std::time::SystemTime::now();
+    let whole = Wrote::Checkout(place.checkout.clone());
+    session.typed(&command("make apply").unwrap(), whole, now).ends(Some(2));
+    let identity = Identity { backend: "local".into(), location: "a".into() };
+    let one = Wrote::State(place, identity);
+    drop(session.typed(&command("terraform state rm a.b").unwrap(), one, now));
 }
 
 #[test]

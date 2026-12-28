@@ -34,6 +34,7 @@
 mod apply;
 mod ask;
 mod basis;
+mod elsewhere;
 mod ending;
 pub mod environment;
 mod find;
@@ -58,6 +59,7 @@ pub use apply::{
 };
 pub use ask::{Ask, Patience, Scope, is_backends};
 pub use basis::Part;
+pub use elsewhere::{Typed, Wrote, writes_a_state};
 pub use ending::{Ending, Holds, Stopper};
 pub use find::{Asked, NotFound};
 pub use heard::{Heard, Told};

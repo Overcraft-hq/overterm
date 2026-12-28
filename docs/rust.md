@@ -3303,7 +3303,7 @@ thread that draws, and shown.
   over the place at the right: plans, inits, tests, applies and locks taken away, of every
   window and for agents too, with who asked and how it ended. It is in memory alone, with no
   more of a plan than its counts, so a line stays when its plan has been let go. What is still
-  kept opens. What a person types in a terminal isn't in it.
+  kept opens. A terraform that somebody runs in a terminal is in it too, where it writes.
 - **Who uses what goes** stands under its row: what names it in its module's code
   (`terraform::used_by`), the checkout's other roots that read this state, and what depends on
   it in the state, where a person has read that in the last 15 minutes. It isn't read for
@@ -3512,13 +3512,26 @@ what they answered, and looks at everything again. No agent has a tool for eithe
   Swift looks into the plan's zip for it. That needs a reader of zips and says no more:
   terraform itself refuses a lock file that isn't the plan's.
 - *What makes it old* (`Old`): half an hour (the setting is the caller's), other files, and
-  a state that was written since, by an apply of ours or a command in a terminal that
-  somebody has told of (`Session::state_was_written`). Terraform sees the last by itself,
+  a state that was written since, by an apply of ours or a terraform in a
+  terminal (`Session::typed`, below). Terraform sees the last by itself,
   and the others not. The files are the root's and its modules', code and values, told by
   what is in them (`Contents`): one that is moved in keeps an old date, and one that is
   written again as it was is the same. *Not noticed* is a file that the code reads itself,
   by `file()` or as a template; of what lies outside the checkout, or is beyond 64 MB,
   only the size and the date count.
+- **A write in a terminal makes plans old** (`desktop/crates/app/src/terraform/writes.rs`),
+  as it begins and once more as it ends, and is listed with the app's own runs. Two tell of
+  it. *The processes below a pane's shell* say which state it is: the folder, `-chdir`, the
+  workspace and `TF_WORKSPACE`; a script's and an agent's are seen by that too. *The line that
+  the shell marks* tells of one that was over before anybody looked. Every plan of that state
+  is old, by whichever root. Where nobody can say which state it was, every plan of the
+  checkout is: a line alone (a variable of the shell's isn't in it), an environment that can't
+  be read, `TF_DATA_DIR`, a backend with settings that aren't in the code, a workspace that is
+  taken away, a state that is moved, and all that Terragrunt runs. The processes are read
+  every 2 seconds, and only while something runs in a pane whose checkout has Terraform's
+  files. *Not noticed* are one in another terminal than Overterm's, one that has left its
+  pane's processes before it was seen, and one in a container or behind SSH that no line
+  names. A test and an unlock write no state, and make nothing old.
 - *The plan's own bytes* are compared last, as they are handed to terraform. A plan is
   applied once: whoever applies it takes it out of the session.
 - **A yes is to the words that were shown.** `Question` has all of them, and if the second

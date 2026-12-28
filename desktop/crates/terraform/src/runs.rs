@@ -33,6 +33,7 @@ pub(crate) fn what(what: &What) -> String {
         What::Test(Some(file)) => format!("Tests of {}", escaped(file)),
         What::Apply => "Apply".to_owned(),
         What::Unlock(_) => "Force unlock".to_owned(),
+        What::Typed { said, .. } => escaped(said).into_owned(),
     }
 }
 
@@ -42,6 +43,7 @@ fn by(by: By) -> &'static str {
         By::Agent => "an agent",
         By::Overterm => "a new worktree",
         By::Before => "before this start",
+        By::Terminal => "a terminal",
     }
 }
 
@@ -146,7 +148,12 @@ impl PlanView {
             let checkout = place.checkout.file_name().unwrap_or_default().to_string_lossy();
             let checkout = escaped(&checkout).into_owned();
             let (kind, root) = (what(&line.what), name(place.name()));
+            let (is_typed, is_whole) = match &line.what {
+                What::Typed { is_whole, .. } => (true, *is_whole),
+                _ => (false, false),
+            };
             let of = match tops.len() {
+                _ if is_whole => format!("{checkout} · which root isn’t known"),
                 0 | 1 => format!("{root} · {}", name(&place.workspace)),
                 _ => format!("{checkout} · {root} · {}", name(&place.workspace)),
             };
@@ -157,12 +164,19 @@ impl PlanView {
                 Some((Went::Badly, words)) => (color(status::FAILED), words.clone()),
             };
             let age = line.began.elapsed().map(ago).unwrap_or_default();
-            let more = if is_kept { "" } else { "\nIt isn’t kept any more." };
-            let whole = format!(
-                "{kind} of {root}, workspace {}, in {checkout}\nBegun by {}, {age}\n{how}{more}",
-                name(&place.workspace),
-                by(line.by)
-            );
+            let more = match is_typed {
+                _ if is_whole => "\nEvery plan of this checkout from before is old.",
+                true => "\nEvery plan of its state from before is old.",
+                false if is_kept => "",
+                false => "\nIt isn’t kept any more.",
+            };
+            let of_which = match is_whole {
+                true => format!("{kind} in {checkout}: which state it was at isn’t known"),
+                false => {
+                    format!("{kind} of {root}, workspace {}, in {checkout}", name(&place.workspace))
+                }
+            };
+            let whole = format!("{of_which}\nBegun by {}, {age}\n{how}{more}", by(line.by));
             let (number, opened, hovered) = (line.number(), line.clone(), theme.row_hovered);
             let first = div()
                 .flex()

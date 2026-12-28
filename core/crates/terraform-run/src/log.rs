@@ -26,6 +26,8 @@ pub enum By {
     Overterm,
     /// An Overterm that is gone began it, and this one has found it.
     Before,
+    /// Somebody at a terminal of Overterm's: the person, a script of theirs, an agent.
+    Terminal,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,6 +41,13 @@ pub enum What {
     Apply,
     /// The lock with this ID was taken away.
     Unlock(String),
+    /// A command that writes and that Overterm didn't start: `terraform apply`.
+    Typed {
+        said: String,
+        /// Nobody can say which state of the checkout it was at: its root and workspace are
+        /// empty.
+        is_whole: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

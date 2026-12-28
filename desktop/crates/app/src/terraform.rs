@@ -18,6 +18,7 @@
 mod around;
 pub mod known;
 mod losses;
+mod writes;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -42,6 +43,7 @@ use overterm_text::Rope;
 use crate::settings::{Changed, Settings};
 pub use around::Beside;
 pub use losses::register as asks_before_a_close;
+use writes::Writes;
 
 /// What the repository brings of the programs there. It waits for git.
 fn carried(
@@ -197,6 +199,7 @@ pub struct Terraforms {
     modules: HashMap<PathBuf, Module>,
     scopes: HashMap<PathBuf, Scope>,
     panes: Vec<WeakEntity<EditorPane>>,
+    writes: Entity<Writes>,
 }
 
 /// What a press at the foot is for.
@@ -227,6 +230,8 @@ impl Terraforms {
         };
         cx.background_executor().spawn(clears).detach();
         let home = platform.folders().path(Folder::Home).to_owned();
+        let git = Git::new(&processes, &environment);
+        let writes = Writes::new(&session, git, settings, &home, cx);
         // terraform-ls runs the one that is run here.
         servers.set_terraform(program(settings.read(cx)));
         let servers = servers.clone();
@@ -248,6 +253,7 @@ impl Terraforms {
             modules: HashMap::new(),
             scopes: HashMap::new(),
             panes: Vec::new(),
+            writes,
         })
     }
 
@@ -259,6 +265,11 @@ impl Terraforms {
     /// The app's plans, and who is at which state.
     pub fn session(&self) -> &Session {
         &self.session
+    }
+
+    /// Hears of the terraforms in every terminal that write.
+    pub fn writes(&self) -> &Entity<Writes> {
+        &self.writes
     }
 
     /// For the options of every pane.
