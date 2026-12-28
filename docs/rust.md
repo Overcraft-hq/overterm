@@ -2087,6 +2087,13 @@ the app depends on it.
   the system's own sound, or both; a muted tab makes none.
   `notifications.longCommandSeconds` is from when a command's end is news, and
   `appearance.unfocusedPaneDim` how dark the panes without the keyboard are.
+- **What moves by itself** (`accessibility.motion`): with `system` the Mac's Reduce
+  Motion and Windows' Animation effects are asked (`Platform::reduces_motion`), at
+  the start and as a window comes to the front; every Linux desktop keeps it in a
+  place of its own, which isn't read. GPUI's animations go by
+  `cx.reduce_motion()`, and a moving picture in the preview stands until the
+  person starts it. A new animation asks it too. The caret's blinking is a setting
+  of its own.
 - **A test and an isolated run have a file of their own**, in their own folder.
 
 **The keys** are in `keybindings.json` beside it, as in the Swift app: `{ "key":

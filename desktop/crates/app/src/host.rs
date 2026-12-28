@@ -805,6 +805,14 @@ pub fn workspace(
         },
     )
     .detach();
+    // The system's own may have been changed meanwhile, in its settings.
+    let (settings, platform) = (editing.settings.clone(), editing.launch.platform.clone());
+    cx.observe_window_activation(window, move |_, window, cx| {
+        if window.is_window_active() {
+            crate::appearance::moves(&settings, &platform, cx);
+        }
+    })
+    .detach();
     Settings::speak_in(&editing.settings, window, cx);
     let configuration = configuration.clone();
     cx.observe_window_appearance(window, move |_, window, cx| {

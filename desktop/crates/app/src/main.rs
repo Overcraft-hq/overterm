@@ -48,7 +48,7 @@ use overterm_platform::process::{Processes, warden};
 use overterm_terminal::Launch;
 use overterm_window::Where;
 use overterm_window::commands::NewWindow;
-use settings::{KeysChanged, Settings};
+use settings::{Changed, KeysChanged, Settings};
 use std::sync::Arc;
 use std::time::Duration;
 use taking::{FromOverterm, Taking};
@@ -80,6 +80,12 @@ fn open(
     let settings = Settings::open(&launch.platform, cx);
     let configuration = Configuration::open(&launch.platform, &settings, cx);
     appearance::thicken(configuration.read(cx).thickens(), launch.platform.is_isolated());
+    appearance::moves(&settings, &launch.platform, cx);
+    let platform = launch.platform.clone();
+    cx.subscribe(&settings, move |settings, _: &Changed, cx| {
+        appearance::moves(&settings, &platform, cx);
+    })
+    .detach();
     bind_keys(&settings, &configuration, cx);
     let own = settings.clone();
     cx.observe(&configuration, move |configuration, cx| bind_keys(&own, &configuration, cx))

@@ -334,6 +334,15 @@ impl Settings {
         }
     }
 
+    /// Whether less is to move, where the system says `system` of it.
+    pub fn reduces_motion(&self, system: Option<bool>) -> bool {
+        match &*self.word("accessibility.motion") {
+            "reduced" => true,
+            "full" => false,
+            _ => system == Some(true),
+        }
+    }
+
     fn bell(&self) -> Bell {
         let does = self.word("terminal.bell");
         let is = |it: &str| does == it || does == "both";

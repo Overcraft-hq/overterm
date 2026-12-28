@@ -79,7 +79,10 @@ impl PictureView {
             was_playing: false,
             _laid: laid,
         };
-        view.play(cx);
+        // Where less is to move the person starts it.
+        if !cx.reduce_motion() {
+            view.play(cx);
+        }
         view
     }
 

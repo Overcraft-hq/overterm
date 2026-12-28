@@ -174,6 +174,12 @@ impl Platform {
         &self.0.watchers
     }
 
+    /// Whether the person asked the system for less motion. None where that isn't known,
+    /// and in an isolated run. It doesn't wait.
+    pub fn reduces_motion(&self) -> Option<bool> {
+        if self.is_isolated() { None } else { crate::motion::is_reduced() }
+    }
+
     /// The programs that open files, or in an isolated run those that a test installs.
     pub fn openers(&self) -> &Openers {
         &self.0.openers

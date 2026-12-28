@@ -865,3 +865,13 @@ fn the_keys_one_chose_are_the_ones_to_press(cx: &mut TestAppContext) {
     press(ours, cx);
     assert_eq!(text(cx), "three\nfour\n");
 }
+
+#[gpui::test]
+fn less_moves_where_the_person_or_the_system_says_so(cx: &mut TestAppContext) {
+    let says = [("system", [false, false, true]), ("reduced", [true; 3]), ("full", [false; 3])];
+    for (word, wanted) in says {
+        let bench = Bench::new(&format!(r#"{{ "accessibility.motion": "{word}" }}"#), cx);
+        let of = |system| bench.settings.read_with(cx, |it, _| it.reduces_motion(system));
+        assert_eq!([None, Some(false), Some(true)].map(of), wanted, "{word}");
+    }
+}
