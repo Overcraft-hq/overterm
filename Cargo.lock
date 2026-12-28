@@ -5424,9 +5424,11 @@ dependencies = [
  "overterm-database",
  "overterm-database-tls",
  "ring",
+ "rustls",
  "sha1",
  "sha2",
  "tokio",
+ "tokio-rustls",
  "zeroize",
 ]
 

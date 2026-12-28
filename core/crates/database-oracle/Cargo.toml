@@ -31,4 +31,7 @@ zeroize.workspace = true
 
 [dev-dependencies]
 futures = { workspace = true, features = ["executor"] }
+# The stand-in listener's TCPS, and its renegotiation.
+rustls = { workspace = true, features = ["ring", "std", "tls12"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+tokio-rustls = { workspace = true, features = ["ring", "tls12"] }

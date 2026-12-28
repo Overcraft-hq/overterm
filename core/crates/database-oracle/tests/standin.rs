@@ -19,7 +19,7 @@ use overterm_database_oracle::auth::{self, Challenge};
 use overterm_database_oracle::buf::{Reader, Writer, from_hex, hex_upper};
 use overterm_database_oracle::packet;
 use overterm_database_oracle::{OracleConfig, OracleDriver};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use zeroize::Zeroizing;
 
@@ -35,6 +35,10 @@ struct Behaviour {
     false_proof: bool,
     /// A listener before 23ai: no fast sign-in, no end-of-request message.
     classic: bool,
+    /// TCPS with this certificate; `renegotiate`: a RESEND asking for the
+    /// handshake again after the first connect.
+    tls: Option<Arc<rustls::ServerConfig>>,
+    renegotiate: bool,
     /// What the client sent, a line each: function codes and SQL.
     seen: Arc<Mutex<Vec<String>>>,
 }
@@ -237,10 +241,53 @@ fn phase_two_pairs(messages: &[u8]) -> HashMap<String, String> {
     out
 }
 
-async fn serve(mut socket: TcpStream, behaviour: Behaviour) {
-    let connect = packet::read(&mut socket, false).await.expect("connect");
+/// Bytes written and flushed (TLS holds them until then).
+async fn send(socket: &mut Box<dyn Io>, bytes: &[u8]) {
+    socket.write_all(bytes).await.unwrap();
+    socket.flush().await.unwrap();
+}
+
+trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
+impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}
+
+async fn serve(socket: TcpStream, behaviour: Behaviour) {
+    let stream: Box<dyn Io> = match &behaviour.tls {
+        None => Box::new(socket),
+        Some(config) => {
+            let acceptor = tokio_rustls::TlsAcceptor::from(config.clone());
+            let mut tls = acceptor.accept(socket).await.expect("a TLS client");
+            if behaviour.renegotiate {
+                connect_data(&mut tls).await;
+                behaviour.seen.lock().unwrap().push("renegotiated".into());
+                tls.write_all(&packet::frame(packet::RESEND, packet::FLAG_TLS_RENEG, &[], false))
+                    .await
+                    .unwrap();
+                tls.flush().await.unwrap();
+                let (tcp, _) = tls.into_inner();
+                tls = acceptor.accept(tcp).await.expect("the handshake again");
+            }
+            Box::new(tls)
+        }
+    };
+    serving(stream, behaviour).await;
+}
+
+/// A CONNECT's descriptor: in it, or in the data packet after it when too
+/// long to ride along.
+async fn connect_data<S: AsyncRead + Unpin + ?Sized>(socket: &mut S) -> String {
+    let connect = packet::read(socket, false).await.expect("connect");
     assert_eq!(connect.kind, packet::CONNECT);
-    let text = String::from_utf8_lossy(&connect.payload).into_owned();
+    let length = usize::from(u16::from_be_bytes([connect.payload[16], connect.payload[17]]));
+    if connect.payload.len() >= 66 + length {
+        return String::from_utf8_lossy(&connect.payload[66..]).into_owned();
+    }
+    let data = packet::read(socket, false).await.expect("the descriptor");
+    assert_eq!(data.kind, packet::DATA);
+    String::from_utf8_lossy(&data.payload[2..]).into_owned()
+}
+
+async fn serving(mut socket: Box<dyn Io>, behaviour: Behaviour) {
+    let text = connect_data(&mut socket).await;
     behaviour.seen.lock().unwrap().push(text[text.find("(DESCRIPTION").unwrap_or(0)..].to_string());
     if let Some(number) = behaviour.refuse {
         let reason = format!(
@@ -249,7 +296,7 @@ async fn serve(mut socket: TcpStream, behaviour: Behaviour) {
         let mut payload = vec![1, 4];
         payload.extend_from_slice(&(reason.len() as u16).to_be_bytes());
         payload.extend_from_slice(reason.as_bytes());
-        let _ = socket.write_all(&packet::frame(packet::REFUSE, 0, &payload, false)).await;
+        send(&mut socket, &packet::frame(packet::REFUSE, 0, &payload, false)).await;
         return;
     }
     let end = |w: &mut Writer| {
@@ -264,7 +311,7 @@ async fn serve(mut socket: TcpStream, behaviour: Behaviour) {
         accept.u16(1);
         accept.raw(&[0; 20]);
         accept.u32(8192);
-        socket.write_all(&packet::frame(packet::ACCEPT, 0, &accept.out, false)).await.unwrap();
+        send(&mut socket, &packet::frame(packet::ACCEPT, 0, &accept.out, false)).await;
         let protocol = packet::read(&mut socket, true).await.expect("protocol");
         assert_eq!(protocol.payload[2], 1, "the protocol message");
         let both = protocol_and_types();
@@ -277,14 +324,14 @@ async fn serve(mut socket: TcpStream, behaviour: Behaviour) {
             overterm_database_oracle::response::message(&mut reader, &context).expect("protocol");
             reader.position()
         };
-        socket.write_all(&data(&both[..types_at])).await.unwrap();
+        send(&mut socket, &data(&both[..types_at])).await;
         let types = packet::read(&mut socket, true).await.expect("data types");
         assert_eq!(types.payload[2], 2, "the data types message");
-        socket.write_all(&data(&both[types_at..])).await.unwrap();
+        send(&mut socket, &data(&both[types_at..])).await;
         let first = packet::read(&mut socket, true).await.expect("phase one");
         assert_eq!(&first.payload[2..4], &[3, 118], "the first sign-in phase");
     } else {
-        socket.write_all(&recorded("accept")).await.unwrap();
+        send(&mut socket, &recorded("accept")).await;
         // The fast sign-in: answered with the recorded protocol, then this
         // server's challenge.
         let first = packet::read(&mut socket, true).await.expect("fast auth");
@@ -317,7 +364,7 @@ async fn serve(mut socket: TcpStream, behaviour: Behaviour) {
     );
     error(&mut w, 0, "", 0, 0);
     end(&mut w);
-    socket.write_all(&data(&w.out)).await.unwrap();
+    send(&mut socket, &data(&w.out)).await;
     // The second phase: the client's half and password read back.
     let second = packet::read(&mut socket, true).await.expect("phase two");
     let sent = phase_two_pairs(&second.payload[2..]);
@@ -336,7 +383,7 @@ async fn serve(mut socket: TcpStream, behaviour: Behaviour) {
     if password != PASSWORD {
         error(&mut w, 1017, "ORA-01017: invalid credential or not authorized; logon denied", 0, 0);
         end(&mut w);
-        socket.write_all(&data(&w.out)).await.unwrap();
+        send(&mut socket, &data(&w.out)).await;
         return;
     }
     let key = if behaviour.false_proof { vec![7u8; 32] } else { combo.to_vec() };
@@ -354,11 +401,11 @@ async fn serve(mut socket: TcpStream, behaviour: Behaviour) {
     );
     error(&mut w, 0, "", 0, 0);
     end(&mut w);
-    socket.write_all(&data(&w.out)).await.unwrap();
+    send(&mut socket, &data(&w.out)).await;
     statements(socket, behaviour).await;
 }
 
-async fn statements(mut socket: TcpStream, behaviour: Behaviour) {
+async fn statements(mut socket: Box<dyn Io>, behaviour: Behaviour) {
     loop {
         let Ok(request) = packet::read(&mut socket, true).await else { return };
         if request.kind == packet::MARKER {
@@ -372,7 +419,7 @@ async fn statements(mut socket: TcpStream, behaviour: Behaviour) {
         let mut w = Writer::new();
         match (code, sql.as_str()) {
             (94, "SELECT 'hello' FROM dual") => {
-                socket.write_all(&recorded("select-one")).await.unwrap();
+                send(&mut socket, &recorded("select-one")).await;
                 continue;
             }
             (94, "SELECT id FROM many") => {
@@ -425,16 +472,10 @@ async fn statements(mut socket: TcpStream, behaviour: Behaviour) {
             (94, "SELECT boom FROM nowhere") => {
                 // The server's break: its marker, the client's reset, its
                 // reset, then the error.
-                socket
-                    .write_all(&packet::frame(packet::MARKER, 0, &[1, 0, 1], true))
-                    .await
-                    .unwrap();
+                send(&mut socket, &packet::frame(packet::MARKER, 0, &[1, 0, 1], true)).await;
                 let reset = packet::read(&mut socket, true).await.unwrap();
                 assert_eq!((reset.kind, reset.payload[2]), (packet::MARKER, packet::MARKER_RESET));
-                socket
-                    .write_all(&packet::frame(packet::MARKER, 0, &[1, 0, 2], true))
-                    .await
-                    .unwrap();
+                send(&mut socket, &packet::frame(packet::MARKER, 0, &[1, 0, 2], true)).await;
                 error(&mut w, 942, "ORA-00942: table or view \"NOWHERE\" does not exist", 0, 0);
             }
             (94, sql) if sql.starts_with("UPDATE") => error(&mut w, 0, "", 0, 3),
@@ -454,7 +495,7 @@ async fn statements(mut socket: TcpStream, behaviour: Behaviour) {
         if !behaviour.classic {
             w.u8(29);
         }
-        socket.write_all(&data(&w.out)).await.unwrap();
+        send(&mut socket, &data(&w.out)).await;
     }
 }
 
@@ -554,6 +595,64 @@ fn a_listener_before_23ai_signs_in_the_classic_way() {
     let hello = block_on(driver.execute("SELECT 'hello' FROM dual", 100)).expect("rows");
     assert_eq!(hello.rows, [[Some("hello".to_string())]]);
     block_on(driver.close());
+}
+
+/// The tests' certificate for localhost and 127.0.0.1, signed by their CA.
+fn tls_config() -> Arc<rustls::ServerConfig> {
+    use overterm_database_tls::pki_types::pem::PemObject;
+    use overterm_database_tls::pki_types::{CertificateDer, PrivateKeyDer};
+    let fixture = |name: &str| {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../database-tls/tests/fixtures/mtls").join(name)
+    };
+    let provider = overterm_database_tls::client(&overterm_database_tls::Trust::System)
+        .unwrap()
+        .crypto_provider()
+        .clone();
+    let chain = vec![CertificateDer::from_pem_file(fixture("server.pem")).unwrap()];
+    let key = PrivateKeyDer::from_pem_file(fixture("server.key")).unwrap();
+    let config = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(chain, key)
+        .unwrap();
+    Arc::new(config)
+}
+
+#[test]
+fn tcps_checks_the_certificate_and_renegotiates_when_asked() {
+    let behaviour =
+        Behaviour { tls: Some(tls_config()), renegotiate: true, ..Behaviour::default() };
+    let (runtime, port) = start(behaviour.clone());
+    let ca = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../database-tls/tests/fixtures/mtls/ca.pem")
+        .display()
+        .to_string();
+    let verified = OracleConfig {
+        ssl_mode: SslMode::VerifyFull,
+        ca_file: ca,
+        server_name: Some("localhost".into()),
+        ..config(port, PASSWORD)
+    };
+    let driver = OracleDriver::new(verified.clone(), runtime.handle().clone());
+    block_on(driver.connect()).expect("signed in over TLS");
+    let hello = block_on(driver.execute("SELECT 'hello' FROM dual", 10)).expect("rows");
+    assert_eq!(hello.rows, [[Some("hello".to_string())]]);
+    block_on(driver.close());
+    let seen = behaviour.seen.lock().unwrap().clone();
+    assert_eq!(seen[0], "renegotiated");
+    assert!(
+        seen[1].contains("(PROTOCOL=tcps)") && seen[1].contains("(SSL_SERVER_DN_MATCH=ON)"),
+        "{}",
+        seen[1]
+    );
+
+    // The system's roots don't know the tests' CA.
+    let system = OracleConfig { ca_file: String::new(), ..verified };
+    let said = block_on(OracleDriver::new(system, runtime.handle().clone()).connect())
+        .expect_err("not trusted")
+        .to_string();
+    assert!(said.starts_with("TLS failed with 127.0.0.1:"), "{said}");
 }
 
 #[test]
