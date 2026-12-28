@@ -1,0 +1,527 @@
+//! One window's page: the connections in their groups, what is open of each,
+//! and what the person does to them.
+//!
+//! - **It reads only while it is on screen.** Hidden, it opens nothing and
+//!   reads no catalog; what is open stays open, for a console that runs.
+//! - **Every change that can't be undone asks first** (Delete, a Disconnect
+//!   over an open transaction).
+
+use std::collections::{HashMap, HashSet};
+
+use gpui::{
+    AppContext as _, Context, Entity, FocusHandle, Focusable as _, Pixels, Point, Subscription,
+    WeakEntity, Window, prelude::*,
+};
+use overterm_database::connection::Connection;
+use overterm_field::{Field, FieldEvent, here};
+use overterm_resource_list::{Cell, Column, Listing, Lists, Look};
+use overterm_window::{ChromeTheme, Confirmation, Entry, MenuItem, Workspace};
+
+use crate::hub::Databases;
+use crate::session::Session;
+use crate::sheet::{ConnectionSheet, SheetEvent};
+use crate::tree::{self, Line, Node, Seen};
+
+/// What a menu's line does to the page.
+type Does = dyn Fn(&mut DatabasePage, &mut Window, &mut Context<DatabasePage>);
+
+/// The list's one column: the tree's names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Col;
+
+pub struct DatabasePage {
+    pub hub: Entity<Databases>,
+    pub window: WeakEntity<Workspace>,
+    pub theme: ChromeTheme,
+    pub focus: FocusHandle,
+    pub filter: Entity<Field>,
+    pub is_shown: bool,
+    pub listing: Listing<Node, Col>,
+    pub lines: Vec<Line>,
+    /// What the person opened of the tree.
+    pub open: HashSet<Node>,
+    /// The groups folded away, by their titles.
+    pub folded: HashSet<String>,
+    /// What the last thing done came to, until the next.
+    pub said: Option<String>,
+    /// The form, while it is over the window.
+    pub sheet: Option<(Entity<ConnectionSheet>, Subscription)>,
+    sessions: HashMap<String, Subscription>,
+    _hears: Vec<Subscription>,
+}
+
+impl DatabasePage {
+    pub fn new(
+        hub: Entity<Databases>,
+        workspace: WeakEntity<Workspace>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let filter = cx.new(|cx| Field::new("Filter", cx));
+        let own = cx.entity_id();
+        cx.on_release(move |this, cx| this.hub.update(cx, |it, _| it.show(own, false))).detach();
+        let _hears = vec![
+            cx.observe(&hub, |this, _, cx| this.make(cx)),
+            here::subscribe(&filter, window, cx, Self::filter_said),
+        ];
+        let mut listing = Listing::new(vec![Column::new(Col, "Connections", 320.0).unsorted()]);
+        listing.has_folds = true;
+        let mut page = Self {
+            hub,
+            window: workspace,
+            theme: ChromeTheme::default(),
+            focus: cx.focus_handle(),
+            filter,
+            is_shown: false,
+            listing,
+            lines: Vec::new(),
+            open: HashSet::new(),
+            folded: HashSet::new(),
+            said: None,
+            sheet: None,
+            sessions: HashMap::new(),
+            _hears,
+        };
+        page.make(cx);
+        page
+    }
+
+    pub fn set_shown(&mut self, is_shown: bool, cx: &mut Context<Self>) {
+        if self.is_shown == is_shown {
+            return;
+        }
+        self.is_shown = is_shown;
+        let own = cx.entity_id();
+        self.hub.update(cx, |it, _| it.show(own, is_shown));
+        if is_shown {
+            // What was opened while it was hidden is read now.
+            self.read_open(cx);
+        }
+        self.make(cx);
+    }
+
+    pub fn apply(&mut self, theme: &ChromeTheme, cx: &mut Context<Self>) {
+        self.theme = *theme;
+        let colors = overterm_field::FieldColors {
+            text: theme.text,
+            dim: theme.text3,
+            selection: theme.accent.opacity(0.3),
+        };
+        self.filter.update(cx, |it, cx| {
+            it.colors = colors;
+            cx.notify();
+        });
+        cx.notify();
+    }
+
+    fn filter_said(
+        &mut self,
+        _: &Entity<Field>,
+        event: &FieldEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            FieldEvent::Changed => self.make(cx),
+            FieldEvent::Escaped | FieldEvent::Entered(_) => window.focus(&self.focus, cx),
+            FieldEvent::Copied(_) | FieldEvent::Pasted => {}
+        }
+    }
+
+    /// The lines again, from what the hub and the sessions hold now.
+    pub fn make(&mut self, cx: &mut Context<Self>) {
+        let hub = self.hub.read(cx);
+        let connections = hub.connections();
+        let mut entities: Vec<(String, Entity<Session>)> = Vec::new();
+        for connection in &connections {
+            if let Some(session) = hub.session_of(&connection.id) {
+                entities.push((connection.id.clone(), session.clone()));
+            }
+        }
+        // Each session that is there is heard of; one gone is let go.
+        self.sessions.retain(|id, _| entities.iter().any(|(it, _)| it == id));
+        for (id, session) in &entities {
+            if !self.sessions.contains_key(id) {
+                let hears = cx.observe(session, |this, _, cx| this.make(cx));
+                self.sessions.insert(id.clone(), hears);
+            }
+        }
+        let filter = self.filter.read(cx).text().to_owned();
+        let read: Vec<(String, &Session)> =
+            entities.iter().map(|(id, it)| (id.clone(), it.read(cx))).collect();
+        let seen: HashMap<String, Seen<'_>> = read
+            .iter()
+            .map(|(id, it)| {
+                let seen = Seen {
+                    state: &it.state,
+                    schemas: &it.schemas,
+                    tables: &it.tables,
+                    gaps: &it.gaps,
+                    reading: &it.reading,
+                };
+                (id.clone(), seen)
+            })
+            .collect();
+        let lines = tree::lines(&connections, &seen, &self.open, &self.folded, &filter);
+        let nodes: HashSet<Node> = lines.iter().map(|it| it.node.clone()).collect();
+        self.listing.chosen.keep(|it| nodes.contains(it));
+        self.lines = lines;
+        cx.notify();
+    }
+
+    pub fn chosen(&self) -> Option<&Node> {
+        self.listing.chosen.lead()
+    }
+
+    pub fn connection(&self, id: &str, cx: &gpui::App) -> Option<Connection> {
+        self.hub.read(cx).connection(id)
+    }
+
+    fn session(&mut self, connection: &Connection, cx: &mut Context<Self>) -> Entity<Session> {
+        let session = self.hub.update(cx, |it, cx| it.session(connection, cx));
+        if !self.sessions.contains_key(&connection.id) {
+            let hears = cx.observe(&session, |this, _, cx| this.make(cx));
+            self.sessions.insert(connection.id.clone(), hears);
+        }
+        session
+    }
+
+    /// Opens the node, or closes it: a connection is connected first, a
+    /// schema's tables are read.
+    pub fn toggle(&mut self, node: &Node, cx: &mut Context<Self>) {
+        match node {
+            Node::Group(title) => {
+                if !self.folded.remove(title) {
+                    self.folded.insert(title.clone());
+                }
+            }
+            Node::Connection(id) => {
+                if self.open.remove(node) {
+                    return self.make(cx);
+                }
+                self.open.insert(node.clone());
+                if let Some(connection) = self.connection(id, cx) {
+                    self.connect(&connection, cx);
+                }
+            }
+            Node::Schema(id, schema) => {
+                if self.open.remove(node) {
+                    return self.make(cx);
+                }
+                self.open.insert(node.clone());
+                if let Some(session) = self.hub.read(cx).session_of(id).cloned() {
+                    session.update(cx, |it, cx| it.read_tables(schema, cx));
+                }
+            }
+            Node::Table(..) | Node::Said(..) => {}
+        }
+        self.make(cx);
+    }
+
+    /// Connects, if it isn't: only while the page shows.
+    pub fn connect(&mut self, connection: &Connection, cx: &mut Context<Self>) {
+        if !self.is_shown {
+            return;
+        }
+        let session = self.session(connection, cx);
+        session.update(cx, |it, cx| it.open(cx));
+        self.make(cx);
+    }
+
+    /// Reads what is open and wasn't read: the page was hidden.
+    fn read_open(&mut self, cx: &mut Context<Self>) {
+        let open: Vec<Node> = self.open.iter().cloned().collect();
+        for node in open {
+            if let Node::Schema(id, schema) = &node
+                && let Some(session) = self.hub.read(cx).session_of(id).cloned()
+            {
+                session.update(cx, |it, cx| it.read_tables(schema, cx));
+            }
+        }
+    }
+
+    pub fn disconnect(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.open.retain(|it| it.connection() != Some(id));
+        self.hub.update(cx, |it, cx| it.disconnect(id, cx));
+        self.make(cx);
+    }
+
+    pub fn refresh(&mut self, id: &str, cx: &mut Context<Self>) {
+        if let Some(session) = self.hub.read(cx).session_of(id).cloned() {
+            session.update(cx, |it, cx| it.refresh(cx));
+        }
+    }
+
+    /// The form over the window: a new connection, or this one.
+    pub fn edit(
+        &mut self,
+        connection: Option<Connection>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (hub, theme) = (self.hub.clone(), self.theme);
+        let sheet = cx.new(|cx| ConnectionSheet::new(hub, connection, theme, cx));
+        let hears =
+            here::subscribe(&sheet, window, cx, |this, _, event: &SheetEvent, window, cx| {
+                match event {
+                    SheetEvent::Closed => this.close_sheet(window, cx),
+                    SheetEvent::Saved(connection) => {
+                        this.said = Some(format!("Saved “{}”.", connection.name));
+                        this.listing.chosen.one(Node::Connection(connection.id.clone()));
+                        this.close_sheet(window, cx);
+                    }
+                    SheetEvent::Said(field, said) => {
+                        if let FieldEvent::Copied(text) = said {
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.clone()));
+                        } else if let FieldEvent::Pasted = said
+                            && let Some(text) = cx.read_from_clipboard().and_then(|it| it.text())
+                        {
+                            field.update(cx, |it, cx| it.insert(&text, cx));
+                        }
+                    }
+                }
+            });
+        let first = sheet.focus_handle(cx);
+        let view = sheet.clone();
+        let _ = self.window.update(cx, |it, cx| it.show_sheet(view, first, window, cx));
+        self.sheet = Some((sheet, hears));
+    }
+
+    fn close_sheet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sheet = None;
+        let _ = self.window.update(cx, |it, cx| it.hide_sheet(window, cx));
+        window.focus(&self.focus, cx);
+        self.make(cx);
+    }
+
+    /// Asked over the window; `then` on a yes.
+    pub fn ask(
+        &mut self,
+        asks: Confirmation,
+        then: impl FnOnce(&mut DatabasePage, &mut Window, &mut Context<DatabasePage>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let page = cx.weak_entity();
+        let answered = move |yes: bool, window: &mut Window, cx: &mut gpui::App| {
+            if yes {
+                let _ = page.update(cx, |it, cx| then(it, window, cx));
+            }
+        };
+        let _ = self.window.update(cx, |it, cx| it.confirm(asks, answered, window, cx));
+    }
+
+    pub fn ask_delete(
+        &mut self,
+        connection: Connection,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let asks = Confirmation {
+            title: format!("Delete “{}”?", connection.name).into(),
+            scope: Some(connection.name.clone().into()),
+            lines: vec![
+                "Its saved password or key goes from the keychain too. Its console file stays."
+                    .into(),
+            ],
+            button: "Delete".into(),
+            is_destructive: true,
+            ..Confirmation::default()
+        };
+        let id = connection.id.clone();
+        self.ask(
+            asks,
+            move |it, _, cx| {
+                it.open.retain(|node| node.connection() != Some(&id));
+                match it.hub.update(cx, |hub, cx| hub.delete(&id, cx)) {
+                    Ok(()) => it.said = Some(format!("Deleted “{}”.", connection.name)),
+                    Err(error) => it.said = Some(error.to_string()),
+                }
+                it.make(cx);
+            },
+            window,
+            cx,
+        );
+    }
+
+    /// A copy with every secret of the one copied (Swift's `duplicate`).
+    pub fn duplicate(&mut self, connection: &Connection, cx: &mut Context<Self>) {
+        let mut copy = connection.clone();
+        copy.id = crate::sheet::new_id();
+        copy.name.push_str(" copy");
+        let done = self.hub.update(cx, |it, cx| {
+            let typed = {
+                let store = it.store();
+                overterm_database::store::SecretKind::ALL
+                    .into_iter()
+                    .filter_map(|kind| {
+                        let secret = store.secret(kind, &connection.id).ok().flatten()?;
+                        let text = secret.expose_text()?.to_owned();
+                        Some((kind, Some(zeroize::Zeroizing::new(text))))
+                    })
+                    .collect()
+            };
+            it.save(copy.clone(), typed, cx)
+        });
+        self.said = Some(match done {
+            Ok(()) => format!("Made “{}”.", copy.name),
+            Err(error) => error.to_string(),
+        });
+        self.make(cx);
+    }
+
+    /// What can be done to the node, for the menu.
+    pub fn verbs(&self, node: &Node, cx: &Context<Self>) -> Vec<Entry> {
+        let page = cx.weak_entity();
+        let item = |label: &str, does: Box<Does>| {
+            let page = page.clone();
+            let does: std::rc::Rc<Does> = does.into();
+            Entry::Item(MenuItem::new(label.to_owned(), move |window, cx| {
+                let does = does.clone();
+                let _ = page.update(cx, |it, cx| does(it, window, cx));
+            }))
+        };
+        let new = item("New Connection…", Box::new(|it, window, cx| it.edit(None, window, cx)));
+        let Some(id) = node.connection() else { return vec![new] };
+        let Some(connection) = self.connection(id, cx) else { return vec![new] };
+        let is_open = self
+            .hub
+            .read(cx)
+            .session_of(id)
+            .is_some_and(|it| !matches!(it.read(cx).state, crate::session::State::Closed));
+        let mut entries = Vec::new();
+        let (one, two, three, four) =
+            (connection.clone(), connection.clone(), connection.clone(), connection.clone());
+        if is_open {
+            let id = id.to_owned();
+            entries.push(item(
+                "Refresh",
+                Box::new({
+                    let id = id.clone();
+                    move |it, _, cx| it.refresh(&id, cx)
+                }),
+            ));
+            entries.push(item("Disconnect", Box::new(move |it, _, cx| it.disconnect(&id, cx))));
+        } else {
+            entries.push(item(
+                "Connect",
+                Box::new(move |it, _, cx| {
+                    it.open.insert(Node::Connection(one.id.clone()));
+                    it.connect(&one, cx);
+                }),
+            ));
+        }
+        entries.push(Entry::Line);
+        entries.push(item(
+            "Edit Connection…",
+            Box::new(move |it, window, cx| {
+                it.edit(Some(two.clone()), window, cx);
+            }),
+        ));
+        entries.push(item("Duplicate", Box::new(move |it, _, cx| it.duplicate(&three, cx))));
+        entries.push(item(
+            "Delete Connection…",
+            Box::new(move |it, window, cx| {
+                it.ask_delete(four.clone(), window, cx);
+            }),
+        ));
+        entries.push(Entry::Line);
+        entries.push(new);
+        entries
+    }
+}
+
+impl Lists for DatabasePage {
+    type Name = Node;
+    type Column = Col;
+
+    fn listing(&self) -> &Listing<Node, Col> {
+        &self.listing
+    }
+
+    fn listing_mut(&mut self) -> &mut Listing<Node, Col> {
+        &mut self.listing
+    }
+
+    fn theme(&self) -> &ChromeTheme {
+        &self.theme
+    }
+
+    fn focus(&self) -> &FocusHandle {
+        &self.focus
+    }
+
+    fn count(&self) -> usize {
+        self.lines.len()
+    }
+
+    fn name(&self, at: usize) -> Option<Node> {
+        let line = self.lines.get(at)?;
+        (!matches!(line.node, Node::Said(..))).then(|| line.node.clone())
+    }
+
+    fn place(&self, name: &Node) -> Option<usize> {
+        self.lines.iter().position(|it| it.node == *name)
+    }
+
+    fn look(&self, at: usize, _: &Context<Self>) -> Look {
+        let Some(line) = self.lines.get(at) else { return Look::default() };
+        Look {
+            depth: line.depth,
+            is_open: line.is_open,
+            is_dim: matches!(line.node, Node::Said(..)) && !line.is_problem,
+            spoken: format!("{} {}", line.words, line.detail).into(),
+            ..Look::default()
+        }
+    }
+
+    fn cell(&self, at: usize, _: &Col, _: &Context<Self>) -> Cell {
+        let Some(line) = self.lines.get(at) else { return Cell::words("") };
+        let theme = &self.theme;
+        let words = gpui::div().flex_none().child(line.words.clone());
+        let detail = gpui::div()
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden()
+            .text_ellipsis()
+            .whitespace_nowrap()
+            .text_color(theme.text3)
+            .child(line.detail.clone());
+        let mut drawn = gpui::div().flex().gap(gpui::px(8.0)).child(words).child(detail);
+        if line.is_problem {
+            drawn = drawn.text_color(theme.orange_text);
+        }
+        Cell::drawn(drawn)
+    }
+
+    fn folded(&mut self, at: usize, _: bool, cx: &mut Context<Self>) {
+        if let Some(line) = self.lines.get(at) {
+            let node = line.node.clone();
+            self.toggle(&node, cx);
+        }
+    }
+
+    fn opened(&mut self, at: usize, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(line) = self.lines.get(at) {
+            let node = line.node.clone();
+            self.toggle(&node, cx);
+        }
+    }
+
+    fn menu(&self, chosen: &[Node], cx: &Context<Self>) -> Vec<Entry> {
+        match chosen {
+            [one] => self.verbs(one, cx),
+            _ => Vec::new(),
+        }
+    }
+
+    fn open_menu(
+        &mut self,
+        entries: Vec<Entry>,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let _ = self.window.update(cx, |it, cx| it.open_menu(entries, at, window, cx));
+    }
+}

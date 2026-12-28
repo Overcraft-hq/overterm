@@ -1,0 +1,6 @@
+{"answer":[],"input":{"list":[]}}
+{"answer":[{"names":["a"],"title":null}],"input":{"list":[{"group":"","name":"a","production":false}]}}
+{"answer":[{"names":["b"],"title":null},{"names":["a","d"],"title":"Work"},{"names":["c"],"title":"Production"}],"input":{"list":[{"group":"Work","name":"a","production":false},{"group":"","name":"b","production":false},{"group":"","name":"c","production":true},{"group":" Work ","name":"d","production":false}]}}
+{"answer":[{"names":["a","b"],"title":"Production"},{"names":["c"],"title":"Team"}],"input":{"list":[{"group":"","name":"a","production":true},{"group":"Production","name":"b","production":false},{"group":"Team","name":"c","production":true}]}}
+{"answer":[{"names":["a","c"],"title":"x"},{"names":["b"],"title":"y"}],"input":{"list":[{"group":"x","name":"a","production":false},{"group":"y","name":"b","production":false},{"group":"x","name":"c","production":false}]}}
+{"answer":[{"names":["b"],"title":null},{"names":["a"],"title":"Production"}],"input":{"list":[{"group":"\t","name":"a","production":true},{"group":"\t","name":"b","production":false}]}}

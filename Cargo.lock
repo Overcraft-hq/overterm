@@ -5117,6 +5117,8 @@ dependencies = [
  "overterm-checkpoints",
  "overterm-checkpoints-view",
  "overterm-command-line",
+ "overterm-database-duckdb",
+ "overterm-database-page",
  "overterm-disk",
  "overterm-disk-page",
  "overterm-docker-page",
@@ -5478,6 +5480,32 @@ dependencies = [
  "sha2",
  "tokio",
  "tokio-rustls",
+ "zeroize",
+]
+
+[[package]]
+name = "overterm-database-page"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "getrandom 0.4.4",
+ "ghostty-config",
+ "gpui",
+ "overterm-answers",
+ "overterm-database",
+ "overterm-database-drivers",
+ "overterm-database-http",
+ "overterm-database-kafka",
+ "overterm-database-mongo",
+ "overterm-field",
+ "overterm-net",
+ "overterm-platform",
+ "overterm-resource-list",
+ "overterm-terminal",
+ "overterm-window",
+ "serde_json",
+ "tempfile",
+ "tokio",
  "zeroize",
 ]
 
