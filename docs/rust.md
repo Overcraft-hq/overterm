@@ -3496,6 +3496,18 @@ window's: the tree, what is open of it, the form.
   gives it to the platform's secret store (an isolated run's in memory); the file never has
   it. Test Connection opens a driver of its own and closes it.
 - **Every change that can't be undone asks first**: Delete (its secrets go with it).
+- **A console a connection** (`console`; `c`, a connection's New Console, a table's ↩ with
+  its rows' statement — `statements`, pure): an `EditorPane` over its text, kept in
+  `Database/Consoles/<name> — <id>.sql` as Swift names it. ⌘↩ runs the selection's
+  statements or the one at the caret, ⇧⌘↩ all; one after another, a failure stops the rest. A
+  statement that destroys is asked first (`database.confirmDestructive`; production always,
+  its name typed; what Kafka or Connect names typed), a read-only connection refuses a write
+  in its driver and isn't asked. Stop (⌘.) asks the server to stop it where the driver can,
+  and its answer isn't waited for. A connection not open is opened first.
+- **The result** (`grid`) is a `resource-list` list: only the rows in sight are drawn, so
+  100,000 scroll as ten do (`database.rowLimit` rows fetched). A header sorts the fetched
+  rows here (`export::sorted_indexes`); ⌘C copies the chosen rows (all where none is) as
+  tab-separated text, the menu in each of the export's formats.
 
 ## The Kubernetes page (`overterm-kubernetes`)
 
