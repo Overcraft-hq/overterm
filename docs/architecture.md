@@ -1603,7 +1603,14 @@ quota with its age — a rolled-over one says so, never a percentage —,
 today's estimate; Open Usage), the clipboard history (on: Open Clipboard
 History; off: Turn On… opens Settings ▸ Clipboard — the held setting is
 never changed from the menu), New Window and Settings…. Its words are
-`MenuBarStatus` and `MenuBarMenu`, pure (`MenuBarStatusTests`).
+`MenuBarStatus` and `MenuBarMenu`, pure (`MenuBarStatusTests`): each row
+with its symbol, a line that only says something with its bar
+(`MenuBarMenu.Meter` — CPU, memory coloured by macOS's pressure, a
+volume's fill, a quota) and what VoiceOver says of it (`Row.spoken`), the
+Inbox's count a badge. An action is a plain `NSMenuItem`; a line that
+only says something is a `MenuBarRowView` in the label's colours, picking
+nothing — never a disabled item, whose grey the translucent menu all but
+hid.
 
 It reads nothing of its own. The census's meters are a level of their own
 (`ActivityLevel.meters`: the system's counters, no process beyond the
