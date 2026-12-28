@@ -124,6 +124,9 @@ pub struct Connection {
     pub session_id: Option<String>,
     /// AUTH_VERSION_NO, as the server said it.
     pub server_version: Option<String>,
+    /// The session's time zone, minutes east of UTC, as sign-in set it:
+    /// what TIMESTAMP WITH LOCAL TIME ZONE is shown in.
+    zone_minutes: i64,
 }
 
 impl Connection {
@@ -217,6 +220,7 @@ impl Connection {
             broken: false,
             session_id: None,
             server_version: None,
+            zone_minutes: types::zone_minutes(&settings.time_zone),
         };
         connection.sign_in(settings).await?;
         Ok(connection)
@@ -388,7 +392,7 @@ impl Connection {
         for row in &rows {
             let mut cells = Vec::with_capacity(row.len());
             for (column, value) in columns.iter().zip(row) {
-                let mut text = types::text(column, value);
+                let mut text = types::text_in_zone(column, value, self.zone_minutes);
                 if let Value::Lob { size, locator } = value
                     && column.ora_type == types::CLOB
                     && read < LOBS_READ

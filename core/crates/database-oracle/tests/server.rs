@@ -63,6 +63,13 @@ fn a_real_server_answers_in_text() {
         assert_eq!(cell(&driver, sql).as_deref(), Some(said), "{sql}");
     }
     assert_eq!(cell(&driver, "SELECT NULL FROM dual"), None);
+    // LOCAL TIME ZONE comes in UTC: shown on the session's clock, as its
+    // own TO_CHAR says it.
+    let ltz = "CAST(TIMESTAMP '2024-01-02 03:04:05 +00:00' AS TIMESTAMP WITH LOCAL TIME ZONE)";
+    assert_eq!(
+        cell(&driver, &format!("SELECT {ltz} FROM dual")),
+        cell(&driver, &format!("SELECT TO_CHAR({ltz}, 'YYYY-MM-DD HH24:MI:SS') FROM dual"))
+    );
     let long =
         cell(&driver, "SELECT TO_CLOB(RPAD('x', 4000, 'x')) || RPAD('y', 1000, 'y') FROM dual");
     assert_eq!(long.as_deref().map(|it| it.ends_with("… (CLOB, 5000 characters)")), Some(true));
