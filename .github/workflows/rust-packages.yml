@@ -96,8 +96,11 @@ jobs:
         env:
           OVERTERM_DUCKDB_DIR: ${{ runner.temp }}/duckdb
 
+      # Where the step above put the library: the app links it now.
       - name: Build the app (make rust)
         run: cargo build --locked --release --package overterm-app --package overterm-model3d --package overterm-pages --package overterm-pictures --bins
+        env:
+          OVERTERM_DUCKDB_DIR: ${{ runner.temp }}/duckdb
 
       - name: The licence texts it ships (make rust-licenses)
         run: cargo run --quiet --locked --package overterm-licenses
@@ -183,8 +186,11 @@ jobs:
       - name: DuckDB's library (Scripts/fetch-duckdb.sh --rust)
         run: OVERTERM_DUCKDB_DIR="$(cygpath -u "$RUNNER_TEMP")/duckdb" ./Scripts/fetch-duckdb.sh --rust
 
+      # Where the step above put the library: the app links it now.
       - name: Build the app (make rust)
         run: cargo build --locked --release --package overterm-app --package overterm-model3d --package overterm-pages --package overterm-pictures --bins
+        env:
+          OVERTERM_DUCKDB_DIR: ${{ runner.temp }}/duckdb
 
       - name: The licence texts it ships (make rust-licenses)
         run: cargo run --quiet --locked --package overterm-licenses
