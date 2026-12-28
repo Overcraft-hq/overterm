@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 jiff.workspace = true
 futures = { workspace = true, features = ["executor"] }
+getrandom.workspace = true
 overterm-command-line = { path = "../command-line" }
 overterm-database = { path = "../database" }
 overterm-logs = { path = "../logs" }
