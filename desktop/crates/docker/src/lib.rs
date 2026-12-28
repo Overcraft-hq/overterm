@@ -24,6 +24,7 @@
 
 mod ask;
 mod change;
+mod clean;
 mod compose;
 mod files;
 mod hub;

@@ -42,6 +42,7 @@ pub mod model_runner;
 pub mod models;
 pub mod platform;
 pub mod port_store;
+pub mod prune;
 pub mod runtime;
 pub mod scans;
 pub mod scout;

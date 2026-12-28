@@ -5675,6 +5675,7 @@ dependencies = [
  "jiff 1.1.1",
  "overterm-answers",
  "overterm-api",
+ "overterm-database",
  "overterm-docker",
  "overterm-field",
  "overterm-fonts",

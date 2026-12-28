@@ -415,7 +415,7 @@ impl DockerPage {
         }
     }
 
-    fn question_scope(&self, cx: &App) -> Option<gpui::SharedString> {
+    pub(crate) fn question_scope(&self, cx: &App) -> Option<gpui::SharedString> {
         let snapshot = &self.hub.read(cx).snapshot;
         let endpoint = snapshot.endpoint.as_ref()?;
         Some(endpoint.confirmation_scope(snapshot.runtime).into())

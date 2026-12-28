@@ -802,6 +802,43 @@ fn route(method: &str, full: &str, body: &[u8], state: &Mutex<State>) -> Answer 
             state.images.push(image);
             Answer::json(201, &json!({"Id": made}))
         }
+        ("POST", ["volumes", "create"]) => {
+            let name = serde_json::from_slice::<Value>(body)
+                .ok()
+                .and_then(|it| it["Name"].as_str().map(str::to_owned))
+                .unwrap_or_default();
+            if state.volumes.contains(&name) {
+                return Answer::json(409, &json!({"message": format!("volume {name} exists")}));
+            }
+            state.volumes.push(name.clone());
+            Answer::json(201, &json!({"Name": name, "Driver": "local"}))
+        }
+        ("POST", ["networks", "create"]) => {
+            let name = serde_json::from_slice::<Value>(body)
+                .ok()
+                .and_then(|it| it["Name"].as_str().map(str::to_owned))
+                .unwrap_or_default();
+            Answer::json(201, &json!({"Id": format!("net-{name}"), "Warning": ""}))
+        }
+        ("POST", [kind, "prune"]) => {
+            let deleted = match *kind {
+                "containers" => {
+                    let gone: Vec<String> = state
+                        .containers
+                        .iter()
+                        .filter(|it| it.state != "running" && it.state != "paused")
+                        .map(|it| it.id.clone())
+                        .collect();
+                    state.containers.retain(|it| !gone.contains(&it.id));
+                    json!({"ContainersDeleted": gone, "SpaceReclaimed": 0})
+                }
+                "images" => json!({"ImagesDeleted": [], "SpaceReclaimed": 0}),
+                "volumes" => json!({"VolumesDeleted": [], "SpaceReclaimed": 0}),
+                "networks" => json!({"NetworksDeleted": []}),
+                _ => json!({"SpaceReclaimed": 0}),
+            };
+            Answer::json(200, &deleted)
+        }
         ("POST", ["containers", "create"]) => {
             let Ok(asked) = serde_json::from_slice::<Value>(body) else {
                 return Answer::error(400, "the body isn't JSON");

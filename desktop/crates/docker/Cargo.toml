@@ -11,6 +11,7 @@ futures.workspace = true
 gpui.workspace = true
 jiff.workspace = true
 overterm-api = { path = "../../../core/crates/api" }
+overterm-database = { path = "../../../core/crates/database" }
 overterm-docker = { path = "../../../core/crates/docker" }
 overterm-field = { path = "../field" }
 overterm-fonts = { path = "../fonts" }

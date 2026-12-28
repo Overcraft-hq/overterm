@@ -745,6 +745,23 @@ impl Engine {
         Ok(serde_json::from_slice(&response.body).unwrap_or_default())
     }
 
+    /// An empty volume, as `docker volume create` makes one.
+    pub async fn create_volume(&self, name: &str) -> Result<(), DockerError> {
+        let body = serde_json::to_vec(&serde_json::json!({"Name": name})).unwrap_or_default();
+        self.send(Method::POST, "/volumes/create", &BTreeMap::new(), Some(body), None)
+            .await
+            .map(|_| ())
+    }
+
+    /// A bridge network, as `docker network create` makes one.
+    pub async fn create_network(&self, name: &str) -> Result<(), DockerError> {
+        let body = serde_json::json!({"Name": name, "Driver": "bridge", "CheckDuplicate": true});
+        let body = serde_json::to_vec(&body).unwrap_or_default();
+        self.send(Method::POST, "/networks/create", &BTreeMap::new(), Some(body), None)
+            .await
+            .map(|_| ())
+    }
+
     /// The volume there, or why not: a container bound to a name the engine
     /// doesn't know makes an empty volume of it — one removed in a terminal,
     /// or pruned, would come back, and a save would land in it.

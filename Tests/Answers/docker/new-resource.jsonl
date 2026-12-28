@@ -1,0 +1,10 @@
+{"answer":"A volume called “data” is there already.","input":{"kind":"volume","name":"data","taken":["data","shop_net"]}}
+{"answer":"A network called “shop_net” is there already.","input":{"kind":"network","name":"shop_net","taken":["data","shop_net"]}}
+{"answer":null,"input":{"kind":"volume","name":" new-one ","taken":["data","shop_net"]}}
+{"answer":"“a” isn't a volume name Docker takes: a letter or digit, then letters, digits, _, . or -.","input":{"kind":"volume","name":"a","taken":["data","shop_net"]}}
+{"answer":"“-bad” isn't a network name Docker takes: a letter or digit, then letters, digits, _, . or -.","input":{"kind":"network","name":"-bad","taken":["data","shop_net"]}}
+{"answer":"“has space” isn't a volume name Docker takes: a letter or digit, then letters, digits, _, . or -.","input":{"kind":"volume","name":"has space","taken":["data","shop_net"]}}
+{"answer":null,"input":{"kind":"network","name":"ok.name_1","taken":["data","shop_net"]}}
+{"answer":"“” isn't a volume name Docker takes: a letter or digit, then letters, digits, _, . or -.","input":{"kind":"volume","name":"","taken":["data","shop_net"]}}
+{"answer":"“ünicode” isn't a volume name Docker takes: a letter or digit, then letters, digits, _, . or -.","input":{"kind":"volume","name":"ünicode","taken":["data","shop_net"]}}
+{"answer":"“x/y” isn't a network name Docker takes: a letter or digit, then letters, digits, _, . or -.","input":{"kind":"network","name":"x/y","taken":["data","shop_net"]}}

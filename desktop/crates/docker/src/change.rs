@@ -18,6 +18,8 @@ pub enum Asking {
     Settings(Box<ContainerSettings>),
     Rename(Box<ContainerSummary>),
     SaveAsImage(Box<ContainerSummary>, Box<commit::Plan>),
+    /// New Volume… or New Network…: its kind.
+    New(&'static str),
 }
 
 pub struct Asked {
@@ -58,7 +60,7 @@ impl DockerPage {
         }
     }
 
-    fn sheet_changed(&mut self, _: &Entity<Ask>, cx: &mut Context<Self>) {
+    pub(crate) fn sheet_changed(&mut self, _: &Entity<Ask>, cx: &mut Context<Self>) {
         self.sheet_changed_now(cx);
     }
 
@@ -91,6 +93,17 @@ impl DockerPage {
                     cx.notify();
                 });
             }
+            Asking::New(kind) => {
+                let name = sheet.read(cx).text(0, cx);
+                let taken = self.taken_names(kind, cx);
+                let problem = (!name.trim().is_empty())
+                    .then(|| overterm_docker::prune::refusal(&name, kind, &taken))
+                    .flatten();
+                sheet.update(cx, |it, cx| {
+                    it.problem = problem;
+                    cx.notify();
+                });
+            }
             Asking::SaveAsImage(..) => {
                 let reference = sheet.read(cx).text(0, cx);
                 let problem = commit::problem(reference.trim()).map(str::to_owned);
@@ -107,7 +120,7 @@ impl DockerPage {
         overterm_docker::commands::prefix(endpoint.as_ref())
     }
 
-    fn sheet_done(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn sheet_done(&mut self, cx: &mut Context<Self>) {
         let Some(asked) = &self.asked else { return };
         if asked.sheet.read(cx).problem.is_some() {
             return;
@@ -125,6 +138,19 @@ impl DockerPage {
                 }
                 let container = (**container).clone();
                 self.rename(container, name, cx);
+            }
+            Asking::New(kind) => {
+                let kind = *kind;
+                let name = sheet.read(cx).text(0, cx).trim().to_owned();
+                let taken = self.taken_names(kind, cx);
+                if let Some(why) = overterm_docker::prune::refusal(&name, kind, &taken) {
+                    sheet.update(cx, |it, cx| {
+                        it.problem = Some(why);
+                        cx.notify();
+                    });
+                    return;
+                }
+                self.make_new(kind, name, cx);
             }
             Asking::SaveAsImage(container, plan) => {
                 let reference = sheet.read(cx).text(0, cx).trim().to_owned();
@@ -381,6 +407,28 @@ impl DockerPage {
             }
         };
         let _ = self.window.update(cx, |it, cx| it.confirm(asks, answered, window, cx));
+    }
+
+    /// New Volume… or New Network…: its name asked.
+    pub(crate) fn new_sheet(
+        &mut self,
+        kind: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let theme = self.theme;
+        let (title, about) = if kind == "volume" {
+            ("New Volume", "An empty volume called:")
+        } else {
+            ("New Network", "A bridge network called:")
+        };
+        let fields = [("Name", String::new())];
+        let sheet = cx.new(|cx| {
+            let mut sheet = Ask::new(title, &fields, "Make", &theme, window, cx);
+            sheet.about = Some(about.into());
+            sheet
+        });
+        self.open_sheet(sheet, Asking::New(kind), cx);
     }
 
     pub(crate) fn rename_sheet(
