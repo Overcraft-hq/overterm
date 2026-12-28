@@ -5536,6 +5536,7 @@ dependencies = [
  "overterm-database",
  "overterm-database-tls",
  "serde_json",
+ "sha2",
  "tokio",
  "zeroize",
 ]

@@ -29,6 +29,7 @@ use tokio::sync::Mutex;
 use zeroize::Zeroizing;
 
 pub mod monitor;
+pub mod users;
 
 /// Keys a database lists in the tree at most: SCAN stops there.
 pub const KEY_LIMIT: usize = 1000;

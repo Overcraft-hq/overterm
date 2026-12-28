@@ -18,6 +18,7 @@ pub mod dns;
 pub mod edit;
 pub mod monitor;
 mod page;
+pub mod users;
 pub mod wire;
 
 use std::future::Future;
