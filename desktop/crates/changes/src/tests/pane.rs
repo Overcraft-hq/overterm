@@ -259,3 +259,38 @@ fn ten_thousand_lines_are_rows_of_their_own(cx: &mut TestAppContext) {
     // Unoptimised and on a shared machine: only what would be a list of all of them fails.
     assert!(slowest < Duration::from_secs(1), "{slowest:?}");
 }
+
+/// The files' marks come from a status of their own while the pane isn't on
+/// screen, and from the pane's own reading while it shows that checkout.
+#[gpui::test]
+fn the_files_marks_and_the_count(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    stage.home.write("shop/.gitignore", "target/\n");
+    stage.home.write("shop/target/debug/shop", "x");
+    stage.home.write("shop/src/prices.rs", &numbered(1..=21));
+    let shop = stage.home.shop();
+    stage.update(|it, cx| it.files_look(Some(shop.clone()), cx));
+    stage.until("the marks", |it| it.given.is_some());
+    let marks = stage.read(|it| it.given.clone().unwrap());
+    assert!(marks[&shop.join("target")].is_faint);
+    assert_eq!(marks[&shop.join("src/prices.rs")].says, "modified");
+    assert_eq!(marks[&shop.join("src")].says, "has changes");
+    assert_eq!(marks[&shop.join(".gitignore")].says, "untracked");
+    assert_eq!(
+        stage.read(|it| it.badge),
+        Some(crate::scope::Badge::Uncommitted { added: 2, removed: 0 })
+    );
+    // Shown, the pane reads that checkout and the marks with it: no status of their own.
+    stage.show();
+    assert!(stage.read(|it| it.marking_root().is_none()));
+    stage.update(|it, _| it.given = None);
+    stage.home.write("shop/more.txt", "y\n");
+    stage.until("the marks again", |it| {
+        it.given.as_ref().is_some_and(|it| it.contains_key(&shop.join("more.txt")))
+    });
+    assert!(stage.read(|it| it.given.as_ref().unwrap()[&shop.join("target")].is_faint));
+    // Neither on screen: nothing is read, and nothing is counted.
+    stage.update(|it, cx| it.set_shown(false, cx));
+    stage.update(|it, cx| it.files_look(None, cx));
+    assert_eq!(stage.read(|it| (it.badge, it.marking_root().is_none())), (None, true));
+}

@@ -217,6 +217,7 @@ impl Host for Editing {
         let disk =
             Disk::new(self.disk.clone(), crate::tasks::Shown(self.clone()), wishes, window, cx);
         let changes = Changes::new(&self.launch.platform, &self.launch.processes, window, cx);
+        changes.mark(&files, cx);
         let records = Rc::new(crate::records::Shown(self.records.clone()));
         let checkpoints = Checkpoints::new(records, cx);
         let shown = Rc::new(crate::tasks::Shown(self.clone()));

@@ -48,6 +48,9 @@ pub struct Read {
     pub comparison: Comparison,
     pub branch: Option<String>,
     pub head: Option<String>,
+    /// What git ignores, where asked: a folder wholly ignored as itself, with
+    /// its slash.
+    pub ignored: Vec<String>,
 }
 
 impl Read {
@@ -129,9 +132,14 @@ impl Reader {
             .collect()
     }
 
-    /// The checkout's changes; the branch's too when `branch` is asked.
-    pub async fn read(&self, root: &Path, branch: bool) -> Result<Read, Failure> {
-        let porcelain = ["status", "--porcelain=v1", "-z", "--untracked-files=all"];
+    /// The checkout's changes; the branch's too when `branch` is asked, and
+    /// what is ignored when `ignored` is: in the same status, which doesn't go
+    /// into an ignored folder.
+    pub async fn read(&self, root: &Path, branch: bool, ignored: bool) -> Result<Read, Failure> {
+        let mut porcelain = vec!["status", "--porcelain=v1", "-z", "--untracked-files=all"];
+        if ignored {
+            porcelain.push("--ignored=matching");
+        }
         let said = self.run(root, &porcelain).await.map_err(|error| {
             if scope::is_not_a_repository(&error) {
                 Failure::NotARepository
@@ -143,10 +151,12 @@ impl Reader {
         let against = if head.is_some() { "HEAD" } else { EMPTY_TREE };
         let numstat = self.run(root, &["diff", "--numstat", "-z", against]).await;
         let current = self.trimmed(root, &["branch", "--show-current"]).await;
+        let (said, ignored) = split_ignored(&said);
         let files =
             counted(status::porcelain(&said), &status::numstat(&numstat.unwrap_or_default()), root);
         let mut read = Read {
             files,
+            ignored,
             branch_files: Vec::new(),
             commits: Vec::new(),
             more_commits: false,
@@ -319,6 +329,28 @@ impl Reader {
     pub async fn last_message(&self, root: &Path) -> Option<String> {
         self.trimmed(root, &["log", "-1", "--format=%B"]).await
     }
+}
+
+/// Status's `!!` records taken out of the rest. A rename's or a copy's
+/// source, after its record, is never taken for one.
+pub fn split_ignored(said: &str) -> (String, Vec<String>) {
+    let (mut rest, mut ignored) = (String::new(), Vec::new());
+    let mut fields = said.split('\0').filter(|it| !it.is_empty());
+    while let Some(record) = fields.next() {
+        if let Some(path) = record.strip_prefix("!! ") {
+            ignored.push(path.to_owned());
+            continue;
+        }
+        rest.push_str(record);
+        rest.push('\0');
+        if record.starts_with(['R', 'C'])
+            && let Some(source) = fields.next()
+        {
+            rest.push_str(source);
+            rest.push('\0');
+        }
+    }
+    (rest, ignored)
 }
 
 /// An uncommitted card's two diffs, whose hunks `git apply` takes back:

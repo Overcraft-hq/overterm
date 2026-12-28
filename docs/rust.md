@@ -2593,10 +2593,13 @@ and Windows the one that follows the whole checkout for everybody, on Linux one
 of the open folders only. Of a person's own folder only the open folders are
 followed everywhere.
 
-Git's marks aren't there yet. The panel reads no repository; it draws what it is given
-(`Files::set_marks`): of each file or folder a colour, whether it is faint, and
-the words for who can't see it. Whoever reads a checkout's changes says what they
-mean.
+The panel reads no repository; it draws what it is given (`Files::set_marks`): of
+each file or folder a colour, whether it is faint, and the words for who can't see
+it; what is in a faint folder is faint too. Who says them is told the folder shown,
+and none while the panel isn't on screen (`Files::ask_marks_of`): the changes
+(`overterm-changes`, below) say git's — each changed file modified, added,
+untracked or conflicted, each folder above one the worst under it (Swift's
+`FileTreeMarks`, held to its answers), what git ignores faint.
 
 What is renamed, moved or copied takes nothing's place: the system is asked to do
 it only where there is nothing (`overterm_platform::transfer`), not asked first
@@ -2647,13 +2650,20 @@ parts are Swift's `DiffModel` and its pane.
   same hunk, ⌘C copies them. A hunk's patch goes to `git apply` on its input, never
   through a file. Discard is asked first and done only in the checkout it was asked in;
   what HEAD doesn't have goes to the Trash.
+- **The files' marks and the button's counts** come from the same status: while the
+  pane shows the checkout the files' panel shows, its reading has
+  `--ignored=matching` in it (an ignored folder as itself, never its files), and no
+  other status runs; while only the files' panel shows, a status of its own with the
+  uncommitted counts, followed as the pane's is. The button says `+12 −4`: what is
+  uncommitted, else (while the pane shows) the branch's; with neither on screen,
+  nothing is read and it says nothing.
 - **The commit**: Commit… opens the message (a checkout's own, kept while the app
   runs); Return commits what is staged, or with nothing staged and no Amend everything;
   Amend starts from the last message.
 
 Still to come: why each file changed (the agents' reasons, By Reason and Draft, which
 `overterm-git`'s `reasons` and `draft` already read), the commits of the branch listed,
-Push, conflicts, syntax colours in a diff, and the ± counts on its button.
+Push, conflicts, syntax colours in a diff, Changed Only in the files' panel.
 
 ### What it costs
 

@@ -510,7 +510,13 @@ impl Strip {
         let one = |about: &'static About| {
             let says = with_key(about.name, keys::words_of_panel(about, cx));
             let is_shown = shown == Some(about.id);
+            let panel = it.panels.iter().find(|it| it.about().id == about.id);
+            let badge = panel
+                .and_then(|it| it.badge(cx))
+                .map(|words| div().text_size(px(11.0)).text_color(it.theme.text2).child(words));
             button(about.id, about.icon, px(28.0), says, &it.theme)
+                .when(badge.is_some(), |it| it.w_auto().px(px(6.0)).gap(px(4.0)))
+                .children(badge)
                 .debug_selector(|| format!("aside {}", about.id))
                 .when(is_shown, |button| button.bg(it.theme.row_selected))
                 .aria_toggled(if is_shown { Toggled::True } else { Toggled::False })
