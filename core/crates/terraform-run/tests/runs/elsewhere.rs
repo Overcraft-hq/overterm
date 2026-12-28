@@ -167,4 +167,9 @@ fn it_is_listed_until_it_ends() {
     assert_eq!((went[0].0, went[1].0), (Went::Well, Went::Badly));
     assert_eq!(went[1].1, "ended with 1");
     assert!(session.opened(&session.logged()[0]).is_none());
+    // One that nobody has heard the end of is no success.
+    let whole = Wrote::Checkout(desk.open().top().to_owned());
+    session.typed(&one.command, whole, began).ends(None);
+    let (went, words) = session.logged().remove(0).end.unwrap();
+    assert_eq!((went, &*words), (Went::NotSaid, "ended; nobody knows how"));
 }

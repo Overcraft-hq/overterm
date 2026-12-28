@@ -4478,7 +4478,10 @@ what they answered, and looks at everything again. No agent has a tool for eithe
   every 2 seconds, and only while something runs in a pane whose checkout has Terraform's
   files. *Not noticed* are one in another terminal than Overterm's, one that has left its
   pane's processes before it was seen, and one in a container or behind SSH that no line
-  names. A test and an unlock write no state, and make nothing old.
+  names. A test and an unlock write no state, and make nothing old. *How it ended* is said
+  where the shell says it of that command alone; of one in a script, an agent's, or one whose
+  pane was closed, nobody knows, and the list says that (`Went::NotSaid`), never that it went
+  well.
 - *The plan's own bytes* are compared last, as they are handed to terraform. A plan is
   applied once: whoever applies it takes it out of the session.
 - **A yes is to the words that were shown.** `Question` has all of them, and if the second

@@ -83,6 +83,11 @@ fn ended() -> Option<(Went, String)> {
     Some((Went::Well, "ended".to_owned()))
 }
 
+/// Nobody has said how: that is no success.
+fn unsaid() -> Option<(Went, String)> {
+    Some((Went::NotSaid, "ended; nobody knows how".to_owned()))
+}
+
 #[test]
 fn one_that_is_seen_is_of_its_own_state() {
     let mut rig = rig();
@@ -110,7 +115,16 @@ fn a_scripts_and_an_agents_are_seen_too() {
     rig.computer.remove(21);
     rig.computer.remove(20);
     rig.ends(true, Some(("make apply", 0)));
-    assert_eq!(rig.lines(), [("tofu destroy".to_owned(), false, ended())]);
+    assert_eq!(rig.lines(), [("tofu destroy".to_owned(), false, unsaid())]);
+    // Nor has it failed because the script did, nor gone well because another line has.
+    for (line, code) in [("make apply", 2), ("tofu import a.b c", 0), ("ls", 0)] {
+        rig.runs(22, SHELL, "tofu destroy");
+        rig.looks(false);
+        rig.computer.remove(22);
+        rig.ends(true, Some((line, code)));
+        let ends: Vec<_> = rig.lines().into_iter().filter(|it| it.0 == "tofu destroy").collect();
+        assert_eq!(ends[0].2, unsaid(), "{line}");
+    }
 }
 
 #[test]

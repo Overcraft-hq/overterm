@@ -55,8 +55,10 @@ pub enum Went {
     Well,
     /// Asked to.
     Stopped,
-    /// Or nobody knows.
+    /// Or nobody knows, of one of the app's own.
     Badly,
+    /// One in a terminal, which nobody has said the end of.
+    NotSaid,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

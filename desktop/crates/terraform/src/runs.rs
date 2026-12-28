@@ -160,6 +160,7 @@ impl PlanView {
             let (tone, how) = match &line.end {
                 None => (theme.accent_text, "goes on…".to_owned()),
                 Some((Went::Well, words)) => (theme.text2, words.clone()),
+                Some((Went::NotSaid, words)) => (theme.orange_text, words.clone()),
                 Some((Went::Stopped, words)) => (theme.text3, words.clone()),
                 Some((Went::Badly, words)) => (color(status::FAILED), words.clone()),
             };

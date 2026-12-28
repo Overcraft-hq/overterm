@@ -109,16 +109,18 @@ pub struct Typed {
     log: Log,
     logged: usize,
     wrote: Wrote,
+    said: String,
 }
 
 impl Session {
     /// `command` writes from now on: the plans that it bears on are old, and it is listed.
     pub fn typed(&self, command: &Command, wrote: Wrote, began: SystemTime) -> Typed {
         let is_whole = matches!(wrote, Wrote::Checkout(_));
-        let what = What::Typed { said: command.said(), is_whole };
+        let said = command.said();
+        let what = What::Typed { said: said.clone(), is_whole };
         let logged = self.log().begin(what, wrote.place(), By::Terminal, began);
         self.has_written(&wrote);
-        Typed { session: self.clone(), log: self.log().clone(), logged, wrote }
+        Typed { session: self.clone(), log: self.log().clone(), logged, wrote, said }
     }
 
     fn has_written(&self, wrote: &Wrote) {
@@ -130,6 +132,11 @@ impl Session {
 }
 
 impl Typed {
+    /// The command, without what was given to it.
+    pub fn said(&self) -> &str {
+        &self.said
+    }
+
     pub fn wrote(&self) -> &Wrote {
         &self.wrote
     }
@@ -139,7 +146,8 @@ impl Typed {
     pub fn ends(self, code: Option<i32>) {
         self.session.has_written(&self.wrote);
         match code {
-            None | Some(0) => self.log.end(self.logged, Went::Well, "ended"),
+            None => self.log.end(self.logged, Went::NotSaid, "ended; nobody knows how"),
+            Some(0) => self.log.end(self.logged, Went::Well, "ended"),
             Some(code) => self.log.end(self.logged, Went::Badly, &format!("ended with {code}")),
         }
     }

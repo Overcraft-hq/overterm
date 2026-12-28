@@ -202,8 +202,12 @@ impl Writes {
         match said {
             Event::Directory(it) => {
                 let host = it.host.as_deref().unwrap_or_default();
-                if it.path.is_absolute() && is_this_machine(host) {
+                if it.path.is_absolute() && is_this_machine(host) && pane.folder != it.path {
                     pane.folder.clone_from(&it.path);
+                    // Of a shell that never says when something runs, this is all there is.
+                    if !pane.rests {
+                        self.look_in(SOON[0], cx);
+                    }
                 }
             }
             Event::Command(mark) => match &mark.step {
@@ -316,12 +320,21 @@ impl Seen {
             panes.iter().any(|it| it.pane == *pane) || ended.iter().any(|it| it.pane == *pane)
         });
         let live: HashSet<Id> = found.iter().map(|it| it.0).collect();
-        let code = |pane: EntityId| {
-            let line = ended.iter().find(|it| it.pane == pane)?;
-            line.code.filter(|_| line.line.is_alone)
+        // What the shell says is of the line. That is this one's end only where it is the line:
+        // a `make` may fail after an apply went well, and end well after one that failed.
+        let code = |pane: EntityId, typed: &Typed| {
+            let of = |it: &&Ended| it.pane == pane && it.line.is_alone;
+            let line = ended.iter().filter(of).find(|it| match &it.line.writes[..] {
+                [one] => !one.is_probable && one.said() == typed.said(),
+                _ => false,
+            })?;
+            line.code
         };
         let gone: Vec<_> = self.running.extract_if(|id, _| !live.contains(id)).collect();
-        gone.into_iter().for_each(|(_, (pane, typed))| typed.ends(code(pane)));
+        gone.into_iter().for_each(|(_, (pane, typed))| {
+            let code = code(pane, &typed);
+            typed.ends(code);
+        });
         self.passed.retain(|id| live.contains(id));
         for (id, process, root) in &found {
             let Some(looked) = root.map(|at| of[at]) else { continue };
