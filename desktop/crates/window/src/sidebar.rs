@@ -193,6 +193,7 @@ impl Workspace {
     ) {
         if self.page != page {
             self.page = page;
+            self.make_room_for_page(window, cx);
             self.settle(window, cx);
             self.focus_front(window, cx);
         }

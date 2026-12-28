@@ -2100,7 +2100,9 @@ Nothing in `overterm-window` changes for it. Besides that there are:
 
 **A terminal beside it has 80 columns at least**, in its own letters. In a
 narrower window the view gets narrower first, down to 340 points; where that
-isn't enough it lies over the terminal, which keeps its size. Each view is as
+isn't enough it lies over the terminal, which keeps its size. **A page is never
+covered**: it gets narrower itself, down to 440 points beside a view, and where
+there is no room for both the one that was opened last closes the other. Each view is as
 wide as the person dragged it, a double click on its edge undoes that, and both
 the widths and what stood there are kept (`kept` in `app`). The notice in the
 corner lies beside it.
