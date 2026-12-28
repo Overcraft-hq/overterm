@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{AnyView, App, Context, Entity, FocusHandle, Window, prelude::*};
+use overterm_terminal::TerminalPane;
 use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
 
 use crate::hub::Docker;
@@ -29,17 +30,30 @@ pub struct Typed {
 /// Opens a tab and types there.
 pub type Types = Rc<dyn Fn(&mut Workspace, Typed, &mut Window, &mut Context<Workspace>)>;
 
+/// Opens a terminal of the window's in no tab and runs the line in it once its
+/// shell waits: a container's shell in the detail, which the person asked for
+/// (`Workspace::loose_terminal`).
+pub type Shells = Rc<
+    dyn Fn(
+        &mut Workspace,
+        Typed,
+        &mut Window,
+        &mut Context<Workspace>,
+    ) -> Result<Entity<TerminalPane>, String>,
+>;
+
 pub struct DockerPanel(pub(crate) Entity<DockerPage>);
 
 impl DockerPanel {
     pub fn new(
         hub: Entity<Docker>,
         types: Types,
+        shells: Shells,
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) -> Self {
         let workspace = cx.weak_entity();
-        Self(cx.new(|cx| DockerPage::new(hub, workspace, types, window, cx)))
+        Self(cx.new(|cx| DockerPage::new(hub, workspace, types, shells, window, cx)))
     }
 }
 

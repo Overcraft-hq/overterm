@@ -18,6 +18,7 @@ overterm-logs = { path = "../../../core/crates/logs" }
 overterm-net = { path = "../../../core/crates/net" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-resource-list = { path = "../resource-list" }
+overterm-terminal = { path = "../terminal" }
 overterm-window = { path = "../window" }
 
 [dev-dependencies]

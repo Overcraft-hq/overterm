@@ -3477,9 +3477,15 @@ which section it shows and what the person made of each.
   done greyed with why. Start, stop, restart and pause go to the engine at once, as Swift's do
   on an engine that isn't production; removing a container, an image, a volume or a network,
   Kill and a project's Down ask first, saying which engine they reach.
-- **The page runs no `docker` itself.** A shell (`e`), a followed log (`t`) and a project's up
+- **The page runs no `docker` itself.** Shell in a Tab, a followed log (`t`) and a project's up
   (`u`) and down (`D`) are typed into a new tab for Return (`Types`), so tests record them. An
   isolated run reaches no engine but `OVERTERM_DOCKER_HOST`'s.
+- **A container's shell in its detail** (`e`, the Terminal tab; `terminal`): a terminal of the
+  window's making in no tab (`Workspace::loose_terminal`, through `Shells`), its line
+  `exec docker exec -it …` run once its shell waits. One a container, kept through another
+  container, another tab, the page hidden; an ended one says so and goes with its container.
+  The tab's × asks first (its shell ends); Move to a Tab hands the live terminal to the strip
+  (`Workspace::adopt_terminal`).
 - **Inspect** (`y`, `inspect`): the container's JSON read when the tab opens, its env's secrets
   and every address's password taken out (`overterm_docker::inspect::redacted`), folded by its
   structure (Fold: top-level keys, two levels, all; a double-click on an object's first line)

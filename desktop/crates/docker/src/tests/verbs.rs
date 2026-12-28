@@ -111,8 +111,11 @@ fn a_shell_is_greyed_when_it_doesnt_run(cx: &mut TestAppContext) {
     let mut stage = Stage::shown(cx);
     stage.choose("shop-worker-1");
     let menu = stage.menu();
-    let shell = menu.iter().find(|it| it.0 == "Shell in a Tab").unwrap();
-    assert_eq!(shell.1.as_deref(), Some("shop-worker-1 isn't running: a shell needs it running"));
+    for title in ["Shell", "Shell in a Tab"] {
+        let shell = menu.iter().find(|it| it.0 == title).unwrap();
+        let why = Some("shop-worker-1 isn't running: a shell needs it running");
+        assert_eq!(shell.1.as_deref(), why);
+    }
     let titles: Vec<&str> = menu.iter().map(|it| it.0.as_str()).collect();
     assert_eq!(
         titles,
@@ -121,6 +124,7 @@ fn a_shell_is_greyed_when_it_doesnt_run(cx: &mut TestAppContext) {
             "Restart",
             "Pause",
             "Kill…",
+            "Shell",
             "Shell in a Tab",
             "Follow Logs in a Tab",
             "Copy Name",

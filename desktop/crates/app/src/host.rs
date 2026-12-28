@@ -210,7 +210,18 @@ impl Host for Editing {
             let folder = typed.folder.unwrap_or_else(|| home.clone());
             type_in(workspace, folder, typed.line, false, window, cx);
         });
-        let docker = DockerPanel::new(self.docker.clone(), types, window, cx);
+        let home = self.launch.platform.folders().path(Folder::Home).to_owned();
+        let shells: overterm_docker_page::Shells = Rc::new(move |workspace, typed, window, cx| {
+            let folder = typed.folder.unwrap_or_else(|| home.clone());
+            let terminal = workspace.loose_terminal(Some(folder), window, cx)?;
+            let (weak, line) = (terminal.downgrade(), typed.line);
+            cx.spawn_in(window, async move |_, cx| {
+                crate::host::types(&weak, &line, true, cx).await
+            })
+            .detach();
+            Ok(terminal)
+        });
+        let docker = DockerPanel::new(self.docker.clone(), types, shells, window, cx);
         let databases = DatabasePanel::new(self.databases.clone(), window, cx);
         let around = Rc::new(crate::terraform::Beside);
         let plans = Plans::new(&self.terraform, around, cx);

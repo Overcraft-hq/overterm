@@ -13,6 +13,7 @@
 //! | `logs` | the detail's Logs tab, followed while it shows |
 //! | `inspect` | the detail's Inspect tab: the JSON, its secrets hidden, folded and searched |
 //! | `keys` | every key of its own, and the sheet of them |
+//! | `terminal` | the detail's Terminal tab: a container's shell, in no tab, kept while the window lives |
 //! | `verbs` | what can be done to the selection |
 
 mod hub;
@@ -23,10 +24,11 @@ mod logs;
 mod page;
 mod panel;
 mod rows;
+mod terminal;
 #[cfg(test)]
 mod tests;
 mod verbs;
 mod view;
 
 pub use hub::{Docker, Place, Wishes};
-pub use panel::{DOCKER, DockerPanel, Typed, Types};
+pub use panel::{DOCKER, DockerPanel, Shells, Typed, Types};

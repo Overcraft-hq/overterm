@@ -72,6 +72,8 @@ struct Scripted {
     hub: Entity<Docker>,
     page: RefCell<Option<Entity<DockerPage>>>,
     typed: Rc<RefCell<Vec<Typed>>>,
+    /// What the detail's Terminal tab ran.
+    shelled: Rc<RefCell<Vec<Typed>>>,
 }
 
 impl Host for Scripted {
@@ -97,7 +99,12 @@ impl Host for Scripted {
     fn panels(&self, window: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let typed = self.typed.clone();
         let types: crate::Types = Rc::new(move |_, line, _, _| typed.borrow_mut().push(line));
-        let page = DockerPanel::new(self.hub.clone(), types, window, cx);
+        let shelled = self.shelled.clone();
+        let shells: crate::Shells = Rc::new(move |workspace, line, window, cx| {
+            shelled.borrow_mut().push(line);
+            workspace.loose_terminal(None, window, cx)
+        });
+        let page = DockerPanel::new(self.hub.clone(), types, shells, window, cx);
         self.page.replace(Some(page.0.clone()));
         vec![Rc::new(page)]
     }
@@ -139,8 +146,12 @@ impl Stage {
         };
         let usage = UsageMonitor::with(model.clone(), timing);
         let hub = cx.update(|cx| cx.new(|cx| Docker::over(model, usage, cx)));
-        let host =
-            Rc::new(Scripted { hub: hub.clone(), page: RefCell::default(), typed: Rc::default() });
+        let host = Rc::new(Scripted {
+            hub: hub.clone(),
+            page: RefCell::default(),
+            typed: Rc::default(),
+            shelled: Rc::default(),
+        });
         let made = host.clone();
         let window = cx.open_window(size(px(1_300.), px(800.)), |window, cx| {
             Workspace::new(made, TerminalSettings::default(), true, window, cx)
@@ -239,6 +250,10 @@ impl Stage {
 
     pub fn typed(&self) -> Vec<Typed> {
         self.host.typed.borrow().clone()
+    }
+
+    pub fn shelled(&self) -> Vec<Typed> {
+        self.host.shelled.borrow().clone()
     }
 
     /// Chooses the row of that name, the keyboard on the list.
@@ -433,7 +448,9 @@ fn a_log_is_followed_only_while_its_tab_shows(cx: &mut TestAppContext) {
 fn a_shell_and_a_log_are_typed_into_a_tab(cx: &mut TestAppContext) {
     let mut stage = Stage::shown(cx);
     stage.choose("shop-web-1");
-    stage.keys("e");
+    stage.update(|it, window, cx| {
+        it.run(crate::verbs::Does::Type(crate::verbs::Line::Shell), window, cx);
+    });
     stage.keys("t");
     let typed: Vec<String> = stage.typed().into_iter().map(|it| it.line).collect();
     assert_eq!(
@@ -447,10 +464,53 @@ fn a_shell_and_a_log_are_typed_into_a_tab(cx: &mut TestAppContext) {
     stage.choose("shop-worker-1");
     stage.keys("e");
     assert_eq!(stage.typed().len(), 2, "a stopped one has no shell");
+    assert!(stage.shelled().is_empty());
     let said = stage.said();
     assert_eq!(said.as_deref(), Some("shop-worker-1 isn't running: a shell needs it running"));
     let requests = stage.fake.engine.requests();
     assert!(requests.iter().all(|it| !it.path.contains("/exec")), "nothing run here");
+}
+
+#[gpui::test]
+fn a_shell_in_the_detail_stays_and_moves_to_a_tab(cx: &mut TestAppContext) {
+    let mut stage = Stage::shown(cx);
+    stage.choose("shop-web-1");
+    stage.keys("e");
+    let shelled = stage.shelled();
+    assert_eq!(
+        shelled.iter().map(|it| it.line.as_str()).collect::<Vec<_>>(),
+        [
+            "exec docker exec -it shop-web-1 sh -c 'command -v bash >/dev/null 2>&1 && exec bash || exec sh'"
+        ]
+    );
+    assert_eq!(shelled[0].folder.as_deref(), Some(Path::new("/work/shop")));
+    assert_eq!(stage.update(|it, _, _| it.tab), Tab::Terminal);
+    assert!(stage.update(|it, _, _| it.shells.contains_key("w1")));
+    // Another container, another tab: the shell stays, and `e` shows it again.
+    stage.choose("cache");
+    stage.update(|it, _, cx| it.open_detail(Name::Container("r1".into()), cx));
+    stage.choose("shop-web-1");
+    stage.keys("e");
+    assert_eq!(stage.shelled().len(), 1, "the live one shown, none opened");
+    // Its shell ends: it says so, and goes with its container.
+    let pane = stage.update(|it, _, _| it.shells["w1"].pane.clone());
+    stage.cx.update(|_, cx| pane.update(cx, |_, cx| cx.emit(overterm_terminal::PaneEvent::Closed)));
+    assert!(stage.update(|it, _, _| it.shells["w1"].ended));
+    // Opened again, then moved into the strip.
+    stage.update(|it, window, cx| {
+        it.shells.remove("w1");
+        let container = it.opened_container(cx).unwrap();
+        it.open_shell_here(&container, window, cx);
+    });
+    let tabs = |stage: &mut Stage| {
+        let window = stage.window;
+        window.read_with(&stage.cx, |it, _| it.tabs().len()).unwrap()
+    };
+    let before = tabs(&mut stage);
+    stage.update(|it, window, cx| it.move_shell_to_tab("w1", window, cx));
+    stage.cx.run_until_parked();
+    assert_eq!(tabs(&mut stage), before + 1);
+    assert!(stage.update(|it, _, _| it.shells.is_empty() && it.tab == Tab::Overview));
 }
 
 #[gpui::test]
