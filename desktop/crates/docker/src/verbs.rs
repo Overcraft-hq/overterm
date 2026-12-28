@@ -31,6 +31,10 @@ pub const KEYS_OF_THE_ROW: &[(&str, &str)] = &[
     ("r", "Restart"),
     ("p", "Pause or unpause"),
     ("e", "A shell in it, in the detail's Terminal tab"),
+    (
+        "a",
+        "Ask an agent why the selected container failed — how it ended, its last log lines, its compose service",
+    ),
     (",", "Settings: its memory, CPUs and restart policy, changed in place"),
     ("t", "Follow its logs in a terminal tab"),
     (
@@ -101,6 +105,8 @@ pub enum Does {
     CopyRows(Vec<Name>, overterm_database::export::Format),
     /// The whole list as CSV, to a file the person names.
     ExportList,
+    /// Its brief read, handed to an agent.
+    AskWhy(Box<ContainerSummary>),
 }
 
 /// One thing that can be done to the selection.
@@ -244,6 +250,12 @@ impl DockerPage {
             );
             let not_running = (lead.container_state() != ContainerState::Running)
                 .then(|| format!("{} isn't running: a shell needs it running", lead.name()));
+            let trouble = overterm_docker::attention::trouble(lead, None);
+            let ask = verb("Ask an Agent Why…", Some("a"), Does::AskWhy(Box::new(lead.clone())));
+            let fine = (containers.len() > 1)
+                .then_some("One container at a time.")
+                .or(trouble.is_none().then_some("Nothing went wrong with it: it isn't failing."));
+            verbs.push(ask.refused(fine).apart());
             let here = verb("Shell", Some("e"), Does::ShellHere(Box::new(lead.clone())));
             verbs.push(here.refused(not_running.as_deref()).apart());
             let shell = verb("Shell in a Tab", None, Does::Type(Line::Shell));
@@ -603,6 +615,7 @@ impl DockerPage {
                 let _ = self.window.update(cx, |it, cx| it.copy(text, cx));
             }
             Does::ExportList => self.export_list(cx),
+            Does::AskWhy(container) => self.ask_why(*container, window, cx),
         }
         cx.notify();
     }

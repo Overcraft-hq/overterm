@@ -124,6 +124,7 @@ fn a_shell_is_greyed_when_it_doesnt_run(cx: &mut TestAppContext) {
             "Restart",
             "Pause",
             "Kill…",
+            "Ask an Agent Why…",
             "Shell",
             "Shell in a Tab",
             "Follow Logs in a Tab",
@@ -390,4 +391,36 @@ fn rows_are_copied_as_the_list_shows_them(cx: &mut TestAppContext) {
     for title in ["Copy Row as TSV", "Copy Row as CSV", "Export List as CSV…"] {
         assert!(titles.contains(&title.to_owned()), "{titles:?}");
     }
+}
+
+#[gpui::test]
+fn ask_why_hands_a_failed_containers_brief_to_an_agent(cx: &mut TestAppContext) {
+    let mut containers = super::shop();
+    let mut gone = overterm_docker::fake::FakeContainer::new("x1", "broken", "node:22");
+    gone.state = "dead".into();
+    gone.env = vec!["API_TOKEN=s3cr3t-value".into()];
+    gone.log = vec![(true, "boom with s3cr3t-value".into())];
+    containers.push(gone);
+    let mut stage = Stage::with(containers, cx);
+    stage.toggle();
+    stage.until("listed", |it| it.containers().len() == 5);
+    // One that is fine has nothing to ask about.
+    stage.choose("cache");
+    stage.keys("a");
+    assert_eq!(stage.said().as_deref(), Some("Nothing went wrong with it: it isn't failing."));
+    stage.choose("broken");
+    stage.keys("a");
+    stage.until("told", |it| !it.told().is_empty());
+    let brief = stage.told().remove(0);
+    assert_eq!(brief.question, "Why is broken dead?");
+    assert_eq!(brief.subject, "broken is dead");
+    assert!(brief.is_made);
+    assert!(brief.text.starts_with("Container broken\n"), "{}", brief.text);
+    let all = format!(
+        "{}{}",
+        brief.text,
+        brief.parts.iter().map(|it| it.text.as_str()).collect::<String>()
+    );
+    assert!(all.contains("boom with ••••••") && !all.contains("s3cr3t-value"), "{all}");
+    assert_eq!(brief.parts[0].title, "Last log line");
 }
