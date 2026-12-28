@@ -73,7 +73,8 @@ package final class Settings: ObservableObject {
     /// app, or a Keep.
     private var takenUnclear: [String: String] = [:]
     /// The file couldn't be read at launch, and no earlier word of the
-    /// person's is kept: it may hold a mark.
+    /// person's is kept: it may hold a mark. Kept in the record until the
+    /// marks are answered: another launch doesn't answer them.
     private var neverRead = false
     /// Why each mark of production that wasn't understood wasn't, by key,
     /// in words — "not read", which is never "nothing marked": what holds
@@ -327,6 +328,7 @@ package final class Settings: ObservableObject {
         }
         taken = record.taken
         takenUnclear = record.unclear
+        neverRead = record.neverRead
         recorded = recordText
         for key in SettingsSchema.heldKeys {
             values[key] = taken[key].flatMap { Self.fit(key, $0) }
@@ -392,18 +394,20 @@ package final class Settings: ObservableObject {
         return spec.fitted(fitted).value
     }
 
-    private static func readRecord(_ url: URL) -> (taken: [String: SettingValue], unclear: [String: String])? {
+    private static func readRecord(_ url: URL) -> (taken: [String: SettingValue], unclear: [String: String], neverRead: Bool)? {
         guard let text = try? String(contentsOf: url, encoding: .utf8), let object = try? SettingsJSON.object(from: text) else { return nil }
         var unclear = (object[unclearKey] as? [String: String] ?? [:]).filter { SettingsMarks.keys.contains($0.key) }
         // One an earlier version took, and said nothing of.
         for key in SettingsMarks.keys where unclear[key] == nil && SettingsMarks.fault(key, object[key]) != nil {
             unclear[key] = object[key].map(raw)
         }
-        return (written(object), unclear)
+        return (written(object), unclear, object[neverReadKey] as? Bool ?? false)
     }
 
     /// The record's own key: each mark not understood, as JSON in a string.
     private static let unclearKey = "marks.notUnderstood"
+    /// The record's own key: `neverRead`, while it is so.
+    private static let neverReadKey = "marks.neverRead"
 
     private var recordText: String {
         var text = SettingsJSON.text(of: taken)
@@ -411,6 +415,7 @@ package final class Settings: ObservableObject {
             let fields = takenUnclear.keys.sorted().map { SettingValue.string($0).json + ": " + SettingValue.string(takenUnclear[$0]!).json }
             text = SettingsJSON.edited(text, key: Self.unclearKey, json: "{" + fields.joined(separator: ", ") + "}") ?? text
         }
+        if neverRead { text = SettingsJSON.edited(text, key: Self.neverReadKey, json: "true") ?? text }
         return text
     }
 

@@ -193,9 +193,15 @@ final class MarksNotReadTests: XCTestCase {
         try write("{ \"terraform.productionPattern\": \"prod\" }")
         settings.reload()
         XCTAssertFalse(settings.marksNotRead.isEmpty, "until it is answered")
+        for _ in 0..<2 {
+            let again = Settings(url: url, watch: false)
+            XCTAssertEqual(again.marksNotRead.count, SettingsMarks.keys.count, "another launch is no answer")
+            XCTAssertNotNil(again.held[SettingsMarks.pattern])
+        }
         settings.keep(settings.held)
         XCTAssertTrue(settings.marksNotRead.isEmpty)
         XCTAssertEqual(settings.terraformProductionPattern, "prod")
+        XCTAssertTrue(Settings(url: url, watch: false).marksNotRead.isEmpty, "answered for good")
         // With an earlier word of the person's, that one holds.
         try write("{ \"terraform")
         let next = Settings(url: url, watch: false)
