@@ -5583,6 +5583,7 @@ dependencies = [
  "overterm-field",
  "overterm-fonts",
  "overterm-platform",
+ "tempfile",
  "unicode-properties",
  "unicode-segmentation",
  "windows 0.62.2",

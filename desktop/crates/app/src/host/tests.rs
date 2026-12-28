@@ -34,7 +34,10 @@ fn front(window: WindowHandle<Workspace>, cx: &mut TestAppContext) -> Entity<Doc
     window.update(cx, |it, _, _| document_of(it.front_item().unwrap()).unwrap()).unwrap()
 }
 
-fn editor(window: WindowHandle<Workspace>, cx: &mut TestAppContext) -> Entity<EditorPane> {
+pub(crate) fn editor(
+    window: WindowHandle<Workspace>,
+    cx: &mut TestAppContext,
+) -> Entity<EditorPane> {
     let document = front(window, cx);
     document.read_with(cx, |document, _| document.editor().cloned().unwrap())
 }

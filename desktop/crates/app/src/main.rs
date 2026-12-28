@@ -19,6 +19,7 @@ mod helpers;
 mod host;
 mod kept;
 mod menu_bar;
+mod named;
 mod notices;
 mod openers;
 mod panes;

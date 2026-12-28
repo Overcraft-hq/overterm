@@ -409,6 +409,19 @@ crate; its `lib.rs` says which module does what. What holds it together:
   under the pointer (`Terminal::run_at`, over wrapped rows). Hidden text and
   cells that hold more than they show end one. `link-url = false` turns them
   off; a program's own links stay.
+- **A file's name in plain text is a link too** (`paths`), with the same key: where one
+  begins and ends is Ghostty's rule, and so is that it has a separator in it
+  (`src/main.rs`, not `main.rs`); one with a blank in it isn't found. Which file it is, is
+  the Swift app's: as written, then without `:12`, `:12:5` or `(12,5)`, and what `git
+  grep` prints behind the line; beside the shell's folder, the tab's, then the checkout's
+  top. It is looked up beside the interface and marked only when it is there. A program's
+  own link with `file://` goes the same way, if it names this machine. On Windows a name
+  that begins with another computer isn't looked at: that would tell it who asks.
+- **A press on one runs nothing** (`overterm-app`'s `named`), for a program printed it:
+  text goes to the editor at its line and column, a script as well; what there is a
+  preview of is shown in that; a film or a sound that isn't marked as a program goes to
+  the system. All else, a program, an archive, an installer or a folder, is shown where it
+  lies.
 - **Finding text is Ghostty's search** (`pane::search`), read beside the
   interface a millisecond of the terminal at a time and only while the pane is
   drawn; the matches marked are asked for with the frame, under one lock. Which

@@ -27,7 +27,7 @@ use overterm_kubernetes::{KUBERNETES, Kubernetes};
 use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
 use overterm_platform::Folder;
 use overterm_tasks_view::{BOARD, COMPARISON};
-use overterm_terminal::{TerminalPane, TerminalSettings};
+use overterm_terminal::{Named, TerminalPane, TerminalSettings};
 use overterm_terraform_view::{PLAN, Plans, ROOTS, Roots};
 use overterm_window::{
     About, Corner, Entry, Front, Host, Item, Left, MenuItem, Panel, Recalled, Row, Says, TAB_LIST,
@@ -118,6 +118,10 @@ impl Host for Editing {
 
     fn opener(&self, _: &App) -> Option<SharedString> {
         self.kept.opener().map(|it| it.1.into())
+    }
+
+    fn open_named(&self, named: &Named, window: &mut Window, cx: &mut Context<Workspace>) {
+        crate::named::open(self, named, window, cx);
     }
 
     fn open_elsewhere(

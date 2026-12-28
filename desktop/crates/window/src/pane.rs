@@ -16,7 +16,7 @@ use overterm_layout::{
     Agent, Aside, FilePlace, GRACE, Kind, PanePlace, PaneTitle, Program, Sidebar, TabId, Tile,
 };
 use overterm_platform::is_this_machine;
-use overterm_terminal::{TerminalPane, TerminalSettings};
+use overterm_terminal::{Named, TerminalPane, TerminalSettings};
 
 use crate::attending::Looked;
 use crate::over::Over;
@@ -294,6 +294,10 @@ pub trait Host: 'static {
 
     /// Offers what a file's checkout has to run, to type it into a terminal.
     fn offer_runnables(&self, _: &Path, _: &mut Window, _: &mut Context<Workspace>) {}
+
+    /// Opens a file or a folder whose name was pressed in a terminal. What is in it, a
+    /// program chose: nothing is run by that.
+    fn open_named(&self, _: &Named, _: &mut Window, _: &mut Context<Workspace>) {}
 
     /// Shows a file or a folder where the system shows files.
     fn reveal(&self, path: &Path, cx: &mut App) {

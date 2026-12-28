@@ -23,7 +23,7 @@ use overterm_layout::{
     Tabs, Tile, WindowPlace,
 };
 use overterm_platform::is_this_machine;
-use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
+use overterm_terminal::{Folders, PaneEvent, TerminalPane, TerminalSettings};
 
 use crate::asking::{Asked, Question};
 use crate::bars::Broadcast;
@@ -536,10 +536,14 @@ impl Workspace {
         });
         let mut all = vec![followed];
         if let Some(terminal) = pane.terminal() {
-            let this = cx.weak_entity();
+            let (this, own) = (cx.weak_entity(), cx.weak_entity());
             terminal.update(cx, |terminal, _| {
                 terminal.set_can(move |action, cx| {
                     this.upgrade().is_some_and(|this| this.read(cx).can(action))
+                });
+                terminal.set_folders(move |cx| {
+                    let folders = own.upgrade().map(|this| this.read(cx).folders(id));
+                    folders.unwrap_or_default()
                 });
             });
             // Its shell may end, and the window with it.
@@ -720,6 +724,7 @@ impl Workspace {
             }
             PaneEvent::Bell => self.hears(id, Event::Bell, window, cx),
             PaneEvent::Picture => self.paste_a_picture(id, cx),
+            PaneEvent::Named(named) => self.host.clone().open_named(named, window, cx),
             PaneEvent::Closed => self.pane_ended(id, window, cx),
             PaneEvent::Menu(at) => self.pane_menu(id, *at, window, cx),
             PaneEvent::Asked(action) => {
@@ -831,6 +836,22 @@ impl Workspace {
             }
             _ => {}
         }
+    }
+
+    /// Where a file is looked for that a pane's text names: beside its shell, then beside
+    /// the tab's, then in the checkout, whose names compilers and Git print.
+    fn folders(&self, id: PaneId) -> Folders {
+        let tab = self.tabs.of_pane(id);
+        let own = self.panes.get(&id).and_then(|it| it.directory.clone());
+        let tabs = tab.and_then(|it| it.directory.clone());
+        let top = tab.and_then(|it| self.checkout(it)).map(|it| it.top.clone());
+        let mut beside: Vec<PathBuf> = Vec::new();
+        for folder in [own, tabs, top].into_iter().flatten() {
+            if !beside.contains(&folder) {
+                beside.push(folder);
+            }
+        }
+        Folders { beside, home: self.host.home() }
     }
 
     /// Only a picture was copied, which a terminal can't send. An agent reads it from the
