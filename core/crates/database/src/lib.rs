@@ -23,6 +23,7 @@ pub mod mongo;
 pub mod monitoring;
 pub mod number;
 pub mod observability;
+pub mod origin;
 pub mod parameters;
 pub mod redis;
 pub mod result;
