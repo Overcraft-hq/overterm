@@ -30,7 +30,7 @@ use overterm_editor::{Options, Target, VimMemory, Wraps};
 use overterm_field::here;
 use overterm_platform::Platform;
 use overterm_settings::held::banner_lines;
-use overterm_settings::schema::SPECS;
+use overterm_settings::schema::{SPECS, spec};
 use overterm_settings::store::Store;
 use overterm_settings::value::Value;
 use overterm_window::{Bell, Corner, Question, Wishes, Workspace};
@@ -399,6 +399,16 @@ impl Settings {
             let own = ghostty(name, &value).into_iter();
             // The theme is the two settings' together.
             lines.extend(own.filter(|(name, _)| name != "theme"));
+        }
+        // By itself a picture is as strong and lies as it says here, not as it would in
+        // Ghostty: whole, and letters are hard to read on it.
+        if !self.word("appearance.backgroundImage").is_empty() {
+            for key in ["appearance.backgroundImageOpacity", "appearance.backgroundImageFit"] {
+                let own = spec(key).and_then(|it| it.ghostty).zip(self.value(key));
+                if let Some((name, value)) = own.filter(|_| !self.now.set.contains(key)) {
+                    lines.extend(ghostty(name, &value));
+                }
+            }
         }
         lines
     }

@@ -1,5 +1,6 @@
 //! The view: a terminal, the program in it, and what the person does to it.
 
+use crate::behind;
 use crate::clipboard::Clipboards;
 use crate::element::{Composed, Drawing, TerminalElement, rows};
 use crate::ink::{Inks, cells_of, color};
@@ -15,7 +16,9 @@ use crate::settings::{Padding, TerminalSettings, rgb};
 use crate::{addresses, drops, records, shell};
 use futures::StreamExt as _;
 use futures::channel::mpsc;
-use ghostty_config::{Action, CellColor, ClipboardAccess, CopyOnSelect, ShellIntegration};
+use ghostty_config::{
+    Action, CellColor, ClipboardAccess, CopyOnSelect, PictureFit, ShellIntegration,
+};
 use ghostty_vt::{
     Clipboard, Colors, CursorShape, Error, Event, Frame, Key, KeyAction, KeyPress, Link, Mark,
     Modes, Modifiers, MouseAction, MouseButton, MouseEvent, MouseTracking, Options, Output,
@@ -208,6 +211,8 @@ pub struct TerminalPane {
     above: Option<Row>,
     owed: f32,
     pictures: HashMap<Name, Option<Arc<RenderImage>>>,
+    /// The person's, behind the text.
+    behind: Option<Entity<behind::Read>>,
     asking: bool,
     /// How often something was typed into it.
     typed: u64,
@@ -284,8 +289,10 @@ impl TerminalPane {
             }
         });
         let frame = terminal.frame();
+        let behind = settings.behind.as_ref().map(|it| behind::ask(it, cx));
         Self {
             terminal,
+            behind,
             settings,
             focus,
             window: window.window_handle(),
@@ -1947,12 +1954,18 @@ impl TerminalPane {
             link: self.linked(&frame),
             marks: self.marks(&frame),
             pictures: self.placed(&frame, &metrics),
+            behind: self.behind(cx),
             selection: self.selection_colors(&frame),
             cursor_colors: self.cursor_colors(&frame),
             padding: self.settings.padding,
             pointer: self.pointer(window, cx),
             frame,
         }
+    }
+
+    fn behind(&self, cx: &App) -> Option<(Arc<RenderImage>, PictureFit)> {
+        let image = self.behind.as_ref()?.read(cx).image()?;
+        Some((image, self.settings.behind.as_ref()?.fit))
     }
 
     /// Behind what is selected, and of the text in it: the screen's own two the

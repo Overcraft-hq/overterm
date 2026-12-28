@@ -15,6 +15,7 @@ use gpui::{
 use overterm_platform::watch::{Change, Detail, Watch, Watcher};
 use overterm_platform::{Folder, Platform};
 use overterm_settings::schema::spec;
+use overterm_settings::value::Value;
 use overterm_terminal::TerminalSettings;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};

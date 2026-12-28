@@ -25,7 +25,7 @@ use crate::commands::{
     AskSelection, Close, EqualizePanes, MovePaneOut, QueuePrompt, RenamePane, RotateSplit,
     SplitBestFit, SplitDown, SplitRight, SwapPanes, ZoomPane,
 };
-use crate::icons::Icon;
+use crate::icons::{Icon, icon};
 use crate::keys;
 use crate::menu::Entry;
 use crate::pane::{Content, Pane, Shade, Word, WordIs};
@@ -552,7 +552,7 @@ impl Workspace {
                 lock.role(Role::Image)
                     .aria_label(says)
                     .child(icon(Icon::LOCK, px(12.0), theme.text2))
-                    .tooltip(tip(says, &theme))
+                    .tooltip(tip(says, theme))
             }))
             .children(self.stands(tab, id))
             .child(self.bar_buttons(tab, id, cx).map(|it| match has_keyboard {

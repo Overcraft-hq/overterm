@@ -875,3 +875,24 @@ fn less_moves_where_the_person_or_the_system_says_so(cx: &mut TestAppContext) {
         assert_eq!([None, Some(false), Some(true)].map(of), wanted, "{word}");
     }
 }
+
+/// Paler than Ghostty has one, and over all of the pane.
+#[gpui::test]
+fn a_picture_behind_the_text_is_as_the_settings_say(cx: &mut TestAppContext) {
+    let lines = |file: &str, cx: &mut TestAppContext| {
+        let bench = Bench::new(file, cx);
+        let lines = bench.settings.read_with(cx, |it, _| it.over_ghostty());
+        let lines = lines.into_iter().map(|(name, value)| format!("{name} = {value}"));
+        lines.collect::<Vec<_>>()
+    };
+    let of = "background-image";
+    let sea = r#"{ "appearance.backgroundImage": "/sea.png" }"#;
+    let wanted =
+        [format!("{of} = /sea.png"), format!("{of}-opacity = 0.25"), format!("{of}-fit = cover")];
+    assert_eq!(lines(sea, cx), wanted);
+    let own = r#"{ "appearance.backgroundImage": "/sea.png",
+        "appearance.backgroundImageOpacity": 0.6, "appearance.backgroundImageFit": "none" }"#;
+    let wanted =
+        [format!("{of} = /sea.png"), format!("{of}-opacity = 0.6"), format!("{of}-fit = none")];
+    assert_eq!(lines(own, cx), wanted);
+}

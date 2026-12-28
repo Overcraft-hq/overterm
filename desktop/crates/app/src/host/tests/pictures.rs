@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{HeadlessAppContext, px, size};
 use overterm_agents::brief::{Brief, Came, Part};
+use overterm_settings::value::Value;
 
 use super::*;
 
@@ -89,7 +90,7 @@ impl Shot {
     }
 
     /// Something of it has to be in its middle.
-    fn picture(&mut self, name: &str) {
+    fn picture(&mut self, name: &str) -> image::RgbaImage {
         for _ in 0..3 {
             self.cx
                 .update_window(self.window.into(), |_, window, cx| {
@@ -107,6 +108,7 @@ impl Shot {
         let ground = picture.get_pixel(picture.width() / 2, 4);
         let row = picture.height() / 2;
         assert!((0..picture.width()).any(|x| picture.get_pixel(x, row) != ground), "{name}");
+        picture
     }
 }
 
@@ -151,6 +153,45 @@ fn in_a_narrow_window() {
         it.show_aside("inbox", window, cx);
     });
     shot.picture("narrower-terminal");
+}
+
+/// The person's picture behind the text: a red one makes the terminal redder, and the rest
+/// of the window stays as it was.
+#[test]
+fn a_picture_behind_the_text() {
+    let Some(mut shot) = Shot::new() else { return };
+    let before = shot.picture("without-picture");
+    let home = shot.editing.launch.platform.folders().path(Folder::Home).to_owned();
+    let file = home.join("dawn.png");
+    let dawn = image::RgbaImage::from_fn(640, 400, |x, y| {
+        image::Rgba([255, (y / 3) as u8, (x / 5) as u8, 255])
+    });
+    dawn.save(&file).unwrap();
+    let settings = shot.editing.settings.clone();
+    let set = |key, value, shot: &mut Shot| {
+        shot.cx.update(|cx| settings.update(cx, |it, cx| it.set(key, Some(value), cx)));
+        shot.passes(2);
+    };
+    let file = Value::String(file.to_str().unwrap().to_owned());
+    set("appearance.backgroundImage", file, &mut shot);
+    let covered = shot.picture("with-picture");
+    let red = |of: &image::RgbaImage, x, y| {
+        let [red, _, blue, _] = of.get_pixel(x, y).0;
+        i32::from(red) - i32::from(blue)
+    };
+    // Below the prompt, at the terminal's left and right.
+    let (wide, high) = before.dimensions();
+    for x in [wide / 8, wide - wide / 8] {
+        let y = high * 3 / 4;
+        assert!(red(&covered, x, y) > red(&before, x, y) + 20, "{x}");
+    }
+    assert_eq!(covered.get_pixel(wide / 2, 4), before.get_pixel(wide / 2, 4));
+    set("appearance.backgroundImageFit", Value::String("none".into()), &mut shot);
+    let small = shot.picture("with-picture-as-it-is");
+    assert_eq!(
+        small.get_pixel(wide - wide / 8, high * 3 / 4),
+        before.get_pixel(wide - wide / 8, high * 3 / 4)
+    );
 }
 
 #[test]

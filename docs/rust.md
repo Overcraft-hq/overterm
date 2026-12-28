@@ -896,6 +896,7 @@ prompt unless it says otherwise.
 | Trackpad, slowly, over a long scrollback; then in `less` and `vim` | The text follows the finger by the pixel and stays where it is let go of, with no jump of a line; a flick runs out smoothly. In the programs whole lines, none lost in a slow move |
 | Drop a file named `a b'ş.txt` from the file manager, then two at once | The paths, quoted for the shell, with a space between; nothing is run. `ls` with them finds the files |
 | Mac: `sudo -k true`, and look at the password prompt; then change to another app and back; then Ctrl-C | Secure Keyboard Entry is on only while the prompt waits and this app is in front (`ioreg -l -w 0 \| grep SecureInput` has its process's number); after it, other apps' shortcuts work again. Nothing of it on Linux |
+| `"appearance.backgroundImage"` with a photograph's full path in `settings.json`; `…ImageFit` as `contain`, `stretch`, `none`; `vim`; Tab Peek; then the line taken away | The picture under the text of every terminal, pale, at once; no upside-down photograph; `vim` with a theme covers it with its own ground; small in Tab Peek too; gone again |
 | Mac: Secure Keyboard Entry in the app's menu; a second pane; a file's tab; another app; the menu again | A lock in the bar of the terminal that has the keyboard and in no other; none while a file or another app has it; the line has a tick, also after a new start |
 | Copy, paste, and on Linux select and middle click, to and from another app | The same text, `ş` and emoji too; a paste of two lines asks first where the shell doesn't take pastes whole |
 | Click in a command that is typed, on a wide character, past the end | The cursor goes there |
@@ -2081,6 +2082,17 @@ the app depends on it.
   the others are among what wasn't applied. A theme is one by its name, not a
   file by its path, whose lines could name a program to start; the corner says so
   to a person whose file has a path.
+- **A picture behind the text** (`appearance.backgroundImage` and Ghostty's
+  `background-image`; `behind` in the terminal): one for all panes, on the pane's own
+  ground and under what a program draws. It is read beside the interface, a side
+  over 4,096 pixels made smaller. A picture from the settings is a quarter as strong
+  and covers the pane until the person says otherwise, one from Ghostty's files is as
+  Ghostty has it. The file is read once: written again it shows at the next start.
+  `background-image-position` and `-repeat` aren't there.
+- **`appearance.backgroundOpacity` and `backgroundBlur` do nothing yet.** GPUI can make
+  a window see-through, but the window's ground, the cards and the terminal lie over
+  one another as full colours, and the cards' round corners are the ground's colour
+  drawn over them. Letters lose their subpixels in such a window too.
 - **How tabs open and close** (`Host::wishes`): `general.confirmClose` with
   `whenRunning` closes unasked what nobody would miss. Whatever runs is asked
   about still, and so are closed tabs that run out their time and would end with

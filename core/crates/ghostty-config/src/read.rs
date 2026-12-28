@@ -289,6 +289,19 @@ impl Reading<'_> {
         }
     }
 
+    /// Where a picture is. Nobody opens it here, and that there is none is for
+    /// whoever does: it may come later.
+    fn picture(&self, named: &str, beside: Option<&Path>) -> Result<String, Reason> {
+        let path = self.path(unquoted(named.strip_prefix('?').unwrap_or(named)), beside);
+        if let Some(within) = &self.places.within {
+            let real = |path: &Path| path.canonicalize().ok();
+            if real(&path).zip(real(within)).is_none_or(|(path, home)| !path.starts_with(home)) {
+                return Err(Reason::File("outside this isolated run, or not there".into()));
+            }
+        }
+        path.into_os_string().into_string().map_err(|_| Reason::bad("not UTF-8"))
+    }
+
     fn text(&mut self, path: &Path) -> Result<String, Unread> {
         let failed = |error: std::io::Error| match error.kind() {
             std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory => Unread::Missing,
@@ -421,7 +434,12 @@ impl Reading<'_> {
     }
 
     fn set(&mut self, setting: &mut Setting, entry: Entry, theme: bool) {
-        let result = if theme && matches!(entry.key.as_str(), "theme" | "config-file") {
+        let picture =
+            entry.value.as_deref().filter(|it| entry.key == "background-image" && !it.is_empty());
+        let result = if let Some(picture) = picture {
+            let picture = self.picture(picture, entry.file.parent());
+            picture.and_then(|it| setting.set(&entry.key, Some(&it)))
+        } else if theme && matches!(entry.key.as_str(), "theme" | "config-file") {
             Err(Reason::bad("a theme can't name another file"))
         } else {
             setting.set(&entry.key, entry.value.as_deref())
