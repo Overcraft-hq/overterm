@@ -6,6 +6,7 @@
 pub mod browse;
 pub mod bson;
 pub mod byte_count;
+pub mod checkouts;
 mod collation;
 pub mod completion;
 pub mod connection;
