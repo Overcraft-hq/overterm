@@ -5673,6 +5673,7 @@ dependencies = [
  "ghostty-config",
  "gpui",
  "jiff 1.1.1",
+ "overterm-answers",
  "overterm-docker",
  "overterm-field",
  "overterm-fonts",

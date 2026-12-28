@@ -22,6 +22,7 @@ use crate::builds::{self, BuildDetail, BuildRecord};
 use crate::compose::ComposeConfig;
 use crate::endpoint::Endpoint;
 use crate::frames::LineSplitter;
+use crate::image_updates::{self, RegistryDigest, UpdateFailure};
 use crate::runtime::{Runtime, Status};
 use crate::scout::{self, Failure, Report};
 
@@ -424,6 +425,26 @@ impl Cli {
                 Err(Failure::classify(status, &stderr, "", image, minutes))
             }
         })
+    }
+}
+
+impl Cli {
+    /// `docker buildx imagetools inspect <ref>`: what its registry names now.
+    pub fn imagetools(
+        &self,
+        reference: &str,
+        registry: &str,
+        cancel: &Cancel,
+    ) -> Result<RegistryDigest, UpdateFailure> {
+        match self.run(&image_updates::arguments(reference), None, &[0], TIMEOUT, None, cancel) {
+            Ok(output) => RegistryDigest::parse(&output)
+                .ok_or_else(|| UpdateFailure::Reason("buildx's answer couldn't be read.".into())),
+            Err(CliError::Cancelled) => Err(UpdateFailure::Cancelled),
+            Err(_) if cancel.is_cancelled() => Err(UpdateFailure::Cancelled),
+            Err(CliError::Exited { stderr, .. }) => {
+                Err(UpdateFailure::of(&stderr, reference, registry))
+            }
+        }
     }
 }
 

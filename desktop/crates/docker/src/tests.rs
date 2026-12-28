@@ -25,6 +25,8 @@ use crate::page::{DockerPage, Tab};
 use crate::rows::{Col, Name, Row, Section, Tone};
 use crate::{DOCKER, Docker, DockerPanel, Typed};
 
+#[cfg(unix)]
+mod registry;
 mod verbs;
 
 pub struct Fake {
@@ -407,7 +409,8 @@ fn the_detail_follows_the_selection(cx: &mut TestAppContext) {
 fn a_containers_events_are_kept(cx: &mut TestAppContext) {
     let mut stage = Stage::shown(cx);
     stage.choose("cache");
-    stage.keys("v");
+    stage.keys("enter");
+    stage.update(|it, _, cx| it.set_tab(Tab::Events, cx));
     assert_eq!(stage.update(|it, _, _| it.tab), Tab::Events);
     stage.fake.engine.set_state("r1", "exited");
     stage.until("its death kept", |it| {
@@ -416,10 +419,10 @@ fn a_containers_events_are_kept(cx: &mut TestAppContext) {
     let said =
         stage.hub.read_with(&stage.cx, |it, _| it.events.of_container("r1")[0].summary.clone());
     assert_eq!(said, "Died");
-    // A project's row has no events of its own to show.
+    // A project's row has no image to scan.
     stage.choose("shop");
     stage.keys("v");
-    assert_eq!(stage.said().as_deref(), Some("v is a container's: select one"));
+    assert_eq!(stage.said().as_deref(), Some("v is an image's or a container's: select one"));
 }
 
 #[gpui::test]

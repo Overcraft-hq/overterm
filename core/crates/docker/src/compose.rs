@@ -91,7 +91,7 @@ pub struct ComposeConfig {
 }
 
 /// Swift's `Int(text)`: digits, a sign perhaps, nothing else.
-fn swift_int(text: &str) -> Option<i64> {
+pub(crate) fn swift_int(text: &str) -> Option<i64> {
     let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
     if digits.is_empty() || !digits.bytes().all(|it| it.is_ascii_digit()) {
         return None;

@@ -19,11 +19,13 @@ use gpui::{App, AppContext as _, Context, Entity, EntityId, Task};
 use jiff::Timestamp;
 use overterm_docker::endpoint::Endpoint;
 use overterm_docker::events::EventLog;
+use overterm_docker::image_updates::Updates;
 use overterm_docker::model::{Change, DockerModel, Options, Resource, Snapshot};
+use overterm_docker::scans::Scans;
 use overterm_docker::stats::Usage;
 use overterm_docker::usage::UsageMonitor;
 use overterm_net::Net;
-use overterm_platform::process::Environment;
+use overterm_platform::process::{Cancel, Environment, Processes};
 
 /// Changes that come at once are drawn at once: no more often than this.
 const APART: Duration = Duration::from_millis(100);
@@ -50,8 +52,12 @@ impl Default for Wishes {
 pub struct Place {
     pub environment: Environment,
     pub home: PathBuf,
-    /// A test's or a scenario's run: no engine but `OVERTERM_DOCKER_HOST`'s.
+    /// A test's or a scenario's run: no engine but `OVERTERM_DOCKER_HOST`'s,
+    /// no `docker` but `OVERTERM_DOCKER_CLI`'s.
     pub is_isolated: bool,
+    /// What starts `docker` when the page asks it something: Scout,
+    /// buildx.
+    pub processes: Processes,
 }
 
 impl Place {
@@ -128,6 +134,18 @@ pub struct Docker {
     /// What leads to the engine, as the settings say now.
     wishes: Arc<Mutex<Wishes>>,
     place: Option<Place>,
+    /// What Scout found in the images the person scanned, by image ID.
+    pub scans: Scans,
+    /// The scans running, each stopped by its own.
+    pub(crate) scanning: HashMap<String, Cancel>,
+    /// What the registries said of each tag, when asked.
+    pub updates: Updates,
+    /// The check running.
+    pub(crate) checking: Option<Cancel>,
+    /// What the last check said, until another.
+    pub checked: Option<String>,
+    /// A test's `docker`, in place of the person's.
+    pub(crate) stand_in: Option<(PathBuf, Processes)>,
 }
 
 impl Docker {
@@ -178,6 +196,12 @@ impl Docker {
             wanted: HashMap::new(),
             wishes: Arc::default(),
             place: None,
+            scans: Scans::default(),
+            scanning: HashMap::new(),
+            updates: Updates::default(),
+            checking: None,
+            checked: None,
+            stand_in: None,
         }
     }
 
@@ -273,14 +297,17 @@ impl Docker {
             return;
         }
         let Some(live) = &self.live else { return };
+        let images_before = std::mem::take(&mut self.snapshot.images);
         self.snapshot = live.model.snapshot();
         self.usages = live.usage.by_container();
         let engine = self.snapshot.endpoint.as_ref().map(Endpoint::identity);
         if engine != self.events_of {
-            // Another engine's events say nothing of this one.
+            // Another engine's events say nothing of this one, nor its images.
             self.events.clear();
+            self.updates.forget_local();
             self.events_of = engine;
         }
+        self.images_changed(&images_before);
         cx.notify();
     }
 

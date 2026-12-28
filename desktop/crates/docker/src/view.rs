@@ -10,7 +10,7 @@ use gpui::{
 use overterm_docker::bytes;
 use overterm_docker::database::address::EngineConnection;
 use overterm_docker::events::Entry as Event;
-use overterm_docker::models::ContainerSummary;
+use overterm_docker::models::{ContainerSummary, ImageSummary};
 use overterm_resource_list::{
     self as resource_list, at_side, beside_side, caption, filter_box, head, side_number, side_row,
     with_detail, words,
@@ -201,16 +201,22 @@ impl DockerPage {
     /// next.
     fn banner(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let theme = self.theme;
-        let (words, is_problem) = match (&self.problem, &self.said) {
-            (Some(problem), _) => (problem.clone(), true),
-            (None, Some(said)) => (said.clone(), false),
-            (None, None) => return None,
+        let checked = self.hub.read(cx).checked.clone();
+        let (words, is_problem) = match (&self.problem, &self.said, checked) {
+            (Some(problem), _, _) => (problem.clone(), true),
+            (None, Some(said), _) => (said.clone(), false),
+            (None, None, Some(checked)) => {
+                let is_problem = !checked.starts_with("Nothing to ask");
+                (checked, is_problem)
+            }
+            (None, None, None) => return None,
         };
         let ink = if is_problem { color(status::FAILED) } else { theme.text2 };
         let shut =
             overterm_window::button("put away", Icon::CLOSE, px(18.0), "Put away  Esc", &theme)
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     (this.problem, this.said) = (None, None);
+                    this.hub.update(cx, |it, _| it.checked = None);
                     cx.notify();
                 }));
         Some(
@@ -265,7 +271,7 @@ impl DockerPage {
             Name::Container(id) => {
                 let container = snapshot.containers.iter().find(|it| it.id == *id)?.clone();
                 let body = match self.tab {
-                    Tab::Overview => self.container_overview(&container, cx),
+                    Tab::Overview | Tab::Vulnerabilities => self.container_overview(&container, cx),
                     Tab::Logs => self.logs_tab(cx),
                     Tab::Terminal => self.terminal_tab(&container, cx),
                     Tab::Inspect => self.inspect_tab(cx),
@@ -275,25 +281,12 @@ impl DockerPage {
                 (container.name(), body)
             }
             Name::Image(id) => {
-                let image = snapshot.images.iter().find(|it| it.id == *id)?;
-                let users = snapshot
-                    .containers
-                    .iter()
-                    .filter(|it| it.image_id.as_deref() == Some(id.as_str()));
-                let users: Vec<String> = users.map(ContainerSummary::name).collect();
-                let body = div()
-                    .p(px(12.0))
-                    .child(fact("Tags", image.tags().join(", "), &theme))
-                    .child(fact("ID", rows::short(&image.id), &theme))
-                    .child(fact("Size", bytes::string(image.size, false), &theme))
-                    .child(fact("Created", rows::date(image.created), &theme))
-                    .child(fact(
-                        "Used by",
-                        if users.is_empty() { "—".into() } else { users.join(", ") },
-                        &theme,
-                    ))
-                    .into_any_element();
-                (rows::image_name(image), body)
+                let image = snapshot.images.iter().find(|it| it.id == *id)?.clone();
+                let body = match self.tab {
+                    Tab::Vulnerabilities => self.scout_tab(&image, cx),
+                    _ => self.image_overview(&image, cx),
+                };
+                (rows::image_name(&image), body)
             }
             Name::Volume(name) => {
                 let volume = snapshot.volumes.iter().find(|it| it.name == *name)?;
@@ -326,9 +319,11 @@ impl DockerPage {
             Name::Group(_) => return None,
         };
         let is_container = matches!(opened, Name::Container(_));
+        let is_image = matches!(opened, Name::Image(_));
         let tab = |id: &'static str, tab: Tab, sign: &str, cx: &mut Context<Self>| {
             let is_on = self.tab == tab;
-            words(id, id, format!("{id}  {sign}"), &theme)
+            let help = if sign.is_empty() { id.to_owned() } else { format!("{id}  {sign}") };
+            words(id, id, help, &theme)
                 .aria_selected(is_on)
                 .when(is_on, |it| it.bg(theme.row_selected).text_color(theme.text))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.set_tab(tab, cx)))
@@ -342,7 +337,17 @@ impl DockerPage {
                 .child(tab("Terminal", Tab::Terminal, "e", cx))
                 .child(tab("Files", Tab::Files, "f", cx))
                 .child(tab("Inspect", Tab::Inspect, "y", cx))
-                .child(tab("Events", Tab::Events, "v", cx))
+                .child(tab("Events", Tab::Events, "", cx))
+        });
+        let tabs = tabs.or_else(|| {
+            is_image.then(|| {
+                div().flex().gap(px(4.0)).child(tab("Overview", Tab::Overview, "i", cx)).child(tab(
+                    "Vulnerabilities",
+                    Tab::Vulnerabilities,
+                    "v",
+                    cx,
+                ))
+            })
         });
         let shut =
             overterm_window::button("close detail", Icon::CLOSE, px(20.0), "Close  Esc", &theme)
@@ -375,6 +380,58 @@ impl DockerPage {
                 .child(div().flex_1().min_h_0().child(body))
                 .into_any_element(),
         )
+    }
+
+    /// An image: what it is, who uses it, and where its tags stand with their
+    /// registries.
+    fn image_overview(&self, image: &ImageSummary, cx: &gpui::App) -> AnyElement {
+        let theme = self.theme;
+        let snapshot = &self.hub.read(cx).snapshot;
+        let users = snapshot
+            .containers
+            .iter()
+            .filter(|it| it.image_id.as_deref() == Some(image.id.as_str()));
+        let users: Vec<String> = users.map(ContainerSummary::name).collect();
+        let mut body = div()
+            .id("image overview")
+            .size_full()
+            .overflow_y_scroll()
+            .p(px(12.0))
+            .child(fact("Tags", image.tags().join(", "), &theme))
+            .child(fact("ID", rows::short(&image.id), &theme))
+            .child(fact("Size", bytes::string(image.size, false), &theme))
+            .child(fact("Created", rows::date(image.created), &theme))
+            .child(fact(
+                "Used by",
+                if users.is_empty() { "—".into() } else { users.join(", ") },
+                &theme,
+            ));
+        let tags = image.tags();
+        if !tags.is_empty() {
+            body = body
+                .child(div().pt(px(10.0)).pb(px(4.0)).text_color(theme.text3).child("Registry"));
+        }
+        for tag in tags {
+            let (said, digests) = crate::updates::registry_line(&tag, self, cx);
+            body = body.child(
+                div()
+                    .debug_selector({
+                        let tag = tag.clone();
+                        move || format!("docker.image.registry.{tag}")
+                    })
+                    .py(px(2.0))
+                    .child(div().text_color(theme.text).child(tag.clone()))
+                    .child(div().text_color(theme.text2).child(said))
+                    .children(digests.filter(|it| !it.is_empty()).map(|it| {
+                        div()
+                            .font_family(overterm_fonts::TEXT)
+                            .text_size(px(11.0))
+                            .text_color(theme.text3)
+                            .child(it)
+                    })),
+            );
+        }
+        body.into_any_element()
     }
 
     fn container_overview(&self, container: &ContainerSummary, cx: &gpui::App) -> AnyElement {
