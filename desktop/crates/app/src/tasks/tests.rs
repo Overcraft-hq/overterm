@@ -135,6 +135,13 @@ fn assert_same(one: impl AsRef<Path>, other: impl AsRef<Path>) {
     assert_eq!(real(one.as_ref()), real(other.as_ref()));
 }
 
+/// A test that fails half way leaves none of its programs either: nobody else ends them.
+impl Drop for Rig {
+    fn drop(&mut self) {
+        self.editing.launch.processes.shutdown(Duration::from_millis(200));
+    }
+}
+
 impl Rig {
     fn new(cx: &mut TestAppContext) -> Self {
         Self::with(LINES.shell, cx)

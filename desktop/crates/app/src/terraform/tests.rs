@@ -20,6 +20,13 @@ struct Desk {
     bin: PathBuf,
 }
 
+/// A test that fails half way leaves no terraform running.
+impl Drop for Desk {
+    fn drop(&mut self) {
+        self.editing.launch.processes.shutdown(std::time::Duration::from_millis(200));
+    }
+}
+
 /// Where a build of the whole workspace puts it: above a test's own folder.
 fn stand_in() -> Option<PathBuf> {
     let name = format!("{STAND_IN}{}", std::env::consts::EXE_SUFFIX);
@@ -430,13 +437,12 @@ fn nobody_can_say_whose_they_are(cx: &mut TestAppContext) {
 /// Nothing is found, looked for or started with Terraform switched off.
 #[gpui::test]
 fn switched_off(cx: &mut TestAppContext) {
-    let Some(desk) = Desk::new(&[("validate.stdout", RIGHT)], cx) else { return };
+    let Some(mut desk) = Desk::new(&[("validate.stdout", RIGHT)], cx) else { return };
     let file = desk.editing.settings.read_with(cx, |it, _| it.file().to_owned());
     fs::write(&file, r#"{ "terraform.enabled": false }"#).unwrap();
     let launch = desk.editing.launch.clone();
     fs::remove_file(file.with_file_name("settings-confirmed.json")).unwrap();
-    let editing = cx.update(|cx| Editing::isolated_in(launch, cx));
-    let desk = Desk { editing, ..desk };
+    desk.editing = cx.update(|cx| Editing::isolated_in(launch, cx));
     let (window, pane) = desk.open("main.tf", "a = 1\n", cx);
     save("#", window, &pane, cx);
     let asks = overterm_editor::Command::named("terraform.validate").unwrap();
