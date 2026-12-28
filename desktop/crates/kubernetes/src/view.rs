@@ -24,7 +24,6 @@ use crate::panel::Typed;
 use crate::picker::{Of, class_said, class_title};
 
 const SIDE: f32 = 230.0;
-const NO_TERMINAL: &str = "A terminal in this context isn't in this version yet.";
 const NO_SETTINGS: &str = "This version has no page for a context's settings: they are kubernetes.contexts in settings.json.";
 const NO_ACCESS: &str = "What you may do in a cluster isn't asked in this version yet.";
 
@@ -366,7 +365,7 @@ impl Page {
     }
 
     /// The context that is looked at, at the sidebar's foot.
-    fn card(&self, _: &mut Context<Self>) -> Option<Div> {
+    fn card(&self, cx: &mut Context<Self>) -> Option<Div> {
         let (theme, context) = (&self.theme, &self.looks.as_ref()?.context);
         let small = || div().truncate().text_size(px(11.0)).text_color(theme.text3);
         let auth = context.auth.as_ref().map(auth_said);
@@ -374,11 +373,16 @@ impl Page {
         let ink = if context.is_production() { color(status::FAILED) } else { theme.text2 };
         let class = small().text_color(ink).font_weight(FontWeight::MEDIUM);
         let name = div().truncate().font_weight(FontWeight::SEMIBOLD).text_color(theme.text);
-        let not = [
-            ("terminal", "Terminal in This Context", NO_TERMINAL),
-            ("settings", "Context Settings…", NO_SETTINGS),
-            ("access", "My Access…", NO_ACCESS),
-        ];
+        let not =
+            [("settings", "Context Settings…", NO_SETTINGS), ("access", "My Access…", NO_ACCESS)];
+        let terminal = chip("terminal", "Terminal in This Context", theme)
+            .debug_selector(|| "terminal here".into())
+            .tooltip(tip("A plain kubectl in it goes to this context", theme))
+            .on_click(cx.listener(|this, _, window, cx| {
+                let Some(looks) = &this.looks else { return };
+                let name = looks.context.name.clone();
+                this.ask_for_terminal(&name, window, cx);
+            }));
         let card = div()
             .flex_none()
             .flex()
@@ -398,6 +402,7 @@ impl Page {
                     .flex_col()
                     .items_start()
                     .gap(px(4.0))
+                    .child(terminal)
                     .children(not.map(|(id, words, why)| greyed(id, words, why, theme))),
             ),
         )

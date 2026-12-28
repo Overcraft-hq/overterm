@@ -115,6 +115,17 @@ fn a_terminal_goes_to_a_context_by_a_file_with_no_credential(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+fn the_page_opens_one_in_the_context_it_looks_at(cx: &mut TestAppContext) {
+    let mut stage = Stage::shown(cx);
+    stage.press("terminal here");
+    stage.until("it is opened", |it| it.host.typed.borrow().len() == 1);
+    let typed = stage.host.typed.borrow()[0].clone();
+    let Typed::Kubeconfig { value, .. } = typed else { panic!("{typed:?}") };
+    let text = std::fs::read_to_string(std::env::split_paths(&value).next().unwrap()).unwrap();
+    assert!(text.contains("\"current-context\": \"fake-dev\""));
+}
+
+#[gpui::test]
 fn production_is_asked_about_before_a_terminal_opens(cx: &mut TestAppContext) {
     let mut stage = Stage::new(cx);
     let asks = |stage: &mut Stage| {
