@@ -14,6 +14,8 @@ workspace = true
 base64.workspace = true
 futures.workspace = true
 gpui.workspace = true
+# The Agent tab's times, on this Mac's clock.
+jiff.workspace = true
 overterm-bridge = { path = "../../../core/crates/bridge" }
 overterm-browser = { path = "../../../core/crates/browser" }
 overterm-field = { path = "../field" }

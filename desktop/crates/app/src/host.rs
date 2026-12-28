@@ -19,7 +19,7 @@ use overterm_activity::agent::Agent;
 use overterm_activity_page::{ACTIVITY, Activity, Link};
 use overterm_agents::start::Conversation;
 use overterm_api_page::{API, ApiPanel};
-use overterm_browser_column::{BROWSER, BrowserPanel, Store};
+use overterm_browser_column::{BROWSER, BROWSER_PAGE, BrowserPanel, Store};
 use overterm_checkpoints_view::{CHECKPOINTS, Checkpoints};
 use overterm_command_line::typed::Shell;
 use overterm_database_page::{DATABASE, DatabasePanel};
@@ -56,7 +56,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 17] = [
+pub static PANELS: [&About; 18] = [
     &FILES,
     &TAB_LIST,
     &INBOX,
@@ -74,6 +74,7 @@ pub static PANELS: [&About; 17] = [
     &ROOTS,
     &PLAN,
     &BROWSER,
+    &BROWSER_PAGE,
 ];
 
 impl Host for Editing {
@@ -268,6 +269,7 @@ impl Host for Editing {
             Rc::new(apis),
             Rc::new(roots),
             Rc::new(plans),
+            Rc::new(browser.page()),
             Rc::new(browser),
         ]
     }

@@ -42,7 +42,7 @@ impl Host for Scripted {
     fn panels(&self, window: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let panel = BrowserPanel::new(|_| Wishes::default(), Store::Memory, window, cx);
         self.column.replace(Some(panel.0.clone()));
-        vec![Rc::new(panel)]
+        vec![Rc::new(panel.page()), Rc::new(panel)]
     }
 
     fn perform(&self, _: &ghostty_config::Action, _: &Workspace, _: &mut App) {}
@@ -289,4 +289,79 @@ fn the_band_take_over_give_back_and_stop(cx: &mut TestAppContext) {
     assert_eq!(ask(&mut stage, Ask::Page), Err(driving::STOPPED_BY_PERSON.into()));
     assert_eq!(ask(&mut stage, end("")), Ok(Reply::Done));
     assert!(matches!(ask(&mut stage, Ask::Page), Ok(Reply::Page(Some(_)))));
+}
+
+#[gpui::test]
+fn one_browser_beside_the_terminal_or_full_size(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let places = |stage: &mut Stage| {
+        let column = column.clone();
+        stage.cx.update(|_, cx| column.read(cx).places())
+    };
+    assert_eq!(places(&mut stage), (true, false), "beside the terminal");
+    stage
+        .window
+        .update(&mut stage.cx, |it, window, cx| it.show_panel(crate::BROWSER_PAGE.id, window, cx))
+        .unwrap();
+    stage.cx.run_until_parked();
+    assert_eq!(places(&mut stage), (false, true), "full size, the column lent");
+    stage
+        .window
+        .update(&mut stage.cx, |it, window, cx| it.show_aside(BROWSER.id, window, cx))
+        .unwrap();
+    stage.cx.run_until_parked();
+    assert_eq!(places(&mut stage), (true, false), "back beside the terminal");
+}
+
+#[gpui::test]
+fn the_drawer_says_the_console_network_and_agents(cx: &mut TestAppContext) {
+    use futures::channel::oneshot;
+    use overterm_browser::actions::Outcome;
+    use overterm_browser::status_line::Tab;
+    use overterm_webview::Event;
+
+    use crate::agents::Ask;
+
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let tab =
+        stage.window.update(&mut stage.cx, |it, _, _| it.tabs().selected_id()).unwrap().unwrap();
+    let ask = |stage: &mut Stage, ask: Ask| {
+        let (answer, answered) = oneshot::channel();
+        let column = column.clone();
+        stage.cx.update(|window, cx| {
+            column.update(cx, |it, cx| it.agent(tab, ask, answer, window, cx))
+        });
+        stage.cx.run_until_parked();
+        futures::executor::block_on(answered).unwrap()
+    };
+    let _ = ask(&mut stage, Ask::Load("http://localhost:3000/".into()));
+    let lines = |stage: &mut Stage, of: Tab| {
+        let column = column.clone();
+        stage.cx.update(|_, cx| column.read(cx).drawer_lines(of, cx))
+    };
+    // As the page's view would say it.
+    let said = Event::Console { level: "error".into(), message: "boom".into(), uncaught: true };
+    stage.cx.update(|window, cx| column.update(cx, |it, cx| it.tell(tab, 0, said, window, cx)));
+    let _ = ask(&mut stage, Ask::Begin("Codex".into()));
+    let end = Ask::End {
+        began: true,
+        asker: "Codex".into(),
+        tool: "browser_click".into(),
+        action: "click e1".into(),
+        outcome: Outcome::Done,
+    };
+    let _ = ask(&mut stage, end);
+    let console = lines(&mut stage, Tab::Console);
+    let agent = lines(&mut stage, Tab::Agent);
+    assert_eq!(console, [("[error] boom".to_owned(), true)]);
+    assert!(agent[0].0.ends_with("  click e1  — done · Codex"), "{agent:?}");
+    // No engine in the test window: the log says it isn't kept.
+    let network = lines(&mut stage, Tab::Network);
+    assert_eq!(network, [(overterm_browser::network::UNAVAILABLE.to_owned(), false)]);
+    stage.cx.update(|window, cx| {
+        column.update(cx, |it, cx| it.open_drawer(Some(Tab::Agent), window, cx))
+    });
+    stage.cx.run_until_parked();
 }
