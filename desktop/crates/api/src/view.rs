@@ -273,7 +273,57 @@ impl RequestView {
                 it.child(div().flex_1().font_weight(FontWeight::SEMIBOLD).child(self.name()))
             })
             .children(environment)
+            .children(self.send_button(cx))
             .child(self.source_switch(cx))
+            .child(button("request more", Icon::MORE, px(22.0), "More", &theme).on_click(
+                cx.listener(|this, event: &ClickEvent, window, cx| {
+                    let entries = this.more_entries(cx);
+                    this.open_menu(entries, event, window, cx);
+                }),
+            ))
+    }
+
+    /// Send, or Stop while it goes.
+    fn send_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.kind != Kind::Request {
+            return None;
+        }
+        let theme = self.theme;
+        let button = if self.is_sending(cx) {
+            push("Stop", false, &theme)
+                .debug_selector(|| "stop".into())
+                .h(px(22.0))
+                .on_click(cx.listener(|this, _, _, cx| this.stop(cx)))
+        } else {
+            push("Send", true, &theme)
+                .debug_selector(|| "send".into())
+                .h(px(22.0))
+                .on_click(cx.listener(|this, _, _, cx| this.send(cx)))
+        };
+        Some(button.into_any_element())
+    }
+
+    /// What the URL and headers use that nothing defines, under the address;
+    /// else what the last thing done said.
+    fn undefined_line(&self) -> Option<AnyElement> {
+        let words = if self.undefined.is_empty() {
+            self.said.clone()?
+        } else {
+            let names: Vec<String> =
+                self.undefined.iter().map(|it| format!("{{{{{it}}}}}")).collect();
+            format!("Not defined: {}", names.join(", "))
+        };
+        Some(
+            div()
+                .flex_none()
+                .px(px(12.0))
+                .pb(px(4.0))
+                .text_size(px(11.0))
+                .text_color(self.theme.orange_text)
+                .debug_selector(|| "undefined".into())
+                .child(words)
+                .into_any_element(),
+        )
     }
 
     fn source_switch(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -466,11 +516,14 @@ impl Render for RequestView {
         if !self.is_read(cx) {
             return root.child(div().p(px(12.0)).text_color(theme.text3).child("Reading…"));
         }
-        let root = root.child(self.address_bar(cx));
+        let root = root.child(self.address_bar(cx)).children(self.undefined_line());
+        let response = self.response_half(cx);
         if self.shows_source {
-            return root.child(div().flex_1().min_h_0().child(self.editor.clone()));
+            return root
+                .child(div().flex_1().min_h_0().child(self.editor.clone()))
+                .children(response);
         }
         let mode = self.mode_bar(cx);
-        root.child(self.tabs(cx)).children(mode).child(self.parts(cx))
+        root.child(self.tabs(cx)).children(mode).child(self.parts(cx)).children(response)
     }
 }

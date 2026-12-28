@@ -81,6 +81,14 @@ pub struct RequestView {
     pub(crate) theme: ChromeTheme,
     /// The file couldn't be read: why.
     pub problem: Option<String>,
+    /// The answer's text, read only, once there is one.
+    pub response: Option<Entity<EditorPane>>,
+    pub response_tab: crate::response::ResponseTab,
+    pub showing: crate::response::Showing,
+    /// The names the URL and headers use that nothing defines.
+    pub undefined: Vec<String>,
+    /// What the last thing done came to, until the next edit.
+    pub said: Option<String>,
     _parts: Vec<Subscription>,
     _hears: Vec<Subscription>,
 }
@@ -113,6 +121,9 @@ impl RequestView {
         let _hears = vec![
             here::subscribe(&editor, window, cx, Self::editor_said),
             here::subscribe(&url, window, cx, Self::url_said),
+            here::observe(&hub, window, cx, |this: &mut Self, _, window, cx| {
+                this.show_response(window, cx)
+            }),
         ];
         Self {
             path,
@@ -129,6 +140,11 @@ impl RequestView {
             window: workspace,
             theme,
             problem: None,
+            response: None,
+            response_tab: crate::response::ResponseTab::Body,
+            showing: crate::response::Showing::Latest,
+            undefined: Vec::new(),
+            said: None,
             _parts: Vec::new(),
             _hears,
         }
@@ -219,6 +235,7 @@ impl RequestView {
             return;
         }
         self.file = BruFile::parse(&text);
+        self.said = None;
         self.refresh(false, window, cx);
     }
 
@@ -265,6 +282,7 @@ impl RequestView {
         } else {
             self.make(parts, window, cx);
         }
+        self.undefined = self.undefined_now(cx);
         cx.notify();
     }
 
@@ -468,6 +486,20 @@ impl RequestView {
         self.save(window, cx);
     }
 
+    /// ⌘↩ sends, ⌘. stops.
+    fn key(&mut self, event: &gpui::KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let keys = &event.keystroke;
+        if keys.modifiers != gpui::Modifiers::secondary_key(cx) {
+            return;
+        }
+        match keys.key.as_str() {
+            "enter" => self.send(cx),
+            "." => self.stop(cx),
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+
     // Menus.
 
     fn menu(&self, items: Vec<Line>, cx: &Context<Self>) -> Vec<Entry> {
@@ -575,6 +607,6 @@ impl RequestView {
         element: gpui::Stateful<gpui::Div>,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
-        element.on_action(cx.listener(Self::on_save))
+        element.on_action(cx.listener(Self::on_save)).on_key_down(cx.listener(Self::key))
     }
 }
