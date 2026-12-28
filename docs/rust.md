@@ -3718,7 +3718,7 @@ the terraform they have set.
   production root isn't shown.
 - **A test with real providers is asked about each time**, runs on a root whose state is
   elsewhere only where the person has said that it may be written to, and never on
-  production. One that is mocked runs at once.
+  production. Both are looked at again after the yes. One that is mocked runs at once.
 - **What it reads** is written from `agent::ForAgent` alone, and the bridge masks it once
   more. A run is told only to an agent of the same checkout, and a plan is compared only
   with those of the same repository's worktrees.

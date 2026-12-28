@@ -72,6 +72,28 @@ fn what_is_written_while_the_person_reads_isnt_run() {
     assert!(office.lines().is_empty());
 }
 
+/// The root was one that may be written to when it was asked about.
+#[test]
+fn a_root_that_is_closed_while_the_person_reads_is_left_alone() {
+    let office = office("");
+    let mark = office.marker();
+    office.person(move |_| {
+        mark("envs/dev", Mark { is_writable: Some(false), ..Mark::default() });
+        Reply::Yes(String::new())
+    });
+    has(&office.refuses("tf_test", dev()), &["writable", "nothing was run"]);
+    assert_eq!(office.asked().len(), 1);
+    // Or its state is on another computer by now, which nobody has opened to agents.
+    let office = self::office("");
+    let file = office.desk.folder().join("backend.tf");
+    office.person(move |_| {
+        std::fs::write(&file, crate::office::S3).unwrap();
+        Reply::Yes(String::new())
+    });
+    has(&office.refuses("tf_test", dev()), &["on a remote root only where", "nothing was run"]);
+    assert!(office.lines().is_empty());
+}
+
 #[test]
 fn real_things_are_made_only_where_they_may_be() {
     let office = office("");
