@@ -99,7 +99,9 @@ package struct Kubeconfig: Equatable, Sendable {
     /// is kept, so the kind of auth still reads. The whole value: one in
     /// quotes to its end, over several lines too; another with the lines
     /// that go on with it, under its key or as a block (`token: |`); in a
-    /// one-line `{…}` up to the next comma or brace.
+    /// `{…}`, over several lines too, up to the next comma or brace. Words in
+    /// quotes or a comment that look like a key are none (`Flow`): replaced
+    /// there, the file would be no YAML any more.
     package static func redacted(_ text: String) -> String {
         let keys = credentialKeys.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|")
         // The key at a line's start, after a sequence's "- " too, or in a {…}; a quoted one too.
@@ -108,16 +110,109 @@ package struct Kubeconfig: Equatable, Sendable {
         let units = Array(text.utf16)
         var out: [UInt16] = []
         var from = 0
-        while let key = regex.firstMatch(in: text, range: NSRange(location: from, length: units.count - from)) {
+        var flow = Flow()
+        for key in regex.matches(in: text, range: NSRange(location: 0, length: units.count)) {
+            // In the value before it, or part of something else.
+            guard key.range.location >= from else { continue }
             let value = key.range.upperBound
+            let isLine = key.range(at: 1).location != NSNotFound
+            // A `{` or `,` is itself read; a line's own words aren't yet.
+            flow.read(units, to: isLine ? key.range(at: 1).upperBound : key.range.location + 1)
+            guard !flow.isInWords, isLine || flow.depth > 0 else { continue }
             // Nil in a {…}, whose lines have no indentation that says anything.
-            let column = key.range(at: 1).location == NSNotFound ? nil : key.range(at: 1).length
+            let column = flow.depth > 0 ? nil : key.range(at: 1).length
             let end = credentialEnd(units, from: value, column: column)
             out += units[from..<value]
             if end > value { out += Array(#" """#.utf16) }
             from = max(end, value)
+            flow.skip(to: from)
         }
         return String(decoding: out + units[from...], as: UTF16.self)
+    }
+
+    /// Where a place in the text is: in how many `{` and `[`, and whether in
+    /// words — quotes or a comment. Read on from place to place.
+    private struct Flow {
+        private(set) var depth = 0
+        private var quote: UInt16?
+        private var isComment = false
+        private var at = 0
+        /// A value may begin here: a quote or a bracket further on in plain words is one of them.
+        private var begins = true
+        /// The lines of a block (`|`, `>`) are those further in than this.
+        private var block: Int?
+
+        var isInWords: Bool { quote != nil || isComment }
+
+        /// Past a value that was read otherwise.
+        mutating func skip(to place: Int) {
+            at = max(at, place)
+            begins = false
+        }
+
+        mutating func read(_ units: [UInt16], to place: Int) {
+            func unit(_ character: Unicode.Scalar) -> UInt16 { UInt16(character.value) }
+            while at < min(place, units.count) {
+                let now = units[at]
+                let next = at + 1 < units.count ? units[at + 1] : unit("\n")
+                let isBeforeSpace = [unit(" "), unit("\t"), unit("\n"), unit("\r")].contains(next)
+                if let quote {
+                    if quote == unit("\""), now == unit("\\") {
+                        at += 1
+                    } else if now == quote {
+                        if quote == unit("'"), next == quote { at += 1 } else { self.quote = nil }
+                    }
+                } else if now == unit("\n") || now == unit("\r") {
+                    (isComment, begins) = (false, true)
+                    passBlock(units)
+                } else if isComment || now == unit(" ") || now == unit("\t") {
+                    // Nothing begins or ends by them.
+                } else if now == unit("#"), at == 0 || [unit(" "), unit("\t"), unit("\n"), unit("\r")].contains(units[at - 1]) {
+                    isComment = true
+                } else if begins, now == unit("\"") || now == unit("'") {
+                    (quote, begins) = (now, false)
+                } else if now == unit("{") || now == unit("["), begins || depth > 0 {
+                    (depth, begins) = (depth + 1, true)
+                } else if now == unit("}") || now == unit("]"), depth > 0 {
+                    (depth, begins) = (depth - 1, false)
+                } else if now == unit(","), depth > 0 {
+                    begins = true
+                } else if now == unit(":"), isBeforeSpace || depth > 0 {
+                    begins = true
+                } else if now == unit("-") || now == unit("?"), begins, isBeforeSpace {
+                    // A sequence's, or a key's: what it is of comes after.
+                } else if begins, depth == 0, now == unit("|") || now == unit(">") {
+                    (block, begins) = (indentation(units, of: at, dashes: true), false)
+                } else {
+                    begins = false
+                }
+                at += 1
+            }
+        }
+
+        /// At a line's end: past a block's lines, whose quotes and brackets are words.
+        private mutating func passBlock(_ units: [UInt16]) {
+            guard let block else { return }
+            while at < units.count {
+                let line = at + 1
+                let end = units[min(line, units.count)...].firstIndex(of: 10) ?? units.count
+                let isBlank = units[min(line, end)..<end].allSatisfy { $0 == 32 || $0 == 13 || $0 == 9 }
+                guard line < units.count, isBlank || indentation(units, of: line) > block else { break }
+                at = end
+            }
+            self.block = nil
+            // The line's end itself is read by the caller.
+            at -= at < units.count ? 0 : 1
+        }
+
+        /// How far in the line of `place` begins; `dashes`: its key, after a sequence's.
+        private func indentation(_ units: [UInt16], of place: Int, dashes: Bool = false) -> Int {
+            var start = place
+            while start > 0, units[start - 1] != 10 { start -= 1 }
+            var key = start
+            while key < units.count, units[key] == 32 || (dashes && units[key] == 45 && key + 1 < units.count && units[key + 1] == 32) { key += 1 }
+            return key - start
+        }
     }
 
     /// Where the value that begins at `start` ends; `start` when there is none.
@@ -142,7 +237,11 @@ package struct Kubeconfig: Equatable, Sendable {
             }
             return line
         }
-        guard let column else { return units[start..<line].firstIndex { [unit(","), unit("}"), unit("]")].contains($0) } ?? line }
+        guard let column else {
+            let end = units[start...].firstIndex { [unit(","), unit("}"), unit("]")].contains($0) } ?? line
+            // A JSON file's `null` is no secret.
+            return String(decoding: units[start..<end], as: UTF16.self).trimmingCharacters(in: .whitespacesAndNewlines) == "null" ? start : end
+        }
         // A JSON file's `null,` keeps its comma, and is no secret.
         if ["null", "null,"].contains(String(decoding: units[start..<line], as: UTF16.self).trimmingCharacters(in: .whitespaces)) { return start }
         // The lines under it that are further in than the key go on with it.

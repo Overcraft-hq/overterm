@@ -271,6 +271,45 @@ final class KubeconfigTests: XCTestCase {
         XCTAssertEqual(Kubeconfig.redacted("args: [\"--token\", token]\ntokens: 3\n"), "args: [\"--token\", token]\ntokens: 3\n")
     }
 
+    /// Words in quotes, a comment or a block that look like a key are none:
+    /// blanked, the file was no YAML any more, and its contexts gone.
+    func testWordsThatLookLikeACredentialAreLeft() throws {
+        let text = """
+            users:
+            - name: hint   # it's {token: here
+              user:
+                exec:
+                  command: login
+                  installHint: "Run login, token: pending"
+            - name: single
+              user: {exec: {command: login, installHint: 'don''t, password: x', args: [a, b]}, token: s3cret-one}
+            - name: block
+              user:
+                exec:
+                  command: login
+                  installHint: |
+                    it's {odd, token: "yes
+            - name: long
+              user: {token: s3cret-two
+                s3cret-three, username: a}
+            - {name: lines, user: {
+                token: s3cret-four
+                  s3cret-five}}
+            contexts:
+            - name: a
+              context: {cluster: c, user: hint}
+            """
+        for text in [text, text.replacingOccurrences(of: "\n", with: "\r\n")] {
+            let redacted = Kubeconfig.redacted(text)
+            XCTAssertFalse(redacted.contains("s3cret"), redacted)
+            XCTAssertTrue(redacted.contains("Run login, token: pending") && redacted.contains("don''t, password: x"), redacted)
+            let config = try XCTUnwrap(Kubeconfig.parse(text), redacted)
+            XCTAssertEqual(config.users.map(\.name), ["hint", "single", "block", "long", "lines"])
+            XCTAssertEqual(config.users.last?.auth, .token)
+            XCTAssertEqual(config.contexts.map(\.name), ["a"])
+        }
+    }
+
     /// `./bin/login` is beside the kubeconfig, as kubectl has it; a bare name is on the PATH.
     func testAPluginsRelativePathIsFromItsFile() throws {
         func command(_ written: String, file: URL?) throws -> String? {
