@@ -42,14 +42,25 @@ impl Row {
 
 /// A part of the tab shown: rows, or a text in an editor of its own.
 pub enum Shown {
-    Rows { block: String, rows: Vec<Row> },
-    Text { block: String, editor: Entity<EditorPane> },
+    Rows {
+        block: String,
+        rows: Vec<Row>,
+    },
+    Text {
+        block: String,
+        editor: Entity<EditorPane>,
+    },
+    /// An environment's secrets by name.
+    Secrets {
+        names: Vec<String>,
+    },
 }
 
 impl Shown {
     pub fn block(&self) -> &str {
         match self {
             Shown::Rows { block, .. } | Shown::Text { block, .. } => block,
+            Shown::Secrets { .. } => form::SECRETS,
         }
     }
 }
@@ -89,6 +100,8 @@ pub struct RequestView {
     pub undefined: Vec<String>,
     /// What the last thing done came to, until the next edit.
     pub said: Option<String>,
+    /// The Schema tab's text, read only.
+    pub schema: Option<Entity<EditorPane>>,
     _parts: Vec<Subscription>,
     _hears: Vec<Subscription>,
 }
@@ -145,6 +158,7 @@ impl RequestView {
             showing: crate::response::Showing::Latest,
             undefined: Vec::new(),
             said: None,
+            schema: None,
             _parts: Vec::new(),
             _hears,
         }
@@ -166,6 +180,7 @@ impl RequestView {
         match self.kind {
             Kind::Folder => "Folder Settings".into(),
             Kind::Collection => "Collection Settings".into(),
+            Kind::Environment => format!("Environment “{}”", self.environment_name()),
             Kind::Request => self
                 .path
                 .file_stem()
@@ -264,7 +279,7 @@ impl RequestView {
         if self.url.read(cx).text() != url {
             self.url.update(cx, |it, cx| it.set_text(&url, cx));
         }
-        if !Tab::of(self.kind).contains(&self.tab) {
+        if !Tab::of(self.kind, &self.file).contains(&self.tab) {
             self.tab = Tab::first(&self.file, self.kind);
         }
         let parts = self.tab.parts(&self.file, self.kind);
@@ -274,7 +289,9 @@ impl RequestView {
                 part.block() == shown.block()
                     && matches!(
                         (part, shown),
-                        (Part::Pairs(_), Shown::Rows { .. }) | (Part::Text(_), Shown::Text { .. })
+                        (Part::Pairs(_), Shown::Rows { .. })
+                            | (Part::Text(_), Shown::Text { .. })
+                            | (Part::Secrets, Shown::Secrets { .. })
                     )
             });
         if same {
@@ -292,6 +309,9 @@ impl RequestView {
         self._parts.clear();
         for (at, part) in parts.into_iter().enumerate() {
             match part {
+                Part::Secrets => {
+                    self.shown.push(Shown::Secrets { names: self.file.secret_names() });
+                }
                 Part::Pairs(block) => {
                     let pairs = self.file.pairs(&block);
                     let rows = pairs.iter().map(|it| self.row(at, it, window, cx)).collect();
@@ -361,6 +381,11 @@ impl RequestView {
                     let typed: Vec<Pair> =
                         rows.iter().map(|it| it.pair(cx)).filter(|it| !it.key.is_empty()).collect();
                     if typed != pairs {
+                        remake = true;
+                    }
+                }
+                Shown::Secrets { names } => {
+                    if *names != self.file.secret_names() {
                         remake = true;
                     }
                 }
@@ -458,10 +483,44 @@ impl RequestView {
         cx.notify();
     }
 
+    /// An environment's name, as the store keys its secrets: its file's.
+    pub fn environment_name(&self) -> String {
+        self.path.file_stem().map(|it| it.to_string_lossy().into_owned()).unwrap_or_default()
+    }
+
+    /// The collection an environment's file is of: the folder above its own.
+    fn environment_root(&self) -> PathBuf {
+        let folder = self.path.parent().and_then(|it| it.parent());
+        folder.map(PathBuf::from).unwrap_or_default()
+    }
+
+    /// A variable of the environment made a secret: its value to the
+    /// system's secret store now, its name into `vars:secret` and out of the
+    /// file's `vars`.
+    pub fn make_secret(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let mut copy = self.file.clone();
+        let Some(value) = form::make_secret(&mut copy, name) else { return };
+        let (root, environment) = (self.environment_root(), self.environment_name());
+        self.hub.read(cx).secrets.set(Some(&value), &root, &environment, name);
+        self.edit(|file| *file = copy, window, cx);
+    }
+
+    /// A secret made a variable again: its value, read from the store, back in
+    /// the file.
+    pub fn make_plain(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let (root, environment) = (self.environment_root(), self.environment_name());
+        let value = self.hub.read(cx).secrets.value(&root, &environment, name).unwrap_or_default();
+        self.edit(|file| form::make_plain(file, name, &value), window, cx);
+    }
+
     pub fn show_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
         if self.tab != tab {
             self.tab = tab;
             self.refresh(true, window, cx);
+            if tab == Tab::Schema {
+                self.read_schema(false, cx);
+                self.show_response(window, cx);
+            }
         }
     }
 

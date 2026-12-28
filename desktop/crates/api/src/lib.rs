@@ -10,6 +10,7 @@
 //! | `form` | what the request view edits, as blocks of the file (pure) |
 //! | `request` | a request open: its file in an editor, a form over the text |
 //! | `send` | what a send is made of: the environment, its secrets, what runs left |
+//! | `graphql` | a GraphQL request's schema, read by introspection and shown as text |
 //! | `response` | a request's answer, its history and their differences |
 //! | `files` | a collection's files made, renamed, copied, imported, as Swift's (pure but for the files) |
 //! | `manage` | what the page does to the files: names asked, the Trash asked, a run begun |
@@ -27,6 +28,7 @@
 mod answers;
 mod files;
 mod form;
+mod graphql;
 mod hub;
 mod manage;
 mod page;

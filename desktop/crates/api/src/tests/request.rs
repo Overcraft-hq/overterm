@@ -24,7 +24,7 @@ fn a_query_typed_in_the_url_becomes_a_param(cx: &mut TestAppContext) {
     // The params' rows say it, and an edit there rewrites the URL.
     let value = stage.cx.update(|_, cx| match &request.read(cx).shown[0] {
         Shown::Rows { rows, .. } => rows[0].value.clone(),
-        Shown::Text { .. } => panic!("rows"),
+        _ => panic!("rows"),
     });
     stage.cx.update(|window, cx| window.focus(&value.focus_handle(cx), cx));
     stage.cx.run_until_parked();
@@ -68,7 +68,7 @@ fn the_text_and_the_form_follow_each_other(cx: &mut TestAppContext) {
             assert_eq!(block, "body:json");
             editor.clone()
         }
-        Shown::Rows { .. } => panic!("a text"),
+        _ => panic!("a text"),
     });
     stage.cx.update(|window, cx| {
         body.update(cx, |it, cx| it.set_text("{\"name\": \"Grace\"}", window, cx))

@@ -417,7 +417,7 @@ impl ApiPage {
         entries.push(Entry::Line);
         for (label, verb) in self.more_verbs(node) {
             entries.push(item(
-                label,
+                &label,
                 Box::new(move |it, window, cx| it.act(verb.clone(), window, cx)),
             ));
         }

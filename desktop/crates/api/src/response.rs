@@ -164,9 +164,60 @@ impl RequestView {
         }
     }
 
+    /// The Schema tab's words: the schema as text, or what stands in for it.
+    pub fn schema_words(&self, cx: &gpui::App) -> (String, bool) {
+        use crate::graphql::Known;
+        match self.hub.read(cx).schema(&self.ask()) {
+            Err(_) => ("Set the URL, then Refresh.".into(), false),
+            Ok((_, None)) => ("Set the URL, then Refresh.".into(), false),
+            Ok((_, Some(Known::Reading))) => ("Reading the schema…".into(), false),
+            Ok((_, Some(Known::Failed(why)))) => {
+                (format!("Couldn't read the schema: {why}"), false)
+            }
+            Ok((_, Some(Known::Read(schema)))) => (crate::graphql::text(&schema), true),
+        }
+    }
+
+    /// The schema read, where the Schema tab shows and it wasn't yet.
+    pub fn read_schema(&mut self, again: bool, cx: &mut Context<Self>) {
+        let ask = self.ask();
+        self.hub.update(cx, |it, cx| it.read_schema(&ask, again, cx));
+    }
+
+    fn show_schema(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tab != crate::form::Tab::Schema {
+            return;
+        }
+        let (text, is_schema) = self.schema_words(cx);
+        if !is_schema {
+            self.schema = None;
+            return;
+        }
+        match &self.schema {
+            Some(editor) => {
+                if *editor.read(cx).text() != *text.as_str() {
+                    editor.update(cx, |it, cx| it.set_text(text, window, cx));
+                }
+            }
+            None => {
+                let options = Options {
+                    name: "Schema".into(),
+                    language: overterm_syntax::Language::named("graphql"),
+                    read_only: true,
+                    breadcrumb: false,
+                    ..Options::default()
+                };
+                let editor =
+                    cx.new(|cx| EditorPane::with_text(text, options, Look::default(), window, cx));
+                self.schema = Some(editor);
+            }
+        }
+    }
+
     /// The response's editor, made or given its text again.
     pub(crate) fn show_response(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.undefined = self.undefined_now(cx);
+        self.show_schema(window, cx);
         let Some((text, language)) = self.response_text(cx) else {
             self.response = None;
             return cx.notify();

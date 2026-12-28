@@ -22,6 +22,7 @@ use crate::request::RequestView;
 use crate::tree::Node;
 use crate::{API, ApiPanel, Apis};
 
+mod graphql;
 mod manage;
 mod request;
 mod send;

@@ -18,6 +18,8 @@ use crate::tree::{self, Node};
 pub enum Naming {
     /// A request in this folder (a collection's root, or one of its folders).
     Request(PathBuf),
+    /// A GraphQL request in this folder.
+    Graphql(PathBuf),
     Folder(PathBuf),
     /// A request or a folder renamed.
     Rename(Node),
@@ -28,7 +30,7 @@ pub enum Naming {
 impl Naming {
     pub fn title(&self) -> &'static str {
         match self {
-            Naming::Request(_) => "New request's name",
+            Naming::Request(_) | Naming::Graphql(_) => "New request's name",
             Naming::Folder(_) => "New folder's name",
             Naming::Rename(_) => "New name",
             Naming::Collection => "New collection's name",
@@ -102,6 +104,10 @@ impl ApiPage {
         let done = match &naming {
             Naming::Request(folder) => {
                 files::new_request(collection(folder).as_ref(), folder, &name, None).map(Some)
+            }
+            Naming::Graphql(folder) => {
+                let file = overterm_api::bru::BruFile::new_graphql_request(&name, "", 1);
+                files::new_request(collection(folder).as_ref(), folder, &name, Some(file)).map(Some)
             }
             Naming::Folder(parent) => files::new_folder(parent, &name).map(|_| None),
             Naming::Rename(node) => self.rename(node, &name, cx).map(|moved| {
@@ -344,25 +350,35 @@ impl ApiPage {
     }
 
     /// The menu's lines for a line of the tree, beyond Open and Reload.
-    pub fn more_verbs(&self, node: &Node) -> Vec<(&'static str, Verb)> {
+    pub fn more_verbs(&self, node: &Node) -> Vec<(String, Verb)> {
         let folder = self.folder_of(node);
         let mut verbs = vec![
-            ("New Request", Verb::Name(Naming::Request(folder.clone()))),
-            ("New Folder", Verb::Name(Naming::Folder(folder.clone()))),
-            ("New Request from cURL on the Clipboard", Verb::Curl(folder)),
+            ("New Request".into(), Verb::Name(Naming::Request(folder.clone()))),
+            ("New GraphQL Request".into(), Verb::Name(Naming::Graphql(folder.clone()))),
+            ("New Folder".into(), Verb::Name(Naming::Folder(folder.clone()))),
+            ("New Request from cURL on the Clipboard".into(), Verb::Curl(folder)),
         ];
         match node {
             Node::Request(path) => {
-                verbs.push(("Rename…", Verb::Name(Naming::Rename(node.clone()))));
-                verbs.push(("Duplicate", Verb::Duplicate(path.clone())));
-                verbs.push(("Move to Trash…", Verb::Delete(node.clone())));
+                verbs.push(("Rename…".into(), Verb::Name(Naming::Rename(node.clone()))));
+                verbs.push(("Duplicate".into(), Verb::Duplicate(path.clone())));
+                verbs.push(("Move to Trash…".into(), Verb::Delete(node.clone())));
             }
             Node::Folder(_) => {
-                verbs.push(("Run Folder", Verb::Run(node.clone())));
-                verbs.push(("Rename…", Verb::Name(Naming::Rename(node.clone()))));
-                verbs.push(("Move to Trash…", Verb::Delete(node.clone())));
+                verbs.push(("Run Folder".into(), Verb::Run(node.clone())));
+                verbs.push(("Rename…".into(), Verb::Name(Naming::Rename(node.clone()))));
+                verbs.push(("Move to Trash…".into(), Verb::Delete(node.clone())));
             }
-            Node::Collection(_) => verbs.push(("Run Collection", Verb::Run(node.clone()))),
+            Node::Collection(root) => {
+                verbs.push(("Run Collection".into(), Verb::Run(node.clone())));
+                let collection = self.collections.iter().find(|it| it.root == *root);
+                for environment in
+                    collection.map(|it| it.environments.as_slice()).unwrap_or_default()
+                {
+                    let label = format!("Open Environment “{}”", environment.name);
+                    verbs.push((label, Verb::Open(environment.path.clone())));
+                }
+            }
         }
         verbs
     }
@@ -374,6 +390,9 @@ impl ApiPage {
             Verb::Duplicate(path) => self.duplicate(&path, cx),
             Verb::Delete(node) => self.ask_delete(node, window, cx),
             Verb::Run(node) => self.run(&node, cx),
+            Verb::Open(path) => {
+                self.open(&path, window, cx);
+            }
         }
     }
 }
@@ -386,4 +405,6 @@ pub enum Verb {
     Duplicate(PathBuf),
     Delete(Node),
     Run(Node),
+    /// A file of the collection's opened: an environment.
+    Open(PathBuf),
 }

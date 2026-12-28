@@ -417,7 +417,7 @@ impl RequestView {
 
     fn tabs(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
-        let tabs = Tab::of(self.kind).into_iter().map(|tab| {
+        let tabs = Tab::of(self.kind, &self.file).into_iter().map(|tab| {
             let count = tab.count(&self.file);
             let words =
                 if count > 0 { format!("{} {count}", tab.title()) } else { tab.title().to_owned() };
@@ -494,6 +494,16 @@ impl RequestView {
             } else {
                 boxed(&row.key, &theme).w(px(180.0)).flex_none().into_any_element()
             };
+            let secret =
+                (self.kind == Kind::Environment && block == crate::form::VARS).then(|| {
+                    let name = row.key.read(cx).text().to_owned();
+                    push("Secret", false, &theme)
+                        .debug_selector(move || format!("make secret {row_at}"))
+                        .h(px(20.0))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.make_secret(&name, window, cx)
+                        }))
+                });
             let remove =
                 button(("remove row", at * 1000 + row_at), Icon::CLOSE, px(18.0), "Remove", &theme)
                     .on_click(cx.listener(move |this, _, window, cx| {
@@ -506,6 +516,7 @@ impl RequestView {
                 .when(!is_path, |it| it.child(tick))
                 .child(key)
                 .child(boxed(&row.value, &theme).flex_1().min_w_0())
+                .children(secret)
                 .when(!is_path, |it| it.child(remove))
         });
         let add = (!is_path).then(|| {
@@ -518,6 +529,30 @@ impl RequestView {
         div().flex().flex_col().gap(px(4.0)).children(lines).children(add).into_any_element()
     }
 
+    /// An environment's secrets: names, "in the keychain", and the way back.
+    fn secrets(&self, names: &[String], cx: &mut Context<Self>) -> AnyElement {
+        let theme = self.theme;
+        let lines = names.iter().enumerate().map(|(at, name)| {
+            let plain = name.clone();
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(div().w(px(180.0)).flex_none().child(name.clone()))
+                .child(div().flex_1().text_color(theme.text3).child("•••• in the keychain"))
+                .child(
+                    push("Not Secret", false, &theme)
+                        .debug_selector(move || format!("make plain {at}"))
+                        .h(px(20.0))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.make_plain(&plain, window, cx)
+                        })),
+                )
+        });
+        let none = names.is_empty().then(|| div().text_color(theme.text3).child("None."));
+        div().flex().flex_col().gap(px(4.0)).children(lines).children(none).into_any_element()
+    }
+
     fn parts(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = self.theme;
         let parts: Vec<AnyElement> = self
@@ -525,10 +560,14 @@ impl RequestView {
             .iter()
             .enumerate()
             .map(|(at, shown)| {
-                let title = crate::form::Part::Pairs(shown.block().to_owned()).title();
+                let title = match shown {
+                    Shown::Secrets { .. } => crate::form::Part::Secrets.title(),
+                    _ => crate::form::Part::Pairs(shown.block().to_owned()).title(),
+                };
                 let header = (!title.is_empty())
                     .then(|| div().text_size(px(11.0)).text_color(theme.text3).child(title));
                 let body = match shown {
+                    Shown::Secrets { names } => self.secrets(names, cx),
                     Shown::Rows { block, rows } => {
                         if *block == PATH && rows.is_empty() {
                             return div().into_any_element();
@@ -555,6 +594,9 @@ impl RequestView {
                     .into_any_element()
             })
             .collect();
+        if self.tab == Tab::Schema {
+            return self.schema_part(cx);
+        }
         let none = parts.is_empty().then(|| {
             let words = match self.tab {
                 Tab::Body => "This request sends no body.",
@@ -575,6 +617,41 @@ impl RequestView {
             .overflow_y_scroll()
             .children(parts)
             .children(none)
+            .into_any_element()
+    }
+}
+
+impl RequestView {
+    /// The schema, or what stands in for it, and Refresh.
+    fn schema_part(&self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = self.theme;
+        let refresh = push("Refresh", false, &theme)
+            .debug_selector(|| "refresh schema".into())
+            .h(px(22.0))
+            .w(px(80.0))
+            .on_click(cx.listener(|this, _, _, cx| this.read_schema(true, cx)));
+        let body = match &self.schema {
+            Some(editor) => div()
+                .flex_1()
+                .min_h_0()
+                .rounded(px(5.0))
+                .border_1()
+                .border_color(theme.border)
+                .overflow_hidden()
+                .child(editor.clone())
+                .into_any_element(),
+            None => div().text_color(theme.text3).child(self.schema_words(cx).0).into_any_element(),
+        };
+        div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .px(px(10.0))
+            .py(px(8.0))
+            .child(refresh)
+            .child(body)
             .into_any_element()
     }
 }

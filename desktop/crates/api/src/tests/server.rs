@@ -55,8 +55,11 @@ impl Server {
                 let _ = reader.read_exact(&mut body);
                 request.body = String::from_utf8_lossy(&body).into_owned();
                 let path = request.line.split(' ').nth(1).unwrap_or("/").to_owned();
+                let introspects = request.body.contains("IntrospectionQuery");
                 kept.lock().unwrap().push(request);
-                let (status, body) = if path.starts_with("/missing") {
+                let (status, body) = if introspects {
+                    ("200 OK", crate::graphql::tests::ANSWER.to_owned())
+                } else if path.starts_with("/missing") {
                     ("404 Not Found", "{\"error\":\"nothing here\"}".to_owned())
                 } else {
                     ("200 OK", format!("{{\"path\":\"{path}\",\"ok\":true}}"))
