@@ -5,6 +5,8 @@
 
 use serde_json::{Map, Value};
 
+use crate::origin::Origin;
+
 /// The databases the client speaks — and the object stores it browses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
@@ -344,8 +346,8 @@ pub struct Connection {
     pub token_url: String,
     pub oauth_scope: String,
     pub kerberos_service: String,
-    /// Where it was made from, as the file has it: written back untouched.
-    pub origin: Option<Value>,
+    /// Where it was made from: written back as the file has it.
+    pub origin: Option<Origin>,
 }
 
 /// Why an entry of the file isn't a connection this version can read.
@@ -447,6 +449,25 @@ impl Connection {
                 && self.ssh_port.unwrap_or(22) == other.ssh_port.unwrap_or(22))
     }
 
+    /// Whether it says it came from a place that isn't `other`.
+    pub fn is_from_elsewhere(&self, other: Option<&Origin>) -> bool {
+        let (Some(origin), Some(other)) = (&self.origin, other) else { return false };
+        if origin.place().is_none() || other.place().is_none() {
+            return false;
+        }
+        !origin.is_same(Some(other))
+    }
+
+    /// As the form leaves it: another host, port, kind or tunnel than the
+    /// `original`'s is the person's own address, no longer its origin's.
+    pub fn edited(&self, original: &Connection) -> Connection {
+        let mut now = self.clone();
+        if !self.is_same_server(original) {
+            now.origin = None;
+        }
+        now
+    }
+
     /// One entry of the file, read as Swift's decoder reads it: a field
     /// missing or null takes its default; one of the wrong type, or a choice
     /// this version doesn't know, makes the entry unreadable — but for the
@@ -546,7 +567,7 @@ impl Connection {
             token_url: text("tokenURL", "")?,
             oauth_scope: text("oauthScope", "")?,
             kerberos_service: text("kerberosService", "")?,
-            origin: field("origin").cloned(),
+            origin: field("origin").map(Origin::read),
         })
     }
 
@@ -599,14 +620,14 @@ impl Connection {
         put("oauthScope", Value::from(self.oauth_scope.clone()));
         put("kerberosService", Value::from(self.kerberos_service.clone()));
         if let Some(origin) = &self.origin {
-            put("origin", origin.clone());
+            put("origin", origin.written().clone());
         }
         Value::Object(object)
     }
 }
 
 /// A number Swift's decoder takes for an `Int`: whole, and in range.
-fn whole(value: &Value) -> Option<i64> {
+pub(crate) fn whole(value: &Value) -> Option<i64> {
     let number = value.as_number()?;
     number.as_i64().or_else(|| {
         number.as_f64().filter(|it| it.fract() == 0.0 && it.abs() < 9.2e18).map(|it| it as i64)
