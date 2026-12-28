@@ -124,96 +124,125 @@ fn command(which: u8, text: &Rope, at: &[Selection]) -> Option<Edit> {
     }
 }
 
+/// Every step done to a buffer and to a plain `String` alike: the texts are
+/// the same after each, and undone and made again all the way.
+fn edits_and_undo(first: String, steps: Vec<Step>) -> Result<(), TestCaseError> {
+    let mut buffer = Buffer::new(first.as_str());
+    let mut plain = first.clone();
+    let mut caret = 0..0;
+    // Every caret the last edit left: Backspace takes out at each, as it
+    // does for a person with several.
+    let mut carets = vec![0..0];
+    // Every text a state had, by the state.
+    let mut seen = vec![(buffer.state(), first.clone())];
+    let mut saved = first.clone();
+    for step in steps {
+        let before = plain.clone();
+        let applied = match step {
+            Step::Edit(places, kind) => {
+                let mut ends: Vec<usize> = places
+                    .iter()
+                    .flat_map(|(a, b, _)| [place(&plain, a), place(&plain, b)])
+                    .collect();
+                ends.sort_unstable();
+                let changes: Vec<Change> = ends
+                    .chunks(2)
+                    .zip(places)
+                    .map(|(ends, (_, _, new))| Change::new(ends[0]..ends[1], new))
+                    .collect();
+                plain = plainly(&plain, &changes);
+                // From where the last left the carets, to one after each
+                // change: several places typed or taken out at, which the next
+                // may go on from.
+                let ends: Vec<_> = changes.iter().map(|it| it.range.end..it.range.end).collect();
+                Some(buffer.edit(Edit::carrying(changes, &ends), kind, &carets).unwrap())
+            }
+            Step::Type(new) => {
+                let change = [Change::new(caret.clone(), new)];
+                plain = plainly(&plain, &change);
+                let old = [caret.clone()];
+                let edit = Edit::carrying(change.to_vec(), &[caret.end..caret.end]);
+                Some(buffer.edit(edit, Kind::Typing, &old).unwrap())
+            }
+            Step::Backspace => {
+                let old = carets.clone();
+                let edit = commands::delete_character(buffer.text(), &old, commands::Direction::Up);
+                plain = plainly(&plain, &edit.changes);
+                Some(buffer.edit(edit, Kind::Deleting, &old).unwrap())
+            }
+            Step::Undo => buffer.undo(),
+            Step::Redo => buffer.redo(),
+            Step::Save => {
+                buffer.mark_saved(buffer.state());
+                saved = plain.clone();
+                None
+            }
+            Step::ReplaceAll(new) => {
+                let applied = buffer.replace_all(&Rope::from_str(&new), &[caret.clone()]);
+                plain = new;
+                Some(applied)
+            }
+            Step::Command(which, places) => {
+                let places = places.iter().map(|at| place(&plain, at)).collect::<Vec<_>>();
+                let old: Vec<_> = places
+                    .chunks(2)
+                    .map(|two| two[0].min(two[two.len() - 1])..two[0].max(two[two.len() - 1]))
+                    .collect();
+                command(which, buffer.text(), &old).map(|edit| {
+                    plain = plainly(&plain, &edit.changes);
+                    buffer.edit(edit, Kind::Command, &old).unwrap()
+                })
+            }
+        };
+        let now = buffer.text().to_string();
+        if let Some((_, text)) = seen.iter().find(|(state, _)| *state == buffer.state()) {
+            // Been here, by undo or redo: the text that was.
+            plain = text.clone();
+        } else {
+            seen.push((buffer.state(), plain.clone()));
+        }
+        prop_assert_eq!(&now, &plain);
+        if !buffer.is_edited() {
+            prop_assert_eq!(&now, &saved);
+        }
+        if let Some(applied) = applied {
+            follow(&before, &now, &applied.splices);
+            for one in &applied.selections {
+                prop_assert!(one.start <= one.end && one.end <= now.len());
+                prop_assert!(now.is_char_boundary(one.start) && now.is_char_boundary(one.end));
+            }
+            caret = applied.selections.last().cloned().unwrap_or(0..0);
+            carets =
+                if applied.selections.is_empty() { vec![0..0] } else { applied.selections.clone() };
+        }
+    }
+    while buffer.undo().is_some() {}
+    prop_assert_eq!(buffer.text().to_string(), first);
+    while buffer.redo().is_some() {}
+    let (_, last) = seen.iter().find(|(state, _)| *state == buffer.state()).unwrap();
+    prop_assert_eq!(&buffer.text().to_string(), last);
+    buffer.text().assert_invariants();
+    Ok(())
+}
+
+/// Edits and Backspace at several places, of one kind, so that they go on
+/// from one another as a step.
+fn close_step() -> impl Strategy<Value = Step> {
+    let change = (any::<Index>(), any::<Index>(), "[x-z]{0,2}");
+    let kind = prop_oneof![Just(Kind::Typing), Just(Kind::Deleting)];
+    prop_oneof![
+        2 => (proptest::collection::vec(change, 1..4), kind).prop_map(|(c, k)| Step::Edit(c, k)),
+        3 => Just(Step::Backspace),
+        1 => Just(Step::Undo),
+    ]
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..Default::default() })]
 
     #[test]
     fn edits_never_corrupt_the_text(first in text(), steps in proptest::collection::vec(step(), 1..40)) {
-        let mut buffer = Buffer::new(first.as_str());
-        let mut plain = first.clone();
-        let mut caret = 0..0;
-        // Every text a state had, by the state.
-        let mut seen = vec![(buffer.state(), first.clone())];
-        let mut saved = first.clone();
-        for step in steps {
-            let before = plain.clone();
-            let applied = match step {
-                Step::Edit(places, kind) => {
-                    let mut ends: Vec<usize> =
-                        places.iter().flat_map(|(a, b, _)| [place(&plain, a), place(&plain, b)]).collect();
-                    ends.sort_unstable();
-                    let changes: Vec<Change> = ends
-                        .chunks(2)
-                        .zip(places)
-                        .map(|(ends, (_, _, new))| Change::new(ends[0]..ends[1], new))
-                        .collect();
-                    plain = plainly(&plain, &changes);
-                    let old = [caret.clone()];
-                    Some(buffer.edit(Edit::carrying(changes, &old), kind, &old).unwrap())
-                }
-                Step::Type(new) => {
-                    let change = [Change::new(caret.clone(), new)];
-                    plain = plainly(&plain, &change);
-                    let old = [caret.clone()];
-                    let edit = Edit::carrying(change.to_vec(), &[caret.end..caret.end]);
-                    Some(buffer.edit(edit, Kind::Typing, &old).unwrap())
-                }
-                Step::Backspace => {
-                    let old = [caret.clone()];
-                    let edit = commands::delete_character(
-                        buffer.text(), &old, commands::Direction::Up);
-                    plain = plainly(&plain, &edit.changes);
-                    Some(buffer.edit(edit, Kind::Deleting, &old).unwrap())
-                }
-                Step::Undo => buffer.undo(),
-                Step::Redo => buffer.redo(),
-                Step::Save => {
-                    buffer.mark_saved(buffer.state());
-                    saved = plain.clone();
-                    None
-                }
-                Step::ReplaceAll(new) => {
-                    let applied = buffer.replace_all(&Rope::from_str(&new), &[caret.clone()]);
-                    plain = new;
-                    Some(applied)
-                }
-                Step::Command(which, places) => {
-                    let places = places.iter().map(|at| place(&plain, at)).collect::<Vec<_>>();
-                    let old: Vec<_> = places.chunks(2)
-                        .map(|two| two[0].min(two[two.len() - 1])..two[0].max(two[two.len() - 1]))
-                        .collect();
-                    command(which, buffer.text(), &old).map(|edit| {
-                        plain = plainly(&plain, &edit.changes);
-                        buffer.edit(edit, Kind::Command, &old).unwrap()
-                    })
-                }
-            };
-            let now = buffer.text().to_string();
-            if let Some((_, text)) = seen.iter().find(|(state, _)| *state == buffer.state()) {
-                // Been here, by undo or redo: the text that was.
-                plain = text.clone();
-            } else {
-                seen.push((buffer.state(), plain.clone()));
-            }
-            prop_assert_eq!(&now, &plain);
-            if !buffer.is_edited() {
-                prop_assert_eq!(&now, &saved);
-            }
-            if let Some(applied) = applied {
-                follow(&before, &now, &applied.splices);
-                for one in &applied.selections {
-                    prop_assert!(one.start <= one.end && one.end <= now.len());
-                    prop_assert!(now.is_char_boundary(one.start) && now.is_char_boundary(one.end));
-                }
-                caret = applied.selections.last().cloned().unwrap_or(0..0);
-            }
-        }
-        while buffer.undo().is_some() {}
-        prop_assert_eq!(buffer.text().to_string(), first);
-        while buffer.redo().is_some() {}
-        let (_, last) = seen.iter().find(|(state, _)| *state == buffer.state()).unwrap();
-        prop_assert_eq!(&buffer.text().to_string(), last);
-        buffer.text().assert_invariants();
+        edits_and_undo(first, steps)?;
     }
 
     #[test]
@@ -396,5 +425,24 @@ proptest! {
         });
         expected.dedup();
         prop_assert_eq!(matches, expected);
+    }
+}
+
+proptest! {
+    // Small and quick, and what it finds is rare: many of them.
+    #![proptest_config(ProptestConfig {
+        cases: 20_000,
+        failure_persistence: None,
+        ..Default::default()
+    })]
+
+    /// A few letters, so that places often touch: one taken out beside
+    /// another's text, a step that goes on from the last at several.
+    #[test]
+    fn edits_close_together_never_corrupt_the_text(
+        first in "[a-c]{0,6}",
+        steps in proptest::collection::vec(close_step(), 1..12),
+    ) {
+        edits_and_undo(first, steps)?;
     }
 }
