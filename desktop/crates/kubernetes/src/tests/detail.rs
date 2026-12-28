@@ -217,6 +217,47 @@ fn what_is_shown_has_no_secret_in_it(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn it_is_shown_as_served_where_that_is_asked_for(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    stage.deployments();
+    stage.keys("down");
+    stage.types("i");
+    let served = |it: &mut Stage| {
+        it.update(|it, _, _| {
+            let served = it.opened_detail()?.served.as_ref()?;
+            Some(served.came.as_ref()?.as_ref().ok()?.whole())
+        })
+    };
+    stage.until("its YAML is drawn", |it| it.cx.debug_bounds("as served").is_some());
+    let gets =
+        |it: &Stage| it.fake.asked().iter().filter(|it| it.ends_with("/deployments/cart")).count();
+    let before = gets(&stage);
+    stage.waits();
+    assert_eq!((gets(&stage), served(&mut stage)), (before, None));
+    stage.press("as served");
+    stage.until("it is read", |it| served(it).is_some());
+    let text = served(&mut stage).unwrap();
+    assert!(text.contains("last-applied"), "{text}");
+    assert!(!text.contains("hunter22") && !text.contains("ghp_fake"), "{text}");
+    assert_eq!(gets(&stage), before + 1);
+    // Another tab, and a page that goes, let go of it; so does a second press.
+    stage.types("v");
+    stage.types("i");
+    assert_eq!(served(&mut stage), None);
+    for goes in [true, false] {
+        stage.press("as served");
+        stage.until("it is read", |it| served(it).is_some());
+        if goes {
+            stage.toggle();
+            stage.toggle();
+        } else {
+            stage.press("as served");
+        }
+        assert_eq!(served(&mut stage), None);
+    }
+}
+
+#[gpui::test]
 fn a_pod_opens_at_its_log(cx: &mut TestAppContext) {
     let mut stage = Stage::spoken(cx);
     stage.keys("down enter");
@@ -250,6 +291,7 @@ fn a_logs_errors_are_held_above_it(cx: &mut TestAppContext) {
     let mut stage = Stage::spoken(cx);
     stage.keys("down enter");
     stage.until("its log", |it| it.log().lines().count() == 4);
+    stage.until("it is drawn", |it| it.cx.debug_bounds("log errors").is_some());
     stage.press("log errors");
     stage.press("error 0");
     let pins = |it: &mut Stage| it.update(|it, _, _| it.opened_detail().unwrap().pins.clone());

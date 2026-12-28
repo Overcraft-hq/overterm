@@ -2978,6 +2978,9 @@ cluster, kind and namespaces it looks at.
   before anything else sees it (`helm::opened`); a part of a manifest that can't be read
   whole is left out, and said. On production the person is asked first, once. Of any other
   Secret only the name is known.
+- **An object's YAML is without who wrote what and without `kubectl`'s copy of it.** "As
+  served" asks for the object once more and shows both (`detail/served`), until it is pressed
+  again; what looks secret in the copy is masked too, and a Secret has none.
 - **Who may reach a pod** (`reach`) is told by the standard NetworkPolicies and says so above
   each answer. A rule that can't be read allows nothing; what isn't known is undecided.
 - **Space is a glance** (`quick`): each part asked for once, and not for a row that somebody

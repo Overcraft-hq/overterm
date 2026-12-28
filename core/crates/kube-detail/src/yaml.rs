@@ -6,6 +6,7 @@
 //! look like passwords by their names are masked in it.
 
 mod read;
+mod served;
 
 use std::fmt::Write as _;
 use std::sync::LazyLock;
@@ -15,6 +16,7 @@ use regex::Regex;
 use serde_json::{Map, Value};
 
 pub use read::read;
+pub use served::as_served;
 
 use crate::object::Object;
 

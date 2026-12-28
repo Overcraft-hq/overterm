@@ -8,6 +8,7 @@ pub mod metrics;
 mod overview;
 mod reach;
 mod runs;
+pub mod served;
 pub mod text;
 pub mod usage;
 pub mod view;
@@ -44,6 +45,8 @@ pub struct Opened {
     /// The pods it selects, while they are listed or their logs are read.
     pub pods: Option<(Selectors, Followed)>,
     pub yaml: Option<text::Text>,
+    /// The same as the server sent it, while somebody has asked to see that.
+    pub served: Option<served::Served>,
     pub picked: logs::Picked,
     /// Lines that are held above its log.
     pub pins: Vec<overterm_logs::errors::Pin>,
@@ -158,6 +161,7 @@ impl Page {
             _runs: cx.background_executor().spawn(runs),
             pods: None,
             yaml: None,
+            served: None,
             picked: logs::Picked::default(),
             pins: Vec::new(),
             form: None,
@@ -184,6 +188,9 @@ impl Page {
                 }
                 detail.look(tab, is_shown);
             });
+        }
+        if let Some(opened) = self.opened_detail_mut().filter(|_| !is_shown || tab != Tab::Yaml) {
+            opened.served = None;
         }
         self.follow_pods(cx);
         self.chart_again(cx);

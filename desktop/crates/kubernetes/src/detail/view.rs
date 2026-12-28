@@ -1,6 +1,6 @@
 //! The detail's frame: what shows, its tabs, and why there is nothing yet.
 
-use gpui::accesskit::Role;
+use gpui::accesskit::{Role, Toggled};
 use gpui::{AnyElement, Context, Div, FontWeight, SharedString, Stateful, div, prelude::*, px};
 use overterm_kube_detail::detail::State;
 use overterm_kube_detail::tab::Tab;
@@ -257,6 +257,9 @@ impl Page {
         if let Some(opened) = self.opened_detail() {
             opened.kept.with(|it, _| it.refresh());
         }
+        if self.opened_detail().is_some_and(|it| it.served.is_some()) {
+            self.read_served(cx);
+        }
         cx.notify();
     }
 
@@ -270,20 +273,47 @@ impl Page {
                 .then(|| super::text::Text::new(of, &overterm_kube_detail::yaml::shown(object)))
         });
         opened.yaml = made.or(opened.yaml.take());
-        let Some(text) = &opened.yaml else {
-            return alone("There is nothing to show.", &theme).into_any_element();
+        let has_more = opened.kept.read(|it| it.object().is_some_and(|it| it.has_more));
+        let text = match opened.served.as_ref().map(|it| &it.came) {
+            None => opened.yaml.as_ref().ok_or("There is nothing to show."),
+            Some(None) => Err("Reading it…"),
+            Some(Some(came)) => came.as_ref().map_err(|why| &**why),
         };
-        let lines = super::text::yaml(text, &opened.lines, &theme);
-        let says = "Without managedFields and the last-applied annotation · secret-looking env \
-                    values hidden";
+        let is_served = opened.served.is_some();
+        let lines = match text {
+            Ok(text) => super::text::yaml(text, &opened.lines, &theme),
+            Err(why) => alone(why.to_owned(), &theme).into_any_element(),
+        };
+        let says = match is_served {
+            true => "As the server sent it · secret-looking env values hidden",
+            false => {
+                "Without managedFields and the last-applied annotation · secret-looking env values \
+                 hidden"
+            }
+        };
+        let words = if is_served { "✓ As served" } else { "As served" };
+        let served = (has_more || is_served).then(|| {
+            push(words, false, &theme)
+                .id("as served")
+                .debug_selector(|| "as served".into())
+                .role(Role::CheckBox)
+                .aria_label("As served")
+                .aria_toggled(if is_served { Toggled::True } else { Toggled::False })
+                .tooltip(tip("With who wrote which field, and kubectl's copy of it", &theme))
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_served(cx)))
+        });
         let copy = push("Copy", false, &theme).on_click(cx.listener(|this, _, _, cx| {
-            let text = this.opened_detail().and_then(|it| Some(it.yaml.as_ref()?.whole()));
+            let text = this.opened_detail().and_then(|it| match &it.served {
+                Some(served) => Some(served.came.as_ref()?.as_ref().ok()?.whole()),
+                None => Some(it.yaml.as_ref()?.whole()),
+            });
             if let Some(text) = text {
                 this.copy(text, cx);
                 this.say("Copied.", cx);
             }
         }));
-        let bar = bar(&theme).child(div().flex_1().min_w_0().truncate().child(says)).child(copy);
+        let says = div().flex_1().min_w_0().truncate().child(says);
+        let bar = bar(&theme).child(says).children(served).child(copy);
         div()
             .size_full()
             .flex()
