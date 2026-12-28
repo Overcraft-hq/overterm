@@ -219,7 +219,7 @@ impl Stage {
 
     /// What Prometheus was asked, as it was written.
     fn queries(&self) -> Vec<String> {
-        let asked = self.fake.asked().into_iter().filter(|it| it.contains(PROMETHEUS));
+        let asked = self.all_asked().into_iter().filter(|it| it.contains(PROMETHEUS));
         asked.map(|it| unescaped(&it)).collect()
     }
 
@@ -426,7 +426,7 @@ fn a_chart_leads_to_what_was_logged_then(cx: &mut TestAppContext) {
     stage.types("m");
     stage.update(|it, _, cx| it.log_from(Some("proxy".into()), 1_793_700_123_456, cx));
     stage.until("its log from then", |it| it.asked("container=proxy&sinceTime=") == 1);
-    let asked = stage.fake.asked().into_iter().rfind(|it| it.contains("/log?")).unwrap();
+    let asked = stage.all_asked().into_iter().rfind(|it| it.contains("/log?")).unwrap();
     assert!(asked.contains("limitBytes=8388608") && !asked.contains("follow"), "{asked}");
     let line = stage.update(|it, _, _| it.detail_as_kubectl()).unwrap();
     assert!(line.contains("-c proxy --since-time=2026-"), "{line}");

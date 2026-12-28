@@ -79,8 +79,8 @@ fn a_namespaces_changes_lead_to_what_changed(cx: &mut TestAppContext) {
     assert_eq!(count(&mut stage), Some(7));
     assert_eq!(stage.asked("/replicasets?"), 1, "it was all read at once");
     let secrets: Vec<_> =
-        stage.fake.requests().into_iter().filter(|it| it.path.contains("/secrets")).collect();
-    assert!(secrets.iter().all(|it| it.path.contains("owner%3Dhelm")), "{secrets:?}");
+        stage.all_asked().into_iter().filter(|it| it.contains("/secrets")).collect();
+    assert!(secrets.iter().all(|it| it.contains("owner%3Dhelm")), "{secrets:?}");
     stage.press("change 0");
     let name = stage.update(|it, _, _| it.opened_detail().map(|it| it.place.name.clone()));
     assert_eq!(name.as_deref(), Some("cart-7f9"));
