@@ -72,6 +72,30 @@ package struct TerraformRootSettings: Equatable, Sendable {
         key(for: path, among: roots.keys).flatMap { roots[$0] }
     }
 
+    /// `path`'s settings when more than one key names its folder
+    /// (`envs/prod/` and `envs/dev/../prod`): the strongest guard of them
+    /// all — production if any says so, plan only if any is — so a second
+    /// spelling never loosens what the first one set. Pure.
+    package static func entry(for path: String, in roots: [String: TerraformRootSettings]) -> TerraformRootSettings? {
+        let keys = equivalentKeys(for: path, among: roots.keys)
+        let entries = keys.compactMap { roots[$0] }
+        guard var merged = entries.first else { return nil }
+        let classes = entries.compactMap(\.rootClass)
+        merged.rootClass = classes.contains(.production) ? .production : classes.first
+        merged.writable = entries.allSatisfy(\.writable)
+        merged.displayName = entries.lazy.compactMap(\.displayName).first
+        return merged
+    }
+
+    /// Every key of `keys` that names `path`'s folder, the one written just
+    /// so first, then the others sorted: the same folder said another way,
+    /// or in other letters (`key`).
+    package static func equivalentKeys(for path: String, among keys: some Collection<String>) -> [String] {
+        let plain = plain(path)
+        let others = keys.sorted().filter { $0 != path && Self.plain($0).caseInsensitiveCompare(plain) == .orderedSame }
+        return (keys.contains(path) ? [path] : []) + others.filter { Self.plain($0) == plain } + others.filter { Self.plain($0) != plain }
+    }
+
     /// Which of `keys` is `path`'s: the one written just so, else the same
     /// folder said another way — `./envs/prod`, `envs/prod/`,
     /// `envs/dev/../prod`, "." for the top, whose path is "" —, else in
