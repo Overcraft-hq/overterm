@@ -3526,6 +3526,22 @@ which section it shows and what the person made of each.
   update current with no second question. A row says `update` or `differs`; an image's
   Overview says where each tag stands (Registry), digests compared. Pull Update and Pull Again
   are typed into a tab, where the CLI signs in.
+- **A project's Up looks at the ports first** (`u`, `compose`): Compose is asked which host
+  ports the stack would publish (`Cli::stack_config`, every profile's), each looked for among
+  the other stacks' containers and on this computer (`compose_ports::taken`, a bind probe,
+  `is_bound`); one taken, or a name another checkout's stack has, asks first. Up on Free Ports
+  (`U`) writes an override into Overterm's support folder (`overterm_docker::port_store`,
+  `Compose/Ports`: `index.json` and one `<project>-<hash>.yaml` a checkout) and runs the stack
+  under its own name on free ports; every later Up, Watch and command that reads the files
+  passes it after the checkout's files, a forgotten one's path left out. The repository's
+  compose files are never written. Back to the File's Ports… forgets it, asked first; Up as
+  Written skips the look. It needs Compose 2.24.4 (`!override`).
+- **What only the files say** (`overterm_docker::facts`): which services `compose watch`
+  watches and the profiles, asked of Compose when a project's verbs are drawn and kept for the
+  page's life; Watch in a Tab (`w`) and Up With Profile “…” come from them.
+- **The checkout's stack before it runs**: the tab in front's checkout (`Panel::look_at`), its
+  compose files as `docker compose config` reads them, read only while the page shows; listed
+  first as “not created yet” with its Up until a project takes its place.
 - **An agent's brief** (`overterm_docker::briefing`, Swift's `DockerAgentBriefing`): Ask Why's
   — the container's inspect (`brief::about`, what it is and how it ended, a line each), its
   last log lines and its compose service, every word scrubbed of its env's secrets — and the
