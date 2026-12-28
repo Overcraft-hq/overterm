@@ -1,0 +1,7 @@
+{"answer":{"anchor":4,"contains":[4],"head":4,"path":"a.go","range":[4,4]},"input":[{"extending":false,"id":4,"path":"a.go"}]}
+{"answer":{"anchor":4,"contains":[4,5,6,7,8,9],"head":9,"path":"a.go","range":[4,9]},"input":[{"extending":false,"id":4,"path":"a.go"},{"extending":true,"id":9,"path":"a.go"}]}
+{"answer":{"anchor":9,"contains":[2,3,4,5,6,7,8,9],"head":2,"path":"a.go","range":[2,9]},"input":[{"extending":false,"id":9,"path":"a.go"},{"extending":true,"id":2,"path":"a.go"}]}
+{"answer":{"anchor":9,"contains":[9],"head":9,"path":"b.go","range":[9,9]},"input":[{"extending":false,"id":4,"path":"a.go"},{"extending":true,"id":9,"path":"b.go"}]}
+{"answer":{"anchor":9,"contains":[9],"head":9,"path":"a.go","range":[9,9]},"input":[{"extending":false,"id":4,"path":"a.go"},{"extending":false,"id":9,"path":"a.go"}]}
+{"answer":{"anchor":3,"contains":[3],"head":3,"path":"a.go","range":[3,3]},"input":[{"extending":true,"id":3,"path":"a.go"}]}
+{"answer":{"anchor":4,"contains":[1,2,3,4],"head":1,"path":"a.go","range":[1,4]},"input":[{"extending":false,"id":4,"path":"a.go"},{"extending":true,"id":9,"path":"a.go"},{"extending":true,"id":1,"path":"a.go"}]}
