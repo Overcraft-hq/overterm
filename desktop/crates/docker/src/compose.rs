@@ -779,8 +779,7 @@ fn plan(
             }
         }
     }
-    let taken: HashMap<PortKey, Holder> =
-        compose_ports::taken(&wanted, containers, own, is_bound);
+    let taken: HashMap<PortKey, Holder> = compose_ports::taken(&wanted, containers, own, is_bound);
     let active = compose_ports::active_profiles(&dot_env(Path::new(folder)), profiles);
     let is_free =
         |port: i64, proto: &str| compose_ports::is_free(port, proto, containers, own, is_bound);

@@ -244,6 +244,9 @@ struct State {
     removal_delay: Option<Duration>,
     /// Execs made: the container, the command, and what it exited with once run.
     execs: Vec<(String, Vec<String>, Option<i64>)>,
+    /// Docker Desktop's model runner, under `/exp/vDD4.40`: its `/models`,
+    /// `/engines/ps` and `/engines/df`. None: it is off (503).
+    runner: Option<(Value, Value, Value)>,
 }
 
 /// Where the fake listens.
@@ -319,8 +322,14 @@ impl FakeEngine {
             removing: Vec::new(),
             removal_delay: None,
             execs: Vec::new(),
+            runner: None,
         };
         FakeEngine { state: Arc::new(Mutex::new(state)), stopped: Arc::default(), listening }
+    }
+
+    /// Docker Desktop's model runner on, answering these.
+    pub fn set_runner(&self, models: Value, running: Value, usage: Value) {
+        lock(&self.state).runner = Some((models, running, usage));
     }
 
     pub fn listening(&self) -> &Listening {
@@ -717,6 +726,15 @@ fn route(method: &str, full: &str, body: &[u8], state: &Mutex<State>) -> Answer 
     state.removing.retain(|(_, at)| *at > now);
     state.containers.retain(|it| !gone.contains(&it.id));
     match (method, parts.as_slice()) {
+        ("GET", ["", "exp", "vDD4.40", rest @ ..]) => match (&state.runner, rest) {
+            (None, _) => {
+                Answer::json(503, &json!({"message": "Docker Model Runner is not running"}))
+            }
+            (Some((models, _, _)), ["models"]) => Answer::json(200, models),
+            (Some((_, running, _)), ["engines", "ps"]) => Answer::json(200, running),
+            (Some((_, _, usage)), ["engines", "df"]) => Answer::json(200, usage),
+            _ => Answer::json(404, &json!({"message": "not found"})),
+        },
         ("GET", ["info"]) => Answer::json(
             200,
             &json!({"Name": "fake", "OperatingSystem": "Fake Engine", "ServerVersion": "27.0.0", "Architecture": "aarch64", "OSType": "linux"}),

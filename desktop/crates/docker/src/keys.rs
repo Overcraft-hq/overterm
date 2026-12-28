@@ -40,6 +40,9 @@ pub const PLACES: [Place<Section>; Section::ALL.len()] = [
     Place { id: Section::Images, name: "images", title: "Images", aliases: &[] },
     Place { id: Section::Volumes, name: "volumes", title: "Volumes", aliases: &[] },
     Place { id: Section::Networks, name: "networks", title: "Networks", aliases: &[] },
+    Place { id: Section::Builds, name: "builds", title: "Builds", aliases: &["buildx"] },
+    Place { id: Section::Models, name: "models", title: "Models", aliases: &["model"] },
+    Place { id: Section::Apple, name: "apple", title: "Apple Containers", aliases: &["container"] },
 ];
 
 const SECTIONS: &str = "Sections";
@@ -47,11 +50,19 @@ const NAVIGATION: &str = "Navigation";
 const ROW: &str = "The selection";
 const PAGE: &str = "The page";
 
-pub const KEYS: [Key; 13] = [
+pub const KEYS: [Key; 16] = [
     key(SECTIONS, "1", Does::Show(Section::Containers), "Containers"),
     key(SECTIONS, "2", Does::Show(Section::Images), "Images"),
     key(SECTIONS, "3", Does::Show(Section::Volumes), "Volumes"),
     key(SECTIONS, "4", Does::Show(Section::Networks), "Networks"),
+    key(SECTIONS, "5", Does::Show(Section::Builds), "Builds"),
+    key(SECTIONS, "6", Does::Show(Section::Models), "Models"),
+    key(
+        SECTIONS,
+        "7",
+        Does::Show(Section::Apple),
+        "Apple Containers — when Apple's container is installed",
+    ),
     key(
         NAVIGATION,
         "/",

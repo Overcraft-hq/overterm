@@ -29,6 +29,9 @@ fn picture(section: Section) -> Icon {
         Section::Images => Icon::LIST,
         Section::Volumes => Icon::DISK,
         Section::Networks => Icon::BRANCH,
+        Section::Builds => Icon::PLAN,
+        Section::Models => Icon::DISC,
+        Section::Apple => Icon::RING,
     }
 }
 
@@ -87,7 +90,9 @@ impl DockerPage {
 
     fn side(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let theme = self.theme;
-        let sections = Section::ALL.map(|section| self.section_row(section, cx));
+        let has_apple = self.apple_tool(cx).is_some() || self.section == Section::Apple;
+        let shown = Section::ALL.into_iter().filter(|it| *it != Section::Apple || has_apple);
+        let sections: Vec<_> = shown.map(|section| self.section_row(section, cx)).collect();
         let (said, tone) = self.engine_words(cx);
         let source = self.hub.read(cx).snapshot.endpoint.as_ref().map(|it| it.source.clone());
         let engine = div()
@@ -162,6 +167,9 @@ impl DockerPage {
                 let all = match section {
                     Section::Images => snapshot.images.len(),
                     Section::Volumes => snapshot.volumes.len(),
+                    Section::Builds => self.extra.builds.len(),
+                    Section::Models => self.extra.models.as_ref().map_or(0, |it| it.models.len()),
+                    Section::Apple => self.extra.apple.len(),
                     _ => snapshot.networks.len(),
                 };
                 if filtered {
@@ -241,7 +249,13 @@ impl DockerPage {
         let snapshot = &self.hub.read(cx).snapshot;
         let filtered = !self.part().filter.trim().is_empty();
         let cannot = self.hub.read(cx).cannot.clone();
+        let extra = if self.section.is_engines() || filtered { None } else { self.extra_empty() };
         let (title, words): (String, String) = match &snapshot.connection {
+            _ if let Some(said) = extra => said,
+            _ if self.section == Section::Apple => (
+                "No Apple containers".into(),
+                "Apple's container has none: container run makes one.".into(),
+            ),
             _ if let Some(cannot) = cannot => ("Docker isn't reached".into(), cannot),
             EngineConnection::Off => (
                 "Docker isn't reached".into(),
@@ -315,6 +329,45 @@ impl DockerPage {
                     ))
                     .into_any_element();
                 (network.name.clone(), body)
+            }
+            Name::Build(reference) => {
+                let record = self.extra.builds.iter().find(|it| it.r#ref == *reference)?.clone();
+                (record.name.clone(), self.build_detail_body(&record))
+            }
+            Name::Model(id) => {
+                let contents = self.extra.models.as_ref()?;
+                let model = contents.models.iter().find(|it| it.id == *id)?;
+                let loaded = contents.running.iter().any(|it| it.runs(model));
+                let endpoints = self.model_endpoints();
+                let body = div()
+                    .p(px(12.0))
+                    .child(fact("Reference", model.reference(), &theme))
+                    .child(fact("ID", model.short_id(), &theme))
+                    .child(fact("Model", model.summary(), &theme))
+                    .child(fact("State", if loaded { "loaded" } else { "on disk" }, &theme))
+                    .child(fact("Created", rows::date(model.created), &theme))
+                    .children(endpoints.clone().map(|it| fact("From a container", it.0, &theme)))
+                    .children(endpoints.and_then(|it| it.1).map(|it| fact("From here", it, &theme)))
+                    .into_any_element();
+                (model.name(), body)
+            }
+            Name::Apple(id) => {
+                let container = self.extra.apple.iter().find(|it| it.id == *id)?;
+                let ports: Vec<String> =
+                    container.ports.iter().map(overterm_docker::apple::Port::label).collect();
+                let body = div()
+                    .p(px(12.0))
+                    .child(fact("State", container.state.word(), &theme))
+                    .child(fact("Image", container.image.clone(), &theme))
+                    .children(container.address().map(|it| fact("Address", it.to_owned(), &theme)))
+                    .children((!ports.is_empty()).then(|| fact("Ports", ports.join(", "), &theme)))
+                    .children(
+                        (!container.command.is_empty())
+                            .then(|| fact("Command", container.command.join(" "), &theme)),
+                    )
+                    .children(container.platform.clone().map(|it| fact("Platform", it, &theme)))
+                    .into_any_element();
+                (container.id.clone(), body)
             }
             Name::Group(_) => return None,
         };

@@ -3542,6 +3542,17 @@ which section it shows and what the person made of each.
 - **The checkout's stack before it runs**: the tab in front's checkout (`Panel::look_at`), its
   compose files as `docker compose config` reads them, read only while the page shows; listed
   first as “not created yet” with its Up until a project takes its place.
+- **Builds, Models, Apple Containers** (5–7, `sections`): read by the page itself, only while
+  the section shows on a page on screen, every three seconds. Builds is buildx's history
+  (`Cli::build_records`); a build's detail reads its inspect and follows its log
+  (`build_log`, `BuildProgress`) while it shows; Follow Log in a Tab (`t`). Models is Docker
+  Model Runner's own API (`overterm_docker::model_runner`: Docker Desktop's under
+  `/exp/vDD4.40` on the engine's socket, an engine's `docker/model-runner` container at its
+  port), never `docker model`, which installs a runner the first time it runs; an engine
+  with none says what installs one; Run in a Tab, Copy Endpoint. Apple Containers is listed
+  only while Apple's `container` is where its installer puts it (`/usr/local/bin`; an
+  isolated run only `OVERTERM_APPLE_CONTAINER`'s): Start and Stop (`s`) run it, Kill and
+  Remove ask first, Shell (`e`) and logs (`t`) are typed into a tab.
 - **An agent's brief** (`overterm_docker::briefing`, Swift's `DockerAgentBriefing`): Ask Why's
   — the container's inspect (`brief::about`, what it is and how it ended, a line each), its
   last log lines and its compose service, every word scrubbed of its env's secrets — and the

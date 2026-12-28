@@ -41,6 +41,9 @@ impl DockerPage {
             usages: hub.usages.clone(),
             remote_host: hub.snapshot.published_host.clone(),
             planned: self.planned.clone(),
+            builds: self.extra.builds.clone(),
+            models: self.extra.models.clone(),
+            apple: self.extra.apple.clone(),
         }
     }
 }
