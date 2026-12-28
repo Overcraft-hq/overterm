@@ -858,11 +858,9 @@ impl Render for DiskPage {
             }
         };
         let (banner, status) = (self.banner(cx), self.status());
-        let body = div()
+        let body = resource_list::beside_side(div())
             .flex()
             .flex_col()
-            .flex_1()
-            .min_w_0()
             .h_full()
             .child(self.head(cx))
             .child(line().h(px(1.0)).w_full())

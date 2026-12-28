@@ -2186,11 +2186,13 @@ Nothing in `overterm-window` changes for it. Besides that there are:
   it has that already.
 - `Workspace::close_aside`: for the view's own ×.
 
-**A terminal beside it has 80 columns at least**, in its own letters. In a
-narrower window the view gets narrower first, down to 340 points; where that
-isn't enough it lies over the terminal, which keeps its size. **A page is never
-covered**: it gets narrower itself, down to 440 points beside a view, and where
-there is no room for both the one that was opened last closes the other. Each view is as
+**It lies over nothing.** In a narrower window the view gets narrower first, down
+to 340 points, so that a terminal beside it keeps 80 columns in its own letters;
+after that the terminal gets narrower, down to 440 points, as a page does. Where
+there is no room for both, what was opened last closes the other: a view closes
+the page, and beside a terminal the sidebar's panel, whose rail stays; a page or
+a panel closes the view. Dragging the window's edge closes nothing: what is there
+shares what is left. Each view is as
 wide as the person dragged it, a double click on its edge undoes that, and both
 the widths and what stood there are kept (`kept` in `app`). The notice in the
 corner lies beside it.

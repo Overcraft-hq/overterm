@@ -716,11 +716,11 @@ fn a_name_asked_under_a_pinned_tab() {
     }
 }
 
-/// The place at the right, beside a terminal and over one.
+/// The place at the right, beside a terminal with its columns and beside a narrow one.
 #[test]
 fn a_view_at_the_right() {
     for dark in [true, false] {
-        for (width, how) in [(1_280.0, "beside"), (760.0, "over")] {
+        for (width, how) in [(1_280.0, "beside"), (860.0, "narrow")] {
             let host = Scripted::colored(dark);
             host.boards.set(&RIGHT);
             host.sidebar.borrow_mut().is_open = false;

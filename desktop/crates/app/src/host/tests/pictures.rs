@@ -39,6 +39,10 @@ struct Shot {
 impl Shot {
     /// A shell in a checkout with a root of Terraform's in it.
     fn new() -> Option<Self> {
+        Self::of(WIDTH)
+    }
+
+    fn of(width: f32) -> Option<Self> {
         let Some(mut cx) = headless() else {
             eprintln!("no pictures: nothing here can draw");
             return None;
@@ -59,7 +63,7 @@ impl Shot {
         });
         let first = First::Terminal(Some(home.join("shop")));
         let window = cx
-            .open_window(size(px(WIDTH), px(720.)), |window, cx| {
+            .open_window(size(px(width), px(720.)), |window, cx| {
                 window.activate_window();
                 cx.new(|cx| workspace(&editing, first, window, cx))
             })
@@ -123,6 +127,30 @@ fn pages_beside_a_view_at_the_right() {
     });
     shot.passes(1);
     shot.picture("terraform-plan");
+}
+
+/// As narrow as a page beside a view gets, and a terminal: nothing is cut off.
+#[test]
+fn in_a_narrow_window() {
+    let Some(mut shot) = Shot::new() else { return };
+    shot.update(|it, window, cx| {
+        it.show_panel("files", window, cx);
+        it.show_aside("inbox", window, cx);
+    });
+    shot.picture("narrow-terminal");
+    for page in [DISK.id, ACTIVITY.id, KUBERNETES.id, BOARD.id, ROOTS.id] {
+        shot.update(|it, window, cx| _ = it.show_page(page, window, cx));
+        shot.passes(1);
+        shot.update(|it, _, _| assert!(it.shown_aside().is_some(), "{page}"));
+        shot.picture(&format!("narrow-{page}"));
+    }
+    // Narrower than all three can be: the panel is put away for the view.
+    let Some(mut shot) = Shot::of(900.) else { return };
+    shot.update(|it, window, cx| {
+        it.show_panel("files", window, cx);
+        it.show_aside("inbox", window, cx);
+    });
+    shot.picture("narrower-terminal");
 }
 
 #[test]

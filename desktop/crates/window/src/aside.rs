@@ -6,22 +6,22 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, BoxShadow, Context, CursorStyle, Div, IntoElement, MouseButton, MouseDownEvent, Stateful,
-    StyleRefinement, Window, black, div, prelude::*, px,
+    App, Context, CursorStyle, IntoElement, MouseButton, MouseDownEvent, StyleRefinement, Window,
+    div, prelude::*, px,
 };
-use overterm_layout::{Aside, Front, Lies};
+use overterm_layout::{Aside, Front};
 
-use crate::card::{GAP, RADIUS, card};
+use crate::card::{GAP, card};
 use crate::panel::{About, Panel, Stands};
 use crate::sidebar::Edge;
 use crate::workspace::Workspace;
 
-/// A terminal beside it has so many columns at least.
+/// A terminal beside it has so many columns before the view has more than its least.
 const COLUMNS: u16 = 80;
 /// As wide as these are where no terminal says it.
 const USUAL: f32 = 660.0;
-/// A page beside it gets no narrower, as long as there is room for both.
-const PAGE: f32 = 440.0;
+/// What is beside it gets no narrower, as long as there is room for both.
+const LEAST: f32 = 440.0;
 
 impl Workspace {
     fn at_right(&self) -> Vec<&'static str> {
@@ -52,11 +52,14 @@ impl Workspace {
         if self.aside == before {
             return;
         }
-        // One came where there is no room for the page too: it is what the person asked for.
-        let came = self.aside.stands.len() >= before.stands.len();
-        if came && self.page.is_some() && self.shown_aside().is_some() && self.is_tight(window, cx)
-        {
+        let came = self.aside.stands.len() >= before.stands.len()
+            && self.aside.shown(&views) != before.shown(&views);
+        // It is what the person asked for: where there is no room, what was there goes.
+        if came && self.page.is_some() && self.is_tight(window, cx) {
             self.set_page(None, window, cx);
+        }
+        if came && self.is_tight(window, cx) {
+            self.put_panel_away(window, cx);
         }
         self.tell_panels(window, cx);
         if had && !self.has_keyboard(self.shown_aside(), window, cx) {
@@ -84,47 +87,46 @@ impl Workspace {
     fn aside_room(&self, window: &Window, cx: &App) -> (f32, Front) {
         // Beside each of the three columns, and at both ends.
         let whole = f32::from(window.viewport_size().width - GAP * 4.0);
-        let front = if self.shown_page().is_some() && self.peek.is_none() {
-            Front::Narrows(PAGE)
+        let wants = if self.shown_page().is_some() && self.peek.is_none() {
+            LEAST
         } else {
             let terminal = self.front_terminal().and_then(|it| it.read(cx).width_of(COLUMNS));
-            Front::Keeps(terminal.map_or(USUAL, f32::from))
+            terminal.map_or(USUAL, f32::from).max(LEAST)
         };
-        (whole - self.column_width(window), front)
+        (whole - self.column_width(window), Front { wants, least: LEAST })
     }
 
-    /// Whether a view and what is in front haven't room for both.
+    /// Whether a view shows and there is no room for what is in front too.
     fn is_tight(&self, window: &Window, cx: &App) -> bool {
         let (room, front) = self.aside_room(window, cx);
-        !front.has_room(room)
+        self.shown_aside().is_some() && !front.has_room(room)
     }
 
-    /// A page came: where a view has no room beside it, that goes.
-    pub(crate) fn make_room_for_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.shown_page().is_some() && self.shown_aside().is_some() && self.is_tight(window, cx)
-        {
+    /// A page came, or the sidebar's panel: where a view has no room any more, that goes.
+    pub(crate) fn put_view_away(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_tight(window, cx) {
             self.change_aside(|aside, _| aside.stands.clear(), window, cx);
         }
     }
 
-    /// The view on screen and how it lies.
-    pub(crate) fn aside_lies(&self, window: &Window, cx: &App) -> Option<(&Rc<dyn Panel>, Lies)> {
+    /// The view on screen and how wide it is.
+    pub(crate) fn aside_width(&self, window: &Window, cx: &App) -> Option<(&Rc<dyn Panel>, f32)> {
         let view = self.shown_aside()?;
         let (room, front) = self.aside_room(window, cx);
-        Some((view, self.aside.lies(view.about().id, room, front)))
+        Some((view, self.aside.width(view.about().id, room, front)))
     }
 
-    /// A card of its own beside the tab, or over it.
+    /// A card of its own beside what is in front.
     pub(crate) fn aside_shown(
         &self,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
-        let (view, Lies { width, is_over }) = self.aside_lies(window, cx)?;
+        let (view, width) = self.aside_width(window, cx)?;
         let theme = self.theme;
         let whole = StyleRefinement::default().size_full();
         let card = card(&theme, theme.card, view.view().cached(whole)).size_full();
-        // The gap beside it is what widens it; over the tab there is none.
+        // The gap beside it is what widens it.
         let handle = div()
             .id("the right place's edge")
             .absolute()
@@ -136,19 +138,12 @@ impl Workspace {
             .cursor(CursorStyle::ResizeLeftRight)
             .on_mouse_down(MouseButton::Left, cx.listener(Self::take_aside));
         let aside = div().id("the right place").w(px(width)).child(card).child(handle);
-        let shadow = BoxShadow::new(px(0.), px(4.), black().opacity(0.3)).blur_radius(px(16.));
-        let lies_over = |it: Stateful<Div>| {
-            it.absolute().top(GAP).bottom(GAP).right(GAP).rounded(RADIUS).shadow(vec![shadow])
-        };
-        Some(match is_over {
-            true => lies_over(aside).occlude(),
-            false => aside.relative().flex_none().h_full(),
-        })
+        Some(aside.relative().flex_none().h_full())
     }
 
     fn take_aside(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
-        let Some((view, Lies { width, .. })) = self.aside_lies(window, cx) else { return };
+        let Some((view, width)) = self.aside_width(window, cx) else { return };
         let id = view.about().id;
         if event.click_count == 2 {
             self.resizing = None;

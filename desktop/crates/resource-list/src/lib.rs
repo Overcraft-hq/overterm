@@ -36,7 +36,7 @@ pub use detail::{Detail, with_detail};
 pub use filter::filter_box;
 pub use hold::{Hold, held};
 pub use keys::{below_lead, key, typed};
-pub use parts::{Sheet, caption, choice, side_number, side_row, words};
+pub use parts::{Sheet, at_side, beside_side, caption, choice, head, side_number, side_row, words};
 pub use view::list;
 
 /// Every row's.

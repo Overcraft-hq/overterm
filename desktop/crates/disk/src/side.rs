@@ -6,7 +6,7 @@ use overterm_disk::space::{Level, Volume};
 use overterm_disk::system::Os;
 use overterm_disk::text;
 use overterm_layout::Symbol;
-use overterm_resource_list::{caption, side_number, side_row};
+use overterm_resource_list::{at_side, caption, side_number, side_row};
 use overterm_window::{Icon, icon, tip};
 
 use crate::page::DiskPage;
@@ -28,10 +28,8 @@ fn picture(section: Section) -> Icon {
 impl DiskPage {
     pub(crate) fn side(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let sections = Section::ALL.map(|section| self.section_row(section, cx));
-        div()
+        at_side(div(), WIDE)
             .id("sections")
-            .flex_none()
-            .w(px(WIDE))
             .h_full()
             .bg(self.theme.card)
             .p(px(12.0))
