@@ -24,7 +24,7 @@ mod mac {
     use objc2::{MainThreadMarker, MainThreadOnly as _};
     use objc2_app_kit::{NSApplication, NSBackingStoreType, NSView, NSWindow, NSWindowStyleMask};
     use objc2_foundation::{NSDate, NSPoint, NSRect, NSRunLoop, NSSize};
-    use overterm_webview::{Config, Event, Place, Store, WebView, World};
+    use overterm_webview::{Config, Dialog, DialogKind, Event, Place, Store, WebView, World};
     use raw_window_handle::{
         AppKitWindowHandle, HandleError, HasWindowHandle, RawWindowHandle, WindowHandle,
     };
@@ -149,6 +149,58 @@ mod mac {
         heard(told);
     }
 
+    fn dialog_opened(
+        page: &WebView,
+        told: &mut mpsc::UnboundedReceiver<Event>,
+        script: &str,
+    ) -> Dialog {
+        let _ = wait("a script", page.evaluate(&format!("setTimeout(() => {{ {script} }}, 0)")));
+        let mut got = None;
+        pump_until("a dialog", || {
+            for event in heard(told) {
+                if let Event::Dialog(it) = event {
+                    got = Some(it);
+                }
+            }
+            got.is_some()
+        });
+        assert_eq!(page.dialog(), got);
+        got.expect("a dialog")
+    }
+
+    /// A page's alert, confirm and prompt wait on their answer; its store's
+    /// cookies, values and all.
+    fn dialogs_and_cookies(page: &WebView, told: &mut mpsc::UnboundedReceiver<Event>) {
+        heard(told);
+        let confirm = dialog_opened(page, told, "window.said = confirm('Sure?')");
+        assert_eq!((confirm.kind, confirm.message.as_str()), (DialogKind::Confirm, "Sure?"));
+        assert_eq!(confirm.host, "127.0.0.1");
+        assert!(page.answer_dialog(true, None));
+        assert_eq!(wait("the answer", page.evaluate("window.said")), Ok("true".into()));
+        assert!(!page.answer_dialog(true, None), "none open");
+
+        let prompt = dialog_opened(page, told, "window.said = prompt('Name?', 'Ada')");
+        assert_eq!(prompt.default_text.as_deref(), Some("Ada"));
+        page.answer_dialog(true, Some("Grace"));
+        assert_eq!(wait("the answer", page.evaluate("window.said")), Ok("\"Grace\"".into()));
+        dialog_opened(page, told, "window.said = prompt('Name?', 'Ada')");
+        page.answer_dialog(true, None);
+        assert_eq!(wait("the default", page.evaluate("window.said")), Ok("\"Ada\"".into()));
+        dialog_opened(page, told, "window.said = prompt('Name?', 'Ada')");
+        page.answer_dialog(false, Some("ignored"));
+        assert_eq!(wait("cancelled", page.evaluate("window.said")), Ok("null".into()));
+        let alert = dialog_opened(page, told, "alert('Saved'); window.said = 'after'");
+        assert_eq!(alert.kind, DialogKind::Alert);
+        page.answer_dialog(false, None);
+        assert_eq!(wait("after", page.evaluate("window.said")), Ok("\"after\"".into()));
+
+        let _ = wait("a cookie", page.evaluate("document.cookie = 'theme=dark; path=/'"));
+        let cookies = wait("the cookies", page.cookies());
+        let theme = cookies.iter().find(|it| it.name == "theme").expect("the cookie");
+        assert_eq!((theme.value.as_str(), theme.path.as_str()), ("dark", "/"));
+        assert!(!theme.http_only && theme.expires.is_none());
+    }
+
     pub fn run() {
         let main = MainThreadMarker::new().expect("the first thread");
         let _app = NSApplication::sharedApplication(main);
@@ -224,6 +276,7 @@ mod mac {
         assert!(png.starts_with(b"\x89PNG"), "not a PNG");
 
         guarded(&page, &mut told, &address);
+        dialogs_and_cookies(&page, &mut told);
 
         page.load("http://127.0.0.1:1/");
         let mut failed = false;

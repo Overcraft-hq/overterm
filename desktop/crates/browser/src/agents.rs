@@ -18,10 +18,18 @@
 //! stopped before its request leaves, then asked; allowed, a GET is
 //! followed, anything else is the agent's to do again.
 //!
+//! A page's dialogs, cookies and stored values ([`data`]): a dialog the page
+//! waits on is said by every tool its script can't run past, and answered
+//! with `browser_dialog`; cookie values never reach an agent; stored values
+//! are read only once asked for the origin, and every write is asked.
+//!
 //! Not yet: the driving band, and the other tools (screenshot, console,
-//! network, evaluate, dialogs, cookies, storage): they aren't listed.
-//! `browser_wait`'s `network_idle` says it can't be checked yet.
+//! network): they aren't listed. `browser_wait`'s `network_idle` says it
+//! can't be checked yet.
 
+mod data;
+
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -36,7 +44,7 @@ use overterm_browser::url::Url;
 use serde_json::{Map, Value, json};
 
 /// The tools given, of the 24 Swift's agents have.
-pub const GIVEN: [&str; 15] = [
+pub const GIVEN: [&str; 20] = [
     "browser_navigate",
     "browser_snapshot",
     "browser_click",
@@ -52,6 +60,11 @@ pub const GIVEN: [&str; 15] = [
     "browser_press",
     "browser_select",
     "browser_wait",
+    "browser_evaluate",
+    "browser_dialog",
+    "browser_cookies",
+    "browser_storage",
+    "browser_storage_set",
 ];
 
 /// How long a load is waited for: Swift's.
@@ -89,6 +102,14 @@ pub enum Ask {
     /// A stopped GET, allowed now: loaded in the page it came from, still
     /// held as the page's own.
     Follow(Stopped),
+    /// A script in the page's own world (`browser_evaluate`); its answer.
+    Evaluate(String),
+    /// Every cookie of the store of the page that shows, values and all.
+    Cookies,
+    /// The dialog the page that shows waits on, if one is open.
+    Dialog,
+    /// That dialog answered as its OK or Cancel would; a prompt's OK with the text.
+    AnswerDialog(bool, Option<String>),
 }
 
 /// What a page's own navigation may go to while a call holds it, asked on
@@ -118,13 +139,15 @@ pub struct PageNow {
     pub is_loading: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Reply {
     Page(Option<PageNow>),
     Value(String),
     /// The pages, and which shows.
     Pages(Vec<PageNow>, Option<usize>),
     Stopped(Option<Stopped>),
+    Cookies(Vec<overterm_webview::Cookie>),
+    Dialog(Option<overterm_webview::Dialog>),
     Done,
 }
 
@@ -182,7 +205,12 @@ type Wishes = Arc<dyn Fn() -> AgentWishes + Send + Sync>;
 /// The same over any way to the pages: the tests' own.
 pub fn feature_over(browse: Arc<dyn Browse>, wishes: Wishes) -> Feature {
     let on = wishes.clone();
-    let tools = Tools { browse, wishes, gate: Arc::new(Mutex::new(Gate::new())) };
+    let tools = Tools {
+        browse,
+        wishes,
+        gate: Arc::new(Mutex::new(Gate::new())),
+        storage: Arc::new(Mutex::new(HashMap::new())),
+    };
     let mut feature = Feature::new("Browser", move || on().is_on, OFF)
         .instructions("The browser beside this tab: its pages, read and acted on.");
     for definition in definitions().into_iter().filter(|it| GIVEN.contains(&it.name)) {
@@ -196,6 +224,9 @@ struct Tools {
     browse: Arc<dyn Browse>,
     wishes: Wishes,
     gate: Arc<Mutex<Gate>>,
+    /// Each origin's answer this run about agents reading its stored values
+    /// (Swift's `BrowserStorageGate`).
+    storage: Arc<Mutex<HashMap<String, bool>>>,
 }
 
 /// What a tool says it does, after "Let the agent" (Swift's `AgentToolGate.doing`).
@@ -212,6 +243,8 @@ fn doing(tool: &str) -> &'static str {
         "browser_press" => "press a key on the page",
         "browser_scroll" => "scroll the page",
         "browser_select" => "choose in the page's list",
+        "browser_evaluate" => "run JavaScript in the page",
+        "browser_dialog" => "answer the page's dialog",
         _ => "use the browser",
     }
 }
@@ -293,6 +326,13 @@ fn what(tool: &str, call: &Call) -> String {
                 values.iter().take(5).map(|it| format!("“{}”", shown(it, 40))).collect();
             format!("choose {} in {}", said.join(", "), element())
         }
+        "browser_evaluate" => format!("evaluate {}", shown(text_of(call, "script"), 200)),
+        // A prompt's answer may be a password: never shown.
+        "browser_dialog" => match call.arguments().get("accept").and_then(Value::as_bool) {
+            Some(true) => "answer the dialog with OK".to_owned(),
+            Some(false) => "answer the dialog with Cancel".to_owned(),
+            None => "read the dialog".to_owned(),
+        },
         _ => tool.to_owned(),
     }
 }
@@ -312,6 +352,14 @@ impl Tools {
             }
             Does::Shows => {
                 Tool::shows(name, description, schema, move |call| this.read(name, call))
+            }
+            Does::ActsOutside if name == "browser_storage_set" => {
+                Tool::acts_outside(name, description, schema, move |call| {
+                    this.plan_storage_set(call)
+                })
+            }
+            Does::ActsOutside if name == "browser_dialog" => {
+                Tool::acts_outside(name, description, schema, move |call| this.plan_dialog(call))
             }
             Does::Destroys | Does::ActsOutside => {
                 let plan = move |call: &Call| {
@@ -401,7 +449,9 @@ impl Tools {
         };
         let page: Map<String, Value> = serde_json::from_str(&raw)
             .map_err(|_| ToolError::refused("The page didn't answer."))?;
-        Ok(describe(&page))
+        // A cookie's value the page shows (a debug panel, a token printed)
+        // never reaches the agent.
+        Ok(self.without_cookie_values(call, &describe(&page)))
     }
 
     /// A script's answer that is a JSON object.
@@ -432,17 +482,31 @@ impl Tools {
     }
 
     /// `action`, then a moment for the page to navigate or draw again, all
-    /// with the page held.
+    /// with the page held — or the dialog it opened, which pauses its script.
     fn settling<T>(
         &self,
         call: &Call,
         action: impl FnOnce() -> Result<T, ToolError>,
     ) -> Result<Result<T, String>, ToolError> {
         self.holding(call, || {
-            let value = action()?;
+            let value = match action() {
+                Ok(value) => value,
+                Err(error) => {
+                    return match self.dialog_open(call)? {
+                        Some(dialog) => Ok(Err(dialog.described())),
+                        None => Err(error),
+                    };
+                }
+            };
+            if let Some(dialog) = self.dialog_open(call)? {
+                return Ok(Err(dialog.described()));
+            }
             std::thread::sleep(SETTLE);
             self.loaded(call, SETTLED_LOAD)?;
-            Ok(value)
+            Ok(match self.dialog_open(call)? {
+                Some(dialog) => Err(dialog.described()),
+                None => Ok(value),
+            })
         })
     }
 
@@ -465,7 +529,7 @@ impl Tools {
     fn holding<T>(
         &self,
         call: &Call,
-        body: impl FnOnce() -> Result<T, ToolError>,
+        body: impl FnOnce() -> Result<Result<T, String>, ToolError>,
     ) -> Result<Result<T, String>, ToolError> {
         self.ask(call, Ask::Hold(self.allows()))?;
         let held = self.held(call, body);
@@ -478,9 +542,12 @@ impl Tools {
     fn held<T>(
         &self,
         call: &Call,
-        body: impl FnOnce() -> Result<T, ToolError>,
+        body: impl FnOnce() -> Result<Result<T, String>, ToolError>,
     ) -> Result<Result<T, String>, ToolError> {
-        let value = body()?;
+        let value = match body()? {
+            Ok(value) => value,
+            Err(said) => return Ok(Err(said)),
+        };
         // Stopped, asked, followed — still held, so where it goes from there
         // (a redirect to a third host) is stopped and asked too.
         for _ in 0..3 {
@@ -666,10 +733,15 @@ impl Tools {
 
     /// The tools that only read, or only show another page.
     fn read(&self, name: &str, call: &Call) -> Result<Answer, ToolError> {
+        if let Some(said) = self.paused(name, call)? {
+            return Ok(Answer::text(said));
+        }
         match name {
             "browser_snapshot" => self.snapshot(call),
             "browser_wait" => self.wait(call),
             "browser_tabs" => Ok(Answer::text(self.pages(call)?)),
+            "browser_cookies" => self.cookies(call),
+            "browser_storage" => self.storage(call),
             "browser_tab_select" => {
                 let index = Self::index(call, name)?;
                 self.ask(call, Ask::Select(index))?;
@@ -681,7 +753,11 @@ impl Tools {
 
     /// The tools that act, once the person said yes.
     fn act(&self, name: &str, call: &Call) -> Result<Answer, ToolError> {
+        if let Some(said) = self.paused(name, call)? {
+            return Ok(Answer::text(said));
+        }
         match name {
+            "browser_evaluate" => self.evaluate(call),
             "browser_navigate" => {
                 let typed = call.needs_text("url")?;
                 let engine = (self.wishes)().engine;
@@ -697,7 +773,7 @@ impl Tools {
                             LOAD.as_secs()
                         )));
                     }
-                    Ok(())
+                    Ok(Ok(()))
                 })?;
                 if let Err(said) = went {
                     return Ok(Answer::text(said));
@@ -822,7 +898,7 @@ impl Tools {
                         std::thread::sleep(SETTLE);
                         self.loaded(call, LOAD)?;
                     }
-                    Ok(())
+                    Ok(Ok(()))
                 })?;
                 if let Err(said) = opened {
                     return Ok(Answer::text(said));

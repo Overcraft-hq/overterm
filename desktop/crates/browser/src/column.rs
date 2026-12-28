@@ -66,6 +66,11 @@ pub(crate) struct Column {
     front: Option<TabId>,
     /// Each tab's guard on its pages' own navigations, while an agent acts.
     guards: HashMap<TabId, Guarding>,
+    /// Agents' scripts waiting on a page, by page: a dialog opening ends them
+    /// at once rather than leaving the agent waiting.
+    ends: HashMap<u64, Vec<oneshot::Sender<()>>>,
+    /// A prompt's answer, typed by the person.
+    prompt: Entity<Field>,
     views: HashMap<u64, Shown>,
     next: u64,
     pub(crate) is_shown: bool,
@@ -115,6 +120,8 @@ impl Column {
             tabs: HashMap::new(),
             front: None,
             guards: HashMap::new(),
+            ends: HashMap::new(),
+            prompt: cx.new(|cx| Field::new("Answer", cx)),
             views: HashMap::new(),
             next: 1,
             is_shown: false,
@@ -304,6 +311,22 @@ impl Column {
     fn told(&mut self, id: u64, event: Event, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             Event::Changed => {}
+            Event::Dialog(_) => {
+                for end in self.ends.remove(&id).unwrap_or_default() {
+                    let _ = end.send(());
+                }
+                if self.pages().and_then(|it| it.active()).is_some_and(|it| it.id == id) {
+                    let text = self
+                        .views
+                        .get(&id)
+                        .and_then(|it| it.view.as_ref())
+                        .and_then(|it| it.dialog())
+                        .and_then(|it| it.default_text)
+                        .unwrap_or_default();
+                    self.prompt.update(cx, |it, cx| it.set_text(&text, cx));
+                }
+                cx.notify();
+            }
             Event::Stopped { address, method } => {
                 if let Some(tab) = self.tab_of(id) {
                     let stopped = Stopped { address, method, page: id };
@@ -535,22 +558,154 @@ impl Column {
                 Ok(Reply::Done)
             }
             Ask::Run(script) => {
-                let Some(view) = view else { return };
+                let (Some(view), Some(id)) = (view, active) else { return };
                 let ran = view.call(&script, World::Agent);
+                self.script_call(id, ran, answer, cx);
+                return;
+            }
+            Ask::Evaluate(script) => {
+                let (Some(view), Some(id)) = (view, active) else {
+                    let _ = answer.send(no_page());
+                    return;
+                };
+                let body = format!(
+                    "const source = {};\n{}",
+                    overterm_webview::quoted(&script),
+                    overterm_browser::agent::EVALUATE
+                );
+                let ran = view.call(&body, World::Page);
+                self.script_call(id, ran, answer, cx);
+                return;
+            }
+            Ask::Cookies => {
+                let Some(view) = view else {
+                    let _ = answer.send(Ok(Reply::Cookies(Vec::new())));
+                    return;
+                };
+                let cookies = view.cookies();
                 cx.background_executor()
                     .spawn(async move {
-                        let reply = match ran.await {
-                            Ok(Ok(value)) => Ok(Reply::Value(value)),
-                            Ok(Err(error)) => Err(format!("The page's script failed: {error}")),
-                            Err(_) => Err("The page went away.".to_owned()),
-                        };
-                        let _ = answer.send(reply);
+                        let _ = answer.send(Ok(Reply::Cookies(cookies.await.unwrap_or_default())));
                     })
                     .detach();
                 return;
             }
+            Ask::Dialog => Ok(Reply::Dialog(view.and_then(|it| it.dialog()))),
+            Ask::AnswerDialog(accept, text) => {
+                if view.is_some_and(|it| it.answer_dialog(accept, text.as_deref())) {
+                    cx.notify();
+                    Ok(Reply::Done)
+                } else {
+                    Err("No dialog is open on the page.".to_owned())
+                }
+            }
         };
         let _ = answer.send(reply);
+    }
+
+    /// An agent's script on the page `id`, answered when it is done, or at
+    /// once when the page opens a dialog (its script is paused on it).
+    fn script_call(
+        &mut self,
+        id: u64,
+        ran: oneshot::Receiver<overterm_webview::Answer>,
+        answer: oneshot::Sender<Result<Reply, String>>,
+        cx: &mut Context<Self>,
+    ) {
+        let (end, ended) = oneshot::channel();
+        let ends = self.ends.entry(id).or_default();
+        ends.retain(|it| !it.is_canceled());
+        ends.push(end);
+        cx.background_executor()
+            .spawn(async move {
+                let reply = match futures::future::select(ran, ended).await {
+                    futures::future::Either::Left((Ok(Ok(value)), _)) => Ok(Reply::Value(value)),
+                    futures::future::Either::Left((Ok(Err(error)), _)) => {
+                        Err(format!("The page's script failed: {error}"))
+                    }
+                    futures::future::Either::Left((Err(_), _)) => {
+                        Err("The page went away.".to_owned())
+                    }
+                    futures::future::Either::Right(_) => {
+                        Err("The page opened a dialog: its script waits on it.".to_owned())
+                    }
+                };
+                let _ = answer.send(reply);
+            })
+            .detach();
+    }
+
+    /// The person answers the dialog of the page in sight.
+    fn answer_dialog(&mut self, accept: bool, cx: &mut Context<Self>) {
+        let text = self.prompt.read(cx).text().to_owned();
+        if let Some(view) = self.active_view(cx) {
+            view.answer_dialog(accept, Some(&text));
+        }
+        cx.notify();
+    }
+
+    /// Over the page: the dialog it waits on, for the person to answer.
+    fn dialog_band(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        let dialog = self.active_view(cx)?.dialog()?;
+        let theme = &self.theme;
+        let who = if dialog.host.is_empty() {
+            "The page says".to_owned()
+        } else {
+            format!("{} says", dialog.host)
+        };
+        let ok = div()
+            .id("dialog ok")
+            .px(px(10.0))
+            .py(px(3.0))
+            .rounded(px(5.0))
+            .bg(theme.accent)
+            .text_color(theme.card)
+            .child("OK")
+            .on_click(cx.listener(|this, _, _, cx| this.answer_dialog(true, cx)));
+        let cancel = div()
+            .id("dialog cancel")
+            .px(px(10.0))
+            .py(px(3.0))
+            .rounded(px(5.0))
+            .border_1()
+            .border_color(theme.border)
+            .child("Cancel")
+            .on_click(cx.listener(|this, _, _, cx| this.answer_dialog(false, cx)));
+        let field = (dialog.kind == overterm_webview::DialogKind::Prompt).then(|| {
+            div()
+                .h(px(24.0))
+                .px(px(6.0))
+                .flex()
+                .items_center()
+                .rounded(px(5.0))
+                .bg(theme.term)
+                .border_1()
+                .border_color(theme.border)
+                .child(self.prompt.clone())
+        });
+        let band = div()
+            .id("dialog")
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .p(px(10.0))
+            .border_b_1()
+            .border_color(theme.border)
+            .bg(theme.tab)
+            .text_size(px(12.0))
+            .child(div().text_color(theme.text2).child(who))
+            .child(div().child(dialog.message))
+            .children(field)
+            .child(
+                div()
+                    .flex()
+                    .justify_end()
+                    .gap(px(6.0))
+                    .when(dialog.kind != overterm_webview::DialogKind::Alert, |it| it.child(cancel))
+                    .child(ok),
+            );
+        Some(band.into_any_element())
     }
 
     /// The page an agent's step just made or loaded in `tab`: held while a
@@ -921,6 +1076,7 @@ impl Render for Column {
             .text_color(theme.text)
             .child(self.toolbar(&state, cx))
             .children(self.chips(cx))
+            .children(self.dialog_band(cx))
             .child(div().flex_1().min_h_0().child(self.page(cx)))
             .children(status)
     }

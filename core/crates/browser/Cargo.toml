@@ -10,6 +10,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# What an agent reads of a stored value: masked as everywhere else.
+overterm-masking = { path = "../masking" }
 # A field's name that says it holds a secret.
 regex.workspace = true
 # A tool's arguments are described as JSON Schema.
