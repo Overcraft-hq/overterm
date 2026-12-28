@@ -5184,6 +5184,7 @@ dependencies = [
  "overterm-palette-view",
  "overterm-platform",
  "overterm-preview",
+ "overterm-review",
  "overterm-runnables",
  "overterm-settings",
  "overterm-settings-page",
@@ -6424,6 +6425,23 @@ dependencies = [
  "overterm-fonts",
  "overterm-window",
  "serde",
+]
+
+[[package]]
+name = "overterm-review"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "overterm-changes",
+ "overterm-field",
+ "overterm-git",
+ "overterm-github",
+ "overterm-platform",
+ "overterm-window",
+ "tempfile",
 ]
 
 [[package]]

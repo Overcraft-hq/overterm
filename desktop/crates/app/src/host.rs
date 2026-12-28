@@ -34,6 +34,7 @@ use overterm_info::{Seen, Shown, TabInfo};
 use overterm_kubernetes::{KUBERNETES, Kubernetes, Typed};
 use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
 use overterm_platform::Folder;
+use overterm_review::{REVIEW, Review};
 use overterm_settings_page::SETTINGS;
 use overterm_tasks_view::{BOARD, COMPARISON};
 use overterm_terminal::{Named, TerminalPane, TerminalSettings};
@@ -58,13 +59,14 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 20] = [
+pub static PANELS: [&About; 21] = [
     &SETTINGS,
     &FILES,
     &TAB_LIST,
     &INBOX,
     &CHANGES,
     &CHECKPOINTS,
+    &REVIEW,
     &BOARD,
     &COMPARISON,
     &ACTIVITY,
@@ -218,6 +220,7 @@ impl Host for Editing {
             Disk::new(self.disk.clone(), crate::tasks::Shown(self.clone()), wishes, window, cx);
         let changes = Changes::new(&self.launch.platform, &self.launch.processes, window, cx);
         changes.mark(&files, cx);
+        let review = Review::new(&self.launch.platform, &self.launch.processes, window, cx);
         let records = Rc::new(crate::records::Shown(self.records.clone()));
         let checkpoints = Checkpoints::new(records, cx);
         let shown = Rc::new(crate::tasks::Shown(self.clone()));
@@ -286,6 +289,7 @@ impl Host for Editing {
             Rc::new(Inbox::showing(left_behind, cx)),
             Rc::new(changes),
             Rc::new(checkpoints),
+            Rc::new(review),
             Rc::new(board),
             Rc::new(comparison),
             Rc::new(activity),

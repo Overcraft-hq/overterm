@@ -66,7 +66,14 @@ impl ChangesPane {
             .on_click(cx.listener(|this, _, _, cx| this.reads(cx)));
         let close = button("close the changes", Icon::CLOSE, px(20.0), "Close", theme)
             .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)));
-        panel_header(CHANGES.name, says, theme).children(fold).child(again).child(close)
+        let says_review = "Review the branch over the tabs, side by side";
+        let review = button("review the branch", Icon::LIST, px(20.0), says_review, theme)
+            .on_click(cx.listener(|this, _, window, cx| this.review(window, cx)));
+        panel_header(CHANGES.name, says, theme)
+            .children(fold)
+            .child(review)
+            .child(again)
+            .child(close)
     }
 
     /// Uncommitted | Branch, with their counts.
