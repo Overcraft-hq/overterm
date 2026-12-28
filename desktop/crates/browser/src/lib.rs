@@ -12,6 +12,7 @@
 //! `overterm-browser`'s; the keys are the settings' registry's
 //! ([`bind_keys`]).
 
+mod agents;
 mod column;
 mod keys;
 mod pages;
@@ -20,11 +21,18 @@ mod tests;
 
 use std::rc::Rc;
 
-use gpui::{AnyView, App, AppContext as _, Context, Entity, FocusHandle, Window};
+use gpui::{
+    AnyView, App, AppContext as _, Context, Entity, FocusHandle, Global, WeakEntity, Window,
+    WindowHandle,
+};
 pub use overterm_browser::links::SearchEngine;
+use overterm_layout::TabId;
 pub use overterm_webview::Store;
 use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
 
+pub use crate::agents::{
+    AgentWishes, Ask, Asked, Browse, GIVEN, PageNow, Reply, feature, feature_over,
+};
 use crate::column::Column;
 pub use crate::keys::bind_keys;
 
@@ -44,6 +52,40 @@ pub struct Wishes {
     pub engine: SearchEngine,
 }
 
+/// Whether this system lays a page in the window: agents get the browser
+/// only there.
+pub const fn can_lay_pages() -> bool {
+    overterm_webview::WebView::is_supported()
+}
+
+/// Every window's column, for the agents' questions.
+#[derive(Default)]
+struct Columns(Vec<WeakEntity<Column>>);
+
+impl Global for Columns {}
+
+/// An agent's question about the pages of `tab` in `window`. Where the tab is
+/// in front, a page it opens brings the browser beside the terminal, the
+/// keyboard left where it is.
+pub fn serve(asked: Asked, window: WindowHandle<Workspace>, tab: TabId, cx: &mut App) {
+    let Asked { ask, answer, .. } = asked;
+    let columns = cx.try_global::<Columns>().map(|it| it.0.clone()).unwrap_or_default();
+    let _ = window.update(cx, move |workspace, window, cx| {
+        let me = cx.entity_id();
+        let mine = |it: &Entity<Column>, cx: &App| it.read(cx).workspace.entity_id() == me;
+        let column = columns.iter().filter_map(WeakEntity::upgrade).find(|it| mine(it, cx));
+        let Some(column) = column else {
+            let _ = answer.send(Err("This window has no browser.".to_owned()));
+            return;
+        };
+        let opens = matches!(ask, Ask::Load(_) | Ask::Open(_));
+        if opens && workspace.tabs().selected_id() == Some(tab) {
+            workspace.show_aside(BROWSER.id, window, cx);
+        }
+        column.update(cx, |it, cx| it.agent(tab, ask, answer, window, cx));
+    });
+}
+
 /// The column as a window has it.
 pub struct BrowserPanel(Entity<Column>);
 
@@ -58,7 +100,11 @@ impl BrowserPanel {
     ) -> Self {
         let workspace = cx.weak_entity();
         let wishes: Rc<dyn Fn(&App) -> Wishes> = Rc::new(wishes);
-        Self(cx.new(|cx| Column::new(workspace, wishes, store, window, cx)))
+        let column = cx.new(|cx| Column::new(workspace, wishes, store, window, cx));
+        let all = &mut cx.default_global::<Columns>().0;
+        all.retain(|it| it.upgrade().is_some());
+        all.push(column.downgrade());
+        Self(column)
     }
 
     /// Opens an address among the pages of the tab in front, where

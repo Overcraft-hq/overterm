@@ -2560,7 +2560,24 @@ Terminal). Its rules are `overterm-browser`'s; the page is `overterm-webview`'s.
 - **Off a Mac** no page is laid in the window yet; the column says so and what
   is typed opens in the person's browser. WebView2 and WebKitGTK are to come.
 
-Still to come: the agents' `browser_` tools and the driving band, the console,
+- **Agents** (`agents`, given through the bridge as the feature Browser, on
+  with `browser.enabled` and `browser.agentControl`, only where a page can be
+  laid): `browser_navigate`, `_snapshot`, `_click`, `_type`, `_hover`, `_back`,
+  `_reload`, `_tabs`, `_tab_new`, `_tab_select`, `_tab_close`, on the pages of
+  the agent's own tab. A tool runs on a bridge thread and asks the interface's
+  thread what it needs (`Ask`); the app finds the pane's tab and hands it to
+  that window's column (`serve`). The scripts are Swift's, word for word
+  (`overterm_browser::agent`), run in a world of the app's that the page can't
+  see; the snapshot is said as Swift says it (`describe`, held to Swift's
+  answers). A host off `browser.agentHosts` is asked once a run before it is
+  opened, read or acted on (`agent_hosts::Gate`); a tool that acts asks as its
+  tool (Allow, for the session, always, Deny). A page an agent opens in the tab
+  in front brings the browser beside the terminal.
+
+Still to come: the other agents' tools (screenshot with its mask, console,
+network, evaluate, wait, scroll, press, select, dialogs, cookies, storage), the
+page's own navigation held to the allowed hosts while an agent's call runs, the
+driving band (Take Over, Give Back, Stop), the console,
 network and storage drawer and the status line's counts, the new page's
 servers, full size (⌥⌘L), the site menu, private pages, profiles, passwords,
 extensions, the inspector's commands, Device Mode, history and downloads.

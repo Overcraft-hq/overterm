@@ -68,6 +68,8 @@ struct Set {
     coordination: bool,
     always_allowed: Vec<String>,
     has_terraform: bool,
+    /// What an agent's browser goes by.
+    browser: overterm_browser_column::AgentWishes,
     /// Off only by the person's own word for it.
     hears_hooks: bool,
     /// Their terraform, where it isn't the first on the path.
@@ -86,6 +88,17 @@ impl Set {
                 .and_then(|it| it.as_list().map(<[_]>::to_vec))
                 .unwrap_or_default(),
             has_terraform: is_on("terraform.enabled") && is_on("terraform.agentAccess"),
+            browser: overterm_browser_column::AgentWishes {
+                // Only where a page can be laid in the window.
+                is_on: is_on("browser.enabled")
+                    && is_on("browser.agentControl")
+                    && overterm_browser_column::can_lay_pages(),
+                hosts: settings
+                    .value("browser.agentHosts")
+                    .and_then(|it| it.as_list().map(<[_]>::to_vec))
+                    .unwrap_or_default(),
+                engine: settings.browser().engine,
+            },
             hears_hooks: settings.value("agents.hooks").and_then(|it| it.as_bool()) != Some(false),
             terraform: crate::terraform::program(settings),
             marked: Arc::new(Marked::of(settings.marks())),
@@ -173,12 +186,17 @@ impl overterm_agent_tools::Host for Known {
 }
 
 /// What agents are given.
-fn features(known: &Arc<Known>, terraform: Terraform) -> Vec<Feature> {
-    let (coordination, set) = (known.clone(), known.clone());
+fn features(
+    known: &Arc<Known>,
+    terraform: Terraform,
+    browsing: UnboundedSender<overterm_browser_column::Asked>,
+) -> Vec<Feature> {
+    let (coordination, set, browser) = (known.clone(), known.clone(), known.clone());
     vec![
         overterm_agent_tools::feature(known.clone(), move || coordination.set().coordination),
         // Off while nobody knows what the person marked, whatever this says.
         terraform.feature(move || set.set().has_terraform),
+        overterm_browser_column::feature(browsing, move || browser.set().browser.clone()),
     ]
 }
 
@@ -228,6 +246,7 @@ pub struct Agents {
     /// The windows are looked at once this update is over.
     is_due: bool,
     _setting: Subscription,
+    _browsing: Task<()>,
     _hearing: Task<()>,
 }
 
@@ -258,10 +277,11 @@ impl Agents {
             home: launch.platform.folders().path(Folder::Home).to_owned(),
         });
         let terraform = terraform(&known, launch, terraforms.read(cx));
+        let (browsing, mut asked) = unbounded::<overterm_browser_column::Asked>();
         let folder = own_folder(platform).map_err(|error| error.to_string());
         let bridge = folder.clone().and_then(|folder| {
             let options = Options { folder, version: env!("CARGO_PKG_VERSION").to_owned() };
-            Bridge::new(options, features(&known, terraform), known.clone())
+            Bridge::new(options, features(&known, terraform, browsing), known.clone())
                 .map_err(|it| it.to_string())
         });
         if let Err(error) = &bridge {
@@ -291,6 +311,13 @@ impl Agents {
             _setting: cx.subscribe(settings, |this: &mut Self, settings, _: &Changed, cx| {
                 this.takes(Set::of(settings.read(cx)));
             }),
+            _browsing: cx.spawn(async move |this, cx| {
+                while let Some(asked) = asked.next().await {
+                    if this.update(cx, |this, cx| this.browse(asked, cx)).is_err() {
+                        return;
+                    }
+                }
+            }),
             _hearing: cx.spawn(async move |this, cx| {
                 while changes.next().await.is_some() {
                     let hears = |this: &mut Self, cx: &mut Context<Self>| this.hears(cx);
@@ -300,6 +327,23 @@ impl Agents {
                 }
             }),
         })
+    }
+
+    /// An agent's question about its tab's pages, handed to that tab's window.
+    fn browse(&self, asked: overterm_browser_column::Asked, cx: &mut Context<Self>) {
+        let found = windows(cx).into_iter().find_map(|window| {
+            let workspace = window.read(cx).ok()?;
+            let mut terminals = workspace.terminals();
+            let is_its = |id: EntityId| self.names.get(&id).is_some_and(|it| **it == *asked.pane);
+            let (tab, _) = terminals.find(|(_, terminal)| is_its(terminal.entity_id()))?;
+            Some((window, tab))
+        });
+        match found {
+            Some((window, tab)) => overterm_browser_column::serve(asked, window, tab, cx),
+            None => {
+                let _ = asked.answer.send(Err("This pane's tab is gone.".to_owned()));
+            }
+        }
     }
 
     pub fn prompts(&self) -> &Entity<Prompts> {

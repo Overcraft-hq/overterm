@@ -23,7 +23,7 @@ mod mac {
     use objc2::{MainThreadMarker, MainThreadOnly as _};
     use objc2_app_kit::{NSApplication, NSBackingStoreType, NSView, NSWindow, NSWindowStyleMask};
     use objc2_foundation::{NSDate, NSPoint, NSRect, NSRunLoop, NSSize};
-    use overterm_webview::{Config, Event, Place, Store, WebView};
+    use overterm_webview::{Config, Event, Place, Store, WebView, World};
     use raw_window_handle::{
         AppKitWindowHandle, HandleError, HasWindowHandle, RawWindowHandle, WindowHandle,
     };
@@ -121,6 +121,21 @@ mod mac {
         let thrown =
             wait("an error", page.evaluate("(() => { throw new Error('no such thing') })()"));
         assert!(thrown.as_ref().is_err_and(|it| it.contains("no such thing")), "{thrown:?}");
+
+        // An agent's world sees the page, not the page's own scripts.
+        let set =
+            wait("the page's world", page.call("window.mine = 5; return 'set';", World::Page));
+        assert_eq!(set, Ok("set".to_owned()));
+        let theirs =
+            wait("the agent's world", page.call("return String(window.mine);", World::Agent));
+        assert_eq!(theirs, Ok("undefined".to_owned()));
+        let title = wait("the page from it", page.call("return document.title;", World::Agent));
+        assert_eq!(title, Ok("Hello from the test".to_owned()));
+        let later = wait(
+            "an await",
+            page.call("await new Promise(r => setTimeout(r, 10)); return 'later';", World::Agent),
+        );
+        assert_eq!(later, Ok("later".to_owned()));
 
         // A link that wants a page of its own is told, not followed.
         let _ = wait("a click", page.evaluate("document.getElementById('out').click()"));

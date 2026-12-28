@@ -13,12 +13,12 @@ use objc2_foundation::{
     NSDictionary, NSError, NSPoint, NSRect, NSSize, NSString, NSURL, NSURLRequest,
 };
 use objc2_web_kit::{
-    WKNavigation, WKNavigationAction, WKNavigationDelegate, WKUIDelegate, WKWebView,
-    WKWebViewConfiguration, WKWebsiteDataStore, WKWindowFeatures,
+    WKContentWorld, WKNavigation, WKNavigationAction, WKNavigationDelegate, WKUIDelegate,
+    WKWebView, WKWebViewConfiguration, WKWebsiteDataStore, WKWindowFeatures,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-use crate::{Answer, Config, Event, Place, State, Store};
+use crate::{Answer, Config, Event, Place, State, Store, World};
 
 /// What the page's two delegates tell.
 pub struct Told {
@@ -268,6 +268,39 @@ impl Page {
         }
     }
 
+    pub fn call(&self, body: &str, world: World, tell: oneshot::Sender<Answer>) {
+        let tell = Cell::new(Some(tell));
+        let done = block2::RcBlock::new(move |value: *mut AnyObject, error: *mut NSError| {
+            let Some(tell) = tell.take() else { return };
+            // SAFETY: WebKit hands either a value or an error, alive for the call.
+            let answer = match unsafe { (value.as_ref(), error.as_ref()) } {
+                (_, Some(error)) => Err(exception(error)),
+                (Some(value), None) => value
+                    .downcast_ref::<NSString>()
+                    .map(NSString::to_string)
+                    .ok_or_else(|| "The page answered something that isn't text.".to_owned()),
+                (None, None) => Ok(String::new()),
+            };
+            let _ = tell.send(answer);
+        });
+        // SAFETY: on the main thread; the world is WebKit's, the block copied by it.
+        unsafe {
+            let world = match world {
+                World::Page => WKContentWorld::pageWorld(self.main),
+                World::Agent => {
+                    WKContentWorld::worldWithName(&NSString::from_str("overterm-agent"), self.main)
+                }
+            };
+            self.view.callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler(
+                &NSString::from_str(body),
+                None,
+                None,
+                &world,
+                Some(&done),
+            );
+        }
+    }
+
     pub fn snapshot(&self, tell: oneshot::Sender<Result<Vec<u8>, String>>) {
         let tell = Cell::new(Some(tell));
         let done = block2::RcBlock::new(move |image: *mut NSImage, error: *mut NSError| {
@@ -287,7 +320,6 @@ impl Page {
 
 impl Drop for Page {
     fn drop(&mut self) {
-        let _ = self.main;
         self.give_keyboard_back();
         // SAFETY: on the main thread. WebKit may keep the view a while; it must
         // not call a delegate that is gone.

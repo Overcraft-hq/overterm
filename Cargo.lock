@@ -5267,6 +5267,7 @@ name = "overterm-browser"
 version = "0.0.0"
 dependencies = [
  "overterm-answers",
+ "regex",
  "serde_json",
 ]
 
@@ -5277,13 +5278,16 @@ dependencies = [
  "futures",
  "ghostty-config",
  "gpui",
+ "overterm-bridge",
  "overterm-browser",
  "overterm-field",
  "overterm-layout",
+ "overterm-masking",
  "overterm-settings",
  "overterm-terminal",
  "overterm-webview",
  "overterm-window",
+ "serde_json",
 ]
 
 [[package]]

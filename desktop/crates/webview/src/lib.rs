@@ -86,6 +86,14 @@ pub enum Event {
 /// A script's answer: its value as JSON, or the page's error.
 pub type Answer = Result<String, String>;
 
+/// Where a script runs: among the page's own scripts, or in a world of the
+/// app's that the page can't see (an agent's snapshot and clicks).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum World {
+    Page,
+    Agent,
+}
+
 /// One page in one window.
 pub struct WebView {
     #[cfg(target_os = "macos")]
@@ -189,6 +197,19 @@ impl WebView {
         #[cfg(not(target_os = "macos"))]
         {
             let _ = (script, tell.send(Err("No web view on this system.".into())));
+        }
+        answer
+    }
+
+    /// Runs `body` as the body of an async function in `world` and answers
+    /// what it returns, which must be text; `await` works in it.
+    pub fn call(&self, body: &str, world: World) -> oneshot::Receiver<Answer> {
+        let (tell, answer) = oneshot::channel();
+        #[cfg(target_os = "macos")]
+        self.inner.call(body, world, tell);
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (body, world, tell.send(Err("No web view on this system.".into())));
         }
         answer
     }

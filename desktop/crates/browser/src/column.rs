@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use futures::StreamExt as _;
 use futures::channel::mpsc;
+use futures::channel::oneshot;
 use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable as _, IntoElement,
     Render, SharedString, Subscription, Task, WeakEntity, Window, canvas, div, prelude::*, px,
@@ -14,7 +15,9 @@ use gpui::{
 use overterm_browser::links::url_from_typed;
 use overterm_field::{Field, FieldColors, FieldEvent};
 use overterm_layout::TabId;
-use overterm_webview::{Config, Event, Place, State, Store, WebView};
+use overterm_webview::{Config, Event, Place, State, Store, WebView, World};
+
+use crate::agents::{Ask, PageNow, Reply};
 use overterm_window::{ChromeTheme, Icon, Workspace, button, plain};
 
 use crate::keys::{
@@ -185,7 +188,17 @@ impl Column {
     /// What a change to the pages asks for: a view made where the page has
     /// none, and an address loaded.
     fn then(&mut self, then: Then, window: &mut Window, cx: &mut Context<Self>) {
-        self.make_views(window, cx);
+        self.then_in(self.front, then, window, cx);
+    }
+
+    fn then_in(
+        &mut self,
+        tab: Option<TabId>,
+        then: Then,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.make_views_of(tab, window, cx);
         if let Then::Load(id, address) = then {
             match self.views.get_mut(&id) {
                 Some(Shown { view: Some(view), failed, .. }) => {
@@ -201,7 +214,11 @@ impl Column {
     }
 
     fn make_views(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(pages) = self.pages() else { return };
+        self.make_views_of(self.front, window, cx);
+    }
+
+    fn make_views_of(&mut self, tab: Option<TabId>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(pages) = tab.and_then(|it| self.tabs.get(&it)) else { return };
         let missing: Vec<u64> = pages.ids().filter(|it| !self.views.contains_key(it)).collect();
         for id in missing {
             let (tell, mut events) = mpsc::unbounded();
@@ -239,12 +256,7 @@ impl Column {
                 if let Some(tab) = tab {
                     let new = self.next_id();
                     let then = self.tabs.entry(tab).or_default().open(new, &address);
-                    if Some(tab) == self.front {
-                        self.then(then, window, cx);
-                    } else {
-                        // Its view is made when its tab is in front again.
-                        let _ = then;
-                    }
+                    self.then_in(Some(tab), then, window, cx);
                 }
             }
         }
@@ -321,6 +333,109 @@ impl Column {
 
     fn active_view(&self, cx: &App) -> Option<Rc<WebView>> {
         self.active_shown(cx).and_then(|it| it.view.clone())
+    }
+
+    /// An agent's question about the pages of `tab`, answered on `answer`.
+    pub(crate) fn agent(
+        &mut self,
+        tab: TabId,
+        ask: Ask,
+        answer: oneshot::Sender<Result<Reply, String>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let now = |shown: Option<&Shown>, page: &crate::pages::Page| {
+            let state =
+                shown.and_then(|it| it.view.as_ref()).map(|it| it.state()).unwrap_or_default();
+            PageNow {
+                title: if state.title.is_empty() { page.title.clone() } else { state.title },
+                address: if state.address.is_empty() {
+                    page.address.clone()
+                } else {
+                    state.address
+                },
+                is_loading: state.is_loading,
+            }
+        };
+        let active = self.tabs.get(&tab).and_then(|it| it.active()).map(|it| it.id);
+        let view = active.and_then(|it| self.views.get(&it)).and_then(|it| it.view.clone());
+        let no_page = || Err("No page open: browser_navigate opens one.".to_owned());
+        let reply = match ask {
+            Ask::Page => {
+                let page = self.tabs.get(&tab).and_then(|it| it.active());
+                Ok(Reply::Page(page.map(|it| now(self.views.get(&it.id), it))))
+            }
+            Ask::Pages => {
+                let pages = self.tabs.get(&tab);
+                let list = pages.map(|it| {
+                    it.list().iter().map(|page| now(self.views.get(&page.id), page)).collect()
+                });
+                let active = pages.filter(|it| !it.list().is_empty()).map(Pages::active_index);
+                Ok(Reply::Pages(list.unwrap_or_default(), active))
+            }
+            Ask::Load(address) => {
+                let id = self.next_id();
+                let then = self.tabs.entry(tab).or_default().load(id, &address);
+                self.then_in(Some(tab), then, window, cx);
+                Ok(Reply::Done)
+            }
+            Ask::Open(address) => {
+                let id = self.next_id();
+                let then = self
+                    .tabs
+                    .entry(tab)
+                    .or_default()
+                    .open(id, address.as_deref().unwrap_or_default());
+                self.then_in(Some(tab), then, window, cx);
+                Ok(Reply::Done)
+            }
+            Ask::Select(at) | Ask::Close(at)
+                if self.tabs.get(&tab).is_none_or(|it| at >= it.list().len()) =>
+            {
+                Err(format!("No tab {at}: browser_tabs lists them."))
+            }
+            Ask::Select(at) => {
+                if let Some(pages) = self.tabs.get_mut(&tab) {
+                    pages.select(at);
+                }
+                self.hide_all();
+                self.then_in(Some(tab), Then::Nothing, window, cx);
+                Ok(Reply::Done)
+            }
+            Ask::Close(at) => {
+                let id = self.tabs.get(&tab).and_then(|it| it.list().get(at)).map(|it| it.id);
+                if let Some(gone) = id.and_then(|id| self.tabs.get_mut(&tab)?.close(id)) {
+                    self.views.remove(&gone);
+                }
+                self.then_in(Some(tab), Then::Nothing, window, cx);
+                Ok(Reply::Done)
+            }
+            Ask::Back | Ask::Reload | Ask::Run(_) if view.is_none() => no_page(),
+            Ask::Back => {
+                view.iter().for_each(|it| it.back());
+                Ok(Reply::Done)
+            }
+            Ask::Reload => {
+                view.iter().for_each(|it| it.reload(false));
+                Ok(Reply::Done)
+            }
+            Ask::Run(script) => {
+                let Some(view) = view else { return };
+                let ran = view.call(&script, World::Agent);
+                cx.background_executor()
+                    .spawn(async move {
+                        let reply = match ran.await {
+                            Ok(Ok(value)) => Ok(Reply::Value(value)),
+                            Ok(Err(error)) => Err(format!("The page's script failed: {error}")),
+                            Err(_) => Err("The page went away.".to_owned()),
+                        };
+                        let _ = answer.send(reply);
+                    })
+                    .detach();
+                return;
+            }
+        };
+        let _ = answer.send(reply);
     }
 
     /// The addresses of the pages that show, and which of them is in sight.
