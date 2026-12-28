@@ -3972,6 +3972,24 @@ gave, and Restore….
 - **Not there yet**: what is uncommitted and what the branch has, By Reason, staging and
   committing, and unticking a file in the question (the core can).
 
+**Prompts that wait** (`desktop/crates/app/src/prompts.rs`; `overterm_agents::queue` says when).
+Queue a Prompt for This Agent… (`agents.queuePrompt`: the palette, the File menu, a pane's own menu; it has no
+key) shows what waits for the agent of a pane. Each prompt is typed once that agent's turn is over
+and nothing is asked in its tab.
+
+- **When a turn is over is the word of the agent's hooks**, and of nothing on the screen: Claude
+  Code's, started from Overterm, and not on Windows (`hooks::settings`). They post to the pane's
+  own address on the bridge (`Host::hook`), and with them the tab says what Claude asks to run.
+  `agents.hooks` turns them off. Without them nothing is sent, and the sheet says so.
+- **It goes by `reply_with_lines`** as New Task's does: never into a question, never into a shell.
+  What couldn't be typed is back in its place; what stands in the agent's field without its Return
+  is no longer in the queue, which is then paused, and the person is told.
+- **When the agent ends, what is left is paused**: it was for that one.
+- **One with a time**, once or every day, is kept in the session (`panePrompts`, ours: Swift has
+  another form under another name). It is paused the next time unless its agent goes on there.
+- **Known**: one that begins no turn (a slash command) leaves the next at "waits for the last one
+  to start" until a turn has gone by.
+
 ## An agent that is isolated
 
 `overterm_agents::isolation` turns on the sandbox that an agent's own program has, for

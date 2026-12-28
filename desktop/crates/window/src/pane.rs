@@ -13,7 +13,8 @@ use gpui::{
 };
 use gpui::{Subscription, Task, Window};
 use overterm_layout::{
-    Agent, Aside, FilePlace, GRACE, Kind, PanePlace, PaneTitle, Program, Sidebar, TabId, Tile,
+    Agent, Aside, FilePlace, GRACE, Kind, PaneId, PanePlace, PaneTitle, Program, Sidebar, TabId,
+    Tile,
 };
 use overterm_platform::is_this_machine;
 use overterm_terminal::{TerminalPane, TerminalSettings};
@@ -104,6 +105,8 @@ pub enum WordIs {
     Quiet,
     /// A press on it does something about what it says: [`Host::word_pressed`].
     Pressed,
+    /// The same, and nothing is wrong: it opens what it tells of.
+    Opens,
 }
 
 /// When the checkout that an agent works in is worth keeping as it is.
@@ -159,6 +162,16 @@ pub trait Host: 'static {
 
     /// Asks in a sheet what a new task is, for the repository of the tab in front.
     fn new_task(&self, _: &Workspace, _: &mut Window, _: &mut Context<Workspace>) {}
+
+    /// Shows what waits for the agent in a pane, to put another prompt behind it.
+    fn queue_prompt(
+        &self,
+        _: PaneId,
+        _: &mut Workspace,
+        _: &mut Window,
+        _: &mut Context<Workspace>,
+    ) {
+    }
 
     /// Whether the person's shell doesn't find this agent's program. `None` where that
     /// can't be told: then its tab is opened, and the shell says it.

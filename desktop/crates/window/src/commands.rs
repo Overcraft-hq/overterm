@@ -28,6 +28,8 @@ actions!(
         NewGeminiTab,
         /// A worktree with a branch of its own, and an agent in it.
         NewTask,
+        /// For the agent in the tab in front, sent when its turn is over.
+        QueuePrompt,
         PinTab,
         MuteTab,
         MarkUnread,
@@ -293,6 +295,16 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
             |it, window, cx| it.host.clone().new_task(it, window, cx),
         )
         .on("cmd-shift-n", Some("ctrl-shift-x shift-n")),
+        own::<QueuePrompt>(
+            "agents.queuePrompt",
+            "Queue a Prompt for This Agent…",
+            |it, _, _| !it.has_sheet() && it.agents_pane().is_some(),
+            |it, window, cx| {
+                if let Some(pane) = it.agents_pane() {
+                    it.host.clone().queue_prompt(pane, it, window, cx);
+                }
+            },
+        ),
         own::<PinTab>("tabs.pin", "Pin / Unpin Tab", is_there, |it, window, cx| {
             if let Some((id, pinned)) = it.tabs.selected().map(|it| (it.id, it.is_pinned())) {
                 it.set_pinned(id, !pinned, window, cx);

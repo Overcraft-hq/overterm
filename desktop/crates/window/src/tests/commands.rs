@@ -42,7 +42,7 @@ fn each_is_there_while_there_is_something_to_do_it_for(cx: &mut TestAppContext) 
     let missing: Vec<_> =
         commands::all().iter().map(|it| it.id).filter(|it| !now.contains(it)).collect();
     let numbered = (2..=9).map(|it| format!("groups.goto{it}"));
-    let expected: Vec<String> = ["file.saveAll".into()]
+    let expected: Vec<String> = ["agents.queuePrompt".into(), "file.saveAll".into()]
         .into_iter()
         .chain(numbered)
         .chain(["tabs.forward".into()])

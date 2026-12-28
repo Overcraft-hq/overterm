@@ -165,6 +165,14 @@ impl Workspace {
         self.panes.get(&pane).is_some_and(|it| it.agent().is_some())
     }
 
+    /// The one of the tab in front that an agent runs in: where the keyboard is, else the
+    /// first.
+    pub(crate) fn agents_pane(&self) -> Option<PaneId> {
+        let tab = self.tabs.selected()?;
+        let panes = [tab.focused].into_iter().chain(tab.panes.leaves());
+        panes.into_iter().find(|it| self.has_agent(*it))
+    }
+
     /// The terminal that an answer may go to, held for it.
     fn answerable(&self, pane: PaneId) -> Result<(Entity<TerminalPane>, Going), Answered> {
         let pane = self.panes.get(&pane).ok_or(Answered::Gone)?;

@@ -25,6 +25,7 @@ use ghostty_vt::Event;
 use gpui::{App, AppContext as _, Context, Entity, EntityId, SharedString, Subscription, Task};
 use gpui::{WeakEntity, Window};
 use overterm_activity::agent::Agent;
+use overterm_agents::hooks;
 use overterm_agents::told::Line;
 use overterm_ask::{Card, CardEvent, Look};
 use overterm_bridge::{Bridge, Feature, Host, Options, PaneOptions, Reply, Request, Who};
@@ -36,6 +37,7 @@ use overterm_terraform::marked::States;
 use overterm_terraform_agents::Agents as Terraform;
 use overterm_window::{ChromeTheme, Says, Word, WordIs, Workspace, window_of, windows};
 
+use crate::prompts::Prompts;
 use crate::settings::{Changed, Settings};
 use crate::terraform::Terraforms;
 pub use returning::kept;
@@ -45,11 +47,16 @@ use starts::{Found, PATIENCE, Started, Starts};
 /// The panes' config files, a folder for each run of the app: two may run at once.
 const CONFIGS: &str = "agents";
 
+/// So many words of hooks may wait for the app.
+const MOST_HEARD: usize = 1000;
+
 /// What the bridge's threads read of the app, and tell it.
 struct Known {
     panes: Mutex<HashMap<Arc<str>, Pane>>,
     set: Mutex<Set>,
     changed: UnboundedSender<()>,
+    /// What the agents' own hooks said, each by its pane's name, until the app has it.
+    heard: Mutex<Vec<(Arc<str>, hooks::Event)>>,
     /// The states that a mark has made production, for as long as the app runs.
     states: Mutex<States>,
     home: PathBuf,
@@ -61,6 +68,8 @@ struct Set {
     coordination: bool,
     always_allowed: Vec<String>,
     has_terraform: bool,
+    /// Off only by the person's own word for it.
+    hears_hooks: bool,
     /// Their terraform, where it isn't the first on the path.
     terraform: Option<PathBuf>,
     marked: Arc<Marked>,
@@ -77,6 +86,7 @@ impl Set {
                 .and_then(|it| it.as_list().map(<[_]>::to_vec))
                 .unwrap_or_default(),
             has_terraform: is_on("terraform.enabled") && is_on("terraform.agentAccess"),
+            hears_hooks: settings.value("agents.hooks").and_then(|it| it.as_bool()) != Some(false),
             terraform: crate::terraform::program(settings),
             marked: Arc::new(Marked::of(settings.marks())),
         }
@@ -106,6 +116,10 @@ impl Known {
         self.states.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn takes_heard(&self) -> Vec<(Arc<str>, hooks::Event)> {
+        std::mem::take(&mut *self.heard.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
     fn tell(&self) {
         let _ = self.changed.unbounded_send(());
     }
@@ -129,6 +143,23 @@ impl Host for Known {
 
     fn questions_changed(&self) {
         self.tell();
+    }
+
+    fn takes_hooks(&self) -> bool {
+        self.set().hears_hooks
+    }
+
+    fn hook(&self, pane: &str, event: &[u8]) {
+        let event = hooks::Event::read(event).filter(|_| self.set().hears_hooks);
+        if let Some(event) = event {
+            let mut heard = self.heard.lock().unwrap_or_else(PoisonError::into_inner);
+            // Nobody takes them any more: the app ends.
+            if heard.len() < MOST_HEARD {
+                heard.push((pane.into(), event));
+            }
+            drop(heard);
+            self.tell();
+        }
     }
 }
 
@@ -194,6 +225,8 @@ pub struct Agents {
     /// How long a shell is waited for.
     patience: Duration,
     settings: Entity<Settings>,
+    /// What waits for them.
+    prompts: Entity<Prompts>,
     /// The panes whose tab was closed and may come back.
     closed: Vec<Arc<str>>,
     /// The windows are looked at once this update is over.
@@ -216,6 +249,7 @@ impl Agents {
             panes: Mutex::default(),
             set,
             changed,
+            heard: Mutex::default(),
             states: Mutex::default(),
             home: launch.platform.folders().path(Folder::Home).to_owned(),
         });
@@ -231,6 +265,7 @@ impl Agents {
         }
         let folder = folder.ok();
         let starts = Arc::new(Starts::new(folder.clone(), &known, launch));
+        let prompts = Prompts::new(cx);
         cx.new(|cx| Self {
             bridge: bridge.ok(),
             folder,
@@ -246,6 +281,7 @@ impl Agents {
             starts,
             patience: PATIENCE,
             settings: settings.clone(),
+            prompts,
             closed: Vec::new(),
             is_due: false,
             _setting: cx.subscribe(settings, |this: &mut Self, settings, _: &Changed, cx| {
@@ -260,6 +296,10 @@ impl Agents {
                 }
             }),
         })
+    }
+
+    pub fn prompts(&self) -> &Entity<Prompts> {
+        &self.prompts
     }
 
     /// The person set something else: every agent whose tools are others now is told.
@@ -352,6 +392,11 @@ impl Agents {
 
     /// An agent asks or says something, or its question is over.
     fn hears(&mut self, cx: &mut Context<Self>) {
+        for (tag, event) in self.known.takes_heard() {
+            if let Some(pane) = self.terminals.get(&tag).and_then(WeakEntity::upgrade) {
+                self.prompts.update(cx, |it, cx| it.hears(&pane, event, cx));
+            }
+        }
         self.look(cx);
         for window in windows(cx) {
             let _ = window.update(cx, |_, _, cx| cx.notify());
@@ -359,6 +404,7 @@ impl Agents {
     }
 
     fn changed(&mut self, cx: &mut Context<Self>) {
+        self.prompts.update(cx, |it, cx| it.soon(cx));
         if std::mem::replace(&mut self.is_due, true) {
             return;
         }

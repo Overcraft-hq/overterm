@@ -104,6 +104,7 @@ impl Icon {
     pub const CLOSE: Self = Self(line!(bold "<path d='M6 6l12 12M18 6L6 18'/>"));
     pub const CHECK: Self = Self(line!(bold "<path d='M5 12.5l4.5 4.5L19 7.5'/>"));
     pub const MORE: Self = Self(line!(bold "<path d='M9 5l7 7-7 7'/>"));
+    pub const UP: Self = Self(line!("<path d='M6 15l6-6 6 6'/>"));
     pub const DOWN: Self = Self(line!("<path d='M6 9l6 6 6-6'/>"));
     /// A tab closed a moment ago, still there.
     pub const BACK_IN_TIME: Self =
@@ -260,6 +261,7 @@ mod tests {
             Icon::CLOSE,
             Icon::CHECK,
             Icon::MORE,
+            Icon::UP,
             Icon::DOWN,
             Icon::BACK_IN_TIME,
             Icon::MUTED,

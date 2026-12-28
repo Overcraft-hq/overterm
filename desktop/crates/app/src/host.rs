@@ -29,7 +29,7 @@ use overterm_tasks_view::{BOARD, COMPARISON};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{
     About, Corner, Host, Item, Left, Moment, Panel, Recalled, Says, TAB_LIST, TabList, Takes,
-    TellCheckout, Where, Wishes, Word, Workspace,
+    TellCheckout, Where, Wishes, Word, WordIs, Workspace,
 };
 
 use crate::NAME;
@@ -155,11 +155,29 @@ impl Host for Editing {
         ]
     }
 
-    fn says_of(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Says {
-        self.agents.read(cx).says_of(terminal)
+    fn queue_prompt(
+        &self,
+        pane: PaneId,
+        workspace: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) {
+        let prompts = self.agents.read(cx).prompts().clone();
+        crate::prompts::show(&prompts, pane, workspace, window, cx);
     }
 
-    fn word_pressed(&self, terminal: &Entity<TerminalPane>, _: &Word, cx: &mut App) {
+    fn says_of(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Says {
+        let agents = self.agents.read(cx);
+        let mut says = agents.says_of(terminal);
+        says.bar.extend(agents.prompts().read(cx).says_of(terminal));
+        says
+    }
+
+    fn word_pressed(&self, terminal: &Entity<TerminalPane>, word: &Word, cx: &mut App) {
+        if word.is == WordIs::Opens {
+            let prompts = self.agents.read(cx).prompts().clone();
+            return crate::prompts::show_of(&prompts, terminal, cx);
+        }
         self.agents.update(cx, |it, cx| it.word_pressed(terminal, cx));
     }
 
@@ -508,6 +526,16 @@ impl Left for Before {
 
     fn goes_on(&mut self, pane: &Entity<TerminalPane>, agent: &SavedAgent, cx: &mut App) {
         self.0.update(cx, |left, cx| left.goes_on(pane, agent, cx));
+    }
+
+    fn waits(
+        &mut self,
+        pane: &Entity<TerminalPane>,
+        prompts: serde_json::Value,
+        its: bool,
+        cx: &mut App,
+    ) {
+        self.0.update(cx, |left, cx| left.waits(pane, prompts, its, cx));
     }
 }
 

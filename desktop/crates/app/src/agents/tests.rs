@@ -18,6 +18,7 @@ use crate::host::{First, workspace};
 
 mod again;
 mod isolated;
+mod prompting;
 mod starting;
 
 /// What the agent of a pane has: its address and its key.
@@ -373,13 +374,18 @@ fn terraforms_tools_go_by_the_marks_of_the_panes_checkout(cx: &mut TestAppContex
     );
 }
 
+/// All that agents have of the app: their tools, and that it listens to their hooks.
+const OFF: &str = r#"{
+    "agents.coordination": false, "agents.hooks": false, "terraform.agentAccess": false
+}"#;
+
 /// Off is no failure: the pane has none of it, and nothing in its bar.
 #[gpui::test]
 fn switched_off_no_pane_is_given_a_way_in(cx: &mut TestAppContext) {
-    let off = r#"{ "agents.coordination": false, "terraform.agentAccess": false }"#;
-    let (editing, window, folder) = Stage::pane(Some(off), None, cx);
+    let (editing, window, folder) = Stage::pane(Some(OFF), None, cx);
     let given = std::fs::read_to_string(folder.path().join("made")).unwrap();
     assert!(given.contains("OVERTERM_TAB_ID=") && !given.contains("OVERTERM_MCP"), "{given}");
+    assert!(!given.contains("OVERTERM_HOOK_URL"), "{given}");
     let terminal = window.update(cx, |it, _, _| it.front_terminal().unwrap().clone()).unwrap();
     let says = editing.agents.read_with(cx, |it, _| it.says_of(&terminal));
     assert_eq!(says, Says::default());
@@ -391,13 +397,12 @@ fn a_switch_holds_until_the_person_has_seen_that_it_is_another(cx: &mut TestAppC
     let stage = Stage::new(cx);
     let host = stage.agent.address["http://".len()..].split('/').next().unwrap().to_owned();
     let listens = |_: &mut TestAppContext| TcpStream::connect(&host).is_ok();
-    let off = r#"{ "agents.coordination": false, "terraform.agentAccess": false }"#;
-    stage.is_set(off, cx);
+    stage.is_set(OFF, cx);
     assert!(listens(cx), "nobody has kept it");
     stage.keeps(cx);
     until(cx, "nothing listens any more", |cx| !listens(cx));
     // Back on, the pane that runs finds it where it was, by the key it has.
-    stage.is_set("{}", cx);
+    stage.is_set(r#"{ "agents.hooks": false }"#, cx);
     assert!(!listens(cx));
     stage.keeps(cx);
     until(cx, "it listens again", listens);

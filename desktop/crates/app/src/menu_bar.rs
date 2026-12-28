@@ -144,6 +144,7 @@ pub fn menus() -> Vec<Menu> {
         line::<NewPiTab>(),
         line::<NewGeminiTab>(),
         line::<NewTask>(),
+        line::<QueuePrompt>(),
         line::<PinTab>(),
         line::<MuteTab>(),
         line::<MarkUnread>(),
