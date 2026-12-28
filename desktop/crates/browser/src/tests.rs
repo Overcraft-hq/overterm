@@ -403,3 +403,43 @@ fn a_locked_page_is_no_agents(cx: &mut TestAppContext) {
     assert_eq!(ask(&mut stage, Ask::Close(1)), Err("No tab 1: browser_tabs lists them.".into()));
     assert_eq!(stage.in_sight().0.len(), 2, "the locked one stays");
 }
+
+#[gpui::test]
+fn a_new_page_lists_the_tabs_servers_while_it_shows(cx: &mut TestAppContext) {
+    use std::cell::RefCell;
+    use std::time::Duration;
+
+    use crate::Server;
+
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let asked: Rc<RefCell<Vec<bool>>> = Rc::default();
+    let seen = asked.clone();
+    let servers: crate::Servers = Rc::new(move |tab, _| {
+        seen.borrow_mut().push(tab.is_some());
+        let vite = Server {
+            name: "vite".into(),
+            place: ":5173".into(),
+            port: 5173,
+            url: "http://localhost:5173".into(),
+        };
+        if tab.is_some() { vec![vite] } else { Vec::new() }
+    });
+    stage.cx.update(|_, cx| column.update(cx, |it, _| it.servers = Some(servers)));
+    stage.cx.executor().advance_clock(Duration::from_millis(500));
+    stage.cx.run_until_parked();
+    let listed = stage.cx.update(|_, cx| column.read(cx).listed().to_vec());
+    assert_eq!(listed.len(), 1);
+    assert!(asked.borrow().iter().all(|it| *it), "asked only for the tab in front");
+
+    // `:51` is the one server it begins.
+    stage.keys(&key("cmd-t", "ctrl-t"));
+    stage.cx.simulate_input(":51");
+    stage.keys("enter");
+    assert_eq!(stage.in_sight().0, ["http://localhost:5173"]);
+
+    // A page shows: nothing more is read for the servers.
+    stage.cx.executor().advance_clock(Duration::from_millis(500));
+    stage.cx.run_until_parked();
+    assert_eq!(asked.borrow().last(), Some(&false));
+}

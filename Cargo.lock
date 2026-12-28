@@ -5152,6 +5152,7 @@ dependencies = [
  "overterm-ask",
  "overterm-ask-agent",
  "overterm-bridge",
+ "overterm-browser",
  "overterm-browser-column",
  "overterm-bundle",
  "overterm-checkpoints",
