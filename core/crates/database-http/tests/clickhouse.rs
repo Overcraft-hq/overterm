@@ -135,6 +135,12 @@ fn a_refusal_and_an_empty_port_say_why() {
         block_on(driver.connect()).unwrap_err().to_string(),
         format!("Nothing answers at {place} — is ClickHouse running, and on that port?")
     );
+
+    let mut nowhere = fake.connection(Kind::Clickhouse);
+    nowhere.host = "x".repeat(300);
+    let said = format!("There's no host {} — check the name.", nowhere.host);
+    let driver = ClickHouse::new(&net, nowhere, None, None).unwrap();
+    assert_eq!(block_on(driver.connect()).unwrap_err().to_string(), said);
 }
 
 #[test]

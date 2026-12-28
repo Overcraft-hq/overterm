@@ -150,9 +150,9 @@ fn a_row_opens_beside_the_list_and_only_what_shows_is_read(cx: &mut TestAppConte
     stage.keys("escape");
     assert_eq!(stage.opened(), None);
     stage.until("only the list is followed", |it| it.fake.watches() == 2);
-    let asked = stage.fake.asked().len();
+    let asked = stage.all_asked().len();
     stage.waits();
-    let more: Vec<_> = stage.fake.asked().split_off(asked);
+    let more: Vec<_> = stage.all_asked().split_off(asked);
     assert!(!more.iter().any(|it| it.contains("/events") || it.contains(CART)), "{more:?}");
     assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
 }
@@ -165,9 +165,9 @@ fn a_page_that_goes_reads_no_detail(cx: &mut TestAppContext) {
     stage.until("the events", |it| it.asked("/events") > 0);
     stage.toggle();
     stage.until("nothing is open", |it| it.fake.watches() == 0);
-    let asked = stage.fake.asked().len();
+    let asked = stage.all_asked().len();
     stage.waits();
-    assert_eq!(stage.fake.asked().len(), asked);
+    assert_eq!(stage.all_asked().len(), asked);
     stage.toggle();
     let events = stage.asked("/events");
     stage.until("it goes on", |it| it.asked("/events") > events);
@@ -191,7 +191,7 @@ fn a_secret_is_listed_and_never_read(cx: &mut TestAppContext) {
         stage.types(sign);
         stage.waits();
     }
-    let asked = stage.fake.asked();
+    let asked = stage.all_asked();
     let of_it: Vec<_> = asked.iter().filter(|it| it.contains("/secrets/")).collect();
     assert!(of_it.is_empty(), "{of_it:?}");
     let watched = asked.iter().filter(|it| it.contains("secrets"));
@@ -230,7 +230,7 @@ fn it_is_shown_as_served_where_that_is_asked_for(cx: &mut TestAppContext) {
     };
     stage.until("its YAML is drawn", |it| it.cx.debug_bounds("as served").is_some());
     let gets =
-        |it: &Stage| it.fake.asked().iter().filter(|it| it.ends_with("/deployments/cart")).count();
+        |it: &Stage| it.all_asked().iter().filter(|it| it.ends_with("/deployments/cart")).count();
     let before = gets(&stage);
     stage.waits();
     assert_eq!((gets(&stage), served(&mut stage)), (before, None));
@@ -263,7 +263,7 @@ fn a_pod_opens_at_its_log(cx: &mut TestAppContext) {
     stage.keys("down enter");
     stage.until("its log", |it| it.log().lines().count() == 4);
     assert_eq!(stage.update(|it, _, _| it.tab), Tab::Logs);
-    let asked = stage.fake.asked().into_iter().find(|it| it.contains("/log?")).unwrap();
+    let asked = stage.all_asked().into_iter().find(|it| it.contains("/log?")).unwrap();
     assert!(asked.contains("container=app&follow=true"), "{asked}");
     // What is let through is what is copied and saved.
     stage.update(|it, _, cx| it.show_least(Least::Warnings, cx));
@@ -280,7 +280,6 @@ fn a_pod_opens_at_its_log(cx: &mut TestAppContext) {
     assert_eq!(line, "kubectl --context fake-dev -n shop logs cart-7f9 -c app --timestamps");
     // Another tab lets the log go.
     stage.types("i");
-    stage.waits();
     let logs = stage.asked("/log?");
     stage.waits();
     assert_eq!(stage.asked("/log?"), logs);

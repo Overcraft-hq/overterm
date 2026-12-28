@@ -219,7 +219,7 @@ impl Stage {
 
     /// What Prometheus was asked, as it was written.
     fn queries(&self) -> Vec<String> {
-        let asked = self.fake.asked().into_iter().filter(|it| it.contains(PROMETHEUS));
+        let asked = self.all_asked().into_iter().filter(|it| it.contains(PROMETHEUS));
         asked.map(|it| unescaped(&it)).collect()
     }
 
@@ -345,6 +345,12 @@ fn what_is_further_down_waits_until_it_is_on_the_screen(cx: &mut TestAppContext)
     stage.keys("down");
     stage.types("m");
     stage.until("a line", |it| it.drawn().contains(&"Node/one/cpu".to_owned()));
+    // Nothing is further down before Prometheus has said what it holds, and what is there
+    // goes down again with each chart above that gets its line.
+    stage.until("all that is above", |it| {
+        let place = it.cx.debug_bounds("Disks and network (node-exporter)");
+        place.is_some() && it.drawn().len() == 3
+    });
     stage.passes(20);
     let of_disks =
         |it: &Stage| it.queries().iter().any(|it| it.contains("node_filesystem_size_bytes{"));
@@ -426,7 +432,7 @@ fn a_chart_leads_to_what_was_logged_then(cx: &mut TestAppContext) {
     stage.types("m");
     stage.update(|it, _, cx| it.log_from(Some("proxy".into()), 1_793_700_123_456, cx));
     stage.until("its log from then", |it| it.asked("container=proxy&sinceTime=") == 1);
-    let asked = stage.fake.asked().into_iter().rfind(|it| it.contains("/log?")).unwrap();
+    let asked = stage.all_asked().into_iter().rfind(|it| it.contains("/log?")).unwrap();
     assert!(asked.contains("limitBytes=8388608") && !asked.contains("follow"), "{asked}");
     let line = stage.update(|it, _, _| it.detail_as_kubectl()).unwrap();
     assert!(line.contains("-c proxy --since-time=2026-"), "{line}");

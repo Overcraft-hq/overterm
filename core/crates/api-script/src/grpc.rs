@@ -452,7 +452,9 @@ fn read_headers(stream: &Stream, reply: &mut Reply) -> Result<bool, Failure> {
 
 fn failed(error: &overterm_net::Error) -> Failure {
     match error {
-        overterm_net::Error::Unreachable(why) => {
+        overterm_net::Error::Unreachable(why)
+        | overterm_net::Error::Refused(why)
+        | overterm_net::Error::NoHost(why) => {
             Failure::new(format!("Couldn't reach the server — {why}."))
         }
         overterm_net::Error::Broken(why) if why.contains("broke off") => {
