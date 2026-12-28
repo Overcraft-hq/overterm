@@ -331,10 +331,7 @@ impl Panes {
 
     /// Finds the agent of each pane, on a thread that may wait: `None` where there is
     /// none. A pane that this reading knows nothing of isn't among them.
-    pub fn agents(
-        &self,
-        cx: &App,
-    ) -> impl FnOnce() -> Vec<(EntityId, Option<Running>)> + Send + use<> {
+    pub fn agents(&self, cx: &App) -> impl Fn() -> Vec<(EntityId, Option<Running>)> + Send + use<> {
         let sampler = self.readings.read(cx).sampler().clone();
         let tags: Vec<_> = self.tags.iter().map(|(id, tag)| (*id, tag.clone())).collect();
         move || {
@@ -360,7 +357,7 @@ impl Panes {
                 };
                 Some((pane, Some(running)))
             };
-            tags.into_iter().filter_map(of).collect()
+            tags.iter().cloned().filter_map(of).collect()
         }
     }
 

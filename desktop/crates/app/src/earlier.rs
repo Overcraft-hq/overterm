@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::time::{Duration, Instant};
 
 use gpui::{App, Entity, EntityId, Task, WeakEntity, Window};
 use jiff::Timestamp;
@@ -28,8 +29,11 @@ use crate::tasks::{Began, opens, say_of};
 enum Goes {
     /// What there is of it is read first.
     Asked,
-    In(TabId, WeakEntity<TerminalPane>),
+    In(TabId, WeakEntity<TerminalPane>, Instant),
 }
+
+/// How long an agent that was typed is waited for.
+const APPEARS: Duration = Duration::from_secs(2);
 
 pub struct Earlier {
     editing: Editing,
@@ -45,7 +49,7 @@ impl Earlier {
 
     /// The agents of every window's tabs, those of tabs closed a moment ago too, and the
     /// conversation of each. Read as it is called, on a thread that may wait.
-    fn running(&self, cx: &App) -> impl FnOnce() -> Runs + Send + use<> {
+    fn running(&self, cx: &App) -> impl Fn() -> Runs + Send + use<> {
         let mut of: HashMap<EntityId, TabId> = HashMap::new();
         for window in windows(cx) {
             let Ok(it) = window.read(cx) else { continue };
@@ -132,19 +136,31 @@ impl Lists for Earlier {
             // Pressed twice.
             Some(Goes::Asked) => return,
             // Two of them would write to one log.
-            Some(Goes::In(tab, pane)) if pane.upgrade().is_some_and(|it| is_to_come(&it)) => {
+            Some(Goes::In(tab, pane, _)) if pane.upgrade().is_some_and(|it| is_to_come(&it)) => {
                 let tab = *tab;
                 return cx.defer(move |cx| go_to_tab(tab, cx));
             }
             _ => {}
         }
         let Some(workspace) = window.root::<Workspace>().flatten() else { return };
-        self.going.borrow_mut().insert(it.id.clone(), Goes::Asked);
+        let went = self.going.borrow_mut().insert(it.id.clone(), Goes::Asked);
+        // It was typed, and the shell may not have started it yet: it is given a moment to
+        // be seen.
+        let is_new = matches!(went, Some(Goes::In(_, pane, at))
+            if pane.upgrade().is_some() && at.elapsed() < Duration::from_secs(60));
+        let patience = if is_new && !in_new_tab { APPEARS } else { Duration::ZERO };
         let (running, going) = (self.running(cx), self.going.clone());
         let began = self.editing.began.clone();
         let one = it.clone();
         let read = cx.background_executor().spawn(async move {
-            let tab = tabs(std::slice::from_ref(&one), &running()).pop().flatten();
+            let begun = Instant::now();
+            let tab = loop {
+                let tab = tabs(std::slice::from_ref(&one), &running()).pop().flatten();
+                if tab.is_some() || begun.elapsed() >= patience {
+                    break tab;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            };
             let folder = PathBuf::from(&one.folder);
             let is_isolated = is_isolated(&began, &folder);
             (tab, folder.is_dir(), is_deleted(&folder), is_isolated)
@@ -185,7 +201,7 @@ impl Lists for Earlier {
                 });
                 let mut going = going.borrow_mut();
                 match went.flatten() {
-                    Some((tab, pane)) => going.insert(it.id, Goes::In(tab, pane)),
+                    Some((tab, pane)) => going.insert(it.id, Goes::In(tab, pane, Instant::now())),
                     None => going.remove(&it.id),
                 };
             })
