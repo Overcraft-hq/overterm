@@ -3,9 +3,11 @@
 //! node pressed by its id, each the way its menu item or a click does it.
 //! Never the desktop's input.
 //!
-//! The ids are the code's: `tab.<n>`, `island.<n>`, `pane.<n>` by the numbers
+//! The ids are the code's: `tab.<n>` (`tab.<n>.close` its ×, `.menu` a
+//! right press on it, `.mark` a ⌘-press), `island.<n>`, `pane.<n>` by the numbers
 //! the strip and the panes go by while the window lives, `panel.<id>`,
-//! `aside.<id>` and `page.<id>` by the panel's, `menu.<label>` a line of the
+//! `aside.<id>` and `page.<id>` by the panel's (`icon.<id>` its icon in the
+//! rail), `menu.<label>` a line of the
 //! menu that is open, `answer.<n>` a button of what the window asks.
 
 use gpui::{Context, Focusable as _, Window};
@@ -21,9 +23,21 @@ impl Workspace {
         let title = self.tabs.selected().map_or("Overterm", |it| it.title());
         let mut root = Node::new("window").id("window").text(title);
         root = root.child(self.strip_node(cx));
+        // The rail: every panel's icon, the sidebar's, the pages' and the views'.
+        let mut rail = Node::new("rail").id("rail");
+        for panel in &self.panels {
+            let about = panel.about();
+            rail =
+                rail.child(Node::new("button").id(&format!("icon.{}", about.id)).text(about.name));
+        }
+        root = root.child(rail);
         if let Some(panel) = self.shown_panel() {
             let about = panel.about();
-            let node = Node::new("panel").id(&format!("panel.{}", about.id)).text(about.name);
+            let mut node = Node::new("panel").id(&format!("panel.{}", about.id)).text(about.name);
+            // Where the window told it the tab in front is: what it follows.
+            if let Some(folder) = self.told.get(about.id).and_then(|it| it.directory.as_ref()) {
+                node = node.child(Node::new("folder").text(&folder.to_string_lossy()));
+            }
             root = root.child(focused(node, panel.focus_handle(cx).contains_focused(window, cx)));
         }
         match self.shown_page() {
@@ -199,20 +213,36 @@ impl Workspace {
             return Ok(());
         }
         if let Some(number) = id.strip_prefix("tab.") {
-            let (number, close) = match number.strip_suffix(".close") {
-                Some(number) => (number, true),
-                None => (number, false),
+            // Its ×, a right press on it, a ⌘-press on it, or a press.
+            let (number, part) = match number.split_once('.') {
+                Some((number, part)) => (number, part),
+                None => (number, ""),
             };
             let tab = self.tab_numbered(number).ok_or_else(nothing)?;
-            match close {
-                true => self.close_tabs(vec![tab], window, cx),
-                false => self.go_to(tab, window, cx),
+            match part {
+                "close" => self.close_tabs(vec![tab], window, cx),
+                "menu" => self.tab_menu(tab, gpui::Point::default(), window, cx),
+                "mark" => self.tabs.toggle_mark(tab),
+                "" => self.go_to(tab, window, cx),
+                _ => return Err(nothing()),
             }
+            cx.notify();
+            return Ok(());
+        }
+        if let Some(panel) = id.strip_prefix("icon.") {
+            if !self.panels.iter().any(|it| it.about().id == panel) {
+                return Err(nothing());
+            }
+            self.press_icon(panel, window, cx);
             return Ok(());
         }
         if let Some(number) = id.strip_prefix("island.") {
             let group = self.island_numbered(number).ok_or_else(nothing)?;
-            self.fold(group, window, cx);
+            // A stashed one is pressed on its shelf: it comes back.
+            match self.tabs.group(group).is_some_and(overterm_layout::Group::is_stashed) {
+                true => self.unstash(group, window, cx),
+                false => self.fold(group, window, cx),
+            }
             return Ok(());
         }
         if let Some(number) = id.strip_prefix("pane.") {

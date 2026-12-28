@@ -4,6 +4,7 @@
 //! by default the areas whose window is this app's: `app` and `window`.
 
 use std::io::Write as _;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use gpui::{AnyWindowHandle, Keystroke, TestAppContext, WindowHandle};
@@ -20,6 +21,10 @@ pub struct Headless {
     editing: Editing,
     /// The window things are done in: the one in front.
     front: WindowHandle<Workspace>,
+    /// The windows there were at the last look.
+    known: Vec<WindowHandle<Workspace>>,
+    /// The one the system said was active then.
+    active: Option<WindowHandle<Workspace>>,
 }
 
 impl Headless {
@@ -29,8 +34,10 @@ impl Headless {
         cx.executor().allow_parking();
         cx.update(overterm_editor::init);
         let mut editing = cx.update(Editing::isolated);
+        // A shell that says its folder (shell integration), where there is one.
         if cfg!(unix) {
-            editing.launch.shell = Some("/bin/sh".into());
+            let bash = ["/bin/bash", "/usr/bin/bash"].into_iter().find(|it| Path::new(it).exists());
+            editing.launch.shell = Some(bash.unwrap_or("/bin/sh").into());
         }
         let home =
             editing.launch.platform.folders().path(overterm_platform::Folder::Home).to_owned();
@@ -38,7 +45,7 @@ impl Headless {
         let front = cx.add_window(|window, cx| workspace(&editing, first, window, cx));
         front.update(&mut cx, |_, window, _| window.activate_window()).unwrap();
         cx.run_until_parked();
-        Self { cx, editing, front }
+        Self { cx, editing, front, known: vec![front], active: None }
     }
 
     /// Every window of the app, the front one first.
@@ -50,18 +57,23 @@ impl Headless {
         windows
     }
 
-    /// The front one is the one the system says is: a window that came, or the
-    /// one left when it went.
+    /// The front one: a window that came, as the system puts a new window in
+    /// front; else the one the system says is; else, when it went, the last.
     fn follow_front(&mut self) {
-        let active = self.cx.update(|cx| cx.active_window());
         let windows = self.cx.update(|cx| overterm_window::windows(cx));
+        let came = windows.iter().copied().filter(|it| !self.known.contains(it)).last();
+        let active = self.cx.update(|cx| cx.active_window());
         let active =
             active.and_then(|it| windows.iter().copied().find(|w| AnyWindowHandle::from(*w) == it));
-        if let Some(front) = active
-            .or_else(|| (!windows.contains(&self.front)).then(|| windows.last().copied()).flatten())
-        {
+        // The system's word counts when it changes: a window activated.
+        let activated = active.filter(|it| Some(*it) != self.active);
+        self.active = active;
+        let gone = !windows.contains(&self.front);
+        let left = || gone.then(|| windows.last().copied()).flatten();
+        if let Some(front) = came.or(activated).or_else(left) {
             self.front = front;
         }
+        self.known = windows;
     }
 }
 
@@ -149,13 +161,17 @@ impl Drive for Headless {
     }
 
     fn settle(&mut self, most: Duration) {
+        // The app's timers go by the test's clock: it goes as fast as the
+        // real one meanwhile, so that what waits a second waits one.
         let deadline = Instant::now() + most.min(Duration::from_millis(30));
         loop {
             self.cx.run_until_parked();
             if Instant::now() >= deadline {
                 break;
             }
+            let began = Instant::now();
             std::thread::sleep(Duration::from_millis(5));
+            self.cx.executor().advance_clock(began.elapsed());
         }
     }
 
