@@ -31,6 +31,20 @@ pub struct ContainerDetail {
     pub host_config: Option<HostConfig>,
     #[serde(rename = "Mounts", default)]
     pub mounts: Option<Vec<MountPoint>>,
+    #[serde(rename = "NetworkSettings", default)]
+    pub network_settings: Option<NetworkSettings>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct NetworkSettings {
+    #[serde(rename = "Networks", default)]
+    pub networks: Option<BTreeMap<String, NetworkEndpoint>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct NetworkEndpoint {
+    #[serde(rename = "IPAddress", default)]
+    pub ip_address: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -105,6 +119,9 @@ pub struct Config {
     pub hostname: Option<String>,
     #[serde(rename = "Healthcheck", default)]
     pub healthcheck: Option<HealthConfig>,
+    /// `3000/tcp` → `{}`.
+    #[serde(rename = "ExposedPorts", default)]
+    pub exposed_ports: Option<BTreeMap<String, serde_json::Value>>,
 }
 
 /// The image's or the run's health check; durations in nanoseconds.

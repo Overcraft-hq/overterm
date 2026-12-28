@@ -390,6 +390,7 @@ fn docker(
         environment: platform.environment(),
         home: platform.folders().path(Folder::Home).to_owned(),
         is_isolated: platform.is_isolated(),
+        processes: launch.processes.clone(),
     };
     let docker = overterm_docker_page::Docker::new(settings.read(cx).docker(), place, cx);
     let told = docker.clone();

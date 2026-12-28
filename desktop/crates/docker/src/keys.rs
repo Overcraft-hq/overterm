@@ -17,10 +17,11 @@ pub enum Does {
     Command,
     Keys,
     Logs,
-    Events,
     Overview,
     Inspect,
     Files,
+    Vulnerabilities,
+    CheckUpdates,
 }
 
 pub struct Key {
@@ -44,8 +45,9 @@ pub const PLACES: [Place<Section>; Section::ALL.len()] = [
 const SECTIONS: &str = "Sections";
 const NAVIGATION: &str = "Navigation";
 const ROW: &str = "The selection";
+const PAGE: &str = "The page";
 
-pub const KEYS: [Key; 12] = [
+pub const KEYS: [Key; 13] = [
     key(SECTIONS, "1", Does::Show(Section::Containers), "Containers"),
     key(SECTIONS, "2", Does::Show(Section::Images), "Images"),
     key(SECTIONS, "3", Does::Show(Section::Volumes), "Volumes"),
@@ -64,7 +66,18 @@ pub const KEYS: [Key; 12] = [
     ),
     key(NAVIGATION, "?", Does::Keys, "These keys"),
     key(ROW, "l", Does::Logs, "Logs, in the detail"),
-    key(ROW, "v", Does::Events, "Events, in the detail: what the engine said happened to it"),
+    key(
+        ROW,
+        "v",
+        Does::Vulnerabilities,
+        "An image's vulnerabilities — Docker Scout, scanned when you press Scan (a container: its image's)",
+    ),
+    key(
+        PAGE,
+        "C",
+        Does::CheckUpdates,
+        "Check for updates in the registries — the selected images (all if none)",
+    ),
     key(ROW, "i", Does::Overview, "Overview, in the detail"),
     key(ROW, "f", Does::Files, "Files — its folders; a file saved here, files copied in"),
     key(ROW, "y", Does::Inspect, "Inspect — the container's raw JSON, its secrets hidden"),
@@ -114,7 +127,8 @@ impl DockerPage {
                 self.said = None;
                 return cx.stop_propagation();
             }
-            if self.said.take().is_some() || self.problem.take().is_some() {
+            let checked = self.hub.update(cx, |it, _| it.checked.take()).is_some();
+            if self.said.take().is_some() || self.problem.take().is_some() || checked {
                 cx.notify();
                 return cx.stop_propagation();
             }
@@ -144,10 +158,11 @@ impl DockerPage {
             Does::Filter => self.focus_filter(window, cx),
             Does::Command => self.open_bar(window, cx),
             Does::Keys => self.shows_keys = true,
-            Does::Logs | Does::Events | Does::Overview | Does::Inspect | Does::Files => {
+            Does::Vulnerabilities => self.show_vulnerabilities(window, cx),
+            Does::CheckUpdates => self.check_updates_key(cx),
+            Does::Logs | Does::Overview | Does::Inspect | Does::Files => {
                 let tab = match does {
                     Does::Logs => Tab::Logs,
-                    Does::Events => Tab::Events,
                     Does::Inspect => Tab::Inspect,
                     Does::Files => Tab::Files,
                     _ => Tab::Overview,
@@ -155,6 +170,30 @@ impl DockerPage {
                 self.show_tab(tab, cx);
             }
         }
+    }
+
+    /// `v`: an image's Vulnerabilities; a container's image's, on Images.
+    fn show_vulnerabilities(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let lead = self.part().listing.chosen.lead().cloned();
+        let Some(name) = lead.or_else(|| self.opened.clone()) else {
+            return self.refuse("Nothing is selected", cx);
+        };
+        let image = match &name {
+            crate::rows::Name::Image(_) => name,
+            crate::rows::Name::Container(id) => {
+                let snapshot = &self.hub.read(cx).snapshot;
+                let container = snapshot.containers.iter().find(|it| it.id == *id);
+                let image_id = container.and_then(|it| it.image_id.clone());
+                let Some(image_id) = image_id else {
+                    return self.refuse("Its image isn't known", cx);
+                };
+                self.go(Section::Images, window, cx);
+                crate::rows::Name::Image(image_id)
+            }
+            _ => return self.refuse("v is an image's or a container's: select one", cx),
+        };
+        self.open_detail(image, cx);
+        self.set_tab(Tab::Vulnerabilities, cx);
     }
 
     /// The detail of the selection, on that tab. A container's alone have logs
@@ -221,7 +260,7 @@ impl DockerPage {
         let page = cx.entity().downgrade();
         let sheet = Sheet {
             title: "Keys on the Docker page",
-            keys: [SECTIONS, NAVIGATION, ROW].map(of).into(),
+            keys: [SECTIONS, NAVIGATION, ROW, PAGE].map(of).into(),
             words: WORDS
                 .iter()
                 .map(|(name, says)| ((*name).to_owned(), (*says).to_owned()))

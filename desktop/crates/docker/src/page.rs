@@ -39,6 +39,21 @@ pub enum Tab {
     Files,
     Inspect,
     Events,
+    /// An image's: what Docker Scout found in it.
+    Vulnerabilities,
+}
+
+impl Tab {
+    /// Whether what `name` is has this tab: a container all but
+    /// Vulnerabilities, an image Overview and Vulnerabilities, the rest
+    /// Overview.
+    pub fn is_of(self, name: &Name) -> bool {
+        match name {
+            Name::Container(_) => self != Tab::Vulnerabilities,
+            Name::Image(_) => matches!(self, Tab::Overview | Tab::Vulnerabilities),
+            _ => self == Tab::Overview,
+        }
+    }
 }
 
 pub struct DockerPage {
@@ -73,11 +88,12 @@ pub struct DockerPage {
     pub logs: crate::logs::Logs,
     pub inspect: crate::inspect::Inspect,
     pub files: crate::files::Files,
+    pub scout: crate::scout::Scout,
     /// A sheet asking for words: settings, a new name.
     pub asked: Option<crate::change::Asked>,
     /// The keyboard back on the list at the next frame: a sheet went.
     pub wants_focus: bool,
-    _hears: [Subscription; 3],
+    _hears: [Subscription; 4],
 }
 
 impl DockerPage {
@@ -98,10 +114,12 @@ impl DockerPage {
         .detach();
         let logs = crate::logs::Logs::new(workspace.clone(), window, cx);
         let inspect = crate::inspect::Inspect::new(cx);
+        let scout = crate::scout::Scout::new(cx);
         let _hears = [
             cx.observe(&hub, |this, _, cx| this.make(cx)),
             here::subscribe(&filter, window, cx, Self::filter_said),
             here::subscribe(&inspect.find, window, cx, Self::inspect_find_said),
+            here::subscribe(&scout.find, window, cx, Self::scout_find_said),
         ];
         let part = |section| Part {
             listing: Listing::new(rows::columns(section)),
@@ -134,6 +152,7 @@ impl DockerPage {
             logs,
             inspect,
             files: crate::files::Files::default(),
+            scout,
             asked: None,
             wants_focus: false,
             _hears,
@@ -243,6 +262,8 @@ impl DockerPage {
         match name {
             Name::Container(id) => snapshot.containers.iter().any(|it| it.id == *id),
             Name::Group(_) => false,
+            // Not read yet: a container's image asked for (`v`) waits for them.
+            Name::Image(_) if snapshot.images.is_empty() => true,
             Name::Image(id) => snapshot.images.iter().any(|it| it.id == *id),
             Name::Volume(name) => snapshot.volumes.iter().any(|it| it.name == *name),
             Name::Network(id) => snapshot.networks.iter().any(|it| it.id == *id),
@@ -317,10 +338,10 @@ impl DockerPage {
         if self.opened.as_ref() == Some(&name) {
             return;
         }
-        self.opened = Some(name);
-        if self.tab != Tab::Overview && !matches!(self.opened, Some(Name::Container(_))) {
+        if !self.tab.is_of(&name) {
             self.tab = Tab::Overview;
         }
+        self.opened = Some(name);
         self.follow_logs(cx);
         if self.tab == Tab::Inspect {
             self.read_inspect(cx);

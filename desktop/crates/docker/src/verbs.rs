@@ -15,8 +15,9 @@ use gpui::{App, AppContext as _, Context, KeyDownEvent, SharedString, Window};
 use overterm_docker::commands;
 use overterm_docker::compose::ComposeProject;
 use overterm_docker::engine::{ContainerAction, DockerError};
+use overterm_docker::image_updates::UpdateState;
 use overterm_docker::model::Resource;
-use overterm_docker::models::{ContainerState, ContainerSummary};
+use overterm_docker::models::{ContainerState, ContainerSummary, ImageSummary};
 use overterm_resource_list::typed;
 use overterm_window::{Confirmation, Entry, MenuItem};
 
@@ -65,6 +66,17 @@ pub enum Does {
     /// `up` or `down` of a project, in a tab; down asked first.
     Compose(ComposeProject, &'static str),
     Copy(String),
+    /// Scout asked of the image, on its Vulnerabilities tab.
+    Scan(Box<ImageSummary>),
+    /// `docker scout <verb> <name>`, in a tab.
+    ScoutInTab(&'static str, String),
+    /// Their tags asked of their registries.
+    CheckUpdates(Vec<ImageSummary>),
+    StopChecking,
+    /// Their newer images pulled, in a tab.
+    PullUpdates(Vec<ImageSummary>),
+    /// The tag pulled again, in a tab.
+    PullAgain(String),
 }
 
 /// One thing that can be done to the selection.
@@ -214,6 +226,16 @@ impl DockerPage {
             let save = verb("Save as Image…", None, Does::SaveAsImage(Box::new(lead.clone())));
             verbs.push(save.refused(one));
         }
+        let images: Vec<ImageSummary> = rows
+            .iter()
+            .filter_map(|it| match it {
+                Row::Image { image, .. } => Some(image.clone()),
+                _ => None,
+            })
+            .collect();
+        if let Some(lead) = images.first() {
+            verbs.extend(self.image_verbs(lead, &images, cx));
+        }
         let made = self.made(cx);
         let names: Vec<String> = rows.iter().map(|it| it.text(Col::Name, &made)).collect();
         let ids: Vec<String> = rows.iter().filter_map(id_of).collect();
@@ -227,6 +249,41 @@ impl DockerPage {
         }
         if let Some(remove) = self.removal(&rows, cx) {
             verbs.push(remove.apart());
+        }
+        verbs
+    }
+
+    /// An image's: its registry's update, Check for Updates, Docker Scout.
+    fn image_verbs(&self, image: &ImageSummary, targets: &[ImageSummary], cx: &App) -> Vec<Verb> {
+        let hub = self.hub.read(cx);
+        let mut verbs = Vec::new();
+        let Some(name) = image.tags().into_iter().next() else { return verbs };
+        let newer =
+            image.tags().into_iter().any(|it| hub.updates.state(&it) == UpdateState::Available);
+        if newer {
+            verbs.push(verb("Pull Update in a Tab", None, Does::PullUpdates(targets.to_vec())));
+        } else {
+            verbs.push(verb("Pull Again in a Tab", None, Does::PullAgain(name.clone())));
+        }
+        // Over the network, so only when asked: a tag built or tagged here
+        // has no registry to ask.
+        if hub.is_checking() {
+            verbs.push(verb("Stop Checking for Updates", None, Does::StopChecking));
+        } else {
+            let check = verb("Check for Updates", Some("C"), Does::CheckUpdates(targets.to_vec()));
+            verbs.push(check.refused(hub.updates.uncheckable(image)));
+        }
+        if hub.has_scout() {
+            let scanning = hub.scans.is_scanning(&image.id).then_some("Scanning…");
+            let scan = verb("Scan for Vulnerabilities", None, Does::Scan(Box::new(image.clone())));
+            verbs.push(scan.refused(scanning).apart());
+            for (title, word) in [
+                ("Quickview in a Tab", "quickview"),
+                ("Vulnerabilities in a Tab", "cves"),
+                ("Base Image Updates in a Tab", "recommendations"),
+            ] {
+                verbs.push(verb(title, None, Does::ScoutInTab(word, name.clone())));
+            }
         }
         verbs
     }
@@ -343,6 +400,12 @@ impl DockerPage {
             Does::Copy(text) => {
                 let _ = self.window.update(cx, |it, cx| it.copy(text, cx));
             }
+            Does::Scan(image) => self.scan_image(&image, cx),
+            Does::ScoutInTab(verb, name) => self.scout_in_a_tab(verb, &name, window, cx),
+            Does::CheckUpdates(images) => self.check_images(&images, cx),
+            Does::StopChecking => self.hub.update(cx, |it, cx| it.cancel_check(cx)),
+            Does::PullUpdates(images) => self.pull_updates(&images, window, cx),
+            Does::PullAgain(name) => self.pull_again(&name, window, cx),
         }
         cx.notify();
     }

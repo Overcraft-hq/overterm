@@ -110,6 +110,39 @@ impl Lists for DockerPage {
             let ink = if tone == Tone::Failed { tone_color(tone, theme) } else { theme.text2 };
             return Cell::drawn(dotted(words.clone(), tone, ink, theme)).help(words);
         }
+        if let (Row::Image { image, .. }, Col::Name) = (row, column) {
+            let hub = self.hub.read(cx);
+            let chip = crate::updates::badge(image, self, cx);
+            let scanned = hub
+                .scans
+                .of(&image.id)
+                .and_then(|it| it.state.report())
+                .map(|it| it.short_summary());
+            if chip.is_some() || scanned.as_ref().is_some_and(|it| !it.is_empty()) {
+                let pill = |said: String, ink: gpui::Hsla| {
+                    div()
+                        .flex_none()
+                        .px(px(5.0))
+                        .rounded(px(4.0))
+                        .border_1()
+                        .border_color(theme.border)
+                        .text_size(px(10.0))
+                        .text_color(ink)
+                        .child(said)
+                };
+                let drawn = div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .min_w_0()
+                    .child(div().min_w_0().truncate().text_color(theme.text).child(words.clone()))
+                    .children(chip.map(|(said, _)| pill(said.into(), theme.green_text)))
+                    .children(scanned.filter(|it| !it.is_empty()).map(|it| pill(it, theme.text2)));
+                let help =
+                    chip.map_or_else(|| words.clone(), |(_, help)| format!("{words} — {help}"));
+                return Cell::drawn(drawn).help(help);
+            }
+        }
         let ink = if *column == Col::Name { theme.text } else { theme.text2 };
         let help = (words.chars().count() > 18).then(|| words.clone());
         let cell = Cell::words(words).color(ink);

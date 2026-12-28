@@ -10,7 +10,9 @@
 //! answers in `Tests/Answers/docker` hold both to it (docs/rust-answers.md).
 
 pub mod apple;
+pub mod attention;
 pub mod brief;
+pub mod briefing;
 pub mod builds;
 pub mod bytes;
 pub mod cli;
@@ -39,6 +41,7 @@ pub mod model;
 pub mod models;
 pub mod platform;
 pub mod runtime;
+pub mod scans;
 pub mod scout;
 pub mod settings;
 pub mod ssh;

@@ -3509,6 +3509,29 @@ which section it shows and what the person made of each.
   and Testcontainers' labels — and what can't be (a password in its command, `commit::plan`);
   the name checked as it is typed; committed with those blanked, twice where the image store
   isn't containerd's (`Engine::commit_anew`: its helper removed), Images read again after.
+- **Vulnerabilities** (`v`, `scout`): an image's tab, a container's `v` its image's on Images.
+  Docker Scout runs only on Scan — it sends the image's packages to Docker's service — through
+  the person's own `docker` (`registry`: `Docker::cli`, found where the installers put it; an
+  isolated run only `OVERTERM_DOCKER_CLI`'s, a test's own through `Docker::use_cli`). The
+  app's scans are one book by image ID (`overterm_docker::scans`: one at a time an image, its
+  progress line by line, Cancel ending the process and forgetting it; a tag that moved means
+  the new image). The report by severity, worst first, filtered by chips, Fixable only and
+  words; a row opens on its advisory's words, its menu copies the ID, package and fix. The
+  image's row says `2C 1H` once scanned.
+- **Check for Updates** (`C`, `updates`, `overterm_docker::image_updates::Updates`): the
+  selected images' tags (all if none) asked of their registries through `docker buildx
+  imagetools inspect`, four at a time, each tag once, one built or tagged here never, a
+  registry that didn't answer asked once, no buildx stopping it all (`ask_all`). Kept for the
+  app's run; the local side read again whenever the images change, so a pull anywhere makes an
+  update current with no second question. A row says `update` or `differs`; an image's
+  Overview says where each tag stands (Registry), digests compared. Pull Update and Pull Again
+  are typed into a tab, where the CLI signs in.
+- **An agent's brief** (`overterm_docker::briefing`, Swift's `DockerAgentBriefing`): Ask Why's
+  — the container's inspect (`brief::about`, what it is and how it ended, a line each), its
+  last log lines and its compose service, every word scrubbed of its env's secrets — and the
+  brief for picked log lines of a container or a project; what is wrong with it is
+  `overterm_docker::attention` (Swift's `DockerAttention.Trouble`). The page's Ask Why comes
+  with the rail and the agents' tools.
 - **The Logs tab is the shared log pane** (`overterm-log-pane`, `desktop/crates/logs`):
   Swift's `LogsPane` — the filter as words or a regular expression, picking or marking, the
   level, a merged feed's source, the errors strip and pins, Copy Lines, Save As, Follow Logs

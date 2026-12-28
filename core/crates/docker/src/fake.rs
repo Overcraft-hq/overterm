@@ -83,6 +83,8 @@ pub struct FakeImage {
     pub tags: Vec<String>,
     /// Go's name, as inspect says it: amd64, arm64.
     pub architecture: String,
+    /// `RepoDigests`: `nginx@sha256:…`, what its tag named when pulled.
+    pub digests: Vec<String>,
 }
 
 impl FakeImage {
@@ -91,11 +93,19 @@ impl FakeImage {
             id: id.to_owned(),
             tags: vec![tag.to_owned()],
             architecture: architecture.to_owned(),
+            digests: Vec::new(),
         }
     }
 
+    /// As pulled: its repository recorded `digest`.
+    pub fn pulled(mut self, digest: &str) -> FakeImage {
+        let repository = self.tags[0].rsplit_once(':').map_or(self.tags[0].as_str(), |it| it.0);
+        self.digests.push(format!("{repository}@{digest}"));
+        self
+    }
+
     fn summary(&self) -> Value {
-        json!({"Id": self.id, "RepoTags": self.tags, "Created": 1, "Size": 1000})
+        json!({"Id": self.id, "RepoTags": self.tags, "RepoDigests": self.digests, "Created": 1, "Size": 1000})
     }
 }
 
@@ -765,7 +775,12 @@ fn route(method: &str, full: &str, body: &[u8], state: &Mutex<State>) -> Answer 
                 }
                 _ => Vec::new(),
             };
-            let image = FakeImage { id: made.clone(), tags, architecture: "arm64".into() };
+            let image = FakeImage {
+                id: made.clone(),
+                tags,
+                architecture: "arm64".into(),
+                digests: Vec::new(),
+            };
             state.images.push(image);
             Answer::json(201, &json!({"Id": made}))
         }

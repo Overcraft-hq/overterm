@@ -2,6 +2,7 @@
 //! restart policy — checked as the engine checks them before `docker update`
 //! is sent, so a mistake is said first.
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -101,6 +102,21 @@ pub struct HostConfig {
     /// `host`, `none`, `container:<id>`, a network's name.
     #[serde(rename = "NetworkMode", default)]
     pub network_mode: Option<String>,
+    /// `3000/tcp` → where it is published when it runs.
+    #[serde(rename = "PortBindings", default)]
+    pub port_bindings: Option<BTreeMap<String, Option<Vec<PortBinding>>>>,
+    #[serde(rename = "PublishAllPorts", default)]
+    pub publish_all_ports: Option<bool>,
+}
+
+/// One of a port's bindings: the host's address and port, either empty for
+/// any.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct PortBinding {
+    #[serde(rename = "HostIp", default)]
+    pub host_ip: Option<String>,
+    #[serde(rename = "HostPort", default)]
+    pub host_port: Option<String>,
 }
 
 /// What inspect says a container has now.

@@ -443,6 +443,7 @@ fn images_volumes_and_networks_are_read_while_wanted() {
         id: "sha256:9999".into(),
         tags: vec![],
         architecture: "arm64".into(),
+        digests: Vec::new(),
     });
     fake.engine.add_image(FakeImage::new("sha256:1111", "alpine:3", "arm64"));
     until("pulled", || model.images().len() == 3);
