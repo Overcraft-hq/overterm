@@ -49,21 +49,29 @@ impl Filter {
         self.parts[part].as_ref().map(|it| it.is_match(text))
     }
 
-    pub(super) fn takes_pod(&self, name: &str) -> bool {
+    /// By a pod's name: it is followed when it matches `Pods`, and not `Pods left out`.
+    pub fn takes_pod(&self, name: &str) -> bool {
         self.has(0, name) != Some(false) && self.has(1, name) != Some(true)
     }
 
-    pub(super) fn takes(&self, key: &Key) -> bool {
-        self.takes_pod(&key.pod) && self.has(2, &key.container) != Some(false)
+    pub fn takes_container(&self, name: &str) -> bool {
+        self.has(2, name) != Some(false)
     }
 
-    /// By its message, and what else a line of JSON says.
-    pub(super) fn takes_line(&self, line: &LogLine) -> bool {
+    pub(super) fn takes(&self, key: &Key) -> bool {
+        self.takes_pod(&key.pod) && self.takes_container(&key.container)
+    }
+
+    /// By its message, and what else a line of JSON says, as the pane shows them.
+    pub fn takes_line(&self, line: &LogLine) -> bool {
         if self.parts[3].is_none() && self.parts[4].is_none() {
             return true;
         }
         let fields: Vec<_> = line.fields.iter().map(|(key, it)| format!("{key}={it}")).collect();
-        let text = format!("{}  {}", line.message, fields.join(" "));
+        let text = match fields.is_empty() {
+            true => line.message.clone(),
+            false => format!("{}  {}", line.message, fields.join(" ")),
+        };
         self.has(3, &text) != Some(false) && self.has(4, &text) != Some(true)
     }
 }

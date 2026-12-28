@@ -25,6 +25,63 @@ pub struct Stream {
     pub reading: Reading,
 }
 
+/// Which streams a merged log follows: of the pods there are (and the filter takes), each
+/// of their containers, so many at once. Those followed now keep their places — a pod that
+/// comes never takes one from a stream that is open —, then the rest by the pods' names
+/// and their containers' order. A pod whose containers aren't known yet is read while
+/// there is room.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Plan {
+    /// Those followed, in the pods' order.
+    pub streams: Vec<Key>,
+    /// The pods to read for their containers.
+    pub fetch: Vec<String>,
+    /// How many the pods and the filter would have followed; a pod not read yet counts as
+    /// one.
+    pub total: usize,
+}
+
+impl Plan {
+    /// `pods`: each with its containers once read, `None` until then. `following`: the
+    /// streams open now.
+    pub fn of<'a>(
+        pods: impl IntoIterator<Item = (&'a str, Option<&'a [String]>)>,
+        following: &BTreeSet<Key>,
+        most: usize,
+        filter: &Filter,
+    ) -> Self {
+        let most = most.max(1);
+        let mut picked: Vec<_> = pods.into_iter().filter(|it| filter.takes_pod(it.0)).collect();
+        picked.sort_by_key(|it| it.0);
+        let (mut known, mut unknown) = (Vec::new(), Vec::new());
+        for (name, containers) in picked {
+            let Some(containers) = containers else {
+                unknown.push(name.to_owned());
+                continue;
+            };
+            let taken = containers.iter().filter(|it| filter.takes_container(it));
+            known.extend(taken.map(|it| Key { pod: name.to_owned(), container: it.clone() }));
+        }
+        let mut chosen: BTreeSet<&Key> =
+            known.iter().filter(|it| following.contains(*it)).take(most).collect();
+        for key in &known {
+            if chosen.len() >= most {
+                break;
+            }
+            chosen.insert(key);
+        }
+        let streams: Vec<Key> = known.iter().filter(|it| chosen.contains(it)).cloned().collect();
+        let total = known.len() + unknown.len();
+        unknown.truncate(most.saturating_sub(streams.len()));
+        Self { streams, fetch: unknown, total }
+    }
+
+    /// How many of them are left out for the most there may be.
+    pub fn capped(&self) -> usize {
+        self.total.saturating_sub(self.streams.len() + self.fetch.len())
+    }
+}
+
 #[derive(Debug, Default)]
 struct Pod {
     /// `None` until it is read.
@@ -141,17 +198,15 @@ impl Merged {
         if self.readers.len() < self.most
             && self.pods.values().filter(|it| it.is_asked).count() < AT_ONCE
         {
-            let is_new =
-                |it: &&mut Pod| it.containers.is_none() && !it.is_asked && it.problem.is_none();
-            let filter = &self.filter;
-            let mut new = self.pods.iter_mut().filter(|it| filter.takes_pod(it.0));
+            let fetch = self.plan().fetch;
+            let new = fetch.into_iter().find(|it| self.pods.get(it).is_some_and(|it| !it.is_asked));
             if let Some((name, pod)) =
-                new.find_map(|(name, pod)| is_new(&pod).then_some((name, pod)))
+                new.and_then(|name| self.pods.get_mut(&name).map(|it| (name, it)))
             {
                 pod.is_asked = true;
-                let place = Place::new(Kind::pods(), "Pod", Some(&self.namespace), name);
+                let place = Place::new(Kind::pods(), "Pod", Some(&self.namespace), &name);
                 let ask = Ask { path: place.path(), accept: JSON };
-                return Some(Wants::Ask(Job::Read(name.clone()), ask, false));
+                return Some(Wants::Ask(Job::Read(name), ask, false));
             }
         }
         self.readers.values_mut().find_map(|it| it.next(now))
@@ -162,7 +217,7 @@ impl Merged {
         let is_over = |_: &Key, it: &mut Reader| matches!(it.reading, Reading::Ended(_));
         let over: Vec<_> = self.readers.extract_if(.., is_over).map(|it| it.0).collect();
         self.ended.extend(over.into_iter().filter(|it| self.pods.contains_key(&it.pod)));
-        for key in self.wanted() {
+        for key in self.plan().streams {
             if self.readers.len() >= self.most {
                 break;
             }
@@ -174,6 +229,30 @@ impl Merged {
                 self.readers.insert(key, reader);
             }
         }
+    }
+
+    /// What is to be followed now: those followed keep their places. A container that is
+    /// over is none, and a pod that couldn't be read has none.
+    fn plan(&self) -> Plan {
+        let pods: Vec<_> = self
+            .pods
+            .iter()
+            .map(|(name, pod)| {
+                let key = |it: &String| Key { pod: name.clone(), container: it.clone() };
+                let containers = match (&pod.containers, &pod.problem) {
+                    (Some(all), _) => Some(
+                        all.iter().filter(|it| !self.ended.contains(&key(it))).cloned().collect(),
+                    ),
+                    (None, Some(_)) => Some(Vec::new()),
+                    (None, None) => None,
+                };
+                (name.as_str(), containers)
+            })
+            .collect();
+        let following = self.readers.keys().cloned().collect();
+        let pods =
+            pods.iter().map(|(name, it): &(&str, Option<Vec<String>>)| (*name, it.as_deref()));
+        Plan::of(pods, &following, self.most, &self.filter)
     }
 
     /// Each container that isn't over, by pod.
