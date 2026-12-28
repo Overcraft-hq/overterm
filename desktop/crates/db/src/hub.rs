@@ -1,0 +1,276 @@
+//! The app's databases: the saved connections, and a session for each that
+//! has been opened — one for all the windows. Nothing is opened, no thread
+//! started and no secret read before a window shows the page and the person
+//! asks for a connection.
+
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use gpui::{App, AppContext as _, Context, Entity, EntityId};
+use overterm_database::connection::Connection;
+use overterm_database::store::{SecretKind, Store, StoreError};
+use overterm_database::tunnel::{Ssh, Tunnels};
+use overterm_database_drivers::{BIGQUERY_API, Drivers, Secrets};
+use overterm_database_http::aws::{AwsCli, AwsProfiles};
+use overterm_database_http::bigquery::Gcloud;
+use overterm_net::Net;
+use overterm_platform::process::{Processes, Runner};
+use overterm_platform::secrets::Secret;
+use overterm_platform::{Folder, Platform};
+use zeroize::Zeroizing;
+
+use crate::session::Session;
+
+/// What the app's databases are made from.
+#[derive(Clone)]
+pub struct Ground {
+    pub platform: Platform,
+    pub processes: Processes,
+}
+
+impl Ground {
+    /// `connections.json`, where Swift's app keeps it.
+    pub fn file(&self) -> PathBuf {
+        self.platform.folders().path(Folder::Support).join("Database").join("connections.json")
+    }
+
+    /// Every driver's network, runtime and programs; an isolated run asks no
+    /// CLI for credentials.
+    fn drivers(&self) -> std::io::Result<(Drivers, tokio::runtime::Runtime)> {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("overterm-database")
+            .enable_all()
+            .build()?;
+        let platform = &self.platform;
+        let home = platform.folders().path(Folder::Home).to_owned();
+        let scripts = platform.folders().path(Folder::Runtime).to_owned();
+        let environment = platform.environment();
+        let isolated = platform.is_isolated();
+        let runner = Runner::new(&self.processes, 2);
+        let cli = (!isolated).then(|| AwsCli {
+            runner: runner.clone(),
+            environment: environment.clone(),
+            program: None,
+        });
+        let gcloud = (!isolated).then(|| Gcloud {
+            runner,
+            environment: environment.clone(),
+            home: home.clone(),
+            program: None,
+        });
+        let drivers = Drivers {
+            net: Net::new()?,
+            runtime: runtime.handle().clone(),
+            processes: self.processes.clone(),
+            home: home.clone(),
+            ssh: Ssh::new(environment, home.clone(), scripts, None, "ot-run"),
+            tunnels: Tunnels::default(),
+            aws: Arc::new(AwsProfiles::new(home, cli)),
+            gcloud,
+            bigquery_api: BIGQUERY_API.into(),
+            dns: overterm_database_mongo::dns::system(),
+        };
+        Ok((drivers, runtime))
+    }
+}
+
+/// The drivers, and the runtime the socket drivers run on.
+struct Made {
+    drivers: Drivers,
+    _runtime: Option<tokio::runtime::Runtime>,
+}
+
+/// The app's databases.
+pub struct Databases {
+    store: Arc<Mutex<Store>>,
+    ground: Option<Ground>,
+    made: Option<Made>,
+    /// Why the drivers couldn't be made.
+    pub cannot: Option<String>,
+    sessions: HashMap<String, Entity<Session>>,
+    /// The pages on screen.
+    shown: HashSet<EntityId>,
+}
+
+/// A secret typed in the form, for Save; `None` keeps what is saved.
+pub type Typed = Vec<(SecretKind, Option<Zeroizing<String>>)>;
+
+impl Databases {
+    /// Over the store in its place. Nothing else is made yet.
+    pub fn new(ground: Ground, cx: &mut App) -> Entity<Self> {
+        let app_id = ground.platform.app().id;
+        let store = Store::open(ground.file(), ground.platform.secrets(), app_id);
+        cx.new(|_| Self::with(store, Some(ground), None))
+    }
+
+    /// Over a store and drivers made elsewhere: a test's.
+    pub fn over(store: Store, drivers: Drivers, cx: &mut App) -> Entity<Self> {
+        cx.new(|_| Self::with(store, None, Some(Made { drivers, _runtime: None })))
+    }
+
+    fn with(store: Store, ground: Option<Ground>, made: Option<Made>) -> Self {
+        Self {
+            store: Arc::new(Mutex::new(store)),
+            ground,
+            made,
+            cannot: None,
+            sessions: HashMap::new(),
+            shown: HashSet::new(),
+        }
+    }
+
+    pub fn store(&self) -> std::sync::MutexGuard<'_, Store> {
+        self.store.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn store_handle(&self) -> Arc<Mutex<Store>> {
+        self.store.clone()
+    }
+
+    pub fn connections(&self) -> Vec<Connection> {
+        self.store().connections().to_vec()
+    }
+
+    pub fn connection(&self, id: &str) -> Option<Connection> {
+        self.store().connection(id).cloned()
+    }
+
+    /// What the panel says of the file: entries it couldn't read.
+    pub fn note(&self) -> Option<String> {
+        self.store().note()
+    }
+
+    /// Which secrets the keychain holds for it, for the form's words. Asked
+    /// only when the form opens.
+    pub fn saved(&self, id: &str) -> crate::form::Saved {
+        let store = self.store();
+        let has = |kind| matches!(store.secret(kind, id), Ok(Some(_)));
+        crate::form::Saved {
+            password: has(SecretKind::Password),
+            ssh: has(SecretKind::Ssh),
+            service_account: has(SecretKind::ServiceAccount),
+            registry: has(SecretKind::Registry),
+        }
+    }
+
+    /// A page shows or hides. The sessions stay open either way: a console
+    /// may be running.
+    pub fn show(&mut self, page: EntityId, shown: bool) {
+        if shown {
+            self.shown.insert(page);
+        } else {
+            self.shown.remove(&page);
+        }
+    }
+
+    pub fn is_shown(&self) -> bool {
+        !self.shown.is_empty()
+    }
+
+    /// The drivers, made at the first that is asked for.
+    pub(crate) fn drivers(&mut self) -> Result<Drivers, String> {
+        if self.made.is_none() {
+            let Some(ground) = &self.ground else { return Err("No drivers here.".into()) };
+            match ground.drivers() {
+                Ok((drivers, runtime)) => {
+                    self.made = Some(Made { drivers, _runtime: Some(runtime) });
+                }
+                Err(error) => {
+                    let said = format!("The databases couldn't start: {error}");
+                    self.cannot = Some(said.clone());
+                    return Err(said);
+                }
+            }
+        }
+        Ok(self.made.as_ref().map(|it| it.drivers.clone()).expect("made above"))
+    }
+
+    /// Its session, made (not opened) at the first that asks.
+    pub fn session(&mut self, connection: &Connection, cx: &mut Context<Self>) -> Entity<Session> {
+        if let Some(session) = self.sessions.get(&connection.id) {
+            return session.clone();
+        }
+        let hub = cx.weak_entity();
+        let store = self.store.clone();
+        let session = cx.new(|_| Session::new(connection.clone(), hub, store));
+        self.sessions.insert(connection.id.clone(), session.clone());
+        cx.notify();
+        session
+    }
+
+    /// The session that is there, opened or not.
+    pub fn session_of(&self, id: &str) -> Option<&Entity<Session>> {
+        self.sessions.get(id)
+    }
+
+    /// Adds it or puts it in the place of the one of its id, its secrets to the
+    /// keychain first. An open session of it is closed: it would go on to the
+    /// old address.
+    pub fn save(
+        &mut self,
+        connection: Connection,
+        typed: Typed,
+        cx: &mut Context<Self>,
+    ) -> Result<(), StoreError> {
+        let secrets: Vec<(SecretKind, Option<Secret>)> = typed
+            .into_iter()
+            .filter_map(|(kind, text)| {
+                // Empty keeps what is saved: nothing is written for it.
+                let text = text.filter(|it| !it.is_empty())?;
+                Some((kind, Some(Secret::from(text.to_string()))))
+            })
+            .collect();
+        let given: Vec<(SecretKind, Option<&Secret>)> =
+            secrets.iter().map(|(kind, secret)| (*kind, secret.as_ref())).collect();
+        self.store().save(connection.clone(), &given)?;
+        if let Some(session) = self.sessions.remove(&connection.id) {
+            session.update(cx, |it, cx| it.close(cx));
+        }
+        cx.notify();
+        Ok(())
+    }
+
+    /// Takes it out of the list, then its secrets; its session is closed.
+    pub fn delete(&mut self, id: &str, cx: &mut Context<Self>) -> Result<(), StoreError> {
+        self.store().delete(id)?;
+        if let Some(session) = self.sessions.remove(id) {
+            session.update(cx, |it, cx| it.close(cx));
+        }
+        cx.notify();
+        Ok(())
+    }
+
+    /// Closes its session; the list keeps it.
+    pub fn disconnect(&mut self, id: &str, cx: &mut Context<Self>) {
+        if let Some(session) = self.sessions.remove(id) {
+            session.update(cx, |it, cx| it.close(cx));
+        }
+        cx.notify();
+    }
+}
+
+/// What a connection's secrets are now in the keychain, read off the
+/// interface's thread.
+pub(crate) fn secrets_of(store: &Mutex<Store>, id: &str) -> Result<Secrets, String> {
+    let store = store.lock().unwrap_or_else(PoisonError::into_inner);
+    let read = |kind: SecretKind| -> Result<Option<Zeroizing<String>>, String> {
+        match store.secret(kind, id) {
+            Ok(Some(secret)) => {
+                let text = secret.expose_text().ok_or("A saved secret isn't text.")?;
+                Ok(Some(Zeroizing::new(text.to_owned())))
+            }
+            Ok(None) => Ok(None),
+            Err(error) => Err(format!("The {} couldn't be read: {error}", kind.raw())),
+        }
+    };
+    Ok(Secrets {
+        password: read(SecretKind::Password)?,
+        service_account: read(SecretKind::ServiceAccount)?,
+        ssh: read(SecretKind::Ssh)?,
+        client_key: read(SecretKind::ClientKey)?,
+        client_passphrase: read(SecretKind::ClientPassphrase)?,
+        registry: read(SecretKind::Registry)?,
+    })
+}

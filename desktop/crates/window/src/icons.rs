@@ -163,6 +163,10 @@ impl Icon {
     pub const DOCKER: Self = Self(line!(
         "<path d='M3.5 12.5h17l-1.5 5.5a2 2 0 01-2 1.5h-10a2 2 0 01-2-1.5zM6.5 12.5v-4h4v4M10.5 12.5v-4h4v4M8.5 8.5v-4h4v4'/>"
     ));
+    /// Databases: a cylinder of three discs.
+    pub const DATABASE: Self = Self(line!(
+        "<ellipse cx='12' cy='5.5' rx='7.5' ry='2.5'/><path d='M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5'/>"
+    ));
     /// A checkout's roots: blocks on one another.
     pub const TERRAFORM: Self = Self(line!(
         "<path d='M9 3.5l6 3.4v6.6l-6-3.4zM3 4v6.4l5 2.9V6.9zM21 7.4l-5 2.9v6.3l5-2.9zM9 12.2v6.4l6 3.4v-6.4z'/>"

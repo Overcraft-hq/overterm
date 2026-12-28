@@ -87,6 +87,8 @@ pub struct Editing {
     pub clusters: Entity<Clusters>,
     /// The same: no engine is asked before a window shows the page.
     pub docker: Entity<overterm_docker_page::Docker>,
+    /// The same: no connection is opened before a window shows the page.
+    pub databases: Entity<overterm_database_page::Databases>,
     pub records: Entity<Records>,
     /// Of the agents, for whoever tells what they used.
     pub logs: Logs,
@@ -171,6 +173,11 @@ impl Editing {
         let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
         let docker = docker(&launch, &settings, cx);
+        let ground = overterm_database_page::Ground {
+            platform: launch.platform.clone(),
+            processes: launch.processes.clone(),
+        };
+        let databases = overterm_database_page::Databases::new(ground, cx);
         let records = Records::new(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
@@ -194,6 +201,7 @@ impl Editing {
             began,
             clusters,
             docker,
+            databases,
             records,
             logs,
             #[cfg(target_os = "macos")]
@@ -258,6 +266,11 @@ impl Editing {
         let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
         let docker = docker(&launch, &settings, cx);
+        let ground = overterm_database_page::Ground {
+            platform: launch.platform.clone(),
+            processes: launch.processes.clone(),
+        };
+        let databases = overterm_database_page::Databases::new(ground, cx);
         let records = Records::new(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let checkouts = None;
@@ -281,6 +294,7 @@ impl Editing {
             began,
             clusters,
             docker,
+            databases,
             records,
             logs,
             #[cfg(target_os = "macos")]

@@ -1,0 +1,130 @@
+//! The page drawn: its head, the tree, what the last thing done said; and its
+//! keys.
+
+use gpui::{
+    AnyElement, Context, Focusable as _, FontWeight, KeyDownEvent, Window, div, prelude::*, px,
+};
+use overterm_resource_list::{self as resource_list, filter_box};
+use overterm_window::{ChromeTheme, Icon, button, push};
+
+use crate::page::DatabasePage;
+use crate::tree::Node;
+
+impl DatabasePage {
+    fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let keys = &event.keystroke;
+        if !keys.modifiers.modified() || keys.modifiers == gpui::Modifiers::shift() {
+            let chosen = self.chosen().cloned();
+            let connection =
+                chosen.as_ref().and_then(Node::connection).and_then(|id| self.connection(id, cx));
+            let done = match (keys.key.as_str(), connection) {
+                ("n", _) => {
+                    self.edit(None, window, cx);
+                    true
+                }
+                ("e", Some(connection)) => {
+                    self.edit(Some(connection), window, cx);
+                    true
+                }
+                ("d", Some(connection)) => {
+                    self.disconnect(&connection.id, cx);
+                    true
+                }
+                ("r", Some(connection)) => {
+                    self.refresh(&connection.id, cx);
+                    true
+                }
+                ("backspace" | "delete", Some(connection)) => {
+                    self.ask_delete(connection, window, cx);
+                    true
+                }
+                ("/", _) => {
+                    window.focus(&self.filter.focus_handle(cx), cx);
+                    true
+                }
+                _ => false,
+            };
+            if done {
+                cx.stop_propagation();
+                return;
+            }
+        }
+        if resource_list::key(self, event, window, cx) {
+            cx.stop_propagation();
+        }
+    }
+
+    fn head(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = self.theme;
+        let title = div().font_weight(FontWeight::SEMIBOLD).text_size(px(13.0)).child("Databases");
+        let new = button("new connection", Icon::PLUS, px(22.0), "New Connection…", &theme)
+            .on_click(cx.listener(|this, _, window, cx| this.edit(None, window, cx)));
+        let filter = filter_box(&self.filter, Icon::SEARCH, &theme).w(px(200.0));
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(8.0))
+            .px(px(12.0))
+            .py(px(8.0))
+            .child(title)
+            .child(div().flex_1())
+            .child(filter)
+            .child(new)
+    }
+
+    fn empty(&self, theme: &ChromeTheme, cx: &mut Context<Self>) -> AnyElement {
+        let note = self.hub.read(cx).note();
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(px(8.0))
+            .child(div().text_color(theme.text2).child("No connections yet"))
+            .children(note.map(|it| div().text_size(px(11.0)).text_color(theme.text3).child(it)))
+            .child(
+                push("New Connection…", true, theme)
+                    .debug_selector(|| "new connection".into())
+                    .on_click(cx.listener(|this, _, window, cx| this.edit(None, window, cx))),
+            )
+            .into_any_element()
+    }
+}
+
+impl Render for DatabasePage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = self.theme;
+        let empty = self.empty(&theme, cx);
+        let list = resource_list::list(self, "databases", Some(empty), window, cx);
+        let said = self.said.clone().map(|it| {
+            div()
+                .flex_none()
+                .px(px(12.0))
+                .py(px(4.0))
+                .text_size(px(11.0))
+                .text_color(theme.text3)
+                .child(it)
+        });
+        let cannot = self.hub.read(cx).cannot.clone().map(|it| {
+            div().flex_none().px(px(12.0)).py(px(4.0)).text_color(theme.orange_text).child(it)
+        });
+        div()
+            .id("database page")
+            .track_focus(&self.focus)
+            .key_context("Databases")
+            .on_key_down(cx.listener(Self::key))
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(theme.term)
+            .text_color(theme.text)
+            .text_size(px(12.0))
+            .child(self.head(cx))
+            .child(div().flex_none().h(px(1.0)).w_full().bg(theme.border))
+            .children(cannot)
+            .child(div().flex_1().min_h_0().child(list))
+            .children(said)
+    }
+}

@@ -33,6 +33,9 @@ pub const READERS: [&str; 3] = ["overterm-model", "overterm-page", "overterm-pic
 /// A pane's tools from a shell. In a folder of its own, which can be on a `PATH`
 /// without the others.
 pub const COMMAND: &str = "overterm";
+/// DuckDB's library, which the database drivers link by name: carried in the
+/// bundle's Frameworks (docs/rust.md, What the packaging must do for DuckDB).
+pub const DUCKDB: &str = "libduckdb.dylib";
 /// The oldest macOS it is for: the shipped app's. Nobody has tried an older one,
 /// and a program of ours that asks for a newer one is refused.
 pub const SMALLEST: Version = Version(15, 4, 0);
@@ -72,15 +75,22 @@ pub fn make(parts: &Parts, folder: &Path) -> Result<Made, String> {
         ours(old)?;
     }
     let mut programs = Vec::new();
+    let mut duckdb = None;
     for name in [PROGRAM].iter().chain(&READERS).chain([&COMMAND]) {
         let program = parts.programs.join(name);
         let bytes = fs::read(&program)
             .map_err(|error| format!("{} isn't there to pack: {error}", program.display()))?;
         let asks = Asks::of(&bytes).map_err(|error| format!("{name}: {error}"))?;
-        asks.refusal(SMALLEST).map_or(Ok(()), |why| Err(format!("{name} {why}")))?;
+        let wants_duckdb = asks.libraries.iter().any(|it| *it == format!("@rpath/{DUCKDB}"));
+        if wants_duckdb && duckdb.is_none() {
+            duckdb = Some(built_duckdb(&parts.programs)?);
+        }
+        let carried: &[&str] = if wants_duckdb { &[DUCKDB] } else { &[] };
+        asks.refusal_carrying(SMALLEST, carried)
+            .map_or(Ok(()), |why| Err(format!("{name} {why}")))?;
         programs.push(((*name).to_owned(), asks));
     }
-    let says = version(&parts.programs.join(PROGRAM))?;
+    let says = version_beside(&parts.programs.join(PROGRAM), duckdb.as_deref())?;
     let (number, commit) = plist::read(&says, APP.name)
         .ok_or_else(|| format!("{PROGRAM} says {says:?} for its version"))?;
 
@@ -95,6 +105,20 @@ pub fn make(parts: &Parts, folder: &Path) -> Result<Made, String> {
         copy(&parts.programs.join(name), &own.join(name))?;
     }
     copy(&parts.programs.join(COMMAND), &helpers.join(COMMAND))?;
+    let frameworks = contents.join("Frameworks");
+    if let Some(library) = &duckdb {
+        fs::create_dir_all(&frameworks).map_err(at(&frameworks))?;
+        copy(library, &frameworks.join(DUCKDB))?;
+        for name in [PROGRAM].iter().chain(&READERS) {
+            let program = own.join(name);
+            if fs::read(&program).is_ok_and(|bytes| {
+                Asks::of(&bytes).is_ok_and(|it| it.libraries.iter().any(|l| l.ends_with(DUCKDB)))
+            }) {
+                let rpath = ["-add_rpath", "@executable_path/../Frameworks"];
+                run(Command::new("/usr/bin/install_name_tool").args(rpath).arg(&program))?;
+            }
+        }
+    }
     copy_all(&parts.licenses, &resources.join("licenses"))?;
     let drawn = fs::read(&parts.icon).map_err(at(&parts.icon))?;
     let drawn = icon::of(&drawn).map_err(|error| format!("the icon: {error}"))?;
@@ -102,7 +126,8 @@ pub fn make(parts: &Parts, folder: &Path) -> Result<Made, String> {
     let said = plist::text(&APP, PROGRAM, number, &parts.build, commit, SMALLEST);
     write(&contents.join("Info.plist"), said.as_bytes())?;
 
-    sign(&new, &own, &helpers, parts.identity.as_deref())?;
+    let carried = duckdb.is_some().then(|| frameworks.join(DUCKDB));
+    sign(&new, &own, &helpers, carried.as_deref(), parts.identity.as_deref())?;
     // It loads from where it lies now, and is what was built.
     let now = version(&own.join(PROGRAM))?;
     if now != says {
@@ -134,11 +159,20 @@ fn remove(bundle: &Path) -> Result<(), String> {
     }
 }
 
-/// The programs first: what signs the app covers them.
-fn sign(bundle: &Path, own: &Path, helpers: &Path, identity: Option<&str>) -> Result<(), String> {
+/// The libraries and programs first: what signs the app covers them. DuckDB's
+/// own signature is another team's, which the hardened runtime refuses in an
+/// app of ours: signed again.
+fn sign(
+    bundle: &Path,
+    own: &Path,
+    helpers: &Path,
+    carried: Option<&Path>,
+    identity: Option<&str>,
+) -> Result<(), String> {
     let identity = identity.unwrap_or("-");
     let programs = READERS.iter().map(|it| own.join(it)).chain([helpers.join(COMMAND)]);
-    for one in programs.chain([bundle.to_owned()]) {
+    let libraries = carried.map(Path::to_owned);
+    for one in libraries.into_iter().chain(programs).chain([bundle.to_owned()]) {
         // No timestamp: that would ask a server.
         let signs = ["--force", "--timestamp=none", "--sign", identity];
         run(Command::new("/usr/bin/codesign").args(signs).arg(&one))?;
@@ -149,7 +183,46 @@ fn sign(bundle: &Path, own: &Path, helpers: &Path, identity: Option<&str>) -> Re
 
 /// The app's own word. It opens no window for that.
 fn version(program: &Path) -> Result<String, String> {
-    run(Command::new(program).arg("--version")).map(|it| it.trim().to_owned())
+    version_beside(program, None)
+}
+
+/// The same, before it is in the bundle: DuckDB's library found where Cargo
+/// left it.
+fn version_beside(program: &Path, duckdb: Option<&Path>) -> Result<String, String> {
+    let mut command = Command::new(program);
+    if let Some(folder) = duckdb.and_then(Path::parent) {
+        command.env("DYLD_LIBRARY_PATH", folder);
+    }
+    run(command.arg("--version")).map(|it| it.trim().to_owned())
+}
+
+/// The DuckDB library the build linked: `database-duckdb`'s build script puts
+/// it in its OUT_DIR, beside the programs' folder. The newest, where several
+/// builds left one.
+fn built_duckdb(programs: &Path) -> Result<PathBuf, String> {
+    let build = programs.join("build");
+    let mut found: Vec<(std::time::SystemTime, PathBuf)> = Vec::new();
+    // `build/<crate>-<hash>/out`, or Cargo's newer `build/<crate>/<hash>/out`.
+    let mut outs = Vec::new();
+    for one in fs::read_dir(&build).map_err(at(&build))?.flatten() {
+        let name = one.file_name().to_string_lossy().into_owned();
+        if name.starts_with("overterm-database-duckdb-") {
+            outs.push(one.path().join("out"));
+        } else if name == "overterm-database-duckdb" {
+            let hashes = fs::read_dir(one.path()).map_err(at(&one.path()))?.flatten();
+            outs.extend(hashes.map(|it| it.path().join("out")));
+        }
+    }
+    for out in outs {
+        let library = out.join("duckdb").join(DUCKDB);
+        if let Ok(when) = fs::metadata(&library).and_then(|it| it.modified()) {
+            found.push((when, library));
+        }
+    }
+    found.sort();
+    found.pop().map(|it| it.1).ok_or_else(|| {
+        format!("{PROGRAM} links {DUCKDB}, and no build of it is under {}", build.display())
+    })
 }
 
 fn run(command: &mut Command) -> Result<String, String> {

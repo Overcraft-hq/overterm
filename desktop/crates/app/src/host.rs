@@ -20,6 +20,7 @@ use overterm_activity_page::{ACTIVITY, Activity, Link};
 use overterm_agents::start::Conversation;
 use overterm_checkpoints_view::{CHECKPOINTS, Checkpoints};
 use overterm_command_line::typed::Shell;
+use overterm_database_page::{DATABASE, DatabasePanel};
 use overterm_disk_page::{DISK, Disk};
 use overterm_docker_page::{DOCKER, DockerPanel};
 use overterm_editor::{EditorEvent, Target};
@@ -53,7 +54,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 12] = [
+pub static PANELS: [&About; 13] = [
     &FILES,
     &TAB_LIST,
     &INBOX,
@@ -64,6 +65,7 @@ pub static PANELS: [&About; 12] = [
     &DISK,
     &KUBERNETES,
     &DOCKER,
+    &DATABASE,
     &ROOTS,
     &PLAN,
 ];
@@ -209,6 +211,7 @@ impl Host for Editing {
             type_in(workspace, folder, typed.line, false, window, cx);
         });
         let docker = DockerPanel::new(self.docker.clone(), types, window, cx);
+        let databases = DatabasePanel::new(self.databases.clone(), window, cx);
         let around = Rc::new(crate::terraform::Beside);
         let plans = Plans::new(&self.terraform, around, cx);
         let types = Rc::new(
@@ -232,6 +235,7 @@ impl Host for Editing {
             Rc::new(disk),
             Rc::new(kubernetes),
             Rc::new(docker),
+            Rc::new(databases),
             Rc::new(roots),
             Rc::new(plans),
         ]
