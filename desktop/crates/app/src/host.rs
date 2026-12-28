@@ -606,6 +606,7 @@ pub fn workspace(
     editing.session.update(cx, |session, cx| session.follow(&this, cx));
     Told::follow(&editing.told, &this, window, cx);
     editing.agents.update(cx, |agents, cx| agents.follow(&this, cx));
+    editing.turns.update(cx, |turns, cx| turns.follow(&this, cx));
     let settings = editing.settings.clone();
     let every = move |cx: &App| settings.read(cx).activity().every;
     editing.reads.follows_ports(window, every, cx);

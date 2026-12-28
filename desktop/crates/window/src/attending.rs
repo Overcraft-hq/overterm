@@ -15,7 +15,7 @@ use overterm_agents::attention::{Attention, Event, Listening, Mark, Source};
 use overterm_agents::card::Agent;
 use overterm_agents::question::Asks;
 use overterm_agents::watch::{EVERY, is_read};
-use overterm_layout::{Activity, PaneId, TabId};
+use overterm_layout::{Activity, PaneId, Tab, TabId};
 
 use crate::pane::Pane;
 use crate::wanted::known;
@@ -166,6 +166,18 @@ impl Workspace {
         let would_say = |it: &&Pane| it.agent().is_none() || it.gives_signs || it.looked.is_some();
         let knows_waiting = waiting.is_some() || knows_agent && terminals.iter().all(would_say);
         Standing { agent, knows_agent, waiting, knows_waiting }
+    }
+
+    /// How many of its tabs have an agent in the middle of a turn. One that waits for the
+    /// person works for nobody, and one that is stopped does nothing.
+    pub fn turns(&self) -> usize {
+        let is_turn = |tab: &&Tab| {
+            let works = |it: &Attention| it.is_working() && it.mark() != Mark::Waiting;
+            self.attention(tab.id).is_some_and(works)
+                && self.standing(tab.id).agent.is_some()
+                && !self.is_suspended(tab)
+        };
+        self.tabs.iter().filter(is_turn).count()
     }
 
     // Agents that give no sign.

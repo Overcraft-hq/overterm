@@ -1823,6 +1823,21 @@ tab, which knows whose word is the most urgent and when it is over (`attending`)
   (2.7 ms at most in 99 of 100): `measure_quiet_agents`, on a Mac with other work
   going on.
 
+### Awake while an agent works
+
+The computer doesn't fall asleep in the middle of an agent's turn
+(`agents.keepAwake`, on as in the Swift app). A turn is an agent that runs in a tab
+and works: not one that asks something, nor one in a suspended tab
+(`Workspace::turns`). They are counted anew over all windows after each change of any
+of them (`awake` in `overterm-app`), so whatever ends the last one lets go. The screen
+may still go dark.
+
+`overterm-platform`'s `awake` is the system's own way: on a Mac an assertion of IOKit's
+(`PreventUserIdleSystemSleep`), which goes with the process even when that is killed;
+on Windows `SetThreadExecutionState` of the interface's thread, which is
+there as long as the app. **On Linux there is none yet**: it would take logind's or the desktop's
+inhibitor over D-Bus. An isolated run asks the system for nothing.
+
 ### An answer from outside the pane
 
 `Workspace::answer_agent` and `Workspace::reply` are the one way by which an agent is
@@ -2432,6 +2447,7 @@ Mac by hand.
 | Claude Code in two tabs, each asked to run something that needs a yes; ⌘I; read, Return; ⌫ on the other; then one whose command is longer than twelve lines; and one answered in its tab with the Inbox open | Each answer arrives once, and the agent does what was chosen; the long one takes no Return before all of it was read; the card of the one answered elsewhere goes within two seconds; the keyboard is the tab's after the last |
 | Claude Code in two tabs of one folder, each asked something else, and Codex in a third; quit, start, look at each; then `/clear` in one, ask it something, and quit half a minute later | Each has its own conversation again, Codex its folder's last; nothing starts before its tab is looked at; after `/clear` the new one comes back |
 | Claude Code at something long in one tab; ⌘Q, Quit When Agents Finish; the chip, its menu; the same with a file changed after that; with Claude asking for a yes | The app ends five seconds after the turn; the chip counts down; the changed file is asked about at the end; the question holds it, in orange |
+| Claude Code at something long, and `pmset -g assertions` in another tab; again when it asks for a yes, when it is done, and with `"agents.keepAwake": false` | A line of Overterm's while it works, by any other time none |
 | A new tab for an agent that isn't installed | The window asks first; Open the Tab Anyway opens it, and the shell says that it knows no such program |
 | VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
 

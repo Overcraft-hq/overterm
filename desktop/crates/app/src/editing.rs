@@ -14,6 +14,7 @@ use overterm_terminal::Launch;
 use overterm_terraform_view::Terraform;
 
 use crate::agents::Agents;
+use crate::awake::Turns;
 use crate::checkouts::Checkouts;
 use crate::config::Configuration;
 #[cfg(target_os = "macos")]
@@ -68,6 +69,7 @@ pub struct Editing {
     pub reads: overterm_activity_page::Reads,
     pub told: Entity<Told>,
     pub agents: Entity<Agents>,
+    pub turns: Entity<Turns>,
     pub began: Began,
     /// Nothing is read of any before a window shows the page.
     pub clusters: Entity<Clusters>,
@@ -134,6 +136,7 @@ impl Editing {
         let told = Told::new(&launch.platform, &settings, cx);
         let judge = terraform.read(cx).judge().clone();
         let agents = Agents::new(&launch, &settings, &terraforms, judge, cx);
+        let turns = Turns::new(launch.platform.awake(), &settings, cx);
         let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
@@ -153,6 +156,7 @@ impl Editing {
             reads,
             told,
             agents,
+            turns,
             began,
             clusters,
             logs,
@@ -213,6 +217,7 @@ impl Editing {
         let told = Told::new(&launch.platform, &settings, cx);
         let judge = terraform.read(cx).judge().clone();
         let agents = Agents::new(&launch, &settings, &terraforms, judge, cx);
+        let turns = Turns::new(launch.platform.awake(), &settings, cx);
         let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
@@ -232,6 +237,7 @@ impl Editing {
             reads,
             told,
             agents,
+            turns,
             began,
             clusters,
             logs,

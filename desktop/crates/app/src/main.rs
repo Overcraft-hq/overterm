@@ -6,6 +6,7 @@
 
 mod agents;
 mod appearance;
+mod awake;
 mod checkouts;
 mod config;
 #[cfg(feature = "diagnose")]
@@ -111,12 +112,13 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
     });
     let (session, panes) = (editing.session.clone(), editing.panes.clone());
     let (told, agents) = (editing.told.clone(), editing.agents.clone());
-    let reads = editing.reads.clone();
+    let (reads, turns) = (editing.reads.clone(), editing.turns.clone());
     cx.on_app_quit(move |cx| {
         session.update(cx, |session, cx| session.quits(cx));
         panes.update(cx, |panes, _| panes.resume_all());
         reads.quits(cx);
         agents.update(cx, |agents, _| agents.quits());
+        turns.update(cx, |turns, _| turns.quits());
         // The last: it waits a moment for the system.
         told.update(cx, |told, cx| told.quits(cx));
         std::future::ready(())
