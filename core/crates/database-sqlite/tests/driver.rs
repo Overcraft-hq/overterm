@@ -179,6 +179,26 @@ fn a_running_statement_is_stopped_from_beside_it() {
     assert_eq!(run(&driver, "SELECT 1").rows, [[Some("1".to_string())]], "the connection goes on");
 }
 
+/// A stop asked before the statement's thread steps still stops it: on a
+/// slow machine the thread may begin after the stop, and `sqlite3_interrupt`
+/// alone is a no-op while nothing is active.
+#[test]
+fn a_statement_stopped_before_it_steps_never_runs_on() {
+    let driver = memory();
+    let endless = driver.execute(
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT count(*) FROM n",
+        1,
+    );
+    block_on(driver.cancel_running().expect("it can")).expect("asked");
+    match block_on(endless) {
+        Err(DatabaseError::Failed(message, _)) => {
+            assert!(message.contains("interrupt"), "{message}")
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(run(&driver, "SELECT 1").rows, [[Some("1".to_string())]], "the next one runs");
+}
+
 /// The server page: a file's numbers (Swift's `SQLiteDriver.overview`) and
 /// `integrity_check` on request.
 #[test]

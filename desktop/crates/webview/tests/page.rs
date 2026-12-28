@@ -420,7 +420,12 @@ mod mac {
         mask_scripts(&page, &address);
         devices(&page, &mut told, &address);
 
-        page.load("http://127.0.0.1:1/");
+        // A port of the test's own, closed again: refused at once. Port 1 may
+        // be filtered on a CI runner, where the load waits out its timeout.
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let closed = listener.local_addr().expect("its address").port();
+        drop(listener);
+        page.load(&format!("http://127.0.0.1:{closed}/"));
         let mut failed = false;
         pump_until("a failed load", || {
             while let Ok(event) = told.try_recv() {
