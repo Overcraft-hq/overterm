@@ -200,6 +200,9 @@ pub trait Host: 'static {
         Err(format!("There is no way to start {} here.", agent.product()))
     }
 
+    /// Shows the list of everything over the window (`Workspace::ask_rows`).
+    fn palette(&self, _: &mut Workspace, _: &mut Window, _: &mut Context<Workspace>) {}
+
     /// Asks in a sheet what a new task is, for the repository of the tab in front.
     fn new_task(&self, _: &Workspace, _: &mut Window, _: &mut Context<Workspace>) {}
 
