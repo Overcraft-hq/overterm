@@ -2,9 +2,11 @@
 //! it to the end. What goes on does so in the session; here it is looked at while the place
 //! is on screen.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
+use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use gpui::{
     AnyView, App, Context, Entity, FocusHandle, SharedString, Task, UniformListScrollHandle,
@@ -13,25 +15,31 @@ use gpui::{
 use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_terraform::apply::Question;
 use overterm_terraform::carried::Carried;
-use overterm_terraform::cause::Chains;
+use overterm_terraform::cause::{Chains, Sources};
 use overterm_terraform::diagnostic::Validation;
 use overterm_terraform::disk::Checkout;
 use overterm_terraform::drift::Drift;
 use overterm_terraform::marked::Judged;
 use overterm_terraform::rows::{Chip, Id, Query, Shown as Filter};
-use overterm_terraform_run::session::{InitRun, Place, PlanNow, PlanRun, Session, Shown, TestRun};
+use overterm_terraform::used_by;
+use overterm_terraform_run::session::{
+    Contents, InitRun, Place, PlanNow, PlanRun, Session, Shown, TestRun,
+};
 use overterm_terraform_run::{
-    ApplyRun, Ask, Elsewhere, NotApplied, Now, Old, Patience, Ready, Scope, Stop, Yes,
+    ApplyRun, Ask, Elsewhere, Logged, NotApplied, Now, Old, Patience, Ready, Scope, Stop, Yes,
 };
 use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
 
+use crate::around::Around;
 use crate::asking::{self, confirmation};
+use crate::compared::Compared;
 use crate::jobs::IS_INITIALISING;
 use crate::jobs::Wanted;
 use crate::known::{Shared, Terraform};
 use crate::lines::{Line, lines};
-use crate::reading::{Overview, chains, name};
+use crate::reading::{Overview, Reading, name};
 use crate::state::{self, StateLine, StateRead};
+use crate::unlocking::Unlocking;
 
 pub static PLAN: About = About {
     id: "terraform-plan",
@@ -51,9 +59,13 @@ const SELDOM: Duration = Duration::from_secs(5);
 pub struct Plans(pub(crate) Entity<PlanView>);
 
 impl Plans {
-    pub fn new(app: &Entity<Terraform>, cx: &mut Context<Workspace>) -> Self {
+    pub fn new(
+        app: &Entity<Terraform>,
+        around: Rc<dyn Around>,
+        cx: &mut Context<Workspace>,
+    ) -> Self {
         let (window, app) = (cx.weak_entity(), app.clone());
-        Self(cx.new(|cx| PlanView::new(app, window, cx)))
+        Self(cx.new(|cx| PlanView::new(app, window, around, cx)))
     }
 }
 
@@ -93,6 +105,8 @@ pub(crate) struct Want {
     pub scope: Scope,
     /// Files with values that are taken beside its own.
     pub files: Vec<String>,
+    /// For the state's lock.
+    pub patience: Patience,
 }
 
 pub(crate) enum Shows {
@@ -104,7 +118,11 @@ pub(crate) enum Shows {
     /// Of this root, and why.
     Refused(String, String),
     Plan(PlanRun, Option<Arc<Page>>),
+    /// Two of them side by side.
+    Compared(Compared),
     Apply(ApplyRun),
+    /// The list of all, over what was shown.
+    Runs(Box<Shows>),
     /// Each with what it was asked for by, to do it again.
     Init(InitRun, Wanted),
     Checked(Validation, Wanted),
@@ -116,24 +134,43 @@ pub(crate) enum Shows {
 pub(crate) struct Page {
     pub shown: Arc<Shown>,
     pub chains: Chains,
+    pub used: Used,
+    pub sources: Sources,
+    pub branch: Option<String>,
+    /// The checkout and its repository's other worktrees, by their names.
+    pub trees: Vec<(String, PathBuf)>,
 }
+
+/// Who uses what it takes away, beside its own code.
+#[derive(Default)]
+pub(crate) struct Used {
+    /// What a person has read of the state a while ago, and when. It isn't read for this.
+    pub state: Option<(Arc<Contents>, SystemTime)>,
+    /// The checkout's roots that read this one's state.
+    pub roots: Vec<String>,
+}
+
+/// So old may that be. Whatever is made since isn't in it.
+const STATE_IS_NEW: Duration = Duration::from_secs(15 * 60);
 
 /// What a plan was begun with, for its apply to look at the root in the same way.
 struct Begun {
     id: String,
     overview: Arc<Overview>,
-    files: Vec<String>,
 }
 
 pub(crate) struct PlanView {
     pub app: Entity<Terraform>,
-    window: WeakEntity<Workspace>,
+    pub window: WeakEntity<Workspace>,
+    pub around: Rc<dyn Around>,
     pub theme: ChromeTheme,
     pub focus: FocusHandle,
     pub scroll: UniformListScrollHandle,
     is_shown: bool,
     pub shows: Shows,
     begun: Vec<Begun>,
+    /// What has become of the locks that stopped them, by the plans' names.
+    pub unlocks: HashMap<String, Unlocking>,
     /// Applies that go on or whose end nobody has seen, the last first.
     pub applies: Vec<ApplyRun>,
     /// The plan isn't of what is there any more.
@@ -146,6 +183,10 @@ pub(crate) struct PlanView {
     pub find: Entity<Field>,
     pub open_objects: BTreeSet<String>,
     pub state_lines: Vec<StateLine>,
+    /// As the session had them a moment ago.
+    pub runs: Vec<Logged>,
+    /// What inits and tests were asked for with, by when these were begun.
+    pub asked: Vec<(SystemTime, Wanted)>,
     /// What a press had for an answer, until the next one.
     pub says: Option<SharedString>,
     /// The person is asked about what is shown.
@@ -162,7 +203,12 @@ pub(crate) struct PlanView {
 }
 
 impl PlanView {
-    fn new(app: Entity<Terraform>, window: WeakEntity<Workspace>, cx: &mut Context<Self>) -> Self {
+    fn new(
+        app: Entity<Terraform>,
+        window: WeakEntity<Workspace>,
+        around: Rc<dyn Around>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let filter =
             cx.new(|cx| Field::new("Filter: aws_s3, action:replace, line:prod.tfvars", cx));
         let find = cx.new(|cx| Field::new("Filter: aws_s3, module.net", cx));
@@ -185,12 +231,14 @@ impl PlanView {
         Self {
             app,
             window,
+            around,
             theme: ChromeTheme::default(),
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
             is_shown: false,
             shows: Shows::Nothing,
             begun: Vec::new(),
+            unlocks: HashMap::new(),
             applies: Vec::new(),
             old: None,
             filter,
@@ -200,6 +248,8 @@ impl PlanView {
             find,
             open_objects: BTreeSet::new(),
             state_lines: Vec::new(),
+            runs: Vec::new(),
+            asked: Vec::new(),
             says: None,
             is_asking: false,
             is_applying: false,
@@ -292,24 +342,31 @@ impl PlanView {
                 read.look_again(&self.app.read(cx).shared.session);
                 false
             }
-            Shows::Nothing | Shows::Refused(..) | Shows::Checked(..) => false,
+            Shows::Runs(_) => {
+                self.runs = self.session(cx).logged();
+                self.runs.iter().any(|it| it.end.is_none())
+            }
+            Shows::Nothing | Shows::Refused(..) | Shows::Checked(..) | Shows::Compared(_) => false,
         }
     }
 
-    fn files_of(&self, run: &PlanRun) -> Vec<String> {
-        let begun = self.begun.iter().find(|it| it.id == run.id());
-        begun.map(|it| it.files.clone()).unwrap_or_default()
+    pub fn is_begun_here(&self, run: &PlanRun) -> bool {
+        self.begun.iter().any(|it| it.id == run.id())
     }
 
     fn read_page(&mut self, run: PlanRun, shown: Arc<Shown>, cx: &mut Context<Self>) {
         if self.starting.is_some() {
             return;
         }
-        let (shared, files) = (self.app.read(cx).shared.clone(), self.files_of(&run));
-        let place = run.place().clone();
+        let (shared, files) = (self.app.read(cx).shared.clone(), run.files().to_vec());
+        let root = self.root_of(&run);
         let read = cx.background_executor().spawn(async move {
-            let chains = chains(&shared, &shown.plan, &place, &files);
-            Page { shown, chains }
+            let read = Reading::of(&shared, &shown.plan, &root.place, &files);
+            let Reading { chains, sources, branch } = read;
+            let overview = root.overview(&shared);
+            let used = root.used(&shared, overview.as_deref());
+            let trees = overview.map(|it| it.trees()).unwrap_or_default();
+            Page { shown, chains, used, sources, branch, trees }
         });
         self.starting = Some(cx.spawn(async move |this, cx| {
             let page = read.await;
@@ -377,10 +434,14 @@ impl PlanView {
             return cx.notify();
         }
         let Shows::Plan(_, Some(page)) = &self.shows else { return };
-        let query = Query::read(self.filter.read(cx).text());
-        let filter = Filter { query, chips: self.chips.clone() };
-        self.lines = lines(&page.shown.plan, &filter, &page.chains, &self.open);
+        self.lines = lines(&page.shown.plan, &self.shown(cx), &page.chains, &page.used, &self.open);
         cx.notify();
+    }
+
+    /// Which rows the person wants to see.
+    pub fn shown(&self, cx: &App) -> Filter {
+        let query = Query::read(self.filter.read(cx).text());
+        Filter { query, chips: self.chips.clone() }
     }
 
     pub fn press_chip(&mut self, chip: Chip, cx: &mut Context<Self>) {
@@ -440,11 +501,7 @@ impl PlanView {
                         this.question(&question, None, answered, window, cx);
                     }
                     Ok(Started::Is(run)) => {
-                        let begun = Begun {
-                            id: run.id().to_owned(),
-                            overview: want.overview,
-                            files: want.files,
-                        };
+                        let begun = Begun { id: run.id().to_owned(), overview: want.overview };
                         this.begun.retain(|it| it.id != begun.id);
                         this.begun.push(begun);
                         this.show(Shows::Plan(run, None), cx);
@@ -515,12 +572,12 @@ impl PlanView {
         cx.notify();
     }
 
-    fn root_of(&self, run: &PlanRun) -> Of {
+    pub fn root_of(&self, run: &PlanRun) -> Of {
         let begun = self.begun.iter().find(|it| it.id == run.id());
         Of {
             place: run.place().clone(),
             overview: begun.map(|it| it.overview.clone()),
-            files: self.files_of(run),
+            files: run.files().to_vec(),
         }
     }
 
@@ -772,30 +829,47 @@ async fn begin(shared: &Shared, want: &Want, is_agreed: bool) -> Result<Started,
     let ask = Ask {
         scope: want.scope.clone(),
         files: want.files.clone(),
-        patience: Patience::Short,
+        patience: want.patience,
         at_once: None,
     };
     let run = shared.session.plan(&program, &root, place, mark, &ask).await;
     run.map(Started::Is).map_err(|why| sentence(&why.to_string()))
 }
 
-/// The root of a plan, for its apply.
-struct Of {
-    place: Place,
+/// The root of a plan, for its apply, and for the lock that stopped it.
+pub(crate) struct Of {
+    pub place: Place,
     /// As it was planned from. Its files are read anew.
     overview: Option<Arc<Overview>>,
     files: Vec<String>,
 }
 
 impl Of {
-    fn overview(&self, shared: &Shared) -> Option<Arc<Overview>> {
+    /// Of what else was asked for here.
+    pub fn wanted(place: Place, by: &Wanted) -> Self {
+        Self { place, overview: Some(by.overview.clone()), files: by.files.clone() }
+    }
+
+    pub fn overview(&self, shared: &Shared) -> Option<Arc<Overview>> {
         // Of a plan that an agent began, or another window.
         let read = || Overview::read(shared, &self.place.checkout).map(Arc::new);
         self.overview.clone().or_else(read)
     }
 
+    fn used(&self, shared: &Shared, overview: Option<&Overview>) -> Used {
+        let state = shared.session.state(&self.place, STATE_IS_NEW);
+        let state = state.and_then(|(read, age)| Some((read, SystemTime::now().checked_sub(age)?)));
+        let path = &*self.place.root;
+        let roots = overview.and_then(|it| {
+            let root = it.checkout.root(path)?;
+            let others = it.list.roots().map(|row| &*row.path);
+            Some(used_by::in_roots(&it.checkout, (path, &root), others))
+        });
+        Used { state, roots: roots.unwrap_or_default() }
+    }
+
     /// Asked last, with the marks as they are by then.
-    fn judged(&self, shared: &Shared, overview: &Overview) -> Judged {
+    pub fn judged(&self, shared: &Shared, overview: &Overview) -> Judged {
         overview.judge(shared, &self.place.root, None, &self.files)
     }
 

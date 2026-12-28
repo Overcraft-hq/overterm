@@ -339,6 +339,29 @@ impl Settings {
         }
     }
 
+    /// Which disk is almost full, and whether the person is told.
+    pub fn low_disk(&self) -> overterm_disk_page::Low {
+        let is_on = self.is_on("disk.enabled");
+        overterm_disk_page::Low {
+            line: is_on.then(|| self.number("disk.lowSpaceGB")),
+            says: self.is_on("disk.lowSpaceNotifies"),
+        }
+    }
+
+    pub fn disk(&self) -> overterm_disk_page::Wishes {
+        overterm_disk_page::Wishes {
+            is_on: self.is_on("disk.enabled"),
+            low: self.number("disk.lowSpaceGB"),
+            keeps: self.is_on("disk.keptReadings"),
+            history: self.is_on("disk.history"),
+            docker: overterm_disk_page::Docker {
+                is_on: self.is_on("docker.enabled"),
+                endpoint: self.word("docker.endpoint"),
+                context: self.word("docker.context"),
+            },
+        }
+    }
+
     /// What is minded of the agents that end.
     pub fn minds(&self) -> overterm_activity_page::Minds {
         let looks = self.is_on("activity.enabled");

@@ -20,7 +20,7 @@ use overterm_terraform::fetch::Fetches;
 use overterm_terraform::marked::Judged;
 use overterm_terraform::testing::Reach;
 use overterm_terraform_run::session::{InitRun, Place, TestRun};
-use overterm_terraform_run::{no_init, no_test};
+use overterm_terraform_run::{Opened, no_init, no_test};
 
 use crate::known::Shared;
 use crate::plan::{PlanView, Shows, scope, sentence};
@@ -100,10 +100,14 @@ impl PlanView {
                     Err(why) => Shows::Refused(root, why),
                     Ok(Went::Init(run)) => {
                         this.is_setting_up = true;
+                        this.was_asked(&Opened::Init(run.clone()), &wanted);
                         Shows::Init(run, wanted)
                     }
                     Ok(Went::Checked(validation)) => Shows::Checked(validation, wanted),
-                    Ok(Went::Test(run)) => Shows::Test(run, wanted),
+                    Ok(Went::Test(run)) => {
+                        this.was_asked(&Opened::Test(run.clone()), &wanted);
+                        Shows::Test(run, wanted)
+                    }
                     Ok(Went::State(read)) => {
                         this.show(Shows::State(read, wanted), cx);
                         return this.set_lines(cx);

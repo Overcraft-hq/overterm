@@ -1,7 +1,7 @@
 //! The detail's frame: what shows, its tabs, and why there is nothing yet.
 
-use gpui::accesskit::Role;
-use gpui::{AnyElement, Context, Div, FontWeight, SharedString, div, prelude::*, px};
+use gpui::accesskit::{Role, Toggled};
+use gpui::{AnyElement, Context, Div, FontWeight, SharedString, Stateful, div, prelude::*, px};
 use overterm_kube_detail::detail::State;
 use overterm_kube_detail::tab::Tab;
 use overterm_window::{ChromeTheme, Icon, button, color, icon, push, status, tip};
@@ -14,12 +14,8 @@ const WITHHELD: &str = "A Secret's keys and values come only with the object its
      of it returns every value at once — so the detail doesn't ask for it. The list shows its \
      type and how many keys it has.";
 const NO_SHOWING: &str = "Showing a Secret's values isn't in this version yet.";
-const NO_RUNS: &str = "A CronJob's runs aren't in this version yet: its Jobs are in its tree.";
-const NO_NETWORK: &str = "The network policies that reach it aren't in this version yet.";
 const NO_FILES: &str = "A container's files aren't in this version yet: reading them runs a \
      command in it, and this version runs none.";
-const NO_CHANGES: &str = "A namespace's changes aren't in this version yet: a workload's are, in \
-     its own History.";
 
 pub fn key_of(tab: Tab) -> Option<&'static str> {
     match tab {
@@ -53,6 +49,35 @@ pub fn bar(theme: &ChromeTheme) -> Div {
         .border_color(theme.border)
         .text_size(px(11.0))
         .text_color(theme.text3)
+}
+
+/// One of those over a detail.
+pub fn tab(
+    title: &'static str,
+    help: impl Into<SharedString>,
+    is_shown: bool,
+    theme: &ChromeTheme,
+) -> Stateful<Div> {
+    let hovered = theme.row_hovered;
+    div()
+        .id(title)
+        .debug_selector(move || format!("tab {title}"))
+        .role(Role::Tab)
+        .aria_label(title)
+        .aria_selected(is_shown)
+        .flex()
+        .flex_none()
+        .items_center()
+        .h(px(24.0))
+        .px(px(8.0))
+        .rounded(px(6.0))
+        .text_color(theme.text2)
+        .hover(move |style| style.bg(hovered))
+        .when(is_shown, |it| {
+            it.bg(theme.row_selected).text_color(theme.text).font_weight(FontWeight::SEMIBOLD)
+        })
+        .tooltip(tip(help, theme))
+        .child(title)
 }
 
 /// Words in the middle of a tab that has nothing else.
@@ -105,7 +130,7 @@ impl Page {
         let turned = |it: Div| it.flex_none().size(px(22.0));
         let back = turned(div()).child(
             button("back", Icon::BACK, px(22.0), "Back  [", theme)
-                .when(!back, |it| it.opacity(0.35))
+                .when(!back && !self.is_over_its_app(cx), |it| it.opacity(0.35))
                 .on_click(cx.listener(|this, _, _, cx| this.go_back(cx))),
         );
         let forward = turned(div()).child(
@@ -140,8 +165,13 @@ impl Page {
         let top = top.child(kind.text_color(theme.text3).child(place.title.clone()));
         let of = place.kind.to_string();
         let verbs = keys::verbs(&of).map(|(label, sign)| {
-            let why = keys::find(sign).and_then(|key| key.why).unwrap_or_default();
-            crate::view::greyed(label, label, why, theme).h(px(22.0)).text_size(px(11.0))
+            let it = match keys::find(sign).and_then(|key| key.why) {
+                Some(why) => crate::view::greyed(label, label, why, theme),
+                None => crate::view::chip(label, label, theme)
+                    .debug_selector(move || label.into())
+                    .on_click(cx.listener(|this, _, _, cx| this.ask_about_shown(cx))),
+            };
+            it.h(px(22.0)).text_size(px(11.0))
         });
         div()
             .flex_none()
@@ -172,29 +202,9 @@ impl Page {
         let tabs = Tab::of(&opened.place).map(|tab| {
             let (is_shown, title) = (tab == self.tab, tab.title());
             let key = key_of(tab).map(|it| format!(" ({it})")).unwrap_or_default();
-            let hovered = theme.row_hovered;
-            div()
-                .id(title)
-                .debug_selector(move || format!("tab {title}"))
-                .role(Role::Tab)
-                .aria_label(title)
-                .aria_selected(is_shown)
-                .flex()
-                .flex_none()
-                .items_center()
-                .h(px(24.0))
-                .px(px(8.0))
-                .rounded(px(6.0))
-                .text_color(theme.text2)
-                .hover(move |style| style.bg(hovered))
-                .when(is_shown, |it| {
-                    it.bg(theme.row_selected)
-                        .text_color(theme.text)
-                        .font_weight(FontWeight::SEMIBOLD)
-                })
-                .tooltip(tip(format!("{title}{key} — {{ and }} step through the tabs"), theme))
+            let help = format!("{title}{key} — {{ and }} step through the tabs");
+            self::tab(title, help, is_shown, theme)
                 .on_click(cx.listener(move |this, _, _, cx| this.show_tab(tab, cx)))
-                .child(title)
         });
         let row = div().flex_none().flex().flex_wrap().gap(px(4.0)).px(px(12.0)).pb(px(8.0));
         row.border_b_1().border_color(theme.border).children(tabs)
@@ -220,11 +230,11 @@ impl Page {
             Tab::Yaml => self.yaml(cx),
             Tab::Events => self.events_drawn(cx),
             Tab::History => match self.opened_detail() {
-                Some(it) if it.place.is("", "namespaces") => missing(NO_CHANGES),
+                Some(it) if it.place.is("", "namespaces") => self.changes_drawn(cx),
                 _ => self.history_drawn(cx),
             },
-            Tab::Runs => missing(NO_RUNS),
-            Tab::Network => missing(NO_NETWORK),
+            Tab::Runs => self.runs_drawn(cx),
+            Tab::Network => self.reach_drawn(cx),
             Tab::Files => missing(NO_FILES),
             Tab::Metrics => self.metrics_drawn(cx),
         }
@@ -252,6 +262,9 @@ impl Page {
         if let Some(opened) = self.opened_detail() {
             opened.kept.with(|it, _| it.refresh());
         }
+        if self.opened_detail().is_some_and(|it| it.served.is_some()) {
+            self.read_served(cx);
+        }
         cx.notify();
     }
 
@@ -265,20 +278,47 @@ impl Page {
                 .then(|| super::text::Text::new(of, &overterm_kube_detail::yaml::shown(object)))
         });
         opened.yaml = made.or(opened.yaml.take());
-        let Some(text) = &opened.yaml else {
-            return alone("There is nothing to show.", &theme).into_any_element();
+        let has_more = opened.kept.read(|it| it.object().is_some_and(|it| it.has_more));
+        let text = match opened.served.as_ref().map(|it| &it.came) {
+            None => opened.yaml.as_ref().ok_or("There is nothing to show."),
+            Some(None) => Err("Reading it…"),
+            Some(Some(came)) => came.as_ref().map_err(|why| &**why),
         };
-        let lines = super::text::yaml(text, &opened.lines, &theme);
-        let says = "Without managedFields and the last-applied annotation · secret-looking env \
-                    values hidden";
+        let is_served = opened.served.is_some();
+        let lines = match text {
+            Ok(text) => super::text::yaml(text, &opened.lines, &theme),
+            Err(why) => alone(why.to_owned(), &theme).into_any_element(),
+        };
+        let says = match is_served {
+            true => "As the server sent it · secret-looking env values hidden",
+            false => {
+                "Without managedFields and the last-applied annotation · secret-looking env values \
+                 hidden"
+            }
+        };
+        let words = if is_served { "✓ As served" } else { "As served" };
+        let served = (has_more || is_served).then(|| {
+            push(words, false, &theme)
+                .id("as served")
+                .debug_selector(|| "as served".into())
+                .role(Role::CheckBox)
+                .aria_label("As served")
+                .aria_toggled(if is_served { Toggled::True } else { Toggled::False })
+                .tooltip(tip("With who wrote which field, and kubectl's copy of it", &theme))
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_served(cx)))
+        });
         let copy = push("Copy", false, &theme).on_click(cx.listener(|this, _, _, cx| {
-            let text = this.opened_detail().and_then(|it| Some(it.yaml.as_ref()?.whole()));
+            let text = this.opened_detail().and_then(|it| match &it.served {
+                Some(served) => Some(served.came.as_ref()?.as_ref().ok()?.whole()),
+                None => Some(it.yaml.as_ref()?.whole()),
+            });
             if let Some(text) = text {
                 this.copy(text, cx);
                 this.say("Copied.", cx);
             }
         }));
-        let bar = bar(&theme).child(div().flex_1().min_w_0().truncate().child(says)).child(copy);
+        let says = div().flex_1().min_w_0().truncate().child(says);
+        let bar = bar(&theme).child(says).children(served).child(copy);
         div()
             .size_full()
             .flex()

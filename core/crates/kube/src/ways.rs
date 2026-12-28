@@ -20,6 +20,7 @@ use std::time::Duration;
 use futures::FutureExt;
 use futures::channel::oneshot;
 use futures::future::{self, BoxFuture, Shared};
+use overterm_kube_gitops::minute::Minutes;
 use overterm_kube_prometheus::answer::LONGEST;
 use overterm_kube_prometheus::service::Service;
 use overterm_kube_rows::ask::Ask;
@@ -183,6 +184,7 @@ struct Inner {
     clock: Arc<dyn Clock>,
     opens: Arc<dyn Opens>,
     tells: Box<dyn Fn() + Send + Sync>,
+    minutes: Arc<Mutex<Minutes<String>>>,
     all: Mutex<All>,
 }
 
@@ -250,7 +252,8 @@ impl Ways {
             stands: HashMap::new(),
         };
         let (opens, tells) = (Arc::new(opens), Box::new(tells));
-        Self(Arc::new(Inner { net, clock, opens, tells, all: Mutex::new(all) }))
+        let minutes = Arc::default();
+        Self(Arc::new(Inner { net, clock, opens, tells, minutes, all: Mutex::new(all) }))
     }
 
     /// The contexts are these now. Nobody is asked before they are told. A way that
@@ -502,6 +505,12 @@ impl Ways {
                 }
             }
         })
+    }
+
+    /// How often the objects of each cluster were asked for one by one lately, whoever asked
+    /// and in whichever window. By the name of its context.
+    pub(crate) fn minutes(&self) -> Arc<Mutex<Minutes<String>>> {
+        self.0.minutes.clone()
     }
 
     pub(crate) fn clock(&self) -> Arc<dyn Clock> {

@@ -27,6 +27,7 @@ pub(crate) fn planned(agents: &Arc<Agents>, call: &Call) -> Result<Plan, ToolErr
     if let Some(going) = agents.session.last_test(&here.place(&at)).filter(|run| !run.is_over()) {
         return Ok(Plan::only_reads(move |call| Ok(said(&told(call, &going)))));
     }
+    agents.is_no_init_going(&here, &at)?;
     let only = argument(call, "file").map(str::to_owned);
     let tests = here.checkout.tests(&at.folder, only.as_deref());
     let Some(tests) = tests.filter(|tests| !tests.files.is_empty()) else {
@@ -79,6 +80,15 @@ fn needs_init(at: &At, why: &str) -> ToolError {
     ))
 }
 
+const ONLY_WRITABLE: &str = "A test with real providers creates real infrastructure: an agent's \
+                             runs on a remote root only where its terraform.roots entry sets \
+                             writable to true, and on no root where it sets it to false";
+
+fn may_write(at: &At) -> bool {
+    let is_local = at.root.backend().is_some_and(|backend| backend.kind == "local");
+    at.mark.is_writable.unwrap_or(is_local)
+}
+
 /// A test that makes real things: whether it may be asked for, and how.
 fn question(
     at: &At,
@@ -95,14 +105,8 @@ fn question(
             "{production}: an agent's test with real providers isn't run there ({why})."
         )));
     }
-    let is_local = at.root.backend().is_some_and(|backend| backend.kind == "local");
-    let may_write = at.mark.is_writable.unwrap_or(is_local);
-    if !may_write {
-        return Err(ToolError::refused(format!(
-            "A test with real providers creates real infrastructure: an agent's runs on a remote \
-             root only where its terraform.roots entry sets writable to true, and on no root where \
-             it sets it to false ({why})."
-        )));
+    if !may_write(at) {
+        return Err(ToolError::refused(format!("{ONLY_WRITABLE} ({why}).")));
     }
     let mut detail = format!(
         "terraform test then creates real infrastructure with {credentials}, and runs what its \
@@ -139,6 +143,9 @@ fn run(
     let at = agents.at(here, path).ok_or_else(gone)?;
     if let Some(why) = at.production().filter(|_| !agreed.is_empty()) {
         return Err(ToolError::refused(format!("{why}: nothing was run.")));
+    }
+    if !agreed.is_empty() && !may_write(&at) {
+        return Err(ToolError::refused(format!("{ONLY_WRITABLE}: nothing was run.")));
     }
     if !providers::has_none(&at.root) {
         if let Some(why) = agents.withheld(call, here, &at) {

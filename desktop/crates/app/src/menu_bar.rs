@@ -32,6 +32,8 @@ pub fn version() -> String {
 pub fn answer(isolated: bool, cx: &mut App) {
     // The window it is asked in can't be reached until that is done.
     cx.on_action(|_: &About, cx| cx.defer(about));
+    cx.on_action(|_: &Quit, cx| overterm_window::quit(cx));
+    cx.on_action(|_: &QuitWhenAgentsFinish, cx| overterm_window::quit_when_done(cx));
     if MAC {
         cx.on_action(|_: &Hide, cx| cx.hide());
         cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
@@ -118,6 +120,12 @@ fn known(name: &'static str, action: impl gpui::Action, system: OsAction) -> Men
     MenuItem::os_action(name, action, system)
 }
 
+/// What a list of everything doesn't offer: a letter too many there would put the app away.
+pub fn is_left_to_it(action: &dyn gpui::Action) -> bool {
+    let is = action.as_any();
+    is.is::<Hide>() || is.is::<HideOthers>() || is.is::<Quit>()
+}
+
 pub fn menus() -> Vec<Menu> {
     let or = MenuItem::separator;
     // Hiding an app is a Mac's.
@@ -144,7 +152,9 @@ pub fn menus() -> Vec<Menu> {
         line::<NewPiTab>(),
         line::<NewGeminiTab>(),
         line::<NewTask>(),
+        line::<QueuePrompt>(),
         line::<PinTab>(),
+        line::<CopyLink>(),
         line::<MuteTab>(),
         line::<MarkUnread>(),
         line::<SuspendTab>(),
@@ -167,6 +177,8 @@ pub fn menus() -> Vec<Menu> {
         known(words::SELECT_ALL, edit::SelectAll, OsAction::SelectAll),
         or(),
         MenuItem::action(words::FIND, edit::Find),
+        or(),
+        line::<AskSelection>(),
     ]);
     let groups = Menu::new("Groups").items([
         line::<GoToGroup1>(),

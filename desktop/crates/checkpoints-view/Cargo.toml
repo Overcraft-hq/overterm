@@ -1,0 +1,33 @@
+[package]
+name = "overterm-checkpoints-view"
+description = "What changed in a checkout since an agent's turn, why, and the way back"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+jiff.workspace = true
+overterm-checkpoints = { path = "../../../core/crates/checkpoints" }
+overterm-git = { path = "../../../core/crates/git" }
+overterm-usage = { path = "../../../core/crates/usage" }
+overterm-window = { path = "../window" }
+
+[dev-dependencies]
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
+gpui = { workspace = true, features = ["test-support"] }
+image = { workspace = true, features = ["png"] }
+overterm-fonts = { path = "../fonts" }
+overterm-layout = { path = "../../../core/crates/layout" }
+overterm-terminal = { path = "../terminal", features = ["test-support"] }
+
+# What draws a picture where there is no screen.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_platform_apple = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gpui_renderer_wgpu = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

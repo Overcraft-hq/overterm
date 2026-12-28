@@ -24,6 +24,8 @@ pub struct Event {
     /// What it is about: `Pod`, and its name.
     pub kind: String,
     pub name: String,
+    /// Its `apiVersion`.
+    pub version: String,
 }
 
 impl Event {
@@ -58,6 +60,7 @@ impl Event {
             by: by.join(", "),
             kind: owned(&about["kind"]),
             name: owned(&about["name"]),
+            version: owned(&about["apiVersion"]),
         }
     }
 }

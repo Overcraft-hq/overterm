@@ -204,7 +204,7 @@ impl Reads {
             }
         }
         revised(&self.revisions, &mut entries);
-        told(object, &self.events, self.revisions.last().map(|it| &*it.name), &mut entries);
+        told(object.kind(), &self.events, self.revisions.last().map(|it| &*it.name), &mut entries);
         entries.sort_by(newest);
         if let Some(older) = entries.len().checked_sub(MOST).filter(|it| *it > 0) {
             entries.truncate(MOST);
@@ -243,7 +243,7 @@ fn written(object: &Object, entries: &mut Vec<Entry>) {
     }
 }
 
-fn revised(revisions: &[Revision], entries: &mut Vec<Entry>) {
+pub(crate) fn revised(revisions: &[Revision], entries: &mut Vec<Entry>) {
     let mut latest = None;
     for (at, revision) in revisions.iter().enumerate() {
         let before = at.checked_sub(1).map(|at| &revisions[at]);
@@ -269,21 +269,21 @@ fn some(names: &[String], most: usize) -> String {
 }
 
 /// What the events tell: warnings, and how it was scaled, as each controller says it.
-fn told(object: &Object, events: &[Event], newest: Option<&str>, entries: &mut Vec<Entry>) {
+pub(crate) fn told(owner: &str, events: &[Event], newest: Option<&str>, entries: &mut Vec<Entry>) {
     let is_scaling = |it: &&Event| !it.is_warning && it.reason == "ScalingReplicaSet";
     let scaling: Vec<_> = events.iter().filter(is_scaling).collect();
     for event in events {
         let (kind, title) = if event.is_warning {
             (Kind::Warning, event.reason.clone())
-        } else if is_scaling(&event) && matches!(object.kind(), "Deployment" | "Rollout") {
+        } else if is_scaling(&event) && matches!(owner, "Deployment" | "Rollout") {
             let is_step = is_step(event, &scaling, newest);
             (Kind::Scale, if is_step { "Rollout step" } else { "Scaled" }.to_owned())
-        } else if let Some(title) = pod_of_set(event).filter(|_| object.kind() == "StatefulSet") {
+        } else if let Some(title) = pod_of_set(event).filter(|_| owner == "StatefulSet") {
             (Kind::Scale, title)
         } else {
             continue;
         };
-        let is_own = event.name.is_empty() || event.kind == object.kind();
+        let is_own = event.name.is_empty() || event.kind == owner;
         let about = if is_own || !event.is_warning {
             String::new()
         } else {

@@ -11,6 +11,7 @@ mod comparison;
 mod drawing;
 mod known;
 mod presets;
+mod rows;
 #[cfg(test)]
 mod tests;
 mod trying;

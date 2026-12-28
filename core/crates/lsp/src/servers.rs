@@ -1,6 +1,6 @@
 //! All servers of the app, and a text that is open in one.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -34,6 +34,8 @@ use crate::{lock, uri};
 pub struct Servers {
     host: Arc<Host>,
     servers: Mutex<HashMap<(&'static str, PathBuf), Arc<Server>>>,
+    /// Where none may start: Terraform's, by their folders.
+    held: Mutex<HashSet<PathBuf>>,
     next: AtomicU64,
 }
 
@@ -51,7 +53,12 @@ impl Servers {
         let places = Places::of(&environment, home, processes.clone());
         let mut host = Host::new(processes, environment, places, home, scratch);
         host.is_guarded = platform.is_isolated();
-        Self { host: Arc::new(host), servers: Mutex::default(), next: AtomicU64::new(1) }
+        Self {
+            host: Arc::new(host),
+            servers: Mutex::default(),
+            held: Mutex::default(),
+            next: AtomicU64::new(1),
+        }
     }
 
     /// Other times than the app's: for tests, before anything is opened.
@@ -115,6 +122,26 @@ impl Servers {
         list::spec(path).is_some_and(|it| it.0.is_terraform)
     }
 
+    /// Ends the Terraform server of a [folder](Self::starts_providers_in) at once, with the
+    /// providers it has started, and lets none start there before
+    /// [`release_providers`](Self::release_providers). Texts that are open in it have none
+    /// any more: they are to be opened again then.
+    pub fn hold_providers(&self, root: &Path) {
+        let mut servers = lock(&self.servers);
+        lock(&self.held).insert(root.to_owned());
+        servers.retain(|(_, at), server| {
+            let is_it = server.spec.is_terraform && at == root;
+            if is_it {
+                server.hold();
+            }
+            !is_it
+        });
+    }
+
+    pub fn release_providers(&self, root: &Path) {
+        lock(&self.held).remove(root);
+    }
+
     /// Opens a text with its language's server, which starts if it doesn't
     /// run; nothing where no server is known for the file.
     ///
@@ -136,6 +163,9 @@ impl Servers {
         let root = spec.root(&path)?;
         let server = {
             let mut servers = lock(&self.servers);
+            if spec.is_terraform && lock(&self.held).contains(&root) {
+                return None;
+            }
             servers.retain(|_, server| !server.is_unused() || Arc::strong_count(server) > 1);
             let new = || Arc::new(Server::new(self.host.clone(), spec, root.clone()));
             servers.entry((spec.id, root.clone())).or_insert_with(new).clone()

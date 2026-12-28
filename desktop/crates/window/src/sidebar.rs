@@ -60,13 +60,17 @@ impl Workspace {
         (!self.panels.is_empty(), self.sidebar.is_open)
     }
 
+    pub(crate) fn in_front(&self, cx: &gpui::App) -> Front {
+        Front {
+            directory: self.directory().map(ToOwned::to_owned),
+            file: self.front_item().map(|it| it.file(cx)),
+        }
+    }
+
     /// Those that came on screen, went from it, or have something else in
     /// front of the person now are told so.
     pub(crate) fn tell_panels(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let front = Front {
-            directory: self.directory().map(ToOwned::to_owned),
-            file: self.front_item().map(|it| it.file(cx)),
-        };
+        let front = self.in_front(cx);
         let shown = [self.shown_panel(), self.shown_aside(), self.shown_page()];
         let shown = shown.map(|it| it.map(|it| it.about().id));
         for panel in self.panels.clone() {
@@ -193,6 +197,7 @@ impl Workspace {
     ) {
         if self.page != page {
             self.page = page;
+            self.make_room_for_page(window, cx);
             self.settle(window, cx);
             self.focus_front(window, cx);
         }

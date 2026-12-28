@@ -18,7 +18,7 @@ use futures::StreamExt as _;
 use futures::channel::{mpsc, oneshot};
 use futures::future::select;
 use ghostty_vt::{CommandMark, CommandStep, Event};
-use gpui::{App, AppContext as _, AsyncApp, Context, Entity, WeakEntity, Window};
+use gpui::{App, AppContext as _, AsyncApp, Context, Entity, Task as Doing, WeakEntity, Window};
 use jiff::Timestamp;
 use overterm_activity::agent::Agent;
 use overterm_agents::screen::Screen;
@@ -38,7 +38,7 @@ use overterm_tasks::{Task, Tasks};
 use overterm_tasks_view::{NewTask, Offer, Request, TaskEvent, changed, show_comparison};
 use overterm_terminal::{PaneEvent, TerminalPane};
 use overterm_terraform_view::{Preparing, Terraform};
-use overterm_window::{Answered, Corner, Question, Workspace, windows};
+use overterm_window::{Answered, Corner, Front, Question, Row, RowKind, Workspace, windows};
 
 use crate::agents::Agents;
 use crate::editing::Editing;
@@ -121,10 +121,38 @@ impl Began {
     }
 }
 
-/// The sheet, for the repository of the tab in front.
+/// A row for each preset of the repository in front, which opens the sheet with it.
+pub fn preset_rows(editing: &Editing, front: &Front, cx: &mut App) -> Option<Doing<Vec<Row>>> {
+    let (launch, began) = (editing.launch.clone(), editing.began.clone());
+    let folder = front.directory.clone()?;
+    let read = cx.background_executor().spawn(async move {
+        let git = Git::new(&launch.processes, &launch.platform.environment())?;
+        let (repository, _) = main_checkout(&git, &folder)?;
+        Some(began.files(|it| it.presets.of(&repository)))
+    });
+    let editing = editing.clone();
+    Some(cx.spawn(async move |_| {
+        let row = |preset: Preset| {
+            let (editing, name) = (editing.clone(), preset.name.clone());
+            let asks = move |window: &mut Window, cx: &mut App| {
+                let Some(workspace) = window.root::<Workspace>().flatten() else { return };
+                let name = Some(name.clone());
+                workspace.update(cx, |it, cx| ask(&editing, it, name, window, cx));
+            };
+            let (id, title) = (format!("preset:{}", preset.name), &preset.name);
+            Row::new(RowKind::Preset, id, format!("New Task: {title}"), asks)
+                .detail(preset.summary())
+        };
+        read.await.into_iter().flatten().map(row).collect()
+    }))
+}
+
+/// The sheet, for the repository of the tab in front, with one of its presets where that is
+/// asked for.
 pub fn ask(
     editing: &Editing,
     workspace: &Workspace,
+    preset: Option<String>,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
@@ -174,7 +202,7 @@ pub fn ask(
                 if let Some(note) = note {
                     say(workspace, note, window, cx);
                 }
-                show(workspace, &editing, offer, window, cx);
+                show(workspace, &editing, offer, preset, window, cx);
             }
         });
     })
@@ -185,11 +213,15 @@ fn show(
     workspace: &mut Workspace,
     editing: &Editing,
     offer: Offer,
+    preset: Option<String>,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
     let theme = *workspace.theme();
     let sheet = cx.new(|cx| NewTask::new(offer, theme, cx));
+    if preset.is_some() {
+        sheet.update(cx, |it, cx| it.pick(preset.as_deref(), cx));
+    }
     for agent in Agent::ALL {
         let Some(missing) = editing.agents.update(cx, |it, cx| it.is_missing(agent, cx)) else {
             continue;
@@ -359,7 +391,7 @@ fn say(workspace: &mut Workspace, words: String, window: &mut Window, cx: &mut C
     say_of("New Task", workspace, words, window, cx);
 }
 
-fn say_of(
+pub(crate) fn say_of(
     title: &'static str,
     workspace: &mut Workspace,
     words: String,
@@ -412,7 +444,7 @@ async fn goes_on(
         start(agents, terminal, request.agent?, request, cx)?;
     }
     let (agent, words) = (request.agent?, typed(&request.text)?);
-    let why = send(agents, terminal, words, cx).await?;
+    let why = send(agents, terminal, words, cx).await?.of_a_task();
     let question = Question {
         title: format!("The task wasn’t sent to {}.", agent.product()).into(),
         words: why.into(),
@@ -502,13 +534,45 @@ async fn run(
     })
 }
 
-/// Sends the task once the agent waits for words. Why it wasn't sent, if it wasn't.
-async fn send(
+/// Why words weren't sent to an agent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NotSent {
+    Late,
+    /// Somebody typed there.
+    Second,
+    ByLines,
+    /// They stand there.
+    Typed,
+}
+
+impl NotSent {
+    pub fn says(self) -> &'static str {
+        match self {
+            Self::Late => "It wasn’t ready for it within a minute.",
+            Self::Second => "Something else was typed there first.",
+            Self::ByLines => {
+                "It takes only one line at a time, and this has more: each would have been sent \
+                 by itself. Nothing was typed."
+            }
+            Self::Typed => "It was typed there and not sent: look in its tab.",
+        }
+    }
+
+    fn of_a_task(self) -> String {
+        match self {
+            Self::Typed => self.says().to_owned(),
+            _ => format!("{} The task is kept.", self.says()),
+        }
+    }
+}
+
+/// Sends words once the agent waits for some. Why they weren't sent, if they weren't.
+pub(crate) async fn send(
     agents: &Entity<Agents>,
     terminal: &WeakEntity<TerminalPane>,
     words: &str,
     cx: &mut AsyncApp,
-) -> Option<String> {
+) -> Option<NotSent> {
     let now = |cx: &AsyncApp| cx.background_executor().now();
     let mut waits = Waits::new(now(cx));
     loop {
@@ -538,10 +602,10 @@ async fn send(
         match waits.look(look, now(cx)) {
             Step::Wait => {}
             Step::Late => {
-                return Some("It wasn’t ready for it within a minute. The task is kept.".into());
+                return Some(NotSent::Late);
             }
             Step::Typed => {
-                return Some("Something else was typed there first. The task is kept.".into());
+                return Some(NotSent::Second);
             }
             Step::Deliver => {
                 let words = words.to_owned();
@@ -552,14 +616,10 @@ async fn send(
                 match sent.flatten()?.await {
                     Answered::Done => return None,
                     Answered::Unsent => {
-                        return Some("It was typed there and not sent: look in its tab.".into());
+                        return Some(NotSent::Typed);
                     }
                     Answered::ByLines => {
-                        return Some(
-                            "It takes only one line at a time, and the task has more: each would \
-                             have been sent by itself. Nothing was typed, and the task is kept."
-                                .into(),
-                        );
+                        return Some(NotSent::ByLines);
                     }
                     // Nothing was typed: something came in between.
                     _ => {}
@@ -571,7 +631,7 @@ async fn send(
 
 /// Asks in the window that has the pane, once no other question stands there. None: it is
 /// gone, or the question.
-async fn asks(
+pub(crate) async fn asks(
     terminal: &WeakEntity<TerminalPane>,
     question: &Question,
     cx: &mut AsyncApp,
@@ -602,7 +662,7 @@ async fn asks(
 }
 
 /// None where no window has it just now: it is on its way to another, or closed.
-fn in_its_window<R>(
+pub(crate) fn in_its_window<R>(
     terminal: &WeakEntity<TerminalPane>,
     cx: &mut AsyncApp,
     does: impl FnOnce(&mut Workspace, &mut Window, &mut Context<Workspace>) -> R,

@@ -3,8 +3,7 @@
 
 use std::time::Duration;
 
-use gpui::accesskit::Role;
-use gpui::{App, ClickEvent, Context, FontWeight, KeyDownEvent, Window, div, font, prelude::*, px};
+use gpui::{App, Context, KeyDownEvent, Window, prelude::*};
 use overterm_activity::column::Column;
 use overterm_activity::context::TabId;
 use overterm_activity::filter::WORDS;
@@ -14,8 +13,8 @@ use overterm_activity::policy::Verb;
 use overterm_activity::process::Id;
 use overterm_activity::subject::Subject;
 use overterm_field::{edit, here};
-use overterm_resource_list::{self as resource_list, Bar, BarEvent, Place, Sort, typed};
-use overterm_window::{Icon, button, go_to_tab};
+use overterm_resource_list::{self as resource_list, Bar, BarEvent, Place, Sheet, Sort, typed};
+use overterm_window::go_to_tab;
 
 use crate::closer::Closer;
 use crate::page::ActivityPage;
@@ -439,108 +438,28 @@ impl ActivityPage {
 
     /// Every key, over the page until one is pressed.
     pub(crate) fn sheet(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let theme = self.theme;
-        let line = |sign: &str, title: &str| {
-            let sign = div()
-                .flex_none()
-                .w(px(56.0))
-                .font(font(overterm_fonts::TEXT))
-                .text_color(theme.text)
-                .child(sign.to_owned());
-            let title = div().flex_1().min_w_0().text_color(theme.text2).child(title.to_owned());
-            div().flex().gap(px(8.0)).text_size(px(11.0)).child(sign).child(title)
+        let of = |group: &'static str| {
+            let more = match group {
+                LIST => &OF_THE_LIST[..],
+                ROW => &OF_THE_ROW,
+                _ => &[],
+            };
+            let keys = KEYS.iter().filter(|it| it.group == group).map(|it| (it.sign, it.title));
+            (group, keys.chain(more.iter().copied()).collect())
         };
-        let heading = |title: &str| {
-            div()
-                .pt(px(8.0))
-                .text_size(px(10.0))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(theme.text3)
-                .child(title.to_uppercase())
+        let page = cx.entity().downgrade();
+        let sheet = Sheet {
+            title: "Keys on the Activity page",
+            keys: [SECTIONS, NAVIGATION, ROW, LIST].map(of).into(),
+            words: WORDS.iter().map(|it| (format!("{}:", it.names[0]), it.line())).collect(),
+            note: NOTE,
         };
-        let column = || div().flex_1().min_w_0().flex().flex_col().gap(px(4.0));
-        let groups = |all: &[&str]| {
-            all.iter()
-                .flat_map(|group| {
-                    let keys = KEYS.iter().filter(|it| it.group == *group);
-                    let more = match *group {
-                        LIST => &OF_THE_LIST[..],
-                        ROW => &OF_THE_ROW,
-                        _ => &[],
-                    };
-                    let keys = keys.map(|it| line(it.sign, it.title));
-                    let more = more.iter().map(|(sign, title)| line(sign, title));
-                    std::iter::once(heading(group)).chain(keys).chain(more).collect::<Vec<_>>()
-                })
-                .collect::<Vec<_>>()
-        };
-        let words = WORDS.iter().map(|it| {
-            let name = div()
-                .flex_none()
-                .w(px(72.0))
-                .font(font(overterm_fonts::TEXT))
-                .text_color(theme.text)
-                .child(format!("{}:", it.names[0]));
-            let says = div().flex_1().min_w_0().text_color(theme.text2).child(it.line());
-            div().flex().gap(px(8.0)).text_size(px(11.0)).child(name).child(says)
-        });
-        let close = cx.listener(|this, _: &ClickEvent, window, cx| {
-            this.shows_keys = false;
-            window.focus(&this.focus, cx);
-            cx.notify();
-        });
-        let title = div()
-            .flex()
-            .items_center()
-            .child(
-                div()
-                    .flex_1()
-                    .text_size(px(14.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Keys on the Activity page"),
-            )
-            .child(button("close", Icon::CLOSE, px(22.0), "Close  Esc", &theme).on_click(close));
-        let body = div()
-            .flex()
-            .gap(px(24.0))
-            .child(column().children(groups(&[SECTIONS, NAVIGATION, ROW, LIST])))
-            .child(column().child(heading("Words of the filter")).children(words));
-        let card = div()
-            .id("keys")
-            .role(Role::Dialog)
-            .aria_label("Keys on the Activity page")
-            .occlude()
-            .w(px(860.0))
-            .max_w_full()
-            .max_h_full()
-            .overflow_y_scroll()
-            .p(px(18.0))
-            .flex()
-            .flex_col()
-            .gap(px(6.0))
-            .rounded(px(10.0))
-            .bg(theme.menu)
-            .border_1()
-            .border_color(theme.menu_edge)
-            .child(title)
-            .child(body)
-            .child(div().pt(px(8.0)).text_size(px(11.0)).text_color(theme.text3).child(NOTE));
-        let away = cx.listener(|this, _: &ClickEvent, window, cx| {
-            this.shows_keys = false;
-            window.focus(&this.focus, cx);
-            cx.notify();
-        });
-        div()
-            .id("behind the keys")
-            .absolute()
-            .inset_0()
-            .occlude()
-            .p(px(24.0))
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(theme.win.opacity(0.5))
-            .on_click(away)
-            .child(card.on_click(|_, _, cx| cx.stop_propagation()))
+        sheet.draw(&self.theme, move |window, cx| {
+            let _ = page.update(cx, |it, cx| {
+                it.shows_keys = false;
+                window.focus(&it.focus, cx);
+                cx.notify();
+            });
+        })
     }
 }

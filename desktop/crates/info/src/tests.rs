@@ -58,6 +58,7 @@ pub fn seen(dark: bool) -> Seen {
         title: "shop".into(),
         folder: Some("~/work/shop".into()),
         branch: Some("fix/prices".into()),
+        has_disk: true,
         panes: vec![("pane-a".into(), "npm".into()), ("pane-b".into(), "Shell".into())],
         home: Some(HOME.into()),
         theme: Some(theme(dark)),
@@ -217,8 +218,8 @@ fn it_leads_to_what_is_behind_it(cx: &mut TestAppContext) {
         })
     });
     until(cx, |cx| view.read_with(cx, |it, _| it.runs().is_some_and(|it| !it.ports.is_empty())));
-    // The tab's; a port's Open, Copy, Show and Free.
-    for steps in [1, 3, 1] {
+    // Its checkout's, the tab's; a port's Open, Copy, Show and Free.
+    for steps in [1, 1, 3, 1] {
         for _ in 0..steps {
             cx.update(|window, cx| window.focus_next(cx));
         }
@@ -226,7 +227,7 @@ fn it_leads_to_what_is_behind_it(cx: &mut TestAppContext) {
         cx.simulate_event(KeyUpEvent { keystroke: Keystroke::parse("enter").unwrap() });
     }
     let [shows, frees] = [Shown::Port, Shown::Free].map(|of| of(5_173, Protocol::Tcp));
-    assert_eq!(*led.borrow(), [Shown::Tab, shows, frees]);
+    assert_eq!(*led.borrow(), [Shown::Disk, Shown::Tab, shows, frees]);
 }
 
 /// Two Claude Codes in one folder, each with its own conversation; a Codex; and

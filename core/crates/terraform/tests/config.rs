@@ -463,6 +463,18 @@ provider "odd" {}
     assert!(installed(b"{}").is_err());
 }
 
+/// By whichever path the root was found.
+#[cfg(windows)]
+#[test]
+fn a_local_state_is_the_same_by_both_paths_of_windows() {
+    let local = backend("backend \"local\" {\n path = \"../acme.tfstate\"\n}");
+    for workspace in [DEFAULT, "stage"] {
+        let at = |root: &str| local.identity(workspace, Path::new(root)).unwrap();
+        assert_eq!(at(r"\\?\C:\work\acme\dev"), at(r"c:\work\acme\dev"));
+        assert_eq!(at(r"\\?\UNC\files\acme\dev"), at(r"\\files\acme\dev"));
+    }
+}
+
 #[test]
 fn a_state_is_the_same_wherever_it_is_read_from() {
     let root = Path::new("/work/acme-infra/envs/dev");

@@ -54,6 +54,11 @@ impl Server {
             Err(end) => end,
         };
         match end {
+            End::Quiet if self.state().is_held => {
+                self.cut();
+                child.close_within(Duration::ZERO);
+                End::Quiet
+            }
             End::Quiet => {
                 self.farewell(&child);
                 End::Quiet
@@ -76,7 +81,7 @@ impl Server {
     fn launch(&self) -> Result<Child, End> {
         let launch = self.host.launch(self.spec).ok_or(End::Missing)?;
         // Looking took a while.
-        if self.host.is_over() {
+        if self.host.is_over() || self.state().is_held {
             return Err(End::Quiet);
         }
         let died = |error: &dyn std::fmt::Display| End::Died(error.to_string());
@@ -106,7 +111,7 @@ impl Server {
         let limit = Instant::now() + self.host.limits.start;
         let mut state = self.state();
         loop {
-            if self.host.is_over() || state.is_to_restart {
+            if self.host.is_over() || state.is_to_restart || state.is_held {
                 return Err(End::Quiet);
             }
             match state.greeting.take() {

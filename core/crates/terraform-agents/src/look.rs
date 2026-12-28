@@ -150,6 +150,7 @@ impl Agents {
         let here = self.here(call)?;
         let at = self.root(call, &here, "tf_validate")?;
         at.is_terraforms()?;
+        let at = self.after_init(call, &here, at)?;
         let folder = at.name();
         if let Some(why) = self.may_start(call, &here, &at)? {
             return Ok(format!(

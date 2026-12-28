@@ -42,7 +42,8 @@ fn read(path: &str) {
 }
 
 /// Has a program of its own, and leaves it when there is the file `go`. No interrupt ends
-/// it, and on Unix neither does one end the other.
+/// it, and on Unix neither does one end the other. On Windows `heard` says how many there
+/// were.
 #[allow(clippy::zombie_processes, reason = "leaving it is the point")]
 fn starts(program: &str, go: &std::path::Path) {
     #[cfg(unix)]
@@ -52,7 +53,13 @@ fn starts(program: &str, go: &std::path::Path) {
     let child =
         std::process::Command::new(program).args(["read-later", "none", "never"]).spawn().unwrap();
     std::fs::write("started", child.id().to_string()).unwrap();
+    let mut heard = 0;
     while !go.exists() {
+        let asked = ASKED.load(std::sync::atomic::Ordering::SeqCst);
+        if asked != heard {
+            heard = asked;
+            std::fs::write("heard", heard.to_string()).unwrap();
+        }
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
 }

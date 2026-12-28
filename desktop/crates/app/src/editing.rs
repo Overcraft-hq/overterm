@@ -14,6 +14,7 @@ use overterm_terminal::Launch;
 use overterm_terraform_view::Terraform;
 
 use crate::agents::Agents;
+use crate::awake::Turns;
 use crate::checkouts::Checkouts;
 use crate::config::Configuration;
 #[cfg(target_os = "macos")]
@@ -21,6 +22,7 @@ use crate::glance::Glance;
 use crate::kept::Kept;
 use crate::notices::Told;
 use crate::panes::Panes;
+use crate::records::Records;
 use crate::session::Keeper;
 use crate::settings::{Changed, Settings};
 use crate::tasks::Began;
@@ -31,8 +33,18 @@ use crate::terraform::{Terraforms, known};
 const LAUNCHED: Duration = Duration::from_secs(10);
 
 /// The file the program was started with.
-pub fn asked() -> Option<PathBuf> {
-    named(std::env::args_os().nth(1)?)
+pub fn asked() -> Option<Asked> {
+    let word = std::env::args_os().nth(1)?;
+    match word.to_str().filter(|it| overterm_links::is_one(it)) {
+        Some(link) => Some(Asked::Link(link.to_owned())),
+        None => named(word).map(Asked::File),
+    }
+}
+
+pub enum Asked {
+    File(PathBuf),
+    /// As Linux and Windows hand one over.
+    Link(String),
 }
 
 fn named(file: OsString) -> Option<PathBuf> {
@@ -66,11 +78,14 @@ pub struct Editing {
     pub panes: Entity<Panes>,
     /// For every window's page of what runs.
     pub reads: overterm_activity_page::Reads,
+    pub disk: overterm_disk_page::Reads,
     pub told: Entity<Told>,
     pub agents: Entity<Agents>,
+    pub turns: Entity<Turns>,
     pub began: Began,
     /// Nothing is read of any before a window shows the page.
     pub clusters: Entity<Clusters>,
+    pub records: Entity<Records>,
     /// Of the agents, for whoever tells what they used.
     pub logs: Logs,
     #[cfg(target_os = "macos")]
@@ -98,7 +113,22 @@ impl Editing {
         // One that runs apart from the person's app isn't the next run of his.
         if !self.launch.platform.is_isolated() {
             self.reads.asks_about_an_earlier_run(LAUNCHED, is_on, cx);
+            self.looks_after_the_disks(cx);
         }
+    }
+
+    /// As the person has it now, and will have it.
+    fn looks_after_the_disks(&self, cx: &mut App) {
+        let low = self.settings.read(cx).low_disk();
+        self.disk.looks_after_the_disks(low, cx);
+        let disk = self.disk.clone();
+        cx.subscribe(&self.settings, move |settings, Changed(keys), cx| {
+            if keys.iter().any(|key| key.starts_with("disk.")) {
+                let low = settings.read(cx).low_disk();
+                disk.looks_after_the_disks(low, cx);
+            }
+        })
+        .detach();
     }
 
     pub fn new(
@@ -134,8 +164,11 @@ impl Editing {
         let told = Told::new(&launch.platform, &settings, cx);
         let judge = terraform.read(cx).judge().clone();
         let agents = Agents::new(&launch, &settings, &terraforms, judge, cx);
+        let turns = Turns::new(launch.platform.awake(), &settings, cx);
+        let disk = disk(&launch, &panes, &agents, cx);
         let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
+        let records = Records::new(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
         Self {
@@ -151,10 +184,13 @@ impl Editing {
             session,
             panes,
             reads,
+            disk,
             told,
             agents,
+            turns,
             began,
             clusters,
+            records,
             logs,
             #[cfg(target_os = "macos")]
             glance,
@@ -213,8 +249,11 @@ impl Editing {
         let told = Told::new(&launch.platform, &settings, cx);
         let judge = terraform.read(cx).judge().clone();
         let agents = Agents::new(&launch, &settings, &terraforms, judge, cx);
+        let turns = Turns::new(launch.platform.awake(), &settings, cx);
+        let disk = disk(&launch, &panes, &agents, cx);
         let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
+        let records = Records::new(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let checkouts = None;
         Self {
@@ -230,15 +269,31 @@ impl Editing {
             session,
             panes,
             reads,
+            disk,
             told,
             agents,
+            turns,
             began,
             clusters,
+            records,
             logs,
             #[cfg(target_os = "macos")]
             glance,
         }
     }
+}
+
+/// What Disk is read with. Which checkout is production is the agents' guard's to say:
+/// there is one judge of that.
+fn disk(
+    launch: &Launch,
+    panes: &Entity<Panes>,
+    agents: &Entity<Agents>,
+    cx: &mut App,
+) -> overterm_disk_page::Reads {
+    let sampler = panes.read(cx).readings().read(cx).sampler().clone();
+    let production = agents.read(cx).may_be_production();
+    overterm_disk_page::Reads::new(&launch.platform, &launch.processes, sampler, production, cx)
 }
 
 /// The clusters, by the settings as they are and as they will be.

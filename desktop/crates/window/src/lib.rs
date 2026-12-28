@@ -26,6 +26,7 @@
 //! | `over` | what somebody lays over a pane to ask something |
 //! | `suspending` | a tab whose programs are stopped, and what lies over it |
 //! | `answering` | the one way by which an agent is answered from outside its pane |
+//! | `selecting` | what is done with text that was selected in a terminal: the strip over it, an agent asked about it |
 //! | `sheet` | a view of the app's over the whole window, to fill something in |
 //! | `asked` | a question of an agent's drawn outside its pane, and how much of it was in sight |
 //! | `attending` | what a tab has to tell the person, by all who say something of it |
@@ -38,6 +39,7 @@
 //! | `menu`, `menus` | a menu, and those of the strip |
 //! | `commands` | what the window does when it is asked: the words of each, its key, whether it can be done now |
 //! | `keys` | how the keys are bound, and how one is written |
+//! | `rows` | what each feature says of itself for a list of everything, once somebody asks |
 //! | `theme` | the colours of all of it, made of the terminal's two |
 //! | `card`, `icons` | a card, a button, words over one; the pictures |
 
@@ -75,6 +77,8 @@ mod peek;
 mod place;
 mod popover;
 mod quitting;
+mod rows;
+mod selecting;
 mod session;
 mod sheet;
 mod sidebar;
@@ -111,11 +115,12 @@ pub use losses::{
 };
 pub use menu::{Entry, MenuItem};
 pub use moving::Takes;
-pub use pane::{Host, Item, REVEAL, Runs, Says, Shade, Wishes, Word, WordIs};
+pub use pane::{Host, Item, Moment, REVEAL, Runs, Says, Shade, Wishes, Word, WordIs};
 pub use panel::{About, Front, Panel, PanelCommand, Stands};
 pub use place::{Where, options};
 pub use popover::{push, tick};
 pub use quitting::{quit, quit_when_done, quits_when_done};
+pub use rows::{Row, RowKind, Rows};
 pub use session::{LINES, Left, Recalled};
 pub use sidebar::panel_header;
 pub use tab_list::{TAB_LIST, TabList};

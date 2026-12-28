@@ -119,3 +119,25 @@ fn a_port_is_freed_without_the_page(cx: &mut TestAppContext) {
     assert!(why.contains("7000"), "{why}");
     assert!(!it.page_shows());
 }
+
+/// The ports for a list of everything, with the page never shown: each leads to its row.
+#[gpui::test]
+fn the_ports_are_said_when_asked(cx: &mut TestAppContext) {
+    let mut it = desk(cx);
+    it.cx.simulate_keystrokes(OPENS);
+    assert!(!it.page_shows());
+    let mut rows = it.window.update(&mut it.cx, |it, window, cx| it.ask_rows(window, cx)).unwrap();
+    let reading = rows.reading.pop().unwrap();
+    let ports = it.cx.foreground_executor().block_test(reading);
+    let titles: Vec<&str> = ports.iter().map(|it| &*it.title).collect();
+    assert_eq!(titles[..2], [":5173 node", ":8080 worker"]);
+    assert!(ports.iter().all(|it| it.kind == overterm_window::RowKind::Port));
+    assert!(!it.page_shows());
+    it.cx.update(|window, cx| ports[1].run(window, cx));
+    it.until(|it| {
+        it.read(|it| {
+            let at = it.part().listing.chosen.single();
+            at.and_then(|at| it.port(at)).is_some_and(|it| it.port == 8_080)
+        })
+    });
+}

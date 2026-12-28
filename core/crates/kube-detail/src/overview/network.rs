@@ -8,7 +8,7 @@ use super::{Item, Overview, Tone};
 use crate::object::{Link, each, is_empty, map, said, selector, text, texts, whole};
 
 /// What reading a policy doesn't say.
-const SCOPE: &str = "Only standard NetworkPolicies (networking.k8s.io/v1) are read. Cilium, \
+pub const SCOPE: &str = "Only standard NetworkPolicies (networking.k8s.io/v1) are read. Cilium, \
                      Calico and other plugins' policies, a service mesh's, and whether this \
                      cluster's network plugin enforces NetworkPolicy at all are not — the \
                      cluster may allow or block more than this says.";
@@ -177,16 +177,16 @@ impl Overview {
 }
 
 /// Whether a selector picks everything there is.
-fn is_all(selector: &Value) -> bool {
+pub(crate) fn is_all(selector: &Value) -> bool {
     is_empty(&selector["matchLabels"]) && list(&selector["matchExpressions"]).next().is_none()
 }
 
 /// All of a list, for one that can't be read allows nothing: an empty list allows all.
-fn list(list: &Value) -> std::slice::Iter<'_, Value> {
+pub(crate) fn list(list: &Value) -> std::slice::Iter<'_, Value> {
     list.as_array().map_or(&[][..], Vec::as_slice).iter()
 }
 
-fn peers(peers: &Value, namespace: &str) -> String {
+pub(crate) fn peers(peers: &Value, namespace: &str) -> String {
     let all: Vec<_> = list(peers).map(|it| peer(it, namespace)).collect();
     if all.is_empty() { "every pod and address".into() } else { all.join("; ") }
 }
@@ -218,7 +218,7 @@ fn peer(peer: &Value, namespace: &str) -> String {
     format!("{some} in {within}")
 }
 
-fn ports(ports: &Value) -> String {
+pub(crate) fn ports(ports: &Value) -> String {
     let one = |port: &Value| {
         let of = text(&port["protocol"]).unwrap_or("TCP");
         if port["port"].is_null() {

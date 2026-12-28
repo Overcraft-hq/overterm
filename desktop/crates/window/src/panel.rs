@@ -5,9 +5,10 @@
 
 use std::path::PathBuf;
 
-use gpui::{AnyView, App, FocusHandle, Window};
+use gpui::{AnyView, App, FocusHandle, Task, Window};
 
 use crate::icons::Icon;
+use crate::rows::Row;
 use crate::theme::ChromeTheme;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,4 +73,10 @@ pub trait Panel: 'static {
     fn apply(&self, theme: &ChromeTheme, cx: &mut App);
     /// One of its [`About::commands`] was asked for.
     fn run(&self, _command: &'static str, _: &mut Window, _: &mut App) {}
+    /// What of it a list of everything has ([`Workspace::ask_rows`](crate::Workspace::ask_rows)),
+    /// on screen or not. Read only now that it is asked, and what blocks not on the
+    /// interface's thread. None where it has nothing to say.
+    fn rows(&self, _: &Front, _: &mut App) -> Option<Task<Vec<Row>>> {
+        None
+    }
 }

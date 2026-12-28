@@ -30,7 +30,7 @@ use std::time::Duration;
 
 use crate::question::{Asks, Question};
 use crate::queue::with_lines;
-use crate::screen::Screen;
+use crate::screen::{Row, Screen};
 
 /// A key, pressed as one. Typed as text a digit is a paste, and a list of choices
 /// passes a paste by.
@@ -170,7 +170,9 @@ impl Reply {
         const LOOKS: u8 = 15;
         self.looks += 1;
         if self.has_arrived(now) {
-            return if now.asks().takes_words() { Next::Return } else { Next::Done };
+            // Words that are a numbered list look like choices behind the agent's own mark.
+            let is_free = now.asks().takes_words() || now.without(&self.line).asks().takes_words();
+            return if is_free { Next::Return } else { Next::Done };
         }
         if self.looks < LOOKS { Next::Look } else { Next::Done }
     }
@@ -202,5 +204,83 @@ fn without_spaces(text: &str) -> String {
 impl Screen {
     fn without_spaces(&self) -> String {
         self.rows.iter().map(|it| without_spaces(&it.text)).collect()
+    }
+
+    /// Without the rows that `words` stand on, as they were typed: of a box that shows only
+    /// their end, that. Whatever else is there stays, a question that came meanwhile too.
+    fn without(&self, words: &str) -> Self {
+        /// Less than that may be there by chance.
+        const LEAST: usize = 24;
+        let whole = without_spaces(words);
+        let mut best = (LEAST.min(whole.len()), 0..0);
+        for last in 0..self.rows.len() {
+            let (mut left, mut first) = (whole.as_str(), last + 1);
+            for (at, row) in self.rows[..=last].iter().enumerate().rev() {
+                let text = without_spaces(&row.text);
+                let unmarked = text.trim_start_matches(['❯', '›', '>', '▌']);
+                if let Some(rest) = left.strip_suffix(&*text) {
+                    (left, first) = (rest, at);
+                } else if left == unmarked {
+                    (left, first) = ("", at);
+                } else {
+                    break;
+                }
+                if left.is_empty() {
+                    break;
+                }
+            }
+            let found = whole.len() - left.len();
+            if found >= best.0 {
+                best = (found, first..last + 1);
+            }
+        }
+        let mut other = self.clone();
+        other.rows[best.1].fill_with(Row::default);
+        other
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LIST: &str = "1. Fix the cart\n2. Test it\n\n3. Say what you did";
+
+    /// What follows once `words` were typed at an empty prompt and `now` is there.
+    fn look(words: &str, now: &str) -> Next {
+        let mut reply = Reply::with_lines(words, &Screen::new("❯ ", 60)).unwrap();
+        reply.look(&Screen::new(now, 60))
+    }
+
+    #[test]
+    fn a_task_that_is_a_list_is_no_question() {
+        let typed = "❯ 1. Fix the cart\n  2. Test it\n\n  3. Say what you did";
+        assert!(!Screen::new(typed, 60).asks().takes_words(), "as choices look");
+        assert_eq!(look(LIST, typed), Next::Return);
+        let boxed = "\
+╭────────────────────────╮
+│ > 1. Fix the cart      │
+│   2. Test it           │
+│                        │
+│   3. Say what you did  │
+╰────────────────────────╯
+  ? for shortcuts";
+        assert_eq!(look(LIST, boxed), Next::Return);
+        // The box broke a line, and shows no more than the end.
+        let long = "Do this:\n1. Fix the cart of the shop\n2. Test it as it was meant to be";
+        let end = "❯ 1. Fix the cart of the\n  shop\n  2. Test it as it was\n  meant to be";
+        assert_eq!(look(long, end), Next::Return);
+    }
+
+    #[test]
+    fn a_question_that_came_meanwhile_gets_no_return() {
+        let asks = "Do you trust the files in this folder?\n\n❯ 1. Yes, proceed\n  2. No, exit";
+        for typed in [
+            format!("> 1. Fix the cart\n  2. Test it\n\n  3. Say what you did\n\n{asks}"),
+            format!("{asks}\n\n> 1. Fix the cart\n  2. Test it\n\n  3. Say what you did"),
+        ] {
+            assert_eq!(look(LIST, &typed), Next::Done, "{typed}");
+        }
+        assert_eq!(look("Fix the cart", &format!("> Fix the cart\n\n{asks}")), Next::Done);
     }
 }

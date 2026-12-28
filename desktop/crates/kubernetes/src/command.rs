@@ -1,6 +1,8 @@
 //! `:`, k9s's way to go somewhere: `<kind>[ <namespace>][ /<filter>][ <label=value,…>][
 //! @<context>]`, or `ctx` and `ns` with a name or without one.
 
+use overterm_kube_gitops::object::Tool;
+
 use crate::catalog::{Catalog, Fits};
 
 /// What was typed, taken apart.
@@ -23,10 +25,16 @@ pub enum Does {
     Context(Option<String>),
     Namespace(Option<String>),
     Everywhere,
-    GitOps,
+    /// Of one of the two, or of both.
+    GitOps(Option<Tool>),
 }
 
-const GITOPS: [&str; 4] = ["gitops", "argo", "argocd", "flux"];
+const GITOPS: [(&str, Option<Tool>); 4] = [
+    ("gitops", None),
+    ("argo", Some(Tool::ArgoCd)),
+    ("argocd", Some(Tool::ArgoCd)),
+    ("flux", Some(Tool::Flux)),
+];
 const CONTEXT: [&str; 3] = ["ctx", "context", "contexts"];
 
 /// `app=web`, `env!=prod`. A filter's `label:app=web` is the filter's.
@@ -93,8 +101,10 @@ impl Command {
             }
             "ns" if self.is_everywhere => Does::Everywhere,
             "ns" => Does::Namespace(self.namespace.clone()),
-            it if GITOPS.contains(&it) => Does::GitOps,
-            kind => Does::Kind(kind.to_owned()),
+            kind => match GITOPS.iter().find(|it| it.0 == kind) {
+                Some((_, tool)) => Does::GitOps(*tool),
+                None => Does::Kind(kind.to_owned()),
+            },
         }
     }
 }
@@ -199,7 +209,7 @@ impl Named<'_> {
         let typed = word.to_lowercase();
         let is_command = |it: &&str| **it == typed;
         let is_whole = text[..start].trim().is_empty()
-            && (CONTEXT.iter().chain(&GITOPS).chain(&["ns"]).any(is_command)
+            && (CONTEXT.iter().chain(GITOPS.iter().map(|it| &it.0)).chain(&["ns"]).any(is_command)
                 || self.catalog.named_as(&typed).first().is_some_and(|it| it.0 == Fits::Whole));
         match chosen.filter(|it| !is_whole && it.text.to_lowercase() != typed) {
             Some(chosen) => Command::read(&Self::complete(text, chosen)),
@@ -244,7 +254,7 @@ mod tests {
             Does::Namespace(some("shop")),
             Does::Namespace(None),
             Does::Everywhere,
-            Does::GitOps,
+            Does::GitOps(Some(Tool::Flux)),
             Does::Kind("po".into()),
         ];
         assert_eq!(does, wanted);

@@ -57,10 +57,13 @@ pub(super) fn launch(mut arguments: impl Iterator<Item = OsString>) -> i32 {
         Outcome::Ended(_) => {
             let this = ProcessId::current();
             let was_interrupted = HEARD.load(Ordering::Relaxed);
-            end_the_rest(outcome, was_interrupted, &file, Path::new(&program), &helpers, || {
+            let look = || {
                 let rest = this.session().into_iter().filter(|id| *id != this);
                 Listed { all: rest.map(One::of).collect(), is_whole: true }
-            })
+            };
+            // An interrupt is for the whole session: nobody has to pass it on.
+            let (program, pass_on) = (Path::new(&program), |_: &ProcessId| {});
+            end_the_rest(outcome, was_interrupted, &file, program, &helpers, pass_on, look)
         }
         Outcome::NotStarted(_) | Outcome::Interrupted => (outcome, Vec::new()),
     };

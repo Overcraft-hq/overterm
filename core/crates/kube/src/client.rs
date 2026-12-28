@@ -18,6 +18,8 @@ use futures::task::AtomicWaker;
 use futures::{FutureExt, StreamExt};
 use overterm_kube_detail::detail::Detail;
 use overterm_kube_detail::health::report::Checkup;
+use overterm_kube_detail::helm::reads::Reads as Releases;
+use overterm_kube_detail::quick::Quick;
 use overterm_kube_metrics::polls::Polls;
 use overterm_kube_prometheus::find::Search;
 use overterm_kube_prometheus::reads::Reads;
@@ -151,6 +153,34 @@ impl Asks for Checkup {
     }
 }
 
+impl Asks for Releases {
+    fn next(&mut self, now: Now) -> Option<Step> {
+        self.next(now)
+    }
+
+    fn heard(&mut self, request: Request, heard: Heard, now: Now) {
+        self.heard(request, heard, now);
+    }
+
+    fn wakes(&self) -> Option<Duration> {
+        None
+    }
+}
+
+impl Asks for Quick {
+    fn next(&mut self, now: Now) -> Option<Step> {
+        self.next(now)
+    }
+
+    fn heard(&mut self, request: Request, heard: Heard, now: Now) {
+        self.heard(request, heard, now);
+    }
+
+    fn wakes(&self) -> Option<Duration> {
+        self.wakes()
+    }
+}
+
 /// Something that asks a cluster for as long as this is there. Its requests end
 /// with it.
 pub struct Kept<A> {
@@ -191,9 +221,9 @@ impl<A> Drop for Kept<A> {
 /// One cluster, as somebody looks at it: what it serves, kept right, and what they
 /// follow of it.
 pub struct Client {
-    ways: Ways,
-    context: Context,
-    whose: For,
+    pub(crate) ways: Ways,
+    pub(crate) context: Context,
+    pub(crate) whose: For,
     cluster: Arc<Kept<Cluster>>,
 }
 
@@ -276,6 +306,24 @@ impl Client {
         keep(&self.ways, &self.context, None, self.whose, checkup, tells, None)
     }
 
+    /// Helm's releases, by their records' labels: a few lists, each asked for once.
+    pub fn releases(
+        &self,
+        releases: Releases,
+        tells: impl Fn() + Send + Sync + 'static,
+    ) -> (Kept<Releases>, impl Future<Output = ()> + Send + 'static) {
+        keep(&self.ways, &self.context, None, self.whose, releases, tells, None)
+    }
+
+    /// A look at one row, each part of it asked for once.
+    pub fn quick(
+        &self,
+        quick: Quick,
+        tells: impl Fn() + Send + Sync + 'static,
+    ) -> (Kept<Quick>, impl Future<Output = ()> + Send + 'static) {
+        keep(&self.ways, &self.context, None, self.whose, quick, tells, None)
+    }
+
     /// What is used of the cluster, by its metrics-server, and what its objects say of
     /// themselves: one for all that look at this cluster.
     pub fn metrics(
@@ -338,7 +386,7 @@ enum Woken {
 
 type Out = FuturesUnordered<Abortable<BoxFuture<'static, (Request, Came)>>>;
 
-fn keep<A: Asks>(
+pub(crate) fn keep<A: Asks>(
     ways: &Ways,
     context: &Context,
     prometheus: Option<Service>,

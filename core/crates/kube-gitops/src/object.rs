@@ -219,6 +219,8 @@ pub struct Managed {
     pub count: usize,
     /// No more than 64 of them.
     pub namespaces: BTreeSet<String>,
+    /// There are more namespaces than are kept: one that isn't among them may be its too.
+    pub has_more: bool,
     /// How many git no longer has.
     pub to_prune: usize,
 }
@@ -513,6 +515,7 @@ impl Object {
         self.managed = resources.map(|all| Managed {
             count: all.count,
             namespaces: all.namespaces,
+            has_more: all.has_more,
             to_prune: all.to_prune,
         });
 
@@ -609,6 +612,7 @@ impl Object {
                 self.managed = inventory.map(|all| Managed {
                     count: all.0.count,
                     namespaces: all.0.namespaces,
+                    has_more: all.0.has_more,
                     to_prune: 0,
                 });
                 self.destination =

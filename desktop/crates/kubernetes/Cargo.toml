@@ -7,9 +7,12 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# What an agent is handed to look at.
+overterm-agents = { path = "../../../core/crates/agents" }
 futures.workspace = true
 gpui.workspace = true
 jiff.workspace = true
+regex.workspace = true
 overterm-chart = { path = "../../../core/crates/chart" }
 overterm-chart-view = { path = "../chart-view" }
 overterm-command-line = { path = "../../../core/crates/command-line" }
@@ -18,6 +21,7 @@ overterm-fonts = { path = "../fonts" }
 overterm-kube = { path = "../../../core/crates/kube" }
 overterm-kube-charts = { path = "../../../core/crates/kube-charts" }
 overterm-kube-detail = { path = "../../../core/crates/kube-detail" }
+overterm-kube-gitops = { path = "../../../core/crates/kube-gitops" }
 overterm-kube-metrics = { path = "../../../core/crates/kube-metrics" }
 overterm-kube-prometheus = { path = "../../../core/crates/kube-prometheus" }
 overterm-kube-rows = { path = "../../../core/crates/kube-rows" }
@@ -32,6 +36,7 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+base64.workspace = true
 ghostty-config = { path = "../../../core/crates/ghostty-config" }
 gpui = { workspace = true, features = ["test-support"] }
 image = { workspace = true, features = ["png"] }

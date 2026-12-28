@@ -16,6 +16,7 @@
 //! | `watching` | "tell me when" a process ends or a port listens or is free: looked after, and said |
 //! | `saying` | something said on a tab |
 //! | `links` | from another view to a tab, a process or a port here |
+//! | `listening` | the ports for a list of everything |
 //! | `pills` | the ports of the panes in front, for their bars, and what is done about one there |
 //! | `switcher` | the ports and the busiest processes over any tab, to go to one |
 //! | `keys` | every key of its own, what each does, and why it can't |
@@ -39,6 +40,7 @@ mod holding;
 mod keys;
 mod left;
 mod links;
+mod listening;
 mod making;
 mod page;
 mod panel;

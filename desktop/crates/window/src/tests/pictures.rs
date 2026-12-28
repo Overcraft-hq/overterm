@@ -339,6 +339,48 @@ fn a_tab_that_is_suspended() {
     }
 }
 
+/// Selected with the mouse, in the middle of a screen and in its first row.
+#[test]
+fn the_strip_over_a_selection() {
+    use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, point};
+    for (dark, row) in [(true, 0.0), (false, 8.0)] {
+        let Some(mut shot) = Shot::new((900.0, 420.0), dark) else { return };
+        let lines: String =
+            (0..12).map(|it| format!("error: line {it} does not compile\r\n")).collect();
+        let tab = shot.tab(&(lines + "\x1b[H"));
+        shot.draw();
+        let first = shot.update(|it, _, cx| {
+            let pane = it.panes[&it.tabs.get(tab).unwrap().focused].terminal().unwrap();
+            pane.read(cx).typing_places(cx)[0]
+        });
+        let high = first.size.height;
+        let from = point(first.left() + px(60.0), first.center().y + high * row);
+        let to = point(first.left() + px(200.0), from.y + high * 2.0);
+        shot.cx
+            .update_window(shot.handle, |_, window, cx| {
+                let (button, modifiers) = (MouseButton::Left, Modifiers::none());
+                let down = MouseDownEvent {
+                    button,
+                    position: from,
+                    modifiers,
+                    click_count: 1,
+                    first_mouse: false,
+                };
+                window.dispatch_event(gpui::PlatformInput::MouseDown(down), cx);
+                let drag = MouseMoveEvent { position: to, pressed_button: Some(button), modifiers };
+                window.dispatch_event(gpui::PlatformInput::MouseMove(drag), cx);
+                let up = MouseUpEvent { button, position: to, modifiers, click_count: 1 };
+                window.dispatch_event(gpui::PlatformInput::MouseUp(up), cx);
+            })
+            .unwrap();
+        shot.cx.run_until_parked();
+        let picture = shot.picture(&format!("selection-{}", if dark { "dark" } else { "light" }));
+        let theme = ChromeTheme::of_terminal(&settings(dark));
+        let whole = Bounds::new(point(px(0.), px(0.)), size(px(900.), px(420.)));
+        assert!(count(&picture, whole, 900.0, theme.menu) > 2000, "no strip is drawn");
+    }
+}
+
 /// Seven tabs, one of them in two panes, one that waits and one that is a file.
 #[test]
 fn every_tab_at_once() {
@@ -885,7 +927,7 @@ fn comes_back(dark: bool) {
         let name = |pane: PaneId| pane.number().to_string();
         let texts = it.shells().map(|(id, it)| (name(id), it.read(cx).printed(LINES)().unwrap()));
         let texts: HashMap<_, _> = texts.collect();
-        (it.session(|pane| Some(name(pane)), |_| None, cx), texts)
+        (it.session(|pane| Some(name(pane)), |_| None, |_| None, cx), texts)
     });
 
     let Some(mut shot) = Shot::new((width, height), dark) else { return };

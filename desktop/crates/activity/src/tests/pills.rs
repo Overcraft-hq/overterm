@@ -74,8 +74,9 @@ fn the_tab_in_front_is_read_while_it_is_seen(cx: &mut TestAppContext) {
     assert!(is_read(&mut it));
     let window = it.window.into();
     it.cx.cx.simulate_window_visibility_change(window, WindowVisibility::Hidden);
-    it.cx.run_until_parked();
-    assert!(!is_read(&mut it));
+    // Nobody wants a reading now; the sampler's thread sees that once it is
+    // done with the one it may be in the middle of.
+    it.until(|it| !is_read(it));
     it.computer.remove(1_300);
     it.cx.cx.simulate_window_visibility_change(window, WindowVisibility::Visible);
     it.until(|it| it.words("pane-b").is_empty());

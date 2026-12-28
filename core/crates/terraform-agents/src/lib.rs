@@ -104,7 +104,7 @@ impl Agents {
         Self {
             host,
             runs,
-            session,
+            session: session.for_agents(),
             git: Git::new(processes, environment),
             home: platform.folders().path(Folder::Home).to_owned(),
             profile: profile(environment),

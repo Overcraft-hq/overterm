@@ -126,3 +126,8 @@ pub fn all(
     }
     lists
 }
+
+/// As whoever holds the lists gives them to a reading.
+pub fn each(lists: &[(Kind, Follow)]) -> impl Iterator<Item = (&Kind, &Follow)> {
+    lists.iter().map(|(kind, follow)| (kind, follow))
+}
