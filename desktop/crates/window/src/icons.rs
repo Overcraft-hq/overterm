@@ -160,6 +160,10 @@ impl Icon {
     ));
 
     /// Containers: boxes stacked on a deck.
+    /// The browser.
+    pub const GLOBE: Self = Self(line!(
+        "<circle cx='12' cy='12' r='9'/><path d='M3 12h18M12 3c-5 5.5-5 12.5 0 18M12 3c5 5.5 5 12.5 0 18'/>"
+    ));
     pub const DOCKER: Self = Self(line!(
         "<path d='M3.5 12.5h17l-1.5 5.5a2 2 0 01-2 1.5h-10a2 2 0 01-2-1.5zM6.5 12.5v-4h4v4M10.5 12.5v-4h4v4M8.5 8.5v-4h4v4'/>"
     ));

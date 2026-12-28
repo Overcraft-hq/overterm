@@ -1,0 +1,661 @@
+//! The column: the pages of the tab in front, one of them shown, its address
+//! and buttons over it, what it says under it.
+
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::time::Duration;
+
+use futures::StreamExt as _;
+use futures::channel::mpsc;
+use gpui::{
+    AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable as _, IntoElement,
+    Render, SharedString, Subscription, Task, WeakEntity, Window, canvas, div, prelude::*, px,
+};
+use overterm_browser::links::url_from_typed;
+use overterm_field::{Field, FieldColors, FieldEvent};
+use overterm_layout::TabId;
+use overterm_webview::{Config, Event, Place, State, Store, WebView};
+use overterm_window::{ChromeTheme, Icon, Workspace, button, plain};
+
+use crate::keys::{
+    BROWSER, Back, ClosePage, Forward, NewPage, NextPage, OpenLocation, PreviousPage, Reload,
+    ReloadFromOrigin, ReopenPage, Stop,
+};
+use crate::pages::{Pages, Then};
+use crate::{BROWSER as ABOUT, Wishes};
+
+/// How often the page in sight is read: its title, whether it loads, whether
+/// a press in it took the keyboard.
+const EVERY: Duration = Duration::from_millis(200);
+
+/// Said where no page can be laid in the window.
+pub(crate) const ELSEWHERE: &str =
+    "Pages can’t be shown inside the window on this system yet: they open in your browser.";
+
+/// One page's view and what it last said.
+struct Shown {
+    view: Option<Rc<WebView>>,
+    state: State,
+    /// Why its last load failed, until the next.
+    failed: Option<String>,
+    /// What it tells, heard as long as it is there.
+    _heard: Task<()>,
+}
+
+pub(crate) struct Column {
+    pub(crate) workspace: WeakEntity<Workspace>,
+    pub(crate) wishes: Rc<dyn Fn(&App) -> Wishes>,
+    pub(crate) theme: ChromeTheme,
+    pub(crate) focus: FocusHandle,
+    address: Entity<Field>,
+    /// Each terminal tab's pages.
+    tabs: HashMap<TabId, Pages>,
+    /// The tab whose pages show.
+    front: Option<TabId>,
+    views: HashMap<u64, Shown>,
+    next: u64,
+    pub(crate) is_shown: bool,
+    store: Store,
+    reading: Option<Task<()>>,
+    _heard: Vec<Subscription>,
+}
+
+impl Column {
+    pub(crate) fn new(
+        workspace: WeakEntity<Workspace>,
+        wishes: Rc<dyn Fn(&App) -> Wishes>,
+        store: Store,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let address = cx.new(|cx| Field::new("Address, :port or search", cx));
+        let field =
+            cx.subscribe_in(
+                &address,
+                window,
+                |this: &mut Self, _, event, window, cx| match event {
+                    FieldEvent::Entered(_) => this.go(window, cx),
+                    FieldEvent::Escaped => {
+                        this.show_address(true, window, cx);
+                        this.focus_page(window, cx);
+                    }
+                    _ => {}
+                },
+            );
+        let focus = cx.focus_handle();
+        // A press elsewhere in the window: the page lets go of the keyboard, which
+        // the system would leave with it.
+        let left = cx.on_focus_out(&focus, window, |this: &mut Self, _, _, cx| {
+            if let Some(shown) = this.active_shown(cx)
+                && let Some(view) = &shown.view
+            {
+                view.give_keyboard_back();
+            }
+        });
+        Self {
+            workspace,
+            wishes,
+            theme: ChromeTheme::default(),
+            focus,
+            address,
+            tabs: HashMap::new(),
+            front: None,
+            views: HashMap::new(),
+            next: 1,
+            is_shown: false,
+            store,
+            reading: None,
+            _heard: vec![field, left],
+        }
+    }
+
+    pub(crate) fn color(&mut self, cx: &mut Context<Self>) {
+        let theme = &self.theme;
+        let colors = FieldColors {
+            text: theme.text,
+            dim: theme.text3,
+            selection: theme.accent.opacity(0.4),
+        };
+        self.address.update(cx, |it, _| it.colors = colors);
+        cx.notify();
+    }
+
+    pub(crate) fn set_shown(&mut self, shown: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.is_shown = shown;
+        if shown {
+            self.reading = Some(cx.spawn_in(window, async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(EVERY).await;
+                    if this.update_in(cx, |this, window, cx| this.read(window, cx)).is_err() {
+                        return;
+                    }
+                }
+            }));
+        } else {
+            self.reading = None;
+            self.hide_all();
+        }
+        cx.notify();
+    }
+
+    fn hide_all(&self) {
+        for view in self.views.values().filter_map(|it| it.view.as_ref()) {
+            view.place(None);
+        }
+    }
+
+    fn next_id(&mut self) -> u64 {
+        self.next += 1;
+        self.next
+    }
+
+    /// The tab in front, by the window's own word; its pages, made where it
+    /// has none yet. Those of tabs that are gone are dropped.
+    fn settle_front(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(workspace) = self.workspace.upgrade() else { return };
+        let tabs = workspace.read(cx).tabs();
+        let front = tabs.selected_id();
+        let gone: Vec<TabId> =
+            self.tabs.keys().copied().filter(|it| tabs.get(*it).is_none()).collect();
+        for tab in gone {
+            if let Some(pages) = self.tabs.remove(&tab) {
+                pages.ids().for_each(|id| drop(self.views.remove(&id)));
+            }
+        }
+        if front != self.front {
+            self.hide_all();
+            self.front = front;
+            self.show_address(true, window, cx);
+        }
+    }
+
+    fn pages(&self) -> Option<&Pages> {
+        self.tabs.get(&self.front?)
+    }
+
+    fn pages_mut(&mut self) -> Option<&mut Pages> {
+        let front = self.front?;
+        Some(self.tabs.entry(front).or_default())
+    }
+
+    fn active_shown(&self, _: &App) -> Option<&Shown> {
+        self.views.get(&self.pages()?.active()?.id)
+    }
+
+    /// What a change to the pages asks for: a view made where the page has
+    /// none, and an address loaded.
+    fn then(&mut self, then: Then, window: &mut Window, cx: &mut Context<Self>) {
+        self.make_views(window, cx);
+        if let Then::Load(id, address) = then {
+            match self.views.get_mut(&id) {
+                Some(Shown { view: Some(view), failed, .. }) => {
+                    *failed = None;
+                    view.load(&address);
+                }
+                _ if !WebView::is_supported() => cx.open_url(&address),
+                _ => {}
+            }
+        }
+        self.show_address(true, window, cx);
+        cx.notify();
+    }
+
+    fn make_views(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(pages) = self.pages() else { return };
+        let missing: Vec<u64> = pages.ids().filter(|it| !self.views.contains_key(it)).collect();
+        for id in missing {
+            let (tell, mut events) = mpsc::unbounded();
+            let heard = cx.spawn_in(window, async move |this, cx| {
+                while let Some(event) = events.next().await {
+                    let told =
+                        this.update_in(cx, |this, window, cx| this.told(id, event, window, cx));
+                    if told.is_err() {
+                        return;
+                    }
+                }
+            });
+            let config = Config { store: self.store, ..Config::default() };
+            let view = WebView::new(window, &config, tell).map(Rc::new);
+            let shown = Shown { view, state: State::default(), failed: None, _heard: heard };
+            self.views.insert(id, shown);
+        }
+    }
+
+    fn told(&mut self, id: u64, event: Event, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            Event::Changed => {}
+            Event::Failed { address, error } => {
+                if let Some(shown) = self.views.get_mut(&id) {
+                    shown.failed = Some(if address.is_empty() {
+                        error
+                    } else {
+                        format!("{address} can’t be opened: {error}")
+                    });
+                }
+            }
+            Event::Opens(address) => {
+                let tab =
+                    self.tabs.iter().find(|(_, it)| it.ids().any(|it| it == id)).map(|it| *it.0);
+                if let Some(tab) = tab {
+                    let new = self.next_id();
+                    let then = self.tabs.entry(tab).or_default().open(new, &address);
+                    if Some(tab) == self.front {
+                        self.then(then, window, cx);
+                    } else {
+                        // Its view is made when its tab is in front again.
+                        let _ = then;
+                    }
+                }
+            }
+        }
+        self.read(window, cx);
+    }
+
+    /// The page in sight, read again; the keyboard follows a press in it.
+    fn read(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.pages().and_then(|it| it.active()).map(|it| it.id) else { return };
+        let Some(shown) = self.views.get_mut(&id) else { return };
+        let Some(view) = &shown.view else { return };
+        let state = view.state();
+        if state.has_keyboard && !self.focus.contains_focused(window, cx) {
+            window.focus(&self.focus, cx);
+        }
+        if state != shown.state {
+            let address = (state.address != shown.state.address).then(|| state.address.clone());
+            let title = state.title.clone();
+            shown.state = state;
+            if let Some(page) = self.pages_mut().and_then(|it| it.get_mut(id)) {
+                if let Some(address) = address {
+                    page.address = address;
+                }
+                page.title = title;
+            }
+            self.show_address(false, window, cx);
+            cx.notify();
+        }
+    }
+
+    /// The address field says where the page is, unless the person is typing
+    /// in it; `always` even then.
+    fn show_address(&mut self, always: bool, window: &Window, cx: &mut Context<Self>) {
+        let address = self
+            .pages()
+            .and_then(|it| it.active())
+            .map(|it| it.address.clone())
+            .unwrap_or_default();
+        let field = self.address.read(cx);
+        let typing = field.focus_handle(cx).is_focused(window);
+        if (always || !typing) && field.text() != address {
+            self.address.update(cx, |it, cx| it.set_text(&address, cx));
+        }
+    }
+
+    /// What was typed, opened.
+    fn go(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let typed = self.address.read(cx).text().to_owned();
+        let engine = (self.wishes)(cx).engine;
+        let Some(url) = url_from_typed(&typed, engine) else { return };
+        let id = self.next_id();
+        let Some(pages) = self.pages_mut() else { return };
+        let then = pages.load(id, url.as_str());
+        self.then(then, window, cx);
+        self.focus_page(window, cx);
+    }
+
+    fn focus_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus, cx);
+        if let Some(view) = self.active_shown(cx).and_then(|it| it.view.clone()) {
+            view.focus();
+        }
+    }
+
+    /// An address from elsewhere in the app: a port, a link in a terminal.
+    pub(crate) fn open(&mut self, address: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(url) = overterm_browser::url::Url::parse(address) else { return };
+        self.settle_front(window, cx);
+        let id = self.next_id();
+        let Some(pages) = self.pages_mut() else { return };
+        let then = pages.take(id, &url);
+        self.then(then, window, cx);
+    }
+
+    fn active_view(&self, cx: &App) -> Option<Rc<WebView>> {
+        self.active_shown(cx).and_then(|it| it.view.clone())
+    }
+
+    /// The addresses of the pages that show, and which of them is in sight.
+    #[cfg(test)]
+    pub(crate) fn in_sight(&self) -> (Vec<String>, usize) {
+        let pages = self.pages();
+        let addresses = pages.map(|it| it.list().iter().map(|it| it.address.clone()).collect());
+        (addresses.unwrap_or_default(), pages.map_or(0, Pages::active_index))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn address(&self) -> &Entity<Field> {
+        &self.address
+    }
+
+    // The keys.
+
+    fn new_page(&mut self, _: &NewPage, window: &mut Window, cx: &mut Context<Self>) {
+        let id = self.next_id();
+        if let Some(pages) = self.pages_mut() {
+            let then = pages.open(id, "");
+            self.then(then, window, cx);
+            self.open_location(&OpenLocation, window, cx);
+        }
+    }
+
+    fn close_page(&mut self, _: &ClosePage, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.pages().and_then(|it| it.active()).map(|it| it.id) else { return };
+        self.close(id, window, cx);
+    }
+
+    fn close(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(gone) = self.pages_mut().and_then(|it| it.close(id)) {
+            self.views.remove(&gone);
+        }
+        self.then(Then::Nothing, window, cx);
+    }
+
+    fn reopen_page(&mut self, _: &ReopenPage, window: &mut Window, cx: &mut Context<Self>) {
+        let id = self.next_id();
+        if let Some(pages) = self.pages_mut() {
+            let then = pages.reopen(id);
+            self.then(then, window, cx);
+        }
+    }
+
+    fn open_location(&mut self, _: &OpenLocation, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(view) = self.active_view(cx) {
+            view.give_keyboard_back();
+        }
+        let field = self.address.read(cx).focus_handle(cx);
+        window.focus(&field, cx);
+        self.address.update(cx, |it, cx| it.select_all(cx));
+    }
+
+    fn reload(&mut self, _: &Reload, _: &mut Window, cx: &mut Context<Self>) {
+        self.with_view(cx, |it| it.reload(false));
+    }
+
+    fn reload_from_origin(&mut self, _: &ReloadFromOrigin, _: &mut Window, cx: &mut Context<Self>) {
+        self.with_view(cx, |it| it.reload(true));
+    }
+
+    fn back(&mut self, _: &Back, _: &mut Window, cx: &mut Context<Self>) {
+        self.with_view(cx, WebView::back);
+    }
+
+    fn forward(&mut self, _: &Forward, _: &mut Window, cx: &mut Context<Self>) {
+        self.with_view(cx, WebView::forward);
+    }
+
+    fn stop(&mut self, _: &Stop, _: &mut Window, cx: &mut Context<Self>) {
+        self.with_view(cx, WebView::stop);
+    }
+
+    fn next_page(&mut self, _: &NextPage, window: &mut Window, cx: &mut Context<Self>) {
+        self.step(1, window, cx);
+    }
+
+    fn previous_page(&mut self, _: &PreviousPage, window: &mut Window, cx: &mut Context<Self>) {
+        self.step(-1, window, cx);
+    }
+
+    fn step(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(pages) = self.pages_mut() {
+            pages.step(by);
+        }
+        self.hide_all();
+        self.then(Then::Nothing, window, cx);
+    }
+
+    fn select(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(pages) = self.pages_mut() {
+            pages.select(at);
+        }
+        self.hide_all();
+        self.then(Then::Nothing, window, cx);
+    }
+
+    fn with_view(&self, cx: &App, does: impl FnOnce(&WebView)) {
+        if let Some(view) = self.active_view(cx) {
+            does(&view);
+        }
+    }
+
+    fn close_column(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let workspace = self.workspace.clone();
+        window.defer(cx, move |window, cx| {
+            let _ = workspace.update(cx, |it, cx| it.close_aside(ABOUT.id, window, cx));
+        });
+    }
+
+    // Drawing.
+
+    fn toolbar(&self, state: &State, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let theme = &self.theme;
+        let size = px(24.0);
+        let dim = |it: gpui::Stateful<gpui::Div>, on: bool| if on { it } else { it.opacity(0.35) };
+        let back = button("back", Icon::BACK, size, "Back", theme)
+            .on_click(cx.listener(|this, _, window, cx| this.back(&Back, window, cx)));
+        let forward = button("forward", Icon::MORE, size, "Forward", theme)
+            .on_click(cx.listener(|this, _, window, cx| this.forward(&Forward, window, cx)));
+        let again = if state.is_loading {
+            button("stop", Icon::CLOSE, size, "Stop", theme)
+                .on_click(cx.listener(|this, _, window, cx| this.stop(&Stop, window, cx)))
+        } else {
+            button("reload", Icon::REFRESH, size, "Reload", theme)
+                .on_click(cx.listener(|this, _, window, cx| this.reload(&Reload, window, cx)))
+        };
+        let address = div()
+            .id("address")
+            .flex_1()
+            .min_w_0()
+            .h(px(26.0))
+            .px(px(8.0))
+            .flex()
+            .items_center()
+            .rounded(px(6.0))
+            .bg(theme.term)
+            .border_1()
+            .border_color(theme.border)
+            .font(plain())
+            .text_size(px(12.0))
+            .child(self.address.clone());
+        let new = button("new page", Icon::PLUS, size, "New Page", theme)
+            .on_click(cx.listener(|this, _, window, cx| this.new_page(&NewPage, window, cx)));
+        let close = button("close the browser", Icon::CLOSE, size, "Close", theme)
+            .on_click(cx.listener(|this, _, window, cx| this.close_column(window, cx)));
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(4.0))
+            .px(px(8.0))
+            .h(px(38.0))
+            .border_b_1()
+            .border_color(theme.border)
+            .child(dim(back, state.can_go_back))
+            .child(dim(forward, state.can_go_forward))
+            .child(again)
+            .child(address)
+            .child(new)
+            .child(close)
+    }
+
+    /// The chips of the pages, where there are two or more.
+    fn chips(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        let pages = self.pages()?;
+        if pages.list().len() < 2 {
+            return None;
+        }
+        let theme = &self.theme;
+        let active = pages.active_index();
+        let chips = pages.list().iter().enumerate().map(|(at, page)| {
+            let id = page.id;
+            let label: SharedString = page.label().into();
+            let close = button(("close page", id), Icon::CLOSE, px(16.0), "Close Page", theme)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.close(id, window, cx);
+                }));
+            div()
+                .id(("page", id))
+                .debug_selector(move || format!("browser page {at}"))
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(4.0))
+                .max_w(px(180.0))
+                .h(px(24.0))
+                .pl(px(8.0))
+                .pr(px(2.0))
+                .rounded(px(6.0))
+                .when(at == active, |it| it.bg(theme.tab).border_1().border_color(theme.tab_edge))
+                .hover(|it| it.bg(theme.row_hovered))
+                .text_size(px(11.0))
+                .text_color(if at == active { theme.text } else { theme.text2 })
+                .child(div().min_w_0().flex_1().overflow_hidden().text_ellipsis().child(label))
+                .child(close)
+                .on_click(cx.listener(move |this, _, window, cx| this.select(at, window, cx)))
+        });
+        let row = div()
+            .id("pages")
+            .flex()
+            .flex_none()
+            .gap(px(4.0))
+            .px(px(8.0))
+            .py(px(4.0))
+            .overflow_x_scroll()
+            .border_b_1()
+            .border_color(theme.border)
+            .children(chips);
+        Some(row.into_any_element())
+    }
+
+    /// Where the page lies: GPUI keeps the room, the view is laid over it.
+    fn page(&self, cx: &Context<Self>) -> AnyElement {
+        let theme = &self.theme;
+        let words = |it: &str| {
+            div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .px(px(24.0))
+                .text_size(px(12.0))
+                .text_color(theme.text2)
+                .child(it.to_owned())
+                .into_any_element()
+        };
+        let Some(page) = self.pages().and_then(|it| it.active()) else {
+            let says = if WebView::is_supported() {
+                "Type an address, a port such as :5173, or what to search for."
+            } else {
+                ELSEWHERE
+            };
+            return words(says);
+        };
+        if page.address.is_empty() {
+            return words("Type an address, a port such as :5173, or what to search for.");
+        }
+        let view = self.views.get(&page.id).and_then(|it| it.view.clone());
+        let Some(view) = view else {
+            return words(if WebView::is_supported() {
+                "The page couldn’t be made."
+            } else {
+                ELSEWHERE
+            });
+        };
+        let _ = cx;
+        canvas(
+            move |bounds, _, _| {
+                view.place(Some(Place {
+                    x: f64::from(bounds.origin.x),
+                    y: f64::from(bounds.origin.y),
+                    width: f64::from(bounds.size.width),
+                    height: f64::from(bounds.size.height),
+                }));
+            },
+            |_, _, _, _| {},
+        )
+        .size_full()
+        .into_any_element()
+    }
+
+    /// Under the page: how far it loaded, or why it didn't.
+    fn status(&self, shown: Option<&Shown>) -> Option<AnyElement> {
+        let theme = &self.theme;
+        let shown = shown?;
+        let (words, color) = match (&shown.failed, shown.state.is_loading) {
+            (Some(failed), _) => (failed.clone(), theme.orange_text),
+            (None, true) => (
+                format!("Loading… {}%", (shown.state.progress * 100.0).round() as i64),
+                theme.text2,
+            ),
+            (None, false) => return None,
+        };
+        let line = div()
+            .id("status")
+            .flex_none()
+            .h(px(22.0))
+            .px(px(10.0))
+            .flex()
+            .items_center()
+            .border_t_1()
+            .border_color(theme.border)
+            .text_size(px(11.0))
+            .text_color(color)
+            .overflow_hidden()
+            .text_ellipsis()
+            .child(words);
+        Some(line.into_any_element())
+    }
+}
+
+impl Render for Column {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.settle_front(window, cx);
+        self.make_views(window, cx);
+        // Only the page in sight is laid; it is placed while its room is.
+        let active = self.pages().and_then(|it| it.active()).map(|it| it.id);
+        for (id, shown) in &self.views {
+            if Some(*id) != active
+                && let Some(view) = &shown.view
+            {
+                view.place(None);
+            }
+        }
+        let shown = active.and_then(|it| self.views.get(&it));
+        let state = shown.map(|it| it.state.clone()).unwrap_or_default();
+        let status = self.status(shown);
+        let theme = &self.theme;
+        div()
+            .id("browser")
+            .key_context(BROWSER)
+            .track_focus(&self.focus)
+            .on_action(cx.listener(Self::new_page))
+            .on_action(cx.listener(Self::close_page))
+            .on_action(cx.listener(Self::reopen_page))
+            .on_action(cx.listener(Self::open_location))
+            .on_action(cx.listener(Self::reload))
+            .on_action(cx.listener(Self::reload_from_origin))
+            .on_action(cx.listener(Self::back))
+            .on_action(cx.listener(Self::forward))
+            .on_action(cx.listener(Self::stop))
+            .on_action(cx.listener(Self::next_page))
+            .on_action(cx.listener(Self::previous_page))
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(theme.card)
+            .text_color(theme.text)
+            .child(self.toolbar(&state, cx))
+            .children(self.chips(cx))
+            .child(div().flex_1().min_h_0().child(self.page(cx)))
+            .children(status)
+    }
+}

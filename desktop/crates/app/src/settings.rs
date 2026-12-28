@@ -387,6 +387,13 @@ impl Settings {
         }
     }
 
+    /// What the browser goes by.
+    pub fn browser(&self) -> overterm_browser_column::Wishes {
+        let engine =
+            overterm_browser_column::SearchEngine::from_name(&self.word("browser.searchEngine"));
+        overterm_browser_column::Wishes { engine: engine.unwrap_or_default() }
+    }
+
     /// Which disk is almost full, and whether the person is told.
     pub fn low_disk(&self) -> overterm_disk_page::Low {
         let is_on = self.is_on("disk.enabled");

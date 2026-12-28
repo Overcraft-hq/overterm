@@ -98,6 +98,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
 | `desktop/crates/quick-look` | a Mac's own preview of a file, for the files' panel |
 | `desktop/crates/webview` | a web page in a window: the system's engine laid over the place GPUI keeps for it (WebKit on a Mac; none yet elsewhere), its state read, a script run in it, a picture taken; its data in memory unless asked to be kept |
+| `desktop/crates/browser` | the browser at the right of the window (⇧⌘B): each terminal tab's pages, the address with Back, Forward and Reload, a page's chips, how far it loaded or why it didn't, the browser's keys; where a system has no engine in a window, pages open in the person's browser |
 | `desktop/crates/simulator` | the iOS simulator beside the terminal, on a Mac: what `simctl` lists and is asked, where a tap lands and the keys that type a text, the screenshots' fallback, the agents' `sim_` tools; what needs no Xcode, built everywhere |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
 | `desktop/crates/update` | is there a newer Overterm: versions compared, the preview's releases read and its file picked for this computer, the release's signed sums checked before a download is used, what each system does with it, what is said of it, the changelog's entries and the What's new chip (Building, Updates) |
@@ -2533,6 +2534,36 @@ shares what is left. Each view is as
 wide as the person dragged it, a double click on its edge undoes that, and both
 the widths and what stood there are kept (`kept` in `app`). The notice in the
 corner lies beside it.
+
+### The browser (`overterm-browser-column`)
+
+The browser is a view at the right (`BROWSER`, ⇧⌘B, Browser Beside the
+Terminal). Its rules are `overterm-browser`'s; the page is `overterm-webview`'s.
+
+- **Each terminal tab has its own pages**, those of the tab in front show; a
+  tab's pages go with the tab. A page's view lives as long as the page, so one
+  behind another tab goes on running, as in the Swift app.
+- **The page is the system's view laid over the room GPUI keeps for it**: a
+  WKWebView in the window's own view on a Mac, placed each frame where its room
+  is, hidden when the column or the page isn't on screen. It lies over what
+  GPUI draws there: a menu or a tooltip over the page is under it for now.
+- **The keyboard**: a press in the page gives it the keyboard, and the column
+  takes GPUI's focus within a fifth of a second so that its keys are heard; a
+  press anywhere else in the window gives it back. The browser's keys (⌘T, ⌘W,
+  ⇧⌘T, ⌘L, ⌘R, ⇧⌘R, ⌘[, ⌘], ⌘.; Ctrl's off a Mac) are the registry's `browser:
+  true` commands, or the person's (`keys`), heard only in the column.
+- **The address**: what is typed is read by `url_from_typed` (an address, a
+  host, `:5173` on this machine, else a search with `browser.searchEngine`). A
+  link from elsewhere (`BrowserPanel::open`) goes where `placement` says.
+- **Its data**: an isolated run's pages keep nothing (`Store::Memory`); the
+  person's app keeps WebKit's own store for the app.
+- **Off a Mac** no page is laid in the window yet; the column says so and what
+  is typed opens in the person's browser. WebView2 and WebKitGTK are to come.
+
+Still to come: the agents' `browser_` tools and the driving band, the console,
+network and storage drawer and the status line's counts, the new page's
+servers, full size (⌥⌘L), the site menu, private pages, profiles, passwords,
+extensions, the inspector's commands, Device Mode, history and downloads.
 
 ### The files beside it (`overterm-files`)
 

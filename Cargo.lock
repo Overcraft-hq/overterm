@@ -5152,6 +5152,7 @@ dependencies = [
  "overterm-ask",
  "overterm-ask-agent",
  "overterm-bridge",
+ "overterm-browser-column",
  "overterm-bundle",
  "overterm-checkpoints",
  "overterm-checkpoints-view",
@@ -5267,6 +5268,22 @@ version = "0.0.0"
 dependencies = [
  "overterm-answers",
  "serde_json",
+]
+
+[[package]]
+name = "overterm-browser-column"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "ghostty-config",
+ "gpui",
+ "overterm-browser",
+ "overterm-field",
+ "overterm-layout",
+ "overterm-settings",
+ "overterm-terminal",
+ "overterm-webview",
+ "overterm-window",
 ]
 
 [[package]]

@@ -1,0 +1,96 @@
+//! The browser at the right of the window (Swift's `BrowserViewController`
+//! and `BrowserWorkspace`): each terminal tab has its own pages, and those of
+//! the tab in front show. Over the page its address with Back, Forward and
+//! Reload, its chips where it has company, under it how far it loaded or why
+//! it didn't.
+//!
+//! The page itself is `overterm-webview`'s, laid over the room this keeps
+//! for it. Where a system has no engine in a window yet, the column says so
+//! and an address typed opens in the person's browser.
+//!
+//! The rules — what typed text means, where a link from outside goes — are
+//! `overterm-browser`'s; the keys are the settings' registry's
+//! ([`bind_keys`]).
+
+mod column;
+mod keys;
+mod pages;
+#[cfg(test)]
+mod tests;
+
+use std::rc::Rc;
+
+use gpui::{AnyView, App, AppContext as _, Context, Entity, FocusHandle, Window};
+pub use overterm_browser::links::SearchEngine;
+pub use overterm_webview::Store;
+use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
+
+use crate::column::Column;
+pub use crate::keys::bind_keys;
+
+pub static BROWSER: About = About {
+    id: "browser",
+    name: "Browser",
+    icon: Icon::GLOBE,
+    key: Some(("cmd-shift-b", "ctrl-shift-x shift-b")),
+    stands: Stands::Right,
+    commands: &[],
+};
+
+/// What the person set, read when it is used.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Wishes {
+    /// What the address searches with when it isn't an address.
+    pub engine: SearchEngine,
+}
+
+/// The column as a window has it.
+pub struct BrowserPanel(Entity<Column>);
+
+impl BrowserPanel {
+    /// `store` is where its pages keep what they keep: in memory for an
+    /// isolated run, never the person's there.
+    pub fn new(
+        wishes: impl Fn(&App) -> Wishes + 'static,
+        store: Store,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) -> Self {
+        let workspace = cx.weak_entity();
+        let wishes: Rc<dyn Fn(&App) -> Wishes> = Rc::new(wishes);
+        Self(cx.new(|cx| Column::new(workspace, wishes, store, window, cx)))
+    }
+
+    /// Opens an address among the pages of the tab in front, where
+    /// `BrowserLinks` puts a link from outside the browser.
+    pub fn open(&self, address: &str, window: &mut Window, cx: &mut App) {
+        self.0.update(cx, |it, cx| it.open(address, window, cx));
+    }
+}
+
+impl Panel for BrowserPanel {
+    fn about(&self) -> &'static About {
+        &BROWSER
+    }
+
+    fn view(&self) -> AnyView {
+        self.0.clone().into()
+    }
+
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.0.read(cx).focus.clone()
+    }
+
+    fn set_shown(&self, shown: bool, window: &mut Window, cx: &mut App) {
+        self.0.update(cx, |it, cx| it.set_shown(shown, window, cx));
+    }
+
+    fn look_at(&self, _: &Front, _: &mut Window, _: &mut App) {}
+
+    fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
+        self.0.update(cx, |it, cx| {
+            it.theme = *theme;
+            it.color(cx);
+        });
+    }
+}
