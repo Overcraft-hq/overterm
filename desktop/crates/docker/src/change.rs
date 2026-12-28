@@ -5,6 +5,7 @@
 //! is typed; a compose service's container is asked about before a rename.
 
 use gpui::{AppContext as _, Context, Entity, Subscription, Window};
+use overterm_docker::commit;
 use overterm_docker::models::ContainerSummary;
 use overterm_docker::settings::{self, ContainerSettings, HostConfig, RESTARTS};
 use overterm_window::Confirmation;
@@ -16,6 +17,7 @@ use crate::page::DockerPage;
 pub enum Asking {
     Settings(Box<ContainerSettings>),
     Rename(Box<ContainerSummary>),
+    SaveAsImage(Box<ContainerSummary>, Box<commit::Plan>),
 }
 
 pub struct Asked {
@@ -89,6 +91,14 @@ impl DockerPage {
                     cx.notify();
                 });
             }
+            Asking::SaveAsImage(..) => {
+                let reference = sheet.read(cx).text(0, cx);
+                let problem = commit::problem(reference.trim()).map(str::to_owned);
+                sheet.update(cx, |it, cx| {
+                    it.problem = problem;
+                    cx.notify();
+                });
+            }
         }
     }
 
@@ -116,7 +126,124 @@ impl DockerPage {
                 let container = (**container).clone();
                 self.rename(container, name, cx);
             }
+            Asking::SaveAsImage(container, plan) => {
+                let reference = sheet.read(cx).text(0, cx).trim().to_owned();
+                let (container, plan) = ((**container).clone(), (**plan).clone());
+                self.close_sheet(cx);
+                self.save_as_image(container, reference, plan, cx);
+            }
         }
+    }
+
+    /// Save as Image…: its inspect and its image's env read first, so the
+    /// question says what is left out of the image and what can't be.
+    pub fn ask_save_as_image(
+        &mut self,
+        container: ContainerSummary,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(engine) = self.hub.read(cx).engine() else { return };
+        let (id, image) = (container.id.clone(), container.image_id.clone());
+        let image = image.unwrap_or_else(|| container.image.clone());
+        let read = cx.background_spawn(async move {
+            let detail = futures::executor::block_on(engine.container_detail(&id))?;
+            let image_env =
+                futures::executor::block_on(engine.image_env(&image)).unwrap_or_default();
+            Ok::<_, overterm_docker::engine::DockerError>((detail, image_env))
+        });
+        let handle = window.window_handle();
+        cx.spawn(async move |page, cx| {
+            let read = read.await;
+            let _ = handle.update(cx, |_, window, cx| {
+                let _ = page.update(cx, |it, cx| match read {
+                    Err(error) => {
+                        let name = container.name();
+                        it.problem = Some(format!("Save {name} as an image: {}", error.message));
+                        cx.notify();
+                    }
+                    Ok((detail, image_env)) => {
+                        let plan = commit::plan(&container, &detail, &image_env);
+                        it.save_sheet(container, plan, window, cx);
+                    }
+                });
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn save_sheet(
+        &mut self,
+        container: ContainerSummary,
+        plan: commit::Plan,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let theme = self.theme;
+        let title = format!("Save “{}” as an Image", container.name());
+        let now = jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::system()).datetime();
+        let fields = [("Image", commit::suggested_name(&container.name(), now))];
+        let about = commit::explanation(&plan);
+        let sheet = cx.new(|cx| {
+            let mut sheet = Ask::new(title, &fields, "Save", &theme, window, cx);
+            sheet.about = Some(about.into());
+            sheet
+        });
+        self.open_sheet(sheet, Asking::SaveAsImage(Box::new(container), Box::new(plan)), cx);
+    }
+
+    /// The commit, said on the page as it goes: its secrets blanked and
+    /// Compose's and Testcontainers' labels emptied, committed twice on the
+    /// classic image store (`commit_anew`), which keeps the container's own
+    /// config in the image too; the new image in Images after.
+    fn save_as_image(
+        &mut self,
+        container: ContainerSummary,
+        reference: String,
+        plan: commit::Plan,
+        cx: &mut Context<Self>,
+    ) {
+        let hub = self.hub.read(cx);
+        let (Some(engine), Some(model)) = (hub.engine(), hub.model().cloned()) else { return };
+        let containerd = hub.snapshot.info.as_ref().map(|it| it.containerd_store());
+        let (repository, tag) = overterm_docker::image_reference::split(&reference);
+        let name = container.name();
+        self.refuse(format!("Saving {name} as {repository}:{tag}…"), cx);
+        let id = container.id.clone();
+        let comment = format!("Saved from {name} by Overterm");
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |it| it.subsec_nanos());
+        let helper = format!("{name}-saving-{:06x}", stamp & 0x00ff_ffff);
+        let (asked, changes) = ((repository.clone(), tag.clone()), plan.changes.clone());
+        let saved = cx.background_spawn(async move {
+            let name = (asked.0.as_str(), asked.1.as_str());
+            // Unknown, it is done twice: right on either store.
+            let saved = if changes.is_empty() || containerd == Some(true) {
+                futures::executor::block_on(engine.commit(&id, Some(name), &comment, &changes))
+            } else {
+                futures::executor::block_on(
+                    engine.commit_anew(&id, &helper, name, &comment, &changes),
+                )
+            };
+            model.load(overterm_docker::model::Resource::Images);
+            saved
+        });
+        cx.spawn(async move |page, cx| {
+            let saved = saved.await;
+            let _ = page.update(cx, |it, cx| match saved {
+                Ok(id) => {
+                    let note = commit::note(&name, &repository, &tag, &id, &plan);
+                    it.refuse(note, cx);
+                }
+                Err(error) => {
+                    it.said = None;
+                    it.problem = Some(format!("Save {name} as an image: {}", error.message));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     /// Settings… (`,`): the sheet, once its inspect is read.

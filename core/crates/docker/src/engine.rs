@@ -427,6 +427,90 @@ impl Engine {
         Ok(())
     }
 
+    /// Its inspect, typed as far as Overterm reads it.
+    pub async fn container_detail(
+        &self,
+        id: &str,
+    ) -> Result<crate::detail::ContainerDetail, DockerError> {
+        self.get(&format!("/containers/{id}/json"), &BTreeMap::new(), None).await
+    }
+
+    /// The env an image sets itself.
+    pub async fn image_env(&self, name: &str) -> Result<Vec<String>, DockerError> {
+        let image: Value =
+            self.get(&format!("/images/{name}/json"), &BTreeMap::new(), None).await?;
+        let env = image["Config"]["Env"].as_array().cloned().unwrap_or_default();
+        Ok(env.iter().filter_map(|it| it.as_str().map(str::to_owned)).collect())
+    }
+
+    /// `docker commit`: the container's files as an image, named when
+    /// `name` is given (`repository`, `tag`), `changes` put over its config.
+    /// Its id back.
+    pub async fn commit(
+        &self,
+        id: &str,
+        name: Option<(&str, &str)>,
+        comment: &str,
+        changes: &[String],
+    ) -> Result<String, DockerError> {
+        let mut query = query(&[("container", id)]);
+        if let Some((repository, tag)) = name {
+            query.insert("repo".to_owned(), repository.to_owned());
+            query.insert("tag".to_owned(), tag.to_owned());
+        }
+        if !comment.is_empty() {
+            query.insert("comment".to_owned(), comment.to_owned());
+        }
+        if !changes.is_empty() {
+            query.insert("changes".to_owned(), changes.join("\n"));
+        }
+        let response = self.send(Method::POST, "/commit", &query, None, None).await?;
+        let answer: Value = serde_json::from_slice(&response.body).unwrap_or_default();
+        answer["Id"].as_str().map(str::to_owned).ok_or_else(|| {
+            DockerError::new(response.status, "Docker's answer to a commit didn't read.")
+        })
+    }
+
+    /// A commit whose image keeps nothing `changes` take out. The classic
+    /// image store writes the container's own config into the image too
+    /// (secrets, Compose's labels), so the container is committed untagged
+    /// with the changes; a container made from that (never started) is
+    /// committed under the name, its own config the changed one; and it is
+    /// removed. Swift's `commitAnew`.
+    pub async fn commit_anew(
+        &self,
+        id: &str,
+        helper: &str,
+        name: (&str, &str),
+        comment: &str,
+        changes: &[String],
+    ) -> Result<String, DockerError> {
+        let first = self.commit(id, None, "", changes).await?;
+        let body = serde_json::json!({"Image": first}).to_string().into_bytes();
+        let made = self
+            .send(Method::POST, "/containers/create", &query(&[("name", helper)]), Some(body), None)
+            .await
+            .and_then(|it| {
+                let made: Value = serde_json::from_slice(&it.body).unwrap_or_default();
+                made["Id"].as_str().map(str::to_owned).ok_or_else(|| {
+                    DockerError::new(it.status, "Docker's answer to a create didn't read.")
+                })
+            });
+        let made = match made {
+            Ok(made) => made,
+            Err(error) => {
+                let _ = self.remove_image(&first, false).await;
+                return Err(error);
+            }
+        };
+        let image = self.commit(&made, Some(name), comment, &[]).await;
+        let _ = self.remove_container(&made, true, true).await;
+        if image.is_err() {
+            let _ = self.remove_image(&first, false).await;
+        }
+        image
+    }
+
     /// `docker update`: only what changed; the engine's warnings back.
     pub async fn update_container(
         &self,

@@ -750,6 +750,25 @@ fn route(method: &str, full: &str, body: &[u8], state: &Mutex<State>) -> Answer 
                 Answer::error(404, &format!("get {name}: no such volume"))
             }
         }
+        ("POST", ["commit"]) => {
+            let Some(id) = query_value(query, "container").map(decoded) else {
+                return Answer::error(400, "no container");
+            };
+            if !state.containers.iter().any(|it| it.id == id || it.name == id) {
+                return Answer::error(404, &format!("No such container: {id}"));
+            }
+            state.created += 1;
+            let made = format!("sha256:{:064x}", 0xc0de_0000_usize + state.created);
+            let tags = match (query_value(query, "repo"), query_value(query, "tag")) {
+                (Some(repo), tag) => {
+                    vec![format!("{}:{}", decoded(repo), tag.map_or("latest".into(), decoded))]
+                }
+                _ => Vec::new(),
+            };
+            let image = FakeImage { id: made.clone(), tags, architecture: "arm64".into() };
+            state.images.push(image);
+            Answer::json(201, &json!({"Id": made}))
+        }
         ("POST", ["containers", "create"]) => {
             let Ok(asked) = serde_json::from_slice::<Value>(body) else {
                 return Answer::error(400, "the body isn't JSON");
