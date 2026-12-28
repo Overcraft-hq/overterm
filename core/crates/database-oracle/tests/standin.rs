@@ -223,7 +223,9 @@ fn call_of(messages: &[u8]) -> (u8, String) {
     let sql = ["SELECT", "SET TRANSACTION", "BEGIN", "UPDATE", "WITH", "ALTER SYSTEM"]
         .iter()
         .find_map(|word| {
-            text.find(word).map(|at| text[at..].chars().take_while(|c| !c.is_control()).collect())
+            text.find(word).map(|at| {
+                text[at..].chars().take_while(|c| !c.is_control() || *c == '\n').collect()
+            })
         })
         .unwrap_or_default();
     (code, sql)
@@ -490,6 +492,42 @@ async fn statements(mut socket: Box<dyn Io>, behaviour: Behaviour) {
                 send(&mut socket, &packet::frame(packet::MARKER, 0, &[1, 0, 2], true)).await;
                 error(&mut w, 942, "ORA-00942: table or view \"NOWHERE\" does not exist", 0, 0);
             }
+            (94, sql) if sql.starts_with("SELECT column_name") && sql.contains("'DUAL'") => {
+                // DESC dual: none of the schema's own; SYS's has DUMMY.
+                describe(&mut w, &DICTIONARY_COLUMNS);
+                if sql.contains("owner = 'SYS'") {
+                    row_header(&mut w, None);
+                    w.u8(7);
+                    for value in [&b"DUMMY"[..], b"Y", b"VARCHAR2", &number(1)] {
+                        w.bytes(value);
+                    }
+                    w.u8(0);
+                    w.u8(0);
+                    w.bytes(&number(1));
+                    w.bytes(b"B");
+                    error(&mut w, 1403, "ORA-01403: no data found", 12, 1);
+                } else {
+                    error(&mut w, 1403, "ORA-01403: no data found", 12, 0);
+                }
+            }
+            (94, sql) if sql.starts_with("SELECT table_owner") => {
+                // The public synonym DUAL names SYS.DUAL.
+                describe(&mut w, &[("TABLE_OWNER", 1, 1, 128), ("TABLE_NAME", 1, 1, 128)]);
+                row_header(&mut w, None);
+                w.u8(7);
+                w.bytes(b"SYS");
+                w.bytes(b"DUAL");
+                error(&mut w, 1403, "ORA-01403: no data found", 13, 1);
+            }
+            (94, "SELECT 'after a cancel' FROM dual") => {
+                // Another session cancelled this one while it was idle: its
+                // break went out of band, so the first thing in band is the
+                // server's reset; the client's reset, then the error.
+                send(&mut socket, &packet::frame(packet::MARKER, 0, &[1, 0, 2], true)).await;
+                let reset = packet::read(&mut socket, true).await.unwrap();
+                assert_eq!((reset.kind, reset.payload[2]), (packet::MARKER, packet::MARKER_RESET));
+                error(&mut w, 1013, "ORA-01013: User requested cancel of current operation.", 0, 0);
+            }
             (94, sql) if sql.starts_with("UPDATE") => error(&mut w, 0, "", 0, 3),
             (9, _) => {
                 // Logoff.
@@ -514,6 +552,18 @@ async fn statements(mut socket: Box<dyn Io>, behaviour: Behaviour) {
         send(&mut socket, &data(&w.out)).await;
     }
 }
+
+/// What DESC asks of `all_tab_columns`.
+const DICTIONARY_COLUMNS: [(&str, u8, u8, u32); 8] = [
+    ("COLUMN_NAME", 1, 1, 128),
+    ("NULLABLE", 1, 1, 1),
+    ("DATA_TYPE", 1, 1, 128),
+    ("DATA_LENGTH", 2, 0, 22),
+    ("DATA_PRECISION", 2, 0, 22),
+    ("DATA_SCALE", 2, 0, 22),
+    ("CHAR_LENGTH", 2, 0, 22),
+    ("CHAR_USED", 1, 1, 1),
+];
 
 /// Rows of text columns — VARCHAR2 each, NULL as none — then no more.
 fn text_rows(w: &mut Writer, columns: &[&str], rows: &[&[Option<&str>]]) {
@@ -959,6 +1009,30 @@ fn nothing_listening_is_said() {
     assert!(said.starts_with("Nothing answers at 127.0.0.1:"), "{said}");
 }
 
+/// DESC of a name only a synonym gives — `dual`, the public synonym for
+/// `SYS.DUAL` — describes what it names, as SQL*Plus does: a real 23ai
+/// answered ORA-04043 when only the schema's own objects were looked at.
+#[test]
+fn desc_follows_a_public_synonym() {
+    let behaviour = Behaviour::default();
+    let (runtime, port) = start(behaviour.clone());
+    let driver = OracleDriver::new(config(port, PASSWORD), runtime.handle().clone());
+    block_on(driver.connect()).expect("signed in");
+    let desc = block_on(driver.execute("DESC dual", 10)).expect("described");
+    assert_eq!(desc.columns, ["Name", "Null?", "Type"]);
+    assert_eq!(desc.rows, [[Some("DUMMY".to_string()), None, Some("VARCHAR2(1)".to_string())]]);
+    let seen = behaviour.seen.lock().unwrap().clone();
+    let asked: Vec<&String> = seen.iter().filter(|it| it.starts_with("94 SELECT")).collect();
+    assert_eq!(asked.len(), 3, "{asked:?}");
+    assert!(asked[0].contains("owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')"), "{}", asked[0]);
+    assert!(
+        asked[1].contains("owner IN (SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA'), 'PUBLIC')"),
+        "{}",
+        asked[1]
+    );
+    assert!(asked[2].contains("owner = 'SYS' AND table_name = 'DUAL'"), "{}", asked[2]);
+}
+
 fn monitored(
     monitor: Monitor,
     read_only: bool,
@@ -1128,4 +1202,28 @@ fn a_read_only_connection_stops_no_session() {
         Err(DatabaseError::ReadOnly("CANCEL SQL".into()))
     );
     assert!(!behaviour.seen.lock().unwrap().iter().any(|it| it.contains("ALTER SYSTEM")));
+}
+
+/// A real 23ai, cancelled by another session while idle (the Server page's
+/// Cancel Statement…), sent its break out of band: the next request met the
+/// server's reset first, and waiting for a second one hung the connection.
+/// Now that statement is ORA-01013 and the session goes on.
+#[test]
+fn a_cancel_while_idle_is_said_and_the_session_goes_on() {
+    let (runtime, port) = start(Behaviour::default());
+    let driver = OracleDriver::new(config(port, PASSWORD), runtime.handle().clone());
+    block_on(driver.connect()).expect("signed in");
+    let said = runtime.block_on(async {
+        tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            driver.execute("SELECT 'after a cancel' FROM dual", 10),
+        )
+        .await
+    });
+    assert_eq!(
+        said.expect("answered, not hung"),
+        Err(DatabaseError::failed("ORA-01013: User requested cancel of current operation."))
+    );
+    let hello = block_on(driver.execute("SELECT 'hello' FROM dual", 10)).expect("rows");
+    assert_eq!(hello.rows, [[Some("hello".to_string())]]);
 }

@@ -370,21 +370,47 @@ async fn server_output(open: &mut Connection) -> Option<String> {
     Some(text.trim_matches('\n').to_string())
 }
 
-/// SQL*Plus's DESC: the object's columns from the dictionary.
+/// SQL*Plus's DESC: the object's columns from the dictionary — the name's
+/// own, else what its synonym names, as SQL*Plus resolves it: the schema's
+/// synonym, then a public one when the name has no owner (`DESC dual` is
+/// `PUBLIC.DUAL` → `SYS.DUAL`). A chain of synonyms is followed a few hops;
+/// one over a database link isn't.
 async fn describe_object(
     config: &OracleConfig,
     session: &mut Session,
     owner: Option<String>,
     name: &str,
 ) -> Result<QueryResult, DatabaseError> {
-    let owner = owner
+    let public = owner.is_none();
+    let mut owner_sql = owner
         .map(|it| literal(&it))
         .unwrap_or_else(|| "SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')".into());
-    let sql = format!(
-        "SELECT column_name, nullable, data_type, data_length, data_precision, data_scale, char_length, char_used\nFROM all_tab_columns WHERE owner = {owner} AND table_name = {} ORDER BY column_id",
-        literal(name)
-    );
-    let found = run(config, session, &sql, 10_000).await?;
+    let mut target = name.to_string();
+    let mut found = QueryResult::default();
+    for hop in 0..4 {
+        let sql = format!(
+            "SELECT column_name, nullable, data_type, data_length, data_precision, data_scale, char_length, char_used\nFROM all_tab_columns WHERE owner = {owner_sql} AND table_name = {} ORDER BY column_id",
+            literal(&target)
+        );
+        found = run(config, session, &sql, 10_000).await?;
+        if !found.rows.is_empty() {
+            break;
+        }
+        let owners =
+            if public && hop == 0 { format!("{owner_sql}, 'PUBLIC'") } else { owner_sql.clone() };
+        let sql = format!(
+            "SELECT table_owner, table_name FROM all_synonyms\nWHERE synonym_name = {} AND owner IN ({owners}) AND db_link IS NULL\nORDER BY DECODE(owner, 'PUBLIC', 1, 0)",
+            literal(&target)
+        );
+        let synonym = run(config, session, &sql, 1).await?;
+        let Some([Some(next_owner), Some(next_name)]) =
+            synonym.rows.first().and_then(|row| <&[_; 2]>::try_from(row.as_slice()).ok())
+        else {
+            break;
+        };
+        owner_sql = literal(next_owner);
+        target = next_name.clone();
+    }
     if found.rows.is_empty() {
         return Err(DatabaseError::failed(format!("ORA-04043: object {name} does not exist")));
     }

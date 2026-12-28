@@ -63,6 +63,13 @@ fn a_real_server_answers_in_text() {
         assert_eq!(cell(&driver, sql).as_deref(), Some(said), "{sql}");
     }
     assert_eq!(cell(&driver, "SELECT NULL FROM dual"), None);
+    // LOCAL TIME ZONE comes in UTC: shown on the session's clock, as its
+    // own TO_CHAR says it.
+    let ltz = "CAST(TIMESTAMP '2024-01-02 03:04:05 +00:00' AS TIMESTAMP WITH LOCAL TIME ZONE)";
+    assert_eq!(
+        cell(&driver, &format!("SELECT {ltz} FROM dual")),
+        cell(&driver, &format!("SELECT TO_CHAR({ltz}, 'YYYY-MM-DD HH24:MI:SS') FROM dual"))
+    );
     let long =
         cell(&driver, "SELECT TO_CLOB(RPAD('x', 4000, 'x')) || RPAD('y', 1000, 'y') FROM dual");
     assert_eq!(long.as_deref().map(|it| it.ends_with("… (CLOB, 5000 characters)")), Some(true));
@@ -89,5 +96,41 @@ fn a_real_server_answers_in_text() {
     let schemas = block_on(driver.schemas()).expect("schemas");
     assert!(!schemas.is_empty());
     block_on(driver.tables(&schemas[0])).expect("tables");
+    block_on(driver.close());
+}
+
+/// The Server page against the real server, whoever signs in: each part
+/// read, or refused with the GRANT that would open it; with v$session,
+/// this connection's own session among the others, never stopped from here.
+#[test]
+fn the_server_page() {
+    use overterm_database::monitoring::Monitored;
+    let Some(config) = configured() else { return };
+    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+    let driver = OracleDriver::new(config, runtime.handle().clone());
+    block_on(driver.connect()).expect("signed in");
+    let page = driver.monitoring().expect("Oracle has a page");
+    let overview = block_on(page.overview()).expect("an overview");
+    assert_eq!(overview.facts[0].title, "Version");
+    let refused = |gap: &overterm_database::monitoring::MonitorGap| {
+        assert!(gap.fix.as_deref().is_some_and(|it| it.contains("GRANT")), "{gap:?}")
+    };
+    match block_on(page.activity()).expect("activity") {
+        Monitored::Value(sessions) => {
+            let own = sessions.iter().find(|it| it.is_own).expect("this connection's own session");
+            assert_eq!(
+                block_on(page.stop_session(&own.id, true)).unwrap_err().to_string(),
+                "That is this connection's own session."
+            );
+        }
+        Monitored::Unavailable(gap) => refused(&gap),
+    }
+    if let Monitored::Unavailable(gap) = block_on(page.slow_queries()).expect("slow queries") {
+        refused(&gap);
+    }
+    if let Monitored::Unavailable(gap) = block_on(page.locks()).expect("locks") {
+        refused(&gap);
+    }
+    let Monitored::Value(_) = block_on(page.sizes()).expect("sizes") else { panic!() };
     block_on(driver.close());
 }

@@ -124,6 +124,9 @@ pub struct Connection {
     pub session_id: Option<String>,
     /// AUTH_VERSION_NO, as the server said it.
     pub server_version: Option<String>,
+    /// The session's time zone, minutes east of UTC, as sign-in set it:
+    /// what TIMESTAMP WITH LOCAL TIME ZONE is shown in.
+    zone_minutes: i64,
 }
 
 impl Connection {
@@ -217,6 +220,7 @@ impl Connection {
             broken: false,
             session_id: None,
             server_version: None,
+            zone_minutes: types::zone_minutes(&settings.time_zone),
         };
         connection.sign_in(settings).await?;
         Ok(connection)
@@ -299,17 +303,16 @@ impl Connection {
     }
 
     /// The server's break: a reset sent, then everything up to the server's
-    /// reset let go, and the markers after it.
-    async fn reset(&mut self) -> Result<Packet, Failure> {
+    /// reset let go, and the markers after it. `reset_seen`: the marker that
+    /// started it was the server's reset already — its break came out of
+    /// band (TCP urgent data), as a real 23ai sends it when another session
+    /// cancels this one while it is idle — so nothing is let go but markers.
+    async fn reset(&mut self, reset_seen: bool) -> Result<Packet, Failure> {
         let large = self.requests.caps.large_sdu();
         let marker = packet::frame(packet::MARKER, 0, &crate::request::reset_marker(), large);
         packet::write_all(&mut self.stream, &[marker]).await.map_err(Failure::io)?;
-        loop {
-            let packet = self.next_packet().await?;
-            if packet.kind == packet::MARKER && packet.payload.get(2) == Some(&packet::MARKER_RESET)
-            {
-                break;
-            }
+        if !reset_seen {
+            while !is_reset(&self.next_packet().await?) {}
         }
         loop {
             let packet = self.next_packet().await?;
@@ -332,7 +335,7 @@ impl Connection {
             match packet.kind {
                 packet::DATA => {}
                 packet::MARKER => {
-                    pending = Some(self.reset().await?);
+                    pending = Some(self.reset(is_reset(&packet)).await?);
                     self.reading.start();
                     continue;
                 }
@@ -352,6 +355,11 @@ impl Connection {
             }
         }
     }
+}
+
+/// A marker packet saying reset.
+fn is_reset(packet: &Packet) -> bool {
+    packet.kind == packet::MARKER && packet.payload.get(2) == Some(&packet::MARKER_RESET)
 }
 
 impl Connection {
@@ -388,7 +396,7 @@ impl Connection {
         for row in &rows {
             let mut cells = Vec::with_capacity(row.len());
             for (column, value) in columns.iter().zip(row) {
-                let mut text = types::text(column, value);
+                let mut text = types::text_in_zone(column, value, self.zone_minutes);
                 if let Value::Lob { size, locator } = value
                     && column.ora_type == types::CLOB
                     && read < LOBS_READ

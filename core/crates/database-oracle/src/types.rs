@@ -118,8 +118,16 @@ pub fn lob_text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
-/// A cell as text; `None` is NULL.
+/// A cell as text; `None` is NULL. TIMESTAMP WITH LOCAL TIME ZONE as it
+/// came, in UTC — [`text_in_zone`] shows it on the session's clock.
 pub fn text(column: &Column, value: &Value) -> Option<String> {
+    text_in_zone(column, value, 0)
+}
+
+/// A cell as text, TIMESTAMP WITH LOCAL TIME ZONE on a session's clock
+/// `zone_minutes` east of UTC: the server sends it in UTC, and SQL*Plus,
+/// `TO_CHAR` and a cast show it in the session's time zone.
+pub fn text_in_zone(column: &Column, value: &Value, zone_minutes: i64) -> Option<String> {
     let bytes = match value {
         Value::Null => return None,
         Value::Text(text) => return Some(text.clone()),
@@ -139,6 +147,9 @@ pub fn text(column: &Column, value: &Value) -> Option<String> {
     };
     Some(match column.ora_type {
         NUMBER | BINARY_INTEGER => value_text::number(bytes).unwrap_or_else(|| "?".into()),
+        TIMESTAMP_LTZ if zone_minutes != 0 => {
+            value_text::date_time(&shifted(bytes, zone_minutes)?, false)?
+        }
         DATE | TIMESTAMP | TIMESTAMP_LTZ => value_text::date_time(bytes, false)?,
         TIMESTAMP_TZ => value_text::date_time(bytes, true)?,
         INTERVAL_DS => value_text::interval(bytes, false)?,
@@ -159,6 +170,51 @@ pub fn text(column: &Column, value: &Value) -> Option<String> {
         VARCHAR | CHAR | LONG | ROWID | UROWID => String::from_utf8_lossy(bytes).into_owned(),
         _ => format!("({}, {} bytes)", type_name(column), bytes.len()),
     })
+}
+
+/// `+03:00`, `-05:30` (what sign-in sets the session's time zone to) as
+/// minutes east of UTC; anything else 0.
+pub fn zone_minutes(zone: &str) -> i64 {
+    let sign = match zone.chars().next() {
+        Some('+') => 1,
+        Some('-') => -1,
+        _ => return 0,
+    };
+    let Some((hours, minutes)) = zone[1..].split_once(':') else { return 0 };
+    match (hours.parse::<i64>(), minutes.parse::<i64>()) {
+        (Ok(hours), Ok(minutes)) => sign * (hours * 60 + minutes),
+        _ => 0,
+    }
+}
+
+/// A DATE or TIMESTAMP's bytes moved `minutes` on — the seconds and the
+/// fraction as they were.
+fn shifted(bytes: &[u8], minutes: i64) -> Option<Vec<u8>> {
+    if bytes.len() < 7 {
+        return None;
+    }
+    let year = (i16::from(bytes[0]) - 100) * 100 + i16::from(bytes[1]) - 100;
+    let at = jiff::civil::DateTime::new(
+        year,
+        i8::try_from(bytes[2]).ok()?,
+        i8::try_from(bytes[3]).ok()?,
+        i8::try_from(bytes[4]).ok()? - 1,
+        i8::try_from(bytes[5]).ok()? - 1,
+        0,
+        0,
+    )
+    .ok()?
+    .checked_add(jiff::Span::new().minutes(minutes))
+    .ok()?;
+    let mut out = bytes.to_vec();
+    let year = at.year();
+    out[0] = u8::try_from(year.div_euclid(100) + 100).ok()?;
+    out[1] = u8::try_from(year.rem_euclid(100) + 100).ok()?;
+    out[2] = u8::try_from(at.month()).ok()?;
+    out[3] = u8::try_from(at.day()).ok()?;
+    out[4] = u8::try_from(at.hour() + 1).ok()?;
+    out[5] = u8::try_from(at.minute() + 1).ok()?;
+    Some(out)
 }
 
 /// BINARY_FLOAT's four bytes: the sign bit flipped for a positive number,
@@ -261,6 +317,28 @@ mod tests {
             said(TIMESTAMP_LTZ, &[120, 124, 1, 15, 11, 31, 1]),
             Some("2024-01-15 10:30:00".into())
         );
+    }
+
+    /// A real Oracle 23ai sent `TIMESTAMP '2024-01-02 03:04:05 +00:00'`,
+    /// stored as LOCAL TIME ZONE, in UTC to a session at +03:00, whose
+    /// `TO_CHAR` said 06:04:05: the cell says what the session's clock says.
+    #[test]
+    fn local_time_zone_on_the_sessions_clock() {
+        let ltz = column(TIMESTAMP_LTZ, 1);
+        let utc = Value::Bytes(vec![120, 124, 1, 2, 4, 5, 6]);
+        assert_eq!(text_in_zone(&ltz, &utc, 180), Some("2024-01-02 06:04:05".into()));
+        assert_eq!(text_in_zone(&ltz, &utc, 0), Some("2024-01-02 03:04:05".into()));
+        // Back over midnight and the year, with a fraction kept.
+        let new_year = Value::Bytes(vec![120, 125, 1, 1, 1, 31, 1, 0x1d, 0xcd, 0x65, 0x00]);
+        assert_eq!(text_in_zone(&ltz, &new_year, -330), Some("2024-12-31 19:00:00.5".into()));
+        // A plain TIMESTAMP is never moved.
+        assert_eq!(
+            text_in_zone(&column(TIMESTAMP, 1), &utc, 180),
+            Some("2024-01-02 03:04:05".into())
+        );
+        assert_eq!(zone_minutes("+03:00"), 180);
+        assert_eq!(zone_minutes("-05:30"), -330);
+        assert_eq!(zone_minutes("UTC"), 0);
     }
 
     /// What Swift prints for a Float (asked on macOS).

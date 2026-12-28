@@ -32,7 +32,7 @@ pub const REDSHIFT_OVERVIEW_SQL: &str =
   (SELECT count(*) FROM stv_sessions)::int8 AS connections,
   (SELECT count(*) FROM stv_recents WHERE status = 'Running')::int8 AS running";
 
-pub const ACTIVITY_SQL: &str = "SELECT pid::text AS id, usename AS user, datname AS database, client_addr::text AS client, application_name AS application,
+pub const ACTIVITY_SQL: &str = "SELECT pid::text AS id, usename AS user, datname AS database, host(client_addr) AS client, application_name AS application,
   state, wait_event_type, wait_event, query,
   EXTRACT(EPOCH FROM now() - CASE WHEN state = 'active' THEN query_start ELSE COALESCE(state_change, backend_start) END)::float8 AS seconds,
   pid = pg_backend_pid() AS own
