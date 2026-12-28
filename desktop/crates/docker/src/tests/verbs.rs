@@ -438,7 +438,10 @@ fn the_pages_commands_show_it_and_do_their_work(cx: &mut TestAppContext) {
         stage.cx.run_until_parked();
     };
     let titles: Vec<&str> = crate::DOCKER.commands.iter().map(|it| it.title).collect();
-    assert_eq!(titles, ["Check Images for Updates", "Clean Up…", "Export Docker List as CSV…"]);
+    assert_eq!(
+        titles,
+        ["Docker Switcher", "Check Images for Updates", "Clean Up…", "Export Docker List as CSV…"]
+    );
     run(&mut stage, "docker.cleanUp");
     assert!(stage.update(|it, _, _| it.is_shown), "the page shows");
     assert_eq!(stage.question(), "Clean Up?");

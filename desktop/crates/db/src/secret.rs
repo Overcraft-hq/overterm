@@ -45,6 +45,11 @@ impl SecretField {
         }
     }
 
+    /// Filled in from what was found: a container's env.
+    pub fn fill(&mut self, text: &str) {
+        self.text = Zeroizing::new(text.to_owned());
+    }
+
     /// What was typed: for Save and Test alone.
     pub fn secret(&self) -> Zeroizing<String> {
         self.text.clone()

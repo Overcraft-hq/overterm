@@ -17,6 +17,18 @@ pub static DATABASE: About = About {
 
 pub struct DatabasePanel(pub(crate) Entity<DatabasePage>);
 
+/// A connection found elsewhere — a database container's — on the page: the
+/// saved one that is the same, connected, else the form filled in, for Save.
+pub fn open_found(found: overterm_database::guess::Guess, window: &mut Window, cx: &mut App) {
+    window.defer(cx, move |window, cx| {
+        let Some(workspace) = window.root::<Workspace>().flatten() else { return };
+        let view = workspace.update(cx, |it, cx| it.show_page(DATABASE.id, window, cx));
+        if let Some(page) = view.and_then(|it| it.downcast::<DatabasePage>().ok()) {
+            page.update(cx, |page, cx| page.open_found(found, window, cx));
+        }
+    });
+}
+
 impl DatabasePanel {
     pub fn new(hub: Entity<Databases>, window: &mut Window, cx: &mut Context<Workspace>) -> Self {
         let workspace = cx.weak_entity();

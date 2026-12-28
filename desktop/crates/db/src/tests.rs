@@ -304,6 +304,34 @@ fn a_new_connection_keeps_its_password_out_of_the_file(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
+fn a_connection_found_elsewhere_opens_the_form_filled_in(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(Vec::new(), cx);
+    let mut connection = Connection::new("unsaved", "shop db", Kind::Postgres);
+    (connection.host, connection.user) = ("localhost".into(), "app".into());
+    connection.port = Some(5433);
+    let found = overterm_database::guess::Guess {
+        connection,
+        password: Some("made-up-pw".into()),
+        note: None,
+    };
+    stage.cx.update(|window, cx| crate::open_found(found, window, cx));
+    stage.cx.run_until_parked();
+    let sheet = stage.sheet().expect("the form");
+    stage.cx.update(|_, cx| sheet.update(cx, |it, cx| it.save(cx)));
+    stage.cx.run_until_parked();
+    assert!(stage.sheet().is_none(), "saved and closed");
+    let connections = stage.hub.read_with(&stage.cx, |it, _| it.connections());
+    assert_eq!(connections.len(), 1);
+    assert_ne!(connections[0].id, "unsaved", "an id of its own");
+    let id = connections[0].id.clone();
+    let kept = stage.hub.read_with(&stage.cx, |it, _| {
+        it.store().secret(SecretKind::Password, &id).unwrap().map(|it| it.expose().to_vec())
+    });
+    assert_eq!(kept.as_deref(), Some(b"made-up-pw".as_slice()), "its password in the store");
+    assert!(!stage.file_text().contains("made-up-pw"));
+}
+
+#[gpui::test]
 fn what_is_missing_is_said_before_saving(cx: &mut TestAppContext) {
     let mut stage = Stage::new(Vec::new(), cx);
     stage.toggle();

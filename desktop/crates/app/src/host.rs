@@ -227,8 +227,11 @@ impl Host for Editing {
             .detach();
             Ok(terminal)
         });
+        let database: overterm_docker_page::OpensDatabase =
+            Rc::new(|_, found, window, cx| overterm_database_page::open_found(found, window, cx));
+        let database = self.settings.read(cx).is_on("database.enabled").then_some(database);
         let (docker, docker_rail, docker_slot) =
-            overterm_docker_page::panels(self.docker.clone(), types, shells, window, cx);
+            overterm_docker_page::panels(self.docker.clone(), types, shells, database, window, cx);
         let databases = DatabasePanel::new(self.databases.clone(), window, cx);
         let apis = ApiPanel::new(self.apis.clone(), window, cx);
         let around = Rc::new(crate::terraform::Beside);

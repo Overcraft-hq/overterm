@@ -37,6 +37,8 @@ pub const KEYS_OF_THE_ROW: &[(&str, &str)] = &[
     ),
     (",", "Settings: its memory, CPUs and restart policy, changed in place"),
     ("t", "Follow its logs in a terminal tab"),
+    ("q", "A database's own client — psql, redis-cli… — signed in from its env, in a terminal tab"),
+    ("d", "A database's connection in the Database page's form, filled in"),
     (
         "u",
         "A compose project's up, in a terminal tab — another checkout's ports or name taken, asked first",
@@ -96,6 +98,12 @@ pub enum Does {
     /// A line typed into a tab as it is: a build's log, a model's chat, an
     /// Apple container's shell.
     Typed(String),
+    /// A line typed into a tab where it says.
+    TypedIn(Typed),
+    /// Its own database client, signed in from its env, in a tab.
+    Client(Box<ContainerSummary>),
+    /// The connection it gives, in the Database page's form.
+    OpenDatabase(Box<ContainerSummary>),
     /// Apple's `container <verb> <id>`, run now.
     Apple(&'static str, String),
     /// Removed, asked first.
@@ -261,6 +269,19 @@ impl DockerPage {
             let shell = verb("Shell in a Tab", None, Does::Type(Line::Shell));
             verbs.push(shell.refused(not_running.as_deref()));
             verbs.push(verb("Follow Logs in a Tab", Some("t"), Does::Type(Line::FollowLogs)));
+            if let Some(title) = crate::database::has_client(lead) {
+                let client = verb(title, Some("q"), Does::Client(Box::new(lead.clone())));
+                verbs.push(client.refused(not_running.as_deref()));
+            }
+            if crate::database::is_database(lead) {
+                let off = self.opens_database.is_none().then_some("The Database page is off.");
+                let open = verb(
+                    "Open in Database…",
+                    Some("d"),
+                    Does::OpenDatabase(Box::new(lead.clone())),
+                );
+                verbs.push(open.refused(off));
+            }
             let one = (containers.len() > 1).then_some("One container at a time.");
             let settings = verb("Settings…", Some(","), Does::Settings(Box::new(lead.clone())));
             verbs.push(settings.refused(one).apart());
@@ -607,6 +628,9 @@ impl DockerPage {
             Does::PullUpdates(images) => self.pull_updates(&images, window, cx),
             Does::PullAgain(name) => self.pull_again(&name, window, cx),
             Does::Typed(line) => self.type_line(Typed { line, folder: None }, window, cx),
+            Does::TypedIn(typed) => self.type_line(typed, window, cx),
+            Does::Client(container) => self.open_client(*container, window, cx),
+            Does::OpenDatabase(container) => self.open_in_database(*container, window, cx),
             Does::Apple("kill", id) => self.ask_apple("kill", id, window, cx),
             Does::Apple(word, id) => self.apple_act(word, id, cx),
             Does::AppleRemove(id) => self.ask_apple("delete", id, window, cx),

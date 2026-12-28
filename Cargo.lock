@@ -5721,6 +5721,7 @@ dependencies = [
  "overterm-net",
  "overterm-platform",
  "overterm-resource-list",
+ "overterm-search",
  "overterm-terminal",
  "overterm-window",
  "serde_json",
