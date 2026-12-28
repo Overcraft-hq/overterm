@@ -5083,6 +5083,8 @@ dependencies = [
 name = "overterm-kube-detail"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
+ "flate2",
  "jiff 1.1.1",
  "overterm-kube-fake",
  "overterm-kube-gitops",
@@ -5092,6 +5094,7 @@ dependencies = [
  "overterm-masking",
  "proptest",
  "regex",
+ "saphyr-parser",
  "serde",
  "serde_json",
 ]
@@ -5160,6 +5163,7 @@ dependencies = [
 name = "overterm-kubernetes"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "futures",
  "ghostty-config",
  "gpui",

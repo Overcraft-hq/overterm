@@ -1,9 +1,12 @@
 //! The Helm section: the releases of the namespaces that are looked at, and one's revisions
 //! beside them.
 //!
-//! - **Only a record's labels are read**, as metadata. Its values, manifest, chart and notes
-//!   are in the record itself, which is a Secret, and none is asked for.
+//! - **Only a record's labels are read** for the list, as metadata. Its values, manifest,
+//!   chart and notes are in the record itself, which is a Secret: one is asked for when a
+//!   person opens a part of it or compares it ([`record`]).
 //! - They are read once when the section shows, and again when somebody asks.
+
+pub mod record;
 
 use std::ops::Range;
 
@@ -15,6 +18,7 @@ use gpui::{
 use overterm_command_line::quote::quoted;
 use overterm_kube::Kept;
 use overterm_kube_detail::helm::Storage;
+use overterm_kube_detail::helm::opened::Chart;
 use overterm_kube_detail::helm::reads::{Found, Reads};
 use overterm_kube_detail::helm::{Record, Release};
 use overterm_kube_rows::scope::Scope;
@@ -23,16 +27,16 @@ use overterm_window::{ChromeTheme, Icon, button, color, icon, push, status, tip}
 
 use crate::clusters::wall;
 use crate::detail::events::{ago, counted};
-use crate::detail::view::{alone, caption};
+use crate::detail::view::{alone, caption, tab};
 use crate::keys::NO_WRITES;
 use crate::page::{Page, Shows};
 use crate::view::greyed;
 
+pub use record::Part;
+use record::Reading;
+
 const ROW: f32 = 28.0;
-const NOT_READ: &str = "Kept in the release's own record, which is a Secret: this version asks \
-                        for none, only for the records' labels.";
-const NO_COMPARE: &str = "Two revisions are compared by what is in their records. A record is a \
-                          Secret, and this version asks for none.";
+const NOT_READ: &str = "Read when the release is opened: the list reads only the records' labels";
 
 /// What tells a release from the others.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -48,6 +52,15 @@ pub struct Helm {
     pub found: Option<Found>,
     pub chosen: Option<Key>,
     pub is_open: bool,
+    /// What shows of the one that is open.
+    pub part: Part,
+    /// The chart's own values too, and not only the person's.
+    shows_all: bool,
+    /// The revision that was picked in its history; the newest where none was.
+    revision: Option<u32>,
+    pub reading: Option<Reading>,
+    /// Whose record was read once: its newest revision, and that one's chart.
+    charts: Vec<(Key, u32, Chart)>,
     scroll: UniformListScrollHandle,
 }
 
@@ -68,9 +81,17 @@ impl Helm {
         self.releases().iter().position(|it| Key::of(it) == *chosen)
     }
 
-    /// Nobody looks: what was asked for isn't waited for.
+    /// Nobody looks: what was asked for isn't waited for, and no record is kept.
     pub fn rest(&mut self) {
         self.asks = None;
+        self.hides_record();
+    }
+
+    fn choose(&mut self, key: Option<Key>) {
+        if self.chosen != key {
+            self.lets_go();
+            self.chosen = key;
+        }
     }
 
     pub fn opened(&self) -> Option<&Release> {
@@ -168,13 +189,17 @@ impl Page {
         if let Some(found) = asks.read(|it| it.found().cloned()) {
             (helm.asks, helm.found) = (None, Some(found));
             helm.is_open &= helm.at().is_some();
+            if !helm.is_open {
+                helm.lets_go();
+            }
             cx.notify();
         }
     }
 
     pub fn open_release(&mut self, key: Key, cx: &mut Context<Self>) {
         if let Some(helm) = self.looks.as_mut().map(|it| &mut it.helm) {
-            (helm.chosen, helm.is_open) = (Some(key), true);
+            helm.choose(Some(key));
+            helm.is_open = true;
         }
         cx.notify();
     }
@@ -189,6 +214,7 @@ impl Page {
         let to = match (key, last) {
             ("escape", _) if helm.is_open => {
                 helm.is_open = false;
+                helm.lets_go();
                 cx.notify();
                 return true;
             }
@@ -203,7 +229,7 @@ impl Page {
             ("end", Some(last)) => last,
             _ => return false,
         };
-        helm.chosen = helm.releases().get(to).map(Key::of);
+        helm.choose(helm.releases().get(to).map(Key::of));
         helm.scroll.scroll_to_item(to, ScrollStrategy::Nearest);
         cx.notify();
         true
@@ -287,10 +313,15 @@ impl Page {
         let (key, chosen) = (Key::of(it), looks.and_then(|it| it.helm.chosen.as_ref()));
         let is_chosen = chosen == Some(&key);
         let quiet = || div().truncate().text_color(theme.text2);
-        let unread = |id: &'static str| {
+        let chart = looks.and_then(|it| it.helm.chart(&key, last.revision));
+        let from_record = |id: &'static str, words: Option<String>| {
+            if let Some(words) = words.filter(|it| !it.is_empty()) {
+                return quiet().child(words).into_any_element();
+            }
             let id = SharedString::from(format!("{id} {} {}", last.namespace, last.release));
             let cell = div().id(id).text_color(theme.text3).child("—");
-            cell.tooltip(tip(NOT_READ, &theme)).into_any_element()
+            let is_read = chart.is_some();
+            cell.when(!is_read, |it| it.tooltip(tip(NOT_READ, &theme))).into_any_element()
         };
         let kept = (last.storage == Storage::ConfigMaps)
             .then(|| div().flex_none().text_size(px(10.0)).text_color(theme.text3))
@@ -302,8 +333,8 @@ impl Page {
             name: name.into_any_element(),
             revision: quiet().child(last.revision.to_string()).into_any_element(),
             status: state(last, &theme).into_any_element(),
-            chart: unread("chart"),
-            version: unread("version"),
+            chart: from_record("chart", chart.map(ToString::to_string)),
+            version: from_record("version", chart.map(|it| it.app_version.clone())),
             updated: quiet().child(since(last.updated, now)).into_any_element(),
         };
         let id = SharedString::from(format!("release {}/{}", last.namespace, last.release));
@@ -366,9 +397,21 @@ impl Page {
         all.child(heads.text_color(theme.text2).text_size(px(11.0))).child(rows).into_any_element()
     }
 
-    /// The release that was opened: what its records' labels say of each revision.
-    pub fn helm_detail(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (theme, now) = (&self.theme, wall());
+    /// The release that was opened: what its records' labels say of each revision, or what
+    /// is in the picked one's record.
+    pub fn helm_detail(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let part = self.looks.as_ref()?.helm.part;
+        let head = self.release_head(cx)?;
+        let body = match part {
+            Part::History => self.release_history(cx)?,
+            _ => self.record_drawn(cx),
+        };
+        let all = div().debug_selector(|| "release detail".into()).size_full().flex().flex_col();
+        Some(all.child(head).child(div().flex_1().min_h_0().child(body)).into_any_element())
+    }
+
+    fn release_head(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let theme = &self.theme;
         let looks = self.looks.as_ref()?;
         let it = looks.helm.opened()?;
         let (last, key) = (it.latest(), Key::of(it));
@@ -389,17 +432,18 @@ impl Page {
         let top = div().flex().items_center().gap(px(4.0)).child(kind).child(copy).child(close);
         let name = div().text_size(px(15.0)).font_weight(FontWeight::SEMIBOLD).line_clamp(2);
         let place = [&*last.namespace, &*looks.context.name].join(" · ");
+        let off = [("roll back", "Roll Back…"), ("uninstall", "Uninstall…")]
+            .map(|(id, words)| greyed(id, words, NO_WRITES, theme).h(px(22.0)).text_size(px(11.0)));
         let kept = last.storage.said();
-        let off = [
-            ("roll back", "Roll Back…", NO_WRITES),
-            ("uninstall", "Uninstall…", NO_WRITES),
-            ("compare revisions", "Compare Revisions…", NO_COMPARE),
-            ("values", "Values", NOT_READ),
-            ("manifest", "Manifest", NOT_READ),
-            ("notes", "Notes", NOT_READ),
-        ];
-        let off = off
-            .map(|(id, words, why)| greyed(id, words, why, theme).h(px(22.0)).text_size(px(11.0)));
+        let parts = Part::ALL.map(|part| {
+            let help = match part {
+                Part::History => format!("The revisions, by the labels of their {kept}s"),
+                _ => format!("Reads the revision's {kept}: what looks secret is masked"),
+            };
+            tab(part.title(), help, part == looks.helm.part, theme)
+                .on_click(cx.listener(move |this, _, window, cx| this.show_part(part, window, cx)))
+        });
+        let parts = div().pt(px(4.0)).flex().flex_wrap().gap(px(4.0)).children(parts);
         let head = div()
             .flex_none()
             .flex()
@@ -411,29 +455,81 @@ impl Page {
             .child(top)
             .child(name.child(last.release.clone()))
             .child(quiet(place))
-            .child(div().pt(px(4.0)).flex().flex_wrap().gap(px(4.0)).children(off));
+            .child(div().pt(px(4.0)).flex().flex_wrap().gap(px(4.0)).children(off))
+            .child(parts);
+        Some(head)
+    }
+
+    fn release_history(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (theme, now) = (&self.theme, wall());
+        let helm = &self.looks.as_ref()?.helm;
+        let it = helm.opened()?;
+        let kept = it.latest().storage.said();
+        let picked = helm.picked().map_or(0, |it| it.revision);
+        let quiet = |words: String| {
+            div().truncate().text_size(px(11.0)).text_color(theme.text3).child(words)
+        };
         let count = counted(it.history.len(), "revision");
         let count = quiet(format!("{count} kept, newest first, each in a {kept} of its own"));
-        let rows = it.history.iter().map(|record| {
-            let number =
-                div().flex_none().w(px(90.0)).child(format!("Revision {}", record.revision));
+        let rows = it.history.iter().enumerate().map(|(at, record)| {
+            let revision = record.revision;
+            let (is_picked, hovered) = (revision == picked, theme.row_hovered);
+            let number = div().flex_none().w(px(90.0)).child(format!("Revision {revision}"));
             let when = record.updated.map(|at| ago(at, now)).unwrap_or_default();
+            // The picked one against the one before it, any other against the picked one.
+            let (words, help) = match (is_picked, it.history.get(at + 1)) {
+                (false, _) => ("Compare", format!("Revision {revision} against {picked}")),
+                (true, Some(old)) => {
+                    let help = format!("Revision {revision} against {}", old.revision);
+                    ("Diff with Previous", help)
+                }
+                (true, None) => {
+                    ("Diff with Previous", "The oldest revision kept, against nothing".into())
+                }
+            };
+            let compares = move |this: &mut Self,
+                                 _: &gpui::ClickEvent,
+                                 window: &mut Window,
+                                 cx: &mut Context<Self>| {
+                cx.stop_propagation();
+                match is_picked {
+                    true => this.compare_with_previous(revision, window, cx),
+                    false => this.compare_with_picked(revision, window, cx),
+                }
+            };
+            let id = SharedString::from(format!("compare revision {revision}"));
+            let compare = push(words, false, theme)
+                .id(id.clone())
+                .debug_selector(move || id.to_string())
+                .h(px(20.0))
+                .text_size(px(11.0))
+                .tooltip(tip(help, theme))
+                .on_click(cx.listener(compares));
+            let id = SharedString::from(format!("revision {revision}"));
             div()
-                .debug_selector(|| format!("revision {}", record.revision))
+                .id(id.clone())
+                .debug_selector(move || id.to_string())
+                .role(Role::Row)
+                .aria_selected(is_picked)
                 .flex()
                 .items_center()
                 .gap(px(8.0))
-                .h(px(24.0))
+                .h(px(26.0))
+                .px(px(6.0))
+                .rounded(px(6.0))
+                .hover(move |it| it.bg(hovered))
+                .when(is_picked, |it| it.bg(theme.row_selected))
+                .on_click(cx.listener(move |this, _, _, cx| this.pick_revision(revision, cx)))
                 .child(icon(Icon::BACK_IN_TIME, px(11.0), theme.text3))
                 .child(number)
                 .child(div().flex_1().min_w_0().child(state(record, theme)))
                 .child(quiet(when).flex_none())
+                .child(compare)
         });
         let rows = rows.collect::<Vec<_>>();
-        let body = div().id("release").flex_1().min_h_0().overflow_y_scroll().p(px(12.0));
+        let body = div().id("release").size_full().overflow_y_scroll().p(px(12.0));
         let body = body.flex().flex_col().gap(px(4.0));
-        let body = body.child(caption("History", theme)).child(count).children(rows);
-        let all = div().debug_selector(|| "release detail".into()).size_full().flex().flex_col();
-        Some(all.child(head).child(body).into_any_element())
+        let body = body.child(caption("History", theme)).children(self.record_summary());
+        Some(body.child(count).children(rows).into_any_element())
     }
 }

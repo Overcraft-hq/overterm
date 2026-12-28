@@ -1,7 +1,9 @@
 //! Helm's releases as a cluster keeps them: a record for each revision, in a Secret or a
-//! ConfigMap. Its labels say all that is read here. What is in a record are a release's
-//! values, and nobody asks for those: a list of metadata has none.
+//! ConfigMap. Its labels say all that is listed. What is in a record are a release's
+//! values, and a list of metadata has none: one record is read whole where a person asks to
+//! see what is in it ([`opened`]).
 
+pub mod opened;
 pub mod reads;
 
 use overterm_kube_rows::ask::Ask;
@@ -28,6 +30,8 @@ pub enum Storage {
 pub struct Record {
     pub storage: Storage,
     pub namespace: String,
+    /// What its Secret or ConfigMap is called.
+    pub object: String,
     pub release: String,
     pub revision: u32,
     /// Helm's word: `deployed`, `superseded`, `failed`, `pending-upgrade`.
@@ -123,6 +127,7 @@ pub fn records(answer: &[u8], storage: Storage) -> Option<(Vec<Record>, Option<S
             status: said(it.labels.status).unwrap_or_else(|| "unknown".into()).to_lowercase(),
             updated: updated.or(created),
             namespace: it.namespace,
+            object: it.name,
         })
     };
     let records = list.items.into_iter().filter_map(record).collect();

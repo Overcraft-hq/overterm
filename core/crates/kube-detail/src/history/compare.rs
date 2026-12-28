@@ -64,7 +64,7 @@ pub fn elsewhere(here: &Object, there: &Object) -> Vec<Line> {
     changed(&crate::yaml::write(&here), &crate::yaml::write(&there))
 }
 
-fn changed(before: &str, after: &str) -> Vec<Line> {
+pub(crate) fn changed(before: &str, after: &str) -> Vec<Line> {
     let (before, after): (Vec<_>, Vec<_>) = (before.lines().collect(), after.lines().collect());
     let mut lines = shortened(lines(&before, &after));
     for line in &mut lines {

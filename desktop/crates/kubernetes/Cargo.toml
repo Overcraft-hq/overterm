@@ -33,6 +33,7 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+base64.workspace = true
 ghostty-config = { path = "../../../core/crates/ghostty-config" }
 gpui = { workspace = true, features = ["test-support"] }
 image = { workspace = true, features = ["png"] }

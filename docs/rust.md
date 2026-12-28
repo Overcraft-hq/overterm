@@ -2972,8 +2972,12 @@ cluster, kind and namespaces it looks at.
 - **An object says what is wrong with it** (`kube-detail`'s `health`): the findings of its own
   fields on its Overview, those that need other objects on the cluster's. Of the lists that
   are read for that only the fields that a check reads are kept (`health::slim`).
-- **Helm's releases are read by their records' labels alone** (`helm`), as metadata. A
-  record's values, chart and notes are in a Secret, and none is asked for.
+- **Helm's releases are listed by their records' labels alone** (`helm`), as metadata. What
+  is in a record is asked for by a press on Values, Manifest, Notes or a comparison: that one
+  Secret, for as long as its release is open on a page that shows. `kube-detail` masks it
+  before anything else sees it (`helm::opened`); a part of a manifest that can't be read
+  whole is left out, and said. On production the person is asked first, once. Of any other
+  Secret only the name is known.
 - **Who may reach a pod** (`reach`) is told by the standard NetworkPolicies and says so above
   each answer. A rule that can't be read allows nothing; what isn't known is undecided.
 - **Space is a glance** (`quick`): each part asked for once, and not for a row that somebody

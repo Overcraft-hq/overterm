@@ -345,6 +345,20 @@ fn the_releases() {
         it.helm_key("enter", cx);
     });
     drawn.keep("helm-dark");
+    let serves = |fake: &Fake| {
+        super::helm::releases(fake);
+        super::helm::records(fake);
+    };
+    let Some(mut drawn) = Drawn::over(true, "fake-dev", options(), serves) else { return };
+    drawn.update(|it, _, cx| it.show_section(crate::catalog::Section::Helm, cx));
+    drawn.until(|it, _| it.looks.as_ref().unwrap().helm.found.is_some());
+    drawn.update(|it, window, cx| {
+        it.helm_key("end", cx);
+        it.helm_key("enter", cx);
+        it.show_part(crate::helm::Part::Manifest, window, cx);
+    });
+    drawn.until(|it, _| super::helm::record(it).is_some());
+    drawn.keep("helm-manifest-dark");
 }
 
 #[test]

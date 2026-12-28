@@ -518,6 +518,7 @@ impl Page {
         self.set_filter("", cx);
         if let Some(looks) = &mut self.looks {
             (looks.list, looks.opened, looks.glance) = (None, None, None);
+            looks.helm.rest();
             looks.visits.leave();
         }
         self.empty();
@@ -686,6 +687,7 @@ impl Page {
             self.kind = name.to_owned();
             if let Some(looks) = &mut self.looks {
                 looks.glance = None;
+                looks.helm.rest();
             }
             self.says = None;
             // The words of a filter are about the kind it was typed for.

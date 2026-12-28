@@ -8,7 +8,7 @@ pub mod metrics;
 mod overview;
 mod reach;
 mod runs;
-mod text;
+pub mod text;
 pub mod usage;
 pub mod view;
 

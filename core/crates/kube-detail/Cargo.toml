@@ -10,6 +10,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# A Helm release's record: zipped JSON, in base64.
+base64.workspace = true
+flate2 = "1"
 # When a CronJob's schedule comes round, by the clocks of its zone.
 jiff.workspace = true
 # How an Argo CD application stands, by the same rules as its own section.
@@ -23,6 +26,8 @@ overterm-logs = { path = "../logs" }
 overterm-masking = { path = "../masking" }
 # Which text YAML would take for a number.
 regex.workspace = true
+# The YAML of a release's manifest, which is masked by what it says and not by its lines.
+saphyr-parser.workspace = true
 serde.workspace = true
 # An object is of any shape: it is held as it came, without what is never shown.
 serde_json = { workspace = true, features = ["raw_value"] }

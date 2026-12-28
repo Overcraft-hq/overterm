@@ -146,6 +146,8 @@ pub struct Clusters {
     /// What each cluster uses, for as long as a page looks at it.
     numbers: Vec<(overterm_kube::Context, u64, WeakEntity<Numbers>)>,
     shown: HashSet<EntityId>,
+    /// The contexts marked as production where a person said yes to reading Helm's records.
+    pub reads_releases: HashSet<String>,
     reading: Option<Task<()>>,
     writing: Option<Task<()>>,
     tells: mpsc::UnboundedSender<()>,
@@ -203,6 +205,7 @@ impl Clusters {
                 remembered: Remembered::default(),
                 numbers: Vec::new(),
                 shown: HashSet::new(),
+                reads_releases: HashSet::new(),
                 reading: None,
                 writing: None,
                 tells,

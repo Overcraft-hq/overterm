@@ -1,7 +1,7 @@
 //! The detail's frame: what shows, its tabs, and why there is nothing yet.
 
 use gpui::accesskit::Role;
-use gpui::{AnyElement, Context, Div, FontWeight, SharedString, div, prelude::*, px};
+use gpui::{AnyElement, Context, Div, FontWeight, SharedString, Stateful, div, prelude::*, px};
 use overterm_kube_detail::detail::State;
 use overterm_kube_detail::tab::Tab;
 use overterm_window::{ChromeTheme, Icon, button, color, icon, push, status, tip};
@@ -49,6 +49,35 @@ pub fn bar(theme: &ChromeTheme) -> Div {
         .border_color(theme.border)
         .text_size(px(11.0))
         .text_color(theme.text3)
+}
+
+/// One of those over a detail.
+pub fn tab(
+    title: &'static str,
+    help: impl Into<SharedString>,
+    is_shown: bool,
+    theme: &ChromeTheme,
+) -> Stateful<Div> {
+    let hovered = theme.row_hovered;
+    div()
+        .id(title)
+        .debug_selector(move || format!("tab {title}"))
+        .role(Role::Tab)
+        .aria_label(title)
+        .aria_selected(is_shown)
+        .flex()
+        .flex_none()
+        .items_center()
+        .h(px(24.0))
+        .px(px(8.0))
+        .rounded(px(6.0))
+        .text_color(theme.text2)
+        .hover(move |style| style.bg(hovered))
+        .when(is_shown, |it| {
+            it.bg(theme.row_selected).text_color(theme.text).font_weight(FontWeight::SEMIBOLD)
+        })
+        .tooltip(tip(help, theme))
+        .child(title)
 }
 
 /// Words in the middle of a tab that has nothing else.
@@ -168,29 +197,9 @@ impl Page {
         let tabs = Tab::of(&opened.place).map(|tab| {
             let (is_shown, title) = (tab == self.tab, tab.title());
             let key = key_of(tab).map(|it| format!(" ({it})")).unwrap_or_default();
-            let hovered = theme.row_hovered;
-            div()
-                .id(title)
-                .debug_selector(move || format!("tab {title}"))
-                .role(Role::Tab)
-                .aria_label(title)
-                .aria_selected(is_shown)
-                .flex()
-                .flex_none()
-                .items_center()
-                .h(px(24.0))
-                .px(px(8.0))
-                .rounded(px(6.0))
-                .text_color(theme.text2)
-                .hover(move |style| style.bg(hovered))
-                .when(is_shown, |it| {
-                    it.bg(theme.row_selected)
-                        .text_color(theme.text)
-                        .font_weight(FontWeight::SEMIBOLD)
-                })
-                .tooltip(tip(format!("{title}{key} — {{ and }} step through the tabs"), theme))
+            let help = format!("{title}{key} — {{ and }} step through the tabs");
+            self::tab(title, help, is_shown, theme)
                 .on_click(cx.listener(move |this, _, _, cx| this.show_tab(tab, cx)))
-                .child(title)
         });
         let row = div().flex_none().flex().flex_wrap().gap(px(4.0)).px(px(12.0)).pb(px(8.0));
         row.border_b_1().border_color(theme.border).children(tabs)

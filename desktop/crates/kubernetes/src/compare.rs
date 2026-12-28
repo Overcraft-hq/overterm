@@ -32,8 +32,31 @@ pub struct Compared {
     pub title: String,
     /// `None` while they are read.
     pub came: Option<Result<Rc<Vec<Line>>, String>>,
+    /// What isn't compared, and what isn't shown.
+    note: &'static str,
     scroll: UniformListScrollHandle,
     _reads: Task<()>,
+}
+
+impl Compared {
+    /// `reads`: both of them, and what isn't the same.
+    pub fn new(
+        title: String,
+        note: &'static str,
+        reads: impl Future<Output = Result<Vec<Line>, String>> + 'static,
+        cx: &mut Context<Page>,
+    ) -> Self {
+        let _reads = cx.spawn(async move |this, cx| {
+            let came = reads.await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(Over::Compared(it)) = &mut this.over {
+                    it.came = Some(came.map(Rc::new));
+                    cx.notify();
+                }
+            });
+        });
+        Self { title, came: None, note, scroll: UniformListScrollHandle::new(), _reads }
+    }
 }
 
 /// Where one is: `fake-dev/shop`.
@@ -146,17 +169,7 @@ impl Page {
             let second = object(second, &spoken, &theirs.name, there.namespace.as_deref())?;
             Ok(elsewhere(&first, &second))
         });
-        let _reads = cx.spawn(async move |this, cx| {
-            let came: Result<Vec<Line>, String> = reads.await;
-            let _ = this.update(cx, |this, cx| {
-                if let Some(Over::Compared(it)) = &mut this.over {
-                    it.came = Some(came.map(Rc::new));
-                    cx.notify();
-                }
-            });
-        });
-        let scroll = UniformListScrollHandle::new();
-        self.over = Some(Over::Compared(Compared { title, came: None, scroll, _reads }));
+        self.over = Some(Over::Compared(Compared::new(title, NOT_SHOWN, reads, cx)));
         cx.notify();
     }
 
@@ -201,7 +214,7 @@ impl Page {
             .gap(px(6.0))
             .pb(px(10.0))
             .child(head)
-            .child(small().px(px(12.0)).child(NOT_SHOWN))
+            .child(small().px(px(12.0)).child(it.note))
             .child(body)
             .child(small().px(px(12.0)).child("Any key closes this"))
     }
