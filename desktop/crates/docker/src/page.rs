@@ -36,6 +36,7 @@ pub enum Tab {
     Overview,
     Logs,
     Terminal,
+    Files,
     Inspect,
     Events,
 }
@@ -71,6 +72,7 @@ pub struct DockerPage {
     pub problem: Option<String>,
     pub logs: crate::logs::Logs,
     pub inspect: crate::inspect::Inspect,
+    pub files: crate::files::Files,
     _hears: [Subscription; 3],
 }
 
@@ -127,6 +129,7 @@ impl DockerPage {
             problem: None,
             logs,
             inspect,
+            files: crate::files::Files::default(),
             _hears,
         }
     }
@@ -316,6 +319,9 @@ impl DockerPage {
         if self.tab == Tab::Inspect {
             self.read_inspect(cx);
         }
+        if self.tab == Tab::Files {
+            self.read_files(cx);
+        }
         cx.notify();
     }
 
@@ -333,6 +339,9 @@ impl DockerPage {
         self.follow_logs(cx);
         if tab == Tab::Inspect {
             self.read_inspect(cx);
+        }
+        if tab == Tab::Files {
+            self.read_files(cx);
         }
         cx.notify();
     }

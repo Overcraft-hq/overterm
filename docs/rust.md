@@ -3490,6 +3490,14 @@ which section it shows and what the person made of each.
   and every address's password taken out (`overterm_docker::inspect::redacted`), folded by its
   structure (Fold: top-level keys, two levels, all; a double-click on an object's first line)
   and searched (↩ the next match; a fold opens around one). Copy takes the masked text.
+- **Files** (`f`, `files`): a container's folders a folder at a time, listed through `exec`
+  (`overterm_docker::exec`: `list_folder`, a read a read-only engine runs too; an image with no
+  shell said plainly). A file is saved to this computer where the person says (`read_entry`,
+  its archive); files and folders picked are copied into the folder shown, asked first with the
+  engine named (`copy_in`: one tar made in memory, `.DS_Store`, sockets and links above the
+  copy left here, over 512 MB refused for `docker cp` in a tab; `put_archive`). Changes is what
+  the engine says changed since it started. The fake engine answers `exec`, `archive` (HEAD,
+  GET, PUT) and `changes` from files a test gives it.
 - **The Logs tab is the shared log pane** (`overterm-log-pane`, `desktop/crates/logs`):
   Swift's `LogsPane` — the filter as words or a regular expression, picking or marking, the
   level, a merged feed's source, the errors strip and pins, Copy Lines, Save As, Follow Logs

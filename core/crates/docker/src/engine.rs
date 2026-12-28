@@ -310,6 +310,27 @@ impl Engine {
         Ok(response)
     }
 
+    /// A JSON body sent, `reading` for a call that changes nothing of the
+    /// person's (a listing's exec), which a read-only engine takes too.
+    pub(crate) async fn send_reading(
+        &self,
+        method: Method,
+        path: &str,
+        body: String,
+        reading: bool,
+    ) -> Result<Response, DockerError> {
+        self.send_as(method, path, &BTreeMap::new(), Some(body.into_bytes()), None, reading).await
+    }
+
+    /// Whether a write may go now, for one sent past `send`.
+    pub(crate) fn check_write_now(&self) -> Result<(), DockerError> {
+        self.check_write(&Method::PUT, false)
+    }
+
+    pub(crate) fn transport(&self) -> &Transport {
+        &self.transport
+    }
+
     /// A call whose answer is JSON.
     pub async fn get<T: DeserializeOwned>(
         &self,

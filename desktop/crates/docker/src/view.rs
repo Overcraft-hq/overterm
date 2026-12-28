@@ -269,6 +269,7 @@ impl DockerPage {
                     Tab::Logs => self.logs_tab(cx),
                     Tab::Terminal => self.terminal_tab(&container, cx),
                     Tab::Inspect => self.inspect_tab(cx),
+                    Tab::Files => self.files_tab(cx),
                     Tab::Events => self.events_tab(&container, cx),
                 };
                 (container.name(), body)
@@ -339,6 +340,7 @@ impl DockerPage {
                 .child(tab("Overview", Tab::Overview, "i", cx))
                 .child(tab("Logs", Tab::Logs, "l", cx))
                 .child(tab("Terminal", Tab::Terminal, "e", cx))
+                .child(tab("Files", Tab::Files, "f", cx))
                 .child(tab("Inspect", Tab::Inspect, "y", cx))
                 .child(tab("Events", Tab::Events, "v", cx))
         });
