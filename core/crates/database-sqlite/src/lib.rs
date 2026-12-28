@@ -13,6 +13,7 @@
 
 pub mod edit;
 pub mod file;
+mod manage;
 
 use std::ffi::{CStr, CString, c_int};
 use std::path::PathBuf;
@@ -327,6 +328,10 @@ impl Driver for SqliteDriver {
     }
 
     fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+
+    fn editing(&self) -> Option<&dyn overterm_database::editing::TableEditing> {
         Some(self)
     }
 }
