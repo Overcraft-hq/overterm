@@ -64,6 +64,6 @@ pub use left::Minds;
 pub use links::{Link, show};
 pub use page::Wishes;
 pub use panel::{ACTIVITY, Activity};
-pub use pills::free;
+pub use pills::{free, stop};
 pub use reads::Reads;
 pub use saying::Said;

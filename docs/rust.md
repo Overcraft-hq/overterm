@@ -114,6 +114,8 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/field` | one line to type in; Undo, Copy and their like, one set for all that has the keyboard |
 | `desktop/crates/ask-agent` | what the person hands an agent to look at: to which, with what, and the very text that is sent |
 | `desktop/crates/ask` | what an agent asks the person, as a card over its pane: what is an answer and what is none |
+| `desktop/crates/agents` | the agents of every window at a glance, a card a tab, and the board of tasks as the page's other view; the conversations that they had before |
+| `desktop/crates/usage` | what the agents used and what is left of their limits: the gauge at the strip's end, the view at the right, and what is told of a budget |
 | `desktop/crates/tasks` | New Task's sheet: what is asked, what is said while it is typed, the worktree made; the board of all tasks, and agents compared |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders, Overterm's own small files |
@@ -2262,6 +2264,87 @@ card says what is `overterm_agents::inbox`, the list and the view are
 - After the last answer the keyboard is the tab's again.
 - The choices stand in the agent's order, by their numbers as on its screen.
 
+### The agents at a glance
+
+⇧⌘A (Ctrl+Shift+X, then Shift+A): every tab of every window as a card, over the
+tabs. `t` leads to the board of tasks and back. It is one page with two views, and
+it opens with the agents until a person leaves it at the tasks: who opens it looks
+for who waits for him, and the board tells of one repository what is to be done with
+its worktrees. What a card says, and which comes first, is `overterm_agents::card`;
+the page is `desktop/crates/agents`, and what only the app knows it asks of `Source`.
+In what is remembered, and among a person's keys, it has the board's name.
+
+- **A question on a card is the Inbox's own** (`overterm_inbox::Asked`): which there
+  is, by `overterm_agents::inbox`, what must have been in sight before a yes, by
+  `Question::may_take`, and the answer by `Workspace::answer_agent`. A reply in words
+  is given in the Inbox or in the tab. The digits lead to a card's tab and never
+  answer: a choice is pressed, or taken from the card's menu.
+- **What an agent does is its log's** (`overterm_info::Logs::doing`), and only where it
+  is certain which log is its own: a Claude Code writes down its conversation, of two
+  Codexes in one folder nobody can say, and one that wasn't written to since the Codex
+  began is another's. Then the last lines of its screen are there, and a sentence that
+  says what they are.
+- What it uses is of it and all below it (`overterm_activity::tab::AgentUses`): CPU,
+  memory, both over 15 minutes, and what it serves. What isn't known isn't there; it
+  is never a zero.
+- **It reads only while the cards are on screen**: every two seconds, and after a
+  change of any window. The view that isn't shown reads nothing, and what was read is
+  let go of as the page goes.
+
+### The conversations they had before
+
+Sessions, in the sidebar: what Claude Code, Codex and opencode have kept of the
+repository that the tab in front is in, all of its worktrees, the newest first. The
+core is `overterm_usage::conversations` and `overterm_agents::conversations`; the panel
+is `sessions` in `desktop/crates/agents`, and the app's part of it is `earlier.rs`.
+
+- **It reads only while it is on screen**, every ten seconds, and of each log only what
+  is new. With `general.sessions` off nothing is read, of opencode's database neither.
+  That is opened for reading only; one that is there and can't be read is said to be, and
+  isn't one with nothing in it.
+- **Return goes on with one, or to the tab that has it** (Shift: in a new tab, whatever
+  runs). Which of both it is is read again at the press. It goes on by `Agents::start`
+  and no other way, so with what is refused an agent there, and in the folder in which it
+  was started: its agent finds it nowhere else. Where that folder is gone it says so and
+  starts nothing. One of a task that was begun behind its program's sandbox goes on behind
+  it. Pressed twice it is still one: two agents would write to one log.
+- **Which tab has one** is certain where the agent's process or its command line names
+  it. Else it is the newest of its folder that was written to since the agent runs, and
+  only if it is the only such agent there.
+- **Space reads one back** at the right (`transcript`): what was asked and said, and a
+  line for each tool. Its end comes first, and a page more as it is asked for. Nothing of
+  it is kept once it is closed. opencode's can't be read there, which it says.
+- A tab that was closed a moment ago, and whose agent runs on, comes back
+  (`overterm_window::go_to_tab`).
+
+### What the agents used, at a glance
+
+⌥⌘U (Ctrl+Shift+X, then U), or the gauge at the strip's end: the view at the right with
+each agent's limits, and what was used today, in 7 days or in 30, by day, project,
+session or model. What is read and what it means is `overterm-usage`'s
+(`What the agents used`, below); the view is `desktop/crates/usage`, with one `Usage` for
+the app, and `usage.rs` in `app` has the settings and what becomes of a budget.
+
+- **The gauge is the fullest of the windows that somebody works in** (`tightest`), over all
+  agents. One that has begun anew has no figure, and where all have it is a dash. A panel
+  has a gauge by `Panel::gauge`, which is none by default.
+- **Limits are read every two minutes while somebody could see them**: with the app in
+  front, or a figure in the menu bar. A budget is read behind other apps too. The first
+  reading is made as the app starts. The logs of a time are read only for a page on screen,
+  and the reading ends with it: when it is put away, and when its window closes, which says
+  nothing first.
+- **No server is asked.** Where `general.usageAsk` is on and Claude's figures are older than
+  ten minutes, its own command is run (`claude -p /usage`, `Asking`), as a person would, and
+  the file that it writes is read. `r` does so at once, whatever the setting.
+- **A sum is of the day on which it was read** (`Usage::spent`): after midnight it isn't
+  shown any more. The checkouts that a project is named by are read with it and never while
+  the page is drawn, when its own window can't be read.
+- **A budget that is passed** is told by a notice, once, and marks the tabs whose agents
+  spent it: by their conversation, or by their folder where nobody knows that. With
+  `general.usageBudgetStop` it is also asked whether to stop the agent of a task, in its
+  window, once nothing else is asked there; Stop Agent… is Activity's own, which asks again.
+  Tab Info has the budget of a task beside what a conversation cost.
+
 ### What the app says of a pane
 
 `Host::says_of` gives words for a pane's bar, with all of each over it, and
@@ -2296,8 +2379,7 @@ left, the agents, and New Window. A muted tab is in neither.
   moves under the pointer.
 - **A line leads somewhere or only says something.** The Swift app's lines for
   Activity, Disk, the usage, the clipboard and the settings come with
-  those pages (`Does`), and the agents' limits (`Known::limits`) with what reads
-  them.
+  those pages (`Does`). The agents' limits (`Known::limits`) are the gauge's own.
 - What stands beside it, when it is there and when the disk is said to be low
   follow the settings as they change.
 - The Dock's menu is made anew only when it says something else. GPUI keeps what
@@ -2684,7 +2766,7 @@ takes it back; any other key goes to the program, the first one before it.
 | Tab Info | ⌃⌘I | Ctrl+Shift+X, T | ours |
 | Kubernetes, Terraform | ⌥⌘J, ⌥⌘E | Ctrl+Shift+X, then J, E | ours |
 | Inbox | ⌘I | Ctrl+Shift+X, I | ours |
-| Tasks, the agents’ board | ⇧⌘A | Ctrl+Shift+X, Shift+A | ours |
+| Agents, and their tasks | ⇧⌘A | Ctrl+Shift+X, Shift+A | ours |
 | Every tab at once | ⇧⌘E | Ctrl+Shift+X, O | ours |
 | Back, forward over tabs | ⌃⌘[, ⌃⌘] | Ctrl+Shift+[, Ctrl+Shift+] | ours |
 | The next that needs you | ⌥⌘↓ | Ctrl+Shift+Y | ours |
@@ -2858,8 +2940,10 @@ it.
 | | Tab Peek | ⇧⌘E | the strip has two tabs | Ctrl+Shift+X, then O |
 | | Toggle Sidebar; Files; Tab List | ⌘B | always | Ctrl+Shift+B; the rail |
 | | Inbox | ⌘I | always | Ctrl+Shift+X, then I; the tray at the strip's end |
-| | Tasks; Compare Agents | ⇧⌘A | always | Ctrl+Shift+X, then Shift+A; the rail |
+| | Agents, and their tasks; Compare Agents | ⇧⌘A | always | Ctrl+Shift+X, then Shift+A; the rail |
 | | Activity; Activity Switcher; Activity: Listening; Free a Port…; Tell Me When a Port Listens…; Open a Port When It Listens…; Tell Me When a Port Is Free… | ⌥⌘A; ⌃⌘A | always | Ctrl+Shift+X, then A; Ctrl+Shift+G, then A; the rail's foot |
+| | Usage | ⌥⌘U | always | Ctrl+Shift+X, then U; the gauge at the strip's end |
+| | Sessions; Session | | always | the rail; the button at the strip's end |
 | | Kubernetes; Kubernetes Switcher; Terminal in Kubernetes Context…; Export List as CSV… | ⌥⌘J; ⌃⌘J | always | Ctrl+Shift+X, then J; Ctrl+Shift+G, then J; the rail |
 | | Terraform; Terraform Switcher; Terminal in Terraform Root…; Plan Terraform Root; Terraform Plan; Copy Terraform Plan Summary; Terraform: Every Checkout’s Roots | ⌥⌘E; ⌃⌘E | always | Ctrl+Shift+X, then E; Ctrl+Shift+G, then E; the rail |
 | Groups | Go to Group 1 … 9 | ⌃⌘1 … ⌃⌘9 | there is one at that place | Ctrl+Shift+G, 1 … 9 |

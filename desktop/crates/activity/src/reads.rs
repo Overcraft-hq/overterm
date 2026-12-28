@@ -35,6 +35,12 @@ pub struct Reads {
 }
 
 impl Reads {
+    /// How many of those run still that the agents of a tab left, as far as was read.
+    pub fn left_in(&self, tab: overterm_activity::context::TabId, cx: &App) -> usize {
+        let read = self.readings.read(cx).sampler().latest();
+        read.map_or(0, |read| self.holding.read(cx).left_in(tab, &read))
+    }
+
     pub fn new(
         readings: Entity<Readings>,
         hands: impl Hands,

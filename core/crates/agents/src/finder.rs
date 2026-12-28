@@ -24,14 +24,27 @@ pub fn is_missing(
     home: &Path,
     has: impl Fn(&Path, &str) -> bool,
 ) -> bool {
-    let name = agent.command();
-    let is_guarded = |it: &Path| {
-        cfg!(target_os = "macos") && GUARDED.iter().any(|name| it.starts_with(home.join(name)))
-    };
+    !folders(agent, path, home).iter().any(|it| is_guarded(it, home) || has(it, agent.command()))
+}
+
+/// Where it is, by the same folders in the same order. The guarded aren't looked into.
+pub fn find(
+    agent: Agent,
+    path: &OsStr,
+    home: &Path,
+    at: impl Fn(&Path, &str) -> Option<PathBuf>,
+) -> Option<PathBuf> {
+    let folders = folders(agent, path, home);
+    folders.iter().filter(|it| !is_guarded(it, home)).find_map(|it| at(it, agent.command()))
+}
+
+fn folders(agent: Agent, path: &OsStr, home: &Path) -> Vec<PathBuf> {
     let known = CLAUDES.iter().filter(|_| agent == Agent::Claude).map(|it| home.join(it));
-    let folders: Vec<PathBuf> =
-        std::env::split_paths(path).filter(|it| it.is_absolute()).chain(known).collect();
-    !folders.iter().any(|it| is_guarded(it) || has(it, name))
+    std::env::split_paths(path).filter(|it| it.is_absolute()).chain(known).collect()
+}
+
+fn is_guarded(folder: &Path, home: &Path) -> bool {
+    cfg!(target_os = "macos") && GUARDED.iter().any(|name| folder.starts_with(home.join(name)))
 }
 
 #[cfg(test)]

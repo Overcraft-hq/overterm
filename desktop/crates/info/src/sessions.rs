@@ -2,6 +2,7 @@
 //! that Claude Code and Codex write themselves. They are read on a thread of
 //! their own, the first time as a whole and then where they have grown.
 
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -11,18 +12,20 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use overterm_activity::agent::Agent;
 use overterm_activity::process::Id;
-use overterm_activity::snapshot::Snapshot;
+use overterm_activity::snapshot::{PaneSlice, Snapshot};
 use overterm_activity::tab::TabRuns;
+use overterm_agents::card::log_of;
 use overterm_agents::logs::{self, Claude as Runs};
 use overterm_usage::claude::Claude;
 use overterm_usage::codex::Codex;
+use overterm_usage::doing::{Doing, Sessions};
 use overterm_usage::places::Places;
 use overterm_usage::spending::Spending;
 use overterm_usage::totals::{Sum, Totals};
 
 /// An agent that runs in one of the tab's panes.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Asked {
+pub struct Asked {
     /// The pane's name, as its programs carry it.
     pub tag: Arc<str>,
     pub agent: Agent,
@@ -31,7 +34,7 @@ pub(crate) struct Asked {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Process {
+pub struct Process {
     pid: u32,
     /// In microseconds since 1970.
     started: u64,
@@ -42,12 +45,17 @@ impl Process {
         let started = snapshot.wall_of(id).as_microsecond();
         Self { pid: id.pid, started: started.try_into().unwrap_or_default() }
     }
+
+    /// It had begun by then.
+    fn runs_at(self, at: Timestamp) -> bool {
+        u64::try_from(at.as_microsecond()).is_ok_and(|at| at >= self.started)
+    }
 }
 
-/// Whose logs are to be read: the agents of the tab, and every other Claude Code
+/// Whose logs are to be read: the agents of a tab or of all, and every other Claude Code
 /// that runs. Two of them may be in one folder, and each is to have its own.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Question {
+pub struct Question {
     pub agents: Vec<Asked>,
     others: Vec<Process>,
 }
@@ -61,7 +69,22 @@ impl Question {
             let folder = pane.lines.iter().find(|it| it.id == id)?.folder.as_ref()?.into();
             Some(Asked { tag: tag.clone(), agent, process: Process::of(id, snapshot), folder })
         };
-        let agents: Vec<Asked> = runs.panes.iter().filter_map(|it| asked(&it.tag)).collect();
+        Self::with_others(runs.panes.iter().filter_map(|it| asked(&it.tag)).collect(), snapshot)
+    }
+
+    /// Of every pane that was read. One whose folder isn't known yet comes with a later
+    /// reading that looks at it closely.
+    pub fn of_all(snapshot: &Snapshot) -> Self {
+        let asked = |pane: &PaneSlice| {
+            let (id, agent) = pane.agent?;
+            let folder = snapshot.facts.get(&id)?.folder.as_ref()?.path()?.into();
+            let process = Process::of(id, snapshot);
+            Some(Asked { tag: pane.tag.clone(), agent, process, folder })
+        };
+        Self::with_others(snapshot.panes.iter().filter_map(asked).collect(), snapshot)
+    }
+
+    fn with_others(agents: Vec<Asked>, snapshot: &Snapshot) -> Self {
         let is_claude = |name: &str| Agent::of_process(name) == Some(Agent::Claude);
         let mut others: Vec<Process> = Vec::new();
         if agents.iter().any(|it| it.agent == Agent::Claude) {
@@ -104,6 +127,8 @@ struct Inner {
     find: Option<Box<dyn FnOnce() -> Places + Send>>,
     claude: Claude,
     codex: Codex,
+    /// Their ends, for what each does now.
+    ends: Sessions,
 }
 
 impl Logs {
@@ -115,7 +140,8 @@ impl Logs {
     ) -> Self {
         let find = move || Places::find(&home, variable);
         let (claude, codex) = (Claude::new(Vec::new()), Codex::new(Vec::new()));
-        Self(Arc::new(Mutex::new(Inner { find: Some(Box::new(find)), claude, codex })))
+        let ends = Sessions::default();
+        Self(Arc::new(Mutex::new(Inner { find: Some(Box::new(find)), claude, codex, ends })))
     }
 
     /// What one conversation has used: `session`, by the agent's own name for it, else the
@@ -149,6 +175,39 @@ impl Logs {
             Used::So { sum, .. } => Some(sum),
             Used::Unread | Used::Unknown => None,
         }
+    }
+
+    /// What each does now, by its pane's name. One isn't among them whose log isn't read,
+    /// or where nobody can say which is its own: another's words are never shown for them.
+    /// For a thread that may wait.
+    pub fn doing(&self, question: &Question, cancel: &AtomicBool) -> HashMap<Arc<str>, Doing> {
+        let mut inner = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        inner.finds();
+        let Inner { claude, codex, ends, .. } = &mut *inner;
+        let mut claudes = whose(question, claude).into_iter();
+        let codexes = |folder: &Path| {
+            let of = question.agents.iter().filter(|it| it.agent == Agent::Codex);
+            of.filter(|it| it.folder == folder).count()
+        };
+        let (mut all, mut logs) = (HashMap::new(), Vec::new());
+        for Asked { tag, agent, process, folder } in &question.agents {
+            let log = match agent {
+                Agent::Claude => claudes.next().flatten(),
+                // Its process doesn't say which conversation it has.
+                Agent::Codex if codexes(folder) == 1 => codex.newest_in(&folder.to_string_lossy()),
+                _ => None,
+            };
+            let Some((of, log)) = log_of(*agent).zip(log) else { continue };
+            let doing = ends.doing(of, &log, cancel);
+            // Not written to since it was started: an earlier one's.
+            let is_its_own = |it: &Doing| {
+                *agent != Agent::Codex || it.updated.is_some_and(|it| process.runs_at(it))
+            };
+            all.extend(doing.filter(is_its_own).map(|it| (tag.clone(), it)));
+            logs.push(log);
+        }
+        ends.forget_all_but(logs.iter().map(PathBuf::as_path));
+        all
     }
 
     pub fn reads(agent: Agent) -> bool {

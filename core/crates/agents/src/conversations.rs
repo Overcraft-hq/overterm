@@ -118,6 +118,11 @@ impl Filter {
         Self { words: typed.split_whitespace().map(str::to_owned).collect() }
     }
 
+    /// It keeps everything.
+    pub fn is_empty(&self) -> bool {
+        self.words.is_empty()
+    }
+
     /// Whether each word is in its title, its request, its folder or its agent's
     /// name, however it is written: `cafe` finds `Café`.
     pub fn keeps(&self, it: &Listed) -> bool {

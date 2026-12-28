@@ -508,9 +508,16 @@ impl Strip {
     fn asides(&self, it: &Workspace, cx: &Context<Self>) -> Option<Div> {
         let shown = it.shown_aside().map(|it| it.about().id);
         let one = |about: &'static About| {
-            let says = with_key(about.name, keys::words_of_panel(about, cx));
+            let key = keys::words_of_panel(about, cx);
             let is_shown = shown == Some(about.id);
-            button(about.id, about.icon, px(28.0), says, &it.theme)
+            let gauge = it.panel(about.id).and_then(|it| it.gauge(cx));
+            let says =
+                gauge.as_ref().map_or_else(|| SharedString::from(about.name), |it| it.says.clone());
+            button(about.id, about.icon, px(28.0), with_key(&says, key), &it.theme)
+                .when_some(gauge, |button, it| {
+                    let words = div().text_size(px(12.0)).text_color(it.ink).child(it.words);
+                    button.w_auto().px(px(6.0)).gap(px(4.0)).child(words.flex_none())
+                })
                 .debug_selector(|| format!("aside {}", about.id))
                 .when(is_shown, |button| button.bg(it.theme.row_selected))
                 .aria_toggled(if is_shown { Toggled::True } else { Toggled::False })

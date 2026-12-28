@@ -5047,6 +5047,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-agents-view"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "ghostty-config",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "jiff 1.1.1",
+ "overterm-activity",
+ "overterm-agents",
+ "overterm-chart-view",
+ "overterm-database",
+ "overterm-database-sqlite",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-inbox",
+ "overterm-info",
+ "overterm-layout",
+ "overterm-resource-list",
+ "overterm-tasks",
+ "overterm-tasks-view",
+ "overterm-terminal",
+ "overterm-usage",
+ "overterm-window",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-answers"
 version = "0.0.0"
 dependencies = [
@@ -5148,6 +5179,7 @@ dependencies = [
  "overterm-activity-page",
  "overterm-agent-tools",
  "overterm-agents",
+ "overterm-agents-view",
  "overterm-api-page",
  "overterm-ask",
  "overterm-ask-agent",
@@ -5194,6 +5226,7 @@ dependencies = [
  "overterm-terraform-view",
  "overterm-text",
  "overterm-usage",
+ "overterm-usage-view",
  "overterm-window",
  "raw-window-handle",
  "serde",
@@ -6694,6 +6727,28 @@ dependencies = [
  "proptest",
  "regex",
  "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "overterm-usage-view"
+version = "0.0.0"
+dependencies = [
+ "ghostty-config",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "jiff 1.1.1",
+ "overterm-activity",
+ "overterm-agents",
+ "overterm-fonts",
+ "overterm-platform",
+ "overterm-resource-list",
+ "overterm-terminal",
+ "overterm-usage",
+ "overterm-window",
  "serde_json",
  "tempfile",
 ]

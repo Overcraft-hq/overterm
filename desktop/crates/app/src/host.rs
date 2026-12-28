@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::hash::{DefaultHasher, Hasher as _};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ghostty_config::Action;
@@ -18,6 +19,7 @@ use gpui::{
 use overterm_activity::agent::Agent;
 use overterm_activity_page::{ACTIVITY, Activity, Link};
 use overterm_agents::start::Conversation;
+use overterm_agents_view::{AGENTS, Agents, SESSION, SESSIONS, Shows};
 use overterm_api_page::{API, ApiPanel};
 use overterm_browser_column::{BROWSER, BROWSER_PAGE, BrowserPanel, Store};
 use overterm_checkpoints_view::{CHECKPOINTS, Checkpoints};
@@ -33,9 +35,10 @@ use overterm_info::{Seen, Shown, TabInfo};
 use overterm_kubernetes::{KUBERNETES, Kubernetes, Typed};
 use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
 use overterm_platform::Folder;
-use overterm_tasks_view::{BOARD, COMPARISON};
+use overterm_tasks_view::COMPARISON;
 use overterm_terminal::{Named, TerminalPane, TerminalSettings};
 use overterm_terraform_view::{EVERY, EveryRoot, PLAN, Plans, ROOTS, Roots};
+use overterm_usage_view::{Page as UsagePage, USAGE};
 use overterm_window::{
     About, Corner, Entry, Front, Host, Item, Left, MenuItem, Moment, Panel, Recalled, Row, Says,
     TAB_LIST, TabList, Takes, TellCheckout, Where, Wishes, Word, WordIs, Workspace,
@@ -56,12 +59,13 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 19] = [
+pub static PANELS: [&About; 22] = [
     &FILES,
     &TAB_LIST,
+    &SESSIONS,
     &INBOX,
     &CHECKPOINTS,
-    &BOARD,
+    &AGENTS,
     &COMPARISON,
     &ACTIVITY,
     &DISK,
@@ -76,6 +80,8 @@ pub static PANELS: [&About; 19] = [
     &PLAN,
     &BROWSER,
     &BROWSER_PAGE,
+    &SESSION,
+    &USAGE,
 ];
 
 impl Host for Editing {
@@ -206,6 +212,19 @@ impl Host for Editing {
         let checkpoints = Checkpoints::new(records, cx);
         let shown = Rc::new(crate::tasks::Shown(self.clone()));
         let (board, comparison) = overterm_tasks_view::panels(shown, cx);
+        let reads = overterm_agents_view::Reads {
+            readings: self.panes.read(cx).readings().clone(),
+            logs: self.logs.clone(),
+            source: Rc::new(Glance(self.clone())),
+        };
+        let agents = Agents::new(reads, board, cx);
+        let usage = UsagePage::new(
+            self.usage.clone(),
+            self.launch.platform.folders().path(Folder::Home),
+            cx,
+        );
+        let earlier = Rc::new(crate::earlier::Earlier::new(self.clone()));
+        let (sessions, session) = overterm_agents_view::earlier(earlier, window, cx);
         let home = self.launch.platform.folders().path(Folder::Home).to_owned();
         let types: overterm_kubernetes::Types =
             Rc::new(move |workspace, typed, window, cx| match typed {
@@ -262,9 +281,10 @@ impl Host for Editing {
         vec![
             Rc::new(files),
             Rc::new(TabList::new(cx)),
+            Rc::new(sessions),
             Rc::new(Inbox::showing(left_behind, cx)),
             Rc::new(checkpoints),
-            Rc::new(board),
+            Rc::new(agents),
             Rc::new(comparison),
             Rc::new(activity),
             Rc::new(disk),
@@ -279,6 +299,8 @@ impl Host for Editing {
             Rc::new(plans),
             Rc::new(browser.page()),
             Rc::new(browser),
+            Rc::new(session),
+            Rc::new(usage),
         ]
     }
 
@@ -369,6 +391,7 @@ impl Host for Editing {
                 has_disk: it.checkout(about).is_some() && settings.read(cx).disk().is_on,
                 home: home.clone(),
                 theme: Some(*it.theme()),
+                budget: crate::usage::budget(settings.read(cx)),
             }
         };
         // This window is at work now: its tabs are told of right after.
@@ -471,6 +494,36 @@ impl Host for Editing {
             Action::ReloadConfig => self.configuration.update(cx, Configuration::reload),
             _ => {}
         }
+    }
+}
+
+/// What the agents' cards ask of the app.
+struct Glance(Editing);
+
+impl overterm_agents_view::Source for Glance {
+    fn tag(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Option<Arc<str>> {
+        self.0.panes.read(cx).tag(terminal)
+    }
+
+    fn status(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Option<SharedString> {
+        self.0.agents.read(cx).says_of(terminal).card
+    }
+
+    fn left_behind(&self, tab: TabId, cx: &App) -> usize {
+        self.0.reads.left_in(overterm_activity::context::TabId(tab.number()), cx)
+    }
+
+    fn has_activity(&self, cx: &App) -> bool {
+        self.0.settings.read(cx).activity().is_on
+    }
+
+    fn shows(&self, what: Shows, window: &mut Window, cx: &mut App) {
+        let id = |tab: TabId| overterm_activity::context::TabId(tab.number());
+        let link = match what {
+            Shows::Activity(tab) => Link::Tab(id(tab)),
+            Shows::LeftBehind(tab) => Link::LeftBehind(id(tab)),
+        };
+        overterm_activity_page::show(link, window, cx);
     }
 }
 

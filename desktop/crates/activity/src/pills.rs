@@ -10,6 +10,7 @@ use std::time::Duration;
 use gpui::{App, ClipboardItem, Context, Entity, EntityId, SharedString, Task, WeakEntity, Window};
 use overterm_activity::context::TabId;
 use overterm_activity::ports::{Listening, listening};
+use overterm_activity::process::Id;
 use overterm_activity::sampler::Want;
 use overterm_activity::snapshot::{Demand, Level};
 use overterm_activity::sockets::Protocol;
@@ -355,6 +356,12 @@ fn lines(it: &Listening, tag: Arc<str>, tab: Option<TabId>, has_page: bool) -> V
         lines.push(MenuItem::new("Show in Activity", shows).into());
     }
     lines
+}
+
+/// Stops a process as the page's own Stop does: it is asked over this window first, and is
+/// that very process or none.
+pub fn stop(id: Id, window: &mut Window, cx: &mut App) {
+    on_own_page(window, cx, move |page, window, cx| page.end(id, window, cx));
 }
 
 /// Frees a port that a tab of this window has: asked about over that tab. One

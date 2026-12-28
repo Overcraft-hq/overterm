@@ -16,6 +16,7 @@ mod diagnose;
 mod document;
 #[cfg(test)]
 mod e2e;
+mod earlier;
 mod editing;
 #[cfg(target_os = "macos")]
 mod glance;
@@ -36,6 +37,7 @@ mod settings;
 mod taking;
 mod tasks;
 mod terraform;
+mod usage;
 
 use config::Configuration;
 use editing::{Asked, Editing};

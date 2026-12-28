@@ -33,6 +33,7 @@ overterm-activity = { path = "../../../core/crates/activity" }
 overterm-activity-page = { path = "../activity" }
 overterm-agent-tools = { path = "../../../core/crates/agent-tools" }
 overterm-agents = { path = "../../../core/crates/agents" }
+overterm-agents-view = { path = "../agents" }
 overterm-ask = { path = "../ask" }
 overterm-ask-agent = { path = "../ask-agent" }
 overterm-bridge = { path = "../../../core/crates/bridge" }
@@ -77,6 +78,7 @@ overterm-tasks-view = { path = "../tasks" }
 overterm-text = { path = "../../../core/crates/text" }
 overterm-terminal = { path = "../terminal" }
 overterm-usage = { path = "../../../core/crates/usage" }
+overterm-usage-view = { path = "../usage" }
 overterm-window = { path = "../window" }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
