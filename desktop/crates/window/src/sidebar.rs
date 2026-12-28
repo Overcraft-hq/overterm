@@ -205,7 +205,11 @@ impl Workspace {
     ) {
         if self.page != page {
             self.page = page;
-            self.put_view_away(window, cx);
+            // A page that came takes its room; one that goes gives it to the
+            // view that sent it away.
+            if page.is_some() {
+                self.put_view_away(window, cx);
+            }
             self.settle(window, cx);
             self.focus_front(window, cx);
         }

@@ -734,10 +734,11 @@ fn a_view_at_the_right() {
             let suffix = if dark { "dark" } else { "light" };
             let picture = shot.picture(&format!("aside-{how}-{suffix}"));
             let theme = ChromeTheme::of_terminal(&settings(dark));
-            // Its card, from the strip down to the gap.
+            // Its card, from the strip down to the gap: narrower beside a narrow
+            // terminal, which it never covers.
             let place =
-                Bounds::new(gpui::point(px(width - 390.0), px(80.0)), size(px(360.0), px(440.0)));
-            let all = (picture.width() as f32 / width).powi(2) * 360.0 * 440.0;
+                Bounds::new(gpui::point(px(width - 330.0), px(80.0)), size(px(300.0), px(440.0)));
+            let all = (picture.width() as f32 / width).powi(2) * 300.0 * 440.0;
             let ground = count(&picture, place, width, theme.card) as f32;
             assert!(ground > all * 0.98, "{how}: {ground} of {all}");
         }
