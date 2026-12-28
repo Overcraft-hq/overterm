@@ -14,6 +14,7 @@ pub mod clickhouse_edit;
 pub mod clickhouse_monitor;
 pub mod clickhouse_users;
 pub mod connect;
+mod document_manage;
 pub mod dynamo;
 pub mod dynamo_edit;
 pub mod dynamo_monitor;

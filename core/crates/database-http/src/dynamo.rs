@@ -69,6 +69,10 @@ impl DynamoDb {
         })
     }
 
+    pub(crate) fn config(&self) -> &Connection {
+        &self.config
+    }
+
     /// The connection's region, else its profile's, else us-east-1.
     pub fn region(&self) -> String {
         let region = self.config.location.trim();
@@ -145,7 +149,7 @@ impl DynamoDb {
         Ok(object(serde_json::from_slice(&response.body).unwrap_or_default()))
     }
 
-    async fn describe(&self, table: &str) -> Result<Map<String, Value>, DatabaseError> {
+    pub(crate) async fn describe(&self, table: &str) -> Result<Map<String, Value>, DatabaseError> {
         let answer = self.call("DescribeTable", json!({"TableName": table})).await?;
         Ok(object(answer.get("Table").cloned().unwrap_or_default()))
     }
@@ -265,6 +269,10 @@ impl DynamoDb {
 
 impl Driver for DynamoDb {
     fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+
+    fn editing(&self) -> Option<&dyn overterm_database::editing::TableEditing> {
         Some(self)
     }
 
