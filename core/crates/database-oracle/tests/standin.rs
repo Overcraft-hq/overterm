@@ -519,6 +519,15 @@ async fn statements(mut socket: Box<dyn Io>, behaviour: Behaviour) {
                 w.bytes(b"DUAL");
                 error(&mut w, 1403, "ORA-01403: no data found", 13, 1);
             }
+            (94, "SELECT 'after a cancel' FROM dual") => {
+                // Another session cancelled this one while it was idle: its
+                // break went out of band, so the first thing in band is the
+                // server's reset; the client's reset, then the error.
+                send(&mut socket, &packet::frame(packet::MARKER, 0, &[1, 0, 2], true)).await;
+                let reset = packet::read(&mut socket, true).await.unwrap();
+                assert_eq!((reset.kind, reset.payload[2]), (packet::MARKER, packet::MARKER_RESET));
+                error(&mut w, 1013, "ORA-01013: User requested cancel of current operation.", 0, 0);
+            }
             (94, sql) if sql.starts_with("UPDATE") => error(&mut w, 0, "", 0, 3),
             (9, _) => {
                 // Logoff.
@@ -1193,4 +1202,28 @@ fn a_read_only_connection_stops_no_session() {
         Err(DatabaseError::ReadOnly("CANCEL SQL".into()))
     );
     assert!(!behaviour.seen.lock().unwrap().iter().any(|it| it.contains("ALTER SYSTEM")));
+}
+
+/// A real 23ai, cancelled by another session while idle (the Server page's
+/// Cancel Statement…), sent its break out of band: the next request met the
+/// server's reset first, and waiting for a second one hung the connection.
+/// Now that statement is ORA-01013 and the session goes on.
+#[test]
+fn a_cancel_while_idle_is_said_and_the_session_goes_on() {
+    let (runtime, port) = start(Behaviour::default());
+    let driver = OracleDriver::new(config(port, PASSWORD), runtime.handle().clone());
+    block_on(driver.connect()).expect("signed in");
+    let said = runtime.block_on(async {
+        tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            driver.execute("SELECT 'after a cancel' FROM dual", 10),
+        )
+        .await
+    });
+    assert_eq!(
+        said.expect("answered, not hung"),
+        Err(DatabaseError::failed("ORA-01013: User requested cancel of current operation."))
+    );
+    let hello = block_on(driver.execute("SELECT 'hello' FROM dual", 10)).expect("rows");
+    assert_eq!(hello.rows, [[Some("hello".to_string())]]);
 }

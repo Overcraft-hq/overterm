@@ -98,3 +98,39 @@ fn a_real_server_answers_in_text() {
     block_on(driver.tables(&schemas[0])).expect("tables");
     block_on(driver.close());
 }
+
+/// The Server page against the real server, whoever signs in: each part
+/// read, or refused with the GRANT that would open it; with v$session,
+/// this connection's own session among the others, never stopped from here.
+#[test]
+fn the_server_page() {
+    use overterm_database::monitoring::Monitored;
+    let Some(config) = configured() else { return };
+    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+    let driver = OracleDriver::new(config, runtime.handle().clone());
+    block_on(driver.connect()).expect("signed in");
+    let page = driver.monitoring().expect("Oracle has a page");
+    let overview = block_on(page.overview()).expect("an overview");
+    assert_eq!(overview.facts[0].title, "Version");
+    let refused = |gap: &overterm_database::monitoring::MonitorGap| {
+        assert!(gap.fix.as_deref().is_some_and(|it| it.contains("GRANT")), "{gap:?}")
+    };
+    match block_on(page.activity()).expect("activity") {
+        Monitored::Value(sessions) => {
+            let own = sessions.iter().find(|it| it.is_own).expect("this connection's own session");
+            assert_eq!(
+                block_on(page.stop_session(&own.id, true)).unwrap_err().to_string(),
+                "That is this connection's own session."
+            );
+        }
+        Monitored::Unavailable(gap) => refused(&gap),
+    }
+    if let Monitored::Unavailable(gap) = block_on(page.slow_queries()).expect("slow queries") {
+        refused(&gap);
+    }
+    if let Monitored::Unavailable(gap) = block_on(page.locks()).expect("locks") {
+        refused(&gap);
+    }
+    let Monitored::Value(_) = block_on(page.sizes()).expect("sizes") else { panic!() };
+    block_on(driver.close());
+}
