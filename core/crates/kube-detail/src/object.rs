@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 
 /// `kubectl`'s own copy of what was applied: the whole object again, a Secret's values with
 /// it.
-const APPLIED: &str = "kubectl.kubernetes.io/last-applied-configuration";
+pub(crate) const APPLIED: &str = "kubectl.kubernetes.io/last-applied-configuration";
 
 /// One object, without what is never shown: `kubectl`'s copy of it, and who wrote which
 /// field, of which only [`Writer`]s stay.
@@ -16,6 +16,8 @@ const APPLIED: &str = "kubectl.kubernetes.io/last-applied-configuration";
 pub struct Object {
     json: Value,
     pub writers: Vec<Writer>,
+    /// Whether anything was taken out: there is more to it as it was served.
+    pub has_more: bool,
 }
 
 /// Who wrote some of an object's fields last: which, by their names only.
@@ -59,8 +61,11 @@ impl Object {
         if json["metadata"]["name"].as_str().is_none_or(str::is_empty) {
             return Err(Refused::Malformed);
         }
+        let metadata = &json["metadata"];
+        let has_more =
+            !metadata["managedFields"].is_null() || !metadata["annotations"][APPLIED].is_null();
         let writers = strip(&mut json).map(|it| Writer::all(&it)).unwrap_or_default();
-        Ok(Self { json, writers })
+        Ok(Self { json, writers, has_more })
     }
 
     pub fn json(&self) -> &Value {

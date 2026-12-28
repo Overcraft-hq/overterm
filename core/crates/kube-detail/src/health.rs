@@ -21,6 +21,7 @@ use crate::tree::reads::{Reads, What};
 use crate::tree::uses::{backends, has_port};
 
 pub mod report;
+mod slim;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Severity {
@@ -114,11 +115,14 @@ pub struct Finding {
     pub about: Link,
     /// `container web has no readiness probe: it gets traffic before it is ready`.
     pub sentence: String,
+    /// Flux itself says that it failed, and doesn't wait for another object.
+    pub is_flux_failing: bool,
 }
 
 impl Finding {
     fn new(check: Check, about: &Link, sentence: impl Into<String>) -> Self {
-        Self { check, about: about.clone(), sentence: sentence.into() }
+        let (about, sentence) = (about.clone(), sentence.into());
+        Self { check, about, sentence, is_flux_failing: false }
     }
 
     /// `deployment/web`.
@@ -192,7 +196,7 @@ pub fn of(object: &Value, now: i64) -> Vec<Finding> {
     own
 }
 
-fn link(object: &Value) -> Link {
+pub(crate) fn link(object: &Value) -> Link {
     let (metadata, of) = (&object["metadata"], |it: &Value| said(it));
     let namespace = metadata["namespace"].as_str();
     Link::new(&of(&object["apiVersion"]), &of(&object["kind"]), namespace, &of(&metadata["name"]))
@@ -397,7 +401,10 @@ fn not_ready(object: &Value, about: &Link) -> Option<Finding> {
     }
     let why = why.filter(|_| !is_built_in(about.group()))?;
     let says = format!("its Ready condition is False{}", after(&why));
-    Some(Finding::new(Check::NotReady, about, says))
+    let reason = ready.and_then(|it| text(&it["reason"]));
+    let is_blocked = matches!(reason, Some("DependencyNotReady" | "ArtifactFailed"));
+    let is_flux_failing = about.group().ends_with(".toolkit.fluxcd.io") && !is_blocked;
+    Some(Finding { is_flux_failing, ..Finding::new(Check::NotReady, about, says) })
 }
 
 /// The generation of a Flux object, and the older one that Flux last looked at. One that is
@@ -461,7 +468,7 @@ fn unanswered<'a>(
 }
 
 /// How a CronJob's newest runs went.
-fn failed_runs(about: &Link, runs: &[runs::Run]) -> Option<Finding> {
+pub(crate) fn failed_runs(about: &Link, runs: &[runs::Run]) -> Option<Finding> {
     let latest = runs.iter().find(|it| it.is_finished())?;
     let streak = runs::failed_in_a_row(runs);
     let runs::Outcome::Failed(why) = &latest.outcome else { return None };
@@ -506,4 +513,4 @@ pub(crate) fn joined(mut own: Vec<Finding>, related: &[Finding]) -> Vec<Finding>
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

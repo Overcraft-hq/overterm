@@ -1,6 +1,7 @@
 //! One object beside the list: what is asked for it, and only while it is looked at.
 
 use overterm_kube_detail::detail::Logs;
+use overterm_kube_detail::object::Link;
 use overterm_kube_detail::tab::Tab;
 use overterm_kube_fake::Reply;
 use serde_json::{Value, json};
@@ -104,7 +105,7 @@ impl Stage {
         self.until("the deployments", |it| it.names() == ["cart"]);
     }
 
-    fn opened(&mut self) -> Option<String> {
+    pub fn opened(&mut self) -> Option<String> {
         self.update(|it, _, _| it.opened_detail().map(|it| it.place.name.clone()))
     }
 
@@ -114,7 +115,7 @@ impl Stage {
         })
     }
 
-    fn log(&mut self) -> String {
+    pub fn log(&mut self) -> String {
         self.update(|it, _, cx| it.log_text(cx))
     }
 
@@ -216,6 +217,47 @@ fn what_is_shown_has_no_secret_in_it(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn it_is_shown_as_served_where_that_is_asked_for(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    stage.deployments();
+    stage.keys("down");
+    stage.types("i");
+    let served = |it: &mut Stage| {
+        it.update(|it, _, _| {
+            let served = it.opened_detail()?.served.as_ref()?;
+            Some(served.came.as_ref()?.as_ref().ok()?.whole())
+        })
+    };
+    stage.until("its YAML is drawn", |it| it.cx.debug_bounds("as served").is_some());
+    let gets =
+        |it: &Stage| it.fake.asked().iter().filter(|it| it.ends_with("/deployments/cart")).count();
+    let before = gets(&stage);
+    stage.waits();
+    assert_eq!((gets(&stage), served(&mut stage)), (before, None));
+    stage.press("as served");
+    stage.until("it is read", |it| served(it).is_some());
+    let text = served(&mut stage).unwrap();
+    assert!(text.contains("last-applied"), "{text}");
+    assert!(!text.contains("hunter22") && !text.contains("ghp_fake"), "{text}");
+    assert_eq!(gets(&stage), before + 1);
+    // Another tab, and a page that goes, let go of it; so does a second press.
+    stage.types("v");
+    stage.types("i");
+    assert_eq!(served(&mut stage), None);
+    for goes in [true, false] {
+        stage.press("as served");
+        stage.until("it is read", |it| served(it).is_some());
+        if goes {
+            stage.toggle();
+            stage.toggle();
+        } else {
+            stage.press("as served");
+        }
+        assert_eq!(served(&mut stage), None);
+    }
+}
+
+#[gpui::test]
 fn a_pod_opens_at_its_log(cx: &mut TestAppContext) {
     let mut stage = Stage::spoken(cx);
     stage.keys("down enter");
@@ -242,6 +284,63 @@ fn a_pod_opens_at_its_log(cx: &mut TestAppContext) {
     let logs = stage.asked("/log?");
     stage.waits();
     assert_eq!(stage.asked("/log?"), logs);
+}
+
+#[gpui::test]
+fn a_logs_errors_are_held_above_it(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    stage.keys("down enter");
+    stage.until("its log", |it| it.log().lines().count() == 4);
+    stage.until("it is drawn", |it| it.cx.debug_bounds("log errors").is_some());
+    stage.press("log errors");
+    stage.press("error 0");
+    let pins = |it: &mut Stage| it.update(|it, _, _| it.opened_detail().unwrap().pins.clone());
+    let held = pins(&mut stage);
+    assert_eq!((held.len(), held[0].lines.len(), held[0].marked), (1, 4, Some(3)));
+    // Marking leaves every line there, and what is no expression holds none back.
+    let words = |it: &mut Stage, words: &str| {
+        it.update(|it, _, cx| it.log.filters.update(cx, |it, cx| it.set_text(words, cx)));
+        it.log().lines().count()
+    };
+    assert_eq!(words(&mut stage, "till|slow"), 0);
+    stage.press("log expression");
+    assert_eq!((stage.log().lines().count(), words(&mut stage, "(")), (2, 4));
+    stage.press("log marks");
+    assert_eq!(words(&mut stage, "till"), 4);
+    // What goes, goes; what is held stays, until somebody lets go of it.
+    stage.update(|it, _, cx| it.clear_log(cx));
+    stage.cx.run_until_parked();
+    assert_eq!((stage.log(), pins(&mut stage).len()), (String::new(), 1));
+    let shown = stage.update(|it, _, _| it.opened_detail().unwrap().picked.errors.len());
+    assert_eq!(shown, 0);
+}
+
+#[gpui::test]
+fn a_merged_log_leaves_out_what_a_person_says(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    stage.deployments();
+    stage.keys("down");
+    stage.types("l");
+    stage.until("a pod of it is read", |it| it.log().contains("starts"));
+    let fills = |it: &mut Stage, at: usize, words: &str| {
+        it.update(|it, _, cx| {
+            let field = it.opened_detail().unwrap().form.as_ref().unwrap().fields[at].clone();
+            field.update(cx, |it, cx| it.set_text(words, cx));
+        });
+    };
+    let is_open = |it: &mut Stage| it.update(|it, _, _| it.opened_detail().unwrap().form.is_some());
+    stage.press("include");
+    fills(&mut stage, 3, "(");
+    stage.keys("enter");
+    assert!(is_open(&mut stage), "it is no expression");
+    fills(&mut stage, 2, "APP");
+    fills(&mut stage, 3, "till|slow");
+    fills(&mut stage, 4, "ms=9");
+    stage.keys("enter");
+    assert!(!is_open(&mut stage));
+    stage.until("only that", |it| it.log().contains("no answer from till"));
+    let log = stage.log();
+    assert!(!log.contains("starts") && !log.contains("slow") && !log.contains("proxy"), "{log}");
 }
 
 #[gpui::test]
@@ -318,4 +417,18 @@ fn a_tab_that_a_kind_doesnt_have_is_said(cx: &mut TestAppContext) {
     stage.types("l");
     assert_eq!(stage.says(), "A Namespace has no Logs here.");
     assert_eq!(stage.opened(), None);
+}
+
+#[gpui::test]
+fn an_object_that_is_named_offers_what_there_is_of_it(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    let link = |kind: &str, name: &str| Link {
+        version: "v1".into(),
+        kind: kind.into(),
+        namespace: Some("shop".into()),
+        name: name.into(),
+    };
+    let count = |it: &mut Stage, link| it.update(|it, _, cx| it.link_menu(&link, cx).len());
+    assert_eq!(count(&mut stage, link("Pod", "cart-7f9")), 6, "its four tabs, a line, its name");
+    assert_eq!(count(&mut stage, link("Till", "one")), 1, "nobody serves it: its name");
 }

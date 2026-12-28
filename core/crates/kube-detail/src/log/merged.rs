@@ -9,7 +9,7 @@ use overterm_kube_rows::kind::Kind;
 use overterm_kube_rows::wire::{Heard, Now};
 
 use super::container::Role;
-use super::{Feed, Job, Key, Reader, Reading, Since, Wants, answered, containers};
+use super::{Feed, Filter, Job, Key, Reader, Reading, Since, Wants, answered, containers};
 use crate::JSON;
 use crate::object::{Object, Place, plural};
 
@@ -38,6 +38,7 @@ pub struct Merged {
     namespace: String,
     most: usize,
     pub since: Since,
+    filter: Filter,
     pub feed: Feed,
     pods: BTreeMap<String, Pod>,
     readers: BTreeMap<Key, Reader>,
@@ -53,6 +54,7 @@ impl Merged {
             namespace: namespace.into(),
             most: most.max(1),
             since: Since::All,
+            filter: Filter::default(),
             feed: Feed::default(),
             pods: BTreeMap::new(),
             readers: BTreeMap::new(),
@@ -103,12 +105,28 @@ impl Merged {
     pub fn since(&mut self, since: Since) {
         if self.since != since {
             self.since = since;
-            self.is_over = true;
-            self.readers.clear();
-            self.ended.clear();
-            self.feed.clear();
-            self.pods.values_mut().for_each(|pod| pod.is_asked = false);
+            self.restart();
         }
+    }
+
+    pub fn filter(&self) -> &Filter {
+        &self.filter
+    }
+
+    /// Everything from the start, but what `filter` leaves out.
+    pub fn pick(&mut self, filter: Filter) {
+        if self.filter.words() != filter.words() {
+            self.filter = filter;
+            self.restart();
+        }
+    }
+
+    fn restart(&mut self) {
+        self.is_over = true;
+        self.readers.clear();
+        self.ended.clear();
+        self.feed.clear();
+        self.pods.values_mut().for_each(|pod| pod.is_asked = false);
     }
 
     pub(crate) fn next(&mut self, now: Now) -> Option<Wants> {
@@ -125,7 +143,8 @@ impl Merged {
         {
             let is_new =
                 |it: &&mut Pod| it.containers.is_none() && !it.is_asked && it.problem.is_none();
-            let mut new = self.pods.iter_mut();
+            let filter = &self.filter;
+            let mut new = self.pods.iter_mut().filter(|it| filter.takes_pod(it.0));
             if let Some((name, pod)) =
                 new.find_map(|(name, pod)| is_new(&pod).then_some((name, pod)))
             {
@@ -163,7 +182,11 @@ impl Merged {
             let key = |it: &String| Key { pod: name.clone(), container: it.clone() };
             pod.containers.iter().flatten().map(key).collect::<Vec<_>>()
         };
-        self.pods.iter().flat_map(of).filter(|it| !self.ended.contains(it)).collect()
+        self.pods
+            .iter()
+            .flat_map(of)
+            .filter(|it| !self.ended.contains(it) && self.filter.takes(it))
+            .collect()
     }
 
     pub(crate) fn wakes(&self) -> Option<Duration> {
@@ -191,7 +214,8 @@ impl Merged {
             }
             Job::Follow(key) | Job::Pod(key) | Job::Older(key, _) => {
                 let Some(reader) = self.readers.get_mut(key) else { return };
-                let news = reader.heard(job, heard, now);
+                let mut news = reader.heard(job, heard, now);
+                news.lines.retain(|it| self.filter.takes_line(it));
                 self.feed.take(news.lines, true, now);
             }
         }
@@ -210,14 +234,16 @@ impl Merged {
 
     /// `4 containers of 2 pods followed · at most 20 at once (kubernetes.logStreams)`.
     pub fn summary(&self) -> String {
-        let (all, pods) = (self.readers.len(), self.pods.len());
+        let (all, pods) =
+            (self.readers.len(), self.pods.keys().filter(|it| self.filter.takes_pod(it)).count());
         let mut said = format!("{} of {} followed", plural(all, "container"), plural(pods, "pod"));
         let left = self.wanted().iter().filter(|it| !self.readers.contains_key(it)).count();
         if left > 0 && all >= self.most {
             said = format!("{said} · {left} more left out");
         }
-        let unread = self.pods.values();
-        let unread = unread.filter(|it| it.containers.is_none() && it.problem.is_none()).count();
+        let unread = self.pods.iter().filter(|it| self.filter.takes_pod(it.0));
+        let is_unread = |it: &(&String, &Pod)| it.1.containers.is_none() && it.1.problem.is_none();
+        let unread = unread.filter(is_unread).count();
         if unread > 0 && all >= self.most {
             said = format!("{said} · {} not looked at", plural(unread, "pod"));
         }

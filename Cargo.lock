@@ -5096,6 +5096,7 @@ dependencies = [
  "mio",
  "overterm-kube-detail",
  "overterm-kube-fake",
+ "overterm-kube-gitops",
  "overterm-kube-metrics",
  "overterm-kube-prometheus",
  "overterm-kube-rows",
@@ -5105,6 +5106,7 @@ dependencies = [
  "overterm-settings",
  "proptest",
  "saphyr-parser",
+ "serde_json",
  "socket2",
  "zeroize",
 ]
@@ -5126,6 +5128,9 @@ dependencies = [
 name = "overterm-kube-detail"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
+ "flate2",
+ "jiff 1.1.1",
  "overterm-kube-fake",
  "overterm-kube-gitops",
  "overterm-kube-metrics",
@@ -5134,6 +5139,8 @@ dependencies = [
  "overterm-masking",
  "proptest",
  "regex",
+ "saphyr-parser",
+ "serde",
  "serde_json",
 ]
 
@@ -5201,6 +5208,7 @@ dependencies = [
 name = "overterm-kubernetes"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "futures",
  "ghostty-config",
  "gpui",
@@ -5217,6 +5225,7 @@ dependencies = [
  "overterm-kube-charts",
  "overterm-kube-detail",
  "overterm-kube-fake",
+ "overterm-kube-gitops",
  "overterm-kube-metrics",
  "overterm-kube-prometheus",
  "overterm-kube-rows",
@@ -5228,6 +5237,7 @@ dependencies = [
  "overterm-settings",
  "overterm-terminal",
  "overterm-window",
+ "regex",
  "serde",
  "serde_json",
 ]

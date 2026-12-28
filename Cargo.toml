@@ -15,6 +15,7 @@ publish = false
 # `name.workspace = true`. One crate's own dependency stays in its Cargo.toml
 # until a second needs it (core/crates/workspace-rules checks both).
 [workspace.dependencies]
+base64 = "0.22"
 block2 = "0.6"
 bytes = "1"
 futures = { version = "0.3", default-features = false, features = ["std"] }

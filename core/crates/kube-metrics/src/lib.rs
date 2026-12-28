@@ -10,6 +10,7 @@
 //!    of those: CPU and memory.
 //! 3. [`polls`] says when to ask, of whom, and what became of it. It speaks with whoever
 //!    holds the connection in the words of [`wire`](overterm_kube_rows::wire).
+//!    [`shares`] says them of a pod's containers.
 //! 4. [`cell`] is a row's number, or a dash and why there is none.
 //!
 //! Beside usage stand the numbers that an object says of itself ([`objects`]): replicas, a
@@ -29,4 +30,5 @@ pub mod quantity;
 pub mod restarts;
 pub mod ring;
 pub mod samples;
+pub mod shares;
 pub mod usage;

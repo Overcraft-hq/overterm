@@ -24,6 +24,7 @@ use overterm_kube::{Client, Context, Kept, Stand, seed};
 use overterm_kube_detail::object::Place;
 use overterm_kube_detail::tab::Tab;
 use overterm_kube_detail::visits::Visits;
+use overterm_kube_gitops::object::Tool;
 use overterm_kube_metrics::asked::Measured;
 use overterm_kube_rows::discovery::Discovery;
 use overterm_kube_rows::filter::Filter;
@@ -44,13 +45,17 @@ use overterm_window::{ChromeTheme, Entry, Workspace};
 use crate::catalog::{Catalog, Offered, Section};
 use crate::clusters::{Clusters, wall};
 use crate::command::{Command, Does, Named};
-use crate::detail::{ChartLook, LogLook, Opened};
+use crate::detail::metrics::Charts;
+use crate::detail::{ChartLook, From, LogLook, Opened, WantedLog};
+use crate::gitops::{self, GitOps};
 use crate::glance::Glance;
+use crate::helm::Helm;
 use crate::keys;
 use crate::kubectl;
 use crate::numbers::{Numbers, Wanted};
 use crate::panel::Types;
 use crate::picker::{Choice, Known, Of, Picker};
+use crate::remembered;
 
 /// What the page begins with.
 const FIRST: &str = "pods";
@@ -58,11 +63,17 @@ const NAMESPACES: &str = "namespaces";
 /// Changes that come at once are drawn at once: no more often than this.
 const APART: Duration = Duration::from_millis(100);
 
+pub const NO_OBJECT: &str =
+    "This app is read from Argo CD's marks: it has no object of its own  ↩ shows its objects";
+const NO_COMMAND: &str = "Nothing is selected that argocd or flux knows by a name.";
+
 /// What is over the page.
 pub enum Over {
     Picker { picker: Picker, field: Entity<Field>, _hears: Subscription },
     Command { field: Entity<Field>, chosen: usize, _hears: Subscription },
     Keys,
+    Quick(crate::quick::Card),
+    Compared(crate::compare::Compared),
 }
 
 /// A list that is followed.
@@ -89,12 +100,26 @@ pub struct Looks {
     names: Option<Followed>,
     /// All of it at a glance, while that shows.
     pub glance: Option<Entity<Glance>>,
+    /// What Argo CD and Flux deploy: kept for a while after it showed.
+    pub gitops: Option<(Entity<GitOps>, Subscription)>,
+    pub helm: Helm,
     /// What the cluster uses: the same for all windows that look at it.
     pub numbers: Entity<Numbers>,
     _numbers: Subscription,
     /// The object beside the list, and those before it.
     pub opened: Option<Opened>,
     pub visits: Visits<Place>,
+}
+
+/// What the middle of the page shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Shows {
+    /// A kind's objects.
+    #[default]
+    List,
+    Overview,
+    Helm,
+    GitOps,
 }
 
 pub struct Page {
@@ -104,13 +129,14 @@ pub struct Page {
     pub theme: ChromeTheme,
     pub focus: FocusHandle,
     pub is_shown: bool,
+    /// The switcher lies over the window and looks at the cluster by this page.
+    is_held: bool,
     /// The context that was picked in this window.
     wanted: Option<String>,
     pub looks: Option<Looks>,
     /// By its full name, for not every cluster serves it in one version.
     pub kind: String,
-    /// The Overview shows, and no list.
-    pub at_glance: bool,
+    pub shows: Shows,
     /// The sections of the sidebar that are open.
     pub open: HashSet<Section>,
     pub shows_hidden: bool,
@@ -132,8 +158,8 @@ pub struct Page {
     pub unfolded: HashSet<String>,
     pub log: LogLook,
     pub charting: ChartLook,
-    /// The container whose previous log was asked for from a chart.
-    pub previous: Option<String>,
+    /// The log that was asked for from a chart.
+    pub wanted_log: Option<WantedLog>,
     /// When somebody did something in the window.
     pub touched: Instant,
     /// The window that it is in.
@@ -142,7 +168,7 @@ pub struct Page {
     pub pane: Detail,
     tells: mpsc::UnboundedSender<()>,
     _told: Task<()>,
-    _hears: [Subscription; 4],
+    _hears: [Subscription; 5],
     /// Ages go on while nothing changes.
     ages: Option<Task<()>>,
 }
@@ -179,6 +205,7 @@ impl Page {
         .detach();
         let _hears = [
             cx.observe(&clusters, |this, _, cx| this.sync(cx)),
+            cx.observe_self(|this, cx| remembered::keep_detail(&this.pane, cx)),
             here::subscribe(&finds, window, cx, Self::finds_said),
             here::subscribe(&filters, window, cx, Self::filter_said),
             here::subscribe(&log_filters, window, cx, Self::log_filter_said),
@@ -190,10 +217,11 @@ impl Page {
             theme: ChromeTheme::default(),
             focus: cx.focus_handle(),
             is_shown: false,
+            is_held: false,
             wanted: None,
             looks: None,
             kind: FIRST.into(),
-            at_glance: false,
+            shows: Shows::List,
             open: HashSet::from([Section::Workloads]),
             shows_hidden: false,
             finds,
@@ -210,10 +238,10 @@ impl Page {
             unfolded: HashSet::new(),
             log: LogLook::new(log_filters),
             charting: ChartLook::default(),
-            previous: None,
+            wanted_log: None,
             touched: cx.background_executor().now(),
             own: window.window_handle(),
-            pane: Detail::default(),
+            pane: remembered::detail(cx),
             tells,
             _told,
             _hears,
@@ -225,28 +253,25 @@ impl Page {
         if self.is_shown == is_shown {
             return;
         }
+        let was_looked_at = self.is_looked_at();
         self.is_shown = is_shown;
-        let own = cx.entity_id();
-        self.clusters.update(cx, |it, cx| it.show(own, is_shown, cx));
+        self.looked_at(was_looked_at, cx);
         if !is_shown {
             (self.over, self.ages) = (None, None);
             if let Some(looks) = &mut self.looks {
-                looks.names = None;
-                looks.look(false);
+                if !self.is_held {
+                    looks.names = None;
+                }
+                looks.helm.rest();
                 if let Some(glance) = &looks.glance {
                     glance.update(cx, |it, cx| it.look(false, cx));
                 }
+                looks.rest_gitops(cx);
             }
             self.look_again(cx);
             return;
         }
-        self.sync(cx);
-        if let Some(looks) = &self.looks {
-            looks.look(true);
-        }
-        if self.at_glance {
-            self.glance(cx);
-        }
+        self.shown_apart(cx);
         self.look_again(cx);
         self.heard(cx);
         self.ages = Some(cx.spawn(async move |this, cx| {
@@ -259,6 +284,43 @@ impl Page {
         }));
     }
 
+    /// Whether anybody looks at the cluster by this page.
+    fn is_looked_at(&self) -> bool {
+        self.is_shown || self.is_held
+    }
+
+    /// Begins to follow what it is on, or leaves off, where that is another than before.
+    fn looked_at(&mut self, was: bool, cx: &mut Cx<Self>) {
+        let (own, is) = (cx.entity_id(), self.is_looked_at());
+        if is == was {
+            return;
+        }
+        self.clusters.update(cx, |it, cx| it.show(own, is, cx));
+        self.sync(cx);
+        if let Some(looks) = &self.looks {
+            looks.look(is);
+        }
+    }
+
+    /// The switcher shows what this page would, whether the page is on screen or not: its
+    /// contexts, its namespaces, and the rows of the kind it is on.
+    pub fn hold(&mut self, is_held: bool, cx: &mut Cx<Self>) {
+        if self.is_held == is_held {
+            return;
+        }
+        let was_looked_at = self.is_looked_at();
+        self.is_held = is_held;
+        self.looked_at(was_looked_at, cx);
+        if is_held {
+            self.want_names(cx);
+            self.heard(cx);
+        } else if self.over.is_none()
+            && let Some(looks) = &mut self.looks
+        {
+            looks.names = None;
+        }
+    }
+
     /// A filter by age has others from one second to the next.
     fn ages(&mut self, cx: &mut Cx<Self>) {
         if self.view.filter().asks_age() {
@@ -268,6 +330,9 @@ impl Page {
         if let Some(glance) = self.looks.as_ref().and_then(|it| it.glance.as_ref()) {
             glance.update(cx, |it, cx| it.ages(cx));
         }
+        if let Some(gitops) = self.gitops() {
+            gitops.update(cx, |it, cx| it.ages(cx));
+        }
         cx.notify();
     }
 
@@ -275,7 +340,7 @@ impl Page {
 
     /// Goes by the contexts and the settings as they are now.
     fn sync(&mut self, cx: &mut Cx<Self>) {
-        if !self.is_shown {
+        if !self.is_looked_at() {
             return;
         }
         cx.notify();
@@ -316,7 +381,9 @@ impl Page {
         let numbers = self.clusters.update(cx, |it, cx| it.numbers(&context, &client, cx));
         let _numbers = cx.observe(&numbers, |this, _, cx| this.numbers_heard(cx));
         self.over = None;
-        self.says = None;
+        if self.looks.is_some() {
+            self.says = None;
+        }
         self.looks = Some(Looks {
             context,
             client,
@@ -330,6 +397,8 @@ impl Page {
             list: None,
             names: None,
             glance: None,
+            gitops: None,
+            helm: Helm::default(),
             numbers,
             _numbers,
             opened: None,
@@ -361,7 +430,7 @@ impl Page {
 
     /// The kind whose list shows.
     pub fn offered(&self) -> Option<&Offered> {
-        if self.at_glance {
+        if self.shows != Shows::List {
             return None;
         }
         self.looks.as_ref()?.catalog.by_full_name(&self.kind)
@@ -373,7 +442,8 @@ impl Page {
 
     /// Something came from the cluster.
     fn heard(&mut self, cx: &mut Cx<Self>) {
-        let Some(looks) = self.looks.as_mut().filter(|_| self.is_shown) else { return };
+        let is_looked_at = self.is_looked_at();
+        let Some(looks) = self.looks.as_mut().filter(|_| is_looked_at) else { return };
         let is_new = looks.client.cluster().read(|cluster| {
             let is_new = cluster.news();
             if is_new {
@@ -404,19 +474,24 @@ impl Page {
             let kind = looks.catalog.by_full_name(&self.kind).map(|it| it.kind().clone());
             let has = looks.list.as_ref().map(|it| &it.kind);
             // It is served in another version now, or was waited for.
-            if self.at_glance {
-                self.glance(cx);
+            if self.shows != Shows::List {
+                self.shown_apart(cx);
             } else if kind.is_some() && kind.as_ref() != has {
                 self.follows(cx);
             }
             cx.notify();
         }
-        self.learn_names();
+        if self.is_held {
+            // Not before it is known that there are any.
+            self.want_names(cx);
+        }
+        self.heard_helm(cx);
+        self.learn_names(cx);
         let news = self.follow().map(|it| it.read(Follow::news)).unwrap_or_default();
         if news == News::Rows {
             self.refresh(cx);
         }
-        if news != News::Nothing || self.over.is_some() {
+        if news != News::Nothing || self.over.is_some() || self.is_held {
             cx.notify();
         }
         self.heard_detail(cx);
@@ -438,28 +513,122 @@ impl Page {
         });
     }
 
-    fn show_glance(&mut self, cx: &mut Cx<Self>) {
-        if self.at_glance {
+    /// What shows in the lists' place, by what is known now.
+    fn shown_apart(&mut self, cx: &mut Cx<Self>) {
+        match self.shows {
+            _ if !self.is_shown => {}
+            Shows::List => {}
+            Shows::Overview => self.glance(cx),
+            Shows::Helm => self.read_helm(cx),
+            Shows::GitOps => self.show_gitops(cx),
+        }
+    }
+
+    /// The GitOps section, by what is known now.
+    fn show_gitops(&mut self, cx: &mut Cx<Self>) {
+        let (window, focus, theme) = (self.window.clone(), self.focus.clone(), self.theme);
+        let Some(looks) = &mut self.looks else { return };
+        let Some(discovery) = &looks.discovery else { return };
+        let (gitops, _) = looks.gitops.get_or_insert_with(|| {
+            let place = gitops::Place {
+                window,
+                focus,
+                client: looks.client.clone(),
+                context: looks.context.name.clone(),
+                may: looks.context.settings.accessible_namespaces.clone(),
+                scope: looks.scope.clone(),
+            };
+            let made = cx.new(|cx| GitOps::new(place, theme, cx));
+            let hears = cx.subscribe(&made, |this, _, event, cx| this.gitops_said(event, cx));
+            (made, hears)
+        });
+        gitops.update(cx, |it, cx| {
+            it.look(true, cx);
+            it.discovered(discovery, cx);
+        });
+    }
+
+    /// The section, while it is what shows.
+    pub fn gitops(&self) -> Option<&Entity<GitOps>> {
+        let gitops = &self.looks.as_ref()?.gitops;
+        gitops.as_ref().map(|it| &it.0).filter(|_| self.shows == Shows::GitOps)
+    }
+
+    fn gitops_said(&mut self, event: &gitops::Event, cx: &mut Cx<Self>) {
+        use overterm_kube_gitops::section::Of;
+        match event {
+            gitops::Event::Open(of) => {
+                self.leave_detail(cx);
+                let Some(gitops) = self.gitops().cloned() else { return };
+                if let Of::App(key) = of {
+                    return gitops.update(cx, |it, cx| it.open_app(key.clone(), cx));
+                }
+                gitops.update(cx, |it, cx| it.close_app(cx));
+                if let Some(place) = self.place_of_gitops(of) {
+                    self.open_place(place, From::List, cx);
+                }
+            }
+            gitops::Event::Link(link) => {
+                if let Some(gitops) = self.gitops().cloned() {
+                    gitops.update(cx, |it, _| it.went(link));
+                }
+                self.follow_link(link, cx);
+            }
+            gitops::Event::Scope(scope) => self.show_namespaces(scope.clone(), cx),
+            gitops::Event::Refresh => self.try_again(cx),
+            gitops::Event::Copy(text, says) => {
+                self.copy(text.clone(), cx);
+                self.say(*says, cx);
+            }
+        }
+    }
+
+    /// The object that a row of the section is. An app that only marks tell of is none.
+    pub fn place_of_gitops(&self, of: &overterm_kube_gitops::section::Of) -> Option<Place> {
+        let key = of.object()?;
+        let discovery = self.looks.as_ref()?.discovery.as_ref()?;
+        let mut served = overterm_kube_gitops::summary::served(discovery);
+        let served = served.find(|it| it.0 == key.role)?.1;
+        Some(crate::detail::place_of(served, key.namespace.as_deref(), &key.name))
+    }
+
+    /// Shows something that is no list of a kind.
+    fn show_apart(&mut self, shows: Shows, cx: &mut Cx<Self>) {
+        if self.shows == shows {
             return;
         }
-        self.at_glance = true;
+        self.shows = shows;
         self.says = None;
-        self.set_filter("", cx);
+        self.forget_filter(cx);
         if let Some(looks) = &mut self.looks {
-            (looks.list, looks.opened) = (None, None);
+            looks.rest_gitops(cx);
+            (looks.list, looks.opened, looks.glance) = (None, None, None);
+            looks.helm.rest();
             looks.visits.leave();
         }
         self.empty();
         self.chart_again(cx);
-        self.glance(cx);
+        self.shown_apart(cx);
         cx.notify();
+    }
+
+    /// The words of a filter are about what it was typed for.
+    fn forget_filter(&mut self, cx: &mut Cx<Self>) {
+        if !self.filters.read(cx).text().is_empty() {
+            self.filters.update(cx, |it, cx| it.set_text("", cx));
+        }
+        self.view.set_filter(Filter::default());
+        (self.selectors, self.refused) = (Selectors::default(), Vec::new());
+        if let Some((gitops, _)) = self.looks.as_ref().and_then(|it| it.gitops.as_ref()) {
+            gitops.update(cx, |it, cx| it.set_filter("", cx));
+        }
     }
 
     /// Follows the kind that is shown, from nothing.
     fn follows(&mut self, cx: &mut Cx<Self>) {
         let tell = self.tell();
         let selectors = self.selectors.clone();
-        self.layout = self.clusters.read(cx).remembered.layout(&self.kind);
+        self.layout = remembered::layout(&self.kind, cx);
         self.empty();
         let kind = self.offered().map(|it| it.kind().clone());
         let Some(looks) = &mut self.looks else { return };
@@ -521,7 +690,7 @@ impl Page {
     // The namespaces' names.
 
     /// Follows them from when somebody wants to know.
-    fn want_names(&mut self, cx: &mut Cx<Self>) {
+    pub fn want_names(&mut self, cx: &mut Cx<Self>) {
         let tell = self.tell();
         let Some(looks) = &mut self.looks else { return };
         // Whoever may not list them has said which there are.
@@ -559,7 +728,7 @@ impl Page {
         })
     }
 
-    fn picks_namespaces(&self, had: Option<Picker>) -> Option<Picker> {
+    pub fn picks_namespaces(&self, had: Option<Picker>) -> Option<Picker> {
         let (listed, is_whole, note) = self.names();
         let looks = self.looks.as_ref()?;
         let known = Known {
@@ -578,8 +747,11 @@ impl Page {
         })
     }
 
-    fn learn_names(&mut self) {
+    fn learn_names(&mut self, cx: &mut Cx<Self>) {
         let Some(Over::Picker { picker, .. }) = &self.over else { return };
+        if let Of::Elsewhere { .. } = picker.of {
+            return self.learn_elsewhere(cx);
+        }
         if picker.of != Of::Namespaces {
             return;
         }
@@ -607,15 +779,16 @@ impl Page {
     pub fn show_kind(&mut self, name: &str, cx: &mut Cx<Self>) {
         let section = self.looks.as_ref().and_then(|it| it.catalog.by_full_name(name));
         self.open.extend(section.map(|it| it.section));
-        let was_at_glance = std::mem::take(&mut self.at_glance);
-        if self.kind != name || was_at_glance {
+        let was_apart = std::mem::take(&mut self.shows) != Shows::List;
+        if self.kind != name || was_apart {
             self.kind = name.to_owned();
             if let Some(looks) = &mut self.looks {
                 looks.glance = None;
+                looks.helm.rest();
+                looks.rest_gitops(cx);
             }
             self.says = None;
-            // The words of a filter are about the kind it was typed for.
-            self.set_filter("", cx);
+            self.forget_filter(cx);
             self.follows(cx);
         }
         cx.notify();
@@ -625,8 +798,11 @@ impl Page {
         if let Some(why) = section.missing() {
             return self.say(why, cx);
         }
-        if section == Section::Overview {
-            return self.show_glance(cx);
+        match section {
+            Section::Overview => return self.show_apart(Shows::Overview, cx),
+            Section::Helm => return self.show_apart(Shows::Helm, cx),
+            Section::GitOps => return self.show_apart(Shows::GitOps, cx),
+            _ => {}
         }
         let looks = self.looks.as_ref();
         let Some(first) = looks.and_then(|it| it.catalog.of(section).next()) else {
@@ -644,15 +820,18 @@ impl Page {
     pub fn show_namespaces(&mut self, scope: Scope, cx: &mut Cx<Self>) {
         let Some(looks) = self.looks.as_mut().filter(|it| it.scope != scope) else { return };
         looks.scope = scope.clone();
-        looks.glance = None;
+        (looks.glance, looks.helm) = (None, Helm::default());
+        if let Some((gitops, _)) = &looks.gitops {
+            gitops.update(cx, |it, cx| it.set_scope(scope.clone(), cx));
+        }
         let (context, is_namespaced) =
             (looks.context.name.clone(), looks.list.as_ref().is_none_or(|it| it.kind.namespaced));
         self.clusters.update(cx, |it, cx| {
             it.remember(|kept| kept.set_scope(&context, &scope), cx);
         });
         self.says = None;
-        if self.at_glance {
-            self.glance(cx);
+        if self.shows != Shows::List {
+            self.shown_apart(cx);
         } else if is_namespaced {
             self.follows(cx);
         }
@@ -664,6 +843,9 @@ impl Page {
     pub fn set_filter(&mut self, text: &str, cx: &mut Cx<Self>) {
         if self.filters.read(cx).text() != text {
             self.filters.update(cx, |it, cx| it.set_text(text, cx));
+        }
+        if let Some(gitops) = self.gitops() {
+            return gitops.update(cx, |it, cx| it.set_filter(text, cx));
         }
         let filter = Filter::new(text);
         if *self.view.filter() == filter {
@@ -685,7 +867,7 @@ impl Page {
     pub fn set_layout(&mut self, layout: Layout, cx: &mut Cx<Self>) {
         self.layout = layout.clone();
         let kind = self.kind.clone();
-        self.clusters.update(cx, |it, cx| it.remember(|kept| kept.set_layout(&kind, layout), cx));
+        remembered::keep_layout(&kind, layout, cx);
         self.view.set_sort(self.layout.sort());
         self.refresh(cx);
         self.lay_out();
@@ -709,6 +891,12 @@ impl Page {
         }
         if let Some(glance) = &looks.glance {
             glance.update(cx, |it, cx| it.try_again(cx));
+        }
+        if self.shows == Shows::Helm {
+            self.read_helm_again(cx);
+        }
+        if let Some(gitops) = self.gitops() {
+            gitops.update(cx, |it, cx| it.try_again(cx));
         }
         self.read_again(cx);
     }
@@ -789,11 +977,13 @@ impl Page {
                 let shown = self.looks.as_ref().map(|it| &*it.context.name);
                 Some(Picker::contexts(&self.clusters.read(cx).contexts, shown))
             }
+            Of::Elsewhere { .. } => self.picks_elsewhere(cx),
         };
         let Some(picker) = picker else { return };
         let asks = match of {
             Of::Namespaces => "Namespaces — find one, type its name, or a,b",
             Of::Contexts => "Contexts",
+            Of::Elsewhere { .. } => "Compare with… a context, or another namespace",
         };
         let (field, _hears) = self.asks(asks, window, cx);
         self.over = Some(Over::Picker { picker, field, _hears });
@@ -845,6 +1035,9 @@ impl Page {
         self.color_charts(cx);
         if let Some(glance) = self.looks.as_ref().and_then(|it| it.glance.as_ref()) {
             glance.update(cx, |it, cx| it.apply(theme, cx));
+        }
+        if let Some((gitops, _)) = self.looks.as_ref().and_then(|it| it.gitops.as_ref()) {
+            gitops.update(cx, |it, cx| it.apply(theme, cx));
         }
         cx.notify();
     }
@@ -949,6 +1142,7 @@ impl Page {
         match choice {
             Choice::Scope(scope) => self.show_namespaces(scope, cx),
             Choice::Context(name) => self.pick_context(&name, cx),
+            Choice::Elsewhere { context, namespace } => self.compare(context, namespace, cx),
         }
     }
 
@@ -1035,7 +1229,21 @@ impl Page {
             Does::Namespace(None) => return self.open_picker(Of::Namespaces, window, cx),
             Does::Namespace(Some(name)) => return self.typed_namespace(&name, cx),
             Does::Everywhere => return self.show_namespaces(Scope::all(), cx),
-            Does::GitOps => return self.show_section(Section::GitOps, cx),
+            Does::GitOps(tool) => {
+                if let Some(context) = &command.context {
+                    self.pick_context(context, cx);
+                    if self.says.is_some() {
+                        return;
+                    }
+                }
+                if let Some(why) = self.has_no(tool) {
+                    return self.say(why, cx);
+                }
+                self.show_section(Section::GitOps, cx);
+                if let Some(gitops) = self.gitops() {
+                    gitops.update(cx, |it, cx| it.show_tool(tool, cx));
+                }
+            }
             Does::Kind(name) => {
                 if let Some(context) = &command.context {
                     self.pick_context(context, cx);
@@ -1066,6 +1274,14 @@ impl Page {
         self.set_filter(&words.join(" "), cx);
     }
 
+    /// Why `:flux` shows nothing. Argo CD's marks are looked for wherever it isn't.
+    fn has_no(&self, tool: Option<Tool>) -> Option<String> {
+        let looks = self.looks.as_ref().filter(|_| tool == Some(Tool::Flux))?;
+        let mut served = overterm_kube_gitops::summary::served(looks.discovery.as_ref()?);
+        let is_there = served.any(|(role, _)| role.tool() == Tool::Flux);
+        (!is_there).then(|| format!("Flux isn't served by {}.", looks.context.name))
+    }
+
     fn typed_namespace(&mut self, name: &str, cx: &mut Cx<Self>) {
         match crate::picker::typed_namespace(name) {
             Some(name) => self.show_namespaces(Scope::of([name]), cx),
@@ -1089,8 +1305,34 @@ impl Page {
             "n" => self.open_picker(Of::Namespaces, window, cx),
             "c" => self.open_picker(Of::Contexts, window, cx),
             "0" => self.show_namespaces(Scope::all(), cx),
-            "/" | "w" if self.at_glance => {
+            "/" | "w" if self.shows == Shows::Overview => {
                 self.say("The Overview has no list. A card's press shows one.", cx);
+            }
+            "/" | "w" if self.shows == Shows::Helm => {
+                self.say("Helm's releases have no filter and no wide columns.", cx);
+            }
+            "w" if self.shows == Shows::GitOps => {
+                self.say("The GitOps section has no wide columns.", cx);
+            }
+            "k" if self.shows == Shows::GitOps => {
+                let line = self.gitops().and_then(|it| it.read(cx).as_commands());
+                match line {
+                    Some(line) => {
+                        self.copy(line, cx);
+                        self.say("Copied.", cx);
+                    }
+                    None => self.say(NO_COMMAND, cx),
+                }
+            }
+            "G" => match self.gitops() {
+                Some(gitops) => gitops.update(cx, |it, cx| it.group_on(cx)),
+                None => self.say("Only the GitOps section is grouped  g", cx),
+            },
+            "k" if self.shows == Shows::Helm => {
+                if let Some(line) = self.as_helm() {
+                    self.copy(line, cx);
+                    self.say("Copied as helm.", cx);
+                }
             }
             "w" => self.set_layout(Layout { wide: !self.layout.wide, ..self.layout.clone() }, cx),
             "/" => window.focus(&self.filters.focus_handle(cx), cx),
@@ -1101,6 +1343,7 @@ impl Page {
                 }
             }
             "?" => self.over = Some(Over::Keys),
+            "C" => self.open_picker(Of::Elsewhere { is_namespaced: true }, window, cx),
             "l" => self.open_tab(Tab::Logs, cx),
             "i" => self.open_tab(Tab::Yaml, cx),
             "v" => self.open_tab(Tab::Events, cx),
@@ -1127,11 +1370,12 @@ impl Page {
         let key = &event.keystroke;
         let is_done = match &self.over {
             None => false,
-            Some(Over::Keys) => {
+            Some(Over::Keys | Over::Compared(_)) => {
                 self.over = None;
                 cx.notify();
                 true
             }
+            Some(Over::Quick(_)) => self.quick_key(&key.key, cx),
             Some(Over::Command { .. }) if key.key == "tab" => {
                 self.complete(cx);
                 true
@@ -1143,25 +1387,62 @@ impl Page {
         }
     }
 
+    /// Whether a key is the page's: a button that was pressed has the keyboard after that,
+    /// and no use for it but to be pressed again. A field has all of them.
+    fn has_keys(&self, key: &str, window: &Window, cx: &gpui::App) -> bool {
+        let opened = self.opened_detail();
+        let form = opened.and_then(|it| it.form.as_ref()).into_iter().flat_map(|it| &it.fields);
+        let dates = opened.and_then(|it| it.charts.as_ref()).into_iter().flat_map(Charts::fields);
+        let fields = [&self.finds, &self.filters, &self.log.filters].into_iter();
+        let mut fields = fields.chain(form).chain(dates);
+        let mut is_typing = || fields.any(|it| it.focus_handle(cx).is_focused(window));
+        self.focus.is_focused(window)
+            || (self.over.is_none()
+                && !matches!(key, "enter" | "space" | "tab")
+                && self.focus.contains_focused(window, cx)
+                && !is_typing())
+    }
+
     pub fn key_down(&mut self, event: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Cx<Self>) {
         self.touched(cx);
         let key = &event.keystroke;
         let stops = |cx: &mut Cx<Self>| cx.stop_propagation();
-        if !self.focus.is_focused(window) {
+        if !self.has_keys(&key.key, window, cx) {
             return;
         }
         let sign = match &*key.key {
             "backspace" | "delete" => Some("⌫"),
             _ => typed(event),
         };
+        if !key.modifiers.modified() && (self.runs_key(&key.key, cx) || self.helm_key(&key.key, cx))
+        {
+            return stops(cx);
+        }
         // First a closer look at the charts goes, then the detail, then what is chosen.
         if key.key == "escape" && (self.leave_closer(cx) || self.close_detail(window, cx)) {
+            return stops(cx);
+        }
+        // Under it is the app whose object it was.
+        if !key.modifiers.modified()
+            && self.opened_detail().is_none()
+            && let Some(gitops) = self.gitops().cloned()
+            && gitops.update(cx, |it, cx| {
+                (key.key == "escape" && it.close_app(cx)) || it.app_key(&key.key, cx)
+            })
+        {
             return stops(cx);
         }
         // `m` is the list's, where it opens the menu of what is chosen; here it is the
         // metrics'.
         let is_ours = sign.is_some_and(|sign| sign == "m" || sign == "⌫");
-        if !is_ours && overterm_resource_list::key(self, event, window, cx) {
+        let is_done = !is_ours
+            && match self.gitops() {
+                Some(gitops) => {
+                    gitops.update(cx, |it, cx| overterm_resource_list::key(it, event, window, cx))
+                }
+                None => overterm_resource_list::key(self, event, window, cx),
+            };
+        if is_done {
             return stops(cx);
         }
         if let Some(sign) = sign.map(ToOwned::to_owned)
@@ -1173,6 +1454,13 @@ impl Page {
 }
 
 impl Looks {
+    /// It isn't looked at now, and may be again soon.
+    fn rest_gitops(&self, cx: &mut Cx<Page>) {
+        if let Some((gitops, _)) = &self.gitops {
+            gitops.update(cx, |it, cx| it.look(false, cx));
+        }
+    }
+
     pub fn follow(
         &self,
         kind: Kind,

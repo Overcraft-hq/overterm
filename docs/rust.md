@@ -2309,6 +2309,7 @@ takes it back; any other key goes to the program, the first one before it.
 | Activity | ⌥⌘A | Ctrl+Shift+X, then A | ours; the page's own keys are under `?` |
 | Its switcher: a port or a busy process, to show, open or free | ⌃⌘A | Ctrl+Shift+G, then A | ours |
 | Ask an agent about the selection | ⌘L | Ctrl+Shift+D | ours; L selects all matches in a file |
+| Kubernetes’ switcher: a context, a namespace, a kind, a row, or a terminal in a context | ⌃⌘J | Ctrl+Shift+G, then J | ours |
 
 What is still to be built, and where it will be:
 
@@ -2390,7 +2391,7 @@ it.
 | | Inbox | ⌘I | always | Ctrl+Shift+X, then I; the tray at the strip's end |
 | | Tasks; Compare Agents | ⇧⌘A | always | Ctrl+Shift+X, then Shift+A; the rail |
 | | Activity; Activity Switcher; Activity: Listening; Free a Port…; Tell Me When a Port Listens…; Open a Port When It Listens…; Tell Me When a Port Is Free… | ⌥⌘A; ⌃⌘A | always | Ctrl+Shift+X, then A; Ctrl+Shift+G, then A; the rail's foot |
-| | Kubernetes | ⌥⌘J | always | Ctrl+Shift+X, then J; the rail |
+| | Kubernetes; Kubernetes Switcher; Terminal in Kubernetes Context…; Export List as CSV… | ⌥⌘J; ⌃⌘J | always | Ctrl+Shift+X, then J; Ctrl+Shift+G, then J; the rail |
 | | Terraform; Terraform Plan | ⌥⌘E | always | Ctrl+Shift+X, then E; the rail |
 | Groups | Go to Group 1 … 9 | ⌃⌘1 … ⌃⌘9 | there is one at that place | Ctrl+Shift+G, 1 … 9 |
 | | Group Selected Tabs; Group Switcher; Focus on This Group; Stash Group; Broadcast Input to Group… | ⌃⌘N; ⌃⌘G; ⌃⌘F; ⌃⌘S; ⌃⌘B | a tab is there; a group; the tab is in one | Ctrl+Shift+G, then N, G, F, S, B |
@@ -3063,6 +3064,35 @@ cluster, kind and namespaces it looks at.
   pods by phase, the workloads, the nodes and the warnings, followed as a list is and only
   while it shows, all of them within the watches that one list may have. What it couldn't
   read it says, and calls nothing fine before all of it was read.
+- **A log is searched as it is read**: text or an expression, kept or marked, what to leave
+  out, a list of its errors, and all of a container from a line's time on.
+- **An object says what is wrong with it** (`kube-detail`'s `health`): the findings of its own
+  fields on its Overview, those that need other objects on the cluster's. Of the lists that
+  are read for that only the fields that a check reads are kept (`health::slim`).
+- **Helm's releases are listed by their records' labels alone** (`helm`), as metadata. What
+  is in a record is asked for by a press on Values, Manifest, Notes or a comparison: that one
+  Secret, for as long as its release is open on a page that shows. `kube-detail` masks it
+  before anything else sees it (`helm::opened`); a part of a manifest that can't be read
+  whole is left out, and said. On production the person is asked first, once. Of any other
+  Secret only the name is known.
+- **GitOps is read in one section** (`gitops`; what it means is `kube-gitops`): Argo CD's and
+  Flux's kinds, each once as rows that are followed and once as objects, and after that only
+  the object whose row changed. Where a cluster has no Applications, the apps are made of the
+  marks that Argo CD leaves on what it deploys: rows first, then one object at a time, within
+  one minute's places for all pages. What was read stays for five minutes after the section
+  showed. The rows are made off the main thread and drawn here; the section tells the page
+  what was pressed and never reaches into it, for the page is at work meanwhile.
+  An app of marks has a page of its own (`gitops/marked`): its objects with what is under
+  them, read once, and six rows that say where its Application would know more. An object is
+  opened over it, and Escape or `[` leads back to it.
+- **An object's YAML is without who wrote what and without `kubectl`'s copy of it.** "As
+  served" asks for the object once more and shows both (`detail/served`), until it is pressed
+  again; what looks secret in the copy is masked too, and a Secret has none.
+- **Who may reach a pod** (`reach`) is told by the standard NetworkPolicies and says so above
+  each answer. A rule that can't be read allows nothing; what isn't known is undecided.
+- **Space is a glance** (`quick`): each part asked for once, and not for a row that somebody
+  only passes. `C` sets the same object of another place beside it (`compare`), without what
+  differs wherever one is.
 - **It only reads.** No write, no shell, no port forward. Each of their keys, and each line
   of a row's menu, is there, greyed, and says why (`keys`). So does what isn't built yet.
 - **Production is what the person marked** in `kubernetes.contexts`, and nothing else is
@@ -3071,10 +3101,81 @@ cluster, kind and namespaces it looks at.
   its context and namespace, quoted for a shell.
 - **On Windows it says why it can't connect yet**: the way there is a socket that `net`
   doesn't open there.
-- **What it remembers** is which context, which namespaces of each, and each kind's columns
-  and sort (`remembered`): names and no more.
+- **Its switcher lies over any tab** (`switcher`) and looks at the cluster by the page, which
+  is held for as long (`Page::hold`): the contexts, the namespaces' names and the rows of the
+  kind it is on, and nothing else of it. What is picked opens the page, which goes on with
+  what was read.
+- **A terminal goes to a context by a file with names in it** (`overterm_kube::pin`): context,
+  cluster, user, namespace. It comes first in that terminal's `KUBECONFIG`, before the
+  person's own files, where the server and the credentials stay. The variable is set in the
+  words of the shell after it has read its own files, which may set one too. For production
+  it asks first. Nothing says of the tab that it is pinned, so one that is opened again after
+  a start is a plain one.
+- **What it remembers** is which context and which namespaces of each, in a file of its own,
+  and each kind's columns and sort and the detail's width, which the window keeps as every
+  page's (`remembered`): names and no more.
 
 The tests go to the stand-in server (`overterm-kube-fake`) through a kubeconfig of their own.
+
+### Changing something in a cluster (a design, not built)
+
+Restart, Scale and Delete come first, of one object at a time. All go the same way, and
+there is no other:
+
+1. **May it be at all?** The kind has the verb, and the context isn't `writable: false`.
+   Otherwise the key and the menu say why, and nothing is asked.
+2. **An access review**: whether this person may `patch deployments.apps/scale` there. A no,
+   or no answer, ends it. A review is a POST, though it changes nothing, so it can't go by
+   the proxy that everything is read by. It is made when somebody wants the change, not for
+   every row they pass; what was answered greys the verb for the next minutes.
+3. **What the question has to say** is read as everything is, by GET: how many replicas
+   there are now. Scaling to as many as there are is said to be so, and ends.
+4. **The question** (`Workspace::confirm`): the object, the context and the namespace, what
+   will happen, and the `kubectl` that would do the same. Production is in red, only where a
+   person marked it. The name has to be typed for what can't be undone.
+5. **Looked at once more**: the same cluster, user, class and `writable` as were reviewed,
+   and the kubeconfig read anew. If any of it is another now, nothing is sent.
+6. **One request**, and what became of it, in words. The list hears of it by its watch.
+
+**A write has a proxy of its own**, started after the yes, never before, and closed when the
+answer is there or after thirty seconds. Its flags let through one path to the letter
+(`--accept-paths=^…/deployments/cart/scale$`) and one method (every other is refused, by
+the same pattern that `GET` has now), beside what every proxy refuses. A review has one like
+it: that path, `POST`. The proxies that read stay as they are: one that was open before can't
+be used to change anything, and neither can one that stays open. While a write's proxy
+lives, for about a second, another program of this person could send the same method to the
+same object; it could start `kubectl` as well.
+
+They don't count toward `kubernetes.maxProxies`: a page that follows its lists has all the
+places, and a write must not wait for it. There is one write at a time in the app. A
+context that isn't connected, or whose sign-in is under way, takes none.
+
+**It is sent once.** No answer is no reason to send it again: after a connection that broke
+the page says that nobody knows whether it was done, and reads the object anew.
+
+**What comes back isn't kept.** A PATCH is answered with the whole object and a DELETE may
+be, a Secret's values with it. Only its metadata is asked for (`PartialObjectMetadata`), and
+of a success nothing is read but its code; of a refusal the `Status` message, its secrets
+masked.
+
+**Only a person can.** `Ways::write` takes a `Confirmed`, which holds the request and the
+context that was reviewed. It is made in one place, by the answer to the question, and can't
+be copied: one yes is one request. Nothing that serves agents has a way to make one, and a
+test looks for that.
+
+| | Request, as `kubectl` makes it | Name typed |
+|---|---|---|
+| Restart | strategic merge patch, `kubectl.kubernetes.io/restartedAt` on the template | no |
+| Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 on production |
+| Delete | DELETE, in the background, the object's own grace period | on production; a namespace; what deletes others with it: an Application, a Kustomization, a HelmRelease |
+
+`fieldManager` is `overterm`. What a namespace or a GitOps object takes with it is said for
+the worst case: it isn't counted in this version. An object that Argo CD deploys by its marks
+says that Argo CD may undo the change.
+
+The tests' server records each request with its method and body and refuses whatever a test
+didn't expect. The flags are tried with the `kubectl` that is installed against that server
+on 127.0.0.1: another path, another method and a second object must not come through.
 
 ## Terraform
 

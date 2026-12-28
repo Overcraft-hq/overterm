@@ -54,6 +54,11 @@ pub(crate) struct Reader {
     is_previous: bool,
     since: Since,
     tail: usize,
+    /// It is read once, from this time on.
+    pub from: Option<String>,
+    /// What came so far.
+    pub lines: usize,
+    pub bytes: usize,
     /// Whose lines they are, where there are others.
     pub is_named: bool,
     pub reading: Reading,
@@ -73,6 +78,9 @@ impl Reader {
             is_previous,
             since,
             tail,
+            from: None,
+            lines: 0,
+            bytes: 0,
             is_named: false,
             reading: Reading::Idle,
             does: Does::Nothing,
@@ -114,9 +122,10 @@ impl Reader {
                 let tail = if after.is_some() { KEEP } else { self.tail };
                 let query = Query {
                     is_previous: self.is_previous,
-                    is_followed: !self.is_previous,
+                    is_followed: !self.is_previous && self.from.is_none(),
                     since: self.since,
                     after: after.as_deref(),
+                    from: self.from.as_deref(),
                     tail,
                 };
                 let ask = query.ask(&self.namespace, &self.key);
@@ -143,6 +152,7 @@ impl Reader {
         match heard {
             Heard::Began => {}
             Heard::Bytes(bytes) => {
+                self.bytes += bytes.len();
                 self.rest.extend_from_slice(bytes);
                 let whole = match self.rest.iter().rposition(|it| *it == b'\n') {
                     Some(at) => at + 1,
@@ -180,7 +190,9 @@ impl Reader {
     fn read(&mut self, whole: usize) -> Vec<LogLine> {
         let whole: Vec<u8> = self.rest.drain(..whole).collect();
         let source = self.is_named.then(|| self.key.to_string());
-        self.state.take(lines(&whole, source.as_deref()))
+        let lines = self.state.take(lines(&whole, source.as_deref()));
+        self.lines += lines.len();
+        lines
     }
 
     fn stops(&mut self, why: String) -> Reading {
@@ -193,8 +205,8 @@ impl Reader {
             self.pause = PAUSE;
         }
         self.reading = match next {
-            // An instance that is over has no more to say.
-            Resume::Follow if self.is_previous => {
+            // An instance that is over has no more to say, nor has what was logged until now.
+            Resume::Follow if self.is_previous || self.from.is_some() => {
                 self.does = Does::Nothing;
                 Reading::Ended(None)
             }

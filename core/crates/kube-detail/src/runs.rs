@@ -4,10 +4,12 @@ use std::cmp::Reverse;
 
 use serde_json::Value;
 
+use crate::health::{Finding, failed_runs, link};
 use crate::object::{count, each, name, text, time};
+use crate::tree::{Reads, What};
 
 /// Where a Job says when it was meant to run.
-const SCHEDULED: &str = "batch.kubernetes.io/cronjob-scheduled-timestamp";
+pub(crate) const SCHEDULED: &str = "batch.kubernetes.io/cronjob-scheduled-timestamp";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -73,6 +75,35 @@ impl Run {
     /// How long it ran in milliseconds, or runs by now.
     pub fn took(&self, now: i64) -> Option<i64> {
         Some((self.finished.unwrap_or(now) - self.started?).max(0))
+    }
+}
+
+/// A CronJob's, as they were read last.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Runs {
+    /// The newest first.
+    pub all: Vec<Run>,
+    /// Why there may be more, or none.
+    pub notes: Vec<String>,
+    /// Its newest failed.
+    pub finding: Option<Finding>,
+    /// How many that succeeded and that failed it keeps.
+    pub kept: [i64; 2],
+}
+
+impl Runs {
+    pub(crate) fn read(cron: &Value, reads: &Reads) -> Self {
+        let jobs = reads.list(What::Jobs);
+        let all = of(cron, jobs.into_iter().flat_map(|it| &it.items));
+        // Of a list that was cut the newest may be missing.
+        let is_whole = jobs.is_some_and(|it| !it.is_cut);
+        let finding = is_whole.then(|| failed_runs(&link(cron), &all)).flatten();
+        let keeps = |of: &str, usual| match &cron["spec"][of] {
+            Value::Null => usual,
+            it => count(it),
+        };
+        let kept = [keeps("successfulJobsHistoryLimit", 3), keeps("failedJobsHistoryLimit", 1)];
+        Self { all, notes: reads.notes.clone(), finding, kept }
     }
 }
 

@@ -256,6 +256,16 @@ fn ghosttys(name: &str) -> &str {
 }
 
 #[test]
+fn a_variable_is_set_in_each_shells_words() {
+    let set = |shell| variable(shell, "KUBECONFIG", "/a b/it's.yaml:/c");
+    assert_eq!(set("zsh").unwrap(), r"export 'KUBECONFIG=/a b/it'\''s.yaml:/c'");
+    assert_eq!(set("bash"), set("zsh"));
+    assert_eq!(set("fish").unwrap(), r"set -gx KUBECONFIG '/a b/it\'s.yaml:/c'");
+    assert_eq!(set("pwsh").unwrap(), "$env:KUBECONFIG = '/a b/it''s.yaml:/c'");
+    assert_eq!((set("cmd"), set("nu")), (None, None), "nobody here knows how");
+}
+
+#[test]
 fn a_key_of_ghosttys_that_the_editor_has_is_named() {
     let has = |theirs: &Keybinds, key: &'static str| {
         let Keystroke { modifiers: held, key, .. } = pressed(&Keystroke::parse(key).unwrap());

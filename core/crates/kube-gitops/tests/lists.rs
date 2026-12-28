@@ -188,7 +188,7 @@ fn that_there_is_none_is_said_only_where_all_was_read() {
     let scope = Scope::all();
     let looked = looked_in(&whole());
     let lists = all(&looked, &scope, |_| table(0));
-    let reading = Reading::of(&scope, &looked, &lists);
+    let reading = Reading::of(&scope, &looked, each(&lists));
     assert!(reading.is_whole() && !reading.is_reading());
     assert_eq!((reading.unread(), reading.unread_besides()), (vec![], vec![]));
     assert_eq!(
@@ -200,7 +200,7 @@ fn that_there_is_none_is_said_only_where_all_was_read() {
 
     let scope = Scope::of(["shop", "acme-api"]);
     let looked = looked_in(&plain());
-    let reading = Reading::of(&scope, &looked, &all(&looked, &scope, |_| table(0)));
+    let reading = Reading::of(&scope, &looked, each(&all(&looked, &scope, |_| table(0))));
     assert_eq!(
         reading.nothing(),
         "No Deployment, StatefulSet or DaemonSet in namespaces acme-api, shop carries Argo CD's marks."
@@ -212,7 +212,7 @@ fn what_was_not_read_is_said() {
     let scope = Scope::all();
     let looked = looked_in(&whole());
     // Nothing is there yet, not even the lists.
-    let none = Reading::of(&scope, &looked, &[]);
+    let none = Reading::of(&scope, &looked, each(&[]));
     assert!(none.is_reading() && !none.is_whole());
     assert_eq!((none.count(0), none.unread()), (None, vec![]));
     assert_eq!(
@@ -229,7 +229,7 @@ fn what_was_not_read_is_said() {
         path if path.contains("/cronjobs") => refused(),
         _ => table(3),
     });
-    let reading = Reading::of(&scope, &looked, &lists);
+    let reading = Reading::of(&scope, &looked, each(&lists));
     assert!(!reading.is_reading() && !reading.is_whole());
     let unread = ["StatefulSets refused across the cluster", "DaemonSets not read: no such kind"];
     assert_eq!(reading.unread(), unread);
@@ -259,7 +259,7 @@ fn where_a_list_was_read_is_said() {
     let mut other = instead(&lists[0].1, &["shop".into(), "acme-api".into()], 1).unwrap();
     read(&mut other, |path| if path.contains("/shop/") { refused() } else { table(1) });
     lists[0].1 = other;
-    let reading = Reading::of(&scope, &looked, &lists);
+    let reading = Reading::of(&scope, &looked, each(&lists));
     let unread = [
         "Deployments refused across the cluster; read in acme-api, shop",
         "Deployments refused in 1 namespace (shop)",
@@ -270,7 +270,7 @@ fn where_a_list_was_read_is_said() {
     let scope = Scope::of(["acme-api", "acme-pay", "shop"]);
     let lists =
         all(&looked, &scope, |path| if path.contains("/acme-api/") { table(1) } else { refused() });
-    let reading = Reading::of(&scope, &looked, &lists);
+    let reading = Reading::of(&scope, &looked, each(&lists));
     assert_eq!(reading.unread()[1], "StatefulSets refused in 2 namespaces (acme-pay, shop)");
     assert!(!reading.is_whole());
 }
@@ -279,16 +279,16 @@ fn where_a_list_was_read_is_said() {
 fn a_list_that_was_cut_is_not_whole() {
     let scope = Scope::all();
     let looked = looked_in(&plain());
-    let reading = Reading::of(&scope, &looked, &all(&looked, &scope, |_| table(5_001)));
+    let reading = Reading::of(&scope, &looked, each(&all(&looked, &scope, |_| table(5_001))));
     assert_eq!(reading.unread()[0], "Deployments: the list stopped at 5000; the rest not read");
 
     // Its server is gone for a moment: it is still to come.
     let lists = all(&looked, &scope, |_| (503, json!({})));
-    assert!(Reading::of(&scope, &looked, &lists).is_reading());
+    assert!(Reading::of(&scope, &looked, each(&lists)).is_reading());
     // One whose group didn't answer isn't waited for.
     let stale = discovery(&[("apps", "v1", true, APPS), ("argoproj.io", "v1alpha1", false, &[])]);
     let looked = looked_in(&stale);
-    let reading = Reading::of(&scope, &looked, &all(&looked, &scope, |_| table(0)));
+    let reading = Reading::of(&scope, &looked, each(&all(&looked, &scope, |_| table(0))));
     assert!(!reading.is_reading());
     assert_eq!(reading.unread(), ["Rollouts not read: the server didn't say whether it has them"]);
 }

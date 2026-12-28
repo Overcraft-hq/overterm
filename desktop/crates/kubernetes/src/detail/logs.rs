@@ -1,232 +1,101 @@
 //! A pod's log, or all of those an object selects, merged.
 
-use std::ops::Range;
+mod errors;
+mod form;
+mod lines;
+
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, Context, Div, Entity, FontWeight, Hsla, ListHorizontalSizingBehavior,
-    ScrollStrategy, SharedString, StyledText, UniformListScrollHandle, Window, div, prelude::*, px,
-    uniform_list,
+    AnyElement, Context, Div, Entity, FontWeight, SharedString, Window, div, prelude::*, px,
 };
-use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use overterm_field::{Field, FieldEvent};
 use overterm_kube_detail::detail::Logs;
-use overterm_kube_detail::log::{Reading, Role, Since, file_name};
-use overterm_logs::feed::LogFeed;
-use overterm_logs::line::{Level, LogLine, Stream};
-use overterm_window::{ChromeTheme, Entry, Icon, MenuItem, button, color, push, status, tip};
+use overterm_kube_detail::log::{Log, Reading, Role, Since, file_name};
+use overterm_logs::errors as pins;
+use overterm_logs::feed::KEEP;
+use overterm_logs::line::LogLine;
+use overterm_window::{Entry, Icon, MenuItem, button, color, push, status, tip};
 
-use super::text;
+pub use form::Form;
+pub use lines::{Least, Picked};
+use lines::{Shown, Sought, Takes, drawn, time};
+
 use super::view::{alone, bar};
 use crate::page::Page;
 
-/// Of a line that is longer than anybody reads, so much is drawn. Copying takes all of it.
-const DRAWN: usize = 2_000;
-
-/// The lines that are let through.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Least {
-    #[default]
-    All,
-    Warnings,
-    Errors,
-}
-
-impl Least {
-    const ALL: [Self; 3] = [Self::All, Self::Warnings, Self::Errors];
-
-    fn title(self) -> &'static str {
-        match self {
-            Self::All => "All Levels",
-            Self::Warnings => "Warnings+",
-            Self::Errors => "Errors",
-        }
-    }
-
-    /// What a program writes to its error stream and gives no level counts as a warning.
-    fn takes(self, line: &LogLine) -> bool {
-        let unnamed = (line.stream == Stream::Stderr).then_some(Level::Warning);
-        let level = line.level.or(unnamed);
-        match self {
-            Self::All => true,
-            Self::Warnings => level.is_some_and(|it| it >= Level::Warning),
-            Self::Errors => level.is_some_and(|it| it >= Level::Error),
-        }
-    }
+/// A log that is opened once its containers are known.
+#[derive(Clone, Debug)]
+pub enum WantedLog {
+    /// Of the instance of this container before the one that runs.
+    Previous(String),
+    /// Of this container, or of the first, from a time on.
+    From(Option<String>, String),
 }
 
 /// How logs are looked at in this window, whosever they are.
 pub struct LogLook {
     pub since: Since,
     pub least: Least,
+    pub is_expression: bool,
+    /// What matches is marked, and every line is shown.
+    pub is_marked: bool,
     pub has_times: bool,
+    pub wraps: bool,
+    pub has_errors: bool,
+    pub is_newest_first: bool,
     pub filters: Entity<Field>,
 }
 
 impl LogLook {
     pub fn new(filters: Entity<Field>) -> Self {
-        Self { since: Since::All, least: Least::All, has_times: true, filters }
-    }
-}
-
-struct Row {
-    id: u64,
-    time: SharedString,
-    source: SharedString,
-    level: Option<Level>,
-    /// The message, then what else a line of JSON said.
-    text: SharedString,
-    message: usize,
-}
-
-impl Row {
-    fn new(id: u64, line: &LogLine, zone: &TimeZone) -> Self {
-        let time = line.timestamp.as_deref().map(|it| time(it, zone)).unwrap_or_default();
-        let source = line.source.clone().unwrap_or_default();
-        let mut text: String = line.message.chars().take(DRAWN).collect();
-        let message = text.len();
-        for (key, value) in &line.fields {
-            if text.len() > DRAWN {
-                break;
-            }
-            text += &format!("  {key}={}", value.chars().take(DRAWN).collect::<String>());
-        }
-        if text.contains(['\n', '\r', '\t']) {
-            // Each is one byte, as what is put in its place.
-            text = text.replace(['\n', '\r', '\t'], " ");
-        }
         Self {
-            id,
-            time: time.into(),
-            source: source.into(),
-            level: line.level,
-            text: text.into(),
-            message,
+            since: Since::All,
+            least: Least::All,
+            is_expression: false,
+            is_marked: false,
+            has_times: true,
+            wraps: true,
+            has_errors: false,
+            is_newest_first: false,
+            filters,
         }
     }
-}
 
-/// `10:00:00.123`, of the day here.
-fn time(stamp: &str, zone: &TimeZone) -> String {
-    match stamp.parse::<Timestamp>() {
-        Ok(at) => at.to_zoned_datetime(zone.clone()).strftime("%H:%M:%S%.3f").to_string(),
-        Err(_) => stamp.to_owned(),
-    }
-}
-
-/// Whether what is typed is somewhere in it, whatever the case.
-fn matches(line: &LogLine, needle: &str) -> bool {
-    let has = |text: &str| text.to_lowercase().contains(needle);
-    needle.is_empty()
-        || has(&line.message)
-        || line.source.as_deref().is_some_and(has)
-        || line.fields.iter().any(|(key, value)| has(&format!("{key}={value}")))
-}
-
-fn takes(line: &LogLine, needle: &str, least: Least) -> bool {
-    least.takes(line) && matches(line, needle)
-}
-
-/// Which lines a feed has: whose, how often it was emptied, the first, the newest and how
-/// many. A feed says only the second itself.
-type Lines = (u64, u64, Option<u64>, Option<u64>, usize);
-
-/// The lines that are let through, made anew only when there are others.
-#[derive(Default)]
-pub struct Picked {
-    of: Option<(Lines, Least, String)>,
-    rows: Rc<Vec<Row>>,
-    widest: usize,
-    scroll: UniformListScrollHandle,
-}
-
-impl Picked {
-    /// Stays at the end for whoever is there, and at the same line for whoever reads above.
-    fn turn(&mut self, feed: &LogFeed, begun: u64, needle: &str, least: Least) {
-        let ids = feed.ids();
-        let lines =
-            (begun, feed.revision(), ids.first().copied(), ids.iter().max().copied(), ids.len());
-        let of = (lines, least, needle.to_owned());
-        if self.of.as_ref() == Some(&of) {
-            return;
-        }
-        let is_at_end = self.scroll.is_scrolled_to_end().unwrap_or(true);
-        let top = self.top().and_then(|at| self.rows.get(at)).map(|it| it.id);
-        let zone = TimeZone::system();
-        let lines = feed.ids().iter().zip(feed.lines());
-        let lines = lines.filter(|(_, line)| takes(line, needle, least));
-        let rows: Vec<_> = lines.map(|(id, line)| Row::new(*id, line, &zone)).collect();
-        self.widest = text::widest(rows.iter().map(|it| it.text.len() + it.source.len()));
-        if is_at_end {
-            self.scroll.scroll_to_bottom();
-        } else if let Some(at) = top.and_then(|top| rows.iter().position(|it| it.id == top)) {
-            self.scroll.scroll_to_item_strict(at, ScrollStrategy::Top);
-        }
-        (self.rows, self.of) = (Rc::new(rows), Some(of));
-    }
-
-    /// The row at the top. GPUI says it to tests alone.
-    fn top(&self) -> Option<usize> {
-        let state = self.scroll.0.borrow();
-        if let Some(goes) = state.deferred_scroll_to_item {
-            return Some(goes.item_index);
-        }
-        let all = f32::from(state.last_item_size?.contents.height);
-        let gone = -f32::from(state.base_handle.offset().y);
-        let each = all / self.rows.len() as f32;
-        (each > 0.0).then(|| (gone.max(0.0) / each) as usize)
-    }
-
-    #[cfg(test)]
-    pub fn texts(&self) -> Vec<String> {
-        self.rows.iter().map(|it| it.text.to_string()).collect()
-    }
-}
-
-/// A source's color, the same each time and another than its neighbor's.
-fn source_color(source: &str, is_dark: bool) -> Hsla {
-    const HUES: [f32; 8] = [0.52, 0.77, 0.09, 0.93, 0.68, 0.37, 0.14, 0.59];
-    let sum = source.chars().fold(0_u32, |sum, it| sum.wrapping_mul(31).wrapping_add(it as u32));
-    let light = if is_dark { 0.68 } else { 0.38 };
-    gpui::hsla(HUES[sum as usize % HUES.len()], 0.55, light, 1.0)
-}
-
-fn rows(picked: &Picked, has_times: bool, theme: &ChromeTheme) -> AnyElement {
-    let (rows, theme) = (picked.rows.clone(), *theme);
-    let draw = move |range: Range<usize>, _: &mut Window, _: &mut gpui::App| {
-        let row = |at: usize| {
-            let it = &rows[at];
-            let ink = match it.level {
-                Some(Level::Error | Level::Fatal) => color(status::FAILED),
-                Some(Level::Warning) => theme.orange_text,
-                Some(Level::Debug | Level::Trace) => theme.text3,
-                _ => theme.text,
-            };
-            // The dim ink lets through what is under it, so it is the one underneath.
-            let message = (0..it.message, text::inked(ink));
-            let line = StyledText::new(it.text.clone()).with_highlights([message]);
-            let small = || div().flex_none();
-            text::row()
-                .flex()
-                .gap(px(8.0))
-                .when(has_times && !it.time.is_empty(), |row| {
-                    row.child(small().text_color(theme.text3).child(it.time.clone()))
-                })
-                .when(!it.source.is_empty(), |row| {
-                    let ink = source_color(&it.source, theme.is_dark);
-                    row.child(small().text_color(ink).child(it.source.clone()))
-                })
-                .child(small().text_color(theme.text3).child(line))
+    fn shown(&self, cx: &gpui::App) -> Shown {
+        let sought = Sought {
+            words: self.filters.read(cx).text().trim().to_owned(),
+            is_expression: self.is_expression,
+            is_marked: self.is_marked,
+            least: self.least,
         };
-        range.map(row).collect::<Vec<_>>()
-    };
-    uniform_list("log", picked.rows.len(), draw)
-        .with_width_from_item(Some(picked.widest))
-        .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
-        .track_scroll(&picked.scroll)
-        .size_full()
-        .into_any_element()
+        let (has_errors, is_newest_first) = (self.has_errors, self.is_newest_first);
+        Shown { sought, has_errors, is_newest_first }
+    }
+}
+
+/// From when it is read, and why that isn't all, which is a warning.
+fn from_said(log: &Log, from: &str, zone: &TimeZone) -> (String, bool) {
+    let clock = |stamp: &str| time(stamp, zone).split('.').next().unwrap_or_default().to_owned();
+    let said = format!("From {}", clock(from));
+    let lines = log.feed.feed.lines();
+    if log.is_cut {
+        let more = match lines.len() >= KEEP {
+            true => "more than 5,000 lines since",
+            false => "more logged since than one read brings",
+        };
+        return (format!("{said}: {more} — the first {} shown", lines.len()), true);
+    }
+    let at = |stamp: &str| stamp.parse::<jiff::Timestamp>().ok().map(|it| it.as_second());
+    let first = lines.first().and_then(|it| it.timestamp.as_deref());
+    match first.and_then(|first| Some((first, at(first)? - at(from)?))) {
+        Some((first, late)) if late > 90 => {
+            let why = "nothing was logged between, or kubelet has rotated it away";
+            (format!("{said}: its first line kept is at {} — {why}", clock(first)), true)
+        }
+        _ => (said, false),
+    }
 }
 
 /// What stands beside the log, and whether something is wrong.
@@ -266,16 +135,11 @@ impl Page {
 
     /// The lines that are let through, as they came.
     pub fn log_text(&self, cx: &gpui::App) -> String {
-        let needle = self.log.filters.read(cx).text().trim().to_lowercase();
-        let least = self.log.least;
+        let takes = Takes::new(&self.log.shown(cx).sought);
         let Some(opened) = self.opened_detail() else { return String::new() };
         opened.kept.read(|it| {
-            let feed = match it.logs() {
-                Logs::None => return String::new(),
-                Logs::One(log) => &log.feed.feed,
-                Logs::Many(merged) => &merged.feed.feed,
-            };
-            let lines = feed.lines().iter().filter(|line| takes(line, &needle, least));
+            let Some(feed) = errors::feed(it) else { return String::new() };
+            let lines = feed.lines().iter().filter(|line| takes.takes(line));
             let said = |line: &LogLine| {
                 let stamp = line.timestamp.as_deref().filter(|_| self.log.has_times);
                 let parts = stamp.into_iter().chain(line.source.as_deref());
@@ -332,6 +196,42 @@ impl Page {
         cx.notify();
     }
 
+    /// Nothing of what is there stays, and what comes is shown.
+    pub fn clear_log(&mut self, cx: &mut Context<Self>) {
+        if let Some(opened) = self.opened_detail() {
+            opened.kept.with(|it, _| match it.logs() {
+                Logs::None => {}
+                Logs::One(log) => log.feed.clear(),
+                Logs::Many(merged) => merged.feed.clear(),
+            });
+        }
+        cx.notify();
+    }
+
+    /// The menu of one line.
+    fn ask_of_line(
+        &mut self,
+        id: u64,
+        at: gpui::Point<gpui::Pixels>,
+        cx: &mut Context<Self>,
+    ) -> Option<()> {
+        let line = self.opened_detail()?.kept.read(|it| {
+            let feed = errors::feed(it)?;
+            let at = feed.ids().iter().position(|it| *it == id)?;
+            feed.lines().get(at).map(LogLine::plain)
+        })?;
+        let pin = pins::pin_text(&line);
+        let copy = Self::entry("Copy Line", false, cx, move |this, cx| {
+            this.copy(line.clone(), cx);
+            this.say("Copied.", cx);
+        });
+        let pin = Self::entry("Pin Above the Log", false, cx, move |this, cx| {
+            this.pin(pin.clone(), cx);
+        });
+        self.open_menu(vec![copy, pin], at, cx);
+        Some(())
+    }
+
     pub fn show_least(&mut self, least: Least, cx: &mut Context<Self>) {
         self.log.least = least;
         cx.notify();
@@ -375,36 +275,60 @@ impl Page {
             },
         );
         let line = |words: String, ink| div().min_w_0().truncate().text_color(ink).child(words);
-        let one = opened.kept.read(|it| match it.logs() {
-            Logs::None => None,
-            Logs::Many(merged) => {
-                let waiting = merged.streams().into_iter();
-                let waits = |it: &overterm_kube_detail::log::Stream| {
-                    matches!(it.reading, Reading::Waiting(_))
-                };
-                let mut said = merged.summary();
-                match waiting.filter(waits).count() {
-                    0 => {}
-                    count => said += &format!(" · {count} waiting to start"),
+        let zone = TimeZone::system();
+        let (one, from, picks) = opened.kept.read(|it| {
+            let from = match it.logs() {
+                Logs::One(log) => log.from.as_deref().map(|it| from_said(log, it, &zone)),
+                _ => None,
+            };
+            let picks = match it.logs() {
+                Logs::Many(merged) => merged.filter().count(),
+                _ => 0,
+            };
+            let one = match it.logs() {
+                Logs::None => None,
+                Logs::Many(merged) => {
+                    let waiting = merged.streams().into_iter();
+                    let waits = |it: &overterm_kube_detail::log::Stream| {
+                        matches!(it.reading, Reading::Waiting(_))
+                    };
+                    let mut said = merged.summary();
+                    match waiting.filter(waits).count() {
+                        0 => {}
+                        count => said += &format!(" · {count} waiting to start"),
+                    }
+                    Some(Err((said, merged.problems().join(" · "))))
                 }
-                Some(Err((said, merged.problems().join(" · "))))
-            }
-            Logs::One(log) => {
-                let shown = log.shown().cloned();
-                let restarts = shown.as_ref().map_or(0, |it| it.restarts);
-                let note = says(&log.reading(), log.is_previous, log.is_start);
-                let kept = (log.is_previous && restarts > 1)
-                    .then(|| "Only the last previous instance's log is kept.".to_owned());
-                let older = log.problem.as_ref().map(|it| (format!("Older lines: {it}"), true));
-                Some(Ok((shown, log.is_previous, log.containers.len(), kept, older.or(note))))
-            }
-        })?;
+                Logs::One(log) => {
+                    let shown = log.shown().cloned();
+                    let restarts = shown.as_ref().map_or(0, |it| it.restarts);
+                    let note = says(&log.reading(), log.is_previous, log.is_start);
+                    let kept = (log.is_previous && restarts > 1)
+                        .then(|| "Only the last previous instance's log is kept.".to_owned());
+                    let older = log.problem.as_ref().map(|it| (format!("Older lines: {it}"), true));
+                    Some(Ok((shown, log.is_previous, log.containers.len(), kept, older.or(note))))
+                }
+            };
+            (one, from, picks)
+        });
+        let one = one?;
         let bar = bar(theme).flex_wrap();
         Some(match one {
             Err((said, problems)) => {
+                let picks = match picks {
+                    0 => "Include / Exclude".to_owned(),
+                    count => format!("Include / Exclude ({count})"),
+                };
+                let help = "Regular expressions over the pods' names, the containers' and the \
+                    lines, as stern's --pod-query, --exclude-pod, --container, --include and \
+                    --exclude";
+                let picks = push(picks, false, theme).h(px(22.0)).tooltip(tip(help, theme));
+                let picks = picks
+                    .debug_selector(|| "include".into())
+                    .on_click(cx.listener(|this, _, window, cx| this.turn_form(window, cx)));
                 let problems =
                     (!problems.is_empty()).then(|| line(problems, color(status::FAILED)));
-                bar.child(since).child(line(said, theme.text3)).children(problems)
+                bar.child(since).child(picks).child(line(said, theme.text3)).children(problems)
             }
             Ok((shown, is_previous, count, kept, note)) => {
                 let name = shown.as_ref().map(|it| it.name.clone()).unwrap_or_default();
@@ -443,6 +367,22 @@ impl Page {
                             this.pick_container(&name, !is_previous, cx);
                         }))
                 });
+                // What is read from a time on has its end, and says so itself.
+                let note = from.is_none().then_some(note).flatten().or(from.clone());
+                let whole = from.is_some().then(|| {
+                    let whole = push("Whole Log", false, theme).h(px(22.0));
+                    let whole = whole.debug_selector(|| "Whole Log".into());
+                    whole.on_click(cx.listener(|this, _, _, cx| {
+                        if let Some(opened) = this.opened_detail() {
+                            opened.kept.with(|it, _| {
+                                if let Logs::One(log) = it.logs() {
+                                    log.read_whole();
+                                }
+                            });
+                        }
+                        cx.notify();
+                    }))
+                });
                 let note = note.map(|(words, is_bad)| {
                     line(words, if is_bad { theme.orange_text } else { theme.text3 })
                 });
@@ -451,6 +391,7 @@ impl Page {
                     .child(since)
                     .children(kept.map(|it| line(it, theme.text3)))
                     .children(note)
+                    .children(whole)
             }
         })
     }
@@ -461,8 +402,12 @@ impl Page {
             let none = "It picks no pods by label: there are no logs to merge.";
             return alone(none, &theme).into_any_element();
         };
-        let needle = self.log.filters.read(cx).text().trim().to_lowercase();
-        let (least, has_times) = (self.log.least, self.log.has_times);
+        let shown = self.log.shown(cx);
+        let (least, has_times, wraps) = (self.log.least, self.log.has_times, self.log.wraps);
+        let page = cx.weak_entity();
+        let asks: lines::Asks = Rc::new(move |id, at, cx| {
+            let _ = page.update(cx, |it, cx| it.ask_of_line(id, at, cx));
+        });
         let Some(opened) = self.opened_detail_mut() else { return div().into_any_element() };
         let picked = &mut opened.picked;
         // Another container's lines are none of these, whatever their numbers are.
@@ -472,18 +417,21 @@ impl Page {
                 let begun =
                     log.containers.iter().position(|it| Some(&it.name) == log.container.as_ref());
                 let begun = begun.map_or(0, |at| at as u64 * 2 + 2) + u64::from(log.is_previous);
-                picked.turn(&log.feed.feed, begun, &needle, least);
-                let is_older = !log.is_start && !log.feed.feed.lines().is_empty();
+                picked.turn(&log.feed.feed, begun, &shown);
+                let is_older =
+                    !log.is_start && log.from.is_none() && !log.feed.feed.lines().is_empty();
                 (is_older.then_some(log.is_loading), log.feed.feed.lines().len())
             }
             Logs::Many(merged) => {
-                picked.turn(&merged.feed.feed, 0, &needle, least);
+                picked.turn(&merged.feed.feed, 0, &shown);
                 (None, merged.feed.feed.lines().len())
             }
         });
         let shown = picked.rows.len();
-        let is_at_end = picked.scroll.is_scrolled_to_end().unwrap_or(true);
-        let lines = rows(picked, has_times, &theme);
+        let (is_at_end, is_wrong) = (picked.is_at_end(wraps), picked.takes.is_wrong);
+        let lines = drawn(picked, has_times, wraps, asks, &theme);
+        let errors = picked.errors.clone();
+        let pins = opened.pins.clone();
         let levels = self.picks(
             "levels",
             least.title(),
@@ -518,10 +466,11 @@ impl Page {
                 cx.notify();
             }))
         });
+        let to = if self.log.is_newest_first { "To the Newest" } else { "To the End" };
         let end = (!is_at_end).then(|| {
-            push("To the End", false, &theme).h(px(22.0)).on_click(cx.listener(|this, _, _, cx| {
+            push(to, false, &theme).h(px(22.0)).on_click(cx.listener(|this, _, _, cx| {
                 if let Some(opened) = this.opened_detail() {
-                    opened.picked.scroll.scroll_to_bottom();
+                    opened.picked.to_the_newest();
                 }
                 cx.notify();
             }))
@@ -532,22 +481,73 @@ impl Page {
                     this.log.has_times = !this.log.has_times;
                     cx.notify();
                 });
+                let wraps = Self::entry("Wrap Lines", this.log.wraps, cx, |this, cx| {
+                    this.log.wraps = !this.log.wraps;
+                    cx.notify();
+                });
+                let first = this.log.is_newest_first;
+                let first = Self::entry("Newest First", first, cx, |this, cx| {
+                    this.log.is_newest_first = !this.log.is_newest_first;
+                    cx.notify();
+                });
+                let clear = Self::entry("Clear", false, cx, Self::clear_log);
                 let copy = Self::entry("Copy Lines", false, cx, |this, cx| {
                     let text = this.log_text(cx);
                     this.copy(text, cx);
                     this.say("Copied.", cx);
                 });
                 let save = Self::entry("Save As…", false, cx, Self::save_log);
-                this.choose(vec![times, Entry::Line, copy, save], event, window, cx);
+                let all = vec![wraps, times, first, Entry::Line, copy, save, clear];
+                this.choose(all, event, window, cx);
             },
         ));
+        let turns = |words: &'static str, id: &'static str, is_on: bool, help: &'static str| {
+            let turns = push(words, is_on, &theme).id(id).debug_selector(move || id.into());
+            turns.h(px(22.0)).px(px(7.0)).aria_selected(is_on).tooltip(tip(help, &theme))
+        };
+        let help = match self.log.is_expression {
+            true => "A regular expression, case aside. Click for plain text",
+            false => "Plain text. Click for a regular expression",
+        };
+        let expression = turns(".*", "log expression", self.log.is_expression, help);
+        let expression = expression.on_click(cx.listener(|this, _, _, cx| {
+            this.log.is_expression = !this.log.is_expression;
+            cx.notify();
+        }));
+        let help = match self.log.is_marked {
+            true => "Matches are marked, every line shown. Click to show only them",
+            false => "Only matching lines. Click to mark them instead",
+        };
+        let marks = turns("Mark", "log marks", self.log.is_marked, help);
+        let marks = marks.on_click(cx.listener(|this, _, _, cx| {
+            this.log.is_marked = !this.log.is_marked;
+            cx.notify();
+        }));
+        let help = "The newest errors, by source and time. Press one to pin it with the lines \
+            around it";
+        let newest = turns("Errors", "log errors", self.log.has_errors, help);
+        let newest = newest.on_click(cx.listener(|this, _, _, cx| {
+            this.log.has_errors = !this.log.has_errors;
+            cx.notify();
+        }));
+        let form = self.opened_detail().and_then(|it| it.form.as_ref());
+        let form = form.map(|it| self.form_drawn(it, cx));
+        let errors = self.log.has_errors.then(|| self.errors_drawn(&errors, cx));
+        let pins = self.pins_drawn(&pins, cx);
         let tools = bar(&theme)
             .child(
                 overterm_resource_list::filter_box(&self.log.filters, Icon::SEARCH, &theme)
                     .flex_1()
                     .min_w(px(90.0)),
             )
+            .children(is_wrong.then(|| {
+                let wrong = div().flex_none().text_color(color(status::FAILED));
+                wrong.child("Not a regular expression")
+            }))
+            .child(expression)
+            .child(marks)
             .child(levels)
+            .child(newest)
             .children(older)
             .children(end)
             .child(div().flex_none().child(words))
@@ -565,117 +565,11 @@ impl Page {
             .flex()
             .flex_col()
             .child(of)
+            .children(form)
             .child(tools)
+            .children(errors)
+            .children(pins)
             .child(div().flex_1().min_h_0().py(px(6.0)).child(lines))
             .into_any_element()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use gpui::{Render, TestAppContext, VisualTestContext, point};
-
-    use super::*;
-
-    #[test]
-    fn a_line_is_let_through_by_its_level_and_its_words() {
-        let mut line = LogLine::new(None, None, "it Failed");
-        line.fields = vec![("order".into(), "42".into())];
-        assert!(!Least::Warnings.takes(&line) && Least::All.takes(&line));
-        line.stream = Stream::Stderr;
-        assert!(Least::Warnings.takes(&line) && !Least::Errors.takes(&line));
-        line.level = Some(Level::Info);
-        assert!(!Least::Warnings.takes(&line), "it said that it is none");
-        line.level = Some(Level::Fatal);
-        assert!(Least::Errors.takes(&line));
-        assert!(matches(&line, "failed") && matches(&line, "order=4") && !matches(&line, "web"));
-    }
-
-    #[test]
-    fn a_time_is_of_the_day_and_what_isnt_one_stays() {
-        let zone = TimeZone::fixed(jiff::tz::offset(3));
-        assert_eq!(time("2026-10-27T10:00:07.123456789Z", &zone), "13:00:07.123");
-        assert_eq!(time("2026-10-27T10:00:07Z", &zone), "13:00:07.000");
-        assert_eq!(time("soon", &zone), "soon");
-    }
-
-    #[test]
-    fn a_line_is_drawn_as_one_and_not_without_end() {
-        let mut line = LogLine::new(None, None, &"é\n".repeat(DRAWN));
-        line.fields = vec![("a".into(), "b".repeat(9_000)), ("c".into(), "d".into())];
-        let row = Row::new(1, &line, &TimeZone::UTC);
-        assert!(!row.text.contains('\n') && row.text.is_char_boundary(row.message));
-        assert!(row.text.len() < DRAWN * 4);
-    }
-
-    #[test]
-    fn lines_that_come_are_drawn_wherever_they_belong() {
-        let line = |second: u8, words: &str| {
-            LogLine::new(Some(&format!("2026-10-27T10:00:0{second}Z")), None, words)
-        };
-        let (mut feed, mut picked) = (LogFeed::new(), Picked::default());
-        picked.turn(&feed, 0, "", Least::All);
-        feed.append(vec![line(2, "b")]);
-        picked.turn(&feed, 0, "", Least::All);
-        assert_eq!(picked.texts(), ["b"]);
-        feed.merge(vec![line(1, "a")]);
-        picked.turn(&feed, 0, "", Least::All);
-        assert_eq!(picked.texts(), ["a", "b"]);
-        // Another's lines, though their numbers are the same.
-        let mut other = LogFeed::new();
-        other.append(vec![line(1, "x"), line(2, "y")]);
-        picked.turn(&other, 1, "", Least::All);
-        assert_eq!(picked.texts(), ["x", "y"]);
-        picked.turn(&other, 1, "y", Least::All);
-        assert_eq!(picked.texts(), ["y"]);
-    }
-
-    struct Log(Picked, LogFeed);
-
-    impl Render for Log {
-        fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            self.0.turn(&self.1, 0, "", Least::All);
-            let theme = ChromeTheme::default();
-            div().size(window.viewport_size().width).child(rows(&self.0, false, &theme))
-        }
-    }
-
-    fn lines(range: Range<usize>) -> Vec<LogLine> {
-        range.map(|at| LogLine::new(None, None, &format!("line {at}"))).collect()
-    }
-
-    #[gpui::test]
-    fn who_reads_above_stays_there(cx: &mut TestAppContext) {
-        let mut feed = LogFeed::new();
-        feed.append(lines(1_000..2_000));
-        let window = cx.add_window(|_, _| Log(Picked::default(), feed));
-        let cx = &mut VisualTestContext::from_window(window.into(), cx);
-        cx.run_until_parked();
-        let top = |cx: &mut VisualTestContext| {
-            let text = |log: &mut Log| log.0.rows[log.0.top().unwrap()].text.to_string();
-            window.update(cx, |log, _, _| text(log)).unwrap()
-        };
-        let adds = |older: bool, cx: &mut VisualTestContext| {
-            let add = |log: &mut Log| match older {
-                true => log.1.insert_older(lines(500..1_000), std::time::Instant::now()),
-                false => log.1.append(lines(2_000..2_010)),
-            };
-            window.update(cx, |log, _, cx| (add(log), cx.notify()).1).unwrap();
-            cx.run_until_parked();
-        };
-        window
-            .update(cx, |log, _, cx| {
-                let state = log.0.scroll.0.borrow();
-                let each = state.last_item_size.unwrap().contents.height / 1_000.0;
-                state.base_handle.set_offset(point(px(0.0), -(each * 300.5)));
-                cx.notify();
-            })
-            .unwrap();
-        cx.run_until_parked();
-        assert_eq!(top(cx), "line 1300");
-        adds(false, cx);
-        assert_eq!(top(cx), "line 1300");
-        adds(true, cx);
-        assert_eq!(top(cx), "line 1300", "older ones came above it");
     }
 }

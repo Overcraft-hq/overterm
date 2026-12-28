@@ -5,9 +5,12 @@
 mod catalog;
 mod clusters;
 mod command;
+mod compare;
 mod detail;
+mod gitops;
 mod glance;
 mod health;
+mod helm;
 mod keys;
 mod kubectl;
 mod list;
@@ -16,11 +19,14 @@ mod over;
 mod page;
 mod panel;
 mod picker;
+mod quick;
 mod remembered;
+mod switcher;
+mod terminal;
 mod view;
 
 pub use clusters::{Clusters, Opener, Options};
-pub use panel::{KUBERNETES, Kubernetes, Types};
+pub use panel::{KUBERNETES, Kubernetes, Typed, Types};
 
 #[cfg(test)]
 mod tests;
