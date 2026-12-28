@@ -3968,12 +3968,17 @@ formats a text and has something against it.
   `active = false` whose files are there all the same, and a link in a root that git
   doesn't have.
   The command asks, once for what is there: another file, or one written over, is asked
-  about again. Their yes is kept until the app quits. Without a repository nobody
+  about again, also one that came while the question stood. Their yes is kept until the
+  app quits. Pressed during a save's validate, it validates once more after that. Without a repository nobody
   brought them.
 - **terraform-ls waits for the same yes** (`Terraforms::may_start`): it starts the
   providers too, as soon as a file is open, and those of every folder in the checkout,
-  so all of that is looked at, each time a file is opened. The foot says that it waits,
-  and a press there asks. It runs the terraform of `terraform.path`. For the servers of
+  so all of that is looked at, each time a file is opened and once more after the yes.
+  The foot says that it waits, and a press there asks. While one may run the checkout is
+  watched (`follows.rs`), git's index with it: where such a provider comes or changes,
+  the server is ended at once with all it started, and waits again
+  (`Servers::hold_providers`). A folder that can't be watched whole, or is a home folder,
+  is looked at once a minute. It runs the terraform of `terraform.path`. For the servers of
   other languages, whether a project is trusted is still to be decided.
 - **A folder that needs an init is said to**, and not looked at again with each save.
   A press opens a terminal in it with `terraform init` typed and not run: it fetches
@@ -4304,7 +4309,7 @@ the terraform they have set.
   production root isn't shown.
 - **A test with real providers is asked about each time**, runs on a root whose state is
   elsewhere only where the person has said that it may be written to, and never on
-  production. One that is mocked runs at once.
+  production. Both are looked at again after the yes. One that is mocked runs at once.
 - **What it reads** is written from `agent::ForAgent` alone, and the bridge masks it once
   more. A run is told only to an agent of the same checkout, and a plan is compared only
   with those of the same repository's worktrees.
