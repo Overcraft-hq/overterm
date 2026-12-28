@@ -18,6 +18,7 @@ use gpui::{
 use overterm_activity::agent::Agent;
 use overterm_activity_page::{ACTIVITY, Activity, Link};
 use overterm_agents::start::Conversation;
+use overterm_api_page::{API, ApiPanel};
 use overterm_checkpoints_view::{CHECKPOINTS, Checkpoints};
 use overterm_command_line::typed::Shell;
 use overterm_database_page::{DATABASE, DatabasePanel};
@@ -54,7 +55,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 13] = [
+pub static PANELS: [&About; 14] = [
     &FILES,
     &TAB_LIST,
     &INBOX,
@@ -66,6 +67,7 @@ pub static PANELS: [&About; 13] = [
     &KUBERNETES,
     &DOCKER,
     &DATABASE,
+    &API,
     &ROOTS,
     &PLAN,
 ];
@@ -223,6 +225,7 @@ impl Host for Editing {
         });
         let docker = DockerPanel::new(self.docker.clone(), types, shells, window, cx);
         let databases = DatabasePanel::new(self.databases.clone(), window, cx);
+        let apis = ApiPanel::new(self.apis.clone(), window, cx);
         let around = Rc::new(crate::terraform::Beside);
         let plans = Plans::new(&self.terraform, around, cx);
         let types = Rc::new(
@@ -247,6 +250,7 @@ impl Host for Editing {
             Rc::new(kubernetes),
             Rc::new(docker),
             Rc::new(databases),
+            Rc::new(apis),
             Rc::new(roots),
             Rc::new(plans),
         ]
