@@ -34,4 +34,5 @@ pub mod rest;
 pub mod search;
 pub mod search_edit;
 pub mod search_monitor;
+pub mod search_users;
 mod sql_manage;
