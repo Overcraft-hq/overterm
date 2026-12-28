@@ -45,7 +45,7 @@ fn a_rename_moves_the_file_and_the_tab_follows(cx: &mut TestAppContext) {
     stage.open("api/health.bru");
     let node = Node::Request(stage.path("api/health.bru"));
     stage.update(|it, window, cx| it.ask_name(Naming::Rename(node), window, cx));
-    stage.keys("cmd-a");
+    stage.secondary("a");
     stage.types("Ready");
     stage.keys("enter");
     assert!(!stage.path("api/health.bru").exists());
@@ -61,7 +61,7 @@ fn a_rename_moves_the_file_and_the_tab_follows(cx: &mut TestAppContext) {
     });
     let node = Node::Request(stage.path("api/Ready.bru"));
     stage.update(|it, window, cx| it.ask_name(Naming::Rename(node), window, cx));
-    stage.keys("cmd-a");
+    stage.secondary("a");
     stage.types("Live");
     stage.keys("enter");
     assert!(stage.path("api/Ready.bru").exists());

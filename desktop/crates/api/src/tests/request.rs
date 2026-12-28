@@ -14,7 +14,7 @@ fn a_query_typed_in_the_url_becomes_a_param(cx: &mut TestAppContext) {
     let url = stage.cx.update(|_, cx| request.read(cx).url.clone());
     stage.cx.update(|window, cx| window.focus(&url.focus_handle(cx), cx));
     stage.cx.run_until_parked();
-    stage.keys("cmd-right");
+    stage.keys("end");
     stage.types("?limit=5");
     let text = stage.text(&request);
     assert!(text.contains("url: {{baseUrl}}/users?limit=5"), "{text}");
@@ -28,12 +28,12 @@ fn a_query_typed_in_the_url_becomes_a_param(cx: &mut TestAppContext) {
     });
     stage.cx.update(|window, cx| window.focus(&value.focus_handle(cx), cx));
     stage.cx.run_until_parked();
-    stage.keys("cmd-right");
+    stage.keys("end");
     stage.types("0");
     let url_now = stage.cx.update(|_, cx| request.read(cx).url.read(cx).text().to_owned());
     assert_eq!(url_now, "{{baseUrl}}/users?limit=50");
     // ⌘S writes Bruno's file, the blocks it didn't touch as they were.
-    stage.keys("cmd-s");
+    stage.secondary("s");
     stage.until("saved", |it| it.file_text("api/users/list.bru").contains("limit=50"));
     let saved = stage.file_text("api/users/list.bru");
     assert!(saved.contains("docs {\n  # Users\n}\n"), "{saved}");

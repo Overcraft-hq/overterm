@@ -89,7 +89,7 @@ fn each_response_is_kept_newest_first_and_compared(cx: &mut TestAppContext) {
     let mut stage = stage(&server, cx);
     pick(&mut stage, "Local");
     let request = stage.open("api/health.bru");
-    stage.keys("cmd-enter");
+    stage.secondary("enter");
     stage.until("answered", |it| status(it, &request) == Some(200));
     stage.request(&request, |it, window, cx| {
         it.edit(|file| crate::form::set_url(file, "{{baseUrl}}/missing"), window, cx)

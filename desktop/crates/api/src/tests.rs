@@ -206,6 +206,13 @@ impl Stage {
         self.cx.run_until_parked();
     }
 
+    /// ⌘ and a key on a Mac, Ctrl elsewhere, as the app binds them.
+    pub fn secondary(&mut self, key: &str) {
+        let keys =
+            if cfg!(target_os = "macos") { format!("cmd-{key}") } else { format!("ctrl-{key}") };
+        self.keys(&keys);
+    }
+
     pub fn types(&mut self, text: &str) {
         self.cx.simulate_input(text);
         self.cx.run_until_parked();
