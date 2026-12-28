@@ -1,0 +1,1 @@
+{"answer":["log","-n","30","--no-merges","--no-show-signature","-z","--format=%x1e%s","--name-only"],"input":{}}

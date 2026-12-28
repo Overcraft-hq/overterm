@@ -28,6 +28,7 @@ pub mod log;
 pub mod order;
 pub mod program;
 pub mod push_remote;
+pub mod reasons;
 pub mod refs;
 pub mod remote;
 pub mod review;
