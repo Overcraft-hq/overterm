@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 use futures::executor::block_on;
 use overterm_database::connection::SslMode;
 use overterm_database::driver::Driver;
+use overterm_database::monitoring::Monitored;
 use overterm_database::result::DatabaseError;
 use overterm_database_oracle::auth::{self, Challenge};
 use overterm_database_oracle::buf::{Reader, Writer, from_hex, hex_upper};
@@ -27,6 +28,13 @@ const PASSWORD: &str = "tiger pass";
 const VERIFIER_DATA: &str = "6E4F2A1B3C5D7E8F9A0B1C2D3E4F5061";
 const CSK_SALT: &str = "A0A1A2A3A4A5A6A7A8A9AAABACADAEAFB0B1B2B3B4B5B6B7B8B9BABBBCBDBEBF";
 
+#[derive(Clone, Copy, PartialEq)]
+enum Monitor {
+    Dba,
+    Before18c,
+    Unprivileged,
+}
+
 #[derive(Clone, Default)]
 struct Behaviour {
     /// The listener refuses with this error number.
@@ -39,6 +47,10 @@ struct Behaviour {
     /// handshake again after the first connect.
     tls: Option<Arc<rustls::ServerConfig>>,
     renegotiate: bool,
+    /// The Server page's views: read as a DBA would, or refused as a user
+    /// without SELECT_CATALOG_ROLE is; `before_18c`: v$instance has no
+    /// version_full.
+    monitor: Option<Monitor>,
     /// What the client sent, a line each: function codes and SQL.
     seen: Arc<Mutex<Vec<String>>>,
 }
@@ -208,7 +220,7 @@ fn call_of(messages: &[u8]) -> (u8, String) {
     }
     let code = if kind == 3 { r.u8().unwrap_or(0) } else { kind };
     let text = String::from_utf8_lossy(messages).into_owned();
-    let sql = ["SELECT", "SET TRANSACTION", "BEGIN", "UPDATE", "WITH"]
+    let sql = ["SELECT", "SET TRANSACTION", "BEGIN", "UPDATE", "WITH", "ALTER SYSTEM"]
         .iter()
         .find_map(|word| {
             text.find(word).map(|at| {
@@ -519,7 +531,11 @@ async fn statements(mut socket: Box<dyn Io>, behaviour: Behaviour) {
                 w.ub4(0);
                 w.ub2(0);
             }
-            _ => error(&mut w, 0, "", 0, 0),
+            _ => {
+                if !monitoring(&mut w, &sql, behaviour.monitor) {
+                    error(&mut w, 0, "", 0, 0);
+                }
+            }
         }
         if !behaviour.classic {
             w.u8(29);
@@ -539,6 +555,238 @@ const DICTIONARY_COLUMNS: [(&str, u8, u8, u32); 8] = [
     ("CHAR_LENGTH", 2, 0, 22),
     ("CHAR_USED", 1, 1, 1),
 ];
+
+/// Rows of text columns — VARCHAR2 each, NULL as none — then no more.
+fn text_rows(w: &mut Writer, columns: &[&str], rows: &[&[Option<&str>]]) {
+    let described: Vec<(&str, u8, u8, u32)> = columns.iter().map(|it| (*it, 1, 1, 400)).collect();
+    describe(w, &described);
+    for row in rows {
+        row_header(w, None);
+        w.u8(7);
+        for value in *row {
+            match value {
+                Some(text) => w.bytes(text.as_bytes()),
+                None => w.u8(0),
+            }
+        }
+    }
+    error(w, 1403, "ORA-01403: no data found", 21, rows.len() as u64);
+}
+
+/// The Server page's statements answered, by their first line; false: not one.
+fn monitoring(w: &mut Writer, sql: &str, monitor: Option<Monitor>) -> bool {
+    let Some(monitor) = monitor else { return false };
+    let refused = "ORA-00942: table or view does not exist";
+    let catalog = |sql: &str| {
+        [
+            "SELECT i.version",
+            "SELECT s.sid",
+            "SELECT sql_id",
+            "SELECT w.sid",
+            "SELECT owner",
+            "SELECT s.owner",
+        ]
+        .iter()
+        .any(|it| sql.starts_with(it))
+    };
+    if monitor == Monitor::Unprivileged && catalog(sql) {
+        error(w, 942, refused, 0, 0);
+        return true;
+    }
+    if sql.starts_with("SELECT i.version_full") && monitor == Monitor::Before18c {
+        error(w, 904, "ORA-00904: \"I\".\"VERSION_FULL\": invalid identifier", 0, 0);
+    } else if sql.starts_with("SELECT i.version") {
+        let version = if monitor == Monitor::Before18c { "12.2.0.1.0" } else { "23.5.0.24.07" };
+        text_rows(
+            w,
+            &[
+                "VERSION",
+                "INSTANCE_NAME",
+                "HOST_NAME",
+                "UPTIME",
+                "DB_NAME",
+                "ROLE",
+                "OPEN_MODE",
+                "CONTAINER",
+                "SESSIONS",
+                "ACTIVE",
+                "MAX_SESSIONS",
+                "PROCESSES",
+                "MAX_PROCESSES",
+                "PHYSICAL_READS",
+                "LOGICAL_READS",
+                "COMMITS",
+                "ROLLBACKS",
+            ],
+            &[&[
+                Some(version),
+                Some("FREE"),
+                Some("db.example"),
+                Some("90061"),
+                Some("FREE"),
+                Some("PRIMARY"),
+                Some("READ WRITE"),
+                Some("FREEPDB1"),
+                Some("12"),
+                Some("3"),
+                Some("472"),
+                Some("80"),
+                Some("300"),
+                Some("1500"),
+                Some("100000"),
+                Some("4242"),
+                Some("7"),
+            ]],
+        );
+    } else if sql.starts_with("SELECT banner_full") {
+        text_rows(
+            w,
+            &["VERSION", "CONTAINER", "DB_NAME"],
+            &[&[
+                Some("Oracle Database 23ai Free Release 23.0.0.0.0"),
+                Some("FREEPDB1"),
+                Some("FREE"),
+            ]],
+        );
+    } else if sql.starts_with("SELECT s.sid") {
+        text_rows(
+            w,
+            &[
+                "ID",
+                "user",
+                "database",
+                "CLIENT",
+                "APPLICATION",
+                "STATE",
+                "WAITING",
+                "SECONDS",
+                "QUERY",
+                "OWN",
+            ],
+            &[
+                &[
+                    Some("123,4567"),
+                    Some("APP"),
+                    Some("APP"),
+                    Some("web1"),
+                    Some("JDBC Thin Client"),
+                    Some("ACTIVE"),
+                    Some("enq: TX - row lock contention"),
+                    Some("12"),
+                    Some("UPDATE orders SET paid = 1"),
+                    Some("0"),
+                ],
+                &[
+                    Some("271,4021"),
+                    Some("SCOTT"),
+                    Some("SCOTT"),
+                    Some("mac"),
+                    Some("Overterm"),
+                    Some("ACTIVE"),
+                    None,
+                    Some("0"),
+                    Some("SELECT s.sid FROM v$session s"),
+                    Some("1"),
+                ],
+                &[
+                    Some("45,6"),
+                    Some("SCOTT"),
+                    Some("SCOTT"),
+                    Some("mac"),
+                    Some("Overterm"),
+                    Some("INACTIVE"),
+                    None,
+                    Some("600"),
+                    None,
+                    Some("0"),
+                ],
+            ],
+        );
+    } else if sql.starts_with("SELECT sql_id") {
+        text_rows(
+            w,
+            &["ID", "CALLS", "TOTAL", "MEAN", "rows", "CPU", "BUFFER_GETS", "QUERY"],
+            &[
+                &[
+                    Some("8vh7cbn1k2sx3"),
+                    Some("10"),
+                    Some("50.5"),
+                    Some("5.05"),
+                    Some("100"),
+                    Some("40.25"),
+                    Some("123456"),
+                    Some("SELECT * FROM orders"),
+                ],
+                &[
+                    Some("1qz0k5d2w9m4p"),
+                    Some("1"),
+                    Some("80"),
+                    Some("80"),
+                    Some("1"),
+                    Some("2"),
+                    Some("7"),
+                    Some("BEGIN dbms_stats.gather_schema_stats('APP'); END;"),
+                ],
+            ],
+        );
+    } else if sql.starts_with("SELECT w.sid") {
+        text_rows(
+            w,
+            &[
+                "WAITING",
+                "WAITING_USER",
+                "WAITING_QUERY",
+                "BLOCKING",
+                "BLOCKING_USER",
+                "BLOCKING_QUERY",
+                "lock",
+                "SECONDS",
+            ],
+            &[&[
+                Some("123,4567"),
+                Some("APP"),
+                Some("UPDATE orders SET paid = 1"),
+                Some("45,6"),
+                Some("SCOTT"),
+                Some("UPDATE orders SET paid = 0"),
+                Some("enq: TX - row lock contention on APP.ORDERS"),
+                Some("12.5"),
+            ]],
+        );
+    } else if sql.starts_with("SELECT owner AS name") {
+        text_rows(
+            w,
+            &["NAME", "bytes", "DETAIL"],
+            &[&[Some("APP"), Some("10485760"), Some("12 segments")]],
+        );
+    } else if sql.starts_with("SELECT s.owner")
+        || sql.starts_with("SELECT SYS_CONTEXT('USERENV', 'CURRENT_USER') AS \"schema\"")
+    {
+        let schema = if sql.starts_with("SELECT s.owner") { "APP" } else { "SCOTT" };
+        if sql.contains("'on '") {
+            text_rows(
+                w,
+                &["schema", "NAME", "bytes", "DETAIL"],
+                &[&[Some(schema), Some("ORDERS_PK"), Some("65536"), Some("on ORDERS")]],
+            );
+        } else {
+            text_rows(
+                w,
+                &["schema", "NAME", "bytes", "DETAIL"],
+                &[&[Some(schema), Some("ORDERS"), Some("2097152"), Some("TABLE, USERS")]],
+            );
+        }
+    } else if sql.starts_with("SELECT program FROM v$session WHERE sid = 45 ") {
+        text_rows(w, &["PROGRAM"], &[&[Some("Overterm")]]);
+    } else if sql.starts_with("SELECT program FROM v$session") {
+        text_rows(w, &["PROGRAM"], &[&[Some("JDBC Thin Client")]]);
+    } else if sql.starts_with("ALTER SYSTEM") && monitor == Monitor::Unprivileged {
+        error(w, 1031, "ORA-01031: insufficient privileges", 0, 0);
+    } else {
+        return false;
+    }
+    true
+}
 
 fn start(behaviour: Behaviour) -> (tokio::runtime::Runtime, u16) {
     let runtime =
@@ -774,4 +1022,175 @@ fn desc_follows_a_public_synonym() {
         asked[1]
     );
     assert!(asked[2].contains("owner = 'SYS' AND table_name = 'DUAL'"), "{}", asked[2]);
+}
+
+fn monitored(
+    monitor: Monitor,
+    read_only: bool,
+) -> (tokio::runtime::Runtime, OracleDriver, Behaviour) {
+    let behaviour = Behaviour { monitor: Some(monitor), ..Behaviour::default() };
+    let (runtime, port) = start(behaviour.clone());
+    let driver = OracleDriver::new(
+        OracleConfig { read_only, ..config(port, PASSWORD) },
+        runtime.handle().clone(),
+    );
+    block_on(driver.connect()).expect("signed in");
+    (runtime, driver, behaviour)
+}
+
+fn value<T>(read: Monitored<T>) -> T {
+    match read {
+        Monitored::Value(value) => value,
+        Monitored::Unavailable(gap) => panic!("unavailable: {}", gap.reason),
+    }
+}
+
+#[test]
+fn the_server_page_reads_the_views() {
+    let (_runtime, driver, behaviour) = monitored(Monitor::Dba, false);
+    let page = driver.monitoring().expect("a page");
+    assert_eq!(page.parts().len(), 5);
+
+    let overview = block_on(page.overview()).expect("overview");
+    let facts: Vec<(&str, &str, Option<&str>)> = overview
+        .facts
+        .iter()
+        .map(|it| (it.title.as_str(), it.value.as_str(), it.detail.as_deref()))
+        .collect();
+    assert_eq!(
+        facts,
+        [
+            ("Version", "23.5.0.24.07", Some("on db.example")),
+            ("Uptime", "1 d 1 h", Some("FREE")),
+            ("Sessions", "12 / 472", Some("3 active")),
+            ("Processes", "80 / 300", Some("26.7% used")),
+            ("Buffer cache hit", "98.5%", Some("since the instance started")),
+            ("Database", "FREE / FREEPDB1", Some("primary, read write")),
+            ("Transactions", "4242", Some("7 rolled back")),
+        ]
+    );
+    assert!(overview.notes.is_empty());
+
+    let sessions = value(block_on(page.activity()).expect("sessions"));
+    assert_eq!(sessions.len(), 3);
+    assert_eq!(sessions[0].waiting.as_deref(), Some("enq: TX - row lock contention"));
+    assert!(sessions[1].is_own);
+    assert_eq!(sessions[2].state.as_deref(), Some("idle"));
+    // One of Overterm's own connections is only cancelled.
+    let stops = page.session_stops(&sessions[2]).expect("Oracle's stops");
+    assert_eq!(stops.len(), 1);
+    assert_eq!(stops[0].command, "ALTER SYSTEM CANCEL SQL '45,6'");
+    let stops = page.session_stops(&sessions[0]).unwrap();
+    assert_eq!(stops[1].command, "ALTER SYSTEM KILL SESSION '123,4567' IMMEDIATE");
+
+    let slow = value(block_on(page.slow_queries()).expect("slow"));
+    let ids: Vec<&str> = slow.iter().map(|it| it.id.as_str()).collect();
+    assert_eq!(ids, ["1qz0k5d2w9m4p", "8vh7cbn1k2sx3"], "merged, by total");
+    assert_eq!(slow[1].detail.as_deref(), Some("CPU 40.2 s, 123456 buffer gets"));
+
+    let locks = value(block_on(page.locks()).expect("locks"));
+    assert_eq!(locks.len(), 1);
+    assert_eq!((locks[0].waiting.as_str(), locks[0].blocking.as_str()), ("123,4567", "45,6"));
+    assert_eq!(locks[0].lock.as_deref(), Some("enq: TX - row lock contention on APP.ORDERS"));
+
+    let sizes = value(block_on(page.sizes()).expect("sizes"));
+    assert_eq!(sizes.databases[0].name, "APP");
+    assert_eq!(sizes.databases[0].size(), "10 MB");
+    assert_eq!(
+        (sizes.tables[0].schema.as_deref(), sizes.tables[0].name.as_str()),
+        (Some("APP"), "ORDERS")
+    );
+    assert_eq!(sizes.indexes[0].detail.as_deref(), Some("on ORDERS"));
+    assert_eq!(sizes.notes.len(), 1);
+
+    // Stopping: never this connection's own session (its sign-in's SID),
+    // never killing one of Overterm's own, a bad id refused before sending.
+    let own = block_on(page.stop_session("271,4021", true)).unwrap_err().to_string();
+    assert_eq!(own, "That is this connection's own session.");
+    let ours = block_on(page.stop_session("45,6", true)).unwrap_err().to_string();
+    assert!(ours.starts_with("45,6 is one of Overterm's own connections"), "{ours}");
+    let bad = block_on(page.stop_session("45; DROP TABLE t", false)).unwrap_err().to_string();
+    assert_eq!(bad, "No session 45; DROP TABLE t.");
+    block_on(page.stop_session("45,6", false)).expect("cancelled");
+    block_on(page.stop_session("123,4567", true)).expect("killed");
+
+    let seen = behaviour.seen.lock().unwrap().clone();
+    let sent: Vec<&str> =
+        seen.iter().filter_map(|it| it.strip_prefix("94 ALTER SYSTEM ")).collect();
+    assert_eq!(sent, ["CANCEL SQL '45,6'", "KILL SESSION '123,4567' IMMEDIATE"]);
+    assert!(
+        !seen.iter().any(|it| it.starts_with("94 SELECT i.version AS")),
+        "18c+: one overview read"
+    );
+}
+
+#[test]
+fn before_18c_the_overview_reads_version() {
+    let (_runtime, driver, behaviour) = monitored(Monitor::Before18c, false);
+    let overview = block_on(driver.monitoring().unwrap().overview()).expect("overview");
+    assert_eq!(overview.facts[0].value, "12.2.0.1.0");
+    let seen = behaviour.seen.lock().unwrap().clone();
+    assert!(seen.iter().any(|it| it.starts_with("94 SELECT i.version_full")));
+    assert!(seen.iter().any(|it| it.starts_with("94 SELECT i.version AS")));
+}
+
+#[test]
+fn a_user_without_the_catalog_role_is_told_the_grant() {
+    let (_runtime, driver, _behaviour) = monitored(Monitor::Unprivileged, false);
+    let page = driver.monitoring().unwrap();
+    let fix = "GRANT SELECT_CATALOG_ROLE TO SCOTT; (by a DBA — or SELECT ANY DICTIONARY)";
+
+    let overview = block_on(page.overview()).expect("what every user may read");
+    assert_eq!(overview.facts[0].value, "Oracle Database 23ai Free Release 23.0.0.0.0");
+    assert_eq!(
+        overview.notes,
+        [format!(
+            "This user can't read v$instance: ORA-00942: table or view does not exist — {fix}"
+        )]
+    );
+    for (read, what) in [
+        (block_on(page.activity()).map(|it| matches!(it, Monitored::Value(_))), "v$session"),
+        (block_on(page.slow_queries()).map(|it| matches!(it, Monitored::Value(_))), "v$sqlstats"),
+        (block_on(page.locks()).map(|it| matches!(it, Monitored::Value(_))), "v$session"),
+    ] {
+        assert_eq!(read, Ok(false), "{what}");
+    }
+    let Monitored::Unavailable(gap) = block_on(page.activity()).unwrap() else { unreachable!() };
+    assert_eq!(
+        gap.reason,
+        "This user can't read v$session: ORA-00942: table or view does not exist"
+    );
+    assert_eq!(gap.fix.as_deref(), Some(fix));
+
+    let sizes = value(block_on(page.sizes()).expect("this user's own"));
+    assert!(sizes.databases.is_empty());
+    assert_eq!(sizes.tables[0].schema.as_deref(), Some("SCOTT"));
+    assert_eq!(sizes.indexes[0].name, "ORDERS_PK");
+    assert_eq!(
+        sizes.notes,
+        [
+            "Only this user's own segments (user_segments): every schema's needs SELECT_CATALOG_ROLE (by a DBA)."
+        ]
+    );
+
+    let refused = block_on(page.stop_session("123,4567", false)).unwrap_err().to_string();
+    assert_eq!(
+        refused,
+        "ORA-01031: insufficient privileges — cancelling another session needs ALTER SYSTEM."
+    );
+}
+
+#[test]
+fn a_read_only_connection_stops_no_session() {
+    let (_runtime, driver, behaviour) = monitored(Monitor::Dba, true);
+    let page = driver.monitoring().unwrap();
+    assert_eq!(
+        block_on(page.stop_session("123,4567", true)),
+        Err(DatabaseError::ReadOnly("KILL SESSION".into()))
+    );
+    assert_eq!(
+        block_on(page.stop_session("123,4567", false)),
+        Err(DatabaseError::ReadOnly("CANCEL SQL".into()))
+    );
+    assert!(!behaviour.seen.lock().unwrap().iter().any(|it| it.contains("ALTER SYSTEM")));
 }

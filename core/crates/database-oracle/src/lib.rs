@@ -13,6 +13,7 @@
 pub mod auth;
 pub mod buf;
 pub mod connection;
+pub mod monitor;
 pub mod packet;
 pub mod request;
 pub mod response;
@@ -28,6 +29,10 @@ use overterm_database::completion::{CatalogColumn, CatalogTable};
 use overterm_database::connection::SslMode;
 use overterm_database::console::oracle as text;
 use overterm_database::driver::{Answer, Driver, literal};
+use overterm_database::monitoring::{
+    self, LockWait, MonitorPart, Monitored, Monitoring, ServerOverview, Session as Activity,
+    SessionStop, Sizes, SlowQuery,
+};
 use overterm_database::result::{DatabaseError, QueryResult};
 use overterm_database_tls::Trust;
 use tokio::runtime::Handle;
@@ -552,6 +557,208 @@ impl Driver for OracleDriver {
                 })
                 .collect())
         })
+    }
+
+    fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+}
+
+impl OracleDriver {
+    /// This connection's own SID: the sign-in's, else asked once.
+    async fn identify(&self) -> Option<String> {
+        if let Some(known) = self.own_session() {
+            return Some(known);
+        }
+        let result = self.execute(monitor::IDENTIFY_SQL, 1).await.ok()?;
+        let sid = result.rows.into_iter().next()?.into_iter().next()??;
+        *self.own_session.lock().unwrap_or_else(PoisonError::into_inner) = Some(sid.clone());
+        Some(sid)
+    }
+
+    /// A part's read, or — a view this user may not read — the gap with its grant.
+    async fn monitored<T>(
+        &self,
+        what: &str,
+        read: impl Future<Output = Result<T, DatabaseError>>,
+    ) -> Result<Monitored<T>, DatabaseError> {
+        match read.await {
+            Ok(value) => Ok(Monitored::Value(value)),
+            Err(error) if monitor::is_privilege(&error.to_string()) => Ok(Monitored::Unavailable(
+                monitor::gap(&error.to_string(), what, &self.config.user),
+            )),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+/// Oracle's Server page, from its dynamic performance views and dictionary,
+/// through the driver's one connection (Swift's `OracleDriver` monitoring):
+/// every part. A user without the privilege to read them is told which
+/// grant gives it (SELECT_CATALOG_ROLE).
+impl Monitoring for OracleDriver {
+    fn parts(&self) -> Vec<MonitorPart> {
+        vec![
+            MonitorPart::Overview,
+            MonitorPart::Activity,
+            MonitorPart::SlowQueries,
+            MonitorPart::Locks,
+            MonitorPart::Sizes,
+        ]
+    }
+
+    /// v$instance and v$database (`version_full` is 18c's; before it,
+    /// `version`); without the privilege, what every user may read, said.
+    fn overview(&self) -> Answer<'_, ServerOverview> {
+        Box::pin(async move {
+            let read = async {
+                match self.execute(&monitor::overview_sql(true), 1).await {
+                    Err(error) if !monitor::is_privilege(&error.to_string()) => {
+                        self.execute(&monitor::overview_sql(false), 1).await
+                    }
+                    other => other,
+                }
+            };
+            match read.await {
+                Ok(result) => Ok(monitor::overview(&result)),
+                Err(error) if monitor::is_privilege(&error.to_string()) => {
+                    let gap = monitor::gap(&error.to_string(), "v$instance", &self.config.user);
+                    let mut overview = match self.execute(monitor::BASIC_OVERVIEW_SQL, 1).await {
+                        Ok(basic) => monitor::overview(&basic),
+                        Err(_) => ServerOverview::default(),
+                    };
+                    overview.notes.push(format!(
+                        "{} — {}",
+                        gap.reason,
+                        gap.fix.unwrap_or_default()
+                    ));
+                    Ok(overview)
+                }
+                Err(error) => Err(error),
+            }
+        })
+    }
+
+    fn activity(&self) -> Answer<'_, Monitored<Vec<Activity>>> {
+        Box::pin(async move {
+            self.monitored("v$session", async {
+                Ok(monitor::activity(&self.execute(monitor::ACTIVITY_SQL, 10_000).await?))
+            })
+            .await
+        })
+    }
+
+    /// v$sqlstats ranked by total time and by a call's, merged.
+    fn slow_queries(&self) -> Answer<'_, Monitored<Vec<SlowQuery>>> {
+        Box::pin(async move {
+            self.monitored("v$sqlstats", async {
+                let by_total = self.execute(&monitor::slow_sql(false), 100).await?;
+                let by_mean = self.execute(&monitor::slow_sql(true), 100).await?;
+                Ok(monitor::slow_queries(&[by_total, by_mean]))
+            })
+            .await
+        })
+    }
+
+    fn locks(&self) -> Answer<'_, Monitored<Vec<LockWait>>> {
+        Box::pin(async move {
+            self.monitored("v$session", async {
+                Ok(monitoring::locks_of(&self.execute(monitor::LOCKS_SQL, 10_000).await?))
+            })
+            .await
+        })
+    }
+
+    /// dba_segments; without it, user_segments — this user's own, said.
+    fn sizes(&self) -> Answer<'_, Monitored<Sizes>> {
+        Box::pin(async move {
+            let mut sizes = Sizes::default();
+            // Swift's order: what was read before a refusal stays.
+            let every = async {
+                sizes.databases =
+                    monitoring::sizes_of(&self.execute(monitor::SCHEMA_SIZES_SQL, 50).await?);
+                sizes.tables = monitoring::sizes_of(
+                    &self
+                        .execute(&monitor::segment_sizes_sql(monitor::Segments::Every, false), 50)
+                        .await?,
+                );
+                sizes.indexes = monitoring::sizes_of(
+                    &self
+                        .execute(&monitor::segment_sizes_sql(monitor::Segments::Every, true), 50)
+                        .await?,
+                );
+                Ok::<_, DatabaseError>(())
+            };
+            match every.await {
+                Ok(()) => sizes.notes.push(monitor::SCHEMAS_NOTE.into()),
+                Err(error) if monitor::is_privilege(&error.to_string()) => {
+                    let tables = self
+                        .execute(&monitor::segment_sizes_sql(monitor::Segments::Own, false), 50)
+                        .await?;
+                    let indexes = self
+                        .execute(&monitor::segment_sizes_sql(monitor::Segments::Own, true), 50)
+                        .await?;
+                    sizes.tables = monitoring::sizes_of(&tables);
+                    sizes.indexes = monitoring::sizes_of(&indexes);
+                    sizes.notes.push(monitor::OWN_SEGMENTS_NOTE.into());
+                }
+                Err(error) => return Err(error),
+            }
+            Ok(Monitored::Value(sizes))
+        })
+    }
+
+    /// `ALTER SYSTEM CANCEL SQL` (the statement stops) or `KILL SESSION …
+    /// IMMEDIATE` — the ALTER SYSTEM privilege's. Never on a read-only
+    /// connection, never this connection's own session, and never killing
+    /// one of Overterm's own connections (its statement is cancelled, the
+    /// connection closed from the panel).
+    fn stop_session<'a>(&'a self, session: &'a str, terminate: bool) -> Answer<'a, ()> {
+        Box::pin(async move {
+            if self.config.read_only {
+                return Err(DatabaseError::ReadOnly(
+                    if terminate { "KILL SESSION" } else { "CANCEL SQL" }.into(),
+                ));
+            }
+            let Some(statement) = monitor::stop_statement(session, terminate) else {
+                return Err(DatabaseError::failed(format!("No session {session}.")));
+            };
+            let (sid, serial) = session.split_once(',').unwrap_or((session, ""));
+            if self.identify().await.as_deref() == Some(sid) {
+                return Err(DatabaseError::failed("That is this connection's own session."));
+            }
+            if terminate {
+                let program = self
+                    .execute(
+                        &format!(
+                            "SELECT program FROM v$session WHERE sid = {sid} AND serial# = {serial}"
+                        ),
+                        1,
+                    )
+                    .await
+                    .ok()
+                    .and_then(|it| it.rows.into_iter().next())
+                    .and_then(|row| row.into_iter().next().flatten());
+                if program.as_deref() == Some(PROGRAM) {
+                    return Err(DatabaseError::failed(format!(
+                        "{session} is one of Overterm's own connections: cancel its statement, or disconnect it in the Database panel — ending it from here would leave it hanging."
+                    )));
+                }
+            }
+            match self.execute(&statement, 1).await {
+                Ok(_) => Ok(()),
+                Err(error) if monitor::is_privilege(&error.to_string()) => {
+                    Err(DatabaseError::failed(format!(
+                        "{error} — cancelling another session needs ALTER SYSTEM."
+                    )))
+                }
+                Err(error) => Err(error),
+            }
+        })
+    }
+
+    fn session_stops(&self, session: &Activity) -> Option<Vec<SessionStop>> {
+        Some(monitor::stops(session))
     }
 }
 
