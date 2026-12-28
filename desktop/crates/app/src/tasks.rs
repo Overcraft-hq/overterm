@@ -18,7 +18,7 @@ use futures::StreamExt as _;
 use futures::channel::{mpsc, oneshot};
 use futures::future::select;
 use ghostty_vt::{CommandMark, CommandStep, Event};
-use gpui::{App, AppContext as _, AsyncApp, Context, Entity, WeakEntity, Window};
+use gpui::{App, AppContext as _, AsyncApp, Context, Entity, Task as Doing, WeakEntity, Window};
 use jiff::Timestamp;
 use overterm_activity::agent::Agent;
 use overterm_agents::screen::Screen;
@@ -38,7 +38,7 @@ use overterm_tasks::{Task, Tasks};
 use overterm_tasks_view::{NewTask, Offer, Request, TaskEvent, changed, show_comparison};
 use overterm_terminal::{PaneEvent, TerminalPane};
 use overterm_terraform_view::{Preparing, Terraform};
-use overterm_window::{Answered, Corner, Question, Workspace, windows};
+use overterm_window::{Answered, Corner, Front, Question, Row, RowKind, Workspace, windows};
 
 use crate::agents::Agents;
 use crate::editing::Editing;
@@ -121,10 +121,38 @@ impl Began {
     }
 }
 
-/// The sheet, for the repository of the tab in front.
+/// A row for each preset of the repository in front, which opens the sheet with it.
+pub fn preset_rows(editing: &Editing, front: &Front, cx: &mut App) -> Option<Doing<Vec<Row>>> {
+    let (launch, began) = (editing.launch.clone(), editing.began.clone());
+    let folder = front.directory.clone()?;
+    let read = cx.background_executor().spawn(async move {
+        let git = Git::new(&launch.processes, &launch.platform.environment())?;
+        let (repository, _) = main_checkout(&git, &folder)?;
+        Some(began.files(|it| it.presets.of(&repository)))
+    });
+    let editing = editing.clone();
+    Some(cx.spawn(async move |_| {
+        let row = |preset: Preset| {
+            let (editing, name) = (editing.clone(), preset.name.clone());
+            let asks = move |window: &mut Window, cx: &mut App| {
+                let Some(workspace) = window.root::<Workspace>().flatten() else { return };
+                let name = Some(name.clone());
+                workspace.update(cx, |it, cx| ask(&editing, it, name, window, cx));
+            };
+            let (id, title) = (format!("preset:{}", preset.name), &preset.name);
+            Row::new(RowKind::Preset, id, format!("New Task: {title}"), asks)
+                .detail(preset.summary())
+        };
+        read.await.into_iter().flatten().map(row).collect()
+    }))
+}
+
+/// The sheet, for the repository of the tab in front, with one of its presets where that is
+/// asked for.
 pub fn ask(
     editing: &Editing,
     workspace: &Workspace,
+    preset: Option<String>,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
@@ -174,7 +202,7 @@ pub fn ask(
                 if let Some(note) = note {
                     say(workspace, note, window, cx);
                 }
-                show(workspace, &editing, offer, window, cx);
+                show(workspace, &editing, offer, preset, window, cx);
             }
         });
     })
@@ -185,11 +213,15 @@ fn show(
     workspace: &mut Workspace,
     editing: &Editing,
     offer: Offer,
+    preset: Option<String>,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
     let theme = *workspace.theme();
     let sheet = cx.new(|cx| NewTask::new(offer, theme, cx));
+    if preset.is_some() {
+        sheet.update(cx, |it, cx| it.pick(preset.as_deref(), cx));
+    }
     for agent in Agent::ALL {
         let Some(missing) = editing.agents.update(cx, |it, cx| it.is_missing(agent, cx)) else {
             continue;

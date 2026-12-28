@@ -118,6 +118,12 @@ fn known(name: &'static str, action: impl gpui::Action, system: OsAction) -> Men
     MenuItem::os_action(name, action, system)
 }
 
+/// What a list of everything doesn't offer: a letter too many there would put the app away.
+pub fn is_left_to_it(action: &dyn gpui::Action) -> bool {
+    let is = action.as_any();
+    is.is::<Hide>() || is.is::<HideOthers>() || is.is::<Quit>()
+}
+
 pub fn menus() -> Vec<Menu> {
     let or = MenuItem::separator;
     // Hiding an app is a Mac's.

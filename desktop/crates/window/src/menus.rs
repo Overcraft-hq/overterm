@@ -161,7 +161,7 @@ impl Workspace {
 
     /// The key an action is on, for what has the keyboard: a terminal's Copy is
     /// Ghostty's to say.
-    fn key_on(&self, action: &dyn gpui::Action, cx: &App) -> Option<String> {
+    pub(crate) fn key_on(&self, action: &dyn gpui::Action, cx: &App) -> Option<String> {
         if let Some(command) = command_of(action) {
             return command.key(&self.settings.keybinds, cx);
         }

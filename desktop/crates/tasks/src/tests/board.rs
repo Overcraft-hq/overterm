@@ -334,3 +334,50 @@ fn agents_are_compared_and_one_is_kept(cx: &mut TestAppContext) {
     stage.press("Remove Worktree… feat/cart-codex");
     assert_eq!(stage.asked(), [Does::Remove("/work/shop-cart-codex".into())]);
 }
+
+/// The same for a list of everything, read once when it is asked.
+#[gpui::test]
+fn the_tasks_and_checkouts_are_said_when_asked(cx: &mut TestAppContext) {
+    use overterm_window::RowKind;
+    let mut stage = Stage::new(cx, &["/work/shop-tax", "/work/shop/.worktrees/hand"]);
+    let told = stage.told();
+    let main = |path: &str, branch: &str| Worktree {
+        path: path.into(),
+        branch: Some(branch.into()),
+        pull_request: None,
+    };
+    told.read.borrow_mut().main = Some(main("/work/shop", "main"));
+    told.read.borrow_mut().worktrees = vec![main("/work/shop/.worktrees/hand", "fix/hand")];
+    stage.pass(20_000);
+    assert_eq!(*told.reads.borrow(), 0);
+    let mut rows = stage.update(|it, window, cx| it.ask_rows(window, cx));
+    let reading = rows.reading.pop().unwrap();
+    assert!(rows.reading.is_empty(), "the comparison has none");
+    let rows = stage.cx.foreground_executor().block_test(reading);
+    let mut said: Vec<_> = rows.iter().map(|it| (it.kind, it.id.as_str())).collect();
+    said.sort_by_key(|it| it.1);
+    let expected = [
+        (RowKind::Checkout, "checkout:/work/shop"),
+        (RowKind::Checkout, "checkout:/work/shop/.worktrees/hand"),
+        (RowKind::Task, "task:/work/shop-cart-claude"),
+        (RowKind::Task, "task:/work/shop-cart-codex"),
+        (RowKind::Task, "task:/work/shop-tax"),
+    ];
+    assert_eq!(said, expected, "one that was put away isn't there");
+    stage.pass(20_000);
+    assert_eq!(*told.reads.borrow(), 1, "and it isn't followed");
+    let mut runs = |id: &str| {
+        let row = rows.iter().find(|it| it.id == id).unwrap();
+        stage.cx.update(|window, cx| row.run(window, cx));
+        stage.cx.run_until_parked();
+        (stage.front(), stage.asked())
+    };
+    let (tax, asked) = runs("task:/work/shop-tax");
+    assert!(asked.is_empty());
+    let (hand, asked) = runs("checkout:/work/shop/.worktrees/hand");
+    assert!(asked.is_empty() && hand != tax);
+    // A tab in a worktree below it is no tab of the first checkout.
+    assert_eq!(runs("checkout:/work/shop").1, [Does::OpenNew("/work/shop".into())]);
+    let codex = "/work/shop-cart-codex";
+    assert_eq!(runs(&format!("task:{codex}")).1, [Does::Open(codex.into())]);
+}

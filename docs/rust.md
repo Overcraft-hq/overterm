@@ -2351,6 +2351,28 @@ All, for which no key is free there (Keys). **≡ itself has no key**: F10 and A
 which open menus there, are the programs' in a terminal. That waits for the
 command palette.
 
+**A list of everything, the command palette, has its rows from one place**:
+`Workspace::ask_rows` (`rows` in `overterm-window`). Its view is not written yet;
+it goes in `desktop/crates/palette`, over the ranking in `core/crates/palette`.
+
+- **It asks as it opens, before it takes the keyboard**: which commands can be done
+  is up to what has that. Until then nobody reads anything for it, and nothing
+  is followed after.
+- **`Rows` is two things**: `at_hand`, the commands, the tabs and the agents of all
+  windows, and `reading`, a task for each feature that reads something, to be
+  added as each is done. Dropped with the view, the reading ends.
+- **A `Row`** has an `id` that is the same the next time, a `kind`, its `title`,
+  a `detail`, and the `key` it is on now, apart from the words. `Row::run` does
+  it: for a command the view gives the keyboard back first. The view makes
+  its own row of it (`Ranked`): a `Command` or a `Preset` is an `Action` there,
+  `Tab` and `Agent` a `Tab`, `Task` and `Checkout` a `Worktree`, a `Port` is
+  `Activity`.
+- **Who says what**: the commands are the menus' (`Host::commands`), without the
+  edits, hiding and quitting, those that can't be done now and a second
+  one of the same words; presets of New Task are `Host::rows`; tasks and
+  checkouts are the board's `Panel::rows`, ports the Activity page's. A new
+  feature answers `Panel::rows`, and nothing else changes.
+
 What GPUI's menus can't do on a Mac, and what comes of it:
 
 - **A line has one wording.** The bar is made once and again when the

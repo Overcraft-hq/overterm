@@ -2,11 +2,14 @@
 
 use std::rc::Rc;
 
-use gpui::{AnyView, App, Context, Entity, FocusHandle, Window, prelude::*};
+use gpui::{AnyView, App, Context, Entity, FocusHandle, Task, Window, prelude::*};
 use overterm_activity::page::Section;
-use overterm_window::{About, ChromeTheme, Front, Icon, Panel, PanelCommand, Stands, Workspace};
+use overterm_window::{
+    About, ChromeTheme, Front, Icon, Panel, PanelCommand, Row, Stands, Workspace,
+};
 
 use crate::links;
+use crate::listening;
 use crate::page::{ActivityPage, Wishes};
 use crate::reads::Reads;
 use crate::watching::WaitsFor;
@@ -75,6 +78,12 @@ impl Panel for Activity {
 
     fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
         self.0.update(cx, |it, cx| it.apply(theme, cx));
+    }
+
+    fn rows(&self, _: &Front, cx: &mut App) -> Option<Task<Vec<Row>>> {
+        let page = self.0.read(cx);
+        let (reads, wishes) = (page.reads.clone(), (page.wishes)(cx));
+        wishes.is_on.then(|| listening::ports(&reads, wishes.others, cx))
     }
 
     fn run(&self, command: &'static str, window: &mut Window, cx: &mut App) {

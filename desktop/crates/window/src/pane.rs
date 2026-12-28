@@ -22,7 +22,7 @@ use crate::attending::Looked;
 use crate::over::Over;
 use crate::session::LINES;
 use crate::suspending::Suspension;
-use crate::{Panel, Takes, TellCheckout, Workspace};
+use crate::{Front, Panel, Row, Takes, TellCheckout, Workspace};
 
 /// How long a command runs before the tab shows what it is: `ls` is over
 /// sooner, and a mark that comes and goes with each is only noise.
@@ -240,6 +240,21 @@ pub trait Host: 'static {
     /// strip has a button then that opens them as one.
     fn menus(&self) -> Vec<gpui::Menu> {
         Vec::new()
+    }
+
+    /// The same whatever the system has: what a list of everything has its commands of.
+    fn commands(&self) -> Vec<gpui::Menu> {
+        self.menus()
+    }
+
+    /// Whether that list leaves this one to the menus and its key.
+    fn leaves_to_menus(&self, _: &dyn gpui::Action) -> bool {
+        false
+    }
+
+    /// What of the app's own that list has, as [`Panel::rows`].
+    fn rows(&self, _: &Front, _: &mut App) -> Option<Task<Vec<Row>>> {
+        None
     }
 
     /// The panels of a new window, in the rail's order, and the pages.

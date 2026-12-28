@@ -30,8 +30,8 @@ use overterm_tasks_view::{BOARD, COMPARISON};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_terraform_view::{PLAN, Plans, ROOTS, Roots};
 use overterm_window::{
-    About, Corner, Entry, Host, Item, Left, MenuItem, Panel, Recalled, Says, TAB_LIST, TabList,
-    Takes, TellCheckout, Where, Wishes, Word, WordIs, Workspace,
+    About, Corner, Entry, Front, Host, Item, Left, MenuItem, Panel, Recalled, Row, Says, TAB_LIST,
+    TabList, Takes, TellCheckout, Where, Wishes, Word, WordIs, Workspace,
 };
 
 use crate::NAME;
@@ -98,7 +98,7 @@ impl Host for Editing {
     }
 
     fn new_task(&self, workspace: &Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
-        crate::tasks::ask(self, workspace, window, cx);
+        crate::tasks::ask(self, workspace, None, window, cx);
     }
 
     fn is_missing(&self, agent: Agent, cx: &mut App) -> Option<Task<bool>> {
@@ -271,6 +271,18 @@ impl Host for Editing {
     fn menus(&self) -> Vec<gpui::Menu> {
         // A Mac has a bar for them.
         if cfg!(target_os = "macos") { Vec::new() } else { crate::menu_bar::menus() }
+    }
+
+    fn commands(&self) -> Vec<gpui::Menu> {
+        crate::menu_bar::menus()
+    }
+
+    fn leaves_to_menus(&self, action: &dyn gpui::Action) -> bool {
+        crate::menu_bar::is_left_to_it(action)
+    }
+
+    fn rows(&self, front: &Front, cx: &mut App) -> Option<Task<Vec<Row>>> {
+        crate::tasks::preset_rows(self, front, cx)
     }
 
     fn sidebar(&self, _: &App) -> Sidebar {

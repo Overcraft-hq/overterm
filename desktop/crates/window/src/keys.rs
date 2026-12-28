@@ -49,7 +49,7 @@ pub(crate) fn after(first: &Keystroke, cx: &App) -> Vec<(String, &'static str)> 
 }
 
 /// The name a panel's key has in the file of a person's keys.
-fn command_of(about: &About) -> String {
+pub(crate) fn command_of(about: &About) -> String {
     match about.stands {
         _ if about.id == crate::TAB_LIST.id => "tabs.list".into(),
         // The shipped app has it by this name: it is of the same tasks.

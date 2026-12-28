@@ -15,8 +15,8 @@ use overterm_layout::{Aside, PaneId, Sidebar, TabId};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
 use crate::{
-    About, ChromeTheme, Entry, Front, Host, Icon, Item, MenuItem, Panel, PanelCommand, Runs, Says,
-    Stands, TAB_LIST, TabList, Takes, TellCheckout, Wishes, Word, Workspace,
+    About, ChromeTheme, Entry, Front, Host, Icon, Item, MenuItem, Panel, PanelCommand, Row,
+    RowKind, Runs, Says, Stands, TAB_LIST, TabList, Takes, TellCheckout, Wishes, Word, Workspace,
 };
 
 /// Where a file would be: it takes the keyboard, and that is all.
@@ -133,6 +133,11 @@ impl Panel for Board {
     }
 
     fn apply(&self, _: &ChromeTheme, _: &mut App) {}
+
+    fn rows(&self, _: &Front, _: &mut App) -> Option<Task<Vec<Row>>> {
+        self.told.borrow_mut().push(format!("{} rows", self.about.id));
+        Some(Task::ready(vec![Row::new(RowKind::Port, self.about.id, self.about.name, |_, _| {})]))
+    }
 
     fn run(&self, command: &'static str, _: &mut Window, _: &mut App) {
         self.told.borrow_mut().push(format!("{} does {command}", self.about.id));
