@@ -6,7 +6,10 @@
 //! system's, so that a value reads as SQLite writes it: `sqlite3_column_text`
 //! is the only way to have its own words for a REAL. Each call runs on a
 //! thread of its own; the handle is SQLite's serialized one, which any thread
-//! may use, and `sqlite3_interrupt` stops a statement from beside it.
+//! may use, and `sqlite3_interrupt` stops a statement from beside it. A stop
+//! asked before the statement's thread has begun stepping is kept as a ticket
+//! (`Tickets`): `sqlite3_interrupt` alone is forgotten when no statement is
+//! active, and the statement would then run on.
 
 // It calls C: each block says why it is sound.
 #![allow(unsafe_code)]
@@ -15,9 +18,11 @@ pub mod edit;
 pub mod file;
 mod manage;
 
-use std::ffi::{CStr, CString, c_int};
+use std::cell::RefCell;
+use std::ffi::{CStr, CString, c_int, c_void};
 use std::path::PathBuf;
 use std::ptr;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
@@ -41,7 +46,37 @@ pub struct SqliteConfig {
 /// SQLite's handle. SQLite is built serialized (`SQLITE_THREADSAFE=1`, the
 /// bundled build's default), so one connection may be used from any thread,
 /// its own mutex keeping calls apart.
-struct Handle(*mut ffi::sqlite3);
+struct Handle(*mut ffi::sqlite3, Arc<Tickets>);
+
+/// Which of a connection's runs a stop reaches: each `execute` takes the next
+/// ticket as it is asked for, before its thread starts; a stop covers every
+/// ticket issued until then, whether its statement steps yet or not.
+#[derive(Default)]
+struct Tickets {
+    issued: AtomicU64,
+    stopped: AtomicU64,
+}
+
+thread_local! {
+    /// The run this thread steps, for the progress handler.
+    static STEPPING: RefCell<Option<(Arc<Tickets>, u64)>> = const { RefCell::new(None) };
+}
+
+/// SQLite's progress handler, called on the stepping thread every
+/// `PROGRESS_STEPS` instructions: non-zero ends the step with SQLITE_INTERRUPT
+/// once a stop covers the run's ticket.
+unsafe extern "C" fn progress(_: *mut c_void) -> c_int {
+    STEPPING
+        .with(|it| {
+            it.borrow()
+                .as_ref()
+                .is_some_and(|(tickets, ticket)| tickets.stopped.load(Ordering::SeqCst) >= *ticket)
+        })
+        .into()
+}
+
+/// How many virtual-machine instructions go between two looks at a stop.
+const PROGRESS_STEPS: c_int = 1000;
 
 // SAFETY: a serialized SQLite connection may be used from any thread; the
 // pointer is only read through SQLite's own calls.
@@ -99,12 +134,17 @@ impl SqliteDriver {
                 path.display()
             )));
         }
-        let handle = Handle(raw);
+        let handle = Handle(raw, Arc::default());
         if status != ffi::SQLITE_OK {
             return Err(DatabaseError::failed(message(&handle)));
         }
         // SAFETY: the handle is open.
         unsafe { ffi::sqlite3_busy_timeout(handle.0, 5000) };
+        // SAFETY: the handle is open; the handler reads only this thread's
+        // own `STEPPING` and is given no pointer.
+        unsafe {
+            ffi::sqlite3_progress_handler(handle.0, PROGRESS_STEPS, Some(progress), ptr::null_mut())
+        };
         *self.db.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(handle));
         Ok(())
     }
@@ -252,7 +292,17 @@ impl Driver for SqliteDriver {
             return Box::pin(async { Err(DatabaseError::NotConnected) });
         };
         let sql = sql.to_string();
-        beside(move || run(&handle, &sql, limit))
+        let ticket = handle.1.issued.fetch_add(1, Ordering::SeqCst) + 1;
+        beside(move || {
+            let tickets = handle.1.clone();
+            if tickets.stopped.load(Ordering::SeqCst) >= ticket {
+                return Err(DatabaseError::failed("interrupted"));
+            }
+            STEPPING.with(|it| *it.borrow_mut() = Some((tickets, ticket)));
+            let ran = run(&handle, &sql, limit);
+            STEPPING.with(|it| *it.borrow_mut() = None);
+            ran
+        })
     }
 
     fn schemas(&self) -> Answer<'_, Vec<String>> {
@@ -307,10 +357,16 @@ impl Driver for SqliteDriver {
         })
     }
 
-    /// `sqlite3_interrupt`, from beside the statement: its step then ends
-    /// with SQLITE_INTERRUPT.
+    /// Every run asked for until now is stopped, at once: one stepping ends
+    /// with SQLITE_INTERRUPT at the progress handler's next look, one whose
+    /// thread hasn't begun never steps. `sqlite3_interrupt` beside it, for
+    /// what runs without a ticket (a transaction of `manage`'s).
     fn cancel_running(&self) -> Option<Answer<'_, ()>> {
         let handle = self.handle();
+        if let Some(handle) = &handle {
+            let issued = handle.1.issued.load(Ordering::SeqCst);
+            handle.1.stopped.fetch_max(issued, Ordering::SeqCst);
+        }
         Some(Box::pin(async move {
             let handle = handle.ok_or(DatabaseError::NotConnected)?;
             // SAFETY: the handle is open; interrupting from another thread is
