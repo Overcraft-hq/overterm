@@ -364,7 +364,8 @@ impl Ways {
 
     /// Which object is there now, if there is one.
     async fn look(&self, context: &Context, place: &Place) -> Result<Option<Object>, String> {
-        let accept = if place.is_secret() { ONLY_METADATA } else { METADATA };
+        let holds_values = place.is_secret() || place.is("", "configmaps");
+        let accept = if holds_values { ONLY_METADATA } else { METADATA };
         let object = self.reads(context, place, Ask { path: place.path(), accept }).await?;
         Ok(object.map(|it| Object { scale: None, ..it }))
     }

@@ -3901,7 +3901,8 @@ done, reads the object again and says how it is now. A page that is closed befor
 sent sends none; what was sent goes on to its end.
 
 **What comes back isn't kept.** A PATCH is answered with the whole object and a DELETE may
-be, a Secret's values with it. Only its metadata is asked for (`PartialObjectMetadata`), and
+be, a Secret's values with it. Only its metadata is asked for (`PartialObjectMetadata`; of a
+Secret and a ConfigMap nothing else is taken, before the question either), and
 of a success nothing is read but its code; of a refusal the `Status` message, its secrets
 masked.
 

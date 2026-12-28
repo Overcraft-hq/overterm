@@ -765,3 +765,21 @@ fn what_wasnt_asked_together_isnt_done_together() {
     assert!(shop.changing(Several { asked: Vec::new(), gone: Vec::new() }).is_err());
     assert_eq!(shop.sent_changes(), 0);
 }
+
+#[test]
+fn what_holds_values_is_asked_for_its_metadata_alone() {
+    let shop = Shop::new();
+    for resource in ["secrets", "configmaps"] {
+        let mut served = served("pods");
+        served.kind = Kind::new("", "v1", resource, true);
+        let place = Place::new(served.kind.clone(), &served.name, Some("shop"), "keys");
+        let text = "{\"metadata\": {\"name\": \"keys\", \"namespace\": \"shop\", \"uid\": \"u\"}}";
+        shop.0.fake.says(&place.path(), Some(Reply::json(200, text)));
+        let context = shop.0.context("shop");
+        block_on(shop.0.ways.asks(context, Wish::Delete, &served, &place)).unwrap();
+        let all = shop.0.fake.requests();
+        let reads: Vec<_> = all.iter().filter(|it| it.path == place.path()).collect();
+        assert_eq!(reads.len(), 1);
+        assert_eq!(reads[0].headers["accept"], ONLY_METADATA);
+    }
+}
