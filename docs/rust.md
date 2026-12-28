@@ -85,6 +85,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
 | `desktop/crates/activity` | the Activity page: every process and port of the computer, read only while it shows |
 | `desktop/crates/disk` | the Disk page: what each checkout and each tool's cache takes, read only while it shows |
+| `desktop/crates/api` | the API client (⌥⌘R): the Bruno collections of the checkout in front, a request open as a form over its file's text in the editor (every edit an edit to the text, ⌘S Bruno's file); read only while it shows |
 | `desktop/crates/db` | the Databases page (⌥⌘B): the saved connections in their groups, schemas and tables under an opened one, the connection form (secrets to the platform's store, never the file); opened and read only while it shows |
 | `desktop/crates/docker` | the Docker page (⌥⌘P): containers by compose project with their CPU and memory, images, volumes, networks, a container's overview, log and events beside the list; read only while it shows |
 | `desktop/crates/logs` | a log tab, whoever writes the log (Docker's container, later a pod's): the filter (words, a regular expression, marking), levels, a merged feed's sources, the errors strip and pins, Copy and Save As; the lines `overterm-logs`' |
@@ -3513,6 +3514,38 @@ which section it shows and what the person made of each.
   level, a merged feed's source, the errors strip and pins, Copy Lines, Save As, Follow Logs
   in a Tab. Its owner hands it the lines (`append`, `merge`, `begin` for another source's)
   and says whether they are followed (`Following`); the pane keeps how they are looked at.
+
+## The API client (`overterm-api-page`)
+
+`desktop/crates/api` is the page (⌥⌘R, or Ctrl+Shift+X and R), over the window as the
+Databases page is: Swift's sidebar panel and its requests in the editor in one place, so the
+app's editor tabs and the sidebar are left as they are. `Apis` is the app's: the settings
+(`api.*`), the environment picked for each collection, the store an environment's secrets go
+to (`overterm-api`'s `EnvironmentSecrets`, Swift's keychain items). `ApiPage` is a window's:
+the checkout of the tab in front (`checkout_of`, a folder in no checkout read for nothing),
+its collections (`Collection::find`, six folders down, then each read whole), the requests
+open.
+
+- **It reads only while it shows.** Hidden, no folder is read; the tab in front is followed
+  (`Panel::look_at`) and its checkout read when the page shows again. A request saved reads
+  the collection again, so the tree says what the file says.
+- **The tree** (`tree`, pure) is Bruno's order, the collection's own reading: folders first,
+  each list by `seq` then name; ← → fold, ↩ opens a request or folds a folder, `/` filters
+  (the folders around what it finds kept, all open), `r` reads again. A folder's and the
+  collection's menu open their `folder.bru` and `collection.bru` as Folder and Collection
+  Settings.
+- **A request is its file** (`request`): an `EditorPane` over the `.bru`, and a form drawn
+  from its text. Every edit in the form — the method's menu, the URL, a tab's rows (a tick
+  is Bruno's `~`), a body or a script in an editor of its own, the body's and the auth's
+  modes — is the file changed through `BruFile`'s blocks (`form`, pure) and handed to the
+  editor as one step to undo; what is typed in the text (Text shows it) comes back into the
+  form, only what differs set again so a field keeps its caret. The URL typed makes its
+  query the enabled params and its `:name` segments the path params, the params edited make
+  the URL's query again (Swift's `setURL`, `setQueryParams`; `page-set-url`,
+  `page-set-params`). ⌘S saves as the editor saves any file; closing one with an edit not
+  saved asks first.
+- **The environment** is picked for the session (the page's chip, the request's): never
+  written into the collection's files, and a name the collection no longer has is no pick.
 
 ## The Databases page (`overterm-database-page`)
 
