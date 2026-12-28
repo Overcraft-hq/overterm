@@ -14,6 +14,7 @@
 //! | `list` | a row's look and cells, and what a press does |
 //! | `view` | the sections, the head, the detail |
 //! | `logs` | the detail's Logs tab, followed while it shows |
+//! | `agents` | the `docker_` tools agents call: reads, and writes asked first |
 //! | `ask` | a sheet that asks for words, saying what is wrong as they are typed |
 //! | `change` | Settings… and Rename…: a container changed in place through the engine |
 //! | `files` | the detail's Files tab: a container's folders, a file saved here, files copied in, what changed |
@@ -26,6 +27,7 @@
 //! | `updates` | Check for Updates on the page: a row's chip, an image's Registry line, Pull Update |
 //! | `verbs` | what can be done to the selection |
 
+mod agents;
 mod ask;
 mod asking;
 mod change;
@@ -54,6 +56,7 @@ mod updates;
 mod verbs;
 mod view;
 
+pub use agents::{AgentWishes, Ask, Checkout, ForAgents, TypesInFront, feature as agent_feature};
 pub use database::OpensDatabase;
 pub use hub::{Docker, Place, Wishes};
 pub use panel::{DOCKER, DockerPanel, Shells, Typed, Types, panels};

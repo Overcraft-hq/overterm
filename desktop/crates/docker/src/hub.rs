@@ -169,6 +169,10 @@ pub struct Docker {
     /// The stops someone asked for lately, from the events: their exits are
     /// no failure.
     pub stops: overterm_docker::elsewhere::StopsAsked,
+    /// The model, once made, as the agents' calls reach it from their threads.
+    pub for_agents: Arc<Mutex<Option<DockerModel>>>,
+    /// Shown for an agent's calls, until a while after the last.
+    pub(crate) agent_hold: Option<Task<()>>,
 }
 
 impl Docker {
@@ -201,6 +205,7 @@ impl Docker {
     /// Over a model made elsewhere: a test's, on its own engine.
     pub fn over(model: DockerModel, usage: UsageMonitor, cx: &mut Context<Self>) -> Self {
         let mut this = Self::empty();
+        *this.for_agents.lock().unwrap_or_else(PoisonError::into_inner) = Some(model.clone());
         this.live = Some(Self::follow(model, usage, cx));
         this
     }
@@ -230,6 +235,8 @@ impl Docker {
             compose_version: None,
             apple_stand_in: None,
             stops: overterm_docker::elsewhere::StopsAsked::default(),
+            for_agents: Arc::default(),
+            agent_hold: None,
         }
     }
 
@@ -274,11 +281,20 @@ impl Docker {
             && let Some(make) = self.make.take()
         {
             match make() {
-                Ok((model, usage)) => self.live = Some(Self::follow(model, usage, cx)),
+                Ok((model, usage)) => {
+                    *self.for_agents.lock().unwrap_or_else(PoisonError::into_inner) =
+                        Some(model.clone());
+                    self.live = Some(Self::follow(model, usage, cx));
+                }
                 Err(error) => self.cannot = Some(format!("Docker can't be reached: {error}")),
             }
         }
         self.live.as_ref()
+    }
+
+    /// The model, made if it wasn't.
+    pub(crate) fn made(&mut self, cx: &mut Context<Self>) -> Option<&DockerModel> {
+        self.live(cx).map(|it| &it.model)
     }
 
     pub fn model(&self) -> Option<&DockerModel> {

@@ -70,7 +70,7 @@ impl UpRequest {
 
 const VERB: &str = "up -d";
 
-fn dot_env(folder: &Path) -> BTreeMap<String, String> {
+pub(crate) fn dot_env(folder: &Path) -> BTreeMap<String, String> {
     std::fs::read_to_string(folder.join(".env"))
         .map(|it| overterm_api::collection::parse_dot_env(&it))
         .unwrap_or_default()

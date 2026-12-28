@@ -25,6 +25,7 @@ use crate::page::{DockerPage, Tab};
 use crate::rows::{Col, Name, Row, Section, Tone};
 use crate::{DOCKER, Docker, Typed};
 
+mod agents;
 #[cfg(unix)]
 mod compose;
 mod database;

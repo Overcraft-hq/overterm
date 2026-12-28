@@ -1,0 +1,4 @@
+{"answer":"exit 0\nhello\n","input":{"cut":null,"exitCode":0,"running":false,"stderr":"","stdout":"hello\n"}}
+{"answer":"exit 2\n\nstderr:\nboom\n","input":{"cut":null,"exitCode":2,"running":false,"stderr":"boom\n","stdout":""}}
+{"answer":"still running — past 1 MB\npartial","input":{"cut":"past 1 MB","exitCode":0,"running":true,"stderr":"","stdout":"partial"}}
+{"answer":"exit 137 — the deadline\na\nstderr:\nb","input":{"cut":"the deadline","exitCode":137,"running":false,"stderr":"b","stdout":"a"}}
