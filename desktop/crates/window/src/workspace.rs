@@ -201,6 +201,7 @@ pub fn performs(action: &Action) -> bool {
             | Action::Quit
             | Action::ReloadConfig
             | Action::ToggleCommandPalette
+            | Action::OpenConfig(_)
     )
 }
 
@@ -1070,6 +1071,17 @@ impl Workspace {
             Action::ToggleMaximize => window.zoom_window(),
             Action::NewWindow | Action::Quit | Action::ReloadConfig => {
                 self.host.clone().perform(action, self, cx);
+                return true;
+            }
+            // Ghostty's key for the settings: the page that is the app's, shown.
+            Action::OpenConfig(_) => {
+                let settings = self.panels.iter().map(|it| it.about());
+                let mut settings = settings.filter(|it| keys::command_of(it) == "app.settings");
+                if let Some(id) = settings.next().map(|it| it.id)
+                    && self.page != Some(id)
+                {
+                    self.show_panel(id, window, cx);
+                }
                 return true;
             }
             // Ghostty's own key for it, where the window gives way to Ghostty.

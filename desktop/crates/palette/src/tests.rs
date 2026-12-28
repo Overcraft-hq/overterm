@@ -263,14 +263,25 @@ fn a_setting_is_turned_or_chosen_in_place_and_a_guarded_one_never(cx: &mut TestA
     let said: Rc<RefCell<Said>> = Rc::default();
     let heard = said.clone();
     let set: crate::rows::Set = Rc::new(move |key, value, _| heard.borrow_mut().push((key, value)));
-    let entries = crate::rows::setting_entries(&values, &set);
-    assert!(!entries.iter().any(|it| it.id == "setting.general.confirmClose"), "a guarded one");
+    let opened: Rc<RefCell<Vec<&'static str>>> = Rc::default();
+    let told = opened.clone();
+    let open: crate::rows::Open = Rc::new(move |key, _, _| told.borrow_mut().push(key));
+    let entries = crate::rows::setting_entries(&values, &set, &open);
+    let guarded = entries.iter().find(|it| it.id == "setting.general.confirmClose");
+    let guarded = guarded.expect("a guarded one is a row");
+    assert_eq!(guarded.verb, None, "it only opens");
+    assert!(guarded.alternate.is_none());
     let vim = entries.iter().find(|it| it.id == "setting.editor.vimMode").expect("Vim mode");
     assert_eq!(vim.verb, Some("turn it on"));
     let Does::Run(run) = &vim.does else { panic!("turned in place") };
     let window = cx.add_empty_window();
     window.update(|window, cx| run(window, cx));
     assert_eq!(*said.borrow(), [("editor.vimMode", Some(Value::Bool(true)))]);
+    let (_, opens) = vim.alternate.clone().expect("⌥Return opens it in Settings");
+    window.update(|window, cx| opens(window, cx));
+    let Does::Run(opens) = &guarded.does else { panic!("Return opens it") };
+    window.update(|window, cx| opens(window, cx));
+    assert_eq!(*opened.borrow(), ["editor.vimMode", "general.confirmClose"]);
     let chosen = entries.iter().find_map(|it| match &it.does {
         Does::Choose(choices) => Some((it.id.clone(), choices.clone())),
         Does::Run(_) => None,

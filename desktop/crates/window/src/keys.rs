@@ -59,6 +59,8 @@ pub(crate) fn command_of(about: &About) -> String {
         _ if about.id == "browser-page" => "browser.page".into(),
         // The rail's, as the shipped app names it; the page is `docker.page`.
         _ if about.id == "docker-panel" => "docker.panel".into(),
+        // The app's own, as the shipped app names it.
+        _ if about.id == "settings" => "app.settings".into(),
         Stands::Over => format!("{}.page", about.id),
         Stands::Beside | Stands::Right => format!("{}.show", about.id),
     }
