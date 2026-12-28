@@ -537,3 +537,58 @@ fn who_may_not_scale_may_restart_all_the_same() {
     assert_eq!(shop.0.ways.refused(context, Act::Scale, &cart()).as_deref(), Some(no));
     assert_eq!(shop.0.ways.refused(context, Act::Restart, &cart()), None);
 }
+
+#[test]
+fn a_delete_goes_once_to_the_object_that_was_asked_about() {
+    let shop = Shop::new();
+    shop.0.fake.takes("DELETE", CART, |_| Some(Reply::json(200, "{}")));
+    let asked = shop.asks_to(Wish::Delete).unwrap();
+    assert!(asked.change().is_grave());
+    let done = shop.change(asked);
+    assert_eq!(done, Outcome::Done("Deleted deployment shop/cart in shop.".into()));
+    let sent = shop.sent().pop().unwrap();
+    assert_eq!((&*sent.method, &*sent.path), ("DELETE", CART));
+    assert!(String::from_utf8_lossy(&sent.body).contains("\"preconditions\":{\"uid\":\"u-1\"}"));
+    assert_eq!(shop.only().pop().unwrap(), (format!("shop DELETE {CART}"), true));
+
+    // Another has its name by now: the server says so by both uids.
+    let asked = shop.asks_to(Wish::Delete).unwrap();
+    let no = "Precondition failed: UID in precondition: u-1, UID in object meta: u-2";
+    shop.0.fake.takes("DELETE", CART, move |_| Some(status(409, no, "")));
+    let Outcome::Not(why) = shop.change(asked) else { panic!("it was refused") };
+    assert_eq!(
+        why,
+        "deployment shop/cart was replaced meanwhile by another of its name: nothing was deleted \
+         — look again."
+    );
+    let asked = shop.asks_to(Wish::Delete).unwrap();
+    shop.0.fake.takes("DELETE", CART, |_| Some(status(404, "not found", "")));
+    let Outcome::Not(why) = shop.change(asked) else { panic!("it was refused") };
+    assert_eq!(why, "deployment shop/cart isn't there any more: nothing to delete.");
+}
+
+#[test]
+fn a_delete_whose_answer_is_lost_says_whether_it_is_there() {
+    let shop = Shop::new();
+    let going = "{\"metadata\": {\"name\": \"cart\", \"namespace\": \"shop\", \"uid\": \"u-1\", \
+                 \"deletionTimestamp\": \"2026-12-28T04:24:10Z\"}}";
+    for (now, says) in [
+        (None, "It isn't there any more."),
+        (Some(Reply::json(200, going)), "It is being deleted."),
+        (Some(object("u-1", 3)), "So far it is as it was."),
+        (Some(object("u-2", 1)), "Another object has its name by now."),
+    ] {
+        shop.0.fake.says(CART, Some(object("u-1", 3)));
+        let asked = shop.asks_to(Wish::Delete).unwrap();
+        shop.0.fake.says(CART, now);
+        shop.0.fake.takes("DELETE", CART, |_| None);
+        let before = shop.sent_changes();
+        let Outcome::Unknown(why) = shop.change(asked) else { panic!("nobody knows") };
+        assert!(
+            why.starts_with("It isn't known whether deployment shop/cart was deleted"),
+            "{why}"
+        );
+        assert!(why.contains(says), "{why}");
+        assert_eq!(shop.sent_changes(), before + 1);
+    }
+}

@@ -178,3 +178,30 @@ fn what_nobody_answered_is_never_said_to_be_done_or_not() {
         );
     }
 }
+
+#[test]
+fn a_delete_names_the_object_by_its_uid() {
+    let asked = asked(Change::Delete);
+    let request = asked.request(0);
+    assert_eq!((request.method, request.query), (Method::DELETE, ""));
+    let body: Value = serde_json::from_slice(&request.body).unwrap();
+    assert_eq!(
+        body,
+        json!({
+            "apiVersion": "v1", "kind": "DeleteOptions", "propagationPolicy": "Background",
+            "preconditions": { "uid": "u-1" },
+        })
+    );
+}
+
+#[test]
+fn what_takes_others_with_it_isnt_deleted() {
+    let of = |group: &str, resource: &str| {
+        takes_others(&place(group, resource, "", Some("shop"), "x").kind)
+    };
+    assert!(of("", "namespaces") && of("argoproj.io", "applications"));
+    assert!(of("argoproj.io", "applicationsets") && of("helm.toolkit.fluxcd.io", "helmreleases"));
+    assert!(of("kustomize.toolkit.fluxcd.io", "kustomizations"));
+    assert!(of("apiextensions.k8s.io", "customresourcedefinitions"));
+    assert!(!of("", "pods") && !of("acme.example", "namespaces") && !of("argoproj.io", "rollouts"));
+}

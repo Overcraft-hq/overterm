@@ -130,9 +130,13 @@ pub fn change(
     change: Change,
 ) -> String {
     let (line, what) = (at(context, id.namespace), resource(served, discovery));
+    if change == Change::Delete {
+        return format!("{line} delete {} {}", quoted(&what), quoted(id.name));
+    }
     let object = quoted(&format!("{what}/{}", id.name));
     match change {
         Change::Restart => format!("{line} rollout restart {object}"),
+        Change::Delete => format!("{line} delete {object}"),
         Change::Scale { to, .. } => format!("{line} scale {object} --replicas={to}"),
     }
 }
@@ -190,6 +194,10 @@ mod tests {
         assert_eq!(
             events("dev", served("deployments"), &discovery, id),
             "kubectl --context dev -n shop events --for deploy/db",
+        );
+        assert_eq!(
+            change("dev", served("deployments"), &discovery, id, Change::Delete),
+            "kubectl --context dev -n shop delete deploy db",
         );
         assert_eq!(
             change("dev", served("deployments"), &discovery, id, Change::Restart),

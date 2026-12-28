@@ -3847,8 +3847,8 @@ The tests go to the stand-in server (`overterm-kube-fake`) through a kubeconfig 
 
 ### Changing something in a cluster
 
-A Restart and a Scale, of one object at a time (`overterm_kube::change`, `ways/changes`; on
-the page `changing`); Delete is to follow. All go the same way, and there is no other:
+Restart, Scale and Delete, of one object at a time (`overterm_kube::change`,
+`ways/changes`; on the page `changing`). All go the same way, and there is no other:
 
 1. **May it be at all?** The kind has the verb, and the context isn't `writable: false`.
    Otherwise the key and the menu say why, and nothing is asked.
@@ -3917,7 +3917,8 @@ test looks for that.
 
 `fieldManager` is `overterm`. What takes others with it isn't deleted before they are counted,
 and is greyed with that as the reason: a namespace, an Application, an ApplicationSet, a
-Kustomization, a HelmRelease. An object that Argo CD deploys by its marks says that Argo CD may
+Kustomization, a HelmRelease, and a CustomResourceDefinition, which has every object of its
+kind go. An object that Argo CD deploys by its marks says that Argo CD may
 undo the change.
 
 The tests' server records each request with its method and body and refuses whatever a test

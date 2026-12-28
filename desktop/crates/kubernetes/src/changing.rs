@@ -6,7 +6,7 @@
 use futures::channel::oneshot;
 use gpui::{Context as Cx, SharedString, Window};
 use overterm_kube::change::{
-    Act, Asked, Change, MOST_REPLICAS, NO_NUMBER, Outcome, Replicas, Wish, spoken,
+    Act, Asked, Change, MOST_REPLICAS, NO_NUMBER, NOT_COUNTED, Outcome, Replicas, Wish, spoken,
 };
 use overterm_kube_detail::object::Place;
 use overterm_kube_rows::discovery::Served;
@@ -59,7 +59,11 @@ impl Page {
     fn may(&mut self, act: Act, cx: &mut Cx<Self>) -> Option<Place> {
         let place = match self.changing {
             Some(_) => Err(BUSY.to_owned()),
-            None => self.target().map_err(ToOwned::to_owned),
+            None => self.target().map_err(|why| match act {
+                // Nothing else is listed there.
+                Act::Delete if self.shows == Shows::GitOps => NOT_COUNTED.to_owned(),
+                _ => why.to_owned(),
+            }),
         };
         let place = place.and_then(|place| match self.why_not(act, &place, cx) {
             Some(why) => Err(why),
@@ -177,6 +181,12 @@ impl Page {
                 ],
                 "Restart",
             ),
+            Change::Delete => {
+                let goes = "It is deleted in the background: what it owns goes after it.";
+                let pod =
+                    if place.is_pod() { " The pod stops after its grace period." } else { "" };
+                (format!("Delete {object}?"), vec![format!("{goes}{pod}")], "Delete")
+            }
             Change::Scale { from, to } => {
                 let goes = match to {
                     0 => "Every one of its pods stops.",

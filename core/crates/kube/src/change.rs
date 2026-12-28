@@ -13,6 +13,7 @@ use overterm_kube_gitops::marked::Marked;
 use overterm_kube_gitops::tracking::Identity;
 use overterm_kube_rows::discovery::{Served, Verb};
 use overterm_kube_rows::json;
+use overterm_kube_rows::kind::Kind;
 use overterm_kube_rows::status::Status;
 use overterm_masking as masking;
 use overterm_net::Method;
@@ -28,6 +29,8 @@ pub enum Act {
     Restart,
     /// It has so many pods from then on.
     Scale,
+    /// It goes, and what it owns after it.
+    Delete,
 }
 
 /// What a person wants, before anybody has looked at the object.
@@ -35,6 +38,7 @@ pub enum Act {
 pub enum Wish {
     Restart,
     Scale(Replicas),
+    Delete,
 }
 
 /// So many of them.
@@ -50,6 +54,7 @@ pub enum Replicas {
 pub enum Change {
     Restart,
     Scale { from: u32, to: u32 },
+    Delete,
 }
 
 /// What a person is asked about: they may do it, as far as anybody knows, and the object was
@@ -142,6 +147,10 @@ pub const CHANGED_CONTEXT: &str = "The context changed while it was asked (anoth
                                           cluster, user or class): nothing was changed. Ask again.";
 pub(crate) const GONE_CONTEXT: &str = "The context is gone: nothing was changed.";
 
+/// Why what takes others with it isn't deleted.
+pub const NOT_COUNTED: &str = "What goes with it isn't counted in this version yet, so it \
+                               isn't deleted from here.";
+
 /// The most replicas that are asked for: more is a slip of the finger.
 pub const MOST_REPLICAS: u32 = 10_000;
 pub const NO_NUMBER: &str = "A whole number of replicas, 0 to 10000.";
@@ -149,14 +158,28 @@ pub const NO_NUMBER: &str = "A whole number of replicas, 0 to 10000.";
 /// The longest that is said of a server's own words.
 const WORDS: usize = 400;
 
+/// Whether others go with one that nobody would think it owns: all that is in a namespace,
+/// what Argo CD or Flux deployed by it, every object of a kind.
+fn takes_others(kind: &Kind) -> bool {
+    matches!(
+        (&*kind.group, &*kind.resource),
+        ("", "namespaces")
+            | ("argoproj.io", "applications" | "applicationsets")
+            | ("kustomize.toolkit.fluxcd.io", "kustomizations")
+            | ("helm.toolkit.fluxcd.io", "helmreleases")
+            | ("apiextensions.k8s.io", "customresourcedefinitions")
+    )
+}
+
 impl Act {
-    pub const ALL: [Self; 2] = [Self::Restart, Self::Scale];
+    pub const ALL: [Self; 3] = [Self::Restart, Self::Scale, Self::Delete];
 
     /// `restart`, as it stands in a sentence.
     pub fn word(self) -> &'static str {
         match self {
             Self::Restart => "restart",
             Self::Scale => "scale",
+            Self::Delete => "delete",
         }
     }
 
@@ -165,6 +188,7 @@ impl Act {
         match self {
             Self::Restart => "restarted",
             Self::Scale => "scaled",
+            Self::Delete => "deleted",
         }
     }
 
@@ -178,6 +202,7 @@ impl Act {
                     && served.verbs.has(Verb::Patch)
             }
             Self::Scale => served.subresource("scale").has(Verb::Patch),
+            Self::Delete => served.verbs.has(Verb::Delete),
         }
     }
 
@@ -186,7 +211,10 @@ impl Act {
         if !self.is_offered(served) {
             return Some(format!("A {} has no {}.", served.name, self.word()));
         }
-        (!context.is_writable()).then(|| READ_ONLY.to_owned())
+        if !context.is_writable() {
+            return Some(READ_ONLY.into());
+        }
+        (self == Self::Delete && takes_others(&served.kind)).then(|| NOT_COUNTED.to_owned())
     }
 
     pub(crate) fn access(self, place: &Place) -> Access {
@@ -194,6 +222,7 @@ impl Act {
         let (verb, subresource) = match self {
             Self::Restart => ("patch", None),
             Self::Scale => ("patch", Some("scale")),
+            Self::Delete => ("delete", None),
         };
         Access { verb, group, resource, subresource }
     }
@@ -204,6 +233,7 @@ impl Wish {
         match self {
             Self::Restart => Act::Restart,
             Self::Scale(_) => Act::Scale,
+            Self::Delete => Act::Delete,
         }
     }
 
@@ -211,6 +241,7 @@ impl Wish {
     pub(crate) fn of(self, place: &Place, object: &Object) -> Result<Change, String> {
         let replicas = match self {
             Self::Restart => return Ok(Change::Restart),
+            Self::Delete => return Ok(Change::Delete),
             Self::Scale(replicas) => replicas,
         };
         let name = spoken(place);
@@ -234,6 +265,7 @@ impl Change {
         match self {
             Self::Restart => Act::Restart,
             Self::Scale { .. } => Act::Scale,
+            Self::Delete => Act::Delete,
         }
     }
 
@@ -242,6 +274,7 @@ impl Change {
         match self {
             Self::Restart => false,
             Self::Scale { to, .. } => to == 0,
+            Self::Delete => true,
         }
     }
 }
@@ -431,6 +464,21 @@ impl Asked {
                 .to_string()
                 .into_bytes(),
             },
+            // Of an object that has another uid it is refused. How long a pod may take to
+            // stop is said by the pod.
+            Change::Delete => Request {
+                method: Method::DELETE,
+                path,
+                query: "",
+                content_type: "application/json",
+                body: json!({
+                    "apiVersion": "v1", "kind": "DeleteOptions",
+                    "propagationPolicy": "Background",
+                    "preconditions": { "uid": self.object.uid },
+                })
+                .to_string()
+                .into_bytes(),
+            },
             // Read at that version: nobody has changed it since, or it is refused.
             Change::Scale { to, .. } => Request {
                 method: Method::PATCH,
@@ -452,6 +500,7 @@ impl Asked {
         let (object, context) = (spoken(&self.place), &self.context.name);
         match self.change {
             Change::Restart => format!("Restarted {object}'s rollout in {context}."),
+            Change::Delete => format!("Deleted {object} in {context}."),
             Change::Scale { from, to } => {
                 format!("Scaled {object} from {from} to {to} in {context}.")
             }
@@ -471,6 +520,10 @@ impl Asked {
             403 => format!("{context} refused it — you may not {word} {object}: {why}"),
             404 => format!("{object} isn't there any more: nothing to {word}."),
             422 if names_the_uid() => self.replaced(),
+            // "Precondition failed: UID in precondition: …, UID in object meta: …"
+            409 if self.change == Change::Delete && status.message.contains("UID in ") => {
+                self.replaced()
+            }
             409 => {
                 format!("{object} changed meanwhile, and nothing was done: {why} — look again.")
             }

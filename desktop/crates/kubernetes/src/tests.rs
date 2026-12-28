@@ -579,8 +579,6 @@ fn what_would_change_something_says_why_it_doesnt(cx: &mut TestAppContext) {
         let why = crate::keys::find(sign).unwrap().why.unwrap();
         assert_eq!(stage.says(), why, "{sign}");
     }
-    stage.keys("backspace");
-    assert_eq!(stage.says(), crate::keys::NO_WRITES);
     stage.types("k");
     assert_eq!(stage.says(), "Copied as kubectl.");
     let line = stage.update(|it, _, _| it.as_kubectl()).unwrap();

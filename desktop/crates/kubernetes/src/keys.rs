@@ -68,7 +68,7 @@ pub const KEYS: &[Key] = &[
     not("N", "New namespace", NO_WRITES),
     not("E", "Debug container", NO_WRITES),
     not("y", "Edit the YAML", NO_WRITES),
-    not("⌫", "Delete", NO_WRITES),
+    key("⌫", "Delete — asked first"),
 ];
 
 /// What can be done to an object of `kind`, by name and key. Not all of it is there yet.
@@ -92,6 +92,7 @@ pub fn act(sign: &str) -> Option<Act> {
     match sign {
         "r" => Some(Act::Restart),
         "+" | "-" | "=" => Some(Act::Scale),
+        "⌫" => Some(Act::Delete),
         _ => None,
     }
 }

@@ -20,7 +20,7 @@ pub fn object(uid: &str, more: &str) -> Reply {
 
 const SCALED: &str = "/apis/apps/v1/namespaces/shop/deployments/cart/scale";
 
-fn has(fake: &Fake, uid: &str, version: &str, replicas: u32) {
+pub fn has(fake: &Fake, uid: &str, version: &str, replicas: u32) {
     let text = format!(
         "{{\"kind\": \"Scale\", \"metadata\": {{\"name\": \"cart\", \"namespace\": \"shop\", \
          \"uid\": \"{uid}\", \"resourceVersion\": \"{version}\"}}, \
@@ -47,6 +47,7 @@ impl Stage {
         stage.fake.takes("PATCH", CART, |_| Some(Reply::json(200, "{}")));
         has(&stage.fake, "u-1", "41", 3);
         stage.fake.takes("PATCH", SCALED, |_| Some(Reply::json(200, "{}")));
+        stage.fake.takes("DELETE", CART, |_| Some(Reply::json(200, "{}")));
         stage.toggle();
         stage.until("its contexts are read", |it| it.update(|it, _, _| it.looks.is_some()));
         let context = context.to_owned();
@@ -509,4 +510,114 @@ fn a_scale_of_a_page_that_is_gone_isnt_sent(cx: &mut TestAppContext) {
         stage.cx.run_until_parked();
     }
     assert!(stage.sent().is_empty());
+}
+
+#[gpui::test]
+fn a_delete_wants_the_name_on_production(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-prod", cx);
+    stage.keys("backspace");
+    stage.until("it asks", |it| it.asks().is_some());
+    let asks = stage.asks().unwrap();
+    assert_eq!(asks.title, "Delete deployment shop/cart?");
+    assert!(asks.is_grave && asks.is_destructive);
+    assert_eq!(asks.typed.unwrap(), "cart");
+    let last = asks.lines.last().unwrap();
+    assert_eq!(last, "Equals: kubectl --context fake-prod -n shop delete deploy cart");
+    stage.keys("enter");
+    stage.rests();
+    assert!(stage.asks().is_some() && stage.sent().is_empty());
+    stage.types("cart");
+    stage.keys("enter");
+    assert_eq!(stage.ends(), "Deleted deployment shop/cart in fake-prod.");
+    let sent = stage.sent();
+    assert_eq!((sent.len(), &*sent[0].method, &*sent[0].path), (1, "DELETE", CART));
+}
+
+/// Return says no: only a press says yes to what is gone for good.
+#[gpui::test]
+fn a_delete_elsewhere_is_a_question(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    stage.keys("backspace");
+    stage.until("it asks", |it| it.asks().is_some());
+    let asks = stage.asks().unwrap();
+    assert!(!asks.is_grave && asks.is_destructive && asks.typed.is_none());
+    stage.keys("enter");
+    assert_eq!((stage.asks(), stage.says()), (None, "Nothing was changed.".to_owned()));
+    stage.rests();
+    assert!(stage.sent().is_empty());
+}
+
+#[gpui::test]
+fn a_delete_that_cant_be_is_said_and_never_sent_twice(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-prod", cx);
+    let deletes = |stage: &mut Stage| {
+        stage.keys("backspace");
+        stage.until("it asks", |it| it.asks().is_some());
+        stage.types("cart");
+        stage.keys("enter");
+        stage.ends()
+    };
+    let no = "{\"kind\": \"Status\", \"message\": \"Precondition failed: UID in precondition: u-1, \
+              UID in object meta: u-2\"}";
+    stage.fake.takes("DELETE", CART, move |_| Some(Reply::json(409, no)));
+    let says = deletes(&mut stage);
+    assert!(
+        says.contains("was replaced meanwhile") && says.contains("nothing was deleted"),
+        "{says}"
+    );
+    let no = "{\"kind\": \"Status\", \"message\": \"no such role\"}";
+    stage.fake.takes("DELETE", CART, move |_| Some(Reply::json(403, no)));
+    assert!(deletes(&mut stage).starts_with("fake-prod refused it — you may not delete"));
+    stage.fake.takes("DELETE", CART, |_| None);
+    let says = deletes(&mut stage);
+    assert!(says.starts_with("It isn't known whether deployment shop/cart was deleted"), "{says}");
+    stage.rests();
+    assert_eq!(stage.sent().len(), 3);
+
+    // The context isn't what it was, and then it may not be changed at all.
+    stage.keys("backspace");
+    stage.until("it asks", |it| it.asks().is_some());
+    let mut set = options();
+    set.contexts.get_mut("fake-prod").unwrap().writable = Some(false);
+    stage.clusters.update(&mut stage.cx, |it, cx| it.set(set, cx));
+    stage.types("cart");
+    stage.keys("enter");
+    let says = stage.ends();
+    assert!(says.starts_with("The context changed while it was asked"), "{says}");
+    stage.keys("backspace");
+    assert_eq!(stage.says(), overterm_kube::change::READ_ONLY);
+
+    // The review's no.
+    stage.clusters.update(&mut stage.cx, |it, cx| it.set(options(), cx));
+    stage.cx.run_until_parked();
+    stage.cx.executor().advance_clock(Duration::from_secs(61));
+    allows(&stage.fake, false);
+    stage.keys("backspace");
+    let no =
+        "The cluster's access review says you may not delete deployments.apps in shop: ask acme";
+    assert_eq!((stage.ends(), stage.asks()), (no.to_owned(), None));
+
+    // The page goes while it is asked.
+    stage.cx.executor().advance_clock(Duration::from_secs(61));
+    allows(&stage.fake, true);
+    stage.keys("backspace");
+    stage.until("it asks", |it| it.asks().is_some());
+    let window = stage.window;
+    window.update(&mut stage.cx, |_, window, _| window.remove_window()).unwrap();
+    for _ in 0..20 {
+        stage.cx.executor().advance_clock(Duration::from_millis(100));
+        stage.cx.run_until_parked();
+    }
+    assert_eq!(stage.sent().len(), 3);
+}
+
+#[gpui::test]
+fn what_takes_others_with_it_isnt_deleted_yet(cx: &mut TestAppContext) {
+    let mut stage = Stage::shown(cx);
+    stage.update(|it, _, cx| it.show_kind("namespaces", cx));
+    stage.until("they are listed", |it| it.names().len() == 3);
+    stage.keys("down");
+    stage.keys("backspace");
+    assert_eq!(stage.says(), overterm_kube::change::NOT_COUNTED);
+    assert!(stage.doors.lock().unwrap().only.is_empty());
 }
