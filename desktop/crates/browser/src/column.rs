@@ -12,7 +12,9 @@ use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable as _, IntoElement,
     Render, SharedString, Subscription, Task, WeakEntity, Window, canvas, div, prelude::*, px,
 };
+use overterm_browser::actions::AgentActions;
 use overterm_browser::agent_hosts::{NavigationGuard, Stopped};
+use overterm_browser::driving;
 use overterm_browser::links::url_from_typed;
 use overterm_browser::network::{Console, NetworkLog};
 use overterm_browser::status_line::{self, Facts, Mode};
@@ -59,8 +61,24 @@ struct Shown {
     /// What its page logged, and the requests it made: memory only.
     console: Console,
     network: NetworkLog,
+    /// What agents did on it: the Agent tab's rows.
+    actions: AgentActions,
     /// What it tells, heard as long as it is there.
     _heard: Task<()>,
+}
+
+/// A tab's agents driving its browser (Swift's `BrowserSession+Driving`,
+/// for the tab's pages together): how many calls run, the band's state,
+/// whether the person holds it, and why the calls in flight are ending.
+#[derive(Default)]
+struct Drive {
+    calls: usize,
+    state: Option<driving::State>,
+    taken_over: bool,
+    /// What the calls in flight read now: the person stopped them or took
+    /// over; until the last of them ends.
+    ending: Option<String>,
+    linger: Option<Task<()>>,
 }
 
 /// A tab's guard while its agent's calls run: what it holds, and what the
@@ -85,7 +103,9 @@ pub(crate) struct Column {
     guards: HashMap<TabId, Guarding>,
     /// Agents' scripts waiting on a page, by page: a dialog opening ends them
     /// at once rather than leaving the agent waiting.
-    ends: HashMap<u64, Vec<oneshot::Sender<()>>>,
+    ends: HashMap<u64, Vec<oneshot::Sender<String>>>,
+    /// Each tab's agents driving its browser.
+    drives: HashMap<TabId, Drive>,
     /// A prompt's answer, typed by the person.
     prompt: Entity<Field>,
     views: HashMap<u64, Shown>,
@@ -138,6 +158,7 @@ impl Column {
             front: None,
             guards: HashMap::new(),
             ends: HashMap::new(),
+            drives: HashMap::new(),
             prompt: cx.new(|cx| Field::new("Answer", cx)),
             views: HashMap::new(),
             next: 1,
@@ -296,6 +317,7 @@ impl Column {
                 failed: None,
                 console: Console::default(),
                 network: NetworkLog::default(),
+                actions: AgentActions::default(),
                 _heard: heard,
             };
             self.views.insert(id, shown);
@@ -348,8 +370,9 @@ impl Column {
                 cx.notify();
             }
             Event::Dialog(_) => {
+                let said = "The page opened a dialog: its script waits on it.";
                 for end in self.ends.remove(&id).unwrap_or_default() {
-                    let _ = end.send(());
+                    let _ = end.send(said.to_owned());
                 }
                 if self.pages().and_then(|it| it.active()).is_some_and(|it| it.id == id) {
                     let text = self
@@ -489,7 +512,26 @@ impl Column {
         let active = self.tabs.get(&tab).and_then(|it| it.active()).map(|it| it.id);
         let view = active.and_then(|it| self.views.get(&it)).and_then(|it| it.view.clone());
         let no_page = || Err("No page open: browser_navigate opens one.".to_owned());
+        // Stopped or taken over: what the calls in flight ask now ends them,
+        // but their end and their guard's release.
+        let ending = self.drives.get(&tab).and_then(|it| it.ending.clone());
+        if let Some(why) = ending
+            && !matches!(ask, Ask::End { .. } | Ask::Release(_))
+        {
+            let _ = answer.send(Err(why));
+            return;
+        }
         let reply = match ask {
+            Ask::Begin(asker) => self.begin(tab, asker, cx),
+            Ask::End { began, asker, tool, action, outcome } => {
+                if let Some(shown) = active.and_then(|it| self.views.get_mut(&it)) {
+                    shown.actions.append(&tool, &action, &asker, outcome, self::now());
+                }
+                if began {
+                    self.end(tab, &action, window, cx);
+                }
+                Ok(Reply::Done)
+            }
             Ask::Page => {
                 let page = self.tabs.get(&tab).and_then(|it| it.active());
                 Ok(Reply::Page(page.map(|it| now(self.views.get(&it.id), it))))
@@ -688,6 +730,158 @@ impl Column {
         let _ = answer.send(reply);
     }
 
+    /// An agent's call begins on `tab`'s browser; refused while the person
+    /// holds it.
+    fn begin(
+        &mut self,
+        tab: TabId,
+        asker: String,
+        cx: &mut Context<Self>,
+    ) -> Result<Reply, String> {
+        let drive = self.drives.entry(tab).or_default();
+        if drive.taken_over {
+            return Err(driving::TAKEN_OVER_REFUSAL.to_owned());
+        }
+        drive.calls += 1;
+        drive.linger = None;
+        let last_action = drive.state.as_ref().and_then(|it| it.last_action.clone());
+        drive.state = Some(driving::State { asker, last_action, running: true });
+        cx.notify();
+        Ok(Reply::Done)
+    }
+
+    /// A call on `tab`'s browser ended, having done `action`: the band stays
+    /// a moment after the last.
+    fn end(&mut self, tab: TabId, action: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let drive = self.drives.entry(tab).or_default();
+        drive.calls = drive.calls.saturating_sub(1);
+        if let Some(state) = &mut drive.state
+            && !action.is_empty()
+        {
+            state.last_action = Some(action.to_owned());
+        }
+        if drive.calls == 0 {
+            drive.ending = None;
+            if let Some(state) = &mut drive.state {
+                state.running = false;
+            }
+            drive.linger = Some(cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor().timer(driving::LINGER).await;
+                let _ = this.update(cx, |this, cx| {
+                    if let Some(drive) = this.drives.get_mut(&tab)
+                        && drive.calls == 0
+                    {
+                        drive.state = None;
+                        cx.notify();
+                    }
+                });
+            }));
+        }
+        cx.notify();
+    }
+
+    /// The scripts agents wait on in `tab`'s pages end now with `why`.
+    fn end_scripts(&mut self, tab: TabId, why: &str) {
+        let ids: Vec<u64> = self.tabs.get(&tab).map(|it| it.ids().collect()).unwrap_or_default();
+        for id in ids {
+            for end in self.ends.remove(&id).unwrap_or_default() {
+                let _ = end.send(why.to_owned());
+            }
+        }
+    }
+
+    /// Stop: the agent's calls in flight end now, saying the person stopped them.
+    pub(crate) fn stop_agent(&mut self, cx: &mut Context<Self>) {
+        let Some(tab) = self.front else { return };
+        let drive = self.drives.entry(tab).or_default();
+        if drive.calls > 0 {
+            drive.ending = Some(driving::STOPPED_BY_PERSON.to_owned());
+        }
+        drive.linger = None;
+        drive.state = None;
+        self.end_scripts(tab, driving::STOPPED_BY_PERSON);
+        cx.notify();
+    }
+
+    /// Take Over: the calls in flight end, and the next ones are held until Give Back.
+    pub(crate) fn take_over(&mut self, cx: &mut Context<Self>) {
+        let Some(tab) = self.front else { return };
+        let drive = self.drives.entry(tab).or_default();
+        if drive.taken_over {
+            return;
+        }
+        drive.taken_over = true;
+        if drive.calls > 0 {
+            drive.ending = Some(driving::TAKEN_OVER_IN_FLIGHT.to_owned());
+        }
+        if let Some(state) = &mut drive.state {
+            state.running = false;
+        }
+        self.end_scripts(tab, driving::TAKEN_OVER_IN_FLIGHT);
+        cx.notify();
+    }
+
+    /// Give Back: the agent's calls run again.
+    pub(crate) fn give_back(&mut self, cx: &mut Context<Self>) {
+        let Some(drive) = self.front.and_then(|it| self.drives.get_mut(&it)) else { return };
+        drive.taken_over = false;
+        if drive.calls == 0 {
+            drive.state = None;
+        }
+        cx.notify();
+    }
+
+    /// The band over the page while an agent drives it, or the person holds it.
+    fn driving_band(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        let drive = self.drives.get(&self.front?)?;
+        if !driving::shows(drive.state.as_ref(), drive.taken_over) {
+            return None;
+        }
+        let theme = &self.theme;
+        let fallback =
+            driving::State { asker: "The agent".to_owned(), last_action: None, running: false };
+        let words = driving::words(drive.state.as_ref().unwrap_or(&fallback), drive.taken_over);
+        let pill = |id: &'static str, label: &'static str| {
+            div()
+                .id(id)
+                .flex_none()
+                .px(px(8.0))
+                .py(px(2.0))
+                .rounded(px(5.0))
+                .border_1()
+                .border_color(theme.border)
+                .bg(theme.card)
+                .text_color(theme.text)
+                .child(label)
+        };
+        let hand = if drive.taken_over {
+            pill("give back", "Give Back")
+                .on_click(cx.listener(|this, _, _, cx| this.give_back(cx)))
+        } else {
+            pill("take over", "Take Over")
+                .on_click(cx.listener(|this, _, _, cx| this.take_over(cx)))
+        };
+        let stop =
+            pill("stop agent", "Stop").on_click(cx.listener(|this, _, _, cx| this.stop_agent(cx)));
+        let band = div()
+            .id("driving")
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .px(px(10.0))
+            .h(px(30.0))
+            .border_b_1()
+            .border_color(theme.border)
+            .bg(theme.orange_text.opacity(0.14))
+            .text_size(px(11.5))
+            .child(div().text_color(theme.orange_text).child("✦"))
+            .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().child(words))
+            .child(hand)
+            .when(!drive.taken_over, |it| it.child(stop));
+        Some(band.into_any_element())
+    }
+
     /// An agent's script on the page `id`, answered when it is done, or at
     /// once when the page opens a dialog (its script is paused on it).
     fn script_call(
@@ -711,8 +905,8 @@ impl Column {
                     futures::future::Either::Left((Err(_), _)) => {
                         Err("The page went away.".to_owned())
                     }
-                    futures::future::Either::Right(_) => {
-                        Err("The page opened a dialog: its script waits on it.".to_owned())
+                    futures::future::Either::Right((why, _)) => {
+                        Err(why.unwrap_or_else(|_| "The page went away.".to_owned()))
                     }
                 };
                 let _ = answer.send(reply);
@@ -808,6 +1002,17 @@ impl Column {
         let pages = self.pages();
         let addresses = pages.map(|it| it.list().iter().map(|it| it.address.clone()).collect());
         (addresses.unwrap_or_default(), pages.map_or(0, Pages::active_index))
+    }
+
+    /// What the driving band of the tab in front says, if it shows.
+    #[cfg(test)]
+    pub(crate) fn band(&self) -> Option<String> {
+        let drive = self.drives.get(&self.front?)?;
+        if !driving::shows(drive.state.as_ref(), drive.taken_over) {
+            return None;
+        }
+        let fallback = driving::State { asker: String::new(), last_action: None, running: false };
+        Some(driving::words(drive.state.as_ref().unwrap_or(&fallback), drive.taken_over))
     }
 
     /// Which of `tab`'s pages its guard holds, in order.
@@ -1188,6 +1393,7 @@ impl Render for Column {
             .text_color(theme.text)
             .child(self.toolbar(&state, cx))
             .children(self.chips(cx))
+            .children(self.driving_band(cx))
             .children(self.dialog_band(cx))
             .child(div().flex_1().min_h_0().child(self.page(cx)))
             .children(status)

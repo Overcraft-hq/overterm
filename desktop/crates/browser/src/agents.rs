@@ -31,9 +31,14 @@
 //! `browser.agentScreenshotMasking` is off; where the secret places can't
 //! be read, no picture leaves.
 //!
-//! Not yet: the driving band.
+//! Every call drives its tab's browser ([`driving`]): a band says who and
+//! what they did last, while it runs and a moment after; the person's Take
+//! Over ends the calls in flight and holds the next ones until Give Back,
+//! Stop ends those in flight. Each call is a row of the page's Agent tab,
+//! and the element it acts on is ringed for a moment.
 
 mod data;
+mod driving;
 mod logs;
 mod picture;
 
@@ -44,6 +49,7 @@ use std::time::{Duration, Instant};
 use futures::channel::mpsc::UnboundedSender;
 use futures::channel::oneshot;
 use overterm_bridge::{Act, Answer, Call, Feature, Plan, Question, Tool, ToolError};
+use overterm_browser::actions::Outcome;
 use overterm_browser::agent::{self, describe};
 use overterm_browser::agent_hosts::{self, Gate, Stopped, Verdict};
 use overterm_browser::links::{SearchEngine, url_from_typed};
@@ -132,6 +138,17 @@ pub enum Ask {
     Mask(String),
     /// What the page that shows shows, as a PNG.
     Picture,
+    /// An agent's call begins on the tab's browser: the band says who.
+    /// Refused while the person holds it.
+    Begin(String),
+    /// A call ended: its row for the Agent tab, and whether it began.
+    End {
+        began: bool,
+        asker: String,
+        tool: String,
+        action: String,
+        outcome: Outcome,
+    },
 }
 
 /// A page's network log, as a tool reads it.
@@ -383,16 +400,16 @@ impl Tools {
         let this = self.clone();
         match does {
             Does::Reads | Does::ReadsOutside => {
-                let run = move |call: &Call| this.read(name, call);
+                let run = move |call: &Call| this.driven(name, call, || this.read(name, call));
                 if does == Does::Reads {
                     Tool::reads(name, description, schema, run)
                 } else {
                     Tool::reads_outside(name, description, schema, run)
                 }
             }
-            Does::Shows => {
-                Tool::shows(name, description, schema, move |call| this.read(name, call))
-            }
+            Does::Shows => Tool::shows(name, description, schema, move |call| {
+                this.driven(name, call, || this.read(name, call))
+            }),
             Does::ActsOutside if name == "browser_storage_set" => {
                 Tool::acts_outside(name, description, schema, move |call| {
                     this.plan_storage_set(call)
@@ -406,7 +423,9 @@ impl Tools {
                     let place = this.page(call)?.map(|it| agent_hosts_shown(&it.address));
                     let act = Act { doing: doing(name).to_owned(), what: what(name, call), place };
                     let this = this.clone();
-                    Ok(Plan::act(act, move |call, _| this.act(name, call)))
+                    Ok(Plan::act(act, move |call, _| {
+                        this.driven(name, call, || this.act(name, call))
+                    }))
                 };
                 if does == Does::Destroys {
                     Tool::destroys(name, description, schema, plan)

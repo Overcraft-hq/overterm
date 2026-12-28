@@ -5270,6 +5270,7 @@ dependencies = [
  "image",
  "overterm-answers",
  "overterm-masking",
+ "overterm-settings",
  "regex",
  "serde_json",
  "unicode-segmentation",
