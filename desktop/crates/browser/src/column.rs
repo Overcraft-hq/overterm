@@ -111,6 +111,9 @@ pub(crate) struct Column {
     prompt: Entity<Field>,
     /// The drawer under the page, open at a tab.
     drawer: Option<Tab>,
+    /// Each tab's servers, for the new-page view; and those it last listed.
+    pub(crate) servers: Option<crate::Servers>,
+    listed: Vec<crate::Server>,
     /// The page's storage as the drawer last read it.
     storage: Option<Result<Vec<overterm_browser::agent_data::Storage>, String>>,
     views: HashMap<u64, Shown>,
@@ -170,6 +173,8 @@ impl Column {
             drives: HashMap::new(),
             prompt: cx.new(|cx| Field::new("Answer", cx)),
             drawer: None,
+            servers: None,
+            listed: Vec::new(),
             storage: None,
             views: HashMap::new(),
             next: 1,
@@ -247,6 +252,7 @@ impl Column {
         } else {
             self.reading = None;
             self.hide_all();
+            self.read_servers(cx);
         }
         cx.notify();
     }
@@ -473,8 +479,22 @@ impl Column {
         self.read(window, cx);
     }
 
+    /// The tab's servers read again while the new-page view shows; let go
+    /// when it doesn't.
+    fn read_servers(&mut self, cx: &mut Context<Self>) {
+        let Some(servers) = self.servers.clone() else { return };
+        let blank = self.pages().and_then(|it| it.active()).is_none_or(|it| it.address.is_empty());
+        let tab = self.front.filter(|_| blank && self.is_shown);
+        let listed = servers(tab, cx);
+        if listed != self.listed {
+            self.listed = listed;
+            cx.notify();
+        }
+    }
+
     /// The page in sight, read again; the keyboard follows a press in it.
     fn read(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.read_servers(cx);
         let Some(id) = self.pages().and_then(|it| it.active()).map(|it| it.id) else { return };
         let Some(shown) = self.views.get_mut(&id) else { return };
         let Some(view) = &shown.view else { return };
@@ -516,7 +536,12 @@ impl Column {
     fn go(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let typed = self.address.read(cx).text().to_owned();
         let engine = (self.wishes)(cx).engine;
-        let Some(url) = url_from_typed(&typed, engine) else { return };
+        // A bare port: one of the tab's servers, the only one it begins.
+        let ports: Vec<u16> = self.listed.iter().map(|it| it.port).collect();
+        let server = overterm_browser::start::server_for_typed(&typed, &ports)
+            .and_then(|port| self.listed.iter().find(|it| it.port == port))
+            .and_then(|it| overterm_browser::url::Url::parse(&it.url));
+        let Some(url) = server.or_else(|| url_from_typed(&typed, engine)) else { return };
         let id = self.next_id();
         let Some(pages) = self.pages_mut() else { return };
         let then = pages.load(id, url.as_str());
@@ -1452,15 +1477,10 @@ impl Column {
                 .into_any_element()
         };
         let Some(page) = self.pages().and_then(|it| it.active()) else {
-            let says = if WebView::is_supported() {
-                "Type an address, a port such as :5173, or what to search for."
-            } else {
-                ELSEWHERE
-            };
-            return words(says);
+            return if WebView::is_supported() { self.start_view(cx) } else { words(ELSEWHERE) };
         };
         if page.address.is_empty() {
-            return words("Type an address, a port such as :5173, or what to search for.");
+            return self.start_view(cx);
         }
         let view = self.views.get(&page.id).and_then(|it| it.view.clone());
         let Some(view) = view else {
@@ -1484,6 +1504,67 @@ impl Column {
         )
         .size_full()
         .into_any_element()
+    }
+
+    /// A new page: what to type, and the tab's servers to open.
+    fn start_view(&self, cx: &Context<Self>) -> AnyElement {
+        let theme = &self.theme;
+        let rows = self.listed.iter().enumerate().map(|(at, server)| {
+            let url = server.url.clone();
+            div()
+                .id(("server", at))
+                .debug_selector(move || format!("browser server {at}"))
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .px(px(10.0))
+                .h(px(28.0))
+                .rounded(px(6.0))
+                .hover(|it| it.bg(theme.row_hovered))
+                .child(div().text_color(theme.text).child(server.name.clone()))
+                .child(div().text_color(theme.text2).font(plain()).child(server.place.clone()))
+                .on_click(cx.listener(move |this, _, window, cx| this.open_here(&url, window, cx)))
+        });
+        let servers = (!self.listed.is_empty()).then(|| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .w(px(320.0))
+                .child(
+                    div().text_size(px(11.0)).text_color(theme.text3).child("Servers in this tab"),
+                )
+                .children(rows)
+        });
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(px(16.0))
+            .px(px(24.0))
+            .text_size(px(12.0))
+            .text_color(theme.text2)
+            .child("Type an address, a port such as :5173, or what to search for.")
+            .children(servers)
+            .into_any_element()
+    }
+
+    /// An address opened in the page in sight.
+    fn open_here(&mut self, address: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let id = self.next_id();
+        let Some(pages) = self.pages_mut() else { return };
+        let then = pages.load(id, address);
+        self.mark_new_here(id, cx);
+        self.then(then, window, cx);
+        self.focus_page(window, cx);
+    }
+
+    /// The servers the new-page view lists now.
+    #[cfg(test)]
+    pub(crate) fn listed(&self) -> &[crate::Server] {
+        &self.listed
     }
 
     /// Under the page: how far it loaded, or why it didn't.

@@ -251,7 +251,9 @@ impl Host for Editing {
         let wishes = move |cx: &App| settings.read(cx).browser();
         // An isolated run keeps its pages' data in memory: never the person's.
         let store = if self.launch.platform.is_isolated() { Store::Memory } else { Store::Kept };
-        let browser = BrowserPanel::new(wishes, store, window, cx);
+        let readings = self.panes.read(cx).readings().clone();
+        let browser = BrowserPanel::new(wishes, store, window, cx)
+            .with_servers(crate::browsing::servers(readings), cx);
         vec![
             Rc::new(files),
             Rc::new(TabList::new(cx)),

@@ -8,6 +8,7 @@ mod agents;
 mod appearance;
 mod asking;
 mod awake;
+mod browsing;
 mod checkouts;
 mod config;
 #[cfg(feature = "diagnose")]
