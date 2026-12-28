@@ -63,6 +63,36 @@ EOF
   export PATH="$SHIMS/bin:$PATH"
 fi
 
+# Zig fetches a `git+` package from its own server at every cold build, and
+# v1.4.0 takes arocc (through translate_c) from codeberg.org: codeberg's git
+# answering 504 failed CI three times running (2026-12-28), and would fail a
+# release the same way. Such a package is put in Ghostty's zig-pkg first from
+# GitHub's archive of the same commit, kept only when Zig's own hash of it is
+# the one the manifest pins — the same bytes, wherever they came from.
+mirror_package() {
+  local hash="$1" url="$2"
+  local dest="$SRC/zig-pkg/$hash"
+  [[ -d "$dest" ]] && return 0
+  local tmp
+  tmp="$(mktemp -d)"
+  if curl -fsSL --retry 3 -o "$tmp/pkg.tar.gz" "$url"; then
+    local got
+    got="$(cd "$ROOT" && mise exec -- zig fetch "$tmp/pkg.tar.gz" 2>/dev/null | tail -1 || true)"
+    if [[ "$got" == "$hash" ]]; then
+      mkdir -p "$dest"
+      tar -xzf "$tmp/pkg.tar.gz" --strip-components 1 -C "$dest"
+      echo "==> $hash from GitHub's archive (hash checked)"
+    else
+      echo "warning: $url hashes as '${got}', not $hash; left to Zig's own fetch" >&2
+    fi
+  else
+    echo "warning: $url unreachable; left to Zig's own fetch" >&2
+  fi
+  rm -rf "$tmp"
+}
+mirror_package aro-0.0.0-JSD1QtuBNwCASyBtNF3pqTl_W3oAJQGEVyFAtrBSE_Pa \
+  https://github.com/Vexu/arocc/archive/d0c8c4d9c55daa7ef6e40cf0f630a5b5e900989b.tar.gz
+
 echo "==> zig build (GhosttyKit, native arch, ReleaseFast)"
 cd "$SRC"
 mise exec -- zig build \
