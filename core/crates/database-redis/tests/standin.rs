@@ -57,6 +57,13 @@ fn answer(words: &[String]) -> Value {
         "SLOWLOG GET 128" => Value::Error(
             "NOPERM User default has no permissions to run the 'slowlog|get' command".into(),
         ),
+        "ACL LIST" => Value::Array(Some(vec![
+            bulk("user default on nopass ~* &* +@all"),
+            bulk("user alice on #5e88 ~cache:* -@all +get"),
+        ])),
+        "ACL GETUSER ALICE" => Value::Array(Some(vec![bulk("flags"), Value::Array(Some(vec![]))])),
+        "ACL GETUSER BOB" => Value::Array(None),
+        "ACL SETUSER BOB RESET ON #AB" | "ACL DELUSER BOB" => Value::Simple("OK".into()),
         "CLIENT KILL ID 9" => Value::Integer(1),
         "CLIENT KILL ID 8" => Value::Integer(0),
         _ => Value::Error(format!("ERR unknown command '{line}'")),
@@ -180,4 +187,48 @@ fn the_server_page() {
     let refused = block_on(reader.monitoring().unwrap().stop_session("9", true));
     assert!(matches!(refused, Err(DatabaseError::ReadOnly(_))));
     assert_eq!(standin.seen.lock().unwrap().len(), before, "nothing was sent");
+}
+
+#[test]
+fn users_are_acl_lines_and_their_changes_acl_commands() {
+    use overterm_database::users::{DatabaseUser, UserStatement};
+    let standin = Standin::start();
+    let driver = standin.driver(false);
+    let manage = driver.user_management().expect("Redis has users");
+    let Monitored::Value(users) = block_on(manage.users()).unwrap() else { panic!() };
+    assert_eq!(users.iter().map(|it| it.name.as_str()).collect::<Vec<_>>(), ["default", "alice"]);
+    assert!(users[0].superuser);
+    let Monitored::Value(grants) = block_on(manage.grants(&DatabaseUser::new("alice"))).unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(grants[0].privileges, ["-@all", "+get"]);
+    assert!(matches!(
+        block_on(manage.grants(&DatabaseUser::new("zed"))).unwrap(),
+        Monitored::Unavailable(gap) if gap.reason == "zed is gone."
+    ));
+    let taken = block_on(manage.run(vec![UserStatement::new("ACL SETUSER alice reset on #ab")]))
+        .unwrap_err();
+    assert_eq!(taken.to_string(), "There is already a user alice — nothing was changed.");
+    let not_acl = block_on(manage.run(vec![UserStatement::new("FLUSHALL")])).unwrap_err();
+    assert_eq!(not_acl.to_string(), "Only ACL commands change users: FLUSHALL");
+    block_on(manage.run(vec![
+        UserStatement::new("ACL SETUSER bob reset on #ab"),
+        UserStatement::new("ACL DELUSER bob"),
+    ]))
+    .expect("ran");
+    let seen = standin.seen.lock().unwrap().clone();
+    assert!(seen.ends_with(&[
+        "ACL GETUSER bob".to_string(),
+        "ACL SETUSER bob reset on #ab".to_string(),
+        "ACL DELUSER bob".to_string()
+    ]));
+
+    let read_only = standin.driver(true);
+    assert_eq!(
+        block_on(
+            read_only.user_management().unwrap().run(vec![UserStatement::new("ACL DELUSER bob")])
+        ),
+        Err(DatabaseError::ReadOnly("changing users".into()))
+    );
 }

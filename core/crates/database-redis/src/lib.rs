@@ -28,8 +28,11 @@ use tokio::runtime::Handle;
 use tokio::sync::Mutex;
 use zeroize::Zeroizing;
 
+mod manage;
 pub mod monitor;
 pub mod users;
+
+pub use manage::acl_list;
 
 /// Keys a database lists in the tree at most: SCAN stops there.
 pub const KEY_LIMIT: usize = 1000;
@@ -414,6 +417,10 @@ impl RedisDriver {
 
 impl Driver for RedisDriver {
     fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+
+    fn user_management(&self) -> Option<&dyn overterm_database::users::UserManagement> {
         Some(self)
     }
 
