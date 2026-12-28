@@ -3,6 +3,7 @@
 //! Every engine's client reads the same shapes: SQL as text ([`sql`]), places
 //! in it as UTF-16 offsets, as the editor and Swift's `NSRange` count them.
 
+pub mod browse;
 pub mod bson;
 pub mod byte_count;
 mod collation;
