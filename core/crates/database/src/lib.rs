@@ -18,6 +18,7 @@ pub mod error_place;
 pub mod export;
 pub mod file_preview;
 pub mod format;
+pub mod found;
 mod json;
 pub mod kafka_wire;
 pub mod mongo;
