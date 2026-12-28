@@ -103,6 +103,7 @@ impl DatabasePage {
             // What was opened while it was hidden is read now.
             self.read_open(cx);
         }
+        self.tell_consoles(cx);
         self.make(cx);
     }
 
@@ -261,6 +262,7 @@ impl DatabasePage {
             }
         };
         self.console = Some(at);
+        self.tell_consoles(cx);
         let console = self.consoles[at].clone();
         if let Some(text) = text {
             console.update(cx, |it, cx| {
@@ -271,6 +273,16 @@ impl DatabasePage {
         window.focus(&console.read(cx).focus_handle(cx), cx);
         cx.notify();
         Some(console)
+    }
+
+    /// Which console is on screen: the shown one, while the page is.
+    pub fn tell_consoles(&mut self, cx: &mut Context<Self>) {
+        for (at, console) in self.consoles.iter().enumerate() {
+            let shown = self.is_shown && self.console == Some(at);
+            if console.read(cx).is_shown != shown {
+                console.update(cx, |it, cx| it.set_shown(shown, cx));
+            }
+        }
     }
 
     /// A table's rows, in its connection's console.
@@ -298,6 +310,7 @@ impl DatabasePage {
             0 => None,
             count => Some(at.min(count - 1)),
         };
+        self.tell_consoles(cx);
         cx.notify();
     }
 

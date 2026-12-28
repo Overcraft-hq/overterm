@@ -33,6 +33,8 @@ use crate::tree::Node;
 use crate::{DATABASE, DatabasePanel, Databases};
 
 mod console;
+mod editing;
+mod server;
 
 struct Scripted {
     hub: Entity<Databases>,

@@ -120,6 +120,7 @@ impl DatabasePage {
                 .child(close)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.console = Some(at);
+                    this.tell_consoles(cx);
                     cx.notify();
                 }))
         });
