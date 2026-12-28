@@ -180,6 +180,7 @@ impl PlanView {
                 .debug_selector(move || format!("run {number}"))
                 .role(Role::ListItem)
                 .aria_label(whole.clone())
+                .w_full()
                 .h(px(HIGH))
                 .flex()
                 .flex_col()
