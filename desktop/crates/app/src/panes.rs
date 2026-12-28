@@ -6,11 +6,12 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use gpui::{App, AppContext as _, Context, Entity, EntityId, Subscription, Task};
+use gpui::{App, AppContext as _, Context, Entity, EntityId, Subscription, Task, Window};
+use jiff::{SignedDuration, Timestamp};
 use overterm_activity::agent::Agent;
-use overterm_activity::context::{self, Tab, Title};
+use overterm_activity::context::{self, Tab, Title, Unknown};
 use overterm_activity::origin::{Run, RunKind};
 use overterm_activity::pane_set::PaneSet;
 use overterm_activity::process::Id;
@@ -19,6 +20,7 @@ use overterm_activity::signal::{Aim, Answer, Signal};
 use overterm_activity::signals::{Signals, Started};
 use overterm_activity::snapshot::{Demand, Level};
 use overterm_activity::system;
+use overterm_activity_page::Holding;
 use overterm_info::{Mask, Readings};
 use overterm_platform::Platform;
 use overterm_platform::process::ProcessId;
@@ -43,6 +45,8 @@ type Roots = Vec<(EntityId, (ProcessId, Id))>;
 /// The tabs and terminals of some windows, as they are at a moment.
 pub struct Open {
     tabs: Vec<Tab>,
+    /// Since when the agents of some of them wait for the person.
+    waiting: Vec<(context::TabId, Instant)>,
     panes: Vec<(context::TabId, EntityId, Option<ProcessId>)>,
 }
 
@@ -50,15 +54,31 @@ impl Open {
     /// Of these windows: one that is at its own work, closing say, is read by nobody
     /// else, and hands itself over.
     pub fn of(windows: &[&Workspace], cx: &App) -> Self {
-        let tab = |it: &overterm_layout::Tab| {
-            Tab::new(context::TabId(it.id.number()), Title::masked(it.title(), &Mask))
-        };
-        let tabs = windows.iter().flat_map(|it| it.tabs().iter()).map(tab).collect();
+        let (mut tabs, mut waiting) = (Vec::new(), Vec::new());
+        for (window, tab) in
+            windows.iter().flat_map(|it| it.tabs().iter().map(move |tab| (it, tab)))
+        {
+            let id = context::TabId(tab.id.number());
+            let (checkout, stands) = (window.checkout(tab), window.standing(tab.id));
+            waiting.extend(stands.waiting.map(|since| (id, since)));
+            tabs.push(Tab {
+                checkout: checkout.map(|it| it.top.to_string_lossy().into_owned()),
+                branch: checkout.and_then(|it| it.branch.clone()),
+                repository: checkout.and_then(|it| it.repository.clone()),
+                agent: stands.agent,
+                unknown: Unknown {
+                    checkout: !window.knows_checkout(tab),
+                    agent: !stands.knows_agent,
+                    waiting: !stands.knows_waiting,
+                },
+                ..Tab::new(id, Title::masked(tab.title(), &Mask))
+            });
+        }
         let panes = windows
             .iter()
             .flat_map(|it| it.terminals())
             .map(|(tab, it)| (context::TabId(tab.number()), it.entity_id(), it.read(cx).root()));
-        Self { tabs, panes: panes.collect() }
+        Self { tabs, waiting, panes: panes.collect() }
     }
 }
 
@@ -75,9 +95,17 @@ pub struct Panes {
     signals: Arc<Signals>,
     /// What was stopped in each, the shell first.
     stopped: HashMap<EntityId, Vec<Aim>>,
+    /// The time of day of each wait, reckoned once: else it is another at every telling.
+    waits: HashMap<(context::TabId, Instant), Timestamp>,
+    /// Each pane as it was told of last, with its tab: once it is gone nobody
+    /// knows what it was.
+    last: HashMap<EntityId, (context::Pane, Tab)>,
+    /// What outlives a pane.
+    holding: Entity<Holding>,
     /// A reading may be the first after a pane was opened: what is known of
-    /// them is told again after each. While nobody looks there is none.
-    _telling: Subscription,
+    /// them is told again after each. While nobody looks there is none. And it
+    /// is told when the person keeps what was left behind.
+    _telling: [Subscription; 2],
 }
 
 impl Panes {
@@ -94,6 +122,7 @@ impl Panes {
         let sampler = readings.read(cx).sampler().clone();
         let started = move || Started::of(&sampler.context(), HashSet::new());
         let signals = Signals::here(std::process::id(), started, platform.is_isolated());
+        let holding = cx.new(|_| Holding::open(platform));
         cx.new(|cx| Self {
             run,
             count: 0,
@@ -101,7 +130,18 @@ impl Panes {
             roots: HashMap::new(),
             signals: Arc::new(signals),
             stopped: HashMap::new(),
-            _telling: cx.observe(&readings, |this: &mut Self, _, cx| this.tell(cx)),
+            waits: HashMap::new(),
+            last: HashMap::new(),
+            _telling: [
+                cx.observe(&readings, |this: &mut Self, readings, cx| {
+                    if let Some(read) = readings.read(cx).sampler().latest() {
+                        this.holding.update(cx, |it, cx| it.reads(&read, cx));
+                    }
+                    this.tell(cx);
+                }),
+                cx.observe(&holding, |this: &mut Self, _, cx| this.tell(cx)),
+            ],
+            holding,
             readings,
         })
     }
@@ -123,9 +163,16 @@ impl Panes {
     pub fn enter(&mut self, pane: &Entity<TerminalPane>, tag: Arc<str>, cx: &mut Context<Self>) {
         let id = pane.entity_id();
         self.tags.insert(id, tag);
-        let gone = cx.observe_release(pane, move |this, _, _| {
-            this.tags.remove(&id);
+        // Once it is in its tab: it may be gone before anybody looks at it.
+        let this = cx.weak_entity();
+        cx.defer(move |cx| drop(this.update(cx, Self::tell)));
+        let gone = cx.observe_release(pane, move |this, _, cx| {
+            let tag = this.tags.remove(&id);
             this.roots.remove(&id);
+            if let Some(tag) = tag {
+                let (pane, tab) = this.last.remove(&id).unwrap_or_else(|| nowhere(tag));
+                this.holding.update(cx, |it, _| it.retire(&pane, tab));
+            }
             // It was told to end, which one that is stopped doesn't hear; and
             // what has left its terminal would stay stopped for good.
             if let Some(aims) = this.stopped.remove(&id) {
@@ -137,6 +184,10 @@ impl Panes {
 
     pub fn readings(&self) -> &Entity<Readings> {
         &self.readings
+    }
+
+    pub fn holding(&self) -> &Entity<Holding> {
+        &self.holding
     }
 
     /// Tells the sampler of every window's tabs and panes. Not from inside a
@@ -152,11 +203,31 @@ impl Panes {
         let mut known = context::Context::new(std::process::id());
         known.run = self.run;
         known.tabs = open.tabs;
+        self.waits.retain(|wait, _| open.waiting.contains(wait));
+        let (now, today) = (cx.background_executor().now(), Timestamp::now());
+        for wait in open.waiting {
+            let since = *self.waits.entry(wait).or_insert_with(|| {
+                let ago = SignedDuration::try_from(now.saturating_duration_since(wait.1));
+                ago.ok().and_then(|ago| today.checked_sub(ago).ok()).unwrap_or(today)
+            });
+            if let Some(tab) = known.tabs.iter_mut().find(|it| it.id == wait.0) {
+                tab.waiting = Some(since);
+            }
+        }
+        known.checkouts = known.tabs.iter().filter_map(|it| it.checkout.clone()).collect();
+        known.checkouts.sort();
+        known.checkouts.dedup();
+        known.stopped = self.stopped.values().flatten().map(|it| it.id).collect();
         for (tab, pane, program) in open.panes {
             let Some(tag) = self.tags.get(&pane).cloned() else { continue };
             let root = program.and_then(|it| self.root(pane, it, cx));
-            known.panes.push(context::Pane { tag, tab, root, terminal: None });
+            let told = context::Pane { tag, tab, root, terminal: None };
+            if let Some(tab) = known.tab(tab) {
+                self.last.insert(pane, (told.clone(), tab.clone()));
+            }
+            known.panes.push(told);
         }
+        self.holding.read(cx).fill(&mut known);
         let sampler = self.readings.read(cx).sampler();
         if *sampler.context() != known {
             sampler.set_context(known);
@@ -197,8 +268,11 @@ impl Panes {
             .map_err(|error| error.to_string())?;
             let stop = async move { stop(&tags, &sampler, &signals) };
             let stopped = cx.background_executor().spawn(stop).await?;
-            this.update(cx, |this, _| this.stopped.extend(panes.into_iter().zip(stopped)))
-                .map_err(|error| error.to_string())
+            this.update(cx, |this, cx| {
+                this.stopped.extend(panes.into_iter().zip(stopped));
+                this.tell(cx);
+            })
+            .map_err(|error| error.to_string())
         })
     }
 
@@ -297,6 +371,39 @@ impl Panes {
     #[cfg(test)]
     pub fn len(&self) -> usize {
         self.tags.len()
+    }
+}
+
+/// A pane that was never told of: nothing is known of where it was.
+fn nowhere(tag: Arc<str>) -> (context::Pane, Tab) {
+    let id = context::TabId(0);
+    let unknown = Unknown { checkout: true, agent: true, waiting: true };
+    let tab = Tab { unknown, ..Tab::new(id, Title::masked("a closed tab", &Mask)) };
+    (context::Pane { tag, tab: id, root: None, terminal: None }, tab)
+}
+
+/// What the Activity page changes a process with.
+pub struct Hands(pub Entity<Panes>);
+
+impl overterm_activity_page::Hands for Hands {
+    fn signals(&self, cx: &App) -> Arc<Signals> {
+        self.0.read(cx).signals.clone()
+    }
+
+    fn tag(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Option<Arc<str>> {
+        self.0.read(cx).tag(terminal)
+    }
+
+    fn type_in_new_tab(
+        &self,
+        line: String,
+        is_run: bool,
+        workspace: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) {
+        let folder = std::env::home_dir().unwrap_or_else(|| "/".into());
+        crate::host::type_in(workspace, folder, line, is_run, window, cx);
     }
 }
 

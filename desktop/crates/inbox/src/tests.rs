@@ -25,6 +25,8 @@ mod pictures;
 pub struct Scripted {
     pub settings: TerminalSettings,
     pub list: std::cell::RefCell<Option<Entity<List>>>,
+    /// The tabs whose leftovers were to be shown.
+    shown: Rc<std::cell::RefCell<Vec<TabId>>>,
 }
 
 impl Host for Scripted {
@@ -48,7 +50,8 @@ impl Host for Scripted {
     }
 
     fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
-        let inbox = Inbox::new(cx);
+        let shown = self.shown.clone();
+        let inbox = Inbox::showing(move |tab, _, _| shown.borrow_mut().push(tab), cx);
         self.list.replace(Some(inbox.0.clone()));
         vec![Rc::new(inbox)]
     }
@@ -86,6 +89,7 @@ impl Stage {
             // One size everywhere: the systems' own differ, and with it how many lines fit.
             settings: TerminalSettings { font_size: SIZE, ..TerminalSettings::default() },
             list: std::cell::RefCell::default(),
+            shown: Rc::default(),
         });
         let made = host.clone();
         let window = cx.open_window(size(px(1_300.), px(700.)), |window, cx| {
@@ -425,5 +429,22 @@ fn a_tab_of_another_window(cx: &mut TestAppContext) {
     assert_eq!(other.keys(tab), "3");
     // That one says at once that its tab goes on.
     other.feed(tab, "\x1b[2J\x1b[H\x1b]9;4;3;0\x07");
+    assert!(stage.cards().is_empty());
+}
+
+/// What an agent left is looked at on its page; the card has said its word then.
+#[gpui::test]
+fn what_an_agent_left_is_shown(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let first = stage.ids()[0];
+    let pane = stage.update(|it, _, _| it.tabs().get(first).unwrap().focused);
+    stage.update(|it, window, cx| {
+        let words = "Claude finished — left node :3001 running";
+        assert!(it.tell(pane, Source::LeftBehind, Mark::Done, words, window, cx));
+    });
+    stage.show();
+    assert_eq!(stage.cards().len(), 1);
+    stage.click(format!("left behind {}", first.number()));
+    assert_eq!(*stage.host.shown.borrow(), [first]);
     assert!(stage.cards().is_empty());
 }

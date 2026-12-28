@@ -9,7 +9,11 @@ use overterm_masking::MASK;
 use crate::run::Refused;
 
 /// The lock file is read and left as it is, and the backend's state where it is.
-pub(crate) const INIT: [&str; 4] = ["init", "-input=false", "-json", "-lockfile=readonly"];
+const INIT: [&str; 4] = ["init", "-input=false", "-json", "-lockfile=readonly"];
+
+/// Its backend isn't asked, nor its state.
+pub(crate) const PREPARE: [&str; 5] =
+    ["init", "-input=false", "-json", "-lockfile=readonly", "-backend=false"];
 
 /// The exit code tells changes from none.
 const PLAN: [&str; 5] = ["plan", "-input=false", "-json", "-detailed-exitcode", "-lock=true"];
@@ -113,6 +117,31 @@ impl Ask {
     }
 }
 
+/// `settings` are files with the backend's, by their paths from the root's folder, which they
+/// are in. A setting itself can't be given: a key would stand in the list of processes.
+pub(crate) fn init(settings: &[String]) -> Result<Vec<OsString>, Refused> {
+    let mut arguments: Vec<OsString> = INIT.map(OsString::from).into();
+    for file in settings {
+        // Terraform takes what has a `=` in it for a setting.
+        let is_one = is_backends(file) && is_below(file) && !file.contains('=');
+        if !is_one {
+            return Err(Refused::File(file.clone()));
+        }
+        arguments.push(format!("-backend-config={file}").into());
+    }
+    Ok(arguments)
+}
+
+/// Whether a file of this name may hold a backend's settings: `dev.s3.tfbackend`,
+/// `backend.hcl`.
+pub fn is_backends(file: &str) -> bool {
+    /// Whose these are is known, and it isn't the backend.
+    const OTHERS: [&str; 5] =
+        [".terraform.lock.hcl", ".tftest.hcl", ".tfmock.hcl", ".tofutest.hcl", "terragrunt.hcl"];
+    let is_other = file.starts_with('.') || OTHERS.iter().any(|it| file.ends_with(it));
+    file.ends_with(".tfbackend") || (file.ends_with(".hcl") && !is_other)
+}
+
 /// `module.acme["eu"].aws_instance.web["a b"]`. One with a part masked is another
 /// resource's, or nobody's.
 fn is_address(address: &str) -> bool {
@@ -139,8 +168,11 @@ fn is_address(address: &str) -> bool {
 
 /// A file with values, below the folder.
 fn is_values(file: &str) -> bool {
-    (file.ends_with(".tfvars") || file.ends_with(".tfvars.json"))
-        && file.len() <= 1024
+    (file.ends_with(".tfvars") || file.ends_with(".tfvars.json")) && is_below(file)
+}
+
+fn is_below(file: &str) -> bool {
+    file.len() <= 1024
         && !file.starts_with(['-', '~'])
         && !file.contains(char::is_control)
         && Path::new(file).components().all(|part| matches!(part, Component::Normal(_)))
@@ -186,6 +218,33 @@ mod tests {
             line(&ask),
             format!("{FIXED} -lock-timeout=10s -out=/run/plan -refresh-only -var-file=dev.tfvars")
         );
+    }
+
+    #[test]
+    fn an_init_takes_files_and_never_a_setting() {
+        let line = |files: &[&str]| {
+            let files: Vec<String> = files.iter().map(|it| (*it).to_owned()).collect();
+            init(&files).map(|it| it.join(" ".as_ref()).into_string().unwrap())
+        };
+        assert_eq!(
+            line(&["dev.s3.tfbackend", "backend/eu.hcl"]).unwrap(),
+            "init -input=false -json -lockfile=readonly -backend-config=dev.s3.tfbackend \
+             -backend-config=backend/eu.hcl"
+        );
+        for file in [
+            "",
+            "key=acme-hunter2",
+            "key=acme.tfbackend",
+            "../dev.tfbackend",
+            "/dev.tfbackend",
+            "-reconfigure.tfbackend",
+            "main.tf",
+            ".terraform.lock.hcl",
+            "net.tftest.hcl",
+            "terragrunt.hcl",
+        ] {
+            assert!(matches!(line(&[file]), Err(Refused::File(it)) if it == file), "{file:?}");
+        }
     }
 
     #[test]

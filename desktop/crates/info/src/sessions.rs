@@ -118,6 +118,43 @@ impl Logs {
         Self(Arc::new(Mutex::new(Inner { find: Some(Box::new(find)), claude, codex })))
     }
 
+    /// What one conversation has used: `session`, by the agent's own name for it, else the
+    /// last one in `folder`. For a thread that may wait. `None`: nobody can say, or the
+    /// agent's logs aren't read ([`reads`](Self::reads)).
+    pub fn spent(
+        &self,
+        agent: Agent,
+        session: Option<&str>,
+        folder: &Path,
+        now: Timestamp,
+    ) -> Option<Sum> {
+        let mut inner = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        inner.finds();
+        let Inner { claude, codex, .. } = &mut *inner;
+        let goes_on = AtomicBool::new(false);
+        let spending = match agent {
+            Agent::Claude => {
+                let named = session.map(|it| claude.log_of(it, folder));
+                // One that is named and isn't there isn't another's.
+                let log = named.unwrap_or_else(|| claude.newest_in(folder).into_iter().next())?;
+                claude.session(&log, now, &goes_on)?
+            }
+            Agent::Codex => {
+                let log = codex.newest_in(&folder.to_string_lossy())?;
+                codex.session(&log, now, &goes_on)?
+            }
+            _ => return None,
+        };
+        match used(&spending, now) {
+            Used::So { sum, .. } => Some(sum),
+            Used::Unread | Used::Unknown => None,
+        }
+    }
+
+    pub fn reads(agent: Agent) -> bool {
+        matches!(agent, Agent::Claude | Agent::Codex)
+    }
+
     /// For a thread that may wait. `None`: it was told to stop.
     pub(crate) fn read(
         &self,
@@ -126,11 +163,8 @@ impl Logs {
         cancel: &AtomicBool,
     ) -> Option<Vec<Session>> {
         let mut inner = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let Inner { find, claude, codex } = &mut *inner;
-        if let Some(find) = find.take() {
-            let places = find();
-            (*claude, *codex) = (Claude::new(places.claude), Codex::new(places.codex));
-        }
+        inner.finds();
+        let Inner { claude, codex, .. } = &mut *inner;
         let mut claudes = whose(question, claude).into_iter();
         let mut sessions = Vec::new();
         for Asked { tag, agent, folder, .. } in &question.agents {
@@ -158,6 +192,16 @@ impl Logs {
     }
 }
 
+impl Inner {
+    /// Where the logs are, once somebody asks.
+    fn finds(&mut self) {
+        if let Some(find) = self.find.take() {
+            let places = find();
+            (self.claude, self.codex) = (Claude::new(places.claude), Codex::new(places.codex));
+        }
+    }
+}
+
 /// The logs of the tab's Claude Codes, in their order.
 fn whose(question: &Question, claude: &Claude) -> Vec<Option<PathBuf>> {
     let conversation = |it: &Process| claude.conversation(it.pid, it.started);
@@ -169,6 +213,7 @@ fn whose(question: &Question, claude: &Claude) -> Vec<Option<PathBuf>> {
     // Where the others are isn't known, so each may be where ours is.
     let others: Vec<_> = question.others.iter().map(conversation).collect();
     let mut folders: Vec<PathBuf> = all.iter().map(|it| it.folder.clone()).collect();
+    folders.sort_unstable();
     folders.dedup();
     for folder in folders {
         let there =

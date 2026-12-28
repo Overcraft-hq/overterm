@@ -187,6 +187,11 @@ impl RootsPanel {
                     .child(workspace.max_w_full())
                     .children(version),
             )
+            .children(self.says.clone().map(|it| {
+                let said = it.clone();
+                let tone = if self.is_choosing() { theme.text3 } else { theme.orange_text };
+                div().debug_selector(move || format!("says {said}")).text_color(tone).child(it)
+            }))
             .children(marks)
             .children(notes)
             .children(why.map(|it| div().text_color(theme.orange_text).child(it)))

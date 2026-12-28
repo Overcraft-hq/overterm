@@ -35,6 +35,8 @@ pub struct Confirmation {
     pub typed: Option<SharedString>,
     /// What the yes is called.
     pub button: SharedString,
+    /// What the no is called, where that isn't Cancel.
+    pub refusal: Option<SharedString>,
     /// Return says no to it, and only a press says yes: unless a name was
     /// typed, which is a yes already.
     pub is_destructive: bool,
@@ -261,7 +263,8 @@ impl Render for Confirming {
                 .child(words.to_owned())
         });
         let head = if asks.is_grave { red } else { theme.text2 };
-        let no = push("Cancel", asks.is_destructive && asks.typed.is_none(), &theme)
+        let refusal = asks.refusal.clone().unwrap_or_else(|| "Cancel".into());
+        let no = push(refusal, asks.is_destructive && asks.typed.is_none(), &theme)
             .debug_selector(|| "say no".into())
             .on_click(cx.listener(|this, _, window, cx| (this.say)(false, window, cx)));
         let yes = push(asks.button.clone(), may && !asks.is_destructive, &theme)

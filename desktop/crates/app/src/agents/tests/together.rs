@@ -272,3 +272,87 @@ fn a_mark_that_nobody_understands_is_not_read_for_all_three(cx: &mut TestAppCont
     both.presses("say yes", cx);
     until(cx, "it is planned", |cx| both.stand(cx).0 == 1);
 }
+
+/// The apply goes on without the app and is asked about; the plan is only said to be lost.
+#[gpui::test]
+fn a_quit_says_what_goes_on_and_what_is_lost(cx: &mut TestAppContext) {
+    let Some(both) = Both::new(json!({}), cx) else { return };
+    let Editing { terraforms, panes, .. } = &both.stage.editing;
+    cx.update(|cx| crate::terraform::asks_before_a_close(terraforms, panes, cx));
+    let asks = |cx: &mut TestAppContext| {
+        until(cx, "a question", |cx| cx.has_pending_prompt());
+        cx.pending_prompt().unwrap()
+    };
+    let quits = |cx: &mut TestAppContext| {
+        cx.update(overterm_window::quit);
+        let (title, detail) = asks(cx);
+        assert_eq!(title, "Quit Overterm?");
+        detail
+    };
+    both.has("apply.then", "\n");
+    both.presses("root envs/dev", cx);
+    both.plans(cx);
+    both.presses("apply", cx);
+    both.presses("say yes", cx);
+    until(cx, "it applies", |_| both.bin.join("apply.ready").exists());
+    assert!(!quits(cx).contains("is lost with Overterm"));
+    cx.simulate_prompt_answer("Quit");
+    let (title, detail) = asks(cx);
+    assert!(title.starts_with("An apply has been running in envs/dev for"), "{title}");
+    assert!(detail.starts_with("It goes on without Overterm"), "{detail}");
+    cx.simulate_prompt_answer("Cancel");
+    until(cx, "the app stays", |cx| !cx.has_pending_prompt());
+
+    both.has("plan.then", "\n");
+    both.agent_plans("envs/lab", cx);
+    until(cx, "it plans", |_| both.bin.join("plan.ready").exists());
+    let detail = quits(cx);
+    assert!(detail.contains("A plan of envs/lab is on its way, and is lost"), "{detail}");
+    cx.simulate_prompt_answer("Cancel");
+    both.has("plan.go", "");
+    both.has("apply.go", "");
+    until(cx, "all is over", |cx| {
+        both.stage.editing.terraforms.read_with(cx, |it, _| {
+            it.session().planning().is_empty() && it.session().going().0.is_empty()
+        })
+    });
+}
+
+/// Whoever asked first. An empty `.git` answers nothing: nobody can say whose they are.
+#[gpui::test]
+fn one_yes_to_a_repositorys_providers_is_for_both(cx: &mut TestAppContext) {
+    const ANY: &str = "they may be any program";
+    for is_agent_first in [false, true] {
+        let Some(both) = Both::new(json!({}), cx) else { return };
+        let init = both.bin.parent().unwrap().join("shop/envs/lab/.terraform");
+        fs::create_dir_all(&init).unwrap();
+        let agents = |cx: &mut TestAppContext| {
+            let call = both.stage.agent.calls("tf_plan", json!({ "root": "envs/lab" }));
+            until(cx, "its card", |cx| both.stage.has_card(cx));
+            let agents = both.stage.editing.agents.clone();
+            let asked = agents.read_with(cx, |it, cx| {
+                let shown = it.shown.values().next().unwrap();
+                shown.card.read(cx).request().question.detail.clone()
+            });
+            both.stage.clicks("answer-1", cx);
+            assert!(answer(call, cx).starts_with("Planning"));
+            asked
+        };
+        both.presses("root envs/lab", cx);
+        if is_agent_first {
+            let asked = agents(cx);
+            assert!(asked.contains(ANY) && asked.contains("for your own plans too"), "{asked}");
+            until(cx, "it is planned", |cx| both.stand(cx).0 == 1);
+            both.plans(cx);
+            until(cx, "it isn't asked", |cx| both.stand(cx).0 == 2);
+        } else {
+            both.plans(cx);
+            assert_eq!(both.asked(cx), "envs/lab · default");
+            both.presses("say yes", cx);
+            until(cx, "it is planned", |cx| both.stand(cx).0 == 1);
+            // Its own question about a first plan stays.
+            let asked = agents(cx);
+            assert!(!asked.contains(ANY), "{asked}");
+        }
+    }
+}

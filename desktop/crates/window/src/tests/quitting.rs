@@ -73,6 +73,19 @@ fn it_waits_for_a_turn_and_then_ends(cx: &mut TestAppContext) {
     assert_eq!((ended.get(), stage.question()), (1, None));
 }
 
+/// Asked by a key, from inside the work of the very window that asks already.
+#[gpui::test]
+fn a_second_quit_asks_nothing(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let ended = listens(&mut stage);
+    let tab = stage.ids()[0];
+    stage.runs(tab);
+    quits(&mut stage);
+    quits(&mut stage);
+    stage.answer("Cancel");
+    assert_eq!((stage.question(), ended.get()), (None, 0));
+}
+
 #[gpui::test]
 fn one_goes_at_once_or_stays(cx: &mut TestAppContext) {
     let mut stage = Stage::new(cx, 2);
@@ -185,7 +198,12 @@ fn loses(what: &std::rc::Rc<std::cell::RefCell<Vec<&'static str>>>, stage: &mut 
                 cx.spawn(async move |_| {
                     timer.await;
                     let answers = vec![("Now".into(), Then::Goes), ("Cancel".into(), Then::Stays)];
-                    Some(Losing { title: "It has ended".into(), detail: String::new(), answers })
+                    Some(Losing {
+                        title: "It has ended".into(),
+                        detail: String::new(),
+                        answers,
+                        is_destructive: false,
+                    })
                 })
             });
             let answers = vec![
@@ -193,7 +211,7 @@ fn loses(what: &std::rc::Rc<std::cell::RefCell<Vec<&'static str>>>, stage: &mut 
                 ("Anyway".into(), Then::Goes),
                 ("Cancel".into(), Then::Stays),
             ];
-            Some(Losing { title, detail: String::new(), answers })
+            Some(Losing { title, detail: String::new(), answers, is_destructive: false })
         };
         gpui::Task::ready(Some(crate::Losses { there, asks: Box::new(asks) }))
     };
@@ -244,6 +262,42 @@ fn what_would_be_lost_is_asked_about_once(cx: &mut TestAppContext) {
     assert_eq!((title(&mut stage), ended.get()), (None, 1));
 }
 
+/// What can't be undone is never Return's, nor Escape's: only a press ends the app.
+#[gpui::test]
+fn return_and_escape_stay_where_nothing_is_undone(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let ended = listens(&mut stage);
+    let looks = |_: &crate::Going, _: &mut gpui::App| {
+        let answers = vec![("Go".into(), Then::Goes), ("Don’t Go".into(), Then::Stays)];
+        let (title, detail) = ("For good".into(), "One\nTwo".into());
+        let losing = Losing { title, detail, answers, is_destructive: true };
+        let there = std::iter::once(("a".to_owned(), 0)).collect();
+        gpui::Task::ready(Some(crate::Losses { there, asks: Box::new(|_| Some(losing)) }))
+    };
+    stage.cx.update(|_, cx| crate::would_lose(looks, cx));
+    for (key, ends) in [(Some("enter"), 0), (Some("escape"), 0), (None, 1)] {
+        quits(&mut stage);
+        stage.answer("Quit");
+        stage.cx.run_until_parked();
+        let asked = stage.read(|it, cx| it.confirmation(cx).cloned()).unwrap();
+        assert_eq!((&*asked.title, asked.lines.len(), stage.question()), ("For good", 2, None));
+        match key {
+            Some(key) => stage.cx.simulate_keystrokes(key),
+            None => {
+                stage.cx.update(|window, _| window.refresh());
+                stage.cx.run_until_parked();
+                let yes = stage.cx.debug_bounds("say yes").unwrap().center();
+                stage.cx.simulate_click(yes, gpui::Modifiers::none());
+            }
+        }
+        stage.cx.run_until_parked();
+        assert_eq!(
+            (stage.read(|it, cx| it.confirmation(cx).is_some()), ended.get()),
+            (false, ends)
+        );
+    }
+}
+
 #[gpui::test]
 fn a_tab_a_pane_and_a_window_ask_too(cx: &mut TestAppContext) {
     let mut stage = Stage::new(cx, 2);
@@ -289,4 +343,41 @@ fn the_last_window_offers_to_wait(cx: &mut TestAppContext) {
     stage.feed(tab, RESTS);
     pass(8, &mut stage);
     assert_eq!(ended.get(), 1);
+}
+
+/// No question of its own, and in the first that there is, once.
+#[gpui::test]
+fn what_nobody_is_asked_for_is_said_beside(cx: &mut TestAppContext) {
+    const SAYS: &str = "A plan is lost.";
+    let mut stage = Stage::new(cx, 2);
+    let ended = listens(&mut stage);
+    stage.cx.update(|_, cx| crate::ends_with_the_app(|_| Some(SAYS.to_owned()), cx));
+    let says = |stage: &mut Stage| {
+        stage.cx.run_until_parked();
+        stage.question().unwrap().1.contains(SAYS)
+    };
+    let what = std::rc::Rc::new(std::cell::RefCell::new(vec!["a"]));
+    loses(&what, &mut stage);
+    quits(&mut stage);
+    assert!(says(&mut stage));
+    stage.answer("Quit");
+    assert!(!says(&mut stage), "it was said");
+    stage.answer("Cancel");
+    // The tab isn't the app.
+    let ids = stage.ids();
+    stage.close(ids[0]);
+    assert!(!says(&mut stage));
+    stage.answer("Cancel");
+    stage.update(|it, window, cx| it.close_window(window, cx));
+    assert!(says(&mut stage));
+    stage.answer("Cancel");
+
+    stage.host.wishes.set(crate::Wishes { asks_always: false, ..crate::Wishes::default() });
+    quits(&mut stage);
+    assert_eq!(title(&mut stage).as_deref(), Some("App: a"));
+    assert!(says(&mut stage));
+    stage.answer("Cancel");
+    what.borrow_mut().clear();
+    quits(&mut stage);
+    assert_eq!((title(&mut stage), ended.get()), (None, 1), "it holds nothing up");
 }

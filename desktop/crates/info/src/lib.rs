@@ -15,4 +15,4 @@ mod view;
 
 pub use readings::{Mask, Readings};
 pub use sessions::Logs;
-pub use view::{Seen, TabInfo};
+pub use view::{Seen, Shown, TabInfo};

@@ -28,7 +28,7 @@ impl Totals {
         for tab in tabs {
             for pane in snapshot.panes_of(*tab) {
                 is_read = true;
-                for id in pane.placed().filter(|id| seen.insert(*id)) {
+                for id in pane.everything(snapshot).filter(|id| seen.insert(*id)) {
                     if snapshot.table.get(id).is_none() {
                         continue;
                     }

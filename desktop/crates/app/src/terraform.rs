@@ -18,7 +18,7 @@
 pub mod known;
 mod losses;
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -31,7 +31,7 @@ use overterm_git::program::Git;
 use overterm_platform::Folder;
 use overterm_platform::process::{Cancel, Environment, Processes};
 use overterm_terminal::Launch;
-use overterm_terraform::carried::{self, Carried};
+use overterm_terraform::carried::{self, Agreed, Carried};
 use overterm_terraform::diagnostic::{Diagnostic, Severity, Validation};
 use overterm_terraform::disk::{Checkout, root_at};
 use overterm_terraform_run::session::Session;
@@ -189,8 +189,9 @@ pub struct Terraforms {
     settings: Entity<Settings>,
     /// By the folders of the files that are open.
     served: HashMap<PathBuf, Served>,
-    /// What of a repository's own providers the person let start.
-    agreed: HashSet<String>,
+    /// What was agreed to here, where it was said that they get no credentials. A yes to a
+    /// plan's or an agent's is one for these too, and never the other way.
+    agreed: Agreed,
     modules: HashMap<PathBuf, Module>,
     scopes: HashMap<PathBuf, Scope>,
     panes: Vec<WeakEntity<EditorPane>>,
@@ -241,7 +242,7 @@ impl Terraforms {
             home,
             settings: settings.clone(),
             served: HashMap::new(),
-            agreed: HashSet::new(),
+            agreed: Agreed::default(),
             modules: HashMap::new(),
             scopes: HashMap::new(),
             panes: Vec::new(),
@@ -365,14 +366,14 @@ impl Terraforms {
             return;
         }
         (module.says, module.reads) = (Says::Running, reads);
-        let agreed = self.agreed.clone();
+        let agreed = [self.agreed.clone(), self.session.agreed().clone()];
         self.tell(folder, &[], cx);
         let finds = self.finds(folder, cx);
         let of = folder.to_owned();
         let (processes, environment) = (self.processes.clone(), self.environment.clone());
         let runs = cx.background_executor().spawn(async move {
             let carried = carried(&of, false, &processes, &environment);
-            let carried = carried.filter(|it| !it.is_among(&agreed));
+            let carried = carried.filter(|it| !agreed.iter().any(|agreed| agreed.has(it)));
             if carried.is_some() {
                 return (Says::Carries, BTreeMap::new(), carried);
             }
@@ -457,7 +458,7 @@ impl Terraforms {
                 if !is_yes {
                     return Vec::new();
                 }
-                it.agreed.extend(carried.files);
+                it.agreed.add(&carried);
                 if validates {
                     it.validate(&folder, Some(pane), cx);
                 }
@@ -488,7 +489,11 @@ impl Terraforms {
         let folder = folder(file);
         let served = self.served.entry(folder.clone()).or_default();
         let may = match &served.looked {
-            Some(Some(carried)) if !carried.is_among(&self.agreed) => Permission::NotYet,
+            Some(Some(carried))
+                if !self.agreed.has(carried) && !self.session.agreed().has(carried) =>
+            {
+                Permission::NotYet
+            }
             Some(_) => Permission::Given,
             None => Permission::Looking,
         };

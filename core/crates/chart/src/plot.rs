@@ -170,7 +170,23 @@ fn stretches(series: &Series, below: Option<&mut HashMap<i64, f64>>) -> Runs {
 }
 
 impl Plot {
-    pub fn new(chart: &Chart, (width, height): (f32, f32), hidden: &Hidden, zone: Zone) -> Self {
+    pub fn new(chart: &Chart, size: (f32, f32), hidden: &Hidden, zone: Zone) -> Self {
+        Self::within(chart, size, hidden, zone, [GUTTER, ABOVE, RIGHT])
+    }
+
+    /// Without room for words beside the lines, for a chart that is as high as a few of them.
+    pub fn bare(chart: &Chart, size: (f32, f32), hidden: &Hidden, zone: Zone) -> Self {
+        // So much that the highest line isn't cut.
+        Self::within(chart, size, hidden, zone, [0.0, 1.0, 0.0])
+    }
+
+    fn within(
+        chart: &Chart,
+        (width, height): (f32, f32),
+        hidden: &Hidden,
+        zone: Zone,
+        [left, top, beside_right]: [f32; 3],
+    ) -> Self {
         let is_shown = |series: &&Series| hidden.shows(series);
         let lines: Vec<_> = chart.lines().filter(is_shown).collect();
         let peaks: Vec<_> = chart.peaks().filter(is_shown).collect();
@@ -189,7 +205,7 @@ impl Plot {
         let (highest, ticks) =
             scale(values.filter(|value| value.is_finite()).fold(0.0, f64::max), chart.unit);
 
-        let (width, height) = (width.max(GUTTER + RIGHT + 1.0), height.max(ABOVE + 1.0));
+        let (width, height) = (width.max(left + beside_right + 1.0), height.max(top + 1.0));
         let end = chart.window.end.max(chart.window.start.saturating_add(1));
         let track = |series: &&Series| Track {
             name: series.name.clone(),
@@ -198,9 +214,9 @@ impl Plot {
             points: series.points().copied().collect(),
         };
         let mut plot = Self {
-            left: GUTTER,
-            top: ABOVE,
-            right: width - RIGHT,
+            left,
+            top,
+            right: width - beside_right,
             bottom: height,
             highest,
             ticks: Vec::new(),
@@ -344,10 +360,8 @@ impl Plot {
             stroke.push([self.right, last]);
         }
         let y = stroke[stroke.len() - 1][1];
-        // Above its line, or under it at the very top.
-        let label_y = if y < 16.0 { y + 7.0 } else { y - 7.0 };
         let (id, label) = (series.id.clone(), series.name.clone());
-        Some(Held { id, role: series.role, stroke, label, label_y })
+        Some(Held { id, role: series.role, stroke, label, label_y: y })
     }
 
     /// The words at the right end one under another, and lines that are in the same place
@@ -359,20 +373,47 @@ impl Plot {
             .filter(|at| held[*at].role != Role::Projection && is_at_end(&held[*at]))
             .collect();
         order.sort_by(|a, b| end(&held[*a])[1].total_cmp(&end(&held[*b])[1]));
-        let mut above: Option<usize> = None;
+        let mut said: Vec<usize> = Vec::new();
         for at in order {
-            if let Some(first) = above {
-                if (end(&held[first])[1] - end(&held[at])[1]).abs() < 0.5 {
-                    let label = std::mem::take(&mut held[at].label);
-                    held[first].label += &format!(" = {label}");
-                    continue;
-                }
-                let least = held[first].label_y + WORDS;
-                held[at].label_y = held[at].label_y.max(least);
+            if let Some(first) = said.last().copied()
+                && (end(&held[first])[1] - end(&held[at])[1]).abs() < 0.5
+            {
+                let label = std::mem::take(&mut held[at].label);
+                held[first].label += &format!(" = {label}");
+            } else {
+                said.push(at);
             }
-            above = Some(at);
+        }
+        let mut least = self.top;
+        for at in said {
+            let y = self.beside(&held, at, least);
+            held[at].label_y = y;
+            least = y + WORDS / 2.0;
         }
         held
+    }
+
+    /// Where the words of one of `held` stand: above its line or under it, and on no line,
+    /// with nothing of theirs above `least`.
+    fn beside(&self, held: &[Held], at: usize, least: f32) -> f32 {
+        const HALF: f32 = WORDS / 2.0;
+        // About as wide as they are drawn.
+        let from = self.right - 5.5 * held[at].label.chars().count() as f32;
+        let steps = held.iter().flat_map(|it| it.stroke.windows(2));
+        let near: Vec<[f32; 2]> = steps
+            .filter(|step| step[1][0] >= from)
+            .map(|step| [step[0][1].min(step[1][1]), step[0][1].max(step[1][1])])
+            .collect();
+        let is_free = |y: &f32| {
+            y - HALF >= least && !near.iter().any(|it| it[0] < y + HALF && it[1] > y - HALF)
+        };
+        let line = held[at].label_y;
+        let beside = [line - HALF - 1.0, line + HALF + 1.0];
+        let lower = (0..).map(|step| (line - HALF).max(least) + HALF + step as f32);
+        let lower = lower.take_while(|y| y + HALF <= self.bottom);
+        let mut places = beside.into_iter().chain(lower);
+        // Where there is no room they stand on something.
+        places.find(is_free).unwrap_or_else(|| beside[0].max(least + HALF))
     }
 
     /// What is under the pointer at `x`: the moment nearest to it at which something was
@@ -382,6 +423,22 @@ impl Plot {
         let measured = self.tracks.iter().filter(|track| track.role.is_measured());
         let moments = measured.filter_map(|track| Some(nearest(&track.points, target)?.0));
         self.tip_at(moments.min_by_key(|at| at.abs_diff(target))?)
+    }
+
+    /// Where the lines are at a moment, each with its colour: those that were measured then.
+    pub fn dots(&self, at: i64) -> Vec<(usize, f32)> {
+        let near = self.step.max(1_000).unsigned_abs();
+        let mut below = 0.0;
+        let lines = self.tracks.iter().filter(|track| track.role == Role::Line);
+        let dot = |track: &Track| {
+            let (_, value) =
+                nearest(&track.points, at).filter(|(its, _)| its.abs_diff(at) <= near)?;
+            // Of parts of one thing each stands on those before it.
+            let value = if self.is_one { below + value } else { value };
+            below = value;
+            Some((track.colour, self.y(value)))
+        };
+        lines.filter_map(dot).collect()
     }
 
     /// The same of a moment: another chart's pointer is there.

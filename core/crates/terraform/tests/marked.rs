@@ -291,6 +291,23 @@ fn a_state_that_is_production_is_so_by_any_root() {
     assert_eq!(states.under(&marked).len(), 1);
 }
 
+/// Two servers of one's own may each have a bucket of that name, with that key in it.
+#[test]
+fn a_mark_stays_with_the_store_that_it_is_of() {
+    let on = |more: &str| root(&S3.replace("\"acme-states\"", &format!("\"acme-states\"\n{more}")));
+    let one = on("endpoint = \"http://one.acme.test:9000\"");
+    let marked = by_path("envs/net");
+    let mut states = States::default();
+    states.learn(&marked, &about("envs/net", &one));
+    let known = states.under(&marked);
+    let is_marked = |files: &Root| {
+        why(&marked, &About { states: &known, ..about("scratch/net", files) }).is_some()
+    };
+    assert!(is_marked(&on("endpoints = {\n s3 = \"http://one.acme.test:9000/\"\n}")), "the same");
+    assert!(!is_marked(&on("endpoints = { s3 = \"http://two.acme.test:9000\" }")));
+    assert!(!is_marked(&on("")), "Amazon's");
+}
+
 #[test]
 fn a_state_is_remembered_by_the_mark_that_made_it_production() {
     let account = "arn:aws:iam::123456789012:role/x";

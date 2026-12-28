@@ -6,7 +6,7 @@
 //!   the app quits: something that goes on behind a closed app is a surprise.
 //! - **A real test of Overterm's is asked to end when it quits**, and ends in its own time.
 //!   Nobody is there any more to say whether it took away all it made. A plan has nothing
-//!   to lose, and nobody is asked for one.
+//!   to lose, and nobody is asked for one: it is [said](plans_go) in what is asked anyway.
 
 use std::time::Duration;
 
@@ -187,6 +187,34 @@ pub fn question(
     let rest = rest.zip(details).map(|(title, detail)| format!("{title} {detail}"));
     let detail = [first].into_iter().chain(rest).collect::<Vec<_>>().join("\n\n");
     Some(Words { title, detail, buttons })
+}
+
+/// That the plans on their way, of these roots, go with the app. No question of its own.
+pub fn plans_go(roots: &[String]) -> Option<String> {
+    let root = escaped(roots.first()?);
+    Some(match roots.len() {
+        1 => format!("A plan of {root} is on its way, and is lost with Overterm."),
+        _ => format!(
+            "Plans are on their way, of {root}{}, and are lost with Overterm.",
+            and_more(roots.len(), "root", "roots")
+        ),
+    })
+}
+
+/// The same of the inits: what is left of one is found by whoever comes next.
+pub fn inits_go(roots: &[String]) -> Option<String> {
+    let root = escaped(roots.first()?);
+    Some(match roots.len() {
+        1 => format!(
+            "An init of {root} is on its way, and ends with Overterm: its .terraform may be left \
+             half made. Another init mends that."
+        ),
+        _ => format!(
+            "Inits are on their way, of {root}{}, and end with Overterm: what they make in \
+             .terraform may be left half made. Other inits mend that.",
+            and_more(roots.len(), "root", "roots")
+        ),
+    })
 }
 
 /// Once all that was interrupted has ended.

@@ -481,3 +481,30 @@ fn windows_ends_but_doesnt_signal() {
         assert!(rule.refusal().is_some(), "{verb:?} {rule:?}");
     }
 }
+
+/// One key for all of them, and it never does more harm than it has to.
+#[test]
+fn what_ends_each_with_the_least_harm() {
+    let job = || foreground(of(Class::PaneJob));
+    for (what, target, verb, expected) in [
+        ("the foreground job", job(), Verb::Interrupt, INTERRUPT),
+        ("a job in the background", of(Class::PaneJob), Verb::Stop, STOP),
+        ("one with an agent in its group", with_agent(job()), Verb::Stop, STOP),
+        ("the agent", with_agent(foreground(of(Class::Agent))), Verb::StopAgent, STOP_GRAVELY),
+        (
+            "terraform out of sight",
+            terraform(of(Class::Elsewhere)),
+            Verb::Interrupt,
+            INTERRUPT_ALONE,
+        ),
+        (
+            "the pane's shell",
+            foreground(of(Class::PaneSession)),
+            Verb::Stop,
+            asked(Route::ClosePane),
+        ),
+    ] {
+        assert_eq!(Verb::to_stop(&target), verb, "{what}");
+        assert_eq!(rule(verb, &target), expected, "{what}");
+    }
+}

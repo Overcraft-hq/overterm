@@ -326,11 +326,13 @@ impl<P: Copy + PartialEq> SplitTree<P> {
     }
 }
 
-/// An area cut along `axis`: the first part, the divider, the second.
+/// An area cut along `axis`: the first part, the divider, the second. A divider is
+/// never thicker than what there is to cut.
 fn divide(area: Rect, axis: Axis, ratio: f32, divider: f32) -> (Rect, Rect, Rect) {
     let Rect { x, y, width, height } = area;
     match axis {
         Axis::Horizontal => {
+            let divider = divider.min(width);
             let first = ((width - divider).max(0.0) * ratio).round();
             let rest = (width - first - divider).max(0.0);
             (
@@ -340,6 +342,7 @@ fn divide(area: Rect, axis: Axis, ratio: f32, divider: f32) -> (Rect, Rect, Rect
             )
         }
         Axis::Vertical => {
+            let divider = divider.min(height);
             let first = ((height - divider).max(0.0) * ratio).round();
             let rest = (height - first - divider).max(0.0);
             (

@@ -39,11 +39,15 @@ struct Shared {
     changed: Condvar,
 }
 
+/// Makes an answer to a path, with all that is asked behind its `?`.
+type Makes = Arc<dyn Fn(&str) -> Reply + Send + Sync>;
+
 #[derive(Default)]
 struct State {
     api: Option<Api>,
     lists: BTreeMap<String, Lists>,
     says: Vec<(String, Reply)>,
+    makes: Vec<(String, Makes)>,
     asked: Vec<Asked>,
     is_holding: bool,
     /// How often all connections were cut.
@@ -110,6 +114,12 @@ impl Fake {
             state.says.retain(|(said, _)| said != path);
             state.says.extend(reply.map(|reply| (path.to_owned(), reply)));
         });
+    }
+
+    /// Makes the answer to every path that begins with `path` and that nothing else was
+    /// [said](Self::says) of.
+    pub fn makes(&self, path: &str, makes: impl Fn(&str) -> Reply + Send + Sync + 'static) {
+        self.shared.change(|state| state.makes.push((path.to_owned(), Arc::new(makes))));
     }
 
     /// Takes requests, and answers none before this is over.
@@ -251,6 +261,11 @@ impl State {
             self.says.iter().rev().find(|(path, _)| asked.path.starts_with(path))
         {
             return Came::Reply(reply.clone());
+        }
+        if let Some((_, makes)) =
+            self.makes.iter().rev().find(|(path, _)| asked.path.starts_with(path))
+        {
+            return Came::Reply(makes(&asked.path));
         }
         let missing = || Came::Reply(Reply::json(404, refusal(404, "NotFound")));
         if asked.method != "GET" {

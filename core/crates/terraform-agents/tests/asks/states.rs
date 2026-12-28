@@ -38,7 +38,7 @@ fn a_state_elsewhere_is_the_persons_to_open() {
 
     let state = State::read(STATE.as_bytes()).unwrap();
     let listed = Listed { addresses: vec!["aws_db.a".to_owned()], others: 0 };
-    office.session.keep_state(office.place("envs/dev"), Contents { listed, state: Some(state) });
+    office.session.keep_state(office.place("envs/dev"), Contents { listed, state: Some(state) }, 0);
     let said = office.says("tf_state_list", dev());
     has(&said, &["(From the state the person read in Overterm just now.)", "  aws_db.a"]);
     let said = office.says("tf_state_show", json!({"address": "aws_db.a"}));

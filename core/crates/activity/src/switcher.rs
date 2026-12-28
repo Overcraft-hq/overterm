@@ -55,6 +55,21 @@ impl Entry {
         ports.chain(busiest).collect()
     }
 
+    /// Whether it is meant by what was typed: a port by its number or how that
+    /// begins (`51`, `:5173`, `5353/udp`), anything by words of its lines.
+    pub fn is_meant(&self, typed: &str) -> bool {
+        let typed = typed.trim().to_lowercase();
+        let number = typed.strip_prefix(':').unwrap_or(&typed);
+        let (number, protocol) = number.split_once('/').unwrap_or((number, ""));
+        let is_number = !number.is_empty() && number.bytes().all(|it| it.is_ascii_digit());
+        if let (Target::Port(row), true) = (&self.target, is_number) {
+            let said = row.protocol.map(|it| it.to_string()).unwrap_or_default();
+            return row.port.to_string().starts_with(number) && said.starts_with(protocol);
+        }
+        let lines = format!("{} {}", self.title, self.subtitle).to_lowercase();
+        typed.split_whitespace().all(|word| lines.contains(word))
+    }
+
     /// What else can be asked for from here, which asks first as the page
     /// does.
     pub fn second(&self, os: Os) -> Option<String> {
@@ -89,5 +104,16 @@ mod tests {
         assert_eq!(entries[0].second(Os::Mac).as_deref(), Some("Free :5173…"));
         assert_eq!(entries[3].second(Os::Mac).as_deref(), Some("Stop node…"));
         assert!(entries.len() <= 3 + BUSIEST);
+
+        let meant = |typed: &str| {
+            let found = entries.iter().filter(|entry| entry.is_meant(typed));
+            found.map(|entry| &*entry.title).collect::<Vec<_>>()
+        };
+        assert_eq!(meant(" ").len(), entries.len());
+        assert_eq!(meant("51")[0], ":5173 node");
+        assert_eq!(meant(":5353/udp"), [":5353 globex-agent"]);
+        assert_eq!(meant(":5353/tcp"), [""; 0]);
+        assert_eq!(meant("Node web"), [":5173 node", "node"]);
+        assert_eq!(meant("1102"), ["node"]);
     }
 }

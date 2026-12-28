@@ -14,19 +14,24 @@ use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_terraform::apply::Question;
 use overterm_terraform::carried::Carried;
 use overterm_terraform::cause::Chains;
+use overterm_terraform::diagnostic::Validation;
 use overterm_terraform::disk::Checkout;
+use overterm_terraform::drift::Drift;
 use overterm_terraform::marked::Judged;
 use overterm_terraform::rows::{Chip, Id, Query, Shown as Filter};
-use overterm_terraform_run::session::{Place, PlanNow, PlanRun, Session, Shown};
+use overterm_terraform_run::session::{InitRun, Place, PlanNow, PlanRun, Session, Shown, TestRun};
 use overterm_terraform_run::{
     ApplyRun, Ask, Elsewhere, NotApplied, Now, Old, Patience, Ready, Scope, Stop, Yes,
 };
 use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
 
 use crate::asking::{self, confirmation};
+use crate::jobs::IS_INITIALISING;
+use crate::jobs::Wanted;
 use crate::known::{Shared, Terraform};
 use crate::lines::{Line, lines};
 use crate::reading::{Overview, chains, name};
+use crate::state::{self, StateLine, StateRead};
 
 pub static PLAN: About = About {
     id: "terraform-plan",
@@ -34,6 +39,7 @@ pub static PLAN: About = About {
     icon: Icon::PLAN,
     key: None,
     stands: Stands::Right,
+    commands: &[],
 };
 
 /// How often one that goes on is looked at.
@@ -92,12 +98,18 @@ pub(crate) struct Want {
 pub(crate) enum Shows {
     /// The last one there is, once it was looked for.
     Nothing,
-    /// It isn't on its way yet: terraform is looked for, the workspaces are asked for.
+    /// It isn't on its way yet, in words: terraform is looked for, the workspaces are asked
+    /// for.
     Starting(String),
     /// Of this root, and why.
     Refused(String, String),
     Plan(PlanRun, Option<Arc<Page>>),
     Apply(ApplyRun),
+    /// Each with what it was asked for by, to do it again.
+    Init(InitRun, Wanted),
+    Checked(Validation, Wanted),
+    Test(TestRun, Wanted),
+    State(StateRead, Wanted),
 }
 
 /// A plan that is done, with what was read for it beside.
@@ -130,24 +142,34 @@ pub(crate) struct PlanView {
     pub chips: BTreeSet<Chip>,
     pub open: BTreeSet<Id>,
     pub lines: Vec<Line>,
+    /// The same of a state: which objects are open, by their addresses.
+    pub find: Entity<Field>,
+    pub open_objects: BTreeSet<String>,
+    pub state_lines: Vec<StateLine>,
     /// What a press had for an answer, until the next one.
     pub says: Option<SharedString>,
     /// The person is asked about what is shown.
     pub is_asking: bool,
     /// Its question is looked for, or terraform is being let go.
     pub is_applying: bool,
-    starting: Option<Task<()>>,
+    /// An init goes on, and the root is another after it.
+    pub is_setting_up: bool,
+    pub starting: Option<Task<()>>,
     looking: Option<Task<()>>,
     aging: Option<Task<()>>,
     applying: Option<Task<()>>,
-    _listening: gpui::Subscription,
+    _listening: [gpui::Subscription; 2],
 }
 
 impl PlanView {
     fn new(app: Entity<Terraform>, window: WeakEntity<Workspace>, cx: &mut Context<Self>) -> Self {
         let filter =
             cx.new(|cx| Field::new("Filter: aws_s3, action:replace, line:prod.tfvars", cx));
-        let listening = cx.subscribe(&filter, |this, filter, event, cx| match event {
+        let find = cx.new(|cx| Field::new("Filter: aws_s3, module.net", cx));
+        let listens = |this: &mut Self,
+                       filter: Entity<Field>,
+                       event: &FieldEvent,
+                       cx: &mut Context<Self>| match event {
             FieldEvent::Changed => this.set_lines(cx),
             FieldEvent::Escaped => filter.update(cx, |it, cx| it.set_text("", cx)),
             // As everywhere in the window: the clipboard is the workspace's.
@@ -158,7 +180,8 @@ impl PlanView {
                 });
             }
             FieldEvent::Entered(_) => {}
-        });
+        };
+        let listening = [cx.subscribe(&filter, listens), cx.subscribe(&find, listens)];
         Self {
             app,
             window,
@@ -174,9 +197,13 @@ impl PlanView {
             chips: BTreeSet::new(),
             open: BTreeSet::new(),
             lines: Vec::new(),
+            find,
+            open_objects: BTreeSet::new(),
+            state_lines: Vec::new(),
             says: None,
             is_asking: false,
             is_applying: false,
+            is_setting_up: false,
             starting: None,
             looking: None,
             aging: None,
@@ -189,7 +216,9 @@ impl PlanView {
         let theme = self.theme;
         let selection = theme.accent.opacity(0.4);
         let colors = FieldColors { text: theme.text, dim: theme.text3, selection };
-        self.filter.update(cx, |it, _| it.colors = colors);
+        for field in [&self.filter, &self.find] {
+            field.update(cx, |it, _| it.colors = colors);
+        }
     }
 
     pub fn session(&self, cx: &App) -> Session {
@@ -239,6 +268,15 @@ impl PlanView {
         match &self.shows {
             Shows::Starting(_) => true,
             Shows::Apply(run) => !run.is_over(),
+            Shows::Test(run, _) => !run.is_over(),
+            Shows::Init(run, _) => {
+                let is_over = run.is_over();
+                if is_over && std::mem::take(&mut self.is_setting_up) {
+                    // The panel hears of no provider that is there by now.
+                    self.app.update(cx, |_, cx| cx.notify());
+                }
+                !is_over
+            }
             Shows::Plan(run, None) => {
                 let run = run.clone();
                 if let PlanNow::Planned(shown) = run.now() {
@@ -250,7 +288,11 @@ impl PlanView {
                 self.ask_whether_old(run.clone(), cx);
                 false
             }
-            Shows::Nothing | Shows::Refused(..) => false,
+            Shows::State(read, _) => {
+                read.look_again(&self.app.read(cx).shared.session);
+                false
+            }
+            Shows::Nothing | Shows::Refused(..) | Shows::Checked(..) => false,
         }
     }
 
@@ -309,7 +351,11 @@ impl PlanView {
         self.open.clear();
         self.lines.clear();
         self.chips.clear();
-        self.filter.update(cx, |it, cx| it.set_text("", cx));
+        self.open_objects.clear();
+        self.state_lines.clear();
+        for field in [&self.filter, &self.find] {
+            field.update(cx, |it, cx| it.set_text("", cx));
+        }
         self.look(cx);
         cx.notify();
     }
@@ -325,6 +371,11 @@ impl PlanView {
     // The rows.
 
     pub fn set_lines(&mut self, cx: &mut Context<Self>) {
+        if let Shows::State(read, _) = &self.shows {
+            self.state_lines =
+                state::lines(&read.contents, self.find.read(cx).text(), &self.open_objects);
+            return cx.notify();
+        }
         let Shows::Plan(_, Some(page)) = &self.shows else { return };
         let query = Query::read(self.filter.read(cx).text());
         let filter = Filter { query, chips: self.chips.clone() };
@@ -358,7 +409,8 @@ impl PlanView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.show(Shows::Starting(name(&want.path)), cx);
+        let words = format!("Looking for terraform, for {}…", name(&want.path));
+        self.show(Shows::Starting(words), cx);
         let shared = self.app.read(cx).shared.clone();
         let started = {
             let want = want.clone();
@@ -379,7 +431,9 @@ impl PlanView {
                                   window: &mut Window,
                                   cx: &mut Context<Self>| {
                                 if yes {
-                                    carried.into_iter().for_each(|it| shared.agree(it));
+                                    if let Some(carried) = &carried {
+                                        shared.session.agreed().add(carried);
+                                    }
                                     this.start(want, true, window, cx);
                                 }
                             };
@@ -400,12 +454,17 @@ impl PlanView {
         }));
     }
 
-    pub fn stop_plan(&mut self, cx: &mut Context<Self>) {
-        if let Shows::Plan(run, _) = &self.shows
-            && let Some(stopper) = run.stopper()
-        {
+    /// Whatever is shown and isn't an apply.
+    pub fn stop(&mut self, cx: &mut Context<Self>) {
+        let (stopper, first) = match &self.shows {
+            Shows::Plan(run, _) => (run.stopper(), "gives the lock back first"),
+            Shows::Init(run, _) => (run.stopper(), "ends in its own time"),
+            Shows::Test(run, _) => (Some(run.stopper()), "takes away first what it has made"),
+            _ => return,
+        };
+        if let Some(stopper) = stopper {
             stopper.stop();
-            self.says = Some("terraform was asked to stop, and gives the lock back first.".into());
+            self.says = Some(format!("terraform was asked to stop, and {first}.").into());
             cx.notify();
         }
     }
@@ -414,7 +473,7 @@ impl PlanView {
 
     /// Why the plan that is shown isn't applied, before anything is asked.
     pub fn held_back(&self) -> Option<SharedString> {
-        let Shows::Plan(_, Some(page)) = &self.shows else {
+        let Shows::Plan(run, Some(page)) = &self.shows else {
             return Some("There is no plan".into());
         };
         if let Some(old) = self.old {
@@ -423,6 +482,13 @@ impl PlanView {
         let plan = &page.shown.plan;
         if plan.has_errored {
             return Some("The plan ended with an error".into());
+        }
+        if *run.scope() == Scope::Drift {
+            let Some(drift) = Drift::of(plan) else {
+                return Some("It would change more than the state".into());
+            };
+            let has_any = drift.can_be_accepted();
+            return (!has_any).then(|| "There is nothing to accept".into());
         }
         let has_state_alone = plan.counts().drift > 0;
         (!page.shown.has_changes && !has_state_alone).then(|| "Nothing changes".into())
@@ -540,7 +606,7 @@ impl PlanView {
     }
 
     /// Over the window, which tells no from yes.
-    fn question(
+    pub(crate) fn question(
         &mut self,
         question: &Question,
         note: Option<&'static str>,
@@ -650,6 +716,12 @@ fn plain(title: &str, words: String, button: &'static str) -> Question {
     }
 }
 
+/// Which root, in a question.
+pub(crate) fn scope(judged: &Judged, place: &Place) -> String {
+    let badge = judged.badge().map(|it| format!("{it} · ")).unwrap_or_default();
+    format!("{badge}{} · {}", name(&place.root), place.workspace)
+}
+
 enum Started {
     Is(PlanRun),
     /// First the person is asked, about these too.
@@ -664,26 +736,29 @@ async fn begin(shared: &Shared, want: &Want, is_agreed: bool) -> Result<Started,
     if let Some(going) = plans.iter().find(|run| !run.is_over()) {
         return Ok(Started::Is(going.clone()));
     }
+    if shared.session.last_init(&place).is_some_and(|it| !it.is_over()) {
+        return Err(IS_INITIALISING.to_owned());
+    }
     let folder = want.overview.folder(&want.path);
     let judged = want.overview.judge(shared, &want.path, None, &want.files);
     let mark = judged.mark();
     let is_first = mark.is_production && plans.is_empty() && !is_agreed;
     // On every root, and each time that there are others.
-    let carried = shared.carried(&folder);
+    let carried = shared.carried(&folder, true);
     if is_first || carried.is_some() {
         let risks = want.overview.checkout.risks(&folder).ok_or_else(gone)?;
-        let badge = judged.badge().map(|it| format!("{it} · ")).unwrap_or_default();
         let mut lines = vec![
-            "A plan changes nothing. It runs the root’s code and its providers with your \
-             credentials, and takes the state’s lock."
+            "You plan it, not an agent. A plan changes nothing. It runs the root’s code and its \
+             providers with your credentials, and takes the state’s lock."
                 .to_owned(),
         ];
-        lines.extend(carried.as_ref().map(ToString::to_string));
+        let carries = |it| format!("{it} Your yes is for the tools of your agents too.");
+        lines.extend(carried.as_ref().map(carries));
         lines.extend(judged.words());
         lines.extend(risks.iter().map(|it| format!("  {it}")));
         let question = Question {
             title: format!("Plan {}?", name(&want.path)),
-            scope: format!("{badge}{} · {}", name(&want.path), place.workspace),
+            scope: scope(&judged, &place),
             lines,
             typed: None,
             moves: None,

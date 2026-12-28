@@ -1,0 +1,109 @@
+//! The page's keys: what each does, and why one doesn't yet.
+
+/// Why nothing is changed by any of them.
+pub const NO_WRITES: &str = "This version only reads: nothing in a cluster is changed from here.";
+const NO_TABS: &str = "This version opens no tab in a cluster: no shell, no attach, no kubectl.";
+const NO_FORWARDS: &str = "Port forwards aren't in this version yet.";
+const NO_PEEK: &str = "Quick look isn't in this version yet: ↩ opens the detail.";
+const NO_AGENT: &str = "Asking an agent about an object isn't in this version yet.";
+const NO_COMPARE: &str = "Comparing objects isn't in this version yet.";
+const NO_GROUPS: &str = "Only GitOps is grouped, and it isn't in this version yet.";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Key {
+    /// The sign it writes, or what the key is called.
+    pub sign: &'static str,
+    pub title: &'static str,
+    /// Why it does nothing, where it doesn't.
+    pub why: Option<&'static str>,
+}
+
+const fn key(sign: &'static str, title: &'static str) -> Key {
+    Key { sign, title, why: None }
+}
+
+const fn not(sign: &'static str, title: &'static str, why: &'static str) -> Key {
+    Key { sign, title, why: Some(why) }
+}
+
+/// All but the sections', in the order of the help.
+pub const KEYS: &[Key] = &[
+    key(":", "A kind by name — :deploy, :po shop, :svc @fake-dev, :widgets /blue; :ctx, :ns"),
+    key("n", "Namespaces — one listed or typed; several ticked (⌥↩), or typed a,b"),
+    key("c", "Context"),
+    key("0", "All namespaces"),
+    key("w", "Wide columns — what kubectl get -o wide adds (IP, Node…)"),
+    key("/", "Filter — web status:crashloopbackoff ns:shop -status:running label:app=web"),
+    key("k", "Copy as kubectl — the selected objects' commands, else the list's"),
+    key("?", "These keys"),
+    key("↩", "The detail: overview, YAML, events — a pod's logs"),
+    not("Space", "Quick look: a card over the list", NO_PEEK),
+    key("l", "Logs: the pod's, followed"),
+    key("i", "YAML: the object's"),
+    key("v", "Events: what the cluster said of the object"),
+    key("h", "History: a workload's changes, newest first"),
+    key("m", "Metrics: CPU and memory, and what changed"),
+    key(",", "The charts of a shorter time, . of a longer one"),
+    key("x", "Dependency tree: what it owns, what it uses"),
+    key("[", "Back to the object before, ] forward again"),
+    key("{", "The detail's tab before, } the next"),
+    key("Esc", "Close the detail"),
+    not("a", "Ask an agent why", NO_AGENT),
+    not("C", "Compare with… the same object elsewhere", NO_COMPARE),
+    not("G", "GitOps: group by tool, source, owner or destination", NO_GROUPS),
+    not("t", "Follow the pod's log in a tab", NO_TABS),
+    not("e", "Shell in a tab", NO_TABS),
+    not("A", "Attach in a tab", NO_TABS),
+    not("f", "Port-forward", NO_FORWARDS),
+    not("F", "Quick Forward", NO_FORWARDS),
+    not("o", "Open a forward in the browser column", NO_FORWARDS),
+    not("d", "Database client: a database, forwarded", NO_FORWARDS),
+    not("r", "Rollout restart", NO_WRITES),
+    not("+", "Scale up by one", NO_WRITES),
+    not("-", "Scale down by one", NO_WRITES),
+    not("=", "Scale to a number", NO_WRITES),
+    not("p", "Pause or resume", NO_WRITES),
+    not("s", "Trigger a CronJob now", NO_WRITES),
+    not("u", "Cordon or uncordon a node", NO_WRITES),
+    not("D", "Drain a node", NO_WRITES),
+    not("N", "New namespace", NO_WRITES),
+    not("E", "Debug container", NO_WRITES),
+    not("y", "Edit the YAML", NO_WRITES),
+    not("⌫", "Delete", NO_WRITES),
+];
+
+/// What would be done to an object of `kind`, by name and key. None of it is there yet.
+pub fn verbs(kind: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
+    let is_run = matches!(kind, "pods" | "deployments.apps" | "statefulsets.apps");
+    let all = [
+        ("Ask an Agent Why…", "a", true),
+        ("Shell in a Tab", "e", kind == "pods"),
+        ("Attach in a Tab", "A", kind == "pods"),
+        ("Port-Forward…", "f", is_run || kind == "services"),
+        ("Restart…", "r", is_run || kind == "daemonsets.apps"),
+        ("Scale…", "=", is_run && kind != "pods"),
+        ("Edit YAML", "y", true),
+        ("Delete…", "⌫", true),
+    ];
+    all.into_iter().filter(|it| it.2).map(|it| (it.0, it.1))
+}
+
+pub fn find(sign: &str) -> Option<&'static Key> {
+    KEYS.iter().find(|key| key.sign == sign)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::Section;
+
+    #[test]
+    fn no_sign_means_two_things() {
+        let mut signs: Vec<_> = KEYS.iter().map(|key| key.sign).collect();
+        signs.extend(Section::ALL.map(Section::key));
+        let count = signs.len();
+        signs.sort_unstable();
+        signs.dedup();
+        assert_eq!(signs.len(), count);
+    }
+}

@@ -5,9 +5,11 @@ use std::time::Duration;
 
 use gpui::accesskit::Role;
 use gpui::{
-    AnyElement, Context, Div, FontWeight, Hsla, MouseButton, MouseDownEvent, Render, SharedString,
-    Window, div, prelude::*, px, uniform_list,
+    AnyElement, Context, Div, Entity, FontWeight, Hsla, MouseButton, MouseDownEvent, Render,
+    SharedString, Window, div, prelude::*, px, uniform_list,
 };
+use overterm_field::Field;
+use overterm_terraform::drift::Drift;
 use overterm_terraform::rows::Chip;
 
 use overterm_terraform_run::session::{PlanNow, PlanRun, Progress};
@@ -19,7 +21,7 @@ use crate::lines::{Line, Tone};
 use crate::plan::{PLAN, Page, PlanView, Shows, sentence};
 use crate::reading::name;
 
-const HIGH: f32 = 20.0;
+pub(crate) const HIGH: f32 = 20.0;
 /// So many steps of an apply are drawn, those that run or failed first.
 const STEPS: usize = 400;
 /// And so many of its last lines.
@@ -35,7 +37,7 @@ fn tone(tone: Tone, theme: &ChromeTheme) -> Hsla {
     }
 }
 
-fn wide(words: impl Into<SharedString>, tone: Hsla) -> Div {
+pub(crate) fn wide(words: impl Into<SharedString>, tone: Hsla) -> Div {
     div().px(px(12.0)).py(px(2.0)).text_color(tone).child(words.into())
 }
 
@@ -51,7 +53,7 @@ fn chip_name(chip: Chip) -> &'static str {
     }
 }
 
-fn ago(age: Duration) -> String {
+pub(crate) fn ago(age: Duration) -> String {
     match age.as_secs() {
         0..60 => "just now".to_owned(),
         seconds @ 60..3600 => format!("{} min ago", seconds / 60),
@@ -64,7 +66,14 @@ impl PlanView {
         let theme = &self.theme;
         let close = button("close the plan", Icon::CLOSE, px(20.0), "Close", theme);
         let close = close.on_click(cx.listener(|this, _, window, cx| this.close(window, cx)));
-        panel_header(PLAN.name, "The last plan of a root, and its apply", theme).child(close)
+        let (title, about) = match &self.shows {
+            Shows::Init(..) => ("Terraform Init", "What it has fetched"),
+            Shows::Checked(..) => ("Terraform Validate", "What is wrong with the code"),
+            Shows::Test(..) => ("Terraform Test", "The runs of its tests"),
+            Shows::State(..) => ("Terraform State", "What is in it, its secrets masked"),
+            _ => (PLAN.name, "The last plan of a root, and its apply"),
+        };
+        panel_header(title, about, theme).child(close)
     }
 
     /// Applies that go on or whose end nobody has seen: said whatever else is shown.
@@ -101,7 +110,7 @@ impl PlanView {
     }
 
     /// The root, its workspace and what is done with it.
-    fn title(&self, root: &str, says: String, buttons: Vec<AnyElement>) -> Div {
+    pub(crate) fn title(&self, root: &str, says: String, buttons: Vec<AnyElement>) -> Div {
         let theme = &self.theme;
         let name = div().font_weight(FontWeight::SEMIBOLD).truncate().child(name(root));
         div()
@@ -131,12 +140,6 @@ impl PlanView {
         };
         let age = run.began().elapsed().map(ago).unwrap_or_default();
         let says = format!("workspace {}{what} · {age}", name(&place.workspace));
-        let stop = || {
-            push("Stop", false, theme)
-                .debug_selector(|| "stop".into())
-                .on_click(cx.listener(|this, _, _, cx| this.stop_plan(cx)))
-                .into_any_element()
-        };
         let failed = color(status::FAILED);
         let mut all: Vec<AnyElement> = Vec::new();
         match (run.now(), page) {
@@ -148,7 +151,7 @@ impl PlanView {
                 all.push(wide(words, theme.text2).into_any_element());
             }
             (PlanNow::Running(progress), _) => {
-                let stops = run.stopper().map(|_| stop()).into_iter().collect();
+                let stops = run.stopper().map(|_| self.stop_drawn(cx)).into_iter().collect();
                 all.push(self.title(place.name(), says, stops).into_any_element());
                 all.push(wide(running(progress), theme.text2).into_any_element());
             }
@@ -201,10 +204,14 @@ impl PlanView {
         let mut all: Vec<AnyElement> = Vec::new();
         let title = self.title(run.place().name(), says, vec![apply.into_any_element()]);
         all.push(title.into_any_element());
-        all.push(
-            wide(format!("{}   {}", counts.bar(), counts.sentence()), theme.text)
-                .into_any_element(),
-        );
+        let drift = Some(run.scope()).filter(|it| **it == Scope::Drift).and(Drift::of(plan));
+        let words = match drift {
+            Some(drift) => sentence(&drift.to_string()),
+            None => format!("{}   {}", counts.bar(), counts.sentence()),
+        };
+        let sum = words.clone();
+        let words = wide(words, theme.text).debug_selector(move || format!("sum {sum}"));
+        all.push(words.into_any_element());
         // What holds it back.
         let mut warns = |words: String| all.push(wide(words, theme.orange_text).into_any_element());
         if let Some(old) = self.old {
@@ -234,6 +241,20 @@ impl PlanView {
         all
     }
 
+    pub(crate) fn framed(&self, field: &Entity<Field>) -> Div {
+        let theme = &self.theme;
+        div()
+            .px(px(8.0))
+            .py(px(4.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(theme.menu_edge)
+            .bg(theme.term)
+            // Its presses are its own.
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(field.clone())
+    }
+
     fn filters(&self, cx: &mut Context<Self>) -> Div {
         let theme = &self.theme;
         let chip = |chip: Chip| {
@@ -254,16 +275,7 @@ impl PlanView {
                 .on_click(cx.listener(move |this, _, _, cx| this.press_chip(chip, cx)))
         };
         let chips: Vec<_> = Chip::ALL.into_iter().map(chip).collect();
-        let field = div()
-            .px(px(8.0))
-            .py(px(4.0))
-            .rounded(px(6.0))
-            .border_1()
-            .border_color(theme.menu_edge)
-            .bg(theme.term)
-            // Its presses are its own.
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(self.filter.clone());
+        let field = self.framed(&self.filter);
         div()
             .flex()
             .flex_none()
@@ -511,11 +523,11 @@ impl Render for PlanView {
                 let words = "No plan yet: open a root in the sidebar’s Terraform, and press Plan.";
                 vec![said(words, &theme).into_any_element()]
             }
-            Shows::Starting(root) => {
-                vec![said(format!("Looking for terraform, for {root}…"), &theme).into_any_element()]
+            Shows::Starting(words) => {
+                vec![said(words.clone(), &theme).into_any_element()]
             }
             Shows::Refused(root, why) => vec![
-                self.title(root, "not planned".to_owned(), Vec::new()).into_any_element(),
+                self.title(root, "nothing was run".to_owned(), Vec::new()).into_any_element(),
                 wide(why.clone(), theme.orange_text).into_any_element(),
             ],
             Shows::Plan(run, page) => {
@@ -523,6 +535,10 @@ impl Render for PlanView {
                 self.plan_drawn(&run, page.as_deref(), cx)
             }
             Shows::Apply(run) => self.apply_drawn(&run.clone(), cx),
+            Shows::Init(run, _) => self.init_drawn(run, cx),
+            Shows::Checked(validation, _) => self.checked_drawn(validation, cx),
+            Shows::Test(run, _) => self.test_drawn(run, cx),
+            Shows::State(read, _) => self.state_drawn(read, cx),
         };
         let applies = self.applies_drawn(cx);
         let says = self.says.clone().map(|it| {

@@ -1,0 +1,29 @@
+[package]
+name = "overterm-kube-detail"
+description = "One object of a cluster, read: what it is now, what it belongs to, what happened to it, its log"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# How an Argo CD application stands, by the same rules as its own section.
+overterm-kube-gitops = { path = "../kube-gitops" }
+# How a quota's `1500m` compares with its `2`.
+overterm-kube-metrics = { path = "../kube-metrics" }
+overterm-kube-rows = { path = "../kube-rows" }
+# A log's lines, and where a log goes on.
+overterm-logs = { path = "../logs" }
+# No password of an environment, a command or an address is shown.
+overterm-masking = { path = "../masking" }
+# Which text YAML would take for a number.
+regex.workspace = true
+# An object is of any shape: it is held as it came, without what is never shown.
+serde_json = { workspace = true, features = ["raw_value"] }
+
+[dev-dependencies]
+overterm-kube-fake = { path = "../kube-fake" }
+proptest.workspace = true

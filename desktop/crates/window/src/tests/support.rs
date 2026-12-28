@@ -15,8 +15,8 @@ use overterm_layout::{Aside, PaneId, Sidebar, TabId};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
 use crate::{
-    About, ChromeTheme, Front, Host, Icon, Item, Panel, Runs, Says, Stands, TAB_LIST, TabList,
-    Takes, TellCheckout, Wishes, Word, Workspace,
+    About, ChromeTheme, Entry, Front, Host, Icon, Item, MenuItem, Panel, PanelCommand, Runs, Says,
+    Stands, TAB_LIST, TabList, Takes, TellCheckout, Wishes, Word, Workspace,
 };
 
 /// Where a file would be: it takes the keyboard, and that is all.
@@ -133,7 +133,14 @@ impl Panel for Board {
     }
 
     fn apply(&self, _: &ChromeTheme, _: &mut App) {}
+
+    fn run(&self, command: &'static str, _: &mut Window, _: &mut App) {
+        self.told.borrow_mut().push(format!("{} does {command}", self.about.id));
+    }
 }
+
+const LOOKS: PanelCommand =
+    PanelCommand { id: "page.look", title: "Look", key: Some(("alt-cmd-4", "ctrl-shift-4")) };
 
 const fn about(
     id: &'static str,
@@ -141,13 +148,16 @@ const fn about(
     key: Option<(&'static str, &'static str)>,
     stands: Stands,
 ) -> About {
-    About { id, name, icon: Icon::FILES, key, stands }
+    About { id, name, icon: Icon::FILES, key, stands, commands: &[] }
 }
 
 pub(crate) const BOARDS: [About; 3] = [
     about("one", "One", None, Stands::Beside),
     about("two", "Two", Some(("alt-cmd-2", "ctrl-shift-2")), Stands::Beside),
-    about("page", "Page", Some(("alt-cmd-3", "ctrl-shift-3")), Stands::Over),
+    About {
+        commands: &[LOOKS],
+        ..about("page", "Page", Some(("alt-cmd-3", "ctrl-shift-3")), Stands::Over)
+    },
 ];
 
 /// With two views for the place at the right.
@@ -308,6 +318,10 @@ impl Host for Scripted {
 
     fn word_pressed(&self, terminal: &Entity<TerminalPane>, word: &Word, _: &mut App) {
         self.pressed.borrow_mut().push((terminal.entity_id(), word.clone()));
+    }
+
+    fn word_lines(&self, _: &Entity<TerminalPane>, word: &Word, _: &App) -> Vec<Entry> {
+        vec![MenuItem::new(format!("Of {}", word.word), |_, _| {}).into()]
     }
 
     fn can_suspend(&self) -> bool {

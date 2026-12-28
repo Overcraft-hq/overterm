@@ -254,12 +254,12 @@ const ALL: &[Command] = commands![
     // On a Mac ⌥⌘F and ⇧⌘H are the app's.
     "editor.replace", "Replace…", Editor, Replace, ["cmd-shift-alt-f"], ["ctrl-h"], ["ctrl-h"];
     "editor.replaceAll", "Replace All", Editor, ReplaceAll, ["cmd-alt-enter"], ["ctrl-alt-enter"], ["ctrl-alt-enter"];
-    "editor.nextChange", "Next Change", Editor, NextChange, ["alt-f5"], ["alt-f5"], ["alt-f5"];
-    "editor.previousChange", "Previous Change", Editor, PreviousChange, ["shift-alt-f5"], ["shift-alt-f5"], ["shift-alt-f5"];
+    "editor.nextChange", "Next Change", Editor, NextChange, ["alt-f5"], ["alt-f5"], ["f7"];
+    "editor.previousChange", "Previous Change", Editor, PreviousChange, ["shift-alt-f5"], ["shift-alt-f5"], ["shift-f7"];
     "editor.showOldLines", "Show Old Lines", Text, ShowOldLines, [], [], [];
     "editor.revertHunk", "Revert Hunk", Text, RevertHunk, [], [], [];
-    "editor.nextConflict", "Next Conflict", Editor, NextConflict, ["alt-f8"], ["alt-f8"], ["alt-f8"];
-    "editor.previousConflict", "Previous Conflict", Editor, PreviousConflict, ["shift-alt-f8"], ["shift-alt-f8"], ["shift-alt-f8"];
+    "editor.nextConflict", "Next Conflict", Editor, NextConflict, ["alt-f8"], ["alt-f8"], ["ctrl-f8"];
+    "editor.previousConflict", "Previous Conflict", Editor, PreviousConflict, ["shift-alt-f8"], ["shift-alt-f8"], ["ctrl-shift-f8"];
     "editor.acceptOurs", "Accept Ours", Text, AcceptOurs, [], [], [];
     "editor.acceptTheirs", "Accept Theirs", Text, AcceptTheirs, [], [], [];
     "editor.acceptBoth", "Accept Both", Text, AcceptBoth, [], [], [];
@@ -267,8 +267,8 @@ const ALL: &[Command] = commands![
     "editor.toggleComment", "Toggle Line Comment", Text, ToggleComment, ["cmd-/"], ["ctrl-/"], ["ctrl-/"];
     "editor.moveLineUp", "Move Line Up", Text, MoveLinesUp, ["alt-up"], ["alt-up"], ["alt-up"];
     "editor.moveLineDown", "Move Line Down", Text, MoveLinesDown, ["alt-down"], ["alt-down"], ["alt-down"];
-    "editor.duplicateLineUp", "Duplicate Line Up", Text, CopyLinesUp, ["shift-alt-up"], ["shift-alt-up"], ["ctrl-shift-alt-up"];
-    "editor.duplicateLineDown", "Duplicate Line Down", Text, CopyLinesDown, ["shift-alt-down"], ["shift-alt-down"], ["ctrl-shift-alt-down"];
+    "editor.duplicateLineUp", "Duplicate Line Up", Text, CopyLinesUp, ["shift-alt-up"], ["shift-alt-up"], [];
+    "editor.duplicateLineDown", "Duplicate Line Down", Text, CopyLinesDown, ["shift-alt-down"], ["shift-alt-down"], [];
     "editor.deleteLine", "Delete Line", Text, DeleteLines, ["cmd-shift-k"], ["ctrl-shift-k"], ["ctrl-shift-k"];
     "editor.insertLineBelow", "Insert Line Below", Text, InsertLineBelow, ["cmd-enter"], ["ctrl-enter"], ["ctrl-enter"];
     "editor.insertLineAbove", "Insert Line Above", Text, InsertLineAbove, ["cmd-shift-enter"], ["ctrl-shift-enter"], ["ctrl-shift-enter"];
@@ -399,8 +399,13 @@ mod tests {
         assert_eq!(
             differ,
             [
-                ("editor.duplicateLineUp", "shift-alt-up", "ctrl-shift-alt-up"),
-                ("editor.duplicateLineDown", "shift-alt-down", "ctrl-shift-alt-down"),
+                ("editor.nextChange", "alt-f5", "f7"),
+                ("editor.previousChange", "shift-alt-f5", "shift-f7"),
+                ("editor.nextConflict", "alt-f8", "ctrl-f8"),
+                ("editor.previousConflict", "shift-alt-f8", "ctrl-shift-f8"),
+                // GNOME has ⌃⌥⇧↑ and ↓ for its workspaces.
+                ("editor.duplicateLineUp", "shift-alt-up", ""),
+                ("editor.duplicateLineDown", "shift-alt-down", ""),
                 ("editor.addCaretAbove", "ctrl-alt-up", "shift-alt-up"),
                 ("editor.addCaretBelow", "ctrl-alt-down", "shift-alt-down"),
                 ("editor.format", "shift-alt-f", "ctrl-shift-i"),

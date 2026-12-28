@@ -134,6 +134,11 @@ impl Agents {
         let Kept { agent, folder, had } = kept;
         self.running.insert(pane.entity_id(), Known { agent, had, is_seen: false });
         let isolated = isolation.filter(|it| it != "none").map(Isolated::by);
-        self.begin(pane, Wanted { agent, conversation, folder: Some(folder), isolated }, false, cx);
+        self.begin(
+            pane,
+            Wanted { conversation, folder: Some(folder), isolated, ..Wanted::new(agent) },
+            false,
+            cx,
+        );
     }
 }

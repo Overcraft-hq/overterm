@@ -74,6 +74,19 @@ impl Workspace {
         self.open_settings(id, true, cx);
     }
 
+    /// Makes an island of tabs that were opened together, called so.
+    pub fn group_as(
+        &mut self,
+        members: &[TabId],
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.tabs.add_to_new_group(members, Some(name.to_owned()), None).is_some() {
+            self.settle(window, cx);
+        }
+    }
+
     pub(crate) fn open_settings(&mut self, id: GroupId, is_new: bool, cx: &mut Context<Self>) {
         let Some(group) = self.tabs.group(id) else { return };
         let named = is_new.then(|| group.name.clone());

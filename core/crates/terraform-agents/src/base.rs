@@ -1,5 +1,6 @@
 //! What a person hears of before a provider starts for an agent: a lock file that isn't
 //! the base branch's, and providers that came with the repository ([`carried`]).
+//! One yes to those is for the person's own plans too, as theirs is for an agent.
 //!
 //! The lock file says which providers may start, and an
 //! agent may have written it and committed it, with the hash of a program of its own, or the
@@ -11,12 +12,13 @@
 //! repository says of itself, whoever works in it can change.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use overterm_bridge::{Call, Question, ToolError};
 use overterm_terraform::carried::{self, Carried};
 use overterm_terraform::config::locked;
 use overterm_terraform::said::escaped;
+use overterm_terraform_run::environment::settings;
 
 use crate::Agents;
 use crate::places::{At, Here};
@@ -40,7 +42,8 @@ impl Foreign {
             let which = "The lock file says which providers may start";
             format!("{} {which}, and the agent may have written this one.", lock.said)
         });
-        let carried = self.carried.as_ref().map(ToString::to_string);
+        let carried = self.carried.as_ref();
+        let carried = carried.map(|it| format!("{it} Your yes is for your own plans too."));
         lock.into_iter().chain(carried).collect::<Vec<_>>().join("\n\n")
     }
 }
@@ -58,10 +61,11 @@ impl Agents {
         at: &At,
         reaches: bool,
     ) -> Option<Foreign> {
-        let settings = self.settings.as_deref().filter(|_| reaches);
+        let settings = if reaches { settings(&self.environment) } else { Vec::new() };
+        let settings = settings.iter().map(PathBuf::as_path);
         let git = |folder: &Path, asked: &[&str]| self.git_in(call, folder, asked);
         let carried = carried::carried(&at.folder, false, settings, git);
-        let carried = carried.filter(|it| !it.is_among(&self.carried()));
+        let carried = carried.filter(|it| !self.session.agreed().has(it));
         let lock = self.foreign_lock(call, here, at);
         (lock.is_some() || carried.is_some()).then_some(Foreign { lock, carried })
     }
@@ -108,7 +112,9 @@ impl Agents {
         if let Some(lock) = foreign.lock {
             self.known().insert((at.path.clone(), lock.text));
         }
-        self.carried().extend(foreign.carried.into_iter().flat_map(|it| it.files));
+        if let Some(carried) = &foreign.carried {
+            self.session.agreed().add(carried);
+        }
     }
 
     /// Whether the providers of a root may start for an agent, a person asked where the

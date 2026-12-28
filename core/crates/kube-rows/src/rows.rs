@@ -384,11 +384,15 @@ impl Rows {
     }
 
     /// When the object was made: its metadata's word, a Created At cell's, or
-    /// as long ago as its Age cell says.
+    /// as long ago as its Age cell says. An event, which has none of these, is as old as
+    /// it was seen last.
     fn born(&self, row: &Row, now: i64) -> i64 {
         let created = || time::parse(row.cell(self.columns.created?).text);
         let aged = || {
-            now.checked_sub(time::duration(row.cell(self.columns.age?).text)?.checked_mul(1_000)?)
+            now.checked_sub(
+                time::duration(row.cell(self.columns.age.or(self.columns.seen)?).text)?
+                    .checked_mul(1_000)?,
+            )
         };
         row.created().or_else(created).or_else(aged).unwrap_or(NO_TIME)
     }

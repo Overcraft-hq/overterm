@@ -240,9 +240,19 @@ impl List {
             push("Dismiss", false, theme)
                 .on_click(cx.listener(move |this, _, _, cx| this.let_go(vec![tab], cx)))
         });
+        let shows = self.left_behind.clone().filter(|_| card.offers.contains(&Offer::LeftBehind));
+        let shows = shows.map(|shows| {
+            push("Show", false, theme)
+                .debug_selector(move || format!("left behind {}", tab.number()))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    // It is before the person then: the card has said its word.
+                    this.let_go(vec![tab], cx);
+                    shows(tab, window, cx);
+                }))
+        });
         let open = push("Open Tab", false, theme)
             .on_click(cx.listener(move |this, _, _, cx| this.go(tab, cx)));
-        div().flex().justify_end().gap(px(6.0)).children(dismiss).child(open)
+        div().flex().justify_end().gap(px(6.0)).children(dismiss).children(shows).child(open)
     }
 }
 

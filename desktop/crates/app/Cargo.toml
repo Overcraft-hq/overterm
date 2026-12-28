@@ -30,11 +30,14 @@ gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders",
 image = { workspace = true, features = ["png"], optional = true }
 jiff.workspace = true
 overterm-activity = { path = "../../../core/crates/activity" }
+overterm-activity-page = { path = "../activity" }
 overterm-agent-tools = { path = "../../../core/crates/agent-tools" }
 overterm-agents = { path = "../../../core/crates/agents" }
 overterm-ask = { path = "../ask" }
 overterm-bridge = { path = "../../../core/crates/bridge" }
 overterm-command-line = { path = "../../../core/crates/command-line" }
+# What New Task clones into a worktree; the menu bar's readings of the disk.
+overterm-disk = { path = "../../../core/crates/disk" }
 overterm-editor = { path = "../editor" }
 overterm-field = { path = "../field" }
 overterm-files = { path = "../files" }
@@ -43,6 +46,7 @@ overterm-git = { path = "../../../core/crates/git" }
 overterm-import = { path = "../import" }
 overterm-inbox = { path = "../inbox" }
 overterm-info = { path = "../info" }
+overterm-kubernetes = { path = "../kubernetes" }
 overterm-layout = { path = "../../../core/crates/layout" }
 overterm-masking = { path = "../../../core/crates/masking" }
 overterm-notify = { path = "../notify" }
@@ -54,6 +58,8 @@ overterm-terraform = { path = "../../../core/crates/terraform" }
 overterm-terraform-agents = { path = "../../../core/crates/terraform-agents" }
 overterm-terraform-view = { path = "../terraform" }
 overterm-terraform-run = { path = "../../../core/crates/terraform-run" }
+overterm-tasks = { path = "../../../core/crates/tasks" }
+overterm-tasks-view = { path = "../tasks" }
 overterm-text = { path = "../../../core/crates/text" }
 overterm-terminal = { path = "../terminal" }
 overterm-usage = { path = "../../../core/crates/usage" }
@@ -63,8 +69,7 @@ serde_json.workspace = true
 tempfile.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-# The item in the menu bar, what it says of the computer, and when it is there.
-overterm-disk = { path = "../../../core/crates/disk" }
+# The item in the menu bar, and when it is there.
 overterm-menu-bar = { path = "../menu-bar" }
 # What a window's colours mean, and how thick letters are: GPUI has no say.
 objc2.workspace = true

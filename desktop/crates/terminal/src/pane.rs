@@ -382,6 +382,13 @@ impl TerminalPane {
         }
     }
 
+    /// Whether a shell that marks its prompts also says that a command of its is over, and
+    /// how. `cmd` has no word for it: its prompt is all that it tells of.
+    pub fn says_how_one_ends(&self) -> bool {
+        let name = self.program().unwrap_or_default();
+        name.strip_suffix(".exe").unwrap_or(name) != "cmd"
+    }
+
     /// Whether the shell is at a prompt by a mark of its own, whatever is typed there.
     pub fn marks_prompts(&self) -> bool {
         self.terminal.with(|terminal| terminal.is_at_prompt())
@@ -839,6 +846,12 @@ impl TerminalPane {
     pub fn paste_text(&mut self, line: &str, cx: &mut Context<Self>) {
         let bytes = self.terminal.with(|terminal| terminal.paste(line, true));
         self.typed(bytes.unwrap_or_default(), cx);
+    }
+
+    /// Whether what runs there takes a paste as one, whatever lines it has. To any other
+    /// each of them ends with a Return.
+    pub fn takes_a_paste(&self) -> bool {
+        self.terminal.with(|terminal| terminal.modes().bracketed_paste)
     }
 
     /// What was typed into it, for the tests of what types.
@@ -1553,14 +1566,18 @@ impl TerminalPane {
         }
     }
 
-    /// The pane is `bounds` large: starts the program the first time, and
-    /// tells it of every change after, though not of each on the way.
-    fn fit(&mut self, bounds: Bounds<Pixels>, metrics: &Metrics, cx: &mut Context<Self>) {
-        let Padding { left, right, top, bottom } = self.settings.padding;
-        let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-        let (cols, rows) = metrics.grid(width - left - right, height - top - bottom);
-        let (cell_width, cell_height) = (metrics.width as u32, metrics.height as u32);
-        self.wanted = Size { cols, rows, cell_width, cell_height };
+    /// Its program starts now, though nobody has looked at it: as large as `like`, a pane of
+    /// the same window. What several agents are given at once goes on in each of their tabs,
+    /// and only one of them is in front.
+    pub fn starts_unseen(&mut self, like: Option<&Self>) {
+        if let Some(like) = like.filter(|_| self.launch.is_some()) {
+            self.wanted = like.wanted;
+        }
+        self.starts();
+    }
+
+    /// Starts the program, once.
+    fn starts(&mut self) {
         if let Some(launch) = self.launch.take() {
             self.terminal.with(|terminal| terminal.resize(self.wanted)).ok();
             self.size = self.wanted;
@@ -1595,6 +1612,17 @@ impl TerminalPane {
                 self.session = Some(Session::start(terminal, processes, self.size, command, wake));
             }
         }
+    }
+
+    /// The pane is `bounds` large: starts the program the first time, and
+    /// tells it of every change after, though not of each on the way.
+    fn fit(&mut self, bounds: Bounds<Pixels>, metrics: &Metrics, cx: &mut Context<Self>) {
+        let Padding { left, right, top, bottom } = self.settings.padding;
+        let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+        let (cols, rows) = metrics.grid(width - left - right, height - top - bottom);
+        let (cell_width, cell_height) = (metrics.width as u32, metrics.height as u32);
+        self.wanted = Size { cols, rows, cell_width, cell_height };
+        self.starts();
         if self.wanted == self.size || self.resizing.is_some() {
             return;
         }

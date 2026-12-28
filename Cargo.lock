@@ -4966,10 +4966,38 @@ dependencies = [
  "overterm-platform",
  "overterm-terraform",
  "rustix",
+ "serde",
  "serde_json",
  "tempfile",
  "windows 0.62.2",
  "zeroize",
+]
+
+[[package]]
+name = "overterm-activity-page"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "ghostty-config",
+ "ghostty-vt",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "jiff 1.1.1",
+ "overterm-activity",
+ "overterm-agents",
+ "overterm-chart",
+ "overterm-chart-view",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-info",
+ "overterm-layout",
+ "overterm-platform",
+ "overterm-resource-list",
+ "overterm-terminal",
+ "overterm-window",
+ "serde",
 ]
 
 [[package]]
@@ -5076,6 +5104,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
  "overterm-activity",
+ "overterm-activity-page",
  "overterm-agent-tools",
  "overterm-agents",
  "overterm-ask",
@@ -5091,6 +5120,7 @@ dependencies = [
  "overterm-import",
  "overterm-inbox",
  "overterm-info",
+ "overterm-kubernetes",
  "overterm-layout",
  "overterm-lsp",
  "overterm-masking",
@@ -5100,6 +5130,8 @@ dependencies = [
  "overterm-preview",
  "overterm-runnables",
  "overterm-settings",
+ "overterm-tasks",
+ "overterm-tasks-view",
  "overterm-terminal",
  "overterm-terraform",
  "overterm-terraform-agents",
@@ -5185,6 +5217,19 @@ name = "overterm-chart"
 version = "0.0.0"
 dependencies = [
  "proptest",
+]
+
+[[package]]
+name = "overterm-chart-view"
+version = "0.0.0"
+dependencies = [
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "overterm-chart",
+ "overterm-fonts",
+ "overterm-window",
 ]
 
 [[package]]
@@ -5644,7 +5689,9 @@ version = "0.0.0"
 dependencies = [
  "futures",
  "mio",
+ "overterm-kube-detail",
  "overterm-kube-fake",
+ "overterm-kube-metrics",
  "overterm-kube-prometheus",
  "overterm-kube-rows",
  "overterm-masking",
@@ -5667,6 +5714,21 @@ dependencies = [
  "overterm-kube-prometheus",
  "overterm-kube-rows",
  "proptest",
+ "serde_json",
+]
+
+[[package]]
+name = "overterm-kube-detail"
+version = "0.0.0"
+dependencies = [
+ "overterm-kube-fake",
+ "overterm-kube-gitops",
+ "overterm-kube-metrics",
+ "overterm-kube-rows",
+ "overterm-logs",
+ "overterm-masking",
+ "proptest",
+ "regex",
  "serde_json",
 ]
 
@@ -5726,6 +5788,41 @@ dependencies = [
  "overterm-masking",
  "proptest",
  "regex",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "overterm-kubernetes"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "ghostty-config",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "jiff 1.1.1",
+ "overterm-chart",
+ "overterm-chart-view",
+ "overterm-command-line",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-kube",
+ "overterm-kube-charts",
+ "overterm-kube-detail",
+ "overterm-kube-fake",
+ "overterm-kube-metrics",
+ "overterm-kube-prometheus",
+ "overterm-kube-rows",
+ "overterm-logs",
+ "overterm-net",
+ "overterm-platform",
+ "overterm-resource-list",
+ "overterm-search",
+ "overterm-settings",
+ "overterm-terminal",
+ "overterm-window",
  "serde",
  "serde_json",
 ]
@@ -6000,6 +6097,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-resource-list"
+version = "0.0.0"
+dependencies = [
+ "gpui",
+ "gpui-base",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-window",
+ "serde",
+]
+
+[[package]]
 name = "overterm-runnables"
 version = "0.0.0"
 dependencies = [
@@ -6101,10 +6213,36 @@ dependencies = [
  "jiff 1.1.1",
  "overterm-activity",
  "overterm-answers",
+ "overterm-disk",
+ "overterm-git",
  "overterm-layout",
  "overterm-platform",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "overterm-tasks-view"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "ghostty-config",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "jiff 1.1.1",
+ "overterm-activity",
+ "overterm-agents",
+ "overterm-disk",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-git",
+ "overterm-layout",
+ "overterm-platform",
+ "overterm-tasks",
+ "overterm-terminal",
+ "overterm-window",
 ]
 
 [[package]]
@@ -6303,6 +6441,7 @@ dependencies = [
  "overterm-settings",
  "overterm-terminal",
  "overterm-terraform",
+ "serde",
 ]
 
 [[package]]

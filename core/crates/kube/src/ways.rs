@@ -320,7 +320,18 @@ impl Ways {
         whose: For,
         ask: Ask,
     ) -> impl Future<Output = Result<Answer, Unanswered>> + Send + 'static {
-        self.gets(context, None, whose, ask)
+        self.gets(context, None, whose, ask, MOST)
+    }
+
+    /// The same, given up once its answer is longer than `most` bytes.
+    pub fn get_at_most(
+        &self,
+        most: usize,
+        context: &Context,
+        whose: For,
+        ask: Ask,
+    ) -> impl Future<Output = Result<Answer, Unanswered>> + Send + 'static {
+        self.gets(context, None, whose, ask, most.min(MOST))
     }
 
     /// The same of a Prometheus in it, by a way of its own. Nothing is asked but a query:
@@ -332,7 +343,7 @@ impl Ways {
         whose: For,
         ask: Ask,
     ) -> impl Future<Output = Result<Answer, Unanswered>> + Send + 'static {
-        self.gets(context, Some(prometheus), whose, ask)
+        self.gets(context, Some(prometheus), whose, ask, LONGEST)
     }
 
     fn gets(
@@ -341,6 +352,7 @@ impl Ways {
         prometheus: Option<&Service>,
         whose: For,
         ask: Ask,
+        most: usize,
     ) -> impl Future<Output = Result<Answer, Unanswered>> + Send + 'static {
         let (ways, context) = (self.clone(), context.clone());
         let to = To { prometheus: prometheus.cloned(), ..To::cluster(&context.name) };
@@ -349,7 +361,6 @@ impl Ways {
             if !is_allowed {
                 return Ok(Answer { code: 403, retry_after: None, body: b"Forbidden".to_vec() });
             }
-            let most = if to.prometheus.is_some() { LONGEST } else { MOST };
             let mut asking = ways.enter(context, to, whose).await?;
             let way = asking.way().await?;
             ways.change(|all, now| all.is_new = all.rules.asks(asking.leave(), now));

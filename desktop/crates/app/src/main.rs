@@ -24,6 +24,7 @@ mod runnables;
 mod session;
 mod settings;
 mod taking;
+mod tasks;
 mod terraform;
 
 use config::Configuration;
@@ -87,6 +88,8 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
     .detach();
     let editing = Editing::new(launch, settings, configuration, servers, cx);
     terraform::asks_before_a_close(&editing.terraforms, &editing.panes, cx);
+    editing.reads.asks_before_a_quit(cx);
+    editing.says_what_happens(cx);
     let shell = editing.launch.own_shell(editing.configuration.read(cx).settings());
     if let Some(shell) = shell.filter(|_| !editing.launch.platform.is_isolated()) {
         editing.agents.update(cx, |it, cx| it.asks_the_shell(shell, cx));
@@ -108,9 +111,11 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
     });
     let (session, panes) = (editing.session.clone(), editing.panes.clone());
     let (told, agents) = (editing.told.clone(), editing.agents.clone());
+    let reads = editing.reads.clone();
     cx.on_app_quit(move |cx| {
         session.update(cx, |session, cx| session.quits(cx));
         panes.update(cx, |panes, _| panes.resume_all());
+        reads.quits(cx);
         agents.update(cx, |agents, _| agents.quits());
         // The last: it waits a moment for the system.
         told.update(cx, |told, cx| told.quits(cx));
@@ -218,10 +223,7 @@ fn main() {
         }
         overterm_editor::init(cx);
         cx.on_action(|_: &Quit, cx| overterm_window::quit(cx));
-        cx.on_action(|_: &QuitWhenAgentsFinish, cx| {
-            // It may be asked by a key, in a window that can't be read before that is done.
-            cx.defer(overterm_window::quit_when_done);
-        });
+        cx.on_action(|_: &QuitWhenAgentsFinish, cx| overterm_window::quit_when_done(cx));
         menu_bar::answer(platform.is_isolated(), cx);
         // None starts before a file is open that has one.
         let servers = Servers::new(&platform, processes.clone(), platform.environment());

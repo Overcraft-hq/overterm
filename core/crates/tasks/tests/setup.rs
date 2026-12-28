@@ -299,6 +299,37 @@ fn a_repositorys_setup_is_kept() {
     assert_eq!(now["/r/new"], old["/r/new"]);
 }
 
+/// Of one that the shipped app wrote nothing is lost that has no field here, and what
+/// isn't done is said.
+#[test]
+fn a_preset_keeps_what_isnt_here_yet() {
+    let old = json!({"/r/shop": [{
+        "name": "All", "agent": "claude", "base": "main", "layout": "wide", "startStack": true,
+        "kubeContext": "dev", "isolation": "container", "colour": "red",
+    }]});
+    let (_folder, file) = kept("task-presets.json", &old);
+    let mut presets = Presets::open(&file);
+    let shop = Path::new("/r/shop");
+    let all = presets.of(shop).remove(0);
+    let notes = all.not_here();
+    let says = |word: &str| notes.iter().filter(|it| it.contains(word)).count();
+    assert_eq!(["container", "dev", "compose", "wide"].map(says), [1; 4], "{notes:?}");
+    let mut fields = Preset::new("All");
+    (fields.agent, fields.base) = (Some(Agent::Codex), text("next"));
+    presets.save(shop, &fields.clone().over(&all)).unwrap();
+    let mut expected = old["/r/shop"][0].clone();
+    (expected["agent"], expected["base"]) = (json!("codex"), json!("next"));
+    for (name, empty) in [("arguments", ""), ("setupCommand", ""), ("task", "")] {
+        expected[name] = json!(empty);
+    }
+    expected["copy"] = json!([]);
+    assert_eq!(read(&file)["/r/shop"][0], expected);
+    fields.is_isolated = Some(true);
+    presets.save(shop, &fields.over(&all)).unwrap();
+    assert_eq!(read(&file)["/r/shop"][0]["isolation"], "sandbox");
+    assert_eq!(Presets::open(&file).of(shop)[0].is_isolated, Some(true));
+}
+
 #[test]
 fn a_preset_is_kept_under_its_name() {
     let old = json!({"/r/shop": [

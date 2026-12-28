@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 use crate::health::{self, Rollout};
 use crate::rows::Rows;
 use crate::scope::Scope;
-use crate::table::Column;
+use crate::table::{Column, Columns};
 use crate::view::Sort;
 
 /// A column of a list: one of the server's, by its place in the Table, or one
@@ -43,6 +43,18 @@ impl FromStr for ColumnId {
             "hint.status" => Ok(Self::Status),
             _ => text.strip_prefix('c').and_then(|at| at.parse().ok()).map(Self::Cell).ok_or(()),
         }
+    }
+}
+
+impl Columns {
+    /// Where the objects' names are.
+    pub fn of_name(&self) -> ColumnId {
+        ColumnId::Cell(self.name)
+    }
+
+    /// The server's Status, where the kind has one.
+    pub fn of_status(&self) -> Option<ColumnId> {
+        self.status.map(ColumnId::Cell)
     }
 }
 

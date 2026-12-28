@@ -118,7 +118,7 @@ fn never_two_at_a_time_nor_beside_an_init() {
     assert_eq!(who, Who { does: Does::Test, folder: desk.folder() });
     let other = test(&dns).unwrap();
     // What it uses is changed by an init, which waits.
-    let init = block_on(dev.init(&root)).unwrap();
+    let init = block_on(dev.init(&root, &[])).unwrap();
     assert_eq!(init.behind().map(|who| who.does), Some(Does::Test));
     desk.says("test.go", "");
     for going in [going, other] {

@@ -20,7 +20,10 @@ use overterm_terminal::TerminalSettings;
 use super::support::{RIGHT, Scripted, note, settings};
 use crate::strip::Part;
 use crate::theme::{ChromeTheme, color, status};
-use crate::{Checkout, Corner, Entry, LINES, MenuItem, Recalled, TAB_LIST, Workspace};
+use crate::{
+    Checkout, Corner, Entry, LINES, MenuItem, Recalled, Says, Shade, TAB_LIST, Word, WordIs,
+    Workspace,
+};
 
 pub(crate) struct Shot {
     pub cx: HeadlessAppContext,
@@ -285,6 +288,34 @@ fn a_menu_that_is_long() {
 }
 
 /// A tab that is suspended, before and after somebody typed over it.
+/// The ports in a pane's bar, and in a bar that has no room for them.
+#[test]
+fn the_ports_in_a_bar() {
+    for dark in [true, false] {
+        let word = |word: &'static str, is| Word { word: word.into(), says: "node".into(), is };
+        let host = Scripted::colored(dark);
+        let bar = vec![
+            word(":3000", WordIs::Pill(Shade::Good)),
+            word(":5173 still held — pid 4021", WordIs::Pill(Shade::Waits)),
+            word("+2", WordIs::Pill(Shade::Quiet)),
+            word(":8080 is free", WordIs::Told(Shade::Good)),
+        ];
+        host.says.replace(Says { bar, card: None });
+        let Some(mut shot) = Shot::with(host, (1_300.0, 300.0), dark) else { return };
+        shot.tab("$ npm run dev\r\n");
+        shot.update(|it, window, cx| {
+            it.perform(&Action::NewSplit(NewSplit::Right), window, cx);
+            it.perform(&Action::NewSplit(NewSplit::Right), window, cx);
+        });
+        let picture = shot.picture(if dark { "ports-dark" } else { "ports-light" });
+        let theme = ChromeTheme::of_terminal(&settings(dark));
+        let bars = Bounds::new(gpui::point(px(0.), px(40.)), size(px(1_300.), px(60.)));
+        for ink in [theme.green_text, theme.orange_text] {
+            assert!(count(&picture, bars, 1_300.0, ink) > 50, "a port isn't to be seen");
+        }
+    }
+}
+
 #[test]
 fn a_tab_that_is_suspended() {
     for dark in [true, false] {
@@ -602,8 +633,9 @@ fn the_selected_tabs_branch() {
             });
             shot.update(|it, window, cx| {
                 for id in ids {
-                    let checkout = Checkout { top: top.clone(), branch: Some(branch.into()) };
-                    it.checkouts.insert(id, checkout);
+                    let branch = Some(branch.into());
+                    let checkout = Checkout { top: top.clone(), branch, repository: None };
+                    it.checkouts.insert(id, Some(checkout));
                 }
                 it.go_to(ids[0], window, cx);
             });

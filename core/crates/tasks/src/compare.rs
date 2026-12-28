@@ -2,10 +2,14 @@
 //! compared: one is kept. Nothing is removed by that. The others are wound down as any
 //! worktree is, each asked about.
 
+use std::fs;
 use std::path::Path;
 
 use jiff::{SignedDuration, Timestamp};
 use overterm_activity::agent::Agent;
+use overterm_git::program::Git;
+use overterm_git::status::{Kind, numstat, porcelain};
+use overterm_platform::process::Cancel;
 
 use crate::board::{Column, Row};
 use crate::task::Task;
@@ -41,6 +45,50 @@ pub struct Changed {
     pub files: usize,
     pub added: u64,
     pub removed: u64,
+}
+
+impl Changed {
+    /// Committed or not, and the files that git doesn't know. None: it can't be read. It
+    /// takes its thread until it is done.
+    pub fn read(git: &Git, worktree: &Path, base: &str) -> Option<Self> {
+        let ask = |arguments: &[&str]| {
+            let said = git.run(worktree, arguments, &Cancel::new()).ok()?;
+            (!said.cut).then_some(said.text)
+        };
+        if base.is_empty() || base.starts_with('-') {
+            return None;
+        }
+        let since = ask(&["merge-base", "HEAD", base])?;
+        let counts = numstat(&ask(&["diff", "--numstat", "-z", "-M", since.trim()])?);
+        let status = ask(&["status", "--porcelain=v1", "-z", "--untracked-files=all"])?;
+        let mut all = Self { files: counts.len(), ..Self::default() };
+        for (added, removed) in counts.values().map(|it| (it.0, it.1)) {
+            all.added += added.and_then(|it| u64::try_from(it).ok()).unwrap_or_default();
+            all.removed += removed.and_then(|it| u64::try_from(it).ok()).unwrap_or_default();
+        }
+        let new = porcelain(&status).into_iter();
+        for file in new.filter(|it| it.kind == Kind::Untracked && !counts.contains_key(&it.path)) {
+            all.files += 1;
+            all.added += lines(&worktree.join(&file.path)).unwrap_or_default();
+        }
+        Some(all)
+    }
+}
+
+/// Of a small file of text.
+fn lines(file: &Path) -> Option<u64> {
+    const MOST: u64 = 1 << 20;
+    const LOOKS: usize = 8192;
+    let about = fs::symlink_metadata(file).ok()?;
+    if !about.is_file() || about.len() > MOST {
+        return None;
+    }
+    let text = fs::read(file).ok()?;
+    if text[..text.len().min(LOOKS)].contains(&0) {
+        return None;
+    }
+    let ends = text.iter().filter(|it| **it == b'\n').count() as u64;
+    Some(ends + u64::from(!text.is_empty() && !text.ends_with(b"\n")))
 }
 
 /// What it cost, by its agent's own log.

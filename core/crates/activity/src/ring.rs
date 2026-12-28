@@ -326,7 +326,7 @@ impl Ring {
         let mut sums: Vec<(Key, Sample)> = Vec::new();
         let mut tabs: HashMap<TabId, HashSet<Id>> = HashMap::new();
         for pane in &snapshot.panes {
-            tabs.entry(pane.tab).or_default().extend(pane.placed());
+            tabs.entry(pane.tab).or_default().extend(pane.everything(snapshot));
             let Some((agent, _)) = pane.agent else { continue };
             let below = snapshot.table.descendants(agent, 2_000);
             let mut all = std::iter::once(agent).chain(below.iter().map(|process| process.id));

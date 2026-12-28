@@ -14,10 +14,11 @@ use overterm_terraform::marked::{About, Badge, Files, Judged, Marked};
 use overterm_terraform::plan::Plan;
 use overterm_terraform::roots::{self, Folder, LIST, Listing};
 use overterm_terraform::version::{Tool, Version};
-use overterm_terraform_run::Terraform as Program;
 use overterm_terraform_run::session::Place;
+use overterm_terraform_run::{Terraform as Program, is_backends};
 
 use crate::known::Shared;
+use crate::plan::sentence;
 
 /// The badges of so many roots are read for the list; those of others once they are opened.
 const JUDGED: usize = 300;
@@ -38,6 +39,9 @@ pub(crate) struct Overview {
     others: Vec<(String, Checkout)>,
 }
 
+/// A workspace, and what a person should know before they go there.
+pub(crate) type Named = (String, Option<Badge>);
+
 /// One root, as it was a moment ago.
 pub(crate) struct Opened {
     pub path: String,
@@ -48,19 +52,41 @@ pub(crate) struct Opened {
     pub version: Option<Version>,
     /// Files with values that no run takes by itself, by name.
     pub values: Vec<String>,
+    /// Files that may hold the backend's settings, for an init, by name.
+    pub backends: Vec<String>,
+    /// What there is to know of its other workspaces that are here, by name.
+    pub others: Vec<Named>,
+    /// Its test files, by their paths from its folder.
+    pub tests: Vec<String>,
 }
 
-impl Overview {
+/// What there is of Terraform in a checkout.
+pub(crate) struct Listed {
+    pub checkout: Checkout,
+    listing: Listing,
+    read: roots::Read,
+    pub folders: Vec<Folder>,
+}
+
+impl Listed {
     /// `None` where neither git nor the disk can list what is there.
     pub fn read(shared: &Shared, top: &Path) -> Option<Self> {
         let checkout = Checkout::open(top, &shared.home)?;
-        let git = |asked: &[&str]| shared.git(checkout.top(), asked);
-        let listing = match git(&LIST) {
+        let listing = match shared.git(checkout.top(), &LIST) {
             Some(listed) => Listing::read(listed.as_bytes()),
             None => checkout.walk()?,
         };
         let read = checkout.read(&listing);
         let folders = roots::guess(&listing, &read);
+        Some(Self { checkout, listing, read, folders })
+    }
+}
+
+impl Overview {
+    /// `None` where neither git nor the disk can list what is there.
+    pub fn read(shared: &Shared, top: &Path) -> Option<Self> {
+        let Listed { checkout, listing, read, folders } = Listed::read(shared, top)?;
+        let git = |asked: &[&str]| shared.git(checkout.top(), asked);
         let is_any = !folders.is_empty();
         let ask = |asked: &[&str]| is_any.then(|| git(asked)).flatten();
         let changed = ask(&["status", "--porcelain=v1", "-z", "--untracked-files=all"]);
@@ -200,8 +226,38 @@ impl Overview {
                 others: &others,
             },
         );
+        let others = others.into_iter().map(|(name, it)| (name, it.badge())).collect();
         let values = values(&folder, &root);
-        Some(Opened { path: path.to_owned(), root, card, cannot, version, values })
+        // A state in a file has nothing to be told.
+        let has_backend = root.config.backend.as_ref().is_some_and(|it| it.kind != "local");
+        let backends = if has_backend { files_in(&folder, is_backends) } else { Vec::new() };
+        let tests = self.checkout.tests(&folder, None).unwrap_or_default();
+        let tests = tests.files.into_iter().map(|it| it.path).collect();
+        let path = path.to_owned();
+        Some(Opened { path, root, card, cannot, version, values, backends, others, tests })
+    }
+
+    /// The workspaces that the backend has of a root, which is asked with the person's
+    /// credentials.
+    pub async fn workspaces(
+        &self,
+        shared: &Shared,
+        path: &str,
+        files: &[String],
+    ) -> Result<Vec<Named>, String> {
+        let root = self.checkout.root(path).ok_or("The root can’t be read.")?;
+        let program = shared.program(&self.folder(path), root.wanted.pin.is_some()).await?;
+        let names = program.workspaces().await;
+        let names = names.map_err(|why| format!("The workspaces can’t be listed: {why}."))?;
+        let badge = |name: &String| self.judge(shared, path, Some(name), files).badge();
+        Ok(names.into_iter().map(|name| (name.clone(), badge(&name))).collect())
+    }
+
+    /// Has the root be in that workspace from now on.
+    pub async fn select(&self, shared: &Shared, path: &str, name: &str) -> Result<(), String> {
+        let root = self.checkout.root(path).ok_or("The root can’t be read.")?;
+        let program = shared.program(&self.folder(path), root.wanted.pin.is_some()).await?;
+        program.select(&root, name).await.map_err(|why| sentence(&why.to_string()))
     }
 
     fn twins(&self, path: &str, workspace: Option<&str>) -> Vec<Twin> {
@@ -242,13 +298,16 @@ impl Overview {
 }
 
 fn values(folder: &Path, root: &Root) -> Vec<String> {
+    let is_one = |it: &str| it.ends_with(".tfvars") || it.ends_with(".tfvars.json");
+    files_in(folder, |it| is_one(it) && !root.var_files.iter().any(|own| own == it))
+}
+
+fn files_in(folder: &Path, is_one: impl Fn(&str) -> bool) -> Vec<String> {
     /// More than anybody chooses from in a menu.
     const MOST: usize = 40;
     let all = folder.read_dir().into_iter().flatten().flatten();
     let named = all.filter_map(|it| it.file_name().into_string().ok());
-    let is_one = |it: &String| it.ends_with(".tfvars") || it.ends_with(".tfvars.json");
-    let mut named: Vec<_> =
-        named.filter(is_one).filter(|it| !root.var_files.contains(it)).collect();
+    let mut named: Vec<_> = named.filter(|it| is_one(it)).collect();
     named.sort();
     named.truncate(MOST);
     named

@@ -28,18 +28,20 @@ use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
 use crate::asking::{Asked, Question};
 use crate::bars::Broadcast;
 use crate::card::{GAP, card, keeps_keyboard};
-use crate::checkout::{Checkout, Followed};
+use crate::checkout::{Checkout, Follows};
 use crate::corner::Shown;
 use crate::dropping::Dropping;
 use crate::files::{Unsaved, note_unsaved};
 use crate::groups::Under;
 use crate::info::Info;
-use crate::keys::{self, CONTEXT, ShowPanel};
+use crate::keys::{self, AskPanel, CONTEXT, ShowPanel};
+use crate::laid::Over;
 use crate::menu::{Entry, Menu};
 use crate::pane::{Content, Host, Item, Pane, Running, SETTLED};
 use crate::panel::{Front, Panel};
 use crate::peek::Peeking;
 use crate::session::Closed;
+use crate::sheet::Sheet;
 use crate::sidebar::Edge;
 use crate::splits::{Area, Held};
 use crate::strip::{Places, Strip};
@@ -116,9 +118,9 @@ pub struct Workspace {
     pub(crate) strip: Entity<Strip>,
     /// Where it drew the tabs.
     pub(crate) places: Places,
-    /// What was last heard of the tabs that were in front.
-    pub(crate) checkouts: HashMap<TabId, Checkout>,
-    pub(crate) followed: Option<Followed>,
+    /// What was last heard of each tab; none in a tab that is in no checkout.
+    pub(crate) checkouts: HashMap<TabId, Option<Checkout>>,
+    pub(crate) followed: Follows,
     menu: Option<(Entity<Menu>, Subscription)>,
     pub(crate) renaming: Option<Renaming>,
     /// What stands under an island's chip.
@@ -126,6 +128,7 @@ pub struct Workspace {
     /// One line for every tab of an island, while it is typed.
     pub(crate) broadcast: Option<Broadcast>,
     pub(crate) switcher: Option<(Entity<Switcher>, Subscription)>,
+    pub(crate) over: Option<Over>,
     /// The first of two keys was pressed, and the second is being thought of.
     leading: Option<Task<()>>,
     pub(crate) is_leading: bool,
@@ -145,6 +148,8 @@ pub struct Workspace {
     pub(crate) asked: Option<Asked>,
     /// What is asked over all of it.
     pub(crate) confirming: Option<crate::confirming::Stands>,
+    /// What is filled in over all of it.
+    pub(crate) sheet: Option<Sheet>,
     /// Where all below the strip was drawn.
     pub(crate) body: Area,
     /// Where the system last had the window.
@@ -261,12 +266,13 @@ impl Workspace {
             strip,
             places,
             checkouts: HashMap::new(),
-            followed: None,
+            followed: Follows::new(),
             menu: None,
             renaming: None,
             under: None,
             broadcast: None,
             switcher: None,
+            over: None,
             confirming: None,
             leading: None,
             is_leading: false,
@@ -277,6 +283,7 @@ impl Workspace {
             info: None,
             corner: None,
             asked: None,
+            sheet: None,
             body: Area::default(),
             place: None,
             clipboard: isolated.then_some(None),
@@ -571,7 +578,7 @@ impl Workspace {
 
     /// To a tab wherever it is: its island opened, or back from the shelf.
     pub fn go_to(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
-        self.switcher = None;
+        (self.switcher, self.over) = (None, None);
         self.tabs.reveal(id);
         // Also when it was the selected one, behind a page.
         self.set_page(None, window, cx);
@@ -617,7 +624,7 @@ impl Workspace {
         }
         self.tell_unsaved(window, cx);
         self.tell_panels(window, cx);
-        self.follow_checkout(cx);
+        self.follow_checkouts(cx);
         cx.notify();
     }
 
@@ -846,6 +853,9 @@ impl Workspace {
             tab.directory.clone_from(&pane.directory);
             if self.tabs.selected_id() == Some(id) {
                 self.settle(window, cx);
+            } else {
+                // One at the back may have gone to another folder.
+                self.follow_checkouts(cx);
             }
             cx.notify();
         }
@@ -1068,6 +1078,11 @@ impl Workspace {
         self.renaming.as_ref().filter(|it| it.what == what).map(|it| &it.field)
     }
 
+    /// A tab that the app opened for something is called by its name.
+    pub fn name_tab(&mut self, id: TabId, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.change(id, |tab| tab.custom_title = Some(name.to_owned()), window, cx);
+    }
+
     pub fn color_field(&self, field: &Entity<Field>, cx: &mut Context<Self>) {
         let theme = self.theme;
         field.update(cx, |field, _| {
@@ -1083,6 +1098,14 @@ impl Workspace {
         }
     }
 
+    /// What was copied last, here or in an isolated run's own clipboard.
+    pub fn copied(&self, cx: &App) -> Option<String> {
+        match &self.clipboard {
+            Some(own) => own.clone(),
+            None => cx.read_from_clipboard().and_then(|it| it.text()),
+        }
+    }
+
     /// A field's clipboard, which it leaves to whoever has it.
     pub fn field_said(
         &mut self,
@@ -1093,11 +1116,7 @@ impl Workspace {
         match event {
             FieldEvent::Copied(text) => self.copy(text.clone(), cx),
             FieldEvent::Pasted => {
-                let text = match &self.clipboard {
-                    Some(own) => own.clone(),
-                    None => cx.read_from_clipboard().and_then(|it| it.text()),
-                };
-                if let Some(text) = text {
+                if let Some(text) = self.copied(cx) {
                     field.update(cx, |field, cx| field.insert(&text, cx));
                 }
             }
@@ -1273,6 +1292,13 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, show: &ShowPanel, window, cx| {
                 this.show_panel(show.0, window, cx);
             }))
+            .on_action(cx.listener(|this, asked: &AskPanel, window, cx| {
+                let does =
+                    |it: &&Rc<dyn Panel>| it.about().commands.iter().any(|it| it.id == asked.0);
+                if let Some(panel) = this.panels.iter().find(does).cloned() {
+                    panel.run(asked.0, window, cx);
+                }
+            }))
             .map(|it| self.answers(it, window, cx))
             .size_full()
             .flex()
@@ -1289,10 +1315,15 @@ impl Render for Workspace {
             .children(self.line_held(cx))
             .children(self.leads(window, cx))
             .children(self.switcher.as_ref().map(|it| it.0.clone()))
+            .children(self.over.as_ref().map(|it| it.view.clone()))
             .children(self.menu.as_ref().map(|it| it.0.clone()));
-        let window = title_bar::framed(content, &theme, window);
-        // Beside it, not in it: what is pressed in a question goes nowhere else.
-        let Some(it) = &self.confirming else { return window };
-        div().size_full().child(window).child(it.view.clone()).into_any_element()
+        let window_is = title_bar::framed(content, &theme, window);
+        // Beside it, not in it: what is pressed in a sheet or a question goes nowhere else.
+        let sheet = self.sheet_shown(window, cx).map(IntoElement::into_any_element);
+        let question = self.confirming.as_ref().map(|it| it.view.clone().into_any_element());
+        if sheet.is_none() && question.is_none() {
+            return window_is;
+        }
+        div().size_full().child(window_is).children(sheet).children(question).into_any_element()
     }
 }

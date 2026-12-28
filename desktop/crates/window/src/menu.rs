@@ -39,6 +39,8 @@ pub struct MenuItem {
     dot: Option<Hsla>,
     checked: bool,
     disabled: bool,
+    /// Why it can't be chosen.
+    why: Option<SharedString>,
     /// Shortened in the middle: both of its ends say something.
     is_path: bool,
     does: Does,
@@ -65,7 +67,17 @@ impl MenuItem {
     fn of(label: impl Into<SharedString>, does: Does) -> Self {
         let label = label.into();
         let (checked, disabled, is_path) = (false, false, false);
-        Self { label, detail: None, key: None, dot: None, checked, disabled, is_path, does }
+        Self {
+            label,
+            detail: None,
+            key: None,
+            dot: None,
+            checked,
+            disabled,
+            why: None,
+            is_path,
+            does,
+        }
     }
 
     #[must_use]
@@ -97,6 +109,14 @@ impl MenuItem {
     #[must_use]
     pub fn checked(mut self, checked: bool) -> Self {
         self.checked = checked;
+        self
+    }
+
+    /// Greyed where there is a reason, which it says under the pointer.
+    #[must_use]
+    pub fn refused(mut self, why: Option<SharedString>) -> Self {
+        self.disabled = why.is_some();
+        self.why = why;
         self
     }
 
@@ -346,6 +366,7 @@ impl Menu {
             .rounded(px(5.0))
             .text_color(text)
             .when(chosen, |line| line.bg(theme.accent))
+            .when_some(item.why.clone(), |line, why| line.tooltip(crate::tip(why, theme)))
             .child(div().flex().justify_center().w(px(10.0)).child(mark))
             .child(match item.is_path {
                 true => label.whitespace_nowrap().text_ellipsis_middle(),

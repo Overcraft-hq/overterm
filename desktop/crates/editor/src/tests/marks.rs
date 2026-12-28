@@ -123,8 +123,8 @@ fn nothing_is_done_while_it_isnt_seen(cx: &mut TestAppContext) {
     assert_eq!((marks(&pane, cx), asked(&pane, cx)), ("+0..1".into(), 3));
 }
 
-const NEXT: &str = "alt-f5";
-const PREVIOUS: &str = "shift-alt-f5";
+pub(super) const NEXT: &str = if cfg!(target_os = "linux") { "f7" } else { "alt-f5" };
+const PREVIOUS: &str = if cfg!(target_os = "linux") { "shift-f7" } else { "shift-alt-f5" };
 
 #[gpui::test]
 fn from_one_change_to_the_next(cx: &mut TestAppContext) {

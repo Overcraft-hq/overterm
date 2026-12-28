@@ -20,6 +20,7 @@ pub(crate) fn one_closed(os: Os) -> (Computer, Context) {
         title: Title::masked("api", &crate::made::Bullets),
         checkout: Some(CHECKOUT.to_owned()),
         agent: Some(Agent::Claude),
+        unknown: crate::context::Unknown::default(),
         closed: Timestamp::constant(1_700_000_000, 0),
     });
     (computer, context)
@@ -253,5 +254,8 @@ fn the_launch_tells_an_earlier_run_from_a_test() {
     assert!(detail.contains("Not in Stop All"), "{detail}");
     let stops = found.earlier.iter().filter(|found| found.stops).count();
     assert_eq!((stops, found.earlier.len()), (3, 5));
-    assert!(AtLaunch::default().is_empty());
+    let one = found.earlier[0].id;
+    let less = found.clone().without(|it| it == one);
+    assert_eq!(less.all().count(), found.all().count() - 1);
+    assert!(found.without(|_| true).is_empty());
 }

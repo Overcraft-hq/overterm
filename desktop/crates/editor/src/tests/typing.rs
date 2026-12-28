@@ -4,7 +4,7 @@ use gpui::{ClipboardItem, TestAppContext};
 use overterm_syntax::Language;
 
 use super::{of_text, select, shown};
-use crate::{EditorEvent, Options, Shape};
+use crate::{CopyLinesDown, EditorEvent, Options, Shape};
 
 #[gpui::test]
 fn typed_indented_and_undone(cx: &mut TestAppContext) {
@@ -35,11 +35,11 @@ fn the_commands_have_their_keys(cx: &mut TestAppContext) {
     let key = |mac: &'static str, other: &'static str| {
         if cfg!(target_os = "macos") { mac } else { other }
     };
-    let copy = if cfg!(target_os = "linux") { "ctrl-shift-alt-down" } else { "shift-alt-down" };
     let steps = [
         (key("cmd-/", "ctrl-/"), "// |one\ntwo\nthree\n"),
         ("alt-down", "two\n// |one\nthree\n"),
-        (copy, "two\n// one\n// |one\nthree\n"),
+        // On Linux that key is another command's, and this one has none.
+        ("shift-alt-down", "two\n// one\n// |one\nthree\n"),
         (key("cmd-shift-k", "ctrl-shift-k"), "two\n// one\nthr|ee\n"),
         (key("cmd-enter", "ctrl-enter"), "two\n// one\nthree\n|\n"),
         ("tab", "two\n// one\nthree\n    |\n"),
@@ -48,7 +48,11 @@ fn the_commands_have_their_keys(cx: &mut TestAppContext) {
         (key("cmd-shift-enter", "ctrl-shift-enter"), "two\n// one\n|\n\nthree\n"),
     ];
     for (keys, after) in steps {
-        cx.simulate_keystrokes(keys);
+        if keys == "shift-alt-down" && cfg!(target_os = "linux") {
+            cx.dispatch_action(CopyLinesDown);
+        } else {
+            cx.simulate_keystrokes(keys);
+        }
         assert_eq!(shown(&pane, cx), after, "after {keys}");
     }
 }
