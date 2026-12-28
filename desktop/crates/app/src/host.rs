@@ -33,6 +33,7 @@ use overterm_info::{Seen, Shown, TabInfo};
 use overterm_kubernetes::{KUBERNETES, Kubernetes, Typed};
 use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
 use overterm_platform::Folder;
+use overterm_settings_page::SETTINGS;
 use overterm_tasks_view::{BOARD, COMPARISON};
 use overterm_terminal::{Named, TerminalPane, TerminalSettings};
 use overterm_terraform_view::{PLAN, Plans, ROOTS, Roots};
@@ -56,7 +57,8 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 18] = [
+pub static PANELS: [&About; 19] = [
+    &SETTINGS,
     &FILES,
     &TAB_LIST,
     &INBOX,
@@ -121,6 +123,20 @@ impl Host for Editing {
         let pane = self.terminal(directory, window, cx)?;
         self.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, false, cx));
         Ok(pane)
+    }
+
+    fn palette(&self, workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+        use overterm_palette_view::rows::{self, Set};
+        let own = self.settings.clone();
+        let set: Set =
+            Rc::new(move |key, value, cx| own.update(cx, |it, cx| it.set(key, value, cx)));
+        let settings = self.settings.read(cx);
+        let open: rows::Open = Rc::new(overterm_settings_page::open_at);
+        let extra = rows::setting_entries(&|key| settings.value(key), &set, &open);
+        let now = settings.value(rows::THEME).and_then(|it| it.as_str().map(str::to_owned));
+        let user = crate::config::places(&self.launch.platform).themes;
+        let themes = rows::theme_entries(user, now, set, cx);
+        overterm_palette_view::toggle(workspace, extra, vec![themes], window, cx);
     }
 
     fn new_task(&self, workspace: &Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
@@ -254,7 +270,13 @@ impl Host for Editing {
         let readings = self.panes.read(cx).readings().clone();
         let browser = BrowserPanel::new(wishes, store, window, cx)
             .with_servers(crate::browsing::servers(readings), cx);
+        let page = crate::settings::Page {
+            settings: self.settings.clone(),
+            themes: crate::config::places(&self.launch.platform).themes,
+        };
+        let settings = overterm_settings_page::Settings::new(page, window, cx);
         vec![
+            Rc::new(settings),
             Rc::new(files),
             Rc::new(TabList::new(cx)),
             Rc::new(Inbox::showing(left_behind, cx)),

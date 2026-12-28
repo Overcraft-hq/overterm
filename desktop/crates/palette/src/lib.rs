@@ -1,0 +1,161 @@
+//! ⌘K: one list of everything to go to or to do, laid over the window
+//! (docs/rust.md, The command palette). Its rows are the window's
+//! (`Workspace::ask_rows`) and what the app adds beside them — settings,
+//! themes —; how they are ranked and what a row says is `overterm-palette`'s,
+//! which the Swift app's answers hold to.
+//!
+//! - **It asks as it opens**, before it takes the keyboard: what can be done is
+//!   up to what has that. What is still being read comes in as it is read, and
+//!   the reading ends with the list.
+//! - **A tab of the field is a group** (`Group::SCOPES`), shown only while it
+//!   has a row; ⇥ steps from All to the next.
+//! - **Return does the row**, the list gone first so a command is done to what
+//!   had the keyboard; ⌥Return its second verb, where it has one. A row with
+//!   choices lists them in its place.
+
+pub mod rows;
+mod view;
+
+#[cfg(test)]
+mod tests;
+
+use std::rc::Rc;
+
+use gpui::{App, Context, SharedString, Task, Window};
+use overterm_palette::rank::{Group, Ranked};
+use overterm_window::{Row, RowKind, Workspace};
+
+pub use view::Palette;
+
+/// What a row does.
+pub type Run = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// What Return does on a row.
+#[derive(Clone)]
+pub enum Does {
+    Run(Run),
+    /// Lists these in its place.
+    Choose(Vec<Entry>),
+}
+
+/// One row of the list.
+#[derive(Clone)]
+pub struct Entry {
+    pub group: Group,
+    /// The same for the same thing the next time.
+    pub id: String,
+    pub title: SharedString,
+    /// Where it is, or how it stands.
+    pub subtitle: Option<String>,
+    /// More it is found by, never shown.
+    pub keywords: Option<String>,
+    /// The key that does it now, as a person reads one.
+    pub key: Option<String>,
+    /// What Return does, in the foot's words; "Open" where none is said.
+    pub verb: Option<&'static str>,
+    pub does: Does,
+    /// What ⌥Return does, and its words.
+    pub alternate: Option<(&'static str, Run)>,
+    /// Marked as gone wrong: a command that failed.
+    pub is_failed: bool,
+}
+
+impl Entry {
+    pub fn new(
+        group: Group,
+        id: impl Into<String>,
+        title: impl Into<SharedString>,
+        run: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        Self {
+            group,
+            id: id.into(),
+            title: title.into(),
+            subtitle: None,
+            keywords: None,
+            key: None,
+            verb: None,
+            does: Does::Run(Rc::new(run)),
+            alternate: None,
+            is_failed: false,
+        }
+    }
+
+    #[must_use]
+    pub fn subtitle(mut self, subtitle: impl Into<String>) -> Self {
+        self.subtitle = Some(subtitle.into()).filter(|it: &String| !it.is_empty());
+        self
+    }
+
+    #[must_use]
+    pub fn keywords(mut self, keywords: impl Into<String>) -> Self {
+        self.keywords = Some(keywords.into()).filter(|it: &String| !it.is_empty());
+        self
+    }
+
+    /// One of the window's rows, in the group the palette shows it in: a
+    /// command or a preset is an action, an agent is in a tab, a task or a
+    /// checkout a worktree, a port is Activity's.
+    pub fn of_row(row: &Row) -> Self {
+        let group = match row.kind {
+            RowKind::Command | RowKind::Preset => Group::Action,
+            RowKind::Tab | RowKind::Agent => Group::Tab,
+            RowKind::Task | RowKind::Checkout => Group::Worktree,
+            RowKind::Port => Group::Activity,
+        };
+        let done = row.clone();
+        let mut entry = Self::new(group, row.id.clone(), row.title.clone(), move |window, cx| {
+            done.run(window, cx);
+        });
+        entry.subtitle = row.detail.as_ref().map(ToString::to_string);
+        entry.key = row.key.clone();
+        entry
+    }
+}
+
+impl Ranked for Entry {
+    fn group(&self) -> Group {
+        self.group
+    }
+
+    fn title(&self) -> &str {
+        &self.title
+    }
+
+    fn subtitle(&self) -> Option<&str> {
+        self.subtitle.as_deref()
+    }
+
+    fn keywords(&self) -> Option<&str> {
+        self.keywords.as_deref()
+    }
+}
+
+/// Lays the list over the window with the window's rows and `extra` beside
+/// them, `reading` added as each comes; again, while it lies there, it goes.
+pub fn toggle(
+    workspace: &mut Workspace,
+    extra: Vec<Entry>,
+    reading: Vec<Task<Vec<Entry>>>,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let before = workspace.laid_over().and_then(|it| it.clone().downcast::<Palette>().ok());
+    if before.is_some() {
+        return workspace.end_over(window, cx);
+    }
+    let rows = workspace.ask_rows(window, cx);
+    let mut entries: Vec<Entry> = rows.at_hand.iter().map(Entry::of_row).collect();
+    entries.extend(extra);
+    let mut all_reading: Vec<Task<Vec<Entry>>> = rows
+        .reading
+        .into_iter()
+        .map(|task| cx.spawn(async move |_, _| task.await.iter().map(Entry::of_row).collect()))
+        .collect();
+    all_reading.extend(reading);
+    let theme = *workspace.theme();
+    let this = cx.weak_entity();
+    let view =
+        gpui::AppContext::new(cx, |cx| Palette::new(this, theme, entries, all_reading, window, cx));
+    workspace.lay_over(&view, window, cx);
+}

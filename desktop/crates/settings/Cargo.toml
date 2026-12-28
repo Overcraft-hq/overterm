@@ -1,0 +1,23 @@
+[package]
+name = "overterm-settings-page"
+description = "Settings as a page of the window: every setting by its section, searched, set in place; the themes' gallery; the commands' keys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+overterm-field = { path = "../field" }
+overterm-settings = { path = "../../../core/crates/settings" }
+overterm-themes = { path = "../../../core/crates/themes" }
+overterm-window = { path = "../window" }
+
+[dev-dependencies]
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
+gpui = { workspace = true, features = ["test-support"] }
+overterm-terminal = { path = "../terminal", features = ["test-support"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true
