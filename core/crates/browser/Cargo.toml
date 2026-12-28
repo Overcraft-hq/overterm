@@ -10,6 +10,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# A field's name that says it holds a secret.
+regex.workspace = true
 # A tool's arguments are described as JSON Schema.
 serde_json.workspace = true
 

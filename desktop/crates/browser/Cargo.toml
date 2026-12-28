@@ -12,12 +12,15 @@ workspace = true
 [dependencies]
 futures.workspace = true
 gpui.workspace = true
+overterm-bridge = { path = "../../../core/crates/bridge" }
 overterm-browser = { path = "../../../core/crates/browser" }
 overterm-field = { path = "../field" }
 overterm-layout = { path = "../../../core/crates/layout" }
+overterm-masking = { path = "../../../core/crates/masking" }
 overterm-settings = { path = "../../../core/crates/settings" }
 overterm-webview = { path = "../webview" }
 overterm-window = { path = "../window" }
+serde_json.workspace = true
 
 [dev-dependencies]
 ghostty-config = { path = "../../../core/crates/ghostty-config" }

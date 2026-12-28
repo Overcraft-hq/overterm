@@ -4,6 +4,7 @@
 //! WebView2, WebKitGTK — is the desktop's.
 
 pub mod access;
+pub mod agent;
 pub mod agent_hosts;
 pub mod driving;
 pub mod extension_sites;
