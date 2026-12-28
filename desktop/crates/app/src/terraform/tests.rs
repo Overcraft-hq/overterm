@@ -130,6 +130,15 @@ impl Desk {
         assert!(self.git(&["add", "--force", folder]));
     }
 
+    /// The stand-in as terraform-ls, which says nothing and goes on. What counts is that it
+    /// is started.
+    fn has_server(&self, cx: &TestAppContext) {
+        self.says("serve.hangs", "");
+        let program = self.bin.join(format!("terraform{}", std::env::consts::EXE_SUFFIX));
+        let servers = self.editing.terraforms.read_with(cx, |it, _| it.servers.clone());
+        servers.set_program("terraform", Some((program, vec!["serve".to_owned()])));
+    }
+
     /// Until it is known whether all that is there is formatted.
     fn is_checked(&self, cx: &mut TestAppContext) -> bool {
         let passes = |cx: &TestAppContext| {
@@ -344,6 +353,8 @@ fn providers_that_the_repository_brings(cx: &mut TestAppContext) {
     assert!(desk.git(&["add", "--force", "live"]));
     save("#", window, &pane, cx);
     until("said", cx, |cx| desk.says_now(cx) == Says::Carries);
+    // terraform-ls would start it too, so it is one question for both.
+    until("both", cx, |cx| pane.read_with(cx, |it, _| it.awaits_yes()));
     assert!(!cx.has_pending_prompt(), "a save asks nothing");
     let asks = |cx: &mut TestAppContext| {
         let validate = overterm_editor::Command::named("terraform.validate").unwrap();
@@ -354,7 +365,7 @@ fn providers_that_the_repository_brings(cx: &mut TestAppContext) {
     asks(cx);
     let (question, detail) = cx.pending_prompt().unwrap();
     assert!(question.contains("came with the repository"), "{question}");
-    assert!(detail.contains("in live/.terraform, and 1 file there"), "{detail}");
+    assert!(detail.contains("in shop/live/.terraform, and 1 file there"), "{detail}");
     cx.simulate_prompt_answer("Cancel");
     cx.run_until_parked();
     assert_eq!((desk.says_now(cx), desk.count("validate")), (Says::Carries, 1));
@@ -419,6 +430,60 @@ fn the_server_waits_for_the_same_yes(cx: &mut TestAppContext) {
     assert!(detail.contains("in shop/live/.terraform, shop/other/.terraform"), "{detail}");
     cx.simulate_prompt_answer("Start");
     until("both", cx, |cx| desk.says_now(cx) == Says::Valid && !waits(&net, cx));
+}
+
+/// The yes is to what the question said, and what is there by then is another.
+#[gpui::test]
+fn a_provider_that_comes_while_the_question_stands(cx: &mut TestAppContext) {
+    let Some(desk) = Desk::new(&[], cx) else { return };
+    if !desk.has_git() {
+        return;
+    }
+    desk.has_server(cx);
+    desk.brings("other", "one");
+    let (_window, pane) = desk.open("main.tf", "a = 1\n", cx);
+    pane.update(cx, |_, cx| cx.emit(EditorEvent::AllowServer));
+    until("asked", cx, |cx| cx.has_pending_prompt());
+    desk.brings("other", "another");
+    cx.simulate_prompt_answer("Start");
+    until("asked once more", cx, |cx| cx.has_pending_prompt());
+    assert!(pane.read_with(cx, |it, _| it.awaits_yes()));
+    assert_eq!(desk.count("serve"), 0);
+    cx.simulate_prompt_answer("Start");
+    until("it starts", cx, |_| desk.count("serve") == 1);
+    assert!(!cx.has_pending_prompt());
+}
+
+/// It would start what it finds, any moment.
+#[gpui::test]
+fn a_provider_that_comes_while_the_server_runs(cx: &mut TestAppContext) {
+    let Some(desk) = Desk::new(&[], cx) else { return };
+    if !desk.has_git() {
+        return;
+    }
+    desk.has_server(cx);
+    let running = || desk.editing.launch.processes.running().len();
+    let file = desk.folder.join("main.tf");
+    fs::write(&file, "a = 1\n").unwrap();
+    let first = First::File(file);
+    let window = cx.add_window(|window, cx| workspace(&desk.editing, first, window, cx));
+    until("it starts", cx, |_| desk.count("serve") == 1);
+    let pane = window.update(cx, |it, _, cx| {
+        document_of(it.front_item().unwrap()).unwrap().read(cx).editor().cloned().unwrap()
+    });
+    let pane = pane.unwrap();
+    let waits = |cx: &mut TestAppContext| pane.read_with(cx, |it, _| it.awaits_yes());
+    assert!(!waits(cx));
+    for (provider, starts) in [("one", 2), ("another", 3)] {
+        desk.brings("other", provider);
+        until("it is ended", cx, |cx| waits(cx) && running() == 0);
+        assert!(!cx.has_pending_prompt(), "nobody is asked before they want it");
+        pane.update(cx, |_, cx| cx.emit(EditorEvent::AllowServer));
+        until("asked", cx, |cx| cx.has_pending_prompt());
+        cx.simulate_prompt_answer("Start");
+        until("it starts again", cx, |_| desk.count("serve") == starts);
+    }
+    assert!(!waits(cx));
 }
 
 /// A save asks nothing, and a press while it is at work is still one.

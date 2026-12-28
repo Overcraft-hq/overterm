@@ -102,7 +102,7 @@ impl Checkouts {
 
 /// Where git keeps what is this checkout's alone: a worktree's is in the repository that it
 /// is of.
-fn own_folder(top: &Path) -> Option<PathBuf> {
+pub(crate) fn own_folder(top: &Path) -> Option<PathBuf> {
     let git = top.join(".git");
     if git.is_dir() {
         return Some(git);

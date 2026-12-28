@@ -16,10 +16,11 @@
 //!   open, and those of the whole checkout: it isn't started either until then.
 
 mod around;
+mod follows;
 pub mod known;
 mod losses;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -41,6 +42,7 @@ use overterm_text::Rope;
 
 use crate::settings::{Changed, Settings};
 pub use around::Beside;
+use follows::Follows;
 pub use losses::register as asks_before_a_close;
 
 /// What the repository brings of the programs there. It waits for git.
@@ -169,11 +171,32 @@ struct Scope {
 /// Whether terraform-ls may start for the files of a folder.
 #[derive(Default)]
 struct Served {
+    /// The folder that the server is started for, once that is known.
+    root: Option<PathBuf>,
     /// None while it is looked at for the first time.
     looked: Option<Option<Carried>>,
     looking: Option<Task<()>>,
     /// It was just looked at, and the panes are being told.
     is_now: bool,
+}
+
+/// The panes that ask now whether their servers may start.
+#[derive(Default)]
+struct Told {
+    panes: Vec<Entity<EditorPane>>,
+    /// The one that they had has been ended.
+    is_over: bool,
+}
+
+/// Whom to ask about what a repository brings, and the folder that it is for.
+type Asks = (PathBuf, WeakEntity<EditorPane>);
+
+/// A look that is on its way.
+#[derive(Default)]
+struct Again {
+    /// Something came meanwhile: what it finds may be old.
+    is_old: bool,
+    asks: Option<Asks>,
 }
 
 /// What a pane showed when something ran.
@@ -191,8 +214,13 @@ pub struct Terraforms {
     environment: Environment,
     home: PathBuf,
     settings: Entity<Settings>,
+    servers: Arc<Servers>,
     /// By the folders of the files that are open.
     served: HashMap<PathBuf, Served>,
+    /// What comes to the folders that the servers are started for.
+    follows: Follows,
+    /// Those that are looked at again.
+    looking: HashMap<PathBuf, Again>,
     /// What was agreed to here, where it was said that they get no credentials. A yes to a
     /// plan's or an agent's is one for these too, and never the other way.
     agreed: Agreed,
@@ -231,6 +259,7 @@ impl Terraforms {
         let home = platform.folders().path(Folder::Home).to_owned();
         // terraform-ls runs the one that is run here.
         servers.set_terraform(program(settings.read(cx)));
+        let own = servers.clone();
         let servers = servers.clone();
         cx.subscribe(settings, move |settings, Changed(keys), cx| {
             if keys.contains("terraform.path") {
@@ -238,14 +267,17 @@ impl Terraforms {
             }
         })
         .detach();
-        cx.new(|_| Self {
+        cx.new(|cx| Self {
             runs,
             session,
             processes,
             environment,
+            follows: Follows::new(&home, cx),
             home,
             settings: settings.clone(),
+            servers: own,
             served: HashMap::new(),
+            looking: HashMap::new(),
             agreed: Agreed::default(),
             modules: HashMap::new(),
             scopes: HashMap::new(),
@@ -273,6 +305,7 @@ impl Terraforms {
         this.update(cx, |it, cx| {
             it.panes.retain(|it| it.upgrade().is_some());
             it.panes.push(pane.downgrade());
+            cx.observe_release(pane, |it, _, cx| it.let_go_later(cx)).detach();
             cx.subscribe(pane, Self::hears).detach();
         });
     }
@@ -462,18 +495,19 @@ impl Terraforms {
                 Ok(Some(answer)) => answer.await == Ok(0),
                 _ => false,
             };
-            let waiting = this.update(cx, |it, cx| {
+            let _ = this.update(cx, |it, cx| {
                 it.modules.entry(folder.clone()).or_default().asking = false;
                 if !is_yes {
-                    return Vec::new();
+                    return;
                 }
                 it.agreed.add(&carried);
+                // Another may have come while the question stood. Validate looks again by
+                // itself; the servers that wait are asked about once more.
+                it.look_again_at_all((!validates).then(|| (folder.clone(), pane.clone())), cx);
                 if validates {
                     it.validate(&folder, Some(pane), cx);
                 }
-                it.told_now(None, cx)
             });
-            Self::tell_servers(&this, waiting.unwrap_or_default(), cx);
         })
         .detach();
     }
@@ -511,18 +545,34 @@ impl Terraforms {
         }
         // Whatever it was the last time, somebody may have pulled another since.
         if served.looking.is_none() {
-            let (processes, environment) = (self.processes.clone(), self.environment.clone());
-            let file = file.to_owned();
-            let looks = cx.background_executor().spawn(async move {
+            let (file, follows) = (file.to_owned(), self.follows.clone());
+            let finds = cx.background_executor().spawn(async move {
                 let root = Servers::starts_providers_in(&file)?;
-                carried(&root, true, &processes, &environment)
+                // From before it is looked at: nothing that comes later goes unheard.
+                follows.follow(&root);
+                Some(root)
             });
             served.looking = Some(cx.spawn(async move |this, cx| {
-                let looked = looks.await;
+                let root = finds.await;
+                let looks = this.update(cx, |it, cx| {
+                    let root = root.clone()?;
+                    Some(it.looks_at(&root, cx))
+                });
+                let looked = match looks {
+                    Ok(Some(looks)) => looks.await,
+                    _ => None,
+                };
                 let waiting = this.update(cx, |it, cx| {
                     let served = it.served.entry(folder.clone()).or_default();
-                    (served.looked, served.looking) = (Some(looked), None);
-                    it.told_now(Some(&folder), cx)
+                    (served.root, served.looking) = (root.clone(), None);
+                    match root {
+                        Some(root) => it.settle(&root, looked, Some(&folder), cx),
+                        None => {
+                            served.looked = Some(None);
+                            let panes = it.told_now(|of, _| of == folder, cx);
+                            Told { panes, is_over: false }
+                        }
+                    }
                 });
                 Self::tell_servers(&this, waiting.unwrap_or_default(), cx);
             }));
@@ -530,10 +580,102 @@ impl Terraforms {
         if may == Permission::Given { Permission::Looking } else { may }
     }
 
-    /// The panes in `folder`, or in all, that hear now whether their servers may start.
-    fn told_now(&mut self, folder: Option<&Path>, cx: &App) -> Vec<Entity<EditorPane>> {
-        for (of, served) in &mut self.served {
-            served.is_now = served.looked.is_some() && folder.is_none_or(|it| it == of);
+    fn looks_at(&self, root: &Path, cx: &App) -> Task<Option<Carried>> {
+        let (processes, environment) = (self.processes.clone(), self.environment.clone());
+        let root = root.to_owned();
+        cx.background_executor()
+            .spawn(async move { carried(&root, true, &processes, &environment) })
+    }
+
+    /// What the repository brings in `root` is this now. A server that runs there may start it
+    /// any moment, so where nobody has said yes to it that is ended, and the panes wait for
+    /// the yes. Else those hear that wait for one, and those of `asking`, who began it.
+    fn settle(
+        &mut self,
+        root: &Path,
+        looked: Option<Carried>,
+        asking: Option<&Path>,
+        cx: &mut Context<Self>,
+    ) -> Told {
+        let may = looked.as_ref().is_none_or(|it| self.is_agreed(it));
+        self.follows.knows(root, looked.as_ref());
+        for served in self.served.values_mut().filter(|it| it.root.as_deref() == Some(root)) {
+            served.looked = Some(looked.clone());
+        }
+        if may {
+            self.servers.release_providers(root);
+        } else {
+            self.servers.hold_providers(root);
+        }
+        let mut panes = self.told_now(|_, it| it.root.as_deref() == Some(root), cx);
+        // The others know already.
+        panes.retain(|it| {
+            let pane = it.read(cx);
+            let is_asking = asking.is_some() && pane.file().and_then(Path::parent) == asking;
+            is_asking || pane.awaits_yes() == may
+        });
+        Told { panes, is_over: !may }
+    }
+
+    fn is_agreed(&self, carried: &Carried) -> bool {
+        self.agreed.has(carried) || self.session.agreed().has(carried)
+    }
+
+    /// Something came to `root`, or may have. `asks`: whom to ask, where there is something
+    /// that they haven't said yes to.
+    fn look_again(&mut self, root: PathBuf, asks: Option<Asks>, cx: &mut Context<Self>) {
+        if let Some(again) = self.looking.get_mut(&root) {
+            again.is_old = true;
+            again.asks = asks.or(again.asks.take());
+            return;
+        }
+        self.looking.insert(root.clone(), Again { is_old: false, asks });
+        cx.spawn(async move |this, cx| {
+            loop {
+                let Ok(looks) = this.update(cx, |it, cx| it.looks_at(&root, cx)) else { return };
+                let looked = looks.await;
+                let told = this.update(cx, |it, cx| it.settle(&root, looked.clone(), None, cx));
+                let Ok(told) = told else { return };
+                Self::tell_servers(&this, told, cx);
+                let is_done = this.update(cx, |it, cx| {
+                    if it.looking.get_mut(&root).is_some_and(|it| std::mem::take(&mut it.is_old)) {
+                        return false;
+                    }
+                    let asks = it.looking.remove(&root).and_then(|it| it.asks);
+                    let new = looked.filter(|new| !it.is_agreed(new));
+                    if let Some((new, (folder, pane))) = new.zip(asks) {
+                        it.ask(&folder, new, false, pane, cx);
+                    }
+                    true
+                });
+                if is_done.unwrap_or(true) {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// The person has said yes to something: whether that is all, wherever a server waits.
+    /// `asks` as in [`look_again`](Self::look_again), with the folder that it was for.
+    fn look_again_at_all(&mut self, asks: Option<Asks>, cx: &mut Context<Self>) {
+        let own = asks.as_ref().and_then(|it| self.served.get(&it.0)?.root.clone());
+        let waits = self.served.values().filter(|it| matches!(it.looked, Some(Some(_))));
+        let roots: BTreeSet<PathBuf> = waits.filter_map(|it| it.root.clone()).collect();
+        for root in roots {
+            let asks = asks.clone().filter(|_| own.as_ref() == Some(&root));
+            self.look_again(root, asks, cx);
+        }
+    }
+
+    /// The panes of the folders `of` that hear now whether their servers may start.
+    fn told_now(
+        &mut self,
+        of: impl Fn(&Path, &Served) -> bool,
+        cx: &App,
+    ) -> Vec<Entity<EditorPane>> {
+        for (folder, served) in &mut self.served {
+            served.is_now = served.looked.is_some() && of(folder, served);
         }
         let is_one = |it: &Entity<EditorPane>| {
             let of = it.read(cx).file().and_then(Path::parent);
@@ -543,9 +685,12 @@ impl Terraforms {
     }
 
     /// They ask again whether they may, which can't be while this is at work.
-    fn tell_servers(this: &WeakEntity<Self>, panes: Vec<Entity<EditorPane>>, cx: &mut AsyncApp) {
-        for pane in panes {
-            pane.update(cx, |pane, cx| pane.serve(cx));
+    fn tell_servers(this: &WeakEntity<Self>, told: Told, cx: &mut AsyncApp) {
+        for pane in told.panes {
+            pane.update(cx, |pane, cx| match told.is_over {
+                true => pane.serve_anew(cx),
+                false => pane.serve(cx),
+            });
         }
         let _ = this.update(cx, |it, _| it.served.values_mut().for_each(|it| it.is_now = false));
     }
