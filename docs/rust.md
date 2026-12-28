@@ -76,6 +76,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/notify` | what the system tells the person of a tab that needs him: which notice, its words and buttons, until when, on each system |
 | `desktop/crates/field` | one line to type in; Undo, Copy and their like, one set for all that has the keyboard |
 | `desktop/crates/ask` | what an agent asks the person, as a card over its pane: what is an answer and what is none |
+| `desktop/crates/agents` | the agents of every window at a glance, a card a tab, and the board of tasks as the page's other view |
 | `desktop/crates/tasks` | New Task's sheet: what is asked, what is said while it is typed, the worktree made; the board of all tasks, and agents compared |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders, Overterm's own small files |
@@ -1860,6 +1861,33 @@ card says what is `overterm_agents::inbox`, the list and the view are
 - After the last answer the keyboard is the tab's again.
 - The choices stand in the agent's order, by their numbers as on its screen.
 
+### The agents at a glance
+
+⇧⌘A (Ctrl+Shift+X, then Shift+A): every tab of every window as a card, over the
+tabs. `t` leads to the board of tasks and back. It is one page with two views, and
+it opens with the agents until a person leaves it at the tasks: who opens it looks
+for who waits for him, and the board tells of one repository what is to be done with
+its worktrees. What a card says, and which comes first, is `overterm_agents::card`;
+the page is `desktop/crates/agents`, and what only the app knows it asks of `Source`.
+In what is remembered, and among a person's keys, it has the board's name.
+
+- **A question on a card is the Inbox's own** (`overterm_inbox::Asked`): which there
+  is, by `overterm_agents::inbox`, what must have been in sight before a yes, by
+  `Question::may_take`, and the answer by `Workspace::answer_agent`. A reply in words
+  is given in the Inbox or in the tab. The digits lead to a card's tab and never
+  answer: a choice is pressed, or taken from the card's menu.
+- **What an agent does is its log's** (`overterm_info::Logs::doing`), and only where it
+  is certain which log is its own: a Claude Code writes down its conversation, of two
+  Codexes in one folder nobody can say, and one that wasn't written to since the Codex
+  began is another's. Then the last lines of its screen are there, and a sentence that
+  says what they are.
+- What it uses is of it and all below it (`overterm_activity::tab::AgentUses`): CPU,
+  memory, both over 15 minutes, and what it serves. What isn't known isn't there; it
+  is never a zero.
+- **It reads only while the cards are on screen**: every two seconds, and after a
+  change of any window. The view that isn't shown reads nothing, and what was read is
+  let go of as the page goes.
+
 ### What the app says of a pane
 
 `Host::says_of` gives words for a pane's bar, with all of each over it, and
@@ -2207,7 +2235,7 @@ takes it back; any other key goes to the program, the first one before it.
 | Tab Info | ⌃⌘I | Ctrl+Shift+X, T | ours |
 | Kubernetes, Terraform | ⌥⌘J, ⌥⌘E | Ctrl+Shift+X, then J, E | ours |
 | Inbox | ⌘I | Ctrl+Shift+X, I | ours |
-| Tasks, the agents’ board | ⇧⌘A | Ctrl+Shift+X, Shift+A | ours |
+| Agents, and their tasks | ⇧⌘A | Ctrl+Shift+X, Shift+A | ours |
 | Every tab at once | ⇧⌘E | Ctrl+Shift+X, O | ours |
 | Back, forward over tabs | ⌃⌘[, ⌃⌘] | Ctrl+Shift+[, Ctrl+Shift+] | ours |
 | The next that needs you | ⌥⌘↓ | Ctrl+Shift+Y | ours |
@@ -2316,7 +2344,7 @@ it.
 | | Tab Peek | ⇧⌘E | the strip has two tabs | Ctrl+Shift+X, then O |
 | | Toggle Sidebar; Files; Tab List | ⌘B | always | Ctrl+Shift+B; the rail |
 | | Inbox | ⌘I | always | Ctrl+Shift+X, then I; the tray at the strip's end |
-| | Tasks; Compare Agents | ⇧⌘A | always | Ctrl+Shift+X, then Shift+A; the rail |
+| | Agents, and their tasks; Compare Agents | ⇧⌘A | always | Ctrl+Shift+X, then Shift+A; the rail |
 | | Activity; Activity Switcher; Activity: Listening; Free a Port…; Tell Me When a Port Listens…; Open a Port When It Listens…; Tell Me When a Port Is Free… | ⌥⌘A; ⌃⌘A | always | Ctrl+Shift+X, then A; Ctrl+Shift+G, then A; the rail's foot |
 | | Kubernetes | ⌥⌘J | always | Ctrl+Shift+X, then J; the rail |
 | | Terraform; Terraform Plan | ⌥⌘E | always | Ctrl+Shift+X, then E; the rail |

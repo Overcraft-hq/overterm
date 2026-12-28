@@ -4581,6 +4581,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-agents-view"
+version = "0.0.0"
+dependencies = [
+ "ghostty-config",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "jiff 1.1.1",
+ "overterm-activity",
+ "overterm-agents",
+ "overterm-chart-view",
+ "overterm-fonts",
+ "overterm-inbox",
+ "overterm-info",
+ "overterm-layout",
+ "overterm-resource-list",
+ "overterm-tasks",
+ "overterm-tasks-view",
+ "overterm-terminal",
+ "overterm-window",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-answers"
 version = "0.0.0"
 dependencies = [
@@ -4626,6 +4652,7 @@ dependencies = [
  "overterm-activity-page",
  "overterm-agent-tools",
  "overterm-agents",
+ "overterm-agents-view",
  "overterm-ask",
  "overterm-bridge",
  "overterm-bundle",

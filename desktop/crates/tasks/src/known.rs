@@ -91,8 +91,8 @@ pub struct Known {
     pub(crate) tabs: Vec<Tab<TabId>>,
     /// Which one the comparison shows, once somebody chose.
     pub(crate) comparison: Option<String>,
-    /// The board, the comparison.
-    shown: [bool; 2],
+    /// The board, the comparison, the agents' cards.
+    shown: [bool; 3],
     looking: Option<Task<()>>,
     reading: Option<Task<()>>,
     is_due: bool,
@@ -104,6 +104,7 @@ pub struct Known {
 pub(crate) enum Viewer {
     Board,
     Comparison,
+    Cards,
 }
 
 impl Known {
@@ -117,7 +118,7 @@ impl Known {
             read: None,
             tabs: Vec::new(),
             comparison: None,
-            shown: [false; 2],
+            shown: [false; 3],
             looking: None,
             reading: None,
             is_due: false,
@@ -134,6 +135,29 @@ impl Known {
         self.read.as_ref().map(|it| rows(&it.tasks, &it.worktrees, &self.tabs)).unwrap_or_default()
     }
 
+    /// For a list of the agents, which says what each was begun for: on screen or not.
+    pub fn show_cards(&mut self, shown: bool, cx: &mut Context<Self>) {
+        self.set_shown(Viewer::Cards, shown, cx);
+    }
+
+    /// What was asked of the agent in this tab, where that was a task's.
+    pub fn task_of(&self, tab: TabId) -> Option<&str> {
+        let folder = &self.tabs.iter().find(|it| it.id == tab)?.folder;
+        let tasks = self.read.as_ref()?.tasks.iter().filter(|it| !it.is_archived());
+        let around = tasks.filter(|it| folder.starts_with(&it.worktree));
+        let task = around.max_by_key(|it| it.worktree.components().count())?;
+        Some(task.text.trim()).filter(|it| !it.is_empty())
+    }
+
+    /// The tasks whose tab was closed, and which can be gone on with.
+    pub fn without_tab(&self) -> usize {
+        let rows = self.rows();
+        let is_one = |it: &&Row<'_, TabId>| {
+            it.tab.is_none() && it.task.is_some() && it.column != Column::Archived
+        };
+        rows.iter().filter(is_one).count()
+    }
+
     pub(crate) fn is_away(&self, worktree: &Path) -> bool {
         self.read.as_ref().is_some_and(|it| it.away.contains(worktree))
     }
@@ -147,7 +171,7 @@ impl Known {
 
     pub(crate) fn set_shown(&mut self, who: Viewer, shown: bool, cx: &mut Context<Self>) {
         self.shown[who as usize] = shown;
-        if self.shown == [false; 2] {
+        if self.shown == [false; 3] {
             self.following.clear();
             (self.looking, self.reading, self.is_due) = (None, None, false);
         } else if self.looking.is_none() {
@@ -164,7 +188,7 @@ impl Known {
 
     /// Reads the disk again, once for all that asked meanwhile.
     pub(crate) fn reads(&mut self, cx: &mut Context<Self>) {
-        if self.shown == [false; 2] {
+        if self.shown == [false; 3] {
             return;
         }
         if self.reading.is_some() {

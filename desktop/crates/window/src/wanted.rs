@@ -73,25 +73,39 @@ pub struct Waits {
 /// All of them, in the order of the windows and their tabs. A muted one too: who
 /// looks at the list asks for it.
 pub fn waits(cx: &App) -> Vec<Waits> {
+    let mut all = every_tab(cx);
+    all.retain(|it| has_a_word(&it.attention));
+    all
+}
+
+/// Something waits there, whether the person has seen it or not.
+fn has_a_word(it: &Attention) -> bool {
     const STANDING: [Source; 3] = [Source::Tool, Source::Terraform, Source::Checks];
+    it.needs_you() || STANDING.iter().any(|from| it.standing(*from).is_some())
+}
+
+/// Every tab, whether it has something to say or not. Of one that has nothing the pane
+/// is that of its first agent, else the one that the keyboard is in.
+pub fn every_tab(cx: &App) -> Vec<Waits> {
     let windows = windows(cx);
     let mut all = Vec::new();
     for (at, window) in windows.iter().enumerate() {
         let Ok(it) = window.read(cx) else { continue };
         for tab in it.tabs.iter() {
-            let Some(attention) = it.attention(tab.id) else { continue };
-            let stands = STANDING.iter().any(|from| attention.standing(*from).is_some());
-            if !attention.needs_you() && !stands {
-                continue;
-            }
-            let pane = tab.told_by();
+            let attention = it.attention(tab.id).cloned().unwrap_or_default();
+            let runs = |id: &PaneId| it.panes.get(id).is_some_and(|it| it.agent().is_some());
+            let agents = tab.panes.leaves().into_iter().find(runs);
+            let pane = match has_a_word(&attention) || runs(&tab.told_by()) {
+                true => tab.told_by(),
+                false => agents.unwrap_or(tab.focused),
+            };
             let about = it.panes.get(&pane);
             let group = tab.group().and_then(|id| it.tabs.group(id));
             all.push(Waits {
                 tab: tab.id,
                 pane,
                 title: tab.title().to_owned(),
-                attention: attention.clone(),
+                attention,
                 agent: about.and_then(Pane::agent).map(known),
                 terminal: about.and_then(|it| it.terminal().cloned()),
                 group: group.map(|it| (it.name.clone(), color(it.color.rgb()))),

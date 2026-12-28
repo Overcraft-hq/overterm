@@ -64,6 +64,10 @@ impl Icon {
     // The islands, and the list of what is in them.
     pub const LIST: Self =
         Self(line!("<path d='M9 6h11M9 12h11M9 18h11M4 6h.1M4 12h.1M4 18h.1'/>"));
+    /// Cards beside each other.
+    pub const GRID: Self = Self(line!(
+        "<path d='M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z'/>"
+    ));
     /// A tray, for what waits.
     pub const INBOX: Self = Self(line!(
         "<path d='M3.5 13.5l3-7A1.5 1.5 0 0 1 7.9 5.5h8.2a1.5 1.5 0 0 1 1.4 1l3 7v4a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z'/><path d='M3.5 13.5h4.8a3.8 3.8 0 0 0 7.4 0h4.8'/>"

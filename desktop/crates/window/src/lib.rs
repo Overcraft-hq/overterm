@@ -120,5 +120,5 @@ pub use session::{LINES, Left, Recalled};
 pub use sidebar::panel_header;
 pub use tab_list::{TAB_LIST, TabList};
 pub use theme::{ChromeTheme, Tone, color, status};
-pub use wanted::{Agents, Waits, go_to_tab, waits, wanted};
+pub use wanted::{Agents, Waits, every_tab, go_to_tab, waits, wanted};
 pub use workspace::{Workspace, performs};

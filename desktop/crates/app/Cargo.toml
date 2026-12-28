@@ -33,6 +33,7 @@ overterm-activity = { path = "../../../core/crates/activity" }
 overterm-activity-page = { path = "../activity" }
 overterm-agent-tools = { path = "../../../core/crates/agent-tools" }
 overterm-agents = { path = "../../../core/crates/agents" }
+overterm-agents-view = { path = "../agents" }
 overterm-ask = { path = "../ask" }
 overterm-bridge = { path = "../../../core/crates/bridge" }
 overterm-command-line = { path = "../../../core/crates/command-line" }
