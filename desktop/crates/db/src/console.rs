@@ -21,7 +21,8 @@ use overterm_database::connection::Connection;
 use overterm_editor::{EditorEvent, EditorPane, Look, Options};
 use overterm_window::{ChromeTheme, Confirmation, Workspace, push};
 
-use crate::grid::{self, Grid};
+use crate::grid::{self, Grid, GridEvent};
+use crate::row::{RowEvent, RowSheet};
 use crate::session::{Ran, Session, State};
 use crate::statements;
 
@@ -58,6 +59,15 @@ pub struct Console {
     theme: ChromeTheme,
     file: Option<PathBuf>,
     _save: Option<Task<()>>,
+    _grid: Option<Subscription>,
+    _resolving: Option<Task<()>>,
+    /// The Server page in the console's place, where its engine has one.
+    pub server: Option<Entity<crate::server::Server>>,
+    pub shows_server: bool,
+    /// The console is on screen: its page shows, and it is the one shown.
+    pub is_shown: bool,
+    /// The row sheet, while it is over the window.
+    pub row: Option<(Entity<RowSheet>, Subscription)>,
     _hears: Vec<Subscription>,
 }
 
@@ -127,6 +137,12 @@ impl Console {
             theme,
             file,
             _save: None,
+            _grid: None,
+            _resolving: None,
+            row: None,
+            server: None,
+            shows_server: false,
+            is_shown: false,
             _hears: hears,
         }
     }
@@ -266,9 +282,10 @@ impl Console {
         let console = cx.weak_entity();
         let limit = self.wishes.row_limit;
         self.status = Some(("Running…".into(), false));
+        let ran_statement = statement.clone();
         let sent = self.session.update(cx, |it, cx| {
             it.run(statement, limit, cx, move |ran, cx| {
-                let _ = console.update(cx, |it, cx| it.answered(ran, cx));
+                let _ = console.update(cx, |it, cx| it.answered(ran_statement, ran, cx));
             })
         });
         if !sent {
@@ -278,13 +295,20 @@ impl Console {
         cx.notify();
     }
 
-    fn answered(&mut self, ran: Ran, cx: &mut Context<Self>) {
+    fn answered(&mut self, statement: String, ran: Ran, cx: &mut Context<Self>) {
         match ran {
             Ran::Answered(result) => {
                 self.status = Some((grid::words(&result), false));
                 if result.has_rows() || !result.columns.is_empty() {
                     let (window, theme) = (self.window.clone(), self.theme);
-                    self.grid = Some(cx.new(|cx| Grid::new(result, window, theme, cx)));
+                    let grid = cx.new(|cx| {
+                        let mut grid = Grid::new(result, window, theme, cx);
+                        grid.statement = statement;
+                        grid
+                    });
+                    self._grid = Some(cx.subscribe(&grid, Self::grid_said));
+                    self.grid = Some(grid.clone());
+                    self.resolve(&grid, cx);
                 }
                 self.next(cx);
             }
@@ -294,6 +318,179 @@ impl Console {
             }
         }
         cx.notify();
+    }
+
+    /// Whether the result's rows can be edited, found off the interface's
+    /// thread: its kind's own way, else the SQL way (one table, its key, its
+    /// columns from the catalog).
+    fn resolve(&mut self, grid: &Entity<Grid>, cx: &mut Context<Self>) {
+        let Some(opened) = self.session.read(cx).opened() else { return };
+        let (statement, result) = {
+            let grid = grid.read(cx);
+            (grid.statement.clone(), grid.result.clone())
+        };
+        let schema = self.session.read(cx).schemas.first().cloned();
+        let work = cx.background_spawn(async move {
+            crate::edit::editable(&opened, &statement, &result, schema).await
+        });
+        let grid = grid.downgrade();
+        self._resolving = Some(cx.spawn(async move |_, cx| {
+            let found = work.await;
+            let _ = grid.update(cx, |it, cx| {
+                it.editable = Some(found);
+                cx.notify();
+            });
+        }));
+    }
+
+    fn grid_said(&mut self, grid: Entity<Grid>, event: &GridEvent, cx: &mut Context<Self>) {
+        match event {
+            GridEvent::EditRow(row) => self.edit_row(grid, *row, cx),
+            GridEvent::Save => self.save(cx),
+        }
+    }
+
+    /// The row's values in a sheet over the window.
+    pub fn edit_row(&mut self, grid: Entity<Grid>, row: usize, cx: &mut Context<Self>) {
+        if let Some(why) = grid.read(cx).refusal() {
+            grid.update(cx, |it, cx| {
+                it.said = Some(why);
+                cx.notify();
+            });
+            return;
+        }
+        let theme = self.theme;
+        let sheet = cx.new(|cx| RowSheet::new(grid, row, theme, cx));
+        let (workspace, handle) = (self.window.clone(), self.handle);
+        let hears = cx.subscribe(&sheet, move |this, _, event, cx| match event {
+            RowEvent::Closed => {
+                this.row = None;
+                let workspace = workspace.clone();
+                cx.defer(move |cx| {
+                    let _ = handle.update(cx, |_, window, cx| {
+                        let _ = workspace.update(cx, |it, cx| it.hide_sheet(window, cx));
+                    });
+                });
+                cx.notify();
+            }
+        });
+        let (view, workspace) = (sheet.clone(), self.window.clone());
+        cx.defer(move |cx| {
+            let first = view.focus_handle(cx);
+            let _ = handle.update(cx, |_, window, cx| {
+                let _ = workspace.update(cx, |it, cx| it.show_sheet(view, first, window, cx));
+            });
+        });
+        self.row = Some((sheet, hears));
+    }
+
+    /// What was changed, asked with every statement shown, then applied
+    /// together and the rows read again. A read-only connection saves
+    /// nothing and isn't asked.
+    pub fn save(&mut self, cx: &mut Context<Self>) {
+        let Some(grid) = self.grid.clone() else { return };
+        if grid.read(cx).edits.is_empty() || self.is_running(cx) {
+            return;
+        }
+        if self.connection.read_only {
+            self.status = Some(("This connection is read-only: nothing is saved.".into(), true));
+            return cx.notify();
+        }
+        let Some(opened) = self.session.read(cx).opened() else { return };
+        let (edits, rows, editable, statement) = {
+            let grid = grid.read(cx);
+            let Some(Ok(editable)) = grid.editable.clone() else { return };
+            (grid.edits.clone(), grid.result.rows.clone(), editable, grid.statement.clone())
+        };
+        let made = cx.background_spawn(async move {
+            crate::edit::confirmation(&opened, &edits, &rows, &editable).await
+        });
+        let (connection, workspace, handle) =
+            (self.connection.clone(), self.window.clone(), self.handle);
+        self._resolving = Some(cx.spawn(async move |this, cx| {
+            let made = made.await;
+            let _ = this.update(cx, |this, cx| match made {
+                Err(why) => {
+                    this.status = Some((why, true));
+                    cx.notify();
+                }
+                Ok((statements, asked)) => {
+                    let confirmation = crate::edit::asked(&connection, asked);
+                    let console = cx.weak_entity();
+                    let answered = move |yes: bool, _: &mut Window, cx: &mut gpui::App| {
+                        if yes {
+                            let _ = console
+                                .update(cx, |it, cx| it.apply_saved(statements, statement, cx));
+                        }
+                    };
+                    cx.defer(move |cx| {
+                        let _ = handle.update(cx, |_, window, cx| {
+                            let _ = workspace.update(cx, |it, cx| {
+                                it.confirm(confirmation, answered, window, cx)
+                            });
+                        });
+                    });
+                }
+            });
+        }));
+    }
+
+    fn apply_saved(
+        &mut self,
+        statements: Vec<overterm_database::editing::EditStatement>,
+        statement: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(opened) = self.session.read(cx).opened() else { return };
+        self.status = Some(("Saving…".into(), false));
+        let work = cx.background_spawn(async move {
+            let editing = opened.driver.editing().ok_or("Its rows aren't edited here.")?;
+            editing.apply(statements).await.map_err(|it| it.to_string())
+        });
+        self._resolving = Some(cx.spawn(async move |this, cx| {
+            let done = work.await;
+            let _ = this.update(cx, |this, cx| {
+                match done {
+                    Ok(()) => {
+                        if let Some(grid) = &this.grid {
+                            grid.update(cx, |it, cx| it.discard(cx));
+                        }
+                        this.status = Some(("Saved.".into(), false));
+                        this.send(vec![statement], cx);
+                    }
+                    Err(why) => this.status = Some((why.to_string(), true)),
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    /// On screen or not: the Server page reads only while it is.
+    pub fn set_shown(&mut self, is_shown: bool, cx: &mut Context<Self>) {
+        self.is_shown = is_shown;
+        let reads = is_shown && self.shows_server;
+        if let Some(server) = &self.server {
+            server.update(cx, |it, cx| it.set_shown(reads, cx));
+        }
+        cx.notify();
+    }
+
+    /// The Server page, or the console again.
+    pub fn toggle_server(&mut self, cx: &mut Context<Self>) {
+        self.shows_server = !self.shows_server;
+        if self.shows_server && self.server.is_none() {
+            let (session, theme) = (self.session.clone(), self.theme);
+            self.server = Some(cx.new(|cx| crate::server::Server::new(session, theme, cx)));
+        }
+        let shown = self.is_shown;
+        self.set_shown(shown, cx);
+    }
+
+    /// Whether its engine has a Server page, as its driver says.
+    pub fn has_server(&self, cx: &gpui::App) -> bool {
+        let opened = self.session.read(cx).opened();
+        opened.is_some_and(|it| it.driver.monitoring().is_some_and(|it| !it.parts().is_empty()))
     }
 
     /// Stop: what waits is let go, and the server asked to stop what runs.
@@ -359,11 +556,58 @@ impl Render for Console {
                 self.connection.read_only.then(|| div().text_color(theme.text3).child("read-only")),
             )
             .child(div().flex_1())
+            .children(self.has_server(cx).then(|| {
+                let words = if self.shows_server { "Console" } else { "Server" };
+                push(words, false, &theme)
+                    .debug_selector(|| "server page".into())
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_server(cx)))
+            }))
             .child(run);
+        let changes = self.grid.as_ref().map(|grid| {
+            let grid = grid.read(cx);
+            (grid.edits.count(), grid.said.clone())
+        });
+        let edits = changes.and_then(|(count, said)| {
+            let said = said.map(|it| div().text_color(theme.text3).child(it));
+            if count == 0 {
+                return said.map(|it| div().flex().flex_none().px(px(10.0)).py(px(4.0)).child(it));
+            }
+            let words = format!("{count} change{} not saved", if count == 1 { "" } else { "s" });
+            let discard = push("Discard", false, &theme).on_click(cx.listener(|this, _, _, cx| {
+                if let Some(grid) = &this.grid {
+                    grid.update(cx, |it, cx| it.discard(cx));
+                }
+            }));
+            let save = push("Save", true, &theme)
+                .debug_selector(|| "save the rows".into())
+                .on_click(cx.listener(|this, _, _, cx| this.save(cx)));
+            Some(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(px(8.0))
+                    .px(px(10.0))
+                    .py(px(4.0))
+                    .child(div().flex_1().child(words))
+                    .children(said)
+                    .child(discard)
+                    .child(save),
+            )
+        });
         let result = match &self.grid {
             Some(grid) => div().flex_1().min_h_0().child(grid.clone()),
             None => div().flex_1(),
         };
+        if let (true, Some(server)) = (self.shows_server, &self.server) {
+            return div()
+                .id("console")
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(bar)
+                .child(div().flex_1().min_h_0().child(server.clone()));
+        }
         div()
             .id("console")
             .capture_key_down(cx.listener(Self::key))
@@ -374,6 +618,7 @@ impl Render for Console {
             .child(div().h(px(220.0)).flex_none().child(self.editor.clone()))
             .child(div().h(px(1.0)).flex_none().bg(theme.border))
             .children(status.map(|it| div().flex().flex_none().px(px(10.0)).py(px(4.0)).child(it)))
+            .children(edits)
             .child(result)
     }
 }

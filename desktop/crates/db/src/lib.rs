@@ -9,6 +9,9 @@
 //! | `form` | what the connection form asks for a kind, and what it reads and writes (pure) |
 //! | `console` | a connection's console: its text, a run, a stop, what it asks first |
 //! | `grid` | a result's rows: sorted here, copied in the export's formats |
+//! | `edit` | a result's rows edited: whether, the Save's statements, its question |
+//! | `row` | a row's values in a sheet, into the grid's edits |
+//! | `server` | a connection's Server page: its tabs, read only while shown |
 //! | `statements` | what the page writes (a table's rows) and asks before a run (pure) |
 //! | `sheet` | the form, over the window; its secrets kept in memory until Save |
 //! | `secret` | a password's field: dots, never copied out |
@@ -23,12 +26,15 @@
 #[cfg(test)]
 mod answers;
 mod console;
+mod edit;
 mod form;
 mod grid;
 mod hub;
 mod page;
 mod panel;
+mod row;
 mod secret;
+mod server;
 mod session;
 mod sheet;
 mod statements;
