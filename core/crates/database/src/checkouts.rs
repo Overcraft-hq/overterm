@@ -54,7 +54,6 @@ mod tests {
         assert_eq!(key("/repo/./shop/../x"), "/repo/x");
         assert_eq!(key("/repo//double"), "/repo/double");
         assert_eq!(key("/private/tmp/surely-not-here-7d1"), "/tmp/surely-not-here-7d1");
-        assert_eq!(key("/"), "/");
     }
 
     #[cfg(unix)]
@@ -68,5 +67,6 @@ mod tests {
         let expected = key(real.to_str().unwrap());
         assert_eq!(key(through.to_str().unwrap()), expected);
         assert!(expected.ends_with("/real/inner"));
+        assert_eq!(key("/"), "/");
     }
 }
