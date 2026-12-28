@@ -1,0 +1,69 @@
+{"answer":{"condition":"\"c\" IS NULL"},"input":{"dialect":"postgres","excluding":false,"nullable":true,"type":"TEXT","value":null}}
+{"answer":{"condition":"\"c\" IS NOT NULL"},"input":{"dialect":"postgres","excluding":true,"nullable":true,"type":"TEXT","value":null}}
+{"answer":{"condition":"(\"c\" <> 'a' OR \"c\" IS NULL)"},"input":{"dialect":"postgres","excluding":true,"nullable":true,"type":"TEXT","value":"a"}}
+{"answer":{"condition":"\"c\" <> 'a'"},"input":{"dialect":"postgres","excluding":true,"nullable":false,"type":"TEXT","value":"a"}}
+{"answer":{"condition":"\"c\" = 'NULL'"},"input":{"dialect":"postgres","excluding":false,"nullable":true,"type":"TEXT","value":"NULL"}}
+{"answer":{"condition":"\"c\" = ''"},"input":{"dialect":"postgres","excluding":false,"nullable":true,"type":"TEXT","value":""}}
+{"answer":{"condition":"\"c\" = 'it''s'"},"input":{"dialect":"postgres","excluding":false,"nullable":true,"type":"TEXT","value":"it's"}}
+{"answer":{"condition":"`c` = 'a\\\\''b'"},"input":{"dialect":"mysql","excluding":false,"nullable":true,"type":"MYSQL_TYPE_VAR_STRING","value":"a\\'b"}}
+{"answer":{"condition":"`c` = 'a\\''b'"},"input":{"dialect":"mysql-plain","excluding":false,"nullable":true,"type":"MYSQL_TYPE_VAR_STRING","value":"a\\'b"}}
+{"answer":{"condition":"`c` = 'it\\'s'"},"input":{"dialect":"clickhouse","excluding":false,"nullable":true,"type":"String","value":"it's"}}
+{"answer":{"condition":"\"c\" = '5'"},"input":{"dialect":"postgres","excluding":false,"nullable":true,"type":"INTEGER","value":"5"}}
+{"answer":{"condition":"CAST(\"c\" AS text) = '{}'"},"input":{"dialect":"postgres","excluding":false,"nullable":true,"type":"JSON","value":"{}"}}
+{"answer":{"refusal":"“c” (INTEGER[]) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"postgres","excluding":false,"nullable":true,"type":"INTEGER[]","value":"{1,2}"}}
+{"answer":{"refusal":"“c” (VARCHAR) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"redshift","excluding":false,"nullable":true,"type":"VARCHAR","value":"a\\b"}}
+{"answer":{"condition":"`c` = 5.10"},"input":{"dialect":"mysql","excluding":false,"nullable":true,"type":"MYSQL_TYPE_NEWDECIMAL","value":"5.10"}}
+{"answer":{"condition":"`c` = '5'"},"input":{"dialect":"mysql","excluding":false,"nullable":true,"type":"MYSQL_TYPE_VAR_STRING","value":"5"}}
+{"answer":{"condition":"CAST(`c` AS CHAR) = '0.1'"},"input":{"dialect":"mariadb","excluding":false,"nullable":true,"type":"MYSQL_TYPE_FLOAT","value":"0.1"}}
+{"answer":{"refusal":"“c” (GEOMETRY) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"mysql","excluding":false,"nullable":true,"type":"MYSQL_TYPE_GEOMETRY","value":"x"}}
+{"answer":{"condition":"\"c\" = 5"},"input":{"dialect":"sqlite","excluding":false,"nullable":true,"type":"INTEGER","value":"5"}}
+{"answer":{"condition":"CAST(\"c\" AS TEXT) = '9.5'"},"input":{"dialect":"sqlite","excluding":false,"nullable":true,"type":"REAL","value":"9.5"}}
+{"answer":{"condition":"CAST(\"c\" AS TEXT) = '5'"},"input":{"dialect":"sqlite","excluding":false,"nullable":true,"type":"","value":"5"}}
+{"answer":{"refusal":"“c” (BLOB) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"sqlite","excluding":false,"nullable":true,"type":"BLOB","value":"<12 bytes>"}}
+{"answer":{"condition":"\"c\" = 1.5"},"input":{"dialect":"oracle","excluding":false,"nullable":true,"type":"NUMBER","value":"1.5"}}
+{"answer":{"condition":"\"c\" = TO_DATE('2026-01-02 03:04:05', 'YYYY-MM-DD HH24:MI:SS')"},"input":{"dialect":"oracle","excluding":false,"nullable":true,"type":"DATE","value":"2026-01-02 03:04:05"}}
+{"answer":{"refusal":"“c” (CLOB) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"oracle","excluding":false,"nullable":true,"type":"CLOB","value":"x"}}
+{"answer":{"refusal":"“c” (Array(UInt8)) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"clickhouse","excluding":false,"nullable":true,"type":"Array(UInt8)","value":"[1]"}}
+{"answer":{"refusal":"“c” (LowCardinality(Nullable(Array(UInt8)))) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"clickhouse","excluding":false,"nullable":true,"type":"LowCardinality(Nullable(Array(UInt8)))","value":"[1]"}}
+{"answer":{"condition":"`c` = CAST('5' AS INT64)"},"input":{"dialect":"bigquery","excluding":false,"nullable":true,"type":"INTEGER","value":"5"}}
+{"answer":{"condition":"`c` = 'x'"},"input":{"dialect":"bigquery","excluding":false,"nullable":true,"type":"STRING","value":"x"}}
+{"answer":{"refusal":"“c” (RECORD) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"bigquery","excluding":false,"nullable":true,"type":"RECORD","value":"x"}}
+{"answer":{"refusal":"“c” (INTEGER[]) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"duckdb","excluding":false,"nullable":true,"type":"INTEGER[]","value":"[1]"}}
+{"answer":{"condition":"\"c\" = '5'"},"input":{"dialect":"duckdb","excluding":false,"nullable":true,"type":"BIGINT","value":"5"}}
+{"answer":{"refusal":"“c” (TEXT) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"postgres","excluding":false,"nullable":true,"type":"TEXT","value":"a�"}}
+{"answer":{"refusal":"“c” (TEXT) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"postgres","excluding":false,"nullable":true,"type":"TEXT","value":"a\u0000b"}}
+{"answer":{"condition":"\"c\" = '\\x00ff'"},"input":{"dialect":"postgres","excluding":false,"nullable":true,"type":"BYTEA","value":"\\x00ff"}}
+{"answer":{"refusal":"“c” (INTEGER) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"postgres","excluding":false,"nullable":true,"type":"INTEGER","value":"\\x00ff"}}
+{"answer":{"refusal":"“c” (inet) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"postgres","excluding":false,"nullable":true,"type":"inet","value":"1.2.3.4"}}
+{"answer":{"refusal":"“c” (tsrange) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"postgres","excluding":false,"nullable":true,"type":"tsrange","value":"x"}}
+{"answer":{"refusal":"“c” (_int4) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"postgres","excluding":false,"nullable":true,"type":"_int4","value":"x"}}
+{"answer":{"condition":"CAST(\"c\" AS TEXT) = '5\n'"},"input":{"dialect":"sqlite","excluding":false,"nullable":true,"type":"INTEGER","value":"5\n"}}
+{"answer":{"condition":"`c` = '5\n'"},"input":{"dialect":"mysql","excluding":false,"nullable":true,"type":"MYSQL_TYPE_LONG","value":"5\n"}}
+{"answer":{"condition":"`c` <> -0.5"},"input":{"dialect":"mysql","excluding":true,"nullable":false,"type":"MYSQL_TYPE_DOUBLE","value":"-0.5"}}
+{"answer":{"condition":"`c` = '007'"},"input":{"dialect":"mysql","excluding":false,"nullable":true,"type":"MYSQL_TYPE_LONG","value":"007"}}
+{"answer":{"condition":"CAST(\"c\" AS TEXT) = '12345678901234567890'"},"input":{"dialect":"sqlite","excluding":false,"nullable":true,"type":"INTEGER","value":"12345678901234567890"}}
+{"answer":{"condition":"\"c\" = 'x'"},"input":{"dialect":"sqlite","excluding":false,"nullable":true,"type":"VARCHAR(10)","value":"x"}}
+{"answer":{"condition":"CAST(\"c\" AS TEXT) = 'x'"},"input":{"dialect":"sqlite","excluding":false,"nullable":true,"type":"ANY","value":"x"}}
+{"answer":{"condition":"CAST(\"c\" AS TEXT) = 'x'"},"input":{"dialect":"sqlite","excluding":false,"nullable":true,"type":"DATETIME","value":"x"}}
+{"answer":{"condition":"\"c\" = 2"},"input":{"dialect":"sqlite","excluding":false,"nullable":true,"type":"DATETIME","value":"2"}}
+{"answer":{"condition":"\"c\" = TO_TIMESTAMP('2026-01-02 03:04:05.123', 'YYYY-MM-DD HH24:MI:SS.FF')"},"input":{"dialect":"oracle","excluding":false,"nullable":true,"type":"TIMESTAMP","value":"2026-01-02 03:04:05.123"}}
+{"answer":{"condition":"\"c\" = HEXTORAW('ab')"},"input":{"dialect":"oracle","excluding":false,"nullable":true,"type":"RAW","value":"ab"}}
+{"answer":{"condition":"\"c\" = TRUE"},"input":{"dialect":"oracle","excluding":false,"nullable":true,"type":"BOOLEAN","value":"TRUE"}}
+{"answer":{"refusal":"“c” (BOOLEAN) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"oracle","excluding":false,"nullable":true,"type":"BOOLEAN","value":"yes"}}
+{"answer":{"condition":"\"c\" = 'x'"},"input":{"dialect":"oracle","excluding":false,"nullable":true,"type":"VARCHAR2","value":"x"}}
+{"answer":{"refusal":"“c” (TIMESTAMP WITH TIME ZONE) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"oracle","excluding":false,"nullable":true,"type":"TIMESTAMP WITH TIME ZONE","value":"x"}}
+{"answer":{"refusal":"“c” (LONG RAW) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"oracle","excluding":false,"nullable":true,"type":"LONG RAW","value":"x"}}
+{"answer":{"condition":"`c` = FROM_BASE64('x')"},"input":{"dialect":"bigquery","excluding":false,"nullable":true,"type":"BYTES","value":"x"}}
+{"answer":{"refusal":"“c” (TIMESTAMP) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"bigquery","excluding":false,"nullable":true,"type":"TIMESTAMP","value":"x"}}
+{"answer":{"condition":"`c` = CAST('1.5' AS FLOAT64)"},"input":{"dialect":"bigquery","excluding":false,"nullable":true,"type":"FLOAT","value":"1.5"}}
+{"answer":{"condition":"`c` = CAST('true' AS BOOL)"},"input":{"dialect":"bigquery","excluding":false,"nullable":true,"type":"BOOLEAN","value":"true"}}
+{"answer":{"condition":"`c` = CAST('x' AS NUMERIC(10, 2))"},"input":{"dialect":"bigquery","excluding":false,"nullable":true,"type":"NUMERIC(10, 2)","value":"x"}}
+{"answer":{"refusal":"“c” (STRUCT(a INT)) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"duckdb","excluding":false,"nullable":true,"type":"STRUCT(a INT)","value":"x"}}
+{"answer":{"refusal":"“c” (INTEGER[3]) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"duckdb","excluding":false,"nullable":true,"type":"INTEGER[3]","value":"x"}}
+{"answer":{"condition":"\"c\" = 'x'"},"input":{"dialect":"duckdb","excluding":false,"nullable":true,"type":"VARCHAR","value":"x"}}
+{"answer":{"refusal":"“c” (Map(String, UInt8)) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"clickhouse","excluding":false,"nullable":true,"type":"Map(String, UInt8)","value":"x"}}
+{"answer":{"condition":"`c` = 'x'"},"input":{"dialect":"clickhouse","excluding":false,"nullable":true,"type":"Nullable(String)","value":"x"}}
+{"answer":{"condition":"\"c\" = 'x'"},"input":{"dialect":"postgres","excluding":false,"nullable":true,"type":"  text  ","value":"x"}}
+{"answer":{"refusal":"“c” (SUPER) isn't compared by the text shown here: write its condition in the filter."},"input":{"dialect":"redshift","excluding":false,"nullable":true,"type":"SUPER","value":"x"}}
+{"answer":{"condition":"CAST(\"c\" AS text) = 'x'"},"input":{"dialect":"postgres","excluding":false,"nullable":true,"type":"xml","value":"x"}}
+{"answer":{"condition":"(\"c\" <> '🏠''' OR \"c\" IS NULL)"},"input":{"dialect":"postgres","excluding":true,"nullable":true,"type":"TEXT","value":"🏠'"}}

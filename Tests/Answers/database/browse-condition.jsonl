@@ -1,0 +1,53 @@
+{"answer":{"refusal":"A filter is one condition: a ; would end the statement."},"input":{"dialect":"postgres","expression":"1 = 1; DROP TABLE orders"}}
+{"answer":{"refusal":"A filter is one condition: a ; would end the statement."},"input":{"dialect":"postgres","expression":"a = 1;"}}
+{"answer":{"refusal":"A quote is left open: close it with '."},"input":{"dialect":"postgres","expression":"a = 'x"}}
+{"answer":{"refusal":"A quoted name is left open."},"input":{"dialect":"postgres","expression":"\"a = 1"}}
+{"answer":{"refusal":"A comment is left open: close it with */."},"input":{"dialect":"postgres","expression":"a = 1 /* and"}}
+{"answer":{"refusal":"A -- comment would take the rest of the statement with it: use /* … */."},"input":{"dialect":"postgres","expression":"a = 1 -- and"}}
+{"answer":{"refusal":"Only a comment: there is no condition in it."},"input":{"dialect":"postgres","expression":"/* a */"}}
+{"answer":{"refusal":"A -- comment would take the rest of the statement with it: use /* … */."},"input":{"dialect":"postgres","expression":"-- a"}}
+{"answer":{"refusal":"Its parentheses don't pair up."},"input":{"dialect":"postgres","expression":"(a = 1"}}
+{"answer":{"refusal":"Its parentheses don't pair up."},"input":{"dialect":"postgres","expression":"a = 1) OR (b = 2"}}
+{"answer":{"refusal":"Its parentheses don't pair up."},"input":{"dialect":"postgres","expression":"a = [1)"}}
+{"answer":{"refusal":"ORDER starts another clause: a filter is only what follows WHERE. A column of that name goes in quotes."},"input":{"dialect":"postgres","expression":"a = 1 ORDER BY a"}}
+{"answer":{"refusal":"LIMIT starts another clause: a filter is only what follows WHERE. A column of that name goes in quotes."},"input":{"dialect":"postgres","expression":"a = 1 LIMIT 5"}}
+{"answer":{"refusal":"GROUP starts another clause: a filter is only what follows WHERE. A column of that name goes in quotes."},"input":{"dialect":"postgres","expression":"a = 1 GROUP BY a"}}
+{"answer":{"refusal":"UNION starts another clause: a filter is only what follows WHERE. A column of that name goes in quotes."},"input":{"dialect":"postgres","expression":"a = 1 UNION SELECT 1"}}
+{"answer":{"refusal":"FETCH starts another clause: a filter is only what follows WHERE. A column of that name goes in quotes."},"input":{"dialect":"postgres","expression":"a = 1 FETCH FIRST 1 ROW ONLY"}}
+{"answer":{"refusal":"INTO starts another clause: a filter is only what follows WHERE. A column of that name goes in quotes."},"input":{"dialect":"mysql","expression":"a = 1 INTO OUTFILE 'x'"}}
+{"answer":{"refusal":"It would lock the rows it reads: a filter only reads."},"input":{"dialect":"postgres","expression":"a IN (SELECT a FROM t FOR UPDATE)"}}
+{"answer":{"refusal":"It would change rows: a filter only reads."},"input":{"dialect":"postgres","expression":"a IN (DELETE FROM t RETURNING a)"}}
+{"answer":{"refusal":"A quote is left open: close it with '."},"input":{"dialect":"postgres","expression":"a = $$x"}}
+{"answer":{"refusal":"Oracle counts ROWNUM before it sorts: write it in the console."},"input":{"dialect":"oracle","expression":"ROWNUM < 5"}}
+{"answer":{"refusal":"The server would run what is inside /*! … */: leave it out."},"input":{"dialect":"mysql","expression":"a = 1 /*! OR 1=1 */"}}
+{"answer":{"condition":"a = '; DROP TABLE t -- ('"},"input":{"dialect":"postgres","expression":"a = '; DROP TABLE t -- ('"}}
+{"answer":{"condition":"a = 1 AND b = 2"},"input":{"dialect":"postgres","expression":"  WHERE a = 1\n  AND b = 2 "}}
+{"answer":{"condition":"a = $x$;$x$"},"input":{"dialect":"postgres","expression":"a = $x$;$x$"}}
+{"answer":{"condition":"a = '\\'"},"input":{"dialect":"postgres","expression":"a = '\\'"}}
+{"answer":{"refusal":"A quote is left open: close it with '."},"input":{"dialect":"mysql","expression":"a = '\\'"}}
+{"answer":{"refusal":"A filter is one condition: a ; would end the statement."},"input":{"dialect":"postgres","expression":"a = '\\' OR 1=1; -- '"}}
+{"answer":{"refusal":"A quote is left open: close it with '."},"input":{"dialect":"postgres","expression":"a = E'\\'"}}
+{"answer":{"condition":"a = '\\'"},"input":{"dialect":"mysql-plain","expression":"a = '\\'"}}
+{"answer":{"refusal":"Not read safely: it has -- with no space after it. Write it in the console."},"input":{"dialect":"mysql","expression":"a = 5--1"}}
+{"answer":{"refusal":"Not read safely: it has a q'…' string. Write it in the console."},"input":{"dialect":"oracle","expression":"a = q'[x]'"}}
+{"answer":{"refusal":"Not read safely: it has a triple-quoted string. Write it in the console."},"input":{"dialect":"bigquery","expression":"a = '''x'''"}}
+{"answer":{"refusal":"Not read safely: it has a raw or bytes string. Write it in the console."},"input":{"dialect":"bigquery","expression":"a = r'x'"}}
+{"answer":{"refusal":"Not read safely: it has a backslash in a string. Write it in the console."},"input":{"dialect":"redshift","expression":"a = 'x\\'"}}
+{"answer":{"refusal":"Not read safely: it has #. Write it in the console."},"input":{"dialect":"sqlite","expression":"a # b"}}
+{"answer":{"refusal":"Not read safely: it has $. Write it in the console."},"input":{"dialect":"sqlite","expression":"a = $x"}}
+{"answer":{"refusal":"Not read safely: it has a comment inside a comment. Write it in the console."},"input":{"dialect":"postgres","expression":"a = 1 /* x /* y */"}}
+{"answer":{"refusal":"Not read safely: it has a space that isn't a plain one. Write it in the console."},"input":{"dialect":"postgres","expression":"a = 1"}}
+{"answer":{"refusal":"Not read safely: it has a NUL character. Write it in the console."},"input":{"dialect":"postgres","expression":"a = 1\u0000"}}
+{"answer":{"condition":"a IS DISTINCT FROM b"},"input":{"dialect":"postgres","expression":"a IS DISTINCT FROM b"}}
+{"answer":{"condition":"a IN (SELECT b FROM u)"},"input":{"dialect":"postgres","expression":"a IN (SELECT b FROM u)"}}
+{"answer":{"refusal":"LOCK starts another clause: a filter is only what follows WHERE. A column of that name goes in quotes."},"input":{"dialect":"mysql","expression":"x LOCK IN SHARE MODE"}}
+{"answer":{"refusal":"FOR starts another clause: a filter is only what follows WHERE. A column of that name goes in quotes."},"input":{"dialect":"postgres","expression":"a FOR NO KEY UPDATE"}}
+{"answer":{"condition":"b = 1"},"input":{"dialect":"postgres","expression":"/* a */ b = 1 /* c */"}}
+{"answer":{"condition":"a = 1 /* one two */ AND b"},"input":{"dialect":"postgres","expression":"a = 1 /* one\n  two */ AND b"}}
+{"answer":{"condition":""},"input":{"dialect":"postgres","expression":"where"}}
+{"answer":{"refusal":"SAMPLE starts another clause: a filter is only what follows WHERE. A column of that name goes in quotes."},"input":{"dialect":"clickhouse","expression":"a = 1 SAMPLE 0.1"}}
+{"answer":{"refusal":"MINUS starts another clause: a filter is only what follows WHERE. A column of that name goes in quotes."},"input":{"dialect":"oracle","expression":"a = 1 MINUS b"}}
+{"answer":{"refusal":"FROM starts another clause: a filter is only what follows WHERE. A column of that name goes in quotes."},"input":{"dialect":"postgres","expression":"from = 1"}}
+{"answer":{"condition":"\"from\" = 1"},"input":{"dialect":"postgres","expression":"\"from\" = 1"}}
+{"answer":{"condition":"{a}"},"input":{"dialect":"postgres","expression":"{a}"}}
+{"answer":{"refusal":"ON starts another clause: a filter is only what follows WHERE. A column of that name goes in quotes."},"input":{"dialect":"postgres","expression":"a = 1 ON b"}}
