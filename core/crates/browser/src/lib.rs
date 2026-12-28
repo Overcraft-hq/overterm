@@ -12,6 +12,7 @@ pub mod driving;
 pub mod extension_sites;
 pub mod links;
 pub mod network;
+pub mod permissions;
 pub mod screenshot;
 pub mod servers;
 pub mod start;

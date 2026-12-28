@@ -18,6 +18,7 @@ use overterm_browser::agent_hosts::{NavigationGuard, Stopped};
 use overterm_browser::driving;
 use overterm_browser::links::url_from_typed;
 use overterm_browser::network::{Console, NetworkLog};
+use overterm_browser::permissions::{self, Book, Decision, Outcome as Granted};
 use overterm_browser::status_line::{self, Facts, Mode, Tab};
 use overterm_field::{Field, FieldColors, FieldEvent};
 use overterm_layout::TabId;
@@ -40,6 +41,9 @@ const EVERY: Duration = Duration::from_millis(200);
 /// Said where no page can be laid in the window.
 pub(crate) const ELSEWHERE: &str =
     "Pages can’t be shown inside the window on this system yet: they open in your browser.";
+
+/// The profile decisions are kept in: one, until profiles come.
+const PROFILE: &str = "default";
 
 fn now() -> f64 {
     std::time::SystemTime::now()
@@ -107,6 +111,10 @@ pub(crate) struct Column {
     ends: HashMap<u64, Vec<oneshot::Sender<String>>>,
     /// Each tab's agents driving its browser.
     drives: HashMap<TabId, Drive>,
+    /// What sites may use, decided this run (Swift keeps them; not yet here).
+    book: Book,
+    /// The pages' requests for a device the person is asked about, by page.
+    asking: Vec<(u64, overterm_webview::Permission)>,
     /// A prompt's answer, typed by the person.
     prompt: Entity<Field>,
     /// The drawer under the page, open at a tab.
@@ -171,6 +179,8 @@ impl Column {
             guards: HashMap::new(),
             ends: HashMap::new(),
             drives: HashMap::new(),
+            book: Book::default(),
+            asking: Vec::new(),
             prompt: cx.new(|cx| Field::new("Answer", cx)),
             drawer: None,
             servers: None,
@@ -428,6 +438,7 @@ impl Column {
                 }
                 cx.notify();
             }
+            Event::Permission(asked) => self.requested(id, asked, cx),
             Event::Dialog(_) => {
                 let said = "The page opened a dialog: its script waits on it.";
                 for end in self.ends.remove(&id).unwrap_or_default() {
@@ -1056,6 +1067,96 @@ impl Column {
                 let _ = answer.send(reply);
             })
             .detach();
+    }
+
+    /// A page asks for a device: its site's decision, refused while an agent
+    /// drives it, else the person asked (Swift's `mediaRequested`).
+    fn requested(&mut self, id: u64, asked: overterm_webview::Permission, cx: &mut Context<Self>) {
+        let driving = self
+            .tab_of(id)
+            .and_then(|tab| self.drives.get(&tab))
+            .is_some_and(|it| it.state.is_some());
+        let decisions: Vec<Decision> = asked
+            .kinds
+            .iter()
+            .map(|kind| self.book.decision(*kind, &asked.site, PROFILE))
+            .collect();
+        let view = self.views.get(&id).and_then(|it| it.view.clone());
+        match permissions::outcome(&decisions, driving) {
+            Granted::Grant => view.iter().for_each(|it| it.answer_permission(asked.id, true)),
+            Granted::Deny => view.iter().for_each(|it| it.answer_permission(asked.id, false)),
+            Granted::RefusedForAgent => {
+                view.iter().for_each(|it| it.answer_permission(asked.id, false));
+                let words = permissions::agent_refusal(asked.kinds[0], &asked.site);
+                if let Some(shown) = self.views.get_mut(&id) {
+                    shown.console.log("warning", &words, false, now());
+                }
+            }
+            Granted::Ask => self.asking.push((id, asked)),
+        }
+        cx.notify();
+    }
+
+    /// The person answers the page's request: kept for its site, this run.
+    pub(crate) fn answer_permission(&mut self, grant: bool, cx: &mut Context<Self>) {
+        let Some(id) = self.pages().and_then(|it| it.active()).map(|it| it.id) else { return };
+        let Some(at) = self.asking.iter().position(|it| it.0 == id) else { return };
+        let (_, asked) = self.asking.remove(at);
+        let decision = if grant { Decision::Allow } else { Decision::Block };
+        for kind in &asked.kinds {
+            self.book.set(decision, *kind, &asked.site, PROFILE);
+        }
+        if let Some(view) = self.views.get(&id).and_then(|it| it.view.clone()) {
+            view.answer_permission(asked.id, grant);
+        }
+        cx.notify();
+    }
+
+    /// Over the page: a device it asks for, for the person to allow.
+    fn permission_band(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        let id = self.pages()?.active()?.id;
+        let (_, asked) = self.asking.iter().find(|it| it.0 == id)?;
+        let theme = &self.theme;
+        let nouns: Vec<&str> = asked.kinds.iter().map(|it| it.noun()).collect();
+        let words = format!("{} wants to use your {}.", asked.host, nouns.join(" and "));
+        let pill = |label: &'static str| {
+            div()
+                .px(px(10.0))
+                .py(px(3.0))
+                .rounded(px(5.0))
+                .border_1()
+                .border_color(theme.border)
+                .child(label)
+        };
+        let band = div()
+            .id("permission")
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .p(px(10.0))
+            .border_b_1()
+            .border_color(theme.border)
+            .bg(theme.tab)
+            .text_size(px(12.0))
+            .child(div().flex_1().child(words))
+            .child(
+                pill("Don't Allow")
+                    .id("permission deny")
+                    .on_click(cx.listener(|this, _, _, cx| this.answer_permission(false, cx))),
+            )
+            .child(
+                pill("Allow")
+                    .id("permission allow")
+                    .on_click(cx.listener(|this, _, _, cx| this.answer_permission(true, cx))),
+            );
+        Some(band.into_any_element())
+    }
+
+    /// The requests the person is asked about now.
+    #[cfg(test)]
+    pub(crate) fn asking(&self) -> usize {
+        self.asking.len()
     }
 
     /// The person answers the dialog of the page in sight.
@@ -1891,6 +1992,7 @@ impl Render for Column {
             .children(self.chips(cx))
             .children(self.driving_band(cx))
             .children(self.dialog_band(cx))
+            .children(self.permission_band(cx))
             .child(div().flex_1().min_h_0().child(self.page(cx)))
             .children(drawer)
             .children(status)

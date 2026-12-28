@@ -443,3 +443,60 @@ fn a_new_page_lists_the_tabs_servers_while_it_shows(cx: &mut TestAppContext) {
     stage.cx.run_until_parked();
     assert_eq!(asked.borrow().last(), Some(&false));
 }
+
+#[gpui::test]
+fn a_device_is_asked_once_a_site_and_never_granted_under_an_agent(cx: &mut TestAppContext) {
+    use futures::channel::oneshot;
+    use overterm_browser::permissions::Kind;
+    use overterm_browser::status_line::Tab;
+    use overterm_webview::{Event, Permission};
+
+    use crate::agents::Ask;
+
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let tab =
+        stage.window.update(&mut stage.cx, |it, _, _| it.tabs().selected_id()).unwrap().unwrap();
+    let ask = |stage: &mut Stage, ask: Ask| {
+        let (answer, answered) = oneshot::channel();
+        let column = column.clone();
+        stage.cx.update(|window, cx| {
+            column.update(cx, |it, cx| it.agent(tab, ask, answer, window, cx))
+        });
+        stage.cx.run_until_parked();
+        futures::executor::block_on(answered).unwrap()
+    };
+    let _ = ask(&mut stage, Ask::Load("https://meet.test/".into()));
+    let request = |id| Permission {
+        id,
+        kinds: vec![Kind::Camera, Kind::Microphone],
+        site: "https://meet.test".into(),
+        host: "meet.test".into(),
+    };
+    let tell = |stage: &mut Stage, event: Event| {
+        let column = column.clone();
+        stage
+            .cx
+            .update(|window, cx| column.update(cx, |it, cx| it.tell(tab, 0, event, window, cx)));
+    };
+    let asking = |stage: &mut Stage| {
+        let column = column.clone();
+        stage.cx.update(|_, cx| column.read(cx).asking())
+    };
+    tell(&mut stage, Event::Permission(request(1)));
+    assert_eq!(asking(&mut stage), 1, "the person is asked");
+    stage.cx.update(|_, cx| column.update(cx, |it, cx| it.answer_permission(true, cx)));
+    assert_eq!(asking(&mut stage), 0);
+    tell(&mut stage, Event::Permission(request(2)));
+    assert_eq!(asking(&mut stage), 0, "allowed for the site this run");
+
+    // An agent drives the page: refused, said in its console.
+    let _ = ask(&mut stage, Ask::Begin("Codex".into()));
+    tell(&mut stage, Event::Permission(request(3)));
+    assert_eq!(asking(&mut stage), 0);
+    let console = stage.cx.update(|_, cx| column.read(cx).drawer_lines(Tab::Console, cx));
+    assert!(
+        console.last().is_some_and(|it| it.0.contains("agents can never grant a permission")),
+        "{console:?}"
+    );
+}
