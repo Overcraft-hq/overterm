@@ -1,7 +1,9 @@
 //! The page's keys: what each does, and why one doesn't yet.
 
-/// Why nothing is changed by any of them.
-pub const NO_WRITES: &str = "This version only reads: nothing in a cluster is changed from here.";
+use overterm_kube::change::Act;
+
+/// Why nothing is changed by some of them.
+pub const NO_WRITES: &str = "This version can't do this yet: nothing is changed by it.";
 const NO_TABS: &str = "This version opens no tab in a cluster: no shell, no attach, no kubectl.";
 const NO_FORWARDS: &str = "Port forwards aren't in this version yet.";
 
@@ -55,7 +57,7 @@ pub const KEYS: &[Key] = &[
     not("F", "Quick Forward", NO_FORWARDS),
     not("o", "Open a forward in the browser column", NO_FORWARDS),
     not("d", "Database client: a database, forwarded", NO_FORWARDS),
-    not("r", "Rollout restart", NO_WRITES),
+    key("r", "Rollout restart — asked first"),
     not("+", "Scale up by one", NO_WRITES),
     not("-", "Scale down by one", NO_WRITES),
     not("=", "Scale to a number", NO_WRITES),
@@ -69,7 +71,7 @@ pub const KEYS: &[Key] = &[
     not("⌫", "Delete", NO_WRITES),
 ];
 
-/// What is done to an object of `kind`, by name and key. Most of it isn't there yet.
+/// What can be done to an object of `kind`, by name and key. Not all of it is there yet.
 pub fn verbs(kind: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
     let is_run = matches!(kind, "pods" | "deployments.apps" | "statefulsets.apps");
     let all = [
@@ -83,6 +85,14 @@ pub fn verbs(kind: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
         ("Delete…", "⌫", true),
     ];
     all.into_iter().filter(|it| it.2).map(|it| (it.0, it.1))
+}
+
+/// What a key would change.
+pub fn act(sign: &str) -> Option<Act> {
+    match sign {
+        "r" => Some(Act::Restart),
+        _ => None,
+    }
 }
 
 pub fn find(sign: &str) -> Option<&'static Key> {

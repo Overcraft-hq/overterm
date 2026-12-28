@@ -22,6 +22,7 @@ pub struct Asked {
     pub path: String,
     /// By their names in small letters.
     pub headers: BTreeMap<String, String>,
+    pub body: Vec<u8>,
 }
 
 /// An answer said word for word.
@@ -42,12 +43,16 @@ struct Shared {
 /// Makes an answer to a path, with all that is asked behind its `?`.
 type Makes = Arc<dyn Fn(&str) -> Reply + Send + Sync>;
 
+/// What a request that isn't a GET comes to: an answer, or none and the end of its connection.
+type Takes = Arc<dyn Fn(&Asked) -> Option<Reply> + Send + Sync>;
+
 #[derive(Default)]
 struct State {
     api: Option<Api>,
     lists: BTreeMap<String, Lists>,
     says: Vec<(String, Reply)>,
     makes: Vec<(String, Makes)>,
+    takes: Vec<(String, String, Takes)>,
     asked: Vec<Asked>,
     is_holding: bool,
     /// How often all connections were cut.
@@ -107,7 +112,7 @@ impl Fake {
         });
     }
 
-    /// Answers so from now on to every path that begins with `path`, the last one
+    /// Answers so from now on to a GET of every path that begins with `path`, the last one
     /// said first; `None` takes it back.
     pub fn says(&self, path: &str, reply: Option<Reply>) {
         self.shared.change(|state| {
@@ -116,10 +121,24 @@ impl Fake {
         });
     }
 
-    /// Makes the answer to every path that begins with `path` and that nothing else was
+    /// Makes the answer to a GET of every path that begins with `path` and that nothing else was
     /// [said](Self::says) of.
     pub fn makes(&self, path: &str, makes: impl Fn(&str) -> Reply + Send + Sync + 'static) {
         self.shared.change(|state| state.makes.push((path.to_owned(), Arc::new(makes))));
+    }
+
+    /// Takes every `method` that isn't GET at just this `path`, whatever is asked behind its
+    /// `?`; the last one that was said counts. What isn't taken so is a 405. It may wait for as
+    /// long as it likes, and nobody else waits for it.
+    pub fn takes(
+        &self,
+        method: &str,
+        path: &str,
+        takes: impl Fn(&Asked) -> Option<Reply> + Send + Sync + 'static,
+    ) {
+        self.shared.change(|state| {
+            state.takes.push((method.to_owned(), path.to_owned(), Arc::new(takes)));
+        });
     }
 
     /// Takes requests, and answers none before this is over.
@@ -186,8 +205,18 @@ impl Shared {
             if is_cut(&state) {
                 return Ok(());
             }
-            let came = state.answer(&asked);
-            drop(state);
+            let came = match state.takes(&asked) {
+                Some(takes) => {
+                    drop(state);
+                    let Some(reply) = takes(&asked) else { return Ok(()) };
+                    Came::Reply(reply)
+                }
+                None => {
+                    let came = state.answer(&asked);
+                    drop(state);
+                    came
+                }
+            };
             let stream = reader.get_mut();
             match came {
                 Came::Reply(reply) => write(stream, &reply)?,
@@ -256,7 +285,17 @@ enum Came {
 }
 
 impl State {
+    fn takes(&self, asked: &Asked) -> Option<Takes> {
+        let path = asked.path.split('?').next().unwrap_or_default();
+        let mut takes = self.takes.iter().rev();
+        let found = takes.find(|it| (&*it.0, &*it.1) == (&*asked.method, path));
+        found.map(|it| it.2.clone())
+    }
+
     fn answer(&self, asked: &Asked) -> Came {
+        if asked.method != "GET" {
+            return Came::Reply(Reply::json(405, refusal(405, "MethodNotAllowed")));
+        }
         if let Some((_, reply)) =
             self.says.iter().rev().find(|(path, _)| asked.path.starts_with(path))
         {
@@ -268,9 +307,6 @@ impl State {
             return Came::Reply(makes(&asked.path));
         }
         let missing = || Came::Reply(Reply::json(404, refusal(404, "NotFound")));
-        if asked.method != "GET" {
-            return Came::Reply(Reply::json(405, refusal(405, "MethodNotAllowed")));
-        }
         let path = asked.path.split('?').next().unwrap_or_default();
         let list = match path.split_once("/namespaces/") {
             Some((group, rest)) => match rest.split_once('/') {
@@ -309,8 +345,9 @@ fn read(reader: &mut BufReader<TcpStream>) -> io::Result<Option<Asked>> {
         headers.insert(name.to_ascii_lowercase(), value.trim().to_owned());
     }
     let length = headers.get("content-length").and_then(|length| length.parse().ok());
-    io::copy(&mut reader.by_ref().take(length.unwrap_or(0)), &mut io::sink())?;
-    Ok(Some(Asked { method, path, headers }))
+    let mut body = Vec::new();
+    reader.by_ref().take(length.unwrap_or(0)).read_to_end(&mut body)?;
+    Ok(Some(Asked { method, path, headers, body }))
 }
 
 fn write(stream: &mut TcpStream, reply: &Reply) -> io::Result<()> {

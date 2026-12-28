@@ -12,18 +12,21 @@ use socket2::{Domain, SockAddr, Socket, Type};
 
 use overterm_kube_prometheus::service::Service;
 use overterm_kube_rows::problem::Problem;
+use overterm_net::Method;
 
 use super::World;
 use super::server::Server;
+use crate::change::{REVIEWS, Request};
+use crate::told::{Lets, Only};
 use crate::ways::tests::until;
 use crate::{Proxy, Way};
 
 /// A server and a proxy to it; `None` where there is no `kubectl`.
 fn proxy() -> Option<(World, Server, Proxy)> {
-    proxy_to(None)
+    proxy_to(Lets::Cluster)
 }
 
-fn proxy_to(prometheus: Option<&Service>) -> Option<(World, Server, Proxy)> {
+fn proxy_to(lets: Lets) -> Option<(World, Server, Proxy)> {
     let server = Server::start();
     let world = World::new(&format!(
         "clusters: [{{name: shop, cluster: {{server: 'http://{}'}}}}]\n\
@@ -32,7 +35,7 @@ fn proxy_to(prometheus: Option<&Service>) -> Option<(World, Server, Proxy)> {
         server.address
     ));
     let kubectl = world.has_kubectl()?;
-    let proxy = world.open_to(&kubectl, "shop", prometheus).expect("kubectl makes a socket");
+    let proxy = world.open_to(&kubectl, "shop", lets).expect("kubectl makes a socket");
     Some((world, server, proxy))
 }
 
@@ -104,7 +107,7 @@ fn only_reading_goes_through_and_never_into_what_runs_there() {
 #[test]
 fn of_prometheus_only_its_queries_go_through() {
     let service = Service::new("monitoring", "prometheus", "9090").unwrap();
-    let Some((_world, server, proxy)) = proxy_to(Some(&service)) else { return };
+    let Some((_world, server, proxy)) = proxy_to(Lets::Prometheus(&service)) else { return };
     let get = |path: &str| ask(proxy.socket(), "GET", path, "localhost");
     let services = "/api/v1/namespaces/monitoring/services";
     let root = format!("{services}/prometheus:9090/proxy/api/v1");
@@ -178,6 +181,79 @@ fn of_prometheus_only_its_queries_go_through() {
     assert_eq!(server.asked().len(), 3);
 }
 
+/// What a change's own proxy lets through is that request and no other.
+#[test]
+fn of_a_change_only_that_one_request_goes_through() {
+    let only = |method, path: &str| {
+        let request = Request {
+            method,
+            path: path.into(),
+            query: "",
+            content_type: "application/json",
+            body: Vec::new(),
+        };
+        Only::of(&request)
+    };
+    let cart = "/apis/apps/v1/namespaces/shop/deployments/cart";
+    let patches = only(Method::PATCH, cart);
+    let Some((_world, server, proxy)) = proxy_to(Lets::Only(&patches)) else { return };
+    let sends = |method: &str, path: &str| ask(proxy.socket(), method, path, "localhost");
+    let whole = format!("{cart}?fieldManager=overterm");
+    assert_eq!(sends("PATCH", &whole), 200);
+    assert_eq!(server.asked(), [format!("PATCH {whole}")]);
+    for method in ["GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS", "patch", "PATC", "PATCHES"] {
+        assert_eq!(sends(method, cart), 403, "{method}");
+    }
+    for path in [
+        "/apis/apps/v1/namespaces/shop/deployments/cart2",
+        "/apis/apps/v1/namespaces/shop/deployments/my-cart",
+        "/apis/apps/v1/namespaces/shop/deployments/cart/scale",
+        "/apis/apps/v1/namespaces/shop/deployments/cart%0A",
+        "/apis/apps/v1/namespaces/shop/deployments/cart/",
+        "/apis/apps/v1/namespaces/shop/deployments",
+        "/apis/apps/v1/namespaces/payments/deployments/cart",
+        "/apis/apps/v1/namespaces/shop/statefulsets/cart",
+        "/apis/apps/v1/namespaces/shop/deployments/till?x=/apis/apps/v1/namespaces/shop/deployments/cart",
+        "/x/apis/apps/v1/namespaces/shop/deployments/cart",
+        "/api/v1/namespaces/shop/secrets/cart",
+        "/version",
+    ] {
+        assert_eq!(sends("PATCH", path), 403, "{path}");
+    }
+    for path in [
+        "/apis/apps/v1/namespaces/shop/deployments/cart/../till",
+        "//apis/apps/v1/namespaces/shop/deployments/cart",
+        "/apis/apps/v1/namespaces/shop/deployments/%2e%2e/deployments/cart",
+    ] {
+        assert!(!(200..300).contains(&sends("PATCH", path)), "{path}");
+    }
+    assert_eq!(ask(proxy.socket(), "PATCH", cart, "shop.example"), 403);
+    assert_eq!(server.asked().len(), 1, "{:?}", server.asked());
+    drop(proxy);
+
+    // A name with signs that a pattern, or a list of them, has a use for.
+    let role = "/apis/rbac.authorization.k8s.io/v1/clusterroles/system%3Aa%2C.%2A";
+    let deletes = only(Method::DELETE, role);
+    let Some((_world, server, proxy)) = proxy_to(Lets::Only(&deletes)) else { return };
+    let sends = |method: &str, path: &str| ask(proxy.socket(), method, path, "localhost");
+    assert_eq!(sends("DELETE", role), 200);
+    let others = "/apis/rbac.authorization.k8s.io/v1/clusterroles";
+    for name in ["", "/system%3Aa", "/system%3Aa%2Cxx", "/.%2A", "/view", "/system%3Aa%2C.%2Ab"] {
+        assert_eq!(sends("DELETE", &format!("{others}{name}")), 403, "{name}");
+    }
+    assert_eq!(sends("PATCH", role), 403);
+    assert_eq!(server.asked().len(), 1, "{:?}", server.asked());
+    drop(proxy);
+
+    let review = only(Method::POST, REVIEWS);
+    let Some((_world, _server, proxy)) = proxy_to(Lets::Only(&review)) else { return };
+    let sends = |method: &str, path: &str| ask(proxy.socket(), method, path, "localhost");
+    assert_eq!(sends("POST", REVIEWS), 200);
+    assert_eq!(sends("GET", REVIEWS), 403);
+    assert_eq!(sends("POST", "/apis/authorization.k8s.io/v1/subjectaccessreviews"), 403);
+    assert_eq!(sends("POST", "/api/v1/namespaces/shop/pods"), 403);
+}
+
 /// `kubectl` makes it. On Unix it keeps the socket to the person itself; on Windows the
 /// folder says who may open it.
 #[test]
@@ -189,7 +265,7 @@ fn a_socket_in_a_folder_of_everybodys_is_used_only_where_it_is_ours_yet() {
     super::open_to_everybody(&folder);
     let shop = world.context("shop");
     let cancel = overterm_platform::process::Cancel::new();
-    let opened = Proxy::open_in(&folder, &world.processes, &kubectl, &shop, None, &cancel);
+    let opened = Proxy::open_in(&folder, &world.processes, &kubectl, &shop, Lets::Cluster, &cancel);
     if cfg!(windows) {
         let folder = folder.display().to_string();
         assert_eq!(opened.unwrap_err(), Problem::OpenToOthers { folder });

@@ -12,6 +12,7 @@ use overterm_kube_rows::view as rows;
 use overterm_resource_list::{Cell, Column, Kept, Listing, Lists, Look, Sort};
 use overterm_window::{ChromeTheme, Entry, MenuItem, color, status};
 
+use crate::changing::ONE;
 use crate::clusters::wall;
 use crate::detail::From;
 use crate::keys;
@@ -223,6 +224,7 @@ impl Lists for Page {
             copies("Copy List as kubectl", self.list_as_kubectl(), "Copied as kubectl.").into(),
             Entry::Line,
         ];
+        let page = this.clone();
         if chosen.len() == 1 {
             let compare = MenuItem::new("Compare with…", move |window, cx| {
                 let _ = this.update(cx, |it, cx| {
@@ -232,19 +234,21 @@ impl Lists for Page {
             entries.extend([compare.key(Some("C".into())).into(), Entry::Line]);
         }
         // What isn't there yet is there to be read, and why.
-        let this_too = cx.weak_entity();
+        let one = chosen.first().filter(|_| chosen.len() == 1);
+        let one = one.and_then(|id| self.place_of_row(id));
         entries.extend(keys::verbs(&self.kind).map(|(label, sign)| {
-            let Some(why) = keys::find(sign).and_then(|key| key.why) else {
-                let this = this_too.clone();
-                let item = MenuItem::new(label, move |window, cx| {
-                    let _ = this.update(cx, |it, cx| {
-                        it.press(sign, window, cx);
-                    });
-                });
-                return item.key(Some(sign.into())).enabled(chosen.len() == 1).into();
-            };
-            let item = MenuItem::new(label, |_, _| {}).enabled(false).key(Some(sign.into()));
-            <Entry as std::convert::From<_>>::from(item.detail(Some(why.into())))
+            let why = keys::find(sign).and_then(|key| key.why).map(ToOwned::to_owned);
+            let why = why.or_else(|| match (keys::act(sign), &one) {
+                (_, None) => Some(ONE.into()),
+                (Some(act), Some(place)) => self.why_not(act, place, cx),
+                (None, Some(_)) => None,
+            });
+            let page = page.clone();
+            let item = MenuItem::new(label, move |window, cx| {
+                let _ = page.update(cx, |it, cx| it.press(sign, window, cx));
+            });
+            let item = item.enabled(why.is_none()).key(Some(sign.into()));
+            <Entry as std::convert::From<_>>::from(item.detail(why.map(Into::into)))
         }));
         entries
     }

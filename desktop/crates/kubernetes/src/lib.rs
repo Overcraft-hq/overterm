@@ -1,9 +1,10 @@
 //! The Kubernetes page: the contexts there are, every kind of a cluster as a list, and what
-//! lies behind a row. It only reads. What would change a cluster, or open something in one,
-//! is there and says why it can't be done yet.
+//! lies behind a row. It changes an object only after a person's yes ([`changing`]). What else
+//! would change a cluster, or open something in one, is there and says why it can't be done yet.
 
 mod asking;
 mod catalog;
+mod changing;
 mod clusters;
 mod command;
 mod compare;

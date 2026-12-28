@@ -1,0 +1,428 @@
+//! What a person may change of one object, in values: whether it may be at all, the one
+//! request that it is, and what an answer to it means.
+//!
+//! Each goes one way, and there is no other ([`Ways::asks`](crate::Ways::asks), a person's
+//! yes, [`Ways::change`](crate::Ways::change)). What is sent is in [`Asked`] from the
+//! question on: which object by its `uid`, in which context. Another object that has its name
+//! by then is none of what was asked about, and the server refuses it.
+
+use std::collections::BTreeMap;
+
+use overterm_kube_detail::object::Place;
+use overterm_kube_gitops::marked::Marked;
+use overterm_kube_gitops::tracking::Identity;
+use overterm_kube_rows::discovery::{Served, Verb};
+use overterm_kube_rows::json;
+use overterm_kube_rows::status::Status;
+use overterm_masking as masking;
+use overterm_net::Method;
+use serde_json::value::RawValue;
+use serde_json::{Value, json};
+
+use crate::Context;
+
+/// What can be done.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Act {
+    /// A workload's pods are replaced as a rollout does it.
+    Restart,
+}
+
+/// It, with all it takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Change {
+    Restart,
+}
+
+/// What a person is asked about: they may do it, as far as anybody knows, and the object was
+/// read just now.
+#[derive(Clone, Debug)]
+pub struct Asked {
+    pub(crate) context: Context,
+    /// Which of its times it was asked in: a question doesn't outlive its context.
+    pub(crate) since: Option<u64>,
+    pub(crate) place: Place,
+    pub(crate) change: Change,
+    pub(crate) object: Object,
+    pub(crate) note: Option<String>,
+}
+
+/// One yes of a person's: one request, for it can't be copied. Whoever answers for them
+/// makes it, in one place.
+#[derive(Debug)]
+#[must_use = "it was said yes to"]
+pub struct Confirmed(pub(crate) Asked);
+
+/// What of an object says which one it is, and nothing of what is in it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Object {
+    pub uid: String,
+    /// Goes up with each change of what it is to be.
+    pub generation: Option<i64>,
+    pub is_going: bool,
+    /// Whether Argo CD deploys it.
+    pub marked: Marked,
+}
+
+/// What became of a change.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Done(String),
+    /// Nothing was changed.
+    Not(String),
+    /// It was sent, and nobody said whether it was done.
+    Unknown(String),
+}
+
+/// What an access review is asked: `patch deployments.apps`.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Access {
+    pub verb: &'static str,
+    pub group: String,
+    pub resource: String,
+    pub subresource: Option<&'static str>,
+}
+
+/// What it said.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum May {
+    Yes,
+    No(Option<String>),
+    /// It couldn't be answered, and why.
+    Unsaid(String),
+}
+
+/// The one request that a [proxy of its own](crate::Only) lets through.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Request {
+    pub method: Method,
+    /// Without its query, escaped.
+    pub path: String,
+    pub query: &'static str,
+    pub content_type: &'static str,
+    pub body: Vec<u8>,
+}
+
+pub(crate) const REVIEWS: &str = "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews";
+/// An answer's metadata and no more of it; a server that can't do that sends all.
+pub(crate) const METADATA: &str =
+    "application/json;as=PartialObjectMetadata;g=meta.k8s.io;v=v1, application/json";
+/// Nothing but that, where the object isn't to come whole.
+pub(crate) const ONLY_METADATA: &str =
+    "application/json;as=PartialObjectMetadata;g=meta.k8s.io;v=v1";
+/// Who changed what is kept with the object.
+const MANAGED: &str = "fieldManager=overterm";
+pub const RESTARTED: &str = "kubectl.kubernetes.io/restartedAt";
+
+pub const READ_ONLY: &str =
+    "This context is read-only: Overterm changes nothing here (its writable setting).";
+pub const CHANGED_CONTEXT: &str = "The context changed while it was asked (another \
+                                          cluster, user or class): nothing was changed. Ask again.";
+pub(crate) const GONE_CONTEXT: &str = "The context is gone: nothing was changed.";
+
+/// The longest that is said of a server's own words.
+const WORDS: usize = 400;
+
+impl Act {
+    pub const ALL: [Self; 1] = [Self::Restart];
+
+    /// `restart`, as it stands in a sentence.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Restart => "restart",
+        }
+    }
+
+    /// `restarted`.
+    fn past(self) -> &'static str {
+        match self {
+            Self::Restart => "restarted",
+        }
+    }
+
+    /// Whether objects of this kind have it at all.
+    pub fn is_offered(self, served: &Served) -> bool {
+        let kind = &served.kind;
+        match self {
+            Self::Restart => {
+                kind.group == "apps"
+                    && matches!(&*kind.resource, "deployments" | "statefulsets" | "daemonsets")
+                    && served.verbs.has(Verb::Patch)
+            }
+        }
+    }
+
+    /// Why it isn't done to any object of this kind there; what nobody has to be asked for.
+    pub fn refused(self, served: &Served, context: &Context) -> Option<String> {
+        if !self.is_offered(served) {
+            return Some(format!("A {} has no {}.", served.name, self.word()));
+        }
+        (!context.is_writable()).then(|| READ_ONLY.to_owned())
+    }
+
+    pub(crate) fn access(self, place: &Place) -> Access {
+        let (group, resource) = (place.kind.group.clone(), place.kind.resource.clone());
+        let (verb, subresource) = match self {
+            Self::Restart => ("patch", None),
+        };
+        Access { verb, group, resource, subresource }
+    }
+}
+
+impl Change {
+    pub fn act(self) -> Act {
+        match self {
+            Self::Restart => Act::Restart,
+        }
+    }
+
+    /// What can't be undone, or stops what others use: there the name is typed on production.
+    pub fn is_grave(self) -> bool {
+        match self {
+            Self::Restart => false,
+        }
+    }
+}
+
+impl std::fmt::Display for Access {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} {}", self.verb, self.resource)?;
+        if !self.group.is_empty() {
+            write!(f, ".{}", self.group)?;
+        }
+        self.subresource.map_or(Ok(()), |it| write!(f, "/{it}"))
+    }
+}
+
+impl Access {
+    /// Asks whether this person may do it to that object. By its name too: a role may be for
+    /// some of them.
+    pub fn review(&self, place: &Place) -> Request {
+        let mut asks = json!({
+            "verb": self.verb, "group": self.group, "resource": self.resource,
+            "version": place.kind.version, "name": place.name,
+        });
+        if let Some(it) = self.subresource {
+            asks["subresource"] = it.into();
+        }
+        if let Some(it) = &place.namespace {
+            asks["namespace"] = it.as_str().into();
+        }
+        let body = json!({
+            "apiVersion": "authorization.k8s.io/v1", "kind": "SelfSubjectAccessReview",
+            "spec": { "resourceAttributes": asks },
+        });
+        Request {
+            method: Method::POST,
+            path: REVIEWS.into(),
+            query: "",
+            content_type: "application/json",
+            body: body.to_string().into_bytes(),
+        }
+    }
+
+    /// Why a no is one, for a person.
+    pub fn refused(&self, place: &Place, why: Option<&str>) -> String {
+        let at = match &place.namespace {
+            Some(namespace) => format!("in {namespace}"),
+            None => "cluster-wide".into(),
+        };
+        let why = why.map_or(".".into(), |why| format!(": {why}"));
+        format!("The cluster's access review says you may not {self} {at}{why}")
+    }
+}
+
+impl May {
+    /// From the answer to a review, which is a success.
+    pub fn read(body: &[u8]) -> Self {
+        let read: Option<Value> = serde_json::from_slice(body).ok();
+        let status = read.as_ref().map_or(&Value::Null, |it| &it["status"]);
+        let words = |name: &str| {
+            let text = status[name].as_str().unwrap_or_default();
+            Some(masking::excerpt(text, WORDS)).filter(|it| !it.is_empty())
+        };
+        match (status["allowed"].as_bool(), status["denied"].as_bool()) {
+            (Some(true), _) => Self::Yes,
+            (_, Some(true)) => Self::No(words("reason")),
+            // Who couldn't look at all the roles hasn't said no.
+            (Some(false), _) => match words("evaluationError") {
+                Some(why) => Self::Unsaid(why),
+                None => Self::No(words("reason")),
+            },
+            (None, _) => Self::Unsaid("the answer is no review".into()),
+        }
+    }
+}
+
+impl Object {
+    /// From an answer, of which nothing but this is looked at: its annotations may have a
+    /// copy of a Secret's values in them.
+    pub fn read(body: &[u8], place: &Place) -> Option<Self> {
+        let whole: BTreeMap<String, &RawValue> = serde_json::from_slice(body).ok()?;
+        let metadata = *whole.get("metadata")?;
+        let fields: BTreeMap<String, &RawValue> = serde_json::from_str(metadata.get()).ok()?;
+        let text = |name: &str| fields.get(name).and_then(|it| json::text(it));
+        let is_its = text("name").as_deref() == Some(&*place.name)
+            && text("namespace").as_deref() == place.namespace.as_deref();
+        let on = Identity {
+            group: &place.kind.group,
+            kind: &place.title,
+            namespace: place.namespace.as_deref(),
+            name: &place.name,
+        };
+        Some(Self {
+            uid: text("uid").filter(|it| is_its && !it.is_empty())?.into_owned(),
+            generation: fields.get("generation").and_then(|it| json::whole(it)),
+            is_going: text("deletionTimestamp").is_some(),
+            marked: Marked::of_metadata(metadata, &on),
+        })
+    }
+}
+
+impl Asked {
+    pub fn context(&self) -> &Context {
+        &self.context
+    }
+
+    pub fn place(&self) -> &Place {
+        &self.place
+    }
+
+    pub fn change(&self) -> Change {
+        self.change
+    }
+
+    /// What the object says of the Argo CD that deploys it.
+    pub fn marked(&self) -> &Marked {
+        &self.object.marked
+    }
+
+    /// That nobody knows whether this person may, and why.
+    pub fn note(&self) -> Option<&str> {
+        self.note.as_deref()
+    }
+
+    /// Whether the name is to be typed.
+    pub fn wants_the_name(&self) -> bool {
+        self.change.is_grave() && self.context.is_as_production()
+    }
+
+    /// The person said yes to it. **For the answer to the question and for nothing else.**
+    pub fn person_said_yes(self) -> Confirmed {
+        Confirmed(self)
+    }
+
+    /// `now`: milliseconds since 1970.
+    pub(crate) fn request(&self, now: i64) -> Request {
+        let path = self.place.path();
+        match self.change {
+            // With the uid: of an object that has another one it can't be changed.
+            Change::Restart => Request {
+                method: Method::PATCH,
+                path,
+                query: MANAGED,
+                content_type: "application/strategic-merge-patch+json",
+                body: json!({
+                    "metadata": { "uid": self.object.uid },
+                    "spec": { "template": { "metadata": { "annotations": {
+                        RESTARTED: stamp(now),
+                    } } } },
+                })
+                .to_string()
+                .into_bytes(),
+            },
+        }
+    }
+
+    /// `Restarted deployment shop/cart's rollout in fake-dev.`
+    pub(crate) fn done(&self) -> String {
+        let (object, context) = (spoken(&self.place), &self.context.name);
+        match self.change {
+            Change::Restart => format!("Restarted {object}'s rollout in {context}."),
+        }
+    }
+
+    /// What the server's refusal means.
+    pub(crate) fn refused(&self, status: &Status) -> String {
+        let (object, context) = (spoken(&self.place), &self.context.name);
+        let (word, why) = (self.change.act().word(), said(status));
+        let names_the_uid = || {
+            let causes = status.causes.iter();
+            causes.into_iter().any(|it| it.field == "metadata.uid")
+                || status.message.contains("metadata.uid")
+        };
+        match status.code {
+            403 => format!("{context} refused it — you may not {word} {object}: {why}"),
+            404 => format!("{object} isn't there any more: nothing to {word}."),
+            422 if names_the_uid() => self.replaced(),
+            409 => {
+                format!("{object} changed meanwhile, and nothing was done: {why} — look again.")
+            }
+            422 => format!("The cluster wouldn't take it: {why}"),
+            429 => format!("The cluster is busy (429), and nothing was done: {why} — try again."),
+            code => format!("Couldn't {word} {object} (HTTP {code}): {why}"),
+        }
+    }
+
+    pub(crate) fn replaced(&self) -> String {
+        let (object, was) = (spoken(&self.place), self.change.act().past());
+        format!(
+            "{object} was replaced meanwhile by another of its name: nothing was {was} — look \
+             again."
+        )
+    }
+
+    /// It was sent, and `why` there is no answer; how the object is `now`, or why nobody
+    /// knows that either.
+    pub(crate) fn unknown(&self, why: &str, now: Result<Option<&Object>, &str>) -> String {
+        let (object, was) = (spoken(&self.place), self.change.act().past());
+        let now = match now {
+            Err(why) => format!("It couldn't be read again: {why}"),
+            Ok(None) => "It isn't there any more.".into(),
+            Ok(Some(now)) if now.uid != self.object.uid => {
+                "Another object has its name by now.".into()
+            }
+            Ok(Some(now)) if now.is_going => "It is being deleted.".into(),
+            Ok(Some(now)) => match (self.object.generation, now.generation) {
+                (Some(before), Some(now)) if now > before => {
+                    "It was changed since the question, by this or by another.".into()
+                }
+                (Some(_), Some(_)) => "So far it is as it was.".into(),
+                _ => "It is still there.".to_owned(),
+            },
+        };
+        let why = why.trim_end_matches('.');
+        format!("It isn't known whether {object} was {was} ({why}). {now} It isn't sent again.")
+    }
+}
+
+/// A server's words, with nothing in them that looks secret.
+pub(crate) fn said(status: &Status) -> String {
+    masking::excerpt(&status.message, WORDS).trim_end_matches('.').to_owned()
+}
+
+/// `deployment shop/cart`, `node one`.
+pub fn spoken(place: &Place) -> String {
+    let namespace = place.namespace.as_ref().map(|it| format!("{it}/")).unwrap_or_default();
+    format!("{} {namespace}{}", place.title.to_lowercase(), place.name)
+}
+
+/// `2026-12-28T10:00:00Z`, from milliseconds since 1970.
+fn stamp(now: i64) -> String {
+    let seconds = now.div_euclid(1_000);
+    let (days, of_day) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
+    // The days of the Gregorian calendar, in eras of 400 years that begin in March.
+    let day = days + 719_468;
+    let (era, of_era) = (day.div_euclid(146_097), day.rem_euclid(146_097));
+    let year = (of_era - of_era / 1_460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * year + year / 4 - year / 100);
+    let month = (5 * of_year + 2) / 153;
+    let day = of_year - (153 * month + 2) / 5 + 1;
+    let month = if month < 10 { month + 3 } else { month - 9 };
+    let year = year + era * 400 + i64::from(month <= 2);
+    let (hour, minute, second) = (of_day / 3_600, of_day / 60 % 60, of_day % 60);
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
+}
+
+#[cfg(test)]
+mod tests;

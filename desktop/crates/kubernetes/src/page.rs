@@ -6,7 +6,8 @@
 //!   that goes from the screen closes all it has open and keeps its rows, for when it comes
 //!   back; the way to the cluster goes when nobody used it for a while
 //!   ([`Limits::idle`](overterm_kube::Limits)).
-//! - **It changes nothing in a cluster.** What would is there, greyed, with the reason.
+//! - **It changes nothing in a cluster without a yes** ([`changing`](crate::changing)). What
+//!   can't be done yet is there, greyed, with the reason.
 
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -173,6 +174,9 @@ pub struct Page {
     _hears: [Subscription; 5],
     /// Ages go on while nothing changes.
     ages: Option<Task<()>>,
+    /// What is checked for a question, or done after a yes. Whoever closes the page before
+    /// that is sent has stopped it.
+    pub changing: Option<Task<()>>,
 }
 
 impl Page {
@@ -249,6 +253,7 @@ impl Page {
             _told,
             _hears,
             ages: None,
+            changing: None,
         }
     }
 
@@ -1389,6 +1394,7 @@ impl Page {
             "]" => self.go_forward(cx),
             "{" => self.step_tab(-1, cx),
             "}" => self.step_tab(1, cx),
+            _ if let Some(act) = keys::act(sign) => self.wants(act, window, cx),
             _ => match keys::find(sign).and_then(|key| key.why) {
                 Some(why) => self.say(why, cx),
                 None => return false,

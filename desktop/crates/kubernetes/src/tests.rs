@@ -11,7 +11,7 @@ use gpui::{
 };
 use overterm_agents::brief::Brief;
 use overterm_kube::settings::{Class, ContextSettings};
-use overterm_kube::{Opens, Way};
+use overterm_kube::{Only, Opens, Way};
 use overterm_kube_fake::Fake;
 use overterm_kube_fake::api::{Api, Resource, acme, resource};
 use overterm_kube_fake::lists::Streams;
@@ -32,6 +32,7 @@ use crate::picker::Of;
 use crate::{Clusters, KUBERNETES, Kubernetes, Options, clusters};
 
 mod changes;
+mod changing;
 mod compare;
 mod detail;
 mod gitops;
@@ -110,6 +111,8 @@ pub struct Doors {
     /// The paths that were asked for by them, as they were begun.
     pub asked: Vec<String>,
     pub fails: Option<Problem>,
+    /// Those that let one request through.
+    pub only: Vec<String>,
 }
 
 struct Opener(std::net::SocketAddr, Arc<Mutex<Doors>>);
@@ -128,6 +131,23 @@ impl Opens for Opener {
             Some(problem) => Err(problem),
             None => Ok(Box::new(Door(self.0, self.1.clone()))),
         }
+    }
+
+    fn open_only(
+        &self,
+        context: &overterm_kube::Context,
+        only: &Only,
+        _: &Cancel,
+    ) -> Result<Box<dyn Way>, Problem> {
+        Ok(self.only(context, only))
+    }
+}
+
+impl Opener {
+    fn only(&self, context: &overterm_kube::Context, only: &Only) -> Box<dyn Way> {
+        let said = format!("{} {}", context.name, only.said());
+        self.1.lock().unwrap().only.push(said);
+        Box::new(Door(self.0, self.1.clone()))
     }
 }
 
@@ -554,7 +574,7 @@ fn a_name_is_typed_where_they_may_not_be_listed(cx: &mut TestAppContext) {
 fn what_would_change_something_says_why_it_doesnt(cx: &mut TestAppContext) {
     let mut stage = Stage::shown(cx);
     stage.keys("down");
-    for sign in ["r", "D", "=", "y", "e", "f"] {
+    for sign in ["D", "=", "y", "e", "f"] {
         stage.types(sign);
         let why = crate::keys::find(sign).unwrap().why.unwrap();
         assert_eq!(stage.says(), why, "{sign}");

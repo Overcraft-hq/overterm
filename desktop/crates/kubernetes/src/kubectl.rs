@@ -2,6 +2,7 @@
 //! with `--context`, so that it goes where the page looks and not to the current one.
 
 use overterm_command_line::quote::quoted;
+use overterm_kube::change::Change;
 use overterm_kube_rows::discovery::{Discovery, Served};
 use overterm_kube_rows::row::Id;
 use overterm_kube_rows::scope::Scope;
@@ -120,6 +121,21 @@ pub fn logs(context: &str, id: Id, logs: &Logs, since: Option<Since>, has_times:
     if has_times { line + " --timestamps" } else { line }
 }
 
+/// What the page is about to do, after a yes.
+pub fn change(
+    context: &str,
+    served: &Served,
+    discovery: &Discovery,
+    id: Id,
+    change: Change,
+) -> String {
+    let (line, what) = (at(context, id.namespace), resource(served, discovery));
+    let object = quoted(&format!("{what}/{}", id.name));
+    match change {
+        Change::Restart => format!("{line} rollout restart {object}"),
+    }
+}
+
 /// One object. A Secret is described, which says how long its values are: `-o yaml` would
 /// print them.
 pub fn object(context: &str, served: &Served, discovery: &Discovery, id: Id) -> String {
@@ -173,6 +189,10 @@ mod tests {
         assert_eq!(
             events("dev", served("deployments"), &discovery, id),
             "kubectl --context dev -n shop events --for deploy/db",
+        );
+        assert_eq!(
+            change("dev", served("deployments"), &discovery, id, Change::Restart),
+            "kubectl --context dev -n shop rollout restart deploy/db",
         );
         let node = Id { namespace: None, name: "one" };
         assert_eq!(

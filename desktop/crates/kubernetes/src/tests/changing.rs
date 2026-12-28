@@ -1,0 +1,353 @@
+//! What a person changes: asked first, sent once, and said.
+
+use std::sync::mpsc;
+
+use overterm_kube_fake::{Asked, Reply};
+use overterm_window::Confirmation;
+
+use super::*;
+
+const CART: &str = "/apis/apps/v1/namespaces/shop/deployments/cart";
+const REVIEWS: &str = "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews";
+
+pub fn object(uid: &str, more: &str) -> Reply {
+    let text = format!(
+        "{{\"kind\": \"Deployment\", \"apiVersion\": \"apps/v1\", \"metadata\": {{\"name\": \
+         \"cart\", \"namespace\": \"shop\", \"uid\": \"{uid}\", \"generation\": 3{more}}}}}"
+    );
+    Reply::json(200, text)
+}
+
+fn allows(fake: &Fake, is_allowed: bool) {
+    let body = format!("{{\"status\": {{\"allowed\": {is_allowed}, \"reason\": \"ask acme\"}}}}");
+    fake.takes("POST", REVIEWS, move |_| Some(Reply::json(201, body.clone())));
+}
+
+impl Stage {
+    /// On `context`, with the deployment `shop/cart` selected.
+    fn on_cart(context: &str, cx: &mut TestAppContext) -> Self {
+        Self::on_cart_with(context, options(), cx)
+    }
+
+    fn on_cart_with(context: &str, options: Options, cx: &mut TestAppContext) -> Self {
+        let mut stage = Self::with(options, cx);
+        stage.fake.says(CART, Some(object("u-1", "")));
+        allows(&stage.fake, true);
+        stage.fake.takes("PATCH", CART, |_| Some(Reply::json(200, "{}")));
+        stage.toggle();
+        stage.until("its contexts are read", |it| it.update(|it, _, _| it.looks.is_some()));
+        let context = context.to_owned();
+        stage.update(|it, _, cx| {
+            it.pick_context(&context, cx);
+            it.show_namespaces(Scope::of(["shop"]), cx);
+            it.show_kind("deployments.apps", cx);
+        });
+        stage.until("it is there", |it| it.names() == ["cart"]);
+        stage.keys("down");
+        stage
+    }
+
+    fn asks(&mut self) -> Option<Confirmation> {
+        let window = self.window;
+        window.update(&mut self.cx, |it, _, cx| it.confirmation(cx).cloned()).unwrap()
+    }
+
+    /// The question that a key leads to.
+    fn question(&mut self, sign: &str) -> Confirmation {
+        self.types(sign);
+        self.until("it asks", |it| it.asks().is_some());
+        self.asks().unwrap()
+    }
+
+    /// Everything that wasn't a GET, but for the reviews.
+    fn sent(&self) -> Vec<Asked> {
+        let all = self.fake.requests();
+        all.into_iter().filter(|it| it.method != "GET" && it.method != "POST").collect()
+    }
+
+    /// Waits until nothing is under way, and gives what is said of it.
+    fn ends(&mut self) -> String {
+        self.until("it is over", |it| it.update(|it, _, _| it.changing.is_none()));
+        self.says()
+    }
+
+    /// Time goes on, and nothing comes.
+    fn rests(&mut self) {
+        for _ in 0..20 {
+            self.cx.executor().advance_clock(Duration::from_millis(100));
+            self.cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+}
+
+#[gpui::test]
+fn a_restart_is_asked_and_sent_once(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    let asks = stage.question("r");
+    assert_eq!(asks.title, "Restart deployment shop/cart's rollout?");
+    assert_eq!(asks.scope.unwrap(), "fake-dev · namespace shop");
+    assert!(!asks.is_grave && asks.typed.is_none() && asks.note.is_none());
+    assert_eq!(asks.button, "Restart");
+    let last = asks.lines.last().unwrap();
+    assert_eq!(last, "Equals: kubectl --context fake-dev -n shop rollout restart deploy/cart");
+    assert!(stage.sent().is_empty(), "nobody has said yes");
+    stage.keys("enter");
+    assert_eq!(stage.ends(), "Restarted deployment shop/cart's rollout in fake-dev.");
+    let sent = stage.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].path, format!("{CART}?fieldManager=overterm"));
+    assert!(String::from_utf8_lossy(&sent[0].body).contains("\"uid\":\"u-1\""));
+    let doors = stage.doors.lock().unwrap();
+    assert_eq!(doors.only, [format!("fake-dev POST {REVIEWS}"), format!("fake-dev PATCH {CART}")]);
+    assert_eq!(doors.opened, ["fake-dev"]);
+}
+
+#[gpui::test]
+fn who_declines_changes_nothing(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    stage.question("r");
+    stage.keys("escape");
+    assert_eq!((stage.asks(), stage.says()), (None, "Nothing was changed.".to_owned()));
+    stage.rests();
+    assert!(stage.sent().is_empty());
+    assert_eq!(stage.doors.lock().unwrap().only.len(), 1, "the review's");
+}
+
+#[gpui::test]
+fn who_may_not_is_told_so(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    allows(&stage.fake, false);
+    stage.types("r");
+    let no =
+        "The cluster's access review says you may not patch deployments.apps in shop: ask acme";
+    assert_eq!(stage.ends(), no);
+    assert_eq!(stage.asks(), None);
+    // The verb is greyed from then on, with that as the reason.
+    let why = stage.update(|it, _, cx| {
+        let id = it.listing.chosen.iter().next().unwrap().clone();
+        let place = it.place_of_row(&id).unwrap();
+        it.why_not(overterm_kube::change::Act::Restart, &place, cx)
+    });
+    assert_eq!(why.as_deref(), Some(no));
+
+    // A server that thinks otherwise than its review.
+    stage.cx.executor().advance_clock(Duration::from_secs(61));
+    allows(&stage.fake, true);
+    let refusal = "{\"kind\": \"Status\", \"message\": \"no such role\"}";
+    stage.fake.takes("PATCH", CART, move |_| Some(Reply::json(403, refusal)));
+    stage.question("r");
+    stage.keys("enter");
+    let says = "fake-dev refused it — you may not restart deployment shop/cart: no such role";
+    assert_eq!((stage.ends(), stage.sent().len()), (says.to_owned(), 1));
+}
+
+#[gpui::test]
+fn a_review_that_fails_is_said_in_the_question(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    stage.fake.takes("POST", REVIEWS, |_| None);
+    let asks = stage.question("r");
+    let is_said = |it: &gpui::SharedString| it.contains("couldn't be reviewed");
+    assert!(asks.lines.iter().any(is_said), "{:?}", asks.lines);
+}
+
+#[gpui::test]
+fn one_that_was_replaced_meanwhile_is_left_alone(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    stage.question("r");
+    // As the server does: a uid can't be changed.
+    stage.fake.takes("PATCH", CART, |asked| {
+        let is_it = String::from_utf8_lossy(&asked.body).contains("u-2");
+        let no = "{\"kind\": \"Status\", \"message\": \"metadata.uid: Invalid value\"}";
+        Some(if is_it { object("u-2", "") } else { Reply::json(422, no) })
+    });
+    stage.keys("enter");
+    let says = stage.ends();
+    assert!(says.contains("was replaced meanwhile") && says.contains("look again"), "{says}");
+    assert_eq!(stage.sent().len(), 1);
+}
+
+#[gpui::test]
+fn a_context_that_is_read_only_is_asked_nothing(cx: &mut TestAppContext) {
+    let mut set = options();
+    let read_only = ContextSettings { writable: Some(false), ..Default::default() };
+    set.contexts.insert("fake-dev".into(), read_only);
+    let mut stage = Stage::on_cart_with("fake-dev", set, cx);
+    stage.types("r");
+    stage.rests();
+    assert_eq!(stage.says(), overterm_kube::change::READ_ONLY);
+    assert_eq!(stage.asks(), None);
+    assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
+    assert!(stage.doors.lock().unwrap().only.is_empty());
+}
+
+#[gpui::test]
+fn a_context_that_changed_while_the_question_stood_gets_nothing(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    let file = stage.clusters.read_with(&stage.cx, |it, _| {
+        it.platform().folders().path(Folder::Home).join(".kube").join("config")
+    });
+    let elsewhere =
+        CONFIG.replacen("cluster: shop, user: nobody", "cluster: other, user: nobody", 1);
+    let gone = CONFIG.replacen("name: fake-dev", "name: gone", 1);
+    for (text, says) in [
+        (elsewhere, "The context changed while it was asked"),
+        (gone, "The context is gone: nothing was changed."),
+    ] {
+        std::fs::write(&file, CONFIG).unwrap();
+        stage.until("it is as it was", |it| {
+            it.update(|it, _, _| {
+                it.looks
+                    .as_ref()
+                    .is_some_and(|it| it.context.name == "fake-dev" && it.context.cluster == "shop")
+                    && it.view.len() == 1
+            })
+        });
+        stage.keys("down");
+        stage.question("r");
+        // Nobody has looked at the file since: it is read before anything is sent.
+        std::fs::write(&file, text).unwrap();
+        stage.keys("enter");
+        let said = stage.ends();
+        assert!(said.starts_with(says), "{said}");
+        // The page has stopped, and says why; this is said over it.
+        let window = stage.window;
+        let corner = window.read_with(&stage.cx, |it, _| it.corner_words()).unwrap();
+        assert_eq!(corner.unwrap(), said);
+        assert!(stage.sent().is_empty());
+    }
+}
+
+/// The page goes on by itself when all is as it was; a question doesn't.
+#[gpui::test]
+fn a_context_that_was_away_for_a_moment_ends_the_question(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    let file = stage.clusters.read_with(&stage.cx, |it, _| {
+        it.platform().folders().path(Folder::Home).join(".kube").join("config")
+    });
+    stage.question("r");
+    std::fs::write(&file, CONFIG.replacen("name: fake-dev", "name: gone", 1)).unwrap();
+    stage.until("it stops", |it| it.update(|it, _, _| it.looks.is_none()));
+    std::fs::write(&file, CONFIG).unwrap();
+    stage.until("it goes on", |it| it.update(|it, _, _| it.looks.is_some()));
+    stage.keys("enter");
+    assert_eq!(stage.ends(), overterm_kube::change::CHANGED_CONTEXT);
+    stage.rests();
+    assert!(stage.sent().is_empty());
+}
+
+#[gpui::test]
+fn an_answer_that_is_lost_is_said_to_be(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    stage.question("r");
+    stage.fake.takes("PATCH", CART, |_| None);
+    stage.keys("enter");
+    let says = stage.ends();
+    assert!(
+        says.starts_with("It isn't known whether deployment shop/cart was restarted"),
+        "{says}"
+    );
+    assert!(says.contains("So far it is as it was. It isn't sent again."), "{says}");
+    stage.rests();
+    assert_eq!(stage.sent().len(), 1);
+}
+
+#[gpui::test]
+fn a_page_that_is_closed_sends_nothing_more(cx: &mut TestAppContext) {
+    // While it is checked: nobody is asked over another thing.
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    stage.fake.holds(true);
+    stage.types("r");
+    stage.toggle();
+    stage.fake.holds(false);
+    stage.ends();
+    assert_eq!(stage.asks(), None);
+    stage.toggle();
+
+    // The window goes while the question stands.
+    stage.until("it is there again", |it| it.names() == ["cart"]);
+    stage.question("r");
+    let window = stage.window;
+    window.update(&mut stage.cx, |_, window, _| window.remove_window()).unwrap();
+    for _ in 0..20 {
+        stage.cx.executor().advance_clock(Duration::from_millis(100));
+        stage.cx.run_until_parked();
+    }
+    assert!(stage.sent().is_empty());
+}
+
+#[gpui::test]
+fn what_was_sent_goes_on_without_the_page(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    let (goes_on, waits) = mpsc::channel::<()>();
+    let (tells, told) = mpsc::channel::<()>();
+    let waits = Mutex::new((waits, tells));
+    stage.fake.takes("PATCH", CART, move |_| {
+        let waits = waits.lock().unwrap();
+        let _ = waits.0.recv();
+        let _ = waits.1.send(());
+        Some(Reply::json(200, "{}"))
+    });
+    stage.question("r");
+    stage.keys("enter");
+    stage.until("it is sent", |it| it.sent().len() == 1);
+    // Another key meanwhile begins nothing.
+    stage.types("r");
+    assert_eq!(stage.says(), "One change at a time: the one before isn't over.");
+    // The page goes from the screen: what became of it is said over the window.
+    stage.toggle();
+    goes_on.send(()).unwrap();
+    told.recv_timeout(Duration::from_secs(20)).unwrap();
+    assert_eq!(stage.ends(), "Restarted deployment shop/cart's rollout in fake-dev.");
+    assert_eq!(stage.sent().len(), 1);
+}
+
+#[gpui::test]
+fn production_is_said_in_red_and_so_is_a_mark_that_is_none(cx: &mut TestAppContext) {
+    let mut set = options();
+    let unclear = ContextSettings { is_class_unclear: true, ..Default::default() };
+    set.contexts.insert("fake-dev".into(), unclear);
+    let mut stage = Stage::on_cart_with("fake-dev", set, cx);
+    let asks = stage.question("r");
+    assert!(asks.is_grave && asks.typed.is_none());
+    assert_eq!(asks.scope.unwrap(), "PRODUCTION · fake-dev · namespace shop");
+    assert!(asks.note.unwrap().contains("taken for production"));
+    stage.keys("escape");
+
+    let mut stage = Stage::on_cart("fake-prod", cx);
+    let managed = ", \"annotations\": {\"argocd.argoproj.io/tracking-id\": \
+                   \"shop:apps/Deployment:shop/cart\"}";
+    stage.fake.says(CART, Some(object("u-1", managed)));
+    let asks = stage.question("r");
+    assert!(asks.is_grave && asks.typed.is_none() && asks.note.is_none());
+    assert_eq!(asks.scope.unwrap(), "PRODUCTION · fake-prod · namespace shop");
+    assert!(asks.lines[1].starts_with("Argo CD deploys it and may undo this"), "{:?}", asks.lines);
+}
+
+#[gpui::test]
+fn it_is_done_to_one_object_that_has_it(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    stage.fake.list(DEPLOYMENTS, |it| it.put("shop", "till", "Running"));
+    stage.until("another", |it| it.names().len() == 2);
+    stage.keys("shift-down");
+    stage.types("r");
+    assert_eq!(stage.says(), crate::changing::ONE);
+    stage.update(|it, _, cx| it.show_kind("pods", cx));
+    stage.until("its pods", |it| it.names().len() == 2);
+    stage.types("r");
+    assert_eq!(stage.says(), "Nothing is selected.");
+    stage.keys("down");
+    stage.types("r");
+    assert_eq!(stage.says(), "A Pod has no restart.");
+    assert!(stage.doors.lock().unwrap().only.is_empty());
+}
+
+#[gpui::test]
+fn the_details_button_asks_too(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    stage.keys("enter");
+    stage.until("it is open", |it| it.update(|it, _, _| it.opened_detail().is_some()));
+    stage.press("verb Restart…");
+    stage.until("it asks", |it| it.asks().is_some());
+    stage.keys("escape");
+}

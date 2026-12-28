@@ -91,7 +91,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/logs` | a log tab, whoever writes the log (Docker's container, later a pod's): the filter (words, a regular expression, marking), levels, a merged feed's sources, the errors strip and pins, Copy and Save As; the lines `overterm-logs`' |
 | `desktop/crates/resource-list` | the list of any page that shows many of one kind: columns, sort, choice and keys, its rows the page's |
 | `desktop/crates/chart-view` | a chart over time, drawn: one for every page that has any |
-| `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list, one object beside it; it only reads |
+| `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list, one object beside it, and what a person changes of it |
 | `desktop/crates/terraform` | Terraform in the window: a checkout's roots in the sidebar, a plan and its apply at the right |
 | `desktop/crates/checkpoints-view` | an agent's checkpoints of a checkout: what changed since one, why, and the way back |
 | `desktop/crates/inbox` | all that waits for the person in one list, and answered there |
@@ -3133,7 +3133,8 @@ a minute. The clusters in the tests are made up, and no test looks for a real on
 ## The way to a cluster
 
 `core/crates/kube` (`overterm-kube`) has the connection the crate above has none
-of. It only reads: nothing in it can change anything in a cluster.
+of. It reads; one change at a time, after a person's yes, goes the way that is told in
+"Changing something in a cluster".
 
 ### Contexts
 
@@ -3819,8 +3820,9 @@ cluster, kind and namespaces it looks at.
   deploys and an app of marks are told as `kube-gitops` puts them. On production it says that
   nothing may be changed there. No environment is in it, no ConfigMap and no Secret, and of
   what nothing is wrong with nothing is asked. A chart isn't handed over yet.
-- **It only reads.** No write, no shell, no port forward. Each of their keys, and each line
-  of a row's menu, is there, greyed, and says why (`keys`). So does what isn't built yet.
+- **It reads, and changes one object after a yes** (`changing`; "Changing something in a
+  cluster"). No shell and no port forward yet. Each of their keys, and each line of a row's
+  menu, is there, greyed, and says why (`keys`). So does what isn't built yet.
 - **Production is what the person marked** in `kubernetes.contexts`, and nothing else is
   called so. Without a mark a context is local by its name (kind, minikube…), or remote.
 - **A command is copied, never run.** `k` copies what `kubectl` would be asked, always with
@@ -3843,10 +3845,10 @@ cluster, kind and namespaces it looks at.
 
 The tests go to the stand-in server (`overterm-kube-fake`) through a kubeconfig of their own.
 
-### Changing something in a cluster (a design, not built)
+### Changing something in a cluster
 
-Restart, Scale and Delete come first, of one object at a time. All go the same way, and
-there is no other:
+A Restart, of one object at a time (`overterm_kube::change`, `ways/changes`; on the page
+`changing`); Scale and Delete are to follow. All go the same way, and there is no other:
 
 1. **May it be at all?** The kind has the verb, and the context isn't `writable: false`.
    Otherwise the key and the menu say why, and nothing is asked.
@@ -3862,7 +3864,8 @@ there is no other:
    will happen, and the `kubectl` that would do the same. Production is in red. For what
    can't be undone there the name has to be typed.
 5. **Looked at once more**: the same cluster, user, class and `writable` as were reviewed,
-   and the kubeconfig read anew. If any of it is another now, nothing is sent.
+   and the kubeconfig read anew. If any of it is another now, or was at any time since the
+   question began, nothing is sent and the person asks again.
 6. **One request**, and what became of it, in words. The list hears of it by its watch.
 
 **Production is what a person marked**, here as everywhere. A mark that can't be understood
