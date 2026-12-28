@@ -2,23 +2,28 @@ use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use ghostty_config::Action;
-use gpui::{App, Context, Entity, Modifiers, TestAppContext, VisualTestContext, Window, px, size};
+use gpui::{
+    App, Context, Entity, Modifiers, MouseButton, Task, TestAppContext, VisualTestContext, Window,
+    px, size,
+};
 use overterm_layout::Opening;
 use overterm_platform::process::Processes;
 use overterm_platform::process::warden::Guard;
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_terraform::marked::{Marked, Set};
+use overterm_terraform::running::Running;
 use overterm_terraform_run::Runs;
 use overterm_terraform_run::session::Session;
 use overterm_window::{Host, Item, Panel, Takes, Workspace};
 
 use crate::panel::RootsPanel;
 use crate::plan::PlanView;
-use crate::{Known, Plans, ROOTS, Roots, Terraform};
+use crate::{Around, Known, Plans, ROOTS, Roots, Terraform, Whom};
 
 const STAND_IN: &str = "overterm-terraform-stand-in";
 pub const SECRET: &str = "acme-hunter2";
@@ -87,11 +92,46 @@ pub fn production(root: &str) -> Marked {
 /// What was typed into a terminal: where, and what.
 pub type Typed = Rc<RefCell<Vec<(PathBuf, String)>>>;
 
+/// What was asked of the app: a file at a line, and words for an agent.
+#[derive(Clone, Default)]
+pub struct Asked {
+    pub opened: Rc<RefCell<Vec<(PathBuf, usize)>>>,
+    pub told: Rc<RefCell<Vec<String>>>,
+}
+
+impl Around for Asked {
+    fn open_at(
+        &self,
+        _: &mut Workspace,
+        file: &Path,
+        line: usize,
+        _: &mut Window,
+        _: &mut Context<Workspace>,
+    ) {
+        self.opened.borrow_mut().push((file.to_owned(), line));
+    }
+
+    fn whom(&self, _: &Workspace, _: &Path, _: &mut Context<Workspace>) -> Task<Vec<Whom>> {
+        let told = self.told.clone();
+        let one = |name: &str, why: Option<&'static str>| {
+            let told = told.clone();
+            let tells = Rc::new(move |words, _: &mut Window, _: &mut App| {
+                told.borrow_mut().push(words);
+                Task::ready(why.map(Into::into))
+            });
+            Whom { name: name.to_owned().into(), tells }
+        };
+        let asks = "It asks something else by now. Nothing was pressed.";
+        Task::ready(vec![one("Ask in “claude”", None), one("Ask in “codex”", Some(asks))])
+    }
+}
+
 pub struct Scripted {
     pub settings: TerminalSettings,
     pub platform: Platform,
     pub app: Entity<Terraform>,
     pub typed: Typed,
+    pub asked: Asked,
     pub views: Views,
 }
 
@@ -115,7 +155,7 @@ impl Host for Scripted {
     }
 
     fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
-        let plans = Plans::new(&self.app, cx);
+        let plans = Plans::new(&self.app, Rc::new(self.asked.clone()), cx);
         let typed = self.typed.clone();
         let type_in = Rc::new(
             move |_: &mut Workspace, folder, line, _: &mut Window, _: &mut Context<Workspace>| {
@@ -136,6 +176,8 @@ pub struct Desk {
     pub platform: Platform,
     pub top: PathBuf,
     pub bin: PathBuf,
+    /// The terraforms that run on it, as far as anybody can tell.
+    pub running: Arc<Mutex<Option<Running>>>,
     program: Option<PathBuf>,
     processes: Processes,
 }
@@ -161,7 +203,8 @@ impl Desk {
         fs::create_dir_all(top.join(".git")).unwrap();
         fs::create_dir_all(&bin).unwrap();
         let processes = Processes::new(Guard::Nobody).unwrap();
-        let desk = Self { platform, top, bin, program: None, processes };
+        let running = Arc::new(Mutex::new(Some(Running::default())));
+        let desk = Self { platform, top, bin, running, program: None, processes };
         for root in ["envs/dev", "envs/prod"] {
             desk.has(
                 &format!("{root}/main.tf"),
@@ -215,7 +258,9 @@ impl Desk {
     pub fn app(&self, marked: Option<Marked>, cx: &mut App) -> Entity<Terraform> {
         let (environment, session) = (self.platform.environment(), Session::default());
         let runs = Runs::new(&self.platform, &self.processes, &environment, &session);
-        Terraform::new(&self.platform, &self.processes, runs, session, self.known(marked), cx)
+        let (known, running) = (self.known(marked), self.running.clone());
+        let looks = Arc::new(move || running.lock().unwrap().clone());
+        Terraform::new(&self.platform, &self.processes, runs, session, known, looks, cx)
     }
 }
 
@@ -228,6 +273,7 @@ pub struct Stage {
     pub roots: Entity<RootsPanel>,
     pub plans: Entity<PlanView>,
     pub typed: Typed,
+    pub asked: Asked,
 }
 
 pub fn stage(cx: &mut TestAppContext, desk: Desk, marked: Option<Marked>) -> Stage {
@@ -237,7 +283,9 @@ pub fn stage(cx: &mut TestAppContext, desk: Desk, marked: Option<Marked>) -> Sta
     let app = cx.update(|cx| desk.app(marked, cx));
     let (settings, typed) = (TerminalSettings::default(), Typed::default());
     let (platform, views) = (desk.platform.clone(), Views::default());
+    let asked = Asked::default();
     let host = Rc::new(Scripted {
+        asked: asked.clone(),
         settings: settings.clone(),
         platform,
         app: app.clone(),
@@ -263,7 +311,7 @@ pub fn stage(cx: &mut TestAppContext, desk: Desk, marked: Option<Marked>) -> Sta
     });
     cx.run_until_parked();
     let (roots, plans) = views.take().unwrap();
-    Stage { cx, desk, app, window, roots, plans, typed }
+    Stage { cx, desk, app, window, roots, plans, typed, asked }
 }
 
 impl Stage {
@@ -309,6 +357,18 @@ impl Stage {
         let there = self.cx.debug_bounds(selector);
         let there = there.unwrap_or_else(|| panic!("{selector} isn't there"));
         self.cx.simulate_click(there.center(), Modifiers::default());
+        self.cx.run_until_parked();
+    }
+
+    #[track_caller]
+    pub fn right_click(&mut self, selector: &'static str) {
+        self.cx.update(|window, _| window.refresh());
+        self.cx.run_until_parked();
+        let there = self.cx.debug_bounds(selector);
+        let there = there.unwrap_or_else(|| panic!("{selector} isn't there"));
+        let (at, none) = (there.center(), Modifiers::default());
+        self.cx.simulate_mouse_down(at, MouseButton::Right, none);
+        self.cx.simulate_mouse_up(at, MouseButton::Right, none);
         self.cx.run_until_parked();
     }
 

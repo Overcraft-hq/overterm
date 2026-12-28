@@ -13,6 +13,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use overterm_bridge::{Call, Question, ToolError};
 use overterm_terraform::carried::{self, Carried};
@@ -47,6 +48,9 @@ impl Foreign {
         lock.into_iter().chain(carried).collect::<Vec<_>>().join("\n\n")
     }
 }
+
+/// How long a call waits for the end of an init.
+const INIT: Duration = Duration::from_secs(240);
 
 /// What a person has agreed to: this lock file, for a root at this path.
 pub(crate) type Known = (String, String);
@@ -117,6 +121,38 @@ impl Agents {
         }
     }
 
+    /// The root once no init of it is on its way any more: what is there before is half of
+    /// what it needs. After [`INIT`] it is as it stands.
+    pub(crate) fn after_init(&self, call: &Call, here: &Here, at: At) -> Result<At, ToolError> {
+        const LOOK: Duration = Duration::from_millis(200);
+        let until = Instant::now() + INIT;
+        let mut has_waited = false;
+        while let Some(init) = self.session.last_init(&here.place(&at)).filter(|it| !it.is_over()) {
+            if Instant::now() > until || call.cancel().is_cancelled() {
+                return Ok(at);
+            }
+            has_waited = true;
+            init.wait(LOOK);
+        }
+        if !has_waited {
+            return Ok(at);
+        }
+        let gone = || ToolError::refused(format!("{} can't be read.", at.name()));
+        self.at(here, &at.path).ok_or_else(gone)
+    }
+
+    /// An error where one is on its way: nothing may start there before it is over.
+    pub(crate) fn is_no_init_going(&self, here: &Here, at: &At) -> Result<(), ToolError> {
+        match self.session.last_init(&here.place(at)).filter(|it| !it.is_over()) {
+            None => Ok(()),
+            Some(_) => Err(ToolError::refused(format!(
+                "An init of {} is on its way in Overterm, and nothing was run: call again once it \
+                 is done.",
+                at.name()
+            ))),
+        }
+    }
+
     /// Whether the providers of a root may start for an agent, a person asked where the
     /// lock file is another or the repository brings them. `Some` says why they may not.
     pub(crate) fn may_start(
@@ -125,6 +161,7 @@ impl Agents {
         here: &Here,
         at: &At,
     ) -> Result<Option<String>, ToolError> {
+        self.is_no_init_going(here, at)?;
         /// An agent may write another while the person reads.
         const QUESTIONS: usize = 3;
         for _ in 0..QUESTIONS {

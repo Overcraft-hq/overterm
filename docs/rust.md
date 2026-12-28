@@ -3412,9 +3412,11 @@ The http backend is told no ID, and whichever lock is there goes (`Held::is_any`
 Neither command is stopped by whoever waits no longer. A `force-unlock` that didn't end
 by itself says that the lock may be gone or not.
 
-*The app's:* to offer it only for a lock that a plan named, to a person and never to an
-agent, to have the root's name typed, and to say what isn't known (`Held::not_known`)
-before that. A terraform of which nobody can say what state it is on doesn't refuse, but
+The question is made here too (`Held::question`), and `unlock` takes what was typed: the
+root's name, whether it is production or not. A root that is only planned
+(`terraform.roots`, `writable: false`) keeps its lock. It is offered only for a lock that a
+plan named, to a person and never to an agent, and what isn't known (`Held::not_known`) is
+said before the name is typed. A terraform of which nobody can say what state it is on doesn't refuse, but
 is told of: its settings have to be worked out, or the system doesn't tell its folder, as
 Windows never does. The sentence says that it can't be known, not that nobody has the lock.
 
@@ -3472,6 +3474,38 @@ thread that draws, and shown.
   Return is a no where something goes, but in the field once the name is typed.
 - **An apply is shown until its end was seen**, also one of an app that is gone: the panel
   says that there is one, whichever checkout it is of.
+- **A lock that somebody left behind** is taken away from the plan that it stopped, with Force
+  Unlock…, and only in the window that began that plan. Who may hold it is looked at before
+  the question and again after it. What came of it stands under the plan as long as the window
+  is there, and nowhere else.
+- **Two plans side by side**: another of the same root and workspace, of this checkout or of
+  another worktree, and asked for the same. What the newer one does otherwise is said, the
+  riskier first. What is sensitive in both is named and not compared, and what one of them
+  alone writes out isn't shown.
+- **A lock that is held can be waited for**: Wait for It plans the same once more, and gives
+  the lock 5 minutes instead of 10 seconds.
+- **A row has a menu**: its address, its block in the editor (`terraform::cause::Sources`), and
+  a plan of it alone or of replacing it. Such a plan begins as any does, with what is asked
+  before one, and not where the root is in another workspace by now. Of what goes with all
+  the rest, and of what was found changed outside Terraform, there is none.
+- **Copy Summary** is a plan for a pull request's comment (`terraform::agent::summary`): the
+  counts, what goes with why, and what was changed outside Terraform. Whoever can read the
+  comment reads it, so it is masked as for an agent.
+- **Ask Why** hands a plan, an init or a validate that has failed to an agent
+  (`terraform::agent::failure`): the root, whether it is or may be production, terraform's
+  version, the locked providers, who has the lock, what is wrong and the last lines, each
+  word masked once more. The person chooses whom in a menu, where the same words can be copied
+  and read first: an agent at work in that checkout in this window, or a new one in a tab of
+  its own. Nothing is typed to one that asks something (`Workspace::reply_with_lines`).
+- **All that was run since the app was started** is a list (`Session::logged`), from a button
+  over the place at the right: plans, inits, tests, applies and locks taken away, of every
+  window and for agents too, with who asked and how it ended. It is in memory alone, with no
+  more of a plan than its counts, so a line stays when its plan has been let go. What is still
+  kept opens. What a person types in a terminal isn't in it.
+- **Who uses what goes** stands under its row: what names it in its module's code
+  (`terraform::used_by`), the checkout's other roots that read this state, and what depends on
+  it in the state, where a person has read that in the last 15 minutes. It isn't read for
+  this, and that it isn't known is said.
 - **An init is asked about each time**, with all that it gets from elsewhere
   (`Checkout::fetches`): the providers with the versions that are locked, and each module of
   no folder here, those first that may be another the next time (a branch, no version, plain
@@ -3487,6 +3521,9 @@ thread that draws, and shown.
 - **A test that makes real things is asked about each time**, with what it reaches; on
   production the root's name is typed, and where `terraform.roots` says that a root isn't
   written to, none runs.
+- **An agent waits for an init** of the root that it validates, 4 minutes at most. A plan, a
+  drift check or a test of it isn't begun meanwhile, nobody is asked, and it is told to call
+  again.
 - An init that is on its way when the app quits ends with it: the quit says so and waits for
   nothing.
 - **Another workspace is chosen in the card.** Those that are here come at once; the backend
@@ -3784,7 +3821,9 @@ Terraform 1.17.3; *not tried* are OpenTofu, and a backend but `local` and `http`
 
 **What was started may not be terraform**: a script of the same name that starts it and
 waits dies of the interrupt that terraform still tidies up after. The launcher finds the
-real one by its name and waits for it. How that ends nobody can know. *Not seen* is that
+real one by its name and waits for it. How that ends nobody can know. A second interrupt
+meanwhile is for that one: on Windows the launcher still hears it, and presses the key in the
+real one's console, for the group that the script led. *Not seen* is that
 script's terraform once the launcher was killed too.
 **A script that ends and leaves terraform at it** hasn't ended the apply. The launcher names
 who is left. As long as terraform hasn't said its last words, what it did or why it failed,
@@ -3801,7 +3840,9 @@ the providers that it has seen while terraform ran, each by its number and its s
 **An apply is never killed.** A stop is one interrupt. That it was sent is written down
 before it is, or the first press in the next app would be the second one. In an apply's
 first moments a stop waits until the launcher has written down which process terraform
-is: before that it would be lost. Where it can't be written down, as on a full disk,
+is: before that it would be lost. After terraform's end the launcher still looks who is
+left, for a second at most, and hears nothing: one that is pressed then waits for that and
+is answered with the end (`Stop::Over`), and the apply doesn't count as stopped. Where it can't be written down, as on a full disk,
 nothing is sent and the person is asked (`Stop::NotNoted`). A second is `ApplyRun::cut_off`, after its words, and is
 written down as well.
 

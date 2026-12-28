@@ -10,7 +10,7 @@ use overterm_terraform::marked::Mark;
 use overterm_terraform::state::Listed;
 use overterm_terraform::stream::Status;
 use overterm_terraform_run::session::{Contents, How, Place, PlanNow, PlanRun, Session};
-use overterm_terraform_run::{Ask, NotShown, Scope};
+use overterm_terraform_run::{Ask, By, NotShown, Opened, Scope, Went, What};
 
 use crate::desk::{Desk, SECRET, eventually};
 
@@ -228,4 +228,23 @@ fn what_a_person_has_read_of_a_state_is_kept_for_a_while() {
     session.keep_state(place.clone(), contents, session.clock());
     std::thread::sleep(Duration::from_millis(5));
     assert!(session.state(&place, Duration::from_millis(1)).is_none(), "it is too old");
+}
+
+/// Whoever asked, how it ended, and nothing that is secret.
+#[test]
+fn every_run_leaves_a_line() {
+    let (desk, session) = (desk(), Session::default());
+    plan(&desk, &session, "envs/dev").wait(LONG);
+    desk.says("plan.exit", "1");
+    desk.says("plan.stderr", "Error: acme-hunter2 is no size\n");
+    plan(&desk, &session.for_agents(), "envs/dev").wait(LONG);
+    let lines = session.logged();
+    assert_eq!(lines.len(), 2, "both have one list");
+    assert_eq!((lines[0].by, lines[1].by), (By::Agent, By::Person));
+    assert_eq!(lines[1].what, What::Plan(Scope::All));
+    let (went, words) = lines[1].end.clone().unwrap();
+    assert_eq!(went, Went::Well);
+    assert!(words.starts_with("+1 "), "{words}");
+    assert_eq!(lines[0].end.as_ref().unwrap().0, Went::Badly);
+    assert!(matches!(session.opened(&lines[0]), Some(Opened::Plan(_))));
 }

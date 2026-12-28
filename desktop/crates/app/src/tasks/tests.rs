@@ -3,6 +3,7 @@
 
 mod asked;
 mod shown;
+mod why;
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -133,6 +134,13 @@ fn assert_same(one: impl AsRef<Path>, other: impl AsRef<Path>) {
     let real =
         |it: &Path| it.canonicalize().unwrap_or_else(|why| panic!("{}: {why}", it.display()));
     assert_eq!(real(one.as_ref()), real(other.as_ref()));
+}
+
+/// A test that fails half way leaves none of its programs either: nobody else ends them.
+impl Drop for Rig {
+    fn drop(&mut self) {
+        self.editing.launch.processes.shutdown(Duration::from_millis(200));
+    }
 }
 
 impl Rig {

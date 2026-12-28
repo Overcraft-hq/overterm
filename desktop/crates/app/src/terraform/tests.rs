@@ -4,6 +4,7 @@ use std::fs;
 use std::time::Instant;
 
 use gpui::{TestAppContext, VisualTestContext, WindowHandle};
+use overterm_terraform_run::session::Place;
 use overterm_window::Workspace;
 
 use super::*;
@@ -17,6 +18,13 @@ struct Desk {
     editing: Editing,
     folder: PathBuf,
     bin: PathBuf,
+}
+
+/// A test that fails half way leaves no terraform running.
+impl Drop for Desk {
+    fn drop(&mut self) {
+        self.editing.launch.processes.shutdown(std::time::Duration::from_millis(200));
+    }
 }
 
 /// Where a build of the whole workspace puts it: above a test's own folder.
@@ -429,13 +437,12 @@ fn nobody_can_say_whose_they_are(cx: &mut TestAppContext) {
 /// Nothing is found, looked for or started with Terraform switched off.
 #[gpui::test]
 fn switched_off(cx: &mut TestAppContext) {
-    let Some(desk) = Desk::new(&[("validate.stdout", RIGHT)], cx) else { return };
+    let Some(mut desk) = Desk::new(&[("validate.stdout", RIGHT)], cx) else { return };
     let file = desk.editing.settings.read_with(cx, |it, _| it.file().to_owned());
     fs::write(&file, r#"{ "terraform.enabled": false }"#).unwrap();
     let launch = desk.editing.launch.clone();
     fs::remove_file(file.with_file_name("settings-confirmed.json")).unwrap();
-    let editing = cx.update(|cx| Editing::isolated_in(launch, cx));
-    let desk = Desk { editing, ..desk };
+    desk.editing = cx.update(|cx| Editing::isolated_in(launch, cx));
     let (window, pane) = desk.open("main.tf", "a = 1\n", cx);
     save("#", window, &pane, cx);
     let asks = overterm_editor::Command::named("terraform.validate").unwrap();
@@ -444,4 +451,54 @@ fn switched_off(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!((desk.count("validate"), desk.count("fmt")), (0, 0));
     assert_eq!(desk.says_now(cx), Says::Nothing);
+}
+
+/// Chosen in the menu. An init holds nothing up: it is only said, where something is asked.
+#[gpui::test]
+fn a_quit_says_which_init_ends_with_it(cx: &mut TestAppContext) {
+    let Some(desk) = Desk::new(&[("init.then", "")], cx) else { return };
+    fs::write(desk.folder.join("main.tf"), "resource \"acme_disk\" \"a\" {}\n").unwrap();
+    // With a shell there is a question.
+    let first = First::Terminal(Some(desk.folder.clone()));
+    let window = cx.add_window(|window, cx| workspace(&desk.editing, first, window, cx));
+    let terraforms = desk.editing.terraforms.clone();
+    cx.update(|cx| {
+        crate::menu_bar::answer(true, cx);
+        asks_before_a_close(&terraforms, &desk.editing.panes, cx);
+    });
+    let session = terraforms.read_with(cx, |it, _| it.session().clone());
+    let finds = terraforms.read_with(cx, |it, cx| it.finds(&desk.folder, cx));
+    let home = terraforms.read_with(cx, |it, _| it.home.clone());
+    let root = root_at(&desk.folder, &home).unwrap();
+    let place = Place {
+        checkout: desk.folder.parent().unwrap().to_owned(),
+        root: "live".to_owned(),
+        workspace: "default".to_owned(),
+    };
+    let init = futures::executor::block_on(async {
+        session.init(&finds.await.unwrap(), &root, place, &[]).await.unwrap()
+    });
+    until("the init runs", cx, |_| desk.bin.join("init.ready").exists());
+
+    let quits = |cx: &mut TestAppContext| {
+        let app = crate::menu_bar::menus().remove(0);
+        let line = app.items.into_iter().find_map(|it| match it {
+            gpui::MenuItem::Action { name, action, .. } if name == "Quit Overterm" => Some(action),
+            _ => None,
+        });
+        let mut inside = VisualTestContext::from_window(window.into(), cx);
+        inside.update(|window, cx| window.dispatch_action(line.unwrap(), cx));
+        until("it is asked", cx, |cx| cx.has_pending_prompt());
+        let (title, detail) = cx.pending_prompt().unwrap();
+        assert_eq!(title, "Quit Overterm?");
+        cx.simulate_prompt_answer("Cancel");
+        until("the app stays", cx, |cx| !cx.has_pending_prompt());
+        detail
+    };
+    let detail = quits(cx);
+    assert!(detail.contains("An init of live is on its way, and ends with Overterm"), "{detail}");
+    assert!(!init.is_over(), "nobody has quit");
+    desk.says("init.go", "");
+    until("it is over", cx, |_| init.is_over());
+    assert!(!quits(cx).contains("An init"));
 }

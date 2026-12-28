@@ -59,11 +59,16 @@ pub fn run_if_asked() {
 /// Presses Ctrl-Break for the group that `pid` leads, in its console, which is
 /// this process's from here on. Only where this process has no use for one.
 pub(super) fn press(pid: u32) -> bool {
+    press_for(pid, pid)
+}
+
+/// The same for the group that `leader` led, who may have ended, in the console of `pid`.
+pub(super) fn press_for(pid: u32, leader: u32) -> bool {
     // SAFETY: no pointers; what this process had is an error to free when it
     // is none, which is as well.
     unsafe {
         let _ = FreeConsole();
-        AttachConsole(pid).and_then(|()| GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, pid)).is_ok()
+        AttachConsole(pid).and_then(|()| GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, leader)).is_ok()
     }
 }
 

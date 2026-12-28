@@ -64,11 +64,12 @@ impl Leader {
         loop {
             match waitid(WaitId::Pid(self.pid), options) {
                 Ok(Some(status)) => {
-                    state.exit = Some(match (status.exit_status(), status.terminating_signal()) {
-                        (Some(code), _) => Exit::Code(code & 0xff),
-                        (None, Some(signal)) => Exit::Signal(signal),
-                        (None, None) => Exit::Unknown,
-                    });
+                    state.exit = match (status.exit_status(), status.terminating_signal()) {
+                        (Some(code), _) => Some(Exit::Code(code & 0xff)),
+                        (None, Some(signal)) => Some(Exit::Signal(signal)),
+                        // macOS tells of one that is only suspended too, unasked.
+                        (None, None) => None,
+                    };
                 }
                 Ok(None) => {}
                 Err(rustix::io::Errno::INTR) => continue,

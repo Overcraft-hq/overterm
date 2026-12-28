@@ -301,7 +301,7 @@ fn whoever_does_it_says_when(cx: &mut TestAppContext) {
         "Move Group to New Window",
     ]);
     // These are heard of once the app has begun.
-    let begun = [taking::NAME, "Quit When Agents Finish", "Quit Overterm"];
+    let begun = [taking::NAME];
     let all = known.chain(groups).chain(panes).chain(window).chain(steps).chain(begun);
     let mut all: Vec<String> = all.map(str::to_owned).chain(numbered).collect();
     let mut grey = grey;

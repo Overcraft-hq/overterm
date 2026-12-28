@@ -1,5 +1,8 @@
 //! What there is and what is wrong with it.
 
+use std::time::Duration;
+
+use futures::executor::block_on;
 use overterm_terraform_agents::Mark;
 use serde_json::json;
 
@@ -144,4 +147,37 @@ fn a_root_of_opentofus_is_left_to_it() {
     }
     office.mark("envs/dev", Mark::default());
     assert!(office.lines().is_empty() && office.asked().is_empty());
+}
+
+/// It waits for its end, and reads the root again then. What can't wait says why.
+#[test]
+fn a_validate_waits_for_an_init_that_is_on_its_way() {
+    let office = Office::new();
+    let lock = office.desk.folder().join(".terraform.lock.hcl");
+    std::fs::remove_file(&lock).unwrap();
+    office
+        .desk
+        .says("validate.stdout", r#"{"format_version":"1.0","valid":true,"diagnostics":[]}"#);
+    office.desk.says("init.then", "");
+    let runs = office.desk.runs_of(&["bin"], &office.session);
+    let terraform = office.desk.find(&runs, "envs/dev");
+    let root = office.desk.read("envs/dev");
+    let init = block_on(office.session.init(&terraform, &root, office.place("envs/dev"), &[]));
+    let init = init.unwrap();
+    office.desk.waits("init");
+    for tool in ["tf_plan", "tf_drift", "tf_test"] {
+        has(&office.refuses(tool, dev()), &["An init of envs/dev is on its way in Overterm"]);
+    }
+    assert!(office.asked().is_empty(), "nobody is asked for what can't run");
+    std::thread::scope(|scope| {
+        let validates = scope.spawn(|| office.says("tf_validate", dev()));
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(!validates.is_finished() && office.lines().len() == 1, "{:?}", office.lines());
+        // As the init leaves it.
+        std::fs::write(&lock, LOCK).unwrap();
+        office.desk.says("init.go", "");
+        assert_eq!(validates.join().unwrap(), "envs/dev: valid.");
+    });
+    assert!(init.is_over());
+    assert!(office.lines()[1].starts_with("validate"), "{:?}", office.lines());
 }

@@ -9,10 +9,11 @@ use gpui::{
     SharedString, Window, div, prelude::*, px, uniform_list,
 };
 use overterm_field::Field;
+use overterm_terraform::diagnostic::{Diagnostic, Own, Severity};
 use overterm_terraform::drift::Drift;
 use overterm_terraform::rows::Chip;
 
-use overterm_terraform_run::session::{PlanNow, PlanRun, Progress};
+use overterm_terraform_run::session::{Failure, PlanNow, PlanRun, Progress};
 use overterm_terraform_run::{ApplyEnd, ApplyHow, ApplyNow, ApplyRun, Row, Scope, State};
 use overterm_window::{ChromeTheme, Icon, button, color, panel_header, plain, push, status, tip};
 
@@ -71,9 +72,16 @@ impl PlanView {
             Shows::Checked(..) => ("Terraform Validate", "What is wrong with the code"),
             Shows::Test(..) => ("Terraform Test", "The runs of its tests"),
             Shows::State(..) => ("Terraform State", "What is in it, its secrets masked"),
+            Shows::Runs(_) => ("Terraform Runs", "All that was run, for agents too"),
             _ => (PLAN.name, "The last plan of a root, and its apply"),
         };
-        panel_header(title, about, theme).child(close)
+        let is_list = matches!(self.shows, Shows::Runs(_));
+        let runs = (!is_list).then(|| {
+            let runs = button("runs", Icon::BACK_IN_TIME, px(20.0), "All Runs", theme);
+            let runs = runs.debug_selector(|| "runs".into());
+            runs.on_click(cx.listener(|this, _, _, cx| this.show_runs(cx)))
+        });
+        panel_header(title, about, theme).children(runs).child(close)
     }
 
     /// Applies that go on or whose end nobody has seen: said whatever else is shown.
@@ -113,14 +121,14 @@ impl PlanView {
     pub(crate) fn title(&self, root: &str, says: String, buttons: Vec<AnyElement>) -> Div {
         let theme = &self.theme;
         let name = div().font_weight(FontWeight::SEMIBOLD).truncate().child(name(root));
-        div()
-            .flex()
-            .items_center()
-            .gap(px(8.0))
-            .px(px(12.0))
-            .py(px(6.0))
-            .child(div().flex_1().min_w_0().child(name).child(small(theme).truncate().child(says)))
-            .children(buttons)
+        let words = div().min_w_0().child(name).child(small(theme).truncate().child(says));
+        let title = div().flex().flex_none().gap(px(8.0)).px(px(12.0)).py(px(6.0));
+        // Beside more than one there is no room for the words.
+        if buttons.len() > 1 {
+            let buttons = div().flex().flex_wrap().gap(px(8.0)).children(buttons);
+            return title.flex_col().child(words).child(buttons);
+        }
+        title.items_center().child(words.flex_1()).children(buttons)
     }
 
     fn plan_drawn(
@@ -154,6 +162,7 @@ impl PlanView {
                 let stops = run.stopper().map(|_| self.stop_drawn(cx)).into_iter().collect();
                 all.push(self.title(place.name(), says, stops).into_any_element());
                 all.push(wide(running(progress), theme.text2).into_any_element());
+                all.extend(self.waits_drawn(run));
             }
             (PlanNow::Planned(_), None) => {
                 all.push(self.title(place.name(), says, Vec::new()).into_any_element());
@@ -161,13 +170,16 @@ impl PlanView {
             }
             (PlanNow::Planned(_), Some(page)) => all.extend(self.planned(run, page, says, cx)),
             (PlanNow::Failed(failure), _) => {
-                all.push(self.title(place.name(), says, Vec::new()).into_any_element());
-                all.push(wide(sentence(&failure.why), failed).into_any_element());
-                for one in &failure.told.diagnostics {
-                    all.push(wide(one.said(), theme.text2).into_any_element());
+                let buttons = [self.why_button(cx), self.unlock_button(cx), self.wait_button(cx)];
+                let buttons = buttons.into_iter().flatten().collect();
+                all.push(self.title(place.name(), says, buttons).into_any_element());
+                for (words, is_error) in problems(&failure) {
+                    let tone = if is_error { failed } else { theme.text2 };
+                    all.push(wide(words, tone).into_any_element());
                 }
                 let left = failure.left_behind.clone();
                 all.extend(left.map(|it| wide(it, theme.orange_text).into_any_element()));
+                all.extend(self.lock_drawn());
             }
             (PlanNow::Stopped, _) => {
                 all.push(self.title(place.name(), says, Vec::new()).into_any_element());
@@ -202,7 +214,12 @@ impl PlanView {
             .on_click(cx.listener(|this, _, window, cx| this.apply(window, cx)));
         let counts = plan.counts();
         let mut all: Vec<AnyElement> = Vec::new();
-        let title = self.title(run.place().name(), says, vec![apply.into_any_element()]);
+        let buttons = self.compare_button(run, page, cx).into_iter();
+        let copy = push("Copy Summary", false, theme)
+            .debug_selector(|| "summary".into())
+            .on_click(cx.listener(|this, _, window, cx| this.copy_summary(window, cx)));
+        let buttons = buttons.chain([copy.into_any_element(), apply.into_any_element()]).collect();
+        let title = self.title(run.place().name(), says, buttons);
         all.push(title.into_any_element());
         let drift = Some(run.scope()).filter(|it| **it == Scope::Drift).and(Drift::of(plan));
         let words = match drift {
@@ -287,7 +304,7 @@ impl PlanView {
             .child(div().flex().flex_wrap().gap(px(4.0)).children(chips))
     }
 
-    fn rows(
+    pub(crate) fn rows(
         &mut self,
         range: std::ops::Range<usize>,
         _: &mut Window,
@@ -299,6 +316,16 @@ impl PlanView {
                 let words = small(&theme).font_weight(FontWeight::SEMIBOLD).child(*words);
                 div().h(px(HIGH)).px(px(12.0)).flex().items_end().child(words).into_any_element()
             }
+            Line::Said { sign, text, tone: is } => div()
+                .h(px(HIGH))
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .px(px(12.0))
+                .text_color(tone(*is, &theme))
+                .child(div().flex_none().w(px(20.0)).child(sign.to_string()))
+                .child(div().flex_1().min_w_0().truncate().child(text.clone()))
+                .into_any_element(),
             Line::Under { text, tone: is } => div()
                 .h(px(HIGH))
                 .pl(px(38.0))
@@ -343,6 +370,13 @@ impl PlanView {
                     .child(small(&theme).flex_1().min_w_0().truncate().child(what.clone()))
                     .tooltip(tip(whole, &theme))
                     .on_click(cx.listener(move |this, _, _, cx| this.press_row(id, cx)))
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.row_menu(id, event.position, window, cx);
+                        }),
+                    )
                     .into_any_element()
             }
         };
@@ -502,6 +536,25 @@ impl PlanView {
     }
 }
 
+/// Why it has failed, each thing once, and whether it is an error. Who has the lock is said
+/// below them, in fewer words than terraform's.
+pub(crate) fn problems(failure: &Failure) -> Vec<(String, bool)> {
+    let told = &failure.told;
+    let said = |one: &Diagnostic| {
+        let said = one.said();
+        let is_lock = one.own == Some(Own::Locked) && told.lock.is_some();
+        let said = said.split("Lock Info:").next().filter(|_| is_lock).unwrap_or(&said);
+        (sentence(said.trim_end()), one.severity == Severity::Error)
+    };
+    let mut all: Vec<_> = told.diagnostics.iter().map(said).collect();
+    let why = sentence(&failure.why);
+    let begins = why.trim_end_matches('.');
+    if !all.iter().any(|(said, _)| said.starts_with(begins)) {
+        all.insert(0, (why, true));
+    }
+    all
+}
+
 fn running(progress: Progress) -> String {
     let Progress { refreshed, planned, was_overtaken } = progress;
     let mut words = match (refreshed, planned) {
@@ -534,6 +587,8 @@ impl Render for PlanView {
                 let (run, page) = (run.clone(), page.clone());
                 self.plan_drawn(&run, page.as_deref(), cx)
             }
+            Shows::Compared(it) => self.compared_drawn(it, cx),
+            Shows::Runs(_) => self.runs_drawn(cx),
             Shows::Apply(run) => self.apply_drawn(&run.clone(), cx),
             Shows::Init(run, _) => self.init_drawn(run, cx),
             Shows::Checked(validation, _) => self.checked_drawn(validation, cx),

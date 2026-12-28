@@ -68,6 +68,18 @@ fn its_output_and_exit_are_told() {
     assert_eq!(done.exit, Exit::Signal(libc::SIGSEGV), "a crash is no exit code");
 }
 
+/// macOS answers for a suspended child as it does for one that has ended.
+#[test]
+fn one_that_is_suspended_has_not_ended() {
+    let processes = processes();
+    let child = processes.spawn(shell("sleep 0.2; exit 3")).unwrap();
+    child.signal(Signal::Suspend).unwrap();
+    assert_eq!(child.wait_for(Duration::from_millis(500)), None);
+    assert!(child.is_running());
+    child.signal(Signal::Continue).unwrap();
+    assert_eq!(child.wait_for(Duration::from_secs(10)), Some(Exit::Code(3)));
+}
+
 #[test]
 fn what_cannot_start_is_told_apart() {
     let folder = tempfile::tempdir().unwrap();

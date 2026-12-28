@@ -149,7 +149,7 @@ impl Backend {
         let setting = |name| self.setting(name);
         let is_default = workspace == DEFAULT;
         let location = match &*self.kind {
-            "local" => self.local_state(workspace, root).to_string_lossy().into_owned(),
+            "local" => as_written(&self.local_state(workspace, root).to_string_lossy()),
             "s3" => {
                 let (bucket, key) = (setting("bucket")?, setting("key")?);
                 let prefix = setting("workspace_key_prefix").unwrap_or("env:");
@@ -344,6 +344,28 @@ fn host_and_path(address: &str) -> Option<String> {
     (!host.is_empty()).then(|| format!("{}{path}", host.to_ascii_lowercase()))
 }
 
+/// A path of Windows' in its one spelling, whoever has asked the system for it: `\\?\C:\a`
+/// is `C:\a`, `\\?\UNC\server\a` is `\\server\a`, and a drive has a capital letter. No path of
+/// another system begins like one.
+fn as_written(path: &str) -> String {
+    let is_on_a_drive = |path: &str| {
+        let start = path.as_bytes();
+        start.len() > 2 && start[0].is_ascii_alphabetic() && start[1] == b':' && start[2] == b'\\'
+    };
+    let path = match path.strip_prefix(r"\\?\") {
+        Some(rest) if is_on_a_drive(rest) => rest,
+        Some(rest) => match rest.strip_prefix(r"UNC\") {
+            Some(share) => return format!(r"\\{share}"),
+            None => path,
+        },
+        None => path,
+    };
+    match is_on_a_drive(path) {
+        true => path[..1].to_ascii_uppercase() + &path[1..],
+        false => path.to_owned(),
+    }
+}
+
 /// `path` with its `.` and `..` worked out, as they are written: nothing is asked
 /// of the disk.
 pub(crate) fn without_dots(path: &Path) -> PathBuf {
@@ -440,5 +462,24 @@ impl Workspaces {
         let Json::Object(mut fields) = json else { return Self::Unsaid };
         fields.retain(|_, value| !value.is_null());
         Self::of(Expression::from_json(Json::Object(fields)).fields())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_of_windows_has_one_spelling() {
+        for (path, is) in [
+            (r"\\?\C:\work\acme\terraform.tfstate", r"C:\work\acme\terraform.tfstate"),
+            (r"c:\work\acme\terraform.tfstate", r"C:\work\acme\terraform.tfstate"),
+            (r"\\?\UNC\files\acme\a.tfstate", r"\\files\acme\a.tfstate"),
+            (r"\\files\acme\a.tfstate", r"\\files\acme\a.tfstate"),
+            (r"\\?\Volume{4c1b}\a.tfstate", r"\\?\Volume{4c1b}\a.tfstate"),
+            ("/work/c:/acme.tfstate", "/work/c:/acme.tfstate"),
+        ] {
+            assert_eq!(as_written(path), is, "{path}");
+        }
     }
 }

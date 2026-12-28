@@ -253,13 +253,15 @@ fn is_called_as(program: &Path, file: &Path) -> bool {
 /// How it ended is what its own process ended with, whoever else has its name. Only where
 /// there was an interrupt and has ended it, it may have been a script before the program,
 /// which tidies up after the interrupt: that one is the program then, is written down so
-/// and waited for, and how it ends nobody can know.
+/// and waited for, and how it ends nobody can know. An interrupt meanwhile is for that one:
+/// `pass_on` is called again and again as long as it runs.
 pub(crate) fn end_the_rest(
     mut outcome: Outcome,
     was_interrupted: bool,
     file: &Path,
     program: &Path,
     helpers: &str,
+    mut pass_on: impl FnMut(&ProcessId),
     mut look: impl FnMut() -> Listed,
 ) -> (Outcome, Vec<ProcessId>) {
     let mut behind = (was_interrupted && outcome.is_by_an_interrupt()).then_some(program);
@@ -273,6 +275,7 @@ pub(crate) fn end_the_rest(
             outcome = Outcome::Ended(Exit::Unknown);
             let _ = Began::As(id).write(file);
             while id.is_running() {
+                pass_on(&id);
                 std::thread::sleep(Duration::from_millis(50));
             }
             // It has ended now. Who else has its name was started by it.
@@ -390,7 +393,7 @@ mod tests {
         };
         let ended = Outcome::Ended(exit);
         let (outcome, left) =
-            end_the_rest(ended, was_interrupted, &file, program, "acme-provider-", look);
+            end_the_rest(ended, was_interrupted, &file, program, "acme-provider-", |_| {}, look);
         (outcome, left, looked)
     }
 

@@ -4,19 +4,24 @@ use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
+use jiff::ZonedDateTime;
 use overterm_masking::MASK;
 use overterm_platform::process::{Command, Exit, Finished, Keep, Run, Signal, Stopped};
+use overterm_terraform::apply::{Question, Unfit, typed};
 use overterm_terraform::backend::{Backend, Identity};
 use overterm_terraform::disk::{Checkout, Root, root_at};
 use overterm_terraform::lock::Lock;
+use overterm_terraform::marked::Judged;
 use overterm_terraform::running::{Process, Running};
 use overterm_terraform::said::escaped;
 
 use crate::environment::Purpose;
+use crate::log::{By, Went, What};
 use crate::long::{is_hcp, real};
 use crate::run::{Error, Refused, Terraform, failed};
+use crate::session::Place as OfRoot;
 use crate::turns::{Does, Place, Shared, Who};
 
 /// Takes the lock and gives it back, for an address that nobody has. It starts no
@@ -44,6 +49,9 @@ const GRACE: Duration = Duration::from_secs(60);
 /// time that it matters.
 pub type Look<'l> = &'l (dyn Fn() -> Option<Running> + Send + Sync);
 
+/// What the person's marks say of the root, asked anew each time that it matters.
+type Marks<'m> = &'m (dyn Fn() -> Judged + Send + Sync);
+
 /// A lock that still holds the state, as a moment ago: what the person is asked about.
 #[derive(Debug)]
 pub struct Held {
@@ -52,6 +60,10 @@ pub struct Held {
     lock: Lock,
     backend: Backend,
     workspace: String,
+    identity: Option<Identity>,
+    /// Its root from the top of its checkout, as a person calls it.
+    name: String,
+    judged: Judged,
     unsure: Vec<Process>,
     of_others: Vec<u32>,
 }
@@ -67,9 +79,10 @@ impl Terraform {
         checkout: &Checkout,
         root: &Root,
         lock: &Lock,
+        judged: Marks<'_>,
         look: Look<'_>,
     ) -> Result<Held, NotUnlocked> {
-        let (held, _) = self.look_at(checkout, root, lock, look).await?;
+        let (held, _) = self.look_at(checkout, root, lock, judged, look).await?;
         Ok(held)
     }
 
@@ -79,8 +92,13 @@ impl Terraform {
         checkout: &Checkout,
         root: &Root,
         lock: &Lock,
+        judged: Marks<'_>,
         look: Look<'_>,
     ) -> Result<(Held, Arc<Place>), NotUnlocked> {
+        let judged = judged();
+        if judged.is_writable == Some(false) {
+            return Err(NotUnlocked::PlanOnly);
+        }
         let backend = root.backend().ok_or(NotUnlocked::Unread)?;
         if is_hcp(&backend) {
             return Err(NotUnlocked::Hcps);
@@ -103,6 +121,8 @@ impl Terraform {
 
         let folder = real(self.folder().to_owned());
         let path = folder.strip_prefix(checkout.top()).map(PathBuf::from).unwrap_or_default();
+        let parts: Vec<_> = path.iter().map(|part| part.to_string_lossy()).collect();
+        let name = if parts.is_empty() { ".".to_owned() } else { parts.join("/") };
         let (its, of) = (backend.clone(), workspace.clone());
         let here = Here { backend: its, workspace: of, identity, folder, path };
         let mut unsure = Vec::new();
@@ -118,7 +138,20 @@ impl Terraform {
         let ended = self.run_whole(PROBE.map(Into::into).into(), &workspace, &place).await;
         let lock = still(lock, ended, self.time(TIME))?;
         let (terraform, checkout) = (self.clone(), checkout.clone());
-        Ok((Held { terraform, checkout, lock, backend, workspace, unsure, of_others }, place))
+        let identity = here.identity;
+        let held = Held {
+            terraform,
+            checkout,
+            lock,
+            backend,
+            workspace,
+            identity,
+            name,
+            judged,
+            unsure,
+            of_others,
+        };
+        Ok((held, place))
     }
 
     /// To its end or its time, whoever still waits for it: it takes a lock, or takes one
@@ -204,30 +237,104 @@ impl Held {
         (!said.is_empty()).then(|| said.join(" "))
     }
 
-    /// Takes the lock away, now that the person has said so. Everything is looked at once
-    /// more, `root` as this folder says it now. Begun, it isn't stopped by whoever waits
-    /// no longer.
-    pub async fn unlock(self, root: &Root, look: Look<'_>) -> Result<(), NotUnlocked> {
-        let Self { terraform, checkout, lock, backend, workspace, unsure, .. } = self;
+    /// What the person reads, and types: the root's name, whether it is production or not.
+    pub fn question(&self, now: &ZonedDateTime) -> Question {
+        let Self { lock, judged, .. } = self;
+        let (name, id) = (escaped(&self.name), escaped(&lock.id));
+        let mut lines = vec![format!("In {}", escaped(&self.checkout.top().to_string_lossy()))];
+        lines.extend(judged.words());
+        lines.push(format!("{}.", lock.said(now)));
+        let age = lock.age(now.timestamp()).map(|age| format!(", held for {age}"));
+        lines.push(format!("Its ID is {id}{}", age.unwrap_or_default()));
+        lines.push("It was looked at a moment ago, and still holds the state.".to_owned());
+        lines.push(
+            "If that run still goes on, it and the next one write the state at the same time, and \
+             one of them is lost. Take away only what you know was left behind."
+                .to_owned(),
+        );
+        lines.push(self.not_known().unwrap_or_else(|| {
+            "None of your terraforms on this computer is on this state. One in a container, or on \
+             another computer, isn't seen."
+                .to_owned()
+        }));
+        if self.is_any() {
+            lines.push(
+                "This backend is told no ID: whichever lock is there by then goes, also one that \
+                 was taken since."
+                    .to_owned(),
+            );
+        }
+        let tool = self.terraform.program().file_stem().unwrap_or_default().to_string_lossy();
+        lines.push(format!("{} {} {id}", escaped(&tool), UNLOCK.join(" ")));
+        let badge = judged.badge().map(|badge| format!("{badge} · ")).unwrap_or_default();
+        let state = self.identity.as_ref().map(|state| format!(" · {state}"));
+        let workspace = escaped(&self.workspace);
+        Question {
+            title: format!("Force the state of {name} unlocked?"),
+            scope: format!("{badge}{name} · {workspace}{}", state.unwrap_or_default()),
+            lines,
+            typed: Some(self.typed()),
+            moves: None,
+            button: "Force Unlock",
+            is_production: judged.mark().is_production,
+            is_destructive: true,
+        }
+    }
+
+    fn typed(&self) -> String {
+        typed(&self.name, &self.workspace)
+    }
+
+    /// Takes the lock away, now that the person has read the [`question`](Self::question)
+    /// and `typed` the name. Everything is looked at once more, `root` as this folder says it
+    /// now. Begun, it isn't stopped by whoever waits no longer.
+    pub async fn unlock(
+        self,
+        root: &Root,
+        typed: &str,
+        judged: Marks<'_>,
+        look: Look<'_>,
+    ) -> Result<(), NotUnlocked> {
+        if typed.trim() != self.typed() {
+            return Err(NotUnlocked::NotTyped(self.typed()));
+        }
+        let Self { terraform, checkout, lock, backend, workspace, name, unsure, .. } = self;
         if root.backend().as_ref() != Some(&backend) || root.workspace.name() != Some(&workspace) {
             return Err(NotUnlocked::Moved);
         }
-        let (now, place) = terraform.look_at(&checkout, root, &lock, look).await?;
+        let (now, place) = terraform.look_at(&checkout, root, &lock, judged, look).await?;
         let is_told = |other: &Process| unsure.iter().any(|told| told.number == other.number);
         if let Some(other) = now.unsure.into_iter().find(|other| !is_told(other)) {
             return Err(NotUnlocked::Theirs(Box::new(other)));
         }
+        let of = OfRoot {
+            checkout: checkout.top().to_owned(),
+            root: if name == "." { String::new() } else { name },
+            workspace: workspace.clone(),
+        };
+        let log = &terraform.runs().log;
+        let what = What::Unlock(lock.id.clone());
+        let logged = log.begin(what, of, By::Person, SystemTime::now());
         let mut arguments: Vec<OsString> = UNLOCK.map(Into::into).into();
         arguments.push(lock.id.into());
         let ended = terraform.run_whole(arguments, &workspace, &place).await;
-        let ended = ended.map_err(NotUnlocked::Failed)?;
-        match ended.exit {
-            Exit::Code(0) => Ok(()),
-            Exit::Code(1) if ended.stopped.is_none() => {
-                Err(NotUnlocked::Failed(failed("terraform force-unlock", &ended)))
-            }
-            _ => Err(NotUnlocked::Unknown),
+        let gone = went(ended);
+        match &gone {
+            Ok(()) => log.end(logged, Went::Well, "the lock is gone"),
+            Err(why) => log.end(logged, Went::Badly, &why.to_string()),
         }
+        gone
+    }
+}
+
+fn went(ended: Result<Finished, Error>) -> Result<(), NotUnlocked> {
+    let ended = ended.map_err(NotUnlocked::Failed)?;
+    match ended.exit {
+        Exit::Code(0) => Ok(()),
+        Exit::Code(1) if ended.stopped.is_none() => {
+            Err(NotUnlocked::Failed(failed("terraform force-unlock", &ended)))
+        }
+        _ => Err(NotUnlocked::Unknown),
     }
 }
 
@@ -337,6 +444,10 @@ impl Here {
 pub enum NotUnlocked {
     /// Nothing runs in this root.
     Refused(Refused),
+    /// By the person's mark: whoever only plans it writes nothing of its state.
+    PlanOnly,
+    /// The name that was to be typed is this one.
+    NotTyped(String),
     /// HCP Terraform's own.
     Hcps,
     /// The local backend's.
@@ -374,6 +485,10 @@ impl fmt::Display for NotUnlocked {
     fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Self::Refused(refused) => write!(out, "{refused}"),
+            Self::PlanOnly => write!(out, "{}", Unfit::PlanOnly),
+            Self::NotTyped(name) => {
+                write!(out, "the name that was typed isn't {}: nothing was unlocked", escaped(name))
+            }
             Self::Hcps => out.write_str("the lock is HCP Terraform's: unlock the workspace there"),
             Self::Systems => out.write_str(
                 "a local state's lock goes with the program that has it: a terraform still runs, \

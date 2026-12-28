@@ -178,6 +178,7 @@ impl Host for Editing {
         let shown = Rc::new(crate::tasks::Shown(self.clone()));
         let (board, comparison) = overterm_tasks_view::panels(shown, cx);
         let home = self.launch.platform.folders().path(Folder::Home).to_owned();
+        let home_of_all = home.clone();
         let types: overterm_kubernetes::Types =
             Rc::new(move |workspace, typed, window, cx| match typed {
                 Typed::Line(line) => type_in(workspace, home.clone(), line, false, window, cx),
@@ -187,7 +188,8 @@ impl Host for Editing {
                 }
             });
         let kubernetes = Kubernetes::new(self.clusters.clone(), types, window, cx);
-        let plans = Plans::new(&self.terraform, cx);
+        let around = Rc::new(crate::terraform::Beside::new(&self.agents, home_of_all));
+        let plans = Plans::new(&self.terraform, around, cx);
         let types = Rc::new(
             |it: &mut Workspace,
              folder: PathBuf,

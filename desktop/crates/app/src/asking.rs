@@ -147,7 +147,7 @@ fn begin(
     let app: &mut App = cx;
     app.spawn(async move |cx| {
         let why = tasks::send(&agents, &terminal, &text, cx).await?;
-        let question = unsent(agent.product(), &why);
+        let question = unsent(agent.product(), why.says());
         if tasks::asks(&terminal, &question, cx).await? == Some(0) {
             tasks::in_its_window(&terminal, cx, move |it, _, cx| it.copy(text, cx));
         }
