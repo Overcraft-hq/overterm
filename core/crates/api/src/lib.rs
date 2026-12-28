@@ -4,9 +4,13 @@
 
 pub mod bru;
 pub mod collection;
+pub mod cookies;
 pub mod curl;
+pub mod discovery;
 pub mod example;
 pub mod graphql;
+pub mod graphql_format;
+pub mod grpc;
 pub mod http_file;
 pub mod import;
 pub mod mcp_config;
@@ -21,4 +25,5 @@ pub mod response;
 pub mod secrets;
 pub mod url;
 pub mod variables;
+pub mod websocket;
 pub mod yaml;

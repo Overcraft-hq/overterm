@@ -1,0 +1,172 @@
+{"answer":{"account":null,"account-fill":null,"create-databases":true,"create-roles":true,"grant-kinds":[{"fields":[["Database","database"]],"title":"Database"},{"fields":[["Schema","schema"]],"title":"Schema"},{"fields":[["Schema","schema"]],"title":"All tables in schema"},{"fields":[["Schema","schema"],["Table","empty"]],"title":"Table"}],"grant-option":true,"grants-note":"Tables and schemas of this database; databases of the server.","login":true,"no-grants":"None of its own — it may still have what PUBLIC is granted, or its roles'.","noun":"User","password-note":"The password is sent as its SCRAM-SHA-256 verifier — never in the clear, and never kept here.","sql":false,"superuser":"Superuser","valid-until":true},"input":{"dialect":"postgres","form":true}}
+{"answer":true,"input":{"dialect":"postgres","offers":"password","on":"ann"}}
+{"answer":true,"input":{"dialect":"postgres","offers":"grant","on":"ann"}}
+{"answer":true,"input":{"dialect":"postgres","offers":"grant-role","on":"ann"}}
+{"answer":true,"input":{"dialect":"postgres","offers":"drop","on":"ann"}}
+{"answer":true,"input":{"dialect":"postgres","offers":"password","on":"reader"}}
+{"answer":true,"input":{"dialect":"postgres","offers":"grant","on":"reader"}}
+{"answer":true,"input":{"dialect":"postgres","offers":"grant-role","on":"reader"}}
+{"answer":true,"input":{"dialect":"postgres","offers":"drop","on":"reader"}}
+{"answer":["database","shop"],"input":{"dialect":"postgres","fields":["shop","orders"],"target":"Database"}}
+{"answer":["database","only"],"input":{"dialect":"postgres","fields":["only"],"target":"Database"}}
+{"answer":["database",""],"input":{"dialect":"postgres","fields":[],"target":"Database"}}
+{"answer":["schema","shop"],"input":{"dialect":"postgres","fields":["shop","orders"],"target":"Schema"}}
+{"answer":["schema","only"],"input":{"dialect":"postgres","fields":["only"],"target":"Schema"}}
+{"answer":["schema",""],"input":{"dialect":"postgres","fields":[],"target":"Schema"}}
+{"answer":["all-tables","shop"],"input":{"dialect":"postgres","fields":["shop","orders"],"target":"All tables in schema"}}
+{"answer":["all-tables","only"],"input":{"dialect":"postgres","fields":["only"],"target":"All tables in schema"}}
+{"answer":["all-tables",""],"input":{"dialect":"postgres","fields":[],"target":"All tables in schema"}}
+{"answer":["table","shop","orders"],"input":{"dialect":"postgres","fields":["shop","orders"],"target":"Table"}}
+{"answer":["table","only",""],"input":{"dialect":"postgres","fields":["only"],"target":"Table"}}
+{"answer":["table","",""],"input":{"dialect":"postgres","fields":[],"target":"Table"}}
+{"answer":{"shown":"REVOKE \"reader\" FROM \"ann\"","sql":"REVOKE \"reader\" FROM \"ann\""},"input":{"dialect":"postgres","grant":{"grantable":false,"kind":"role","object":"reader@%","privileges":["MEMBER"],"target":null},"revoke-grant":0}}
+{"answer":null,"input":{"dialect":"postgres","grant":{"grantable":false,"kind":"role","object":"reader@%","privileges":["MEMBER"],"target":null},"revoke-target":0}}
+{"answer":{"shown":"REVOKE \"admins\" FROM \"ann\"","sql":"REVOKE \"admins\" FROM \"ann\""},"input":{"dialect":"postgres","grant":{"grantable":false,"kind":"role","object":"admins","privileges":["MEMBER"],"target":null},"revoke-grant":1}}
+{"answer":null,"input":{"dialect":"postgres","grant":{"grantable":false,"kind":"role","object":"admins","privileges":["MEMBER"],"target":null},"revoke-target":1}}
+{"answer":null,"input":{"dialect":"postgres","grant":{"grantable":false,"kind":"server","object":"*.*","privileges":["SELECT","PROCESS","NOPE"],"target":null},"revoke-grant":2}}
+{"answer":null,"input":{"dialect":"postgres","grant":{"grantable":false,"kind":"server","object":"*.*","privileges":["SELECT","PROCESS","NOPE"],"target":null},"revoke-target":2}}
+{"answer":null,"input":{"dialect":"postgres","grant":{"grantable":false,"kind":"database","object":"shop.*","privileges":["SELECT","EVENT"],"target":null},"revoke-grant":3}}
+{"answer":["database","shop.*"],"input":{"dialect":"postgres","grant":{"grantable":false,"kind":"database","object":"shop.*","privileges":["SELECT","EVENT"],"target":null},"revoke-target":3}}
+{"answer":{"shown":"REVOKE CONNECT ON DATABASE \"shop\" FROM \"ann\"","sql":"REVOKE CONNECT ON DATABASE \"shop\" FROM \"ann\""},"input":{"dialect":"postgres","grant":{"grantable":false,"kind":"database","object":"shop","privileges":["CONNECT"],"target":null},"revoke-grant":4}}
+{"answer":["database","shop"],"input":{"dialect":"postgres","grant":{"grantable":false,"kind":"database","object":"shop","privileges":["CONNECT"],"target":null},"revoke-target":4}}
+{"answer":{"shown":"REVOKE USAGE, CREATE ON SCHEMA \"public\" FROM \"ann\"","sql":"REVOKE USAGE, CREATE ON SCHEMA \"public\" FROM \"ann\""},"input":{"dialect":"postgres","grant":{"grantable":false,"kind":"schema","object":"public","privileges":["USAGE","CREATE"],"target":null},"revoke-grant":5}}
+{"answer":["schema","public"],"input":{"dialect":"postgres","grant":{"grantable":false,"kind":"schema","object":"public","privileges":["USAGE","CREATE"],"target":null},"revoke-target":5}}
+{"answer":{"shown":"REVOKE SELECT ON TABLE \"s\".\"t\" FROM \"ann\"","sql":"REVOKE SELECT ON TABLE \"s\".\"t\" FROM \"ann\""},"input":{"dialect":"postgres","grant":{"grantable":false,"kind":"table","object":"s.t","privileges":["SELECT"],"target":["table","s","t"]},"revoke-grant":6}}
+{"answer":["table","s","t"],"input":{"dialect":"postgres","grant":{"grantable":false,"kind":"table","object":"s.t","privileges":["SELECT"],"target":["table","s","t"]},"revoke-target":6}}
+{"answer":null,"input":{"dialect":"postgres","grant":{"grantable":false,"kind":"table","object":"s.t","privileges":["SELECT"],"target":null},"revoke-grant":7}}
+{"answer":null,"input":{"dialect":"postgres","grant":{"grantable":false,"kind":"table","object":"s.t","privileges":["SELECT"],"target":null},"revoke-target":7}}
+{"answer":null,"input":{"dialect":"postgres","grant":{"grantable":false,"kind":"owner","object":"table s.t","privileges":["OWNER"],"target":null},"revoke-grant":8}}
+{"answer":null,"input":{"dialect":"postgres","grant":{"grantable":false,"kind":"owner","object":"table s.t","privileges":["OWNER"],"target":null},"revoke-target":8}}
+{"answer":null,"input":{"dialect":"postgres","grant":{"grantable":false,"kind":"schema","object":"public","privileges":["NOPE"],"target":null},"revoke-grant":9}}
+{"answer":["schema","public"],"input":{"dialect":"postgres","grant":{"grantable":false,"kind":"schema","object":"public","privileges":["NOPE"],"target":null},"revoke-target":9}}
+{"answer":["reader@%","admins"," \t","bob","a\u0000b","o'brien@10.0.%","quoted\"name"],"input":{"dialect":"postgres","role-candidates":{"attributes":[],"host":"%","limit":null,"login":true,"member-of":[],"name":"ann","role":false,"superuser":false,"valid-until":null}}}
+{"answer":[" \t","bob","a\u0000b","o'brien@10.0.%","quoted\"name"],"input":{"dialect":"postgres","role-candidates":{"attributes":[],"host":"%","limit":null,"login":true,"member-of":["reader@%","admins"],"name":"ann","role":false,"superuser":false,"valid-until":null}}}
+{"answer":["admins","ann@%"," \t","bob","a\u0000b","o'brien@10.0.%","quoted\"name"],"input":{"dialect":"postgres","role-candidates":{"attributes":[],"host":"%","limit":null,"login":false,"member-of":[],"name":"reader","role":true,"superuser":false,"valid-until":null}}}
+{"answer":{"account":null,"account-fill":null,"create-databases":true,"create-roles":false,"grant-kinds":[{"fields":[["Database","database"]],"title":"Database"},{"fields":[["Schema","schema"]],"title":"Schema"},{"fields":[["Schema","schema"]],"title":"All tables in schema"},{"fields":[["Schema","schema"],["Table","empty"]],"title":"Table"}],"grant-option":true,"grants-note":null,"login":false,"no-grants":"None of its own — it may still have what PUBLIC is granted, or its roles'.","noun":"User","password-note":"The password is sent as its md5 form, and never kept here.","sql":false,"superuser":"Superuser","valid-until":true},"input":{"dialect":"redshift","form":true}}
+{"answer":true,"input":{"dialect":"redshift","offers":"password","on":"ann"}}
+{"answer":true,"input":{"dialect":"redshift","offers":"grant","on":"ann"}}
+{"answer":true,"input":{"dialect":"redshift","offers":"grant-role","on":"ann"}}
+{"answer":true,"input":{"dialect":"redshift","offers":"drop","on":"ann"}}
+{"answer":true,"input":{"dialect":"redshift","offers":"password","on":"reader"}}
+{"answer":true,"input":{"dialect":"redshift","offers":"grant","on":"reader"}}
+{"answer":true,"input":{"dialect":"redshift","offers":"grant-role","on":"reader"}}
+{"answer":true,"input":{"dialect":"redshift","offers":"drop","on":"reader"}}
+{"answer":["database","shop"],"input":{"dialect":"redshift","fields":["shop","orders"],"target":"Database"}}
+{"answer":["database","only"],"input":{"dialect":"redshift","fields":["only"],"target":"Database"}}
+{"answer":["database",""],"input":{"dialect":"redshift","fields":[],"target":"Database"}}
+{"answer":["schema","shop"],"input":{"dialect":"redshift","fields":["shop","orders"],"target":"Schema"}}
+{"answer":["schema","only"],"input":{"dialect":"redshift","fields":["only"],"target":"Schema"}}
+{"answer":["schema",""],"input":{"dialect":"redshift","fields":[],"target":"Schema"}}
+{"answer":["all-tables","shop"],"input":{"dialect":"redshift","fields":["shop","orders"],"target":"All tables in schema"}}
+{"answer":["all-tables","only"],"input":{"dialect":"redshift","fields":["only"],"target":"All tables in schema"}}
+{"answer":["all-tables",""],"input":{"dialect":"redshift","fields":[],"target":"All tables in schema"}}
+{"answer":["table","shop","orders"],"input":{"dialect":"redshift","fields":["shop","orders"],"target":"Table"}}
+{"answer":["table","only",""],"input":{"dialect":"redshift","fields":["only"],"target":"Table"}}
+{"answer":["table","",""],"input":{"dialect":"redshift","fields":[],"target":"Table"}}
+{"answer":{"shown":"ALTER GROUP \"reader\" DROP USER \"ann\"","sql":"ALTER GROUP \"reader\" DROP USER \"ann\""},"input":{"dialect":"redshift","grant":{"grantable":false,"kind":"role","object":"reader@%","privileges":["MEMBER"],"target":null},"revoke-grant":0}}
+{"answer":null,"input":{"dialect":"redshift","grant":{"grantable":false,"kind":"role","object":"reader@%","privileges":["MEMBER"],"target":null},"revoke-target":0}}
+{"answer":{"shown":"ALTER GROUP \"admins\" DROP USER \"ann\"","sql":"ALTER GROUP \"admins\" DROP USER \"ann\""},"input":{"dialect":"redshift","grant":{"grantable":false,"kind":"role","object":"admins","privileges":["MEMBER"],"target":null},"revoke-grant":1}}
+{"answer":null,"input":{"dialect":"redshift","grant":{"grantable":false,"kind":"role","object":"admins","privileges":["MEMBER"],"target":null},"revoke-target":1}}
+{"answer":null,"input":{"dialect":"redshift","grant":{"grantable":false,"kind":"server","object":"*.*","privileges":["SELECT","PROCESS","NOPE"],"target":null},"revoke-grant":2}}
+{"answer":null,"input":{"dialect":"redshift","grant":{"grantable":false,"kind":"server","object":"*.*","privileges":["SELECT","PROCESS","NOPE"],"target":null},"revoke-target":2}}
+{"answer":null,"input":{"dialect":"redshift","grant":{"grantable":false,"kind":"database","object":"shop.*","privileges":["SELECT","EVENT"],"target":null},"revoke-grant":3}}
+{"answer":["database","shop.*"],"input":{"dialect":"redshift","grant":{"grantable":false,"kind":"database","object":"shop.*","privileges":["SELECT","EVENT"],"target":null},"revoke-target":3}}
+{"answer":null,"input":{"dialect":"redshift","grant":{"grantable":false,"kind":"database","object":"shop","privileges":["CONNECT"],"target":null},"revoke-grant":4}}
+{"answer":["database","shop"],"input":{"dialect":"redshift","grant":{"grantable":false,"kind":"database","object":"shop","privileges":["CONNECT"],"target":null},"revoke-target":4}}
+{"answer":{"shown":"REVOKE USAGE, CREATE ON SCHEMA \"public\" FROM \"ann\"","sql":"REVOKE USAGE, CREATE ON SCHEMA \"public\" FROM \"ann\""},"input":{"dialect":"redshift","grant":{"grantable":false,"kind":"schema","object":"public","privileges":["USAGE","CREATE"],"target":null},"revoke-grant":5}}
+{"answer":["schema","public"],"input":{"dialect":"redshift","grant":{"grantable":false,"kind":"schema","object":"public","privileges":["USAGE","CREATE"],"target":null},"revoke-target":5}}
+{"answer":{"shown":"REVOKE SELECT ON TABLE \"s\".\"t\" FROM \"ann\"","sql":"REVOKE SELECT ON TABLE \"s\".\"t\" FROM \"ann\""},"input":{"dialect":"redshift","grant":{"grantable":false,"kind":"table","object":"s.t","privileges":["SELECT"],"target":["table","s","t"]},"revoke-grant":6}}
+{"answer":["table","s","t"],"input":{"dialect":"redshift","grant":{"grantable":false,"kind":"table","object":"s.t","privileges":["SELECT"],"target":["table","s","t"]},"revoke-target":6}}
+{"answer":null,"input":{"dialect":"redshift","grant":{"grantable":false,"kind":"table","object":"s.t","privileges":["SELECT"],"target":null},"revoke-grant":7}}
+{"answer":null,"input":{"dialect":"redshift","grant":{"grantable":false,"kind":"table","object":"s.t","privileges":["SELECT"],"target":null},"revoke-target":7}}
+{"answer":null,"input":{"dialect":"redshift","grant":{"grantable":false,"kind":"owner","object":"table s.t","privileges":["OWNER"],"target":null},"revoke-grant":8}}
+{"answer":null,"input":{"dialect":"redshift","grant":{"grantable":false,"kind":"owner","object":"table s.t","privileges":["OWNER"],"target":null},"revoke-target":8}}
+{"answer":null,"input":{"dialect":"redshift","grant":{"grantable":false,"kind":"schema","object":"public","privileges":["NOPE"],"target":null},"revoke-grant":9}}
+{"answer":["schema","public"],"input":{"dialect":"redshift","grant":{"grantable":false,"kind":"schema","object":"public","privileges":["NOPE"],"target":null},"revoke-target":9}}
+{"answer":["reader@%","admins"],"input":{"dialect":"redshift","role-candidates":{"attributes":[],"host":"%","limit":null,"login":true,"member-of":[],"name":"ann","role":false,"superuser":false,"valid-until":null}}}
+{"answer":[],"input":{"dialect":"redshift","role-candidates":{"attributes":[],"host":"%","limit":null,"login":true,"member-of":["reader@%","admins"],"name":"ann","role":false,"superuser":false,"valid-until":null}}}
+{"answer":["admins"],"input":{"dialect":"redshift","role-candidates":{"attributes":[],"host":"%","limit":null,"login":false,"member-of":[],"name":"reader","role":true,"superuser":false,"valid-until":null}}}
+{"answer":{"account":"Host (% is any)","account-fill":null,"create-databases":false,"create-roles":false,"grant-kinds":[{"fields":[],"title":"Server"},{"fields":[["Database","database"]],"title":"Database"},{"fields":[["Database","database"],["Table","empty"]],"title":"Table"}],"grant-option":true,"grants-note":null,"login":false,"no-grants":"None of its own — it may still have what PUBLIC is granted, or its roles'.","noun":"User","password-note":"The password is sent once, over this connection, and never kept here.","sql":false,"superuser":null,"valid-until":false},"input":{"dialect":"mysql","form":true}}
+{"answer":true,"input":{"dialect":"mysql","offers":"password","on":"ann"}}
+{"answer":true,"input":{"dialect":"mysql","offers":"grant","on":"ann"}}
+{"answer":true,"input":{"dialect":"mysql","offers":"grant-role","on":"ann"}}
+{"answer":true,"input":{"dialect":"mysql","offers":"drop","on":"ann"}}
+{"answer":false,"input":{"dialect":"mysql","offers":"password","on":"reader"}}
+{"answer":true,"input":{"dialect":"mysql","offers":"grant","on":"reader"}}
+{"answer":true,"input":{"dialect":"mysql","offers":"grant-role","on":"reader"}}
+{"answer":true,"input":{"dialect":"mysql","offers":"drop","on":"reader"}}
+{"answer":["server"],"input":{"dialect":"mysql","fields":["shop","orders"],"target":"Server"}}
+{"answer":["server"],"input":{"dialect":"mysql","fields":["only"],"target":"Server"}}
+{"answer":["server"],"input":{"dialect":"mysql","fields":[],"target":"Server"}}
+{"answer":["database","shop"],"input":{"dialect":"mysql","fields":["shop","orders"],"target":"Database"}}
+{"answer":["database","only"],"input":{"dialect":"mysql","fields":["only"],"target":"Database"}}
+{"answer":["database",""],"input":{"dialect":"mysql","fields":[],"target":"Database"}}
+{"answer":["table","shop","orders"],"input":{"dialect":"mysql","fields":["shop","orders"],"target":"Table"}}
+{"answer":["table","only",""],"input":{"dialect":"mysql","fields":["only"],"target":"Table"}}
+{"answer":["table","",""],"input":{"dialect":"mysql","fields":[],"target":"Table"}}
+{"answer":{"shown":"REVOKE 'reader'@'%' FROM 'ann'@'%'","sql":"REVOKE 'reader'@'%' FROM 'ann'@'%'"},"input":{"dialect":"mysql","grant":{"grantable":false,"kind":"role","object":"reader@%","privileges":["MEMBER"],"target":null},"revoke-grant":0}}
+{"answer":null,"input":{"dialect":"mysql","grant":{"grantable":false,"kind":"role","object":"reader@%","privileges":["MEMBER"],"target":null},"revoke-target":0}}
+{"answer":{"shown":"REVOKE 'admins'@'%' FROM 'ann'@'%'","sql":"REVOKE 'admins'@'%' FROM 'ann'@'%'"},"input":{"dialect":"mysql","grant":{"grantable":false,"kind":"role","object":"admins","privileges":["MEMBER"],"target":null},"revoke-grant":1}}
+{"answer":null,"input":{"dialect":"mysql","grant":{"grantable":false,"kind":"role","object":"admins","privileges":["MEMBER"],"target":null},"revoke-target":1}}
+{"answer":{"shown":"REVOKE SELECT, PROCESS ON *.* FROM 'ann'@'%'","sql":"REVOKE SELECT, PROCESS ON *.* FROM 'ann'@'%'"},"input":{"dialect":"mysql","grant":{"grantable":false,"kind":"server","object":"*.*","privileges":["SELECT","PROCESS","NOPE"],"target":null},"revoke-grant":2}}
+{"answer":["server"],"input":{"dialect":"mysql","grant":{"grantable":false,"kind":"server","object":"*.*","privileges":["SELECT","PROCESS","NOPE"],"target":null},"revoke-target":2}}
+{"answer":{"shown":"REVOKE SELECT, EVENT ON `shop`.* FROM 'ann'@'%'","sql":"REVOKE SELECT, EVENT ON `shop`.* FROM 'ann'@'%'"},"input":{"dialect":"mysql","grant":{"grantable":false,"kind":"database","object":"shop.*","privileges":["SELECT","EVENT"],"target":null},"revoke-grant":3}}
+{"answer":["database","shop"],"input":{"dialect":"mysql","grant":{"grantable":false,"kind":"database","object":"shop.*","privileges":["SELECT","EVENT"],"target":null},"revoke-target":3}}
+{"answer":null,"input":{"dialect":"mysql","grant":{"grantable":false,"kind":"database","object":"shop","privileges":["CONNECT"],"target":null},"revoke-grant":4}}
+{"answer":["database","sh"],"input":{"dialect":"mysql","grant":{"grantable":false,"kind":"database","object":"shop","privileges":["CONNECT"],"target":null},"revoke-target":4}}
+{"answer":null,"input":{"dialect":"mysql","grant":{"grantable":false,"kind":"schema","object":"public","privileges":["USAGE","CREATE"],"target":null},"revoke-grant":5}}
+{"answer":["schema","public"],"input":{"dialect":"mysql","grant":{"grantable":false,"kind":"schema","object":"public","privileges":["USAGE","CREATE"],"target":null},"revoke-target":5}}
+{"answer":{"shown":"REVOKE SELECT ON `s`.`t` FROM 'ann'@'%'","sql":"REVOKE SELECT ON `s`.`t` FROM 'ann'@'%'"},"input":{"dialect":"mysql","grant":{"grantable":false,"kind":"table","object":"s.t","privileges":["SELECT"],"target":["table","s","t"]},"revoke-grant":6}}
+{"answer":["table","s","t"],"input":{"dialect":"mysql","grant":{"grantable":false,"kind":"table","object":"s.t","privileges":["SELECT"],"target":["table","s","t"]},"revoke-target":6}}
+{"answer":null,"input":{"dialect":"mysql","grant":{"grantable":false,"kind":"table","object":"s.t","privileges":["SELECT"],"target":null},"revoke-grant":7}}
+{"answer":null,"input":{"dialect":"mysql","grant":{"grantable":false,"kind":"table","object":"s.t","privileges":["SELECT"],"target":null},"revoke-target":7}}
+{"answer":null,"input":{"dialect":"mysql","grant":{"grantable":false,"kind":"owner","object":"table s.t","privileges":["OWNER"],"target":null},"revoke-grant":8}}
+{"answer":null,"input":{"dialect":"mysql","grant":{"grantable":false,"kind":"owner","object":"table s.t","privileges":["OWNER"],"target":null},"revoke-target":8}}
+{"answer":null,"input":{"dialect":"mysql","grant":{"grantable":false,"kind":"schema","object":"public","privileges":["NOPE"],"target":null},"revoke-grant":9}}
+{"answer":["schema","public"],"input":{"dialect":"mysql","grant":{"grantable":false,"kind":"schema","object":"public","privileges":["NOPE"],"target":null},"revoke-target":9}}
+{"answer":["reader@%","admins"," \t","bob","a\u0000b","o'brien@10.0.%","quoted\"name"],"input":{"dialect":"mysql","role-candidates":{"attributes":[],"host":"%","limit":null,"login":true,"member-of":[],"name":"ann","role":false,"superuser":false,"valid-until":null}}}
+{"answer":[" \t","bob","a\u0000b","o'brien@10.0.%","quoted\"name"],"input":{"dialect":"mysql","role-candidates":{"attributes":[],"host":"%","limit":null,"login":true,"member-of":["reader@%","admins"],"name":"ann","role":false,"superuser":false,"valid-until":null}}}
+{"answer":["admins","ann@%"," \t","bob","a\u0000b","o'brien@10.0.%","quoted\"name"],"input":{"dialect":"mysql","role-candidates":{"attributes":[],"host":"%","limit":null,"login":false,"member-of":[],"name":"reader","role":true,"superuser":false,"valid-until":null}}}
+{"answer":{"account":"Host (% is any)","account-fill":null,"create-databases":false,"create-roles":false,"grant-kinds":[{"fields":[],"title":"Server"},{"fields":[["Database","database"]],"title":"Database"},{"fields":[["Database","database"],["Table","empty"]],"title":"Table"}],"grant-option":true,"grants-note":null,"login":false,"no-grants":"None of its own — it may still have what PUBLIC is granted, or its roles'.","noun":"User","password-note":"The password is sent once, over this connection, and never kept here.","sql":false,"superuser":null,"valid-until":false},"input":{"dialect":"mariadb","form":true}}
+{"answer":true,"input":{"dialect":"mariadb","offers":"password","on":"ann"}}
+{"answer":true,"input":{"dialect":"mariadb","offers":"grant","on":"ann"}}
+{"answer":true,"input":{"dialect":"mariadb","offers":"grant-role","on":"ann"}}
+{"answer":true,"input":{"dialect":"mariadb","offers":"drop","on":"ann"}}
+{"answer":false,"input":{"dialect":"mariadb","offers":"password","on":"reader"}}
+{"answer":true,"input":{"dialect":"mariadb","offers":"grant","on":"reader"}}
+{"answer":true,"input":{"dialect":"mariadb","offers":"grant-role","on":"reader"}}
+{"answer":true,"input":{"dialect":"mariadb","offers":"drop","on":"reader"}}
+{"answer":["server"],"input":{"dialect":"mariadb","fields":["shop","orders"],"target":"Server"}}
+{"answer":["server"],"input":{"dialect":"mariadb","fields":["only"],"target":"Server"}}
+{"answer":["server"],"input":{"dialect":"mariadb","fields":[],"target":"Server"}}
+{"answer":["database","shop"],"input":{"dialect":"mariadb","fields":["shop","orders"],"target":"Database"}}
+{"answer":["database","only"],"input":{"dialect":"mariadb","fields":["only"],"target":"Database"}}
+{"answer":["database",""],"input":{"dialect":"mariadb","fields":[],"target":"Database"}}
+{"answer":["table","shop","orders"],"input":{"dialect":"mariadb","fields":["shop","orders"],"target":"Table"}}
+{"answer":["table","only",""],"input":{"dialect":"mariadb","fields":["only"],"target":"Table"}}
+{"answer":["table","",""],"input":{"dialect":"mariadb","fields":[],"target":"Table"}}
+{"answer":{"shown":"REVOKE `reader` FROM 'ann'@'%'","sql":"REVOKE `reader` FROM 'ann'@'%'"},"input":{"dialect":"mariadb","grant":{"grantable":false,"kind":"role","object":"reader@%","privileges":["MEMBER"],"target":null},"revoke-grant":0}}
+{"answer":null,"input":{"dialect":"mariadb","grant":{"grantable":false,"kind":"role","object":"reader@%","privileges":["MEMBER"],"target":null},"revoke-target":0}}
+{"answer":{"shown":"REVOKE `admins` FROM 'ann'@'%'","sql":"REVOKE `admins` FROM 'ann'@'%'"},"input":{"dialect":"mariadb","grant":{"grantable":false,"kind":"role","object":"admins","privileges":["MEMBER"],"target":null},"revoke-grant":1}}
+{"answer":null,"input":{"dialect":"mariadb","grant":{"grantable":false,"kind":"role","object":"admins","privileges":["MEMBER"],"target":null},"revoke-target":1}}
+{"answer":{"shown":"REVOKE SELECT, PROCESS ON *.* FROM 'ann'@'%'","sql":"REVOKE SELECT, PROCESS ON *.* FROM 'ann'@'%'"},"input":{"dialect":"mariadb","grant":{"grantable":false,"kind":"server","object":"*.*","privileges":["SELECT","PROCESS","NOPE"],"target":null},"revoke-grant":2}}
+{"answer":["server"],"input":{"dialect":"mariadb","grant":{"grantable":false,"kind":"server","object":"*.*","privileges":["SELECT","PROCESS","NOPE"],"target":null},"revoke-target":2}}
+{"answer":{"shown":"REVOKE SELECT, EVENT ON `shop`.* FROM 'ann'@'%'","sql":"REVOKE SELECT, EVENT ON `shop`.* FROM 'ann'@'%'"},"input":{"dialect":"mariadb","grant":{"grantable":false,"kind":"database","object":"shop.*","privileges":["SELECT","EVENT"],"target":null},"revoke-grant":3}}
+{"answer":["database","shop"],"input":{"dialect":"mariadb","grant":{"grantable":false,"kind":"database","object":"shop.*","privileges":["SELECT","EVENT"],"target":null},"revoke-target":3}}
+{"answer":null,"input":{"dialect":"mariadb","grant":{"grantable":false,"kind":"database","object":"shop","privileges":["CONNECT"],"target":null},"revoke-grant":4}}
+{"answer":["database","sh"],"input":{"dialect":"mariadb","grant":{"grantable":false,"kind":"database","object":"shop","privileges":["CONNECT"],"target":null},"revoke-target":4}}
+{"answer":null,"input":{"dialect":"mariadb","grant":{"grantable":false,"kind":"schema","object":"public","privileges":["USAGE","CREATE"],"target":null},"revoke-grant":5}}
+{"answer":["schema","public"],"input":{"dialect":"mariadb","grant":{"grantable":false,"kind":"schema","object":"public","privileges":["USAGE","CREATE"],"target":null},"revoke-target":5}}
+{"answer":{"shown":"REVOKE SELECT ON `s`.`t` FROM 'ann'@'%'","sql":"REVOKE SELECT ON `s`.`t` FROM 'ann'@'%'"},"input":{"dialect":"mariadb","grant":{"grantable":false,"kind":"table","object":"s.t","privileges":["SELECT"],"target":["table","s","t"]},"revoke-grant":6}}
+{"answer":["table","s","t"],"input":{"dialect":"mariadb","grant":{"grantable":false,"kind":"table","object":"s.t","privileges":["SELECT"],"target":["table","s","t"]},"revoke-target":6}}
+{"answer":null,"input":{"dialect":"mariadb","grant":{"grantable":false,"kind":"table","object":"s.t","privileges":["SELECT"],"target":null},"revoke-grant":7}}
+{"answer":null,"input":{"dialect":"mariadb","grant":{"grantable":false,"kind":"table","object":"s.t","privileges":["SELECT"],"target":null},"revoke-target":7}}
+{"answer":null,"input":{"dialect":"mariadb","grant":{"grantable":false,"kind":"owner","object":"table s.t","privileges":["OWNER"],"target":null},"revoke-grant":8}}
+{"answer":null,"input":{"dialect":"mariadb","grant":{"grantable":false,"kind":"owner","object":"table s.t","privileges":["OWNER"],"target":null},"revoke-target":8}}
+{"answer":null,"input":{"dialect":"mariadb","grant":{"grantable":false,"kind":"schema","object":"public","privileges":["NOPE"],"target":null},"revoke-grant":9}}
+{"answer":["schema","public"],"input":{"dialect":"mariadb","grant":{"grantable":false,"kind":"schema","object":"public","privileges":["NOPE"],"target":null},"revoke-target":9}}
+{"answer":["reader@%","admins"],"input":{"dialect":"mariadb","role-candidates":{"attributes":[],"host":"%","limit":null,"login":true,"member-of":[],"name":"ann","role":false,"superuser":false,"valid-until":null}}}
+{"answer":[],"input":{"dialect":"mariadb","role-candidates":{"attributes":[],"host":"%","limit":null,"login":true,"member-of":["reader@%","admins"],"name":"ann","role":false,"superuser":false,"valid-until":null}}}
+{"answer":["admins"],"input":{"dialect":"mariadb","role-candidates":{"attributes":[],"host":"%","limit":null,"login":false,"member-of":[],"name":"reader","role":true,"superuser":false,"valid-until":null}}}
+{"answer":[{"attributes":["roles not read"],"host":null,"limit":null,"login":true,"member-of":[],"name":"a","role":false,"superuser":false,"valid-until":null},{"attributes":["roles not read"],"host":"h","limit":null,"login":true,"member-of":[],"name":"b","role":false,"superuser":false,"valid-until":null}],"input":{"roles-unread":true}}
+{"answer":[{"attributes":["x"],"host":null,"limit":null,"login":true,"member-of":[],"name":"a","role":false,"superuser":false,"valid-until":null},{"attributes":[],"host":"h","limit":null,"login":true,"member-of":[],"name":"b","role":false,"superuser":false,"valid-until":null}],"input":{"roles-unread":false}}

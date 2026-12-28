@@ -1,0 +1,6 @@
+{"answer":"other","input":"start"}
+{"answer":"stop","input":"stop"}
+{"answer":"restart","input":"restart"}
+{"answer":"other","input":"pause"}
+{"answer":"other","input":"unpause"}
+{"answer":"stop","input":"kill"}

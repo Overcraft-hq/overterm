@@ -1,17 +1,20 @@
 //! Ask an Agent from the key to the agent's own input.
 
+#[cfg(unix)]
 use overterm_agents::brief::Brief;
 use overterm_window::commands::AskSelection;
 
 use super::*;
 
 /// What a page asks about, whole in the sheet.
+#[cfg(unix)]
 fn asks_about(rig: &Rig, text: &str, question: &str, cx: &mut TestAppContext) {
     let brief = Brief { text: text.into(), question: question.into(), ..Brief::default() };
     rig.window.update(cx, |it, window, cx| it.ask_agent(brief, window, cx)).unwrap();
     until(cx, "the sheet", |cx| rig.reads(cx, Workspace::has_sheet));
 }
 
+#[cfg(unix)]
 fn said(rig: &Rig) -> Option<String> {
     std::fs::read_to_string(rig.home.join("claude.said")).ok()
 }

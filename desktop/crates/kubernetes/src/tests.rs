@@ -38,6 +38,7 @@ mod gitops;
 mod glance;
 mod helm;
 mod metrics;
+mod moved;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
 mod quick;
@@ -440,9 +441,13 @@ fn only_the_kind_that_is_shown_is_followed(cx: &mut TestAppContext) {
     stage.types("deploy");
     stage.keys("enter");
     stage.until("another kind", |it| it.names() == ["cart"]);
-    stage.until("it alone is watched", |it| it.fake.watches() == 2);
-    let watched = stage.asked("deployments?watch") + stage.asked("deployments?allow");
-    assert!(watched > 0 || stage.asked("deployments") >= 2);
+    // Two open as before, but the pods' gone and the deployments' begun: the
+    // server hears of a closed watch when it hears, which on Windows was
+    // after this looked, so two were the pods' and the other's then.
+    stage.until("it alone is watched", |it| {
+        let watched = it.asked("deployments?watch") + it.asked("deployments?allow");
+        it.fake.watches() == 2 && (watched > 0 || it.asked("deployments") >= 2)
+    });
     let pods = stage.asked("/pods");
     stage.fake.list(PODS, |pods| pods.put("shop", "new-1", "Running"));
     stage.cx.executor().advance_clock(Duration::from_secs(30));

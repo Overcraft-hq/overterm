@@ -1,0 +1,7 @@
+{"answer":false,"input":"{\"persistent\":{\"search.insights.top_queries.latency.enabled\":\"true\"}}"}
+{"answer":true,"input":"{\"transient\":{\"search.insights.top_queries.latency.enabled\":\"false\"},\"persistent\":{\"search.insights.top_queries.latency.enabled\":\"true\"}}"}
+{"answer":false,"input":"{\"defaults\":{\"search.insights.top_queries.latency.enabled\":true}}"}
+{"answer":true,"input":"{\"defaults\":{\"search.insights.top_queries.latency.enabled\":false}}"}
+{"answer":false,"input":"{\"defaults\":{\"search.insights.top_queries.latency.enabled\":1}}"}
+{"answer":true,"input":"{}"}
+{"answer":true,"input":"[]"}

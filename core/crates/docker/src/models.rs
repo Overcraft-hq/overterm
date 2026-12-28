@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::platform::Platform;
+use crate::settings::HostConfig;
 
 /// `{}` in Docker's maps (`ExposedPorts`, `Volumes`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -390,6 +391,44 @@ impl VolumeSummary {
     }
 }
 
+/// A container's writable layer, as `/system/df` says it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContainerUsage {
+    #[serde(rename = "Id")]
+    pub id: String,
+    #[serde(rename = "SizeRw", default)]
+    pub size_rw: Option<i64>,
+}
+
+/// A build cache record, as `/system/df` says it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BuildCacheEntry {
+    #[serde(rename = "ID")]
+    pub id: String,
+    #[serde(rename = "Size")]
+    pub size: i64,
+    #[serde(rename = "InUse", default)]
+    pub in_use: Option<bool>,
+    #[serde(rename = "Shared", default)]
+    pub shared: Option<bool>,
+}
+
+/// `GET /system/df`: what the images, volumes, containers and build cache
+/// take — and each volume's size and users, which `/volumes` doesn't say.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiskUsage {
+    #[serde(rename = "LayersSize", default)]
+    pub layers_size: Option<i64>,
+    #[serde(rename = "Images", default)]
+    pub images: Option<Vec<ImageSummary>>,
+    #[serde(rename = "Containers", default)]
+    pub containers: Option<Vec<ContainerUsage>>,
+    #[serde(rename = "Volumes", default)]
+    pub volumes: Option<Vec<VolumeSummary>>,
+    #[serde(rename = "BuildCache", default)]
+    pub build_cache: Option<Vec<BuildCacheEntry>>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NetworkMember {
     #[serde(rename = "Name", default)]
@@ -587,4 +626,48 @@ pub struct ImageDeleted {
     pub untagged: Option<String>,
     #[serde(rename = "Deleted", default)]
     pub deleted: Option<String>,
+}
+
+/// `GET /containers/{id}/json`, as far as a database's connection and its
+/// own client read it: how the server was started, what it exposes, its env
+/// — whose values go no further than the guess — and its network.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct ContainerDetail {
+    #[serde(rename = "Id", default)]
+    pub id: String,
+    #[serde(rename = "Name", default)]
+    pub name: String,
+    #[serde(rename = "Config", default)]
+    pub config: DetailConfig,
+    #[serde(rename = "HostConfig", default)]
+    pub host_config: Option<HostConfig>,
+}
+
+/// Inspect's `Config`, as far as it is read.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct DetailConfig {
+    /// The image's name it was made from, even once the list names it by ID.
+    #[serde(rename = "Image", default)]
+    pub image: Option<String>,
+    #[serde(rename = "Env", default)]
+    pub env: Option<Vec<String>>,
+    #[serde(rename = "Cmd", default)]
+    pub cmd: Option<Vec<String>>,
+    #[serde(rename = "Entrypoint", default)]
+    pub entrypoint: Option<Vec<String>>,
+    #[serde(rename = "ExposedPorts", default)]
+    pub exposed_ports: Option<BTreeMap<String, EmptyObject>>,
+}
+
+impl ContainerDetail {
+    /// `NAME=value` as name and value; an entry without `=` a name with none.
+    pub fn env(&self) -> Vec<(String, String)> {
+        let entries = self.config.env.iter().flatten();
+        entries
+            .map(|entry| match entry.split_once('=') {
+                Some((name, value)) => (name.to_owned(), value.to_owned()),
+                None => (entry.clone(), String::new()),
+            })
+            .collect()
+    }
 }

@@ -1,0 +1,56 @@
+{"answer":[["git status","/code/app"],["npm run build","/code/app"],["cargo test","/code"]],"input":{"folder":null,"limit":3,"query":""}}
+{"answer":[["git status","/code/app"],["npm run build","/code/app"],["cargo test","/code"],["ls -la",null],["docker compose up","/code/app-2"],["git stash","/code/app"],["npm run build","/code/other"],["make test","/code/app/sub"]],"input":{"folder":null,"limit":12,"query":""}}
+{"answer":[["git status","/code/app"],["npm run build","/code/app"],["git stash","/code/app"]],"input":{"folder":"/code/app","limit":3,"query":""}}
+{"answer":[["git status","/code/app"],["npm run build","/code/app"],["git stash","/code/app"],["cargo test","/code"],["docker compose up","/code/app-2"],["make test","/code/app/sub"],["ls -la",null],["npm run build","/code/other"]],"input":{"folder":"/code/app","limit":12,"query":""}}
+{"answer":[["cargo test","/code"],["git status","/code/app"],["npm run build","/code/app"]],"input":{"folder":"/code","limit":3,"query":""}}
+{"answer":[["cargo test","/code"],["git status","/code/app"],["npm run build","/code/app"],["docker compose up","/code/app-2"],["git stash","/code/app"],["npm run build","/code/other"],["make test","/code/app/sub"],["ls -la",null]],"input":{"folder":"/code","limit":12,"query":""}}
+{"answer":[["git status","/code/app"],["npm run build","/code/app"],["cargo test","/code"]],"input":{"folder":"/elsewhere","limit":3,"query":""}}
+{"answer":[["git status","/code/app"],["npm run build","/code/app"],["cargo test","/code"],["ls -la",null],["docker compose up","/code/app-2"],["git stash","/code/app"],["npm run build","/code/other"],["make test","/code/app/sub"]],"input":{"folder":"/elsewhere","limit":12,"query":""}}
+{"answer":[["git status","/code/app"],["git stash","/code/app"]],"input":{"folder":null,"limit":3,"query":"git"}}
+{"answer":[["git status","/code/app"],["git stash","/code/app"]],"input":{"folder":null,"limit":12,"query":"git"}}
+{"answer":[["git status","/code/app"],["git stash","/code/app"]],"input":{"folder":"/code/app","limit":3,"query":"git"}}
+{"answer":[["git status","/code/app"],["git stash","/code/app"]],"input":{"folder":"/code/app","limit":12,"query":"git"}}
+{"answer":[["git status","/code/app"],["git stash","/code/app"]],"input":{"folder":"/code","limit":3,"query":"git"}}
+{"answer":[["git status","/code/app"],["git stash","/code/app"]],"input":{"folder":"/code","limit":12,"query":"git"}}
+{"answer":[["git status","/code/app"],["git stash","/code/app"]],"input":{"folder":"/elsewhere","limit":3,"query":"git"}}
+{"answer":[["git status","/code/app"],["git stash","/code/app"]],"input":{"folder":"/elsewhere","limit":12,"query":"git"}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"folder":null,"limit":3,"query":"build"}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"folder":null,"limit":12,"query":"build"}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"folder":"/code/app","limit":3,"query":"build"}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"folder":"/code/app","limit":12,"query":"build"}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"folder":"/code","limit":3,"query":"build"}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"folder":"/code","limit":12,"query":"build"}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"folder":"/elsewhere","limit":3,"query":"build"}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"folder":"/elsewhere","limit":12,"query":"build"}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"folder":null,"limit":3,"query":"npm"}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"folder":null,"limit":12,"query":"npm"}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"folder":"/code/app","limit":3,"query":"npm"}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"folder":"/code/app","limit":12,"query":"npm"}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"folder":"/code","limit":3,"query":"npm"}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"folder":"/code","limit":12,"query":"npm"}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"folder":"/elsewhere","limit":3,"query":"npm"}}
+{"answer":[["npm run build","/code/app"],["npm run build","/code/other"]],"input":{"folder":"/elsewhere","limit":12,"query":"npm"}}
+{"answer":[["cargo test","/code"],["make test","/code/app/sub"],["git status","/code/app"]],"input":{"folder":null,"limit":3,"query":"t"}}
+{"answer":[["cargo test","/code"],["make test","/code/app/sub"],["git status","/code/app"],["git stash","/code/app"]],"input":{"folder":null,"limit":12,"query":"t"}}
+{"answer":[["git status","/code/app"],["git stash","/code/app"],["cargo test","/code"]],"input":{"folder":"/code/app","limit":3,"query":"t"}}
+{"answer":[["git status","/code/app"],["git stash","/code/app"],["cargo test","/code"],["make test","/code/app/sub"]],"input":{"folder":"/code/app","limit":12,"query":"t"}}
+{"answer":[["cargo test","/code"],["make test","/code/app/sub"],["git status","/code/app"]],"input":{"folder":"/code","limit":3,"query":"t"}}
+{"answer":[["cargo test","/code"],["make test","/code/app/sub"],["git status","/code/app"],["git stash","/code/app"]],"input":{"folder":"/code","limit":12,"query":"t"}}
+{"answer":[["cargo test","/code"],["make test","/code/app/sub"],["git status","/code/app"]],"input":{"folder":"/elsewhere","limit":3,"query":"t"}}
+{"answer":[["cargo test","/code"],["make test","/code/app/sub"],["git status","/code/app"],["git stash","/code/app"]],"input":{"folder":"/elsewhere","limit":12,"query":"t"}}
+{"answer":[],"input":{"folder":null,"limit":3,"query":"zzz"}}
+{"answer":[],"input":{"folder":null,"limit":12,"query":"zzz"}}
+{"answer":[],"input":{"folder":"/code/app","limit":3,"query":"zzz"}}
+{"answer":[],"input":{"folder":"/code/app","limit":12,"query":"zzz"}}
+{"answer":[],"input":{"folder":"/code","limit":3,"query":"zzz"}}
+{"answer":[],"input":{"folder":"/code","limit":12,"query":"zzz"}}
+{"answer":[],"input":{"folder":"/elsewhere","limit":3,"query":"zzz"}}
+{"answer":[],"input":{"folder":"/elsewhere","limit":12,"query":"zzz"}}
+{"answer":[["docker compose up","/code/app-2"]],"input":{"folder":null,"limit":3,"query":"dcu"}}
+{"answer":[["docker compose up","/code/app-2"]],"input":{"folder":null,"limit":12,"query":"dcu"}}
+{"answer":[["docker compose up","/code/app-2"]],"input":{"folder":"/code/app","limit":3,"query":"dcu"}}
+{"answer":[["docker compose up","/code/app-2"]],"input":{"folder":"/code/app","limit":12,"query":"dcu"}}
+{"answer":[["docker compose up","/code/app-2"]],"input":{"folder":"/code","limit":3,"query":"dcu"}}
+{"answer":[["docker compose up","/code/app-2"]],"input":{"folder":"/code","limit":12,"query":"dcu"}}
+{"answer":[["docker compose up","/code/app-2"]],"input":{"folder":"/elsewhere","limit":3,"query":"dcu"}}
+{"answer":[["docker compose up","/code/app-2"]],"input":{"folder":"/elsewhere","limit":12,"query":"dcu"}}

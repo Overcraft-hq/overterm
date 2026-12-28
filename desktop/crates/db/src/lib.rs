@@ -1,0 +1,50 @@
+//! Databases: the saved connections, and what is open of each, as a page over
+//! the window's tabs. What a database says is the drivers' (`overterm-database`
+//! and its driver crates); here it is shown.
+//!
+//! | Module | What |
+//! |---|---|
+//! | `hub` | the app's databases: the store, the drivers, a session a connection |
+//! | `session` | one connection opened: its driver, the catalog read a part at a time |
+//! | `form` | what the connection form asks for a kind, and what it reads and writes (pure) |
+//! | `console` | a connection's console: its text, a run, a stop, what it asks first |
+//! | `grid` | a result's rows: sorted here, copied in the export's formats |
+//! | `edit` | a result's rows edited: whether, the Save's statements, its question |
+//! | `row` | a row's values in a sheet, into the grid's edits |
+//! | `server` | a connection's Server page: its tabs, read only while shown |
+//! | `users` | a connection's users and grants, a change asked first, sent once |
+//! | `statements` | what the page writes (a table's rows) and asks before a run (pure) |
+//! | `sheet` | the form, over the window; its secrets kept in memory until Save |
+//! | `secret` | a password's field: dots, never copied out |
+//! | `tree` | the list: groups, connections, schemas, tables (pure) |
+//! | `page` | what the page shows and what the person does |
+//! | `view` | the page drawn, and its keys |
+//! | `panel` | the page as a window has it |
+//!
+//! A secret never goes to a file: the store hands it to the system's secret
+//! store (`overterm-platform`), an isolated run's in memory.
+
+#[cfg(test)]
+mod answers;
+mod console;
+mod edit;
+mod form;
+mod grid;
+mod hub;
+mod page;
+mod panel;
+mod row;
+mod secret;
+mod server;
+mod session;
+mod sheet;
+mod statements;
+#[cfg(test)]
+mod tests;
+mod tree;
+mod users;
+mod view;
+
+pub use console::Wishes;
+pub use hub::{Databases, Ground};
+pub use panel::{DATABASE, DatabasePanel, open_found};

@@ -1,0 +1,31 @@
+{"answer":"https://example.test","input":"https://example.test"}
+{"answer":"http://localhost:3000","input":"localhost:3000"}
+{"answer":"http://localhost:3000/path?q=1","input":"localhost:3000/path?q=1"}
+{"answer":"http://localhost","input":"localhost"}
+{"answer":"http://example.test","input":"example.test"}
+{"answer":"http://example.test:8080/x","input":"example.test:8080/x"}
+{"answer":"myapp://orders/1","input":"myapp://orders/1"}
+{"answer":"http://localhost:3000","input":"http://localhost:3000"}
+{"answer":"https://example.test","input":" https://example.test "}
+{"answer":null,"input":""}
+{"answer":null,"input":"  "}
+{"answer":null,"input":"two words"}
+{"answer":"http://192.168.1.2:8080","input":"192.168.1.2:8080"}
+{"answer":"http://127.0.0.1","input":"127.0.0.1"}
+{"answer":"mailto:a@example.test","input":"mailto:a@example.test"}
+{"answer":"file:///etc/passwd","input":"file:///etc/passwd"}
+{"answer":"javascript:alert(1)","input":"javascript:alert(1)"}
+{"answer":"data:text/html,hi","input":"data:text/html,hi"}
+{"answer":"about:blank","input":"about:blank"}
+{"answer":"http://:3000","input":":3000"}
+{"answer":null,"input":"host:+3000"}
+{"answer":"a:b","input":"a:b"}
+{"answer":null,"input":"localhost:abc"}
+{"answer":"http://-x","input":"-x"}
+{"answer":"ftp://files.example.test/a","input":"ftp://files.example.test/a"}
+{"answer":"https://xn--r8jz45g.xn--zckzah/%E3%83%91%E3%82%B9","input":"https://例え.テスト/パス"}
+{"answer":null,"input":"%zz"}
+{"answer":"http://[::1]:3000","input":"[::1]:3000"}
+{"answer":"http://[::1]:3000/","input":"http://[::1]:3000/"}
+{"answer":"x:","input":"x:"}
+{"answer":"HTTPS://EXAMPLE.TEST","input":"HTTPS://EXAMPLE.TEST"}

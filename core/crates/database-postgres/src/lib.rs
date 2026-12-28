@@ -9,7 +9,11 @@
 //! is open. TLS is rustls: Prefer and Require encrypt without checking whose
 //! certificate it is, as libpq does; Verify Full checks it and the host's name.
 
+pub mod edit;
+mod manage;
+pub mod monitor;
 mod tls;
+pub mod users;
 mod wire;
 
 use std::future::Future;
@@ -21,6 +25,10 @@ use std::time::Instant;
 use overterm_database::completion::{CatalogColumn, CatalogTable};
 use overterm_database::connection::{Kind, SslMode};
 use overterm_database::driver::{Answer, Driver, literal};
+use overterm_database::monitoring::{
+    self, LockWait, MonitorGap, MonitorPart, Monitored, Monitoring, ServerOverview, Session, Sizes,
+    SlowQuery,
+};
 use overterm_database::result::{DatabaseError, QueryResult};
 use overterm_database::{error_place, sql};
 use tokio::runtime::Handle;
@@ -69,6 +77,8 @@ pub struct PostgresDriver {
     backend: Arc<Plain<Option<i64>>>,
     /// Whether the last statement left a transaction open.
     in_transaction: Arc<Plain<bool>>,
+    /// `server_version_num`, read once when the page first needs it.
+    version: Plain<Option<i64>>,
 }
 
 fn failure(error: wire::Failure) -> DatabaseError {
@@ -87,6 +97,7 @@ impl PostgresDriver {
             connection: Arc::new(Mutex::new(None)),
             backend: Arc::new(Plain::new(None)),
             in_transaction: Arc::new(Plain::new(false)),
+            version: Plain::new(None),
         }
     }
 
@@ -336,5 +347,174 @@ impl Driver for PostgresDriver {
     /// The server's own word, from its last ready-for-query.
     fn in_transaction(&self) -> Option<bool> {
         Some(*self.in_transaction.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+
+    /// Redshift declares primary keys but never enforces them: a "key" may
+    /// find two rows, so its rows aren't edited.
+    fn editing(&self) -> Option<&dyn overterm_database::editing::TableEditing> {
+        edit::edits_rows(self.config.kind).then_some(self as _)
+    }
+
+    fn user_management(&self) -> Option<&dyn overterm_database::users::UserManagement> {
+        Some(self)
+    }
+}
+
+impl PostgresDriver {
+    fn is_redshift(&self) -> bool {
+        self.config.kind == Kind::Redshift
+    }
+
+    /// The server's version number, once; 0 when it couldn't be read.
+    async fn version_number(&self) -> i64 {
+        if let Some(known) = *self.version.lock().unwrap_or_else(PoisonError::into_inner) {
+            return known;
+        }
+        let Ok(result) = self.execute(monitor::IDENTIFY_SQL, 1).await else { return 0 };
+        let number = result
+            .rows
+            .first()
+            .and_then(|row| row.get(1).cloned().flatten())
+            .and_then(|it| it.parse::<i64>().ok());
+        *self.version.lock().unwrap_or_else(PoisonError::into_inner) = number;
+        number.unwrap_or(0)
+    }
+}
+
+/// PostgreSQL's (and Redshift's) Server page, from its statistics views and
+/// catalog, through the driver's one connection (Swift's `PostgresDriver`
+/// monitoring): every part. Redshift asks its own system tables.
+impl Monitoring for PostgresDriver {
+    fn parts(&self) -> Vec<MonitorPart> {
+        vec![
+            MonitorPart::Overview,
+            MonitorPart::Activity,
+            MonitorPart::SlowQueries,
+            MonitorPart::Locks,
+            MonitorPart::Sizes,
+        ]
+    }
+
+    fn overview(&self) -> Answer<'_, ServerOverview> {
+        Box::pin(async move {
+            let redshift = self.is_redshift();
+            let sql = if redshift { monitor::REDSHIFT_OVERVIEW_SQL } else { monitor::OVERVIEW_SQL };
+            Ok(monitor::overview(&self.execute(sql, 10_000).await?, redshift))
+        })
+    }
+
+    fn activity(&self) -> Answer<'_, Monitored<Vec<Session>>> {
+        Box::pin(async move {
+            let sql = if self.is_redshift() {
+                monitor::REDSHIFT_ACTIVITY_SQL
+            } else {
+                monitor::ACTIVITY_SQL
+            };
+            Ok(Monitored::Value(monitor::activity(&self.execute(sql, 10_000).await?)))
+        })
+    }
+
+    fn slow_queries(&self) -> Answer<'_, Monitored<Vec<SlowQuery>>> {
+        Box::pin(async move {
+            if self.is_redshift() {
+                return Ok(match self.execute(monitor::REDSHIFT_SLOW_SQL, 10_000).await {
+                    Ok(result) => Monitored::Value(monitoring::slow_queries_of(&result)),
+                    Err(error) => Monitored::gap(&format!(
+                        "Redshift's sys_query_history couldn't be read: {error}"
+                    )),
+                });
+            }
+            let version = self.version_number().await;
+            let installed = self.execute(monitor::STATEMENTS_INSTALLED_SQL, 10_000).await?;
+            if installed.rows.is_empty() {
+                return Ok(Monitored::Unavailable(monitor::statements_missing(
+                    &self.config.database,
+                )));
+            }
+            match self.execute(&monitor::slow_sql(version), 10_000).await {
+                Ok(result) => Ok(Monitored::Value(monitoring::slow_queries_of(&result))),
+                // Installed, but not preloaded: the view refuses to be read.
+                Err(error) if error.to_string().contains("shared_preload_libraries") => {
+                    Ok(Monitored::Unavailable(MonitorGap {
+                        reason: format!("pg_stat_statements is installed but not loaded: {error}"),
+                        fix: Some("shared_preload_libraries = 'pg_stat_statements' in postgresql.conf, then restart the server".into()),
+                    }))
+                }
+                Err(error) => Err(error),
+            }
+        })
+    }
+
+    fn locks(&self) -> Answer<'_, Monitored<Vec<LockWait>>> {
+        Box::pin(async move {
+            let sql =
+                if self.is_redshift() { monitor::REDSHIFT_LOCKS_SQL } else { monitor::LOCKS_SQL };
+            Ok(Monitored::Value(monitoring::locks_of(&self.execute(sql, 10_000).await?)))
+        })
+    }
+
+    fn sizes(&self) -> Answer<'_, Monitored<Sizes>> {
+        Box::pin(async move {
+            let mut sizes = Sizes::default();
+            if self.is_redshift() {
+                match self.execute(monitor::REDSHIFT_TABLES_SQL, 10_000).await {
+                    Ok(result) => sizes.tables = monitoring::sizes_of(&result),
+                    Err(error) => sizes.notes.push(format!("Tables: {error}")),
+                }
+                sizes.notes.push(monitor::REDSHIFT_SIZES_NOTE.into());
+                return Ok(Monitored::Value(sizes));
+            }
+            for (part, sql) in [
+                ("Databases", monitor::DATABASE_SIZES_SQL),
+                ("Tables", monitor::TABLE_SIZES_SQL),
+                ("Indexes", monitor::INDEX_SIZES_SQL),
+            ] {
+                match self.execute(sql, 200).await {
+                    Ok(result) => {
+                        let entries = monitoring::sizes_of(&result);
+                        match part {
+                            "Databases" => sizes.databases = entries,
+                            "Tables" => sizes.tables = entries,
+                            _ => sizes.indexes = entries,
+                        }
+                    }
+                    Err(error) => sizes.notes.push(format!("{part}: {error}")),
+                }
+            }
+            Ok(Monitored::Value(sizes))
+        })
+    }
+
+    /// `pg_cancel_backend` or `pg_terminate_backend`, never of this
+    /// connection's own backend nor on a read-only connection.
+    fn stop_session<'a>(&'a self, session: &'a str, terminate: bool) -> Answer<'a, ()> {
+        Box::pin(async move {
+            if self.config.read_only {
+                return Err(DatabaseError::ReadOnly(
+                    if terminate { "terminating a session" } else { "cancelling a statement" }
+                        .into(),
+                ));
+            }
+            let Ok(pid) = session.parse::<i64>() else {
+                return Err(DatabaseError::failed(format!("No session {session}.")));
+            };
+            if Some(pid) == self.backend_pid() {
+                return Err(DatabaseError::failed("That is this connection's own session."));
+            }
+            let function = if terminate { "pg_terminate_backend" } else { "pg_cancel_backend" };
+            let answer = self.execute(&format!("SELECT {function}({pid})"), 10_000).await?;
+            let said = answer.rows.first().and_then(|row| row.first().cloned().flatten());
+            if !matches!(said.as_deref(), Some("t" | "true")) {
+                return Err(DatabaseError::failed(format!(
+                    "{pid} wasn't {} — it has ended, or isn't this user's to signal (pg_signal_backend).",
+                    if terminate { "terminated" } else { "cancelled" }
+                )));
+            }
+            Ok(())
+        })
     }
 }

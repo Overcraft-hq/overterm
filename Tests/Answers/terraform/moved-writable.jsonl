@@ -1,0 +1,26 @@
+{"answer":{"removed":"removed {\n  from = aws_s3_bucket.logs\n\n  lifecycle {\n    destroy = false\n  }\n}\n","writable":true},"input":"aws_s3_bucket.logs"}
+{"answer":{"removed":"removed {\n  from = a.b\n\n  lifecycle {\n    destroy = false\n  }\n}\n","writable":true},"input":"a.b"}
+{"answer":{"removed":null,"writable":false},"input":"ab"}
+{"answer":{"removed":null,"writable":true},"input":"module.net.aws_subnet.a[0]"}
+{"answer":{"removed":null,"writable":true},"input":"module.net[\"eu-1\"].aws_subnet.a[\"x.y\"]"}
+{"answer":{"removed":null,"writable":false},"input":"a.b[\"c\\\"d\"]"}
+{"answer":{"removed":null,"writable":false},"input":"a.b[\"${x}\"]"}
+{"answer":{"removed":null,"writable":false},"input":"a.b[\"%{x}\"]"}
+{"answer":{"removed":null,"writable":true},"input":"a.b[\"\"]"}
+{"answer":{"removed":null,"writable":false},"input":"a.b[]"}
+{"answer":{"removed":null,"writable":false},"input":"a.b[-1]"}
+{"answer":{"removed":null,"writable":false},"input":"a.b[1"}
+{"answer":{"removed":null,"writable":false},"input":"a.b."}
+{"answer":{"removed":null,"writable":false},"input":".a.b"}
+{"answer":{"removed":null,"writable":false},"input":"a..b"}
+{"answer":{"removed":null,"writable":false},"input":"1a.b"}
+{"answer":{"removed":null,"writable":false},"input":"a.b[\"x\"]c"}
+{"answer":{"removed":null,"writable":false},"input":"a.b[\"x‮\"]"}
+{"answer":{"removed":null,"writable":false},"input":"a.b[\"tab\there\"]"}
+{"answer":{"removed":"removed {\n  from = a-b.c_d\n\n  lifecycle {\n    destroy = false\n  }\n}\n","writable":true},"input":"a-b.c_d"}
+{"answer":{"removed":null,"writable":false},"input":"ünï.code"}
+{"answer":{"removed":null,"writable":false},"input":"a.b[0][1]"}
+{"answer":{"removed":"removed {\n  from = x.yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\n  lifecycle {\n    destroy = false\n  }\n}\n","writable":true},"input":"x.yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"}
+{"answer":{"removed":null,"writable":false},"input":"a.b[\"\"\"]"}
+{"answer":{"removed":null,"writable":false},"input":"a .b"}
+{"answer":{"removed":"removed {\n  from = data.aws_x.y\n\n  lifecycle {\n    destroy = false\n  }\n}\n","writable":true},"input":"data.aws_x.y"}

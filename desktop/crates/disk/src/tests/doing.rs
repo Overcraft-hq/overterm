@@ -164,6 +164,7 @@ impl Desk<'_> {
         self.stage.until(|it| !it.names().is_empty());
     }
 
+    #[cfg(target_os = "macos")]
     fn tools(&mut self) {
         self.stage.press("2");
         let is_there = |it: &mut Stage<'_>| it.names().iter().any(|it| it == "npm cache");
@@ -180,11 +181,10 @@ fn it_says_that_nothing_is_cleaned_up_here(cx: &mut TestAppContext) {
     it.stage.choose("target");
     it.stage.press("backspace");
     assert!(it.stage.said().is_some_and(|it| it.contains("yet")));
-    it.tools();
-    it.stage.choose("npm cache");
-    it.stage.press("c");
-    it.rest();
-    assert!(it.stage.said().is_some_and(|it| it.contains("yet")));
+    // No tool's cache is listed either, so none is there to be cleaned.
+    it.stage.press("2");
+    it.stage.until(|it| it.read(|it| it.made().is_some() && !it.reads.meter.is_measuring()));
+    assert!(!it.stage.names().iter().any(|it| it == "npm cache"), "{:?}", it.stage.names());
     assert!(it.asked().is_none() && it.hand.typed.borrow().is_empty());
     assert!(it.stage.home.path("code/shop/target/debug/shop").exists());
 }

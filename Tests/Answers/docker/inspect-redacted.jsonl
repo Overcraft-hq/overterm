@@ -1,0 +1,5 @@
+{"answer":"{\"Config\":{\"Env\":[\"POSTGRES_PASSWORD=••••••\",\"PATH=/usr/bin\",\"API_TOKEN=••••••\",\"SHORT_KEY=abc\"],\"Cmd\":[\"--password\",\"••••••\"]},\"Note\":\"api_token •••••• postgres://u:••••••@db/x\"}","input":{"text":"{\"Config\":{\"Env\":[\"POSTGRES_PASSWORD=hunter22\",\"PATH=/usr/bin\",\"API_TOKEN=a\\\"b\\\\c1234\",\"SHORT_KEY=abc\"],\"Cmd\":[\"--password\",\"hunter22\"]},\"Note\":\"api_token a\\\"b\\\\c1234 postgres://u:pw1@db/x\"}"}}
+{"answer":"{\"Config\":{\"Env\":null},\"Url\":\"redis://:••••••@cache:6379\"}","input":{"text":"{\"Config\":{\"Env\":null},\"Url\":\"redis://:secret@cache:6379\"}"}}
+{"answer":"{\"Config\":{\"Env\":[\"DB_URL=postgres://app:••••••@db/app\",\"SESSION_SECRET=••••••\"]},\"Labels\":{\"x\":\"••••••v\"}}","input":{"text":"{\"Config\":{\"Env\":[\"DB_URL=postgres://app:s3cret@db/app\",\"SESSION_SECRET=xyzw\"]},\"Labels\":{\"x\":\"xyzwv\"}}"}}
+{"answer":"not json postgres://a:••••••@c","input":{"text":"not json postgres://a:b@c"}}
+{"answer":"{\"Config\":{\"Env\":[\"EMPTY_PASSWORD=\",\"NOEQUALS\"]}}","input":{"text":"{\"Config\":{\"Env\":[\"EMPTY_PASSWORD=\",\"NOEQUALS\"]}}"}}

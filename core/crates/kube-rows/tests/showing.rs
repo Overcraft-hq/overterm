@@ -221,14 +221,16 @@ fn a_list_is_written_as_it_is_shown() {
         r#""'=HYPERLINK(""x"")",'+1,-2"#,
         "'@cmd,-,'-rf",
         r#""a,b","say ""hi""",x"#,
-        "inf,'-inf,\"'\n=1\"",
+        // As the Swift app's: `-inf` is a number, and a line break in front
+        // runs nothing.
+        "inf,-inf,\"\n=1\"",
         "multi,\"one\ntwo\",\"a\r\nb\"",
         "tab,'\tx,-1.5",
         "web,plain,5m\n",
     ];
     assert_eq!(csv, wanted.join("\n"));
     let tabs = Format::Tabs.write(&rows, &view, [3, 4, 99], &shown, NOW);
-    assert_eq!(tabs, "Name\t'=Message\tThird\ninf\t'-inf\t' =1\nmulti\tone two\ta  b");
+    assert_eq!(tabs, "Name\t'=Message\tThird\ninf\t-inf\t =1\nmulti\tone two\ta  b");
     // Ages and a pod's failure as they are drawn, not as they were sent.
     let pods = list(
         &Kind::pods(),

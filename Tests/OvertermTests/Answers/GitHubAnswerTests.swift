@@ -240,8 +240,12 @@ final class GitHubAnswerTests: XCTestCase {
         func pr(_ json: String?) -> PullRequestSummary? {
             json.flatMap { try? PullRequestSummary.parseList(Data("[\($0)]".utf8)).first }
         }
-        let red = #"{"number":4,"title":"Fix","headRefName":"fix/a","headRefOid":"h1","state":"OPEN","statusCheckRollup":[{"name":"Lint","conclusion":"FAILURE"},{"name":"Test","conclusion":"SUCCESS"}]}"#
-        let redder = #"{"number":4,"title":"Fix","headRefName":"fix/a","headRefOid":"h1","state":"OPEN","statusCheckRollup":[{"name":"Lint","conclusion":"FAILURE"},{"name":"Test","conclusion":"FAILURE"},{"name":"Docs","conclusion":"FAILURE"}]}"#
+        let red =
+            #"{"number":4,"title":"Fix","headRefName":"fix/a","headRefOid":"h1","state":"OPEN","#
+            + #""statusCheckRollup":[{"name":"Lint","conclusion":"FAILURE"},{"name":"Test","conclusion":"SUCCESS"}]}"#
+        let redder =
+            #"{"number":4,"title":"Fix","headRefName":"fix/a","headRefOid":"h1","state":"OPEN","#
+            + #""statusCheckRollup":[{"name":"Lint","conclusion":"FAILURE"},{"name":"Test","conclusion":"FAILURE"},{"name":"Docs","conclusion":"FAILURE"}]}"#
         let pushedRed = #"{"number":4,"title":"Fix","headRefName":"fix/a","headRefOid":"h2","state":"OPEN","statusCheckRollup":[{"name":"Lint","conclusion":"FAILURE"}]}"#
         let running = #"{"number":4,"title":"Fix","headRefName":"fix/a","headRefOid":"h2","state":"OPEN","statusCheckRollup":[{"name":"Lint","status":"IN_PROGRESS"}]}"#
         let green = #"{"number":4,"title":"Fix","headRefName":"fix/a","headRefOid":"h2","state":"OPEN","statusCheckRollup":[{"name":"Lint","conclusion":"SUCCESS"}]}"#

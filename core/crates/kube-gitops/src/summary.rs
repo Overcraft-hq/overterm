@@ -81,9 +81,12 @@ pub fn is_in(object: &Object, scope: &Scope) -> bool {
     if object.elsewhere().is_some() {
         return false;
     }
-    let managed = object.managed.as_ref().map(|managed| &managed.namespaces);
-    match managed.filter(|namespaces| !namespaces.is_empty()) {
-        Some(namespaces) => namespaces.iter().any(|namespace| scope.includes(Some(namespace))),
+    match object.managed.as_ref().filter(|managed| !managed.namespaces.is_empty()) {
+        // One it has more of than are kept is better shown than left out.
+        Some(managed) => {
+            let mut namespaces = managed.namespaces.iter();
+            managed.has_more || namespaces.any(|namespace| scope.includes(Some(namespace)))
+        }
         None => {
             let to = object.destination.as_ref().and_then(|to| to.namespace.as_deref());
             to.is_some_and(|namespace| scope.includes(Some(namespace)))

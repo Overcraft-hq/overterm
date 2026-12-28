@@ -178,3 +178,143 @@ fn a_running_statement_is_stopped_from_beside_it() {
     }
     assert_eq!(run(&driver, "SELECT 1").rows, [[Some("1".to_string())]], "the connection goes on");
 }
+
+/// A stop asked before the statement's thread steps still stops it: on a
+/// slow machine the thread may begin after the stop, and `sqlite3_interrupt`
+/// alone is a no-op while nothing is active.
+#[test]
+fn a_statement_stopped_before_it_steps_never_runs_on() {
+    let driver = memory();
+    let endless = driver.execute(
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT count(*) FROM n",
+        1,
+    );
+    block_on(driver.cancel_running().expect("it can")).expect("asked");
+    match block_on(endless) {
+        Err(DatabaseError::Failed(message, _)) => {
+            assert!(message.contains("interrupt"), "{message}")
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(run(&driver, "SELECT 1").rows, [[Some("1".to_string())]], "the next one runs");
+}
+
+/// The server page: a file's numbers (Swift's `SQLiteDriver.overview`) and
+/// `integrity_check` on request.
+#[test]
+fn the_pages_overview_and_integrity_check() {
+    use overterm_database::monitoring::{MonitorPart, ServerOverview};
+    let fact = |overview: &ServerOverview, title: &str| {
+        let found = overview.facts.iter().find(|it| it.title == title).expect(title);
+        (found.value.clone(), found.detail.clone())
+    };
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("page.sqlite");
+    let writer = SqliteDriver::new(SqliteConfig { path: path.clone(), read_only: false });
+    block_on(writer.connect()).expect("opened");
+    for sql in ["CREATE TABLE a (n INT)", "CREATE TABLE b (n INT)", "PRAGMA user_version = 7"] {
+        run(&writer, sql);
+    }
+    let page = writer.monitoring().expect("SQLite has a page");
+    assert_eq!(page.parts(), [MonitorPart::Overview]);
+    let overview = block_on(page.overview()).unwrap();
+    let titles: Vec<_> = overview.facts.iter().map(|it| it.title.as_str()).collect();
+    assert_eq!(titles, ["SQLite", "File", "Pages", "Free pages", "Journal", "Encoding", "Tables"]);
+    assert_eq!(
+        fact(&overview, "SQLite"),
+        (overterm_database_sqlite::version(), Some("its own release's library".into()))
+    );
+    assert!(overterm_database_sqlite::version().starts_with("3."));
+    let (size, changed) = fact(&overview, "File");
+    assert!(size.ends_with("KB"), "{size}");
+    assert!(changed.unwrap().starts_with("changed 20"));
+    assert_eq!(fact(&overview, "Pages"), ("3".into(), Some("of 4 KB".into())));
+    assert_eq!(
+        fact(&overview, "Free pages"),
+        ("0".into(), Some("0.0% — VACUUM gives them back".into()))
+    );
+    assert_eq!(fact(&overview, "Journal"), ("delete".into(), Some("journal_mode".into())));
+    assert_eq!(fact(&overview, "Encoding"), ("UTF-8".into(), None));
+    assert_eq!(fact(&overview, "Tables"), ("2".into(), Some("user_version 7".into())));
+    assert!(overview.notes.is_empty());
+    assert_eq!(
+        block_on(page.integrity_check()).unwrap().as_deref(),
+        Some("ok — no problems found.")
+    );
+    block_on(writer.close());
+
+    let reader = SqliteDriver::new(SqliteConfig { path, read_only: true });
+    block_on(reader.connect()).expect("opened");
+    let overview = block_on(reader.monitoring().unwrap().overview()).unwrap();
+    assert_eq!(overview.notes, ["Opened read-only."]);
+
+    let overview = block_on(memory().monitoring().unwrap().overview()).unwrap();
+    assert_eq!(fact(&overview, "File"), ("—".into(), None));
+    assert_eq!(fact(&overview, "Free pages").1, None, "no pages, no share");
+}
+
+fn save(sql: &str) -> overterm_database::editing::EditStatement {
+    overterm_database::editing::EditStatement::new(sql.into(), None)
+}
+
+#[test]
+fn a_save_is_one_transaction_each_count_checked() {
+    use overterm_database::dialect::TableName;
+    use overterm_database::editing::KeyKind;
+    let driver = memory();
+    run(&driver, "CREATE TABLE t (id INTEGER PRIMARY KEY, a TEXT, b BLOB)");
+    run(&driver, "CREATE TABLE plain (a TEXT)");
+    run(&driver, "INSERT INTO t (id, a) VALUES (1, 'x'), (2, 'y')");
+    let editing = driver.editing().expect("SQLite edits rows");
+    let key = block_on(editing.key(&TableName { schema: None, name: "T".into() }))
+        .unwrap()
+        .expect("a key");
+    assert_eq!((key.kind, key.columns), (KeyKind::Primary, vec!["id".to_string()]));
+    assert!(key.read_only_columns.contains("b"));
+    let rowid = block_on(editing.key(&TableName { schema: None, name: "plain".into() }))
+        .unwrap()
+        .expect("its rowid");
+    assert_eq!(rowid.kind, KeyKind::Rowid);
+    assert_eq!(block_on(editing.key(&TableName { schema: None, name: "none".into() })), Ok(None));
+
+    block_on(editing.apply(vec![
+        save("DELETE FROM t WHERE id = 2"),
+        save("UPDATE t SET a = 'z' WHERE id = 1"),
+        save("INSERT INTO t (id, a) VALUES (3, 'w')"),
+    ]))
+    .expect("saved");
+    let rows = |driver: &SqliteDriver| run(driver, "SELECT id, a FROM t ORDER BY id").rows;
+    let saved = rows(&driver);
+    assert_eq!(saved.len(), 2);
+
+    let wrong = block_on(editing.apply(vec![
+        save("UPDATE t SET a = 'q' WHERE id = 1"),
+        save("UPDATE t SET a = 'q' WHERE id = 9"),
+    ]))
+    .unwrap_err();
+    assert_eq!(
+        wrong.to_string(),
+        "Statement 2 changed 0 rows, not 1 — the row has changed or gone since it was read. Nothing was saved.\nUPDATE t SET a = 'q' WHERE id = 9"
+    );
+    let failed = block_on(editing.apply(vec![save("UPDATE nope SET a = 1")])).unwrap_err();
+    assert_eq!(failed.to_string(), "no such table: nope — nothing was saved.");
+    assert_eq!(rows(&driver), saved, "rolled back");
+    assert_eq!(driver.in_transaction(), Some(false));
+}
+
+#[test]
+fn a_read_only_file_saves_nothing() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let path = folder.path().join("shop.db");
+    let writer = SqliteDriver::new(SqliteConfig { path: path.clone(), read_only: false });
+    block_on(writer.connect()).expect("made");
+    run(&writer, "CREATE TABLE t (x)");
+    block_on(writer.close());
+    let reader = SqliteDriver::new(SqliteConfig { path, read_only: true });
+    block_on(reader.connect()).expect("opened");
+    assert_eq!(
+        block_on(reader.editing().unwrap().apply(vec![save("DELETE FROM t")])),
+        Err(DatabaseError::ReadOnly("saving the edits".into()))
+    );
+    assert!(reader.user_management().is_none());
+}

@@ -1,0 +1,216 @@
+//! The browser at the right of the window (Swift's `BrowserViewController`
+//! and `BrowserWorkspace`): each terminal tab has its own pages, and those of
+//! the tab in front show. Over the page its address with Back, Forward and
+//! Reload, its chips where it has company, under it how far it loaded or why
+//! it didn't.
+//!
+//! The page itself is `overterm-webview`'s, laid over the room this keeps
+//! for it. Where a system has no engine in a window yet, the column says so
+//! and an address typed opens in the person's browser.
+//!
+//! The rules — what typed text means, where a link from outside goes — are
+//! `overterm-browser`'s; the keys are the settings' registry's
+//! ([`bind_keys`]).
+
+mod agents;
+mod column;
+mod keys;
+mod pages;
+#[cfg(test)]
+mod tests;
+
+use std::rc::Rc;
+
+use gpui::{
+    AnyView, App, AppContext as _, Context, Entity, FocusHandle, Global, WeakEntity, Window,
+    WindowHandle,
+};
+pub use overterm_browser::access::NewPage;
+pub use overterm_browser::links::SearchEngine;
+use overterm_layout::TabId;
+pub use overterm_webview::Store;
+use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
+
+pub use crate::agents::{
+    AgentWishes, Ask, Asked, Browse, GIVEN, PageNow, Reply, feature, feature_over,
+};
+use crate::column::Column;
+pub use crate::keys::bind_keys;
+
+pub static BROWSER: About = About {
+    id: "browser",
+    name: "Browser",
+    icon: Icon::GLOBE,
+    key: Some(("cmd-shift-b", "ctrl-shift-x shift-b")),
+    stands: Stands::Right,
+    commands: &[],
+};
+
+/// The same browser, full size over the tabs (⌥⌘L): the column lent, never
+/// a second browser.
+pub static BROWSER_PAGE: About = About {
+    id: "browser-page",
+    name: "Browser Full Size",
+    icon: Icon::GLOBE,
+    key: Some(("alt-cmd-l", "ctrl-shift-x l")),
+    stands: Stands::Over,
+    commands: &[],
+};
+
+/// One of a tab's servers, as the new-page view lists it (Swift's
+/// `BrowserServers`): what runs it, where, and its address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Server {
+    pub name: String,
+    /// `:5173` on this machine, else the endpoint.
+    pub place: String,
+    pub port: u16,
+    pub url: String,
+}
+
+/// A tab's servers, read while the new-page view shows; `None` when it no
+/// longer does, so nothing is read for it.
+pub type Servers = Rc<dyn Fn(Option<TabId>, &mut App) -> Vec<Server>>;
+
+/// What the person set, read when it is used.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Wishes {
+    /// What the address searches with when it isn't an address.
+    pub engine: SearchEngine,
+    /// `browser.newPageAccess`: what a new page starts as.
+    pub new_page: NewPage,
+}
+
+/// Whether this system lays a page in the window: agents get the browser
+/// only there.
+pub const fn can_lay_pages() -> bool {
+    overterm_webview::WebView::is_supported()
+}
+
+/// Every window's column, for the agents' questions.
+#[derive(Default)]
+struct Columns(Vec<WeakEntity<Column>>);
+
+impl Global for Columns {}
+
+/// An agent's question about the pages of `tab` in `window`. Where the tab is
+/// in front, a page it opens brings the browser beside the terminal, the
+/// keyboard left where it is.
+pub fn serve(asked: Asked, window: WindowHandle<Workspace>, tab: TabId, cx: &mut App) {
+    let Asked { ask, answer, .. } = asked;
+    let columns = cx.try_global::<Columns>().map(|it| it.0.clone()).unwrap_or_default();
+    let _ = window.update(cx, move |workspace, window, cx| {
+        let me = cx.entity_id();
+        let mine = |it: &Entity<Column>, cx: &App| it.read(cx).workspace.entity_id() == me;
+        let column = columns.iter().filter_map(WeakEntity::upgrade).find(|it| mine(it, cx));
+        let Some(column) = column else {
+            let _ = answer.send(Err("This window has no browser.".to_owned()));
+            return;
+        };
+        let opens = matches!(ask, Ask::Load(_) | Ask::Open(_));
+        if opens && workspace.tabs().selected_id() == Some(tab) {
+            workspace.show_aside(BROWSER.id, window, cx);
+        }
+        column.update(cx, |it, cx| it.agent(tab, ask, answer, window, cx));
+    });
+}
+
+/// The column as a window has it.
+pub struct BrowserPanel(Entity<Column>);
+
+impl BrowserPanel {
+    /// `store` is where its pages keep what they keep: in memory for an
+    /// isolated run, never the person's there.
+    pub fn new(
+        wishes: impl Fn(&App) -> Wishes + 'static,
+        store: Store,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) -> Self {
+        let workspace = cx.weak_entity();
+        let wishes: Rc<dyn Fn(&App) -> Wishes> = Rc::new(wishes);
+        let column = cx.new(|cx| Column::new(workspace, wishes, store, window, cx));
+        Self::keep(&column, cx);
+        Self(column)
+    }
+
+    /// The same, its new-page view listing each tab's servers from `servers`.
+    pub fn with_servers(self, servers: Servers, cx: &mut App) -> Self {
+        self.0.update(cx, |it, _| it.servers = Some(servers));
+        self
+    }
+
+    fn keep(column: &Entity<Column>, cx: &mut Context<Workspace>) {
+        let all = &mut cx.default_global::<Columns>().0;
+        all.retain(|it| it.upgrade().is_some());
+        all.push(column.downgrade());
+    }
+
+    /// The same column, full size over the tabs.
+    pub fn page(&self) -> BrowserPage {
+        BrowserPage(self.0.clone())
+    }
+
+    /// Opens an address among the pages of the tab in front, where
+    /// `BrowserLinks` puts a link from outside the browser.
+    pub fn open(&self, address: &str, window: &mut Window, cx: &mut App) {
+        self.0.update(cx, |it, cx| it.open(address, window, cx));
+    }
+}
+
+impl Panel for BrowserPanel {
+    fn about(&self) -> &'static About {
+        &BROWSER
+    }
+
+    fn view(&self) -> AnyView {
+        self.0.clone().into()
+    }
+
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.0.read(cx).focus.clone()
+    }
+
+    fn set_shown(&self, shown: bool, window: &mut Window, cx: &mut App) {
+        self.0.update(cx, |it, cx| it.set_shown_in(false, shown, window, cx));
+    }
+
+    fn look_at(&self, _: &Front, _: &mut Window, _: &mut App) {}
+
+    fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
+        self.0.update(cx, |it, cx| {
+            it.theme = *theme;
+            it.color(cx);
+        });
+    }
+}
+
+/// The column as the page over the tabs has it: the same one.
+pub struct BrowserPage(Entity<Column>);
+
+impl Panel for BrowserPage {
+    fn about(&self) -> &'static About {
+        &BROWSER_PAGE
+    }
+
+    fn view(&self) -> AnyView {
+        self.0.clone().into()
+    }
+
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.0.read(cx).focus.clone()
+    }
+
+    fn set_shown(&self, shown: bool, window: &mut Window, cx: &mut App) {
+        self.0.update(cx, |it, cx| it.set_shown_in(true, shown, window, cx));
+    }
+
+    fn look_at(&self, _: &Front, _: &mut Window, _: &mut App) {}
+
+    fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
+        self.0.update(cx, |it, cx| {
+            it.theme = *theme;
+            it.color(cx);
+        });
+    }
+}

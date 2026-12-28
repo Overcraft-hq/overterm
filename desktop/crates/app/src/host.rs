@@ -20,9 +20,13 @@ use overterm_activity::agent::Agent;
 use overterm_activity_page::{ACTIVITY, Activity, Link};
 use overterm_agents::start::Conversation;
 use overterm_agents_view::{AGENTS, Agents, SESSION, SESSIONS, Shows};
+use overterm_api_page::{API, ApiPanel};
+use overterm_browser_column::{BROWSER, BROWSER_PAGE, BrowserPanel, Store};
 use overterm_checkpoints_view::{CHECKPOINTS, Checkpoints};
 use overterm_command_line::typed::Shell;
+use overterm_database_page::{DATABASE, DatabasePanel};
 use overterm_disk_page::{DISK, Disk};
+use overterm_docker_page::{DOCKER, RAIL as DOCKER_RAIL, SLOT as DOCKER_SLOT};
 use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
 use overterm_files::{FILES, Files};
@@ -54,7 +58,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 13] = [
+pub static PANELS: [&About; 20] = [
     &FILES,
     &TAB_LIST,
     &SESSIONS,
@@ -65,9 +69,16 @@ pub static PANELS: [&About; 13] = [
     &ACTIVITY,
     &DISK,
     &KUBERNETES,
+    &DOCKER,
+    &DOCKER_RAIL,
+    &DOCKER_SLOT,
+    &DATABASE,
+    &API,
     &ROOTS,
     &PLAN,
     &SESSION,
+    &BROWSER,
+    &BROWSER_PAGE,
 ];
 
 impl Host for Editing {
@@ -213,6 +224,29 @@ impl Host for Editing {
                 }
             });
         let kubernetes = Kubernetes::new(self.clusters.clone(), types, window, cx);
+        let home = self.launch.platform.folders().path(Folder::Home).to_owned();
+        let types: overterm_docker_page::Types = Rc::new(move |workspace, typed, window, cx| {
+            let folder = typed.folder.unwrap_or_else(|| home.clone());
+            type_in(workspace, folder, typed.line, false, window, cx);
+        });
+        let home = self.launch.platform.folders().path(Folder::Home).to_owned();
+        let shells: overterm_docker_page::Shells = Rc::new(move |workspace, typed, window, cx| {
+            let folder = typed.folder.unwrap_or_else(|| home.clone());
+            let terminal = workspace.loose_terminal(Some(folder), window, cx)?;
+            let (weak, line) = (terminal.downgrade(), typed.line);
+            cx.spawn_in(window, async move |_, cx| {
+                crate::host::types(&weak, &line, true, cx).await
+            })
+            .detach();
+            Ok(terminal)
+        });
+        let database: overterm_docker_page::OpensDatabase =
+            Rc::new(|_, found, window, cx| overterm_database_page::open_found(found, window, cx));
+        let database = self.settings.read(cx).is_on("database.enabled").then_some(database);
+        let (docker, docker_rail, docker_slot) =
+            overterm_docker_page::panels(self.docker.clone(), types, shells, database, window, cx);
+        let databases = DatabasePanel::new(self.databases.clone(), window, cx);
+        let apis = ApiPanel::new(self.apis.clone(), window, cx);
         let around = Rc::new(crate::terraform::Beside);
         let plans = Plans::new(&self.terraform, around, cx);
         let types = Rc::new(
@@ -225,6 +259,13 @@ impl Host for Editing {
             },
         );
         let roots = Roots::new(&self.terraform, &plans, &self.launch.platform, types, cx);
+        let settings = self.settings.clone();
+        let wishes = move |cx: &App| settings.read(cx).browser();
+        // An isolated run keeps its pages' data in memory: never the person's.
+        let store = if self.launch.platform.is_isolated() { Store::Memory } else { Store::Kept };
+        let readings = self.panes.read(cx).readings().clone();
+        let browser = BrowserPanel::new(wishes, store, window, cx)
+            .with_servers(crate::browsing::servers(readings), cx);
         vec![
             Rc::new(files),
             Rc::new(TabList::new(cx)),
@@ -236,9 +277,16 @@ impl Host for Editing {
             Rc::new(activity),
             Rc::new(disk),
             Rc::new(kubernetes),
+            Rc::new(docker),
+            Rc::new(docker_rail),
+            Rc::new(docker_slot),
+            Rc::new(databases),
+            Rc::new(apis),
             Rc::new(roots),
             Rc::new(plans),
             Rc::new(session),
+            Rc::new(browser.page()),
+            Rc::new(browser),
         ]
     }
 
@@ -844,8 +892,18 @@ pub fn workspace(
             for document in documents {
                 document.update(cx, |document, cx| document.prefer(settings, window, cx));
             }
+            // What it asks for as it draws may be another.
+            cx.notify();
         },
     )
+    .detach();
+    // The system's own may have been changed meanwhile, in its settings.
+    let (settings, platform) = (editing.settings.clone(), editing.launch.platform.clone());
+    cx.observe_window_activation(window, move |_, window, cx| {
+        if window.is_window_active() {
+            crate::appearance::moves(&settings, &platform, cx);
+        }
+    })
     .detach();
     Settings::speak_in(&editing.settings, window, cx);
     let configuration = configuration.clone();

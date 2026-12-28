@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 pub use container::{Container, Now as State, Role, containers, default_container};
 pub use filter::{Filter, PARTS, expression};
-pub use merged::{Merged, Stream};
+pub use merged::{Merged, Plan, Stream};
 use overterm_kube_rows::ask::Ask;
 use overterm_kube_rows::kind::{Kind, escaped};
 use overterm_kube_rows::status::Status;

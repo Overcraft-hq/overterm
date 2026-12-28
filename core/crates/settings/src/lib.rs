@@ -12,6 +12,8 @@ pub mod keybindings;
 pub mod keys;
 pub mod read;
 pub mod schema;
+pub mod search;
+pub mod status_dot;
 pub mod store;
 pub mod value;
 pub mod visible;

@@ -75,6 +75,8 @@ pub fn claude_asks(about: &[&str], marked: usize, columns: usize) -> String {
     )
 }
 
+const SIZE: f32 = 13.;
+
 struct Stage {
     cx: VisualTestContext,
     window: WindowHandle<Workspace>,
@@ -84,7 +86,8 @@ struct Stage {
 impl Stage {
     fn new(cx: &mut TestAppContext, tabs: usize) -> Self {
         let host = Rc::new(Scripted {
-            settings: TerminalSettings::default(),
+            // One size everywhere: the systems' own differ, and with it how many lines fit.
+            settings: TerminalSettings { font_size: SIZE, ..TerminalSettings::default() },
             list: std::cell::RefCell::default(),
             shown: Rc::default(),
         });

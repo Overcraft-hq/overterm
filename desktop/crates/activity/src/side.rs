@@ -5,7 +5,7 @@ use gpui::accesskit::Role;
 use gpui::{ClickEvent, Context, div, prelude::*, px};
 use overterm_activity::column::MISSING;
 use overterm_activity::page::{Section, Summary, thousands};
-use overterm_resource_list::{caption, side_number, side_row};
+use overterm_resource_list::{at_side, caption, side_number, side_row};
 use overterm_window::{Icon, color, icon, status, tip};
 
 use crate::page::ActivityPage;
@@ -66,10 +66,8 @@ impl ActivityPage {
                 }),
             )
         });
-        div()
+        at_side(div(), WIDE)
             .id("sections")
-            .flex_none()
-            .w(px(WIDE))
             .h_full()
             .bg(theme.card)
             .p(px(12.0))

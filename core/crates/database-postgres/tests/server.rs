@@ -2,6 +2,7 @@
 //! (`Scripts/database-test-servers.sh`, `ot-pg` on :55432, `ot` / `otpass`,
 //! database `shop`). Run with `OVERTERM_DB_TESTS=1`; without it every test
 //! passes by doing nothing, as Swift's `DatabaseDriverTests` do.
+//! `OVERTERM_PG_PORT` names another port for a server started by hand.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,7 +23,10 @@ fn config() -> PostgresConfig {
     PostgresConfig {
         kind: Kind::Postgres,
         host: "127.0.0.1".into(),
-        port: 55432,
+        port: std::env::var("OVERTERM_PG_PORT")
+            .ok()
+            .and_then(|it| it.parse().ok())
+            .unwrap_or(55432),
         user: "ot".into(),
         password: Some(Zeroizing::new("otpass".into())),
         database: "shop".into(),
@@ -324,4 +328,41 @@ fn verify_full_checks_the_certificate() {
     assert!(
         matches!(block_on(refused.connect()), Err(DatabaseError::Failed(ref message, _)) if message.starts_with("TLS failed"))
     );
+}
+
+/// The Server page against the real server: its overview, this
+/// connection's own session among the others (never stopped from here),
+/// pg_stat_statements' absence said with its fix, `shop` in Sizes.
+#[test]
+fn the_server_page() {
+    use overterm_database::monitoring::{MonitorPart, Monitored};
+    if !wanted() {
+        return;
+    }
+    let server = Server::new();
+    let driver = server.driver(config());
+    let page = driver.monitoring().expect("PostgreSQL has a page");
+    assert_eq!(page.parts().len(), 5);
+    assert_eq!(page.parts()[0], MonitorPart::Overview);
+    let overview = block_on(page.overview()).unwrap();
+    assert_eq!(overview.facts[0].title, "Version");
+    assert!(overview.facts.iter().any(|it| it.title == "Connections"));
+    assert!(overview.measures.iter().any(|it| it.name == "Transactions/s" && it.cumulative));
+    let Monitored::Value(sessions) = block_on(page.activity()).unwrap() else { panic!() };
+    let own = sessions.iter().find(|it| it.is_own).expect("this connection's own session");
+    assert_eq!(Some(own.id.parse::<i64>().unwrap()), driver.backend_pid());
+    // The client's address as a host, never inet's text with its mask
+    // ("127.0.0.1/32").
+    assert_eq!(own.client.as_deref(), Some("127.0.0.1"));
+    assert_eq!(
+        block_on(page.stop_session(&own.id, false)).unwrap_err().to_string(),
+        "That is this connection's own session."
+    );
+    match block_on(page.slow_queries()).unwrap() {
+        Monitored::Value(_) => {}
+        Monitored::Unavailable(gap) => assert!(gap.reason.starts_with("pg_stat_statements")),
+    }
+    let Monitored::Value(_) = block_on(page.locks()).unwrap() else { panic!() };
+    let Monitored::Value(sizes) = block_on(page.sizes()).unwrap() else { panic!() };
+    assert!(sizes.databases.iter().any(|it| it.name == "shop" && it.bytes > 0), "{sizes:?}");
 }

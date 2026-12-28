@@ -1,0 +1,10 @@
+{"answer":{"masked":["user_data"],"text":"resource \"aws_instance\" \"x\" {\n  user_data = null # sensitive: left out by Overterm — set it before you plan\n  ami = \"ami-1\"\n}"},"input":{"hcl":"resource \"aws_instance\" \"x\" {\n  user_data = <<EOT\nexport T=ghp_a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5\nEOT\n  ami = \"ami-1\"\n}"}}
+{"answer":{"masked":["password"],"text":"a == b\n  -x = 1\n{\n\tpassword = null # sensitive: left out by Overterm — set it before you plan\n\tname = \"n\""},"input":{"hcl":"a == b\n  -x = 1\n{\n\tpassword\t= \"p\"\n\tname = \"n\""}}
+{"answer":{"masked":["user_data"],"text":"  user_data = null # sensitive: left out by Overterm — set it before you plan\n  after = 1"},"input":{"hcl":"  user_data = <<-EOT\n    echo ghp_a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5\n    EOT\n  after = 1"}}
+{"answer":{"masked":["secret_arn"],"text":"  secret_arn = null # sensitive: left out by Overterm — set it before you plan\n  arn = \"arn:aws:y\""},"input":{"hcl":"  secret_arn = \"arn:aws:x\"\n  arn = \"arn:aws:y\""}}
+{"answer":{"masked":[],"text":"  tags = {\n    Name = \"{not a brace}\"\n    \"quoted\\\" {\" = 1\n  }\n  next = 2"},"input":{"hcl":"  tags = {\n    Name = \"{not a brace}\"\n    \"quoted\\\" {\" = 1\n  }\n  next = 2"}}
+{"answer":{"masked":[],"text":"  open = [\n    1,\n    2"},"input":{"hcl":"  open = [\n    1,\n    2"}}
+{"answer":{"masked":["url"],"text":"  url = null # sensitive: left out by Overterm — set it before you plan\n  plain = \"https://example.com\""},"input":{"hcl":"  url = \"https://acme:made-up-pw@db.example.com/x\"\n  plain = \"https://example.com\""}}
+{"answer":{"masked":[],"text":"# ghp_••••••\n  ok = true"},"input":{"hcl":"# ghp_a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5\n  ok = true"}}
+{"answer":{"masked":[],"text":""},"input":{"hcl":""}}
+{"answer":{"masked":["token"],"text":"  token = null # sensitive: left out by Overterm — set it before you plan"},"input":{"hcl":"  token = <<EOT\nnever closed"}}

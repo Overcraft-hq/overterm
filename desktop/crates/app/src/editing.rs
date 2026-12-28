@@ -86,6 +86,12 @@ pub struct Editing {
     pub began: Began,
     /// Nothing is read of any before a window shows the page.
     pub clusters: Entity<Clusters>,
+    /// The same: no engine is asked before a window shows the page.
+    pub docker: Entity<overterm_docker_page::Docker>,
+    /// The same: no connection is opened before a window shows the page.
+    pub databases: Entity<overterm_database_page::Databases>,
+    /// The same: no collection is read before a window shows the page.
+    pub apis: Entity<overterm_api_page::Apis>,
     pub records: Entity<Records>,
     /// Of the agents, for whoever tells what they used.
     pub logs: Logs,
@@ -165,12 +171,19 @@ impl Editing {
         };
         let told = Told::new(&launch.platform, &settings, cx);
         let judge = terraform.read(cx).judge().clone();
-        let agents = Agents::new(&launch, &settings, &terraforms, judge, cx);
+        let docker = docker(&launch, &settings, cx);
+        let agents = Agents::new(&launch, &settings, &terraforms, judge, &docker, cx);
         let turns = Turns::new(launch.platform.awake(), &settings, cx);
         let disk = disk(&launch, &panes, &agents, cx);
         let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
         let earlier = earlier(&launch.platform);
+        let ground = overterm_database_page::Ground {
+            platform: launch.platform.clone(),
+            processes: launch.processes.clone(),
+        };
+        let databases = databases(ground, &settings, cx);
+        let apis = apis(&launch, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
@@ -193,6 +206,9 @@ impl Editing {
             turns,
             began,
             clusters,
+            docker,
+            databases,
+            apis,
             records,
             logs,
             earlier,
@@ -252,12 +268,19 @@ impl Editing {
         };
         let told = Told::new(&launch.platform, &settings, cx);
         let judge = terraform.read(cx).judge().clone();
-        let agents = Agents::new(&launch, &settings, &terraforms, judge, cx);
+        let docker = docker(&launch, &settings, cx);
+        let agents = Agents::new(&launch, &settings, &terraforms, judge, &docker, cx);
         let turns = Turns::new(launch.platform.awake(), &settings, cx);
         let disk = disk(&launch, &panes, &agents, cx);
         let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
         let earlier = earlier(&launch.platform);
+        let ground = overterm_database_page::Ground {
+            platform: launch.platform.clone(),
+            processes: launch.processes.clone(),
+        };
+        let databases = databases(ground, &settings, cx);
+        let apis = apis(&launch, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let checkouts = None;
@@ -280,6 +303,9 @@ impl Editing {
             turns,
             began,
             clusters,
+            docker,
+            databases,
+            apis,
             records,
             logs,
             earlier,
@@ -323,6 +349,86 @@ fn earlier(platform: &Platform) -> Reader {
     let home = platform.folders().path(Folder::Home).to_owned();
     let environment = platform.environment();
     Reader::new(home, move |name| environment.get(name).map(ToOwned::to_owned))
+}
+
+/// The app's databases, run by the settings as they are and as they will be.
+fn databases(
+    ground: overterm_database_page::Ground,
+    settings: &Entity<Settings>,
+    cx: &mut App,
+) -> Entity<overterm_database_page::Databases> {
+    let databases = overterm_database_page::Databases::new(ground, cx);
+    let wishes = settings.read(cx).databases();
+    databases.update(cx, |it, cx| it.set(wishes, cx));
+    let told = databases.clone();
+    cx.subscribe(settings, move |settings, Changed(keys), cx| {
+        if keys.iter().any(|key| key.starts_with("database.")) {
+            let wishes = settings.read(cx).databases();
+            told.update(cx, |it, cx| it.set(wishes, cx));
+        }
+    })
+    .detach();
+    databases
+}
+
+/// The app's API client, by the settings as they are and as they will be.
+fn apis(
+    launch: &Launch,
+    settings: &Entity<Settings>,
+    cx: &mut App,
+) -> Entity<overterm_api_page::Apis> {
+    let ground = overterm_api_page::Ground { platform: launch.platform.clone() };
+    let apis = overterm_api_page::Apis::new(ground, cx);
+    let wishes = settings.read(cx).apis();
+    apis.update(cx, |it, cx| it.set(wishes, cx));
+    let told = apis.clone();
+    cx.subscribe(settings, move |settings, Changed(keys), cx| {
+        if keys.iter().any(|key| key.starts_with("api.")) {
+            let wishes = settings.read(cx).apis();
+            told.update(cx, |it, cx| it.set(wishes, cx));
+        }
+    })
+    .detach();
+    apis
+}
+
+/// The app's Docker, by the settings as they are and as they will be.
+fn docker(
+    launch: &Launch,
+    settings: &Entity<Settings>,
+    cx: &mut App,
+) -> Entity<overterm_docker_page::Docker> {
+    let platform = &launch.platform;
+    let place = overterm_docker_page::Place {
+        environment: platform.environment(),
+        home: platform.folders().path(Folder::Home).to_owned(),
+        is_isolated: platform.is_isolated(),
+        processes: launch.processes.clone(),
+        support: platform.folders().path(Folder::Support).to_owned(),
+        ssh: ssh_place(platform),
+    };
+    let docker = overterm_docker_page::Docker::new(settings.read(cx).docker(), place, cx);
+    let told = docker.clone();
+    cx.subscribe(settings, move |settings, Changed(keys), cx| {
+        if keys.iter().any(|key| key.starts_with("docker.")) {
+            let wishes = settings.read(cx).docker();
+            told.update(cx, |it, cx| it.set(wishes, cx));
+        }
+    })
+    .detach();
+    docker
+}
+
+/// Where a remote engine's forwarded socket is, named for this run so that what a
+/// crashed one left is known. None in a test's run, which reaches no engine over ssh.
+fn ssh_place(platform: &Platform) -> Option<overterm_docker_page::SshPlace> {
+    if platform.is_isolated() {
+        return None;
+    }
+    let id = overterm_activity::system::id_of(overterm_platform::process::ProcessId::current())?;
+    let name = move |key: &str| overterm_activity::origin::docker_socket(id, key);
+    let folder = platform.folders().path(Folder::Temporary).to_owned();
+    Some(overterm_docker_page::SshPlace { folder, name: std::sync::Arc::new(name) })
 }
 
 fn logs(platform: &Platform) -> Logs {

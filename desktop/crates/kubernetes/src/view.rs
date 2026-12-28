@@ -13,7 +13,7 @@ use overterm_kube_rows::health::says_what_is_wrong;
 use overterm_kube_rows::problem::SignIn;
 use overterm_kube_rows::scope::Scope;
 use overterm_kube_rows::shown::Layout;
-use overterm_resource_list::{filter_box, list, with_detail};
+use overterm_resource_list::{at_side, beside_side, filter_box, head, list, with_detail};
 use overterm_window::{ChromeTheme, Entry, Icon, MenuItem, button, color, icon, push, status, tip};
 
 use crate::catalog::{Offered, Section};
@@ -156,9 +156,7 @@ impl Page {
             .pb(px(8.0))
             .child(self.contexts(cx))
             .child(self.kinds(cx));
-        div()
-            .flex_none()
-            .w(px(SIDE))
+        at_side(div(), SIDE)
             .h_full()
             .flex()
             .flex_col()
@@ -442,20 +440,11 @@ impl Page {
         let dot = div().flex_none().size(px(7.0)).rounded_full().bg(color(dot));
         let state = div().id("live").flex().flex_none().items_center().gap(px(6.0));
         let state = state.text_size(px(11.0)).text_color(theme.text2).tooltip(tip(help, theme));
-        let left = div().flex_1().min_w_0().flex().items_center().gap(px(10.0));
-        Some(
-            div()
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(10.0))
-                .h(px(56.0))
-                .px(px(16.0))
-                .child(left.child(name).child(place.child(looks.scope.title())))
-                .child(state.child(dot).child(words))
-                .child(self.scope_chip(&looks.scope, cx))
-                .child(self.help_chip(cx)),
-        )
+        let left = div().min_w_0().flex().items_center().gap(px(10.0));
+        let left = left.child(name).child(place.child(looks.scope.title()));
+        let state = state.child(dot).child(words).into_any_element();
+        let scope = self.scope_chip(&looks.scope, cx).into_any_element();
+        Some(head(left, [state, scope], self.help_chip(cx)))
     }
 
     /// The Overview, or why there is none.
@@ -473,27 +462,18 @@ impl Page {
         let title = div().flex_none().text_size(px(20.0)).font_weight(FontWeight::SEMIBOLD);
         let place = div().min_w_0().truncate().text_size(px(12.0)).text_color(theme.text3);
         let place = place.child(format!("{} · {}", looks.context.title(), looks.scope.title()));
-        let left = div().flex_1().min_w_0().flex().items_center().gap(px(10.0));
+        let left = div().min_w_0().flex().items_center().gap(px(10.0));
         let copy = button("kubectl", Icon::LIST, px(24.0), "Copy as argocd or flux  k", theme);
         let words = "What a filter can say: is:failed kind:ks tool:flux repo:fleet image:cart";
         let filter = filter_box(&self.filters, Icon::SEARCH, theme).w(px(240.0));
         let filter = div().id("gitops filter").tooltip(tip(words, theme)).child(filter);
-        Some(
-            div()
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(8.0))
-                .h(px(56.0))
-                .px(px(16.0))
-                .child(left.child(title.child("GitOps")).child(place))
-                .child(self.scope_chip(&looks.scope, cx))
-                .child(filter)
-                .child(copy.on_click(cx.listener(|this, _, window, cx| {
-                    this.press("k", window, cx);
-                })))
-                .child(self.help_chip(cx)),
-        )
+        let copy = copy.on_click(cx.listener(|this, _, window, cx| {
+            this.press("k", window, cx);
+        }));
+        let left = left.child(title.child("GitOps")).child(place);
+        let scope = self.scope_chip(&looks.scope, cx).into_any_element();
+        let controls = [scope, filter.into_any_element(), copy.into_any_element()];
+        Some(head(left, controls, self.help_chip(cx)))
     }
 
     /// The section, or why there is none.
@@ -572,25 +552,14 @@ impl Page {
         let export = button("export", Icon::SHELF, px(24.0), "Export CSV…", &theme)
             .on_click(cx.listener(|this, _, _, cx| this.export(cx)));
         let help = self.help_chip(cx);
-        let left = div().flex_1().min_w_0().flex().items_center().gap(px(10.0));
+        let left = div().min_w_0().flex().items_center().gap(px(10.0));
         let left = left.child(title).child(small.child(format!("{count} · {place}")));
-        Some(
-            div()
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(8.0))
-                .h(px(56.0))
-                .px(px(16.0))
-                .child(left.children(failing))
-                .child(wide)
-                .children(scope)
-                .child(filter)
-                .child(greyed("new", "New", NO_WRITES, &theme))
-                .child(kubectl)
-                .child(export)
-                .child(help),
-        )
+        let mut controls = vec![wide.into_any_element()];
+        controls.extend(scope.map(IntoElement::into_any_element));
+        let new = greyed("new", "New", NO_WRITES, &theme).into_any_element();
+        let more = [filter.into_any_element(), new, kubectl.into_any_element()];
+        controls.extend(more.into_iter().chain([export.into_any_element()]));
+        Some(head(left.children(failing), controls, help))
     }
 
     fn filter_words(&self, cx: &mut Context<Self>) -> Vec<Entry> {
@@ -861,7 +830,12 @@ impl Page {
                          Settings ▸ Kubernetes ▸ More kubeconfig files.";
             return Some(note("No kubeconfig", words, theme));
         }
-        clusters.cannot.map(|why| note("Not on this system yet", why, theme))
+        if let Some(why) = clusters.cannot {
+            return Some(note("Not on this system yet", why, theme));
+        }
+        let was = self.moved(cx)?;
+        let words = format!("{}\nPick it again, or another, on the left or with c.", was.moved());
+        Some(note(format!("{} isn't what it was", was.title()), words, theme))
     }
 }
 
@@ -869,7 +843,7 @@ impl Render for Page {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
         let without = self.without(cx);
-        let middle = div().flex_1().min_w_0().h_full().flex().flex_col();
+        let middle = beside_side(div()).h_full().flex().flex_col();
         let middle = match without {
             Some(without) => middle.child(without),
             None => {

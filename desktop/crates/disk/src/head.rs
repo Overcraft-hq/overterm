@@ -44,7 +44,7 @@ impl DiskPage {
             }),
         );
         let title = div().flex_none().text_size(px(20.0)).font_weight(FontWeight::SEMIBOLD);
-        // The first to give way in a narrow window.
+        // The first to give way.
         let sums = self.sums().map(|it| div().truncate().text_color(theme.text2).child(it));
         let measures = matches!(self.section, Section::Tools | Section::Agents);
         let again = measures.then(|| {
@@ -63,36 +63,28 @@ impl DiskPage {
             ))
         });
         let help = "name:api is:idle is:running class:build >1gb -word a|b\nEvery word: ?";
-        div()
-            .flex_none()
-            .h(px(56.0))
-            .pl(px(20.0))
-            .pr(px(12.0))
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .child(title.child(self.section.title()))
-            .child(div().flex_1().min_w_0().pl(px(4.0)).children(sums))
-            .children(is_checkouts.then(|| self.scope_menu(cx)))
-            .children(is_checkouts.then(|| self.grouping_menu(cx)))
-            .children(again)
-            .children((self.section == Section::Folders).then(|| self.folder_toggles(cx)))
-            .children((self.section == Section::Grew).then(|| self.since_menu(cx)))
-            .children(
-                (self.section == Section::Volume)
-                    .then(|| self.volume_buttons(cx))
-                    .into_iter()
-                    .flatten(),
-            )
-            .children((self.section != Section::Volume).then(|| {
-                filter_box(&self.filter, Icon::SEARCH, theme)
-                    .id("filter")
-                    .flex_shrink(1.0)
-                    .min_w(px(90.0))
-                    .w(px(200.0))
-                    .tooltip(tip(help, theme))
-            }))
-            .child(keys)
+        let left = div().flex().items_center().gap(px(10.0)).min_w_0();
+        let left = left.child(title.child(self.section.title())).children(sums);
+        let mut controls: Vec<AnyElement> = Vec::new();
+        if is_checkouts {
+            controls.push(self.scope_menu(cx).into_any_element());
+            controls.push(self.grouping_menu(cx).into_any_element());
+        }
+        controls.extend(again.map(IntoElement::into_any_element));
+        match self.section {
+            Section::Folders => controls.push(self.folder_toggles(cx).into_any_element()),
+            Section::Grew => controls.push(self.since_menu(cx).into_any_element()),
+            Section::Volume => {
+                controls.extend(self.volume_buttons(cx).into_iter().map(|it| it.into_any_element()))
+            }
+            _ => {}
+        }
+        if self.section != Section::Volume {
+            let filter = filter_box(&self.filter, Icon::SEARCH, theme).id("filter");
+            let filter = filter.flex_shrink(1.0).min_w(px(90.0)).w(px(200.0));
+            controls.push(filter.tooltip(tip(help, theme)).into_any_element());
+        }
+        parts::head(left, controls, keys)
     }
 
     /// What the list comes to.

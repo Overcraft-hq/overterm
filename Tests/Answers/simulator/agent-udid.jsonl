@@ -1,0 +1,11 @@
+{"answer":true,"input":"11111111-2222-3333-4444-555555555555"}
+{"answer":true,"input":"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"}
+{"answer":true,"input":"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"}
+{"answer":false,"input":"booted"}
+{"answer":false,"input":""}
+{"answer":false,"input":"11111111222233334444555555555555"}
+{"answer":false,"input":"{11111111-2222-3333-4444-555555555555}"}
+{"answer":false,"input":"11111111-2222-3333-4444-55555555555g"}
+{"answer":false,"input":"11111111-2222-3333-4444-5555555555555"}
+{"answer":false,"input":"1111111-12222-3333-4444-555555555555"}
+{"answer":false,"input":" 11111111-2222-3333-4444-555555555555"}

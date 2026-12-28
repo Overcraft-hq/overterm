@@ -1,0 +1,497 @@
+{"answer":{"account":null,"account-fill":null,"create-databases":false,"create-roles":false,"grant-kinds":[{"fields":[["Vhost","database"]],"title":"Vhost"}],"grant-option":false,"grants-note":null,"login":false,"no-grants":"No permissions: it can't use any vhost.","noun":"User","password-note":"The password goes as its salted SHA-256 (RabbitMQ's own hashing), never in the clear, and is never kept here.","sql":false,"superuser":"Administrator (the administrator tag)","valid-until":false},"input":{"form":"rabbit"}}
+{"answer":[{"shown":"PUT /api/users/ann {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"\"}","sql":"NEW PUT /api/users/ann {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"\"}"}],"input":{"create":"plain"}}
+{"answer":[{"shown":"PUT /api/users/ann {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"\"}","sql":"NEW PUT /api/users/ann {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"\"}"}],"input":{"create":"short"}}
+{"answer":{"refused":"A password, please."},"input":{"create":"no-password"}}
+{"answer":{"refused":"A password, please."},"input":{"create":"role"}}
+{"answer":[{"shown":"PUT /api/users/boss {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"administrator\"}","sql":"NEW PUT /api/users/boss {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"administrator\"}"}],"input":{"create":"admin"}}
+{"answer":[{"shown":"PUT /api/users/a%22b%60c {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"\"}","sql":"NEW PUT /api/users/a%22b%60c {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"\"}"}],"input":{"create":"quoted"}}
+{"answer":[{"shown":"PUT /api/users/a%2Fb {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"\"}","sql":"NEW PUT /api/users/a%2Fb {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"\"}"}],"input":{"create":"slashed"}}
+{"answer":{"refused":"A name, please."},"input":{"create":"blank"}}
+{"answer":[{"shown":"PUT /api/users/%C3%9Cnal {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"\"}","sql":"NEW PUT /api/users/%C3%9Cnal {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"\"}"}],"input":{"create":"unicode"}}
+{"answer":[{"shown":"PUT /api/users/ann {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"\"}","sql":"NEW PUT /api/users/ann {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"\"}"}],"input":{"create":"seven"}}
+{"answer":{"shown":"PUT /api/users/ann {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"\"}","sql":"PUT /api/users/ann {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"\"}"},"input":{"password":"ann","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"ann","to":""}}
+{"answer":{"shown":"PUT /api/users/ann {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"\"}","sql":"PUT /api/users/ann {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"\"}"},"input":{"password":"ann","to":"short"}}
+{"answer":{"shown":"DELETE /api/users/ann","sql":"DELETE /api/users/ann"},"input":{"drop":"ann"}}
+{"answer":{"refused":"RabbitMQ has no roles — tags."},"input":{"grant-role":"ann"}}
+{"answer":true,"input":{"offers":"password","on":"ann"}}
+{"answer":true,"input":{"offers":"grant","on":"ann"}}
+{"answer":false,"input":{"offers":"grant-role","on":"ann"}}
+{"answer":true,"input":{"offers":"drop","on":"ann"}}
+{"answer":[],"input":{"role-candidates":"ann"}}
+{"answer":null,"input":{"from":"ann","revoke":0}}
+{"answer":null,"input":{"from":"ann","revoke":1}}
+{"answer":{"shown":"DELETE /api/permissions/GRANT%20ACCESS%20ON%20DATABASE%20%2A%20TO%20readers/ann","sql":"DELETE /api/permissions/GRANT%20ACCESS%20ON%20DATABASE%20%2A%20TO%20readers/ann"},"input":{"from":"ann","revoke":2}}
+{"answer":{"shown":"DELETE /api/permissions/DENY%20WRITE%20ON%20GRAPH%20%2A%20TO%20%60mixed%20Case%60/ann","sql":"DELETE /api/permissions/DENY%20WRITE%20ON%20GRAPH%20%2A%20TO%20%60mixed%20Case%60/ann"},"input":{"from":"ann","revoke":3}}
+{"answer":{"shown":"DELETE /api/permissions/SET%20X%20TO%20readers/ann","sql":"DELETE /api/permissions/SET%20X%20TO%20readers/ann"},"input":{"from":"ann","revoke":4}}
+{"answer":null,"input":{"from":"ann","revoke":5}}
+{"answer":null,"input":{"from":"ann","revoke":6}}
+{"answer":null,"input":{"from":"ann","revoke":7}}
+{"answer":null,"input":{"from":"ann","revoke":8}}
+{"answer":{"shown":"DELETE /api/permissions/0a1b2c/ann","sql":"DELETE /api/permissions/0a1b2c/ann"},"input":{"from":"ann","revoke":9}}
+{"answer":{"shown":"DELETE /api/permissions/..%2Fx/ann","sql":"DELETE /api/permissions/..%2Fx/ann"},"input":{"from":"ann","revoke":10}}
+{"answer":{"shown":"DELETE /api/permissions/%2F/ann","sql":"DELETE /api/permissions/%2F/ann"},"input":{"from":"ann","revoke":11}}
+{"answer":{"shown":"DELETE /api/topic-permissions/prod%2Feu/ann","sql":"DELETE /api/topic-permissions/prod%2Feu/ann"},"input":{"from":"ann","revoke":12}}
+{"answer":null,"input":{"from":"ann","revoke":13}}
+{"answer":{"shown":"PUT /api/users/mixed%20Case {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"\"}","sql":"PUT /api/users/mixed%20Case {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"\"}"},"input":{"password":"mixed Case","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"mixed Case","to":""}}
+{"answer":{"shown":"PUT /api/users/mixed%20Case {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"\"}","sql":"PUT /api/users/mixed%20Case {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"\"}"},"input":{"password":"mixed Case","to":"short"}}
+{"answer":{"shown":"DELETE /api/users/mixed%20Case","sql":"DELETE /api/users/mixed%20Case"},"input":{"drop":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ has no roles — tags."},"input":{"grant-role":"mixed Case"}}
+{"answer":true,"input":{"offers":"password","on":"mixed Case"}}
+{"answer":true,"input":{"offers":"grant","on":"mixed Case"}}
+{"answer":false,"input":{"offers":"grant-role","on":"mixed Case"}}
+{"answer":true,"input":{"offers":"drop","on":"mixed Case"}}
+{"answer":[],"input":{"role-candidates":"mixed Case"}}
+{"answer":null,"input":{"from":"mixed Case","revoke":0}}
+{"answer":null,"input":{"from":"mixed Case","revoke":1}}
+{"answer":{"shown":"DELETE /api/permissions/GRANT%20ACCESS%20ON%20DATABASE%20%2A%20TO%20readers/mixed%20Case","sql":"DELETE /api/permissions/GRANT%20ACCESS%20ON%20DATABASE%20%2A%20TO%20readers/mixed%20Case"},"input":{"from":"mixed Case","revoke":2}}
+{"answer":{"shown":"DELETE /api/permissions/DENY%20WRITE%20ON%20GRAPH%20%2A%20TO%20%60mixed%20Case%60/mixed%20Case","sql":"DELETE /api/permissions/DENY%20WRITE%20ON%20GRAPH%20%2A%20TO%20%60mixed%20Case%60/mixed%20Case"},"input":{"from":"mixed Case","revoke":3}}
+{"answer":{"shown":"DELETE /api/permissions/SET%20X%20TO%20readers/mixed%20Case","sql":"DELETE /api/permissions/SET%20X%20TO%20readers/mixed%20Case"},"input":{"from":"mixed Case","revoke":4}}
+{"answer":null,"input":{"from":"mixed Case","revoke":5}}
+{"answer":null,"input":{"from":"mixed Case","revoke":6}}
+{"answer":null,"input":{"from":"mixed Case","revoke":7}}
+{"answer":null,"input":{"from":"mixed Case","revoke":8}}
+{"answer":{"shown":"DELETE /api/permissions/0a1b2c/mixed%20Case","sql":"DELETE /api/permissions/0a1b2c/mixed%20Case"},"input":{"from":"mixed Case","revoke":9}}
+{"answer":{"shown":"DELETE /api/permissions/..%2Fx/mixed%20Case","sql":"DELETE /api/permissions/..%2Fx/mixed%20Case"},"input":{"from":"mixed Case","revoke":10}}
+{"answer":{"shown":"DELETE /api/permissions/%2F/mixed%20Case","sql":"DELETE /api/permissions/%2F/mixed%20Case"},"input":{"from":"mixed Case","revoke":11}}
+{"answer":{"shown":"DELETE /api/topic-permissions/prod%2Feu/mixed%20Case","sql":"DELETE /api/topic-permissions/prod%2Feu/mixed%20Case"},"input":{"from":"mixed Case","revoke":12}}
+{"answer":null,"input":{"from":"mixed Case","revoke":13}}
+{"answer":{"shown":"PUT /api/users/readers {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"\"}","sql":"PUT /api/users/readers {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"\"}"},"input":{"password":"role","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"role","to":""}}
+{"answer":{"shown":"PUT /api/users/readers {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"\"}","sql":"PUT /api/users/readers {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"\"}"},"input":{"password":"role","to":"short"}}
+{"answer":{"shown":"DELETE /api/users/readers","sql":"DELETE /api/users/readers"},"input":{"drop":"role"}}
+{"answer":{"refused":"RabbitMQ has no roles — tags."},"input":{"grant-role":"role"}}
+{"answer":true,"input":{"offers":"password","on":"role"}}
+{"answer":true,"input":{"offers":"grant","on":"role"}}
+{"answer":false,"input":{"offers":"grant-role","on":"role"}}
+{"answer":true,"input":{"offers":"drop","on":"role"}}
+{"answer":[],"input":{"role-candidates":"role"}}
+{"answer":null,"input":{"from":"role","revoke":0}}
+{"answer":null,"input":{"from":"role","revoke":1}}
+{"answer":{"shown":"DELETE /api/permissions/GRANT%20ACCESS%20ON%20DATABASE%20%2A%20TO%20readers/readers","sql":"DELETE /api/permissions/GRANT%20ACCESS%20ON%20DATABASE%20%2A%20TO%20readers/readers"},"input":{"from":"role","revoke":2}}
+{"answer":{"shown":"DELETE /api/permissions/DENY%20WRITE%20ON%20GRAPH%20%2A%20TO%20%60mixed%20Case%60/readers","sql":"DELETE /api/permissions/DENY%20WRITE%20ON%20GRAPH%20%2A%20TO%20%60mixed%20Case%60/readers"},"input":{"from":"role","revoke":3}}
+{"answer":{"shown":"DELETE /api/permissions/SET%20X%20TO%20readers/readers","sql":"DELETE /api/permissions/SET%20X%20TO%20readers/readers"},"input":{"from":"role","revoke":4}}
+{"answer":null,"input":{"from":"role","revoke":5}}
+{"answer":null,"input":{"from":"role","revoke":6}}
+{"answer":null,"input":{"from":"role","revoke":7}}
+{"answer":null,"input":{"from":"role","revoke":8}}
+{"answer":{"shown":"DELETE /api/permissions/0a1b2c/readers","sql":"DELETE /api/permissions/0a1b2c/readers"},"input":{"from":"role","revoke":9}}
+{"answer":{"shown":"DELETE /api/permissions/..%2Fx/readers","sql":"DELETE /api/permissions/..%2Fx/readers"},"input":{"from":"role","revoke":10}}
+{"answer":{"shown":"DELETE /api/permissions/%2F/readers","sql":"DELETE /api/permissions/%2F/readers"},"input":{"from":"role","revoke":11}}
+{"answer":{"shown":"DELETE /api/topic-permissions/prod%2Feu/readers","sql":"DELETE /api/topic-permissions/prod%2Feu/readers"},"input":{"from":"role","revoke":12}}
+{"answer":null,"input":{"from":"role","revoke":13}}
+{"answer":{"shown":"PUT /api/users/admin {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"\"}","sql":"PUT /api/users/admin {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"\"}"},"input":{"password":"admin-role","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"admin-role","to":""}}
+{"answer":{"shown":"PUT /api/users/admin {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"\"}","sql":"PUT /api/users/admin {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"\"}"},"input":{"password":"admin-role","to":"short"}}
+{"answer":{"shown":"DELETE /api/users/admin","sql":"DELETE /api/users/admin"},"input":{"drop":"admin-role"}}
+{"answer":{"refused":"RabbitMQ has no roles — tags."},"input":{"grant-role":"admin-role"}}
+{"answer":true,"input":{"offers":"password","on":"admin-role"}}
+{"answer":true,"input":{"offers":"grant","on":"admin-role"}}
+{"answer":false,"input":{"offers":"grant-role","on":"admin-role"}}
+{"answer":true,"input":{"offers":"drop","on":"admin-role"}}
+{"answer":[],"input":{"role-candidates":"admin-role"}}
+{"answer":null,"input":{"from":"admin-role","revoke":0}}
+{"answer":null,"input":{"from":"admin-role","revoke":1}}
+{"answer":{"shown":"DELETE /api/permissions/GRANT%20ACCESS%20ON%20DATABASE%20%2A%20TO%20readers/admin","sql":"DELETE /api/permissions/GRANT%20ACCESS%20ON%20DATABASE%20%2A%20TO%20readers/admin"},"input":{"from":"admin-role","revoke":2}}
+{"answer":{"shown":"DELETE /api/permissions/DENY%20WRITE%20ON%20GRAPH%20%2A%20TO%20%60mixed%20Case%60/admin","sql":"DELETE /api/permissions/DENY%20WRITE%20ON%20GRAPH%20%2A%20TO%20%60mixed%20Case%60/admin"},"input":{"from":"admin-role","revoke":3}}
+{"answer":{"shown":"DELETE /api/permissions/SET%20X%20TO%20readers/admin","sql":"DELETE /api/permissions/SET%20X%20TO%20readers/admin"},"input":{"from":"admin-role","revoke":4}}
+{"answer":null,"input":{"from":"admin-role","revoke":5}}
+{"answer":null,"input":{"from":"admin-role","revoke":6}}
+{"answer":null,"input":{"from":"admin-role","revoke":7}}
+{"answer":null,"input":{"from":"admin-role","revoke":8}}
+{"answer":{"shown":"DELETE /api/permissions/0a1b2c/admin","sql":"DELETE /api/permissions/0a1b2c/admin"},"input":{"from":"admin-role","revoke":9}}
+{"answer":{"shown":"DELETE /api/permissions/..%2Fx/admin","sql":"DELETE /api/permissions/..%2Fx/admin"},"input":{"from":"admin-role","revoke":10}}
+{"answer":{"shown":"DELETE /api/permissions/%2F/admin","sql":"DELETE /api/permissions/%2F/admin"},"input":{"from":"admin-role","revoke":11}}
+{"answer":{"shown":"DELETE /api/topic-permissions/prod%2Feu/admin","sql":"DELETE /api/topic-permissions/prod%2Feu/admin"},"input":{"from":"admin-role","revoke":12}}
+{"answer":null,"input":{"from":"admin-role","revoke":13}}
+{"answer":{"shown":"PUT /api/users/PUBLIC {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"\"}","sql":"PUT /api/users/PUBLIC {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"\"}"},"input":{"password":"public","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"public","to":""}}
+{"answer":{"shown":"PUT /api/users/PUBLIC {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"\"}","sql":"PUT /api/users/PUBLIC {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"\"}"},"input":{"password":"public","to":"short"}}
+{"answer":{"shown":"DELETE /api/users/PUBLIC","sql":"DELETE /api/users/PUBLIC"},"input":{"drop":"public"}}
+{"answer":{"refused":"RabbitMQ has no roles — tags."},"input":{"grant-role":"public"}}
+{"answer":true,"input":{"offers":"password","on":"public"}}
+{"answer":true,"input":{"offers":"grant","on":"public"}}
+{"answer":false,"input":{"offers":"grant-role","on":"public"}}
+{"answer":true,"input":{"offers":"drop","on":"public"}}
+{"answer":[],"input":{"role-candidates":"public"}}
+{"answer":null,"input":{"from":"public","revoke":0}}
+{"answer":null,"input":{"from":"public","revoke":1}}
+{"answer":{"shown":"DELETE /api/permissions/GRANT%20ACCESS%20ON%20DATABASE%20%2A%20TO%20readers/PUBLIC","sql":"DELETE /api/permissions/GRANT%20ACCESS%20ON%20DATABASE%20%2A%20TO%20readers/PUBLIC"},"input":{"from":"public","revoke":2}}
+{"answer":{"shown":"DELETE /api/permissions/DENY%20WRITE%20ON%20GRAPH%20%2A%20TO%20%60mixed%20Case%60/PUBLIC","sql":"DELETE /api/permissions/DENY%20WRITE%20ON%20GRAPH%20%2A%20TO%20%60mixed%20Case%60/PUBLIC"},"input":{"from":"public","revoke":3}}
+{"answer":{"shown":"DELETE /api/permissions/SET%20X%20TO%20readers/PUBLIC","sql":"DELETE /api/permissions/SET%20X%20TO%20readers/PUBLIC"},"input":{"from":"public","revoke":4}}
+{"answer":null,"input":{"from":"public","revoke":5}}
+{"answer":null,"input":{"from":"public","revoke":6}}
+{"answer":null,"input":{"from":"public","revoke":7}}
+{"answer":null,"input":{"from":"public","revoke":8}}
+{"answer":{"shown":"DELETE /api/permissions/0a1b2c/PUBLIC","sql":"DELETE /api/permissions/0a1b2c/PUBLIC"},"input":{"from":"public","revoke":9}}
+{"answer":{"shown":"DELETE /api/permissions/..%2Fx/PUBLIC","sql":"DELETE /api/permissions/..%2Fx/PUBLIC"},"input":{"from":"public","revoke":10}}
+{"answer":{"shown":"DELETE /api/permissions/%2F/PUBLIC","sql":"DELETE /api/permissions/%2F/PUBLIC"},"input":{"from":"public","revoke":11}}
+{"answer":{"shown":"DELETE /api/topic-permissions/prod%2Feu/PUBLIC","sql":"DELETE /api/topic-permissions/prod%2Feu/PUBLIC"},"input":{"from":"public","revoke":12}}
+{"answer":null,"input":{"from":"public","revoke":13}}
+{"answer":{"shown":"PUT /api/users/ops {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"administrator,monitoring\"}","sql":"PUT /api/users/ops {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"administrator,monitoring\"}"},"input":{"password":"tagged","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"tagged","to":""}}
+{"answer":{"shown":"PUT /api/users/ops {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"administrator,monitoring\"}","sql":"PUT /api/users/ops {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"administrator,monitoring\"}"},"input":{"password":"tagged","to":"short"}}
+{"answer":{"shown":"DELETE /api/users/ops","sql":"DELETE /api/users/ops"},"input":{"drop":"tagged"}}
+{"answer":{"refused":"RabbitMQ has no roles — tags."},"input":{"grant-role":"tagged"}}
+{"answer":true,"input":{"offers":"password","on":"tagged"}}
+{"answer":true,"input":{"offers":"grant","on":"tagged"}}
+{"answer":false,"input":{"offers":"grant-role","on":"tagged"}}
+{"answer":true,"input":{"offers":"drop","on":"tagged"}}
+{"answer":[],"input":{"role-candidates":"tagged"}}
+{"answer":null,"input":{"from":"tagged","revoke":0}}
+{"answer":null,"input":{"from":"tagged","revoke":1}}
+{"answer":{"shown":"DELETE /api/permissions/GRANT%20ACCESS%20ON%20DATABASE%20%2A%20TO%20readers/ops","sql":"DELETE /api/permissions/GRANT%20ACCESS%20ON%20DATABASE%20%2A%20TO%20readers/ops"},"input":{"from":"tagged","revoke":2}}
+{"answer":{"shown":"DELETE /api/permissions/DENY%20WRITE%20ON%20GRAPH%20%2A%20TO%20%60mixed%20Case%60/ops","sql":"DELETE /api/permissions/DENY%20WRITE%20ON%20GRAPH%20%2A%20TO%20%60mixed%20Case%60/ops"},"input":{"from":"tagged","revoke":3}}
+{"answer":{"shown":"DELETE /api/permissions/SET%20X%20TO%20readers/ops","sql":"DELETE /api/permissions/SET%20X%20TO%20readers/ops"},"input":{"from":"tagged","revoke":4}}
+{"answer":null,"input":{"from":"tagged","revoke":5}}
+{"answer":null,"input":{"from":"tagged","revoke":6}}
+{"answer":null,"input":{"from":"tagged","revoke":7}}
+{"answer":null,"input":{"from":"tagged","revoke":8}}
+{"answer":{"shown":"DELETE /api/permissions/0a1b2c/ops","sql":"DELETE /api/permissions/0a1b2c/ops"},"input":{"from":"tagged","revoke":9}}
+{"answer":{"shown":"DELETE /api/permissions/..%2Fx/ops","sql":"DELETE /api/permissions/..%2Fx/ops"},"input":{"from":"tagged","revoke":10}}
+{"answer":{"shown":"DELETE /api/permissions/%2F/ops","sql":"DELETE /api/permissions/%2F/ops"},"input":{"from":"tagged","revoke":11}}
+{"answer":{"shown":"DELETE /api/topic-permissions/prod%2Feu/ops","sql":"DELETE /api/topic-permissions/prod%2Feu/ops"},"input":{"from":"tagged","revoke":12}}
+{"answer":null,"input":{"from":"tagged","revoke":13}}
+{"answer":{"shown":"PUT /api/users/we%22i%27rd%60 {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"\"}","sql":"PUT /api/users/we%22i%27rd%60 {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"\"}"},"input":{"password":"quoted","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"quoted","to":""}}
+{"answer":{"shown":"PUT /api/users/we%22i%27rd%60 {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"\"}","sql":"PUT /api/users/we%22i%27rd%60 {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"\"}"},"input":{"password":"quoted","to":"short"}}
+{"answer":{"shown":"DELETE /api/users/we%22i%27rd%60","sql":"DELETE /api/users/we%22i%27rd%60"},"input":{"drop":"quoted"}}
+{"answer":{"refused":"RabbitMQ has no roles — tags."},"input":{"grant-role":"quoted"}}
+{"answer":true,"input":{"offers":"password","on":"quoted"}}
+{"answer":true,"input":{"offers":"grant","on":"quoted"}}
+{"answer":false,"input":{"offers":"grant-role","on":"quoted"}}
+{"answer":true,"input":{"offers":"drop","on":"quoted"}}
+{"answer":[],"input":{"role-candidates":"quoted"}}
+{"answer":null,"input":{"from":"quoted","revoke":0}}
+{"answer":null,"input":{"from":"quoted","revoke":1}}
+{"answer":{"shown":"DELETE /api/permissions/GRANT%20ACCESS%20ON%20DATABASE%20%2A%20TO%20readers/we%22i%27rd%60","sql":"DELETE /api/permissions/GRANT%20ACCESS%20ON%20DATABASE%20%2A%20TO%20readers/we%22i%27rd%60"},"input":{"from":"quoted","revoke":2}}
+{"answer":{"shown":"DELETE /api/permissions/DENY%20WRITE%20ON%20GRAPH%20%2A%20TO%20%60mixed%20Case%60/we%22i%27rd%60","sql":"DELETE /api/permissions/DENY%20WRITE%20ON%20GRAPH%20%2A%20TO%20%60mixed%20Case%60/we%22i%27rd%60"},"input":{"from":"quoted","revoke":3}}
+{"answer":{"shown":"DELETE /api/permissions/SET%20X%20TO%20readers/we%22i%27rd%60","sql":"DELETE /api/permissions/SET%20X%20TO%20readers/we%22i%27rd%60"},"input":{"from":"quoted","revoke":4}}
+{"answer":null,"input":{"from":"quoted","revoke":5}}
+{"answer":null,"input":{"from":"quoted","revoke":6}}
+{"answer":null,"input":{"from":"quoted","revoke":7}}
+{"answer":null,"input":{"from":"quoted","revoke":8}}
+{"answer":{"shown":"DELETE /api/permissions/0a1b2c/we%22i%27rd%60","sql":"DELETE /api/permissions/0a1b2c/we%22i%27rd%60"},"input":{"from":"quoted","revoke":9}}
+{"answer":{"shown":"DELETE /api/permissions/..%2Fx/we%22i%27rd%60","sql":"DELETE /api/permissions/..%2Fx/we%22i%27rd%60"},"input":{"from":"quoted","revoke":10}}
+{"answer":{"shown":"DELETE /api/permissions/%2F/we%22i%27rd%60","sql":"DELETE /api/permissions/%2F/we%22i%27rd%60"},"input":{"from":"quoted","revoke":11}}
+{"answer":{"shown":"DELETE /api/topic-permissions/prod%2Feu/we%22i%27rd%60","sql":"DELETE /api/topic-permissions/prod%2Feu/we%22i%27rd%60"},"input":{"from":"quoted","revoke":12}}
+{"answer":null,"input":{"from":"quoted","revoke":13}}
+{"answer":{"shown":"PUT /api/users/a%2Fb%20c {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"\"}","sql":"PUT /api/users/a%2Fb%20c {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"\"}"},"input":{"password":"slashed","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"slashed","to":""}}
+{"answer":{"shown":"PUT /api/users/a%2Fb%20c {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"\"}","sql":"PUT /api/users/a%2Fb%20c {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"\"}"},"input":{"password":"slashed","to":"short"}}
+{"answer":{"shown":"DELETE /api/users/a%2Fb%20c","sql":"DELETE /api/users/a%2Fb%20c"},"input":{"drop":"slashed"}}
+{"answer":{"refused":"RabbitMQ has no roles — tags."},"input":{"grant-role":"slashed"}}
+{"answer":true,"input":{"offers":"password","on":"slashed"}}
+{"answer":true,"input":{"offers":"grant","on":"slashed"}}
+{"answer":false,"input":{"offers":"grant-role","on":"slashed"}}
+{"answer":true,"input":{"offers":"drop","on":"slashed"}}
+{"answer":[],"input":{"role-candidates":"slashed"}}
+{"answer":null,"input":{"from":"slashed","revoke":0}}
+{"answer":null,"input":{"from":"slashed","revoke":1}}
+{"answer":{"shown":"DELETE /api/permissions/GRANT%20ACCESS%20ON%20DATABASE%20%2A%20TO%20readers/a%2Fb%20c","sql":"DELETE /api/permissions/GRANT%20ACCESS%20ON%20DATABASE%20%2A%20TO%20readers/a%2Fb%20c"},"input":{"from":"slashed","revoke":2}}
+{"answer":{"shown":"DELETE /api/permissions/DENY%20WRITE%20ON%20GRAPH%20%2A%20TO%20%60mixed%20Case%60/a%2Fb%20c","sql":"DELETE /api/permissions/DENY%20WRITE%20ON%20GRAPH%20%2A%20TO%20%60mixed%20Case%60/a%2Fb%20c"},"input":{"from":"slashed","revoke":3}}
+{"answer":{"shown":"DELETE /api/permissions/SET%20X%20TO%20readers/a%2Fb%20c","sql":"DELETE /api/permissions/SET%20X%20TO%20readers/a%2Fb%20c"},"input":{"from":"slashed","revoke":4}}
+{"answer":null,"input":{"from":"slashed","revoke":5}}
+{"answer":null,"input":{"from":"slashed","revoke":6}}
+{"answer":null,"input":{"from":"slashed","revoke":7}}
+{"answer":null,"input":{"from":"slashed","revoke":8}}
+{"answer":{"shown":"DELETE /api/permissions/0a1b2c/a%2Fb%20c","sql":"DELETE /api/permissions/0a1b2c/a%2Fb%20c"},"input":{"from":"slashed","revoke":9}}
+{"answer":{"shown":"DELETE /api/permissions/..%2Fx/a%2Fb%20c","sql":"DELETE /api/permissions/..%2Fx/a%2Fb%20c"},"input":{"from":"slashed","revoke":10}}
+{"answer":{"shown":"DELETE /api/permissions/%2F/a%2Fb%20c","sql":"DELETE /api/permissions/%2F/a%2Fb%20c"},"input":{"from":"slashed","revoke":11}}
+{"answer":{"shown":"DELETE /api/topic-permissions/prod%2Feu/a%2Fb%20c","sql":"DELETE /api/topic-permissions/prod%2Feu/a%2Fb%20c"},"input":{"from":"slashed","revoke":12}}
+{"answer":null,"input":{"from":"slashed","revoke":13}}
+{"answer":{"refused":"A name, please."},"input":{"password":"blank","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A name, please."},"input":{"password":"blank","to":""}}
+{"answer":{"refused":"A name, please."},"input":{"password":"blank","to":"short"}}
+{"answer":{"refused":"A name, please."},"input":{"drop":"blank"}}
+{"answer":{"refused":"RabbitMQ has no roles — tags."},"input":{"grant-role":"blank"}}
+{"answer":true,"input":{"offers":"password","on":"blank"}}
+{"answer":true,"input":{"offers":"grant","on":"blank"}}
+{"answer":false,"input":{"offers":"grant-role","on":"blank"}}
+{"answer":true,"input":{"offers":"drop","on":"blank"}}
+{"answer":[],"input":{"role-candidates":"blank"}}
+{"answer":null,"input":{"from":"blank","revoke":0}}
+{"answer":null,"input":{"from":"blank","revoke":1}}
+{"answer":null,"input":{"from":"blank","revoke":2}}
+{"answer":null,"input":{"from":"blank","revoke":3}}
+{"answer":null,"input":{"from":"blank","revoke":4}}
+{"answer":null,"input":{"from":"blank","revoke":5}}
+{"answer":null,"input":{"from":"blank","revoke":6}}
+{"answer":null,"input":{"from":"blank","revoke":7}}
+{"answer":null,"input":{"from":"blank","revoke":8}}
+{"answer":null,"input":{"from":"blank","revoke":9}}
+{"answer":null,"input":{"from":"blank","revoke":10}}
+{"answer":null,"input":{"from":"blank","revoke":11}}
+{"answer":null,"input":{"from":"blank","revoke":12}}
+{"answer":null,"input":{"from":"blank","revoke":13}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"password":"nul","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"password":"nul","to":""}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"password":"nul","to":"short"}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"drop":"nul"}}
+{"answer":{"refused":"RabbitMQ has no roles — tags."},"input":{"grant-role":"nul"}}
+{"answer":true,"input":{"offers":"password","on":"nul"}}
+{"answer":true,"input":{"offers":"grant","on":"nul"}}
+{"answer":false,"input":{"offers":"grant-role","on":"nul"}}
+{"answer":true,"input":{"offers":"drop","on":"nul"}}
+{"answer":[],"input":{"role-candidates":"nul"}}
+{"answer":null,"input":{"from":"nul","revoke":0}}
+{"answer":null,"input":{"from":"nul","revoke":1}}
+{"answer":null,"input":{"from":"nul","revoke":2}}
+{"answer":null,"input":{"from":"nul","revoke":3}}
+{"answer":null,"input":{"from":"nul","revoke":4}}
+{"answer":null,"input":{"from":"nul","revoke":5}}
+{"answer":null,"input":{"from":"nul","revoke":6}}
+{"answer":null,"input":{"from":"nul","revoke":7}}
+{"answer":null,"input":{"from":"nul","revoke":8}}
+{"answer":null,"input":{"from":"nul","revoke":9}}
+{"answer":null,"input":{"from":"nul","revoke":10}}
+{"answer":null,"input":{"from":"nul","revoke":11}}
+{"answer":null,"input":{"from":"nul","revoke":12}}
+{"answer":null,"input":{"from":"nul","revoke":13}}
+{"answer":{"shown":"PUT /api/users/ann {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"\"}","sql":"PUT /api/users/ann {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"\"}"},"input":{"password":"member","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"member","to":""}}
+{"answer":{"shown":"PUT /api/users/ann {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"••••••••\",\"tags\":\"\"}","sql":"PUT /api/users/ann {\"hashing_algorithm\":\"rabbit_password_hashing_sha256\",\"password_hash\":\"<hash>\",\"tags\":\"\"}"},"input":{"password":"member","to":"short"}}
+{"answer":{"shown":"DELETE /api/users/ann","sql":"DELETE /api/users/ann"},"input":{"drop":"member"}}
+{"answer":{"refused":"RabbitMQ has no roles — tags."},"input":{"grant-role":"member"}}
+{"answer":true,"input":{"offers":"password","on":"member"}}
+{"answer":true,"input":{"offers":"grant","on":"member"}}
+{"answer":false,"input":{"offers":"grant-role","on":"member"}}
+{"answer":true,"input":{"offers":"drop","on":"member"}}
+{"answer":[],"input":{"role-candidates":"member"}}
+{"answer":null,"input":{"from":"member","revoke":0}}
+{"answer":null,"input":{"from":"member","revoke":1}}
+{"answer":{"shown":"DELETE /api/permissions/GRANT%20ACCESS%20ON%20DATABASE%20%2A%20TO%20readers/ann","sql":"DELETE /api/permissions/GRANT%20ACCESS%20ON%20DATABASE%20%2A%20TO%20readers/ann"},"input":{"from":"member","revoke":2}}
+{"answer":{"shown":"DELETE /api/permissions/DENY%20WRITE%20ON%20GRAPH%20%2A%20TO%20%60mixed%20Case%60/ann","sql":"DELETE /api/permissions/DENY%20WRITE%20ON%20GRAPH%20%2A%20TO%20%60mixed%20Case%60/ann"},"input":{"from":"member","revoke":3}}
+{"answer":{"shown":"DELETE /api/permissions/SET%20X%20TO%20readers/ann","sql":"DELETE /api/permissions/SET%20X%20TO%20readers/ann"},"input":{"from":"member","revoke":4}}
+{"answer":null,"input":{"from":"member","revoke":5}}
+{"answer":null,"input":{"from":"member","revoke":6}}
+{"answer":null,"input":{"from":"member","revoke":7}}
+{"answer":null,"input":{"from":"member","revoke":8}}
+{"answer":{"shown":"DELETE /api/permissions/0a1b2c/ann","sql":"DELETE /api/permissions/0a1b2c/ann"},"input":{"from":"member","revoke":9}}
+{"answer":{"shown":"DELETE /api/permissions/..%2Fx/ann","sql":"DELETE /api/permissions/..%2Fx/ann"},"input":{"from":"member","revoke":10}}
+{"answer":{"shown":"DELETE /api/permissions/%2F/ann","sql":"DELETE /api/permissions/%2F/ann"},"input":{"from":"member","revoke":11}}
+{"answer":{"shown":"DELETE /api/topic-permissions/prod%2Feu/ann","sql":"DELETE /api/topic-permissions/prod%2Feu/ann"},"input":{"from":"member","revoke":12}}
+{"answer":null,"input":{"from":"member","revoke":13}}
+{"answer":["named","Vhost","shop"],"input":{"fields":["shop","orders"],"target":"Vhost"}}
+{"answer":["named","Vhost","/"],"input":{"fields":[" / "],"target":"Vhost"}}
+{"answer":["named","Vhost","/"],"input":{"fields":["  "],"target":"Vhost"}}
+{"answer":["named","Vhost","/"],"input":{"fields":[],"target":"Vhost"}}
+{"answer":["configure","write","read"],"input":{"privileges":"server"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"server","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"server","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"server","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"server","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"server","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"server","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"server","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"server","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"server","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"server","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"server","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"server","to":"blank"}}
+{"answer":["configure","write","read"],"input":{"privileges":"database"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"database","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"database","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"database","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"database","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"database","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"database","to":"blank"}}
+{"answer":["configure","write","read"],"input":{"privileges":"empty-database"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"empty-database","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"empty-database","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"empty-database","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"empty-database","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"empty-database","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"empty-database","to":"blank"}}
+{"answer":["configure","write","read"],"input":{"privileges":"odd-database"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"odd-database","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"odd-database","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"odd-database","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"odd-database","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"odd-database","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"odd-database","to":"blank"}}
+{"answer":["configure","write","read"],"input":{"privileges":"table"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"table","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"table","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"table","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"table","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"table","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"table","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"table","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"table","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"table","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"table","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"table","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"table","to":"blank"}}
+{"answer":["configure","write","read"],"input":{"privileges":"graph"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"graph","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"graph","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"graph","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"graph","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"graph","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"graph","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"graph","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"graph","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"graph","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"graph","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"graph","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"graph","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"graph","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"graph","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"graph","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"graph","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"graph","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"graph","to":"blank"}}
+{"answer":["configure","write","read"],"input":{"privileges":"all-graphs"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"all-graphs","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"all-graphs","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"all-graphs","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"all-graphs","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"all-graphs","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"all-graphs","to":"blank"}}
+{"answer":["configure","write","read"],"input":{"privileges":"named-database"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"named-database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"named-database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"named-database","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"named-database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"named-database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"named-database","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"named-database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"named-database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"named-database","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"named-database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"named-database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"named-database","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"named-database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"named-database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"named-database","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"named-database","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"named-database","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"named-database","to":"blank"}}
+{"answer":["configure","write","read"],"input":{"privileges":"vhost"}}
+{"answer":{"shown":"PUT /api/permissions/%2F/mixed%20Case {\"configure\":\".*\",\"read\":\"^$\",\"write\":\"^$\"}","sql":"PUT /api/permissions/%2F/mixed%20Case {\"configure\":\".*\",\"read\":\"^$\",\"write\":\"^$\"}"},"input":{"grant":0,"on":"vhost","to":"mixed Case"}}
+{"answer":{"shown":"PUT /api/permissions/%2F/readers {\"configure\":\".*\",\"read\":\"^$\",\"write\":\"^$\"}","sql":"PUT /api/permissions/%2F/readers {\"configure\":\".*\",\"read\":\"^$\",\"write\":\"^$\"}"},"input":{"grant":0,"on":"vhost","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":0,"on":"vhost","to":"blank"}}
+{"answer":{"shown":"PUT /api/permissions/%2F/mixed%20Case {\"configure\":\"^$\",\"read\":\".*\",\"write\":\".*\"}","sql":"PUT /api/permissions/%2F/mixed%20Case {\"configure\":\"^$\",\"read\":\".*\",\"write\":\".*\"}"},"input":{"grant":1,"on":"vhost","to":"mixed Case"}}
+{"answer":{"shown":"PUT /api/permissions/%2F/readers {\"configure\":\"^$\",\"read\":\".*\",\"write\":\".*\"}","sql":"PUT /api/permissions/%2F/readers {\"configure\":\"^$\",\"read\":\".*\",\"write\":\".*\"}"},"input":{"grant":1,"on":"vhost","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":1,"on":"vhost","to":"blank"}}
+{"answer":{"refused":"READ isn't a RabbitMQ permission."},"input":{"grant":2,"on":"vhost","to":"mixed Case"}}
+{"answer":{"refused":"READ isn't a RabbitMQ permission."},"input":{"grant":2,"on":"vhost","to":"role"}}
+{"answer":{"refused":"READ isn't a RabbitMQ permission."},"input":{"grant":2,"on":"vhost","to":"blank"}}
+{"answer":{"refused":"ALL isn't a RabbitMQ permission."},"input":{"grant":3,"on":"vhost","to":"mixed Case"}}
+{"answer":{"refused":"ALL isn't a RabbitMQ permission."},"input":{"grant":3,"on":"vhost","to":"role"}}
+{"answer":{"refused":"ALL isn't a RabbitMQ permission."},"input":{"grant":3,"on":"vhost","to":"blank"}}
+{"answer":{"refused":"Pick configure, write or read."},"input":{"grant":4,"on":"vhost","to":"mixed Case"}}
+{"answer":{"refused":"Pick configure, write or read."},"input":{"grant":4,"on":"vhost","to":"role"}}
+{"answer":{"refused":"Pick configure, write or read."},"input":{"grant":4,"on":"vhost","to":"blank"}}
+{"answer":{"refused":"NOPE isn't a RabbitMQ permission."},"input":{"grant":5,"on":"vhost","to":"mixed Case"}}
+{"answer":{"refused":"NOPE isn't a RabbitMQ permission."},"input":{"grant":5,"on":"vhost","to":"role"}}
+{"answer":{"refused":"NOPE isn't a RabbitMQ permission."},"input":{"grant":5,"on":"vhost","to":"blank"}}
+{"answer":["configure","write","read"],"input":{"privileges":"odd-vhost"}}
+{"answer":{"shown":"PUT /api/permissions/prod%2Feu/mixed%20Case {\"configure\":\".*\",\"read\":\"^$\",\"write\":\"^$\"}","sql":"PUT /api/permissions/prod%2Feu/mixed%20Case {\"configure\":\".*\",\"read\":\"^$\",\"write\":\"^$\"}"},"input":{"grant":0,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"shown":"PUT /api/permissions/prod%2Feu/readers {\"configure\":\".*\",\"read\":\"^$\",\"write\":\"^$\"}","sql":"PUT /api/permissions/prod%2Feu/readers {\"configure\":\".*\",\"read\":\"^$\",\"write\":\"^$\"}"},"input":{"grant":0,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":0,"on":"odd-vhost","to":"blank"}}
+{"answer":{"shown":"PUT /api/permissions/prod%2Feu/mixed%20Case {\"configure\":\"^$\",\"read\":\".*\",\"write\":\".*\"}","sql":"PUT /api/permissions/prod%2Feu/mixed%20Case {\"configure\":\"^$\",\"read\":\".*\",\"write\":\".*\"}"},"input":{"grant":1,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"shown":"PUT /api/permissions/prod%2Feu/readers {\"configure\":\"^$\",\"read\":\".*\",\"write\":\".*\"}","sql":"PUT /api/permissions/prod%2Feu/readers {\"configure\":\"^$\",\"read\":\".*\",\"write\":\".*\"}"},"input":{"grant":1,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":1,"on":"odd-vhost","to":"blank"}}
+{"answer":{"refused":"READ isn't a RabbitMQ permission."},"input":{"grant":2,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"refused":"READ isn't a RabbitMQ permission."},"input":{"grant":2,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"READ isn't a RabbitMQ permission."},"input":{"grant":2,"on":"odd-vhost","to":"blank"}}
+{"answer":{"refused":"ALL isn't a RabbitMQ permission."},"input":{"grant":3,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"refused":"ALL isn't a RabbitMQ permission."},"input":{"grant":3,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"ALL isn't a RabbitMQ permission."},"input":{"grant":3,"on":"odd-vhost","to":"blank"}}
+{"answer":{"refused":"Pick configure, write or read."},"input":{"grant":4,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"refused":"Pick configure, write or read."},"input":{"grant":4,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"Pick configure, write or read."},"input":{"grant":4,"on":"odd-vhost","to":"blank"}}
+{"answer":{"refused":"NOPE isn't a RabbitMQ permission."},"input":{"grant":5,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"refused":"NOPE isn't a RabbitMQ permission."},"input":{"grant":5,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"NOPE isn't a RabbitMQ permission."},"input":{"grant":5,"on":"odd-vhost","to":"blank"}}
+{"answer":["configure","write","read"],"input":{"privileges":"topic"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"topic","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"topic","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":0,"on":"topic","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"topic","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"topic","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":1,"on":"topic","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"topic","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"topic","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":2,"on":"topic","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"topic","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"topic","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":3,"on":"topic","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"topic","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"topic","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":4,"on":"topic","to":"blank"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"topic","to":"mixed Case"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"topic","to":"role"}}
+{"answer":{"refused":"RabbitMQ grants on a vhost."},"input":{"grant":5,"on":"topic","to":"blank"}}
+{"answer":"AQIDBJsPGQAmNOBwcEzrqoDBa4HefPXET3JTmdZKm3Tj4CzZ","input":{"hash":"pw","salt":"01020304"}}
+{"answer":"AAAAAN8/YZgEqS/bQFcZLcQ910jqd4rcUrxJjOgFJMAUuBEZ","input":{"hash":"","salt":"00000000"}}
+{"answer":"/wCAB1GRzt7MckuVAoAMlIXu11R0E8Tk1x0SRuITIpH9cfC5","input":{"hash":"ü'x","salt":"ff008007"}}
+{"answer":{"attributes":["administrator"],"host":null,"limit":null,"login":true,"member-of":[],"name":"guest","role":false,"superuser":true,"valid-until":null},"input":{"user-row":{"name":"guest","tags":["administrator"]}}}
+{"answer":{"attributes":["monitoring","management"],"host":null,"limit":null,"login":true,"member-of":[],"name":"ops","role":false,"superuser":false,"valid-until":null},"input":{"user-row":{"name":"ops","tags":"monitoring, management ,,"}}}
+{"answer":{"attributes":[],"host":null,"limit":null,"login":true,"member-of":[],"name":"odd","role":false,"superuser":false,"valid-until":null},"input":{"user-row":{"name":"odd","tags":[1,"x"]}}}
+{"answer":{"attributes":[],"host":null,"limit":null,"login":true,"member-of":[],"name":"none","role":false,"superuser":false,"valid-until":null},"input":{"user-row":{"name":"none"}}}
+{"answer":null,"input":{"user-row":{"tags":["administrator"]}}}
+{"answer":[{"grantable":false,"kind":"vhost","object":"/","privileges":["configure .*","write .*","read .*"],"target":["named","Vhost","/"]},{"grantable":false,"kind":"vhost","object":"prod","privileges":["configure ^$","write ^logs","read "],"target":["named","Vhost","prod"]},{"grantable":false,"kind":"topic","object":"/ · amq.topic","privileges":["write .*","read ^a"],"target":["named","Topic","/"]},{"grantable":false,"kind":"topic","object":"prod · (default)","privileges":["write ","read "],"target":["named","Topic","prod"]}],"input":{"permissions":[{"configure":".*","read":".*","vhost":"/","write":".*"},{"configure":"^$","vhost":"prod","write":"^logs"},{"configure":".*"}],"topics":[{"exchange":"amq.topic","read":"^a","vhost":"/","write":".*"},{"exchange":"","vhost":"prod"},{"exchange":"x"}]}}

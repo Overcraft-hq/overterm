@@ -1,0 +1,6 @@
+{"answer":{"dark":null,"light":null},"input":[]}
+{"answer":{"dark":{"previous":"","title":"Back to your Ghostty config's theme"},"light":null},"input":[["dark","Dracula",""]]}
+{"answer":{"dark":{"previous":"Dracula","title":"Back to Dracula"},"light":null},"input":[["dark","Dracula",""],["dark","Nord","Dracula"]]}
+{"answer":{"dark":null,"light":null},"input":[["dark","Nord","Nord"]]}
+{"answer":{"dark":{"previous":"","title":"Back to your Ghostty config's theme"},"light":{"previous":"Alabaster","title":"Back to Alabaster"}},"input":[["dark","Dracula",""],["light","Latte","Alabaster"],["dark","Dracula","Dracula"]]}
+{"answer":{"dark":null,"light":{"previous":"Latte","title":"Back to Latte"}},"input":[["light","Latte",""],["light","","Latte"]]}

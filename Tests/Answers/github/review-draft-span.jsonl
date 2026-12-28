@@ -1,0 +1,6 @@
+{"answer":"line 2","input":{"body":"Rename it.","line":2,"path":"a.go","side":"RIGHT"}}
+{"answer":"lines 7–10","input":{"body":"Why?\nSee \"x\" / y","line":10,"path":"src/a b.go","side":"RIGHT","startLine":7,"startSide":"LEFT"}}
+{"answer":"removed lines 3–5","input":{"body":"\n\nfirst line after blanks\nsecond","line":5,"path":"gone.go","side":"LEFT","startLine":3,"startSide":"LEFT"}}
+{"answer":"line 4","input":{"body":"","line":4,"path":"one.go","side":"RIGHT","startLine":4,"startSide":"RIGHT"}}
+{"answer":"lines 4–4","input":{"body":"tab\there é","line":4,"path":"two.go","side":"RIGHT","startLine":4,"startSide":"LEFT"}}
+{"answer":"removed line 9","input":{"body":"crlf\r\nnext","line":9,"path":"three.go","side":"LEFT"}}

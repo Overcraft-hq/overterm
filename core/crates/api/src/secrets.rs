@@ -59,6 +59,8 @@ impl EnvironmentSecrets {
 
 #[cfg(test)]
 mod tests {
+    use std::path::MAIN_SEPARATOR_STR;
+
     use overterm_platform::secrets::MemorySecrets;
 
     use super::*;
@@ -70,7 +72,7 @@ mod tests {
         store.set(Some("s3cret"), Path::new("/work/shop/./api/../bruno"), "Local", "token");
         let kept = SecretName::new(
             "io.github.overcraft-hq.overterm.api-secrets",
-            "/work/shop/bruno|Local|token",
+            format!("{}|Local|token", ["", "work", "shop", "bruno"].join(MAIN_SEPARATOR_STR)),
         );
         assert_eq!(
             memory.read(&kept).ok().flatten().and_then(|it| it.expose_text().map(str::to_owned)),

@@ -11,6 +11,8 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::collation::standard_compare;
 use crate::number::double;
+/// Every list's, the same as the Swift app's `ListExport.inert`.
+pub use overterm_swift_text::inert;
 
 /// A value of a row: text, or NULL.
 pub type Value = Option<String>;
@@ -192,6 +194,17 @@ fn is_newline(grapheme: &str) -> bool {
     grapheme.chars().next().is_some_and(|c| {
         matches!(c, '\n' | '\u{0B}' | '\u{0C}' | '\r' | '\u{85}' | '\u{2028}' | '\u{2029}')
     })
+}
+
+/// A list as text (`ListExport`): the columns a page shows, in its order,
+/// and the rows its filter lets through, each cell as drawn — CSV for a file,
+/// TSV for a spreadsheet's paste — every cell [`inert`], since a list's text is
+/// anybody's (a container's name, a CRD's printer column, an annotation).
+pub fn list_text(format: Format, columns: &[String], rows: &[Vec<String>]) -> String {
+    let columns: Vec<String> = columns.iter().map(|it| inert(it)).collect();
+    let rows: Vec<Vec<Value>> =
+        rows.iter().map(|row| row.iter().map(|it| Some(inert(it))).collect()).collect();
+    text(format, &columns, &rows, "table_name", true, None)
 }
 
 /// `rows` as `format`, the header row first where it is asked for.

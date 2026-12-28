@@ -6,6 +6,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::dialect::{CellValue, Dialect, TableName};
+use crate::driver::{Answer, Told};
+use crate::result::QueryResult;
 
 // MARK: Tokens
 
@@ -591,12 +593,124 @@ pub struct EditStatement {
     /// the rows it actually changed.
     pub count_sql: Option<String>,
     pub note: Option<String>,
+    /// What ends it in a listing: `;`, or a blank line after a request whose
+    /// body is JSON (Elasticsearch's).
+    pub terminator: String,
 }
 
 impl EditStatement {
     pub fn new(sql: String, count_sql: Option<String>) -> EditStatement {
-        EditStatement { sql, expected_rows: 1, count_sql, note: None }
+        EditStatement { sql, expected_rows: 1, count_sql, note: None, terminator: ";".into() }
     }
+}
+
+/// Statements as the preview and the confirmation list them.
+pub fn listing(statements: &[EditStatement]) -> String {
+    statements
+        .iter()
+        .map(|it| format!("{}{}", it.sql, it.terminator))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// What a Save's confirmation says of how its statements run together, for a
+/// driver that runs them in one transaction.
+pub const SAVE_NOTE: &str = "In one transaction: if any statement fails, none is kept.";
+
+/// Why a Save stopped, said with the statement as it is shown (Swift's
+/// `EditApplyError.wrongCount`).
+pub fn wrong_count(index: usize, changed: u64, sql: &str) -> String {
+    format!(
+        "Statement {} changed {changed} rows, not 1 — the row has changed or gone since it was read. Nothing was saved.\n{sql}",
+        index + 1
+    )
+}
+
+/// The statements as the preview shows them, or why they can't be made.
+pub fn preview(statements: &Result<Vec<EditStatement>, EditRefusal>) -> String {
+    match statements {
+        Ok(statements) if statements.is_empty() => "Nothing to save.".into(),
+        Ok(statements) => listing(statements),
+        Err(refusal) => refusal.message(),
+    }
+}
+
+/// What a Save asks before it runs: every statement shown, each statement's
+/// own note once, then how they run together. The connection's name as its
+/// scope, and production's guard, are the caller's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SaveConfirmation {
+    pub title: String,
+    pub detail: String,
+    pub button: String,
+    /// A row is deleted.
+    pub destroys: bool,
+}
+
+/// The table as a Save's title names it: a kind of its own (a label, a
+/// collection) as it is — its database, then its name —, else quoted.
+pub fn save_table(key: Option<&TableKey>, dialect: Dialect) -> String {
+    match key {
+        None => String::new(),
+        Some(key) if matches!(key.kind, KeyKind::Identity(_)) => {
+            [key.table.schema.as_deref(), Some(key.table.name.as_str())]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(".")
+        }
+        Some(key) => dialect.qualified(&key.table),
+    }
+}
+
+/// Swift's `ResultEditor.save`'s confirmation: "Save N changes to t?".
+pub fn save_confirmation(
+    edits: &PendingEdits,
+    table: &str,
+    statements: &[EditStatement],
+    save_note: &str,
+) -> SaveConfirmation {
+    let count = edits.count();
+    let mut notes: Vec<&str> = Vec::new();
+    for note in statements.iter().filter_map(|it| it.note.as_deref()) {
+        if !notes.contains(&note) {
+            notes.push(note);
+        }
+    }
+    let mut detail = listing(statements);
+    for note in notes {
+        detail.push_str("\n\n");
+        detail.push_str(note);
+    }
+    detail.push_str("\n\n");
+    detail.push_str(save_note);
+    SaveConfirmation {
+        title: format!("Save {count} change{} to {table}?", if count == 1 { "" } else { "s" }),
+        detail,
+        button: "Save".into(),
+        destroys: !edits.deleted().is_empty(),
+    }
+}
+
+/// Each key column's name, its place in the result and its value as it was
+/// read, for one row — `TruncatedKey` when the row or a value isn't there.
+pub fn key_values<'a>(
+    rows: &'a [Vec<Option<String>>],
+    row: usize,
+    result: &'a EditableResult,
+) -> Result<Vec<(&'a str, usize, &'a str)>, EditRefusal> {
+    let values = rows.get(row).ok_or(EditRefusal::TruncatedKey)?;
+    result
+        .key
+        .columns
+        .iter()
+        .zip(&result.key_indexes)
+        .map(|(column, at)| {
+            let value =
+                values.get(*at).and_then(|it| it.as_deref()).ok_or(EditRefusal::TruncatedKey)?;
+            Ok((column.as_str(), *at, value))
+        })
+        .collect()
 }
 
 /// The statements a Save runs, in the order it runs them: deletes (so a new
@@ -689,4 +803,157 @@ pub fn statements(
         }
     }
     Ok(out)
+}
+
+// MARK: A driver's editing
+
+/// A driver whose results can be edited (Swift's `DatabaseTableEditing`): it
+/// finds a table's key, makes a Save's statements and applies them together.
+/// Reached through [`crate::driver::Driver::editing`].
+pub trait TableEditing: Send + Sync {
+    /// How names and values are written in its statements.
+    fn edit_dialect(&self) -> Told<'_, Dialect>;
+
+    /// The table's key — primary, else a unique key over NOT NULL columns
+    /// (SQLite: else its rowid); `None` when it has none, or no such table. A
+    /// kind that says why a table's rows aren't edited fails with its words.
+    fn key<'a>(&'a self, table: &'a TableName) -> Answer<'a, Option<TableKey>>;
+
+    /// The statements together — in one transaction where the engine has
+    /// one, each checked to change the rows it expects; any failure rolls back
+    /// all of them. Refused on a read-only connection
+    /// ([`crate::result::DatabaseError::ReadOnly`]).
+    fn apply(&self, statements: Vec<EditStatement>) -> Answer<'_, ()>;
+
+    /// A kind whose statements aren't SQL (documents, items, hits, nodes)
+    /// finds its rows itself: the result's key and columns, or why not.
+    /// `None`: the SQL way — [`EditableQuery`], [`TableEditing::key`], the
+    /// catalog's columns.
+    fn editable_result<'a>(
+        &'a self,
+        _statement: &'a str,
+        _result: &'a QueryResult,
+    ) -> Answer<'a, Option<Result<EditableResult, EditRefusal>>> {
+        Box::pin(async { Ok(None) })
+    }
+
+    /// The statements a Save runs, in its own console language — what the
+    /// preview and the confirmation show, and what [`TableEditing::apply`]
+    /// runs. SQL's by default ([`statements`]).
+    fn edit_statements<'a>(
+        &'a self,
+        edits: &'a PendingEdits,
+        rows: &'a [Vec<Option<String>>],
+        result: &'a EditableResult,
+    ) -> Answer<'a, Result<Vec<EditStatement>, EditRefusal>> {
+        Box::pin(async move {
+            let dialect = self.edit_dialect().await;
+            Ok(statements(edits, rows, result, dialect))
+        })
+    }
+
+    /// What the confirmation says of how they run together.
+    fn save_note(&self) -> Told<'_, String> {
+        Box::pin(async { SAVE_NOTE.to_string() })
+    }
+}
+
+/// Editing's shapes as JSON, as the shared answers record them
+/// (`Tests/Answers/database/edit-*`, Swift's
+/// `DatabaseEditingEnginesAnswerTests`), and the edits each engine's
+/// statements are asked for there.
+pub mod shape {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    /// A key as the answers write it; `None` as null.
+    pub fn key(key: Option<&TableKey>) -> Value {
+        let Some(key) = key else { return Value::Null };
+        let kind = match &key.kind {
+            KeyKind::Primary => json!("primary"),
+            KeyKind::Unique(name) => json!(["unique", name]),
+            KeyKind::Rowid => json!("rowid"),
+            KeyKind::Identity(what) => json!(["identity", what]),
+        };
+        json!({
+            "schema": key.table.schema, "name": key.table.name, "kind": kind, "columns": key.columns,
+            "read-only": key.read_only_columns, "fixed": key.fixed_columns, "label": key.label,
+            "note": key.note, "summary": key.summary(),
+        })
+    }
+
+    /// A key, or why there is none.
+    pub fn key_result(found: &Result<TableKey, EditRefusal>) -> Value {
+        match found {
+            Ok(found) => key(Some(found)),
+            Err(why) => json!({"refused": why.message()}),
+        }
+    }
+
+    /// A Save's statements, or why they can't be made.
+    pub fn statements(made: &Result<Vec<EditStatement>, EditRefusal>) -> Value {
+        match made {
+            Ok(made) => json!(
+                made.iter()
+                    .map(|it| json!({
+                        "sql": it.sql, "count": it.count_sql, "expected": it.expected_rows,
+                        "note": it.note, "terminator": it.terminator,
+                    }))
+                    .collect::<Vec<_>>()
+            ),
+            Err(why) => json!({"refused": why.message()}),
+        }
+    }
+
+    /// The rows the edits are made over: `id` the key, `note` text, `total`
+    /// a number, `day` fixed where a key says so.
+    pub fn rows() -> Vec<Vec<Option<String>>> {
+        [
+            [Some("1"), Some("it's"), Some("10"), Some("2026-01-01")],
+            [Some("2"), None, Some("20"), Some("2026-01-02")],
+            [None, Some("no key"), Some("30"), Some("2026-01-03")],
+        ]
+        .iter()
+        .map(|row| row.iter().map(|it| it.map(str::to_string)).collect())
+        .collect()
+    }
+
+    fn text(value: &str) -> CellValue {
+        CellValue::Text(value.into())
+    }
+
+    /// The edits by name.
+    pub fn plan(name: &str) -> PendingEdits {
+        let mut edits = PendingEdits::default();
+        match name {
+            "mixed" => {
+                edits.set(0, 1, text("new \\ 'value'\n"), Some("it's"));
+                edits.set(1, 1, CellValue::Null, None);
+                edits.delete(&[1]);
+                edits.add(BTreeMap::from([(1, text("added")), (2, text("99"))]));
+            }
+            "empty-row" => {
+                edits.add(BTreeMap::new());
+            }
+            "fixed-column" => edits.set(0, 3, text("2027-01-01"), Some("2026-01-01")),
+            "typed" => {
+                edits.set(1, 2, text("21"), Some("20"));
+                edits.add(BTreeMap::from([(0, text("7")), (3, text("2026-02-02"))]));
+            }
+            "no-key" => edits.delete(&[2]),
+            "read-only" => edits.set(0, 2, text("11"), Some("10")),
+            "past-the-rows" => edits.set(9, 1, text("x"), None),
+            other => panic!("no plan {other}"),
+        }
+        edits
+    }
+
+    /// `id, note, total, day` matched to the same table's columns by `key`.
+    pub fn editable(key: TableKey, types: &[&str]) -> EditableResult {
+        let columns: Vec<String> = ["id", "note", "total", "day"].map(String::from).to_vec();
+        let mut result = EditableResult::matched(&columns, &columns, key).expect("matched");
+        result.types = types.iter().map(|it| it.to_string()).collect();
+        result
+    }
 }

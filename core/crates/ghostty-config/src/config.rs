@@ -7,6 +7,7 @@ use crate::known;
 use crate::theme::Theme;
 use crate::value::{Reason, boolean, integer, number, trim, unquoted};
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CursorStyle {
@@ -51,6 +52,19 @@ pub enum ClipboardAccess {
     Ask,
     Allow,
     Deny,
+}
+
+/// How a picture lies in a place of another shape, in its middle.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PictureFit {
+    /// All of it is seen.
+    #[default]
+    Contain,
+    /// All of the place is covered.
+    Cover,
+    Stretch,
+    /// A pixel of it is one of the screen's.
+    None,
 }
 
 /// More, or less when negative.
@@ -179,6 +193,11 @@ config! {
     theme: Option<Theme> = "theme",
     foreground: Option<Rgb> = "foreground",
     background: Option<Rgb> = "background",
+    /// The picture behind the text: a full path, and none for an empty one.
+    background_image: Option<PathBuf> = "background-image",
+    /// 0 for nothing of it, 1 for all.
+    background_image_opacity: Option<f32> = "background-image-opacity",
+    background_image_fit: Option<PictureFit> = "background-image-fit",
     /// Only the colours that were set.
     palette: BTreeMap<u8, Rgb> = "palette",
     selection_foreground: Option<Rgb> = "selection-foreground",
@@ -262,6 +281,28 @@ impl Setting<'_> {
             "theme" | "config-file" => Ok(()),
             "foreground" => one(&mut config.foreground, value, Rgb::asked),
             "background" => one(&mut config.background, value, Rgb::asked),
+            "background-image" => one(&mut config.background_image, value, |path| {
+                let path = PathBuf::from(path);
+                // What is beside a file was found by whoever read the file.
+                if path.is_absolute() { Ok(path) } else { Err(Reason::bad("not a full path")) }
+            }),
+            "background-image-opacity" => {
+                one(&mut config.background_image_opacity, value, |text| {
+                    let part = number(text).ok_or_else(|| Reason::bad("not a number"))?;
+                    Ok(part.clamp(0.0, 1.0) as f32)
+                })
+            }
+            "background-image-fit" => one(&mut config.background_image_fit, value, |text| {
+                word(
+                    text,
+                    &[
+                        ("contain", PictureFit::Contain),
+                        ("cover", PictureFit::Cover),
+                        ("stretch", PictureFit::Stretch),
+                        ("none", PictureFit::None),
+                    ],
+                )
+            }),
             "palette" => palette(&mut config.palette, value),
             "selection-foreground" => one(&mut config.selection_foreground, value, selection),
             "selection-background" => one(&mut config.selection_background, value, selection),

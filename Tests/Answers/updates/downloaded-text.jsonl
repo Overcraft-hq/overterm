@@ -1,0 +1,10 @@
+{"answer":"Opened Overterm-1.7.0.dmg (its SHA-256 matches the release's) — quit Overterm, then drag the new one to Applications.","input":{"check":"matched","name":"Overterm-1.7.0.dmg"}}
+{"answer":"Opened a b.dmg (its SHA-256 matches the release's) — quit Overterm, then drag the new one to Applications.","input":{"check":"matched","name":"a b.dmg"}}
+{"answer":"Opened Overterm-1.7.0.dmg (the release publishes no SHA-256, so it wasn't checked) — quit Overterm, then drag the new one to Applications.","input":{"check":"unpublished","name":"Overterm-1.7.0.dmg"}}
+{"answer":"Opened a b.dmg (the release publishes no SHA-256, so it wasn't checked) — quit Overterm, then drag the new one to Applications.","input":{"check":"unpublished","name":"a b.dmg"}}
+{"answer":"Opened Overterm-1.7.0.dmg — quit Overterm, then drag the new one to Applications.","input":{"check":"mismatched","name":"Overterm-1.7.0.dmg"}}
+{"answer":"Opened a b.dmg — quit Overterm, then drag the new one to Applications.","input":{"check":"mismatched","name":"a b.dmg"}}
+{"answer":"Opened Overterm-1.7.0.dmg — quit Overterm, then drag the new one to Applications.","input":{"check":"unreadable","name":"Overterm-1.7.0.dmg"}}
+{"answer":"Opened a b.dmg — quit Overterm, then drag the new one to Applications.","input":{"check":"unreadable","name":"a b.dmg"}}
+{"answer":"Opened Overterm-1.7.0.dmg — quit Overterm, then drag the new one to Applications.","input":{"check":"none","name":"Overterm-1.7.0.dmg"}}
+{"answer":"Opened a b.dmg — quit Overterm, then drag the new one to Applications.","input":{"check":"none","name":"a b.dmg"}}

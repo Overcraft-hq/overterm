@@ -1,0 +1,3 @@
+{"answer":{"cfg/child":{"name":"cfg/parent","said":"git config branch.<name>.gh-merge-base","source":"ghMergeBase"},"self":{"name":"self","said":"git config branch.<name>.gh-merge-base","source":"ghMergeBase"},"town/a":{"name":"cfg/parent","said":"git config git-town-branch.<name>.parent","source":"gitTown"}},"input":{"output":"branch.cfg/child.gh-merge-base cfg/parent\ngit-town-branch.cfg/child.parent other\ngit-town-branch.town/a.parent cfg/parent\nbranch.self.gh-merge-base self\nbranch..gh-merge-base x\nbad line\ngit-town-branch.empty.parent \n"}}
+{"answer":{},"input":{"output":""}}
+{"answer":{"a":{"name":"spaced","said":"git config branch.<name>.gh-merge-base","source":"ghMergeBase"}},"input":{"output":"branch.a.gh-merge-base  spaced  \n"}}

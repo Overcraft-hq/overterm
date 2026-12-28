@@ -1,6 +1,7 @@
 //! How a pane looks and behaves: Ghostty's defaults, as in the app people have
 //! now, and over them what the person's Ghostty configuration says.
 
+use crate::behind::Behind;
 use crate::pane::performs;
 use ghostty_config::{
     Action, Adjustment, CellColor, ClipboardAccess, Command, Config, CopyOnSelect, CursorStyle,
@@ -45,6 +46,8 @@ pub struct TerminalSettings {
     pub cell_height: Option<Adjustment>,
     pub padding: Padding,
     pub colors: Colors,
+    /// The picture behind the text.
+    pub behind: Option<Behind>,
     /// The text's colour when none, and the background's for the text in it.
     pub selection: Option<Rgb>,
     pub selection_text: Option<Rgb>,
@@ -85,6 +88,9 @@ pub struct TerminalSettings {
     /// Whether what is typed at a password prompt is kept from other programs,
     /// where the system can.
     pub auto_secure_input: bool,
+    /// Kept from other programs whatever runs, while the pane has the keyboard: the app's
+    /// own setting, which Ghostty's files don't have.
+    pub secure_input: bool,
     /// These four are for the next shell started.
     pub command: Option<Command>,
     /// The same for an app's first pane.
@@ -132,6 +138,7 @@ impl Default for TerminalSettings {
                 background: Rgb::new(0x28, 0x2c, 0x34),
                 ..Colors::default()
             },
+            behind: None,
             selection: None,
             selection_text: None,
             found: (hex(0xff, 0xe0, 0x82), hex(0, 0, 0)),
@@ -159,6 +166,7 @@ impl Default for TerminalSettings {
             click_to_move: true,
             plain_links: true,
             auto_secure_input: true,
+            secure_input: false,
             command: None,
             initial_command: None,
             shell_integration: ShellIntegration::default(),
@@ -206,6 +214,11 @@ impl TerminalSettings {
         for (at, color) in &config.palette {
             settings.colors.palette[usize::from(*at)] = rgb(*color);
         }
+        settings.behind = config.background_image.clone().map(|file| Behind {
+            file,
+            opacity: config.background_image_opacity.unwrap_or(1.0),
+            fit: config.background_image_fit.unwrap_or_default(),
+        });
         settings.selection = config.selection_background.map(rgb);
         settings.selection_text = config.selection_foreground.map(rgb);
         set_to(&mut settings.found.0, config.search_background);

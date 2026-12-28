@@ -152,9 +152,15 @@ impl Stage {
         });
     }
 
+    /// Keeps what was set outside: each held setting that changed is asked on its own.
     fn keeps(&self, cx: &mut TestAppContext) {
-        self.window.update(cx, |it, window, cx| it.answer(Some(0), window, cx)).unwrap();
-        cx.run_until_parked();
+        for _ in 0..4 {
+            self.window.update(cx, |it, window, cx| it.answer(Some(0), window, cx)).unwrap();
+            cx.run_until_parked();
+            if self.window.update(cx, |it, _, _| it.question().is_none()).unwrap() {
+                return;
+            }
+        }
     }
 
     /// Whether one is drawn.
@@ -340,7 +346,13 @@ fn a_pane_without_the_bridge_starts_and_says_so(cx: &mut TestAppContext) {
 fn agents_have_tools_of_their_own_and_terraforms(cx: &mut TestAppContext) {
     let tools = Stage::new(cx).agent.tools();
     assert_eq!(tools[..2], ["set_status", "ask_user"]);
-    assert!(tools.len() > 2 && tools[2..].iter().all(|it| it.starts_with("tf_")), "{tools:?}");
+    assert!(tools.iter().any(|it| it.starts_with("tf_")), "{tools:?}");
+    let is_known =
+        |it: &&String| ["tf_", "browser_", "docker_"].iter().any(|at| it.starts_with(at));
+    assert!(tools[2..].iter().all(|it| is_known(&it)), "{tools:?}");
+    // The browser's, only where a page can be laid in the window.
+    let has_browser = tools.contains(&"browser_navigate".to_owned());
+    assert_eq!(has_browser, overterm_browser_column::can_lay_pages(), "{tools:?}");
 }
 
 /// He meant something by it, so any root may be production: an agent has none of the tools,
@@ -350,7 +362,12 @@ fn terraforms_tools_are_off_while_nobody_knows_what_is_marked(cx: &mut TestAppCo
     let odd = r#"{ "terraform.productionAccounts": ["12345678901"] }"#;
     let (_editing, _window, folder) = Stage::pane(Some(odd), None, cx);
     let agent = Agent::of(&folder.path().join("made"));
-    assert_eq!(agent.tools(), ["set_status", "ask_user"]);
+    let tools = agent.tools();
+    let others: Vec<_> = tools
+        .iter()
+        .filter(|it| !it.starts_with("browser_") && !it.starts_with("docker_"))
+        .collect();
+    assert_eq!(others, ["set_status", "ask_user"]);
     let said = answer(agent.calls("tf_roots", json!({})), cx);
     let why = "doesn't know what the person marked as production (terraform.roots)";
     assert!(said.contains(why), "{said}");
@@ -391,7 +408,8 @@ fn terraforms_tools_go_by_the_marks_of_the_panes_checkout(cx: &mut TestAppContex
 
 /// All that agents have of the app: their tools, and that it listens to their hooks.
 const OFF: &str = r#"{
-    "agents.coordination": false, "agents.hooks": false, "terraform.agentAccess": false
+    "agents.coordination": false, "agents.hooks": false, "terraform.agentAccess": false,
+    "browser.agentControl": false, "docker.agentAccess": false
 }"#;
 
 /// Off is no failure: the pane has none of it, and nothing in its bar.

@@ -29,14 +29,19 @@ fn at_right(stage: &mut Stage) -> Option<&'static str> {
     stage.read(|it, _| it.shown_aside().map(|it| it.about().id))
 }
 
-/// Where the tab's panes end, and how the place lies.
-fn lies(stage: &mut Stage) -> (f32, Option<(f32, bool)>) {
+/// Where the tab's panes end, and how wide the place is.
+fn lies(stage: &mut Stage) -> (f32, Option<f32>) {
     let root = stage.window.clone();
     stage.cx.update(|window, cx| {
         let it = root.read(cx);
-        let lies = it.aside_lies(window, cx).map(|it| (it.1.width, it.1.is_over));
-        (f32::from(it.area.get().right()), lies)
+        (f32::from(it.area.get().right()), it.aside_width(window, cx).map(|it| it.1))
     })
+}
+
+/// The panel in the sidebar, the page, the view at the right.
+fn shown(stage: &mut Stage) -> [Option<&'static str>; 3] {
+    let right = at_right(stage);
+    stage.read(|it, _| [it.shown_panel().map(|it| it.about().id), it.page, right])
 }
 
 // With Shift a keyboard says the sign, not the digit under it.
@@ -89,8 +94,9 @@ fn each_has_a_button_at_the_strips_end(cx: &mut TestAppContext) {
     assert_eq!(button("aside inbox", &mut stage), None);
 }
 
+/// The view first, down to its least, then the terminal: one is never over the other.
 #[gpui::test]
-fn the_terminal_keeps_eighty_columns(cx: &mut TestAppContext) {
+fn a_terminal_gets_narrower_after_the_view(cx: &mut TestAppContext) {
     let mut stage = stage(cx);
     let tab = stage.ids()[0];
     let pane = stage.pane(tab);
@@ -102,48 +108,67 @@ fn the_terminal_keeps_eighty_columns(cx: &mut TestAppContext) {
     let whole = lies(&mut stage).0;
     stage.update(|it, window, cx| it.show_aside("inbox", window, cx));
     let beside = columns(&mut stage);
-    assert_eq!(lies(&mut stage), (whole - 410.0, Some((400.0, false))));
+    assert_eq!(lies(&mut stage), (whole - 410.0, Some(400.0)));
     assert!((80..alone).contains(&beside), "{beside} of {alone}");
-    // The window gets narrower: the view first, down to its least, and the
-    // terminal never has less than it needs, while they are beside each other.
-    let (mut before, mut was_over) = (400.0, false);
-    for width in (600..1_700).rev().step_by(25) {
+    let (mut before, mut was_narrow) = (400.0, false);
+    for width in (480..1_700).rev().step_by(20) {
         wide(width as f32, &mut stage);
-        let (_, Some((view, is_over))) = lies(&mut stage) else { panic!() };
-        if is_over {
-            was_over = true;
-        } else {
-            let columns = columns(&mut stage);
-            assert!(!was_over && view <= before, "at {width}: {view}, before {before}");
-            assert!(columns >= 80, "at {width}: {columns} beside {view}");
-            before = view;
-        }
+        let columns = columns(&mut stage);
+        let (end, Some(view)) = lies(&mut stage) else { panic!() };
+        // To the pixel: a view a column's width wide may end in a fraction of one.
+        let wanted = width as f32 - 20.0 - view;
+        assert!((end - wanted).abs() <= 0.5, "at {width}: {end}, not {wanted}");
+        assert!(view <= before, "at {width}: {view}, before {before}");
+        // It has its eighty columns until the view can't give any more.
+        assert!(columns >= 80 || view <= 340.0, "at {width}: {columns} beside {view}");
+        was_narrow |= columns < 80 && view == 340.0;
+        before = view;
     }
-    assert!(was_over && before < 370.0);
-    // Then it lies over the terminal, whose size is that of the window alone.
-    let over = columns(&mut stage);
-    stage.update(|it, window, cx| it.close_aside("inbox", window, cx));
-    assert_eq!(columns(&mut stage), over);
-    // A press on it is none on the terminal under it.
-    stage.update(|it, window, cx| it.show_aside("inbox", window, cx));
-    stage.cx.run_until_parked();
-    let written = stage.cx.update(|_, cx| pane.read(cx).written().len());
-    stage.click(point(px(560.0), px(300.0)));
-    assert_eq!(stage.cx.update(|_, cx| pane.read(cx).written().len()), written);
+    assert!(was_narrow && before < 340.0);
+    // Nothing was closed by that: as wide as before, all is as before.
+    wide(WIDE, &mut stage);
+    assert_eq!((columns(&mut stage), lies(&mut stage).1), (beside, Some(400.0)));
 }
 
-/// A page beside a view gets narrower and has nothing over it. Where there is no room
-/// for both the one that came last stays, and nothing is left under it.
+/// Where there is no room for the sidebar's panel, the terminal and the view, the one of the
+/// two that came last closes the other.
+#[gpui::test]
+fn a_panel_and_a_view_close_each_other(cx: &mut TestAppContext) {
+    let mut stage = stage(cx);
+    let inbox = |stage: &mut Stage| {
+        stage.update(|it, window, cx| it.show_aside("inbox", window, cx));
+    };
+    wide(1_100.0, &mut stage);
+    inbox(&mut stage);
+    assert_eq!(shown(&mut stage), [Some("one"), None, Some("inbox")]);
+    // By the window's edge none closes.
+    wide(900.0, &mut stage);
+    assert_eq!(shown(&mut stage), [Some("one"), None, Some("inbox")]);
+    stage.update(|it, window, cx| it.close_aside("inbox", window, cx));
+    // From inside the panel: the keyboard isn't left in what is gone.
+    stage.cx.dispatch_action(NextColumn);
+    stage.cx.dispatch_action(NextColumn);
+    stage.update(|it, window, cx| it.focus_sidebar(window, cx));
+    inbox(&mut stage);
+    assert_eq!(shown(&mut stage), [None, None, Some("inbox")]);
+    assert_eq!(stage.keyboard(), "tab");
+    // The rail is there still, and its icon brings the panel.
+    assert_eq!(stage.read(|it, _| it.has_sidebar()), (true, true));
+    stage.update(|it, window, cx| it.press_icon("one", window, cx));
+    assert_eq!(shown(&mut stage), [Some("one"), None, None]);
+    // With room for all three none closes.
+    wide(WIDE, &mut stage);
+    inbox(&mut stage);
+    assert_eq!(shown(&mut stage), [Some("one"), None, Some("inbox")]);
+}
+
+/// A page and a view: where there is no room for both, the one that came last stays.
 #[gpui::test]
 fn a_page_is_never_covered(cx: &mut TestAppContext) {
     static BOTH: [About; 3] = [BOARDS[2], RIGHT[1], RIGHT[2]];
     let host = Scripted::colored(true);
     host.boards.set(&BOTH);
     let mut stage = Stage::with(host, cx, 1);
-    let shown = |stage: &mut Stage| {
-        let right = at_right(stage);
-        (stage.read(|it, _| it.page), right)
-    };
     let page = |stage: &mut Stage| {
         stage.update(|it, window, cx| it.show_page("page", window, cx).unwrap());
     };
@@ -153,24 +178,20 @@ fn a_page_is_never_covered(cx: &mut TestAppContext) {
     wide(1_100.0, &mut stage);
     page(&mut stage);
     inbox(&mut stage);
-    assert_eq!(shown(&mut stage), (Some("page"), Some("inbox")));
-    assert_eq!(lies(&mut stage).1, Some((400.0, false)));
-    // A terminal has no room beside it any more where a page still has.
+    assert_eq!(shown(&mut stage), [None, Some("page"), Some("inbox")]);
+    assert_eq!(lies(&mut stage).1, Some(400.0));
+    // Made narrower both stay, side by side.
     wide(900.0, &mut stage);
-    assert_eq!(shown(&mut stage), (Some("page"), Some("inbox")));
-    assert!(lies(&mut stage).1.is_some_and(|it| !it.1));
-    stage.update(|it, window, cx| it.set_page(None, window, cx));
-    assert!(lies(&mut stage).1.is_some_and(|it| it.1));
-    page(&mut stage);
-    // Made narrower, both stay, and still nothing is covered.
+    assert_eq!(shown(&mut stage), [None, Some("page"), Some("inbox")]);
     wide(700.0, &mut stage);
-    assert_eq!(shown(&mut stage), (Some("page"), Some("inbox")));
-    assert_eq!(lies(&mut stage).1, Some((340.0, false)));
+    assert_eq!(shown(&mut stage), [None, Some("page"), Some("inbox")]);
+    assert_eq!(lies(&mut stage).1, Some(308.0));
     stage.update(|it, window, cx| it.close_aside("inbox", window, cx));
     inbox(&mut stage);
-    assert_eq!(shown(&mut stage), (None, Some("inbox")));
+    assert_eq!(shown(&mut stage), [None, None, Some("inbox")]);
     page(&mut stage);
-    assert_eq!((shown(&mut stage), stage.keyboard()), ((Some("page"), None), "page"));
+    assert_eq!(shown(&mut stage), [None, Some("page"), None]);
+    assert_eq!(stage.keyboard(), "page");
 }
 
 #[gpui::test]
@@ -179,7 +200,7 @@ fn its_edge_is_dragged(cx: &mut TestAppContext) {
     stage.update(|it, window, cx| it.show_aside("inbox", window, cx));
     let width = |stage: &mut Stage| {
         stage.cx.run_until_parked();
-        lies(stage).1.unwrap().0
+        lies(stage).1.unwrap()
     };
     let edge = |width: f32| point(px(WIDE - 10.0 - width - 5.0), px(300.0));
     assert_eq!(width(&mut stage), 400.0);

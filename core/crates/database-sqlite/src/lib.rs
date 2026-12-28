@@ -6,22 +6,33 @@
 //! system's, so that a value reads as SQLite writes it: `sqlite3_column_text`
 //! is the only way to have its own words for a REAL. Each call runs on a
 //! thread of its own; the handle is SQLite's serialized one, which any thread
-//! may use, and `sqlite3_interrupt` stops a statement from beside it.
+//! may use, and `sqlite3_interrupt` stops a statement from beside it. A stop
+//! asked before the statement's thread has begun stepping is kept as a ticket
+//! (`Tickets`): `sqlite3_interrupt` alone is forgotten when no statement is
+//! active, and the statement would then run on.
 
 // It calls C: each block says why it is sound.
 #![allow(unsafe_code)]
 
-use std::ffi::{CStr, CString, c_int};
+pub mod edit;
+pub mod file;
+mod manage;
+
+use std::cell::RefCell;
+use std::ffi::{CStr, CString, c_int, c_void};
 use std::path::PathBuf;
 use std::ptr;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use futures::channel::oneshot;
 use libsqlite3_sys as ffi;
+use overterm_database::byte_count;
 use overterm_database::completion::{CatalogColumn, CatalogTable};
 use overterm_database::driver::{Answer, Driver};
 use overterm_database::error_place;
+use overterm_database::monitoring::{MonitorPart, Monitoring, ServerFact, ServerOverview, percent};
 use overterm_database::result::{DatabaseError, QueryResult};
 
 /// What a SQLite connection opens.
@@ -35,7 +46,37 @@ pub struct SqliteConfig {
 /// SQLite's handle. SQLite is built serialized (`SQLITE_THREADSAFE=1`, the
 /// bundled build's default), so one connection may be used from any thread,
 /// its own mutex keeping calls apart.
-struct Handle(*mut ffi::sqlite3);
+struct Handle(*mut ffi::sqlite3, Arc<Tickets>);
+
+/// Which of a connection's runs a stop reaches: each `execute` takes the next
+/// ticket as it is asked for, before its thread starts; a stop covers every
+/// ticket issued until then, whether its statement steps yet or not.
+#[derive(Default)]
+struct Tickets {
+    issued: AtomicU64,
+    stopped: AtomicU64,
+}
+
+thread_local! {
+    /// The run this thread steps, for the progress handler.
+    static STEPPING: RefCell<Option<(Arc<Tickets>, u64)>> = const { RefCell::new(None) };
+}
+
+/// SQLite's progress handler, called on the stepping thread every
+/// `PROGRESS_STEPS` instructions: non-zero ends the step with SQLITE_INTERRUPT
+/// once a stop covers the run's ticket.
+unsafe extern "C" fn progress(_: *mut c_void) -> c_int {
+    STEPPING
+        .with(|it| {
+            it.borrow()
+                .as_ref()
+                .is_some_and(|(tickets, ticket)| tickets.stopped.load(Ordering::SeqCst) >= *ticket)
+        })
+        .into()
+}
+
+/// How many virtual-machine instructions go between two looks at a stop.
+const PROGRESS_STEPS: c_int = 1000;
 
 // SAFETY: a serialized SQLite connection may be used from any thread; the
 // pointer is only read through SQLite's own calls.
@@ -93,12 +134,17 @@ impl SqliteDriver {
                 path.display()
             )));
         }
-        let handle = Handle(raw);
+        let handle = Handle(raw, Arc::default());
         if status != ffi::SQLITE_OK {
             return Err(DatabaseError::failed(message(&handle)));
         }
         // SAFETY: the handle is open.
         unsafe { ffi::sqlite3_busy_timeout(handle.0, 5000) };
+        // SAFETY: the handle is open; the handler reads only this thread's
+        // own `STEPPING` and is given no pointer.
+        unsafe {
+            ffi::sqlite3_progress_handler(handle.0, PROGRESS_STEPS, Some(progress), ptr::null_mut())
+        };
         *self.db.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(handle));
         Ok(())
     }
@@ -246,7 +292,17 @@ impl Driver for SqliteDriver {
             return Box::pin(async { Err(DatabaseError::NotConnected) });
         };
         let sql = sql.to_string();
-        beside(move || run(&handle, &sql, limit))
+        let ticket = handle.1.issued.fetch_add(1, Ordering::SeqCst) + 1;
+        beside(move || {
+            let tickets = handle.1.clone();
+            if tickets.stopped.load(Ordering::SeqCst) >= ticket {
+                return Err(DatabaseError::failed("interrupted"));
+            }
+            STEPPING.with(|it| *it.borrow_mut() = Some((tickets, ticket)));
+            let ran = run(&handle, &sql, limit);
+            STEPPING.with(|it| *it.borrow_mut() = None);
+            ran
+        })
     }
 
     fn schemas(&self) -> Answer<'_, Vec<String>> {
@@ -301,10 +357,16 @@ impl Driver for SqliteDriver {
         })
     }
 
-    /// `sqlite3_interrupt`, from beside the statement: its step then ends
-    /// with SQLITE_INTERRUPT.
+    /// Every run asked for until now is stopped, at once: one stepping ends
+    /// with SQLITE_INTERRUPT at the progress handler's next look, one whose
+    /// thread hasn't begun never steps. `sqlite3_interrupt` beside it, for
+    /// what runs without a ticket (a transaction of `manage`'s).
     fn cancel_running(&self) -> Option<Answer<'_, ()>> {
         let handle = self.handle();
+        if let Some(handle) = &handle {
+            let issued = handle.1.issued.load(Ordering::SeqCst);
+            handle.1.stopped.fetch_max(issued, Ordering::SeqCst);
+        }
         Some(Box::pin(async move {
             let handle = handle.ok_or(DatabaseError::NotConnected)?;
             // SAFETY: the handle is open; interrupting from another thread is
@@ -319,5 +381,116 @@ impl Driver for SqliteDriver {
         let handle = self.handle()?;
         // SAFETY: the handle is open.
         Some(unsafe { ffi::sqlite3_get_autocommit(handle.0) } == 0)
+    }
+
+    fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+
+    fn editing(&self) -> Option<&dyn overterm_database::editing::TableEditing> {
+        Some(self)
+    }
+}
+
+/// A pragma's one value: `PRAGMA "main".page_count`.
+async fn pragma(driver: &SqliteDriver, name: &str) -> Option<String> {
+    let result = driver.execute(&format!("PRAGMA {}.{name}", quoted("main")), 1).await.ok()?;
+    result.rows.into_iter().next()?.into_iter().next()?
+}
+
+/// SQLite's own release, as `sqlite3_libversion` says it.
+pub fn version() -> String {
+    // SAFETY: a static string SQLite owns, never freed.
+    unsafe { CStr::from_ptr(ffi::sqlite3_libversion()) }.to_string_lossy().into_owned()
+}
+
+/// A SQLite file's page — no sessions, no users: the file's numbers, and
+/// `integrity_check` on request (Swift's `SQLiteDriver` monitoring).
+impl Monitoring for SqliteDriver {
+    fn parts(&self) -> Vec<MonitorPart> {
+        vec![MonitorPart::Overview]
+    }
+
+    fn overview(&self) -> Answer<'_, ServerOverview> {
+        Box::pin(async move {
+            let number = |text: Option<String>| text.and_then(|it| it.parse::<i64>().ok());
+            let pages = number(pragma(self, "page_count").await).unwrap_or(0);
+            let page_size = number(pragma(self, "page_size").await).unwrap_or(0);
+            let free = number(pragma(self, "freelist_count").await).unwrap_or(0);
+            let metadata = std::fs::metadata(&self.config.path).ok();
+            let bytes = metadata.as_ref().and_then(|it| i64::try_from(it.len()).ok());
+            let changed = metadata.and_then(|it| it.modified().ok()).and_then(|at| {
+                let at = jiff::Timestamp::try_from(at).ok()?;
+                let local = at.to_zoned_datetime(jiff::tz::TimeZone::system());
+                Some(format!("changed {}", local.strftime("%Y-%m-%d %H:%M")))
+            });
+            let dash = || "—".to_string();
+            let mut facts = vec![
+                ServerFact::new("SQLite", version(), Some("its own release's library".into())),
+                ServerFact::new("File", bytes.map_or_else(dash, byte_count::binary), changed),
+                ServerFact::new(
+                    "Pages",
+                    pages.to_string(),
+                    Some(format!("of {}", byte_count::binary(page_size))),
+                ),
+                ServerFact::new(
+                    "Free pages",
+                    free.to_string(),
+                    (pages > 0).then(|| {
+                        format!("{} — VACUUM gives them back", percent(free as f64 / pages as f64))
+                    }),
+                ),
+                ServerFact::new(
+                    "Journal",
+                    pragma(self, "journal_mode").await.unwrap_or_else(dash),
+                    Some("journal_mode".into()),
+                ),
+                ServerFact::new(
+                    "Encoding",
+                    pragma(self, "encoding").await.unwrap_or_else(dash),
+                    None,
+                ),
+            ];
+            let tables = self
+                .execute(
+                    "SELECT count(*) FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+                    1,
+                )
+                .await
+                .ok()
+                .and_then(|it| it.rows.into_iter().next())
+                .and_then(|row| row.into_iter().next().flatten());
+            facts.push(ServerFact::new(
+                "Tables",
+                tables.unwrap_or_else(dash),
+                pragma(self, "user_version").await.map(|it| format!("user_version {it}")),
+            ));
+            let notes = if self.config.read_only {
+                vec!["Opened read-only.".to_string()]
+            } else {
+                Vec::new()
+            };
+            Ok(ServerOverview { facts, notes, measures: Vec::new() })
+        })
+    }
+
+    /// `PRAGMA integrity_check`'s first hundred lines; "ok" said as no problems.
+    fn integrity_check(&self) -> Answer<'_, Option<String>> {
+        Box::pin(async move {
+            let result = self.execute("PRAGMA integrity_check", 100).await?;
+            let lines: Vec<String> = result
+                .rows
+                .into_iter()
+                .filter_map(|row| row.into_iter().next().flatten())
+                .collect();
+            if lines == ["ok"] {
+                return Ok(Some("ok — no problems found.".to_string()));
+            }
+            let mut said = lines.join("\n");
+            if result.truncated {
+                said.push_str("\n…");
+            }
+            Ok(Some(said))
+        })
     }
 }

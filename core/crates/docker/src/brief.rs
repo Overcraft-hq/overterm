@@ -3,7 +3,7 @@
 //! last log lines and its compose service, each scrubbed of the env's
 //! secrets and bounded. Swift's `DockerAgentText`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use overterm_logs::LogLine;
 use overterm_masking::arguments::{is_reference, mask_arguments};
@@ -12,7 +12,13 @@ use overterm_masking::names::{
 };
 use serde_json::Value;
 
-use crate::models::ContainerSummary;
+use crate::attention::Trouble;
+use crate::bytes;
+use crate::compose::ComposeProject;
+use crate::detail::ContainerDetail;
+use crate::models::{ContainerState, ContainerSummary};
+use crate::settings::PortBinding;
+use crate::stats::PublishedPort;
 
 /// The log lines a failure brings.
 pub const LOG_LINES: usize = 80;
@@ -239,4 +245,324 @@ pub fn service(
     Some(format!(
         "Its service in the compose file, as Compose reads it (variables as written):\n{text}"
     ))
+}
+
+fn non_empty(text: Option<&str>) -> Option<&str> {
+    text.filter(|it| !it.is_empty())
+}
+
+/// What a container's inspect says, for [`about`].
+pub struct About<'a> {
+    pub container: &'a ContainerSummary,
+    pub detail: &'a ContainerDetail,
+    pub trouble: Option<&'a Trouble>,
+    /// Its published ports, as the list says them while it runs.
+    pub ports: &'a [PublishedPort],
+    pub project: Option<&'a ComposeProject>,
+    /// `Docker Desktop`, `a remote engine at …`.
+    pub engine: &'a str,
+    /// The engine's memory.
+    pub memory_total: Option<i64>,
+    /// How many log lines it wrote, when they were read.
+    pub logs: Option<usize>,
+}
+
+/// What is always sent: what the container is and how it ended, a line
+/// each, a line only when there is something to say. Scrubbed where a secret
+/// can be — the error, the command, the health check and its output, the
+/// env's values; names, paths and states are said as they are.
+pub fn about(it: &About<'_>) -> String {
+    let (container, detail) = (it.container, it.detail);
+    let env = detail.env();
+    let kept = names(container, detail.config.image.as_deref());
+    let keeping: Vec<&str> = kept.iter().map(String::as_str).collect();
+    let secrets = values(&env, &keeping);
+    let scrubbed = |text: &str| redact(text, &secrets);
+    let mut lines: Vec<String> = Vec::new();
+    let mut head = format!("Container {}", container.name());
+    if let Some(project) = container.compose_project() {
+        head += &format!(" — compose project {project}");
+        if let Some(service) = container.compose_service() {
+            head += &format!(", service {service}");
+        }
+    }
+    lines.push(head);
+    let image = non_empty(detail.config.image.as_deref()).unwrap_or(&container.image);
+    lines.push(format!("Image: {image}"));
+
+    let state = &detail.state;
+    let kind = container.container_state();
+    let code = container.exit_code().or_else(|| {
+        matches!(kind, ContainerState::Exited | ContainerState::Dead | ContainerState::Restarting)
+            .then_some(state.exit_code)
+            .flatten()
+    });
+    lines.push(format!("State: {}", state_line(container, detail, it.trouble, code)));
+    let out_of_memory = state.oom_killed == Some(true);
+    if let Some(code) = code
+        && code != 0
+        && let Some(meaning) = exit_meaning(code, out_of_memory)
+    {
+        lines.push(format!("Exit {code}: {meaning}."));
+    }
+    let host = detail.host_config.as_ref();
+    let limit = host.and_then(|it| it.memory).unwrap_or(0);
+    if out_of_memory {
+        let mut line = "Out of memory: the kernel killed it (OOMKilled).".to_owned();
+        if limit > 0 {
+            line += &format!(" Memory limit {}.", bytes::string(limit, true));
+        } else if let Some(total) = it.memory_total.filter(|it| *it > 0) {
+            line += &format!(
+                " No memory limit of its own; the engine has {}.",
+                bytes::string(total, true)
+            );
+        }
+        lines.push(line);
+    } else if limit > 0 {
+        lines.push(format!("Memory limit {}.", bytes::string(limit, true)));
+    }
+    let restarts = detail.restart_count.unwrap_or(0);
+    let policy = host.and_then(|it| it.restart_policy.as_ref());
+    let policy_name = non_empty(policy.and_then(|it| it.name.as_deref())).filter(|it| *it != "no");
+    if restarts > 0 || policy_name.is_some() {
+        let mut said = format!("Restarts: {restarts}");
+        if let Some(name) = policy_name {
+            let most = policy.and_then(|it| it.maximum_retry_count).unwrap_or(0);
+            let most = if most > 0 { format!(", at most {most}") } else { String::new() };
+            said += &format!(" (restart policy {name}{most})");
+        }
+        lines.push(said);
+    }
+    if let Some(error) = non_empty(state.error.as_deref().map(str::trim)) {
+        lines.push(format!("Error: {}", scrubbed(error)));
+    }
+
+    if let Some(health) = &state.health
+        && let Some(status) = non_empty(health.status.as_deref())
+        && status != "none"
+    {
+        let streak = health.failing_streak.unwrap_or(0);
+        let failing =
+            format!("{streak} failed check{} in a row", if streak == 1 { "" } else { "s" });
+        if matches!(kind, ContainerState::Running | ContainerState::Paused) {
+            let more = if streak > 0 { format!(", {failing}") } else { String::new() };
+            lines.push(format!("Health: {status}{more}"));
+        } else if streak > 0 {
+            // Stopped, the engine says unhealthy whatever the checks said.
+            lines.push(format!("Health: {failing} before it stopped"));
+        }
+    }
+    if let Some(check) = &detail.config.healthcheck
+        && let Some(test) = check.test.as_ref().filter(|it| !it.is_empty())
+        && test.as_slice() != ["NONE"]
+    {
+        let mut options = Vec::new();
+        if let Some(every) = check.interval.filter(|it| *it > 0) {
+            options.push(format!("every {}", duration(every)));
+        }
+        if let Some(timeout) = check.timeout.filter(|it| *it > 0) {
+            options.push(format!("timeout {}", duration(timeout)));
+        }
+        if let Some(retries) = check.retries.filter(|it| *it > 0) {
+            options.push(format!("{retries} retr{}", if retries == 1 { "y" } else { "ies" }));
+        }
+        if let Some(start) = check.start_period.filter(|it| *it > 0) {
+            options.push(format!("start period {}", duration(start)));
+        }
+        let said = mask_arguments(test).join(" ");
+        let options =
+            if options.is_empty() { String::new() } else { format!(" ({})", options.join(", ")) };
+        lines.push(format!("Health check: {}{options}", scrubbed(&said)));
+    }
+    if let Some(probe) = state.health.as_ref().and_then(|it| it.log.as_ref()?.last())
+        && let Some(output) = non_empty(probe.output.as_deref().map(str::trim))
+    {
+        use unicode_segmentation::UnicodeSegmentation;
+        let shown = if output.graphemes(true).count() > MAX_CHECK_OUTPUT {
+            format!("{} …", output.graphemes(true).take(MAX_CHECK_OUTPUT).collect::<String>())
+        } else {
+            output.to_owned()
+        };
+        let exit = probe.exit_code.map(|it| format!(" (exit {it})")).unwrap_or_default();
+        lines.push(format!("Last check{exit}: {}", scrubbed(&shown)));
+    }
+
+    let words: Vec<String> = detail
+        .config
+        .entrypoint
+        .iter()
+        .flatten()
+        .chain(detail.config.cmd.iter().flatten())
+        .cloned()
+        .collect();
+    let command = mask_arguments(&words).join(" ");
+    if !command.is_empty() {
+        lines.push(format!("Command: {}", scrubbed(&command)));
+    }
+    if let Some(folder) = non_empty(detail.config.working_dir.as_deref()) {
+        lines.push(format!("Working dir: {folder}"));
+    }
+    if let Some(user) = non_empty(detail.config.user.as_deref()) {
+        lines.push(format!("User: {user}"));
+    }
+    // The list's ports exist only while it runs; stopped, what it publishes
+    // is its bindings — the very thing a port conflict is.
+    let empty = BTreeMap::new();
+    let bindings = host.and_then(|it| it.port_bindings.as_ref()).unwrap_or(&empty);
+    if !it.ports.is_empty() {
+        let said: Vec<String> = it.ports.iter().map(PublishedPort::spoken).collect();
+        lines.push(format!("Ports: {}", said.join(", ")));
+    } else {
+        let planned: Vec<String> = bindings
+            .iter()
+            .flat_map(|(key, list)| list.iter().flatten().map(move |it| spoken(it, key)))
+            .collect();
+        if !planned.is_empty() {
+            lines.push(format!("Ports it publishes when it runs: {}", planned.join(", ")));
+        }
+    }
+    let mut published: BTreeSet<String> =
+        it.ports.iter().map(|it| format!("{}/{}", it.container_port, it.proto)).collect();
+    published.extend(bindings.keys().cloned());
+    let exposed: Vec<&String> = detail
+        .config
+        .exposed_ports
+        .iter()
+        .flat_map(|it| it.keys())
+        .filter(|it| !published.contains(*it))
+        .collect();
+    if !exposed.is_empty() && host.and_then(|it| it.publish_all_ports) != Some(true) {
+        let exposed: Vec<&str> = exposed.iter().map(|it| it.as_str()).collect();
+        lines.push(format!("Exposed, not published: {}", exposed.join(", ")));
+    }
+    let mounts: Vec<String> = detail
+        .mounts
+        .iter()
+        .flatten()
+        .map(|mount| {
+            let from = mount.name.as_deref().or(mount.source.as_deref()).unwrap_or("?");
+            let read_only = if mount.rw == Some(false) { " (read-only)" } else { "" };
+            format!("{from} → {}{read_only}", mount.destination)
+        })
+        .collect();
+    if !mounts.is_empty() {
+        lines.push(format!("Mounts: {}", mounts.join("; ")));
+    }
+    if let Some(networks) = detail.network_settings.as_ref().and_then(|it| it.networks.as_ref())
+        && !networks.is_empty()
+    {
+        let said: Vec<String> = networks
+            .iter()
+            .map(|(name, it)| match non_empty(it.ip_address.as_deref()) {
+                Some(address) => format!("{name} ({address})"),
+                None => name.clone(),
+            })
+            .collect();
+        lines.push(format!("Networks: {}", said.join(", ")));
+    }
+
+    if let Some(project) = it.project {
+        let service = project
+            .services
+            .iter()
+            .find(|it| Some(it.name.as_str()) == container.compose_service());
+        if let Some(waits) = service.map(|it| &it.depends_on).filter(|it| !it.is_empty()) {
+            lines.push(format!("Waits for: {}", waits.join(", ")));
+        }
+        let others: Vec<String> = project
+            .containers()
+            .into_iter()
+            .filter(|it| !it.is_one_off() && it.id != container.id)
+            .map(|it| {
+                let name = it.compose_service().map_or_else(|| it.name(), str::to_owned);
+                format!("{name} {}", it.status)
+            })
+            .collect();
+        if !others.is_empty() {
+            lines.push(format!("Other services: {}", others.join("; ")));
+        }
+    }
+    let files: Vec<String> = match it.project {
+        Some(project) => project.config_files.clone(),
+        None => container
+            .label("com.docker.compose.project.config_files")
+            .map(|it| it.split(',').filter(|it| !it.is_empty()).map(str::to_owned).collect())
+            .unwrap_or_default(),
+    };
+    let folder = match it.project {
+        Some(project) => project.working_dir.clone(),
+        None => container.compose_working_dir().map(str::to_owned),
+    };
+    if !files.is_empty() {
+        let run = folder.map(|it| format!(" — run in {it}")).unwrap_or_default();
+        lines.push(format!("Compose files: {}{run}", files.join(", ")));
+    } else if let Some(folder) = folder {
+        lines.push(format!("Compose folder: {folder}"));
+    }
+    lines.push(format!("Engine: {}", it.engine));
+    if it.logs == Some(0) {
+        lines.push("It wrote no log lines.".into());
+    }
+    if !env.is_empty() {
+        let mut said: Vec<String> = env
+            .iter()
+            .take(MAX_ENV)
+            .map(|(key, value)| format!("  {key}={}", scrubbed(&masked_value(key, value))))
+            .collect();
+        if env.len() > MAX_ENV {
+            said.push(format!("  … {} more", env.len() - MAX_ENV));
+        }
+        lines.push(format!("Env:\n{}", said.join("\n")));
+    }
+    mask_urls(&lines.join("\n"))
+}
+
+/// A binding as `HostIp:HostPort→port`: `3000→3000`, `127.0.0.1:5432→5432`,
+/// `a port the engine picks→9229`.
+fn spoken(binding: &PortBinding, key: &str) -> String {
+    let (port, proto) = match key.split_once('/') {
+        Some((port, proto)) if proto != "tcp" => (port, format!("/{proto}")),
+        Some((port, _)) => (port, String::new()),
+        None => (key, String::new()),
+    };
+    let address =
+        non_empty(binding.host_ip.as_deref()).filter(|it| !matches!(*it, "0.0.0.0" | "::"));
+    let host = match non_empty(binding.host_port.as_deref()) {
+        Some(port) => format!("{}{port}", address.map(|it| format!("{it}:")).unwrap_or_default()),
+        None => format!(
+            "{}a port the engine picks",
+            address.map(|it| format!("{it}, ")).unwrap_or_default()
+        ),
+    };
+    format!("{host}→{port}{proto}")
+}
+
+fn state_line(
+    container: &ContainerSummary,
+    detail: &ContainerDetail,
+    trouble: Option<&Trouble>,
+    code: Option<i64>,
+) -> String {
+    let finished =
+        non_empty(detail.state.finished_at.as_deref()).filter(|it| !it.starts_with("0001"));
+    match container.container_state() {
+        ContainerState::Exited => format!(
+            "exited{}{}",
+            code.map(|it| format!(" ({it})")).unwrap_or_default(),
+            finished.map(|it| format!(" at {it}")).unwrap_or_default()
+        ),
+        ContainerState::Restarting => match trouble {
+            Some(Trouble::Restarting(Some(exit))) => format!("restarting — last exit {exit}"),
+            _ => format!(
+                "restarting{}",
+                code.map(|it| format!(" — last exit {it}")).unwrap_or_default()
+            ),
+        },
+        ContainerState::Running => "running".into(),
+        ContainerState::Created => "created, never started".into(),
+        ContainerState::Dead => {
+            format!("dead{}", code.map(|it| format!(" ({it})")).unwrap_or_default())
+        }
+        _ => container.state.clone(),
+    }
 }

@@ -1140,6 +1140,38 @@ fn the_guard_is_the_persons_to_turn_off(cx: &mut TestAppContext) {
     assert_eq!(told(), [true, false, true]);
 }
 
+/// By hand it is on without a question, and only while the pane has the keyboard.
+#[gpui::test]
+fn the_guard_is_the_persons_to_leave_on(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    let (asking, told) = guarded(&pane, cx);
+    let told = || told.lock().unwrap().clone();
+    let said = Arc::new(Mutex::new(0));
+    let counts = said.clone();
+    let _subscription = cx.update(|_, cx| {
+        cx.subscribe(&pane, move |_, event, _| {
+            *counts.lock().unwrap() += usize::from(matches!(event, PaneEvent::Guarded));
+        })
+    });
+    apply(&pane, |settings| settings.secure_input = true, cx);
+    assert_eq!(told(), [true], "at once");
+    // A question that comes and goes changes nothing.
+    for is_asked in [true, false] {
+        asking.store(is_asked, Ordering::SeqCst);
+        a_while(cx);
+        assert_eq!(told(), [true]);
+    }
+    cx.deactivate_window();
+    assert_eq!(told(), [true, false]);
+    cx.update(|window, _| window.activate_window());
+    a_while(cx);
+    assert_eq!(told(), [true, false, true]);
+    apply(&pane, |settings| settings.secure_input = false, cx);
+    a_while(cx);
+    assert_eq!(told(), [true, false, true, false]);
+    assert_eq!(*said.lock().unwrap(), 4);
+}
+
 #[gpui::test]
 fn a_pane_that_goes_lets_the_keyboard_go(cx: &mut TestAppContext) {
     let (pane, cx) = open(cx);

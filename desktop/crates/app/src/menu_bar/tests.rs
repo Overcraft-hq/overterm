@@ -59,8 +59,8 @@ fn key_of(name: &str, cx: &App) -> Option<String> {
 #[gpui::test]
 fn no_line_is_there_twice(cx: &mut TestAppContext) {
     cx.update(|cx| bind(&[], cx));
-    // A Mac has two more, to hide apps.
-    let count = if cfg!(target_os = "macos") { 105 } else { 103 };
+    // A Mac has three more, to hide apps and for its secure keyboard entry.
+    let count = if cfg!(target_os = "macos") { 117 } else { 114 };
     let mut names: Vec<String> = lines().into_iter().map(|it| it.0).collect();
     assert_eq!(names.len(), count);
     names.sort();
@@ -303,7 +303,8 @@ fn whoever_does_it_says_when(cx: &mut TestAppContext) {
         "Move Group to New Window",
     ]);
     // These are heard of once the app has begun.
-    let begun = [taking::NAME];
+    let secure = cfg!(target_os = "macos").then_some("Secure Keyboard Entry");
+    let begun = secure.into_iter().chain([taking::NAME]);
     let all = known.chain(groups).chain(panes).chain(window).chain(steps).chain(begun);
     let mut all: Vec<String> = all.map(str::to_owned).chain(numbered).collect();
     let mut grey = grey;

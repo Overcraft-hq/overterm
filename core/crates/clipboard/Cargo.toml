@@ -10,10 +10,16 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+overterm-database-sqlite = { path = "../database-sqlite" }
 overterm-masking = { path = "../masking" }
 regex.workspace = true
 unicode-segmentation.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["fs"] }
+
 [dev-dependencies]
+base64.workspace = true
 overterm-answers = { path = "../answers" }
 serde_json.workspace = true
+tempfile.workspace = true

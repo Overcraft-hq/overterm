@@ -5,9 +5,15 @@
 //! kept. A snippet is added at the end of its list with every other byte of
 //! the file kept, so the commit's diff is the new entry alone.
 
+use std::fs::{self, File};
+use std::hash::{BuildHasher, Hasher};
+use std::io::{self, Read as _, Write as _};
+use std::path::Path;
+
 use serde_json::Value;
 
 use crate::WriteConfirmation;
+use crate::files::{is_link_refusal, open_no_follow, said};
 
 /// Where the file is, relative to the checkout's root.
 pub const FOLDER_NAME: &str = ".overterm";
@@ -464,4 +470,169 @@ impl WriteError {
             WriteError::Failed(why) => format!("{RELATIVE_PATH} couldn't be written: {why}"),
         }
     }
+}
+
+/// What the file in a checkout holds, as [`read`] found it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Read {
+    Missing,
+    Contents(Contents),
+    Broken(Problem),
+    /// There, but not read: a link, not a plain file, too large.
+    Refused(String),
+}
+
+/// The checkout's file, read once.
+pub fn read(root: &Path) -> Read {
+    match bytes(root) {
+        Ok(None) => Read::Missing,
+        Ok(Some(bytes)) => match parse(&bytes) {
+            Ok(contents) => Read::Contents(contents),
+            Err(problem) => Read::Broken(problem),
+        },
+        Err(why) => Read::Refused(why),
+    }
+}
+
+/// The file's bytes: none when there is none. Opened without following a
+/// link — neither `.overterm` nor the file may be one — and never past
+/// [`MAX_BYTES`]. `Err`: a sentence, when it is there but won't be read.
+pub fn bytes(root: &Path) -> Result<Option<Vec<u8>>, String> {
+    let folder = root.join(FOLDER_NAME);
+    let Ok(facts) = fs::symlink_metadata(&folder) else { return Ok(None) };
+    if !facts.is_dir() {
+        return Err(format!("{FOLDER_NAME} is a link or not a folder: it isn't read."));
+    }
+    let path = folder.join(FILE_NAME);
+    let file = match open_no_follow(&path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) if is_link_refusal(&error, &path) => {
+            return Err(format!("{RELATIVE_PATH} is a link: it isn't read."));
+        }
+        Err(error) => return Err(format!("{RELATIVE_PATH} can't be read ({}).", said(&error))),
+    };
+    let facts = file.metadata().ok().filter(fs::Metadata::is_file);
+    let Some(facts) = facts else {
+        return Err(format!("{RELATIVE_PATH} isn't a plain file: it isn't read."));
+    };
+    if facts.len() > MAX_BYTES {
+        return Err(format!(
+            "{RELATIVE_PATH} is larger than {} KB: it isn't read.",
+            MAX_BYTES / 1024
+        ));
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_BYTES)
+        .read_to_end(&mut bytes)
+        .map_err(|_| format!("{RELATIVE_PATH} can't be read."))?;
+    Ok(Some(bytes))
+}
+
+/// Adds `snippet` to the checkout's file, which is made — and its folder —
+/// when there is none. Only that one file is ever written: the folder and
+/// the file must be a plain folder and a plain file inside `root` (never a
+/// link), and the new text goes to a file beside it, renamed over it. Only
+/// after the person was asked ([`question`]).
+pub fn add(snippet: &RepoSnippet, root: &Path) -> Result<(), WriteError> {
+    let folder = root.join(FOLDER_NAME);
+    let target = folder.join(FILE_NAME);
+    let existing = bytes(root).map_err(WriteError::Refused)?;
+    if let Some(existing) = &existing {
+        let contents = parse(existing).map_err(WriteError::Broken)?;
+        if contents
+            .snippets
+            .iter()
+            .any(|it| it.name == snippet.name && it.command == snippet.command)
+        {
+            return Err(WriteError::AlreadyThere);
+        }
+    }
+    let text = existing.as_deref().map(String::from_utf8_lossy).unwrap_or_default();
+    let Some(written) = adding(snippet, &text) else {
+        return Err(WriteError::Refused(format!(
+            "{RELATIVE_PATH} isn't laid out as one object with a \"snippets\" list."
+        )));
+    };
+    match fs::symlink_metadata(&folder) {
+        Err(_) => make_folder(&folder).map_err(|error| WriteError::Failed(said(&error)))?,
+        Ok(facts) if !facts.is_dir() => {
+            return Err(WriteError::Refused(format!("{FOLDER_NAME} is a link or not a folder.")));
+        }
+        Ok(_) => {}
+    }
+    // The folder is the checkout's own, not one a link elsewhere names.
+    let inside = match (fs::canonicalize(root), fs::canonicalize(&folder)) {
+        (Ok(root), Ok(folder)) => folder == root.join(FOLDER_NAME),
+        _ => false,
+    };
+    if !inside {
+        return Err(WriteError::Refused(format!("{FOLDER_NAME} isn't inside the checkout.")));
+    }
+    let mode = existing.as_ref().and_then(|_| mode_of(&target)).unwrap_or(0o644);
+    let temporary = folder.join(format!(
+        ".{FILE_NAME}.{}.{}.tmp",
+        std::process::id(),
+        std::collections::hash_map::RandomState::new().build_hasher().finish() as u32
+    ));
+    let mut file =
+        create_new(&temporary, mode).map_err(|error| WriteError::Failed(said(&error)))?;
+    let wrote = file.write_all(written.as_bytes()).is_ok()
+        && set_mode(&file, mode).is_ok()
+        && file.sync_all().is_ok();
+    drop(file);
+    if !wrote {
+        let _ = fs::remove_file(&temporary);
+        return Err(WriteError::Failed("the new text couldn't be written.".into()));
+    }
+    fs::rename(&temporary, &target).map_err(|error| {
+        let _ = fs::remove_file(&temporary);
+        WriteError::Failed(said(&error))
+    })
+}
+
+fn make_folder(folder: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    return std::os::unix::fs::DirBuilderExt::mode(&mut fs::DirBuilder::new(), 0o755)
+        .create(folder);
+    #[cfg(not(unix))]
+    fs::create_dir(folder)
+}
+
+/// A file's permission bits, read without following a link.
+#[cfg(unix)]
+fn mode_of(path: &Path) -> Option<u32> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::symlink_metadata(path).ok().map(|it| it.permissions().mode() & 0o777)
+}
+
+#[cfg(not(unix))]
+fn mode_of(_: &Path) -> Option<u32> {
+    None
+}
+
+/// A new file, never one that is there or a link, made with `mode`.
+fn create_new(path: &Path, mode: u32) -> io::Result<File> {
+    let mut options = File::options();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(mode).custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32);
+    }
+    #[cfg(not(unix))]
+    let _ = mode;
+    options.open(path)
+}
+
+/// `mode` itself, whatever the umask took from it.
+#[cfg(unix)]
+fn set_mode(file: &File, mode: u32) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    file.set_permissions(fs::Permissions::from_mode(mode))
+}
+
+#[cfg(not(unix))]
+fn set_mode(_: &File, _: u32) -> io::Result<()> {
+    Ok(())
 }

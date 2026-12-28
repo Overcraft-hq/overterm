@@ -89,11 +89,16 @@ impl Step {
             return false;
         }
         let places: Vec<_> = self.places().collect();
-        let goes_on = places.iter().zip(next).all(|(place, change)| {
+        let goes_on = places.iter().zip(next).enumerate().all(|(index, (place, change))| {
             let Range { start, end } = change.range;
             let inside = place.start <= start && end <= place.end;
             let beside = place.is_empty() && (end == place.start || start == place.start);
-            inside || (beside && change.text.is_empty())
+            // What it takes out beside is of the text this step left as it
+            // was: not of another place's, which this one's range can't hold.
+            let after = index.checked_sub(1).map_or(0, |before| places[before].end);
+            let until = places.get(index + 1).map_or(usize::MAX, |next| next.start);
+            let between = after <= start && end <= until;
+            inside || (beside && between && change.text.is_empty())
         });
         if !goes_on {
             return false;

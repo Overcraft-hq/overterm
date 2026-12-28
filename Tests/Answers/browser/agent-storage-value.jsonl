@@ -1,0 +1,12 @@
+{"answer":{"secret":false,"shown":"dark"},"input":{"key":"theme","value":"dark"}}
+{"answer":{"secret":true,"shown":"••••••"},"input":{"key":"authToken","value":"abc123"}}
+{"answer":{"secret":true,"shown":"••••••"},"input":{"key":"api_key","value":"k"}}
+{"answer":{"secret":true,"shown":""},"input":{"key":"password","value":""}}
+{"answer":{"secret":false,"shown":"{\"name\":\"Ada\"}"},"input":{"key":"user","value":"{\"name\":\"Ada\"}"}}
+{"answer":{"secret":false,"shown":"postgres://ada:••••••@db.test/app"},"input":{"key":"db","value":"postgres://ada:hunter2@db.test/app"}}
+{"answer":{"secret":false,"shown":"Bearer ••••••"},"input":{"key":"note","value":"Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJlLXNpZ25hdHVyZQ"}}
+{"answer":{"secret":false,"shown":"abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab… (600 characters)"},"input":{"key":"long","value":"abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab"}}
+{"answer":{"secret":true,"shown":"••••••"},"input":{"key":"pin","value":"1234"}}
+{"answer":{"secret":true,"shown":"••••••"},"input":{"key":"session","value":"s"}}
+{"answer":{"secret":false,"shown":"3 items"},"input":{"key":"cart","value":"3 items"}}
+{"answer":{"secret":false,"shown":"999999"},"input":{"key":"otp_code","value":"999999"}}

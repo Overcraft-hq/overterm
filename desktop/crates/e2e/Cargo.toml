@@ -1,0 +1,17 @@
+[package]
+name = "overterm-e2e"
+description = "The app tried end to end from inside: scenarios an area a folder, what each checks, the runner, and what the window gives them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+overterm-platform = { path = "../../../core/crates/platform" }
+# The commands a scenario may perform, by id: the menus' and the keys'.
+overterm-settings = { path = "../../../core/crates/settings" }
+# What a scenario reads of the files the app writes (session.json).
+serde_json.workspace = true

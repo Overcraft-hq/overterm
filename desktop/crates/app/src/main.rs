@@ -8,11 +8,14 @@ mod agents;
 mod appearance;
 mod asking;
 mod awake;
+mod browsing;
 mod checkouts;
 mod config;
 #[cfg(feature = "diagnose")]
 mod diagnose;
 mod document;
+#[cfg(test)]
+mod e2e;
 mod earlier;
 mod editing;
 #[cfg(target_os = "macos")]
@@ -49,7 +52,7 @@ use overterm_platform::process::{Processes, warden};
 use overterm_terminal::Launch;
 use overterm_window::Where;
 use overterm_window::commands::NewWindow;
-use settings::{KeysChanged, Settings};
+use settings::{Changed, KeysChanged, Settings};
 use std::sync::Arc;
 use std::time::Duration;
 use taking::{FromOverterm, Taking};
@@ -81,6 +84,12 @@ fn open(
     let settings = Settings::open(&launch.platform, cx);
     let configuration = Configuration::open(&launch.platform, &settings, cx);
     appearance::thicken(configuration.read(cx).thickens(), launch.platform.is_isolated());
+    appearance::moves(&settings, &launch.platform, cx);
+    let platform = launch.platform.clone();
+    cx.subscribe(&settings, move |settings, _: &Changed, cx| {
+        appearance::moves(&settings, &platform, cx);
+    })
+    .detach();
     bind_keys(&settings, &configuration, cx);
     let own = settings.clone();
     cx.observe(&configuration, move |configuration, cx| bind_keys(&own, &configuration, cx))
@@ -113,6 +122,20 @@ fn open(
     let shell = editing.launch.own_shell(editing.configuration.read(cx).settings());
     if let Some(shell) = shell.filter(|_| !editing.launch.platform.is_isolated()) {
         editing.agents.update(cx, |it, cx| it.asks_the_shell(shell, cx));
+    }
+    if cfg!(target_os = "macos") {
+        let own = editing.settings.clone();
+        cx.on_action(move |_: &menu_bar::SecureKeyboardEntry, cx| {
+            config::toggle_secure_entry(&own, cx);
+        });
+        // The tick in the menu.
+        let of = editing.configuration.clone();
+        let ticks = move |own: Entity<Settings>, Changed(keys): &Changed, cx: &mut App| {
+            if keys.contains(config::SECURE) {
+                bind_keys(&own, &of, cx);
+            }
+        };
+        cx.subscribe(&editing.settings, ticks).detach();
     }
     // With no window in front there is still a menu to ask for one.
     let another = editing.clone();
@@ -200,6 +223,7 @@ fn bind_keys(settings: &Entity<Settings>, configuration: &Entity<Configuration>,
     overterm_window::bind_keys(&keybinds, &host::PANELS, cx);
     overterm_editor::bind_keys(cx);
     overterm_preview::bind_keys(cx);
+    overterm_browser_column::bind_keys(cx);
     document::bind_keys(cx);
     if quits || chosen::is_chosen("app.quit", cx) {
         let key = if cfg!(target_os = "macos") { "cmd-q" } else { "ctrl-shift-q" };
@@ -219,7 +243,12 @@ fn bind_keys(settings: &Entity<Settings>, configuration: &Entity<Configuration>,
     }
     // Each line is given its key as the bar is made.
     if cfg!(target_os = "macos") {
-        cx.set_menus(menu_bar::menus());
+        if chosen::is_chosen("app.secureKeyboardEntry", cx) {
+            let (id, none) = ("app.secureKeyboardEntry", Keybinds::new());
+            cx.bind_keys(menu_bar::own(id, "", menu_bar::SecureKeyboardEntry, &none, cx));
+        }
+        let is_secure = settings.read(cx).is_on(config::SECURE);
+        cx.set_menus(menu_bar::made(is_secure));
     }
 }
 

@@ -1,0 +1,326 @@
+{"answer":{"account":"Database it signs in to (admin if empty)","account-fill":"shop","create-databases":false,"create-roles":false,"grant-kinds":[{"fields":[["Database","database"]],"title":"Database"}],"grant-option":false,"grants-note":null,"login":false,"no-grants":"No roles of its own.","noun":"User","password-note":"The password is sent once, inside the command, over this connection — TLS keeps it off the wire in the clear. The server keeps only its SCRAM verifiers; nothing is kept here.","sql":false,"superuser":null,"valid-until":false},"input":{"form":"mongo"}}
+{"answer":[{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"createUser\": \"ann\", \"roles\": [], \"pwd\": \"••••••••\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"createUser\": \"ann\", \"roles\": [], \"pwd\": \"s3cret'\" })"}],"input":{"create":"plain"}}
+{"answer":[{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"createUser\": \" Ann_1$# \", \"roles\": [], \"pwd\": \"••••••••\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"createUser\": \" Ann_1$# \", \"roles\": [], \"pwd\": \"p\\\\w\" })"}],"input":{"create":"mixed"}}
+{"answer":{"refused":"A password, please."},"input":{"create":"no-password"}}
+{"answer":{"refused":"A password, please."},"input":{"create":"role"}}
+{"answer":[{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"createUser\": \"readers\", \"roles\": [], \"pwd\": \"••••••••\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"createUser\": \"readers\", \"roles\": [], \"pwd\": \"x\" })"}],"input":{"create":"role-password"}}
+{"answer":[{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"createUser\": \"ann\", \"roles\": [], \"pwd\": \"••••••••\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"createUser\": \"ann\", \"roles\": [], \"pwd\": \"x\" })"}],"input":{"create":"dated"}}
+{"answer":[{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"createUser\": \"ann\", \"roles\": [], \"pwd\": \"••••••••\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"createUser\": \"ann\", \"roles\": [], \"pwd\": \"x\" })"}],"input":{"create":"bad-date"}}
+{"answer":[{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"createUser\": \"a\\\"b\", \"roles\": [], \"pwd\": \"••••••••\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"createUser\": \"a\\\"b\", \"roles\": [], \"pwd\": \"x\" })"}],"input":{"create":"quoted"}}
+{"answer":[{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"createUser\": \"ann\", \"roles\": [], \"pwd\": \"••••••••\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"createUser\": \"ann\", \"roles\": [], \"pwd\": \"x\\\"y\" })"}],"input":{"create":"quoted-password"}}
+{"answer":{"refused":"A name, please."},"input":{"create":"blank"}}
+{"answer":[{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"createUser\": \"Ünal\", \"roles\": [], \"pwd\": \"••••••••\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"createUser\": \"Ünal\", \"roles\": [], \"pwd\": \"ü\" })"}],"input":{"create":"unicode"}}
+{"answer":[{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"createUser\": \"1st\", \"roles\": [], \"pwd\": \"••••••••\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"createUser\": \"1st\", \"roles\": [], \"pwd\": \"x\" })"}],"input":{"create":"digit"}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"updateUser\": \"ann\", \"pwd\": \"••••••••\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"updateUser\": \"ann\", \"pwd\": \"n3w'\" })"},"input":{"password":"ann","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"ann","to":""}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"dropUser\": \"ann\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"dropUser\": \"ann\" })"},"input":{"drop":"ann"}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"readers\", \"db\": \"admin\" }] })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"readers\", \"db\": \"admin\" }] })"},"input":{"grant-role":"ann"}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"ann\", \"db\": \"admin\" }] })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"ann\", \"db\": \"admin\" }] })"},"input":{"role-of":"ann"}}
+{"answer":true,"input":{"offers":"password","on":"ann"}}
+{"answer":true,"input":{"offers":"grant","on":"ann"}}
+{"answer":true,"input":{"offers":"grant-role","on":"ann"}}
+{"answer":true,"input":{"offers":"drop","on":"ann"}}
+{"answer":["readers","DBA"],"input":{"role-candidates":"ann"}}
+{"answer":null,"input":{"from":"ann","revoke":0}}
+{"answer":null,"input":{"from":"ann","revoke":1}}
+{"answer":null,"input":{"from":"ann","revoke":2}}
+{"answer":null,"input":{"from":"ann","revoke":3}}
+{"answer":null,"input":{"from":"ann","revoke":4}}
+{"answer":null,"input":{"from":"ann","revoke":5}}
+{"answer":null,"input":{"from":"ann","revoke":6}}
+{"answer":null,"input":{"from":"ann","revoke":7}}
+{"answer":null,"input":{"from":"ann","revoke":8}}
+{"answer":null,"input":{"from":"ann","revoke":9}}
+{"answer":null,"input":{"from":"ann","revoke":10}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"updateUser\": \"mixed Case\", \"pwd\": \"••••••••\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"updateUser\": \"mixed Case\", \"pwd\": \"n3w'\" })"},"input":{"password":"mixed Case","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"mixed Case","to":""}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"dropUser\": \"mixed Case\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"dropUser\": \"mixed Case\" })"},"input":{"drop":"mixed Case"}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"mixed Case\", \"roles\": [{ \"role\": \"readers\", \"db\": \"admin\" }] })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"mixed Case\", \"roles\": [{ \"role\": \"readers\", \"db\": \"admin\" }] })"},"input":{"grant-role":"mixed Case"}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"mixed Case\", \"db\": \"admin\" }] })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"mixed Case\", \"db\": \"admin\" }] })"},"input":{"role-of":"mixed Case"}}
+{"answer":true,"input":{"offers":"password","on":"mixed Case"}}
+{"answer":true,"input":{"offers":"grant","on":"mixed Case"}}
+{"answer":true,"input":{"offers":"grant-role","on":"mixed Case"}}
+{"answer":true,"input":{"offers":"drop","on":"mixed Case"}}
+{"answer":["readers","DBA"],"input":{"role-candidates":"mixed Case"}}
+{"answer":null,"input":{"from":"mixed Case","revoke":0}}
+{"answer":null,"input":{"from":"mixed Case","revoke":1}}
+{"answer":null,"input":{"from":"mixed Case","revoke":2}}
+{"answer":null,"input":{"from":"mixed Case","revoke":3}}
+{"answer":null,"input":{"from":"mixed Case","revoke":4}}
+{"answer":null,"input":{"from":"mixed Case","revoke":5}}
+{"answer":null,"input":{"from":"mixed Case","revoke":6}}
+{"answer":null,"input":{"from":"mixed Case","revoke":7}}
+{"answer":null,"input":{"from":"mixed Case","revoke":8}}
+{"answer":null,"input":{"from":"mixed Case","revoke":9}}
+{"answer":null,"input":{"from":"mixed Case","revoke":10}}
+{"answer":{"refused":"A role has no password."},"input":{"password":"role","to":"n3w'"}}
+{"answer":{"refused":"A role has no password."},"input":{"password":"role","to":""}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"dropRole\": \"readers\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"dropRole\": \"readers\" })"},"input":{"drop":"role"}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToRole\": \"readers\", \"roles\": [{ \"role\": \"readers\", \"db\": \"admin\" }] })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToRole\": \"readers\", \"roles\": [{ \"role\": \"readers\", \"db\": \"admin\" }] })"},"input":{"grant-role":"role"}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"readers\", \"db\": \"admin\" }] })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"readers\", \"db\": \"admin\" }] })"},"input":{"role-of":"role"}}
+{"answer":false,"input":{"offers":"password","on":"role"}}
+{"answer":true,"input":{"offers":"grant","on":"role"}}
+{"answer":true,"input":{"offers":"grant-role","on":"role"}}
+{"answer":true,"input":{"offers":"drop","on":"role"}}
+{"answer":["DBA"],"input":{"role-candidates":"role"}}
+{"answer":null,"input":{"from":"role","revoke":0}}
+{"answer":null,"input":{"from":"role","revoke":1}}
+{"answer":null,"input":{"from":"role","revoke":2}}
+{"answer":null,"input":{"from":"role","revoke":3}}
+{"answer":null,"input":{"from":"role","revoke":4}}
+{"answer":null,"input":{"from":"role","revoke":5}}
+{"answer":null,"input":{"from":"role","revoke":6}}
+{"answer":null,"input":{"from":"role","revoke":7}}
+{"answer":null,"input":{"from":"role","revoke":8}}
+{"answer":null,"input":{"from":"role","revoke":9}}
+{"answer":null,"input":{"from":"role","revoke":10}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"updateUser\": \"default\", \"pwd\": \"••••••••\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"updateUser\": \"default\", \"pwd\": \"n3w'\" })"},"input":{"password":"config","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"config","to":""}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"dropUser\": \"default\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"dropUser\": \"default\" })"},"input":{"drop":"config"}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"default\", \"roles\": [{ \"role\": \"readers\", \"db\": \"admin\" }] })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"default\", \"roles\": [{ \"role\": \"readers\", \"db\": \"admin\" }] })"},"input":{"grant-role":"config"}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"default\", \"db\": \"admin\" }] })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"default\", \"db\": \"admin\" }] })"},"input":{"role-of":"config"}}
+{"answer":true,"input":{"offers":"password","on":"config"}}
+{"answer":true,"input":{"offers":"grant","on":"config"}}
+{"answer":true,"input":{"offers":"grant-role","on":"config"}}
+{"answer":true,"input":{"offers":"drop","on":"config"}}
+{"answer":["readers","DBA"],"input":{"role-candidates":"config"}}
+{"answer":null,"input":{"from":"config","revoke":0}}
+{"answer":null,"input":{"from":"config","revoke":1}}
+{"answer":null,"input":{"from":"config","revoke":2}}
+{"answer":null,"input":{"from":"config","revoke":3}}
+{"answer":null,"input":{"from":"config","revoke":4}}
+{"answer":null,"input":{"from":"config","revoke":5}}
+{"answer":null,"input":{"from":"config","revoke":6}}
+{"answer":null,"input":{"from":"config","revoke":7}}
+{"answer":null,"input":{"from":"config","revoke":8}}
+{"answer":null,"input":{"from":"config","revoke":9}}
+{"answer":null,"input":{"from":"config","revoke":10}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"updateUser\": \"ldapper\", \"pwd\": \"••••••••\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"updateUser\": \"ldapper\", \"pwd\": \"n3w'\" })"},"input":{"password":"ldap","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"ldap","to":""}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"dropUser\": \"ldapper\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"dropUser\": \"ldapper\" })"},"input":{"drop":"ldap"}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"ldapper\", \"roles\": [{ \"role\": \"readers\", \"db\": \"admin\" }] })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"ldapper\", \"roles\": [{ \"role\": \"readers\", \"db\": \"admin\" }] })"},"input":{"grant-role":"ldap"}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"ldapper\", \"db\": \"admin\" }] })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"ldapper\", \"db\": \"admin\" }] })"},"input":{"role-of":"ldap"}}
+{"answer":true,"input":{"offers":"password","on":"ldap"}}
+{"answer":true,"input":{"offers":"grant","on":"ldap"}}
+{"answer":true,"input":{"offers":"grant-role","on":"ldap"}}
+{"answer":true,"input":{"offers":"drop","on":"ldap"}}
+{"answer":["readers","DBA"],"input":{"role-candidates":"ldap"}}
+{"answer":null,"input":{"from":"ldap","revoke":0}}
+{"answer":null,"input":{"from":"ldap","revoke":1}}
+{"answer":null,"input":{"from":"ldap","revoke":2}}
+{"answer":null,"input":{"from":"ldap","revoke":3}}
+{"answer":null,"input":{"from":"ldap","revoke":4}}
+{"answer":null,"input":{"from":"ldap","revoke":5}}
+{"answer":null,"input":{"from":"ldap","revoke":6}}
+{"answer":null,"input":{"from":"ldap","revoke":7}}
+{"answer":null,"input":{"from":"ldap","revoke":8}}
+{"answer":null,"input":{"from":"ldap","revoke":9}}
+{"answer":null,"input":{"from":"ldap","revoke":10}}
+{"answer":{"refused":"A role has no password."},"input":{"password":"oracles","to":"n3w'"}}
+{"answer":{"refused":"A role has no password."},"input":{"password":"oracles","to":""}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"dropRole\": \"DBA\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"dropRole\": \"DBA\" })"},"input":{"drop":"oracles"}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToRole\": \"DBA\", \"roles\": [{ \"role\": \"readers\", \"db\": \"admin\" }] })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToRole\": \"DBA\", \"roles\": [{ \"role\": \"readers\", \"db\": \"admin\" }] })"},"input":{"grant-role":"oracles"}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"DBA\", \"db\": \"admin\" }] })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"DBA\", \"db\": \"admin\" }] })"},"input":{"role-of":"oracles"}}
+{"answer":false,"input":{"offers":"password","on":"oracles"}}
+{"answer":true,"input":{"offers":"grant","on":"oracles"}}
+{"answer":true,"input":{"offers":"grant-role","on":"oracles"}}
+{"answer":true,"input":{"offers":"drop","on":"oracles"}}
+{"answer":["readers"],"input":{"role-candidates":"oracles"}}
+{"answer":null,"input":{"from":"oracles","revoke":0}}
+{"answer":null,"input":{"from":"oracles","revoke":1}}
+{"answer":null,"input":{"from":"oracles","revoke":2}}
+{"answer":null,"input":{"from":"oracles","revoke":3}}
+{"answer":null,"input":{"from":"oracles","revoke":4}}
+{"answer":null,"input":{"from":"oracles","revoke":5}}
+{"answer":null,"input":{"from":"oracles","revoke":6}}
+{"answer":null,"input":{"from":"oracles","revoke":7}}
+{"answer":null,"input":{"from":"oracles","revoke":8}}
+{"answer":null,"input":{"from":"oracles","revoke":9}}
+{"answer":null,"input":{"from":"oracles","revoke":10}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"updateUser\": \"we\\\"ird\", \"pwd\": \"••••••••\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"updateUser\": \"we\\\"ird\", \"pwd\": \"n3w'\" })"},"input":{"password":"quoted","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"quoted","to":""}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"dropUser\": \"we\\\"ird\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"dropUser\": \"we\\\"ird\" })"},"input":{"drop":"quoted"}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"we\\\"ird\", \"roles\": [{ \"role\": \"readers\", \"db\": \"admin\" }] })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"we\\\"ird\", \"roles\": [{ \"role\": \"readers\", \"db\": \"admin\" }] })"},"input":{"grant-role":"quoted"}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"we\\\"ird\", \"db\": \"admin\" }] })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"we\\\"ird\", \"db\": \"admin\" }] })"},"input":{"role-of":"quoted"}}
+{"answer":true,"input":{"offers":"password","on":"quoted"}}
+{"answer":true,"input":{"offers":"grant","on":"quoted"}}
+{"answer":true,"input":{"offers":"grant-role","on":"quoted"}}
+{"answer":true,"input":{"offers":"drop","on":"quoted"}}
+{"answer":["readers","DBA"],"input":{"role-candidates":"quoted"}}
+{"answer":null,"input":{"from":"quoted","revoke":0}}
+{"answer":null,"input":{"from":"quoted","revoke":1}}
+{"answer":null,"input":{"from":"quoted","revoke":2}}
+{"answer":null,"input":{"from":"quoted","revoke":3}}
+{"answer":null,"input":{"from":"quoted","revoke":4}}
+{"answer":null,"input":{"from":"quoted","revoke":5}}
+{"answer":null,"input":{"from":"quoted","revoke":6}}
+{"answer":null,"input":{"from":"quoted","revoke":7}}
+{"answer":null,"input":{"from":"quoted","revoke":8}}
+{"answer":null,"input":{"from":"quoted","revoke":9}}
+{"answer":null,"input":{"from":"quoted","revoke":10}}
+{"answer":{"refused":"A name, please."},"input":{"password":"blank","to":"n3w'"}}
+{"answer":{"refused":"A name, please."},"input":{"password":"blank","to":""}}
+{"answer":{"refused":"A name, please."},"input":{"drop":"blank"}}
+{"answer":{"refused":"A name, please."},"input":{"grant-role":"blank"}}
+{"answer":{"refused":"A role, please."},"input":{"role-of":"blank"}}
+{"answer":true,"input":{"offers":"password","on":"blank"}}
+{"answer":true,"input":{"offers":"grant","on":"blank"}}
+{"answer":true,"input":{"offers":"grant-role","on":"blank"}}
+{"answer":true,"input":{"offers":"drop","on":"blank"}}
+{"answer":["readers","DBA"],"input":{"role-candidates":"blank"}}
+{"answer":null,"input":{"from":"blank","revoke":0}}
+{"answer":null,"input":{"from":"blank","revoke":1}}
+{"answer":null,"input":{"from":"blank","revoke":2}}
+{"answer":null,"input":{"from":"blank","revoke":3}}
+{"answer":null,"input":{"from":"blank","revoke":4}}
+{"answer":null,"input":{"from":"blank","revoke":5}}
+{"answer":null,"input":{"from":"blank","revoke":6}}
+{"answer":null,"input":{"from":"blank","revoke":7}}
+{"answer":null,"input":{"from":"blank","revoke":8}}
+{"answer":null,"input":{"from":"blank","revoke":9}}
+{"answer":null,"input":{"from":"blank","revoke":10}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"updateUser\": \"ann\", \"pwd\": \"••••••••\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"updateUser\": \"ann\", \"pwd\": \"n3w'\" })"},"input":{"password":"member","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"member","to":""}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"dropUser\": \"ann\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"dropUser\": \"ann\" })"},"input":{"drop":"member"}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"readers\", \"db\": \"admin\" }] })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"readers\", \"db\": \"admin\" }] })"},"input":{"grant-role":"member"}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"ann\", \"db\": \"admin\" }] })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"ann\", \"db\": \"admin\" }] })"},"input":{"role-of":"member"}}
+{"answer":true,"input":{"offers":"password","on":"member"}}
+{"answer":true,"input":{"offers":"grant","on":"member"}}
+{"answer":true,"input":{"offers":"grant-role","on":"member"}}
+{"answer":true,"input":{"offers":"drop","on":"member"}}
+{"answer":["DBA"],"input":{"role-candidates":"member"}}
+{"answer":null,"input":{"from":"member","revoke":0}}
+{"answer":null,"input":{"from":"member","revoke":1}}
+{"answer":null,"input":{"from":"member","revoke":2}}
+{"answer":null,"input":{"from":"member","revoke":3}}
+{"answer":null,"input":{"from":"member","revoke":4}}
+{"answer":null,"input":{"from":"member","revoke":5}}
+{"answer":null,"input":{"from":"member","revoke":6}}
+{"answer":null,"input":{"from":"member","revoke":7}}
+{"answer":null,"input":{"from":"member","revoke":8}}
+{"answer":null,"input":{"from":"member","revoke":9}}
+{"answer":null,"input":{"from":"member","revoke":10}}
+{"answer":["database","shop"],"input":{"fields":["shop","orders"],"target":"Database"}}
+{"answer":["database","only"],"input":{"fields":["only"],"target":"Database"}}
+{"answer":["database",""],"input":{"fields":[],"target":"Database"}}
+{"answer":[],"input":{"privileges":"server"}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":0,"on":"server","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":0,"on":"server","option":true}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":1,"on":"server","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":1,"on":"server","option":true}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":2,"on":"server","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":2,"on":"server","option":true}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":3,"on":"server","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":3,"on":"server","option":true}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":4,"on":"server","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":4,"on":"server","option":true}}
+{"answer":["read","readWrite","dbAdmin","dbOwner","userAdmin"],"input":{"privileges":"database"}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"mixed Case\", \"roles\": [{ \"role\": \"read\", \"db\": \"shop\" }] })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"mixed Case\", \"roles\": [{ \"role\": \"read\", \"db\": \"shop\" }] })"},"input":{"grant":0,"on":"database","option":false}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"mixed Case\", \"roles\": [{ \"role\": \"read\", \"db\": \"shop\" }] })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"mixed Case\", \"roles\": [{ \"role\": \"read\", \"db\": \"shop\" }] })"},"input":{"grant":0,"on":"database","option":true}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"mixed Case\", \"roles\": [{ \"role\": \"readWrite\", \"db\": \"shop\" }, { \"role\": \"dbAdmin\", \"db\": \"shop\" }] })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"mixed Case\", \"roles\": [{ \"role\": \"readWrite\", \"db\": \"shop\" }, { \"role\": \"dbAdmin\", \"db\": \"shop\" }] })"},"input":{"grant":1,"on":"database","option":false}}
+{"answer":{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"mixed Case\", \"roles\": [{ \"role\": \"readWrite\", \"db\": \"shop\" }, { \"role\": \"dbAdmin\", \"db\": \"shop\" }] })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"grantRolesToUser\": \"mixed Case\", \"roles\": [{ \"role\": \"readWrite\", \"db\": \"shop\" }, { \"role\": \"dbAdmin\", \"db\": \"shop\" }] })"},"input":{"grant":1,"on":"database","option":true}}
+{"answer":{"refused":"SELECT isn't a role on shop."},"input":{"grant":2,"on":"database","option":false}}
+{"answer":{"refused":"SELECT isn't a role on shop."},"input":{"grant":2,"on":"database","option":true}}
+{"answer":{"refused":"Pick a role."},"input":{"grant":3,"on":"database","option":false}}
+{"answer":{"refused":"Pick a role."},"input":{"grant":3,"on":"database","option":true}}
+{"answer":{"refused":"NOPE isn't a role on shop."},"input":{"grant":4,"on":"database","option":false}}
+{"answer":{"refused":"NOPE isn't a role on shop."},"input":{"grant":4,"on":"database","option":true}}
+{"answer":[],"input":{"privileges":"table"}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":0,"on":"table","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":0,"on":"table","option":true}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":1,"on":"table","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":1,"on":"table","option":true}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":2,"on":"table","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":2,"on":"table","option":true}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":3,"on":"table","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":3,"on":"table","option":true}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":4,"on":"table","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":4,"on":"table","option":true}}
+{"answer":[],"input":{"privileges":"bare-table"}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":0,"on":"bare-table","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":0,"on":"bare-table","option":true}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":1,"on":"bare-table","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":1,"on":"bare-table","option":true}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":2,"on":"bare-table","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":2,"on":"bare-table","option":true}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":3,"on":"bare-table","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":3,"on":"bare-table","option":true}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":4,"on":"bare-table","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":4,"on":"bare-table","option":true}}
+{"answer":[],"input":{"privileges":"odd-table"}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":0,"on":"odd-table","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":0,"on":"odd-table","option":true}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":1,"on":"odd-table","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":1,"on":"odd-table","option":true}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":2,"on":"odd-table","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":2,"on":"odd-table","option":true}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":3,"on":"odd-table","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":3,"on":"odd-table","option":true}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":4,"on":"odd-table","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":4,"on":"odd-table","option":true}}
+{"answer":[],"input":{"privileges":"schema"}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":0,"on":"schema","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":0,"on":"schema","option":true}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":1,"on":"schema","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":1,"on":"schema","option":true}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":2,"on":"schema","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":2,"on":"schema","option":true}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":3,"on":"schema","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":3,"on":"schema","option":true}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":4,"on":"schema","option":false}}
+{"answer":{"refused":"MongoDB grants roles on a database."},"input":{"grant":4,"on":"schema","option":true}}
+{"answer":["read","readWrite","dbAdmin","dbOwner","userAdmin"],"input":{"privileges":"empty-database"}}
+{"answer":{"refused":"A database, please."},"input":{"grant":0,"on":"empty-database","option":false}}
+{"answer":{"refused":"A database, please."},"input":{"grant":0,"on":"empty-database","option":true}}
+{"answer":{"refused":"A database, please."},"input":{"grant":1,"on":"empty-database","option":false}}
+{"answer":{"refused":"A database, please."},"input":{"grant":1,"on":"empty-database","option":true}}
+{"answer":{"refused":"A database, please."},"input":{"grant":2,"on":"empty-database","option":false}}
+{"answer":{"refused":"A database, please."},"input":{"grant":2,"on":"empty-database","option":true}}
+{"answer":{"refused":"A database, please."},"input":{"grant":3,"on":"empty-database","option":false}}
+{"answer":{"refused":"A database, please."},"input":{"grant":3,"on":"empty-database","option":true}}
+{"answer":{"refused":"A database, please."},"input":{"grant":4,"on":"empty-database","option":false}}
+{"answer":{"refused":"A database, please."},"input":{"grant":4,"on":"empty-database","option":true}}
+{"answer":{"account":"Database it signs in to (admin if empty)","account-fill":"admin","create-databases":false,"create-roles":false,"grant-kinds":[{"fields":[["Database","database"]],"title":"Database"}],"grant-option":false,"grants-note":null,"login":false,"no-grants":"No roles of its own.","noun":"User","password-note":"The password is sent once, inside the command, over this connection — TLS keeps it off the wire in the clear. The server keeps only its SCRAM verifiers; nothing is kept here.","sql":false,"superuser":null,"valid-until":false},"input":{"form":"mongo-admin"}}
+{"answer":[{"shown":"db.getSiblingDB(\"shop\").runCommand({ \"createUser\": \"ann\", \"roles\": [], \"pwd\": \"••••••••\" })","sql":"db.getSiblingDB(\"shop\").runCommand({ \"createUser\": \"ann\", \"roles\": [], \"pwd\": \"pw\\\"x\" })"}],"input":{"create-in":"shop"}}
+{"answer":[{"shown":"db.getSiblingDB(\"shop\").runCommand({ \"createUser\": \"ann\", \"roles\": [], \"pwd\": \"••••••••\" })","sql":"db.getSiblingDB(\"shop\").runCommand({ \"createUser\": \"ann\", \"roles\": [], \"pwd\": \"pw\\\"x\" })"}],"input":{"create-in":" shop "}}
+{"answer":[{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"createUser\": \"ann\", \"roles\": [], \"pwd\": \"••••••••\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"createUser\": \"ann\", \"roles\": [], \"pwd\": \"pw\\\"x\" })"}],"input":{"create-in":"%"}}
+{"answer":[{"shown":"db.getSiblingDB(\"admin\").runCommand({ \"createUser\": \"ann\", \"roles\": [], \"pwd\": \"••••••••\" })","sql":"db.getSiblingDB(\"admin\").runCommand({ \"createUser\": \"ann\", \"roles\": [], \"pwd\": \"pw\\\"x\" })"}],"input":{"create-in":""}}
+{"answer":{"refused":"A database can't hold a NUL character."},"input":{"create-in":"a\u0000b"}}
+{"answer":{"shown":"db.getSiblingDB(\"shop\").runCommand({ \"updateUser\": \"ann\", \"pwd\": \"••••••••\" })","sql":"db.getSiblingDB(\"shop\").runCommand({ \"updateUser\": \"ann\", \"pwd\": \"n3w\" })"},"input":{"password-in":"shop"}}
+{"answer":{"shown":"db.getSiblingDB(\"shop\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"readWrite\", \"db\": \"shop\" }] })","sql":"db.getSiblingDB(\"shop\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"readWrite\", \"db\": \"shop\" }] })"},"input":{"mongo-grant":"one","to":"user"}}
+{"answer":{"shown":"db.getSiblingDB(\"shop\").runCommand({ \"grantRolesToRole\": \"auditors\", \"roles\": [{ \"role\": \"readWrite\", \"db\": \"shop\" }] })","sql":"db.getSiblingDB(\"shop\").runCommand({ \"grantRolesToRole\": \"auditors\", \"roles\": [{ \"role\": \"readWrite\", \"db\": \"shop\" }] })"},"input":{"mongo-grant":"one","to":"role"}}
+{"answer":{"shown":"db.getSiblingDB(\"shop\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"root\", \"db\": \"admin\" }, { \"role\": \"read\", \"db\": \"admin\" }] })","sql":"db.getSiblingDB(\"shop\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"root\", \"db\": \"admin\" }, { \"role\": \"read\", \"db\": \"admin\" }] })"},"input":{"mongo-grant":"admin","to":"user"}}
+{"answer":{"shown":"db.getSiblingDB(\"shop\").runCommand({ \"grantRolesToRole\": \"auditors\", \"roles\": [{ \"role\": \"root\", \"db\": \"admin\" }, { \"role\": \"read\", \"db\": \"admin\" }] })","sql":"db.getSiblingDB(\"shop\").runCommand({ \"grantRolesToRole\": \"auditors\", \"roles\": [{ \"role\": \"root\", \"db\": \"admin\" }, { \"role\": \"read\", \"db\": \"admin\" }] })"},"input":{"mongo-grant":"admin","to":"role"}}
+{"answer":{"refused":"root isn't a role on shop."},"input":{"mongo-grant":"not-here","to":"user"}}
+{"answer":{"refused":"root isn't a role on shop."},"input":{"mongo-grant":"not-here","to":"role"}}
+{"answer":{"refused":"Pick a role."},"input":{"mongo-grant":"none","to":"user"}}
+{"answer":{"refused":"Pick a role."},"input":{"mongo-grant":"none","to":"role"}}
+{"answer":{"refused":"A database, please."},"input":{"mongo-grant":"blank-db","to":"user"}}
+{"answer":{"refused":"A database, please."},"input":{"mongo-grant":"blank-db","to":"role"}}
+{"answer":{"shown":"db.getSiblingDB(\"shop\").runCommand({ \"revokeRolesFromUser\": \"ann\", \"roles\": [{ \"role\": \"readWrite\", \"db\": \"shop\" }] })","sql":"db.getSiblingDB(\"shop\").runCommand({ \"revokeRolesFromUser\": \"ann\", \"roles\": [{ \"role\": \"readWrite\", \"db\": \"shop\" }] })"},"input":{"from":"user","kind":"role","mongo-revoke":"readWrite@shop"}}
+{"answer":{"shown":"db.getSiblingDB(\"shop\").runCommand({ \"revokeRolesFromRole\": \"auditors\", \"roles\": [{ \"role\": \"readWrite\", \"db\": \"shop\" }] })","sql":"db.getSiblingDB(\"shop\").runCommand({ \"revokeRolesFromRole\": \"auditors\", \"roles\": [{ \"role\": \"readWrite\", \"db\": \"shop\" }] })"},"input":{"from":"role","kind":"role","mongo-revoke":"readWrite@shop"}}
+{"answer":null,"input":{"from":"user","kind":"database","mongo-revoke":"readWrite@shop"}}
+{"answer":null,"input":{"from":"role","kind":"database","mongo-revoke":"readWrite@shop"}}
+{"answer":{"shown":"db.getSiblingDB(\"shop\").runCommand({ \"revokeRolesFromUser\": \"ann\", \"roles\": [{ \"role\": \"root\", \"db\": \"admin\" }] })","sql":"db.getSiblingDB(\"shop\").runCommand({ \"revokeRolesFromUser\": \"ann\", \"roles\": [{ \"role\": \"root\", \"db\": \"admin\" }] })"},"input":{"from":"user","kind":"role","mongo-revoke":"root@admin"}}
+{"answer":{"shown":"db.getSiblingDB(\"shop\").runCommand({ \"revokeRolesFromRole\": \"auditors\", \"roles\": [{ \"role\": \"root\", \"db\": \"admin\" }] })","sql":"db.getSiblingDB(\"shop\").runCommand({ \"revokeRolesFromRole\": \"auditors\", \"roles\": [{ \"role\": \"root\", \"db\": \"admin\" }] })"},"input":{"from":"role","kind":"role","mongo-revoke":"root@admin"}}
+{"answer":null,"input":{"from":"user","kind":"database","mongo-revoke":"root@admin"}}
+{"answer":null,"input":{"from":"role","kind":"database","mongo-revoke":"root@admin"}}
+{"answer":{"shown":"db.getSiblingDB(\"shop\").runCommand({ \"revokeRolesFromUser\": \"ann\", \"roles\": [{ \"role\": \"odd@name\", \"db\": \"db\" }] })","sql":"db.getSiblingDB(\"shop\").runCommand({ \"revokeRolesFromUser\": \"ann\", \"roles\": [{ \"role\": \"odd@name\", \"db\": \"db\" }] })"},"input":{"from":"user","kind":"role","mongo-revoke":"odd@name@db"}}
+{"answer":{"shown":"db.getSiblingDB(\"shop\").runCommand({ \"revokeRolesFromRole\": \"auditors\", \"roles\": [{ \"role\": \"odd@name\", \"db\": \"db\" }] })","sql":"db.getSiblingDB(\"shop\").runCommand({ \"revokeRolesFromRole\": \"auditors\", \"roles\": [{ \"role\": \"odd@name\", \"db\": \"db\" }] })"},"input":{"from":"role","kind":"role","mongo-revoke":"odd@name@db"}}
+{"answer":null,"input":{"from":"user","kind":"database","mongo-revoke":"odd@name@db"}}
+{"answer":null,"input":{"from":"role","kind":"database","mongo-revoke":"odd@name@db"}}
+{"answer":null,"input":{"from":"user","kind":"role","mongo-revoke":"plain"}}
+{"answer":null,"input":{"from":"role","kind":"role","mongo-revoke":"plain"}}
+{"answer":null,"input":{"from":"user","kind":"database","mongo-revoke":"plain"}}
+{"answer":null,"input":{"from":"role","kind":"database","mongo-revoke":"plain"}}
+{"answer":null,"input":{"from":"user","kind":"role","mongo-revoke":"@admin"}}
+{"answer":null,"input":{"from":"role","kind":"role","mongo-revoke":"@admin"}}
+{"answer":null,"input":{"from":"user","kind":"database","mongo-revoke":"@admin"}}
+{"answer":null,"input":{"from":"role","kind":"database","mongo-revoke":"@admin"}}
+{"answer":{"shown":"db.getSiblingDB(\"shop\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"auditors\", \"db\": \"shop\" }] })","sql":"db.getSiblingDB(\"shop\").runCommand({ \"grantRolesToUser\": \"ann\", \"roles\": [{ \"role\": \"auditors\", \"db\": \"shop\" }] })"},"input":{"mongo-grant-role":"in-shop"}}
+{"answer":{"shown":"db.getSiblingDB(\"shop\").runCommand({ \"dropRole\": \"auditors\" })","sql":"db.getSiblingDB(\"shop\").runCommand({ \"dropRole\": \"auditors\" })"},"input":{"mongo-drop":"role-in-shop"}}
+{"answer":[{"attributes":["SCRAM-SHA-1","SCRAM-SHA-256","restricted by address"],"host":"admin","limit":null,"login":true,"member-of":["root@admin","read@admin"],"name":"admin","role":false,"superuser":true,"valid-until":null},{"attributes":[],"host":"admin","limit":null,"login":true,"member-of":["__system@admin"],"name":"sys","role":false,"superuser":true,"valid-until":null},{"attributes":[],"host":"shop","limit":null,"login":true,"member-of":[],"name":"amy","role":false,"superuser":false,"valid-until":null},{"attributes":["SCRAM-SHA-256"],"host":"shop","limit":null,"login":true,"member-of":["readWrite@shop"],"name":"zed","role":false,"superuser":false,"valid-until":null}],"input":{"mongo-users":"several"}}
+{"answer":[{"attributes":[],"host":"shop","limit":null,"login":false,"member-of":["read@shop"],"name":"auditors","role":true,"superuser":false,"valid-until":null},{"attributes":[],"host":"admin","limit":null,"login":false,"member-of":[],"name":"ops","role":true,"superuser":false,"valid-until":null}],"input":{"mongo-roles":"several"}}
+{"answer":[{"grantable":false,"kind":"role","object":"readWrite@shop","privileges":["granted role"],"target":null},{"grantable":false,"kind":"role","object":"clusterMonitor@admin","privileges":["granted role"],"target":null},{"grantable":false,"kind":"database","object":"shop","privileges":["find","insert","update"],"target":null},{"grantable":false,"kind":"collection","object":"shop.orders","privileges":["remove"],"target":null},{"grantable":false,"kind":"server","object":"cluster","privileges":["serverStatus"],"target":null},{"grantable":false,"kind":"server","object":"any resource","privileges":["anyAction"],"target":null},{"grantable":false,"kind":"database","object":"every database","privileges":["listDatabases"],"target":null},{"grantable":false,"kind":"database","object":"every database","privileges":["x"],"target":null}],"input":{"mongo-grants":0}}
+{"answer":[{"grantable":false,"kind":"collection","object":"shop.audit","privileges":["find"],"target":null}],"input":{"mongo-grants":1}}
+{"answer":[],"input":{"mongo-grants":2}}

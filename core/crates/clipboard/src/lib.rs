@@ -2,12 +2,14 @@
 //! docs/rust.md, The clipboard history): what a copy is ([`ClipKind`]), what
 //! the history keeps and how ([`ClipboardOptions`]), whether one copy is kept
 //! ([`ClipboardCapture::decide`]), what looks like a credential
-//! ([`looks_like_secret`]) and how an item is said ([`format`]). Pure: the
-//! pasteboard, the store and the keys are the app's.
+//! ([`looks_like_secret`]) and how an item is said ([`format`]); and the
+//! history's file, a SQLite one readable by its owner alone, deleted rows
+//! zeroed ([`store`]). The pasteboard and the keys are the app's.
 
 pub mod format;
 mod kind;
 mod privacy;
+pub mod store;
 
 use std::collections::BTreeSet;
 

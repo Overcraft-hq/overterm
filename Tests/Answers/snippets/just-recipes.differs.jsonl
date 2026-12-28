@@ -1,0 +1,1 @@
+{"input":{"text":"win:\r\n# c\r\nw2:\r\n"},"rust":[{"comment":null,"name":"win","parameters":[]},{"comment":"c","name":"w2","parameters":[]}],"why":"Swift splits on the Character \"\\n\", and \"\\r\\n\" is one Character: a justfile with Windows' line endings is read as one line, its first recipe alone. Rust reads each line."}

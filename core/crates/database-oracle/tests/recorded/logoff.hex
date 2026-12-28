@@ -1,0 +1,5 @@
+# Recorded by OracleNIO's mock server (Sources/OracleMockServer/Messages/CloseMessage.swift,
+# github.com/lovetodream/oracle-nio at 1.0.0-rc.4), Apache-2.0, Copyright (c) 2023-2025
+# Timo Zacherl and the OracleNIO project authors. One packet a paragraph.
+
+00 00 00 0F 06 00 00 00 20 00 09 01 01 00 1D

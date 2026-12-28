@@ -16,6 +16,9 @@ use std::time::{Duration, Instant};
 use overterm_database::completion::{CatalogColumn, CatalogTable};
 use overterm_database::connection::SslMode;
 use overterm_database::driver::{Answer, Driver};
+use overterm_database::monitoring::{
+    MonitorGap, MonitorPart, Monitored, Monitoring, ServerOverview, Session, SessionStop, SlowQuery,
+};
 use overterm_database::redis::{self, Value};
 use overterm_database::result::{DatabaseError, QueryResult};
 use overterm_database_tls::Trust;
@@ -24,6 +27,12 @@ use tokio::net::TcpStream;
 use tokio::runtime::Handle;
 use tokio::sync::Mutex;
 use zeroize::Zeroizing;
+
+mod manage;
+pub mod monitor;
+pub mod users;
+
+pub use manage::acl_list;
 
 /// Keys a database lists in the tree at most: SCAN stops there.
 pub const KEY_LIMIT: usize = 1000;
@@ -45,6 +54,9 @@ pub struct RedisConfig {
     pub ssl_mode: SslMode,
     /// The name Verify Full checks when `host` is a tunnel's local end.
     pub server_name: Option<String>,
+    /// The server's page kills no client (the console's own check is the
+    /// session's, before a command is sent).
+    pub read_only: bool,
 }
 
 impl std::fmt::Debug for RedisConfig {
@@ -404,6 +416,14 @@ impl RedisDriver {
 }
 
 impl Driver for RedisDriver {
+    fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+
+    fn user_management(&self) -> Option<&dyn overterm_database::users::UserManagement> {
+        Some(self)
+    }
+
     fn connect(&self) -> Answer<'_, ()> {
         let config = self.config.clone();
         let state = self.state.clone();
@@ -511,6 +531,113 @@ impl Driver for RedisDriver {
 
     fn columns<'a>(&'a self, _schema: &'a str) -> Answer<'a, Vec<CatalogColumn>> {
         Box::pin(async { Ok(Vec::new()) })
+    }
+}
+
+impl RedisDriver {
+    fn user(&self) -> &str {
+        if self.config.user.is_empty() { "default" } else { &self.config.user }
+    }
+}
+
+/// A reply refused for want of a permission (ACL) or a command (an old server).
+fn refused(reply: &Value, what: &str, fix: String) -> Option<MonitorGap> {
+    let Value::Error(message) = reply else { return None };
+    if message.starts_with("NOPERM") {
+        return Some(MonitorGap {
+            reason: format!("This user may not run {what}: {message}"),
+            fix: Some(fix),
+        });
+    }
+    Some(MonitorGap { reason: format!("Redis refused {what}: {message}"), fix: None })
+}
+
+/// Redis's Server page (Swift's `RedisDriver` monitoring): INFO, CLIENT
+/// LIST, SLOWLOG GET. A client is killed by its id, never this connection's
+/// own, never on a read-only connection.
+impl Monitoring for RedisDriver {
+    fn parts(&self) -> Vec<MonitorPart> {
+        vec![MonitorPart::Overview, MonitorPart::Activity, MonitorPart::SlowQueries]
+    }
+
+    fn overview(&self) -> Answer<'_, ServerOverview> {
+        Box::pin(async move {
+            let replies = self
+                .pipeline(vec![words(&["INFO"]), words(&["CONFIG", "GET", "maxclients"])], None)
+                .await?;
+            let Value::Bulk(Some(data)) = &replies[0] else {
+                return Err(DatabaseError::failed(
+                    replies[0].text().unwrap_or_else(|| "Redis didn't answer INFO.".into()),
+                ));
+            };
+            let max_clients = match &replies[1] {
+                Value::Array(Some(pair)) if pair.len() == 2 => {
+                    pair[1].text().and_then(|it| it.parse::<i64>().ok())
+                }
+                _ => None,
+            };
+            let info = monitor::Info::parse(&String::from_utf8_lossy(data));
+            Ok(monitor::overview(&info, max_clients))
+        })
+    }
+
+    fn activity(&self) -> Answer<'_, Monitored<Vec<Session>>> {
+        Box::pin(async move {
+            let replies = self
+                .pipeline(vec![words(&["CLIENT", "ID"]), words(&["CLIENT", "LIST"])], None)
+                .await?;
+            let fix = format!("ACL SETUSER {} +client|list", self.user());
+            if let Some(gap) = refused(&replies[1], "CLIENT LIST", fix) {
+                return Ok(Monitored::Unavailable(gap));
+            }
+            let Value::Bulk(Some(data)) = &replies[1] else {
+                return Ok(Monitored::Value(Vec::new()));
+            };
+            let own = match &replies[0] {
+                Value::Integer(id) => Some(id.to_string()),
+                _ => None,
+            };
+            let clients = monitor::clients(&String::from_utf8_lossy(data));
+            Ok(Monitored::Value(monitor::activity(&clients, own.as_deref())))
+        })
+    }
+
+    fn slow_queries(&self) -> Answer<'_, Monitored<Vec<SlowQuery>>> {
+        Box::pin(async move {
+            let reply = self.command(words(&["SLOWLOG", "GET", "128"]), None).await?;
+            let fix = format!("ACL SETUSER {} +slowlog", self.user());
+            if let Some(gap) = refused(&reply, "SLOWLOG GET", fix) {
+                return Ok(Monitored::Unavailable(gap));
+            }
+            Ok(Monitored::Value(monitor::slow_queries(&monitor::slow_entries(&reply))))
+        })
+    }
+
+    fn stop_session<'a>(&'a self, session: &'a str, _terminate: bool) -> Answer<'a, ()> {
+        Box::pin(async move {
+            if self.config.read_only {
+                return Err(DatabaseError::ReadOnly("CLIENT KILL".into()));
+            }
+            if session.parse::<i64>().is_err() {
+                return Err(DatabaseError::failed(format!("{session} isn't a client's id.")));
+            }
+            if let Value::Integer(own) = self.command(words(&["CLIENT", "ID"]), None).await?
+                && own.to_string() == session
+            {
+                return Err(DatabaseError::failed("That is this connection's own client."));
+            }
+            match self.command(words(&["CLIENT", "KILL", "ID", session]), None).await? {
+                Value::Error(message) => Err(DatabaseError::failed(message)),
+                Value::Integer(0) => Err(DatabaseError::failed(format!(
+                    "No client {session} — it has gone already."
+                ))),
+                _ => Ok(()),
+            }
+        })
+    }
+
+    fn session_stops(&self, session: &Session) -> Option<Vec<SessionStop>> {
+        Some(monitor::session_stops(session))
     }
 }
 

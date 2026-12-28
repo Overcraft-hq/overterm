@@ -140,6 +140,15 @@ impl Office {
         *self.app.states.lock().unwrap() = States::default();
     }
 
+    /// To mark a root while the person is asked.
+    pub fn marker(&self) -> impl Fn(&str, Mark) + Send + 'static {
+        let app = self.app.clone();
+        move |root, mark| {
+            app.marks.lock().unwrap().insert(root.to_owned(), mark);
+            app.changes.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
     pub fn mark(&self, root: &str, mark: Mark) {
         self.app.marks.lock().unwrap().insert(root.to_owned(), mark);
         self.app.changes.fetch_add(1, Ordering::Relaxed);

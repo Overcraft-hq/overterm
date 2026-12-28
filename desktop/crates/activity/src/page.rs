@@ -892,11 +892,9 @@ impl Render for ActivityPage {
         let beside = self.beside(cx);
         let list = resource_list::with_detail(self, detail, list, beside, &theme, cx);
         let (ended, status) = (self.ended_list(cx), self.status(cx));
-        let body = div()
+        let body = resource_list::beside_side(div())
             .flex()
             .flex_col()
-            .flex_1()
-            .min_w_0()
             .h_full()
             .child(self.head(cx))
             .child(line().h(px(1.0)).w_full())

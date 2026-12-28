@@ -21,7 +21,7 @@ overterm-reader = { path = "../reader" }
 overterm-typefaces = { path = "../typefaces" }
 # Hebrew and Arabic in the order they are read in.
 unicode-bidi = "0.3"
-unicode-normalization = "0.1"
+unicode-normalization.workspace = true
 
 [dev-dependencies]
 overterm-pages = { path = ".", features = ["test-support"] }

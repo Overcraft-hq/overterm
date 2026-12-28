@@ -43,6 +43,14 @@ overterm-command-line = { path = "../../../core/crates/command-line" }
 # What New Task clones into a worktree; the menu bar's readings of the disk.
 overterm-disk = { path = "../../../core/crates/disk" }
 overterm-disk-page = { path = "../disk" }
+# Not used in code: its build script says where it put DuckDB's library (build.rs).
+overterm-database-duckdb = { path = "../../../core/crates/database-duckdb" }
+overterm-database-page = { path = "../db" }
+overterm-api-page = { path = "../api" }
+overterm-browser = { path = "../../../core/crates/browser" }
+overterm-browser-column = { path = "../browser" }
+overterm-docker = { path = "../../../core/crates/docker" }
+overterm-docker-page = { path = "../docker" }
 overterm-editor = { path = "../editor" }
 overterm-field = { path = "../field" }
 overterm-files = { path = "../files" }
@@ -94,6 +102,8 @@ futures = { workspace = true, features = ["executor"] }
 gpui = { workspace = true, features = ["test-support"] }
 image = { workspace = true, features = ["png"] }
 overterm-bundle = { path = "../../packaging/macos" }
+# The scenarios, run against the whole app without a screen.
+overterm-e2e = { path = "../e2e" }
 overterm-lsp = { path = "../../../core/crates/lsp" }
 overterm-terminal = { path = "../terminal", features = ["test-support"] }
 

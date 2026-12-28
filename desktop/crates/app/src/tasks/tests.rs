@@ -491,12 +491,12 @@ fn a_preset_is_a_row_that_opens_the_sheet(cx: &mut TestAppContext) {
     let rig = Rig::new(cx);
     let mut preset = Preset::new("Hot fix");
     (preset.base, preset.command) = ("main".into(), "make".into());
-    rig.editing
-        .began
-        .presets(&rig.shop.canonicalize().unwrap(), |it| {
-            it.save(&rig.shop.canonicalize().unwrap(), &preset)
-        })
-        .unwrap();
+    // Kept under the repository as git names it, which is how its rows find it: on
+    // Windows that isn't what canonicalize says (`\\?\C:\…`).
+    let launch = &rig.editing.launch;
+    let git = Git::new(&launch.processes, &launch.platform.environment()).unwrap();
+    let (repository, _) = main_checkout(&git, &rig.shop).unwrap();
+    rig.editing.began.presets(&repository, |it| it.save(&repository, &preset)).unwrap();
     let rows = rig.window.update(cx, |it, window, cx| it.ask_rows(window, cx)).unwrap();
     let mut read = Vec::new();
     for reading in rows.reading {

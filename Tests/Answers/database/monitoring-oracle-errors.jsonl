@@ -1,0 +1,8 @@
+{"answer":true,"input":"ORA-00942: table or view does not exist"}
+{"answer":true,"input":"ORA-01031: insufficient privileges"}
+{"answer":true,"input":"ORA-01039: insufficient privileges on underlying objects of the view"}
+{"answer":false,"input":"ORA-00904: \"VERSION_FULL\": invalid identifier"}
+{"answer":true,"input":"user SCOTT does not exist"}
+{"answer":false,"input":"Insufficient Privileges"}
+{"answer":false,"input":"ORA-12514: listener does not currently know of service"}
+{"answer":false,"input":""}

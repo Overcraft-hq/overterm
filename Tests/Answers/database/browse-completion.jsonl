@@ -1,0 +1,13 @@
+{"answer":{"columns":["total","paid_total"],"typed":"to"},"input":{"columns":["id","total","order","paid_total","Tötal","ID2"],"text":"id = 1 AND to"}}
+{"answer":null,"input":{"columns":["id","total","order","paid_total","Tötal","ID2"],"text":"note = 'to"}}
+{"answer":null,"input":{"columns":["id","total","order","paid_total","Tötal","ID2"],"text":"total"}}
+{"answer":{"columns":["order"],"typed":"order"},"input":{"columns":["id","total","order","paid_total","Tötal","ID2"],"text":"order"}}
+{"answer":null,"input":{"columns":["id","total","order","paid_total","Tötal","ID2"],"text":"total "}}
+{"answer":null,"input":{"columns":["id","total","order","paid_total","Tötal","ID2"],"text":""}}
+{"answer":{"columns":["id","ID2","paid_total"],"typed":"i"},"input":{"columns":["id","total","order","paid_total","Tötal","ID2"],"text":"i"}}
+{"answer":{"columns":["id","ID2","paid_total"],"typed":"ID"},"input":{"columns":["id","total","order","paid_total","Tötal","ID2"],"text":"ID"}}
+{"answer":null,"input":{"columns":["id","total","order","paid_total","Tötal","ID2"],"text":"/* to"}}
+{"answer":null,"input":{"columns":["id","total","order","paid_total","Tötal","ID2"],"text":"\"to"}}
+{"answer":{"columns":["Tötal"],"typed":"tö"},"input":{"columns":["id","total","order","paid_total","Tötal","ID2"],"text":"tö"}}
+{"answer":null,"input":{"columns":["id","total","order","paid_total","Tötal","ID2"],"text":"x"}}
+{"answer":null,"input":{"columns":["id","total","order","paid_total","Tötal","ID2"],"text":"id = 1 AND"}}

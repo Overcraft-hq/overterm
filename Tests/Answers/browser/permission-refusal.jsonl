@@ -1,0 +1,5 @@
+{"answer":{"noun":"camera","refusal":"https://meet.test asked for the camera while an agent was using this page — refused: agents can never grant a permission.","title":"Camera"},"input":"camera"}
+{"answer":{"noun":"microphone","refusal":"https://meet.test asked for the microphone while an agent was using this page — refused: agents can never grant a permission.","title":"Microphone"},"input":"microphone"}
+{"answer":{"noun":"screen","refusal":"https://meet.test asked for the screen while an agent was using this page — refused: agents can never grant a permission.","title":"Screen Sharing"},"input":"screen"}
+{"answer":{"noun":"notifications","refusal":"https://meet.test asked for the notifications while an agent was using this page — refused: agents can never grant a permission.","title":"Notifications"},"input":"notifications"}
+{"answer":{"noun":"location","refusal":"https://meet.test asked for the location while an agent was using this page — refused: agents can never grant a permission.","title":"Location"},"input":"location"}

@@ -1,0 +1,33 @@
+[package]
+name = "overterm-api-page"
+description = "The API client: a checkout's Bruno collections, its requests in the editor, sent and answered, as a page of the window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+futures.workspace = true
+getrandom.workspace = true
+gpui.workspace = true
+jiff.workspace = true
+overterm-api = { path = "../../../core/crates/api" }
+overterm-api-script = { path = "../../../core/crates/api-script" }
+overterm-editor = { path = "../editor" }
+overterm-field = { path = "../field" }
+overterm-net = { path = "../../../core/crates/net" }
+overterm-platform = { path = "../../../core/crates/platform" }
+overterm-resource-list = { path = "../resource-list" }
+overterm-syntax = { path = "../../../core/crates/syntax" }
+overterm-window = { path = "../window" }
+
+[dev-dependencies]
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
+gpui = { workspace = true, features = ["test-support"] }
+overterm-answers = { path = "../../../core/crates/answers" }
+overterm-terminal = { path = "../terminal", features = ["test-support"] }
+serde_json.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

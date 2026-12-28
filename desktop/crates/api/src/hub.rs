@@ -1,0 +1,405 @@
+//! The app's API client: what the windows share — the environment picked for
+//! each collection, the settings, the store an environment's secrets are kept
+//! in. Nothing is read before a window shows the page; nothing of Overterm's is
+//! written into a collection, nor anywhere else on disk for it.
+
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use gpui::{App, AppContext as _, Context, Entity, EntityId, Task};
+use overterm_api::bru::BruFile;
+use overterm_api::collection::Collection;
+use overterm_api::secrets::EnvironmentSecrets;
+use overterm_api_script::client::Client;
+use overterm_api_script::execution::{RunResult, run_request};
+use overterm_api_script::history::{self, Entry};
+use overterm_net::Net;
+use overterm_platform::Platform;
+use overterm_platform::secrets::SecretStore;
+
+use crate::send::{self, Around, Left};
+
+/// What the app's API client is made from.
+#[derive(Clone)]
+pub struct Ground {
+    pub platform: Platform,
+}
+
+/// What Settings ▸ API Client says.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wishes {
+    /// `api.enabled`.
+    pub is_on: bool,
+    /// `api.timeout`, in seconds.
+    pub timeout: f64,
+    /// `api.followRedirects`.
+    pub follow_redirects: bool,
+    /// `api.verifyTLS`.
+    pub verify_tls: bool,
+}
+
+impl Default for Wishes {
+    fn default() -> Self {
+        Self { is_on: true, timeout: 30.0, follow_redirects: true, verify_tls: true }
+    }
+}
+
+pub struct Apis {
+    /// For a request's file: its watchers, its home.
+    pub platform: Platform,
+    pub secrets: Arc<EnvironmentSecrets>,
+    pub wishes: Wishes,
+    /// The environment picked for a collection, by its root: for the session,
+    /// never in the collection's files.
+    picked: HashMap<PathBuf, Option<String>>,
+    /// The pages on screen.
+    shown: HashSet<EntityId>,
+    /// Made at the first send.
+    net: Option<Net>,
+    /// A collection's client, by its root: its cookies stay together.
+    clients: HashMap<PathBuf, Arc<Client>>,
+    /// What a collection's runs left for the runs after them.
+    left: HashMap<PathBuf, Left>,
+    /// A request's last result and its responses, newest first, by its file:
+    /// for the session.
+    pub results: HashMap<PathBuf, RunResult>,
+    pub history: HashMap<PathBuf, Vec<Entry>>,
+    /// The sends going on, by file: which one, and its work.
+    sending: HashMap<PathBuf, (u64, Task<()>)>,
+    sends: u64,
+    /// Why the network couldn't be had.
+    pub cannot: Option<String>,
+    /// The environments marked production, in Overterm's own folder.
+    pub marks: std::cell::RefCell<crate::marks::Marks>,
+    /// GraphQL servers' schemas, by the URL they were read from.
+    pub schemas: HashMap<String, crate::graphql::Known>,
+    _schemas: HashMap<String, Task<()>>,
+}
+
+/// What a run starts from.
+#[derive(Clone)]
+pub struct Snapshot {
+    pub collection: Collection,
+    pub environment: Option<String>,
+    pub values: std::collections::BTreeMap<String, String>,
+    pub process: std::collections::BTreeMap<String, String>,
+    pub wishes: Wishes,
+    pub left: Left,
+}
+
+impl Snapshot {
+    /// A request's setup in the run, from its file on disk and what the run
+    /// has left so far.
+    pub fn setup(&self, file: &BruFile, path: &Path) -> overterm_api_script::execution::Setup {
+        let around = Around {
+            collection: Some(&self.collection),
+            environment: self.environment.clone(),
+            environment_values: self.values.clone(),
+            left: Some(&self.left),
+            process: self.process.clone(),
+            wishes: self.wishes,
+            boundary: boundary(),
+        };
+        send::setup(file, path, around)
+    }
+}
+
+/// A send asked for: the request as the editor holds it.
+pub struct Ask {
+    pub path: PathBuf,
+    pub file: BruFile,
+    pub collection: Option<Collection>,
+}
+
+impl Apis {
+    pub fn new(ground: Ground, cx: &mut App) -> Entity<Self> {
+        let secrets = ground.platform.secrets();
+        Self::over(ground.platform, secrets, cx)
+    }
+
+    /// Over a store of secrets made elsewhere: a test's, in memory.
+    pub fn over(platform: Platform, secrets: Arc<dyn SecretStore>, cx: &mut App) -> Entity<Self> {
+        let app_id = platform.app().id;
+        let secrets = Arc::new(EnvironmentSecrets::open(secrets, app_id));
+        let folder = platform.folders().path(overterm_platform::Folder::Support);
+        let marks = crate::marks::Marks::new(folder.join("api-environments.json"));
+        cx.new(|_| Self {
+            platform,
+            secrets,
+            wishes: Wishes::default(),
+            picked: HashMap::new(),
+            shown: HashSet::new(),
+            net: None,
+            clients: HashMap::new(),
+            left: HashMap::new(),
+            results: HashMap::new(),
+            history: HashMap::new(),
+            sending: HashMap::new(),
+            sends: 0,
+            cannot: None,
+            marks: std::cell::RefCell::new(marks),
+            schemas: HashMap::new(),
+            _schemas: HashMap::new(),
+        })
+    }
+
+    pub fn set(&mut self, wishes: Wishes, cx: &mut Context<Self>) {
+        if self.wishes != wishes {
+            self.wishes = wishes;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn show(&mut self, page: EntityId, is_shown: bool) {
+        if is_shown {
+            self.shown.insert(page);
+        } else {
+            self.shown.remove(&page);
+        }
+    }
+
+    pub fn is_shown(&self) -> bool {
+        !self.shown.is_empty()
+    }
+
+    /// The environment Send uses for `collection`: the one picked, while the
+    /// collection still has it (Swift's `pickedEnvironment`).
+    pub fn environment(&self, collection: &Collection) -> Option<String> {
+        let name = self.picked.get(&collection.root)?.as_ref()?;
+        collection.environments.iter().any(|it| it.name == *name).then(|| name.clone())
+    }
+
+    /// The environment Send uses for `collection`, where it is production.
+    pub fn production(&self, collection: &Collection) -> Option<String> {
+        let name = self.environment(collection)?;
+        self.marks.borrow_mut().is_marked(&name, &collection.name).then_some(name)
+    }
+
+    pub fn is_marked(&self, environment: &str, collection: &Collection) -> bool {
+        self.marks.borrow_mut().is_marked(environment, &collection.name)
+    }
+
+    /// Marks an environment production, or takes the mark off: in Overterm's
+    /// folder, never in the collection's files.
+    pub fn mark(
+        &mut self,
+        on: bool,
+        environment: &str,
+        collection: &Collection,
+        cx: &mut Context<Self>,
+    ) {
+        if let Err(why) = self.marks.borrow_mut().set(on, environment, &collection.name) {
+            self.cannot = Some(format!("The mark couldn't be kept: {why}"));
+        }
+        cx.notify();
+    }
+
+    pub fn pick(&mut self, root: &Path, name: Option<String>, cx: &mut Context<Self>) {
+        self.picked.insert(root.to_owned(), name);
+        cx.notify();
+    }
+
+    pub fn is_sending(&self, path: &Path) -> bool {
+        self.sending.contains_key(path)
+    }
+
+    /// What a send of `ask` would be given now.
+    pub fn setup(&self, ask: &Ask) -> overterm_api_script::execution::Setup {
+        let collection = ask.collection.as_ref();
+        let environment = collection.and_then(|it| self.environment(it));
+        let left = collection.and_then(|it| self.left.get(&it.root));
+        let values = collection
+            .map(|it| send::environment_values(it, environment.as_deref(), &self.secrets, left))
+            .unwrap_or_default();
+        let process = self.process();
+        let around = Around {
+            collection,
+            environment,
+            environment_values: values,
+            left,
+            process,
+            wishes: self.wishes,
+            boundary: boundary(),
+        };
+        send::setup(&ask.file, &ask.path, around)
+    }
+
+    /// Where a GraphQL request's schema is read from, and what is known of it.
+    pub fn schema(&self, ask: &Ask) -> Result<(String, Option<crate::graphql::Known>), String> {
+        let plan = crate::graphql::introspection(ask, &self.setup(ask))?;
+        let known = self.schemas.get(&plan.url).cloned();
+        Ok((plan.url, known))
+    }
+
+    /// Reads a GraphQL request's schema by introspection, unless it was read
+    /// or is being read (or `again`); a failure is tried again.
+    pub fn read_schema(&mut self, ask: &Ask, again: bool, cx: &mut Context<Self>) {
+        use crate::graphql::Known;
+        let setup = self.setup(ask);
+        let Ok(plan) = crate::graphql::introspection(ask, &setup) else { return };
+        let key = plan.url.clone();
+        if !again && matches!(self.schemas.get(&key), Some(Known::Read(_) | Known::Reading)) {
+            return;
+        }
+        let root = ask.collection.as_ref().map(|it| it.root.clone()).unwrap_or_default();
+        let client = match self.client(&root) {
+            Ok(client) => client,
+            Err(why) => {
+                self.schemas.insert(key, Known::Failed(why));
+                return cx.notify();
+            }
+        };
+        self.schemas.insert(key.clone(), Known::Reading);
+        let options = setup.options.clone();
+        let work = cx.background_executor().spawn(async move {
+            use overterm_api_script::execution::Sender as _;
+            match client.send(&plan, &options) {
+                Ok(response) => crate::graphql::read(response.status, &response.body),
+                Err(why) => Known::Failed(why),
+            }
+        });
+        let told = key.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let known = work.await;
+            let _ = this.update(cx, |this, cx| {
+                this.schemas.insert(told, known);
+                cx.notify();
+            });
+        });
+        self._schemas.insert(key, task);
+        cx.notify();
+    }
+
+    /// What a run of `collection` starts from, read now: the environment and
+    /// its values, the program's environment, what runs before left.
+    pub fn snapshot(&self, collection: &Collection) -> Snapshot {
+        let environment = self.environment(collection);
+        let left = self.left.get(&collection.root).cloned().unwrap_or_default();
+        let values = send::environment_values(
+            collection,
+            environment.as_deref(),
+            &self.secrets,
+            Some(&left),
+        );
+        Snapshot {
+            collection: collection.clone(),
+            environment,
+            values,
+            process: self.process(),
+            wishes: self.wishes,
+            left,
+        }
+    }
+
+    fn process(&self) -> std::collections::BTreeMap<String, String> {
+        self.platform
+            .environment()
+            .iter()
+            .map(|(name, value)| {
+                (name.to_string_lossy().into_owned(), value.to_string_lossy().into_owned())
+            })
+            .collect()
+    }
+
+    /// What a run left, and its requests' results, kept as a send's are.
+    pub fn ran(
+        &mut self,
+        root: &Path,
+        left: Left,
+        results: Vec<(PathBuf, RunResult)>,
+        cx: &mut Context<Self>,
+    ) {
+        self.left.insert(root.to_owned(), left);
+        for (path, result) in results {
+            let entry = Entry::new(&result, jiff::Timestamp::now());
+            let list = self.history.get(&path).cloned().unwrap_or_default();
+            self.history.insert(path.clone(), history::adding(entry, &list));
+            self.results.insert(path, result);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn client(&mut self, root: &Path) -> Result<Arc<Client>, String> {
+        if let Some(client) = self.clients.get(root) {
+            return Ok(client.clone());
+        }
+        let net = match &self.net {
+            Some(net) => net.clone(),
+            None => {
+                let net = Net::new().map_err(|it| format!("No network: {it}"))?;
+                self.net = Some(net.clone());
+                net
+            }
+        };
+        let client = Arc::new(Client::new(net));
+        self.clients.insert(root.to_owned(), client.clone());
+        Ok(client)
+    }
+
+    /// Sends the request, off this thread; its result and its place in the
+    /// history come when it is answered. A send of the same request going on
+    /// is let go.
+    pub fn send(&mut self, ask: Ask, cx: &mut Context<Self>) {
+        let setup = self.setup(&ask);
+        let root = ask.collection.as_ref().map(|it| it.root.clone()).unwrap_or_default();
+        let client = match self.client(&root) {
+            Ok(client) => client,
+            Err(why) => {
+                self.cannot = Some(why);
+                return cx.notify();
+            }
+        };
+        self.sends += 1;
+        let token = self.sends;
+        let path = ask.path.clone();
+        let run = setup.clone();
+        let work = cx.background_executor().spawn(async move { run_request(&run, &*client) });
+        let task = cx.spawn(async move |this, cx| {
+            let result = work.await;
+            let _ = this.update(cx, |this, cx| {
+                if this.sending.get(&path).is_some_and(|(it, _)| *it == token) {
+                    this.sending.remove(&path);
+                    this.record(&path, &root, &setup, result, cx);
+                }
+            });
+        });
+        self.sending.insert(ask.path, (token, task));
+        cx.notify();
+    }
+
+    /// Gives up the request's send: what an event stream had sent comes back as
+    /// its result.
+    pub fn stop(&mut self, path: &Path, root: Option<&Path>) {
+        if let Some(client) = root.and_then(|it| self.clients.get(it)) {
+            client.stop();
+        }
+        let _ = path;
+    }
+
+    fn record(
+        &mut self,
+        path: &Path,
+        root: &Path,
+        setup: &overterm_api_script::execution::Setup,
+        result: RunResult,
+        cx: &mut Context<Self>,
+    ) {
+        let entry = Entry::new(&result, jiff::Timestamp::now());
+        let list = self.history.get(path).cloned().unwrap_or_default();
+        self.history.insert(path.to_owned(), history::adding(entry, &list));
+        if setup.collection_root.is_some() {
+            self.left.entry(root.to_owned()).or_default().keep(setup, &result);
+        }
+        self.results.insert(path.to_owned(), result);
+        cx.notify();
+    }
+}
+
+/// A multipart body's boundary: random, as a browser's.
+fn boundary() -> String {
+    let mut bytes = [0u8; 12];
+    let _ = getrandom::fill(&mut bytes);
+    let hex: String = bytes.iter().map(|it| format!("{it:02x}")).collect();
+    format!("----OvertermBoundary{hex}")
+}

@@ -18,15 +18,17 @@ hmac = "0.13"
 icu_normalizer.workspace = true
 jiff.workspace = true
 # MongoDB's SCRAM-SHA-1 digest of the password, and SCRAM's key derivation.
-md-5 = "0.11"
+md-5.workspace = true
 overterm-masking = { path = "../masking" }
 # What a stored 3D file is, by its name.
 overterm-model3d = { path = "../model3d" }
 overterm-platform = { path = "../platform" }
+# A number as Swift reads it, and a list's cell made inert: one copy for all.
+overterm-swift-text = { path = "../swift-text" }
 pbkdf2 = "0.13"
 regex.workspace = true
 serde_json.workspace = true
-sha1 = "0.11"
+sha1.workspace = true
 sha2.workspace = true
 unicode-segmentation.workspace = true
 

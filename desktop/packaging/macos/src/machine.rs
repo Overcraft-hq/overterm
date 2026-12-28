@@ -74,11 +74,19 @@ impl Asks {
 
     /// Why it wouldn't start on a Mac with `smallest` and nothing else on it.
     pub fn refusal(&self, smallest: Version) -> Option<String> {
+        self.refusal_carrying(smallest, &[])
+    }
+
+    /// The same, the bundle carrying `carried` in its Frameworks (`@rpath/…`).
+    pub fn refusal_carrying(&self, smallest: Version, carried: &[&str]) -> Option<String> {
         if self.smallest > smallest {
             return Some(format!("needs macOS {}, and the app is for {smallest}", self.smallest));
         }
-        let is_the_systems =
-            |it: &&String| !it.starts_with("/usr/lib/") && !it.starts_with("/System/Library/");
+        let is_carried =
+            |it: &String| it.strip_prefix("@rpath/").is_some_and(|name| carried.contains(&name));
+        let is_the_systems = |it: &&String| {
+            !it.starts_with("/usr/lib/") && !it.starts_with("/System/Library/") && !is_carried(it)
+        };
         let other = self.libraries.iter().find(is_the_systems)?;
         Some(format!("loads {other}, which no other Mac has there"))
     }
@@ -87,6 +95,7 @@ impl Asks {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::DUCKDB;
 
     fn program(commands: &[Vec<u8>]) -> Vec<u8> {
         let count = u32::try_from(commands.len()).unwrap();
@@ -117,6 +126,10 @@ mod tests {
         assert_eq!(asks.smallest, Version(15, 4, 1));
         assert_eq!(asks.libraries, ["/usr/lib/libSystem.B.dylib"]);
         assert_eq!(asks.refusal(Version(15, 5, 0)), None);
+        let duckdb = library(LOAD_DYLIB, "@rpath/libduckdb.dylib");
+        let carries = Asks::of(&program(&[own.clone(), duckdb])).unwrap();
+        assert!(carries.refusal(Version(26, 0, 0)).is_some(), "not carried");
+        assert_eq!(carries.refusal_carrying(Version(26, 0, 0), &[DUCKDB]), None);
         let why = asks.refusal(Version(15, 4, 0)).unwrap();
         assert_eq!(why, "needs macOS 15.4.1, and the app is for 15.4");
         // Only on the computer it was built on.

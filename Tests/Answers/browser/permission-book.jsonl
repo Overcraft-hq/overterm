@@ -1,0 +1,9 @@
+{"answer":{"camera a":"ask","default":[["https://b.test","camera","allow"]],"work":[]},"input":{"do":["set","allow","camera","https://b.test","default"],"step":0}}
+{"answer":{"camera a":"ask","default":[["https://a.test","microphone","block"],["https://b.test","camera","allow"]],"work":[]},"input":{"do":["set","block","microphone","https://a.test","default"],"step":1}}
+{"answer":{"camera a":"allow","default":[["https://a.test","camera","allow"],["https://a.test","microphone","block"],["https://b.test","camera","allow"]],"work":[]},"input":{"do":["set","allow","camera","https://a.test","default"],"step":2}}
+{"answer":{"camera a":"allow","default":[["https://a.test","camera","allow"],["https://a.test","microphone","block"],["https://b.test","camera","allow"]],"work":[["https://a.test","camera","allow"]]},"input":{"do":["set","allow","camera","https://a.test","work"],"step":3}}
+{"answer":{"camera a":"allow","default":[["https://a.test","camera","allow"],["https://a.test","microphone","block"]],"work":[["https://a.test","camera","allow"]]},"input":{"do":["set","ask","camera","https://b.test","default"],"step":4}}
+{"answer":{"camera a":"block","default":[["https://a.test","camera","block"],["https://a.test","microphone","block"]],"work":[["https://a.test","camera","allow"]]},"input":{"do":["set","block","camera","https://a.test","default"],"step":5}}
+{"answer":{"camera a":"block","default":[["https://a.test","camera","block"],["https://a.test","microphone","block"]],"work":[]},"input":{"do":["forget","https://a.test","work"],"step":6}}
+{"answer":{"camera a":"block","default":[["https://a.test","camera","block"],["https://a.test","microphone","block"],["https://c.test","notifications","allow"]],"work":[]},"input":{"do":["set","allow","notifications","https://c.test","default"],"step":7}}
+{"answer":{"camera a":"ask","default":[["https://c.test","notifications","allow"]],"work":[]},"input":{"do":["forget","https://a.test","default"],"step":8}}

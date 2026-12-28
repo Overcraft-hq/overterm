@@ -1,0 +1,5 @@
+{"answer":"","input":{"listing":[]}}
+{"answer":"DELETE FROM t WHERE id = 1;","input":{"listing":[["DELETE FROM t WHERE id = 1",";"]]}}
+{"answer":"UPDATE t SET a = 1;\nPOST /i/_doc\n{\"a\": 1}\n\nINSERT INTO t () VALUES ();","input":{"listing":[["UPDATE t SET a = 1",";"],["POST /i/_doc\n{\"a\": 1}","\n"],["INSERT INTO t () VALUES ()",";"]]}}
+{"answer":"Statement 1 changed 0 rows, not 1 — the row has changed or gone since it was read. Nothing was saved.\nUPDATE t SET a = 1 WHERE id = 1","input":{"wrong-count":[0,0,"UPDATE t SET a = 1 WHERE id = 1"]}}
+{"answer":"Statement 4 changed 2 rows, not 1 — the row has changed or gone since it was read. Nothing was saved.\nDELETE FROM \"t\" WHERE \"id\" = '7'","input":{"wrong-count":[3,2,"DELETE FROM \"t\" WHERE \"id\" = '7'"]}}

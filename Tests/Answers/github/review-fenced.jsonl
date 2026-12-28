@@ -1,0 +1,7 @@
+{"answer":"```diff\nplain\n```","input":{"text":"plain"}}
+{"answer":"````diff\nhas ``` inside\n````","input":{"text":"has ``` inside"}}
+{"answer":"`````diff\n````four\n`````","input":{"text":"````four"}}
+{"answer":"```diff\n`\n```","input":{"text":"`"}}
+{"answer":"```diff\n\n```","input":{"text":""}}
+{"answer":"`````diff\na`b``c```d````e\n`````","input":{"text":"a`b``c```d````e"}}
+{"answer":"```diff\n`́``\n```","input":{"text":"`́``"}}
