@@ -5119,6 +5119,7 @@ dependencies = [
  "overterm-command-line",
  "overterm-disk",
  "overterm-disk-page",
+ "overterm-docker-page",
  "overterm-e2e",
  "overterm-editor",
  "overterm-field",
@@ -5604,6 +5605,26 @@ dependencies = [
  "sha2",
  "tempfile",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-docker-page"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "ghostty-config",
+ "gpui",
+ "jiff 1.1.1",
+ "overterm-docker",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-logs",
+ "overterm-net",
+ "overterm-platform",
+ "overterm-resource-list",
+ "overterm-terminal",
+ "overterm-window",
+ "tempfile",
 ]
 
 [[package]]

@@ -1,0 +1,29 @@
+[package]
+name = "overterm-docker-page"
+description = "Docker: the engine's containers, images, volumes and networks, as a page of the window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+futures.workspace = true
+gpui.workspace = true
+jiff.workspace = true
+overterm-docker = { path = "../../../core/crates/docker" }
+overterm-field = { path = "../field" }
+overterm-fonts = { path = "../fonts" }
+overterm-logs = { path = "../../../core/crates/logs" }
+overterm-net = { path = "../../../core/crates/net" }
+overterm-platform = { path = "../../../core/crates/platform" }
+overterm-resource-list = { path = "../resource-list" }
+overterm-window = { path = "../window" }
+
+[dev-dependencies]
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
+gpui = { workspace = true, features = ["test-support"] }
+overterm-terminal = { path = "../terminal", features = ["test-support"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true
