@@ -38,6 +38,7 @@ use overterm_platform::Folder;
 use overterm_tasks_view::COMPARISON;
 use overterm_terminal::{Named, TerminalPane, TerminalSettings};
 use overterm_terraform_view::{PLAN, Plans, ROOTS, Roots};
+use overterm_usage_view::{Page as UsagePage, USAGE};
 use overterm_window::{
     About, Corner, Entry, Front, Host, Item, Left, MenuItem, Moment, Panel, Recalled, Row, Says,
     TAB_LIST, TabList, Takes, TellCheckout, Where, Wishes, Word, WordIs, Workspace,
@@ -58,7 +59,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 20] = [
+pub static PANELS: [&About; 21] = [
     &FILES,
     &TAB_LIST,
     &SESSIONS,
@@ -76,9 +77,10 @@ pub static PANELS: [&About; 20] = [
     &API,
     &ROOTS,
     &PLAN,
-    &SESSION,
     &BROWSER,
     &BROWSER_PAGE,
+    &SESSION,
+    &USAGE,
 ];
 
 impl Host for Editing {
@@ -212,6 +214,11 @@ impl Host for Editing {
             source: Rc::new(Glance(self.clone())),
         };
         let agents = Agents::new(reads, board, cx);
+        let usage = UsagePage::new(
+            self.usage.clone(),
+            self.launch.platform.folders().path(Folder::Home),
+            cx,
+        );
         let earlier = Rc::new(crate::earlier::Earlier::new(self.clone()));
         let (sessions, session) = overterm_agents_view::earlier(earlier, window, cx);
         let home = self.launch.platform.folders().path(Folder::Home).to_owned();
@@ -284,9 +291,10 @@ impl Host for Editing {
             Rc::new(apis),
             Rc::new(roots),
             Rc::new(plans),
-            Rc::new(session),
             Rc::new(browser.page()),
             Rc::new(browser),
+            Rc::new(session),
+            Rc::new(usage),
         ]
     }
 
@@ -377,6 +385,7 @@ impl Host for Editing {
                 has_disk: it.checkout(about).is_some() && settings.read(cx).disk().is_on,
                 home: home.clone(),
                 theme: Some(*it.theme()),
+                budget: crate::usage::budget(settings.read(cx)),
             }
         };
         // This window is at work now: its tabs are told of right after.

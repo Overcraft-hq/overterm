@@ -115,6 +115,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/ask-agent` | what the person hands an agent to look at: to which, with what, and the very text that is sent |
 | `desktop/crates/ask` | what an agent asks the person, as a card over its pane: what is an answer and what is none |
 | `desktop/crates/agents` | the agents of every window at a glance, a card a tab, and the board of tasks as the page's other view; the conversations that they had before |
+| `desktop/crates/usage` | what the agents used and what is left of their limits: the gauge at the strip's end, the view at the right, and what is told of a budget |
 | `desktop/crates/tasks` | New Task's sheet: what is asked, what is said while it is typed, the worktree made; the board of all tasks, and agents compared |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders, Overterm's own small files |
@@ -2316,6 +2317,34 @@ is `sessions` in `desktop/crates/agents`, and the app's part of it is `earlier.r
 - A tab that was closed a moment ago, and whose agent runs on, comes back
   (`overterm_window::go_to_tab`).
 
+### What the agents used, at a glance
+
+⌥⌘U (Ctrl+Shift+X, then U), or the gauge at the strip's end: the view at the right with
+each agent's limits, and what was used today, in 7 days or in 30, by day, project,
+session or model. What is read and what it means is `overterm-usage`'s
+(`What the agents used`, below); the view is `desktop/crates/usage`, with one `Usage` for
+the app, and `usage.rs` in `app` has the settings and what becomes of a budget.
+
+- **The gauge is the fullest of the windows that somebody works in** (`tightest`), over all
+  agents. One that has begun anew has no figure, and where all have it is a dash. A panel
+  has a gauge by `Panel::gauge`, which is none by default.
+- **Limits are read every two minutes while somebody could see them**: with the app in
+  front, or a figure in the menu bar. A budget is read behind other apps too. The first
+  reading is made as the app starts. The logs of a time are read only for a page on screen,
+  and the reading ends with it: when it is put away, and when its window closes, which says
+  nothing first.
+- **No server is asked.** Where `general.usageAsk` is on and Claude's figures are older than
+  ten minutes, its own command is run (`claude -p /usage`, `Asking`), as a person would, and
+  the file that it writes is read. `r` does so at once, whatever the setting.
+- **A sum is of the day on which it was read** (`Usage::spent`): after midnight it isn't
+  shown any more. The checkouts that a project is named by are read with it and never while
+  the page is drawn, when its own window can't be read.
+- **A budget that is passed** is told by a notice, once, and marks the tabs whose agents
+  spent it: by their conversation, or by their folder where nobody knows that. With
+  `general.usageBudgetStop` it is also asked whether to stop the agent of a task, in its
+  window, once nothing else is asked there; Stop Agent… is Activity's own, which asks again.
+  Tab Info has the budget of a task beside what a conversation cost.
+
 ### What the app says of a pane
 
 `Host::says_of` gives words for a pane's bar, with all of each over it, and
@@ -2350,8 +2379,7 @@ left, the agents, and New Window. A muted tab is in neither.
   moves under the pointer.
 - **A line leads somewhere or only says something.** The Swift app's lines for
   Activity, Disk, the usage, the clipboard and the settings come with
-  those pages (`Does`), and the agents' limits (`Known::limits`) with what reads
-  them.
+  those pages (`Does`). The agents' limits (`Known::limits`) are the gauge's own.
 - What stands beside it, when it is there and when the disk is said to be low
   follow the settings as they change.
 - The Dock's menu is made anew only when it says something else. GPUI keeps what
@@ -2913,6 +2941,7 @@ it.
 | | Inbox | ⌘I | always | Ctrl+Shift+X, then I; the tray at the strip's end |
 | | Agents, and their tasks; Compare Agents | ⇧⌘A | always | Ctrl+Shift+X, then Shift+A; the rail |
 | | Activity; Activity Switcher; Activity: Listening; Free a Port…; Tell Me When a Port Listens…; Open a Port When It Listens…; Tell Me When a Port Is Free… | ⌥⌘A; ⌃⌘A | always | Ctrl+Shift+X, then A; Ctrl+Shift+G, then A; the rail's foot |
+| | Usage | ⌥⌘U | always | Ctrl+Shift+X, then U; the gauge at the strip's end |
 | | Sessions; Session | | always | the rail; the button at the strip's end |
 | | Kubernetes; Kubernetes Switcher; Terminal in Kubernetes Context…; Export List as CSV… | ⌥⌘J; ⌃⌘J | always | Ctrl+Shift+X, then J; Ctrl+Shift+G, then J; the rail |
 | | Terraform; Terraform Plan | ⌥⌘E | always | Ctrl+Shift+X, then E; the rail |

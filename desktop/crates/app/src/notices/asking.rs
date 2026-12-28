@@ -185,6 +185,9 @@ impl Told {
     /// The person pressed a notice.
     pub(super) fn pressed(&mut self, pressed: Pressed, cx: &mut Context<Self>) {
         let Pressed { about, notice, press, is_late } = pressed;
+        if matches!(&about, Some(About::App(name)) if name.starts_with(crate::usage::NOTICES)) {
+            return cx.defer(crate::usage::show);
+        }
         let tab = about.as_ref().and_then(About::tab);
         match (tab, press) {
             (Some(tab), press @ (Press::Choice(_) | Press::Reply(_))) => {

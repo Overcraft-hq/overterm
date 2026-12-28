@@ -22,7 +22,9 @@ use overterm_tasks::removing;
 use overterm_terminal::TerminalPane;
 use overterm_window::{Workspace, go_to_tab, windows};
 
+use crate::agents::Agents;
 use crate::editing::Editing;
+use crate::panes::{Panes, Running as Runs};
 use crate::tasks::{Began, opens, say_of};
 
 /// One that was asked to go on: its agent may not be seen in its tab yet.
@@ -40,8 +42,6 @@ pub struct Earlier {
     going: Rc<RefCell<HashMap<String, Goes>>>,
 }
 
-type Runs = Vec<Running<TabId>>;
-
 impl Earlier {
     pub fn new(editing: Editing) -> Self {
         Self { editing, going: Rc::default() }
@@ -49,20 +49,17 @@ impl Earlier {
 
     /// The agents of every window's tabs, those of tabs closed a moment ago too, and the
     /// conversation of each. Read as it is called, on a thread that may wait.
-    fn running(&self, cx: &App) -> impl Fn() -> Runs + Send + use<> {
+    fn running(&self, cx: &App) -> impl Fn() -> Vec<Running<TabId>> + Send + use<> {
         let mut of: HashMap<EntityId, TabId> = HashMap::new();
         for window in windows(cx) {
             let Ok(it) = window.read(cx) else { continue };
             of.extend(it.terminals().map(|(tab, pane)| (pane.entity_id(), tab)));
         }
-        let look = self.editing.panes.read(cx).agents(cx);
-        let conversations = self.editing.agents.read(cx).conversations();
+        let look = having(&self.editing.panes, &self.editing.agents, cx);
         move || {
-            let running = look();
-            let had = conversations(running.clone()).into_iter().map(|it| it.1);
-            let all = running.into_iter().zip(had).filter_map(|((pane, it), had)| {
-                let (tab, it) = (*of.get(&pane)?, it?);
-                let conversation = match had?.1 {
+            let all = look().into_iter().filter_map(|(pane, it, had)| {
+                let tab = *of.get(&pane)?;
+                let conversation = match had {
                     Had::Named(name) => Some(name),
                     // It has written none: none of those that are there is its own.
                     Had::Nothing => return None,
@@ -79,6 +76,23 @@ impl Earlier {
             });
             all.collect()
         }
+    }
+}
+
+/// The agents of every terminal, and which conversation each has. Read as it is called, on a
+/// thread that may wait.
+pub fn having(
+    panes: &Entity<Panes>,
+    agents: &Entity<Agents>,
+    cx: &App,
+) -> impl Fn() -> Vec<(EntityId, Runs, Had)> + Send + use<> {
+    let look = panes.read(cx).agents(cx);
+    let conversations = agents.read(cx).conversations();
+    move || {
+        let running = look();
+        let had = conversations(running.clone()).into_iter().map(|it| it.1);
+        let all = running.into_iter().zip(had);
+        all.filter_map(|((pane, it), had)| Some((pane, it?, had?.1))).collect()
     }
 }
 

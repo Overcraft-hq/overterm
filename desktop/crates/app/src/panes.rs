@@ -361,6 +361,11 @@ impl Panes {
         }
     }
 
+    /// Every terminal's, by its entity.
+    pub fn tags(&self) -> HashMap<EntityId, Arc<str>> {
+        self.tags.clone()
+    }
+
     pub fn tag(&self, pane: &Entity<TerminalPane>) -> Option<Arc<str>> {
         self.tags.get(&pane.entity_id()).cloned()
     }

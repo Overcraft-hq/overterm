@@ -37,6 +37,7 @@ mod settings;
 mod taking;
 mod tasks;
 mod terraform;
+mod usage;
 
 use config::Configuration;
 use editing::{Asked, Editing};

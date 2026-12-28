@@ -68,6 +68,9 @@ impl Icon {
     pub const GRID: Self = Self(line!(
         "<path d='M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z'/>"
     ));
+    /// How much of something is used.
+    pub const GAUGE: Self =
+        Self(line!("<path d='M5.2 18a9 9 0 1 1 13.6 0M12 13l4-4.5M12 13h.1'/>"));
     /// What was said.
     pub const SPEECH: Self = Self(line!(
         "<path d='M5.5 5h13A1.5 1.5 0 0 1 20 6.5v8a1.5 1.5 0 0 1-1.5 1.5H11l-4 3.5V16H5.5A1.5 1.5 0 0 1 4 14.5v-8A1.5 1.5 0 0 1 5.5 5zM8 9h8M8 12h5'/>"

@@ -5225,6 +5225,7 @@ dependencies = [
  "overterm-terraform-view",
  "overterm-text",
  "overterm-usage",
+ "overterm-usage-view",
  "overterm-window",
  "raw-window-handle",
  "serde",
@@ -6724,6 +6725,28 @@ dependencies = [
  "proptest",
  "regex",
  "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "overterm-usage-view"
+version = "0.0.0"
+dependencies = [
+ "ghostty-config",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "jiff 1.1.1",
+ "overterm-activity",
+ "overterm-agents",
+ "overterm-fonts",
+ "overterm-platform",
+ "overterm-resource-list",
+ "overterm-terminal",
+ "overterm-usage",
+ "overterm-window",
  "serde_json",
  "tempfile",
 ]
