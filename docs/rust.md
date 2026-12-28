@@ -1524,7 +1524,8 @@ the head of each crate's `lib.rs`.
   how it is sorted and grouped, by the page's name and a name of the page's own
   for each. It is in `pages.json`, among the app's own files, and no setting. A
   value that can't be read, from an older or a newer version, is passed over and
-  the page has its own; nobody is told of it.
+  the page has its own; nobody is told of it. Activity keeps its lists so, and
+  Terraform's panel which of its lists are folded.
 - **What a reading is told of the tabs** (`Panes::tell` in `app`): the
   repository, checkout and branch of each, its agent, since when that waits for
   the person, and the processes that Suspend Tab stopped, by pid and start. What

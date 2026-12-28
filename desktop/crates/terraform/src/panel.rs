@@ -17,7 +17,11 @@ use overterm_field::here;
 use overterm_platform::watch::{Change, Following, Reach, Watchers};
 use overterm_platform::{Platform, checkout_of};
 use overterm_terraform_run::{Scope, is_backends};
-use overterm_window::{About, ChromeTheme, Entry, Front, Icon, MenuItem, Panel, Stands, Workspace};
+use overterm_window::{
+    About, ChromeTheme, Entry, Front, Icon, MenuItem, Panel, Stands, Workspace, forget_look,
+    keep_look, look,
+};
+use serde::{Deserialize, Serialize};
 
 use crate::jobs::{Job, Wanted};
 use crate::known::Terraform;
@@ -39,6 +43,9 @@ const TOGETHER: Duration = Duration::from_millis(300);
 /// takes, and never longer than that.
 const REST: u32 = 5;
 const MOST_REST: Duration = Duration::from_secs(10);
+
+/// The lists that the person turned, by the name they are kept by.
+const FOLDS: &str = "folds";
 
 /// So many test files are in the menu.
 const FILES: usize = 40;
@@ -104,7 +111,8 @@ pub(crate) enum Seen {
 }
 
 /// Lists that a person folds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) enum Fold {
     Modules,
     Terragrunt,
@@ -184,7 +192,7 @@ impl RootsPanel {
             there: HashMap::new(),
             choosing: None,
             says: None,
-            turned: Vec::new(),
+            turned: look(ROOTS.id, FOLDS, cx).unwrap_or_default(),
             placing: None,
             reading: None,
             opening: None,
@@ -384,6 +392,10 @@ impl RootsPanel {
         match self.turned.iter().position(|it| *it == fold) {
             Some(at) => _ = self.turned.swap_remove(at),
             None => self.turned.push(fold),
+        }
+        match self.turned.is_empty() {
+            true => forget_look(ROOTS.id, FOLDS, cx),
+            false => keep_look(ROOTS.id, FOLDS, &self.turned, cx),
         }
         cx.notify();
     }

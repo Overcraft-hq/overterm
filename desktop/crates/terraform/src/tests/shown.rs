@@ -150,6 +150,24 @@ fn lists_that_fold(cx: &mut TestAppContext) {
     assert!(stage.roots(|it, _| !it.is_folded(Fold::Modules) && it.is_folded(Fold::Examples)));
     stage.click("fold Modules");
     assert!(stage.roots(|it, _| it.is_folded(Fold::Modules)));
+    // For the next window, and only while it isn't as the panel comes.
+    let kept = |stage: &mut Stage| {
+        stage.cx.update(|_, cx| overterm_window::look::<Vec<Fold>>("terraform", "folds", cx))
+    };
+    assert_eq!(kept(&mut stage), Some(vec![Fold::Modules]));
+    stage.click("fold Modules");
+    assert_eq!(kept(&mut stage), None);
+}
+
+/// As the last window left them; what nobody can read is passed over.
+#[gpui::test]
+fn lists_stay_as_they_were_left(cx: &mut TestAppContext) {
+    cx.update(|cx| overterm_window::keep_look("terraform", "folds", &["examples"], cx));
+    let mut again = stage(cx, Desk::new(), Some(Marked::default()));
+    assert!(again.roots(|it, _| !it.is_folded(Fold::Examples) && !it.is_folded(Fold::Modules)));
+    cx.update(|cx| overterm_window::keep_look("terraform", "folds", &["other"], cx));
+    let mut other = stage(cx, Desk::new(), Some(Marked::default()));
+    assert!(other.roots(|it, _| it.is_folded(Fold::Examples)));
 }
 
 #[gpui::test]
