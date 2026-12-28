@@ -5,10 +5,12 @@
 //!
 //! | Module | What |
 //! |---|---|
-//! | `hub` | the app's: the settings, the environment picked for each collection, the secrets' store |
+//! | `hub` | the app's: the settings, the environment picked for each collection, the secrets' store, the sends and their results |
 //! | `tree` | the list: collections, folders, requests in Bruno's order (pure) |
 //! | `form` | what the request view edits, as blocks of the file (pure) |
 //! | `request` | a request open: its file in an editor, a form over the text |
+//! | `send` | what a send is made of: the environment, its secrets, what runs left |
+//! | `response` | a request's answer, its history and their differences |
 //! | `page` | what the page shows and what the person does |
 //! | `view` | the page and a request drawn, and the page's keys |
 //! | `panel` | the page as a window has it |
@@ -25,6 +27,8 @@ mod hub;
 mod page;
 mod panel;
 mod request;
+mod response;
+mod send;
 #[cfg(test)]
 mod tests;
 mod tree;

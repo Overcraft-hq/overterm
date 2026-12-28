@@ -23,6 +23,8 @@ use crate::tree::Node;
 use crate::{API, ApiPanel, Apis};
 
 mod request;
+mod send;
+mod server;
 
 struct Scripted {
     hub: Entity<Apis>,
@@ -93,6 +95,7 @@ pub struct Stage {
     pub cx: VisualTestContext,
     pub window: WindowHandle<Workspace>,
     pub hub: Entity<Apis>,
+    pub secrets: Arc<MemorySecrets>,
     pub folder: tempfile::TempDir,
     host: Rc<Scripted>,
 }
@@ -111,7 +114,7 @@ impl Stage {
             std::fs::write(path, text).unwrap();
         }
         let secrets = Arc::new(MemorySecrets::new());
-        let shared: Arc<dyn SecretStore> = secrets;
+        let shared: Arc<dyn SecretStore> = secrets.clone();
         let platform = Platform::isolated(PlatformApp::OVERTERM).unwrap();
         let hub = cx.update(|cx| Apis::over(platform, shared, cx));
         let host = Rc::new(Scripted { hub: hub.clone(), page: RefCell::default() });
@@ -125,7 +128,7 @@ impl Stage {
             overterm_window::bind_keys(&ghostty_config::Keybinds::default(), &[&API], cx);
             window.activate_window();
         });
-        let mut stage = Self { cx, window, hub, folder, host };
+        let mut stage = Self { cx, window, hub, secrets, folder, host };
         stage.window.update(&mut stage.cx, |it, window, cx| it.new_tab(window, cx)).unwrap();
         stage.cx.run_until_parked();
         stage

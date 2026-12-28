@@ -5063,12 +5063,16 @@ dependencies = [
 name = "overterm-api-page"
 version = "0.0.0"
 dependencies = [
+ "getrandom 0.4.4",
  "ghostty-config",
  "gpui",
+ "jiff 1.1.1",
  "overterm-answers",
  "overterm-api",
+ "overterm-api-script",
  "overterm-editor",
  "overterm-field",
+ "overterm-net",
  "overterm-platform",
  "overterm-resource-list",
  "overterm-syntax",
