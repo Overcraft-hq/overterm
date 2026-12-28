@@ -238,6 +238,53 @@ impl ApiPage {
         cx.notify();
     }
 
+    /// A run, asked first where it is to production with the environment's
+    /// name typed: a folder always (Swift's `runQuestion`).
+    pub fn ask_run(&mut self, node: &Node, window: &mut Window, cx: &mut Context<Self>) {
+        let path = node.path().to_owned();
+        let Some(collection) = tree::collection_of(&self.collections, &path).cloned() else {
+            return;
+        };
+        let Some(environment) = self.hub.read(cx).production(&collection) else {
+            return self.run(node, cx);
+        };
+        let item =
+            if path == collection.root { Some(&collection.tree) } else { collection.item(&path) };
+        let Some(item) = item else { return };
+        let requests = item.all_requests();
+        let writes = requests
+            .iter()
+            .filter(|it| !crate::marks::reads(it.method.as_deref().unwrap_or("GET")))
+            .count();
+        let count = if requests.len() == 1 {
+            "1 request".to_owned()
+        } else {
+            format!("{} requests", requests.len())
+        };
+        let changing = match writes {
+            0 => String::new(),
+            all if all == requests.len() => ", each of which may change something".into(),
+            some => format!(", {some} of which may change something"),
+        };
+        let asks = Confirmation {
+            title: format!("Run “{}” on production?", item.name).into(),
+            scope: Some(crate::marks::scope(&environment, &collection.name).into()),
+            is_grave: true,
+            lines: vec![format!("{count}{changing}. Type “{environment}” to run them.").into()],
+            typed: Some(environment.into()),
+            button: "Run".into(),
+            is_destructive: true,
+            ..Confirmation::default()
+        };
+        let (page, node) = (cx.weak_entity(), node.clone());
+        let answered = move |yes: bool, _: &mut Window, cx: &mut gpui::App| {
+            if yes {
+                let _ = page.update(cx, |it, cx| it.run(&node, cx));
+            }
+        };
+        let _ = self.window.update(cx, |it, cx| it.confirm(asks, answered, window, cx));
+    }
+
     /// The folder's or the collection's requests run, shown in place of a
     /// request.
     pub fn run(&mut self, node: &Node, cx: &mut Context<Self>) {
@@ -389,7 +436,7 @@ impl ApiPage {
             Verb::Curl(folder) => self.curl_on_clipboard(&folder, window, cx),
             Verb::Duplicate(path) => self.duplicate(&path, cx),
             Verb::Delete(node) => self.ask_delete(node, window, cx),
-            Verb::Run(node) => self.run(&node, cx),
+            Verb::Run(node) => self.ask_run(&node, window, cx),
             Verb::Open(path) => {
                 self.open(&path, window, cx);
             }

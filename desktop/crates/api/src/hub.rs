@@ -70,6 +70,8 @@ pub struct Apis {
     sends: u64,
     /// Why the network couldn't be had.
     pub cannot: Option<String>,
+    /// The environments marked production, in Overterm's own folder.
+    pub marks: std::cell::RefCell<crate::marks::Marks>,
     /// GraphQL servers' schemas, by the URL they were read from.
     pub schemas: HashMap<String, crate::graphql::Known>,
     _schemas: HashMap<String, Task<()>>,
@@ -120,6 +122,8 @@ impl Apis {
     pub fn over(platform: Platform, secrets: Arc<dyn SecretStore>, cx: &mut App) -> Entity<Self> {
         let app_id = platform.app().id;
         let secrets = Arc::new(EnvironmentSecrets::open(secrets, app_id));
+        let folder = platform.folders().path(overterm_platform::Folder::Support);
+        let marks = crate::marks::Marks::new(folder.join("api-environments.json"));
         cx.new(|_| Self {
             platform,
             secrets,
@@ -134,6 +138,7 @@ impl Apis {
             sending: HashMap::new(),
             sends: 0,
             cannot: None,
+            marks: std::cell::RefCell::new(marks),
             schemas: HashMap::new(),
             _schemas: HashMap::new(),
         })
@@ -163,6 +168,31 @@ impl Apis {
     pub fn environment(&self, collection: &Collection) -> Option<String> {
         let name = self.picked.get(&collection.root)?.as_ref()?;
         collection.environments.iter().any(|it| it.name == *name).then(|| name.clone())
+    }
+
+    /// The environment Send uses for `collection`, where it is production.
+    pub fn production(&self, collection: &Collection) -> Option<String> {
+        let name = self.environment(collection)?;
+        self.marks.borrow_mut().is_marked(&name, &collection.name).then_some(name)
+    }
+
+    pub fn is_marked(&self, environment: &str, collection: &Collection) -> bool {
+        self.marks.borrow_mut().is_marked(environment, &collection.name)
+    }
+
+    /// Marks an environment production, or takes the mark off: in Overterm's
+    /// folder, never in the collection's files.
+    pub fn mark(
+        &mut self,
+        on: bool,
+        environment: &str,
+        collection: &Collection,
+        cx: &mut Context<Self>,
+    ) {
+        if let Err(why) = self.marks.borrow_mut().set(on, environment, &collection.name) {
+            self.cannot = Some(format!("The mark couldn't be kept: {why}"));
+        }
+        cx.notify();
     }
 
     pub fn pick(&mut self, root: &Path, name: Option<String>, cx: &mut Context<Self>) {

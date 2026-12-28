@@ -546,13 +546,13 @@ impl RequestView {
     }
 
     /// ⌘↩ sends, ⌘. stops.
-    fn key(&mut self, event: &gpui::KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn key(&mut self, event: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keys = &event.keystroke;
         if keys.modifiers != gpui::Modifiers::secondary_key(cx) {
             return;
         }
         match keys.key.as_str() {
-            "enter" => self.send(cx),
+            "enter" => self.send(window, cx),
             "." => self.stop(cx),
             _ => return,
         }
@@ -647,7 +647,9 @@ impl RequestView {
                 (label, checked, does)
             })
             .collect();
-        self.menu(items, cx)
+        let mut entries = self.menu(items, cx);
+        entries.extend(crate::marks::mark_entries(&self.hub, &collection, cx));
+        entries
     }
 
     pub(crate) fn open_menu(
