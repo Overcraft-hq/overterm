@@ -1,7 +1,8 @@
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 
-use crate::disk::{create, list, rename};
+use crate::disk::{create, duplicate, list, rename};
 
 struct Desk {
     _folder: tempfile::TempDir,
@@ -137,4 +138,49 @@ fn another_name_is_nobody_elses() {
     assert_eq!(desk.names(""), ["folder", "Three", "two"]);
     assert_eq!(rename("folder", "shelf").unwrap(), desk.top.join("shelf"));
     assert!(rename("nowhere", "somewhere").is_err());
+}
+
+#[test]
+fn a_copy_has_the_first_name_that_is_free() {
+    let desk = Desk::new(&["a.txt", "a copy 3.txt", ".env", "v1.2/x", "copy", "b copy2"]);
+    let copy = |name: &str| {
+        let copy = duplicate(&desk.top.join(name), &AtomicBool::new(false)).unwrap();
+        copy.file_name().unwrap().to_str().unwrap().to_owned()
+    };
+    assert_eq!(copy("a.txt"), "a copy.txt");
+    assert_eq!(copy("a.txt"), "a copy 2.txt");
+    // Not `a copy copy`; the third is there already.
+    assert_eq!(copy("a copy.txt"), "a copy 4.txt");
+    assert_eq!(copy("a copy 4.txt"), "a copy 5.txt");
+    assert_eq!(copy(".env"), ".env copy");
+    assert_eq!(copy("v1.2"), "v1.2 copy");
+    assert_eq!(desk.names("v1.2 copy"), ["x"]);
+    assert_eq!(copy("copy"), "copy copy");
+    assert_eq!(copy("b copy2"), "b copy2 copy");
+    let gone = duplicate(&desk.top.join("none"), &AtomicBool::new(false));
+    assert!(gone.unwrap_err().ends_with('.'));
+}
+
+#[test]
+fn half_a_copy_says_so() {
+    let desk = Desk::new(&["a/x"]);
+    let stopped = duplicate(&desk.top.join("a"), &AtomicBool::new(true));
+    assert_eq!(stopped, Err("“a copy” isn't whole: it was stopped.".into()));
+}
+
+/// A link and what it leads to are two things, and so are two names of one file.
+#[cfg(unix)]
+#[test]
+fn a_link_doesnt_take_the_place_of_its_file() {
+    let desk = Desk::new(&["file"]);
+    let at = |name: &str| desk.top.join(name);
+    fs::write(at("file"), "what is in it").unwrap();
+    std::os::unix::fs::symlink("file", at("link")).unwrap();
+    fs::hard_link(at("file"), at("twin")).unwrap();
+    for name in ["link", "twin"] {
+        assert_eq!(rename(&at(name), "file").unwrap_err(), "“file” is already there.", "{name}");
+        assert!(at(name).symlink_metadata().is_ok());
+    }
+    assert_eq!(fs::read_to_string(at("file")).unwrap(), "what is in it");
+    assert_eq!(rename(&at("link"), "Link").unwrap(), at("Link"));
 }

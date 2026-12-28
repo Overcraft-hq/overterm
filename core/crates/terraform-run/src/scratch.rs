@@ -18,6 +18,13 @@ provider_installation {
 }
 ";
 
+const FETCHING: &str = "\
+# Overterm's: each provider is downloaded from its registry, and none is taken from the checkout.
+provider_installation {
+  direct {}
+}
+";
+
 impl Scratch {
     pub(crate) fn new(folder: PathBuf) -> Self {
         Self(folder)
@@ -31,6 +38,11 @@ impl Scratch {
         self.0.join("terraformrc")
     }
 
+    /// The settings of an init that nobody is asked about.
+    pub(crate) fn fetching(&self) -> PathBuf {
+        self.0.join("fetching.terraformrc")
+    }
+
     /// Before each run: it lies among what the system may take away at any time.
     pub(crate) fn make(&self) -> io::Result<()> {
         fs::create_dir_all(self.home())?;
@@ -39,13 +51,15 @@ impl Scratch {
             use std::os::unix::fs::PermissionsExt as _;
             fs::set_permissions(folder, fs::Permissions::from_mode(0o700))?;
         }
-        if fs::read(self.settings()).is_ok_and(|there| there == SETTINGS.as_bytes()) {
-            return Ok(());
+        for (path, text) in [(self.settings(), SETTINGS), (self.fetching(), FETCHING)] {
+            if fs::read(&path).is_ok_and(|there| there == text.as_bytes()) {
+                continue;
+            }
+            // Whole at any time: another terraform may be reading it.
+            let mut file = tempfile::NamedTempFile::new_in(&self.0)?;
+            file.write_all(text.as_bytes())?;
+            file.persist(path).map_err(|error| error.error)?;
         }
-        // Whole at any time: another terraform may be reading it.
-        let mut file = tempfile::NamedTempFile::new_in(&self.0)?;
-        file.write_all(SETTINGS.as_bytes())?;
-        file.persist(self.settings()).map_err(|error| error.error)?;
         Ok(())
     }
 }
@@ -64,7 +78,7 @@ mod tests {
         scratch.make().unwrap();
         assert_eq!(fs::read_to_string(scratch.settings()).unwrap(), SETTINGS);
         assert_eq!(fs::read_dir(scratch.home()).unwrap().count(), 0);
-        assert_eq!(fs::read_dir(&scratch.0).unwrap().count(), 2);
+        assert_eq!(fs::read_dir(&scratch.0).unwrap().count(), 3);
         #[cfg(unix)]
         for (path, mode) in [(scratch.home(), 0o700), (scratch.settings(), 0o600)] {
             use std::os::unix::fs::PermissionsExt as _;

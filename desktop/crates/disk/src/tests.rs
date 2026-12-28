@@ -96,8 +96,7 @@ impl Home {
 
     pub fn reads(&self, cx: &mut gpui::App) -> Reads {
         let sampler = Sampler::made(&Computer::new(overterm_activity::process::Os::HERE), || {});
-        let hands = doing::Typed::default();
-        let reads = Reads::new(&self.platform, &self.processes, sampler, hands, cx);
+        let reads = Reads::new(&self.platform, &self.processes, sampler, |_| false, cx);
         reads.guard.make_up(vec![volume(210)]);
         reads
     }
@@ -150,7 +149,8 @@ pub fn open_with<'a>(
     let front = front.map(|it| home.path(it));
     let (page, cx) = cx.add_window_view(|window, cx| {
         let nowhere = WeakEntity::new_invalid();
-        let mut page = DiskPage::new(reads, nowhere, wishes, window, cx);
+        let mut page =
+            DiskPage::new(reads, Rc::new(doing::Hand::default()), nowhere, wishes, window, cx);
         page.made_up = Some((tabs, front));
         page.apply(&theme(true), cx);
         page

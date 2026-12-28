@@ -1,0 +1,14 @@
+{"answer":null,"input":{"file":"envs/prod/prod.tfvars","line":4,"word":""}}
+{"answer":false,"input":{"file":"envs/prod/prod.tfvars","line":4,"word":":"}}
+{"answer":null,"input":{"file":"envs/prod/prod.tfvars","line":4,"word":":3"}}
+{"answer":true,"input":{"file":"envs/prod/prod.tfvars","line":4,"word":"prod.tfvars"}}
+{"answer":true,"input":{"file":"envs/prod/prod.tfvars","line":4,"word":"PROD.tfvars"}}
+{"answer":true,"input":{"file":"envs/prod/prod.tfvars","line":4,"word":"prod.tfvars:4"}}
+{"answer":false,"input":{"file":"envs/prod/prod.tfvars","line":4,"word":"prod.tfvars:5"}}
+{"answer":true,"input":{"file":"envs/prod/prod.tfvars","line":4,"word":"prod.tfvars:3-4"}}
+{"answer":false,"input":{"file":"envs/prod/prod.tfvars","line":4,"word":"prod.tfvars:4-3"}}
+{"answer":false,"input":{"file":"envs/prod/prod.tfvars","line":4,"word":"prod.tfvars:3-"}}
+{"answer":false,"input":{"file":"envs/prod/prod.tfvars","line":4,"word":"prod.tfvars:x"}}
+{"answer":false,"input":{"file":"envs/prod/prod.tfvars","line":4,"word":"a:b:4"}}
+{"answer":false,"input":{"file":"envs/prod/prod.tfvars","line":4,"word":"main.tf"}}
+{"answer":true,"input":{"file":"envs/prod/prod.tfvars","line":4,"word":"envs/prod/prod.tfvars:4-4"}}

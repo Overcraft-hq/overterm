@@ -20,6 +20,7 @@ mod bar;
 mod chosen;
 mod columns;
 mod detail;
+mod filter;
 mod hold;
 mod keys;
 mod parts;
@@ -32,9 +33,10 @@ pub use bar::{Bar, BarEvent, Command, Place};
 pub use chosen::Chosen;
 pub use columns::{Arranged, Column, Columns, Kept, Sort};
 pub use detail::{Detail, with_detail};
+pub use filter::filter_box;
 pub use hold::{Hold, held};
 pub use keys::{below_lead, key, typed};
-pub use parts::{Sheet, caption, choice, filter_box, side_number, side_row, words};
+pub use parts::{Sheet, caption, choice, side_number, side_row, words};
 pub use view::list;
 
 /// Every row's.

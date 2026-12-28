@@ -26,6 +26,8 @@ actions!(
         NewOpencodeTab,
         NewPiTab,
         NewGeminiTab,
+        /// A worktree with a branch of its own, and an agent in it.
+        NewTask,
         PinTab,
         MuteTab,
         MarkUnread,
@@ -149,6 +151,12 @@ impl Command {
         keys
     }
 
+    /// Its own key on Linux and Windows, whatever this is.
+    #[cfg(test)]
+    pub(crate) fn elsewhere(&self) -> Option<&'static str> {
+        self.keys?.1
+    }
+
     /// What of Ghostty's it is.
     pub fn ghostty(&self) -> Option<&Action> {
         match &self.does {
@@ -264,7 +272,8 @@ fn has_group(it: &Workspace, _: &Window, _: &App) -> bool {
 /// Elsewhere than on a Mac every key is with Ctrl and Shift, which a program in
 /// a terminal is never sent; what would need another has none. The islands'
 /// are two, one after the other: the letters are used up. None is one that the
-/// editor has.
+/// editor has. Which key is whose there is decided in one list, the settings'
+/// (docs/rust.md, Keys): this one follows it.
 static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
     vec![
         ghostty::<NewWindow>("window.new", "New Window", Action::NewWindow),
@@ -274,9 +283,16 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
         new_agent!(NewCodexTab, Codex, "tabs.newCodex", "New Codex Tab")
             .on("alt-cmd-x", Some("ctrl-shift-x x")),
         new_agent!(NewOpencodeTab, Opencode, "tabs.newOpencode", "New opencode Tab")
-            .on("alt-cmd-o", None),
+            .on("alt-cmd-o", Some("ctrl-shift-x shift-o")),
         new_agent!(NewPiTab, Pi, "tabs.newPi", "New pi Tab"),
         new_agent!(NewGeminiTab, Gemini, "tabs.newGemini", "New Gemini Tab"),
+        own::<NewTask>(
+            "tasks.new",
+            "New Task…",
+            |it, _, _| !it.has_sheet(),
+            |it, window, cx| it.host.clone().new_task(it, window, cx),
+        )
+        .on("cmd-shift-n", Some("ctrl-shift-x shift-n")),
         own::<PinTab>("tabs.pin", "Pin / Unpin Tab", is_there, |it, window, cx| {
             if let Some((id, pinned)) = it.tabs.selected().map(|it| (it.id, it.is_pinned())) {
                 it.set_pinned(id, !pinned, window, cx);
@@ -408,7 +424,8 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
         ),
         ghostty::<ZoomPane>("splits.zoom", "Zoom Pane", Action::ToggleSplitZoom)
             .about("Zoom Pane", "Unzoom Pane"),
-        ghostty::<EqualizePanes>("splits.equalize", "Equalize Panes", Action::EqualizeSplits),
+        ghostty::<EqualizePanes>("splits.equalize", "Equalize Panes", Action::EqualizeSplits)
+            .on("ctrl-cmd-=", Some("ctrl-shift-g =")),
         own::<SwapPanes>("splits.swap", "Swap with Next Pane", is_split, |it, window, cx| {
             if let Some(front) = it.front() {
                 it.swap_pane(front, window, cx);

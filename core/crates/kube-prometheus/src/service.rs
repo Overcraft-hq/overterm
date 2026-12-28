@@ -73,6 +73,12 @@ impl Service {
         format!("^{}/(query|query_range)$", pattern(&self.root()))
     }
 
+    /// Whether a path, with what follows its `?`, is one of the two.
+    pub fn allows(&self, path: &str) -> bool {
+        let path = path.split_once('?').map_or(path, |(path, _)| path);
+        self.paths().iter().any(|its| its == path)
+    }
+
     /// Asks what a query is at a moment, in seconds since 1970; now with `None`.
     pub fn instant(&self, query: &str, at: Option<i64>) -> Ask {
         let at = at.map(|at| format!("&time={at}")).unwrap_or_default();
@@ -276,6 +282,41 @@ mod tests {
             service().instant("up", None).path,
             format!("{root}/query?query=up&timeout=20s")
         );
+    }
+
+    #[test]
+    fn nothing_but_its_two_paths_is_let_through() {
+        let service = service();
+        assert_eq!(
+            service.accepts(),
+            "^/api/v1/namespaces/monitoring/services/prometheus:9090/proxy/api/v1/\
+             (query|query_range)$"
+        );
+        let [query, range] = service.paths();
+        for path in [&query, &range, &format!("{query}?query=up"), &format!("{range}?a=/../x")] {
+            assert!(service.allows(path), "{path}");
+        }
+        for path in [
+            "",
+            "/version",
+            &format!("{query}/"),
+            &format!("{query}_exemplars"),
+            &format!("{query}/../admin/tsdb/snapshot"),
+            &format!("{query}%3Fquery=up"),
+            &format!("{query}#a"),
+            &format!("/{query}"),
+            &format!("http://localhost{query}"),
+            &query.replace("prometheus:", "prometheus-2:"),
+            &query.replace("9090", "90900"),
+            &query.replace("monitoring", "shop"),
+            &query.to_uppercase(),
+        ] {
+            assert!(!service.allows(path), "{path}");
+        }
+        // A `.` can't be in a name: it would stand for any character.
+        for text in ["monitoring/prom.theus:9090", "monit.*/a:80", "a/b|c:80", "a/b:80|81"] {
+            assert_eq!(Service::of_setting(text), None, "{text}");
+        }
     }
 
     fn object(namespace: &str, name: &str, ports: Value) -> Value {

@@ -10,6 +10,7 @@ use overterm_activity::list::{Grouping, Scope};
 use overterm_activity::page::{Section, Summary, thousands};
 use overterm_activity::text::count;
 use overterm_resource_list as parts;
+use overterm_resource_list::filter_box;
 use overterm_window::{Entry, Icon, MenuItem, button, tip};
 
 use crate::keys::{Does, seconds};
@@ -135,9 +136,16 @@ impl ActivityPage {
     }
 
     fn filter_box(&self) -> impl IntoElement + use<> {
-        let help =
-            "name:node|bun cpu:>50 mem:>1g age:<5m port:3000 is:agent -user:root\nEvery word: ?";
-        parts::filter_box(&self.filter, help, &self.theme)
+        let theme = &self.theme;
+        filter_box(&self.filter, Icon::SEARCH, theme)
+            .id("filter")
+            .flex_shrink(1.0)
+            .min_w(px(90.0))
+            .w(px(200.0))
+            .tooltip(tip(
+                "name:node|bun cpu:>50 mem:>1g age:<5m port:3000 is:agent -user:root\nEvery word: ?",
+                theme,
+            ))
     }
 
     fn scope_chip(&self, title: String, cx: &Context<Self>) -> impl IntoElement + use<> {

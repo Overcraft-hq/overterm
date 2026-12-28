@@ -19,7 +19,7 @@ use overterm_terraform::marked::{Marked as Roots, Set, Unknown};
 use super::disk::{Disk, stands};
 
 /// Their names.
-pub(super) const KEYS: [&str; 4] = [
+pub const KEYS: [&str; 4] = [
     "kubernetes.contexts",
     "terraform.roots",
     "terraform.productionPattern",
@@ -73,12 +73,6 @@ impl Marked {
     pub fn production_contexts(&self) -> Vec<String> {
         let contexts = self.contexts.as_entries().into_iter().flatten();
         contexts.filter(|(_, it)| is_production(it)).map(|(name, _)| name.clone()).collect()
-    }
-
-    /// The roots that are production by their paths in a checkout.
-    pub fn production_roots(&self) -> Vec<String> {
-        let roots = self.roots.as_entries().into_iter().flatten();
-        roots.filter(|(_, it)| is_production(it)).map(|(path, _)| path.clone()).collect()
     }
 
     /// As it is asked of a root.

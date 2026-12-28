@@ -9,8 +9,8 @@ use overterm_layout::{Goes, Mark, Tab, TabId, grace_words};
 
 use crate::commands::{
     Close, MarkUnread, MuteTab, NewClaudeTab, NewCodexTab, NewGeminiTab, NewOpencodeTab, NewPiTab,
-    NewTab, NewWindow, NextAttention, PinTab, ReopenTab, SuspendTab, TabInfo, ToggleSidebar,
-    command, command_of,
+    NewTab, NewTask, NewWindow, NextAttention, PinTab, ReopenTab, SuspendTab, TabInfo,
+    ToggleSidebar, command, command_of,
 };
 use crate::keys;
 use crate::keys::{AskPanel, ShowPanel};
@@ -243,6 +243,10 @@ impl Workspace {
             self.agent_line::<NewPiTab>(Agent::Pi, cx),
             self.agent_line::<NewGeminiTab>(Agent::Gemini, cx),
         ]);
+        let task = self.line_for::<NewTask>(false, cx, |it, window, cx| {
+            it.host.clone().new_task(it, window, cx);
+        });
+        entries.extend([Entry::Line, task.into()]);
         entries.extend([Entry::Line, again.into(), Entry::Line, other.into()]);
         let shelf = self.shelf(cx);
         if !shelf.is_empty() {

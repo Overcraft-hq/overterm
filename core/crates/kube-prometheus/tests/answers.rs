@@ -14,6 +14,7 @@
 //! A single query that is meant to be another is in the file's `.differs.jsonl`, with why.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use overterm_answers::{load, text};
 use overterm_kube_prometheus::answer::{Answer, Series};
@@ -21,8 +22,10 @@ use overterm_kube_prometheus::overview::{self, Overview, Source, Volume};
 use overterm_kube_prometheus::page::{By, Counted, Page, Ranking, Subject, Topic};
 use overterm_kube_prometheus::profile::{GpuLabels, Outcome, Probe, Profile};
 use overterm_kube_prometheus::query::{PART, Resource};
+use overterm_kube_prometheus::reads::Reading;
 use overterm_kube_prometheus::saved::{self, Of};
 use overterm_kube_prometheus::service::Service;
+use overterm_kube_prometheus::sizing;
 use overterm_kube_prometheus::span::{Range, Span};
 use serde_json::{Value, json};
 
@@ -558,5 +561,152 @@ fn it_is_asked_at_the_same_paths() {
             false => service.range(query, &span(input)),
         };
         json!(ask.path)
+    });
+}
+
+/// What Swift calls what is read for a request, and what it is called here.
+const SIZED: [(&str, &str); 8] = [
+    ("cpu50", "cpu-p50"),
+    ("cpu95", "cpu-p95"),
+    ("cpuMax", "cpu-max"),
+    ("memory95", "memory-p95"),
+    ("memoryMax", "memory-max"),
+    ("oom", "out-of-memory"),
+    ("cpuRequest", "cpu-asked"),
+    ("memoryRequest", "memory-asked"),
+];
+
+/// A server that keeps only so much.
+fn keeping(input: &Value) -> Profile {
+    let profile = input["profile"].as_str().map(|name| profiles().remove(name).expect("a server"));
+    let kept_from = input["kept"].as_i64().map(|kept| NOW - kept);
+    Profile { kept_from, ..profile.unwrap_or_default() }
+}
+
+/// The queries of a plan as Swift calls them.
+fn sized(plan: &overterm_kube_prometheus::page::Plan) -> BTreeMap<&'static str, String> {
+    let name = |id: &str| SIZED.iter().find(|(_, ours)| *ours == id).expect("a name").0;
+    plan.queries.iter().map(|query| (name(&query.id), query.text.clone())).collect()
+}
+
+#[test]
+fn seven_days_are_asked_for_the_same() {
+    load("kubernetes", "prometheus-sizing").check(|input| {
+        let (profile, subject) = (keeping(input), subject(&input["of"]));
+        let span = sizing::span(&profile, NOW);
+        let mut whose = Ranking::default();
+        if input["pods"].is_array() {
+            whose.names.insert(Topic::Pods, names(&input["pods"]));
+        }
+        let plan = sizing::plan(&subject, &profile, span, &whose);
+        let whose = sizing::whose(&subject, &profile, span);
+        // It is said beside the numbers too.
+        let is_of_an_hour = whose.as_ref().is_some_and(|(_, note)| note.is_some());
+        let pods = whose.filter(|_| input["pods"].is_null()).map(|(query, _)| query);
+        let is_too_short = span.length() == 0;
+        json!({
+            "window": span.length(),
+            "queries": sized(&plan),
+            "pods": pods,
+            "refused": !plan.refused.is_empty(),
+            "from": source(plan.source),
+            "by": plan.by.filter(|_| !is_too_short).map(|by| match by {
+                By::Rule => "rule",
+                By::Owner => "owner",
+                By::Name => "name",
+            }),
+            "is_of_an_hour": is_of_an_hour,
+        })
+    });
+}
+
+#[test]
+fn seven_days_of_a_namespace_are_asked_for_the_same() {
+    // Where nobody can say whose the pods are nothing more is asked, in Swift neither.
+    let without_owners = |mut answer: Value| {
+        if answer["owners"].is_null() {
+            answer = json!({ "owners": null });
+        }
+        answer
+    };
+    let answers = load("kubernetes", "prometheus-sizing-namespace");
+    answers.check_normalized(without_owners, |input| {
+        let profile = keeping(input);
+        let subject = Subject::Namespace(text(input, "namespace").into());
+        let span = sizing::span(&profile, NOW);
+        let count = input["pods"].as_u64().expect("a number");
+        let mut whose = Ranking::default();
+        whose.names.insert(Topic::Pods, (0..count).map(|at| format!("p-{at}")).collect());
+        let owners = sizing::whose(&subject, &profile, span).map(|(query, _)| query);
+        let plan = sizing::plan(&subject, &profile, span, &whose);
+        assert!(owners.is_some() || !plan.refused.is_empty());
+        json!({ "owners": owners, "refused": !plan.refused.is_empty(), "queries": sized(&plan) })
+    });
+}
+
+#[test]
+fn as_much_is_read_as_there_is() {
+    load("kubernetes", "sizing-window").check(|input| {
+        let span = sizing::span(&keeping(input), NOW);
+        let is_some = span.length() > 0;
+        json!(is_some.then(|| json!({ "window": span.length(), "said": sizing::said(&span) })))
+    });
+}
+
+/// What was read, by Swift's names of it. `labels`: what stands before the number in a row.
+fn reading(answers: &Value, labels: &[&str]) -> Reading {
+    let mut reading = Reading::default();
+    for (name, rows) in answers.as_object().expect("answers") {
+        let (_, id) = SIZED.iter().find(|(swift, _)| swift == name).expect("a name");
+        let line = |row: &Value| Series {
+            labels: labels.iter().enumerate().map(label_of(row)).collect(),
+            points: vec![(NOW * 1_000, row[labels.len()].as_f64().expect("a number"))],
+        };
+        let rows = rows.as_array().expect("rows").iter().map(line).collect();
+        reading.answers.insert((*id).into(), Arc::new(rows));
+    }
+    reading
+}
+
+fn label_of(row: &Value) -> impl Fn((usize, &&str)) -> (String, String) + '_ {
+    |(at, label)| ((*label).to_owned(), row[at].as_str().expect("a label").to_owned())
+}
+
+#[test]
+fn each_container_has_its_highest_pods_figures() {
+    load("kubernetes", "sizing-figures").check_normalized(as_floats, |input| {
+        let figures = sizing::figures(&reading(input, &["container"]));
+        let one = |of: &sizing::Figures| {
+            json!({
+                "container": of.container, "cpu50": of.cpu_p50, "cpu95": of.cpu_p95, "cpuMax": of.cpu_max,
+                "memory95": of.memory_p95, "memoryMax": of.memory_max, "oom": of.ran_out,
+            })
+        };
+        json!(figures.iter().map(one).collect::<Vec<_>>())
+    });
+}
+
+/// `1` and `1.0` are one number.
+fn as_floats(value: Value) -> Value {
+    match value {
+        Value::Number(number) => json!(number.as_f64()),
+        Value::Array(all) => all.into_iter().map(as_floats).collect(),
+        Value::Object(all) => {
+            Value::Object(all.into_iter().map(|(name, value)| (name, as_floats(value))).collect())
+        }
+        value => value,
+    }
+}
+
+#[test]
+fn a_cluster_is_read_in_the_same_steps() {
+    load("kubernetes", "prometheus-span-of-cluster").check(|input| {
+        let range = Range::ALL.into_iter().find(|range| range.to_string() == text(input, "range"));
+        let range = range.expect("a range");
+        let span = range.span_of_cluster(input["now"].as_i64().expect("a number"));
+        json!({
+            "start": span.start, "end": span.end, "step": span.step,
+            "again": range.again_of_cluster(), "step_of_nodes": span.in_cells().step,
+        })
     });
 }

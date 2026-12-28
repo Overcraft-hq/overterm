@@ -4,9 +4,14 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use futures::task::SpawnExt;
+use overterm_kube_detail::object::Place;
+use overterm_kube_detail::tab::Tab;
 use overterm_kube_fake::Reply;
 use overterm_kube_fake::api::acme;
 use overterm_kube_fake::lists::{Streams, refusal};
+use overterm_kube_prometheus::reads::{Shown, What, When};
+use overterm_kube_prometheus::span::Range;
+use overterm_kube_prometheus::turns::Asker;
 use overterm_kube_rows::kind::Kind;
 use overterm_kube_rows::list::List;
 use overterm_kube_rows::scope::Scope;
@@ -290,4 +295,136 @@ fn a_client_that_is_gone_asks_nothing_more() {
     until("it is kept", || rows(&kept) == truth(&world));
     drop(kept);
     until("nothing is open", || world.fake.watches() == 0);
+}
+
+#[test]
+fn a_prometheus_is_read_only_while_somebody_looks() {
+    let (world, client) = acme_world();
+    let service = Service::new("monitoring", "prometheus", "9090").unwrap();
+    let paths = service.paths();
+    let one = r#"{"status":"success","data":{"resultType":"vector","result":[]}}"#;
+    world.fake.says("/api/v1/namespaces/monitoring", Some(Reply::json(200, one)));
+    let (reads, runs) = client.prometheus(service, || {});
+    world.pool.spawn(runs).unwrap();
+    let asked = || asked(&world, "/services/");
+    for _ in 0..20 {
+        world.hands.go(60);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(asked(), 0);
+    let shown = Shown { what: What::Cluster, when: When::Last(Range::Hour) };
+    reads.with(|reads, now| reads.show(1, Asker::Page, vec![shown], now));
+    until("it is asked what it holds", || asked() >= 1);
+    until("it is read", || reads.with(|reads, _| reads.profile().is_some()));
+    reads.with(|reads, now| reads.show(1, Asker::Page, Vec::new(), now));
+    let its = world.fake.asked().into_iter().filter(|path| path.contains("/services/"));
+    for path in its {
+        let path = path.strip_prefix("GET ").unwrap().split_once('?').unwrap().0.to_owned();
+        assert!(paths.contains(&path), "{path}");
+    }
+    let mut opened = world.opened();
+    opened.sort();
+    assert_eq!(opened, ["shop", "shop monitoring/prometheus:9090"], "each its own way");
+}
+
+#[test]
+fn its_usage_is_read_only_while_somebody_looks() {
+    use overterm_kube_metrics::asked::{Measured, Shown};
+    use overterm_kube_metrics::polls::Sample;
+    let (world, client) = acme_world();
+    let metrics = r#"{"kind":"PodMetricsList","apiVersion":"metrics.k8s.io/v1beta1","metadata":{},"items":[{"metadata":{"name":"cart","namespace":"shop"},"timestamp":"2026-01-01T00:00:00Z","window":"15s","containers":[{"name":"app","usage":{"cpu":"250m","memory":"64Mi"}}]}]}"#;
+    world.fake.says("/apis/metrics.k8s.io/v1beta1", Some(Reply::json(200, metrics)));
+    let (polls, runs) = client.metrics(|| {});
+    world.pool.spawn(runs).unwrap();
+    for _ in 0..20 {
+        world.hands.go(60);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(asked(&world, "metrics.k8s.io/v1beta1/"), 0);
+    let shown = Shown::Pods { namespaces: ["shop".into()].into(), labels: None };
+    polls.with(|polls, now| {
+        polls.measure(Measured::Yes, now);
+        polls.show(1, vec![shown.clone()], now);
+    });
+    until("the pods are read", || {
+        polls.read(|polls| {
+            matches!(&polls.readings(&shown)[0].sample, Some(Sample::Pods(pods)) if pods.len() == 1)
+        })
+    });
+    polls.with(|polls, now| polls.show(1, Vec::new(), now));
+    let so_far = asked(&world, "metrics.k8s.io/v1beta1/");
+    for _ in 0..20 {
+        world.hands.go(60);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(asked(&world, "metrics.k8s.io/v1beta1/"), so_far);
+}
+
+#[test]
+fn an_answer_longer_than_it_is_worth_is_given_up() {
+    let (world, client) = acme_world();
+    let long = format!(r#"{{"kind":"PodList","items":["{}"]}}"#, "a".repeat(4_000));
+    world.fake.says("/api/v1/namespaces/shop/pods", Some(Reply::json(200, long)));
+    let ask = || {
+        let path = "/api/v1/namespaces/shop/pods?limit=250".to_owned();
+        Ask { path, accept: "application/json" }
+    };
+    let short = futures::executor::block_on(client.get_at_most(1_000, ask()));
+    assert!(short.is_err());
+    let whole = futures::executor::block_on(client.get_at_most(8_000, ask()));
+    assert_eq!(whole.unwrap().code, 200);
+}
+
+/// A pod as its server has it, in a version of its own.
+fn cart(version: u32, phase: &str) -> String {
+    format!(
+        r#"{{"kind":"Pod","apiVersion":"v1","metadata":{{"name":"cart","namespace":"shop","uid":"1","resourceVersion":"{version}"}},"spec":{{"containers":[{{"name":"app","image":"cart:1"}}]}},"status":{{"phase":"{phase}"}}}}"#
+    )
+}
+
+#[test]
+fn one_object_is_asked_for_while_somebody_looks() {
+    const CART: &str = "/api/v1/namespaces/shop/pods/cart";
+    let (world, client) = acme_world();
+    world.fake.says(CART, Some(Reply::json(200, cart(7, "Pending"))));
+    let changed = format!(r#"{{"type":"MODIFIED","object":{}}}"#, cart(8, "Running")) + "\n";
+    let watch = "/api/v1/namespaces/shop/pods?watch=1";
+    world.fake.says(watch, Some(Reply::json(200, changed)));
+    let place = Place::new(Kind::pods(), "Pod", Some("shop"), "cart");
+    let (kept, runs) = client.detail(Detail::new(place, None, 20), || {});
+    world.pool.spawn(runs).unwrap();
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(asked(&world, "pods"), 0, "nobody looks");
+    kept.with(|it, _| it.look(Tab::Yaml, true));
+    let phase =
+        || kept.read(|it| Some(it.object()?.json()["status"]["phase"].as_str()?.to_owned()));
+    until("what is told of it is there", || phase().as_deref() == Some("Running"));
+    let asks = world.fake.asked();
+    let watched = asks.iter().find(|it| it.contains(watch)).unwrap();
+    assert!(watched.contains("fieldSelector=metadata.name%3Dcart"), "{watched}");
+    assert!(watched.contains("resourceVersion=7"), "{watched}");
+    assert_eq!(asked(&world, "/events"), 0);
+    // Put away, and nothing is asked however long it is.
+    kept.with(|it, _| it.look(Tab::Yaml, false));
+    until("nothing is open", || world.fake.watches() <= 1);
+    std::thread::sleep(Duration::from_millis(50));
+    let before = asked(&world, "/pods");
+    for _ in 0..5 {
+        world.hands.go_to_the_next();
+    }
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(asked(&world, "/pods"), before);
+}
+
+#[test]
+fn a_secret_is_never_asked_for() {
+    let (world, client) = acme_world();
+    let place = Place::new(Kind::new("", "v1", "secrets", true), "Secret", Some("shop"), "db");
+    let (kept, runs) = client.detail(Detail::new(place, None, 20), || {});
+    world.pool.spawn(runs).unwrap();
+    for tab in [Tab::Overview, Tab::Yaml, Tab::History, Tab::Events] {
+        kept.with(|it, _| it.look(tab, true));
+    }
+    until("its events are asked for", || asked(&world, "/events") > 0);
+    assert_eq!(asked(&world, "/secrets"), 0);
 }

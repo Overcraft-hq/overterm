@@ -1,0 +1,158 @@
+//! What lies over the page: the pickers, the command bar, and the keys.
+
+use gpui::accesskit::Role;
+use gpui::{AnyElement, Context, Div, FontWeight, MouseButton, SharedString, div, prelude::*, px};
+use overterm_window::{ChromeTheme, Icon, color, icon, status};
+
+use crate::catalog::Section;
+use crate::keys::KEYS;
+use crate::page::{Over, Page};
+use crate::picker::{Of, Picker};
+
+fn hint(words: &'static str, theme: &ChromeTheme) -> Div {
+    let hint = div().flex_none().px(px(12.0)).py(px(7.0)).border_t_1().border_color(theme.border);
+    hint.text_size(px(11.0)).text_color(theme.text3).child(words)
+}
+
+impl Page {
+    pub fn over_drawn(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let theme = &self.theme;
+        let (wide, content) = match self.over.as_ref()? {
+            Over::Picker { picker, field, .. } => {
+                let asks = div().px(px(12.0)).py(px(10.0)).child(field.clone());
+                (
+                    440.0,
+                    div().flex().flex_col().min_h_0().child(asks).children(self.items(picker, cx)),
+                )
+            }
+            Over::Command { field, chosen, .. } => {
+                let colon = div().text_color(theme.text3).child(":");
+                let asks = div().flex().gap(px(6.0)).px(px(12.0)).py(px(10.0)).child(colon);
+                let asks = asks.child(div().flex_1().min_w_0().child(field.clone()));
+                let all = self.completions(cx);
+                let lines = all.into_iter().enumerate().map(|(at, it)| {
+                    let small = div().min_w_0().truncate().text_color(theme.text3);
+                    self.choice(at, at == *chosen)
+                        .child(div().flex_none().child(it.text))
+                        .child(small.text_size(px(11.0)).child(it.detail))
+                });
+                let hint = hint("↩ go · Tab complete · Esc close", theme);
+                (480.0, div().flex().flex_col().child(asks).children(lines).child(hint))
+            }
+            Over::Keys => (560.0, self.keys()),
+        };
+        let shadow = gpui::BoxShadow::new(px(0.), px(8.), gpui::black().opacity(0.3));
+        let card = div()
+            .id("over")
+            .occlude()
+            .w(px(wide))
+            .max_h(gpui::relative(0.75))
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .rounded(px(10.0))
+            .bg(theme.menu)
+            .border_1()
+            .border_color(theme.menu_edge)
+            .shadow(vec![shadow.blur_radius(px(24.))])
+            .child(content);
+        let ground = div()
+            .id("around")
+            .absolute()
+            .inset_0()
+            .occlude()
+            .flex()
+            .items_start()
+            .justify_center()
+            .pt(px(72.0))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| this.close_over(window, cx)),
+            )
+            .child(card.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()));
+        Some(ground.into_any_element())
+    }
+
+    fn choice(&self, at: usize, is_chosen: bool) -> gpui::Stateful<Div> {
+        div()
+            .id(("choice", at))
+            .role(Role::ListBoxOption)
+            .aria_selected(is_chosen)
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(8.0))
+            .h(px(26.0))
+            .px(px(12.0))
+            .when(is_chosen, |it| it.bg(self.theme.row_selected))
+    }
+
+    fn items(&self, picker: &Picker, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let theme = &self.theme;
+        let results = picker.results();
+        let is_empty = results.is_empty();
+        let lines = results.into_iter().enumerate().map(|(at, item)| {
+            let checked = picker.is_checked(&item);
+            let tick = checked.map(|is_on| {
+                div()
+                    .id(("box", at))
+                    .role(Role::CheckBox)
+                    .flex_none()
+                    .size(px(14.0))
+                    .rounded(px(3.0))
+                    .border_1()
+                    .border_color(theme.menu_edge)
+                    .when(is_on, |it| {
+                        it.bg(theme.accent).child(icon(Icon::CHECK, px(12.0), gpui::white()))
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(Over::Picker { picker, .. }) = &mut this.over {
+                            picker.index = at;
+                        }
+                        this.tick(cx);
+                        cx.stop_propagation();
+                    }))
+            });
+            let ink = if item.is_production { color(status::FAILED) } else { theme.text };
+            let choice = item.choice.clone();
+            let detail = div().min_w_0().truncate().text_size(px(11.0)).text_color(theme.text3);
+            self.choice(at, at == picker.index)
+                .aria_label(item.title.clone())
+                .children(tick)
+                .child(div().flex_1().min_w_0().truncate().text_color(ink).child(item.title))
+                .child(detail.child(item.detail))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.picked(choice.clone(), window, cx);
+                }))
+        });
+        let list = div().id("choices").min_h_0().overflow_y_scroll().children(lines);
+        let said = |words: SharedString| {
+            div().flex_none().px(px(12.0)).py(px(6.0)).text_color(theme.text2).child(words)
+        };
+        let words = match picker.of {
+            Of::Namespaces => "↩ this one alone · ⌥↩ or its box ticks it · Esc done",
+            Of::Contexts => "↩ look at it · Esc close",
+        };
+        let note = picker.note.clone().map(|it| said(it.into()).into_any_element());
+        let none = (is_empty).then(|| said("Nothing is called so.".into()).into_any_element());
+        let all = note.into_iter().chain(none);
+        all.chain([list.into_any_element(), hint(words, theme).into_any_element()]).collect()
+    }
+
+    fn keys(&self) -> Div {
+        let theme = &self.theme;
+        let line = |sign: &'static str, title: &'static str, why: Option<&'static str>| {
+            let small = div().text_size(px(11.0)).text_color(theme.text3);
+            let sign = div().flex_none().w(px(44.0)).font_weight(FontWeight::SEMIBOLD).child(sign);
+            let words =
+                div().flex_1().min_w_0().child(title).children(why.map(|it| small.child(it)));
+            let line = div().flex().gap(px(8.0)).px(px(14.0)).py(px(3.0)).child(sign).child(words);
+            line.when(why.is_some(), |it| it.opacity(0.6))
+        };
+        let sections = Section::ALL.map(|it| line(it.key(), it.title(), it.missing()));
+        let keys = KEYS.iter().map(|it| line(it.sign, it.title, it.why));
+        let all = div().id("keys").min_h_0().overflow_y_scroll().py(px(8.0));
+        let all = all.children(sections).children(keys);
+        div().flex().flex_col().min_h_0().child(all).child(hint("Any key closes this", theme))
+    }
+}

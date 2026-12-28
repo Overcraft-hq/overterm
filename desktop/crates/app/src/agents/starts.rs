@@ -26,7 +26,7 @@ use overterm_activity::agent::Agent;
 use overterm_activity::system;
 use overterm_agents::guards::{self, Kind};
 use overterm_agents::hooks;
-use overterm_agents::isolation::{Asked, Isolation, Lack, NotIsolated};
+use overterm_agents::isolation::{self, Asked, Isolation, Lack, NotIsolated};
 use overterm_agents::start::{
     Conversation, NoConversation, NoWords, NotStarted, Start, Tools, words,
 };
@@ -91,6 +91,8 @@ pub(super) struct Wanted {
     /// on with one that isn't meant.
     pub folder: Option<PathBuf>,
     pub isolated: Option<Isolated>,
+    /// For this one alone, behind those that the agent has in the settings.
+    pub arguments: String,
 }
 
 /// That it is to be isolated.
@@ -110,8 +112,14 @@ impl Isolated {
 }
 
 impl Wanted {
-    fn new(agent: Agent) -> Self {
-        Self { agent, conversation: Conversation::New, folder: None, isolated: None }
+    pub(super) fn new(agent: Agent) -> Self {
+        Self {
+            agent,
+            conversation: Conversation::New,
+            folder: None,
+            isolated: None,
+            arguments: String::new(),
+        }
     }
 }
 
@@ -132,7 +140,7 @@ impl Started {
         self.wanted.isolated.as_ref().map(|it| it.how.as_str())
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(super) fn runs(&self) -> bool {
         matches!(self.stands, Stands::Runs(_))
     }
@@ -268,7 +276,7 @@ pub(super) struct Starts {
     /// The app's own, not the login shell's: what is set in that one's files isn't seen.
     pub(super) environment: Environment,
     is_isolated: bool,
-    guards: Guards,
+    pub(super) guards: Arc<Guards>,
 }
 
 impl Starts {
@@ -278,7 +286,12 @@ impl Starts {
             folder,
             home: launch.platform.folders().path(Folder::Home).to_owned(),
             is_isolated: launch.platform.is_isolated(),
-            guards: Guards::new(known.clone(), &launch.platform, &launch.processes, &environment),
+            guards: Arc::new(Guards::new(
+                known.clone(),
+                &launch.platform,
+                &launch.processes,
+                &environment,
+            )),
             environment,
         }
     }
@@ -295,12 +308,16 @@ impl Starts {
         }
         let shell = Shell::named(&making.shell).ok_or_else(|| Why::Shell(making.shell.clone()))?;
         let is_windows = cfg!(windows);
-        let words = words(&ground.arguments, is_windows, |name| {
+        let named = |name: &str| {
             if name == "HOME" {
                 return Some(self.home.to_string_lossy().into_owned());
             }
             self.variable(name).map(str::to_owned)
-        });
+        };
+        // Each by itself: a quote that one leaves open isn't closed by the other.
+        let read =
+            [&ground.arguments, &making.wanted.arguments].map(|it| words(it, is_windows, named));
+        let words = read.into_iter().collect::<Result<Vec<_>, _>>().map(|it| it.concat());
         let terraform = ground.marks.is_some().then(|| {
             let top = checkout_of(&ground.folder, Some(&self.home));
             // Each time: another branch may have been checked out since.
@@ -420,6 +437,52 @@ impl Agents {
         self.begin(pane, wanted, false, cx);
     }
 
+    /// The same for a new task, with arguments of its own.
+    pub fn start_task(
+        &mut self,
+        pane: &Entity<TerminalPane>,
+        agent: Agent,
+        arguments: String,
+        is_isolated: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let isolated = is_isolated.then(|| Isolated::by(SANDBOX));
+        self.begin(pane, Wanted { arguments, isolated, ..Wanted::new(agent) }, false, cx);
+    }
+
+    /// Whether the agent that was asked for in a pane has been typed there, or has ended
+    /// since. Until then its shell isn't ready, or the person hasn't said what to do.
+    pub fn is_started(&self, pane: &Entity<TerminalPane>) -> bool {
+        let started = self.started.get(&pane.entity_id());
+        started.is_none_or(|it| matches!(it.stands, Stands::Runs(_)))
+    }
+
+    /// Why each agent can't be isolated on this computer, before one is asked for. Not for
+    /// the interface's thread: it looks for programs.
+    pub fn isolations(
+        &self,
+        cx: &App,
+    ) -> impl FnOnce() -> Vec<(Agent, Option<NotIsolated>)> + Send + use<> {
+        let settings = self.settings.read(cx);
+        let own = Agent::ALL.map(|agent| {
+            let key = format!("agents.{}Arguments", agent.command());
+            let own = settings.value(&key).as_ref().and_then(Value::as_str).map(str::to_owned);
+            (agent, own.unwrap_or_default())
+        });
+        let starts = self.starts.clone();
+        move || {
+            let refused = own.into_iter().map(|(agent, own)| {
+                // Those that can't be read are said as it is started.
+                let own =
+                    words(&own, cfg!(windows), |name| starts.variable(name).map(str::to_owned));
+                let lacks = walls::lacks(agent, &starts.environment);
+                let own = own.unwrap_or_default();
+                (agent, isolation::refused(agent, walls::SYSTEM, lacks, &own))
+            });
+            refused.collect()
+        }
+    }
+
     /// The word that says that it wasn't started was pressed.
     pub fn word_pressed(&mut self, pane: &Entity<TerminalPane>, cx: &mut Context<Self>) {
         match self.refused(pane.entity_id()) {
@@ -497,6 +560,7 @@ impl Agents {
         let wanted = match why.is_gone() {
             // Another start: what he said of the one before doesn't hold for it.
             true => Wanted {
+                arguments: started.wanted.arguments.clone(),
                 isolated: started.wanted.isolated.as_ref().map(|it| Isolated::by(&it.how)),
                 ..Wanted::new(started.wanted.agent)
             },

@@ -130,11 +130,17 @@ fn each_failure_is_said_for_what_it_is() {
         )
     );
     assert_eq!(failed(403, status("no")).0, Failed::Forbidden);
+    // Whoever says so, it isn't asked again before somebody presses.
+    let why = "The API server answered 401 for the Service: Unauthorized";
+    assert_eq!(failed(401, status("Unauthorized")), (Failed::Forbidden, why.into()));
+    let why = "This Prometheus wants a sign-in of its own (401), and Overterm has none for it.";
+    assert_eq!(failed(401, json!({ "error": "hunter22" })), (Failed::Forbidden, why.into()));
     assert_eq!(failed(503, status("no endpoints")).0, Failed::Other);
 
     let plain = |code, retry, body: &[u8]| Answer::read(code, retry, body).unwrap_err();
     assert_eq!(plain(403, None, b"Forbidden\n").kind, Failed::Filtered);
     assert_eq!(plain(404, None, b"<html>").kind, Failed::NotThere);
+    assert_eq!(plain(401, None, b"Unauthorized").why, why);
     assert_eq!(plain(404, None, b"").why, "Prometheus answered 404.");
     assert_eq!(plain(200, None, b"nope").why, "Prometheus' answer isn't JSON.");
     assert_eq!(plain(200, None, b"[1]").why, "Prometheus' answer isn't JSON.");
@@ -148,6 +154,41 @@ fn each_failure_is_said_for_what_it_is() {
     assert_eq!(plain(503, Some("Fri, 15 Jan 2027 08:00:00 GMT"), b"down").kind, Failed::Other);
     let nothing = read(200, json!({ "status": "success" })).unwrap_err();
     assert_eq!(nothing.why, "Prometheus' answer has no result.");
+}
+
+/// Whoever writes a metric puts what they like into it, an address with its password too.
+#[test]
+fn no_secret_comes_with_an_answer() {
+    let address = "https://deploy:hunter22@git.acme.example/shop";
+    let token = format!("ghp_{}", "a1B2".repeat(9));
+    let texts = [
+        address.to_owned(),
+        format!("password=hunter22 {address}"),
+        format!("Authorization: Bearer {token}"),
+    ];
+    for text in texts {
+        let series = json!([{ "metric": { "pod": "cart-0", "url": text }, "value": [1, "2"] }]);
+        let body = json!({
+            "status": "success", "data": { "resultType": "vector", "result": series },
+            "warnings": [text], "infos": [text],
+        });
+        let answer = read(200, body).unwrap();
+        assert_eq!(answer.series[0].labels["pod"], "cart-0");
+        let mut said = vec![format!("{answer:?}")];
+        for (code, body) in [
+            (400, json!({ "status": "error", "errorType": "bad_data", "error": text })),
+            (422, json!({ "status": "error", "errorType": "execution", "error": text })),
+            (404, json!({ "kind": "Status", "message": text })),
+            (500, json!({ "kind": "Status", "message": text })),
+        ] {
+            said.push(failed(code, body).1);
+        }
+        let plain = Answer::read(502, None, text.as_bytes()).unwrap_err();
+        said.push(format!("{plain:?}"));
+        for said in said {
+            assert!(!said.contains("hunter22") && !said.contains(&token), "{said}");
+        }
+    }
 }
 
 proptest! {

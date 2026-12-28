@@ -3,7 +3,6 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::sync::Arc;
 
 use futures::StreamExt as _;
@@ -21,7 +20,9 @@ use overterm_platform::process::Processes;
 use overterm_platform::{Folder, Platform};
 
 use crate::around::{Around, Here};
-use crate::hands::Hands;
+
+/// Also `true` where it isn't known.
+pub(crate) type Production = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
 
 /// One for the app: every window's page has the same.
 #[derive(Clone)]
@@ -36,7 +37,8 @@ pub struct Reads {
     /// The only one here that takes anything away.
     pub(crate) cleaner: Arc<Cleaner>,
     pub(crate) around: Arc<dyn Around>,
-    pub(crate) hands: Rc<dyn Hands>,
+    /// Whether a checkout is production, or may be. It reads that.
+    pub(crate) production: Production,
     pub(crate) home: PathBuf,
     pub(crate) downloads: PathBuf,
     /// Disk's own files.
@@ -57,7 +59,7 @@ impl Reads {
         platform: &Platform,
         processes: &Processes,
         sampler: Sampler,
-        hands: impl Hands,
+        production: impl Fn(&Path) -> bool + Send + Sync + 'static,
         cx: &mut App,
     ) -> Self {
         // Room for one: more news before that was heard is the same news.
@@ -88,7 +90,7 @@ impl Reads {
             classes: classes.unwrap_or_else(|| Arc::new(NoGit)),
             cleaner: Arc::new(Cleaner::new(platform)),
             around: Arc::new(around),
-            hands: Rc::new(hands),
+            production: Arc::new(production),
             meter: Meter::of_tools(&home, sources(platform, processes), wake()),
             guard: Guard::new(platform, wake()),
             git,

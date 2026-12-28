@@ -1,12 +1,11 @@
 //! What a page has around its list, the same on every one: words that are
-//! pressed, the filter's box, a section's row at the side, the sheet of its keys.
+//! pressed, a section's row at the side, the sheet of its keys.
 
 use gpui::accesskit::Role;
 use gpui::{
-    AnyElement, App, ClickEvent, Div, ElementId, Entity, FontWeight, SharedString, Stateful,
-    Window, div, font, prelude::*, px,
+    AnyElement, App, ClickEvent, Div, ElementId, FontWeight, SharedString, Stateful, Window, div,
+    font, prelude::*, px,
 };
-use overterm_field::Field;
 use overterm_window::{ChromeTheme, Icon, button, icon, tip};
 
 /// Words over a list that are a button. Who has it says what it does.
@@ -43,30 +42,6 @@ pub fn choice(
     theme: &ChromeTheme,
 ) -> Stateful<Div> {
     words(id, said, help, theme).child(icon(Icon::DOWN, px(9.0), theme.text3))
-}
-
-pub fn filter_box(
-    field: &Entity<Field>,
-    help: impl Into<SharedString>,
-    theme: &ChromeTheme,
-) -> Stateful<Div> {
-    div()
-        .id("filter")
-        .flex_shrink(1.0)
-        .min_w(px(90.0))
-        .w(px(200.0))
-        .h(px(24.0))
-        .px(px(8.0))
-        .flex()
-        .items_center()
-        .gap(px(6.0))
-        .rounded(px(6.0))
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.card)
-        .child(icon(Icon::SEARCH, px(12.0), theme.text3))
-        .child(div().flex_1().min_w_0().child(field.clone()))
-        .tooltip(tip(help, theme))
 }
 
 /// Over some rows at the side.

@@ -162,6 +162,9 @@ pub trait Host: 'static {
         Err(format!("There is no way to start {} here.", agent.product()))
     }
 
+    /// Asks in a sheet what a new task is, for the repository of the tab in front.
+    fn new_task(&self, _: &Workspace, _: &mut Window, _: &mut Context<Workspace>) {}
+
     /// Whether the person's shell doesn't find this agent's program. `None` where that
     /// can't be told: then its tab is opened, and the shell says it.
     fn is_missing(&self, _: overterm_agents::card::Agent, _: &mut App) -> Option<Task<bool>> {

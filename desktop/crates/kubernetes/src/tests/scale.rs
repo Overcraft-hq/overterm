@@ -1,0 +1,222 @@
+//! A large cluster, and a page that is left open: how long a person waits, and that nothing
+//! grows without an end. Run by hand, in release:
+//! `cargo test --release -p overterm-kubernetes scale -- --ignored --nocapture`.
+
+use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use overterm_kube_fake::Reply;
+use overterm_kube_fake::table::{definitions, table};
+use serde_json::{Value, json};
+
+use super::metrics::{measures, served, stamp};
+use super::*;
+
+const CART: &str = "/api/v1/namespaces/shop/pods/cart-7f9";
+const PODS_OF_IT: usize = 10_000;
+const NODES: usize = 200;
+const APPLICATIONS: usize = 600;
+
+/// What the process holds, in megabytes: the made-up server's part is in it.
+fn holds() -> f64 {
+    let own = std::process::id().to_string();
+    let said = Command::new("/bin/ps").args(["-o", "rss=", "-p", &own]).output().unwrap();
+    String::from_utf8(said.stdout).unwrap().trim().parse::<f64>().unwrap() / 1_024.0
+}
+
+fn large(fake: &Fake) {
+    fake.serves(served(true));
+    measures(fake);
+    fake.list(PODS, |pods| {
+        pods.is_whole = true;
+        for at in 0..PODS_OF_IT {
+            let status = match at % 50 {
+                0 => "CrashLoopBackOff",
+                1 => "Pending",
+                2 => "Succeeded",
+                _ => "Running",
+            };
+            pods.put(&format!("team-{}", at % 40), &format!("cart-{at}-7f9c4d"), status);
+        }
+    });
+    fake.makes("/api/v1/nodes?limit=", |path| {
+        let names = (0..NODES).map(|at| format!("node-{at}.shop.acme.example"));
+        if path.contains("includeObject") {
+            let rows: Vec<_> = names.map(|name| json!([name, "Ready"])).collect();
+            return Reply::json(200, versioned(&["Name", "Status"], &rows).to_string());
+        }
+        let has = json!({ "cpu": "15800m", "memory": "60Gi" });
+        let nodes: Vec<_> = names
+            .map(|name| {
+                json!({ "metadata": { "name": name },
+                    "status": { "allocatable": has, "capacity": has } })
+            })
+            .collect();
+        Reply::json(200, json!({ "kind": "NodeList", "items": nodes }).to_string())
+    });
+    fake.makes("/apis/metrics.k8s.io/v1beta1/nodes", |_| {
+        let now = stamp(clusters::wall() / 1_000);
+        let node = |at: usize| {
+            json!({ "metadata": { "name": format!("node-{at}.shop.acme.example") },
+                "timestamp": now, "window": "15s",
+                "usage": { "cpu": format!("{}m", 900 + at * 60), "memory": "21Gi" } })
+        };
+        let nodes: Vec<_> = (0..NODES).map(node).collect();
+        Reply::json(200, json!({ "kind": "NodeMetricsList", "items": nodes }).to_string())
+    });
+    fake.makes("/apis/apps/v1/deployments?limit=", |_| {
+        let cells: Vec<_> = (0..APPLICATIONS)
+            .map(|at| json!([format!("cart-{at}"), if at % 20 == 0 { "2/3" } else { "3/3" }]))
+            .collect();
+        let mut all = versioned(&["Name", "Ready"], &cells);
+        for at in 0..APPLICATIONS {
+            all["rows"][at]["object"] = json!({ "kind": "PartialObjectMetadata",
+                "metadata": { "name": format!("cart-{at}"), "namespace": format!("team-{}", at % 40),
+                    "labels": { "app.kubernetes.io/name": format!("cart-{at}"),
+                        "app.kubernetes.io/part-of": format!("shop-{}", at % 9) } } });
+        }
+        Reply::json(200, all.to_string())
+    });
+}
+
+fn versioned(names: &[&str], cells: &[Value]) -> Value {
+    let mut rows = table(definitions(names), cells);
+    rows["metadata"]["resourceVersion"] = json!("1");
+    rows
+}
+
+impl Stage {
+    /// How long until it is so, and the longest that nothing else could be done meanwhile.
+    fn timed(&mut self, what: &str, is_so: impl Fn(&mut Self) -> bool) {
+        let (start, mut longest) = (Instant::now(), Duration::ZERO);
+        let mut last = start;
+        loop {
+            // What was heard is taken as soon as anybody looks.
+            let one = Instant::now();
+            let is_there = is_so(self);
+            longest = longest.max(one.elapsed());
+            if is_there {
+                break;
+            }
+            // The clock of the page goes as fast as the server's, which is a real one.
+            std::thread::sleep(Duration::from_millis(2));
+            let since = std::mem::replace(&mut last, Instant::now()).elapsed();
+            let one = Instant::now();
+            self.cx.executor().advance_clock(since);
+            self.cx.run_until_parked();
+            longest = longest.max(one.elapsed());
+            let is_late = start.elapsed() > Duration::from_secs(60);
+            assert!(!is_late, "never so: {what}: {:?}", self.fake.asked().iter().rev().take(9));
+        }
+        let took = start.elapsed();
+        println!("{what}: {took:.0?}, the longest turn {longest:.1?}");
+    }
+
+    /// One picture more, though nothing is new.
+    fn draws(&mut self, what: &str) {
+        let start = Instant::now();
+        for _ in 0..20 {
+            self.update(|_, window, _| window.refresh());
+            self.cx.run_until_parked();
+        }
+        println!("{what}: a picture {:.1?}", start.elapsed() / 20);
+    }
+}
+
+#[gpui::test]
+#[ignore = "measures, in release"]
+fn scale_of_ten_thousand_pods(cx: &mut TestAppContext) {
+    let mut stage = Stage::with(options(), cx);
+    large(&stage.fake);
+    println!("before: {:.0} MB", holds());
+    stage.toggle();
+    stage.timed("the cluster", |it| {
+        it.update(|it, _, _| it.looks.as_ref().is_some_and(|it| it.discovery.is_some()))
+    });
+    stage.update(|it, _, cx| it.show_namespaces(Scope::all(), cx));
+    stage.timed("the list", |it| it.update(|it, _, _| it.view.len()) >= PODS_OF_IT);
+    println!("with the list: {:.0} MB", holds());
+    stage.draws("the list");
+    let status =
+        |it: &mut Stage| it.update(|it, _, _| it.row(0, |row, _| row.status().to_string()));
+    let first = stage.update(|it, _, _| {
+        it.row(0, |row, _| (row.id().namespace.unwrap().to_owned(), row.id().name.to_owned()))
+    });
+    let (namespace, name) = first.unwrap();
+    stage.fake.list(PODS, |it| it.put(&namespace, &name, "Terminating"));
+    stage.timed("a pod changes in the list", |it| status(it).as_deref() == Some("Terminating"));
+    stage.types("1");
+    let failing = |it: &mut Stage| it.glance(|it| it.overview.troubles.len()).unwrap_or_default();
+    stage.timed("the Overview", |it| it.glance(|it| it.is_whole) == Some(true));
+    println!("with the Overview: {:.0} MB", holds());
+    stage.draws("the Overview");
+    let before = failing(&mut stage);
+    stage.fake.list(PODS, |it| it.put("team-3", "cart-3-7f9c4d", "CrashLoopBackOff"));
+    stage.timed("a pod fails in the Overview", |it| failing(it) == before + 1);
+
+    // It is left open, and the cluster is busy.
+    let mut held = Vec::new();
+    for round in 0..12_usize {
+        for step in 0..25 {
+            stage.fake.list(PODS, |it| {
+                for at in 0..40 {
+                    let at = (round * 1_000 + step * 40 + at) % PODS_OF_IT;
+                    let status = if round % 2 == 0 { "Pending" } else { "Running" };
+                    it.put(&format!("team-{}", at % 40), &format!("cart-{at}-7f9c4d"), status);
+                }
+            });
+            stage.cx.executor().advance_clock(Duration::from_secs(1));
+            stage.cx.run_until_parked();
+        }
+        held.push(holds().round());
+    }
+    println!("the Overview left open, 12,000 changes: {held:?} MB");
+    stage.types(":pods");
+    stage.keys("enter");
+    stage.timed("back to the list", |it| it.update(|it, _, _| it.view.len()) >= PODS_OF_IT);
+    println!("after it: {:.0} MB", holds());
+}
+
+#[gpui::test]
+#[ignore = "measures, in release"]
+fn scale_of_a_log_that_goes_on(cx: &mut TestAppContext) {
+    let mut stage = Stage::with(options(), cx);
+    detail::speaks(&stage.fake);
+    let said = AtomicU64::new(0);
+    stage.fake.says(CART, None);
+    stage.fake.says(&format!("{CART}/log"), None);
+    stage.fake.makes(CART, move |path| {
+        if !path.contains("/log?") {
+            let pod = json!({ "kind": "Pod", "apiVersion": "v1",
+                "metadata": { "name": "cart-7f9", "namespace": "shop", "uid": "p" },
+                "spec": { "containers": [{ "name": "app", "image": "acme/cart:1" }] },
+                "status": { "phase": "Running", "containerStatuses": [
+                    { "name": "app", "state": { "running": {} } }] } });
+            return Reply::json(200, pod.to_string());
+        }
+        let from = said.fetch_add(4_000, Ordering::Relaxed);
+        let line = |at: u64| {
+            let time = stamp(clusters::wall() / 1_000 - 3_600 + (at as i64) / 100);
+            format!("{time} GET /cart/items/{at} 200 took 12ms, said to a client of the shop\n")
+        };
+        Reply::json(200, (from..from + 4_000).map(line).collect::<String>())
+    });
+    stage.toggle();
+    stage.until("its pods are there", |it| !it.names().is_empty());
+    stage.keys("down enter");
+    stage.until("its log", |it| it.asked("/log?") > 0);
+    let mut held = Vec::new();
+    for _ in 0..10 {
+        for _ in 0..60 {
+            stage.cx.executor().advance_clock(Duration::from_secs(2));
+            stage.cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(4));
+        }
+        held.push(holds().round());
+    }
+    let asked = stage.asked("/log?");
+    let kept = stage.update(|it, _, cx| it.log_text(cx)).lines().count();
+    println!("a log left open, {} lines, {kept} kept: {held:?} MB", asked * 4_000);
+    assert!(kept > 1_000 && kept <= overterm_logs::feed::KEEP);
+    stage.draws("the log");
+}

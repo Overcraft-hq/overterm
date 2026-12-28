@@ -313,6 +313,76 @@ final class KubernetesPrometheusAnswerTests: XCTestCase {
         SharedAnswers.check("kubernetes", "prometheus-shares", cases)
     }
 
+    // MARK: Seven days, for a request
+
+    /// How far back a server keeps something: all of the seven days, less, too little.
+    private static let kept: [Int?] = [nil, 200_000, 3599]
+
+    private static func keeping(_ server: String, _ kept: Int?) -> Profile {
+        var profile = profile(server)
+        profile.retention = kept.map { now.addingTimeInterval(-TimeInterval($0)) }
+        return profile
+    }
+
+    private static func sized(_ of: [String: Any]) -> KubeSizingSubject {
+        let namespace = of["namespace"] as! String
+        let name = of["name"] as! String
+        let kind = of["kind"] as! String
+        return kind == "Pod" ? .pod(namespace: namespace, name: name) : .workload(namespace: namespace, kind: kind, name: name)
+    }
+
+    private static let servers = profiles.map(\.name).filter { !$0.hasPrefix("gpus") }
+
+    /// What a pod or a workload used in seven days. Without rules a
+    /// workload's pods are listed first, and are read by their names.
+    func testSizing() {
+        var cases: [SharedAnswers.Case] = []
+        for server in Self.servers {
+            let isOne = ["plain", "stack"].contains(server)
+            for of in [Self.pod, Self.api] + (isOne ? Self.others + [Self.stateful] : []) {
+                for kept in of["name"] as! String == "api" || of["kind"] as! String == "Pod" ? Self.kept : [nil] {
+                    let few = ["\(of["name"]!)-x.1", "\(of["name"]!)-b"]
+                    let many = [[], few, (0..<50).map { "p-\($0)" }, (0..<51).map { "p-\($0)" }]
+                    for pods in [nil] + (of["kind"] as! String == "Pod" || kept != nil ? [] : many) as [[String]?] {
+                        let plan = KubeSizing.plan(Self.sized(of), profile: Self.keeping(server, kept), now: Self.now, pods: pods)
+                        // With rules they aren't listed.
+                        if pods != nil, plan.count == nil, plan.refused == nil, plan.tier == .rules { continue }
+                        let answer: [String: Any] = [
+                            "window": Int(plan.window), "queries": Dictionary(uniqueKeysWithValues: plan.queries.map { ($0.id, $0.promql) }),
+                            "pods": orNull(plan.count?.promql), "refused": plan.refused != nil, "from": plan.tier.rawValue, "by": orNull(plan.selection?.rawValue),
+                            "is_of_an_hour": !plan.notes.isEmpty,
+                        ]
+                        cases.append(
+                            SharedAnswers.Case(["profile": server, "of": of, "kept": orNull(kept), "pods": orNull(pods)], answer))
+                    }
+                }
+            }
+        }
+        SharedAnswers.check("kubernetes", "prometheus-sizing", cases)
+    }
+
+    /// The same of a namespace's workloads, beside what they ask for.
+    func testSizingOfNamespaces() {
+        var cases: [SharedAnswers.Case] = []
+        for server in Self.servers {
+            for kept in Self.kept {
+                let profile = Self.keeping(server, kept)
+                guard let window = KubeSizing.window(profile, now: Self.now) else { continue }
+                for count in kept == nil ? [2, 50, 51, 2000, 2001] : [2] {
+                    let pods = (0..<count).map { "p-\($0)" }
+                    let isRefused = KubeSizingTable.refusal(pods: count, namespace: "shop", window: window, profile: profile) != nil
+                    let queries = isRefused ? [] : KubeSizingTable.queries(namespace: "shop", pods: pods, window: window, profile: profile)
+                    let answer: [String: Any] = [
+                        "owners": orNull(KubeSizingTable.owners(namespace: "shop", window: window, profile: profile)), "refused": isRefused,
+                        "queries": Dictionary(uniqueKeysWithValues: queries.map { ($0.id, $0.promql) }),
+                    ]
+                    cases.append(SharedAnswers.Case(["profile": server, "namespace": "shop", "kept": orNull(kept), "pods": count], answer))
+                }
+            }
+        }
+        SharedAnswers.check("kubernetes", "prometheus-sizing-namespace", cases)
+    }
+
     // MARK: A person's own
 
     func testSaved() {
@@ -368,6 +438,24 @@ final class KubernetesPrometheusAnswerTests: XCTestCase {
             }
         }
         SharedAnswers.check("kubernetes", "prometheus-span", cases)
+    }
+
+    /// What a cluster shows as a whole goes in other steps than a page does.
+    func testSpansOfClusters() {
+        var cases: [SharedAnswers.Case] = []
+        for range in KubeChartRange.allCases {
+            for now in [1_800_000_000, 1_800_001_799, 1_800_003_599] {
+                let (start, end) = range.window(now: Date(timeIntervalSince1970: TimeInterval(now)))
+                cases.append(
+                    SharedAnswers.Case(
+                        ["range": range.rawValue, "now": now],
+                        [
+                            "start": Int(start.timeIntervalSince1970), "end": Int(end.timeIntervalSince1970), "step": Int(range.step),
+                            "again": Int(range.refresh.components.seconds), "step_of_nodes": Int(KubeChart.nodeStep(range)),
+                        ]))
+            }
+        }
+        SharedAnswers.check("kubernetes", "prometheus-span-of-cluster", cases)
     }
 
     private func said(_ span: KubePromSpan) -> [String: Any] {

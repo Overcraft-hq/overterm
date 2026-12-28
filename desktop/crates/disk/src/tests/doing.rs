@@ -6,19 +6,23 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use ghostty_config::Action;
-use gpui::{Context, TestAppContext, Window, WindowHandle};
+use gpui::{Context, Task, TestAppContext, Window, WindowHandle};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{Confirmation, Host, Item, Panel, Runs, Takes, Workspace};
 
 use super::*;
 use crate::around::{Around, Container, Docker, Terraform};
+use crate::reads::Production;
 use crate::{DISK, Disk, Hands};
 
-/// The lines that were typed, none of them run.
+/// The lines that were typed, none of them run, and the worktrees that were to go.
 #[derive(Clone, Default)]
-pub struct Typed(pub Rc<RefCell<Vec<String>>>);
+pub struct Hand {
+    typed: Rc<RefCell<Vec<String>>>,
+    removed: Rc<RefCell<Vec<PathBuf>>>,
+}
 
-impl Hands for Typed {
+impl Hands for Hand {
     fn type_in_new_tab(
         &self,
         line: String,
@@ -26,7 +30,19 @@ impl Hands for Typed {
         _: &mut Window,
         _: &mut Context<Workspace>,
     ) {
-        self.0.borrow_mut().push(line);
+        self.typed.borrow_mut().push(line);
+    }
+
+    fn remove_worktree(
+        &self,
+        worktree: PathBuf,
+        _: &mut Workspace,
+        _: &mut Window,
+        _: &mut Context<Workspace>,
+    ) -> Task<bool> {
+        std::fs::remove_dir_all(&worktree).unwrap();
+        self.removed.borrow_mut().push(worktree);
+        Task::ready(true)
     }
 }
 
@@ -50,8 +66,8 @@ impl Around for Told {
 
 struct Scripted {
     reads: Reads,
+    hand: Hand,
     tabs: (Tabs, Option<PathBuf>),
-    wishes: Wishes,
     page: RefCell<Option<Entity<DiskPage>>>,
 }
 
@@ -76,8 +92,8 @@ impl Host for Scripted {
     }
 
     fn panels(&self, window: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
-        let wishes = self.wishes.clone();
-        let disk = Disk::new(self.reads.clone(), move |_| wishes.clone(), window, cx);
+        let disk =
+            Disk::new(self.reads.clone(), self.hand.clone(), |_: &_| Wishes::default(), window, cx);
         disk.0.update(cx, |it, _| it.made_up = Some(self.tabs.clone()));
         self.page.replace(Some(disk.0.clone()));
         vec![Rc::new(disk)]
@@ -89,24 +105,28 @@ impl Host for Scripted {
 struct Desk<'a> {
     stage: Stage<'a>,
     window: WindowHandle<Workspace>,
-    typed: Typed,
+    hand: Hand,
     #[cfg(target_os = "macos")]
     told: Told,
 }
 
 /// The page over a window's tabs, with `shop` in front.
-fn desk(wishes: Wishes, cx: &mut TestAppContext) -> Desk<'_> {
+fn desk(cx: &mut TestAppContext) -> Desk<'_> {
+    desk_where(Arc::new(|_| false), cx)
+}
+
+fn desk_where(is_production: Production, cx: &mut TestAppContext) -> Desk<'_> {
     let home = Home::new();
     home.write(".npm/_cacache/content/one", &[3; 400_000]);
     home.write(".gradle/caches/one", &[3; 700_000]);
     let tabs = Tabs { all: vec![home.tab("web", "code/shop", "main")], is_waiting: false };
     let tabs = (tabs, Some(home.path("code/shop")));
     cx.executor().allow_parking();
-    let (typed, told) = (Typed::default(), Told::default());
+    let (hand, told) = (Hand::default(), Told::default());
     let mut reads = cx.update(|cx| home.reads(cx));
-    reads.hands = Rc::new(typed.clone());
+    reads.production = is_production;
     reads.around = Arc::new(told.clone());
-    let host = Rc::new(Scripted { reads, tabs, wishes, page: RefCell::default() });
+    let host = Rc::new(Scripted { reads, hand: hand.clone(), tabs, page: RefCell::default() });
     let made = host.clone();
     let window = cx.open_window(size(px(1_300.0), px(800.0)), |window, cx| {
         Workspace::new(made, TerminalSettings::default(), true, window, cx)
@@ -123,7 +143,7 @@ fn desk(wishes: Wishes, cx: &mut TestAppContext) -> Desk<'_> {
     Desk {
         stage,
         window,
-        typed,
+        hand,
         #[cfg(target_os = "macos")]
         told,
     }
@@ -155,7 +175,7 @@ impl Desk<'_> {
 #[cfg(not(target_os = "macos"))]
 #[gpui::test]
 fn it_says_that_nothing_is_cleaned_up_here(cx: &mut TestAppContext) {
-    let mut it = desk(Wishes::default(), cx);
+    let mut it = desk(cx);
     it.folders();
     it.stage.choose("target");
     it.stage.press("backspace");
@@ -165,20 +185,26 @@ fn it_says_that_nothing_is_cleaned_up_here(cx: &mut TestAppContext) {
     it.stage.press("c");
     it.rest();
     assert!(it.stage.said().is_some_and(|it| it.contains("yet")));
-    assert!(it.asked().is_none() && it.typed.0.borrow().is_empty());
+    assert!(it.asked().is_none() && it.hand.typed.borrow().is_empty());
     assert!(it.stage.home.path("code/shop/target/debug/shop").exists());
 }
 
 #[gpui::test]
-fn a_worktree_stays_and_it_says_why(cx: &mut TestAppContext) {
-    let mut it = desk(Wishes::default(), cx);
-    for (name, why) in [("main", "main"), ("fix/prices", "yet")] {
-        it.stage.choose(name);
-        it.stage.press("backspace");
-        let said = it.stage.said().unwrap();
-        assert!(said.contains(why), "{said}");
-    }
-    assert!(it.asked().is_none() && it.stage.home.path("code/prices").exists());
+fn a_worktree_goes_by_the_apps_own_removal(cx: &mut TestAppContext) {
+    let mut it = desk(cx);
+    it.stage.choose("main");
+    it.stage.press("backspace");
+    let said = it.stage.said().unwrap();
+    assert!(said.contains("main checkout"), "{said}");
+    assert!(it.hand.removed.borrow().is_empty());
+    // One without a tab is the app's to ask about, and gone from the list then.
+    it.stage.choose("fix/prices");
+    it.stage.press("backspace");
+    it.stage.until(|it| it.names() == ["- shop", "  main"]);
+    assert_eq!(*it.hand.removed.borrow(), [it.stage.home.real("code").join("prices")]);
+    it.rest();
+    let said = it.stage.said().unwrap();
+    assert!(said.contains("“fix/prices” is removed"), "{said}");
 }
 
 #[cfg(target_os = "macos")]
@@ -230,7 +256,7 @@ mod going {
 
     #[gpui::test]
     fn a_folder_goes_once_it_was_said_yes_to(cx: &mut TestAppContext) {
-        let mut it = desk(Wishes::default(), cx);
+        let mut it = desk(cx);
         it.folders();
         it.stage.choose("target");
         it.stage.press("backspace");
@@ -259,7 +285,7 @@ mod going {
 
     #[gpui::test]
     fn what_begins_to_run_before_the_yes_keeps_it(cx: &mut TestAppContext) {
-        let mut it = desk(Wishes::default(), cx);
+        let mut it = desk(cx);
         it.folders();
         it.stage.choose("target");
         it.stage.press("backspace");
@@ -280,7 +306,7 @@ mod going {
 
     #[gpui::test]
     fn a_container_that_mounts_it_keeps_it(cx: &mut TestAppContext) {
-        let mut it = desk(Wishes::default(), cx);
+        let mut it = desk(cx);
         let mounts = vec![it.stage.home.real("code/shop/node_modules")];
         it.told.0.lock().unwrap().1 = vec![Container { name: "web-1".into(), mounts }];
         it.folders();
@@ -293,7 +319,7 @@ mod going {
 
     #[gpui::test]
     fn sources_are_refused_unasked(cx: &mut TestAppContext) {
-        let mut it = desk(Wishes::default(), cx);
+        let mut it = desk(cx);
         it.folders();
         it.stage.choose("src");
         it.stage.press("backspace");
@@ -303,7 +329,7 @@ mod going {
 
     #[gpui::test]
     fn what_is_ticked_goes_with_one_question(cx: &mut TestAppContext) {
-        let mut it = desk(Wishes::default(), cx);
+        let mut it = desk(cx);
         it.folders();
         for name in ["target", "node_modules"] {
             it.stage.choose(name);
@@ -324,11 +350,11 @@ mod going {
         assert!(it.stage.read(|it| it.ticked.rows.is_empty()));
     }
 
-    /// With a root that the person marked, its name is typed.
+    /// One that is production, or may be, has its name typed.
     #[gpui::test]
     fn a_checkout_with_a_production_root_is_typed(cx: &mut TestAppContext) {
-        let wishes = Wishes { production: Some(vec!["src".into()]), ..Wishes::default() };
-        let mut it = desk(wishes, cx);
+        let shop = |it: &Path| it.ends_with("shop");
+        let mut it = desk_where(Arc::new(shop), cx);
         it.folders();
         it.stage.choose("target");
         it.stage.press("backspace");
@@ -343,7 +369,7 @@ mod going {
 
     #[gpui::test]
     fn a_tools_command_is_typed_and_its_folder_moved(cx: &mut TestAppContext) {
-        let mut it = desk(Wishes::default(), cx);
+        let mut it = desk(cx);
         it.tools();
         it.stage.choose("npm cache");
         it.stage.press("c");
@@ -351,7 +377,7 @@ mod going {
         assert!(asked.lines.iter().any(|it| it == "npm cache clean --force"), "{asked:?}");
         it.answer("say yes");
         it.rest();
-        assert_eq!(*it.typed.0.borrow(), ["npm cache clean --force"]);
+        assert_eq!(*it.hand.typed.borrow(), ["npm cache clean --force"]);
         assert!(it.has(".npm/_cacache/content/one") && it.trash().is_empty());
         it.stage.choose("Gradle caches");
         it.stage.press("c");
@@ -364,7 +390,7 @@ mod going {
 
     #[gpui::test]
     fn several_tools_are_asked_about_once(cx: &mut TestAppContext) {
-        let mut it = desk(Wishes::default(), cx);
+        let mut it = desk(cx);
         it.tools();
         it.stage.choose("npm cache");
         it.stage.page.update(it.stage.cx, |it, cx| {
@@ -375,7 +401,7 @@ mod going {
         it.question();
         it.answer("say yes");
         it.rest();
-        assert_eq!(it.typed.0.borrow().len(), 1);
+        assert_eq!(it.hand.typed.borrow().len(), 1);
         assert!(!it.has(".gradle/caches") && it.trash().len() == 1);
     }
 }

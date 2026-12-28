@@ -587,10 +587,10 @@ impl Lists for DiskPage {
         let reads = item("Measure Again", Self::measure_again);
         entries.push(reads.key(Some("r".into())).into());
         if let (Section::Checkouts, Some(checkout)) = (self.section, self.chosen_checkout()) {
-            let why = Self::stays(checkout);
+            let why = Self::stays(checkout).map(Into::into);
             let remove = act("Remove Worktree…".to_owned(), Self::remove);
             entries.push(Entry::Line);
-            entries.push(remove.key(Some("⌫".into())).refused(Some(why.into())).into());
+            entries.push(remove.key(Some("⌫".into())).refused(why).into());
         }
         entries
     }

@@ -38,7 +38,7 @@ use overterm_window::{Corner, Question, Wishes, Workspace};
 use disk::{Disk, OWN};
 pub use keys::Keys;
 use marks::About;
-pub use marks::{Marked, Marks};
+pub use marks::{KEYS as MARKS, Marked, Marks};
 use words::{Fault, pages};
 
 /// A file that is wrong is read again after so long: whoever writes it may be in
@@ -255,7 +255,7 @@ impl Settings {
         self.now.values.get(key).cloned()
     }
 
-    fn is_on(&self, key: &str) -> bool {
+    pub fn is_on(&self, key: &str) -> bool {
         self.value(key).and_then(|it| it.as_bool()) == Some(true)
     }
 
@@ -348,10 +348,6 @@ impl Settings {
                 is_on: self.is_on("docker.enabled"),
                 endpoint: self.word("docker.endpoint"),
                 context: self.word("docker.context"),
-            },
-            production: match self.marks() {
-                Marks::NotRead => None,
-                Marks::Read(it) => Some(it.production_roots()),
             },
         }
     }

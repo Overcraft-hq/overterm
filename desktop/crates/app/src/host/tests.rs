@@ -7,6 +7,7 @@ use super::*;
 
 #[cfg(unix)]
 mod activity;
+#[cfg(unix)]
 mod answers;
 mod closing;
 mod disk;

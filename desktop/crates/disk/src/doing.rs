@@ -5,6 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use futures::channel::oneshot;
@@ -27,10 +28,11 @@ use overterm_window::Confirmation;
 
 use crate::around::{Around, Docker, Watching};
 use crate::folders::Ticked;
+use crate::hands::Hands;
 use crate::keys::NOTHING_CHOSEN;
 use crate::making::{At, Row};
-use crate::page::{DiskPage, Production};
-use crate::reads::Reads;
+use crate::page::DiskPage;
+use crate::reads::{Production, Reads};
 use crate::rows::Section;
 
 /// Why nothing was done, or not all.
@@ -104,14 +106,10 @@ impl Scene {
     /// What has to be typed before these go.
     fn typed(&self, known: &Known, source: &Source, may: &[(Item, Place)]) -> Option<String> {
         let of = |paths: &[PathBuf]| Known::new(&Computer, &self.home, paths.iter().cloned());
-        let production = match &self.production {
-            // Nobody knows which is, so any of them may be.
-            None => self.checkouts.clone(),
-            Some(roots) => {
-                let has = |it: &&PathBuf| roots.iter().any(|root| it.join(root).is_dir());
-                self.checkouts.iter().filter(has).cloned().collect()
-            }
-        };
+        // Only of those that something goes from: each is read for it.
+        let theirs: HashSet<&Path> = may.iter().filter_map(|it| it.1.checkout()).collect();
+        let marked = theirs.into_iter().filter(|it| (self.production)(it));
+        let production: Vec<PathBuf> = marked.map(Path::to_owned).collect();
         let policy = Policy { os: Os::HERE, known, source };
         policy.typed(may, &of(&self.with_tabs), &of(&production))
     }
@@ -166,19 +164,37 @@ fn not_moved() -> String {
 struct Run {
     page: WeakEntity<DiskPage>,
     reads: Reads,
+    hands: Rc<dyn Hands>,
     scene: Scene,
     cx: AsyncWindowContext,
 }
 
 impl DiskPage {
-    /// Why the checkout stays. Taking a worktree away is New Task's, which says
-    /// first what would be lost with it: its question comes in here.
-    pub(crate) fn stays(checkout: &Checkout) -> String {
-        // That one can be removed is not known of any here.
-        let known = Checkout { is_removable: true, ..checkout.clone() };
-        known.cant_be_removed().unwrap_or_else(|| {
-            format!("Overterm doesn’t remove worktrees from here yet: “{}” stays", known.name())
-        })
+    /// Why the checkout stays.
+    pub(crate) fn stays(checkout: &Checkout) -> Option<String> {
+        // Any window's can be: it is the app that removes one, not a window.
+        Checkout { is_removable: true, ..checkout.clone() }.cant_be_removed()
+    }
+
+    /// The app's own removal, the same as from the board of tasks: it says what
+    /// would be lost, and asks.
+    fn remove_worktree(&mut self, checkout: &Checkout, window: &Window, cx: &mut Context<Self>) {
+        let (path, name) = (checkout.path.clone(), checkout.name());
+        self.run(window, cx, async move |run| {
+            let (hands, folder) = (run.hands.clone(), path.clone());
+            let removing = run.page.update_in(&mut run.cx, |page, window, cx| {
+                page.said = None;
+                page.window.update(cx, |it, cx| hands.remove_worktree(folder, it, window, cx))
+            });
+            let Ok(Ok(removing)) = removing else { return Err(No::Asked) };
+            if !removing.await {
+                return Err(No::Asked);
+            }
+            run.reads.census.gone(&[path]);
+            run.reads.guard.again();
+            let _ = run.page.update(&mut run.cx, |it, cx| it.list(cx));
+            Ok(Some(format!("The worktree “{name}” is removed. Its branch stays.")))
+        });
     }
 
     fn scene(&self) -> Scene {
@@ -194,7 +210,7 @@ impl DiskPage {
             docker: self.wished.docker.clone(),
             checkouts: self.known.iter().map(|it| it.path.clone()).collect(),
             with_tabs: self.known.iter().filter(of).map(|it| it.path.clone()).collect(),
-            production: self.wished.production.clone(),
+            production: reads.production,
         }
     }
 
@@ -205,8 +221,12 @@ impl DiskPage {
             Section::Folders => self.move_chosen(window, cx),
             Section::Tools => self.clean(window, cx),
             Section::Checkouts => {
-                let why = match self.chosen_checkout() {
-                    Some(checkout) => Self::stays(checkout),
+                let checkout = self.chosen_checkout().cloned();
+                let why = match checkout {
+                    Some(checkout) => match Self::stays(&checkout) {
+                        Some(why) => why,
+                        None => return self.remove_worktree(&checkout, window, cx),
+                    },
                     None if self.part().listing.chosen.is_empty() => NOTHING_CHOSEN.to_owned(),
                     None => "⌫ removes one worktree: not for this row".to_owned(),
                 };
@@ -354,10 +374,10 @@ impl DiskPage {
         self.done = None;
         self.said = Some("Looking at it once more…".to_owned());
         cx.notify();
-        let (reads, scene) = (self.reads.clone(), self.scene());
+        let (reads, hands, scene) = (self.reads.clone(), self.hands.clone(), self.scene());
         // To its end, even where the page goes away meanwhile.
         let work = cx.spawn_in(window, async move |page, cx| {
-            let mut run = Run { page: page.clone(), reads, scene, cx: cx.clone() };
+            let mut run = Run { page: page.clone(), reads, hands, scene, cx: cx.clone() };
             let done = does(&mut run).await;
             let is_there = page.update(cx, |it, cx| {
                 it.is_acting = false;
@@ -487,7 +507,7 @@ impl Run {
 
     /// Typed, and left for the person's Return.
     async fn type_line(&mut self, line: String) -> Result<(), No> {
-        let hands = self.reads.hands.clone();
+        let hands = self.hands.clone();
         let typed = self.page.update_in(&mut self.cx, |page, window, cx| {
             page.window.update(cx, |it, cx| hands.type_in_new_tab(line, it, window, cx))
         });

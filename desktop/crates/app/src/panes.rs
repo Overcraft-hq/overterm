@@ -382,7 +382,7 @@ fn nowhere(tag: Arc<str>) -> (context::Pane, Tab) {
     (context::Pane { tag, tab: id, root: None, terminal: None }, tab)
 }
 
-/// What the Activity page changes a process with, and the Disk page types with.
+/// What the Activity page changes a process with.
 pub struct Hands(pub Entity<Panes>);
 
 impl overterm_activity_page::Hands for Hands {
@@ -404,18 +404,6 @@ impl overterm_activity_page::Hands for Hands {
     ) {
         let folder = std::env::home_dir().unwrap_or_else(|| "/".into());
         crate::host::type_in(workspace, folder, line, is_run, window, cx);
-    }
-}
-
-impl overterm_disk_page::Hands for Hands {
-    fn type_in_new_tab(
-        &self,
-        line: String,
-        workspace: &mut Workspace,
-        window: &mut Window,
-        cx: &mut Context<Workspace>,
-    ) {
-        overterm_activity_page::Hands::type_in_new_tab(self, line, false, workspace, window, cx);
     }
 }
 

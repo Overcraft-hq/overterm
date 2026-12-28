@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, Context, FocusHandle, FontWeight, Hsla, Pixels, Point, Window, canvas, div, fill,
-    font, point, prelude::*, px, size,
+    AnyElement, Context, FocusHandle, FontWeight, Hsla, Pixels, Point, Window, div, font,
+    prelude::*, px,
 };
 use overterm_activity::chips::{Chip, Tone};
 use overterm_activity::column::{Column, MISSING, PortColumn, ports};
@@ -20,7 +20,7 @@ use overterm_activity::role::Role;
 use overterm_activity::row::Row;
 use overterm_activity::text::size as bytes;
 use overterm_activity::watch::{Wait, may_watch_free};
-use overterm_chart::strip::{Heat, highest, strip};
+use overterm_chart_view::cells;
 use overterm_info::Mask;
 use overterm_resource_list::{self as resource_list, Cell, Listing, Lists, Look, Sort};
 use overterm_window::{ChromeTheme, Entry, MenuItem, color, status, tip};
@@ -319,34 +319,12 @@ impl ActivityPage {
 /// the more of it. Without one it is of the highest of them, which says nothing of
 /// how much that is: all in one colour then.
 pub(crate) fn bars_of(
-    cells: Vec<Option<f64>>,
+    values: Vec<Option<f64>>,
     whole: Option<f64>,
     theme: &ChromeTheme,
 ) -> impl IntoElement + use<> {
-    let theme = *theme;
-    let draw = move |bounds: gpui::Bounds<Pixels>, (), window: &mut Window, _: &mut gpui::App| {
-        window.paint_quad(fill(bounds, theme.text3.opacity(0.08)));
-        let (wide, high) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-        let highest = whole.unwrap_or_else(|| highest(&cells));
-        for bar in strip(&cells, highest, (wide, high)) {
-            let from = bounds.origin + point(px(bar.x), px(bar.y));
-            let place = gpui::bounds(from, size(px(bar.width), px(bar.height)));
-            let shade = whole.map_or(theme.text3, |_| heat(bar.heat, &theme));
-            window.paint_quad(fill(place, shade));
-        }
-    };
-    canvas(|_, _, _| {}, draw).size_full()
-}
-
-/// A bar's: the busier, the louder.
-fn heat(heat: Option<Heat>, theme: &ChromeTheme) -> Hsla {
-    match heat {
-        None => theme.text3.opacity(0.3),
-        Some(Heat::Low) => color(status::DONE).opacity(0.75),
-        Some(Heat::Middle) => color(status::SIGNAL),
-        Some(Heat::High) => color(status::WAITING),
-        Some(Heat::Over) => color(status::FAILED),
-    }
+    let shade = theme.text3.opacity(0.08);
+    div().size_full().bg(shade).child(cells(values.into(), whole, theme).size_full())
 }
 
 fn chip(place: usize, chip: Chip, theme: &ChromeTheme) -> impl IntoElement + use<> {

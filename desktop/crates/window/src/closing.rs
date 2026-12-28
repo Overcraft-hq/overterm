@@ -14,7 +14,7 @@ use overterm_field::here;
 use overterm_layout::{PaneId, Placement, Tab, TabId, close_words, ending_words, hidden_words};
 
 use crate::commands::{PinTab, ReopenTab, command};
-use crate::losses::{Closes, Going, may_lose, stayed};
+use crate::losses::{Closes, Going, beside, may_lose, stayed};
 use crate::menu::{Entry, MenuItem};
 use crate::pane::{Item, Runs};
 use crate::quitting::{quit_when_done, quits_when_done, read_agents};
@@ -205,6 +205,8 @@ impl Workspace {
             })
             .ok()?;
         let ends = ends(&mut ending, cx).await;
+        let closes = |cx: &App| if is_last { last_or_not(cx) } else { Closes::Tab };
+        let mut also = cx.update(|_, cx| beside(closes(cx), cx)).ok()?;
         let shells = asked.iter().filter(|it| it.has_terminal).count();
         // Files ask for themselves, but not for what the strip hides, nor for a
         // tab that ends with them.
@@ -244,7 +246,8 @@ impl Workspace {
                 0 => String::new(),
                 more => hidden_words(more, runs_hidden.len(), &why),
             };
-            let detail = [warning, more].into_iter().filter(|it| !it.is_empty()).chain(ends);
+            let detail = [warning, more].into_iter().filter(|it| !it.is_empty());
+            let detail = detail.chain(ends).chain(also.take());
             let detail = detail.collect::<Vec<_>>().join("\n\n");
             let all = (!hidden.is_empty())
                 .then(|| format!("Close All {} Tabs", asked.len() + hidden.len()));
@@ -262,7 +265,7 @@ impl Workspace {
         let ids: Vec<TabId> = asked.iter().map(|it| it.id).collect();
         let going = this.read_with(cx, |this, cx| {
             let terminals = if is_last { this.all_terminals() } else { this.terminals_of(&ids) };
-            Going { closes: if is_last { last_or_not(cx) } else { Closes::Tab }, terminals }
+            Going { closes: closes(cx), terminals }
         });
         let (tabs, window) = (this.clone(), cx.window_handle());
         let again = move |cx: &mut App| {
@@ -270,7 +273,7 @@ impl Workspace {
                 tabs.update(cx, |this, cx| this.close_tabs(ids.clone(), window, cx))
             });
         };
-        may_lose(going.ok()?, None, again, cx).await?;
+        may_lose(going.ok()?, None, also, again, cx).await?;
         let going = may_go(&asked, cx).await;
         Some((going, runs))
     }
@@ -541,6 +544,7 @@ impl Workspace {
         let ends = ends(&mut ending, cx).await;
         // One that waits already isn't offered to.
         let closes = cx.update(|_, cx| (last_or_not(cx), quits_when_done(cx))).ok()?;
+        let mut also = cx.update(|_, cx| beside(closes.0, cx)).ok()?;
         let turns = match closes {
             (Closes::App, false) => read_agents(cx).await.question(0),
             _ => None,
@@ -557,7 +561,8 @@ impl Workspace {
             let still = (shells > 0).then(|| warning(shells, &named(&asked, &runs), None, ""));
             let waits = turns.is_some().then(|| "Quit When Agents Finish".to_owned());
             let is_offered = waits.is_some();
-            let detail = turns.into_iter().chain(still).chain(ends).collect::<Vec<_>>();
+            let detail = turns.into_iter().chain(still).chain(ends).chain(also.take());
+            let detail = detail.collect::<Vec<_>>();
             let answers = waits.into_iter().chain(["Close Window".into(), "Cancel".into()]);
             let answers: Vec<String> = answers.collect();
             let answer = ask(&question, &detail.join("\n\n"), &answers, cx).await?;
@@ -575,7 +580,7 @@ impl Workspace {
                 closed.update(cx, |this, cx| this.close_window(window, cx))
             });
         };
-        may_lose(going.ok()?, None, again, cx).await?;
+        may_lose(going.ok()?, None, also, again, cx).await?;
         (may_go(&asked, cx).await.len() == count).then_some(Answer::Closes)
     }
 }
@@ -618,14 +623,14 @@ async fn ask_for_pane(
         let detail = "Something is still running in it. Closing kills it.";
         ask("Close this pane?", detail, &["Close Pane".into(), "Cancel".into()], cx).await?;
     }
-    may_lose(going, None, again, cx).await?;
+    may_lose(going, None, None, again, cx).await?;
     let Some(item) = item else { return Some(()) };
     let may = cx.update(|window, cx| item.may_close(window, cx)).ok()?;
     may.await.then_some(())
 }
 
 /// Which of the answers it is, None for the last, which is Cancel.
-pub(crate) async fn ask(
+pub async fn ask(
     question: &str,
     detail: &str,
     answers: &[String],

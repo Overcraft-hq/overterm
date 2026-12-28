@@ -1,0 +1,1193 @@
+//! One window's page: which cluster, kind and namespaces it looks at, and what it follows
+//! for that.
+//!
+//! - **It follows the kind that is shown, and only while the page is.** The namespaces are
+//!   followed besides, for as long as a picker or the command bar wants their names. A page
+//!   that goes from the screen closes all it has open and keeps its rows, for when it comes
+//!   back; the way to the cluster goes when nobody used it for a while
+//!   ([`Limits::idle`](overterm_kube::Limits)).
+//! - **It changes nothing in a cluster.** What would is there, greyed, with the reason.
+
+use std::collections::HashSet;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use futures::StreamExt as _;
+use futures::channel::mpsc;
+use gpui::{
+    AnyWindowHandle, Context as Cx, Entity, FocusHandle, Focusable as _, Pixels, Point,
+    Subscription, Task, WeakEntity, Window, prelude::*,
+};
+use overterm_field::{Field, FieldEvent, here};
+use overterm_kube::{Client, Context, Kept, Stand, seed};
+use overterm_kube_detail::object::Place;
+use overterm_kube_detail::tab::Tab;
+use overterm_kube_detail::visits::Visits;
+use overterm_kube_metrics::asked::Measured;
+use overterm_kube_rows::discovery::Discovery;
+use overterm_kube_rows::filter::Filter;
+use overterm_kube_rows::follow::{Follow, News};
+use overterm_kube_rows::kind::Kind;
+use overterm_kube_rows::list::List;
+use overterm_kube_rows::row::RowId;
+use overterm_kube_rows::scope::Scope;
+use overterm_kube_rows::selectors::Selectors;
+use overterm_kube_rows::shown::{self, ColumnId, Layout, Shown};
+use overterm_kube_rows::slots::For;
+use overterm_kube_rows::status::Status;
+use overterm_kube_rows::view::{Drawn, Sort, View};
+use overterm_kube_rows::wire::Occasion;
+use overterm_resource_list::{Detail, Listing, chosen_names, typed};
+use overterm_window::{ChromeTheme, Entry, Workspace};
+
+use crate::catalog::{Catalog, Offered, Section};
+use crate::clusters::{Clusters, wall};
+use crate::command::{Command, Does, Named};
+use crate::detail::{ChartLook, LogLook, Opened};
+use crate::glance::Glance;
+use crate::keys;
+use crate::kubectl;
+use crate::numbers::{Numbers, Wanted};
+use crate::panel::Types;
+use crate::picker::{Choice, Known, Of, Picker};
+
+/// What the page begins with.
+const FIRST: &str = "pods";
+const NAMESPACES: &str = "namespaces";
+/// Changes that come at once are drawn at once: no more often than this.
+const APART: Duration = Duration::from_millis(100);
+
+/// What is over the page.
+pub enum Over {
+    Picker { picker: Picker, field: Entity<Field>, _hears: Subscription },
+    Command { field: Entity<Field>, chosen: usize, _hears: Subscription },
+    Keys,
+}
+
+/// A list that is followed.
+pub struct Followed {
+    pub kind: Kind,
+    pub follow: Kept<Follow>,
+    _runs: Task<()>,
+}
+
+/// The cluster that is looked at.
+pub struct Looks {
+    pub context: Context,
+    pub client: Rc<Client>,
+    _runs: Task<()>,
+    /// Which ways it goes by.
+    generation: u64,
+    pub discovery: Option<Discovery>,
+    pub catalog: Catalog,
+    pub version: Option<String>,
+    /// Why what it serves wasn't read.
+    pub problem: Option<Status>,
+    pub scope: Scope,
+    pub list: Option<Followed>,
+    names: Option<Followed>,
+    /// All of it at a glance, while that shows.
+    pub glance: Option<Entity<Glance>>,
+    /// What the cluster uses: the same for all windows that look at it.
+    pub numbers: Entity<Numbers>,
+    _numbers: Subscription,
+    /// The object beside the list, and those before it.
+    pub opened: Option<Opened>,
+    pub visits: Visits<Place>,
+}
+
+pub struct Page {
+    pub clusters: Entity<Clusters>,
+    pub window: WeakEntity<Workspace>,
+    pub types: Types,
+    pub theme: ChromeTheme,
+    pub focus: FocusHandle,
+    pub is_shown: bool,
+    /// The context that was picked in this window.
+    wanted: Option<String>,
+    pub looks: Option<Looks>,
+    /// By its full name, for not every cluster serves it in one version.
+    pub kind: String,
+    /// The Overview shows, and no list.
+    pub at_glance: bool,
+    /// The sections of the sidebar that are open.
+    pub open: HashSet<Section>,
+    pub shows_hidden: bool,
+    pub finds: Entity<Field>,
+    pub filters: Entity<Field>,
+    /// The filter's words that ask the server for nothing it has.
+    pub refused: Vec<String>,
+    pub selectors: Selectors,
+    pub layout: Layout,
+    pub columns: Vec<Shown>,
+    pub view: View,
+    pub listing: Listing<RowId, ColumnId>,
+    /// What the last key came to, until the next.
+    pub says: Option<String>,
+    pub over: Option<Over>,
+    /// Kept from one object to the next.
+    pub tab: Tab,
+    /// The sections of an overview that were unfolded, by their titles.
+    pub unfolded: HashSet<String>,
+    pub log: LogLook,
+    pub charting: ChartLook,
+    /// The container whose previous log was asked for from a chart.
+    pub previous: Option<String>,
+    /// When somebody did something in the window.
+    pub touched: Instant,
+    /// The window that it is in.
+    pub own: AnyWindowHandle,
+    /// How wide the detail is.
+    pub pane: Detail,
+    tells: mpsc::UnboundedSender<()>,
+    _told: Task<()>,
+    _hears: [Subscription; 4],
+    /// Ages go on while nothing changes.
+    ages: Option<Task<()>>,
+}
+
+impl Page {
+    pub fn new(
+        clusters: Entity<Clusters>,
+        workspace: WeakEntity<Workspace>,
+        types: Types,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) -> Self {
+        let (tells, mut told) = mpsc::unbounded::<()>();
+        let _told = cx.spawn(async move |this, cx| {
+            while told.next().await.is_some() {
+                while told.try_recv().is_ok() {}
+                if this.update(cx, |this, cx| this.heard(cx)).is_err() {
+                    return;
+                }
+                cx.background_executor().timer(APART).await;
+            }
+        });
+        let finds = cx.new(|cx| Field::new("Find a kind", cx));
+        let filters = cx.new(|cx| Field::new("Filter", cx));
+        let log_filters = cx.new(|cx| Field::new("Filter the log", cx));
+        let own = cx.entity_id();
+        // A window that is closed asks for nothing more.
+        cx.on_release(move |this, cx| {
+            this.clusters.update(cx, |it, cx| it.show(own, false, cx));
+            if let Some(looks) = &this.looks {
+                looks.numbers.update(cx, |it, _| it.show(own, Wanted::default()));
+            }
+        })
+        .detach();
+        let _hears = [
+            cx.observe(&clusters, |this, _, cx| this.sync(cx)),
+            here::subscribe(&finds, window, cx, Self::finds_said),
+            here::subscribe(&filters, window, cx, Self::filter_said),
+            here::subscribe(&log_filters, window, cx, Self::log_filter_said),
+        ];
+        Self {
+            clusters,
+            window: workspace,
+            types,
+            theme: ChromeTheme::default(),
+            focus: cx.focus_handle(),
+            is_shown: false,
+            wanted: None,
+            looks: None,
+            kind: FIRST.into(),
+            at_glance: false,
+            open: HashSet::from([Section::Workloads]),
+            shows_hidden: false,
+            finds,
+            filters,
+            refused: Vec::new(),
+            selectors: Selectors::default(),
+            layout: Layout::default(),
+            columns: Vec::new(),
+            view: View::default(),
+            listing: Listing::new(Vec::new()),
+            says: None,
+            over: None,
+            tab: Tab::Overview,
+            unfolded: HashSet::new(),
+            log: LogLook::new(log_filters),
+            charting: ChartLook::default(),
+            previous: None,
+            touched: cx.background_executor().now(),
+            own: window.window_handle(),
+            pane: Detail::default(),
+            tells,
+            _told,
+            _hears,
+            ages: None,
+        }
+    }
+
+    pub fn set_shown(&mut self, is_shown: bool, cx: &mut Cx<Self>) {
+        if self.is_shown == is_shown {
+            return;
+        }
+        self.is_shown = is_shown;
+        let own = cx.entity_id();
+        self.clusters.update(cx, |it, cx| it.show(own, is_shown, cx));
+        if !is_shown {
+            (self.over, self.ages) = (None, None);
+            if let Some(looks) = &mut self.looks {
+                looks.names = None;
+                looks.look(false);
+                if let Some(glance) = &looks.glance {
+                    glance.update(cx, |it, cx| it.look(false, cx));
+                }
+            }
+            self.look_again(cx);
+            return;
+        }
+        self.sync(cx);
+        if let Some(looks) = &self.looks {
+            looks.look(true);
+        }
+        if self.at_glance {
+            self.glance(cx);
+        }
+        self.look_again(cx);
+        self.heard(cx);
+        self.ages = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_secs(1)).await;
+                if this.update(cx, |this, cx| this.ages(cx)).is_err() {
+                    return;
+                }
+            }
+        }));
+    }
+
+    /// A filter by age has others from one second to the next.
+    fn ages(&mut self, cx: &mut Cx<Self>) {
+        if self.view.filter().asks_age() {
+            self.refresh(cx);
+        }
+        self.charts_age(cx);
+        if let Some(glance) = self.looks.as_ref().and_then(|it| it.glance.as_ref()) {
+            glance.update(cx, |it, cx| it.ages(cx));
+        }
+        cx.notify();
+    }
+
+    // What is looked at.
+
+    /// Goes by the contexts and the settings as they are now.
+    fn sync(&mut self, cx: &mut Cx<Self>) {
+        if !self.is_shown {
+            return;
+        }
+        cx.notify();
+        let clusters = self.clusters.read(cx);
+        let (last, pinned) = (clusters.remembered.context(), &clusters.options().pinned);
+        let context = clusters.contexts.first(self.wanted.as_deref(), last, pinned).cloned();
+        let can = clusters.ways().is_some() && clusters.cannot.is_none();
+        let Some(context) = context.filter(|_| can) else {
+            self.leave_numbers(cx);
+            self.looks = None;
+            return;
+        };
+        let generation = clusters.generation;
+        match &mut self.looks {
+            // Its class or its name may be another: the cluster is the same.
+            Some(looks)
+                if looks.generation == generation
+                    && looks.context.name == context.name
+                    && looks.context.is_same_way(&context) =>
+            {
+                looks.context = context;
+            }
+            _ => self.look_at(context, cx),
+        }
+    }
+
+    fn look_at(&mut self, context: Context, cx: &mut Cx<Self>) {
+        let tell = self.tell();
+        let clusters = self.clusters.read(cx);
+        let Some(ways) = clusters.ways() else { return };
+        let (client, runs) = Client::new(ways, &context, For::Page, tell);
+        let client = Rc::new(client);
+        let begins = || Scope::of([context.opens_in().unwrap_or("default")]);
+        let scope = clusters.remembered.scope(&context.name).unwrap_or_else(begins);
+        let generation = clusters.generation;
+        let _runs = cx.background_executor().spawn(runs);
+        self.leave_numbers(cx);
+        let numbers = self.clusters.update(cx, |it, cx| it.numbers(&context, &client, cx));
+        let _numbers = cx.observe(&numbers, |this, _, cx| this.numbers_heard(cx));
+        self.over = None;
+        self.says = None;
+        self.looks = Some(Looks {
+            context,
+            client,
+            _runs,
+            generation,
+            discovery: None,
+            catalog: Catalog::default(),
+            version: None,
+            problem: None,
+            scope,
+            list: None,
+            names: None,
+            glance: None,
+            numbers,
+            _numbers,
+            opened: None,
+            visits: Visits::default(),
+        });
+        self.empty();
+        cx.notify();
+    }
+
+    /// What it showed of the cluster before isn't asked for on its account any more.
+    fn leave_numbers(&mut self, cx: &mut Cx<Self>) {
+        let own = cx.entity_id();
+        if let Some(looks) = &self.looks {
+            looks.numbers.update(cx, |it, _| it.show(own, Wanted::default()));
+        }
+    }
+
+    pub fn tell(&self) -> impl Fn() + Send + Sync + 'static {
+        let tells = self.tells.clone();
+        move || drop(tells.unbounded_send(()))
+    }
+
+    /// Nothing of the list before is shown for the one to come.
+    fn empty(&mut self) {
+        self.view = View::new(self.view.filter().clone(), self.layout.sort());
+        self.listing.chosen.clear();
+        self.listing.show(0);
+    }
+
+    /// The kind whose list shows.
+    pub fn offered(&self) -> Option<&Offered> {
+        if self.at_glance {
+            return None;
+        }
+        self.looks.as_ref()?.catalog.by_full_name(&self.kind)
+    }
+
+    pub fn follow(&self) -> Option<&Kept<Follow>> {
+        Some(&self.looks.as_ref()?.list.as_ref()?.follow)
+    }
+
+    /// Something came from the cluster.
+    fn heard(&mut self, cx: &mut Cx<Self>) {
+        let Some(looks) = self.looks.as_mut().filter(|_| self.is_shown) else { return };
+        let is_new = looks.client.cluster().read(|cluster| {
+            let is_new = cluster.news();
+            if is_new {
+                looks.problem = cluster.problem().cloned();
+                looks.version = cluster.version().map(|it| it.full.clone());
+                if looks.discovery.as_ref() != cluster.discovery() {
+                    looks.discovery = cluster.discovery().cloned();
+                    if let Some((opened, discovery)) =
+                        looks.opened.as_ref().zip(looks.discovery.clone())
+                    {
+                        opened.kept.with(|it, _| it.discovered(Arc::new(discovery)));
+                    }
+                }
+            }
+            is_new
+        });
+        if is_new {
+            looks.catalog = looks.discovery.as_ref().map(Catalog::new).unwrap_or_default();
+            let measured = looks.discovery.as_ref().map(Measured::of).unwrap_or_default();
+            looks.numbers.update(cx, |it, _| it.measure(measured));
+            if let Some(discovery) = &looks.discovery {
+                // One that was typed before it was known what there is, or that only another
+                // cluster has.
+                let found = looks.catalog.by_full_name(&self.kind);
+                let found = found.or_else(|| looks.catalog.resolve(&self.kind, discovery));
+                self.kind = found.map_or(FIRST.into(), |it| it.kind().to_string());
+            }
+            let kind = looks.catalog.by_full_name(&self.kind).map(|it| it.kind().clone());
+            let has = looks.list.as_ref().map(|it| &it.kind);
+            // It is served in another version now, or was waited for.
+            if self.at_glance {
+                self.glance(cx);
+            } else if kind.is_some() && kind.as_ref() != has {
+                self.follows(cx);
+            }
+            cx.notify();
+        }
+        self.learn_names();
+        let news = self.follow().map(|it| it.read(Follow::news)).unwrap_or_default();
+        if news == News::Rows {
+            self.refresh(cx);
+        }
+        if news != News::Nothing || self.over.is_some() {
+            cx.notify();
+        }
+        self.heard_detail(cx);
+    }
+
+    /// The Overview, by what is known now.
+    fn glance(&mut self, cx: &mut Cx<Self>) {
+        let (page, theme, is_shown) = (cx.weak_entity(), self.theme, self.is_shown);
+        let Some(looks) = self.looks.as_mut().filter(|it| it.discovery.is_some()) else { return };
+        let glance = looks.glance.get_or_insert_with(|| {
+            let (client, numbers) = (looks.client.clone(), looks.numbers.clone());
+            let (settings, scope) = (looks.context.settings.clone(), looks.scope.clone());
+            cx.new(|cx| Glance::new(page, client, settings, numbers, scope, theme, cx))
+        });
+        let discovery = looks.discovery.as_ref();
+        glance.update(cx, |it, cx| {
+            it.discovered(discovery, cx);
+            it.look(is_shown, cx);
+        });
+    }
+
+    fn show_glance(&mut self, cx: &mut Cx<Self>) {
+        if self.at_glance {
+            return;
+        }
+        self.at_glance = true;
+        self.says = None;
+        self.set_filter("", cx);
+        if let Some(looks) = &mut self.looks {
+            (looks.list, looks.opened) = (None, None);
+            looks.visits.leave();
+        }
+        self.empty();
+        self.chart_again(cx);
+        self.glance(cx);
+        cx.notify();
+    }
+
+    /// Follows the kind that is shown, from nothing.
+    fn follows(&mut self, cx: &mut Cx<Self>) {
+        let tell = self.tell();
+        let selectors = self.selectors.clone();
+        self.layout = self.clusters.read(cx).remembered.layout(&self.kind);
+        self.empty();
+        let kind = self.offered().map(|it| it.kind().clone());
+        let Some(looks) = &mut self.looks else { return };
+        looks.list = kind.map(|kind| {
+            let list = List::new(kind.clone(), looks.scope.clone());
+            let follow = Follow::new(list, seed()).of(&selectors);
+            looks.follow(kind, follow, tell, cx)
+        });
+        self.columns = Vec::new();
+        self.lay_out();
+        cx.notify();
+    }
+
+    /// The rows as they are now, in their order.
+    fn refresh(&mut self, cx: &mut Cx<Self>) {
+        let Some(follow) = self.looks.as_ref().and_then(|it| it.list.as_ref()) else { return };
+        let (view, now) = (&mut self.view, wall());
+        let drawn = follow.follow.read(|follow| {
+            let rows = follow.list().rows()?;
+            Some(view.refresh(rows, now))
+        });
+        if let Some(drawn) = drawn.filter(|it| *it != Drawn::Same) {
+            let gone = !matches!(&drawn, Drawn::Some(steps) if steps.gone.is_empty());
+            if gone && !self.listing.chosen.is_empty() {
+                let (listing, follow) = (&mut self.listing, &follow.follow);
+                follow.read(|follow| {
+                    let Some(rows) = follow.list().rows() else { return };
+                    listing.chosen.keep(|id| rows.get(id.as_ref()).is_some());
+                });
+            }
+            cx.notify();
+        }
+        self.lay_out();
+    }
+
+    /// The columns as the server has them and the person left them.
+    fn lay_out(&mut self) {
+        let Some(looks) = &self.looks else { return };
+        let columns = looks.list.as_ref().and_then(|it| {
+            it.follow.read(|follow| {
+                let rows = follow.list().rows()?;
+                // Those that are hidden are the list's to know: it offers them again.
+                let layout = Layout { hidden: Vec::new(), ..self.layout.clone() };
+                Some((shown::columns(rows, &looks.scope, &layout), rows.columns().of_name()))
+            })
+        });
+        let Some((columns, name)) = columns else { return };
+        if self.columns != columns || self.listing.columns.is_empty() {
+            self.listing.set_columns(crate::list::columns(&columns, name));
+            self.columns = columns;
+        }
+        let kept = crate::list::kept(&self.layout);
+        if *self.listing.columns.kept() != kept {
+            self.listing.columns.restore(kept);
+        }
+        self.listing.sort = self.layout.sort().map(crate::list::sort);
+    }
+
+    // The namespaces' names.
+
+    /// Follows them from when somebody wants to know.
+    fn want_names(&mut self, cx: &mut Cx<Self>) {
+        let tell = self.tell();
+        let Some(looks) = &mut self.looks else { return };
+        // Whoever may not list them has said which there are.
+        if looks.names.is_some() || !looks.context.settings.accessible_namespaces.is_empty() {
+            return;
+        }
+        let Some(kind) = looks.catalog.by_full_name(NAMESPACES).map(|it| it.kind().clone()) else {
+            return;
+        };
+        let follow = Follow::new(List::new(kind.clone(), Scope::all()), seed());
+        looks.names = Some(looks.follow(kind, follow, tell, cx));
+    }
+
+    /// Those that are known by now, whether they are all, and why not.
+    pub fn names(&self) -> (Vec<String>, bool, Option<String>) {
+        let Some(looks) = &self.looks else { return Default::default() };
+        let said = &looks.context.settings.accessible_namespaces;
+        if !said.is_empty() {
+            return (said.clone(), true, None);
+        }
+        let Some(names) = &looks.names else { return Default::default() };
+        names.follow.read(|follow| {
+            let list = follow.list();
+            let note = match (list.is_refused(), follow.stopped()) {
+                (true, _) => Some("Listing namespaces isn't allowed here: type one.".into()),
+                (_, Some(why)) => Some(why.message.clone()),
+                _ => None,
+            };
+            let rows = list.rows().filter(|_| note.is_none());
+            let is_whole = rows.is_some_and(|rows| !rows.is_cut());
+            let names = rows.into_iter().flat_map(|rows| rows.iter());
+            let mut names: Vec<String> = names.map(|row| row.id().name.to_owned()).collect();
+            names.sort_unstable();
+            (names, is_whole, note)
+        })
+    }
+
+    fn picks_namespaces(&self, had: Option<Picker>) -> Option<Picker> {
+        let (listed, is_whole, note) = self.names();
+        let looks = self.looks.as_ref()?;
+        let known = Known {
+            listed: &listed,
+            is_whole,
+            favourites: &looks.context.settings.favourite_namespaces,
+            own: looks.context.opens_in(),
+            note,
+        };
+        Some(match had {
+            Some(mut picker) => {
+                picker.learn(known);
+                picker
+            }
+            None => Picker::namespaces(known, &looks.scope),
+        })
+    }
+
+    fn learn_names(&mut self) {
+        let Some(Over::Picker { picker, .. }) = &self.over else { return };
+        if picker.of != Of::Namespaces {
+            return;
+        }
+        let next = self.picks_namespaces(Some(picker.clone()));
+        if let (Some(next), Some(Over::Picker { picker, .. })) = (next, &mut self.over) {
+            *picker = next;
+        }
+    }
+
+    // What a person does.
+
+    pub fn pick_context(&mut self, name: &str, cx: &mut Cx<Self>) {
+        if !self.clusters.read(cx).contexts.iter().any(|it| it.name == name) {
+            self.say(format!("There is no context “{name}”."), cx);
+            return;
+        }
+        self.wanted = Some(name.to_owned());
+        self.clusters.update(cx, |it, cx| it.remember(|kept| kept.set_context(name), cx));
+        self.sync(cx);
+        if let Some(looks) = &self.looks {
+            looks.look(true);
+        }
+    }
+
+    pub fn show_kind(&mut self, name: &str, cx: &mut Cx<Self>) {
+        let section = self.looks.as_ref().and_then(|it| it.catalog.by_full_name(name));
+        self.open.extend(section.map(|it| it.section));
+        let was_at_glance = std::mem::take(&mut self.at_glance);
+        if self.kind != name || was_at_glance {
+            self.kind = name.to_owned();
+            if let Some(looks) = &mut self.looks {
+                looks.glance = None;
+            }
+            self.says = None;
+            // The words of a filter are about the kind it was typed for.
+            self.set_filter("", cx);
+            self.follows(cx);
+        }
+        cx.notify();
+    }
+
+    pub fn show_section(&mut self, section: Section, cx: &mut Cx<Self>) {
+        if let Some(why) = section.missing() {
+            return self.say(why, cx);
+        }
+        if section == Section::Overview {
+            return self.show_glance(cx);
+        }
+        let looks = self.looks.as_ref();
+        let Some(first) = looks.and_then(|it| it.catalog.of(section).next()) else {
+            return self.say(format!("This cluster serves nothing under {}.", section.title()), cx);
+        };
+        let is_in = self.offered().is_some_and(|it| it.section == section);
+        let first = first.kind().to_string();
+        self.open.insert(section);
+        if !is_in {
+            self.show_kind(&first, cx);
+        }
+        cx.notify();
+    }
+
+    pub fn show_namespaces(&mut self, scope: Scope, cx: &mut Cx<Self>) {
+        let Some(looks) = self.looks.as_mut().filter(|it| it.scope != scope) else { return };
+        looks.scope = scope.clone();
+        looks.glance = None;
+        let (context, is_namespaced) =
+            (looks.context.name.clone(), looks.list.as_ref().is_none_or(|it| it.kind.namespaced));
+        self.clusters.update(cx, |it, cx| {
+            it.remember(|kept| kept.set_scope(&context, &scope), cx);
+        });
+        self.says = None;
+        if self.at_glance {
+            self.glance(cx);
+        } else if is_namespaced {
+            self.follows(cx);
+        }
+        cx.notify();
+    }
+
+    /// Another filter. What it asks of the server is asked anew, and the rest is held to
+    /// the rows that are there.
+    pub fn set_filter(&mut self, text: &str, cx: &mut Cx<Self>) {
+        if self.filters.read(cx).text() != text {
+            self.filters.update(cx, |it, cx| it.set_text(text, cx));
+        }
+        let filter = Filter::new(text);
+        if *self.view.filter() == filter {
+            return;
+        }
+        let (selectors, refused) = Selectors::read(&filter);
+        self.refused = refused;
+        self.view.set_filter(filter);
+        if self.selectors == selectors {
+            self.refresh(cx);
+        } else {
+            self.selectors = selectors;
+            self.follows(cx);
+        }
+        cx.notify();
+    }
+
+    /// Keeps how the list is laid out, and lays it out so.
+    pub fn set_layout(&mut self, layout: Layout, cx: &mut Cx<Self>) {
+        self.layout = layout.clone();
+        let kind = self.kind.clone();
+        self.clusters.update(cx, |it, cx| it.remember(|kept| kept.set_layout(&kind, layout), cx));
+        self.view.set_sort(self.layout.sort());
+        self.refresh(cx);
+        self.lay_out();
+        cx.notify();
+    }
+
+    pub fn sort_by(&mut self, sort: Option<Sort>, cx: &mut Cx<Self>) {
+        let column = sort.map(|it| it.column.to_string());
+        let ascending = sort.is_none_or(|it| !it.descending);
+        self.set_layout(Layout { sort: column, ascending, ..self.layout.clone() }, cx);
+    }
+
+    /// Asks again for what failed.
+    pub fn try_again(&mut self, cx: &mut Cx<Self>) {
+        let Some(looks) = &self.looks else { return };
+        let name = looks.context.name.clone();
+        self.clusters.update(cx, |it, _| it.retry(&name, Occasion::Press));
+        looks.client.cluster().with(|it, now| it.retry(Occasion::Press, now));
+        for list in looks.list.iter().chain(&looks.names) {
+            list.follow.with(|it, _| it.retry(Occasion::Press));
+        }
+        if let Some(glance) = &looks.glance {
+            glance.update(cx, |it, cx| it.try_again(cx));
+        }
+        self.read_again(cx);
+    }
+
+    pub fn stand(&self, cx: &gpui::App) -> Stand {
+        let ways = self.clusters.read(cx).ways();
+        let looks = self.looks.as_ref();
+        ways.zip(looks).map_or(Stand::Closed, |(ways, it)| ways.stand(&it.context.name))
+    }
+
+    /// A menu at a place in the window, for one who hears of it without the window.
+    pub fn open_menu(&mut self, entries: Vec<Entry>, at: Point<Pixels>, cx: &mut Cx<Self>) {
+        let (own, workspace) = (self.own, self.window.clone());
+        cx.defer(move |cx| {
+            let _ = own.update(cx, |_, window, cx| {
+                let _ = workspace.update(cx, |it, cx| it.open_menu(entries, at, window, cx));
+            });
+        });
+    }
+
+    pub fn say(&mut self, words: impl Into<String>, cx: &mut Cx<Self>) {
+        self.says = Some(words.into());
+        cx.notify();
+    }
+
+    pub fn copy(&mut self, text: String, cx: &mut Cx<Self>) {
+        let _ = self.window.update(cx, |it, cx| it.copy(text, cx));
+    }
+
+    /// The commands of those that are chosen, a line each, else the list's.
+    pub fn as_kubectl(&self) -> Option<String> {
+        let (looks, offered) = (self.looks.as_ref()?, self.offered()?);
+        let (discovery, name) = (looks.discovery.as_ref()?, &looks.context.name);
+        let chosen = chosen_names(self);
+        if chosen.is_empty() {
+            return self.list_as_kubectl();
+        }
+        let line = |id: &RowId| kubectl::object(name, &offered.served, discovery, id.as_ref());
+        Some(chosen.iter().map(line).collect::<Vec<_>>().join("\n"))
+    }
+
+    pub fn list_as_kubectl(&self) -> Option<String> {
+        let (looks, offered) = (self.looks.as_ref()?, self.offered()?);
+        let (discovery, name) = (looks.discovery.as_ref()?, &looks.context.name);
+        let (scope, wide) = (&looks.scope, self.layout.wide);
+        Some(kubectl::list(name, &offered.served, discovery, scope, &self.selectors, wide))
+    }
+
+    /// Writes a text into a file that the person names.
+    pub fn save(&mut self, name: String, text: String, cx: &mut Cx<Self>) {
+        let folders = self.clusters.read(cx).platform().folders().clone();
+        let folder = folders.path(overterm_platform::Folder::Downloads).to_owned();
+        let asked = cx.prompt_for_new_path(&folder, Some(&name));
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(path))) = asked.await else { return };
+            let written = {
+                let path = path.clone();
+                cx.background_executor().spawn(async move { std::fs::write(path, text) }).await
+            };
+            let says = match written {
+                Ok(()) => format!("Written to {}.", path.display()),
+                Err(error) => format!("{} couldn't be written: {error}.", path.display()),
+            };
+            let _ = this.update(cx, |this, cx| this.say(says, cx));
+        })
+        .detach();
+    }
+
+    // What lies over it.
+
+    pub fn open_picker(&mut self, of: Of, window: &mut Window, cx: &mut Cx<Self>) {
+        let picker = match of {
+            Of::Namespaces => {
+                self.want_names(cx);
+                self.picks_namespaces(None)
+            }
+            Of::Contexts => {
+                let shown = self.looks.as_ref().map(|it| &*it.context.name);
+                Some(Picker::contexts(&self.clusters.read(cx).contexts, shown))
+            }
+        };
+        let Some(picker) = picker else { return };
+        let asks = match of {
+            Of::Namespaces => "Namespaces — find one, type its name, or a,b",
+            Of::Contexts => "Contexts",
+        };
+        let (field, _hears) = self.asks(asks, window, cx);
+        self.over = Some(Over::Picker { picker, field, _hears });
+        cx.notify();
+    }
+
+    pub fn open_command(&mut self, window: &mut Window, cx: &mut Cx<Self>) {
+        self.want_names(cx);
+        let asks = "deploy · po shop · svc @fake-dev · widgets /blue · ctx · ns";
+        let (field, _hears) = self.asks(asks, window, cx);
+        self.over = Some(Over::Command { field, chosen: 0, _hears });
+        cx.notify();
+    }
+
+    fn asks(
+        &mut self,
+        asks: &'static str,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) -> (Entity<Field>, Subscription) {
+        let field = cx.new(|cx| Field::new(asks, cx));
+        self.color(&field, cx);
+        let hears = here::subscribe(&field, window, cx, Self::over_said);
+        window.focus(&field.focus_handle(cx), cx);
+        (field, hears)
+    }
+
+    /// The keyboard is the list's again.
+    pub fn close_over(&mut self, window: &mut Window, cx: &mut Cx<Self>) {
+        if self.over.take().is_some() {
+            if let Some(looks) = &mut self.looks {
+                looks.names = None;
+            }
+            window.focus(&self.focus, cx);
+            cx.notify();
+        }
+    }
+
+    pub fn apply(&mut self, theme: &ChromeTheme, cx: &mut Cx<Self>) {
+        self.theme = *theme;
+        let over = match &self.over {
+            Some(Over::Picker { field, .. } | Over::Command { field, .. }) => Some(field.clone()),
+            _ => None,
+        };
+        let fields = [self.finds.clone(), self.filters.clone(), self.log.filters.clone()];
+        for field in fields.iter().chain(&over) {
+            self.color(field, cx);
+        }
+        self.color_charts(cx);
+        if let Some(glance) = self.looks.as_ref().and_then(|it| it.glance.as_ref()) {
+            glance.update(cx, |it, cx| it.apply(theme, cx));
+        }
+        cx.notify();
+    }
+
+    pub fn color(&self, field: &Entity<Field>, cx: &mut Cx<Self>) {
+        let theme = &self.theme;
+        let colors = overterm_field::FieldColors {
+            text: theme.text,
+            dim: theme.text3,
+            selection: theme.accent.opacity(0.4),
+        };
+        field.update(cx, |field, cx| {
+            field.colors = colors;
+            cx.notify();
+        });
+    }
+
+    pub fn clipboard(&mut self, field: &Entity<Field>, event: &FieldEvent, cx: &mut Cx<Self>) {
+        let (field, event) = (field.clone(), event.clone());
+        let _ = self.window.update(cx, |it, cx| it.field_said(&field, &event, cx));
+    }
+
+    fn finds_said(
+        &mut self,
+        field: &Entity<Field>,
+        event: &FieldEvent,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) {
+        match event {
+            FieldEvent::Changed => cx.notify(),
+            FieldEvent::Entered(_) => {
+                let text = field.read(cx).text().to_owned();
+                let first = self
+                    .looks
+                    .as_ref()
+                    .and_then(|it| Some(it.catalog.matches(&text).first()?.kind().to_string()));
+                if let Some(first) = first {
+                    field.update(cx, |it, cx| it.set_text("", cx));
+                    self.show_kind(&first, cx);
+                    window.focus(&self.focus, cx);
+                }
+            }
+            FieldEvent::Escaped => {
+                field.update(cx, |it, cx| it.set_text("", cx));
+                window.focus(&self.focus, cx);
+                cx.notify();
+            }
+            _ => self.clipboard(field, event, cx),
+        }
+    }
+
+    fn filter_said(
+        &mut self,
+        field: &Entity<Field>,
+        event: &FieldEvent,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) {
+        match event {
+            FieldEvent::Changed => {
+                let text = field.read(cx).text().to_owned();
+                self.set_filter(&text, cx);
+            }
+            FieldEvent::Entered(_) => window.focus(&self.focus, cx),
+            // First the words go, then the field is left.
+            FieldEvent::Escaped if !field.read(cx).text().is_empty() => self.set_filter("", cx),
+            FieldEvent::Escaped => window.focus(&self.focus, cx),
+            _ => self.clipboard(field, event, cx),
+        }
+    }
+
+    fn over_said(
+        &mut self,
+        field: &Entity<Field>,
+        event: &FieldEvent,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) {
+        match (event, &mut self.over) {
+            (FieldEvent::Changed, Some(Over::Picker { picker, .. })) => {
+                picker.set_query(field.read(cx).text());
+                cx.notify();
+            }
+            (FieldEvent::Changed, Some(Over::Command { chosen, .. })) => {
+                *chosen = 0;
+                cx.notify();
+            }
+            (FieldEvent::Entered(_), Some(Over::Picker { picker, .. })) => {
+                if let Some(item) = picker.selected() {
+                    self.picked(item.choice, window, cx);
+                }
+            }
+            (FieldEvent::Entered(_), Some(Over::Command { .. })) => self.enter(window, cx),
+            (FieldEvent::Escaped, _) => self.close_over(window, cx),
+            _ => self.clipboard(field, event, cx),
+        }
+    }
+
+    pub fn picked(&mut self, choice: Choice, window: &mut Window, cx: &mut Cx<Self>) {
+        self.close_over(window, cx);
+        match choice {
+            Choice::Scope(scope) => self.show_namespaces(scope, cx),
+            Choice::Context(name) => self.pick_context(&name, cx),
+        }
+    }
+
+    /// Ticks one, and the list shows it at once: the picker stays.
+    pub fn tick(&mut self, cx: &mut Cx<Self>) {
+        let Some(Over::Picker { picker, .. }) = &mut self.over else { return };
+        if let Some(scope) = picker.toggle() {
+            self.show_namespaces(scope, cx);
+        }
+        cx.notify();
+    }
+
+    /// Up, down and ⌥↩ in what lies over the page. Whether it had a use for the key.
+    pub fn over_key(&mut self, key: &str, is_alt: bool, cx: &mut Cx<Self>) -> bool {
+        let by = match key {
+            "up" => -1,
+            "down" => 1,
+            "enter" if is_alt && matches!(self.over, Some(Over::Picker { .. })) => {
+                self.tick(cx);
+                return true;
+            }
+            _ => return false,
+        };
+        let count = self.completions(cx).len();
+        match &mut self.over {
+            Some(Over::Picker { picker, .. }) => picker.step(by),
+            Some(Over::Command { chosen, .. }) if count > 0 => {
+                *chosen = (*chosen as isize + by).rem_euclid(count as isize) as usize;
+            }
+            _ => return false,
+        }
+        cx.notify();
+        true
+    }
+
+    /// What the command bar offers for what is typed.
+    pub fn completions(&self, cx: &gpui::App) -> Vec<crate::command::Completion> {
+        self.named(cx, |named, text, _| named.completions(text)).unwrap_or_default()
+    }
+
+    fn named<R>(&self, cx: &gpui::App, with: impl FnOnce(Named, &str, usize) -> R) -> Option<R> {
+        let Some(Over::Command { field, chosen, .. }) = &self.over else { return None };
+        let (names, looks) = (self.names().0, self.looks.as_ref());
+        let contexts = self.clusters.read(cx).contexts.iter().map(|it| it.name.clone());
+        let contexts: Vec<_> = contexts.collect();
+        let none = Catalog::default();
+        let catalog = looks.map_or(&none, |it| &it.catalog);
+        let named = Named { catalog, namespaces: &names, contexts: &contexts };
+        Some(with(named, field.read(cx).text(), *chosen))
+    }
+
+    /// Tab: the word becomes what is chosen.
+    pub fn complete(&mut self, cx: &mut Cx<Self>) {
+        let done = self.named(cx, |named, text, chosen| {
+            Some(Named::complete(text, named.completions(text).get(chosen)?) + " ")
+        });
+        if let (Some(text), Some(Over::Command { field, chosen, .. })) =
+            (done.flatten(), &mut self.over)
+        {
+            *chosen = 0;
+            field.update(cx, |it, cx| it.set_text(&text, cx));
+            cx.notify();
+        }
+    }
+
+    fn enter(&mut self, window: &mut Window, cx: &mut Cx<Self>) {
+        let command = self.named(cx, |named, text, chosen| {
+            named.entered(text, named.completions(text).get(chosen))
+        });
+        match command.flatten() {
+            Some(command) => {
+                self.close_over(window, cx);
+                self.run(&command, window, cx);
+            }
+            None => self.say("Not a command: a kind, then a namespace, /filter or @context.", cx),
+        }
+    }
+
+    pub fn run(&mut self, command: &Command, window: &mut Window, cx: &mut Cx<Self>) {
+        self.says = None;
+        match command.does() {
+            Does::Context(None) => return self.open_picker(Of::Contexts, window, cx),
+            Does::Context(Some(name)) => return self.pick_context(&name, cx),
+            Does::Namespace(None) => return self.open_picker(Of::Namespaces, window, cx),
+            Does::Namespace(Some(name)) => return self.typed_namespace(&name, cx),
+            Does::Everywhere => return self.show_namespaces(Scope::all(), cx),
+            Does::GitOps => return self.show_section(Section::GitOps, cx),
+            Does::Kind(name) => {
+                if let Some(context) = &command.context {
+                    self.pick_context(context, cx);
+                    if self.says.is_some() {
+                        return;
+                    }
+                }
+                let looks = self.looks.as_ref();
+                let found = looks.and_then(|it| it.catalog.resolve(&name, it.discovery.as_ref()?));
+                // A context that was picked just now hasn't said yet what it serves.
+                let kind = match (found, looks.is_some_and(|it| it.discovery.is_none())) {
+                    (Some(found), _) => found.kind().to_string(),
+                    (None, true) => name,
+                    (None, false) => {
+                        return self.say(format!("This cluster has no kind “{name}”."), cx);
+                    }
+                };
+                self.show_kind(&kind, cx);
+            }
+        }
+        if command.is_everywhere {
+            self.show_namespaces(Scope::all(), cx);
+        } else if let Some(name) = &command.namespace {
+            self.typed_namespace(name, cx);
+        }
+        let words = command.labels.as_ref().map(|it| format!("label:{it}"));
+        let words: Vec<_> = command.filter.clone().into_iter().chain(words).collect();
+        self.set_filter(&words.join(" "), cx);
+    }
+
+    fn typed_namespace(&mut self, name: &str, cx: &mut Cx<Self>) {
+        match crate::picker::typed_namespace(name) {
+            Some(name) => self.show_namespaces(Scope::of([name]), cx),
+            None => self.say(format!("“{name}” is no namespace's name."), cx),
+        }
+    }
+
+    // Keys.
+
+    /// Does what a key says, and says why where it does nothing. Whether it is one of the
+    /// page's.
+    pub fn press(&mut self, sign: &str, window: &mut Window, cx: &mut Cx<Self>) -> bool {
+        self.says = None;
+        cx.notify();
+        if let Some(section) = Section::ALL.into_iter().find(|it| it.key() == sign) {
+            self.show_section(section, cx);
+            return true;
+        }
+        match sign {
+            ":" => self.open_command(window, cx),
+            "n" => self.open_picker(Of::Namespaces, window, cx),
+            "c" => self.open_picker(Of::Contexts, window, cx),
+            "0" => self.show_namespaces(Scope::all(), cx),
+            "/" | "w" if self.at_glance => {
+                self.say("The Overview has no list. A card's press shows one.", cx);
+            }
+            "w" => self.set_layout(Layout { wide: !self.layout.wide, ..self.layout.clone() }, cx),
+            "/" => window.focus(&self.filters.focus_handle(cx), cx),
+            "k" => {
+                if let Some(line) = self.as_kubectl() {
+                    self.copy(line, cx);
+                    self.say("Copied as kubectl.", cx);
+                }
+            }
+            "?" => self.over = Some(Over::Keys),
+            "l" => self.open_tab(Tab::Logs, cx),
+            "i" => self.open_tab(Tab::Yaml, cx),
+            "v" => self.open_tab(Tab::Events, cx),
+            "h" => self.open_tab(Tab::History, cx),
+            "x" => self.show_tree(cx),
+            "m" => self.open_tab(Tab::Metrics, cx),
+            "," => self.step_range(-1, cx),
+            "." => self.step_range(1, cx),
+            "[" => self.go_back(cx),
+            "]" => self.go_forward(cx),
+            "{" => self.step_tab(-1, cx),
+            "}" => self.step_tab(1, cx),
+            _ => match keys::find(sign).and_then(|key| key.why) {
+                Some(why) => self.say(why, cx),
+                None => return false,
+            },
+        }
+        true
+    }
+
+    /// What lies over the page has its keys before the field in it does, which would take
+    /// ⌥↩ for ↩.
+    pub fn over_key_down(&mut self, event: &gpui::KeyDownEvent, _: &mut Window, cx: &mut Cx<Self>) {
+        let key = &event.keystroke;
+        let is_done = match &self.over {
+            None => false,
+            Some(Over::Keys) => {
+                self.over = None;
+                cx.notify();
+                true
+            }
+            Some(Over::Command { .. }) if key.key == "tab" => {
+                self.complete(cx);
+                true
+            }
+            Some(_) => self.over_key(&key.key, key.modifiers.alt, cx),
+        };
+        if is_done {
+            cx.stop_propagation();
+        }
+    }
+
+    pub fn key_down(&mut self, event: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Cx<Self>) {
+        self.touched(cx);
+        let key = &event.keystroke;
+        let stops = |cx: &mut Cx<Self>| cx.stop_propagation();
+        if !self.focus.is_focused(window) {
+            return;
+        }
+        let sign = match &*key.key {
+            "backspace" | "delete" => Some("⌫"),
+            _ => typed(event),
+        };
+        // First a closer look at the charts goes, then the detail, then what is chosen.
+        if key.key == "escape" && (self.leave_closer(cx) || self.close_detail(window, cx)) {
+            return stops(cx);
+        }
+        // `m` is the list's, where it opens the menu of what is chosen; here it is the
+        // metrics'.
+        let is_ours = sign.is_some_and(|sign| sign == "m" || sign == "⌫");
+        if !is_ours && overterm_resource_list::key(self, event, window, cx) {
+            return stops(cx);
+        }
+        if let Some(sign) = sign.map(ToOwned::to_owned)
+            && self.press(&sign, window, cx)
+        {
+            stops(cx);
+        }
+    }
+}
+
+impl Looks {
+    pub fn follow(
+        &self,
+        kind: Kind,
+        follow: Follow,
+        tell: impl Fn() + Send + Sync + 'static,
+        cx: &mut Cx<Page>,
+    ) -> Followed {
+        let (follow, runs) = self.client.follow(follow, tell);
+        Followed { kind, follow, _runs: cx.background_executor().spawn(runs) }
+    }
+
+    fn look(&self, is_looked_at: bool) {
+        self.client.cluster().with(|it, now| it.look(is_looked_at, now));
+        for list in self.list.iter().chain(&self.names) {
+            list.follow.with(|it, now| it.look(is_looked_at, now));
+        }
+    }
+}

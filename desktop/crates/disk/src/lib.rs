@@ -37,6 +37,6 @@ mod tests;
 
 pub use around::Docker;
 pub use hands::Hands;
-pub use page::{Production, Wishes};
+pub use page::Wishes;
 pub use panel::{DISK, Disk};
 pub use reads::Reads;

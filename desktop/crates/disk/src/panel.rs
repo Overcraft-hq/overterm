@@ -5,6 +5,7 @@ use std::rc::Rc;
 use gpui::{AnyView, App, Context, Entity, FocusHandle, Window, prelude::*};
 use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
 
+use crate::hands::Hands;
 use crate::page::{DiskPage, Wishes};
 use crate::reads::Reads;
 
@@ -23,12 +24,17 @@ impl Disk {
     /// `wishes` is asked whenever the page comes on screen.
     pub fn new(
         reads: Reads,
+        hands: impl Hands,
         wishes: impl Fn(&App) -> Wishes + 'static,
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) -> Self {
         let workspace = cx.weak_entity();
-        Self(cx.new(|cx| DiskPage::new(reads, workspace, Rc::new(wishes), window, cx)))
+        Self(
+            cx.new(|cx| {
+                DiskPage::new(reads, Rc::new(hands), workspace, Rc::new(wishes), window, cx)
+            }),
+        )
     }
 }
 

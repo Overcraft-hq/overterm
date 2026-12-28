@@ -13,12 +13,21 @@ pub enum What {
     Keys,
     Snippets,
     Layouts,
+    Presets,
+    Setups,
     Connections,
 }
 
 impl What {
-    pub const ALL: [Self; 5] =
-        [Self::Settings, Self::Keys, Self::Snippets, Self::Layouts, Self::Connections];
+    pub const ALL: [Self; 7] = [
+        Self::Settings,
+        Self::Keys,
+        Self::Snippets,
+        Self::Layouts,
+        Self::Presets,
+        Self::Setups,
+        Self::Connections,
+    ];
 
     /// As it is called on the disk, in either app's folder.
     pub fn name(self) -> &'static str {
@@ -27,6 +36,8 @@ impl What {
             Self::Keys => "keybindings.json",
             Self::Snippets => "snippets.json",
             Self::Layouts => "layouts.json",
+            Self::Presets => "task-presets.json",
+            Self::Setups => "task-setups.json",
             Self::Connections => "Database/connections.json",
         }
     }
@@ -52,6 +63,16 @@ impl What {
                 Some(overterm_snippets::without_planted(all).len())
             }
             Self::Layouts => overterm_saved_layouts::decode(text).ok().map(|it| it.len()),
+            // Both by repository: a list of them, and one.
+            Self::Presets => {
+                let all: serde_json::Value = serde_json::from_str(text).ok()?;
+                let lists = all.as_object()?.values();
+                Some(lists.filter_map(|it| it.as_array()).map(Vec::len).sum())
+            }
+            Self::Setups => {
+                let all: serde_json::Value = serde_json::from_str(text).ok()?;
+                all.as_object().map(serde_json::Map::len)
+            }
             Self::Connections => {
                 let all: serde_json::Value = serde_json::from_str(text).ok()?;
                 all.get("connections")?.as_array().map(Vec::len)

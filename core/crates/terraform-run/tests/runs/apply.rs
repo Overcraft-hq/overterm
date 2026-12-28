@@ -335,7 +335,7 @@ fn production_wants_the_name_and_a_mark_that_has_risen_another_plan() {
     assert!(refused.to_string().contains("(may be production: which workspace"), "{refused}");
 }
 
-/// The yes was to other words.
+/// The yes was to other words, whenever they became others.
 #[test]
 fn a_mark_that_is_said_otherwise_is_asked_about_again() {
     let office = Office::with(&Ask::default(), PRODUCTION, &[]);
@@ -349,7 +349,22 @@ fn a_mark_that_is_said_otherwise_is_asked_about_again() {
     let Err(NotApplied::AskAgain(again)) = refused else { panic!("{refused:?}") };
     let lines = &again.question().lines;
     assert!(lines.contains(&"Production: account 123456789012".to_owned()), "{lines:?}");
-    assert_eq!(office.count(), 0);
+    // At whichever look it is another one, up to the last, just before terraform is let go.
+    let is_last = |look: usize| {
+        let asked = std::sync::atomic::AtomicUsize::new(0);
+        let changes = || match asked.fetch_add(1, Relaxed) {
+            before if before < look => judged(PRODUCTION),
+            _ => by_account(),
+        };
+        let refused = block_on(ready.apply(&now(&office.checkout, &changes), yes)).unwrap_err();
+        assert!(
+            matches!(refused, NotApplied::AskAgain(_) | NotApplied::MarkChanged),
+            "{refused:?}"
+        );
+        assert_eq!(office.count(), 0);
+        matches!(refused, NotApplied::MarkChanged)
+    };
+    assert!((1..10).any(is_last));
 }
 
 /// What is looked at can take a minute, and a person marks a root meanwhile.
@@ -1050,8 +1065,10 @@ fn leaves_behind(name: &str, exit: &str) -> (Office, ApplyRun) {
     office.desk.says("behind.hears", "");
     let run = office.applied();
     office.desk.waits("behind");
-    // Longer than it takes to look what runs.
+    // Longer than it takes to look what runs. Whatever the one behind has inherited, a plan
+    // that is open for one: the launcher doesn't wait for it, and tells who was left.
     std::thread::sleep(Duration::from_millis(1_200));
+    assert!(!office.launcher().is_running(), "it waits for something: {:?}", office.names());
     (office, run)
 }
 
@@ -1092,6 +1109,7 @@ fn a_terraform_behind_a_script_that_has_ended_holds_its_state() {
         assert_eq!(end.how, ApplyHow::NotKnown(Unsaid::NotWrittenDown), "{name} {exit}");
         assert_eq!(end.unsaved, Some(Unsaved::NotKnown(None)));
         assert!(office.session.going().0.is_empty());
+        assert!(!office.has_a_copy(), "terraform had the plan open until now");
         assert!(is_in_the_way(&office, &office.desk.checkout()).is_some());
     }
 }
@@ -1114,6 +1132,32 @@ fn one_behind_a_script_is_applied_once_it_says_so() {
         }
         let refused = refusal(&office, &office.desk.checkout());
         assert!(refused.is_none(), "{refused:?}");
+    }
+}
+
+/// It ends while no app is there, and the next one finds only the script's exit code.
+#[test]
+fn one_behind_a_script_that_ended_unseen_is_applied_too() {
+    for exit in ["0", "1"] {
+        let (office, run) = leaves_behind("terraform-1.17.1", exit);
+        let kept = office.names().into_iter().map(|name| {
+            let path = office.kept().join(&name);
+            let text = fs::read(&path).unwrap();
+            (name, text)
+        });
+        let kept: Vec<_> = kept.collect();
+        office.desk.says("behind.go", "");
+        ended(&run);
+        // As it was when terraform still ran.
+        for name in office.names() {
+            fs::remove_file(office.kept().join(name)).unwrap();
+        }
+        kept.into_iter()
+            .for_each(|(name, text)| fs::write(office.kept().join(name), text).unwrap());
+        office.leaves();
+        let (_session, found) = office.found();
+        let end = ended(&found[0]).end.unwrap();
+        assert_eq!((end.how, end.unsaved), (ApplyHow::Applied, None), "{exit}");
     }
 }
 
@@ -1436,9 +1480,14 @@ fn a_state_file_that_may_be_cut_is_put_aside_first() {
         office.desk.says("apply.exit", "1");
         let said = ended(&office.applied()).end.unwrap().left_behind.unwrap();
         assert!(is_in_the_way(&office, &office.desk.checkout()).is_some());
-        let file =
-            office.desk.checkout().canonicalize().unwrap().join("envs/dev/terraform.tfstate");
+        // As a person reads and copies it, by the system's own rules alone.
+        let folder = office.desk.checkout().canonicalize().unwrap().join("envs").join("dev");
+        let folder = folder.to_str().unwrap();
+        let folder = folder.strip_prefix(r"\\?\").unwrap_or(folder);
+        let file = std::path::Path::new(folder).join("terraform.tfstate");
         let file = file.display();
+        let names = said.matches(folder).count();
+        assert!(names > 1 && names == said.matches("acme").count(), "{folder}: {said}");
         assert!(said.contains(&format!("{file} was cut short too: move it aside")), "{said}");
         assert_eq!(said.contains(&format!("{file}.backup")), has_backup, "{said}");
     }

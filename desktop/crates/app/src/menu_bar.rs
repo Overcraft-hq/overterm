@@ -143,6 +143,7 @@ pub fn menus() -> Vec<Menu> {
         line::<NewOpencodeTab>(),
         line::<NewPiTab>(),
         line::<NewGeminiTab>(),
+        line::<NewTask>(),
         line::<PinTab>(),
         line::<MuteTab>(),
         line::<MarkUnread>(),

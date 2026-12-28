@@ -13,6 +13,8 @@ fn named(what: What, count: usize) -> String {
         What::Keys => "keys".to_owned(),
         What::Snippets => many("snippet"),
         What::Layouts => many("layout"),
+        What::Presets => many("task preset"),
+        What::Setups => many("task setup"),
         What::Connections => many("connection"),
     }
 }
@@ -23,6 +25,8 @@ fn plain(what: What) -> &'static str {
         What::Keys => "keys",
         What::Snippets => "snippets",
         What::Layouts => "layouts",
+        What::Presets => "task presets",
+        What::Setups => "task setups",
         What::Connections => "connections",
     }
 }

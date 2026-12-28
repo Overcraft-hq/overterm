@@ -1,0 +1,49 @@
+[package]
+name = "overterm-kubernetes"
+description = "The Kubernetes page: contexts, every kind of a cluster as a list, and what one object is; it only reads"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+futures.workspace = true
+gpui.workspace = true
+jiff.workspace = true
+overterm-chart = { path = "../../../core/crates/chart" }
+overterm-chart-view = { path = "../chart-view" }
+overterm-command-line = { path = "../../../core/crates/command-line" }
+overterm-field = { path = "../field" }
+overterm-fonts = { path = "../fonts" }
+overterm-kube = { path = "../../../core/crates/kube" }
+overterm-kube-charts = { path = "../../../core/crates/kube-charts" }
+overterm-kube-detail = { path = "../../../core/crates/kube-detail" }
+overterm-kube-metrics = { path = "../../../core/crates/kube-metrics" }
+overterm-kube-prometheus = { path = "../../../core/crates/kube-prometheus" }
+overterm-kube-rows = { path = "../../../core/crates/kube-rows" }
+overterm-logs = { path = "../../../core/crates/logs" }
+overterm-net = { path = "../../../core/crates/net" }
+overterm-platform = { path = "../../../core/crates/platform" }
+overterm-resource-list = { path = "../resource-list" }
+overterm-search = { path = "../../../core/crates/search" }
+overterm-settings = { path = "../../../core/crates/settings" }
+overterm-window = { path = "../window" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
+gpui = { workspace = true, features = ["test-support"] }
+image = { workspace = true, features = ["png"] }
+overterm-kube-fake = { path = "../../../core/crates/kube-fake" }
+overterm-terminal = { path = "../terminal", features = ["test-support"] }
+
+# What draws a picture where there is no screen.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_platform_apple = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gpui_renderer_wgpu = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

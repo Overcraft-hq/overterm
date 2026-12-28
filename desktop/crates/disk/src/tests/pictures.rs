@@ -2,11 +2,13 @@
 //! the screen. `OVERTERM_PICTURES=<folder>` keeps it for a person to look at.
 
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{Entity, HeadlessAppContext, Rgba, WeakEntity, prelude::*, px, size};
 
+use super::doing::Hand;
 use super::{Home, theme, volume, wishes};
 use crate::known::Tabs;
 use crate::making::Row;
@@ -59,7 +61,14 @@ fn draw(
             reads.guard.make_up(vec![volume(4)]);
         }
         cx.new(|cx| {
-            let mut page = DiskPage::new(reads, WeakEntity::new_invalid(), wishes(), window, cx);
+            let mut page = DiskPage::new(
+                reads,
+                Rc::new(Hand::default()),
+                WeakEntity::new_invalid(),
+                wishes(),
+                window,
+                cx,
+            );
             page.made_up = Some((tabs, Some(front)));
             page.apply(&theme(dark), cx);
             page.set_shown(true, cx);

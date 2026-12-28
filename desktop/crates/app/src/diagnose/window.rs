@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use gpui::{AsyncApp, WindowHandle, WindowKind, WindowOptions, prelude::*};
 use overterm_platform::Folder;
-use overterm_window::Workspace;
+use overterm_window::{ShowPanel, Workspace};
 
 use super::{Diagnosis, Result, pause};
 use crate::config::Configuration;
@@ -81,6 +81,17 @@ impl Diagnosis {
             .map_err(|error| error.to_string())?;
         pause(cx, 1500).await;
         self.window_picture(window, "window-file", cx).await?;
+        // Each page and panel, for whoever joined them: the run's own home has no cluster and
+        // no terraform, and Activity shows what runs on this computer.
+        for panel in crate::host::PANELS {
+            window
+                .update(cx, |_, window, cx| {
+                    window.dispatch_action(Box::new(ShowPanel(panel.id)), cx);
+                })
+                .map_err(|error| error.to_string())?;
+            pause(cx, 3000).await;
+            self.window_picture(window, &format!("window-{}", panel.id), cx).await?;
+        }
         let mut report = String::new();
         let lights = window
             .update(cx, |_, window, _| crate::appearance::lights(window))

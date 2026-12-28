@@ -11,9 +11,9 @@ use std::time::{Duration, Instant};
 use ghostty_config::Action;
 use ghostty_vt::{Key, Modifiers};
 use gpui::{
-    AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, AsyncWindowContext, Bounds, Context,
-    Entity, EntityId, FocusHandle, Focusable as _, Pixels, SharedString, Subscription, Task,
-    WeakEntity, Window, WindowHandle, WindowOptions,
+    AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Context, Entity, EntityId,
+    FocusHandle, Focusable as _, Pixels, SharedString, Subscription, Task, WeakEntity, Window,
+    WindowHandle, WindowOptions,
 };
 use overterm_activity::agent::Agent;
 use overterm_activity_page::{ACTIVITY, Activity, Link};
@@ -24,9 +24,12 @@ use overterm_field::here;
 use overterm_files::{FILES, Files};
 use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, Shown, TabInfo};
+use overterm_kubernetes::{KUBERNETES, Kubernetes};
 use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
 use overterm_platform::Folder;
+use overterm_tasks_view::{BOARD, COMPARISON};
 use overterm_terminal::{TerminalPane, TerminalSettings};
+use overterm_terraform_view::{PLAN, Plans, ROOTS, Roots};
 use overterm_window::{
     About, Corner, Entry, Host, Item, Left, MenuItem, Panel, Recalled, Says, TAB_LIST, TabList,
     Takes, TellCheckout, Where, Wishes, Word, WordIs, Workspace,
@@ -47,7 +50,8 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 5] = [&FILES, &TAB_LIST, &INBOX, &ACTIVITY, &DISK];
+pub static PANELS: [&About; 10] =
+    [&FILES, &TAB_LIST, &INBOX, &BOARD, &COMPARISON, &ACTIVITY, &DISK, &KUBERNETES, &ROOTS, &PLAN];
 
 impl Host for Editing {
     fn terminal(
@@ -92,6 +96,10 @@ impl Host for Editing {
         let pane = self.terminal(directory, window, cx)?;
         self.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, false, cx));
         Ok(pane)
+    }
+
+    fn new_task(&self, workspace: &Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+        crate::tasks::ask(self, workspace, window, cx);
     }
 
     fn is_missing(&self, agent: Agent, cx: &mut App) -> Option<Task<bool>> {
@@ -147,12 +155,40 @@ impl Host for Editing {
             let tab = overterm_activity::context::TabId(tab.number());
             overterm_activity_page::show(Link::LeftBehind(tab), window, cx);
         };
-        let inbox = Inbox::showing(left_behind, cx);
         let settings = self.settings.clone();
         let wishes = move |cx: &App| settings.read(cx).disk();
-        let disk = Disk::new(self.disk.clone(), wishes, window, cx);
-        let tabs = TabList::new(cx);
-        vec![Rc::new(files), Rc::new(tabs), Rc::new(inbox), Rc::new(activity), Rc::new(disk)]
+        let disk =
+            Disk::new(self.disk.clone(), crate::tasks::Shown(self.clone()), wishes, window, cx);
+        let shown = Rc::new(crate::tasks::Shown(self.clone()));
+        let (board, comparison) = overterm_tasks_view::panels(shown, cx);
+        let home = self.launch.platform.folders().path(Folder::Home).to_owned();
+        let types: overterm_kubernetes::Types = Rc::new(move |workspace, line, window, cx| {
+            type_in(workspace, home.clone(), line, false, window, cx);
+        });
+        let kubernetes = Kubernetes::new(self.clusters.clone(), types, window, cx);
+        let plans = Plans::new(&self.terraform, cx);
+        let types = Rc::new(
+            |it: &mut Workspace,
+             folder: PathBuf,
+             line: String,
+             window: &mut Window,
+             cx: &mut Context<Workspace>| {
+                type_in(it, folder, line, false, window, cx);
+            },
+        );
+        let roots = Roots::new(&self.terraform, &plans, &self.launch.platform, types, cx);
+        vec![
+            Rc::new(files),
+            Rc::new(TabList::new(cx)),
+            Rc::new(Inbox::showing(left_behind, cx)),
+            Rc::new(board),
+            Rc::new(comparison),
+            Rc::new(activity),
+            Rc::new(disk),
+            Rc::new(kubernetes),
+            Rc::new(roots),
+            Rc::new(plans),
+        ]
     }
 
     fn says_of(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Says {
@@ -369,7 +405,7 @@ pub fn type_in(
     workspace.open_terminal(Some(folder), Opening::Here, after, window, cx);
     let Some(terminal) = workspace.front_terminal().map(Entity::downgrade) else { return };
     cx.spawn_in(window, async move |this, cx| {
-        let Some(why) = types(&terminal, line.as_ref(), is_run, cx).await else { return };
+        let Some(Err(why)) = types(&terminal, line.as_ref(), is_run, cx).await else { return };
         here::update(&this, cx, |workspace, window, cx| {
             let words = format!("“{}” wasn’t typed: {why}", line.as_ref());
             let corner = Corner { title: "Terminal".into(), words: words.into(), open: None };
@@ -379,43 +415,47 @@ pub fn type_in(
     .detach();
 }
 
-/// Types it, or says why not. None too where the terminal is gone.
-async fn types(
+/// Types it, and Return where it `runs`, or says why not. What is told is whether the shell
+/// marks its prompts, as it was before Return: a fast one has left it by the time that
+/// anybody asks after. None: the terminal is gone.
+pub async fn types(
     terminal: &WeakEntity<TerminalPane>,
     line: &str,
-    is_run: bool,
-    cx: &mut AsyncWindowContext,
-) -> Option<String> {
+    runs: bool,
+    cx: &mut AsyncApp,
+) -> Option<Result<bool, String>> {
     let typed = terminal.read_with(cx, |it, _| it.typed_into()).ok()?;
     let begun = Instant::now();
     loop {
         let waits = terminal.read_with(cx, |it, _| {
             let (says_so, prints) = (it.says_when_it_waits(), it.prints() > 0);
-            let (waits, runs) = (it.waits_for_a_line(), it.runs_something());
+            let (waits, runs_one) = (it.waits_for_a_line(), it.runs_something());
             // Of one that never says so this is all there is to go by.
-            move || waits() || (!says_so && prints && !runs())
+            move || waits() || (!says_so && prints && !runs_one())
         });
         // It looks at the system's processes.
         let waits =
             cx.background_executor().spawn(async move { waits.ok().map(|it| it()) }).await?;
         let is_typed = terminal.update(cx, |it, cx| {
-            let is_untouched = it.typed_into() == typed;
+            let (is_untouched, marks) = (it.typed_into() == typed, it.marks_prompts());
             if waits && is_untouched {
                 it.paste_text(line, cx);
-                if is_run {
+                if runs {
                     it.press(Key::Enter, Modifiers::NONE, cx);
                 }
             }
-            is_untouched.then_some(waits)
+            is_untouched.then_some(waits.then_some(marks))
         });
         match is_typed.ok()? {
-            Some(true) => return None,
-            None => return Some("something else was typed there first".into()),
-            Some(false) if begun.elapsed() > PATIENCE => {
+            Some(Some(marks)) => return Some(Ok(marks)),
+            None => return Some(Err("something else was typed there first".into())),
+            Some(None) if begun.elapsed() > PATIENCE => {
                 let seconds = PATIENCE.as_secs();
-                return Some(format!("the shell didn’t wait for a line within {seconds} seconds"));
+                return Some(Err(format!(
+                    "the shell didn’t wait for a line within {seconds} seconds"
+                )));
             }
-            Some(false) => cx.background_executor().timer(MOMENT).await,
+            Some(None) => cx.background_executor().timer(MOMENT).await,
         }
     }
 }

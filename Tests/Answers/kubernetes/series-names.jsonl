@@ -1,0 +1,8 @@
+{"answer":[],"input":[]}
+{"answer":["value"],"input":[{"pod":"a"}]}
+{"answer":["a","b"],"input":[{"pod":"a"},{"pod":"b"}]}
+{"answer":["200","500"],"input":[{"code":"200","pod":"a"},{"code":"500","pod":"a"}]}
+{"answer":["code=200 · pod=a","code=500 · pod=b","code=500 · pod="],"input":[{"code":"200","pod":"a"},{"code":"500","pod":"b"},{"code":"500"}]}
+{"answer":["series 1","series 2"],"input":[{"pod":"a"},{"pod":"a"}]}
+{"answer":["series 1","series 2"],"input":[{"__name__":"x"},{"__name__":"y"}]}
+{"answer":["a",""],"input":[{"pod":"a"},{}]}

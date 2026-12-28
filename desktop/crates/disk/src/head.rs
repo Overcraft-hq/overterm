@@ -14,7 +14,8 @@ use overterm_disk::space::Level;
 use overterm_disk::system::Os;
 use overterm_disk::{kept, text};
 use overterm_resource_list as parts;
-use overterm_window::{Entry, Icon, MenuItem, button, icon};
+use overterm_resource_list::filter_box;
+use overterm_window::{Entry, Icon, MenuItem, button, icon, tip};
 
 use crate::doing::computer_word;
 use crate::keys::Does;
@@ -69,7 +70,14 @@ impl DiskPage {
             .children(is_checkouts.then(|| self.scope_menu(cx)))
             .children(is_checkouts.then(|| self.grouping_menu(cx)))
             .children(again)
-            .child(parts::filter_box(&self.filter, help, theme))
+            .child(
+                filter_box(&self.filter, Icon::SEARCH, theme)
+                    .id("filter")
+                    .flex_shrink(1.0)
+                    .min_w(px(90.0))
+                    .w(px(200.0))
+                    .tooltip(tip(help, theme)),
+            )
             .child(keys)
     }
 

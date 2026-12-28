@@ -26,6 +26,7 @@ pub mod strip;
 mod time;
 mod unit;
 
+pub use csv::cell as csv_cell;
 pub use plot::{Drawn, Held, Hidden, Label, Mark, Plot, Shade, Tip, TipRow};
 pub use scale::{decimate, scale, spaced};
 pub use time::Zone;
@@ -76,6 +77,8 @@ pub enum Level {
     Limit,
     /// All that there is.
     Whole,
+    /// What of all that there is may be used.
+    Usable,
     /// What everybody may have together.
     Quota,
     /// Worth looking at.
@@ -96,6 +99,7 @@ impl Role {
             Self::Level(Level::Wanted) => &[3.0, 3.0],
             Self::Level(Level::Limit) => &[6.0, 2.0],
             Self::Level(Level::Whole) => &[1.0, 2.0],
+            Self::Level(Level::Usable) => &[4.0, 2.0, 1.0, 2.0, 1.0, 2.0],
             Self::Level(Level::Quota) => &[6.0, 2.0, 1.0, 2.0],
             Self::Level(Level::Guide) => &[2.0, 4.0],
             Self::Projection => &[1.0, 3.0],

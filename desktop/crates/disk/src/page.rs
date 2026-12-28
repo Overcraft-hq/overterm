@@ -23,15 +23,12 @@ use overterm_window::{ChromeTheme, Workspace};
 
 use crate::around::Docker;
 use crate::folders::{Open, Ticked};
+use crate::hands::Hands;
 use crate::known::{self, Listed, Tabs};
 use crate::making::{At, Counts, Job, Made, Row};
 use crate::reads::Reads;
 use crate::remembering::Looks;
 use crate::rows::{Col, Section, columns};
-
-/// The Terraform roots that the person marked as production, by their paths in
-/// a checkout. `None`: what is marked can't be read.
-pub type Production = Option<Vec<String>>;
 
 /// What the person set for the page.
 #[derive(Clone, Debug, PartialEq)]
@@ -43,13 +40,12 @@ pub struct Wishes {
     /// What an earlier run read is shown until it is read again.
     pub keeps: bool,
     pub docker: Docker,
-    pub production: Production,
 }
 
 impl Default for Wishes {
     fn default() -> Self {
         let docker = Docker { is_on: true, ..Docker::default() };
-        Self { is_on: true, low: 10.0, keeps: true, docker, production: Some(Vec::new()) }
+        Self { is_on: true, low: 10.0, keeps: true, docker }
     }
 }
 
@@ -71,6 +67,7 @@ pub(crate) struct Part {
 
 pub(crate) struct DiskPage {
     pub reads: Reads,
+    pub hands: Rc<dyn Hands>,
     pub window: WeakEntity<Workspace>,
     wishes: Rc<dyn Fn(&App) -> Wishes>,
     pub wished: Wishes,
@@ -134,6 +131,7 @@ pub(crate) struct DiskPage {
 impl DiskPage {
     pub fn new(
         reads: Reads,
+        hands: Rc<dyn Hands>,
         workspace: WeakEntity<Workspace>,
         wishes: Rc<dyn Fn(&App) -> Wishes>,
         window: &mut Window,
@@ -152,6 +150,7 @@ impl DiskPage {
         let part = |section| Part { listing: columns(section), filter: String::new() };
         let mut page = Self {
             reads,
+            hands,
             window: workspace,
             wishes,
             wished: Wishes::default(),

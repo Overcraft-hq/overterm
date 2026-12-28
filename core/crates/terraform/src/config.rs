@@ -350,7 +350,7 @@ impl RemoteState {
 }
 
 impl Module {
-    fn of(name: &str, body: &Body) -> Option<Self> {
+    pub(crate) fn of(name: &str, body: &Body) -> Option<Self> {
         let text = |name| body.attribute(name).and_then(Expression::text);
         Some(Self {
             name: name.to_owned(),

@@ -73,6 +73,19 @@ fn it_waits_for_a_turn_and_then_ends(cx: &mut TestAppContext) {
     assert_eq!((ended.get(), stage.question()), (1, None));
 }
 
+/// Asked by a key, from inside the work of the very window that asks already.
+#[gpui::test]
+fn a_second_quit_asks_nothing(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let ended = listens(&mut stage);
+    let tab = stage.ids()[0];
+    stage.runs(tab);
+    quits(&mut stage);
+    quits(&mut stage);
+    stage.answer("Cancel");
+    assert_eq!((stage.question(), ended.get()), (None, 0));
+}
+
 #[gpui::test]
 fn one_goes_at_once_or_stays(cx: &mut TestAppContext) {
     let mut stage = Stage::new(cx, 2);
@@ -330,4 +343,41 @@ fn the_last_window_offers_to_wait(cx: &mut TestAppContext) {
     stage.feed(tab, RESTS);
     pass(8, &mut stage);
     assert_eq!(ended.get(), 1);
+}
+
+/// No question of its own, and in the first that there is, once.
+#[gpui::test]
+fn what_nobody_is_asked_for_is_said_beside(cx: &mut TestAppContext) {
+    const SAYS: &str = "A plan is lost.";
+    let mut stage = Stage::new(cx, 2);
+    let ended = listens(&mut stage);
+    stage.cx.update(|_, cx| crate::ends_with_the_app(|_| Some(SAYS.to_owned()), cx));
+    let says = |stage: &mut Stage| {
+        stage.cx.run_until_parked();
+        stage.question().unwrap().1.contains(SAYS)
+    };
+    let what = std::rc::Rc::new(std::cell::RefCell::new(vec!["a"]));
+    loses(&what, &mut stage);
+    quits(&mut stage);
+    assert!(says(&mut stage));
+    stage.answer("Quit");
+    assert!(!says(&mut stage), "it was said");
+    stage.answer("Cancel");
+    // The tab isn't the app.
+    let ids = stage.ids();
+    stage.close(ids[0]);
+    assert!(!says(&mut stage));
+    stage.answer("Cancel");
+    stage.update(|it, window, cx| it.close_window(window, cx));
+    assert!(says(&mut stage));
+    stage.answer("Cancel");
+
+    stage.host.wishes.set(crate::Wishes { asks_always: false, ..crate::Wishes::default() });
+    quits(&mut stage);
+    assert_eq!(title(&mut stage).as_deref(), Some("App: a"));
+    assert!(says(&mut stage));
+    stage.answer("Cancel");
+    what.borrow_mut().clear();
+    quits(&mut stage);
+    assert_eq!((title(&mut stage), ended.get()), (None, 1), "it holds nothing up");
 }
