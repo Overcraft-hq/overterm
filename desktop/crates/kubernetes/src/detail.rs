@@ -255,6 +255,7 @@ impl Page {
         if self.tab == Tab::Metrics {
             self.chart_again(cx);
         }
+        self.tell_agent(cx);
         cx.notify();
     }
 

@@ -165,8 +165,13 @@ impl Page {
         let top = top.child(kind.text_color(theme.text3).child(place.title.clone()));
         let of = place.kind.to_string();
         let verbs = keys::verbs(&of).map(|(label, sign)| {
-            let why = keys::find(sign).and_then(|key| key.why).unwrap_or_default();
-            crate::view::greyed(label, label, why, theme).h(px(22.0)).text_size(px(11.0))
+            let it = match keys::find(sign).and_then(|key| key.why) {
+                Some(why) => crate::view::greyed(label, label, why, theme),
+                None => crate::view::chip(label, label, theme)
+                    .debug_selector(move || label.into())
+                    .on_click(cx.listener(|this, _, _, cx| this.ask_about_shown(cx))),
+            };
+            it.h(px(22.0)).text_size(px(11.0))
         });
         div()
             .flex_none()

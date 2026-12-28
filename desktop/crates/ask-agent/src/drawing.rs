@@ -54,7 +54,7 @@ impl AskAgent {
             .child(div().flex_none().text_size(px(11.0)).opacity(0.85).child(is))
             .when(can, |it| {
                 it.on_click(cx.listener(move |this, _, _, cx| {
-                    this.goes = goes;
+                    (this.goes, this.is_chosen) = (goes, true);
                     cx.notify();
                 }))
             })
@@ -65,8 +65,20 @@ impl AskAgent {
             let id = format!("to {}", at + 1);
             self.target(id, Goes::To(it.pane), it.name.clone(), it.is.clone(), !it.asks, cx)
         });
-        let new = format!("New {} tab in this folder", self.new.name());
-        let new = self.target("to a new one".into(), Goes::New, new, String::new(), true, cx);
+        let folder = self.brief.folder.as_ref().filter(|_| self.brief.is_made);
+        let folder = folder.and_then(|it| it.file_name()).map(|it| it.to_string_lossy());
+        let news = self.news.iter().enumerate().map(|(at, (agent, is_there))| {
+            let id = match at {
+                0 => "to a new one".to_owned(),
+                _ => format!("to a new {}", agent.command()),
+            };
+            let name = match &folder {
+                Some(folder) => format!("New {} tab in {folder}", agent.name()),
+                None => format!("New {} tab in this folder", agent.name()),
+            };
+            let is = if *is_there { String::new() } else { "not found".into() };
+            self.target(id, Goes::New(*agent), name, is, true, cx)
+        });
         div()
             .id("whom")
             .role(Role::RadioGroup)
@@ -77,7 +89,7 @@ impl AskAgent {
             .max_h(px(170.0))
             .overflow_y_scroll()
             .children(running)
-            .child(new)
+            .children(news)
     }
 
     /// A box of what goes along.
@@ -144,7 +156,10 @@ impl AskAgent {
                 .children(lines)
         });
         let cut = prompt.is_cut.then(|| {
-            self.line("It is too long to be sent at once: of the longest only the end goes.")
+            self.line(match self.brief.is_made {
+                true => "It is too long to be sent at once: not all of it goes.",
+                false => "It is too long to be sent at once: of the longest only the end goes.",
+            })
         });
         let values = match prompt.masked {
             1 => "1 value".to_owned(),
@@ -182,11 +197,18 @@ impl Render for AskAgent {
             .border_color(theme.menu_edge)
             .bg(theme.term)
             .child(self.question.clone());
-        let stays = (self.goes != Goes::New)
+        let stays = matches!(self.goes, Goes::To(_))
             .then(|| self.part("stays", "Stay here", self.stays, cx, |it| it.stays = !it.stays));
         let cancel = push("Cancel", false, &theme)
             .debug_selector(|| "cancel".into())
             .on_click(cx.listener(|_, _, _, cx| cx.emit(AskEvent::Closed)));
+        let copy = push("Copy", false, &theme)
+            .debug_selector(|| "copy what is sent".into())
+            .tooltip(tip("Copy what would be sent, and send nothing", &theme))
+            .on_click(cx.listener(|this, _, _, cx| {
+                let text = this.prompt(cx).text;
+                cx.emit(AskEvent::Copies(text));
+            }));
         let send = push("Send", lacks.is_none(), &theme)
             .debug_selector(|| "send".into())
             .when_some(lacks, |it, lacks| it.opacity(0.5).tooltip(tip(lacks, &theme)))
@@ -234,6 +256,7 @@ impl Render for AskAgent {
                     .gap(px(8.0))
                     .children(stays)
                     .child(div().flex_1())
+                    .child(copy)
                     .child(cancel)
                     .child(send),
             )

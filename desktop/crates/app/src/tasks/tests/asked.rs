@@ -31,7 +31,7 @@ fn it_goes_to_one_that_is_started_for_it_and_then_to_that(cx: &mut TestAppContex
     // From the other tab it is there to be asked, and the person stays where he was.
     let first = rig.reads(cx, |it| it.tabs().iter().next().unwrap().id);
     rig.window.update(cx, |it, window, cx| it.go_to(first, window, cx)).unwrap();
-    let agents = rig.reads(cx, |it| it.agents_to_ask());
+    let agents = rig.reads(cx, |it| it.agents_to_ask(it.front()));
     assert_eq!(agents.len(), 1, "{agents:?}");
 }
 

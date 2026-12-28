@@ -301,6 +301,12 @@ fn an_app_of_marks_shows_its_objects(cx: &mut TestAppContext) {
     stage.types("[");
     assert_eq!((name(&mut stage), is_open(&mut stage)), (None, true));
 
+    // An agent is told of the app, by what was read for its page.
+    stage.press("ask why");
+    let told = stage.told();
+    assert!(told.question.contains("acme-shop") && told.is_made, "{told:?}");
+    assert!(format!("{told:?}").contains("cart-9-x1"), "{told:?}");
+
     // It is read once, and again when somebody wants it.
     let sets = |it: &Stage| it.asked("replicasets?");
     let before = sets(&stage);

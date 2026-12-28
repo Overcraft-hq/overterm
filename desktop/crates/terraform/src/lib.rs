@@ -49,7 +49,7 @@ mod worktree;
 #[cfg(test)]
 mod tests;
 
-pub use around::{Around, Tells, Whom};
+pub use around::Around;
 pub use known::{Judge, Known, Looks, Terraform};
 pub use panel::{ROOTS, Roots, TypeIn};
 pub use plan::{PLAN, Plans};

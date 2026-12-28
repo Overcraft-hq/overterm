@@ -59,7 +59,9 @@ pub struct Brief {
     pub parts: Vec<Part>,
     /// Typed already where the question is known: `Why does this fail?`
     pub question: String,
-    /// The person didn't pick the text, so all that is sent is shown from the start.
+    /// A page put it together, the person didn't pick it. All that is sent is shown from the
+    /// start, what is masked stays masked, and of a long text the start goes: what matters
+    /// most is said first there.
     pub is_made: bool,
     /// Where a new agent starts. None: in the folder of the tab in front.
     pub folder: Option<PathBuf>,
@@ -118,6 +120,9 @@ impl Brief {
     /// The question, the command, the text and the parts that are on, in this order.
     pub fn prompt(&self, question: &str, with: With) -> Prompt {
         let (clean, count) = self.put(question, with, true);
+        if self.is_made {
+            return Prompt { text: clean.0, masked: 0, is_cut: clean.1 };
+        }
         let (text, is_cut) = match with.unmasked {
             true => self.put(question, with, false).0,
             false => clean,
@@ -146,16 +151,18 @@ impl Brief {
         // Half of it is for the parts, so that none crowds the text out.
         let each = MOST / 2 / parts.len().max(1);
         let mut is_cut = false;
-        let mut fit = |text: String, most: usize| {
-            let (text, was_cut) = last_lines(&text, most);
+        let mut fit = |text: String, most: usize, is_from_start: bool| {
+            let (text, was_cut) =
+                if is_from_start { first_lines(&text, most) } else { last_lines(&text, most) };
             is_cut |= was_cut;
             text
         };
-        let parts: Vec<_> = parts.iter().map(|it| fit(clean(&it.text), each)).collect();
+        let parts: Vec<_> = parts.iter().map(|it| fit(clean(&it.text), each, false)).collect();
         let others = [Some(&question), command.as_ref()].into_iter().flatten().chain(&parts);
         // Two ends of lines between each.
         let taken: usize = others.map(|it| it.chars().count() + 2).sum();
-        let text = fit(clean(&self.text), MOST.saturating_sub(taken).max(MOST / 8));
+        let most = MOST.saturating_sub(taken).max(MOST / 8);
+        let text = fit(clean(&self.text), most, self.is_made);
         let all = [Some(question), command, Some(text)].into_iter().flatten().chain(parts);
         let all: Vec<_> = all.filter(|it| !it.trim().is_empty()).collect();
         ((all.join("\n\n"), is_cut), count)
@@ -179,6 +186,14 @@ fn taken(before: &str, after: &str) -> usize {
     let more = |sign: &str| (before.matches(sign).count(), after.matches(sign).count());
     let ((had, has), (signed, signs)) = (more(MASK), more("@"));
     has.saturating_sub(had) + signed.saturating_sub(signs)
+}
+
+/// The whole lines it begins with.
+fn first_lines(text: &str, most: usize) -> (String, bool) {
+    let Some((end, _)) = text.char_indices().nth(most) else { return (text.to_owned(), false) };
+    let start = &text[..end];
+    let end = start.rfind('\n').unwrap_or(end);
+    (start[..end].to_owned(), true)
 }
 
 /// The end of it, which is where a program says what went wrong, and whether that is less
@@ -279,6 +294,22 @@ mod tests {
         assert!(!brief.prompt("", With::default()).is_too_long());
         // The question is the person's: it isn't cut, and the sheet says so.
         assert!(brief.prompt(&"why ".repeat(MOST), With::default()).is_too_long());
+    }
+
+    /// It is a page's text: what is in it isn't the person's to send unmasked, and what is
+    /// wrong is said first in it.
+    #[test]
+    fn what_a_page_made_stays_masked_and_keeps_its_start() {
+        let made = |text: String| Brief { text, is_made: true, ..Brief::default() };
+        let secret = made("password: hunter22hunter".into());
+        let prompt = secret.prompt("Why?", With { unmasked: true, ..With::default() });
+        assert!(!prompt.text.contains("hunter22"), "{}", prompt.text);
+        assert_eq!(prompt.masked, 0, "there is nothing to be asked about");
+        let long = made((0..2000).map(|it| format!("line {it}\n")).collect());
+        let prompt = long.prompt("Why?", With::default());
+        assert!(prompt.is_cut && !prompt.is_too_long());
+        assert!(prompt.text.starts_with("Why?\n\nline 0\nline 1\n"), "{}", prompt.text);
+        assert!(!prompt.text.contains("line 1999"));
     }
 
     #[test]

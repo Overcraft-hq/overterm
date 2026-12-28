@@ -527,6 +527,7 @@ impl Page {
     /// The GitOps section, by what is known now.
     fn show_gitops(&mut self, cx: &mut Cx<Self>) {
         let (window, focus, theme) = (self.window.clone(), self.focus.clone(), self.theme);
+        let agents_place = self.agents_place();
         let Some(looks) = &mut self.looks else { return };
         let Some(discovery) = &looks.discovery else { return };
         let (gitops, _) = looks.gitops.get_or_insert_with(|| {
@@ -535,6 +536,7 @@ impl Page {
                 focus,
                 client: looks.client.clone(),
                 context: looks.context.name.clone(),
+                agents_place,
                 may: looks.context.settings.accessible_namespaces.clone(),
                 scope: looks.scope.clone(),
             };
@@ -576,6 +578,10 @@ impl Page {
             }
             gitops::Event::Scope(scope) => self.show_namespaces(scope.clone(), cx),
             gitops::Event::Refresh => self.try_again(cx),
+            gitops::Event::Ask(brief) => match brief {
+                Ok(brief) => self.hand_over(brief.clone(), cx),
+                Err(why) => self.say(why.clone(), cx),
+            },
             gitops::Event::Copy(text, says) => {
                 self.copy(text.clone(), cx);
                 self.say(*says, cx);
@@ -1350,6 +1356,7 @@ impl Page {
             "h" => self.open_tab(Tab::History, cx),
             "x" => self.show_tree(cx),
             "m" => self.open_tab(Tab::Metrics, cx),
+            "a" => self.ask_why(cx),
             "," => self.step_range(-1, cx),
             "." => self.step_range(1, cx),
             "[" => self.go_back(cx),

@@ -25,8 +25,6 @@ use overterm_window::{ChromeTheme, Entry, Icon, MenuItem, button, color, push, s
 
 use super::view::{ink, sign};
 use super::{Event, GitOps};
-use crate::keys::NO_AGENT;
-use crate::view::greyed;
 
 const GONE: &str = "This app is no longer read here: its marks are gone, or its Application is \
                     read now.";
@@ -40,6 +38,8 @@ pub(super) struct Shown {
     tree: Tree,
     notes: Vec<String>,
     is_reading: bool,
+    /// An agent is to be told of it, once it was read.
+    is_asked_about: bool,
     /// Where the keys are, while they are in its tree.
     node: Option<Id>,
     /// The object of it that was opened last.
@@ -81,6 +81,7 @@ impl GitOps {
             tree: Tree::default(),
             notes: Vec::new(),
             is_reading: true,
+            is_asked_about: false,
             node: None,
             went: None,
             scroll: ScrollHandle::new(),
@@ -161,6 +162,26 @@ impl GitOps {
         // Shown again it is read with what was made anew.
         if let Some(shown) = self.app.as_ref().filter(|_| !is_shown) {
             shown.kept.with(|it, _| it.opened.hide());
+        }
+    }
+
+    /// An agent is told of the app that is open, once all of it was read.
+    pub fn ask_app(&mut self, cx: &mut Context<Self>) {
+        if let Some(shown) = &mut self.app {
+            shown.is_asked_about = true;
+            self.tell_agent(cx);
+        }
+    }
+
+    pub(super) fn tell_agent(&mut self, cx: &mut Context<Self>) {
+        let place = self.agents_place.clone();
+        let Some(shown) = self.app.as_mut().filter(|it| it.is_asked_about) else { return };
+        let (Some(app), Some(marks)) = (&shown.app, &self.made.marks) else { return };
+        let about = About { app, marks, context: &self.context };
+        let now = shown.kept.now().clock;
+        if let Some(brief) = shown.kept.read(|it| it.opened.brief(&about, &place, now)) {
+            shown.is_asked_about = false;
+            cx.emit(Event::Ask(brief));
         }
     }
 
@@ -339,7 +360,9 @@ impl GitOps {
             copies("Copy as argocd", help.into(), it)
         });
         let buttons = div().flex().flex_wrap().gap(px(4.0));
-        let ask = greyed("ask why", "Ask Why", NO_AGENT, theme).h(px(22.0)).text_size(px(11.0));
+        let ask = push("Ask Why…", false, theme).h(px(22.0)).text_size(px(11.0));
+        let ask = ask.debug_selector(|| "ask why".into());
+        let ask = ask.on_click(cx.listener(|this, _, _, cx| this.ask_app(cx)));
         let names = "Each of its objects, one a line".into();
         div()
             .flex_none()

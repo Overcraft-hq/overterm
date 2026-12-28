@@ -2,6 +2,7 @@
 //! lies behind a row. It only reads. What would change a cluster, or open something in one,
 //! is there and says why it can't be done yet.
 
+mod asking;
 mod catalog;
 mod clusters;
 mod command;

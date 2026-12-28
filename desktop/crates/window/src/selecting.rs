@@ -29,16 +29,15 @@ impl Workspace {
     }
 
     /// The agents that run in this window, in the strip's order, those of the tab in front
-    /// first, and the names of their tabs. Without the pane in front: one isn't asked about
-    /// what it says itself.
-    pub fn agents_to_ask(&self) -> Vec<(PaneId, Agent, String)> {
-        let front = self.front();
+    /// first, and the names of their tabs. Not `but`: one isn't asked about what it says
+    /// itself.
+    pub fn agents_to_ask(&self, but: Option<PaneId>) -> Vec<(PaneId, Agent, String)> {
         let selected = self.tabs.selected_id();
         let panes = self
             .tabs
             .iter()
             .flat_map(|tab| tab.panes.leaves().into_iter().map(move |it| (tab, it)));
-        let agents = panes.filter(|(_, pane)| Some(*pane) != front).filter_map(|(tab, pane)| {
+        let agents = panes.filter(|(_, pane)| Some(*pane) != but).filter_map(|(tab, pane)| {
             let agent = self.panes.get(&pane).filter(|it| !it.is_suspended())?.agent()?;
             Some((Some(tab.id) != selected, (pane, known(agent), tab.title().to_owned())))
         });

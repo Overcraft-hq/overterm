@@ -13,6 +13,7 @@
 //! - **All of it is somebody else's text.** A field of another shape than Kubernetes has is
 //!   as if it weren't there, and a list is as long as its bound says.
 
+pub mod brief;
 pub mod changes;
 pub mod detail;
 pub mod events;

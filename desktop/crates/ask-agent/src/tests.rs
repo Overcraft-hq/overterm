@@ -28,7 +28,11 @@ type Said = Rc<RefCell<Vec<Option<(String, Goes, bool)>>>>;
 
 fn target(asks: bool) -> Target {
     let is = if asks { "Claude, asks you something" } else { "Claude" };
-    Target { pane: PaneId::new(), name: "api".into(), is: is.into(), asks }
+    Target { pane: PaneId::new(), name: "api".into(), is: is.into(), asks, is_elsewhere: false }
+}
+
+fn news() -> Vec<Agent> {
+    vec![Agent::Claude, Agent::Codex]
 }
 
 fn open(
@@ -38,7 +42,7 @@ fn open(
 ) -> (Entity<AskAgent>, Said, &mut VisualTestContext) {
     let theme = ChromeTheme::of(Tone(0.086, 0.09, 0.102), Tone(0.922, 0.922, 0.941));
     let (under, cx) = cx.add_window_view(|_, cx| {
-        Under(cx.new(|cx| AskAgent::new(brief, targets, Agent::Claude, theme, cx)))
+        Under(cx.new(|cx| AskAgent::new(brief, targets, news(), theme, cx)))
     });
     cx.simulate_resize(size(px(800.0), px(700.0)));
     let sheet = under.read_with(cx, |it, _| it.0.clone());
@@ -49,6 +53,7 @@ fn open(
             hears.borrow_mut().push(match event {
                 AskEvent::Closed => None,
                 AskEvent::Sends { text, goes, stays } => Some((text.clone(), *goes, *stays)),
+                AskEvent::Copies(text) => Some((text.clone(), Goes::New(Agent::Opencode), false)),
                 AskEvent::Said(..) => return,
             });
         })
@@ -108,7 +113,7 @@ fn a_credential_goes_once_the_person_says_so(cx: &mut TestAppContext) {
     let sent: Vec<_> = said.take().into_iter().flatten().collect();
     assert!(!sent[0].0.contains("hunter22hunter") && sent[1].0.contains("hunter22hunter"));
     // Nobody is there: it goes to a new one, and he doesn't stay here.
-    assert!(sent.iter().all(|it| (it.1, it.2) == (Goes::New, false)));
+    assert!(sent.iter().all(|it| (it.1, it.2) == (Goes::New(Agent::Claude), false)));
 }
 
 #[gpui::test]
@@ -135,4 +140,28 @@ fn a_question_that_is_too_long_stays(cx: &mut TestAppContext) {
     press("send", cx);
     cx.simulate_keystrokes("enter");
     assert!(said.borrow().is_empty());
+}
+
+/// One that works in another checkout knows nothing of this one.
+#[gpui::test]
+fn one_elsewhere_is_asked_only_by_the_persons_word(cx: &mut TestAppContext) {
+    let there = Target { is_elsewhere: true, ..target(false) };
+    let pane = there.pane;
+    let made = Brief { text: "x".into(), is_made: true, ..Brief::default() };
+    let (sheet, said, cx) = open(made, vec![there], cx);
+    let goes = |cx: &VisualTestContext| sheet.read_with(cx, |it, _| it.goes());
+    assert_eq!(goes(cx), Goes::New(Agent::Claude));
+    // Its program isn't found: the next one is started, but the person may say otherwise.
+    sheet.update(cx, |it, cx| it.is_missing(Agent::Claude, cx));
+    cx.run_until_parked();
+    assert_eq!(goes(cx), Goes::New(Agent::Codex));
+    press("to a new one", cx);
+    assert_eq!(goes(cx), Goes::New(Agent::Claude));
+    press("to 1", cx);
+    assert_eq!(goes(cx), Goes::To(pane));
+    // What the person chose stays.
+    sheet.update(cx, |it, cx| it.is_missing(Agent::Codex, cx));
+    assert_eq!(goes(cx), Goes::To(pane));
+    press("copy what is sent", cx);
+    assert_eq!(said.take().pop().unwrap().unwrap().0, "x");
 }

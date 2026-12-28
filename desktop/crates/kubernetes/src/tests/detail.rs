@@ -432,3 +432,29 @@ fn an_object_that_is_named_offers_what_there_is_of_it(cx: &mut TestAppContext) {
     assert_eq!(count(&mut stage, link("Pod", "cart-7f9")), 6, "its four tabs, a line, its name");
     assert_eq!(count(&mut stage, link("Till", "one")), 1, "nobody serves it: its name");
 }
+
+/// It is opened, so that the person sees what is told of it, and its events are read once.
+#[gpui::test]
+fn an_agent_is_asked_about_the_row_that_is_chosen(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    stage.types("a");
+    assert_eq!(stage.says(), "Nothing is selected.");
+    stage.keys("down");
+    stage.types("a");
+    let told = stage.told();
+    assert_eq!(stage.opened().as_deref(), Some("cart-7f9"));
+    let whole = told.prompt(&told.question, Default::default()).text;
+    assert!(whole.starts_with("What is wrong with pod shop/cart-7f9 ("), "{whole}");
+    assert!(whole.contains("in context fake-dev.") && whole.contains("Readiness probe failed"));
+    assert!(whole.contains("kubectl --context fake-dev -n shop"), "{whole}");
+    assert!(!whole.contains("hunter22") && !whole.contains("ghp_fake"), "{whole}");
+    assert!(told.is_made && told.folder.is_none());
+    assert_eq!(stage.says(), "");
+    // Once: what comes later of it tells nobody.
+    stage.waits();
+    assert!(!stage.has_told());
+    // And by the button beside its name.
+    stage.press("Ask an Agent Why…");
+    assert_eq!(stage.told().subject, told.subject);
+    assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
+}

@@ -11,6 +11,7 @@ mod tests;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use overterm_kube_gitops::brief::Brief;
 use overterm_kube_gitops::detail::Detail;
 use overterm_kube_gitops::facts::{Fact, Facts, Link as Chained};
 use overterm_kube_gitops::ladder::{Peers, State};
@@ -103,6 +104,11 @@ impl Deploys {
         // Whoever answers with another one isn't believed.
         let object = object.filter(|it| it.key == key);
         self.peers.insert(key, Peer { object, read: since, is_old: false });
+    }
+
+    /// What an agent is told of it; the error says that it is well.
+    pub fn brief(&self, place: &str, now: i64) -> Result<Brief, String> {
+        self.with(now, |facts| Brief::of_object(facts, place, &[]))
     }
 
     pub fn header(&self, now: i64) -> Header {

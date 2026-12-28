@@ -45,7 +45,7 @@ fn the_sheet() {
         };
         let opened = cx.open_window(size(px(640.), px(620.)), |_, cx| {
             let targets = vec![target(false), target(true)];
-            let sheet = cx.new(|cx| AskAgent::new(brief(), targets, Agent::Claude, theme, cx));
+            let sheet = cx.new(|cx| AskAgent::new(brief(), targets, news(), theme, cx));
             sheet.update(cx, |it, _| it.shows = true);
             cx.new(|_| Under(sheet))
         });

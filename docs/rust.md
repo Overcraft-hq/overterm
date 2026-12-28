@@ -1892,8 +1892,19 @@ searches the web.
 | `asking` in `overterm-app` | sending it, to an agent that runs or to one that is started for it |
 
 - **A page that has something to ask about calls `Workspace::ask_agent` with a `Brief`**, and
-  says only its own words in it: `is_made` where the person didn't pick the text, and all
-  that is sent is shown from the start.
+  no page types to an agent itself or asks to which one it goes. Its text is `is_made`: all
+  that is sent is shown from the start, what is masked in it stays masked, and of a long text
+  the start goes, for what matters most is said first there. Terraform's and Kubernetes' Ask
+  Why go this way.
+- **A checkout that a page asks about** is the `Brief`'s `folder`. An agent at work in it comes
+  first and is chosen; one that works elsewhere is there with where that is, and gets it only
+  if the person says so. With nobody there a new one is started in that checkout. A worktree
+  inside another checkout is its own. Of what belongs to no checkout, a cluster's, the first
+  agent in the window is chosen.
+- **Each agent that Overterm knows can be started for it**, in a tab of its own, the one of New
+  Task first. One whose program isn't in the shell's `PATH` says so and isn't chosen by
+  itself; the person may, for it can be a function of his shell's.
+- **Copy** puts what would be sent on the clipboard and sends nothing.
 - **What is sent has gone through one mask** (`Brief::prompt`). The sheet says how many
   values that took, and the person can send those as they are. Not what came from `kubectl`,
   `terraform` and others that print what a cluster or a state holds: that is masked before
@@ -1901,8 +1912,8 @@ searches the web.
 - **It is typed by `reply_with_lines` alone**: whole, as one paste, and nowhere where
   something is asked, for there words would be an answer. An agent that asks can't be
   chosen. What wasn't sent is said, and can be copied.
-- 8,000 letters go at once. Of a longer text the end goes, where a program says what went
-  wrong, and the sheet says so. The person's own question is never cut.
+- 8,000 letters go at once. Of a longer selection the end goes, where a program says what
+  went wrong, and the sheet says so. The person's own question is never cut.
 - An agent's own pane isn't offered for what it says itself. Those of other windows aren't
   either.
 - **Not there yet**: text selected in the editor or a review, a checkout's diff as a part,
@@ -2500,6 +2511,8 @@ Mac by hand.
 | Claude Code at something long in one tab; ⌘Q, Quit When Agents Finish; the chip, its menu; the same with a file changed after that; with Claude asking for a yes | The app ends five seconds after the turn; the chip counts down; the changed file is asked about at the end; the question holds it, in orange |
 | Claude Code at something long, and `pmset -g assertions` in another tab; again when it asks for a yes, when it is done, and with `"agents.keepAwake": false` | A line of Overterm's while it works, by any other time none |
 | Lines of a failed build selected with the mouse; the strip; Ask an Agent; one that runs in another tab, Stay Here, Return; again with a new one | The strip over the lines and never in the way of the drag; the text arrives as one message, with the command; the corner says so; the new one gets it once it is ready |
+| A plan that fails; Ask Why, with an agent in that checkout, with one elsewhere, with none; Copy; a new Codex | The sheet has the question and all that is sent; the one of that checkout is chosen, else a new one, which starts in the checkout; what is pasted from Copy is what the sheet showed |
+| A pod that restarts, `a`; the same from its row's menu; a pod that is well; `a` on an app in the GitOps section | It opens, and the sheet says what is wrong with it and its last events, with no value of its environment; of one that is well the page says that nothing is wrong |
 | A new tab for an agent that isn't installed | The window asks first; Open the Tab Anyway opens it, and the shell says that it knows no such program |
 | VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
 
@@ -3095,6 +3108,13 @@ cluster, kind and namespaces it looks at.
 - **Space is a glance** (`quick`): each part asked for once, and not for a row that somebody
   only passes. `C` sets the same object of another place beside it (`compare`), without what
   differs wherever one is.
+- **An agent is told why something isn't well** (`asking`): `a`, a row's menu, the button
+  beside an object's name or an app's. The object opens, so that the person sees what is told
+  of it: what is wrong, what it says of itself, its newest fifteen events, which are read for
+  this alone, and the line by which `kubectl` reads more (`kube-detail`'s `brief`). What a tool
+  deploys and an app of marks are told as `kube-gitops` puts them. On production it says that
+  nothing may be changed there. No environment is in it, no ConfigMap and no Secret, and of
+  what nothing is wrong with nothing is asked. A chart isn't handed over yet.
 - **It only reads.** No write, no shell, no port forward. Each of their keys, and each line
   of a row's menu, is there, greyed, and says why (`keys`). So does what isn't built yet.
 - **Production is what the person marked** in `kubernetes.contexts`, and nothing else is
@@ -3496,9 +3516,9 @@ thread that draws, and shown.
 - **Ask Why** hands a plan, an init or a validate that has failed to an agent
   (`terraform::agent::failure`): the root, whether it is or may be production, terraform's
   version, the locked providers, who has the lock, what is wrong and the last lines, each
-  word masked once more. The person chooses whom in a menu, where the same words can be copied
-  and read first: an agent at work in that checkout in this window, or a new one in a tab of
-  its own. Nothing is typed to one that asks something (`Workspace::reply_with_lines`).
+  word masked once more. To which agent it goes is said in the window's one sheet for that
+  (Something handed to an agent), with the question to be changed and the last lines to be
+  left out.
 - **All that was run since the app was started** is a list (`Session::logged`), from a button
   over the place at the right: plans, inits, tests, applies and locks taken away, of every
   window and for agents too, with who asked and how it ended. It is in memory alone, with no

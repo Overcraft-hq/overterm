@@ -1,6 +1,7 @@
 //! What is done with a plan beside its apply.
 
 use gpui::TestAppContext;
+use overterm_agents::brief::{Brief, With};
 use overterm_terraform::marked::Marked;
 use overterm_terraform_run::session::PlanNow;
 use overterm_terraform_run::{Patience, Scope};
@@ -136,17 +137,20 @@ fn the_summary_has_nothing_that_is_secret(cx: &mut TestAppContext) {
     assert!(!text.contains("acme_disk.a") && !text.contains(SECRET), "{text}");
 }
 
-#[gpui::test]
-fn an_agent_is_asked_only_once_it_is_chosen(cx: &mut TestAppContext) {
-    let Some(mut stage) = stopped(cx, production("envs/dev")) else { return };
+/// What the window's sheet is given: nothing went to any agent before.
+fn told(stage: &mut Stage) -> Brief {
     stage.click("why");
-    stage.until("whom is asked", |it| !menu(it).is_empty());
-    assert!(stage.asked.told.borrow().is_empty());
-    let labels = menu(&mut stage);
-    assert_eq!(labels, ["Ask in “claude”", "Ask in “codex”", "-", "Copy the Question"]);
-    choose(&mut stage, "Ask in “claude”");
-    let told = stage.asked.told.borrow().clone();
-    assert_eq!(told.len(), 1);
+    stage.until("the sheet has it", |it| !it.asked.told.borrow().is_empty());
+    stage.asked.told.borrow_mut().pop().unwrap()
+}
+
+#[gpui::test]
+fn an_agent_is_told_what_stopped_it(cx: &mut TestAppContext) {
+    let Some(mut stage) = stopped(cx, production("envs/dev")) else { return };
+    let told = told(&mut stage);
+    assert!(told.is_made && told.folder.as_ref().is_some_and(|it| it.ends_with("shop")));
+    assert!(told.subject.starts_with("terraform plan in "), "{}", told.subject);
+    let whole = told.prompt(&told.question, With::default()).text;
     for word in [
         "can't take the state's lock",
         "Don't run force-unlock, plan or apply",
@@ -157,17 +161,9 @@ fn an_agent_is_asked_only_once_it_is_chosen(cx: &mut TestAppContext) {
         "Terraform 1.17.1.",
         "registry.terraform.io/acme/acme 1.0.0",
     ] {
-        assert!(told[0].contains(word), "{word}: {}", told[0]);
+        assert!(whole.contains(word), "{word}: {whole}");
     }
-    let says = stage.plans(|it, _, _| it.says.clone());
-    assert_eq!(says.as_deref(), Some("It was asked. The answer comes in its tab."));
-
-    // One that asks something itself gets nothing, and that is said.
-    stage.click("why");
-    stage.until("whom is asked", |it| !menu(it).is_empty());
-    choose(&mut stage, "Ask in “codex”");
-    let says = stage.plans(|it, _, _| it.says.clone());
-    assert!(says.is_some_and(|it| it.contains("Nothing was pressed")));
+    assert_eq!(stage.plans(|it, _, _| it.says.clone()), None);
 }
 
 #[gpui::test]
@@ -190,15 +186,12 @@ fn what_is_wrong_goes_there_masked(cx: &mut TestAppContext) {
     stage.cx.update(|w, cx| roots.update(cx, |it, cx| it.run(Job::Validate, w, cx)));
     stage
         .until("it is validated", |it| it.plans(|it, _, _| matches!(it.shows, Shows::Checked(..))));
-    stage.click("why");
-    stage.until("whom is asked", |it| !menu(it).is_empty());
-    choose(&mut stage, "Copy the Question");
-    let text = copied(&mut stage);
+    let told = told(&mut stage);
+    let text = told.prompt(&told.question, With::default()).text;
     assert!(text.starts_with("terraform validate fails in envs/dev."), "{text}");
     assert!(text.contains("Error: Unsupported argument (main.tf:12:3)"), "{text}");
     assert!(!text.contains(SECRET) && !text.contains('\u{1b}'), "{text}");
     assert!(!text.contains("production"), "nothing is marked: {text}");
-    assert!(stage.asked.told.borrow().is_empty());
 }
 
 /// As before any plan.

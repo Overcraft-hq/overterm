@@ -232,8 +232,17 @@ impl Lists for Page {
             entries.extend([compare.key(Some("C".into())).into(), Entry::Line]);
         }
         // What isn't there yet is there to be read, and why.
+        let this_too = cx.weak_entity();
         entries.extend(keys::verbs(&self.kind).map(|(label, sign)| {
-            let why = keys::find(sign).and_then(|key| key.why).unwrap_or_default();
+            let Some(why) = keys::find(sign).and_then(|key| key.why) else {
+                let this = this_too.clone();
+                let item = MenuItem::new(label, move |window, cx| {
+                    let _ = this.update(cx, |it, cx| {
+                        it.press(sign, window, cx);
+                    });
+                });
+                return item.key(Some(sign.into())).enabled(chosen.len() == 1).into();
+            };
             let item = MenuItem::new(label, |_, _| {}).enabled(false).key(Some(sign.into()));
             <Entry as std::convert::From<_>>::from(item.detail(Some(why.into())))
         }));

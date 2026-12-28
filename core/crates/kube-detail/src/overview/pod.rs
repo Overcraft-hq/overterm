@@ -9,6 +9,9 @@ use serde_json::Value;
 use super::{Item, Overview, Section, Tone, amounts};
 use crate::object::{Link, count, each, is_empty, map, plural, said, text, texts, whole};
 
+/// How the title ends of the part that has a container's environment.
+pub const ENVIRONMENT: &str = " · environment";
+
 /// What a container waits for that doesn't pass by itself.
 const BAD: [&str; 6] = [
     "CrashLoopBackOff",
@@ -119,7 +122,7 @@ pub(super) fn configuration(spec: &Value, namespace: Option<&str>) -> Vec<Sectio
             let name = format!("{}{role}", said(&container["name"]));
             sections.extend([
                 Section::new(format!("{name} · configuration"), settings(container)),
-                Section::folded(format!("{name} · environment"), environment(container, namespace)),
+                Section::folded(format!("{name}{ENVIRONMENT}"), environment(container, namespace)),
                 Section::folded(
                     format!("{name} · mounts"),
                     mounts(container, &spec["volumes"], namespace),

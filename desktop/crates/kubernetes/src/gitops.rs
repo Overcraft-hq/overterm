@@ -70,6 +70,8 @@ pub enum Event {
     Scope(Scope),
     Refresh,
     Copy(String, &'static str),
+    /// What an agent is told of the app that is open, or why it isn't asked.
+    Ask(Result<overterm_kube_gitops::brief::Brief, String>),
 }
 
 /// What a line of the list is told by.
@@ -126,6 +128,7 @@ pub struct GitOps {
     focus: FocusHandle,
     client: Rc<Client>,
     context: String,
+    agents_place: String,
     /// The namespaces that somebody said may be read.
     may: Vec<String>,
     scope: Scope,
@@ -157,6 +160,8 @@ pub struct Place {
     pub focus: FocusHandle,
     pub client: Rc<Client>,
     pub context: String,
+    /// As an agent is told it.
+    pub agents_place: String,
     pub may: Vec<String>,
     pub scope: Scope,
 }
@@ -177,13 +182,14 @@ impl GitOps {
         if let Some(arranged) = look::<Arranged<view::Column>>(PAGE, ARRANGED, cx) {
             listing.arrange(arranged);
         }
-        let Place { window, focus, client, context, may, scope } = place;
+        let Place { window, focus, client, context, agents_place, may, scope } = place;
         Self {
             window,
             theme,
             focus,
             client,
             context,
+            agents_place,
             may,
             scope,
             asks: None,
@@ -438,6 +444,7 @@ impl GitOps {
         self.made = made;
         self.go_on(cx);
         self.read_app();
+        self.tell_agent(cx);
         self.lay_out();
         cx.notify();
     }

@@ -114,7 +114,9 @@ fn who_can_be_asked(cx: &mut TestAppContext) {
     stage.cx.run_until_parked();
     let (first, second) = (stage.pane_id(ids[0]), stage.pane_id(ids[1]));
     let agents = |stage: &mut Stage| {
-        stage.read(|it, _| it.agents_to_ask().into_iter().map(|it| it.0).collect::<Vec<_>>())
+        stage.read(|it, _| {
+            it.agents_to_ask(it.front()).into_iter().map(|it| it.0).collect::<Vec<_>>()
+        })
     };
     assert_eq!(agents(&mut stage), [first, second]);
     stage.update(|it, window, cx| it.go_to(ids[0], window, cx));

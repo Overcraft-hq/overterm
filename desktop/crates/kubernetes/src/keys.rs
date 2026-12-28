@@ -4,7 +4,6 @@
 pub const NO_WRITES: &str = "This version only reads: nothing in a cluster is changed from here.";
 const NO_TABS: &str = "This version opens no tab in a cluster: no shell, no attach, no kubectl.";
 const NO_FORWARDS: &str = "Port forwards aren't in this version yet.";
-pub const NO_AGENT: &str = "Asking an agent about an object isn't in this version yet.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Key {
@@ -45,7 +44,7 @@ pub const KEYS: &[Key] = &[
     key("[", "Back to the object before, ] forward again"),
     key("{", "The detail's tab before, } the next"),
     key("Esc", "Close the detail"),
-    not("a", "Ask an agent why", NO_AGENT),
+    key("a", "Ask an agent why an object isn't well — shown first, and to which"),
     key("C", "Compare with… the same object elsewhere"),
     key("⇥", "GitOps: to the objects of an app that is open, and back"),
     key("G", "GitOps: group by tool, source, owner or destination"),
@@ -70,7 +69,7 @@ pub const KEYS: &[Key] = &[
     not("⌫", "Delete", NO_WRITES),
 ];
 
-/// What would be done to an object of `kind`, by name and key. None of it is there yet.
+/// What is done to an object of `kind`, by name and key. Most of it isn't there yet.
 pub fn verbs(kind: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
     let is_run = matches!(kind, "pods" | "deployments.apps" | "statefulsets.apps");
     let all = [

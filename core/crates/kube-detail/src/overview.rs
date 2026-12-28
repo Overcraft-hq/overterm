@@ -5,7 +5,7 @@ mod access;
 mod cluster;
 pub(crate) mod network;
 mod other;
-mod pod;
+pub(crate) mod pod;
 mod storage;
 #[cfg(test)]
 mod tests;

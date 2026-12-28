@@ -32,17 +32,21 @@ pub struct Target {
     pub is: String,
     /// It asks something, and takes no words until that is answered.
     pub asks: bool,
+    /// It works in another checkout than the one this is about: only if the person says so.
+    pub is_elsewhere: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Goes {
     To(PaneId),
     /// To one that is started for it, in a tab of its own.
-    New,
+    New(Agent),
 }
 
 pub enum AskEvent {
     Closed,
+    /// The text is copied and nothing is sent.
+    Copies(String),
     /// Its field copied, or wants what was.
     Said(Entity<Field>, FieldEvent),
     Sends {
@@ -57,8 +61,10 @@ pub struct AskAgent {
     brief: Brief,
     with: With,
     targets: Vec<Target>,
-    /// Who is started where a new one is wanted.
-    new: Agent,
+    /// Who can be started for it, the usual one first; and whether its program is there.
+    news: Vec<(Agent, bool)>,
+    /// The person said where it goes.
+    is_chosen: bool,
     goes: Goes,
     stays: bool,
     /// The text that is sent is in sight.
@@ -78,12 +84,12 @@ impl Focusable for AskAgent {
 }
 
 impl AskAgent {
-    /// The first of `targets` that can take words is where it goes, unless the person says
-    /// otherwise.
+    /// The first of `targets` that can take words is where it goes, else to a new one, the
+    /// first of `news`, unless the person says otherwise.
     pub fn new(
         brief: Brief,
         targets: Vec<Target>,
-        new: Agent,
+        news: Vec<Agent>,
         theme: ChromeTheme,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -103,13 +109,15 @@ impl AskAgent {
                 cx.emit(AskEvent::Said(field, event.clone()));
             }
         });
-        let goes = targets.iter().find(|it| !it.asks).map_or(Goes::New, |it| Goes::To(it.pane));
+        let news: Vec<_> = news.into_iter().map(|it| (it, true)).collect();
+        let goes = first(&targets, &news);
         Self {
             shows: brief.is_made,
             brief,
             with: With::default(),
             targets,
-            new,
+            news,
+            is_chosen: false,
             goes,
             stays: false,
             question,
@@ -121,6 +129,18 @@ impl AskAgent {
 
     pub fn goes(&self) -> Goes {
         self.goes
+    }
+
+    /// The shell's folders don't have the program of this one. The person may know better, for
+    /// it may be a function of his shell's: it isn't chosen by itself, and can be.
+    pub fn is_missing(&mut self, agent: Agent, cx: &mut Context<Self>) {
+        for it in self.news.iter_mut().filter(|it| it.0 == agent) {
+            it.1 = false;
+        }
+        if !self.is_chosen {
+            self.goes = first(&self.targets, &self.news);
+        }
+        cx.notify();
     }
 
     /// What is sent, as it is now.
@@ -138,7 +158,7 @@ impl AskAgent {
         if self.lacks(&prompt).is_some() {
             return;
         }
-        let stays = self.stays && self.goes != Goes::New;
+        let stays = self.stays && matches!(self.goes, Goes::To(_));
         cx.emit(AskEvent::Sends { text: prompt.text, goes: self.goes, stays });
     }
 
@@ -151,5 +171,16 @@ impl AskAgent {
             _ => return,
         }
         cx.stop_propagation();
+    }
+}
+
+/// Where it goes if the person says nothing: to one that works where this is from.
+fn first(targets: &[Target], news: &[(Agent, bool)]) -> Goes {
+    let running = targets.iter().find(|it| !it.asks && !it.is_elsewhere);
+    let new = news.iter().find(|it| it.1).or(news.first());
+    match (running, new) {
+        (Some(it), _) => Goes::To(it.pane),
+        (None, Some(it)) => Goes::New(it.0),
+        (None, None) => Goes::New(Agent::Claude),
     }
 }

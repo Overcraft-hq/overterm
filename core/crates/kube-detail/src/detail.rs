@@ -20,7 +20,10 @@ use overterm_kube_rows::status::Status;
 use overterm_kube_rows::wire::{Heard, Now, Request, Step};
 use serde_json::Value;
 
+use overterm_kube_gitops::brief::Brief;
+
 use crate::JSON;
+use crate::brief;
 use crate::changes::{self, Changes};
 use crate::events::{self, Event};
 use crate::gitops::{self, Deploys, Header};
@@ -154,6 +157,8 @@ pub struct Detail {
     due: Option<Duration>,
     pause: Duration,
     events: Events,
+    /// An agent is to be told of it, and its events with it, whatever shows.
+    is_asked_about: bool,
     tree: Option<TreeRead>,
     history: Option<HistoryRead>,
     runs: RunsRead,
@@ -203,6 +208,7 @@ impl Detail {
             due: None,
             pause: PAUSE,
             events: Events::default(),
+            is_asked_about: false,
             tree: None,
             history: None,
             runs: RunsRead { is_old: true, runs: None },
@@ -235,6 +241,32 @@ impl Detail {
 
     pub fn events(&self) -> &Events {
         &self.events
+    }
+
+    /// An agent is to be told of it: [`Detail::brief`] has it once it was read.
+    pub fn ask(&mut self) {
+        self.is_asked_about = true;
+    }
+
+    /// What an agent is told, once and after [`Detail::ask`]; `None` while it is still being
+    /// read. The error says why there is nothing to ask.
+    pub fn brief(&mut self, place: &str, now: i64) -> Option<Result<Brief, String>> {
+        if !self.is_asked_about {
+            return None;
+        }
+        let is_read = self.events.read.is_some() || self.events.problem.is_some();
+        let brief = match &self.state {
+            State::Loading => return None,
+            State::There | State::Gone if !is_read => return None,
+            State::There | State::Gone => match &self.deploys {
+                Some(deploys) => deploys.brief(place, now),
+                None => brief::of(self, place, now),
+            },
+            State::Failed(why) => Err(why.clone()),
+            State::Withheld => Err(brief::NEVER.into()),
+        };
+        self.is_asked_about = false;
+        Some(brief)
     }
 
     /// `None` until all of it was read, or of a kind that has none.
@@ -355,7 +387,9 @@ impl Detail {
     /// On the charts is marked what changed: a workload's history, which has its events in
     /// it, and of anything else its events.
     fn reads_events(&self) -> bool {
-        self.tab == Tab::Events || self.tab == Tab::Metrics && !self.has_revisions()
+        self.is_asked_about
+            || self.tab == Tab::Events
+            || self.tab == Tab::Metrics && !self.has_revisions()
     }
 
     fn close(&mut self, is_it: impl Fn(&Job) -> bool) {

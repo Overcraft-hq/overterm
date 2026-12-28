@@ -2,12 +2,15 @@
 //! sheet is `overterm-ask-agent`'s, what is in them `overterm_agents::brief`'s. They go by
 //! `Workspace::reply_with_lines` alone, which types nothing where something is asked.
 
+use std::path::{Path, PathBuf};
+
 use gpui::{App, AppContext as _, Context, Window};
 use overterm_agents::brief::Brief;
 use overterm_agents::card::Agent;
 use overterm_ask_agent::{AskAgent, AskEvent, Goes, Target};
 use overterm_field::here;
 use overterm_layout::PaneId;
+use overterm_platform::{Folder, checkout_of};
 use overterm_settings::value::Value;
 use overterm_window::{Answered, Corner, Question, Workspace};
 
@@ -26,21 +29,87 @@ pub fn ask(
     if brief.is_empty() || workspace.has_sheet() {
         return;
     }
-    let targets = targets(workspace);
-    let new = new_one(editing, cx);
+    let targets = targets(&brief, workspace);
+    let Some(about) = brief.folder.clone().filter(|_| brief.is_made) else {
+        let targets = targets.into_iter().map(|it| it.0).collect();
+        return open(editing, brief, targets, workspace, window, cx);
+    };
+    // Who works in the checkout that this is about. A worktree may lie inside another one,
+    // and an agent there is of that.
+    let home = editing.launch.platform.folders().path(Folder::Home).to_owned();
+    let found = cx.background_executor().spawn(async move {
+        let top = |folder: &Path| {
+            let folder = folder.canonicalize().unwrap_or_else(|_| folder.to_owned());
+            checkout_of(&folder, Some(&home)).to_owned()
+        };
+        let about = top(&about);
+        let targets = targets.into_iter().map(|(target, folder)| {
+            let folder = folder.map(|it| top(&it));
+            let is_elsewhere = folder.as_ref() != Some(&about);
+            let name = folder.as_ref().and_then(|it| it.file_name()).filter(|_| is_elsewhere);
+            let is = match name {
+                Some(name) => format!("{}, in {}", target.is, name.to_string_lossy()),
+                None => target.is,
+            };
+            Target { is, is_elsewhere, ..target }
+        });
+        let mut targets: Vec<_> = targets.collect();
+        targets.sort_by_key(|it| it.is_elsewhere);
+        targets
+    });
+    let editing = editing.clone();
+    cx.spawn_in(window, async move |this, cx| {
+        let targets = found.await;
+        here::update(&this, cx, |it, window, cx| {
+            if !it.has_sheet() {
+                open(&editing, brief, targets, it, window, cx);
+            }
+        });
+    })
+    .detach();
+}
+
+fn open(
+    editing: &Editing,
+    brief: Brief,
+    targets: Vec<Target>,
+    workspace: &mut Workspace,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let news = news(editing, cx);
     let (theme, folder) = (*workspace.theme(), brief.folder.clone());
-    let sheet = cx.new(|cx| AskAgent::new(brief, targets.clone(), new, theme, cx));
+    let sheet = cx.new(|cx| AskAgent::new(brief, targets.clone(), news.clone(), theme, cx));
+    for agent in news {
+        // One that nobody can say of is offered: its shell says it then.
+        let Some(is_missing) = editing.agents.update(cx, |it, cx| it.is_missing(agent, cx)) else {
+            continue;
+        };
+        let sheet = sheet.downgrade();
+        cx.spawn(async move |_, cx| {
+            if is_missing.await {
+                let _ = sheet.update(cx, |it, cx| it.is_missing(agent, cx));
+            }
+        })
+        .detach();
+    }
     let editing = editing.clone();
     let hears = here::subscribe(&sheet, window, cx, move |it, _, event, window, cx| match event {
         AskEvent::Closed => it.hide_sheet(window, cx),
         AskEvent::Said(field, said) => it.field_said(field, said, cx),
+        AskEvent::Copies(text) => it.copy(text.clone(), cx),
         AskEvent::Sends { text, goes, stays } => {
             it.hide_sheet(window, cx);
             match goes {
-                Goes::New => begin(it, &editing, new, folder.clone(), text.clone(), window, cx),
+                Goes::New(agent) => {
+                    begin(it, &editing, *agent, folder.clone(), text.clone(), window, cx);
+                }
                 Goes::To(pane) => {
                     let name = targets.iter().find(|it| it.pane == *pane);
                     let name = name.map(|it| it.name.clone()).unwrap_or_default();
+                    if !stays {
+                        it.go_to_pane(*pane, window, cx);
+                    }
                     send(it, *pane, name, text.clone(), *stays, window, cx);
                 }
             }
@@ -52,15 +121,21 @@ pub fn ask(
     workspace.show_sheet(sheet, first, window, cx);
 }
 
-/// The one that New Task starts; Claude Code where that is only a shell.
-fn new_one(editing: &Editing, cx: &App) -> Agent {
+/// Those that can be started, the one of New Task first; Claude Code where that is only a
+/// shell.
+fn news(editing: &Editing, cx: &App) -> Vec<Agent> {
     let chosen = editing.settings.read(cx).value("agents.newTaskAgent");
     let chosen = chosen.as_ref().and_then(Value::as_str).unwrap_or_default();
-    Agent::ALL.into_iter().find(|it| it.command() == chosen).unwrap_or(Agent::Claude)
+    let mut all: Vec<_> = Agent::ALL.into_iter().collect();
+    all.sort_by_key(|it| it.command() != chosen);
+    all
 }
 
-fn targets(workspace: &Workspace) -> Vec<Target> {
-    let agents = workspace.agents_to_ask().into_iter();
+/// Each with the folder that it is in.
+fn targets(brief: &Brief, workspace: &Workspace) -> Vec<(Target, Option<PathBuf>)> {
+    // What a page asks about no pane has said.
+    let but = workspace.front().filter(|_| !brief.is_made);
+    let agents = workspace.agents_to_ask(but).into_iter();
     let targets = agents.map(|(pane, agent, name)| {
         let tab = workspace.tabs().of_pane(pane);
         let asks = tab.is_some_and(|it| workspace.standing(it.id).waiting.is_some());
@@ -70,7 +145,11 @@ fn targets(workspace: &Workspace) -> Vec<Target> {
             (false, true) => ", working",
             _ => "",
         };
-        Target { pane, name, is: format!("{}{does}", agent.product()), asks }
+        let is = format!("{}{does}", agent.product());
+        let mut terminals = workspace.terminals().map(|it| it.1);
+        let terminal = terminals.find(|it| workspace.pane_of(it) == Some(pane));
+        let folder = terminal.and_then(|it| workspace.folder_of(it)).map(ToOwned::to_owned);
+        (Target { pane, name, is, asks, is_elsewhere: false }, folder)
     });
     targets.collect()
 }
@@ -84,9 +163,6 @@ fn send(
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
-    if !stays {
-        workspace.go_to_pane(pane, window, cx);
-    }
     let sent = workspace.reply_with_lines(pane, &text, cx);
     cx.spawn_in(window, async move |this, cx| {
         let answered = sent.await;
