@@ -87,6 +87,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/disk` | the Disk page: what each checkout and each tool's cache takes, read only while it shows |
 | `desktop/crates/db` | the Databases page (⌥⌘B): the saved connections in their groups, schemas and tables under an opened one, the connection form (secrets to the platform's store, never the file); opened and read only while it shows |
 | `desktop/crates/docker` | the Docker page (⌥⌘P): containers by compose project with their CPU and memory, images, volumes, networks, a container's overview, log and events beside the list; read only while it shows |
+| `desktop/crates/logs` | a log tab, whoever writes the log (Docker's container, later a pod's): the filter (words, a regular expression, marking), levels, a merged feed's sources, the errors strip and pins, Copy and Save As; the lines `overterm-logs`' |
 | `desktop/crates/resource-list` | the list of any page that shows many of one kind: columns, sort, choice and keys, its rows the page's |
 | `desktop/crates/chart-view` | a chart over time, drawn: one for every page that has any |
 | `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list, one object beside it; it only reads |
@@ -3479,6 +3480,11 @@ which section it shows and what the person made of each.
 - **The page runs no `docker` itself.** A shell (`e`), a followed log (`t`) and a project's up
   (`u`) and down (`D`) are typed into a new tab for Return (`Types`), so tests record them. An
   isolated run reaches no engine but `OVERTERM_DOCKER_HOST`'s.
+- **The Logs tab is the shared log pane** (`overterm-log-pane`, `desktop/crates/logs`):
+  Swift's `LogsPane` — the filter as words or a regular expression, picking or marking, the
+  level, a merged feed's source, the errors strip and pins, Copy Lines, Save As, Follow Logs
+  in a Tab. Its owner hands it the lines (`append`, `merge`, `begin` for another source's)
+  and says whether they are followed (`Following`); the pane keeps how they are looked at.
 
 ## The Databases page (`overterm-database-page`)
 

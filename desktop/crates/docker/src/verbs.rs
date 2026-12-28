@@ -550,7 +550,7 @@ impl DockerPage {
         self.ask(asks, move |it, window, cx| it.type_line(typed, window, cx), window, cx);
     }
 
-    fn type_line(&mut self, typed: Typed, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn type_line(&mut self, typed: Typed, window: &mut Window, cx: &mut Context<Self>) {
         let types = self.types.clone();
         let _ = self.window.update(cx, |it, cx| types(it, typed, window, cx));
     }

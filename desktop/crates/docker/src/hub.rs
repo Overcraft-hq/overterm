@@ -152,6 +152,11 @@ impl Docker {
         })
     }
 
+    /// The person's home folder, where the engine is looked for from.
+    pub fn home(&self) -> Option<&std::path::Path> {
+        self.place.as_ref().map(|it| it.home.as_path())
+    }
+
     /// Over a model made elsewhere: a test's, on its own engine.
     pub fn over(model: DockerModel, usage: UsageMonitor, cx: &mut Context<Self>) -> Self {
         let mut this = Self::empty();

@@ -64,7 +64,7 @@ pub struct DockerPage {
     /// What the engine refused last, until it is put away.
     pub problem: Option<String>,
     pub logs: crate::logs::Logs,
-    _hears: [Subscription; 3],
+    _hears: [Subscription; 2],
 }
 
 impl DockerPage {
@@ -82,11 +82,10 @@ impl DockerPage {
             this.hub.update(cx, |it, cx| it.show(own, false, cx));
         })
         .detach();
-        let logs = crate::logs::Logs::new(window, cx);
+        let logs = crate::logs::Logs::new(workspace.clone(), window, cx);
         let _hears = [
             cx.observe(&hub, |this, _, cx| this.make(cx)),
             here::subscribe(&filter, window, cx, Self::filter_said),
-            here::subscribe(&logs.filter, window, cx, Self::log_filter_said),
         ];
         let part = |section| Part {
             listing: Listing::new(rows::columns(section)),
@@ -138,7 +137,7 @@ impl DockerPage {
         self.is_shown = is_shown;
         self.wants(cx);
         if !is_shown {
-            self.logs.stop();
+            self.logs.stop(cx);
         } else {
             self.follow_logs(cx);
         }
@@ -168,7 +167,7 @@ impl DockerPage {
             it.colors = colors;
             cx.notify();
         });
-        self.logs.apply(theme, cx);
+        self.logs.pane.update(cx, |it, cx| it.apply(theme, cx));
         if let Some((bar, _)) = &self.bar {
             bar.update(cx, |it, cx| it.apply(theme, cx));
         }
@@ -201,7 +200,7 @@ impl DockerPage {
             && !self.is_listed(opened, cx)
         {
             self.opened = None;
-            self.logs.stop();
+            self.logs.stop(cx);
         }
         cx.notify();
     }
@@ -277,26 +276,6 @@ impl DockerPage {
         }
     }
 
-    fn log_filter_said(
-        &mut self,
-        field: &Entity<Field>,
-        event: &FieldEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        match event {
-            FieldEvent::Changed => cx.notify(),
-            FieldEvent::Entered(_) => window.focus(&self.focus, cx),
-            FieldEvent::Escaped => {
-                field.update(cx, |it, cx| it.set_text("", cx));
-                window.focus(&self.focus, cx);
-            }
-            FieldEvent::Copied(_) | FieldEvent::Pasted => {
-                let _ = self.window.update(cx, |it, cx| it.field_said(field, event, cx));
-            }
-        }
-    }
-
     /// A group folded or opened.
     pub fn fold(&mut self, id: &str, is_open: bool, cx: &mut Context<Self>) {
         if is_open {
@@ -327,7 +306,7 @@ impl DockerPage {
         if self.opened.take().is_none() {
             return false;
         }
-        self.logs.stop();
+        self.logs.stop(cx);
         cx.notify();
         true
     }
@@ -352,10 +331,16 @@ impl DockerPage {
     pub fn follow_logs(&mut self, cx: &mut Context<Self>) {
         let wanted =
             (self.is_shown && self.tab == Tab::Logs).then(|| self.opened_container(cx)).flatten();
-        let engine = self.hub.read(cx).engine();
+        let hub = self.hub.read(cx);
+        let (engine, endpoint) = (hub.engine(), hub.snapshot.endpoint.clone());
+        let downloads = hub.home().map(|it| it.join("Downloads"));
         match (wanted, engine) {
-            (Some(container), Some(engine)) => self.logs.follow(engine, &container, cx),
-            _ => self.logs.stop(),
+            (Some(container), Some(engine)) => {
+                let endpoint = endpoint.as_ref();
+                let of = crate::logs::Of { engine, endpoint, container: &container, downloads };
+                self.logs.follow(of, cx);
+            }
+            _ => self.logs.stop(cx),
         }
     }
 
