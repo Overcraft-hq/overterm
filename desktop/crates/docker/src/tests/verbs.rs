@@ -449,3 +449,61 @@ fn the_pages_commands_show_it_and_do_their_work(cx: &mut TestAppContext) {
     run(&mut stage, "docker.checkUpdates");
     assert_eq!(stage.update(|it, _, _| it.section), Section::Images);
 }
+
+impl Stage {
+    /// The tests' engine's own entry in `docker.engines`.
+    fn set_engine(&mut self, fields: serde_json::Value) {
+        let endpoint = overterm_docker::endpoint::Endpoint {
+            address: overterm_docker::endpoint::Endpoint::address_of(&self.fake.engine.host()),
+            context: None,
+            source: "test".into(),
+        };
+        let entries = serde_json::json!({ endpoint.host(): fields });
+        let wishes = crate::Wishes {
+            engines: overterm_docker::engines::EngineSettings::all(Some(&entries)),
+            ..crate::Wishes::default()
+        };
+        self.hub.update(&mut self.cx, |it, cx| it.set(wishes, cx));
+        self.cx.run_until_parked();
+    }
+}
+
+#[gpui::test]
+fn on_production_a_stop_is_asked_and_a_removal_wants_the_name(cx: &mut TestAppContext) {
+    let mut stage = Stage::shown(cx);
+    stage.set_engine(serde_json::json!({"class": "production"}));
+    stage.choose("cache");
+    stage.keys("s");
+    assert_eq!(stage.question(), "Stop “cache” on Docker Engine?");
+    let asked = stage.confirming().unwrap();
+    assert!(asked.scope.is_some_and(|it| it.starts_with("PRODUCTION · ")), "production said");
+    assert_eq!(asked.typed, None, "a stop is a plain question");
+    stage.answer("say no");
+    assert_eq!(stage.sent("POST", "/containers/r1/stop"), 0);
+    stage.choose("shop-worker-1");
+    stage.keys("backspace");
+    stage.question();
+    let asked = stage.confirming().unwrap();
+    assert_eq!(asked.typed.as_deref(), Some("Docker Engine"), "the engine's name typed");
+}
+
+#[gpui::test]
+fn a_read_only_engine_offers_only_what_reads(cx: &mut TestAppContext) {
+    let mut stage = Stage::shown(cx);
+    stage.set_engine(serde_json::json!({"writable": false}));
+    stage.choose("cache");
+    let menu = stage.menu();
+    let refused = |title: &str| menu.iter().find(|it| it.0 == title).and_then(|it| it.1.clone());
+    let why = refused("Stop").expect("Stop greyed");
+    assert!(why.contains("is read-only in Settings ▸ Docker ▸ Engines"), "{why}");
+    assert!(refused("Remove…").is_some());
+    assert_eq!(refused("Copy Name"), None, "a copy only reads");
+    assert_eq!(refused("Follow Logs in a Tab"), None);
+    stage.keys("s");
+    assert!(stage.confirming().is_none());
+    assert!(
+        stage.said().is_some_and(|it| it.contains("read-only"))
+            || stage.update(|it, _, _| it.problem.clone()).is_some()
+    );
+    assert_eq!(stage.sent("POST", "/containers/r1/stop"), 0);
+}

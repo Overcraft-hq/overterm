@@ -42,7 +42,7 @@ impl Host for Scripted {
     fn panels(&self, window: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let panel = BrowserPanel::new(|_| Wishes::default(), Store::Memory, window, cx);
         self.column.replace(Some(panel.0.clone()));
-        vec![Rc::new(panel)]
+        vec![Rc::new(panel.page()), Rc::new(panel)]
     }
 
     fn perform(&self, _: &ghostty_config::Action, _: &Workspace, _: &mut App) {}
@@ -94,6 +94,11 @@ impl Stage {
     fn address(&mut self) -> String {
         let column = self.column();
         self.cx.update(|_, cx| column.read(cx).address().read(cx).text().to_owned())
+    }
+
+    fn column_held(&mut self, tab: overterm_layout::TabId) -> Vec<bool> {
+        let column = self.column();
+        self.cx.update(|_, cx| column.read(cx).held(tab))
     }
 
     fn keys(&mut self, keys: &str) {
@@ -166,4 +171,332 @@ fn a_link_from_outside_goes_where_the_rule_says(cx: &mut TestAppContext) {
     let (pages, active) = stage.in_sight();
     assert_eq!(pages, ["http://localhost:3000/users", "https://docs.test/a"]);
     assert_eq!(active, 0);
+}
+
+#[gpui::test]
+fn an_agents_call_holds_its_pages_and_lets_go_after_the_tail(cx: &mut TestAppContext) {
+    use std::sync::Arc;
+
+    use futures::channel::oneshot;
+    use overterm_browser::agent_hosts::{GUARD_TAIL, Stopped};
+    use overterm_webview::Event;
+
+    use crate::agents::{Allows, Ask, Reply};
+
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let tab = stage.window.update(&mut stage.cx, |it, _, _| it.tabs().selected_id()).unwrap();
+    let tab = tab.unwrap();
+    let ask = |stage: &mut Stage, ask: Ask| {
+        let (answer, answered) = oneshot::channel();
+        let column = column.clone();
+        stage.cx.update(|window, cx| {
+            column.update(cx, |it, cx| it.agent(tab, ask, answer, window, cx))
+        });
+        stage.cx.run_until_parked();
+        futures::executor::block_on(answered).unwrap()
+    };
+    assert_eq!(ask(&mut stage, Ask::Load("http://localhost:3000/".into())), Ok(Reply::Done));
+    assert_eq!(stage.column_held(tab), [false], "nothing between calls");
+
+    let allows = Allows(Arc::new(|it: &str| it.starts_with("http://localhost")));
+    assert_eq!(ask(&mut stage, Ask::Hold(allows)), Ok(Reply::Done));
+    assert_eq!(stage.column_held(tab), [true]);
+    // A page that opens one while held: the popup is held too.
+    let opens = Event::Opens("https://popup.test/".into());
+    stage.cx.update(|window, cx| column.update(cx, |it, cx| it.tell(tab, 0, opens, window, cx)));
+    assert_eq!(stage.column_held(tab), [true, true]);
+    let stopped = Event::Stopped { address: "https://else.test/".into(), method: "GET".into() };
+    stage.cx.update(|window, cx| column.update(cx, |it, cx| it.tell(tab, 1, stopped, window, cx)));
+    // The popup shows: what it stopped is the call's, once.
+    let Ok(Reply::Stopped(Some(Stopped { address, .. }))) = ask(&mut stage, Ask::TakeStopped)
+    else {
+        panic!("the stopped navigation");
+    };
+    assert_eq!(address, "https://else.test/");
+    assert_eq!(ask(&mut stage, Ask::TakeStopped), Ok(Reply::Stopped(None)));
+
+    // Released with its tail: held until it is over.
+    assert_eq!(ask(&mut stage, Ask::Release(GUARD_TAIL)), Ok(Reply::Done));
+    assert_eq!(stage.column_held(tab), [true, true]);
+    stage.cx.executor().advance_clock(GUARD_TAIL);
+    stage.cx.run_until_parked();
+    assert_eq!(stage.column_held(tab), [false, false]);
+}
+
+#[gpui::test]
+fn the_band_take_over_give_back_and_stop(cx: &mut TestAppContext) {
+    use futures::channel::oneshot;
+    use overterm_browser::actions::Outcome;
+    use overterm_browser::driving;
+
+    use crate::agents::{Ask, Reply};
+
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let tab =
+        stage.window.update(&mut stage.cx, |it, _, _| it.tabs().selected_id()).unwrap().unwrap();
+    let ask = |stage: &mut Stage, ask: Ask| {
+        let (answer, answered) = oneshot::channel();
+        let column = column.clone();
+        stage.cx.update(|window, cx| {
+            column.update(cx, |it, cx| it.agent(tab, ask, answer, window, cx))
+        });
+        stage.cx.run_until_parked();
+        futures::executor::block_on(answered).unwrap()
+    };
+    let end = |action: &str| Ask::End {
+        began: true,
+        asker: "Codex in the tab “api”".into(),
+        tool: "browser_click".into(),
+        action: action.into(),
+        outcome: Outcome::Done,
+    };
+    let band = |stage: &mut Stage| {
+        let column = stage.column();
+        stage.cx.update(|_, cx| column.read(cx).band())
+    };
+    assert_eq!(ask(&mut stage, Ask::Load("http://localhost:3000/".into())), Ok(Reply::Done));
+    assert_eq!(band(&mut stage), None);
+    assert_eq!(ask(&mut stage, Ask::Begin("Codex in the tab “api”".into())), Ok(Reply::Done));
+    assert_eq!(band(&mut stage).as_deref(), Some("Codex in the tab “api” is using this page."));
+    assert_eq!(ask(&mut stage, end("click e3 “Save”")), Ok(Reply::Done));
+    assert_eq!(
+        band(&mut stage).as_deref(),
+        Some("Codex in the tab “api” is using this page — click e3 “Save”.")
+    );
+    // It lingers, then goes.
+    stage.cx.executor().advance_clock(driving::LINGER);
+    stage.cx.run_until_parked();
+    assert_eq!(band(&mut stage), None);
+
+    // Take Over while a call runs: it ends at its next step, the next is held.
+    assert_eq!(ask(&mut stage, Ask::Begin("Codex in the tab “api”".into())), Ok(Reply::Done));
+    stage.cx.update(|_, cx| column.update(cx, |it, cx| it.take_over(cx)));
+    assert_eq!(ask(&mut stage, Ask::Page), Err(driving::TAKEN_OVER_IN_FLIGHT.into()));
+    assert_eq!(ask(&mut stage, end("")), Ok(Reply::Done));
+    assert_eq!(
+        ask(&mut stage, Ask::Begin("Codex".into())),
+        Err(driving::TAKEN_OVER_REFUSAL.into())
+    );
+    assert!(band(&mut stage).is_some_and(|it| it.starts_with("You have taken over this page")));
+    stage.cx.update(|_, cx| column.update(cx, |it, cx| it.give_back(cx)));
+    assert_eq!(band(&mut stage), None);
+
+    // Stop: the call in flight ends; the next one runs.
+    assert_eq!(ask(&mut stage, Ask::Begin("Codex".into())), Ok(Reply::Done));
+    stage.cx.update(|_, cx| column.update(cx, |it, cx| it.stop_agent(cx)));
+    assert_eq!(ask(&mut stage, Ask::Page), Err(driving::STOPPED_BY_PERSON.into()));
+    assert_eq!(ask(&mut stage, end("")), Ok(Reply::Done));
+    assert!(matches!(ask(&mut stage, Ask::Page), Ok(Reply::Page(Some(_)))));
+}
+
+#[gpui::test]
+fn one_browser_beside_the_terminal_or_full_size(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let places = |stage: &mut Stage| {
+        let column = column.clone();
+        stage.cx.update(|_, cx| column.read(cx).places())
+    };
+    assert_eq!(places(&mut stage), (true, false), "beside the terminal");
+    stage
+        .window
+        .update(&mut stage.cx, |it, window, cx| it.show_panel(crate::BROWSER_PAGE.id, window, cx))
+        .unwrap();
+    stage.cx.run_until_parked();
+    assert_eq!(places(&mut stage), (false, true), "full size, the column lent");
+    stage
+        .window
+        .update(&mut stage.cx, |it, window, cx| it.show_aside(BROWSER.id, window, cx))
+        .unwrap();
+    stage.cx.run_until_parked();
+    assert_eq!(places(&mut stage), (true, false), "back beside the terminal");
+}
+
+#[gpui::test]
+fn the_drawer_says_the_console_network_and_agents(cx: &mut TestAppContext) {
+    use futures::channel::oneshot;
+    use overterm_browser::actions::Outcome;
+    use overterm_browser::status_line::Tab;
+    use overterm_webview::Event;
+
+    use crate::agents::Ask;
+
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let tab =
+        stage.window.update(&mut stage.cx, |it, _, _| it.tabs().selected_id()).unwrap().unwrap();
+    let ask = |stage: &mut Stage, ask: Ask| {
+        let (answer, answered) = oneshot::channel();
+        let column = column.clone();
+        stage.cx.update(|window, cx| {
+            column.update(cx, |it, cx| it.agent(tab, ask, answer, window, cx))
+        });
+        stage.cx.run_until_parked();
+        futures::executor::block_on(answered).unwrap()
+    };
+    let _ = ask(&mut stage, Ask::Load("http://localhost:3000/".into()));
+    let lines = |stage: &mut Stage, of: Tab| {
+        let column = column.clone();
+        stage.cx.update(|_, cx| column.read(cx).drawer_lines(of, cx))
+    };
+    // As the page's view would say it.
+    let said = Event::Console { level: "error".into(), message: "boom".into(), uncaught: true };
+    stage.cx.update(|window, cx| column.update(cx, |it, cx| it.tell(tab, 0, said, window, cx)));
+    let _ = ask(&mut stage, Ask::Begin("Codex".into()));
+    let end = Ask::End {
+        began: true,
+        asker: "Codex".into(),
+        tool: "browser_click".into(),
+        action: "click e1".into(),
+        outcome: Outcome::Done,
+    };
+    let _ = ask(&mut stage, end);
+    let console = lines(&mut stage, Tab::Console);
+    let agent = lines(&mut stage, Tab::Agent);
+    assert_eq!(console, [("[error] boom".to_owned(), true)]);
+    assert!(agent[0].0.ends_with("  click e1  — done · Codex"), "{agent:?}");
+    // No engine in the test window: the log says it isn't kept.
+    let network = lines(&mut stage, Tab::Network);
+    assert_eq!(network, [(overterm_browser::network::UNAVAILABLE.to_owned(), false)]);
+    stage.cx.update(|window, cx| {
+        column.update(cx, |it, cx| it.open_drawer(Some(Tab::Agent), window, cx))
+    });
+    stage.cx.run_until_parked();
+}
+
+#[gpui::test]
+fn a_locked_page_is_no_agents(cx: &mut TestAppContext) {
+    use futures::channel::oneshot;
+    use overterm_browser::access;
+
+    use crate::agents::{Ask, Reply};
+
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let tab =
+        stage.window.update(&mut stage.cx, |it, _, _| it.tabs().selected_id()).unwrap().unwrap();
+    let ask = |stage: &mut Stage, ask: Ask| {
+        let (answer, answered) = oneshot::channel();
+        let column = column.clone();
+        stage.cx.update(|window, cx| {
+            column.update(cx, |it, cx| it.agent(tab, ask, answer, window, cx))
+        });
+        stage.cx.run_until_parked();
+        futures::executor::block_on(answered).unwrap()
+    };
+    let _ = ask(&mut stage, Ask::Load("http://localhost:3000/".into()));
+    let _ = ask(&mut stage, Ask::Open(Some("http://localhost:3000/b".into())));
+    // The person locks the second, which shows.
+    stage.cx.update(|_, cx| column.update(cx, |it, cx| it.toggle_lock(cx)));
+    assert_eq!(ask(&mut stage, Ask::Page), Err(access::KEPT_REFUSAL.into()));
+    assert_eq!(ask(&mut stage, Ask::Reload), Err(access::KEPT_REFUSAL.into()));
+    let Ok(Reply::Pages(pages, active)) = ask(&mut stage, Ask::Pages) else { panic!("the pages") };
+    assert_eq!(pages.len(), 1, "never the locked one");
+    assert_eq!(active, None);
+    // Its own page, by its index among them.
+    assert_eq!(ask(&mut stage, Ask::Select(0)), Ok(Reply::Done));
+    assert!(
+        matches!(ask(&mut stage, Ask::Page), Ok(Reply::Page(Some(page))) if page.address == "http://localhost:3000/")
+    );
+    assert_eq!(ask(&mut stage, Ask::Close(1)), Err("No tab 1: browser_tabs lists them.".into()));
+    assert_eq!(stage.in_sight().0.len(), 2, "the locked one stays");
+}
+
+#[gpui::test]
+fn a_new_page_lists_the_tabs_servers_while_it_shows(cx: &mut TestAppContext) {
+    use std::cell::RefCell;
+    use std::time::Duration;
+
+    use crate::Server;
+
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let asked: Rc<RefCell<Vec<bool>>> = Rc::default();
+    let seen = asked.clone();
+    let servers: crate::Servers = Rc::new(move |tab, _| {
+        seen.borrow_mut().push(tab.is_some());
+        let vite = Server {
+            name: "vite".into(),
+            place: ":5173".into(),
+            port: 5173,
+            url: "http://localhost:5173".into(),
+        };
+        if tab.is_some() { vec![vite] } else { Vec::new() }
+    });
+    stage.cx.update(|_, cx| column.update(cx, |it, _| it.servers = Some(servers)));
+    stage.cx.executor().advance_clock(Duration::from_millis(500));
+    stage.cx.run_until_parked();
+    let listed = stage.cx.update(|_, cx| column.read(cx).listed().to_vec());
+    assert_eq!(listed.len(), 1);
+    assert!(asked.borrow().iter().all(|it| *it), "asked only for the tab in front");
+
+    // `:51` is the one server it begins.
+    stage.keys(&key("cmd-t", "ctrl-t"));
+    stage.cx.simulate_input(":51");
+    stage.keys("enter");
+    assert_eq!(stage.in_sight().0, ["http://localhost:5173"]);
+
+    // A page shows: nothing more is read for the servers.
+    stage.cx.executor().advance_clock(Duration::from_millis(500));
+    stage.cx.run_until_parked();
+    assert_eq!(asked.borrow().last(), Some(&false));
+}
+
+#[gpui::test]
+fn a_device_is_asked_once_a_site_and_never_granted_under_an_agent(cx: &mut TestAppContext) {
+    use futures::channel::oneshot;
+    use overterm_browser::permissions::Kind;
+    use overterm_browser::status_line::Tab;
+    use overterm_webview::{Event, Permission};
+
+    use crate::agents::Ask;
+
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let tab =
+        stage.window.update(&mut stage.cx, |it, _, _| it.tabs().selected_id()).unwrap().unwrap();
+    let ask = |stage: &mut Stage, ask: Ask| {
+        let (answer, answered) = oneshot::channel();
+        let column = column.clone();
+        stage.cx.update(|window, cx| {
+            column.update(cx, |it, cx| it.agent(tab, ask, answer, window, cx))
+        });
+        stage.cx.run_until_parked();
+        futures::executor::block_on(answered).unwrap()
+    };
+    let _ = ask(&mut stage, Ask::Load("https://meet.test/".into()));
+    let request = |id| Permission {
+        id,
+        kinds: vec![Kind::Camera, Kind::Microphone],
+        site: "https://meet.test".into(),
+        host: "meet.test".into(),
+    };
+    let tell = |stage: &mut Stage, event: Event| {
+        let column = column.clone();
+        stage
+            .cx
+            .update(|window, cx| column.update(cx, |it, cx| it.tell(tab, 0, event, window, cx)));
+    };
+    let asking = |stage: &mut Stage| {
+        let column = column.clone();
+        stage.cx.update(|_, cx| column.read(cx).asking())
+    };
+    tell(&mut stage, Event::Permission(request(1)));
+    assert_eq!(asking(&mut stage), 1, "the person is asked");
+    stage.cx.update(|_, cx| column.update(cx, |it, cx| it.answer_permission(true, cx)));
+    assert_eq!(asking(&mut stage), 0);
+    tell(&mut stage, Event::Permission(request(2)));
+    assert_eq!(asking(&mut stage), 0, "allowed for the site this run");
+
+    // An agent drives the page: refused, said in its console.
+    let _ = ask(&mut stage, Ask::Begin("Codex".into()));
+    tell(&mut stage, Event::Permission(request(3)));
+    assert_eq!(asking(&mut stage), 0);
+    let console = stage.cx.update(|_, cx| column.read(cx).drawer_lines(Tab::Console, cx));
+    assert!(
+        console.last().is_some_and(|it| it.0.contains("agents can never grant a permission")),
+        "{console:?}"
+    );
 }

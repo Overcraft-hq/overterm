@@ -1,28 +1,67 @@
 //! WebKit's view, over GPUI's in the same window.
 #![allow(unsafe_code, reason = "WebKit is Objective-C")]
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use futures::channel::mpsc::UnboundedSender;
 use futures::channel::oneshot;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject};
-use objc2::{DefinedClass as _, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::{
+    AnyThread as _, DefinedClass as _, MainThreadMarker, MainThreadOnly, define_class, msg_send,
+    sel,
+};
 use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSResponder, NSView};
 use objc2_foundation::{
-    NSDictionary, NSError, NSPoint, NSRect, NSSize, NSString, NSURL, NSURLRequest,
+    NSArray, NSDate, NSDictionary, NSError, NSHTTPCookie, NSHTTPURLResponse, NSNumber,
+    NSObjectNSKeyValueCoding, NSPoint, NSRect, NSSize, NSString, NSURL, NSURLRequest,
+    NSURLResponse,
 };
 use objc2_web_kit::{
-    WKContentWorld, WKNavigation, WKNavigationAction, WKNavigationDelegate, WKUIDelegate,
-    WKWebView, WKWebViewConfiguration, WKWebsiteDataStore, WKWindowFeatures,
+    WKContentWorld, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction,
+    WKNavigationActionPolicy, WKNavigationDelegate, WKPermissionDecision, WKScriptMessage,
+    WKScriptMessageHandler, WKSecurityOrigin, WKUIDelegate, WKUserContentController, WKUserScript,
+    WKUserScriptInjectionTime, WKWebView, WKWebViewConfiguration, WKWebsiteDataStore,
+    WKWindowFeatures,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-use crate::{Answer, Config, Event, Place, State, Store, World};
+use overterm_browser::agent_hosts::{is_personal, stops};
+use overterm_browser::network::{self, Header, Kind};
 
-/// What the page's two delegates tell.
+use crate::{
+    Answer, Config, Cookie, Dialog, DialogKind, Event, Guard, Permission, Place, State, Store,
+    World,
+};
+
+/// How a device's request is answered: WebKit's handler, kept until then.
+type Decides = block2::RcBlock<dyn Fn(WKPermissionDecision)>;
+
+/// How a dialog is answered: WebKit's handler, kept until then.
+enum Waiting {
+    Alert(block2::RcBlock<dyn Fn()>),
+    Confirm(block2::RcBlock<dyn Fn(objc2::runtime::Bool)>),
+    Prompt(block2::RcBlock<dyn Fn(*mut NSString)>),
+}
+
+/// What the page's two delegates tell, and what its policy keeps.
 pub struct Told {
     tell: UnboundedSender<Event>,
+    /// While an agent's call runs: what the page's own navigations may go to.
+    guard: RefCell<Option<Guard>>,
+    /// The person's load (`load`), until its main-frame navigation is asked.
+    person: RefCell<Option<String>>,
+    /// The address the page last committed to, and one the guard stopped:
+    /// WebKit leaves a cancelled redirect's target as its address, so a page
+    /// that never loaded there would say it had. Until the next load
+    /// starts, the page is where it committed.
+    committed: RefCell<String>,
+    stopped_at: RefCell<Option<String>>,
+    /// The dialogs the page waits on, first first.
+    dialogs: RefCell<Vec<(Dialog, Waiting)>>,
+    /// The devices' requests waiting on an answer, by number.
+    asks: RefCell<Vec<(u64, Decides)>>,
+    next_ask: Cell<u64>,
 }
 
 define_class!(
@@ -39,6 +78,24 @@ define_class!(
         #[unsafe(method(webView:didStartProvisionalNavigation:))]
         fn started(&self, _: &WKWebView, _: Option<&WKNavigation>) {
             let _ = self.ivars().tell.unbounded_send(Event::Changed);
+        }
+
+        #[unsafe(method(webView:didCommitNavigation:))]
+        fn committed(&self, view: &WKWebView, _: Option<&WKNavigation>) {
+            let told = self.ivars();
+            told.committed.replace(address_of(view));
+            told.stopped_at.replace(None);
+        }
+
+        #[unsafe(method(webView:decidePolicyForNavigationAction:decisionHandler:))]
+        fn decide(
+            &self,
+            _: &WKWebView,
+            action: &WKNavigationAction,
+            decision: &block2::DynBlock<dyn Fn(WKNavigationActionPolicy)>,
+        ) {
+            let policy = self.policy(action);
+            decision.call((policy,));
         }
 
         #[unsafe(method(webView:didFinishNavigation:))]
@@ -74,19 +131,378 @@ define_class!(
             // The page is the browser's to open, through its own rule.
             None
         }
+
+        #[unsafe(method(webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:))]
+        fn media(
+            &self,
+            _: &WKWebView,
+            origin: &WKSecurityOrigin,
+            _: &WKFrameInfo,
+            kind: WKMediaCaptureType,
+            decision: &block2::DynBlock<dyn Fn(WKPermissionDecision)>,
+        ) {
+            use overterm_browser::permissions::{self, Kind};
+            let kinds = match kind {
+                WKMediaCaptureType::Camera => vec![Kind::Camera],
+                WKMediaCaptureType::Microphone => vec![Kind::Microphone],
+                _ => vec![Kind::Camera, Kind::Microphone],
+            };
+            // SAFETY: the origin's properties, read on the main thread.
+            let (scheme, host, port) = unsafe {
+                (origin.protocol().to_string(), origin.host().to_string(), origin.port())
+            };
+            let site = permissions::site(&scheme, &host, port as i64);
+            let told = self.ivars();
+            let id = told.next_ask.get() + 1;
+            told.next_ask.set(id);
+            told.asks.borrow_mut().push((id, decision.copy()));
+            let _ =
+                told.tell.unbounded_send(Event::Permission(Permission { id, kinds, site, host }));
+        }
+
+        #[unsafe(method(webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:))]
+        fn alert(
+            &self,
+            _: &WKWebView,
+            message: &NSString,
+            frame: &WKFrameInfo,
+            done: &block2::DynBlock<dyn Fn()>,
+        ) {
+            self.dialog(DialogKind::Alert, message, None, frame, Waiting::Alert(done.copy()));
+        }
+
+        #[unsafe(method(webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:))]
+        fn confirm(
+            &self,
+            _: &WKWebView,
+            message: &NSString,
+            frame: &WKFrameInfo,
+            done: &block2::DynBlock<dyn Fn(objc2::runtime::Bool)>,
+        ) {
+            self.dialog(DialogKind::Confirm, message, None, frame, Waiting::Confirm(done.copy()));
+        }
+
+        #[unsafe(method(webView:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:))]
+        fn prompt(
+            &self,
+            _: &WKWebView,
+            message: &NSString,
+            default_text: Option<&NSString>,
+            frame: &WKFrameInfo,
+            done: &block2::DynBlock<dyn Fn(*mut NSString)>,
+        ) {
+            let waiting = Waiting::Prompt(done.copy());
+            self.dialog(DialogKind::Prompt, message, default_text, frame, waiting);
+        }
     }
 );
 
-impl Delegate {
+/// What the page's console script posts.
+pub struct Heard {
+    tell: UnboundedSender<Event>,
+}
+
+define_class!(
+    // SAFETY: NSObject asks nothing of who comes from it, and this has no `Drop`.
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[ivars = Heard]
+    struct Console;
+
+    unsafe impl NSObjectProtocol for Console {}
+
+    // WebKit calls it on the main thread, with the message alive for the call.
+    unsafe impl WKScriptMessageHandler for Console {
+        #[unsafe(method(userContentController:didReceiveScriptMessage:))]
+        fn received(&self, _: &WKUserContentController, message: &WKScriptMessage) {
+            // SAFETY: the message's body, read on the main thread.
+            let body = unsafe { message.body() };
+            let Some(body) = body.downcast_ref::<NSDictionary>() else { return };
+            let text = |key: &str| {
+                let value = body.objectForKey(&NSString::from_str(key));
+                value.and_then(|it| it.downcast_ref::<NSString>().map(NSString::to_string))
+            };
+            let uncaught = body
+                .objectForKey(&NSString::from_str("uncaught"))
+                .and_then(|it| it.downcast_ref::<NSNumber>().map(NSNumber::boolValue))
+                .unwrap_or(false);
+            let level = text("level").unwrap_or_else(|| "log".to_owned());
+            let message = text("message").unwrap_or_default();
+            let _ = self.ivars().tell.unbounded_send(Event::Console { level, message, uncaught });
+        }
+    }
+);
+
+impl Console {
     fn new(tell: UnboundedSender<Event>, main: MainThreadMarker) -> Retained<Self> {
-        let this = Self::alloc(main).set_ivars(Told { tell });
+        let this = Self::alloc(main).set_ivars(Heard { tell });
+        // SAFETY: NSObject's own initialiser.
+        unsafe { msg_send![super(this), init] }
+    }
+}
+
+/// WebKit's private resource-load delegate (`_WKResourceLoadDelegate`, set
+/// by `-[WKWebView _setResourceLoadDelegate:]`): each request's headers and
+/// a POST's body, never a response's. Read where it answers, else there is
+/// no log. It may be called off the main thread: it only reads values and
+/// sends them on.
+pub struct Loads {
+    tell: UnboundedSender<Event>,
+}
+
+define_class!(
+    // SAFETY: NSObject asks nothing of who comes from it, and this has no `Drop`.
+    #[unsafe(super(NSObject))]
+    #[ivars = Loads]
+    struct Network;
+
+    unsafe impl NSObjectProtocol for Network {}
+
+    impl Network {
+        #[unsafe(method(webView:resourceLoad:didSendRequest:))]
+        fn sent(&self, _: &AnyObject, load: &NSObject, request: &NSURLRequest) {
+            let info = Info::of(load);
+            let (url, method, headers, body) = {
+                let url = request.URL().and_then(|it| it.absoluteString()).map(|it| it.to_string());
+                let method = request.HTTPMethod().map(|it| it.to_string());
+                let headers = request.allHTTPHeaderFields().map(|it| headers_of(&it)).unwrap_or_default();
+                let body = request.HTTPBody().map(|it| it.to_vec());
+                let stream = request.HTTPBodyStream().is_some();
+                (url, method, headers, (body, stream))
+            };
+            let Some(url) = url.or_else(|| info.url.clone()) else { return };
+            let (body, stream) = body;
+            let body_size = body.as_ref().map_or(if stream { -1 } else { 0 }, |it| it.len() as i64);
+            self.send(network::Event::Sent {
+                load_id: info.id,
+                url,
+                method: method.or(info.method).unwrap_or_else(|| "GET".to_owned()),
+                kind: info.kind,
+                main_frame: info.main_frame,
+                headers,
+                body,
+                body_size,
+                from_cache: info.from_cache,
+                at: info.time,
+            });
+        }
+
+        #[unsafe(method(webView:resourceLoad:didPerformHTTPRedirection:newRequest:))]
+        fn redirected(&self, _: &AnyObject, load: &NSObject, response: &NSURLResponse, next: &NSURLRequest) {
+            let info = Info::of(load);
+            let (status, headers) = http(Some(response));
+            let to = next.URL().and_then(|it| it.absoluteString()).map(|it| it.to_string());
+            let method = next.HTTPMethod().map_or_else(|| "GET".to_owned(), |it| it.to_string());
+            let new_headers =
+                next.allHTTPHeaderFields().map(|it| headers_of(&it)).unwrap_or_default();
+            let Some(to) = to else { return };
+            self.send(network::Event::Redirected {
+                load_id: info.id,
+                status: status.unwrap_or(0),
+                headers,
+                to,
+                method,
+                new_headers,
+                at: info.time,
+            });
+        }
+
+        #[unsafe(method(webView:resourceLoad:didReceiveResponse:))]
+        fn responded(&self, _: &AnyObject, load: &NSObject, response: &NSURLResponse) {
+            let info = Info::of(load);
+            let (status, headers) = http(Some(response));
+            let mime_type = response.MIMEType().map(|it| it.to_string());
+            self.send(network::Event::Responded {
+                load_id: info.id,
+                status,
+                headers,
+                mime_type,
+                from_cache: info.from_cache,
+                at: info.time,
+            });
+        }
+
+        #[unsafe(method(webView:resourceLoad:didCompleteWithError:response:))]
+        fn completed(&self, _: &AnyObject, load: &NSObject, error: Option<&NSError>, response: Option<&NSURLResponse>) {
+            let info = Info::of(load);
+            let (status, headers) = http(response);
+            let mime_type = response.and_then(|it| it.MIMEType()).map(|it| it.to_string());
+            self.send(network::Event::Completed {
+                load_id: info.id,
+                error: error.map(|it| it.localizedDescription().to_string()),
+                status,
+                headers,
+                mime_type,
+                at: info.time,
+            });
+        }
+    }
+);
+
+impl Network {
+    fn new(tell: UnboundedSender<Event>) -> Retained<Self> {
+        let this = Self::alloc().set_ivars(Loads { tell });
         // SAFETY: NSObject's own initialiser.
         unsafe { msg_send![super(this), init] }
     }
 
+    fn send(&self, event: network::Event) {
+        let _ = self.ivars().tell.unbounded_send(Event::Network(event));
+    }
+}
+
+/// What a `_WKResourceLoadInfo` says, each property read only where it answers.
+struct Info {
+    id: u64,
+    kind: Kind,
+    main_frame: bool,
+    from_cache: bool,
+    time: f64,
+    url: Option<String>,
+    method: Option<String>,
+}
+
+impl Info {
+    fn of(load: &NSObject) -> Info {
+        let read = |key: &str| -> Option<Retained<AnyObject>> {
+            let selector = objc2::runtime::Sel::register(&std::ffi::CString::new(key).ok()?);
+            if !load.respondsToSelector(selector) {
+                return None;
+            }
+            load.valueForKey(&NSString::from_str(key))
+        };
+        let number = |key: &str| read(key).and_then(|it| it.downcast::<NSNumber>().ok());
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0.0, |it| it.as_secs_f64());
+        // The main frame's own loads have no parent frame.
+        let parent = objc2::runtime::Sel::register(c"parentFrame");
+        Info {
+            id: number("resourceLoadID").map_or(0, |it| it.unsignedLongLongValue()),
+            kind: number("resourceType")
+                .map_or(Kind::Other, |it| Kind::from_raw(it.integerValue() as i64)),
+            main_frame: load.respondsToSelector(parent) && read("parentFrame").is_none(),
+            from_cache: number("loadedFromCache").is_some_and(|it| it.boolValue()),
+            time: read("eventTimestamp")
+                .and_then(|it| it.downcast::<NSDate>().ok())
+                .map_or(now, |it| it.timeIntervalSince1970()),
+            url: read("originalURL")
+                .and_then(|it| it.downcast::<NSURL>().ok())
+                .and_then(|it| it.absoluteString())
+                .map(|it| it.to_string()),
+            method: read("originalHTTPMethod")
+                .and_then(|it| it.downcast::<NSString>().ok())
+                .map(|it| it.to_string()),
+        }
+    }
+}
+
+fn headers_of(fields: &NSDictionary<NSString, NSString>) -> Vec<Header> {
+    let keys = fields.allKeys();
+    let mut out: Vec<Header> = (0..keys.count())
+        .map(|at| {
+            let key = keys.objectAtIndex(at);
+            let value = fields.objectForKey(&key).map(|it| it.to_string()).unwrap_or_default();
+            Header::new(&key.to_string(), &value)
+        })
+        .collect();
+    out.sort_by_key(|it| it.name.to_lowercase());
+    out
+}
+
+/// A response's status and headers, where it is HTTP's.
+fn http(response: Option<&NSURLResponse>) -> (Option<i64>, Vec<Header>) {
+    let Some(http) = response.and_then(|it| it.downcast_ref::<NSHTTPURLResponse>()) else {
+        return (None, Vec::new());
+    };
+    let fields = http.allHeaderFields();
+    let keys = fields.allKeys();
+    let mut headers: Vec<Header> = (0..keys.count())
+        .filter_map(|at| {
+            let key = keys.objectAtIndex(at);
+            let name = key.downcast_ref::<NSString>()?.to_string();
+            let value = fields.objectForKey(&key)?;
+            let value = value.downcast_ref::<NSString>().map(NSString::to_string)?;
+            Some(Header::new(&name, &value))
+        })
+        .collect();
+    headers.sort_by_key(|it| it.name.to_lowercase());
+    (Some(http.statusCode() as i64), headers)
+}
+
+impl Delegate {
+    fn new(tell: UnboundedSender<Event>, main: MainThreadMarker) -> Retained<Self> {
+        let told = Told {
+            tell,
+            guard: RefCell::new(None),
+            person: RefCell::new(None),
+            committed: RefCell::new(String::new()),
+            stopped_at: RefCell::new(None),
+            dialogs: RefCell::new(Vec::new()),
+            asks: RefCell::new(Vec::new()),
+            next_ask: Cell::new(0),
+        };
+        let this = Self::alloc(main).set_ivars(told);
+        // SAFETY: NSObject's own initialiser.
+        unsafe { msg_send![super(this), init] }
+    }
+
+    fn dialog(
+        &self,
+        kind: DialogKind,
+        message: &NSString,
+        default_text: Option<&NSString>,
+        frame: &WKFrameInfo,
+        waiting: Waiting,
+    ) {
+        // SAFETY: the frame's origin, read on the main thread.
+        let host = unsafe { frame.securityOrigin().host() }.to_string();
+        let dialog = Dialog {
+            kind,
+            message: message.to_string(),
+            default_text: default_text.map(NSString::to_string),
+            host,
+        };
+        let told = self.ivars();
+        told.dialogs.borrow_mut().push((dialog.clone(), waiting));
+        let _ = told.tell.unbounded_send(Event::Dialog(dialog));
+    }
+
+    /// An agent's step sending the page to a host it may not use: stopped
+    /// here, before the request leaves — a link, a form's POST, a script, a
+    /// server's redirect alike. A frame inside the page isn't the page.
+    fn policy(&self, action: &WKNavigationAction) -> WKNavigationActionPolicy {
+        // SAFETY: the action's frame and request, read on the main thread.
+        let (main_frame, address, method) = unsafe {
+            let main_frame = action.targetFrame().is_none_or(|it| it.isMainFrame());
+            let request = action.request();
+            let address = request.URL().and_then(|it| it.absoluteString()).map(|it| it.to_string());
+            let method = request.HTTPMethod().map_or_else(|| "GET".to_owned(), |it| it.to_string());
+            (main_frame, address, method)
+        };
+        let told = self.ivars();
+        // The person's load, its first main-frame navigation: theirs, never held.
+        let asked = if main_frame { told.person.take() } else { told.person.borrow().clone() };
+        let Some(address) = address else { return WKNavigationActionPolicy::Allow };
+        let personal = main_frame && is_personal(asked.as_deref(), &address);
+        let guard = told.guard.borrow().clone();
+        let stopped = stops(guard.is_some(), main_frame, personal, || {
+            guard.as_ref().is_some_and(|allows| allows(&address))
+        });
+        if !stopped {
+            return WKNavigationActionPolicy::Allow;
+        }
+        told.stopped_at.replace(Some(address.clone()));
+        let _ = told.tell.unbounded_send(Event::Stopped { address, method });
+        WKNavigationActionPolicy::Cancel
+    }
+
     fn fail(&self, view: &WKWebView, error: &NSError) {
         // NSURLErrorCancelled: another load took its place, or it was stopped.
-        if error.code() == -999 {
+        // WebKit's 102 is a load its policy stopped (the guard's): nothing to
+        // show either.
+        let policy = error.code() == 102 && error.domain().to_string() == "WebKitErrorDomain";
+        if error.code() == -999 || policy {
             let _ = self.ivars().tell.unbounded_send(Event::Changed);
             return;
         }
@@ -108,6 +524,10 @@ pub struct Page {
     view: Retained<WKWebView>,
     host: Retained<NSView>,
     delegate: Retained<Delegate>,
+    console: Retained<Console>,
+    scripts: Retained<WKUserContentController>,
+    /// WebKit holds it weakly: this keeps it; none where WebKit has no such delegate.
+    network: Option<Retained<Network>>,
     main: MainThreadMarker,
 }
 
@@ -123,6 +543,27 @@ impl Page {
         };
         // SAFETY: the window is alive, its view with it, and this is the main thread.
         let host = unsafe { Retained::retain(handle.ns_view.as_ptr().cast::<NSView>()) }?;
+        let console = Console::new(tell.clone(), main);
+        // SAFETY: WebKit's classes, made on the main thread; the console's
+        // script in the page's own world, its handler there.
+        let scripts = unsafe {
+            let scripts = WKUserContentController::new(main);
+            let source = NSString::from_str(network::CONSOLE_SCRIPT);
+            let script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
+                WKUserScript::alloc(main),
+                &source,
+                WKUserScriptInjectionTime::AtDocumentStart,
+                false,
+                &WKContentWorld::pageWorld(main),
+            );
+            scripts.addUserScript(&script);
+            scripts.addScriptMessageHandler_contentWorld_name(
+                ProtocolObject::from_ref(&*console),
+                &WKContentWorld::pageWorld(main),
+                &NSString::from_str("overterm"),
+            );
+            scripts
+        };
         // SAFETY: WebKit's classes, made and set up on the main thread.
         let view = unsafe {
             let configuration = WKWebViewConfiguration::new(main);
@@ -131,8 +572,19 @@ impl Page {
                 Store::Memory => WKWebsiteDataStore::nonPersistentDataStore(main),
             };
             configuration.setWebsiteDataStore(&store);
+            configuration.setUserContentController(&scripts);
             let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0));
             WKWebView::initWithFrame_configuration(WKWebView::alloc(main), frame, &configuration)
+        };
+        let setter = sel!(_setResourceLoadDelegate:);
+        // SAFETY: asked whether the view answers WebKit's private setter first.
+        let network = unsafe {
+            let can: bool = msg_send![&*view, respondsToSelector: setter];
+            can.then(|| {
+                let network = Network::new(tell.clone());
+                let _: () = msg_send![&*view, _setResourceLoadDelegate: &*network];
+                network
+            })
         };
         let delegate = Delegate::new(tell, main);
         // SAFETY: the delegates are held as long as the view, and taken off it first.
@@ -150,10 +602,13 @@ impl Page {
         }
         view.setHidden(true);
         host.addSubview(&view);
-        Some(Self { view, host, delegate, main })
+        Some(Self { view, host, delegate, console, scripts, network, main })
     }
 
-    pub fn load(&self, address: &str) {
+    pub fn load(&self, address: &str, personal: bool) {
+        let told = self.delegate.ivars();
+        told.person.replace(personal.then(|| address.to_owned()));
+        told.stopped_at.replace(None);
         let Some(url) = NSURL::URLWithString(&NSString::from_str(address)) else {
             let error = "The address can't be read.".to_owned();
             let event = Event::Failed { address: address.to_owned(), error };
@@ -163,6 +618,59 @@ impl Page {
         let request = NSURLRequest::requestWithURL(&url);
         // SAFETY: on the main thread.
         let _ = unsafe { self.view.loadRequest(&request) };
+    }
+
+    pub fn dialog(&self) -> Option<Dialog> {
+        self.delegate.ivars().dialogs.borrow().first().map(|it| it.0.clone())
+    }
+
+    pub fn answer_dialog(&self, accept: bool, text: Option<&str>) -> bool {
+        let first = {
+            let mut dialogs = self.delegate.ivars().dialogs.borrow_mut();
+            if dialogs.is_empty() { None } else { Some(dialogs.remove(0)) }
+        };
+        let Some((dialog, waiting)) = first else { return false };
+        answer(waiting, accept, text.or(dialog.default_text.as_deref()));
+        let _ = self.delegate.ivars().tell.unbounded_send(Event::Changed);
+        true
+    }
+
+    pub fn cookies(&self, tell: oneshot::Sender<Vec<Cookie>>) {
+        let tell = Cell::new(Some(tell));
+        let done = block2::RcBlock::new(move |all: std::ptr::NonNull<NSArray<NSHTTPCookie>>| {
+            let Some(tell) = tell.take() else { return };
+            // SAFETY: WebKit hands an array alive for the call.
+            let all = unsafe { all.as_ref() };
+            let _ = tell.send((0..all.count()).map(|at| cookie(&all.objectAtIndex(at))).collect());
+        });
+        // SAFETY: on the main thread; the store is the view's, the block copied by WebKit.
+        unsafe {
+            let store = self.view.configuration().websiteDataStore().httpCookieStore();
+            store.getAllCookies(&done);
+        }
+    }
+
+    pub fn answer_permission(&self, id: u64, grant: bool) {
+        let waiting = {
+            let mut asks = self.delegate.ivars().asks.borrow_mut();
+            let at = asks.iter().position(|it| it.0 == id);
+            at.map(|at| asks.remove(at).1)
+        };
+        if let Some(done) = waiting {
+            done.call((if grant {
+                WKPermissionDecision::Grant
+            } else {
+                WKPermissionDecision::Deny
+            },));
+        }
+    }
+
+    pub fn records_network(&self) -> bool {
+        self.network.is_some()
+    }
+
+    pub fn guard(&self, guard: Option<Guard>) {
+        self.delegate.ivars().guard.replace(guard);
     }
 
     pub fn load_html(&self, html: &str, base: Option<&str>) {
@@ -236,7 +744,7 @@ impl Page {
         unsafe {
             State {
                 title: self.view.title().map(|it| it.to_string()).unwrap_or_default(),
-                address: address_of(&self.view),
+                address: self.address(),
                 is_loading: self.view.isLoading(),
                 progress: self.view.estimatedProgress(),
                 can_go_back: self.view.canGoBack(),
@@ -244,6 +752,16 @@ impl Page {
                 has_keyboard: self.has_keyboard(),
             }
         }
+    }
+
+    /// Where the page is, but never where the guard stopped it.
+    fn address(&self) -> String {
+        let told = self.delegate.ivars();
+        let now = address_of(&self.view);
+        if told.stopped_at.borrow().as_deref() == Some(now.as_str()) {
+            return told.committed.borrow().clone();
+        }
+        now
     }
 
     pub fn evaluate(&self, script: &str, tell: oneshot::Sender<Answer>) {
@@ -290,6 +808,10 @@ impl Page {
                 World::Agent => {
                     WKContentWorld::worldWithName(&NSString::from_str("overterm-agent"), self.main)
                 }
+                World::Mask => WKContentWorld::worldWithName(
+                    &NSString::from_str("overterm-screenshot-mask"),
+                    self.main,
+                ),
             };
             self.view.callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler(
                 &NSString::from_str(body),
@@ -321,14 +843,60 @@ impl Page {
 impl Drop for Page {
     fn drop(&mut self) {
         self.give_keyboard_back();
+        // WebKit waits on every one: each is answered, as cancelled.
+        let dialogs = std::mem::take(&mut *self.delegate.ivars().dialogs.borrow_mut());
+        for (_, waiting) in dialogs {
+            answer(waiting, false, None);
+        }
+        let asks = std::mem::take(&mut *self.delegate.ivars().asks.borrow_mut());
+        for (_, done) in asks {
+            done.call((WKPermissionDecision::Deny,));
+        }
         // SAFETY: on the main thread. WebKit may keep the view a while; it must
         // not call a delegate that is gone.
         unsafe {
             self.view.setNavigationDelegate(None);
             self.view.setUIDelegate(None);
             self.view.stopLoading();
+            if self.network.is_some() {
+                let none: Option<&NSObject> = None;
+                let _: () = msg_send![&*self.view, _setResourceLoadDelegate: none];
+            }
+            self.scripts.removeScriptMessageHandlerForName_contentWorld(
+                &NSString::from_str("overterm"),
+                &WKContentWorld::pageWorld(self.main),
+            );
         }
+        let _ = &self.console;
         self.view.removeFromSuperview();
+    }
+}
+
+/// A dialog's answer, as its OK (`accept`) or Cancel; a prompt's OK with `text`.
+fn answer(waiting: Waiting, accept: bool, text: Option<&str>) {
+    match waiting {
+        Waiting::Alert(done) => done.call(()),
+        Waiting::Confirm(done) => done.call((objc2::runtime::Bool::new(accept),)),
+        Waiting::Prompt(done) => {
+            let text = accept.then(|| NSString::from_str(text.unwrap_or_default()));
+            let pointer = text
+                .as_ref()
+                .map_or(std::ptr::null_mut(), |it| std::ptr::from_ref::<NSString>(it).cast_mut());
+            done.call((pointer,));
+        }
+    }
+}
+
+fn cookie(it: &NSHTTPCookie) -> Cookie {
+    Cookie {
+        name: it.name().to_string(),
+        value: it.value().to_string(),
+        domain: it.domain().to_string(),
+        path: it.path().to_string(),
+        secure: it.isSecure(),
+        http_only: it.isHTTPOnly(),
+        same_site: it.sameSitePolicy().map(|it| it.to_string()),
+        expires: it.expiresDate().map(|it| it.timeIntervalSince1970()),
     }
 }
 

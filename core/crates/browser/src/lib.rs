@@ -4,11 +4,16 @@
 //! WebView2, WebKitGTK — is the desktop's.
 
 pub mod access;
+pub mod actions;
 pub mod agent;
+pub mod agent_data;
 pub mod agent_hosts;
 pub mod driving;
 pub mod extension_sites;
 pub mod links;
+pub mod network;
+pub mod permissions;
+pub mod screenshot;
 pub mod servers;
 pub mod start;
 pub mod status_line;

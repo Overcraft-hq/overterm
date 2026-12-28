@@ -15,6 +15,7 @@ mod mac {
     use std::io::{Read as _, Write as _};
     use std::net::TcpListener;
     use std::ptr::NonNull;
+    use std::rc::Rc;
     use std::time::{Duration, Instant};
 
     use futures::channel::mpsc;
@@ -23,7 +24,7 @@ mod mac {
     use objc2::{MainThreadMarker, MainThreadOnly as _};
     use objc2_app_kit::{NSApplication, NSBackingStoreType, NSView, NSWindow, NSWindowStyleMask};
     use objc2_foundation::{NSDate, NSPoint, NSRect, NSRunLoop, NSSize};
-    use overterm_webview::{Config, Event, Place, Store, WebView, World};
+    use overterm_webview::{Config, Dialog, DialogKind, Event, Place, Store, WebView, World};
     use raw_window_handle::{
         AppKitWindowHandle, HandleError, HasWindowHandle, RawWindowHandle, WindowHandle,
     };
@@ -78,6 +79,265 @@ mod mac {
             got.is_some()
         });
         got.expect("an answer")
+    }
+
+    /// What the page did since last asked.
+    fn heard(told: &mut mpsc::UnboundedReceiver<Event>) -> Vec<Event> {
+        let mut all = Vec::new();
+        while let Ok(event) = told.try_recv() {
+            all.push(event);
+        }
+        all
+    }
+
+    fn stopped(told: &mut mpsc::UnboundedReceiver<Event>, what: &str) -> (String, String) {
+        let mut got = None;
+        pump_until(what, || {
+            for event in heard(told) {
+                assert!(!matches!(event, Event::Failed { .. }), "a stopped load isn't a failure");
+                if let Event::Stopped { address, method } = event {
+                    got = Some((address, method));
+                }
+            }
+            got.is_some()
+        });
+        got.expect("stopped")
+    }
+
+    /// While a guard is on, the page's own navigations to another host are
+    /// stopped before they leave; the person's load and its own host go.
+    fn guarded(page: &WebView, told: &mut mpsc::UnboundedReceiver<Event>, address: &str) {
+        let port = address.trim_end_matches('/').rsplit(':').next().expect("a port").to_owned();
+        let other = format!("http://localhost:{port}/");
+        let mine = address.to_owned();
+        page.guard(Some(Rc::new(move |it: &str| it.starts_with(&mine))));
+        heard(told);
+
+        let _ = wait("a script", page.evaluate(&format!("location.href = '{other}elsewhere'")));
+        let (to, method) = stopped(told, "a link to another host stopped");
+        assert_eq!((to.as_str(), method.as_str()), (format!("{other}elsewhere").as_str(), "GET"));
+        pump_until("the page still where it was", || !page.state().is_loading);
+        assert_eq!(page.state().address, address, "never where it was stopped");
+
+        let form = format!(
+            "const f = document.createElement('form'); f.method = 'post'; f.action = '{other}form'; document.body.appendChild(f); f.submit()"
+        );
+        let _ = wait("a form", page.evaluate(&form));
+        let (to, method) = stopped(told, "a form's post stopped");
+        assert_eq!((to.as_str(), method.as_str()), (format!("{other}form").as_str(), "POST"));
+
+        // Its own host goes.
+        let _ = wait("a script", page.evaluate("location.href = '/own'"));
+        pump_until("its own host", || page.state().address == format!("{address}own"));
+
+        // The person's load is never held, though it is another host.
+        page.load(&other);
+        pump_until("the person's load", || {
+            let state = page.state();
+            state.address == other && !state.is_loading
+        });
+        assert!(heard(told).iter().all(|it| !matches!(it, Event::Stopped { .. })));
+
+        // Let go: the page goes where it likes.
+        page.guard(None);
+        page.load(address);
+        pump_until("back", || page.state().address == address && !page.state().is_loading);
+        let _ = wait("a script", page.evaluate(&format!("location.href = '{other}free'")));
+        pump_until("unguarded", || page.state().address == format!("{other}free"));
+        page.load(address);
+        pump_until("back again", || page.state().address == address && !page.state().is_loading);
+        heard(told);
+    }
+
+    fn dialog_opened(
+        page: &WebView,
+        told: &mut mpsc::UnboundedReceiver<Event>,
+        script: &str,
+    ) -> Dialog {
+        let _ = wait("a script", page.evaluate(&format!("setTimeout(() => {{ {script} }}, 0)")));
+        let mut got = None;
+        pump_until("a dialog", || {
+            for event in heard(told) {
+                if let Event::Dialog(it) = event {
+                    got = Some(it);
+                }
+            }
+            got.is_some()
+        });
+        assert_eq!(page.dialog(), got);
+        got.expect("a dialog")
+    }
+
+    /// A page's alert, confirm and prompt wait on their answer; its store's
+    /// cookies, values and all.
+    fn dialogs_and_cookies(page: &WebView, told: &mut mpsc::UnboundedReceiver<Event>) {
+        heard(told);
+        let confirm = dialog_opened(page, told, "window.said = confirm('Sure?')");
+        assert_eq!((confirm.kind, confirm.message.as_str()), (DialogKind::Confirm, "Sure?"));
+        assert_eq!(confirm.host, "127.0.0.1");
+        assert!(page.answer_dialog(true, None));
+        assert_eq!(wait("the answer", page.evaluate("window.said")), Ok("true".into()));
+        assert!(!page.answer_dialog(true, None), "none open");
+
+        let prompt = dialog_opened(page, told, "window.said = prompt('Name?', 'Ada')");
+        assert_eq!(prompt.default_text.as_deref(), Some("Ada"));
+        page.answer_dialog(true, Some("Grace"));
+        assert_eq!(wait("the answer", page.evaluate("window.said")), Ok("\"Grace\"".into()));
+        dialog_opened(page, told, "window.said = prompt('Name?', 'Ada')");
+        page.answer_dialog(true, None);
+        assert_eq!(wait("the default", page.evaluate("window.said")), Ok("\"Ada\"".into()));
+        dialog_opened(page, told, "window.said = prompt('Name?', 'Ada')");
+        page.answer_dialog(false, Some("ignored"));
+        assert_eq!(wait("cancelled", page.evaluate("window.said")), Ok("null".into()));
+        let alert = dialog_opened(page, told, "alert('Saved'); window.said = 'after'");
+        assert_eq!(alert.kind, DialogKind::Alert);
+        page.answer_dialog(false, None);
+        assert_eq!(wait("after", page.evaluate("window.said")), Ok("\"after\"".into()));
+
+        let _ = wait("a cookie", page.evaluate("document.cookie = 'theme=dark; path=/'"));
+        let cookies = wait("the cookies", page.cookies());
+        let theme = cookies.iter().find(|it| it.name == "theme").expect("the cookie");
+        assert_eq!((theme.value.as_str(), theme.path.as_str()), ("dark", "/"));
+        assert!(!theme.http_only && theme.expires.is_none());
+    }
+
+    /// The page's console lines, and its requests as WebKit reports them.
+    fn console_and_network(page: &WebView, told: &mut mpsc::UnboundedReceiver<Event>) {
+        heard(told);
+        let script = "console.log('hi', {a: 1}); console.error(new Error('boom')); fetch('/api?x=1', {method: 'POST', body: 'a=1', headers: {'X-Test': 'yes'}})";
+        let _ = wait("a script", page.evaluate(script));
+        let mut lines = Vec::new();
+        let mut sent = None;
+        let mut done = false;
+        pump_until("the console and the request", || {
+            for event in heard(told) {
+                match event {
+                    Event::Console { level, message, uncaught } => {
+                        lines.push((level, message, uncaught))
+                    }
+                    Event::Network(overterm_browser::network::Event::Sent {
+                        url,
+                        method,
+                        headers,
+                        body,
+                        ..
+                    }) if url.contains("/api") => {
+                        sent = Some((method, headers, body));
+                    }
+                    Event::Network(overterm_browser::network::Event::Completed { .. }) => {
+                        done = true
+                    }
+                    _ => {}
+                }
+            }
+            lines.len() >= 2 && (!page.records_network() || (sent.is_some() && done))
+        });
+        assert_eq!(lines[0], ("log".to_owned(), "hi {\"a\":1}".to_owned(), false));
+        assert_eq!(lines[1].0, "error");
+        assert!(lines[1].1.contains("boom"), "{:?}", lines[1]);
+        if page.records_network() {
+            let (method, headers, body) = sent.expect("the request");
+            assert_eq!(method, "POST");
+            assert!(
+                headers.iter().any(|it| it.name == "X-Test" && it.value == "yes"),
+                "{headers:?}"
+            );
+            assert_eq!(body.as_deref(), Some(&b"a=1"[..]));
+        } else {
+            println!("page: WebKit's resource-load delegate isn't here; no network log");
+        }
+    }
+
+    /// A screenshot's mask finds the page's secret places, in its own world.
+    fn mask_scripts(page: &WebView, address: &str) {
+        use overterm_browser::screenshot::{PLACE_SCRIPT, RECTS_SCRIPT, SCAN_SCRIPT};
+        let html = "<!doctype html><body style='margin:0'><input type=password value=hunter2 style='width:100px'>\
+            <p id=t>key ghp_abcdefghijklmnopqrstuvwxyz0123456789</p><button data-overterm-ref=e1>Save</button></body>";
+        page.load_html(html, Some(address));
+        pump_until("the page", || {
+            let state = page.state();
+            !state.is_loading && state.address == address
+        });
+        let scan = wait("the scan", page.call(SCAN_SCRIPT, World::Mask)).expect("a scan");
+        let scan: serde_json::Value = serde_json::from_str(&scan).expect("JSON");
+        assert_eq!(scan["fields"][0]["type"], "password");
+        assert!(scan["fields"][0]["value"].is_null(), "a password's value is never read");
+        let text = scan["texts"]
+            .as_array()
+            .expect("texts")
+            .iter()
+            .find(|it| it["t"].as_str().is_some_and(|it| it.contains("ghp_")));
+        let k = text.expect("the token's text")["k"].as_u64().expect("its index");
+        let rects = wait(
+            "the rects",
+            page.call(&format!("const ranges = [[{k}, 4, 44]];\n{RECTS_SCRIPT}"), World::Mask),
+        )
+        .expect("rects");
+        let rects: serde_json::Value = serde_json::from_str(&rects).expect("JSON");
+        assert!(rects[0][0][2].as_f64().is_some_and(|it| it > 10.0), "{rects}");
+        // The page's own scripts never see what it keeps.
+        assert_eq!(
+            wait("the page's world", page.evaluate("typeof window.__overtermMask")),
+            Ok("\"undefined\"".into())
+        );
+        let place = wait("the place", page.call(PLACE_SCRIPT, World::Mask)).expect("a place");
+        assert!(place.starts_with('['), "{place}");
+
+        // An agent's target: read, and ringed over the page without touching it.
+        let mut arguments = serde_json::Map::new();
+        arguments.insert("ref".into(), "e1".into());
+        arguments.insert("ring".into(), true.into());
+        arguments.insert("duration".into(), 1200.into());
+        let script =
+            overterm_browser::agent::script(overterm_browser::actions::MARK_TARGET, &arguments);
+        let said = wait("the target", page.call(&script, World::Agent)).expect("the target");
+        assert_eq!(said, r#"{"name":"Save","secret":false,"ringed":true}"#);
+        let ring = wait(
+            "the ring",
+            page.evaluate("!!document.querySelector('[data-overterm-agent-ring]')"),
+        );
+        assert_eq!(ring, Ok("true".into()));
+    }
+
+    /// A page asking for the microphone is told by the app's answer — denied
+    /// here, so the test never reaches a device.
+    fn devices(page: &WebView, told: &mut mpsc::UnboundedReceiver<Event>, address: &str) {
+        page.load(address);
+        pump_until("the page", || page.state().address == address && !page.state().is_loading);
+        let has = wait(
+            "devices",
+            page.evaluate("!!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)"),
+        );
+        if has != Ok("true".into()) {
+            println!("page: no media devices in this web view; not asked");
+            return;
+        }
+        heard(told);
+        let ask = "window.said = 'waiting'; navigator.mediaDevices.getUserMedia({audio: true}).then(() => { window.said = 'granted' }, e => { window.said = e.name })";
+        let _ = wait("a request", page.evaluate(ask));
+        let mut asked = None;
+        let start = Instant::now();
+        while asked.is_none() && start.elapsed() < Duration::from_secs(5) {
+            let until = NSDate::dateWithTimeIntervalSinceNow(0.02);
+            NSRunLoop::currentRunLoop().runUntilDate(&until);
+            for event in heard(told) {
+                if let Event::Permission(it) = event {
+                    asked = Some(it);
+                }
+            }
+        }
+        let Some(asked) = asked else {
+            println!("page: WebKit asked nothing for the microphone here");
+            return;
+        };
+        assert_eq!(asked.kinds, [overterm_browser::permissions::Kind::Microphone]);
+        assert_eq!(asked.site, address.trim_end_matches('/'));
+        page.answer_permission(asked.id, false);
+        pump_until("the page told", || {
+            let said = wait("its answer", page.evaluate("window.said"));
+            said.is_ok_and(|it| it != "\"waiting\"")
+        });
+        assert_eq!(wait("denied", page.evaluate("window.said")), Ok("\"NotAllowedError\"".into()));
     }
 
     pub fn run() {
@@ -153,6 +413,12 @@ mod mac {
 
         let png = wait("a picture", page.snapshot()).expect("a picture");
         assert!(png.starts_with(b"\x89PNG"), "not a PNG");
+
+        guarded(&page, &mut told, &address);
+        dialogs_and_cookies(&page, &mut told);
+        console_and_network(&page, &mut told);
+        mask_scripts(&page, &address);
+        devices(&page, &mut told, &address);
 
         page.load("http://127.0.0.1:1/");
         let mut failed = false;

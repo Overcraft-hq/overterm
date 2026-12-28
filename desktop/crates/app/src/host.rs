@@ -19,7 +19,7 @@ use overterm_activity::agent::Agent;
 use overterm_activity_page::{ACTIVITY, Activity, Link};
 use overterm_agents::start::Conversation;
 use overterm_api_page::{API, ApiPanel};
-use overterm_browser_column::{BROWSER, BrowserPanel, Store};
+use overterm_browser_column::{BROWSER, BROWSER_PAGE, BrowserPanel, Store};
 use overterm_checkpoints_view::{CHECKPOINTS, Checkpoints};
 use overterm_command_line::typed::Shell;
 use overterm_database_page::{DATABASE, DatabasePanel};
@@ -56,7 +56,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 17] = [
+pub static PANELS: [&About; 18] = [
     &FILES,
     &TAB_LIST,
     &INBOX,
@@ -74,6 +74,7 @@ pub static PANELS: [&About; 17] = [
     &ROOTS,
     &PLAN,
     &BROWSER,
+    &BROWSER_PAGE,
 ];
 
 impl Host for Editing {
@@ -250,7 +251,9 @@ impl Host for Editing {
         let wishes = move |cx: &App| settings.read(cx).browser();
         // An isolated run keeps its pages' data in memory: never the person's.
         let store = if self.launch.platform.is_isolated() { Store::Memory } else { Store::Kept };
-        let browser = BrowserPanel::new(wishes, store, window, cx);
+        let readings = self.panes.read(cx).readings().clone();
+        let browser = BrowserPanel::new(wishes, store, window, cx)
+            .with_servers(crate::browsing::servers(readings), cx);
         vec![
             Rc::new(files),
             Rc::new(TabList::new(cx)),
@@ -268,6 +271,7 @@ impl Host for Editing {
             Rc::new(apis),
             Rc::new(roots),
             Rc::new(plans),
+            Rc::new(browser.page()),
             Rc::new(browser),
         ]
     }

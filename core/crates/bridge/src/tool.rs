@@ -355,6 +355,11 @@ impl Call {
         &self.running.pane
     }
 
+    /// Who asks, as a question names them: the agent and its tab.
+    pub fn asker(&self) -> String {
+        self.running.asker(self.tool).line
+    }
+
     /// It came from the `overterm` command, not from an agent's own client.
     pub fn is_by_command(&self) -> bool {
         self.running.by_command

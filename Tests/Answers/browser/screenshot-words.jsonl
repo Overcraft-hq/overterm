@@ -1,0 +1,5 @@
+{"answer":{"caption":"Not masked","summary":"Not masked: the page as it shows."},"input":{"hidden":0,"masked":false,"unread":0}}
+{"answer":{"caption":"0 regions hidden","summary":"0 regions hidden — password and secret fields, token-shaped text and this tab's secret env values; masking may miss some."},"input":{"hidden":0,"masked":true,"unread":0}}
+{"answer":{"caption":"1 region hidden","summary":"1 region hidden — password and secret fields, token-shaped text and this tab's secret env values; masking may miss some."},"input":{"hidden":1,"masked":true,"unread":0}}
+{"answer":{"caption":"3 regions hidden","summary":"3 regions hidden; 1 embedded frame from another site could not be read — password and secret fields, token-shaped text and this tab's secret env values; masking may miss some."},"input":{"hidden":3,"masked":true,"unread":1}}
+{"answer":{"caption":"2 regions hidden","summary":"2 regions hidden; 4 embedded frames from other sites could not be read — password and secret fields, token-shaped text and this tab's secret env values; masking may miss some."},"input":{"hidden":2,"masked":true,"unread":4}}

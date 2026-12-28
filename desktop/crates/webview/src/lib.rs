@@ -17,6 +17,8 @@
 #[cfg(target_os = "macos")]
 mod mac;
 
+use std::rc::Rc;
+
 use futures::channel::mpsc::UnboundedSender;
 use futures::channel::oneshot;
 use raw_window_handle::HasWindowHandle;
@@ -72,7 +74,7 @@ pub struct State {
 }
 
 /// What a page says of itself, as it comes.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     /// It asked for a page of its own (a link with a target, `window.open`):
     /// the address, which is not loaded here.
@@ -81,7 +83,68 @@ pub enum Event {
     Failed { address: String, error: String },
     /// A load started, or one ended.
     Changed,
+    /// A navigation of the page's own (a link, a form, a script, a server's
+    /// redirect) that its guard said no to, stopped before it was sent: the
+    /// address and the request's method.
+    Stopped { address: String, method: String },
+    /// The page opened an alert, a confirm or a prompt and waits on its
+    /// answer ([`WebView::answer_dialog`]); its script is paused till then.
+    Dialog(Dialog),
+    /// A console call, an uncaught error or an unhandled rejection.
+    Console { level: String, message: String, uncaught: bool },
+    /// What the engine said of one of the page's requests.
+    Network(overterm_browser::network::Event),
+    /// The page asks for the camera, the microphone or both: answered with
+    /// [`WebView::answer_permission`] by its number.
+    Permission(Permission),
 }
+
+/// A page's request to use a device.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Permission {
+    pub id: u64,
+    pub kinds: Vec<overterm_browser::permissions::Kind>,
+    /// `scheme://host[:port]`, as decisions are kept.
+    pub site: String,
+    pub host: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DialogKind {
+    Alert,
+    Confirm,
+    Prompt,
+}
+
+/// A JavaScript dialog the page waits on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Dialog {
+    pub kind: DialogKind,
+    pub message: String,
+    /// A prompt's text to begin with.
+    pub default_text: Option<String>,
+    /// The asking frame's host.
+    pub host: String,
+}
+
+/// A cookie of the page's store.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cookie {
+    pub name: String,
+    pub value: String,
+    pub domain: String,
+    pub path: String,
+    pub secure: bool,
+    pub http_only: bool,
+    pub same_site: Option<String>,
+    /// Seconds since 1970; none for a session cookie.
+    pub expires: Option<f64>,
+}
+
+/// What a page's own main-frame navigations may go to while an agent's call
+/// runs: asked of each before its request leaves. A load asked for with
+/// [`WebView::load`] is the person's and never asked.
+pub type Guard = Rc<dyn Fn(&str) -> bool>;
 
 /// A script's answer: its value as JSON, or the page's error.
 pub type Answer = Result<String, String>;
@@ -92,6 +155,9 @@ pub type Answer = Result<String, String>;
 pub enum World {
     Page,
     Agent,
+    /// A screenshot's mask: where its secret places are read, seen by no
+    /// page and no agent's script.
+    Mask,
 }
 
 /// One page in one window.
@@ -122,12 +188,30 @@ impl WebView {
         }
     }
 
-    /// Goes to an address, which is taken as it is.
+    /// Goes to an address, which is taken as it is: the person's load (or
+    /// one checked for them), which a guard never holds.
     pub fn load(&self, address: &str) {
         #[cfg(target_os = "macos")]
-        self.inner.load(address);
+        self.inner.load(address, true);
         #[cfg(not(target_os = "macos"))]
         let _ = address;
+    }
+
+    /// Goes to an address as the page itself would — a popup's, a stopped
+    /// navigation followed once allowed: held by a guard as the page's own are.
+    pub fn load_as_page(&self, address: &str) {
+        #[cfg(target_os = "macos")]
+        self.inner.load(address, false);
+        #[cfg(not(target_os = "macos"))]
+        let _ = address;
+    }
+
+    /// Holds the page's own navigations to what `guard` allows, or lets go.
+    pub fn guard(&self, guard: Option<Guard>) {
+        #[cfg(target_os = "macos")]
+        self.inner.guard(guard);
+        #[cfg(not(target_os = "macos"))]
+        let _ = guard;
     }
 
     /// A page of its own text, at `base`.
@@ -210,6 +294,55 @@ impl WebView {
         #[cfg(not(target_os = "macos"))]
         {
             let _ = (body, world, tell.send(Err("No web view on this system.".into())));
+        }
+        answer
+    }
+
+    /// The dialog it waits on first, if one is open.
+    pub fn dialog(&self) -> Option<Dialog> {
+        #[cfg(target_os = "macos")]
+        return self.inner.dialog();
+        #[cfg(not(target_os = "macos"))]
+        None
+    }
+
+    /// Answers the first open dialog as its OK (`accept`) or Cancel would; a
+    /// prompt's OK with `text`, else its own. False when none is open.
+    pub fn answer_dialog(&self, accept: bool, text: Option<&str>) -> bool {
+        #[cfg(target_os = "macos")]
+        return self.inner.answer_dialog(accept, text);
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (accept, text);
+            false
+        }
+    }
+
+    /// Whether its requests are recorded ([`Event::Network`]): WebKit's
+    /// resource-load delegate answered.
+    pub fn records_network(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        return self.inner.records_network();
+        #[cfg(not(target_os = "macos"))]
+        false
+    }
+
+    /// Answers the request of that number: granted or denied.
+    pub fn answer_permission(&self, id: u64, grant: bool) {
+        #[cfg(target_os = "macos")]
+        self.inner.answer_permission(id, grant);
+        #[cfg(not(target_os = "macos"))]
+        let _ = (id, grant);
+    }
+
+    /// Every cookie of its store.
+    pub fn cookies(&self) -> oneshot::Receiver<Vec<Cookie>> {
+        let (tell, answer) = oneshot::channel();
+        #[cfg(target_os = "macos")]
+        self.inner.cookies(tell);
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = tell.send(Vec::new());
         }
         answer
     }

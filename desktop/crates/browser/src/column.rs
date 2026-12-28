@@ -12,12 +12,19 @@ use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable as _, IntoElement,
     Render, SharedString, Subscription, Task, WeakEntity, Window, canvas, div, prelude::*, px,
 };
+use overterm_browser::access::{self, Origin, Start};
+use overterm_browser::actions::AgentActions;
+use overterm_browser::agent_hosts::{NavigationGuard, Stopped};
+use overterm_browser::driving;
 use overterm_browser::links::url_from_typed;
+use overterm_browser::network::{Console, NetworkLog};
+use overterm_browser::permissions::{self, Book, Decision, Outcome as Granted};
+use overterm_browser::status_line::{self, Facts, Mode, Tab};
 use overterm_field::{Field, FieldColors, FieldEvent};
 use overterm_layout::TabId;
-use overterm_webview::{Config, Event, Place, State, Store, WebView, World};
+use overterm_webview::{Config, Event, Guard, Place, State, Store, WebView, World};
 
-use crate::agents::{Ask, PageNow, Reply};
+use crate::agents::{Allows, Ask, NetworkReading, PageNow, Reply};
 use overterm_window::{ChromeTheme, Icon, Workspace, button, plain};
 
 use crate::keys::{
@@ -35,14 +42,56 @@ const EVERY: Duration = Duration::from_millis(200);
 pub(crate) const ELSEWHERE: &str =
     "Pages can’t be shown inside the window on this system yet: they open in your browser.";
 
+/// The profile decisions are kept in: one, until profiles come.
+const PROFILE: &str = "default";
+
+fn now() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |it| it.as_secs_f64())
+}
+
+/// Where a page is: its view's word, else where it was sent.
+fn now_of(shown: &Shown, page: &crate::pages::Page) -> String {
+    let address = shown.view.as_ref().map(|it| it.state().address).unwrap_or_default();
+    if address.is_empty() { page.address.clone() } else { address }
+}
+
 /// One page's view and what it last said.
 struct Shown {
     view: Option<Rc<WebView>>,
     state: State,
     /// Why its last load failed, until the next.
     failed: Option<String>,
+    /// What its page logged, and the requests it made: memory only.
+    console: Console,
+    network: NetworkLog,
+    /// What agents did on it: the Agent tab's rows.
+    actions: AgentActions,
     /// What it tells, heard as long as it is there.
     _heard: Task<()>,
+}
+
+/// A tab's agents driving its browser (Swift's `BrowserSession+Driving`,
+/// for the tab's pages together): how many calls run, the band's state,
+/// whether the person holds it, and why the calls in flight are ending.
+#[derive(Default)]
+struct Drive {
+    calls: usize,
+    state: Option<driving::State>,
+    taken_over: bool,
+    /// What the calls in flight read now: the person stopped them or took
+    /// over; until the last of them ends.
+    ending: Option<String>,
+    linger: Option<Task<()>>,
+}
+
+/// A tab's guard while its agent's calls run: what it holds, and what the
+/// pages it holds may go to.
+#[derive(Default)]
+struct Guarding {
+    state: NavigationGuard,
+    allows: Option<Allows>,
 }
 
 pub(crate) struct Column {
@@ -55,9 +104,33 @@ pub(crate) struct Column {
     tabs: HashMap<TabId, Pages>,
     /// The tab whose pages show.
     front: Option<TabId>,
+    /// Each tab's guard on its pages' own navigations, while an agent acts.
+    guards: HashMap<TabId, Guarding>,
+    /// Agents' scripts waiting on a page, by page: a dialog opening ends them
+    /// at once rather than leaving the agent waiting.
+    ends: HashMap<u64, Vec<oneshot::Sender<String>>>,
+    /// Each tab's agents driving its browser.
+    drives: HashMap<TabId, Drive>,
+    /// What sites may use, decided this run (Swift keeps them; not yet here).
+    book: Book,
+    /// The pages' requests for a device the person is asked about, by page.
+    asking: Vec<(u64, overterm_webview::Permission)>,
+    /// A prompt's answer, typed by the person.
+    prompt: Entity<Field>,
+    /// The drawer under the page, open at a tab.
+    drawer: Option<Tab>,
+    /// Each tab's servers, for the new-page view; and those it last listed.
+    pub(crate) servers: Option<crate::Servers>,
+    listed: Vec<crate::Server>,
+    /// The page's storage as the drawer last read it.
+    storage: Option<Result<Vec<overterm_browser::agent_data::Storage>, String>>,
     views: HashMap<u64, Shown>,
     next: u64,
     pub(crate) is_shown: bool,
+    /// Where it shows: beside the terminal, full size over the tabs. One
+    /// browser, lent to either — never both at once.
+    aside: bool,
+    full: bool,
     store: Store,
     reading: Option<Task<()>>,
     _heard: Vec<Subscription>,
@@ -103,9 +176,21 @@ impl Column {
             address,
             tabs: HashMap::new(),
             front: None,
+            guards: HashMap::new(),
+            ends: HashMap::new(),
+            drives: HashMap::new(),
+            book: Book::default(),
+            asking: Vec::new(),
+            prompt: cx.new(|cx| Field::new("Answer", cx)),
+            drawer: None,
+            servers: None,
+            listed: Vec::new(),
+            storage: None,
             views: HashMap::new(),
             next: 1,
             is_shown: false,
+            aside: false,
+            full: false,
             store,
             reading: None,
             _heard: vec![field, left],
@@ -123,6 +208,46 @@ impl Column {
         cx.notify();
     }
 
+    /// Shown or put away in one of its two places: shown in one, it leaves
+    /// the other.
+    pub(crate) fn set_shown_in(
+        &mut self,
+        full: bool,
+        shown: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let other_shown = if full { self.aside } else { self.full };
+        if full {
+            self.full = shown;
+        } else {
+            self.aside = shown;
+        }
+        if shown && other_shown {
+            let workspace = self.workspace.clone();
+            window.defer(cx, move |window, cx| {
+                let _ = workspace.update(cx, |it, cx| {
+                    if full {
+                        it.close_aside(ABOUT.id, window, cx);
+                    } else {
+                        // The page over the tabs goes as its key would take it.
+                        it.show_panel(crate::BROWSER_PAGE.id, window, cx);
+                    }
+                });
+            });
+        }
+        let shown = self.aside || self.full;
+        if shown != self.is_shown {
+            self.set_shown(shown, window, cx);
+        }
+    }
+
+    /// Where it shows: beside the terminal, full size.
+    #[cfg(test)]
+    pub(crate) fn places(&self) -> (bool, bool) {
+        (self.aside, self.full)
+    }
+
     pub(crate) fn set_shown(&mut self, shown: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.is_shown = shown;
         if shown {
@@ -137,6 +262,7 @@ impl Column {
         } else {
             self.reading = None;
             self.hide_all();
+            self.read_servers(cx);
         }
         cx.notify();
     }
@@ -161,6 +287,7 @@ impl Column {
         let gone: Vec<TabId> =
             self.tabs.keys().copied().filter(|it| tabs.get(*it).is_none()).collect();
         for tab in gone {
+            self.guards.remove(&tab);
             if let Some(pages) = self.tabs.remove(&tab) {
                 pages.ids().for_each(|id| drop(self.views.remove(&id)));
             }
@@ -198,12 +325,32 @@ impl Column {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.then_as(tab, then, true, window, cx);
+    }
+
+    /// `personal`: the load is the person's (or an agent's checked one),
+    /// which no guard holds; else the page's own, as a popup's is.
+    fn then_as(
+        &mut self,
+        tab: Option<TabId>,
+        then: Then,
+        personal: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.make_views_of(tab, window, cx);
+        if let Some(tab) = tab {
+            self.sync_guards(tab);
+        }
         if let Then::Load(id, address) = then {
             match self.views.get_mut(&id) {
                 Some(Shown { view: Some(view), failed, .. }) => {
                     *failed = None;
-                    view.load(&address);
+                    if personal {
+                        view.load(&address);
+                    } else {
+                        view.load_as_page(&address);
+                    }
                 }
                 _ if !WebView::is_supported() => cx.open_url(&address),
                 _ => {}
@@ -233,14 +380,88 @@ impl Column {
             });
             let config = Config { store: self.store, ..Config::default() };
             let view = WebView::new(window, &config, tell).map(Rc::new);
-            let shown = Shown { view, state: State::default(), failed: None, _heard: heard };
+            let shown = Shown {
+                view,
+                state: State::default(),
+                failed: None,
+                console: Console::default(),
+                network: NetworkLog::default(),
+                actions: AgentActions::default(),
+                _heard: heard,
+            };
             self.views.insert(id, shown);
         }
+    }
+
+    /// The tab whose pages have this one.
+    fn tab_of(&self, id: u64) -> Option<TabId> {
+        self.tabs.iter().find(|(_, it)| it.ids().any(|it| it == id)).map(|it| *it.0)
+    }
+
+    /// Each page of `tab` held to what its guard allows, or let go.
+    fn sync_guards(&self, tab: TabId) {
+        let Some(pages) = self.tabs.get(&tab) else { return };
+        let guarding = self.guards.get(&tab);
+        for id in pages.ids() {
+            let Some(view) = self.views.get(&id).and_then(|it| it.view.as_ref()) else { continue };
+            let allows = guarding
+                .filter(|it| it.state.holds(id))
+                .and_then(|it| it.allows.clone())
+                .map(|Allows(allows)| -> Guard { Rc::new(move |address: &str| allows(address)) });
+            view.guard(allows);
+        }
+    }
+
+    /// One hold of `tab`'s guard ends.
+    fn release(&mut self, tab: TabId) {
+        if let Some(guarding) = self.guards.get_mut(&tab) {
+            guarding.state.release();
+            if !guarding.state.is_holding() {
+                guarding.allows = None;
+            }
+        }
+        self.sync_guards(tab);
     }
 
     fn told(&mut self, id: u64, event: Event, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             Event::Changed => {}
+            Event::Console { level, message, uncaught } => {
+                if let Some(shown) = self.views.get_mut(&id) {
+                    shown.console.log(&level, &message, uncaught, now());
+                }
+                cx.notify();
+            }
+            Event::Network(event) => {
+                if let Some(shown) = self.views.get_mut(&id) {
+                    shown.network.apply(event, false);
+                }
+                cx.notify();
+            }
+            Event::Permission(asked) => self.requested(id, asked, cx),
+            Event::Dialog(_) => {
+                let said = "The page opened a dialog: its script waits on it.";
+                for end in self.ends.remove(&id).unwrap_or_default() {
+                    let _ = end.send(said.to_owned());
+                }
+                if self.pages().and_then(|it| it.active()).is_some_and(|it| it.id == id) {
+                    let text = self
+                        .views
+                        .get(&id)
+                        .and_then(|it| it.view.as_ref())
+                        .and_then(|it| it.dialog())
+                        .and_then(|it| it.default_text)
+                        .unwrap_or_default();
+                    self.prompt.update(cx, |it, cx| it.set_text(&text, cx));
+                }
+                cx.notify();
+            }
+            Event::Stopped { address, method } => {
+                if let Some(tab) = self.tab_of(id) {
+                    let stopped = Stopped { address, method, page: id };
+                    self.guards.entry(tab).or_default().state.stopped(stopped);
+                }
+            }
             Event::Failed { address, error } => {
                 if let Some(shown) = self.views.get_mut(&id) {
                     shown.failed = Some(if address.is_empty() {
@@ -251,20 +472,40 @@ impl Column {
                 }
             }
             Event::Opens(address) => {
-                let tab =
-                    self.tabs.iter().find(|(_, it)| it.ids().any(|it| it == id)).map(|it| *it.0);
-                if let Some(tab) = tab {
+                if let Some(tab) = self.tab_of(id) {
                     let new = self.next_id();
                     let then = self.tabs.entry(tab).or_default().open(new, &address);
-                    self.then_in(Some(tab), then, window, cx);
+                    // A popup made while a call runs is held as its opener;
+                    // its load is the page's own, never the person's. Of a
+                    // page an agent's call drives, it is that agent's.
+                    let guard = &mut self.guards.entry(tab).or_default().state;
+                    let by_agent = guard.holds(id);
+                    guard.opened(new);
+                    let origin = if by_agent { Origin::Agent } else { Origin::Tab };
+                    self.mark_new(tab, new, origin, cx);
+                    self.then_as(Some(tab), then, false, window, cx);
                 }
             }
         }
         self.read(window, cx);
     }
 
+    /// The tab's servers read again while the new-page view shows; let go
+    /// when it doesn't.
+    fn read_servers(&mut self, cx: &mut Context<Self>) {
+        let Some(servers) = self.servers.clone() else { return };
+        let blank = self.pages().and_then(|it| it.active()).is_none_or(|it| it.address.is_empty());
+        let tab = self.front.filter(|_| blank && self.is_shown);
+        let listed = servers(tab, cx);
+        if listed != self.listed {
+            self.listed = listed;
+            cx.notify();
+        }
+    }
+
     /// The page in sight, read again; the keyboard follows a press in it.
     fn read(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.read_servers(cx);
         let Some(id) = self.pages().and_then(|it| it.active()).map(|it| it.id) else { return };
         let Some(shown) = self.views.get_mut(&id) else { return };
         let Some(view) = &shown.view else { return };
@@ -306,10 +547,16 @@ impl Column {
     fn go(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let typed = self.address.read(cx).text().to_owned();
         let engine = (self.wishes)(cx).engine;
-        let Some(url) = url_from_typed(&typed, engine) else { return };
+        // A bare port: one of the tab's servers, the only one it begins.
+        let ports: Vec<u16> = self.listed.iter().map(|it| it.port).collect();
+        let server = overterm_browser::start::server_for_typed(&typed, &ports)
+            .and_then(|port| self.listed.iter().find(|it| it.port == port))
+            .and_then(|it| overterm_browser::url::Url::parse(&it.url));
+        let Some(url) = server.or_else(|| url_from_typed(&typed, engine)) else { return };
         let id = self.next_id();
         let Some(pages) = self.pages_mut() else { return };
         let then = pages.load(id, url.as_str());
+        self.mark_new_here(id, cx);
         self.then(then, window, cx);
         self.focus_page(window, cx);
     }
@@ -328,6 +575,7 @@ impl Column {
         let id = self.next_id();
         let Some(pages) = self.pages_mut() else { return };
         let then = pages.take(id, &url);
+        self.mark_new_here(id, cx);
         self.then(then, window, cx);
     }
 
@@ -348,6 +596,7 @@ impl Column {
             let state =
                 shown.and_then(|it| it.view.as_ref()).map(|it| it.state()).unwrap_or_default();
             PageNow {
+                ask_first: page.ask_first,
                 title: if state.title.is_empty() { page.title.clone() } else { state.title },
                 address: if state.address.is_empty() {
                     page.address.clone()
@@ -360,22 +609,101 @@ impl Column {
         let active = self.tabs.get(&tab).and_then(|it| it.active()).map(|it| it.id);
         let view = active.and_then(|it| self.views.get(&it)).and_then(|it| it.view.clone());
         let no_page = || Err("No page open: browser_navigate opens one.".to_owned());
+        // Stopped or taken over: what the calls in flight ask now ends them,
+        // but their end and their guard's release.
+        let ending = self.drives.get(&tab).and_then(|it| it.ending.clone());
+        if let Some(why) = ending
+            && !matches!(ask, Ask::End { .. } | Ask::Release(_))
+        {
+            let _ = answer.send(Err(why));
+            return;
+        }
+        // A locked page showing: no agent reaches it; its tab's own pages
+        // are still listed, opened, chosen and closed.
+        let kept = self.tabs.get(&tab).and_then(|it| it.active()).is_some_and(|it| it.locked);
+        let still = matches!(
+            ask,
+            Ask::Pages
+                | Ask::Open(_)
+                | Ask::Select(_)
+                | Ask::Close(_)
+                | Ask::Network(Some(_))
+                | Ask::Begin(_)
+                | Ask::End { .. }
+                | Ask::Hold(_)
+                | Ask::Release(_)
+                | Ask::TakeStopped
+        );
+        if kept && !still {
+            let _ = answer.send(Err(access::KEPT_REFUSAL.to_owned()));
+            return;
+        }
+        // An index an agent gives is of its tab's own pages.
+        let own = |pages: Option<&Pages>, at: usize| {
+            pages.and_then(|it| it.own().get(at).map(|(real, _)| *real))
+        };
+        let given = match &ask {
+            Ask::Select(at) | Ask::Close(at) | Ask::Network(Some(at)) => Some(*at),
+            _ => None,
+        };
+        let real = given.map(|at| own(self.tabs.get(&tab), at));
+        let ask = match (ask, real) {
+            (Ask::Network(Some(_)), Some(None)) => {
+                let _ = answer.send(Ok(Reply::Network(None)));
+                return;
+            }
+            (Ask::Select(at) | Ask::Close(at), Some(None)) => {
+                let _ = answer.send(Err(format!("No tab {at}: browser_tabs lists them.")));
+                return;
+            }
+            (Ask::Select(_), Some(Some(real))) => Ask::Select(real),
+            (Ask::Close(_), Some(Some(real))) => Ask::Close(real),
+            (Ask::Network(Some(_)), Some(Some(real))) => Ask::Network(Some(real)),
+            (other, _) => other,
+        };
         let reply = match ask {
+            Ask::Begin(asker) => self.begin(tab, asker, cx),
+            Ask::Access(open) => {
+                if let Some(page) = self.tabs.get_mut(&tab).and_then(|pages| {
+                    let id = pages.active()?.id;
+                    pages.get_mut(id)
+                }) {
+                    page.ask_first = false;
+                    page.locked = !open;
+                }
+                cx.notify();
+                Ok(Reply::Done)
+            }
+            Ask::End { began, asker, tool, action, outcome } => {
+                if let Some(shown) = active.and_then(|it| self.views.get_mut(&it)) {
+                    shown.actions.append(&tool, &action, &asker, outcome, self::now());
+                }
+                if began {
+                    self.end(tab, &action, window, cx);
+                }
+                Ok(Reply::Done)
+            }
             Ask::Page => {
                 let page = self.tabs.get(&tab).and_then(|it| it.active());
                 Ok(Reply::Page(page.map(|it| now(self.views.get(&it.id), it))))
             }
             Ask::Pages => {
+                // Its own pages, never a locked one.
                 let pages = self.tabs.get(&tab);
-                let list = pages.map(|it| {
-                    it.list().iter().map(|page| now(self.views.get(&page.id), page)).collect()
-                });
-                let active = pages.filter(|it| !it.list().is_empty()).map(Pages::active_index);
-                Ok(Reply::Pages(list.unwrap_or_default(), active))
+                let own = pages.map(Pages::own).unwrap_or_default();
+                let list =
+                    own.iter().map(|(_, page)| now(self.views.get(&page.id), page)).collect();
+                let active_at = pages.map(Pages::active_index);
+                let active = own.iter().position(|(real, _)| Some(*real) == active_at);
+                Ok(Reply::Pages(list, active))
             }
             Ask::Load(address) => {
                 let id = self.next_id();
                 let then = self.tabs.entry(tab).or_default().load(id, &address);
+                // The page it loads in is held, a new one too: a redirect
+                // from its first load is stopped and asked.
+                self.agent_page(tab);
+                self.mark_new(tab, id, Origin::Agent, cx);
                 self.then_in(Some(tab), then, window, cx);
                 Ok(Reply::Done)
             }
@@ -386,8 +714,48 @@ impl Column {
                     .entry(tab)
                     .or_default()
                     .open(id, address.as_deref().unwrap_or_default());
+                self.agent_page(tab);
+                self.mark_new(tab, id, Origin::Agent, cx);
                 self.then_in(Some(tab), then, window, cx);
                 Ok(Reply::Done)
+            }
+            Ask::Hold(allows) => {
+                let guarding = self.guards.entry(tab).or_default();
+                guarding.state.hold(active);
+                guarding.allows = Some(allows);
+                self.sync_guards(tab);
+                Ok(Reply::Done)
+            }
+            Ask::Release(after) => {
+                if after.is_zero() {
+                    self.release(tab);
+                } else {
+                    cx.spawn_in(window, async move |this, cx| {
+                        cx.background_executor().timer(after).await;
+                        let _ = this.update(cx, |this, _| this.release(tab));
+                    })
+                    .detach();
+                }
+                Ok(Reply::Done)
+            }
+            Ask::TakeStopped => {
+                let stopped = self.guards.get_mut(&tab).and_then(|it| it.state.take(active));
+                Ok(Reply::Stopped(stopped))
+            }
+            Ask::Follow(stopped) => {
+                let page = self
+                    .tabs
+                    .get(&tab)
+                    .and_then(|pages| pages.ids().find(|it| *it == stopped.page).or(active));
+                let view = page.and_then(|it| self.views.get(&it)).and_then(|it| it.view.clone());
+                match view {
+                    Some(view) => {
+                        // Not the person's load: what it does next is held as the step's was.
+                        view.load_as_page(&stopped.address);
+                        Ok(Reply::Done)
+                    }
+                    None => no_page(),
+                }
             }
             Ask::Select(at) | Ask::Close(at)
                 if self.tabs.get(&tab).is_none_or(|it| at >= it.list().len()) =>
@@ -406,6 +774,9 @@ impl Column {
                 let id = self.tabs.get(&tab).and_then(|it| it.list().get(at)).map(|it| it.id);
                 if let Some(gone) = id.and_then(|id| self.tabs.get_mut(&tab)?.close(id)) {
                     self.views.remove(&gone);
+                    if let Some(guarding) = self.guards.get_mut(&tab) {
+                        guarding.state.forget(gone);
+                    }
                 }
                 self.then_in(Some(tab), Then::Nothing, window, cx);
                 Ok(Reply::Done)
@@ -420,13 +791,45 @@ impl Column {
                 Ok(Reply::Done)
             }
             Ask::Run(script) => {
-                let Some(view) = view else { return };
+                let (Some(view), Some(id)) = (view, active) else { return };
                 let ran = view.call(&script, World::Agent);
+                self.script_call(id, ran, answer, cx);
+                return;
+            }
+            Ask::Evaluate(script) => {
+                let (Some(view), Some(id)) = (view, active) else {
+                    let _ = answer.send(no_page());
+                    return;
+                };
+                let body = format!(
+                    "const source = {};\n{}",
+                    overterm_webview::quoted(&script),
+                    overterm_browser::agent::EVALUATE
+                );
+                let ran = view.call(&body, World::Page);
+                self.script_call(id, ran, answer, cx);
+                return;
+            }
+            Ask::Mask(script) => {
+                let (Some(view), Some(id)) = (view, active) else {
+                    let _ = answer.send(no_page());
+                    return;
+                };
+                let ran = view.call(&script, World::Mask);
+                self.script_call(id, ran, answer, cx);
+                return;
+            }
+            Ask::Picture => {
+                let Some(view) = view else {
+                    let _ = answer.send(no_page());
+                    return;
+                };
+                let picture = view.snapshot();
                 cx.background_executor()
                     .spawn(async move {
-                        let reply = match ran.await {
-                            Ok(Ok(value)) => Ok(Reply::Value(value)),
-                            Ok(Err(error)) => Err(format!("The page's script failed: {error}")),
+                        let reply = match picture.await {
+                            Ok(Ok(png)) => Ok(Reply::Picture(png)),
+                            Ok(Err(error)) => Err(format!("No screenshot: {error}")),
                             Err(_) => Err("The page went away.".to_owned()),
                         };
                         let _ = answer.send(reply);
@@ -434,8 +837,447 @@ impl Column {
                     .detach();
                 return;
             }
+            Ask::Cookies => {
+                let Some(view) = view else {
+                    let _ = answer.send(Ok(Reply::Cookies(Vec::new())));
+                    return;
+                };
+                let cookies = view.cookies();
+                cx.background_executor()
+                    .spawn(async move {
+                        let _ = answer.send(Ok(Reply::Cookies(cookies.await.unwrap_or_default())));
+                    })
+                    .detach();
+                return;
+            }
+            Ask::Dialog => Ok(Reply::Dialog(view.and_then(|it| it.dialog()))),
+            Ask::Console(only_errors, limit) => {
+                let shown = active.and_then(|it| self.views.get(&it));
+                Ok(Reply::Value(
+                    shown.map(|it| it.console.text(only_errors, limit)).unwrap_or_default(),
+                ))
+            }
+            Ask::Network(index) => {
+                let pages = self.tabs.get(&tab);
+                let page = match index {
+                    Some(at) => pages.and_then(|it| it.list().get(at)),
+                    None => pages.and_then(|it| it.active()),
+                };
+                let reading = page.and_then(|page| {
+                    let shown = self.views.get(&page.id)?;
+                    Some(NetworkReading {
+                        log: shown.network.clone(),
+                        available: shown.view.as_ref().is_some_and(|it| it.records_network()),
+                        address: now_of(shown, page),
+                    })
+                });
+                Ok(Reply::Network(reading))
+            }
+            Ask::AnswerDialog(accept, text) => {
+                if view.is_some_and(|it| it.answer_dialog(accept, text.as_deref())) {
+                    cx.notify();
+                    Ok(Reply::Done)
+                } else {
+                    Err("No dialog is open on the page.".to_owned())
+                }
+            }
         };
         let _ = answer.send(reply);
+    }
+
+    /// An agent's call begins on `tab`'s browser; refused while the person
+    /// holds it.
+    fn begin(
+        &mut self,
+        tab: TabId,
+        asker: String,
+        cx: &mut Context<Self>,
+    ) -> Result<Reply, String> {
+        let drive = self.drives.entry(tab).or_default();
+        if drive.taken_over {
+            return Err(driving::TAKEN_OVER_REFUSAL.to_owned());
+        }
+        drive.calls += 1;
+        drive.linger = None;
+        let last_action = drive.state.as_ref().and_then(|it| it.last_action.clone());
+        drive.state = Some(driving::State { asker, last_action, running: true });
+        cx.notify();
+        Ok(Reply::Done)
+    }
+
+    /// A call on `tab`'s browser ended, having done `action`: the band stays
+    /// a moment after the last.
+    fn end(&mut self, tab: TabId, action: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let drive = self.drives.entry(tab).or_default();
+        drive.calls = drive.calls.saturating_sub(1);
+        if let Some(state) = &mut drive.state
+            && !action.is_empty()
+        {
+            state.last_action = Some(action.to_owned());
+        }
+        if drive.calls == 0 {
+            drive.ending = None;
+            if let Some(state) = &mut drive.state {
+                state.running = false;
+            }
+            drive.linger = Some(cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor().timer(driving::LINGER).await;
+                let _ = this.update(cx, |this, cx| {
+                    if let Some(drive) = this.drives.get_mut(&tab)
+                        && drive.calls == 0
+                    {
+                        drive.state = None;
+                        cx.notify();
+                    }
+                });
+            }));
+        }
+        cx.notify();
+    }
+
+    /// The scripts agents wait on in `tab`'s pages end now with `why`.
+    fn end_scripts(&mut self, tab: TabId, why: &str) {
+        let ids: Vec<u64> = self.tabs.get(&tab).map(|it| it.ids().collect()).unwrap_or_default();
+        for id in ids {
+            for end in self.ends.remove(&id).unwrap_or_default() {
+                let _ = end.send(why.to_owned());
+            }
+        }
+    }
+
+    /// Stop: the agent's calls in flight end now, saying the person stopped them.
+    pub(crate) fn stop_agent(&mut self, cx: &mut Context<Self>) {
+        let Some(tab) = self.front else { return };
+        let drive = self.drives.entry(tab).or_default();
+        if drive.calls > 0 {
+            drive.ending = Some(driving::STOPPED_BY_PERSON.to_owned());
+        }
+        drive.linger = None;
+        drive.state = None;
+        self.end_scripts(tab, driving::STOPPED_BY_PERSON);
+        cx.notify();
+    }
+
+    /// Take Over: the calls in flight end, and the next ones are held until Give Back.
+    pub(crate) fn take_over(&mut self, cx: &mut Context<Self>) {
+        let Some(tab) = self.front else { return };
+        let drive = self.drives.entry(tab).or_default();
+        if drive.taken_over {
+            return;
+        }
+        drive.taken_over = true;
+        if drive.calls > 0 {
+            drive.ending = Some(driving::TAKEN_OVER_IN_FLIGHT.to_owned());
+        }
+        if let Some(state) = &mut drive.state {
+            state.running = false;
+        }
+        self.end_scripts(tab, driving::TAKEN_OVER_IN_FLIGHT);
+        cx.notify();
+    }
+
+    /// Give Back: the agent's calls run again.
+    pub(crate) fn give_back(&mut self, cx: &mut Context<Self>) {
+        let Some(drive) = self.front.and_then(|it| self.drives.get_mut(&it)) else { return };
+        drive.taken_over = false;
+        if drive.calls == 0 {
+            drive.state = None;
+        }
+        cx.notify();
+    }
+
+    /// The band over the page while an agent drives it, or the person holds it.
+    fn driving_band(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        let drive = self.drives.get(&self.front?)?;
+        if !driving::shows(drive.state.as_ref(), drive.taken_over) {
+            return None;
+        }
+        let theme = &self.theme;
+        let fallback =
+            driving::State { asker: "The agent".to_owned(), last_action: None, running: false };
+        let words = driving::words(drive.state.as_ref().unwrap_or(&fallback), drive.taken_over);
+        let pill = |id: &'static str, label: &'static str| {
+            div()
+                .id(id)
+                .flex_none()
+                .px(px(8.0))
+                .py(px(2.0))
+                .rounded(px(5.0))
+                .border_1()
+                .border_color(theme.border)
+                .bg(theme.card)
+                .text_color(theme.text)
+                .child(label)
+        };
+        let hand = if drive.taken_over {
+            pill("give back", "Give Back")
+                .on_click(cx.listener(|this, _, _, cx| this.give_back(cx)))
+        } else {
+            pill("take over", "Take Over")
+                .on_click(cx.listener(|this, _, _, cx| this.take_over(cx)))
+        };
+        let stop =
+            pill("stop agent", "Stop").on_click(cx.listener(|this, _, _, cx| this.stop_agent(cx)));
+        let band = div()
+            .id("driving")
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .px(px(10.0))
+            .h(px(30.0))
+            .border_b_1()
+            .border_color(theme.border)
+            .bg(theme.orange_text.opacity(0.14))
+            .text_size(px(11.5))
+            .child(div().text_color(theme.orange_text).child("✦"))
+            .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().child(words))
+            .child(hand)
+            .when(!drive.taken_over, |it| it.child(stop));
+        Some(band.into_any_element())
+    }
+
+    /// An agent's script on the page `id`, answered when it is done, or at
+    /// once when the page opens a dialog (its script is paused on it).
+    fn script_call(
+        &mut self,
+        id: u64,
+        ran: oneshot::Receiver<overterm_webview::Answer>,
+        answer: oneshot::Sender<Result<Reply, String>>,
+        cx: &mut Context<Self>,
+    ) {
+        let (end, ended) = oneshot::channel();
+        let ends = self.ends.entry(id).or_default();
+        ends.retain(|it| !it.is_canceled());
+        ends.push(end);
+        cx.background_executor()
+            .spawn(async move {
+                let reply = match futures::future::select(ran, ended).await {
+                    futures::future::Either::Left((Ok(Ok(value)), _)) => Ok(Reply::Value(value)),
+                    futures::future::Either::Left((Ok(Err(error)), _)) => {
+                        Err(format!("The page's script failed: {error}"))
+                    }
+                    futures::future::Either::Left((Err(_), _)) => {
+                        Err("The page went away.".to_owned())
+                    }
+                    futures::future::Either::Right((why, _)) => {
+                        Err(why.unwrap_or_else(|_| "The page went away.".to_owned()))
+                    }
+                };
+                let _ = answer.send(reply);
+            })
+            .detach();
+    }
+
+    /// A page asks for a device: its site's decision, refused while an agent
+    /// drives it, else the person asked (Swift's `mediaRequested`).
+    fn requested(&mut self, id: u64, asked: overterm_webview::Permission, cx: &mut Context<Self>) {
+        let driving = self
+            .tab_of(id)
+            .and_then(|tab| self.drives.get(&tab))
+            .is_some_and(|it| it.state.is_some());
+        let decisions: Vec<Decision> = asked
+            .kinds
+            .iter()
+            .map(|kind| self.book.decision(*kind, &asked.site, PROFILE))
+            .collect();
+        let view = self.views.get(&id).and_then(|it| it.view.clone());
+        match permissions::outcome(&decisions, driving) {
+            Granted::Grant => view.iter().for_each(|it| it.answer_permission(asked.id, true)),
+            Granted::Deny => view.iter().for_each(|it| it.answer_permission(asked.id, false)),
+            Granted::RefusedForAgent => {
+                view.iter().for_each(|it| it.answer_permission(asked.id, false));
+                let words = permissions::agent_refusal(asked.kinds[0], &asked.site);
+                if let Some(shown) = self.views.get_mut(&id) {
+                    shown.console.log("warning", &words, false, now());
+                }
+            }
+            Granted::Ask => self.asking.push((id, asked)),
+        }
+        cx.notify();
+    }
+
+    /// The person answers the page's request: kept for its site, this run.
+    pub(crate) fn answer_permission(&mut self, grant: bool, cx: &mut Context<Self>) {
+        let Some(id) = self.pages().and_then(|it| it.active()).map(|it| it.id) else { return };
+        let Some(at) = self.asking.iter().position(|it| it.0 == id) else { return };
+        let (_, asked) = self.asking.remove(at);
+        let decision = if grant { Decision::Allow } else { Decision::Block };
+        for kind in &asked.kinds {
+            self.book.set(decision, *kind, &asked.site, PROFILE);
+        }
+        if let Some(view) = self.views.get(&id).and_then(|it| it.view.clone()) {
+            view.answer_permission(asked.id, grant);
+        }
+        cx.notify();
+    }
+
+    /// Over the page: a device it asks for, for the person to allow.
+    fn permission_band(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        let id = self.pages()?.active()?.id;
+        let (_, asked) = self.asking.iter().find(|it| it.0 == id)?;
+        let theme = &self.theme;
+        let nouns: Vec<&str> = asked.kinds.iter().map(|it| it.noun()).collect();
+        let words = format!("{} wants to use your {}.", asked.host, nouns.join(" and "));
+        let pill = |label: &'static str| {
+            div()
+                .px(px(10.0))
+                .py(px(3.0))
+                .rounded(px(5.0))
+                .border_1()
+                .border_color(theme.border)
+                .child(label)
+        };
+        let band = div()
+            .id("permission")
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .p(px(10.0))
+            .border_b_1()
+            .border_color(theme.border)
+            .bg(theme.tab)
+            .text_size(px(12.0))
+            .child(div().flex_1().child(words))
+            .child(
+                pill("Don't Allow")
+                    .id("permission deny")
+                    .on_click(cx.listener(|this, _, _, cx| this.answer_permission(false, cx))),
+            )
+            .child(
+                pill("Allow")
+                    .id("permission allow")
+                    .on_click(cx.listener(|this, _, _, cx| this.answer_permission(true, cx))),
+            );
+        Some(band.into_any_element())
+    }
+
+    /// The requests the person is asked about now.
+    #[cfg(test)]
+    pub(crate) fn asking(&self) -> usize {
+        self.asking.len()
+    }
+
+    /// The person answers the dialog of the page in sight.
+    fn answer_dialog(&mut self, accept: bool, cx: &mut Context<Self>) {
+        let text = self.prompt.read(cx).text().to_owned();
+        if let Some(view) = self.active_view(cx) {
+            view.answer_dialog(accept, Some(&text));
+        }
+        cx.notify();
+    }
+
+    /// Over the page: the dialog it waits on, for the person to answer.
+    fn dialog_band(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        let dialog = self.active_view(cx)?.dialog()?;
+        let theme = &self.theme;
+        let who = if dialog.host.is_empty() {
+            "The page says".to_owned()
+        } else {
+            format!("{} says", dialog.host)
+        };
+        let ok = div()
+            .id("dialog ok")
+            .px(px(10.0))
+            .py(px(3.0))
+            .rounded(px(5.0))
+            .bg(theme.accent)
+            .text_color(theme.card)
+            .child("OK")
+            .on_click(cx.listener(|this, _, _, cx| this.answer_dialog(true, cx)));
+        let cancel = div()
+            .id("dialog cancel")
+            .px(px(10.0))
+            .py(px(3.0))
+            .rounded(px(5.0))
+            .border_1()
+            .border_color(theme.border)
+            .child("Cancel")
+            .on_click(cx.listener(|this, _, _, cx| this.answer_dialog(false, cx)));
+        let field = (dialog.kind == overterm_webview::DialogKind::Prompt).then(|| {
+            div()
+                .h(px(24.0))
+                .px(px(6.0))
+                .flex()
+                .items_center()
+                .rounded(px(5.0))
+                .bg(theme.term)
+                .border_1()
+                .border_color(theme.border)
+                .child(self.prompt.clone())
+        });
+        let band = div()
+            .id("dialog")
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .p(px(10.0))
+            .border_b_1()
+            .border_color(theme.border)
+            .bg(theme.tab)
+            .text_size(px(12.0))
+            .child(div().text_color(theme.text2).child(who))
+            .child(div().child(dialog.message))
+            .children(field)
+            .child(
+                div()
+                    .flex()
+                    .justify_end()
+                    .gap(px(6.0))
+                    .when(dialog.kind != overterm_webview::DialogKind::Alert, |it| it.child(cancel))
+                    .child(ok),
+            );
+        Some(band.into_any_element())
+    }
+
+    /// A page just made in `tab` with the number `id` starts as
+    /// `browser.newPageAccess` says for where it came from; nothing where no
+    /// page was made.
+    fn mark_new(&mut self, tab: TabId, id: u64, origin: Origin, cx: &App) {
+        let setting = (self.wishes)(cx).new_page;
+        let Some(page) = self.tabs.get_mut(&tab).and_then(|it| it.get_mut(id)) else { return };
+        let start = access::start(setting, origin);
+        page.locked = start == Start::Locked;
+        page.ask_first = start == Start::AskFirst;
+    }
+
+    /// The same for a page the person made in the tab in front: full size
+    /// is its own place.
+    fn mark_new_here(&mut self, id: u64, cx: &App) {
+        let origin = if self.full { Origin::Full } else { Origin::Tab };
+        if let Some(tab) = self.front {
+            self.mark_new(tab, id, origin, cx);
+        }
+    }
+
+    /// ✦ / 🔒: the page in sight locked from every agent, or its tab's again.
+    pub(crate) fn toggle_lock(&mut self, cx: &mut Context<Self>) {
+        let Some(page) = self.pages_mut().and_then(|pages| {
+            let id = pages.active()?.id;
+            pages.get_mut(id)
+        }) else {
+            return;
+        };
+        page.locked = !page.locked;
+        page.ask_first = false;
+        // A page locked under a call ends it: no agent reaches it from now.
+        if page.locked
+            && let Some(tab) = self.front
+        {
+            self.end_scripts(tab, access::KEPT_REFUSAL);
+        }
+        cx.notify();
+    }
+
+    /// The page an agent's step just made or loaded in `tab`: held while a
+    /// call runs.
+    fn agent_page(&mut self, tab: TabId) {
+        let active = self.tabs.get(&tab).and_then(|it| it.active()).map(|it| it.id);
+        if let Some(id) = active {
+            self.guards.entry(tab).or_default().state.opened(id);
+        }
     }
 
     /// The addresses of the pages that show, and which of them is in sight.
@@ -444,6 +1286,41 @@ impl Column {
         let pages = self.pages();
         let addresses = pages.map(|it| it.list().iter().map(|it| it.address.clone()).collect());
         (addresses.unwrap_or_default(), pages.map_or(0, Pages::active_index))
+    }
+
+    /// What the driving band of the tab in front says, if it shows.
+    #[cfg(test)]
+    pub(crate) fn band(&self) -> Option<String> {
+        let drive = self.drives.get(&self.front?)?;
+        if !driving::shows(drive.state.as_ref(), drive.taken_over) {
+            return None;
+        }
+        let fallback = driving::State { asker: String::new(), last_action: None, running: false };
+        Some(driving::words(drive.state.as_ref().unwrap_or(&fallback), drive.taken_over))
+    }
+
+    /// Which of `tab`'s pages its guard holds, in order.
+    #[cfg(test)]
+    pub(crate) fn held(&self, tab: TabId) -> Vec<bool> {
+        let guarding = self.guards.get(&tab);
+        let pages = self.tabs.get(&tab).map(|it| it.ids().collect::<Vec<_>>()).unwrap_or_default();
+        pages.into_iter().map(|id| guarding.is_some_and(|it| it.state.holds(id))).collect()
+    }
+
+    /// What a page of `tab` tells, as its view would.
+    #[cfg(test)]
+    pub(crate) fn tell(
+        &mut self,
+        tab: TabId,
+        at: usize,
+        event: Event,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let id = self.tabs.get(&tab).and_then(|it| it.list().get(at)).map(|it| it.id);
+        if let Some(id) = id {
+            self.told(id, event, window, cx);
+        }
     }
 
     #[cfg(test)]
@@ -457,6 +1334,7 @@ impl Column {
         let id = self.next_id();
         if let Some(pages) = self.pages_mut() {
             let then = pages.open(id, "");
+            self.mark_new_here(id, cx);
             self.then(then, window, cx);
             self.open_location(&OpenLocation, window, cx);
         }
@@ -470,6 +1348,9 @@ impl Column {
     fn close(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(gone) = self.pages_mut().and_then(|it| it.close(id)) {
             self.views.remove(&gone);
+            if let Some(guarding) = self.front.and_then(|it| self.guards.get_mut(&it)) {
+                guarding.state.forget(gone);
+            }
         }
         self.then(Then::Nothing, window, cx);
     }
@@ -478,6 +1359,7 @@ impl Column {
         let id = self.next_id();
         if let Some(pages) = self.pages_mut() {
             let then = pages.reopen(id);
+            self.mark_new_here(id, cx);
             self.then(then, window, cx);
         }
     }
@@ -543,8 +1425,15 @@ impl Column {
 
     fn close_column(&self, window: &mut Window, cx: &mut Context<Self>) {
         let workspace = self.workspace.clone();
+        let full = self.full;
         window.defer(cx, move |window, cx| {
-            let _ = workspace.update(cx, |it, cx| it.close_aside(ABOUT.id, window, cx));
+            let _ = workspace.update(cx, |it, cx| {
+                if full {
+                    it.show_panel(crate::BROWSER_PAGE.id, window, cx);
+                } else {
+                    it.close_aside(ABOUT.id, window, cx);
+                }
+            });
         });
     }
 
@@ -580,6 +1469,25 @@ impl Column {
             .font(plain())
             .text_size(px(12.0))
             .child(self.address.clone());
+        // ✦: the tab's agents see the page; 🔒: no agent does. A press switches it.
+        let locked = self.pages().and_then(|it| it.active()).map(|it| it.locked);
+        let access = locked.map(|locked| {
+            div()
+                .id("access")
+                .debug_selector(|| "browser access".to_owned())
+                .flex_none()
+                .w(size)
+                .h(size)
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(5.0))
+                .hover(|it| it.bg(theme.row_hovered))
+                .text_size(px(12.0))
+                .text_color(if locked { theme.text2 } else { theme.orange_text })
+                .child(if locked { "🔒" } else { "✦" })
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_lock(cx)))
+        });
         let new = button("new page", Icon::PLUS, size, "New Page", theme)
             .on_click(cx.listener(|this, _, window, cx| this.new_page(&NewPage, window, cx)));
         let close = button("close the browser", Icon::CLOSE, size, "Close", theme)
@@ -597,6 +1505,7 @@ impl Column {
             .child(dim(forward, state.can_go_forward))
             .child(again)
             .child(address)
+            .children(access)
             .child(new)
             .child(close)
     }
@@ -611,7 +1520,9 @@ impl Column {
         let active = pages.active_index();
         let chips = pages.list().iter().enumerate().map(|(at, page)| {
             let id = page.id;
-            let label: SharedString = page.label().into();
+            let label = page.label();
+            let label: SharedString =
+                if page.locked { format!("🔒 {label}").into() } else { label.into() };
             let close = button(("close page", id), Icon::CLOSE, px(16.0), "Close Page", theme)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
@@ -667,15 +1578,10 @@ impl Column {
                 .into_any_element()
         };
         let Some(page) = self.pages().and_then(|it| it.active()) else {
-            let says = if WebView::is_supported() {
-                "Type an address, a port such as :5173, or what to search for."
-            } else {
-                ELSEWHERE
-            };
-            return words(says);
+            return if WebView::is_supported() { self.start_view(cx) } else { words(ELSEWHERE) };
         };
         if page.address.is_empty() {
-            return words("Type an address, a port such as :5173, or what to search for.");
+            return self.start_view(cx);
         }
         let view = self.views.get(&page.id).and_then(|it| it.view.clone());
         let Some(view) = view else {
@@ -701,18 +1607,90 @@ impl Column {
         .into_any_element()
     }
 
+    /// A new page: what to type, and the tab's servers to open.
+    fn start_view(&self, cx: &Context<Self>) -> AnyElement {
+        let theme = &self.theme;
+        let rows = self.listed.iter().enumerate().map(|(at, server)| {
+            let url = server.url.clone();
+            div()
+                .id(("server", at))
+                .debug_selector(move || format!("browser server {at}"))
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .px(px(10.0))
+                .h(px(28.0))
+                .rounded(px(6.0))
+                .hover(|it| it.bg(theme.row_hovered))
+                .child(div().text_color(theme.text).child(server.name.clone()))
+                .child(div().text_color(theme.text2).font(plain()).child(server.place.clone()))
+                .on_click(cx.listener(move |this, _, window, cx| this.open_here(&url, window, cx)))
+        });
+        let servers = (!self.listed.is_empty()).then(|| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .w(px(320.0))
+                .child(
+                    div().text_size(px(11.0)).text_color(theme.text3).child("Servers in this tab"),
+                )
+                .children(rows)
+        });
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(px(16.0))
+            .px(px(24.0))
+            .text_size(px(12.0))
+            .text_color(theme.text2)
+            .child("Type an address, a port such as :5173, or what to search for.")
+            .children(servers)
+            .into_any_element()
+    }
+
+    /// An address opened in the page in sight.
+    fn open_here(&mut self, address: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let id = self.next_id();
+        let Some(pages) = self.pages_mut() else { return };
+        let then = pages.load(id, address);
+        self.mark_new_here(id, cx);
+        self.then(then, window, cx);
+        self.focus_page(window, cx);
+    }
+
+    /// The servers the new-page view lists now.
+    #[cfg(test)]
+    pub(crate) fn listed(&self) -> &[crate::Server] {
+        &self.listed
+    }
+
     /// Under the page: how far it loaded, or why it didn't.
-    fn status(&self, shown: Option<&Shown>) -> Option<AnyElement> {
+    fn status(&self, shown: Option<&Shown>, cx: &Context<Self>) -> Option<AnyElement> {
         let theme = &self.theme;
         let shown = shown?;
+        let open = self.drawer.is_some();
+        let facts = facts_of(shown, &self.drives, self.front);
         let (words, color) = match (&shown.failed, shown.state.is_loading) {
             (Some(failed), _) => (failed.clone(), theme.orange_text),
             (None, true) => (
                 format!("Loading… {}%", (shown.state.progress * 100.0).round() as i64),
                 theme.text2,
             ),
-            (None, false) => return None,
+            (None, false) => {
+                // What its console, network log and agents have to say, in words.
+                if !status_line::shows(Mode::Auto, &facts, open) {
+                    return None;
+                }
+                let alarming = facts.errors > 0 || facts.failed > 0 || facts.actions_failed > 0;
+                (status_line::text(&facts), if alarming { theme.orange_text } else { theme.text2 })
+            }
         };
+        // A press opens the drawer at what the line says first.
+        let first = status_line::parts(&facts).first().map_or(Tab::Console, |it| it.tab);
         let line = div()
             .id("status")
             .flex_none()
@@ -726,8 +1704,249 @@ impl Column {
             .text_color(color)
             .overflow_hidden()
             .text_ellipsis()
-            .child(words);
+            .hover(|it| it.bg(theme.row_hovered))
+            .child(words)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                let next = if this.drawer.is_some() { None } else { Some(first) };
+                this.open_drawer(next, window, cx);
+            }));
         Some(line.into_any_element())
+    }
+
+    /// The drawer under the page, at `tab`, or shut.
+    pub(crate) fn open_drawer(
+        &mut self,
+        tab: Option<Tab>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.drawer = tab;
+        if tab == Some(Tab::Storage) {
+            self.read_storage(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// The page's stored keys and values, read for the person.
+    fn read_storage(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = self.active_view(cx) else {
+            self.storage = None;
+            return;
+        };
+        let mut arguments = serde_json::Map::new();
+        arguments.insert("values".into(), true.into());
+        arguments.insert("limit".into(), overterm_browser::agent_data::STORAGE_KEYS.into());
+        arguments.insert("valueLimit".into(), 2_000.into());
+        let script = overterm_browser::agent::script(overterm_browser::agent::STORAGE, &arguments);
+        let ran = view.call(&script, World::Agent);
+        cx.spawn_in(window, async move |this, cx| {
+            let read = match ran.await {
+                Ok(Ok(raw)) => {
+                    serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&raw)
+                        .map(|it| overterm_browser::agent::storages(&it))
+                        .map_err(|it| it.to_string())
+                }
+                Ok(Err(error)) => Err(error),
+                Err(_) => Err("The page went away.".to_owned()),
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.storage = Some(read);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// The drawer's lines for `tab`, newest last.
+    pub(crate) fn drawer_lines(&self, tab: Tab, cx: &App) -> Vec<(String, bool)> {
+        let Some(shown) = self.active_shown(cx) else { return Vec::new() };
+        match tab {
+            Tab::Console => shown
+                .console
+                .entries()
+                .iter()
+                .map(|it| (format!("[{}] {}", it.level, it.message), it.level == "error"))
+                .collect(),
+            Tab::Network => {
+                let available = shown.view.as_ref().is_some_and(|it| it.records_network());
+                if !available {
+                    return vec![(overterm_browser::network::UNAVAILABLE.to_owned(), false)];
+                }
+                shown
+                    .network
+                    .requests()
+                    .iter()
+                    .map(|it| {
+                        let line = format!(
+                            "#{} {} {} {} {} {}",
+                            it.id,
+                            it.method,
+                            overterm_browser::network::status(it),
+                            it.kind.name(),
+                            overterm_browser::network::duration(it),
+                            it.url
+                        );
+                        (line, it.is_failed())
+                    })
+                    .collect()
+            }
+            Tab::Storage => match &self.storage {
+                None => vec![("Reading…".to_owned(), false)],
+                Some(Err(error)) => vec![(format!("Couldn't be read: {error}"), true)],
+                Some(Ok(storages)) => storages
+                    .iter()
+                    .flat_map(|storage| {
+                        let head = match &storage.error {
+                            Some(error) => (
+                                format!("{}: couldn't be read ({error})", storage.kind.name()),
+                                true,
+                            ),
+                            None => {
+                                (format!("{} — {} keys", storage.kind.name(), storage.count), false)
+                            }
+                        };
+                        let items = storage.items.iter().map(|it| {
+                            (
+                                format!("  {} = {}", it.key, it.value.clone().unwrap_or_default()),
+                                false,
+                            )
+                        });
+                        std::iter::once(head).chain(items).collect::<Vec<_>>()
+                    })
+                    .collect(),
+            },
+            Tab::Agent => {
+                let lines = shown.actions.lines(clock);
+                let failed =
+                    |line: &String| line.contains("— failed") || line.contains("— refused");
+                lines
+                    .into_iter()
+                    .map(|it| {
+                        let bad = failed(&it);
+                        (it, bad)
+                    })
+                    .collect()
+            }
+        }
+    }
+
+    /// Under the page: its console, network log, storage and what agents did.
+    fn drawer_view(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        let tab = self.drawer?;
+        let theme = &self.theme;
+        let tabs = status_line::tabs(true).into_iter().map(|it| {
+            let on = it == tab;
+            div()
+                .id(SharedString::from(format!("drawer {}", it.name())))
+                .px(px(8.0))
+                .py(px(2.0))
+                .rounded(px(5.0))
+                .when(on, |it| it.bg(theme.tab).border_1().border_color(theme.tab_edge))
+                .text_color(if on { theme.text } else { theme.text2 })
+                .child(it.title())
+                .on_click(
+                    cx.listener(move |this, _, window, cx| this.open_drawer(Some(it), window, cx)),
+                )
+        });
+        let clear = (tab != Tab::Storage).then(|| {
+            div().id("drawer clear").px(px(6.0)).text_color(theme.text2).child("Clear").on_click(
+                cx.listener(move |this, _, _, cx| {
+                    if let Some(id) = this.pages().and_then(|it| it.active()).map(|it| it.id)
+                        && let Some(shown) = this.views.get_mut(&id)
+                    {
+                        match tab {
+                            Tab::Console => shown.console.clear(),
+                            Tab::Network => shown.network.clear(),
+                            Tab::Agent => shown.actions.clear(),
+                            Tab::Storage => {}
+                        }
+                    }
+                    cx.notify();
+                }),
+            )
+        });
+        let close = button("close the drawer", Icon::CLOSE, px(18.0), "Close", theme)
+            .on_click(cx.listener(|this, _, window, cx| this.open_drawer(None, window, cx)));
+        let head = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(4.0))
+            .px(px(8.0))
+            .h(px(28.0))
+            .border_b_1()
+            .border_color(theme.border)
+            .children(tabs)
+            .child(div().flex_1())
+            .children(clear)
+            .child(close);
+        let lines = self.drawer_lines(tab, cx);
+        let empty = lines.is_empty();
+        let rows = lines.into_iter().map(|(line, bad)| {
+            div()
+                .px(px(8.0))
+                .text_color(if bad { theme.orange_text } else { theme.text })
+                .child(line)
+        });
+        let body = div()
+            .id("drawer lines")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .font(plain())
+            .text_size(px(11.0))
+            .py(px(4.0))
+            .when(empty, |it| {
+                it.child(div().px(px(8.0)).text_color(theme.text3).child("Nothing yet."))
+            })
+            .children(rows);
+        let drawer = div()
+            .id("drawer")
+            .flex_none()
+            .h(px(200.0))
+            .flex()
+            .flex_col()
+            .border_t_1()
+            .border_color(theme.border)
+            .bg(theme.card)
+            .text_size(px(11.0))
+            .child(head)
+            .child(body);
+        Some(drawer.into_any_element())
+    }
+}
+
+/// A row's time, on this Mac's clock.
+fn clock(at: f64) -> String {
+    let time = jiff::Timestamp::from_microsecond((at * 1_000_000.0) as i64).unwrap_or_default();
+    time.to_zoned_datetime(jiff::tz::TimeZone::system()).strftime("%H:%M:%S").to_string()
+}
+
+/// What a page's console, network log and agents have to say.
+fn facts_of(shown: &Shown, drives: &HashMap<TabId, Drive>, front: Option<TabId>) -> Facts {
+    let _ = (drives, front);
+    let rows = shown.actions.rows();
+    let refused = rows
+        .iter()
+        .filter(|it| matches!(it.outcome, overterm_browser::actions::Outcome::Refused(_)))
+        .count();
+    let failed = rows
+        .iter()
+        .filter(|it| matches!(it.outcome, overterm_browser::actions::Outcome::Failed(_)))
+        .count();
+    let entries = shown.console.entries();
+    let count = |level: &str| entries.iter().filter(|it| it.level == level).count();
+    Facts {
+        errors: count("error"),
+        warnings: count("warn"),
+        logged: entries.len(),
+        requests: shown.network.requests().len(),
+        failed: shown.network.failed_count(),
+        network_available: shown.view.as_ref().is_some_and(|it| it.records_network()),
+        actions: rows.len(),
+        refused,
+        actions_failed: failed,
+        ..Facts::default()
     }
 }
 
@@ -746,7 +1965,8 @@ impl Render for Column {
         }
         let shown = active.and_then(|it| self.views.get(&it));
         let state = shown.map(|it| it.state.clone()).unwrap_or_default();
-        let status = self.status(shown);
+        let status = self.status(shown, cx);
+        let drawer = self.drawer_view(cx);
         let theme = &self.theme;
         div()
             .id("browser")
@@ -770,7 +1990,11 @@ impl Render for Column {
             .text_color(theme.text)
             .child(self.toolbar(&state, cx))
             .children(self.chips(cx))
+            .children(self.driving_band(cx))
+            .children(self.dialog_band(cx))
+            .children(self.permission_band(cx))
             .child(div().flex_1().min_h_0().child(self.page(cx)))
+            .children(drawer)
             .children(status)
     }
 }

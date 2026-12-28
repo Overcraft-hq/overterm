@@ -169,12 +169,12 @@ impl Editing {
         };
         let told = Told::new(&launch.platform, &settings, cx);
         let judge = terraform.read(cx).judge().clone();
-        let agents = Agents::new(&launch, &settings, &terraforms, judge, cx);
+        let docker = docker(&launch, &settings, cx);
+        let agents = Agents::new(&launch, &settings, &terraforms, judge, &docker, cx);
         let turns = Turns::new(launch.platform.awake(), &settings, cx);
         let disk = disk(&launch, &panes, &agents, cx);
         let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
-        let docker = docker(&launch, &settings, cx);
         let ground = overterm_database_page::Ground {
             platform: launch.platform.clone(),
             processes: launch.processes.clone(),
@@ -264,12 +264,12 @@ impl Editing {
         };
         let told = Told::new(&launch.platform, &settings, cx);
         let judge = terraform.read(cx).judge().clone();
-        let agents = Agents::new(&launch, &settings, &terraforms, judge, cx);
+        let docker = docker(&launch, &settings, cx);
+        let agents = Agents::new(&launch, &settings, &terraforms, judge, &docker, cx);
         let turns = Turns::new(launch.platform.awake(), &settings, cx);
         let disk = disk(&launch, &panes, &agents, cx);
         let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
-        let docker = docker(&launch, &settings, cx);
         let ground = overterm_database_page::Ground {
             platform: launch.platform.clone(),
             processes: launch.processes.clone(),
@@ -392,6 +392,7 @@ fn docker(
         is_isolated: platform.is_isolated(),
         processes: launch.processes.clone(),
         support: platform.folders().path(Folder::Support).to_owned(),
+        ssh: ssh_place(platform),
     };
     let docker = overterm_docker_page::Docker::new(settings.read(cx).docker(), place, cx);
     let told = docker.clone();
@@ -403,6 +404,18 @@ fn docker(
     })
     .detach();
     docker
+}
+
+/// Where a remote engine's forwarded socket is, named for this run so that what a
+/// crashed one left is known. None in a test's run, which reaches no engine over ssh.
+fn ssh_place(platform: &Platform) -> Option<overterm_docker_page::SshPlace> {
+    if platform.is_isolated() {
+        return None;
+    }
+    let id = overterm_activity::system::id_of(overterm_platform::process::ProcessId::current())?;
+    let name = move |key: &str| overterm_activity::origin::docker_socket(id, key);
+    let folder = platform.folders().path(Folder::Temporary).to_owned();
+    Some(overterm_docker_page::SshPlace { folder, name: std::sync::Arc::new(name) })
 }
 
 fn logs(platform: &Platform) -> Logs {

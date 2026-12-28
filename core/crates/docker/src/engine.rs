@@ -136,6 +136,20 @@ impl ContainerAction {
             ContainerAction::Kill => "kill",
         }
     }
+
+    /// The verb a word names: `stop` → Stop.
+    pub fn from_word(word: &str) -> Option<ContainerAction> {
+        [
+            ContainerAction::Start,
+            ContainerAction::Stop,
+            ContainerAction::Restart,
+            ContainerAction::Pause,
+            ContainerAction::Unpause,
+            ContainerAction::Kill,
+        ]
+        .into_iter()
+        .find(|it| it.word() == word)
+    }
 }
 
 /// What a prune removes.

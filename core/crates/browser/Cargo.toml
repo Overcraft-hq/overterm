@@ -10,6 +10,12 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# A screenshot's boxes are drawn over its pixels.
+image = { workspace = true, features = ["png"] }
+# What an agent reads of a stored value: masked as everywhere else.
+overterm-masking = { path = "../masking" }
+# What an agent's row says, every character in sight.
+overterm-settings = { path = "../settings" }
 # A field's name that says it holds a secret.
 regex.workspace = true
 # A tool's arguments are described as JSON Schema.
@@ -18,4 +24,5 @@ serde_json.workspace = true
 unicode-segmentation.workspace = true
 
 [dev-dependencies]
+image = { workspace = true, features = ["png"] }
 overterm-answers = { path = "../answers" }

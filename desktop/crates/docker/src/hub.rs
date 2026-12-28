@@ -18,6 +18,7 @@ use futures::channel::mpsc;
 use gpui::{App, AppContext as _, Context, Entity, EntityId, Task};
 use jiff::Timestamp;
 use overterm_docker::endpoint::Endpoint;
+use overterm_docker::engines::{EngineGuard, EngineSettings};
 use overterm_docker::events::EventLog;
 use overterm_docker::image_updates::Updates;
 use overterm_docker::model::{Change, DockerModel, Options, Resource, Snapshot};
@@ -41,6 +42,9 @@ pub struct Wishes {
     pub context: String,
     /// The rail's panel lists what runs outside the checkout too.
     pub show_all: bool,
+    /// Each engine's own settings (`docker.engines`), by its context's name
+    /// or its host: production, read-only, agents' writes.
+    pub engines: BTreeMap<String, EngineSettings>,
 }
 
 impl Wishes {
@@ -53,8 +57,24 @@ impl Wishes {
 
 impl Default for Wishes {
     fn default() -> Self {
-        Self { is_on: true, endpoint: String::new(), context: String::new(), show_all: true }
+        Self {
+            is_on: true,
+            endpoint: String::new(),
+            context: String::new(),
+            show_all: true,
+            engines: BTreeMap::new(),
+        }
     }
+}
+
+/// How a remote engine's socket is forwarded here by the system's ssh.
+#[derive(Clone)]
+pub struct SshPlace {
+    /// Where the near ends are: this person's alone.
+    pub folder: PathBuf,
+    /// A near end's name from its host's key: the app's says its run, so what
+    /// a crashed run left is known (`overterm_activity::origin::docker_socket`).
+    pub name: Arc<dyn Fn(&str) -> String + Send + Sync>,
 }
 
 /// Where the engine is looked for.
@@ -70,6 +90,8 @@ pub struct Place {
     pub processes: Processes,
     /// Overterm's own folder: the stacks' overrides go in `Compose/Ports`.
     pub support: PathBuf,
+    /// None: an `ssh://` engine isn't reached (a test's run).
+    pub ssh: Option<SshPlace>,
 }
 
 impl Place {
@@ -169,6 +191,10 @@ pub struct Docker {
     /// The stops someone asked for lately, from the events: their exits are
     /// no failure.
     pub stops: overterm_docker::elsewhere::StopsAsked,
+    /// The model, once made, as the agents' calls reach it from their threads.
+    pub for_agents: Arc<Mutex<Option<DockerModel>>>,
+    /// Shown for an agent's calls, until a while after the last.
+    pub(crate) agent_hold: Option<Task<()>>,
 }
 
 impl Docker {
@@ -177,12 +203,32 @@ impl Docker {
     pub fn new(wishes: Wishes, place: Place, cx: &mut App) -> Entity<Self> {
         let shared = Arc::new(Mutex::new(wishes));
         let (theirs, found) = (shared.clone(), place.clone());
+        let (refusing, forwarding) = (shared.clone(), place.clone());
         let make: Make = Box::new(move || {
             let resolve = Arc::new(move || {
                 let wishes = theirs.lock().unwrap_or_else(PoisonError::into_inner).clone();
                 found.endpoint(&wishes)
             });
-            let model = DockerModel::new(Options::new(Net::new()?, resolve));
+            let mut options = Options::new(Net::new()?, resolve);
+            // A read-only engine refuses every write, whoever asks.
+            options.write_refusal = Arc::new(move |endpoint| {
+                let wishes = refusing.lock().unwrap_or_else(PoisonError::into_inner);
+                let runtime = overterm_docker::runtime::Runtime::of(endpoint, None);
+                EngineGuard::new(endpoint, runtime, &wishes.engines).read_only_reason()
+            });
+            if let Some(ssh) = forwarding.ssh.clone() {
+                let name = ssh.name.clone();
+                let ssh = overterm_docker::ssh::Ssh::new(
+                    forwarding.environment.clone(),
+                    &forwarding.home,
+                    &ssh.folder,
+                    move |key| name(key),
+                );
+                let forwards =
+                    overterm_docker::ssh::Forwards::new(forwarding.processes.clone(), ssh);
+                options.forwards = Some(Arc::new(forwards));
+            }
+            let model = DockerModel::new(options);
             let usage = UsageMonitor::new(model.clone());
             Ok((model, usage))
         });
@@ -201,6 +247,7 @@ impl Docker {
     /// Over a model made elsewhere: a test's, on its own engine.
     pub fn over(model: DockerModel, usage: UsageMonitor, cx: &mut Context<Self>) -> Self {
         let mut this = Self::empty();
+        *this.for_agents.lock().unwrap_or_else(PoisonError::into_inner) = Some(model.clone());
         this.live = Some(Self::follow(model, usage, cx));
         this
     }
@@ -230,6 +277,8 @@ impl Docker {
             compose_version: None,
             apple_stand_in: None,
             stops: overterm_docker::elsewhere::StopsAsked::default(),
+            for_agents: Arc::default(),
+            agent_hold: None,
         }
     }
 
@@ -274,11 +323,20 @@ impl Docker {
             && let Some(make) = self.make.take()
         {
             match make() {
-                Ok((model, usage)) => self.live = Some(Self::follow(model, usage, cx)),
+                Ok((model, usage)) => {
+                    *self.for_agents.lock().unwrap_or_else(PoisonError::into_inner) =
+                        Some(model.clone());
+                    self.live = Some(Self::follow(model, usage, cx));
+                }
                 Err(error) => self.cannot = Some(format!("Docker can't be reached: {error}")),
             }
         }
         self.live.as_ref()
+    }
+
+    /// The model, made if it wasn't.
+    pub(crate) fn made(&mut self, cx: &mut Context<Self>) -> Option<&DockerModel> {
+        self.live(cx).map(|it| &it.model)
     }
 
     pub fn model(&self) -> Option<&DockerModel> {
@@ -301,6 +359,8 @@ impl Docker {
         drop(now);
         if reconnects && let Some(model) = self.model() {
             model.reconnect();
+        } else if let Some(model) = self.model() {
+            model.update_write_refusal();
         }
         cx.notify();
     }
@@ -404,6 +464,18 @@ impl Docker {
 
     pub fn is_shown(&self) -> bool {
         !self.shown.is_empty()
+    }
+
+    /// The engine connected now, as its writes see it; None with none.
+    pub fn guard(&self) -> Option<EngineGuard> {
+        let endpoint = self.snapshot.endpoint.as_ref()?;
+        let wishes = self.wishes.lock().unwrap_or_else(PoisonError::into_inner);
+        Some(EngineGuard::new(endpoint, self.snapshot.runtime, &wishes.engines))
+    }
+
+    /// What the person set, as threads read it as it changes.
+    pub(crate) fn shared_wishes(&self) -> Arc<Mutex<Wishes>> {
+        self.wishes.clone()
     }
 
     /// What the person set for Docker now.

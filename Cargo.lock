@@ -5152,6 +5152,7 @@ dependencies = [
  "overterm-ask",
  "overterm-ask-agent",
  "overterm-bridge",
+ "overterm-browser",
  "overterm-browser-column",
  "overterm-bundle",
  "overterm-checkpoints",
@@ -5161,6 +5162,7 @@ dependencies = [
  "overterm-database-page",
  "overterm-disk",
  "overterm-disk-page",
+ "overterm-docker",
  "overterm-docker-page",
  "overterm-e2e",
  "overterm-editor",
@@ -5266,7 +5268,10 @@ dependencies = [
 name = "overterm-browser"
 version = "0.0.0"
 dependencies = [
+ "image",
  "overterm-answers",
+ "overterm-masking",
+ "overterm-settings",
  "regex",
  "serde_json",
  "unicode-segmentation",
@@ -5276,9 +5281,12 @@ dependencies = [
 name = "overterm-browser-column"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "futures",
  "ghostty-config",
  "gpui",
+ "image",
+ "jiff 1.1.1",
  "overterm-bridge",
  "overterm-browser",
  "overterm-field",
@@ -5693,6 +5701,7 @@ dependencies = [
  "overterm-masking",
  "overterm-net",
  "overterm-platform",
+ "overterm-settings",
  "regex",
  "serde",
  "serde_json",
@@ -5712,16 +5721,20 @@ dependencies = [
  "overterm-agents",
  "overterm-answers",
  "overterm-api",
+ "overterm-bridge",
  "overterm-database",
  "overterm-docker",
  "overterm-field",
  "overterm-fonts",
+ "overterm-git",
  "overterm-log-pane",
  "overterm-logs",
+ "overterm-masking",
  "overterm-net",
  "overterm-platform",
  "overterm-resource-list",
  "overterm-search",
+ "overterm-settings",
  "overterm-terminal",
  "overterm-window",
  "serde_json",
@@ -6704,7 +6717,9 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "objc2-web-kit",
+ "overterm-browser",
  "raw-window-handle",
+ "serde_json",
 ]
 
 [[package]]

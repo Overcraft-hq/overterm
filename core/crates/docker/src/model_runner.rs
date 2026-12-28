@@ -198,6 +198,38 @@ async fn get(engine: &Engine, path: &str) -> Result<overterm_net::Response, Dock
     engine.transport().send(request, &Cancel::new()).await.map_err(DockerError::from)
 }
 
+/// A reference as a path's part: what a path may hold kept, the rest
+/// percent-encoded (Foundation's `.urlPathAllowed`).
+fn in_path(reference: &str) -> String {
+    let allowed = |byte: u8| byte.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=:@/".contains(&byte);
+    reference
+        .bytes()
+        .map(|byte| if allowed(byte) { (byte as char).to_string() } else { format!("%{byte:02X}") })
+        .collect()
+}
+
+/// Removes a model — what `docker model rm` asks the runner. A read-only
+/// engine refuses it before anything is sent.
+pub async fn remove(
+    place: &Place,
+    engine: &Engine,
+    net: &Net,
+    reference: &str,
+) -> Result<(), DockerError> {
+    let Some((client, prefix)) = client(place, engine, net) else {
+        return Err(DockerError::new(0, "Docker Model Runner isn't reached here."));
+    };
+    engine.check_write_now()?;
+    let request = Request::new(Method::DELETE, format!("{prefix}/models/{}", in_path(reference)));
+    let answer =
+        client.transport().send(request, &Cancel::new()).await.map_err(DockerError::from)?;
+    if (200..300).contains(&answer.status) {
+        Ok(())
+    } else {
+        Err(DockerError::new(answer.status, answer.error_message()))
+    }
+}
+
 /// Read: None when there is nothing to read here, or Docker Desktop's
 /// runner is off (503).
 pub async fn read(

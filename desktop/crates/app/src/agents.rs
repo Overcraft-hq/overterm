@@ -70,6 +70,7 @@ struct Set {
     has_terraform: bool,
     /// What an agent's browser goes by.
     browser: overterm_browser_column::AgentWishes,
+    docker: overterm_docker_page::AgentWishes,
     /// Off only by the person's own word for it.
     hears_hooks: bool,
     /// Their terraform, where it isn't the first on the path.
@@ -98,6 +99,17 @@ impl Set {
                     .and_then(|it| it.as_list().map(<[_]>::to_vec))
                     .unwrap_or_default(),
                 engine: settings.browser().engine,
+                // Masked unless turned off: one that has no value masks.
+                mask_screenshots: settings
+                    .value("browser.agentScreenshotMasking")
+                    .and_then(|it| it.as_bool())
+                    != Some(false),
+            },
+            docker: overterm_docker_page::AgentWishes {
+                is_on: is_on("docker.enabled") && is_on("docker.agentAccess"),
+                writes: is_on("docker.enabled")
+                    && is_on("docker.agentAccess")
+                    && is_on("docker.agentWrites"),
             },
             hears_hooks: settings.value("agents.hooks").and_then(|it| it.as_bool()) != Some(false),
             terraform: crate::terraform::program(settings),
@@ -190,14 +202,37 @@ fn features(
     known: &Arc<Known>,
     terraform: Terraform,
     browsing: UnboundedSender<overterm_browser_column::Asked>,
+    docker: overterm_docker_page::ForAgents,
 ) -> Vec<Feature> {
     let (coordination, set, browser) = (known.clone(), known.clone(), known.clone());
+    let (docking, panes) = (known.clone(), known.clone());
+    let checkout: overterm_docker_page::Checkout =
+        Arc::new(move |pane| overterm_terraform_agents::Host::checkout(&*panes, pane));
     vec![
         overterm_agent_tools::feature(known.clone(), move || coordination.set().coordination),
         // Off while nobody knows what the person marked, whatever this says.
         terraform.feature(move || set.set().has_terraform),
         overterm_browser_column::feature(browsing, move || browser.set().browser.clone()),
+        overterm_docker_page::agent_feature(docker, move || docking.set().docker, checkout),
     ]
+}
+
+/// What Docker's tools ask of the app: a line typed into a tab of the window in front.
+fn docker(
+    hub: &Entity<overterm_docker_page::Docker>,
+    home: PathBuf,
+    cx: &mut App,
+) -> overterm_docker_page::ForAgents {
+    let types: overterm_docker_page::TypesInFront = std::rc::Rc::new(move |typed, cx| {
+        let Some(window) = windows(cx).into_iter().next() else { return false };
+        let folder = typed.folder.unwrap_or_else(|| home.clone());
+        window
+            .update(cx, |workspace, window, cx| {
+                crate::host::type_in(workspace, folder, typed.line, false, window, cx);
+            })
+            .is_ok()
+    });
+    overterm_docker_page::ForAgents::new(hub, types, cx)
 }
 
 /// Terraform's tools, over the runs and the session that the app has of them.
@@ -263,6 +298,7 @@ impl Agents {
         settings: &Entity<Settings>,
         terraforms: &Entity<Terraforms>,
         judge: Judge,
+        docker_hub: &Entity<overterm_docker_page::Docker>,
         cx: &mut App,
     ) -> Entity<Self> {
         let platform = &launch.platform;
@@ -278,10 +314,13 @@ impl Agents {
         });
         let terraform = terraform(&known, launch, terraforms.read(cx));
         let (browsing, mut asked) = unbounded::<overterm_browser_column::Asked>();
+        let home = launch.platform.folders().path(Folder::Home).to_owned();
+        let docking = docker(docker_hub, home, cx);
         let folder = own_folder(platform).map_err(|error| error.to_string());
         let bridge = folder.clone().and_then(|folder| {
             let options = Options { folder, version: env!("CARGO_PKG_VERSION").to_owned() };
-            Bridge::new(options, features(&known, terraform, browsing), known.clone())
+            let docking = docking.clone();
+            Bridge::new(options, features(&known, terraform, browsing, docking), known.clone())
                 .map_err(|it| it.to_string())
         });
         if let Err(error) = &bridge {

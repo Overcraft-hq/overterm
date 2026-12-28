@@ -70,7 +70,7 @@ impl UpRequest {
 
 const VERB: &str = "up -d";
 
-fn dot_env(folder: &Path) -> BTreeMap<String, String> {
+pub(crate) fn dot_env(folder: &Path) -> BTreeMap<String, String> {
     std::fs::read_to_string(folder.join(".env"))
         .map(|it| overterm_api::collection::parse_dot_env(&it))
         .unwrap_or_default()
@@ -588,6 +588,7 @@ impl DockerPage {
             return Some(ComposeFacts { watched, profiles, ..ComposeFacts::default() });
         }
         if let Some(known) = self.facts.get(&project.name) {
+            self.look_at_stamp(project, cx);
             return Some(known.clone());
         }
         if self.facts_reading.borrow_mut().insert(project.name.clone()) {
@@ -610,25 +611,62 @@ impl DockerPage {
         let files: Vec<String> =
             project.config_files.iter().filter(|it| !ours.contains(*it)).cloned().collect();
         let name = project.name.clone();
+        let stamping = project.clone();
         let read = cx.background_spawn(async move {
+            // Before the read: an edit while Compose reads is seen next time.
+            let stamp = facts::stamp(&stamping);
             let Ok(cli) = cli else {
-                return ComposeFacts {
+                let facts = ComposeFacts {
                     problem: Some(
                         "docker isn't on this computer, or this run may not start it.".into(),
                     ),
                     ..ComposeFacts::default()
                 };
+                return (stamp, facts);
             };
             let arguments = facts::arguments(&name, &files, None);
-            facts::read(&cli, &arguments, &home, std::time::Duration::from_secs(15), &Cancel::new())
+            let timeout = std::time::Duration::from_secs(15);
+            (stamp, facts::read(&cli, &arguments, &home, timeout, &Cancel::new()))
         });
         let name = project.name;
         cx.spawn(async move |this, cx| {
-            let facts = read.await;
+            let (stamp, facts) = read.await;
             let _ = this.update(cx, |it, cx| {
                 it.facts_reading.borrow_mut().remove(&name);
+                it.facts_stamps
+                    .borrow_mut()
+                    .insert(name.clone(), (stamp, std::time::Instant::now()));
                 it.facts.insert(name, facts);
                 cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Its files looked at again, at most every few seconds while what they
+    /// say is drawn: changed since they were read, they are read again.
+    fn look_at_stamp(&self, project: &ComposeProject, cx: &Context<Self>) {
+        const OFTEN: std::time::Duration = std::time::Duration::from_secs(3);
+        {
+            let mut stamps = self.facts_stamps.borrow_mut();
+            let Some((_, at)) = stamps.get_mut(&project.name) else { return };
+            if at.elapsed() < OFTEN || self.facts_reading.borrow().contains(&project.name) {
+                return;
+            }
+            *at = std::time::Instant::now();
+        }
+        let looked = project.clone();
+        let now = cx.background_spawn(async move { facts::stamp(&looked) });
+        let project = project.clone();
+        cx.spawn(async move |this, cx| {
+            let now = now.await;
+            let _ = this.update(cx, |it, cx| {
+                let was = it.facts_stamps.borrow().get(&project.name).map(|it| it.0.clone());
+                if was.is_some_and(|was| was != now)
+                    && it.facts_reading.borrow_mut().insert(project.name.clone())
+                {
+                    it.read_facts(project, cx);
+                }
             });
         })
         .detach();

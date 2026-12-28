@@ -301,6 +301,68 @@ if (selector) {
 const said = text ? __ot.texts().some(t => t.includes(text)) : false;
 return JSON.stringify({selector: shown, text: said, url: location.href});"#;
 
+/// A page's localStorage and sessionStorage: keys, sizes and, with
+/// `values`, the values (Swift's `BrowserAgentScripts.storage`).
+pub const STORAGE: &str = r#"const out = {};
+for (const [name, get] of [['local', () => window.localStorage], ['session', () => window.sessionStorage]]) {
+  try {
+    const s = get();
+    const items = [];
+    for (let i = 0; i < s.length && i < limit; i++) {
+      const k = s.key(i);
+      const v = s.getItem(k) || '';
+      items.push([k, values ? v.slice(0, valueLimit) : null, v.length]);
+    }
+    out[name] = {items, count: s.length};
+  } catch (e) { out[name] = {items: [], count: 0, error: String(e.message || e)}; }
+}
+return JSON.stringify(out);"#;
+
+/// A key set or removed (Swift's `BrowserAgentScripts.setStorage`).
+pub const SET_STORAGE: &str = r#"try {
+  const s = kind === 'local' ? window.localStorage : window.sessionStorage;
+  if (remove) s.removeItem(key); else s.setItem(key, value);
+  return JSON.stringify({});
+} catch (e) { return JSON.stringify({error: String(e.message || e)}); }"#;
+
+/// `browser_evaluate`'s body, run in the page's own world with `source`
+/// given: its value as text, JSON for objects (Swift's `evaluate`).
+pub const EVALUATE: &str = r#"const value = await (async () => { return eval(source); })();
+if (value === undefined) return 'undefined';
+if (typeof value === 'string') return value;
+try { return JSON.stringify(value, null, 2); } catch (e) { return String(value); }"#;
+
+/// The storages a [`STORAGE`] answer holds (Swift's `storages(from:)`).
+pub fn storages(answer: &Map<String, Value>) -> Vec<crate::agent_data::Storage> {
+    use crate::agent_data::{Storage, StorageItem, StorageKind};
+    [StorageKind::Local, StorageKind::Session]
+        .into_iter()
+        .map(|kind| {
+            let part = answer.get(kind.word()).and_then(Value::as_object);
+            let field = |name: &str| part.and_then(|it| it.get(name));
+            let items: Vec<StorageItem> = field("items")
+                .and_then(Value::as_array)
+                .map(|all| {
+                    all.iter()
+                        .filter_map(|item| {
+                            let item = item.as_array().filter(|it| it.len() == 3)?;
+                            Some(StorageItem {
+                                key: item[0].as_str()?.to_owned(),
+                                value: item[1].as_str().map(ToOwned::to_owned),
+                                length: item[2].as_u64().unwrap_or(0) as usize,
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let count =
+                field("count").and_then(Value::as_u64).map_or(items.len(), |it| it as usize);
+            let error = field("error").and_then(Value::as_str).map(ToOwned::to_owned);
+            Storage { kind, items, count, error }
+        })
+        .collect()
+}
+
 /// `body` after its arguments and the walk every script starts with: what a
 /// web view runs. Each argument is a constant of its name, its value JSON.
 pub fn script(body: &str, arguments: &Map<String, Value>) -> String {

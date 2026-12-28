@@ -14,6 +14,10 @@ pub struct Page {
     /// Where it is, as its view last said or as it was sent; empty for a new page.
     pub address: String,
     pub title: String,
+    /// 🔒: no agent sees it (Swift's kept page); else ✦, its tab's agents do.
+    pub locked: bool,
+    /// Open, but an agent's first call on it asks the person first.
+    pub ask_first: bool,
 }
 
 impl Page {
@@ -65,7 +69,8 @@ impl Pages {
     /// A page after the one that shows, which shows from then on.
     pub fn open(&mut self, id: u64, address: &str) -> Then {
         let at = if self.list.is_empty() { 0 } else { self.active + 1 };
-        self.list.insert(at, Page { id, address: address.to_owned(), title: String::new() });
+        let page = Page { id, address: address.to_owned(), ..Page::default() };
+        self.list.insert(at, page);
         self.active = at;
         if address.is_empty() { Then::Nothing } else { Then::Load(id, address.to_owned()) }
     }
@@ -99,6 +104,12 @@ impl Pages {
             }
             None => self.open(id, address),
         }
+    }
+
+    /// The pages agents see — every one not locked — with their place in the
+    /// whole list.
+    pub fn own(&self) -> Vec<(usize, &Page)> {
+        self.list.iter().enumerate().filter(|(_, it)| !it.locked).collect()
     }
 
     pub fn select(&mut self, at: usize) {
