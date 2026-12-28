@@ -57,7 +57,7 @@ fn now() -> f64 {
 impl Tools {
     /// The tab is pinned to production: asked every time. No tab is pinned
     /// so here yet.
-    fn production(&self, _: &Call) -> bool {
+    pub(super) fn production(&self, _: &Call) -> bool {
         false
     }
 

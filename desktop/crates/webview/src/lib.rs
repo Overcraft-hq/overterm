@@ -74,7 +74,7 @@ pub struct State {
 }
 
 /// What a page says of itself, as it comes.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     /// It asked for a page of its own (a link with a target, `window.open`):
     /// the address, which is not loaded here.
@@ -90,6 +90,10 @@ pub enum Event {
     /// The page opened an alert, a confirm or a prompt and waits on its
     /// answer ([`WebView::answer_dialog`]); its script is paused till then.
     Dialog(Dialog),
+    /// A console call, an uncaught error or an unhandled rejection.
+    Console { level: String, message: String, uncaught: bool },
+    /// What the engine said of one of the page's requests.
+    Network(overterm_browser::network::Event),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -296,6 +300,15 @@ impl WebView {
             let _ = (accept, text);
             false
         }
+    }
+
+    /// Whether its requests are recorded ([`Event::Network`]): WebKit's
+    /// resource-load delegate answered.
+    pub fn records_network(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        return self.inner.records_network();
+        #[cfg(not(target_os = "macos"))]
+        false
     }
 
     /// Every cookie of its store.

@@ -1,0 +1,8 @@
+{"answer":{"credential":true,"value":"••••••"},"input":{"name":"Authorization","value":"Basic dXNlcjpwYXNz"}}
+{"answer":{"credential":true,"value":"••••••"},"input":{"name":"cookie","value":"a=b"}}
+{"answer":{"credential":true,"value":"••••••"},"input":{"name":"X-Api-Key","value":"k"}}
+{"answer":{"credential":true,"value":"••••••"},"input":{"name":"X-CSRF-Token","value":"t"}}
+{"answer":{"credential":false,"value":"text/html"},"input":{"name":"Accept","value":"text/html"}}
+{"answer":{"credential":false,"value":"password=••••••"},"input":{"name":"X-Note","value":"password=hunter2"}}
+{"answer":{"credential":false,"value":"application/json"},"input":{"name":"Content-Type","value":"application/json"}}
+{"answer":{"credential":true,"value":""},"input":{"name":"Proxy-Authorization","value":""}}

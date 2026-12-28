@@ -14,11 +14,13 @@ use gpui::{
 };
 use overterm_browser::agent_hosts::{NavigationGuard, Stopped};
 use overterm_browser::links::url_from_typed;
+use overterm_browser::network::{Console, NetworkLog};
+use overterm_browser::status_line::{self, Facts, Mode};
 use overterm_field::{Field, FieldColors, FieldEvent};
 use overterm_layout::TabId;
 use overterm_webview::{Config, Event, Guard, Place, State, Store, WebView, World};
 
-use crate::agents::{Allows, Ask, PageNow, Reply};
+use crate::agents::{Allows, Ask, NetworkReading, PageNow, Reply};
 use overterm_window::{ChromeTheme, Icon, Workspace, button, plain};
 
 use crate::keys::{
@@ -36,12 +38,27 @@ const EVERY: Duration = Duration::from_millis(200);
 pub(crate) const ELSEWHERE: &str =
     "Pages can’t be shown inside the window on this system yet: they open in your browser.";
 
+fn now() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |it| it.as_secs_f64())
+}
+
+/// Where a page is: its view's word, else where it was sent.
+fn now_of(shown: &Shown, page: &crate::pages::Page) -> String {
+    let address = shown.view.as_ref().map(|it| it.state().address).unwrap_or_default();
+    if address.is_empty() { page.address.clone() } else { address }
+}
+
 /// One page's view and what it last said.
 struct Shown {
     view: Option<Rc<WebView>>,
     state: State,
     /// Why its last load failed, until the next.
     failed: Option<String>,
+    /// What its page logged, and the requests it made: memory only.
+    console: Console,
+    network: NetworkLog,
     /// What it tells, heard as long as it is there.
     _heard: Task<()>,
 }
@@ -273,7 +290,14 @@ impl Column {
             });
             let config = Config { store: self.store, ..Config::default() };
             let view = WebView::new(window, &config, tell).map(Rc::new);
-            let shown = Shown { view, state: State::default(), failed: None, _heard: heard };
+            let shown = Shown {
+                view,
+                state: State::default(),
+                failed: None,
+                console: Console::default(),
+                network: NetworkLog::default(),
+                _heard: heard,
+            };
             self.views.insert(id, shown);
         }
     }
@@ -311,6 +335,18 @@ impl Column {
     fn told(&mut self, id: u64, event: Event, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             Event::Changed => {}
+            Event::Console { level, message, uncaught } => {
+                if let Some(shown) = self.views.get_mut(&id) {
+                    shown.console.log(&level, &message, uncaught, now());
+                }
+                cx.notify();
+            }
+            Event::Network(event) => {
+                if let Some(shown) = self.views.get_mut(&id) {
+                    shown.network.apply(event, false);
+                }
+                cx.notify();
+            }
             Event::Dialog(_) => {
                 for end in self.ends.remove(&id).unwrap_or_default() {
                     let _ = end.send(());
@@ -591,6 +627,28 @@ impl Column {
                 return;
             }
             Ask::Dialog => Ok(Reply::Dialog(view.and_then(|it| it.dialog()))),
+            Ask::Console(only_errors, limit) => {
+                let shown = active.and_then(|it| self.views.get(&it));
+                Ok(Reply::Value(
+                    shown.map(|it| it.console.text(only_errors, limit)).unwrap_or_default(),
+                ))
+            }
+            Ask::Network(index) => {
+                let pages = self.tabs.get(&tab);
+                let page = match index {
+                    Some(at) => pages.and_then(|it| it.list().get(at)),
+                    None => pages.and_then(|it| it.active()),
+                };
+                let reading = page.and_then(|page| {
+                    let shown = self.views.get(&page.id)?;
+                    Some(NetworkReading {
+                        log: shown.network.clone(),
+                        available: shown.view.as_ref().is_some_and(|it| it.records_network()),
+                        address: now_of(shown, page),
+                    })
+                });
+                Ok(Reply::Network(reading))
+            }
             Ask::AnswerDialog(accept, text) => {
                 if view.is_some_and(|it| it.answer_dialog(accept, text.as_deref())) {
                     cx.notify();
@@ -1017,7 +1075,19 @@ impl Column {
                 format!("Loading… {}%", (shown.state.progress * 100.0).round() as i64),
                 theme.text2,
             ),
-            (None, false) => return None,
+            (None, false) => {
+                // What its console and network log have to say, in words.
+                let facts = facts_of(shown);
+                if !status_line::shows(Mode::Auto, &facts, false) {
+                    return None;
+                }
+                let color = if facts.errors > 0 || facts.failed > 0 {
+                    theme.orange_text
+                } else {
+                    theme.text2
+                };
+                (status_line::text(&facts), color)
+            }
         };
         let line = div()
             .id("status")
@@ -1034,6 +1104,21 @@ impl Column {
             .text_ellipsis()
             .child(words);
         Some(line.into_any_element())
+    }
+}
+
+/// What a page's console and network log have to say.
+fn facts_of(shown: &Shown) -> Facts {
+    let entries = shown.console.entries();
+    let count = |level: &str| entries.iter().filter(|it| it.level == level).count();
+    Facts {
+        errors: count("error"),
+        warnings: count("warn"),
+        logged: entries.len(),
+        requests: shown.network.requests().len(),
+        failed: shown.network.failed_count(),
+        network_available: shown.view.as_ref().is_some_and(|it| it.records_network()),
+        ..Facts::default()
     }
 }
 

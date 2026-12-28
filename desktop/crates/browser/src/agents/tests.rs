@@ -8,6 +8,7 @@ use overterm_browser::links::SearchEngine;
 use serde_json::{Value, json};
 
 use super::*;
+use crate::agents::NetworkReading;
 
 #[derive(Default)]
 struct Pages {
@@ -24,6 +25,8 @@ struct Pages {
     text: String,
     cookies: Vec<overterm_webview::Cookie>,
     dialog: Option<overterm_webview::Dialog>,
+    console: String,
+    network: Option<NetworkReading>,
 }
 
 impl Pages {
@@ -106,6 +109,18 @@ impl Browse for Fake {
             }
             Ask::TakeStopped => Reply::Stopped(pages.stopped.take()),
             Ask::Cookies => Reply::Cookies(pages.cookies.clone()),
+            Ask::Console(only_errors, _) => Reply::Value(if only_errors {
+                pages
+                    .console
+                    .lines()
+                    .filter(|it| it.starts_with("[error]"))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            } else {
+                pages.console.clone()
+            }),
+            Ask::Network(Some(at)) if at > 0 => Reply::Network(None),
+            Ask::Network(_) => Reply::Network(pages.network.clone()),
             Ask::Dialog => Reply::Dialog(pages.dialog.clone()),
             Ask::AnswerDialog(..) => {
                 if pages.dialog.take().is_none() {
@@ -599,4 +614,74 @@ fn a_dialog_pauses_the_page_and_is_answered() {
     let evaluated =
         trial.call("browser_evaluate", json!({"script": "confirm('Delete it?')"})).unwrap();
     assert!(evaluated.contains("asks to confirm"), "{evaluated}");
+}
+
+#[test]
+fn the_console_and_the_network_log_and_a_bodys_question() {
+    use overterm_browser::network::{Event, Header, Kind, NetworkLog};
+
+    let fake = Fake::default();
+    let (titles, person) = asking("");
+    let trial = trial(&fake, person);
+    assert_eq!(trial.call("browser_console", json!({})), Ok("(nothing logged)".into()));
+    assert_eq!(
+        trial.call("browser_network", json!({})),
+        Ok("No page open: nothing has been requested.".into())
+    );
+    trial.call("browser_navigate", json!({"url": "localhost:3000/"})).unwrap();
+    let mut log = NetworkLog::default();
+    log.apply(
+        Event::Sent {
+            load_id: 1,
+            url: "http://localhost:3000/login".into(),
+            method: "POST".into(),
+            kind: Kind::Fetch,
+            main_frame: false,
+            headers: vec![
+                Header::new("Authorization", "Bearer abc"),
+                Header::new("Content-Type", "application/json"),
+            ],
+            body: Some(br#"{"user":"ada","password":"hunter2"}"#.to_vec()),
+            body_size: 35,
+            from_cache: false,
+            at: 100.0,
+        },
+        false,
+    );
+    {
+        let mut pages = fake.0.lock().unwrap();
+        pages.console = "[log] ready\n[error] boom".into();
+        pages.network =
+            Some(NetworkReading { log, available: true, address: "http://localhost:3000/".into() });
+    }
+    assert_eq!(
+        trial.call("browser_console", json!({"errors_only": true})),
+        Ok("[error] boom".into())
+    );
+    let list = trial.call("browser_network", json!({})).unwrap();
+    assert!(list.ends_with("#1 POST pending fetch pending http://localhost:3000/login"), "{list}");
+    let detail = trial.call("browser_network", json!({"id": 1})).unwrap();
+    assert!(detail.contains("  Authorization: ••••••"), "{detail}");
+    assert!(
+        trial
+            .call("browser_network", json!({"id": 9}))
+            .is_err_and(|it| it.contains("No request #9"))
+    );
+    assert!(
+        trial.call("browser_network", json!({"tab": 3})).is_err_and(|it| it.contains("No tab 3"))
+    );
+
+    titles.lock().unwrap().clear();
+    let headers_only =
+        trial.call("browser_network_request", json!({"id": 1, "body": false})).unwrap();
+    assert!(headers_only.contains("Request body: 35 bytes (not included)"), "{headers_only}");
+    assert!(titles.lock().unwrap().is_empty(), "headers aren't asked");
+    let body = trial.call("browser_network_request", json!({"id": 1})).unwrap();
+    assert!(body.contains(r#"{"password":"••••••","user":"ada"}"#), "{body}");
+    trial.call("browser_network_request", json!({"id": 1})).unwrap();
+    assert_eq!(
+        *titles.lock().unwrap(),
+        ["Let the agent read request bodies sent to localhost:3000?"],
+        "asked once a host"
+    );
 }
