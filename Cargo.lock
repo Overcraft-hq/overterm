@@ -5834,6 +5834,7 @@ dependencies = [
  "flate2",
  "jiff 1.1.1",
  "overterm-answers",
+ "overterm-database",
  "overterm-kube-fake",
  "overterm-kube-gitops",
  "overterm-kube-metrics",

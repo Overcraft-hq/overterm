@@ -22,17 +22,7 @@ use crate::endpoint::{Address, Endpoint};
 use crate::models::{ContainerDetail, ContainerState, ContainerSummary};
 use crate::stats::PublishedPort;
 
-/// The id of a connection guessed and not yet saved: saving gives it one.
-pub const UNSAVED_ID: &str = "00000000-0000-0000-0000-000000000000";
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Guess {
-    pub connection: Connection,
-    /// From the container's env — goes to the form, then the keychain.
-    pub password: Option<String>,
-    /// Said in the form: what the env keeps in a secret's file, left to type.
-    pub note: Option<String>,
-}
+pub use overterm_database::guess::{Guess, UNSAVED_ID};
 
 /// The kind an image is, and the port it serves on inside: the same table as
 /// its own client's, so a tool named after a database — PostgREST, an

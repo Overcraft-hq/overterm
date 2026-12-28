@@ -16,6 +16,7 @@
 pub mod brief;
 pub mod certificate;
 pub mod changes;
+pub mod database;
 pub mod detail;
 pub mod events;
 pub mod gitops;

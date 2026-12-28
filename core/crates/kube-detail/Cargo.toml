@@ -15,6 +15,8 @@ base64.workspace = true
 flate2.workspace = true
 # When a CronJob's schedule comes round, by the clocks of its zone.
 jiff.workspace = true
+# A database pod as the Database panel meets it: its image's kind and names, the connection.
+overterm-database = { path = "../database" }
 # How an Argo CD application stands, by the same rules as its own section.
 overterm-kube-gitops = { path = "../kube-gitops" }
 # How a quota's `1500m` compares with its `2`.
