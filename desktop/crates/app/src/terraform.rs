@@ -151,6 +151,8 @@ struct Module {
     reads: Vec<(EntityId, u64)>,
     again: bool,
     running: Option<Task<()>>,
+    /// The person pressed Validate while a save's ran: what that comes to is theirs too.
+    pressed: Option<WeakEntity<EditorPane>>,
     /// They are being asked.
     asking: bool,
     /// Where `fmt -check` looks for this folder, once that is known.
@@ -365,6 +367,7 @@ impl Terraforms {
         }
         if module.running.is_some() {
             module.again |= module.reads != reads;
+            module.pressed = asked.or(module.pressed.take());
             return;
         }
         (module.says, module.reads) = (Says::Running, reads);
@@ -401,7 +404,11 @@ impl Terraforms {
                 let _ = this.update(cx, |it, cx| {
                     let Some(module) = it.modules.get_mut(&folder) else { return };
                     (module.says, module.found, module.running) = (says, found, None);
-                    let again = std::mem::take(&mut module.again);
+                    let pressed = module.pressed.take();
+                    // A save's asks nothing, so a press during it is one for another.
+                    let again =
+                        std::mem::take(&mut module.again) || pressed.is_some() && asked.is_none();
+                    let asked = pressed.or(asked);
                     it.tell(&folder, &shown, cx);
                     match (carried, asked) {
                         (Some(carried), Some(pane)) => {

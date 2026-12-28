@@ -103,6 +103,33 @@ impl Desk {
         (window, editor)
     }
 
+    /// In the checkout, with nothing of whoever runs this.
+    fn git(&self, words: &[&str]) -> bool {
+        let mut git = std::process::Command::new("git");
+        let git = git.args(words).current_dir(self.folder.parent().unwrap());
+        git.env("HOME", self.editing.launch.platform.folders().path(Folder::Home));
+        git.env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "");
+        git.output().is_ok_and(|it| it.status.success())
+    }
+
+    /// Whether the checkout is a real one now.
+    fn has_git(&self) -> bool {
+        fs::remove_dir(self.folder.parent().unwrap().join(".git")).unwrap();
+        let has = self.git(&["init", "--quiet"]);
+        if !has {
+            eprintln!("not run: there is no git");
+        }
+        has
+    }
+
+    /// The repository has a provider in this folder of it.
+    fn brings(&self, folder: &str, provider: &str) {
+        let at = self.folder.parent().unwrap().join(folder).join(".terraform/x/provider");
+        fs::create_dir_all(at.parent().unwrap()).unwrap();
+        fs::write(&at, provider).unwrap();
+        assert!(self.git(&["add", "--force", folder]));
+    }
+
     /// Until it is known whether all that is there is formatted.
     fn is_checked(&self, cx: &mut TestAppContext) -> bool {
         let passes = |cx: &TestAppContext| {
@@ -302,17 +329,8 @@ fn a_folder_that_needs_an_init(cx: &mut TestAppContext) {
 #[gpui::test]
 fn providers_that_the_repository_brings(cx: &mut TestAppContext) {
     let Some(desk) = Desk::new(&[("validate.stdout", RIGHT)], cx) else { return };
-    let home = desk.editing.launch.platform.folders().path(Folder::Home).to_owned();
-    let git = |words: &[&str]| {
-        let mut git = std::process::Command::new("git");
-        let git = git.args(words).current_dir(&desk.folder);
-        // Nothing of whoever runs this.
-        git.env("HOME", &home).env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "");
-        git.output().is_ok_and(|it| it.status.success())
-    };
-    fs::remove_dir(home.join("shop/.git")).unwrap();
-    if !git(&["init", "--quiet", ".."]) {
-        return eprintln!("not run: there is no git");
+    if !desk.has_git() {
+        return;
     }
     let (window, pane) = desk.open("main.tf", "a = 1\n", cx);
     // One that an init fetched: nobody has to be asked.
@@ -323,7 +341,7 @@ fn providers_that_the_repository_brings(cx: &mut TestAppContext) {
     until("valid", cx, |cx| desk.says_now(cx) == Says::Valid);
     assert_eq!(desk.count("validate"), 1);
 
-    assert!(git(&["add", "--force", ".terraform"]));
+    assert!(desk.git(&["add", "--force", "live"]));
     save("#", window, &pane, cx);
     until("said", cx, |cx| desk.says_now(cx) == Says::Carries);
     assert!(!cx.has_pending_prompt(), "a save asks nothing");
@@ -359,26 +377,10 @@ fn providers_that_the_repository_brings(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_server_waits_for_the_same_yes(cx: &mut TestAppContext) {
     let Some(desk) = Desk::new(&[("validate.stdout", RIGHT)], cx) else { return };
-    let home = desk.editing.launch.platform.folders().path(Folder::Home).to_owned();
-    let top = home.join("shop");
-    let git = |words: &[&str]| {
-        let mut git = std::process::Command::new("git");
-        let git = git.args(words).current_dir(&top);
-        // Nothing of whoever runs this.
-        git.env("HOME", &home).env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "");
-        git.output().is_ok_and(|it| it.status.success())
-    };
-    fs::remove_dir(top.join(".git")).unwrap();
-    if !git(&["init", "--quiet"]) {
-        return eprintln!("not run: there is no git");
+    if !desk.has_git() {
+        return;
     }
-    let brings = |folder: &str| {
-        let provider = top.join(folder).join(".terraform/x/provider");
-        fs::create_dir_all(provider.parent().unwrap()).unwrap();
-        fs::write(&provider, "one").unwrap();
-        assert!(git(&["add", "--force", folder]));
-    };
-    brings("other");
+    desk.brings("other", "one");
     let waits = |pane: &Entity<EditorPane>, cx: &TestAppContext| {
         pane.read_with(cx, |it, _| it.awaits_yes())
     };
@@ -404,7 +406,7 @@ fn the_server_waits_for_the_same_yes(cx: &mut TestAppContext) {
     until("it may", cx, |cx| !waits(&pane, cx));
 
     // Another file, once the folder itself brings one: that is looked at again.
-    brings("live");
+    desk.brings("live", "one");
     let (window, net) = desk.open("net.tf", "b = 2\n", cx);
     assert!(waits(&net, cx));
     save("#", window, &net, cx);
@@ -417,6 +419,28 @@ fn the_server_waits_for_the_same_yes(cx: &mut TestAppContext) {
     assert!(detail.contains("in shop/live/.terraform, shop/other/.terraform"), "{detail}");
     cx.simulate_prompt_answer("Start");
     until("both", cx, |cx| desk.says_now(cx) == Says::Valid && !waits(&net, cx));
+}
+
+/// A save asks nothing, and a press while it is at work is still one.
+#[gpui::test]
+fn validate_pressed_while_a_saves_runs(cx: &mut TestAppContext) {
+    let says = [("validate.stdout", RIGHT), ("validate.then", "")];
+    let Some(desk) = Desk::new(&says, cx) else { return };
+    if !desk.has_git() {
+        return;
+    }
+    let (window, pane) = desk.open("main.tf", "a = 1\n", cx);
+    save("#", window, &pane, cx);
+    until("it runs", cx, |_| desk.bin.join("validate.ready").exists());
+    desk.brings("live", "one");
+    pane.update(cx, |_, cx| cx.emit(EditorEvent::Validate));
+    cx.run_until_parked();
+    desk.says("validate.go", "");
+    until("asked", cx, |cx| cx.has_pending_prompt());
+    assert_eq!(desk.count("validate"), 1);
+    cx.simulate_prompt_answer("Start");
+    until("valid", cx, |cx| desk.says_now(cx) == Says::Valid);
+    assert_eq!(desk.count("validate"), 2);
 }
 
 /// There is a repository, and git doesn't answer.

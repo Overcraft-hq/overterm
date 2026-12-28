@@ -3382,7 +3382,8 @@ formats a text and has something against it.
   `active = false` whose files are there all the same, and a link in a root that git
   doesn't have.
   The command asks, once for what is there: another file, or one written over, is asked
-  about again. Their yes is kept until the app quits. Without a repository nobody
+  about again. Their yes is kept until the app quits. Pressed during a save's validate,
+  it validates once more after that. Without a repository nobody
   brought them.
 - **terraform-ls waits for the same yes** (`Terraforms::may_start`): it starts the
   providers too, as soon as a file is open, and those of every folder in the checkout,
