@@ -7,6 +7,7 @@
 //! | `hub` | the app's Docker: one model, one reader of the use, one log of events |
 //! | `panel` | the page as a window has it |
 //! | `rail` | the rail's panel: the checkout's stack, what runs elsewhere, what went wrong there |
+//! | `switcher` | ⌃⌘P: a container or a project by a few letters, over any tab |
 //! | `slot` | the container the rail picked, in the window's place at the right |
 //! | `page` | what it shows and what the person made of it; when it reads |
 //! | `rows` | the lists: their columns, a row, the rows made from the engine's word |
@@ -16,6 +17,7 @@
 //! | `ask` | a sheet that asks for words, saying what is wrong as they are typed |
 //! | `change` | Settings… and Rename…: a container changed in place through the engine |
 //! | `files` | the detail's Files tab: a container's folders, a file saved here, files copied in, what changed |
+//! | `database` | a database container's client in a tab (`q`), its connection in the Database page (`d`) |
 //! | `inspect` | the detail's Inspect tab: the JSON, its secrets hidden, folded and searched |
 //! | `keys` | every key of its own, and the sheet of them |
 //! | `terminal` | the detail's Terminal tab: a container's shell, in no tab, kept while the window lives |
@@ -29,6 +31,7 @@ mod asking;
 mod change;
 mod clean;
 mod compose;
+mod database;
 mod files;
 mod hub;
 mod inspect;
@@ -43,6 +46,7 @@ mod rows;
 mod scout;
 mod sections;
 mod slot;
+mod switcher;
 mod terminal;
 #[cfg(test)]
 mod tests;
@@ -50,6 +54,7 @@ mod updates;
 mod verbs;
 mod view;
 
+pub use database::OpensDatabase;
 pub use hub::{Docker, Place, Wishes};
 pub use panel::{DOCKER, DockerPanel, Shells, Typed, Types, panels};
 pub use rail::{DockerRail, RAIL};

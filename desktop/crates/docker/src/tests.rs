@@ -27,11 +27,13 @@ use crate::{DOCKER, Docker, Typed};
 
 #[cfg(unix)]
 mod compose;
+mod database;
 mod rail;
 #[cfg(unix)]
 mod registry;
 #[cfg(unix)]
 mod sections;
+mod switcher;
 mod verbs;
 
 pub struct Fake {
@@ -79,6 +81,8 @@ struct Scripted {
     hub: Entity<Docker>,
     page: RefCell<Option<Entity<DockerPage>>>,
     rail: RefCell<Option<Entity<crate::rail::Rail>>>,
+    /// What `d` found, handed to the Database page.
+    found: Rc<RefCell<Vec<overterm_docker::database::guess::Guess>>>,
     typed: Rc<RefCell<Vec<Typed>>>,
     /// What the detail's Terminal tab ran.
     shelled: Rc<RefCell<Vec<Typed>>>,
@@ -124,7 +128,11 @@ impl Host for Scripted {
             shelled.borrow_mut().push(line);
             workspace.loose_terminal(None, window, cx)
         });
-        let (page, rail, slot) = crate::panels(self.hub.clone(), types, shells, window, cx);
+        let found = self.found.clone();
+        let database: crate::OpensDatabase =
+            Rc::new(move |_, guess, _, _| found.borrow_mut().push(guess));
+        let (page, rail, slot) =
+            crate::panels(self.hub.clone(), types, shells, Some(database), window, cx);
         self.page.replace(Some(page.0.clone()));
         self.rail.replace(Some(rail.0.clone()));
         // The sidebar's first is on screen from the start: never the rail.
@@ -173,6 +181,7 @@ impl Stage {
             hub: hub.clone(),
             page: RefCell::default(),
             rail: RefCell::default(),
+            found: Rc::default(),
             typed: Rc::default(),
             shelled: Rc::default(),
             told: Rc::default(),
@@ -280,6 +289,10 @@ impl Stage {
 
     pub fn typed(&self) -> Vec<Typed> {
         self.host.typed.borrow().clone()
+    }
+
+    pub fn found(&self) -> Vec<overterm_docker::database::guess::Guess> {
+        self.host.found.borrow().clone()
     }
 
     pub fn told(&self) -> Vec<overterm_agents::brief::Brief> {

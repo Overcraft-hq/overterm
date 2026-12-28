@@ -112,6 +112,8 @@ pub struct DockerPage {
     pub rail_shown: bool,
     /// The front tab's checkout, once its stack was looked for.
     pub checkout: Option<std::path::PathBuf>,
+    /// The Database page's form, where `d` leads.
+    pub opens_database: Option<crate::database::OpensDatabase>,
     _hears: [Subscription; 4],
 }
 
@@ -184,6 +186,7 @@ impl DockerPage {
             alone: false,
             rail_shown: false,
             checkout: None,
+            opens_database: None,
             _hears,
         }
     }

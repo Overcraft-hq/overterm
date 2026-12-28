@@ -17,18 +17,24 @@ pub static DOCKER: About = About {
     key: Some(("alt-cmd-p", "ctrl-shift-x p")),
     stands: Stands::Over,
     commands: &[
+        PanelCommand {
+            id: SWITCH,
+            title: "Docker Switcher",
+            key: Some(("ctrl-cmd-p", "ctrl-shift-g p")),
+        },
         PanelCommand { id: CHECK, title: "Check Images for Updates", key: None },
         PanelCommand { id: CLEAN, title: "Clean Up…", key: None },
         PanelCommand { id: EXPORT, title: "Export Docker List as CSV…", key: None },
     ],
 };
 
+const SWITCH: &str = "docker.switch";
 const CHECK: &str = "docker.checkUpdates";
 const CLEAN: &str = "docker.cleanUp";
 const EXPORT: &str = "docker.exportCSV";
 
 /// The page shown, then `does` on it.
-fn on_page(
+pub(crate) fn on_page(
     window: &mut Window,
     cx: &mut App,
     does: impl FnOnce(&mut DockerPage, &mut Window, &mut Context<DockerPage>) + 'static,
@@ -73,14 +79,16 @@ pub fn panels(
     hub: Entity<Docker>,
     types: Types,
     shells: Shells,
+    database: Option<crate::database::OpensDatabase>,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) -> (DockerPanel, crate::rail::DockerRail, crate::slot::DockerSlot) {
     let page = DockerPanel::new(hub.clone(), types.clone(), shells.clone(), window, cx);
+    page.0.update(cx, |it, _| it.opens_database = database.clone());
     let workspace = cx.weak_entity();
     let slot = cx.new(|cx| {
         let mut it = DockerPage::new(hub.clone(), workspace.clone(), types, shells, window, cx);
-        it.alone = true;
+        (it.alone, it.opens_database) = (true, database);
         it
     });
     let rail = cx.new(|cx| crate::rail::Rail::new(slot.clone(), hub, workspace, cx));
@@ -142,6 +150,7 @@ impl Panel for DockerPanel {
                 }
                 page.check_images(&images, cx);
             }),
+            SWITCH => self.0.update(cx, |it, cx| it.switch(window, cx)),
             CLEAN => on_page(window, cx, |page, window, cx| page.clean_up(false, window, cx)),
             EXPORT => on_page(window, cx, |page, _, cx| page.export_list(cx)),
             _ => {}

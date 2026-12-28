@@ -47,4 +47,4 @@ mod view;
 
 pub use console::Wishes;
 pub use hub::{Databases, Ground};
-pub use panel::{DATABASE, DatabasePanel};
+pub use panel::{DATABASE, DatabasePanel, open_found};

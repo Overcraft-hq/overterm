@@ -348,6 +348,26 @@ impl DatabasePage {
         }
     }
 
+    /// A connection found elsewhere: the saved one that is the same,
+    /// connected, else the form filled in — its password in the form's field,
+    /// for Save to put in the keychain.
+    pub fn open_found(
+        &mut self,
+        found: overterm_database::guess::Guess,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let saved = self.hub.read(cx).store().saved_like(&found.connection).cloned();
+        if let Some(saved) = saved {
+            self.listing.chosen.one(Node::Connection(saved.id.clone()));
+            self.connect(&saved, cx);
+            return self.make(cx);
+        }
+        let (hub, theme) = (self.hub.clone(), self.theme);
+        let sheet = cx.new(|cx| ConnectionSheet::found(hub, found, theme, cx));
+        self.show_form(sheet, window, cx);
+    }
+
     /// The form over the window: a new connection, or this one.
     pub fn edit(
         &mut self,
@@ -357,6 +377,15 @@ impl DatabasePage {
     ) {
         let (hub, theme) = (self.hub.clone(), self.theme);
         let sheet = cx.new(|cx| ConnectionSheet::new(hub, connection, theme, cx));
+        self.show_form(sheet, window, cx);
+    }
+
+    fn show_form(
+        &mut self,
+        sheet: Entity<ConnectionSheet>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let hears =
             here::subscribe(&sheet, window, cx, |this, _, event: &SheetEvent, window, cx| {
                 match event {

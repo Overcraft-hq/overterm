@@ -100,6 +100,28 @@ impl ConnectionSheet {
         sheet
     }
 
+    /// A connection found elsewhere, new, filled in: its password in the
+    /// form's field until Save puts it in the keychain.
+    pub fn found(
+        hub: Entity<Databases>,
+        found: overterm_database::guess::Guess,
+        theme: ChromeTheme,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut connection = found.connection;
+        // Its own, once saved: never the found one's stand-in.
+        connection.id = new_id();
+        let mut sheet = Self::new(hub, Some(connection), theme, cx);
+        (sheet.is_new, sheet.saved) = (true, crate::form::Saved::default());
+        sheet.problem = found.note;
+        if let Some(password) = found.password.filter(|it| !it.is_empty())
+            && let Some(field) = sheet.secrets.get(&SecretKind::Password)
+        {
+            field.update(cx, |it, _| it.fill(&password));
+        }
+        sheet
+    }
+
     /// A field for every row that has none yet, filled from the draft.
     fn make_fields(&mut self, cx: &mut Context<Self>) {
         let colors = FieldColors {
