@@ -6238,8 +6238,23 @@ window and over a real one, the app one fresh isolated run a scenario:
 - `settle(most)`: the app run until it has nothing left to do.
 - `platform()`: the isolated run it is.
 
-Until the window gives it, the runner is tried against a stand-in
-(`tests/runner.rs`), and `app::smoke` is the shape a scenario takes.
+**Without a screen it is the app's own** (`desktop/crates/app/src/e2e.rs`): each
+scenario gets a fresh `TestAppContext`, an isolated `Editing` and its first
+window, bash where there is one (its integration says the folder). `cargo test
+-p overterm-app e2e::` runs `app` and `window`; `OVERTERM_E2E=window::splits`
+(or an area, or `*`) picks others. The window describes itself
+(`Workspace::describe`, `overterm-window`'s `described.rs`): ids are the code's
+numbers while the window lives (`tab.<n>`, `island.<n>`, `pane.<n>`), a panel's
+by its id (`panel.<id>`, `icon.<id>` its icon in the rail, `aside.<id>`,
+`page.<id>`), `menu.<label>` a line of the open menu, `answer.<n>` a button of
+what the window asks inline, and `prompt.<label>` a button of what the system
+asks (the test window's prompt). `tab.<n>.close`, `.menu` and `.mark` are its ×,
+a right press and a ⌘-press. Every window is a root, the front one `[front]`:
+the driver takes a new window as the front one, as the system does, and
+advances the app's clock with the real one while it settles, so that what
+waits a second (the session's write) waits one. A real window's driver, and
+with it the scenarios that say `.window()`, is still to come; the runner's
+stand-in (`tests/runner.rs`) stays.
 
 ## CI
 
