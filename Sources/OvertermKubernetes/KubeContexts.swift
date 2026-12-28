@@ -131,6 +131,10 @@ package struct KubeContextList: Equatable, Sendable {
     package var files: [URL] = []
     /// What couldn't be read, by file — never a value from one.
     package var problems: [String] = []
+    /// The files `problems` are about, by path: which file is broken is
+    /// matched on this, never on the words (`/work/config` isn't
+    /// `/work/config backup.yaml`).
+    package var problemFiles: [String] = []
 
     package init(contexts: [KubeContext] = [], current: String? = nil, files: [URL] = [], problems: [String] = []) {
         self.contexts = contexts
@@ -170,15 +174,21 @@ package struct KubeContextList: Equatable, Sendable {
         var configs: [Kubeconfig] = []
         var read: [URL] = []
         var problems: [String] = []
+        var problemFiles: [String] = []
         for file in files {
             if guarded, KubeconfigSources.isUsersOwn(file, home: home) {
                 problems.append("\(file.path) is the user's own kubeconfig; an isolated run never reads it.")
+                problemFiles.append(file.path)
                 continue
             }
             switch Self.read(file) {
             case .missing: continue
-            case .unreadable: problems.append("\(file.path) couldn't be read.")
-            case .another: problems.append("\(file.path) isn't a kubeconfig Overterm can read.")
+            case .unreadable:
+                problems.append("\(file.path) couldn't be read.")
+                problemFiles.append(file.path)
+            case .another:
+                problems.append("\(file.path) isn't a kubeconfig Overterm can read.")
+                problemFiles.append(file.path)
             case .kubeconfig(let config):
                 configs.append(config)
                 read.append(file)
@@ -187,6 +197,7 @@ package struct KubeContextList: Equatable, Sendable {
         var list = resolve(configs, settings: settings)
         list.files = read
         list.problems = problems
+        list.problemFiles = problemFiles
         return list
     }
 

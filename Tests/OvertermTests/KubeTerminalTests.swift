@@ -357,6 +357,20 @@ final class KubeTerminalTests: XCTestCase {
         XCTAssertTrue(lost.lost?.reason.contains("own.yaml") == true, "\(String(describing: lost.lost))")
     }
 
+    /// Another file whose name begins with the pinned one's is broken: the
+    /// pinned file still reads, and the pin holds.
+    func testABrokenFileNamedLikeThePinnedOneLeavesThePin() throws {
+        let files = KubeTerminalFiles(folder: dir.appendingPathComponent("Contexts"))
+        let own = try kubeconfig("own.yaml")
+        let backup = dir.appendingPathComponent("own.yaml backup.yaml")
+        try "contexts: [unclosed\n".write(to: backup, atomically: true, encoding: .utf8)
+        var saved = pin("fake-dev")
+        saved.kubeconfigs = [own.path]
+        let listed = list([own, backup])
+        XCTAssertEqual(listed.problemFiles, [backup.path])
+        XCTAssertNotNil(KubeTerminalRestore.pane(saved, list: listed, kubeconfigs: [own, backup], files: files, guarded: true, home: home).pin)
+    }
+
     func testARestoredPinIsTheContextAsItIsNowNotAsSaved() throws {
         let files = KubeTerminalFiles(folder: dir.appendingPathComponent("Contexts"))
         let now = try kubeconfig("now.yaml")
