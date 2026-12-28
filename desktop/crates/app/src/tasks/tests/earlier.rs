@@ -73,8 +73,11 @@ fn they_are_looked_for_in_every_worktree(cx: &mut TestAppContext) {
     let rig = Rig::new(cx);
     let worktree = rig.beside("cart");
     let own = worktree.canonicalize().unwrap_or(worktree);
-    // As Claude Code names it: its logs are found by that.
-    let project = own.to_string_lossy().replace(|it: char| !it.is_ascii_alphanumeric(), "-");
+    // As Claude Code names it, which knows nothing of the `\\?\` that Windows puts before a
+    // real path: its logs are found by that.
+    let own = own.to_string_lossy();
+    let own = own.strip_prefix(r"\\?\").unwrap_or(&own);
+    let project = own.replace(|it: char| !it.is_ascii_alphanumeric(), "-");
     let log = rig.home.join(".claude/projects").join(project);
     std::fs::create_dir_all(&log).unwrap();
     let line = serde_json::json!({"type": "user", "cwd": own, "sessionId": ID,
