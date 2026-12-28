@@ -800,6 +800,8 @@ pub fn workspace(
             for document in documents {
                 document.update(cx, |document, cx| document.prefer(settings, window, cx));
             }
+            // What it asks for as it draws may be another.
+            cx.notify();
         },
     )
     .detach();

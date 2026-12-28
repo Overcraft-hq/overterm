@@ -178,11 +178,20 @@ fn what_is_set_holds_and_the_rest_is_by_default(cx: &mut TestAppContext) {
     assert_eq!(wishes(&bench, cx), Wishes { lines: 500, ..Wishes::default() });
     let others = r#"{
         "general.confirmClose": "whenRunning", "general.closeGrace": 0,
-        "general.newTabDirectory": "home"
+        "general.newTabDirectory": "home", "notifications.longCommandSeconds": 60,
+        "appearance.unfocusedPaneDim": 0.5, "terminal.bell": "sound"
     }"#;
     let others = Bench::new(others, cx);
     let grace = Duration::ZERO;
-    let wanted = Wishes { asks_always: false, grace, lines: 2000, opens_at_home: true };
+    let wanted = Wishes {
+        asks_always: false,
+        grace,
+        lines: 2000,
+        opens_at_home: true,
+        bell: Bell { marks: false, sounds: true },
+        long_command: Duration::from_secs(60),
+        dim: 0.5,
+    };
     assert_eq!(wishes(&others, cx), wanted);
     let without = Bench::new(r#"{ "general.restoreTabs": false }"#, cx);
     let restores = without.settings.read_with(cx, |it, _| it.restores());

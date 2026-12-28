@@ -34,8 +34,6 @@ use crate::workspace::Workspace;
 
 /// The bar of a pane is this high.
 pub(crate) const BAR: Pixels = px(38.0);
-/// The terminal's ground over a pane without the keyboard: this much of it.
-pub(crate) const DIM: f32 = 0.35;
 /// How far from its line, on either side, a divider is held.
 const GRAB: f32 = 4.0;
 
@@ -442,7 +440,7 @@ impl Workspace {
         let dim = (tab.zoomed.is_none() && tab.focused != id).then(|| {
             let over = div().absolute().top_0().left_0().size_full();
             over.debug_selector(move || format!("dim {}", id.number()))
-                .bg(self.theme.term.opacity(DIM))
+                .bg(self.theme.term.opacity(self.host.wishes(cx).dim))
         });
         let drawn = div()
             .debug_selector(move || format!("pane {}", id.number()))

@@ -2082,6 +2082,11 @@ the app depends on it.
   `whenRunning` closes unasked what nobody would miss. Whatever runs is asked
   about still, and so are closed tabs that run out their time and would end with
   the window.
+- **What a tab has to tell** (`Host::wishes` too, asked as it happens):
+  `terminal.bell` marks the tab nobody looks at, sounds in the one in front by
+  the system's own sound, or both; a muted tab makes none.
+  `notifications.longCommandSeconds` is from when a command's end is news, and
+  `appearance.unfocusedPaneDim` how dark the panes without the keyboard are.
 - **A test and an isolated run have a file of their own**, in their own folder.
 
 **The keys** are in `keybindings.json` beside it, as in the Swift app: `{ "key":

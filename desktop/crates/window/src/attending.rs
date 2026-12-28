@@ -17,7 +17,7 @@ use overterm_agents::question::Asks;
 use overterm_agents::watch::{EVERY, is_read};
 use overterm_layout::{Activity, PaneId, Tab, TabId};
 
-use crate::pane::{Moment, Pane};
+use crate::pane::{Moment, Pane, Wishes};
 use crate::wanted::known;
 use crate::workspace::Workspace;
 
@@ -85,7 +85,13 @@ impl Workspace {
             self.unlook(pane, window, cx);
         }
         let Some(id) = self.tabs.of_pane(pane).map(|it| it.id) else { return };
-        let (how, now) = (Listening::new(self.is_seen(id, window)), now(cx));
+        let (visible, now) = (self.is_seen(id, window), now(cx));
+        let Wishes { bell, long_command, .. } = self.host.wishes(cx);
+        let how = Listening { visible, long_command, bell_marks: bell.marks };
+        let is_muted = self.tabs.get(id).is_some_and(|it| it.muted);
+        if event == Event::Bell && bell.sounds && visible && !is_muted {
+            self.host.rings(window);
+        }
         let was_working = self.attention.get(&id).is_some_and(Attention::is_working);
         let is_over = event.ends_a_turn(was_working);
         self.by(pane, id, |it| it.hear(event, how, now), cx);

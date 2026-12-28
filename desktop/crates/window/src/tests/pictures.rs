@@ -870,7 +870,7 @@ fn splits(dark: bool) {
     let ground = |picture: &RgbaImage| count(picture, area, width, theme.card);
     assert!(ground(&all) > 10_000, "the panes have no bars");
     let asks = theme.card.blend(color(status::WAITING).opacity(0.18));
-    let asks = asks.blend(theme.term.opacity(crate::splits::DIM));
+    let asks = asks.blend(theme.term.opacity(crate::Wishes::default().dim));
     let left = Bounds::new(area.origin, size(area.size.width / 2.0, px(38.0)));
     assert!(count(&all, left, width, asks) > 1000, "the pane doesn't say that it asks");
     does(&mut shot, Action::ToggleSplitZoom);
@@ -948,7 +948,7 @@ fn comes_back(dark: bool) {
     // Its pane isn't the one with the keyboard.
     let under = Hsla::from(gpui::rgb(0x0c78c8));
     let theme = shot.update(|it, _, _| it.theme);
-    let dimmed = under.blend(theme.term.opacity(crate::splits::DIM));
+    let dimmed = under.blend(theme.term.opacity(crate::Wishes::default().dim));
     assert!(count(&picture, area, width, dimmed) > 100, "what was printed isn't there");
 }
 

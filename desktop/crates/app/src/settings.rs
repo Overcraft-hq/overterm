@@ -33,7 +33,7 @@ use overterm_settings::held::banner_lines;
 use overterm_settings::schema::SPECS;
 use overterm_settings::store::Store;
 use overterm_settings::value::Value;
-use overterm_window::{Corner, Question, Wishes, Workspace};
+use overterm_window::{Bell, Corner, Question, Wishes, Workspace};
 
 use disk::{Disk, OWN};
 pub use keys::Keys;
@@ -326,7 +326,18 @@ impl Settings {
             grace: Duration::from_secs(self.number("general.closeGrace") as u64),
             lines: self.lines(),
             opens_at_home: self.word("general.newTabDirectory") == "home",
+            bell: self.bell(),
+            long_command: Duration::from_secs(
+                self.number("notifications.longCommandSeconds") as u64
+            ),
+            dim: self.number("appearance.unfocusedPaneDim") as f32,
         }
+    }
+
+    fn bell(&self) -> Bell {
+        let does = self.word("terminal.bell");
+        let is = |it: &str| does == it || does == "both";
+        Bell { marks: is("mark"), sounds: is("sound") }
     }
 
     pub fn activity(&self) -> overterm_activity_page::Wishes {
