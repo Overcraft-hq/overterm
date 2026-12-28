@@ -307,6 +307,7 @@ fn another_workspace_is_chosen(cx: &mut TestAppContext) {
 const STATE: &str = r#"{"format_version":"1.0","values":{
     "outputs":{"cluster":{"sensitive":false,"type":"string",
             "value":"arn:aws:eks:eu-west-1:000000000000:cluster/acme-dev"},
+        "db_endpoint":{"sensitive":false,"type":"string","value":"shop.acme.test:5432"},
         "hook":{"sensitive":true,"type":"string","value":"https://acme.test/acme-hunter2"},
         "password":{"sensitive":true,"type":"string","value":"acme-hunter2"},
         "url":{"sensitive":false,"type":"string","value":"https://acme.test"}},
@@ -369,10 +370,14 @@ fn an_output_leads_to_what_it_names(cx: &mut TestAppContext) {
     assert_eq!(said.matches("Web(").count(), 1, "of a sensitive one nothing: {said}");
     assert!(!said.contains(SECRET), "{said}");
     stage.click("Open url");
+    stage.click("Database db_endpoint");
     stage.click("Kubernetes cluster");
     let led = stage.asked.led.borrow().clone();
-    let [Opens::Web(address), Opens::Cluster(cluster)] = &led[..] else { panic!("{led:?}") };
+    let [Opens::Web(address), Opens::Database(database), Opens::Cluster(cluster)] = &led[..] else {
+        panic!("{led:?}")
+    };
     assert_eq!(address, "https://acme.test");
+    assert_eq!((&*database.host, database.port), ("shop.acme.test", Some(5432)));
     assert_eq!(cluster.name.as_deref(), Some("acme-dev"));
 }
 

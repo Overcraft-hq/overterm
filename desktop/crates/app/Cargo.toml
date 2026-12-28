@@ -44,6 +44,7 @@ overterm-disk = { path = "../../../core/crates/disk" }
 overterm-disk-page = { path = "../disk" }
 # Not used in code: its build script says where it put DuckDB's library (build.rs).
 overterm-database-duckdb = { path = "../../../core/crates/database-duckdb" }
+overterm-database = { path = "../../../core/crates/database" }
 overterm-database-page = { path = "../db" }
 overterm-api-page = { path = "../api" }
 overterm-browser = { path = "../../../core/crates/browser" }

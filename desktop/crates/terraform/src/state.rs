@@ -224,6 +224,10 @@ impl PlanView {
                 let service = cluster.service.name();
                 ("Kubernetes", format!("Show this {service} cluster on the Kubernetes page"))
             }
+            Opens::Database(it) => {
+                let words = "without a user or a password: those are typed there";
+                ("Database", format!("Open {} as a database connection, {words}", it.host))
+            }
         };
         let (opens, id) = (opens.clone(), format!("{words} {output}"));
         let (selector, hovered) = (id.clone(), theme.row_hovered);
@@ -268,7 +272,10 @@ impl PlanView {
                         .when(!is_masked, |it| it.font(plain()).text_color(theme.text2))
                         .child(value.clone()),
                 )
-                .children(opens.iter().map(|it| self.leads(name, it, cx)))
+                .children({
+                    let there = opens.iter().filter(|it| self.around.has(it, cx));
+                    there.map(|it| self.leads(name, it, cx)).collect::<Vec<_>>()
+                })
                 .into_any_element(),
             StateLine::Object { address, says, is_open } => {
                 let (hovered, pressed) = (theme.row_hovered, address.clone());

@@ -115,6 +115,10 @@ impl Around for Asked {
         self.opened.borrow_mut().push((file.to_owned(), line));
     }
 
+    fn has(&self, _: &Opens, _: &App) -> bool {
+        true
+    }
+
     fn go_to(&self, _: &mut Workspace, opens: &Opens, _: &mut Window, _: &mut Context<Workspace>) {
         self.led.borrow_mut().push(opens.clone());
     }

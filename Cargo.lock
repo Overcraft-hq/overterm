@@ -5158,6 +5158,7 @@ dependencies = [
  "overterm-checkpoints",
  "overterm-checkpoints-view",
  "overterm-command-line",
+ "overterm-database",
  "overterm-database-duckdb",
  "overterm-database-page",
  "overterm-disk",

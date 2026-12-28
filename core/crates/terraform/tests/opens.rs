@@ -1,6 +1,6 @@
 //! What an output leads to.
 
-use overterm_terraform::opens::{Cluster, Opens, Service, opens};
+use overterm_terraform::opens::{Cluster, Database, Engine, Opens, Service, opens};
 use overterm_terraform::state::Output;
 use overterm_terraform::value::Value;
 
@@ -36,7 +36,7 @@ fn an_address_of_the_web_opens_and_nothing_that_only_looks_like_one() {
         "https://acme.example\\@other.example",
         "https://acme.example/\u{2022}\u{2022}",
         "acme.example",
-        "postgres://acme.example/db",
+        "ftp://acme.example/db",
     ] {
         assert_eq!(of(other), [], "{other}");
     }
@@ -54,6 +54,46 @@ fn of_what_is_sensitive_nothing_is_said() {
         ("url".into(), text("https://acme.example")),
     ]);
     assert_eq!(opens(&output("api", part)), [Opens::Web("https://acme.example".into())]);
+}
+
+#[test]
+fn a_database_is_known_by_its_scheme_or_by_what_it_is_called() {
+    let of = |name: &str, value| opens(&output(name, value));
+    let database = |path: &str, engine, host: &str, port, name: Option<&str>| {
+        let (path, host, name) = (path.into(), host.into(), name.map(Into::into));
+        Opens::Database(Database { path, engine, host, port, name })
+    };
+    let host = "shop.abc.eu-west-1.rds.amazonaws.com";
+    // Who it is for is left behind.
+    let said = of("dsn", text(&format!("postgres://acme:hunter2@{host}:5433/shop?sslmode=on")));
+    assert_eq!(said, [database("dsn", Engine::Postgres, host, Some(5433), Some("shop"))]);
+    assert!(!format!("{said:?}").contains("hunter2"));
+    let said = of("endpoint", text(&format!("{host}:3306")));
+    assert_eq!(said, [database("endpoint", Engine::Mysql, host, Some(3306), None)]);
+    let said = of("aurora_mysql_writer", text("Shop.Acme.Example"));
+    let expected = database("aurora_mysql_writer", Engine::Mysql, "shop.acme.example", None, None);
+    assert_eq!(said, [expected]);
+    let port = ("port".to_owned(), Value::Number("5439".into()));
+    let value = Value::Object(vec![("host".into(), text("shop.acme.example")), port]);
+    let expected = database("db.host", Engine::Redshift, "shop.acme.example", Some(5439), None);
+    assert_eq!(of("db", value), [expected]);
+    for (name, other) in [
+        ("db_name", "shop.v1"),
+        ("api_endpoint", "shop.acme.example"),
+        ("db_host", "shop"),
+        ("db_host", "shop.acme.example:0"),
+        ("db_host", "shop.acme.example -x"),
+        ("db_host", "-shop.acme.example"),
+        ("db_url", "postgres://shop.acme.example:x/db"),
+        ("db_url", "postgres://a b@shop.acme .example/db"),
+        ("db_url", "redis://shop.acme.example"),
+        ("db_url", "postgres://acme:\u{2022}\u{2022}@shop.acme.example/db"),
+    ] {
+        assert_eq!(of(name, text(other)), [], "{name} {other}");
+    }
+    // Of a name that isn't a plain word nothing is kept.
+    let odd = of("url", text("mysql://shop.acme.example/a%20b"));
+    assert_eq!(odd, [database("url", Engine::Mysql, "shop.acme.example", None, None)]);
 }
 
 #[test]

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use gpui::{Context, Window};
+use gpui::{App, Context, Window};
 use overterm_terraform::opens::Opens;
 use overterm_window::Workspace;
 
@@ -17,8 +17,10 @@ pub trait Around {
         cx: &mut Context<Workspace>,
     );
 
-    /// To what an output of a state leads. A database's host has no page here yet, and an
-    /// address no browser of the app's own: that is said here once there is.
+    /// Whether there is a place for it: a feature may be turned off.
+    fn has(&self, opens: &Opens, cx: &App) -> bool;
+
+    /// To what an output of a state leads.
     fn go_to(
         &self,
         workspace: &mut Workspace,
