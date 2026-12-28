@@ -1,0 +1,55 @@
+{"answer":{"shell":"\"hello\""},"input":{"type":"string","value":"hello"}}
+{"answer":{"shell":"\"hello\""},"input":{"type":"symbol","value":"hello"}}
+{"answer":{"shell":"\"hello\""},"input":{"type":"","value":"hello"}}
+{"answer":{"shell":"\"hello\""},"input":{"type":"mixed","value":"hello"}}
+{"answer":{"shell":"\"hello\""},"input":{"type":"null","value":"hello"}}
+{"answer":{"shell":"\"hello\""},"input":{"type":"undefined","value":"hello"}}
+{"answer":{"refused":"“hello” isn't a object — write it as the shell writes one: { \"a\": 1 }."},"input":{"type":"object","value":"hello"}}
+{"answer":{"shell":"42"},"input":{"type":"int","value":"  42 "}}
+{"answer":{"shell":"NumberLong(\"42\")"},"input":{"type":"long","value":"  42 "}}
+{"answer":{"shell":"42.0"},"input":{"type":"double","value":"  42 "}}
+{"answer":{"shell":"NumberDecimal(\"42\")"},"input":{"type":"decimal","value":"  42 "}}
+{"answer":{"shell":"\"  42 \""},"input":{"type":"string","value":"  42 "}}
+{"answer":{"shell":"42"},"input":{"type":"","value":"  42 "}}
+{"answer":{"shell":"4.5"},"input":{"type":"int","value":"4.5"}}
+{"answer":{"shell":"4.5"},"input":{"type":"double","value":"4.5"}}
+{"answer":{"shell":"NumberDecimal(\"4.5\")"},"input":{"type":"decimal","value":"4.5"}}
+{"answer":{"shell":"4.5"},"input":{"type":"long","value":"4.5"}}
+{"answer":{"shell":"NumberLong(\"99999999999\")"},"input":{"type":"int","value":"99999999999"}}
+{"answer":{"shell":"NumberLong(\"99999999999\")"},"input":{"type":"long","value":"99999999999"}}
+{"answer":{"shell":"ObjectId(\"65f1a2b3c4d5e6f708192a3b\")"},"input":{"type":"objectId","value":"65f1a2b3c4d5e6f708192a3b"}}
+{"answer":{"shell":"\"65f1a2b3c4d5e6f708192a3b\""},"input":{"type":"string","value":"65f1a2b3c4d5e6f708192a3b"}}
+{"answer":{"shell":"ObjectId(\"65f1a2b3c4d5e6f708192a3b\")"},"input":{"type":"objectId","value":"ObjectId(\"65f1a2b3c4d5e6f708192a3b\")"}}
+{"answer":{"shell":"ObjectId(\"65f1a2b3c4d5e6f708192a3b\")"},"input":{"type":"mixed","value":"ObjectId(\"65f1a2b3c4d5e6f708192a3b\")"}}
+{"answer":{"shell":"ISODate(\"2026-01-31T09:30:00.000Z\")"},"input":{"type":"date","value":"2026-01-31T09:30:00Z"}}
+{"answer":{"shell":"ISODate(\"2026-01-31T00:00:00.000Z\")"},"input":{"type":"date","value":"2026-01-31"}}
+{"answer":{"refused":"“not a date” isn't a date — write it as the shell writes one: 2026-01-31T09:30:00Z."},"input":{"type":"date","value":"not a date"}}
+{"answer":{"refused":"“not a date” isn't a int — write it as the shell writes one: 42."},"input":{"type":"int","value":"not a date"}}
+{"answer":{"refused":"“not a date” isn't a bool — write it as the shell writes one: true or false."},"input":{"type":"bool","value":"not a date"}}
+{"answer":{"refused":"“not a date” isn't a objectId — write it as the shell writes one: ObjectId(\"65f1…\") or its 24 hex digits."},"input":{"type":"objectId","value":"not a date"}}
+{"answer":{"refused":"“not a date” isn't a uuid — write it as the shell writes one: its shell form, or \"text\" in quotes."},"input":{"type":"uuid","value":"not a date"}}
+{"answer":{"refused":"“not a date” isn't a object — write it as the shell writes one: { \"a\": 1 }."},"input":{"type":"object","value":"not a date"}}
+{"answer":{"refused":"“not a date” isn't a array — write it as the shell writes one: [1, \"two\"]."},"input":{"type":"array","value":"not a date"}}
+{"answer":{"refused":"“not a date” isn't a long — write it as the shell writes one: 42."},"input":{"type":"long","value":"not a date"}}
+{"answer":{"refused":"“not a date” isn't a double — write it as the shell writes one: 4.5."},"input":{"type":"double","value":"not a date"}}
+{"answer":{"refused":"“not a date” isn't a decimal — write it as the shell writes one: its shell form, or \"text\" in quotes."},"input":{"type":"decimal","value":"not a date"}}
+{"answer":{"refused":"“not a date” isn't a regex — write it as the shell writes one: its shell form, or \"text\" in quotes."},"input":{"type":"regex","value":"not a date"}}
+{"answer":{"shell":"true"},"input":{"type":"bool","value":"true"}}
+{"answer":{"shell":"true"},"input":{"type":"","value":"true"}}
+{"answer":{"shell":"false"},"input":{"type":"bool","value":"false"}}
+{"answer":{"refused":"“TRUE” isn't a bool — write it as the shell writes one: true or false."},"input":{"type":"bool","value":"TRUE"}}
+{"answer":{"shell":"{ \"a\": 1, \"b\": [1, 2] }"},"input":{"type":"object","value":"{ \"a\": 1, b: [1, 2] }"}}
+{"answer":{"shell":"{ \"a\": 1, \"b\": [1, 2] }"},"input":{"type":"mixed","value":"{ \"a\": 1, b: [1, 2] }"}}
+{"answer":{"shell":"[1, \"two\"]"},"input":{"type":"array","value":"[1, \"two\"]"}}
+{"answer":{"shell":"UUID(\"123e4567-e89b-12d3-a456-426614174000\")"},"input":{"type":"uuid","value":"123e4567-e89b-12d3-a456-426614174000"}}
+{"answer":{"shell":"NumberDecimal(\"1.50\")"},"input":{"type":"decimal","value":"1.50"}}
+{"answer":{"shell":"NumberLong(\"5\")"},"input":{"type":"mixed","value":"NumberLong(\"5\")"}}
+{"answer":{"shell":"\"quoted\""},"input":{"type":"","value":"\"quoted\""}}
+{"answer":{"shell":"\"\""},"input":{"type":"string","value":""}}
+{"answer":{"refused":"“” isn't a int — write it as the shell writes one: 42."},"input":{"type":"int","value":""}}
+{"answer":{"shell":"\"\""},"input":{"type":"","value":""}}
+{"answer":{"shell":"\"\""},"input":{"type":"null","value":""}}
+{"answer":{"refused":"“1 2” isn't a int — write it as the shell writes one: 42."},"input":{"type":"int","value":"1 2"}}
+{"answer":{"shell":"\"1 2\""},"input":{"type":"mixed","value":"1 2"}}
+{"answer":{"shell":"-7"},"input":{"type":"int","value":"-7"}}
+{"answer":{"shell":"NumberLong(\"-7\")"},"input":{"type":"long","value":"-7"}}

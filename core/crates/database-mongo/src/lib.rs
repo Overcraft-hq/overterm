@@ -15,6 +15,7 @@
 //! row each, their top-level fields as columns.
 
 pub mod dns;
+pub mod edit;
 pub mod monitor;
 mod page;
 pub mod wire;
