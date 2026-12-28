@@ -13,6 +13,7 @@ jiff.workspace = true
 overterm-docker = { path = "../../../core/crates/docker" }
 overterm-field = { path = "../field" }
 overterm-fonts = { path = "../fonts" }
+overterm-log-pane = { path = "../logs" }
 overterm-logs = { path = "../../../core/crates/logs" }
 overterm-net = { path = "../../../core/crates/net" }
 overterm-platform = { path = "../../../core/crates/platform" }

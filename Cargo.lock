@@ -5651,6 +5651,7 @@ dependencies = [
  "overterm-docker",
  "overterm-field",
  "overterm-fonts",
+ "overterm-log-pane",
  "overterm-logs",
  "overterm-net",
  "overterm-platform",
@@ -6032,6 +6033,20 @@ dependencies = [
  "overterm-git",
  "serde_json",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-log-pane"
+version = "0.0.0"
+dependencies = [
+ "gpui",
+ "jiff 1.1.1",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-logs",
+ "overterm-resource-list",
+ "overterm-window",
+ "regex",
 ]
 
 [[package]]

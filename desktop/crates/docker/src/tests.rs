@@ -17,6 +17,7 @@ use overterm_docker::endpoint::Endpoint;
 use overterm_docker::fake::{FakeContainer, FakeEngine};
 use overterm_docker::model::{DockerModel, Options};
 use overterm_docker::usage::{Timing, UsageMonitor};
+use overterm_log_pane::Following;
 use overterm_net::Net;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
@@ -413,10 +414,16 @@ fn a_log_is_followed_only_while_its_tab_shows(cx: &mut TestAppContext) {
     assert_eq!(stage.asked("/logs"), 0);
     stage.choose("shop-web-1");
     stage.keys("l");
-    stage.until("its lines", |it| it.update(|it, _, _| it.logs.feed.lines().len()) == 2);
-    let lines = stage.update(|it, _, _| {
-        it.logs.feed.lines().iter().map(|it| it.message.clone()).collect::<Vec<_>>()
+    let count = |it: &DockerPage, cx: &gpui::App| it.logs.pane.read(cx).feed().lines().len();
+    stage.until("its lines", |it| it.update(|it, _, cx| count(it, cx)) == 2);
+    let lines = stage.update(|it, _, cx| {
+        let pane = it.logs.pane.read(cx);
+        pane.feed().lines().iter().map(|it| it.message.clone()).collect::<Vec<_>>()
     });
+    assert_eq!(
+        stage.update(|it, _, cx| it.logs.pane.read(cx).following().clone()),
+        Following::Following
+    );
     assert_eq!(lines, ["listening on :80", "error: no favicon"]);
     assert_eq!(stage.asked("/containers/w1/logs"), 1);
     stage.update(|it, _, cx| it.set_tab(Tab::Overview, cx));
