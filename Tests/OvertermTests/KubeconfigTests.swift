@@ -310,6 +310,24 @@ final class KubeconfigTests: XCTestCase {
         }
     }
 
+    /// A plain value's next lines are more of it, a quote there a word; an
+    /// anchor or a tag comes before a `{…}`; a quoted value on the next line
+    /// of a `{…}` is taken whole.
+    func testPlainLinesPropertiesAndQuotesOnTheNextLine() throws {
+        let continued = "users:\n- name: a\n  user:\n    exec:\n      installHint: Run\n        'login\n    token: s3cret-one\n"
+        XCTAssertFalse(Kubeconfig.redacted(continued).contains("s3cret"), Kubeconfig.redacted(continued))
+        XCTAssertTrue(Kubeconfig.redacted(continued).contains("'login"))
+        for property in ["&auth", "!!map", "&auth !!map"] {
+            let text = "users:\n- name: a\n  user: \(property) {token: s3cret-two}\n"
+            XCTAssertFalse(Kubeconfig.redacted(text).contains("s3cret"), Kubeconfig.redacted(text))
+        }
+        let next = "users:\n- name: a\n  user: {password:\n    \"part1}s3cret\", username: admin}\ncontexts:\n- name: c\n  context: {cluster: x, user: a}\n"
+        let redacted = Kubeconfig.redacted(next)
+        XCTAssertFalse(redacted.contains("s3cret"), redacted)
+        XCTAssertTrue(redacted.contains("username: admin}"), redacted)
+        XCTAssertEqual(try XCTUnwrap(Kubeconfig.parse(next), redacted).contexts.map(\.name), ["c"])
+    }
+
     /// `./bin/login` is beside the kubeconfig, as kubectl has it; a bare name is on the PATH.
     func testAPluginsRelativePathIsFromItsFile() throws {
         func command(_ written: String, file: URL?) throws -> String? {

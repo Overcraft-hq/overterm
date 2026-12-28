@@ -141,6 +141,9 @@ package struct Kubeconfig: Equatable, Sendable {
         private var begins = true
         /// The lines of a block (`|`, `>`) are those further in than this.
         private var block: Int?
+        /// A plain value goes on: its line's indentation. A line further in
+        /// is more of it, where a quote is a word (`hint: Run\n  'login`).
+        private var plain: Int?
 
         var isInWords: Bool { quote != nil || isComment }
 
@@ -162,13 +165,24 @@ package struct Kubeconfig: Equatable, Sendable {
                     } else if now == quote {
                         if quote == unit("'"), next == quote { at += 1 } else { self.quote = nil }
                     }
-                } else if now == unit("\n") || now == unit("\r") {
-                    (isComment, begins) = (false, true)
+                } else if now == unit("\r") {
+                    isComment = false
+                } else if now == unit("\n") {
+                    isComment = false
                     passBlock(units)
+                    if let plain, depth == 0, at + 1 < units.count, continuesPlain(units, from: at + 1, beyond: plain) {
+                        begins = false
+                    } else {
+                        (plain, begins) = (nil, true)
+                    }
                 } else if isComment || now == unit(" ") || now == unit("\t") {
                     // Nothing begins or ends by them.
                 } else if now == unit("#"), at == 0 || [unit(" "), unit("\t"), unit("\n"), unit("\r")].contains(units[at - 1]) {
                     isComment = true
+                } else if begins, now == unit("&") || now == unit("!") {
+                    // An anchor or a tag (`&auth`, `!!map`): the value comes after it.
+                    let ends = [unit(" "), unit("\t"), unit("\n"), unit("\r"), unit(","), unit("{"), unit("}"), unit("["), unit("]")]
+                    while at + 1 < min(place, units.count), !ends.contains(units[at + 1]) { at += 1 }
                 } else if begins, now == unit("\"") || now == unit("'") {
                     (quote, begins) = (now, false)
                 } else if now == unit("{") || now == unit("["), begins || depth > 0 {
@@ -178,16 +192,27 @@ package struct Kubeconfig: Equatable, Sendable {
                 } else if now == unit(","), depth > 0 {
                     begins = true
                 } else if now == unit(":"), isBeforeSpace || depth > 0 {
-                    begins = true
+                    // What came before was a key, not a value.
+                    (begins, plain) = (true, nil)
                 } else if now == unit("-") || now == unit("?"), begins, isBeforeSpace {
                     // A sequence's, or a key's: what it is of comes after.
                 } else if begins, depth == 0, now == unit("|") || now == unit(">") {
                     (block, begins) = (indentation(units, of: at, dashes: true), false)
                 } else {
+                    if begins, depth == 0, block == nil { plain = indentation(units, of: at, dashes: true) }
                     begins = false
                 }
                 at += 1
             }
+        }
+
+        /// Whether the line at `start` is more of a plain value whose line
+        /// is indented `indent`: further in, or blank.
+        private func continuesPlain(_ units: [UInt16], from start: Int, beyond indent: Int) -> Bool {
+            var at = start
+            while at < units.count, units[at] == 32 || units[at] == 9 { at += 1 }
+            if at >= units.count || units[at] == 10 || units[at] == 13 { return true }
+            return at - start > indent && units[at] != 35  // not a comment
         }
 
         /// At a line's end: past a block's lines, whose quotes and brackets are words.
@@ -221,9 +246,10 @@ package struct Kubeconfig: Equatable, Sendable {
         let (lineFeed, carriageReturn, space) = (unit("\n"), unit("\r"), unit(" "))
         func lineEnd(_ at: Int) -> Int { units[at...].firstIndex { $0 == lineFeed || $0 == carriageReturn } ?? units.count }
         let line = lineEnd(start)
-        if start < line, units[start] == unit("\"") || units[start] == unit("'") {
-            let quote = units[start]
-            var at = start + 1
+        /// The end of the quoted value that opens at `open`; nil when it never closes.
+        func quoted(_ open: Int) -> Int? {
+            let quote = units[open]
+            var at = open + 1
             while at < units.count {
                 if quote == unit("\""), units[at] == unit("\\") {
                     at += 2
@@ -235,9 +261,15 @@ package struct Kubeconfig: Equatable, Sendable {
                     return at + 1
                 }
             }
-            return line
+            return nil
         }
+        if start < line, units[start] == unit("\"") || units[start] == unit("'") { return quoted(start) ?? line }
         guard let column else {
+            // In a {…} the value may begin on the next line: a quoted one is
+            // taken whole, a comma or brace inside it its own.
+            var first = start
+            while first < units.count, [space, unit("\t"), lineFeed, carriageReturn].contains(units[first]) { first += 1 }
+            if first < units.count, units[first] == unit("\"") || units[first] == unit("'") { return quoted(first) ?? units.count }
             let end = units[start...].firstIndex { [unit(","), unit("}"), unit("]")].contains($0) } ?? line
             // A JSON file's `null` is no secret.
             return String(decoding: units[start..<end], as: UTF16.self).trimmingCharacters(in: .whitespacesAndNewlines) == "null" ? start : end
