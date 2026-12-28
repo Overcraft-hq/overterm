@@ -141,6 +141,7 @@ fn every_kind_is_made_or_says_why_not() {
         Kind::Prometheus,
         Kind::Neo4j,
         Kind::Ksqldb,
+        Kind::Oracle,
     ] {
         assert!(
             drivers.make(&Connection::new("2", "x", kind), &Secrets::default(), None, None).is_ok(),
@@ -155,7 +156,6 @@ fn every_kind_is_made_or_says_why_not() {
             .to_string()
     };
     assert_eq!(refusal(Kind::S3), "Storage runs no SQL.");
-    assert_eq!(refusal(Kind::Oracle), "Oracle Database isn't in this version of Overterm yet.");
 
     let mut dynamo = Connection::new("4", "Dynamo", Kind::Dynamodb);
     dynamo.aws_profile = "prod".into();

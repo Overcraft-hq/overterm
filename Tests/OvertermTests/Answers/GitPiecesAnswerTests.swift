@@ -286,7 +286,8 @@ final class GitPiecesAnswerTests: XCTestCase {
                         "checkRows": pr.checks.failing.map(GitRowSpeech.checkRow) + [GitRowSpeech.check(.skipped), GitRowSpeech.check(.pending)],
                     ] as [String: Any])
             })
-        let stashOutput = "\0stash@{0}\0" + String(repeating: "a", count: 40) + "\02 hours ago\0On main: wip\0stash@{1}\0" + String(repeating: "b", count: 40)
+        let stashOutput =
+            "\0stash@{0}\0" + String(repeating: "a", count: 40) + "\02 hours ago\0On main: wip\0stash@{1}\0" + String(repeating: "b", count: 40)
             + "\03 days ago\0WIP on feat: abc Fix"
         SharedAnswers.check(
             "github", "row-speech-stash", [SharedAnswers.Case(["output": stashOutput], Stashes.parse(stashOutput).map(GitRowSpeech.stash))])

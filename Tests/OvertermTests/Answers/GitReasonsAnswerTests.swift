@@ -80,7 +80,7 @@ final class GitReasonsAnswerTests: XCTestCase {
             hunks.map { SharedAnswers.Case(["hunk": $0], ReasonGroups.newLines(ofHunk: $0).map { [$0.lowerBound, $0.upperBound] } ?? NSNull()) })
     }
 
-    private static let editLists: [[[String: Any]]] = [
+    nonisolated(unsafe) private static let editLists: [[[String: Any]]] = [
         [["reason": "first", "time": 1, "hunks": [[50, 3, 50, 3]]], ["reason": "second", "time": 2, "hunks": [[5, 1, 5, 11]]]],
         [["reason": "b", "time": 5, "hunks": [[1, 0, 1, 2]]], ["reason": "a", "time": 1, "hunks": [[10, 2, 10, 0], [20, 1, 20, 1]]]],
         [["reason": "same time a", "time": 3, "hunks": [[1, 1, 1, 1]]], ["reason": "same time b", "time": 3, "hunks": [[1, 1, 1, 3]]]],
@@ -183,7 +183,7 @@ final class GitReasonsAnswerTests: XCTestCase {
         SharedAnswers.check("git", "draft-area", subjects.map { SharedAnswers.Case(["subject": $0], CommitDraftWriter.area(of: $0) ?? NSNull()) })
     }
 
-    private static let areaLog: [[String: Any]] = [
+    nonisolated(unsafe) private static let areaLog: [[String: Any]] = [
         ["subject": "diff: cards fold past eight files", "files": ["Sources/Overterm/Diff/DiffModel.swift"]],
         ["subject": "tabs: a new tab joins no island", "files": ["Sources/Overterm/Tabs/TabStore.swift"]],
         ["subject": "diff: the badge counts renames once", "files": ["Sources/Overterm/Diff/DiffPanelView.swift"]],

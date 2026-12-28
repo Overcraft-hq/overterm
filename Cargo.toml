@@ -47,6 +47,9 @@ icu_properties = { version = "2", default-features = false, features = ["compile
 # none.
 jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
 libc = "0.2"
+# MD5: MongoDB's SCRAM-SHA-1 password digest, an Oracle 11g verifier's
+# session keys.
+md-5 = "0.11"
 memchr = "2.8"
 # DEFLATE: a 3D model's textures, a gRPC message sent gzipped.
 miniz_oxide = "0.9"

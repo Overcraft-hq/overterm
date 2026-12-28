@@ -391,6 +391,44 @@ impl VolumeSummary {
     }
 }
 
+/// A container's writable layer, as `/system/df` says it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContainerUsage {
+    #[serde(rename = "Id")]
+    pub id: String,
+    #[serde(rename = "SizeRw", default)]
+    pub size_rw: Option<i64>,
+}
+
+/// A build cache record, as `/system/df` says it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BuildCacheEntry {
+    #[serde(rename = "ID")]
+    pub id: String,
+    #[serde(rename = "Size")]
+    pub size: i64,
+    #[serde(rename = "InUse", default)]
+    pub in_use: Option<bool>,
+    #[serde(rename = "Shared", default)]
+    pub shared: Option<bool>,
+}
+
+/// `GET /system/df`: what the images, volumes, containers and build cache
+/// take — and each volume's size and users, which `/volumes` doesn't say.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiskUsage {
+    #[serde(rename = "LayersSize", default)]
+    pub layers_size: Option<i64>,
+    #[serde(rename = "Images", default)]
+    pub images: Option<Vec<ImageSummary>>,
+    #[serde(rename = "Containers", default)]
+    pub containers: Option<Vec<ContainerUsage>>,
+    #[serde(rename = "Volumes", default)]
+    pub volumes: Option<Vec<VolumeSummary>>,
+    #[serde(rename = "BuildCache", default)]
+    pub build_cache: Option<Vec<BuildCacheEntry>>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NetworkMember {
     #[serde(rename = "Name", default)]

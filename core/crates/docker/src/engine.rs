@@ -13,9 +13,10 @@ use serde_json::Value;
 use crate::endpoint::{Address, Endpoint};
 use crate::frames::{LineSplitter, LogChunk, LogDemuxer};
 use crate::models::{
-    ContainerSummary, EngineInfo, Event, ImageSummary, NetworkSummary, PruneReport, VolumeList,
-    VolumeSummary,
+    ContainerSummary, DiskUsage, EngineInfo, Event, ImageSummary, NetworkSummary, PruneReport,
+    VolumeList, VolumeSummary,
 };
+use crate::platform::Platform;
 use crate::ssh::Forwards;
 use crate::stats::StatsSample;
 
@@ -30,6 +31,11 @@ pub struct DockerError {
 impl DockerError {
     pub fn new(status: u16, message: impl Into<String>) -> DockerError {
         DockerError { status, message: message.into() }
+    }
+
+    /// A volume a helper was to mount, gone (Swift's `volumeGone`).
+    pub fn volume_gone(name: &str) -> DockerError {
+        DockerError::new(410, format!("The volume {name} is gone."))
     }
 }
 
@@ -211,6 +217,12 @@ impl Engine {
         &self.endpoint
     }
 
+    /// Whether `other` is this engine, a clone of it — not another made for
+    /// the same endpoint (Swift's `===`).
+    pub fn same(&self, other: &Engine) -> bool {
+        Arc::ptr_eq(&self.state, &other.state)
+    }
+
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
@@ -270,7 +282,22 @@ impl Engine {
         body: Option<Vec<u8>>,
         version: Option<String>,
     ) -> Result<Response, DockerError> {
-        self.check_write(&method, false)?;
+        self.send_as(method, path, query, body, version, false).await
+    }
+
+    /// `send`, `reading` for a call that changes nothing of the person's —
+    /// Overterm's own helpers, made to read and removed after — which a
+    /// read-only engine takes too.
+    async fn send_as(
+        &self,
+        method: Method,
+        path: &str,
+        query: &BTreeMap<String, String>,
+        body: Option<Vec<u8>>,
+        version: Option<String>,
+        reading: bool,
+    ) -> Result<Response, DockerError> {
+        self.check_write(&method, reading)?;
         let version = version.unwrap_or_else(|| self.version());
         let mut request = Request::new(method, versioned_path(&version, path, query));
         if let Some(body) = body {
@@ -467,6 +494,49 @@ impl Engine {
         self.get("/images/json", &BTreeMap::new(), None).await
     }
 
+    /// What an image is built for, from its inspect; None when it says no
+    /// architecture.
+    pub async fn platform_of_image(&self, id: &str) -> Result<Option<Platform>, DockerError> {
+        #[derive(serde::Deserialize)]
+        struct Image {
+            #[serde(rename = "Os", default)]
+            os: Option<String>,
+            #[serde(rename = "Architecture", default)]
+            architecture: Option<String>,
+            #[serde(rename = "Variant", default)]
+            variant: Option<String>,
+        }
+        let image: Image = self.get(&format!("/images/{id}/json"), &BTreeMap::new(), None).await?;
+        Ok(Platform::of_image(
+            image.os.as_deref(),
+            image.architecture.as_deref(),
+            image.variant.as_deref(),
+        ))
+    }
+
+    /// Several images' platforms, eight asked at a time; one that can't be
+    /// read (gone, or no architecture said) is left out.
+    pub async fn platforms_of_images(&self, ids: &[String]) -> BTreeMap<String, Platform> {
+        let mut found = BTreeMap::new();
+        for chunk in ids.chunks(8) {
+            let answers = futures::future::join_all(
+                chunk.iter().map(|id| async move { (id, self.platform_of_image(id).await) }),
+            )
+            .await;
+            for (id, answer) in answers {
+                if let Ok(Some(platform)) = answer {
+                    found.insert(id.clone(), platform);
+                }
+            }
+        }
+        found
+    }
+
+    /// What the images, volumes, containers and build cache take.
+    pub async fn disk_usage(&self) -> Result<DiskUsage, DockerError> {
+        self.get("/system/df", &BTreeMap::new(), None).await
+    }
+
     pub async fn remove_image(&self, id: &str, force: bool) -> Result<(), DockerError> {
         self.send(
             Method::DELETE,
@@ -531,6 +601,101 @@ impl Engine {
         };
         let response = self.send(Method::POST, path, &query, None, None).await?;
         Ok(serde_json::from_slice(&response.body).unwrap_or_default())
+    }
+
+    /// The volume there, or why not: a container bound to a name the engine
+    /// doesn't know makes an empty volume of it — one removed in a terminal,
+    /// or pruned, would come back, and a save would land in it.
+    pub async fn require_volume(&self, name: &str) -> Result<(), DockerError> {
+        match self
+            .send(Method::GET, &format!("/volumes/{name}"), &BTreeMap::new(), None, None)
+            .await
+        {
+            Err(error) if error.status == 404 => Err(DockerError::volume_gone(name)),
+            other => other.map(|_| ()),
+        }
+    }
+
+    /// A container of Overterm's own made (`crate::helpers`), named `name`
+    /// from `body`: on a read-only engine too, as what is done with it is
+    /// checked on its own. Its ID.
+    pub async fn create_helper(&self, name: &str, body: &Value) -> Result<String, DockerError> {
+        #[derive(serde::Deserialize)]
+        struct Created {
+            #[serde(rename = "Id")]
+            id: String,
+        }
+        let response = self
+            .send_as(
+                Method::POST,
+                "/containers/create",
+                &query(&[("name", name)]),
+                Some(body.to_string().into_bytes()),
+                None,
+                true,
+            )
+            .await?;
+        let created: Created = serde_json::from_slice(&response.body).map_err(|error| {
+            DockerError::new(
+                response.status,
+                format!("Docker's answer to a create didn't read: {error}"),
+            )
+        })?;
+        Ok(created.id)
+    }
+
+    /// A helper started (a Files tab's, which runs); read-only engines too.
+    pub async fn start_helper(&self, id: &str) -> Result<(), DockerError> {
+        self.send_as(
+            Method::POST,
+            &format!("/containers/{id}/start"),
+            &BTreeMap::new(),
+            None,
+            None,
+            true,
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// A helper's removal itself: with force, a running one too, and with
+    /// its anonymous volumes — an image's `VOLUME` (postgres', redis') made
+    /// one at create, and AutoRemove would take them only when its sleep
+    /// ends. The volume it was given by name is never one of them. Gone
+    /// already (AutoRemove, a 404) is no failure; a removal on its way
+    /// elsewhere (a 409) is waited for, at most `patience`, till the engine
+    /// no longer has it. Answers when done, whatever the engine said.
+    pub async fn delete_helper(&self, id: &str, patience: std::time::Duration) {
+        let removed = self
+            .send_as(
+                Method::DELETE,
+                &format!("/containers/{id}"),
+                &query(&[("force", "1"), ("v", "1")]),
+                None,
+                None,
+                true,
+            )
+            .await;
+        if !matches!(&removed, Err(error) if error.status == 409) {
+            return;
+        }
+        let until = std::time::Instant::now() + patience;
+        while std::time::Instant::now() < until {
+            let path = format!("/containers/{id}/json");
+            if self.send(Method::GET, &path, &BTreeMap::new(), None, None).await.is_err() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    }
+
+    /// Overterm's helpers as the engine lists them, whichever run made them.
+    pub async fn helpers(&self) -> Result<Vec<ContainerSummary>, DockerError> {
+        let filters = format!(r#"{{"label":["{}=1"]}}"#, crate::helpers::LABEL);
+        let list: Vec<ContainerSummary> = self
+            .get("/containers/json", &query(&[("all", "1"), ("filters", &filters)]), None)
+            .await?;
+        Ok(list.into_iter().filter(ContainerSummary::is_helper).collect())
     }
 }
 

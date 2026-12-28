@@ -281,7 +281,7 @@ final class ReviewAnswerTests: XCTestCase {
             })
     }
 
-    private static let drafts: [[String: Any]] = [
+    nonisolated(unsafe) private static let drafts: [[String: Any]] = [
         ["path": "a.go", "line": 2, "side": "RIGHT", "body": "Rename it."],
         ["path": "src/a b.go", "startLine": 7, "startSide": "LEFT", "line": 10, "side": "RIGHT", "body": "Why?\nSee \"x\" / y"],
         ["path": "gone.go", "startLine": 3, "startSide": "LEFT", "line": 5, "side": "LEFT", "body": "\n\nfirst line after blanks\nsecond"],
