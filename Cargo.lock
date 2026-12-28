@@ -5289,7 +5289,11 @@ dependencies = [
 name = "overterm-links"
 version = "0.0.0"
 dependencies = [
- "overterm-settings",
+ "icu_properties",
+ "overterm-answers",
+ "overterm-git",
+ "serde_json",
+ "unicode-segmentation",
 ]
 
 [[package]]

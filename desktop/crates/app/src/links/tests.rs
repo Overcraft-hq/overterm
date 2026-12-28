@@ -88,9 +88,9 @@ fn it_goes_to_a_tab(cx: &mut TestAppContext) {
     assert_eq!(rig.front(cx), tabs[2]);
     // One of another run names no tab of this one, but for its name.
     let number = tabs[1].number();
-    rig.opens(&format!("overterm://tab?id=1-{number}&name=web"), cx);
+    rig.opens(&format!("overterm://tab?id={}&name=web", id(1, number)), cx);
     assert_eq!(rig.front(cx), tabs[3]);
-    let why = rig.refused(&format!("overterm://tab?id=1-{number}"), cx);
+    let why = rig.refused(&format!("overterm://tab?id={}", id(1, number)), cx);
     assert!(why.contains("The tab it names isn’t open."), "{why}");
     let why = rig.refused("overterm://tab?name=docs", cx);
     assert!(why.contains("2 open tabs have the name it gives."), "{why}");
@@ -166,7 +166,7 @@ fn what_is_none_is_said_without_its_words(cx: &mut TestAppContext) {
     let rig = Rig::new(&["one"], cx);
     for (link, says) in [
         ("overterm://run?command=evil", "Overterm has no link of that kind."),
-        ("overterm://tab?name=evil&run=evil", "It isn’t written as an Overterm link is."),
+        ("overterm://tab?name=evil&run=evil", "It isn't written as an Overterm link is."),
         ("overterm://settings/evil", "This version has no settings page yet."),
         ("overterm://review?repo=evil/evil&number=1", "This version has no reviews yet."),
     ] {
