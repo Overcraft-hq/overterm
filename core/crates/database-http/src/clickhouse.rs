@@ -46,6 +46,10 @@ impl ClickHouse {
         Ok(ClickHouse { config: connection, password, http, running: Mutex::new(None) })
     }
 
+    pub(crate) fn config(&self) -> &Connection {
+        &self.config
+    }
+
     /// `/?default_format=JSONCompact&…`, settings sorted by name.
     pub fn path(&self, database: &str, limit: Option<usize>, settings: &[(&str, &str)]) -> String {
         let limit_text = limit.map(|it| (it + 1).to_string());
@@ -164,6 +168,14 @@ pub fn kill(id: &str) -> String {
 
 impl Driver for ClickHouse {
     fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+
+    fn editing(&self) -> Option<&dyn overterm_database::editing::TableEditing> {
+        Some(self)
+    }
+
+    fn user_management(&self) -> Option<&dyn overterm_database::users::UserManagement> {
         Some(self)
     }
 

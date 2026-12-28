@@ -282,6 +282,20 @@ impl BigQuery {
     }
 
     /// A statement as a job, its results asked for until it is done.
+    pub(crate) fn config(&self) -> &Connection {
+        &self.config
+    }
+
+    /// A read of Overterm's own (the page's, a key's): its job remembered,
+    /// never cancelled from the page.
+    pub(crate) async fn own_query(
+        &self,
+        sql: &str,
+        limit: usize,
+    ) -> Result<QueryResult, DatabaseError> {
+        self.query_as(sql, limit, true).await
+    }
+
     async fn query(&self, sql: &str, limit: usize) -> Result<QueryResult, DatabaseError> {
         self.query_as(sql, limit, false).await
     }
@@ -436,6 +450,10 @@ pub fn value(v: Option<&Value>, kind: &str) -> Option<String> {
 
 impl Driver for BigQuery {
     fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+
+    fn editing(&self) -> Option<&dyn overterm_database::editing::TableEditing> {
         Some(self)
     }
 

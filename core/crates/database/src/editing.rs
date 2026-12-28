@@ -6,6 +6,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::dialect::{CellValue, Dialect, TableName};
+use crate::driver::{Answer, Told};
+use crate::result::QueryResult;
 
 // MARK: Tokens
 
@@ -801,6 +803,59 @@ pub fn statements(
         }
     }
     Ok(out)
+}
+
+// MARK: A driver's editing
+
+/// A driver whose results can be edited (Swift's `DatabaseTableEditing`): it
+/// finds a table's key, makes a Save's statements and applies them together.
+/// Reached through [`crate::driver::Driver::editing`].
+pub trait TableEditing: Send + Sync {
+    /// How names and values are written in its statements.
+    fn edit_dialect(&self) -> Told<'_, Dialect>;
+
+    /// The table's key — primary, else a unique key over NOT NULL columns
+    /// (SQLite: else its rowid); `None` when it has none, or no such table. A
+    /// kind that says why a table's rows aren't edited fails with its words.
+    fn key<'a>(&'a self, table: &'a TableName) -> Answer<'a, Option<TableKey>>;
+
+    /// The statements together — in one transaction where the engine has
+    /// one, each checked to change the rows it expects; any failure rolls back
+    /// all of them. Refused on a read-only connection
+    /// ([`crate::result::DatabaseError::ReadOnly`]).
+    fn apply(&self, statements: Vec<EditStatement>) -> Answer<'_, ()>;
+
+    /// A kind whose statements aren't SQL (documents, items, hits, nodes)
+    /// finds its rows itself: the result's key and columns, or why not.
+    /// `None`: the SQL way — [`EditableQuery`], [`TableEditing::key`], the
+    /// catalog's columns.
+    fn editable_result<'a>(
+        &'a self,
+        _statement: &'a str,
+        _result: &'a QueryResult,
+    ) -> Answer<'a, Option<Result<EditableResult, EditRefusal>>> {
+        Box::pin(async { Ok(None) })
+    }
+
+    /// The statements a Save runs, in its own console language — what the
+    /// preview and the confirmation show, and what [`TableEditing::apply`]
+    /// runs. SQL's by default ([`statements`]).
+    fn edit_statements<'a>(
+        &'a self,
+        edits: &'a PendingEdits,
+        rows: &'a [Vec<Option<String>>],
+        result: &'a EditableResult,
+    ) -> Answer<'a, Result<Vec<EditStatement>, EditRefusal>> {
+        Box::pin(async move {
+            let dialect = self.edit_dialect().await;
+            Ok(statements(edits, rows, result, dialect))
+        })
+    }
+
+    /// What the confirmation says of how they run together.
+    fn save_note(&self) -> Told<'_, String> {
+        Box::pin(async { SAVE_NOTE.to_string() })
+    }
 }
 
 /// Editing's shapes as JSON, as the shared answers record them

@@ -10,6 +10,7 @@
 //! certificate it is, as libpq does; Verify Full checks it and the host's name.
 
 pub mod edit;
+mod manage;
 pub mod monitor;
 mod tls;
 pub mod users;
@@ -349,6 +350,16 @@ impl Driver for PostgresDriver {
     }
 
     fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+
+    /// Redshift declares primary keys but never enforces them: a "key" may
+    /// find two rows, so its rows aren't edited.
+    fn editing(&self) -> Option<&dyn overterm_database::editing::TableEditing> {
+        edit::edits_rows(self.config.kind).then_some(self as _)
+    }
+
+    fn user_management(&self) -> Option<&dyn overterm_database::users::UserManagement> {
         Some(self)
     }
 }

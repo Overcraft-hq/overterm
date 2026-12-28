@@ -14,12 +14,14 @@ pub mod auth;
 pub mod buf;
 pub mod connection;
 pub mod edit;
+mod manage;
 pub mod monitor;
 pub mod packet;
 pub mod request;
 pub mod response;
 pub mod types;
 pub mod users;
+pub mod users_read;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -562,6 +564,14 @@ impl Driver for OracleDriver {
     }
 
     fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+
+    fn editing(&self) -> Option<&dyn overterm_database::editing::TableEditing> {
+        Some(self)
+    }
+
+    fn user_management(&self) -> Option<&dyn overterm_database::users::UserManagement> {
         Some(self)
     }
 }

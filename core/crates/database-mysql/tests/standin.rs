@@ -10,11 +10,14 @@ use std::sync::{Arc, Mutex};
 use futures::executor::block_on;
 use overterm_database::connection::SslMode;
 use overterm_database::driver::Driver;
+use overterm_database::editing::EditStatement;
+use overterm_database::monitoring::Monitored;
 use overterm_database::result::DatabaseError;
+use overterm_database::users::UserStatement;
 use overterm_database_mysql::wire::{
     self, Reader, capability, put_lenenc, read_packet, write_packet,
 };
-use overterm_database_mysql::{MySqlConfig, MySqlDriver, monitor};
+use overterm_database_mysql::{MySqlConfig, MySqlDriver, monitor, users};
 use tokio::net::{TcpListener, TcpStream};
 use zeroize::Zeroizing;
 
@@ -247,6 +250,37 @@ async fn serve(mut socket: TcpStream, behaviour: Behaviour) {
             "BEGIN" => {
                 in_transaction = true;
                 send(&mut socket, &mut sequence, &ok_packet(0, 3, 0)).await
+            }
+            "START TRANSACTION" => {
+                in_transaction = true;
+                send(&mut socket, &mut sequence, &ok_packet(0, 3, 0)).await
+            }
+            "COMMIT" | "ROLLBACK" => {
+                in_transaction = false;
+                send(&mut socket, &mut sequence, &ok_packet(0, 2, 0)).await
+            }
+            "SELECT @@SESSION.sql_mode" => {
+                let rows = [vec![Some("STRICT_TRANS_TABLES,NO_BACKSLASH_ESCAPES")]];
+                result_set(&mut socket, &mut sequence, &behaviour, &[("mode", 0xfd)], &rows).await
+            }
+            "UPDATE t SET a = 1 WHERE id = 1" | "DELETE FROM t WHERE id = 3" => {
+                send(&mut socket, &mut sequence, &ok_packet(1, status, 0)).await
+            }
+            // The same value again: MySQL counts 0 changed.
+            "UPDATE t SET a = 1 WHERE id = 2" | "UPDATE t SET a = 1 WHERE id = 9" => {
+                send(&mut socket, &mut sequence, &ok_packet(0, status, 0)).await
+            }
+            "SELECT COUNT(*) FROM t WHERE id = 2" | "SELECT COUNT(*) FROM t WHERE id = 9" => {
+                let found = if sql.ends_with('2') { "1" } else { "0" };
+                let rows = [vec![Some(found)]];
+                result_set(&mut socket, &mut sequence, &behaviour, &[("COUNT(*)", 8)], &rows).await
+            }
+            users::MYSQL_USERS_SQL => {
+                let said = "SELECT command denied to user 'ot'@'localhost' for table 'user'";
+                send(&mut socket, &mut sequence, &err_packet(1142, "42000", said)).await
+            }
+            "CREATE USER 'ann'@'%'" => {
+                send(&mut socket, &mut sequence, &ok_packet(0, status, 0)).await
             }
             "UPDATE t SET note = 'y'" => {
                 send(&mut socket, &mut sequence, &ok_packet(3, status, 0)).await
@@ -582,5 +616,79 @@ fn the_server_page() {
     let before = seen.lock().unwrap().len();
     let refused = block_on(reader.monitoring().unwrap().stop_session("7", true));
     assert!(matches!(refused, Err(DatabaseError::ReadOnly(_))));
+    assert_eq!(seen.lock().unwrap().len(), before);
+}
+
+fn save(sql: &str, count: Option<&str>) -> EditStatement {
+    EditStatement::new(sql.into(), count.map(str::to_string))
+}
+
+#[test]
+fn a_save_is_one_transaction_and_a_same_value_update_counts_its_key() {
+    let behaviour = native();
+    let seen = behaviour.seen.clone();
+    let standin = Standin::start(behaviour);
+    let driver = standin.driver(standin.config());
+    block_on(driver.connect()).expect("connected");
+    let editing = driver.editing().expect("MySQL edits rows");
+    let dialect = block_on(editing.edit_dialect());
+    assert!(!dialect.backslash_escapes, "the session's sql_mode says so");
+    block_on(editing.apply(vec![
+        save("DELETE FROM t WHERE id = 3", None),
+        save("UPDATE t SET a = 1 WHERE id = 1", Some("SELECT COUNT(*) FROM t WHERE id = 1")),
+        save("UPDATE t SET a = 1 WHERE id = 2", Some("SELECT COUNT(*) FROM t WHERE id = 2")),
+    ]))
+    .expect("saved");
+    let wrong = block_on(editing.apply(vec![save(
+        "UPDATE t SET a = 1 WHERE id = 9",
+        Some("SELECT COUNT(*) FROM t WHERE id = 9"),
+    )]))
+    .unwrap_err();
+    assert!(wrong.to_string().starts_with("Statement 1 changed 0 rows, not 1"), "{wrong}");
+    let seen = seen.lock().unwrap().clone();
+    assert_eq!(
+        seen[1..],
+        [
+            "SELECT @@SESSION.sql_mode",
+            "START TRANSACTION",
+            "DELETE FROM t WHERE id = 3",
+            "UPDATE t SET a = 1 WHERE id = 1",
+            "UPDATE t SET a = 1 WHERE id = 2",
+            "SELECT COUNT(*) FROM t WHERE id = 2",
+            "COMMIT",
+            "START TRANSACTION",
+            "UPDATE t SET a = 1 WHERE id = 9",
+            "SELECT COUNT(*) FROM t WHERE id = 9",
+            "ROLLBACK",
+        ]
+    );
+    assert_eq!(driver.in_transaction(), Some(false));
+}
+
+#[test]
+fn users_unreadable_are_a_gap_and_a_read_only_connection_changes_none() {
+    let behaviour = native();
+    let seen = behaviour.seen.clone();
+    let standin = Standin::start(behaviour);
+    let driver = standin.driver(standin.config());
+    block_on(driver.connect()).expect("connected");
+    let manage = driver.user_management().expect("MySQL has users");
+    let Monitored::Unavailable(gap) = block_on(manage.users()).unwrap() else { panic!() };
+    assert!(gap.reason.starts_with("This user may not read the users' catalog"), "{gap:?}");
+    assert_eq!(gap.fix.as_deref(), Some(users::USERS_UNREAD_FIX));
+    block_on(manage.run(vec![UserStatement::new("CREATE USER 'ann'@'%'")])).expect("ran");
+    assert_eq!(seen.lock().unwrap().last().unwrap(), "CREATE USER 'ann'@'%'");
+
+    let mut config = standin.config();
+    config.read_only = true;
+    let driver = standin.driver(config);
+    block_on(driver.connect()).expect("connected");
+    let before = seen.lock().unwrap().len();
+    let refused = block_on(driver.editing().unwrap().apply(vec![save("DELETE FROM t", None)]));
+    assert_eq!(refused, Err(DatabaseError::ReadOnly("saving the edits".into())));
+    let refused = block_on(
+        driver.user_management().unwrap().run(vec![UserStatement::new("DROP USER 'ann'@'%'")]),
+    );
+    assert_eq!(refused, Err(DatabaseError::ReadOnly("changing users".into())));
     assert_eq!(seen.lock().unwrap().len(), before);
 }

@@ -14,8 +14,10 @@ use std::sync::{Arc, Mutex};
 use futures::executor::block_on;
 use overterm_database::connection::SslMode;
 use overterm_database::driver::Driver;
+use overterm_database::editing::EditStatement;
 use overterm_database::monitoring::Monitored;
 use overterm_database::result::DatabaseError;
+use overterm_database::users::UserStatement;
 use overterm_database_oracle::auth::{self, Challenge};
 use overterm_database_oracle::buf::{Reader, Writer, from_hex, hex_upper};
 use overterm_database_oracle::packet;
@@ -220,14 +222,23 @@ fn call_of(messages: &[u8]) -> (u8, String) {
     }
     let code = if kind == 3 { r.u8().unwrap_or(0) } else { kind };
     let text = String::from_utf8_lossy(messages).into_owned();
-    let sql = ["SELECT", "SET TRANSACTION", "BEGIN", "UPDATE", "WITH", "ALTER SYSTEM"]
-        .iter()
-        .find_map(|word| {
-            text.find(word).map(|at| {
-                text[at..].chars().take_while(|c| !c.is_control() || *c == '\n').collect()
-            })
-        })
-        .unwrap_or_default();
+    let sql = [
+        "SELECT",
+        "SET TRANSACTION",
+        "BEGIN",
+        "UPDATE",
+        "WITH",
+        "ALTER SYSTEM",
+        "ALTER SESSION",
+        "DELETE",
+        "DROP",
+    ]
+    .iter()
+    .find_map(|word| {
+        text.find(word)
+            .map(|at| text[at..].chars().take_while(|c| !c.is_control() || *c == '\n').collect())
+    })
+    .unwrap_or_default();
     (code, sql)
 }
 
@@ -527,6 +538,19 @@ async fn statements(mut socket: Box<dyn Io>, behaviour: Behaviour) {
                 let reset = packet::read(&mut socket, true).await.unwrap();
                 assert_eq!((reset.kind, reset.payload[2]), (packet::MARKER, packet::MARKER_RESET));
                 error(&mut w, 1013, "ORA-01013: User requested cancel of current operation.", 0, 0);
+            }
+            (94, sql) if sql.starts_with("SELECT parameter, value FROM nls_session_parameters") => {
+                text_rows(
+                    &mut w,
+                    &["PARAMETER", "VALUE"],
+                    &[&[Some("NLS_DATE_FORMAT"), Some("DD-MON-RR")]],
+                )
+            }
+            (94, "UPDATE t SET a = 1 WHERE id = 1" | "DELETE FROM t WHERE ROWID = 'AAA'") => {
+                error(&mut w, 0, "", 0, 1)
+            }
+            (94, sql) if sql.starts_with("SELECT username AS name") => {
+                error(&mut w, 942, "ORA-00942: table or view \"DBA_USERS\" does not exist", 0, 0)
             }
             (94, sql) if sql.starts_with("UPDATE") => error(&mut w, 0, "", 0, 3),
             (9, _) => {
@@ -1226,4 +1250,75 @@ fn a_cancel_while_idle_is_said_and_the_session_goes_on() {
     );
     let hello = block_on(driver.execute("SELECT 'hello' FROM dual", 10)).expect("rows");
     assert_eq!(hello.rows, [[Some("hello".to_string())]]);
+}
+
+fn save(sql: &str) -> EditStatement {
+    EditStatement::new(sql.into(), None)
+}
+
+#[test]
+fn a_save_commits_once_each_row_is_found_and_puts_the_formats_back() {
+    let behaviour = Behaviour::default();
+    let (runtime, port) = start(behaviour.clone());
+    let driver = OracleDriver::new(config(port, PASSWORD), runtime.handle().clone());
+    block_on(driver.connect()).expect("signed in");
+    let editing = driver.editing().expect("Oracle edits rows");
+    block_on(editing.apply(vec![
+        save("DELETE FROM t WHERE ROWID = 'AAA'"),
+        save("UPDATE t SET a = 1 WHERE id = 1"),
+    ]))
+    .expect("saved");
+    let wrong = block_on(editing.apply(vec![save("UPDATE t SET a = 2")])).unwrap_err();
+    assert!(wrong.to_string().starts_with("Statement 1 changed 3 rows, not 1"), "{wrong}");
+    let seen = behaviour.seen.lock().unwrap().clone();
+    let calls: Vec<&str> = seen.iter().skip(1).map(String::as_str).collect();
+    let formats = [
+        "94 ALTER SESSION SET NLS_DATE_FORMAT = 'YYYY-MM-DD HH24:MI:SS'",
+        "94 ALTER SESSION SET NLS_TIMESTAMP_FORMAT = 'YYYY-MM-DD HH24:MI:SS.FF'",
+        "94 ALTER SESSION SET NLS_TIMESTAMP_TZ_FORMAT = 'YYYY-MM-DD HH24:MI:SS.FF TZR'",
+        "94 ALTER SESSION SET NLS_NUMERIC_CHARACTERS = '.,'",
+    ];
+    let read = "94 SELECT parameter, value FROM nls_session_parameters WHERE parameter IN ('NLS_DATE_FORMAT', 'NLS_TIMESTAMP_FORMAT', 'NLS_TIMESTAMP_TZ_FORMAT', 'NLS_NUMERIC_CHARACTERS')";
+    let restore = "94 ALTER SESSION SET NLS_DATE_FORMAT = 'DD-MON-RR'";
+    let mut wanted = vec![read];
+    wanted.extend(formats);
+    wanted.extend(["94 DELETE FROM t WHERE ROWID = 'AAA'", "94 UPDATE t SET a = 1 WHERE id = 1"]);
+    wanted.extend(["14 ", restore, read]);
+    wanted.extend(formats);
+    wanted.extend(["94 UPDATE t SET a = 2", "15 ", restore]);
+    assert_eq!(calls, wanted);
+    assert_eq!(block_on(editing.save_note()), overterm_database_oracle::edit::save_note());
+}
+
+#[test]
+fn users_unreadable_are_a_gap_and_read_only_changes_nothing() {
+    let behaviour = Behaviour::default();
+    let (runtime, port) = start(behaviour.clone());
+    let driver = OracleDriver::new(config(port, PASSWORD), runtime.handle().clone());
+    block_on(driver.connect()).expect("signed in");
+    let manage = driver.user_management().expect("Oracle has users");
+    let Monitored::Unavailable(gap) = block_on(manage.users()).unwrap() else { panic!() };
+    assert!(
+        gap.reason.starts_with("This user may not read Oracle's users (dba_users): "),
+        "{gap:?}"
+    );
+    assert_eq!(gap.fix.as_deref(), Some("GRANT SELECT_CATALOG_ROLE TO SCOTT; (by a DBA)"));
+    block_on(manage.run(vec![UserStatement::new("DROP USER ann")])).expect("ran");
+    assert_eq!(behaviour.seen.lock().unwrap().last().unwrap(), "94 DROP USER ann");
+
+    let driver = OracleDriver::new(
+        OracleConfig { read_only: true, ..config(port, PASSWORD) },
+        runtime.handle().clone(),
+    );
+    block_on(driver.connect()).expect("signed in");
+    let before = behaviour.seen.lock().unwrap().len();
+    assert_eq!(
+        block_on(driver.editing().unwrap().apply(vec![save("DELETE FROM t")])),
+        Err(DatabaseError::ReadOnly("saving the edits".into()))
+    );
+    assert_eq!(
+        block_on(driver.user_management().unwrap().run(vec![UserStatement::new("DROP USER ann")])),
+        Err(DatabaseError::ReadOnly("changing users".into()))
+    );
+    assert_eq!(behaviour.seen.lock().unwrap().len(), before);
 }

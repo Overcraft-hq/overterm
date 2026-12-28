@@ -17,7 +17,9 @@ use sha2::{Digest, Sha256};
 
 use crate::console::search::base64_encode;
 use crate::dialect::{Dialect, Engine, TableName};
+use crate::driver::{Answer, Told};
 use crate::mongo::sasl_prep;
+use crate::monitoring::Monitored;
 
 // MARK: Who
 
@@ -858,6 +860,26 @@ pub trait UserStatementMaking: Send + Sync {
     fn drop(&self, user: &DatabaseUser) -> Result<UserStatement, UserRefusal>;
 }
 
+/// A driver whose engine has users and roles to list and change (Swift's
+/// `DatabaseUserManagement`). Reached through
+/// [`crate::driver::Driver::user_management`].
+pub trait UserManagement: Send + Sync {
+    /// Every user and role; unavailable where this user may not read them.
+    fn users(&self) -> Answer<'_, Monitored<Vec<DatabaseUser>>>;
+
+    /// A user's privileges, as far as the engine says.
+    fn grants<'a>(&'a self, user: &'a DatabaseUser) -> Answer<'a, Monitored<Vec<DatabaseGrant>>>;
+
+    /// Statements its [`UserManagement::statements`] made, sent once, in
+    /// order, nothing kept — not in a history, not in a log; a failure said
+    /// with the password scrubbed ([`UserStatement::scrub`]). Refused on a
+    /// read-only connection ([`crate::result::DatabaseError::ReadOnly`]).
+    fn run(&self, statements: Vec<UserStatement>) -> Answer<'_, ()>;
+
+    /// How its statements are made and what the sheets ask.
+    fn statements(&self) -> Told<'_, Box<dyn UserStatementMaking>>;
+}
+
 /// The SQL engines' user statements — this module's, in their dialect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SqlUserStatements {
@@ -1113,6 +1135,25 @@ pub mod shape {
             GrantTarget::Table(table) => json!(["table", table.schema, table.name]),
             GrantTarget::Named { kind, name } => json!(["named", kind, name]),
         }
+    }
+
+    /// A user as the catalogs' answers write it.
+    pub fn user(user: &DatabaseUser) -> Value {
+        json!({
+            "name": user.name, "host": user.host, "role": user.is_role, "login": user.can_login,
+            "superuser": user.superuser, "attributes": user.attributes,
+            "valid-until": user.valid_until, "limit": user.connection_limit,
+            "member-of": user.member_of,
+        })
+    }
+
+    /// A grant as the catalogs' answers write it; no target as null.
+    pub fn grant(grant: &DatabaseGrant) -> Value {
+        json!({
+            "kind": grant.kind, "object": grant.object, "privileges": grant.privileges,
+            "grantable": grant.grantable,
+            "target": grant.target.as_ref().map_or(Value::Null, target),
+        })
     }
 
     pub fn form(form: &UserForm) -> Value {
