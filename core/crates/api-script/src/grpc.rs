@@ -408,8 +408,10 @@ impl Connection {
         let reading = cancelled.clone();
         let spawned = thread::Builder::new().name("overterm-grpc-call".into()).spawn(move || {
             let event = match follow(answer, &told) {
+                // Cancelled: however the stream ended after that, it was the
+                // person who ended it.
+                _ if reading.load(Ordering::SeqCst) => CallEvent::Failed("Cancelled.".into()),
                 Ok(event) => event,
-                Err(_) if reading.load(Ordering::SeqCst) => CallEvent::Failed("Cancelled.".into()),
                 Err(failure) => CallEvent::Failed(failure.message),
             };
             let _ = told.send(event);
@@ -539,11 +541,13 @@ impl Call {
         }
     }
 
-    /// Ends it: the stream reset.
+    /// Ends it: the stream reset. The writer goes only after: dropped, it
+    /// ends the request's body, a half-close — the server told the call is
+    /// done sending, which it may finish and answer `OK` before the reset.
     pub fn cancel(&self) {
-        self.writer.lock().unwrap_or_else(PoisonError::into_inner).take();
         self.cancelled.store(true, Ordering::SeqCst);
         self.cancel.cancel();
+        self.writer.lock().unwrap_or_else(PoisonError::into_inner).take();
     }
 
     /// What came next, waiting `timeout` at most; `None` when nothing came,
