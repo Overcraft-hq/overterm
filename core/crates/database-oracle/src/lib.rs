@@ -243,9 +243,7 @@ pub fn describe(failure: &Failure, config: &OracleConfig, connecting: bool) -> S
             "TLS failed with {place}: {} — turn SSL off for a listener that speaks plain TCP, or Require to not verify a self-signed certificate.",
             text.trim_start_matches("TLS failed: ")
         ),
-        Failure::Io(text) if text.contains("lookup") || text.contains("nodename nor servname") => {
-            format!("There's no host {} — check the name.", config.host())
-        }
+        Failure::NoHost => format!("There's no host {} — check the name.", config.host()),
         Failure::Io(text) => text.clone(),
     }
 }
