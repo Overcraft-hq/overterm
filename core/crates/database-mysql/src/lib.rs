@@ -13,6 +13,7 @@
 //! Prefer.
 
 pub mod edit;
+mod manage;
 pub mod monitor;
 mod rsa;
 pub mod users;
@@ -327,6 +328,14 @@ impl Driver for MySqlDriver {
     }
 
     fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+
+    fn editing(&self) -> Option<&dyn overterm_database::editing::TableEditing> {
+        Some(self)
+    }
+
+    fn user_management(&self) -> Option<&dyn overterm_database::users::UserManagement> {
         Some(self)
     }
 }
