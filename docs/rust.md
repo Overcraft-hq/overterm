@@ -3498,6 +3498,11 @@ which section it shows and what the person made of each.
   copy left here, over 512 MB refused for `docker cp` in a tab; `put_archive`). Changes is what
   the engine says changed since it started. The fake engine answers `exec`, `archive` (HEAD,
   GET, PUT) and `changes` from files a test gives it.
+- **Settings… and Rename…** (`,`, `change`, over a sheet of the page's own, `ask`): a
+  container's memory, CPUs and restart policy changed in place, as `docker update` does
+  (`overterm_docker::settings`: what the engine would refuse said as it is typed, the same
+  `docker update` line under it; only what changed is sent), and its name (`docker rename`; a
+  compose service's container asked about first, a name another has said back in the sheet).
 - **The Logs tab is the shared log pane** (`overterm-log-pane`, `desktop/crates/logs`):
   Swift's `LogsPane` — the filter as words or a regular expression, picking or marking, the
   level, a merged feed's source, the errors strip and pins, Copy Lines, Save As, Follow Logs

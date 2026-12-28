@@ -60,6 +60,8 @@ pub struct FakeContainer {
     pub changes: Vec<(String, i64)>,
     /// Its image has a shell: an exec of `sh` runs. Without, 127.
     pub has_shell: bool,
+    /// Inspect's `HostConfig`: what `/update` changed lands here.
+    pub host_config: Value,
 }
 
 /// How a container's stats are answered.
@@ -118,6 +120,7 @@ impl FakeContainer {
             files: BTreeMap::from([("/".to_owned(), None)]),
             changes: Vec::new(),
             has_shell: true,
+            host_config: json!({}),
         }
     }
 
@@ -204,6 +207,7 @@ impl FakeContainer {
             "Id": self.id, "Name": format!("/{}", self.name), "Image": "sha256:0000",
             "State": {"Status": self.state, "Running": self.state == "running"},
             "Config": {"Image": self.image, "Tty": self.tty, "Labels": self.labels, "Env": self.env},
+            "HostConfig": self.host_config,
         })
     }
 }
@@ -966,6 +970,30 @@ fn route(method: &str, full: &str, body: &[u8], state: &Mutex<State>) -> Answer 
                 }
                 ("POST", "stop" | "kill") => {
                     container.state = "exited".to_owned();
+                    Answer::empty(204)
+                }
+                ("POST", "update") => {
+                    let asked: Value = serde_json::from_slice(body).unwrap_or_default();
+                    if let (Some(host), Some(asked)) =
+                        (container.host_config.as_object_mut(), asked.as_object())
+                    {
+                        host.extend(asked.clone());
+                    }
+                    Answer::json(200, &json!({"Warnings": []}))
+                }
+                ("POST", "rename") => {
+                    let name = query_value(query, "name").map(decoded).unwrap_or_default();
+                    let id = container.id.clone();
+                    let taken = state.containers.iter().any(|it| it.name == name && it.id != id);
+                    if taken {
+                        let words = format!(
+                            "Conflict. The container name \"/{name}\" is already in use by container \"x\". You have to remove (or rename) that container to be able to reuse that name."
+                        );
+                        return Answer::error(409, &words);
+                    }
+                    if let Some(it) = state.containers.iter_mut().find(|it| it.id == id) {
+                        it.name = name;
+                    }
                     Answer::empty(204)
                 }
                 ("POST", "pause") => {

@@ -448,6 +448,9 @@ impl DockerPage {
 impl Render for DockerPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
+        if std::mem::take(&mut self.wants_focus) {
+            window.focus(&self.focus, cx);
+        }
         let line = || div().flex_none().bg(theme.border);
         let empty = self.empty(cx);
         let list = resource_list::list(self, "docker", Some(empty), window, cx);
@@ -480,5 +483,6 @@ impl Render for DockerPage {
             .child(body)
             .children(self.shows_keys.then(|| self.sheet(cx)))
             .children(self.bar.as_ref().map(|(bar, _)| bar.clone()))
+            .children(self.asked.as_ref().map(|it| it.sheet.clone()))
     }
 }

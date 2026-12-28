@@ -127,6 +127,8 @@ fn a_shell_is_greyed_when_it_doesnt_run(cx: &mut TestAppContext) {
             "Shell",
             "Shell in a Tab",
             "Follow Logs in a Tab",
+            "Settings…",
+            "Rename…",
             "Copy Name",
             "Copy ID",
             "Remove…"
@@ -205,4 +207,81 @@ fn what_the_engine_refuses_is_said(cx: &mut TestAppContext) {
     assert!(problem.starts_with("Restart cache: No such container"), "{problem}");
     stage.keys("escape");
     assert_eq!(stage.update(|it, _, _| it.problem.clone()), None);
+}
+
+impl Stage {
+    /// Types into the sheet's field, as a person would.
+    fn type_in_sheet(&mut self, at: usize, text: &str) {
+        let sheet = self.update(|it, _, _| it.asked.as_ref().map(|it| it.sheet.clone()));
+        let sheet = sheet.expect("a sheet");
+        self.cx.update(|_, cx| {
+            let field = sheet.read(cx).fields[at].1.clone();
+            field.update(cx, |it, cx| it.set_text(text, cx));
+            sheet.update(cx, |_, cx| cx.emit(crate::ask::AskEvent::Changed));
+        });
+        self.cx.run_until_parked();
+    }
+
+    fn sheet_problem(&mut self) -> Option<String> {
+        let sheet = self.update(|it, _, _| it.asked.as_ref().map(|it| it.sheet.clone()))?;
+        self.cx.update(|_, cx| sheet.read(cx).problem.clone())
+    }
+
+    fn sheet_notes(&mut self) -> Vec<String> {
+        let sheet = self.update(|it, _, _| it.asked.as_ref().map(|it| it.sheet.clone()));
+        let sheet = sheet.expect("a sheet");
+        self.cx.update(|_, cx| sheet.read(cx).notes.clone())
+    }
+}
+
+#[gpui::test]
+fn settings_are_changed_in_place_once_they_would_go(cx: &mut TestAppContext) {
+    let mut stage = Stage::shown(cx);
+    stage.choose("cache");
+    stage.keys(",");
+    stage.until("the sheet", |it| it.update(|it, _, _| it.asked.is_some()));
+    stage.type_in_sheet(0, "4m");
+    assert_eq!(stage.sheet_problem().as_deref(), Some("Docker's least is 6m."));
+    stage.type_in_sheet(0, "512m");
+    assert_eq!(stage.sheet_problem(), None);
+    let notes = stage.sheet_notes();
+    assert!(notes.iter().any(|it| it.starts_with("docker update --memory 512m")), "{notes:?}");
+    assert_eq!(stage.sent("POST", "/containers/r1/update"), 0, "nothing before Apply");
+    stage.answer("ask yes");
+    stage.until("applied", |it| it.update(|it, _, _| it.asked.is_none()));
+    assert_eq!(stage.sent("POST", "/containers/r1/update"), 1);
+    let body = stage.fake.engine.requests().into_iter().find(|it| it.path.contains("/update"));
+    let body: serde_json::Value = serde_json::from_slice(&body.unwrap().body).unwrap();
+    assert_eq!(body["Memory"], 512 << 20);
+    assert_eq!(stage.said().as_deref(), Some("cache: memory 512 MB."));
+}
+
+#[gpui::test]
+fn a_rename_says_why_a_name_wont_do(cx: &mut TestAppContext) {
+    let mut stage = Stage::shown(cx);
+    stage.choose("cache");
+    stage.update(|it, window, cx| {
+        let container = it.opened_container(cx).or_else(|| it.lead_container(cx)).unwrap();
+        it.ask_rename(container, window, cx);
+    });
+    stage.type_in_sheet(0, "a b");
+    assert!(stage.sheet_problem().unwrap().starts_with("A container's name is two or more"));
+    stage.type_in_sheet(0, "shop-db-1");
+    assert_eq!(stage.sheet_problem(), None);
+    stage.answer("ask yes");
+    stage.until("refused", |it| it.sheet_problem().is_some());
+    assert_eq!(stage.sheet_problem().as_deref(), Some("Another container is called “shop-db-1”."));
+    stage.type_in_sheet(0, "redis-main");
+    stage.answer("ask yes");
+    stage.until("renamed", |it| it.update(|it, _, _| it.asked.is_none()));
+    stage.until("listed", |it| it.names().iter().any(|it| it == "redis-main"));
+    // A compose service's container is asked about first.
+    stage.choose("shop-web-1");
+    stage.update(|it, window, cx| {
+        let container = it.lead_container(cx).unwrap();
+        it.ask_rename(container, window, cx);
+    });
+    assert!(stage.update(|it, _, _| it.asked.is_none()), "asked before the sheet");
+    stage.answer("say yes");
+    assert!(stage.update(|it, _, _| it.asked.is_some()));
 }

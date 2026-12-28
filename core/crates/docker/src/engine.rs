@@ -427,6 +427,20 @@ impl Engine {
         Ok(())
     }
 
+    /// `docker update`: only what changed; the engine's warnings back.
+    pub async fn update_container(
+        &self,
+        id: &str,
+        change: &crate::settings::ContainerUpdate,
+    ) -> Result<Vec<String>, DockerError> {
+        let body = serde_json::to_vec(change).map_err(|it| DockerError::new(0, it.to_string()))?;
+        let path = format!("/containers/{id}/update");
+        let response = self.send(Method::POST, &path, &BTreeMap::new(), Some(body), None).await?;
+        let answer: Value = serde_json::from_slice(&response.body).unwrap_or_default();
+        let warnings = answer["Warnings"].as_array().cloned().unwrap_or_default();
+        Ok(warnings.iter().filter_map(|it| it.as_str().map(str::to_owned)).collect())
+    }
+
     pub async fn rename_container(&self, id: &str, name: &str) -> Result<(), DockerError> {
         self.send(
             Method::POST,
