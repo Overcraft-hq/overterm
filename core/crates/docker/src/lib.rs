@@ -27,6 +27,7 @@ pub mod filter;
 pub mod frames;
 pub mod image_reference;
 pub mod image_updates;
+pub mod model;
 pub mod models;
 pub mod platform;
 pub mod runtime;

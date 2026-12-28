@@ -10,6 +10,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -100,6 +101,9 @@ struct State {
     containers: Vec<FakeContainer>,
     requests: Vec<Recorded>,
     api_version: String,
+    /// `/events` held open, its lines sent as they are emitted (`hold_events`).
+    holding: bool,
+    feeds: Vec<Sender<String>>,
 }
 
 /// Where the fake listens.
@@ -162,7 +166,13 @@ impl FakeEngine {
     }
 
     fn made(containers: Vec<FakeContainer>, listening: Listening) -> FakeEngine {
-        let state = State { containers, requests: Vec::new(), api_version: "1.44".to_owned() };
+        let state = State {
+            containers,
+            requests: Vec::new(),
+            api_version: "1.44".to_owned(),
+            holding: false,
+            feeds: Vec::new(),
+        };
         FakeEngine { state: Arc::new(Mutex::new(state)), stopped: Arc::default(), listening }
     }
 
@@ -192,27 +202,72 @@ impl FakeEngine {
         lock(&self.state).containers.iter().find(|it| it.id == id).cloned()
     }
 
-    /// One more, listed after the others.
+    /// One more, listed after the others; `create` said to the event
+    /// streams held open.
     pub fn add(&self, container: FakeContainer) {
-        lock(&self.state).containers.push(container);
+        let mut state = lock(&self.state);
+        let id = container.id.clone();
+        state.containers.push(container);
+        state.emit("container", "create", &id);
     }
 
-    /// Gone, as `docker rm` leaves it.
+    /// Gone, as `docker rm` leaves it; `destroy` said.
     pub fn remove(&self, id: &str) {
-        lock(&self.state).containers.retain(|it| it.id != id);
+        let mut state = lock(&self.state);
+        state.containers.retain(|it| it.id != id);
+        state.emit("container", "destroy", id);
     }
 
-    /// running, exited, paused…
+    /// running, exited, paused…; what the engine says of the change said.
     pub fn set_state(&self, id: &str, state: &str) {
-        if let Some(container) = lock(&self.state).containers.iter_mut().find(|it| it.id == id) {
+        let mut locked = lock(&self.state);
+        if let Some(container) = locked.containers.iter_mut().find(|it| it.id == id) {
             container.state = state.to_owned();
+            let action = match state {
+                "running" => "start",
+                "paused" => "pause",
+                _ => "die",
+            };
+            locked.emit("container", action, id);
         }
+    }
+
+    /// `/events` held open from now on, as an engine's is: each line sent
+    /// as it is emitted, until [`FakeEngine::end_events`] or the fake is
+    /// dropped. Until then it sends two and ends.
+    pub fn hold_events(&self) {
+        lock(&self.state).holding = true;
+    }
+
+    /// An event to every event stream held open.
+    pub fn emit(&self, kind: &str, action: &str, id: &str) {
+        lock(&self.state).emit(kind, action, id);
+    }
+
+    /// The event streams held open now.
+    pub fn event_streams(&self) -> usize {
+        let mut state = lock(&self.state);
+        state.feeds.retain(|it| it.send(String::new()).is_ok());
+        state.feeds.len()
+    }
+
+    /// Every event stream held open ends, as when the engine goes away.
+    pub fn end_events(&self) {
+        lock(&self.state).feeds.clear();
+    }
+}
+
+impl State {
+    fn emit(&mut self, kind: &str, action: &str, id: &str) {
+        let line = json!({"Type": kind, "Action": action, "Actor": {"ID": id}}).to_string();
+        self.feeds.retain(|it| it.send(line.clone()).is_ok());
     }
 }
 
 impl Drop for FakeEngine {
     fn drop(&mut self) {
         self.stopped.store(true, Ordering::SeqCst);
+        lock(&self.state).feeds.clear();
         // Wake the listener, which then sees it stopped.
         match &self.listening {
             #[cfg(unix)]
@@ -233,6 +288,8 @@ struct Answer {
     headers: Vec<(String, String)>,
     /// Sent chunked, a piece at a time, when there are several.
     pieces: Vec<Vec<u8>>,
+    /// Lines sent chunked as they come, after the pieces, until it closes.
+    feed: Option<Receiver<String>>,
 }
 
 impl Answer {
@@ -241,11 +298,12 @@ impl Answer {
             status,
             headers: vec![("Content-Type".to_owned(), "application/json".to_owned())],
             pieces: vec![value.to_string().into_bytes()],
+            feed: None,
         }
     }
 
     fn empty(status: u16) -> Answer {
-        Answer { status, headers: Vec::new(), pieces: Vec::new() }
+        Answer { status, headers: Vec::new(), pieces: Vec::new(), feed: None }
     }
 
     fn error(status: u16, message: &str) -> Answer {
@@ -257,6 +315,7 @@ impl Answer {
             status: 200,
             headers: vec![("Content-Type".to_owned(), content.to_owned())],
             pieces,
+            feed: None,
         }
     }
 }
@@ -300,7 +359,7 @@ fn serve<S: Read + Write>(connection: S, state: &Mutex<State>) {
     for (name, value) in &answer.headers {
         head.push_str(&format!("{name}: {value}\r\n"));
     }
-    let chunked = answer.pieces.len() > 1;
+    let chunked = answer.pieces.len() > 1 || answer.feed.is_some();
     if chunked {
         head.push_str("Transfer-Encoding: chunked\r\n\r\n");
     } else {
@@ -326,6 +385,20 @@ fn serve<S: Read + Write>(connection: S, state: &Mutex<State>) {
             thread::sleep(Duration::from_millis(5));
         }
     }
+    if let Some(feed) = answer.feed {
+        // An empty line only asks whether the stream is still read.
+        for line in feed {
+            let piece = format!("{line}\n");
+            let written = out
+                .write_all(format!("{:x}\r\n", piece.len()).as_bytes())
+                .and_then(|()| out.write_all(piece.as_bytes()))
+                .and_then(|()| out.write_all(b"\r\n"))
+                .and_then(|()| out.flush());
+            if written.is_err() {
+                return;
+            }
+        }
+    }
     if chunked {
         let _ = out.write_all(b"0\r\n\r\n");
     }
@@ -349,6 +422,7 @@ fn route(method: &str, full: &str, state: &Mutex<State>) -> Answer {
             status: 200,
             headers: vec![("API-Version".to_owned(), version)],
             pieces: vec![b"OK".to_vec()],
+            feed: None,
         };
     }
     // `/v1.44/containers/json` → `containers/json`.
@@ -375,6 +449,16 @@ fn route(method: &str, full: &str, state: &Mutex<State>) -> Answer {
         ),
         ("GET", ["networks"]) => {
             Answer::json(200, &json!([{"Name": "bridge", "Id": "n1", "Driver": "bridge"}]))
+        }
+        ("GET", ["events"]) if state.holding => {
+            let (sender, receiver) = channel();
+            state.feeds.push(sender);
+            Answer {
+                status: 200,
+                headers: vec![("Content-Type".to_owned(), "application/json".to_owned())],
+                pieces: Vec::new(),
+                feed: Some(receiver),
+            }
         }
         ("GET", ["events"]) => Answer::stream(
             [
