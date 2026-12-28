@@ -28,7 +28,7 @@ use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Si
 use overterm_platform::Folder;
 use overterm_tasks_view::{BOARD, COMPARISON};
 use overterm_terminal::{TerminalPane, TerminalSettings};
-use overterm_terraform_view::{PLAN, Plans, ROOTS, Roots};
+use overterm_terraform_view::{EVERY, EveryRoot, PLAN, Plans, ROOTS, Roots};
 use overterm_window::{
     About, Corner, Entry, Host, Item, Left, MenuItem, Panel, Recalled, Says, TAB_LIST, TabList,
     Takes, TellCheckout, Where, Wishes, Word, WordIs, Workspace,
@@ -49,8 +49,8 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 9] =
-    [&FILES, &TAB_LIST, &INBOX, &BOARD, &COMPARISON, &ACTIVITY, &KUBERNETES, &ROOTS, &PLAN];
+pub static PANELS: [&About; 10] =
+    [&FILES, &TAB_LIST, &INBOX, &BOARD, &COMPARISON, &ACTIVITY, &KUBERNETES, &ROOTS, &EVERY, &PLAN];
 
 impl Host for Editing {
     fn terminal(
@@ -177,6 +177,7 @@ impl Host for Editing {
             },
         );
         let roots = Roots::new(&self.terraform, &plans, &self.launch.platform, types, cx);
+        let every = EveryRoot::new(&self.terraform, &roots, window, cx);
         vec![
             Rc::new(files),
             Rc::new(TabList::new(cx)),
@@ -186,6 +187,7 @@ impl Host for Editing {
             Rc::new(activity),
             Rc::new(kubernetes),
             Rc::new(roots),
+            Rc::new(every),
             Rc::new(plans),
         ]
     }

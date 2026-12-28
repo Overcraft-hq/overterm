@@ -2235,6 +2235,7 @@ takes it back; any other key goes to the program, the first one before it.
 | Files: the row's menu | M | M | ours |
 | Activity | ⌥⌘A | Ctrl+Shift+X, then A | ours; the page's own keys are under `?` |
 | Its switcher: a port or a busy process, to show, open or free | ⌃⌘A | Ctrl+Shift+G, then A | ours |
+| Terraform’s switcher: a root, in any window’s checkout | ⌃⌘E | Ctrl+Shift+G, then E | ours |
 
 What is still to be built, and where it will be:
 
@@ -2318,7 +2319,7 @@ it.
 | | Tasks; Compare Agents | ⇧⌘A | always | Ctrl+Shift+X, then Shift+A; the rail |
 | | Activity; Activity Switcher; Activity: Listening; Free a Port…; Tell Me When a Port Listens…; Open a Port When It Listens…; Tell Me When a Port Is Free… | ⌥⌘A; ⌃⌘A | always | Ctrl+Shift+X, then A; Ctrl+Shift+G, then A; the rail's foot |
 | | Kubernetes | ⌥⌘J | always | Ctrl+Shift+X, then J; the rail |
-| | Terraform; Terraform Plan | ⌥⌘E | always | Ctrl+Shift+X, then E; the rail |
+| | Terraform; Terraform Switcher; Terminal in Terraform Root…; Plan Terraform Root; Terraform Plan; Copy Terraform Plan Summary; Terraform: Every Checkout’s Roots | ⌥⌘E; ⌃⌘E | always | Ctrl+Shift+X, then E; Ctrl+Shift+G, then E; the rail |
 | Groups | Go to Group 1 … 9 | ⌃⌘1 … ⌃⌘9 | there is one at that place | Ctrl+Shift+G, 1 … 9 |
 | | Group Selected Tabs; Group Switcher; Focus on This Group; Stash Group; Broadcast Input to Group… | ⌃⌘N; ⌃⌘G; ⌃⌘F; ⌃⌘S; ⌃⌘B | a tab is there; a group; the tab is in one | Ctrl+Shift+G, then N, G, F, S, B |
 | Panes | Split Right; Split Down; Split Best Fit | ⌘D G; ⇧⌘D G; | a tab is there | Ctrl+Shift+O; Ctrl+Shift+E; the pane's menu |
@@ -3348,6 +3349,13 @@ thread that draws, and shown.
   called there: another version, a module that isn't the registry's or has no exact version,
   and it says why and leaves it for Init…. Never a root of HCP Terraform's. A plan there needs
   an Init first. `terraform.newWorktreeInit` turns it off.
+- **Every checkout's roots** (`EveryRoot`) is a page over the window: the roots of all
+  checkouts that a tab of any window is in, 16 of them, with what the app knows of each: its
+  mark, where its state is, whose state it shares, and the last plan or apply. It reads as it
+  is opened, when it is told to, and when a mark changes. Return shows a root in its panel,
+  in the window that has it; the other keys begin there what the panel begins.
+- **The switcher** goes to a root by a few letters, over the same list. Terminal in Terraform Root… opens a
+  plain shell in the folder of the one that is chosen; Plan and Copy Summary are commands too.
 - **Check Drift** is a plan that only looks; what it found stands over its rows in words, and
   Accept writes the state alone, through all that an apply is checked by.
 

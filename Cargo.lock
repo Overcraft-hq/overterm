@@ -5654,6 +5654,7 @@ dependencies = [
  "overterm-git",
  "overterm-layout",
  "overterm-platform",
+ "overterm-resource-list",
  "overterm-terminal",
  "overterm-terraform",
  "overterm-terraform-run",

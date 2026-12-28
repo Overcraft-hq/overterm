@@ -94,7 +94,7 @@ fn picture(dark: bool, wide: bool) {
             it.show_panel(ROOTS.id, window, cx);
         }
     });
-    let (roots, plans) = views.take().unwrap();
+    let (roots, plans, every) = views.take().unwrap();
     type Is<'a> = &'a dyn Fn(&gpui::App) -> bool;
     let until = |cx: &mut HeadlessAppContext, what: &str, is_so: Is| {
         for _ in 0..4_000 {
@@ -291,6 +291,28 @@ fn picture(dark: bool, wide: bool) {
     cx.update(|cx| plans.update(cx, |it, cx| it.show_runs(cx)));
     until(&mut cx, "they are listed", &|cx| !plans.read(cx).runs.is_empty());
     shoot(&mut cx, "runs");
+
+    super::every::more_checkouts(&desk);
+    let new = desk.top.parent().unwrap().join("shop-new");
+    tell(&mut cx, &mut |it, window, cx| {
+        it.open_terminal(Some(new.clone()), Opening::Here, None, window, cx);
+        it.show_page(crate::EVERY.id, window, cx);
+    });
+    let has_all = |cx: &gpui::App| {
+        let page = every.read(cx);
+        page.rows.len() == 3 && page.facts.values().any(|it| it.plan.is_some())
+    };
+    until(&mut cx, "all are listed", &has_all);
+    shoot(&mut cx, "every");
+    cx.update_window(window.into(), |_, window, cx| {
+        roots.update(cx, |it, cx| it.switch(crate::switcher::For::Showing, window, cx));
+    })
+    .unwrap();
+    for _ in 0..40 {
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    shoot(&mut cx, "switcher");
 }
 
 /// Two that write in a terminal, one of which nobody could place.

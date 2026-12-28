@@ -26,12 +26,18 @@
 //! | `runs` | the list of all that was run |
 //! | `state` | what is in a state, masked, in that place too |
 //! | `worktree` | a new worktree's roots, got ready for `validate` |
+//! | `every`, `every_page` | the roots of all checkouts that a tab is in, and the page that lists them |
+//! | `switcher` | the same over any tab, for the keys |
+//! | `hands` | what is done with one of those |
 //! | `asking` | its questions as the window asks them |
 
 mod around;
 mod asking;
 mod card;
 mod compared;
+mod every;
+mod every_page;
+mod hands;
 mod jobs;
 mod known;
 mod lines;
@@ -43,6 +49,7 @@ mod reading;
 mod results;
 mod runs;
 mod state;
+mod switcher;
 mod unlocking;
 mod worktree;
 
@@ -50,6 +57,7 @@ mod worktree;
 mod tests;
 
 pub use around::{Around, Tells, Whom};
+pub use every_page::{EVERY, EveryRoot};
 pub use known::{Judge, Known, Looks, Terraform};
 pub use panel::{ROOTS, Roots, TypeIn};
 pub use plan::{PLAN, Plans};

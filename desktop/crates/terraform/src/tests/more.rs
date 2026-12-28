@@ -32,7 +32,7 @@ fn choose(stage: &mut Stage, label: &str) {
     stage.cx.run_until_parked();
 }
 
-fn copied(stage: &mut Stage) -> String {
+pub fn copied(stage: &mut Stage) -> String {
     let window = stage.window.clone();
     stage.cx.update(|_, cx| window.read(cx).copied(cx)).unwrap_or_default()
 }

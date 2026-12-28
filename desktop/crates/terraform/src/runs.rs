@@ -73,7 +73,7 @@ impl PlanView {
         self.asked.drain(..much);
     }
 
-    fn open_run(&mut self, line: &Logged, cx: &mut Context<Self>) {
+    pub fn open_run(&mut self, line: &Logged, cx: &mut Context<Self>) {
         let Some(run) = self.session(cx).opened(line) else { return };
         let run = match run {
             Opened::Plan(run) => return self.show(Shows::Plan(run, None), cx),

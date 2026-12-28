@@ -28,7 +28,7 @@ use overterm_terraform_run::session::{
 use overterm_terraform_run::{
     ApplyRun, Ask, Elsewhere, Logged, NotApplied, Now, Old, Patience, Ready, Scope, Stop, Yes,
 };
-use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
+use overterm_window::{About, ChromeTheme, Front, Icon, Panel, PanelCommand, Stands, Workspace};
 
 use crate::around::Around;
 use crate::asking::{self, confirmation};
@@ -47,8 +47,10 @@ pub static PLAN: About = About {
     icon: Icon::PLAN,
     key: None,
     stands: Stands::Right,
-    commands: &[],
+    commands: &[PanelCommand { id: SUMMARY, title: "Copy Terraform Plan Summary", key: None }],
 };
+
+const SUMMARY: &str = "terraform.copySummary";
 
 /// How often one that goes on is looked at.
 const OFTEN: Duration = Duration::from_millis(250);
@@ -94,6 +96,12 @@ impl Panel for Plans {
             it.color(cx);
             cx.notify();
         });
+    }
+
+    fn run(&self, command: &'static str, window: &mut Window, cx: &mut App) {
+        if command == SUMMARY {
+            self.0.update(cx, |it, cx| it.summary_asked(window, cx));
+        }
     }
 }
 

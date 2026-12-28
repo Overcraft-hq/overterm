@@ -54,6 +54,7 @@ fn command_of(about: &About) -> String {
         _ if about.id == crate::TAB_LIST.id => "tabs.list".into(),
         // The shipped app has it by this name: it is of the same tasks.
         _ if about.id == "tasks" => "agents.overview".into(),
+        _ if about.id == "terraform-roots" => "terraform.page".into(),
         Stands::Over => format!("{}.page", about.id),
         Stands::Beside | Stands::Right => format!("{}.show", about.id),
     }

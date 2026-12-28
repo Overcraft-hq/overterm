@@ -22,7 +22,7 @@ use overterm_window::{Entry, MenuItem, push};
 use crate::around::Whom;
 use crate::known::Shared;
 use crate::page::wide;
-use crate::plan::{Of, Page, PlanView, Shows, Want};
+use crate::plan::{Of, PLAN, Page, PlanView, Shows, Want};
 use crate::reading::{Overview, name};
 use crate::unlocking::Unlocking;
 
@@ -244,6 +244,21 @@ impl PlanView {
         };
         let text = agent::summary(&page.shown.plan.for_agent(), &page.chains, &of);
         self.copy(text, "The summary is copied, with what is secret masked.", window, cx);
+    }
+
+    /// The command, wherever the keyboard is: it says in the place what became of it.
+    pub fn summary_asked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match &self.shows {
+            Shows::Plan(_, Some(_)) => self.copy_summary(window, cx),
+            _ => {
+                self.says = Some("No plan is shown here to copy the summary of.".into());
+                cx.notify();
+            }
+        }
+        let workspace = self.window.clone();
+        window.defer(cx, move |window, cx| {
+            let _ = workspace.update(cx, |it, cx| it.show_aside(PLAN.id, window, cx));
+        });
     }
 
     // An agent that is asked.

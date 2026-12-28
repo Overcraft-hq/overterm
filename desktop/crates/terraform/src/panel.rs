@@ -14,15 +14,19 @@ use gpui::{
     SharedString, Subscription, Task, WeakEntity, Window, prelude::*,
 };
 use overterm_field::here;
+use overterm_platform::Platform;
 use overterm_platform::watch::{Change, Following, Reach, Watchers};
-use overterm_platform::{Platform, checkout_of};
 use overterm_terraform_run::{Patience, Scope, is_backends};
-use overterm_window::{About, ChromeTheme, Entry, Front, Icon, MenuItem, Panel, Stands, Workspace};
+use overterm_window::{
+    About, ChromeTheme, Entry, Front, Icon, MenuItem, Panel, PanelCommand, Stands, Workspace,
+};
 
+use crate::every::{Key, top_of};
 use crate::jobs::{Job, Wanted};
 use crate::known::Terraform;
 use crate::plan::{PLAN, PlanView, Plans, Want};
 use crate::reading::{Named, Opened, Overview, is_ours, name as called};
+use crate::switcher::For;
 
 pub static ROOTS: About = About {
     id: "terraform",
@@ -30,8 +34,20 @@ pub static ROOTS: About = About {
     icon: Icon::TERRAFORM,
     key: Some(("alt-cmd-e", "ctrl-shift-x e")),
     stands: Stands::Beside,
-    commands: &[],
+    commands: &[
+        PanelCommand {
+            id: SWITCH,
+            title: "Terraform Switcher",
+            key: Some(("ctrl-cmd-e", "ctrl-shift-g e")),
+        },
+        PanelCommand { id: TERMINAL, title: "Terminal in Terraform Root…", key: None },
+        PanelCommand { id: PLANS, title: "Plan Terraform Root", key: None },
+    ],
 };
+
+const SWITCH: &str = "terraform.switch";
+const TERMINAL: &str = "terraform.terminal";
+const PLANS: &str = "terraform.plan";
 
 /// Changes that come together are one.
 const TOGETHER: Duration = Duration::from_millis(300);
@@ -92,6 +108,16 @@ impl Panel for Roots {
             cx.notify();
         });
     }
+
+    fn run(&self, command: &'static str, window: &mut Window, cx: &mut App) {
+        let what = match command {
+            SWITCH => For::Showing,
+            TERMINAL => For::Terminal,
+            PLANS => For::Planning,
+            _ => return,
+        };
+        self.0.update(cx, |it, cx| it.switch(what, window, cx));
+    }
 }
 
 /// What the panel has to show.
@@ -113,7 +139,7 @@ pub(crate) enum Fold {
 
 pub(crate) struct RootsPanel {
     pub app: Entity<Terraform>,
-    plans: Entity<PlanView>,
+    pub plans: Entity<PlanView>,
     watchers: Watchers,
     pub type_in: TypeIn,
     window: WeakEntity<Workspace>,
@@ -122,10 +148,12 @@ pub(crate) struct RootsPanel {
     pub scroll: ScrollHandle,
     is_shown: bool,
     front: Front,
-    top: Option<PathBuf>,
+    pub top: Option<PathBuf>,
     pub seen: Seen,
     /// The root whose card is open.
     pub open: Option<String>,
+    /// The one that is to be open once its checkout is read.
+    pub wants: Option<Key>,
     pub card: Option<Arc<Opened>>,
     /// The files with values or with the backend's settings that the person has chosen, by
     /// checkout and root.
@@ -141,6 +169,8 @@ pub(crate) struct RootsPanel {
     placing: Option<Task<()>>,
     reading: Option<Task<()>>,
     opening: Option<Task<()>>,
+    /// Whether a root of a list can be run in is looked at.
+    pub beginning: Option<Task<()>>,
     /// Something changed while it was read.
     is_due: bool,
     following: Option<Task<()>>,
@@ -179,6 +209,7 @@ impl RootsPanel {
             top: None,
             seen: Seen::Nothing,
             open: None,
+            wants: None,
             card: None,
             chosen: HashMap::new(),
             there: HashMap::new(),
@@ -188,6 +219,7 @@ impl RootsPanel {
             placing: None,
             reading: None,
             opening: None,
+            beginning: None,
             is_due: false,
             following: None,
             deaf: None,
@@ -222,11 +254,7 @@ impl RootsPanel {
             return self.set_top(None, cx);
         };
         let home = self.app.read(cx).shared.home.clone();
-        let found = cx.background_executor().spawn(async move {
-            let top = checkout_of(&directory, Some(&home));
-            // A folder in no checkout is no place to look for roots: it may be a whole disk.
-            top.join(".git").symlink_metadata().is_ok().then_some(top)
-        });
+        let found = cx.background_executor().spawn(async move { top_of(&directory, &home) });
         self.placing = Some(cx.spawn(async move |this, cx| {
             let top = found.await;
             let _ = this.update(cx, |this, cx| this.set_top(top, cx));
@@ -288,6 +316,7 @@ impl RootsPanel {
 
     fn take(&mut self, read: Option<Overview>, cx: &mut Context<Self>) {
         self.seen = read.map_or(Seen::NotListed, |it| Seen::Is(Arc::new(it)));
+        self.has_wanted();
         let Seen::Is(overview) = &self.seen else { return cx.notify() };
         let is_there = |path: &String| overview.list.roots().any(|row| row.path == *path);
         self.open = self.open.take().filter(is_there).or_else(|| self.usual(overview));
@@ -304,7 +333,7 @@ impl RootsPanel {
         inside.or_else(|| only.map(|it| it.path.clone()))
     }
 
-    fn read_card(&mut self, cx: &mut Context<Self>) {
+    pub fn read_card(&mut self, cx: &mut Context<Self>) {
         let (Seen::Is(overview), Some(path)) = (&self.seen, self.open.clone()) else {
             (self.card, self.opening) = (None, None);
             return;
@@ -394,8 +423,12 @@ impl RootsPanel {
     }
 
     fn chosen(&self, path: &str, is_one: impl Fn(&str) -> bool) -> Vec<String> {
-        let key = self.top.clone().map(|top| (top, path.to_owned()));
-        let chosen = key.and_then(|key| self.chosen.get(&key));
+        let Some(top) = &self.top else { return Vec::new() };
+        self.chosen_in(top, path, is_one)
+    }
+
+    pub fn chosen_in(&self, top: &Path, path: &str, is_one: impl Fn(&str) -> bool) -> Vec<String> {
+        let chosen = self.chosen.get(&(top.to_owned(), path.to_owned()));
         chosen.into_iter().flatten().filter(|it| is_one(it)).cloned().collect()
     }
 
