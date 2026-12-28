@@ -311,11 +311,8 @@ impl Connection {
         let large = self.requests.caps.large_sdu();
         let marker = packet::frame(packet::MARKER, 0, &crate::request::reset_marker(), large);
         packet::write_all(&mut self.stream, &[marker]).await.map_err(Failure::io)?;
-        while !reset_seen {
-            let packet = self.next_packet().await?;
-            if is_reset(&packet) {
-                break;
-            }
+        if !reset_seen {
+            while !is_reset(&self.next_packet().await?) {}
         }
         loop {
             let packet = self.next_packet().await?;
