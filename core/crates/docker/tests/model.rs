@@ -4,9 +4,8 @@
 //! CLI — a runtime's status is the test's own answer (Swift's
 //! `DockerModelTests`).
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::sync::mpsc::Receiver;
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use futures::executor::block_on;
@@ -291,6 +290,9 @@ fn docker_desktop_resting_is_asked_quietly_never_pinged() {
     let engine =
         FakeEngine::unix(&path, vec![FakeContainer::new("w", "web", "nginx")]).expect("a fake");
     engine.hold_events();
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     let status = Arc::new(Mutex::new(Status::Paused));
     let asked = Arc::new(AtomicUsize::new(0));
     let mut options = options(Some(endpoint_at(&format!("unix://{}", path.display()))));
