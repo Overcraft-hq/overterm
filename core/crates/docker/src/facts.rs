@@ -34,6 +34,50 @@ pub struct ComposeFacts {
     pub passing: bool,
 }
 
+/// The project's compose files and its `.env`, each with its size and
+/// modification time: a read is due when this changes.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Stamp {
+    pub files: BTreeMap<String, String>,
+}
+
+/// Its files and the `.env` of its folder (where `up` ran, else the first
+/// file's), with their sizes and dates. `.env` counts: it holds
+/// `COMPOSE_PROFILES` and what the files interpolate. None when Compose can't
+/// be asked here: no files (a project before it runs is its plan's), or none
+/// of them on this computer (a remote engine's project). A link is stamped by
+/// what it points at: Compose names the link, and it is the target that is
+/// edited.
+pub fn stamp(project: &crate::compose::ComposeProject) -> Option<Stamp> {
+    let first = project.config_files.first().filter(|_| !project.planned)?;
+    let folder = project.working_dir.clone().unwrap_or_else(|| {
+        std::path::Path::new(first)
+            .parent()
+            .map(|it| it.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    });
+    let env = std::path::Path::new(&folder).join(".env").to_string_lossy().into_owned();
+    let mut files = BTreeMap::new();
+    let mut any = false;
+    for path in project.config_files.iter().chain(std::iter::once(&env)) {
+        // `metadata` follows a link: the target's size and date.
+        let said = match std::fs::metadata(path) {
+            Ok(it) => {
+                any |= project.config_files.contains(path);
+                let date = it
+                    .modified()
+                    .ok()
+                    .and_then(|it| it.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0.0, |it| it.as_secs_f64());
+                format!("{}:{date}", it.len())
+            }
+            Err(_) => "-".to_owned(),
+        };
+        files.insert(path.clone(), said);
+    }
+    any.then_some(Stamp { files })
+}
+
 /// How long a view waits before asking again about a problem that isn't the
 /// files'.
 pub const RETRY_AFTER: Duration = Duration::from_secs(30);

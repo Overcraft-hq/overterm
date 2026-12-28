@@ -93,6 +93,15 @@ pub struct DockerPage {
     pub facts: std::collections::HashMap<String, overterm_docker::facts::ComposeFacts>,
     /// The projects whose files are being read.
     pub facts_reading: std::cell::RefCell<HashSet<String>>,
+    /// Each project's files as they were when read, and when last looked at.
+    pub facts_stamps: std::cell::RefCell<
+        std::collections::HashMap<
+            String,
+            (Option<overterm_docker::facts::Stamp>, std::time::Instant),
+        >,
+    >,
+    /// The services' images older than their code, as found.
+    pub stale: crate::stale::Stale,
     /// Where the tab in front is.
     pub front_folder: Option<std::path::PathBuf>,
     /// Its checkout's stack before it runs, as Compose read its files.
@@ -176,6 +185,8 @@ impl DockerPage {
             scout,
             facts: std::collections::HashMap::new(),
             facts_reading: std::cell::RefCell::default(),
+            facts_stamps: std::cell::RefCell::default(),
+            stale: crate::stale::Stale::default(),
             front_folder: None,
             planned: None,
             plan_problem: None,

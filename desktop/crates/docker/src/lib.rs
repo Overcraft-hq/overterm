@@ -8,6 +8,7 @@
 //! | `panel` | the page as a window has it |
 //! | `rail` | the rail's panel: the checkout's stack, what runs elsewhere, what went wrong there |
 //! | `switcher` | ⌃⌘P: a container or a project by a few letters, over any tab |
+//! | `stale` | a compose service's image older than the code it was built from, on its Overview |
 //! | `slot` | the container the rail picked, in the window's place at the right |
 //! | `page` | what it shows and what the person made of it; when it reads |
 //! | `rows` | the lists: their columns, a row, the rows made from the engine's word |
@@ -50,6 +51,7 @@ mod rows;
 mod scout;
 mod sections;
 mod slot;
+mod stale;
 mod switcher;
 mod terminal;
 #[cfg(test)]
