@@ -15,6 +15,7 @@ mod document;
 mod editing;
 #[cfg(target_os = "macos")]
 mod glance;
+mod helpers;
 mod host;
 mod kept;
 mod menu_bar;

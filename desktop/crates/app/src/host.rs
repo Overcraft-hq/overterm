@@ -66,6 +66,7 @@ impl Host for Editing {
         if let Some(tag) = &tag {
             variables.extend(self.agents.update(cx, |it, _| it.enter(tag)));
         }
+        variables.extend(crate::helpers::path(&self.launch.platform));
         let launch = overterm_terminal::Launch { directory, variables, ..self.launch.clone() };
         let pane = match TerminalPane::open(launch, settings, window, cx) {
             Ok(pane) => pane,

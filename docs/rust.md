@@ -5300,7 +5300,8 @@ elsewhere, beside one that somebody is trying. `overterm-bundle`
   installed, and nothing tells the system about it.
 - **What is in it**: the app and the three programs that read files in
   `Contents/MacOS`, which is where the app looks for them; the `overterm` command
-  in `Contents/Helpers`, a folder that can be on a `PATH` without the others; the
+  in `Contents/Helpers`, a folder that can be on a `PATH` without the others, and is
+  the first on that of each of the app's panes (`helpers`), nowhere else; the
   licences and the icon. Fonts, themes, grammars and the terminal's description
   are inside the app's own program. 80 MB in all, 58 of them the app: what its
   functions are called stays in, so that a crash report can be read.
@@ -5325,6 +5326,7 @@ from one is tried by hand.
 |---|---|
 | Open it beside the shipped app; ⌘-Tab, the Dock, the menu bar | Two apps, by name and icon; its own tabs, none of the other's |
 | A 3D file, a PDF and a picture | Each shown: its reader was found |
+| `which overterm` in a tab, then in another terminal | The bundle's own; what was there before, if anything |
 | `ls ~/Library/Application\ Support` before and after | One new folder, "Overterm Preview" |
 | Finder's Open With on a text file, and a web link in Mail | No preview among them |
 | A second `make rust-app`, then open it again | The same tabs, the same settings |
