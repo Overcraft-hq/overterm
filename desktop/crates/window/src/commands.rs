@@ -46,6 +46,8 @@ actions!(
         SuspendTab,
         /// Every tab at once, small.
         TabPeek,
+        /// One list of everything to go to or to do.
+        CommandPalette,
         /// What runs in the tab in front, under it.
         TabInfo,
         ToggleSidebar,
@@ -396,6 +398,13 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
         .on("cmd-l", Some("ctrl-shift-d")),
         own::<TabInfo>("tabs.info", "Tab Info", is_there, Workspace::toggle_info)
             .on("ctrl-cmd-i", Some("ctrl-shift-x t")),
+        own::<CommandPalette>(
+            "palette.show",
+            "Command Palette",
+            |it, _, _| !it.has_sheet(),
+            |it, window, cx| it.host.clone().palette(it, window, cx),
+        )
+        .on("cmd-k", Some("ctrl-shift-p")),
         own::<TabPeek>("tabs.peek", "Tab Peek", |it, _, _| it.can_peek(), Workspace::toggle_peek)
             .on("cmd-shift-e", Some("ctrl-shift-x o")),
         own::<ToggleSidebar>(

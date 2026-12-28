@@ -71,7 +71,7 @@ impl Stage {
         stage._home.earlier();
         let first = stage.ids()[0];
         stage.update(|it, window, cx| it.go_to(first, window, cx));
-        stage.feed(first, "\x1b]7;file:///work/shop\x07");
+        stage.feed(first, &goes_to("shop"));
         stage
     }
 

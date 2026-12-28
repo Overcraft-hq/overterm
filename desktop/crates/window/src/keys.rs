@@ -60,6 +60,8 @@ pub(crate) fn command_of(about: &About) -> String {
         _ if about.id == "browser-page" => "browser.page".into(),
         // The rail's, as the shipped app names it; the page is `docker.page`.
         _ if about.id == "docker-panel" => "docker.panel".into(),
+        // The app's own, as the shipped app names it.
+        _ if about.id == "settings" => "app.settings".into(),
         Stands::Over => format!("{}.page", about.id),
         Stands::Beside | Stands::Right => format!("{}.show", about.id),
     }
@@ -390,6 +392,8 @@ mod tests {
             ("tabs.nextAttention", "ctrl-shift-y"),
             ("agents.askSelection", "ctrl-shift-d"),
             ("tabs.info", "ctrl-shift-x t"),
+            // Ghostty's toggle_command_palette in a terminal, the same purpose.
+            ("palette.show", "ctrl-shift-p"),
             ("tabs.peek", "ctrl-shift-x o"),
             ("sidebar.toggle", "ctrl-shift-b"),
             ("groups.new", "ctrl-shift-g n"),

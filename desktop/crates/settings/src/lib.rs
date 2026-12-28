@@ -1,0 +1,125 @@
+//! Settings as a page of the window (⌘,; Ctrl+, elsewhere), over the same
+//! `settings.json` the Swift app writes (docs/rust.md, The settings page).
+//! What each setting may be is `overterm-settings`' schema; the store, the
+//! file and what is held back are the app's, reached through [`Hands`].
+//!
+//! - **Every setting by its section**, under its group, with what it does;
+//!   a toggle, a choice, a number or a text is set in place, anything larger
+//!   is said and opened in `settings.json`. A setting the person set has
+//!   Reset beside it, which takes it back to its default.
+//! - **The search** is the Swift app's (`SearchIndex`): the sections that
+//!   have something are listed with how many, every match shown under its
+//!   section's header.
+//! - **Themes** has the gallery: every theme drawn in its own colours,
+//!   filtered, picked with a press, Back to the one before. The catalogue is
+//!   read only while the section is on screen, beside the interface.
+//! - **Keyboard Shortcuts** lists every command with its key on this system;
+//!   the keys are changed in `keybindings.json`.
+//! - The page reads nothing while it is not on screen.
+
+mod gallery;
+mod page;
+mod rows;
+
+#[cfg(test)]
+mod tests;
+
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use gpui::{
+    AnyView, App, AppContext as _, Context, Entity, FocusHandle, Focusable as _, Global,
+    Subscription, Window,
+};
+use overterm_settings::value::Value;
+use overterm_window::{About, ChromeTheme, Front, Icon, Panel, ShowPanel, Stands, Workspace};
+
+pub use page::SettingsPage;
+
+pub static SETTINGS: About = About {
+    id: "settings",
+    name: "Settings",
+    icon: Icon::SETTINGS,
+    key: Some(("cmd-,", "ctrl-,")),
+    stands: Stands::Over,
+    commands: &[],
+};
+
+/// The two files the page opens in a tab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum File {
+    Settings,
+    Keys,
+}
+
+/// What the page asks of the app, which has the settings.
+pub trait Hands: 'static {
+    /// What holds now: the file's, else the default.
+    fn value(&self, key: &str, cx: &App) -> Option<Value>;
+    /// Whether the person set it.
+    fn is_set(&self, key: &str, cx: &App) -> bool;
+    /// The page's own edit, written in place; None takes it back to its default.
+    fn set(&self, key: &'static str, value: Option<Value>, cx: &mut App);
+    fn file(&self, which: File, cx: &App) -> PathBuf;
+    /// The person's folder of themes, Ghostty's.
+    fn themes_folder(&self, cx: &App) -> Option<PathBuf>;
+    /// `changed` whenever another value holds, for as long as what comes back lives.
+    fn follow(&self, changed: Box<dyn Fn(&mut App)>, cx: &mut App) -> Subscription;
+}
+
+/// The setting a page is to show when it is next on screen, or now.
+#[derive(Default)]
+pub(crate) struct Asked(pub Option<&'static str>);
+
+impl Global for Asked {}
+
+/// The window's page shown at a setting: its section, the setting found.
+pub fn open_at(key: &'static str, window: &mut Window, cx: &mut App) {
+    cx.set_global(Asked(Some(key)));
+    let workspace = window.root::<Workspace>().flatten();
+    let shown = workspace
+        .is_some_and(|it| it.read(cx).shown_page().is_some_and(|it| it.about().id == SETTINGS.id));
+    // A page on screen hears it as it changes; another takes it as it shows.
+    if !shown {
+        window.dispatch_action(Box::new(ShowPanel(SETTINGS.id)), cx);
+    }
+}
+
+/// The page as the window has it.
+pub struct Settings(pub(crate) Entity<SettingsPage>);
+
+impl Settings {
+    pub fn new(hands: impl Hands, window: &mut Window, cx: &mut Context<Workspace>) -> Self {
+        let workspace = cx.weak_entity();
+        let hands: Rc<dyn Hands> = Rc::new(hands);
+        Self(cx.new(|cx| SettingsPage::new(hands, workspace, window, cx)))
+    }
+
+    pub fn page(&self) -> &Entity<SettingsPage> {
+        &self.0
+    }
+}
+
+impl Panel for Settings {
+    fn about(&self) -> &'static About {
+        &SETTINGS
+    }
+
+    fn view(&self) -> AnyView {
+        self.0.clone().into()
+    }
+
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.0.read(cx).focus_handle(cx)
+    }
+
+    fn set_shown(&self, shown: bool, window: &mut Window, cx: &mut App) {
+        self.0.update(cx, |it, cx| it.set_shown(shown, window, cx));
+    }
+
+    fn look_at(&self, _: &Front, _: &mut Window, _: &mut App) {}
+
+    fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
+        self.0.update(cx, |it, cx| it.apply(theme, cx));
+    }
+}

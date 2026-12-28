@@ -2799,13 +2799,13 @@ takes it back; any other key goes to the program, the first one before it.
 | Ask an agent about the selection | ⌘L | Ctrl+Shift+D | ours; L selects all matches in a file |
 | Kubernetes’ switcher: a context, a namespace, a kind, a row, or a terminal in a context | ⌃⌘J | Ctrl+Shift+G, then J | ours |
 | Terraform’s switcher: a root, in any window’s checkout | ⌃⌘E | Ctrl+Shift+G, then E | ours |
+| The command palette, and away again | ⌘K | Ctrl+Shift+P | ours; Ghostty's `toggle_command_palette` in a terminal, the same |
+| Settings, and away again | ⌘, | Ctrl+, | ours; Ghostty's `open_config` shows it too |
 
 What is still to be built, and where it will be:
 
 | | Mac | Linux, Windows | |
 |---|---|---|---|
-| Command palette | ⌘K | Ctrl+Shift+P | Ghostty's |
-| Settings | ⌘, | Ctrl+, | Ghostty's |
 | Overgit, API client, notes, database | ⌥⌘G, R, N, B | Ctrl+Shift+X, then G, R, N, B | ours |
 | Docker | ⌥⌘P | Ctrl+Shift+X, then P | ours |
 | Disk, usage, changes | ⌥⌘V, U, D | Ctrl+Shift+X, then V, U, D | ours |
@@ -2978,8 +2978,59 @@ which open menus there, are the programs' in a terminal. That waits for the
 command palette.
 
 **A list of everything, the command palette, has its rows from one place**:
-`Workspace::ask_rows` (`rows` in `overterm-window`). Its view is not written yet;
-it goes in `desktop/crates/palette`, over the ranking in `core/crates/palette`.
+`Workspace::ask_rows` (`rows` in `overterm-window`). Its view is
+`overterm-palette-view` (`desktop/crates/palette`), over the ranking in
+`core/crates/palette`: ⌘K (Ctrl+Shift+P elsewhere — Ghostty's
+`toggle_command_palette` there in a terminal, which the window does too) asks
+`Host::palette`, and the app hands it its own rows beside the window's — every
+setting ⌘K may turn or choose in place (a security setting never), and every
+theme, the person's folder read beside the interface —; `toggle` lays it over
+the window with `Workspace::lay_over`, and the key again puts it away.
+
+- **The field's tabs** are All and each of `Group::SCOPES` that has a row; ⇥ and
+  ⇧⇥ step around them. A tab says how many rows the query finds in it.
+- **Return does the row** once the list is gone, so a command is done to what
+  had the keyboard; ⌥Return its second verb, where it has one; a row of choices
+  (a setting's values) lists them in its place, and Esc goes back. Esc empties
+  the field first, then closes.
+- At most 200 rows are drawn: whoever wants what is further down types a letter
+  more.
+- **Every setting is a row**: one ⌘K may turn or choose is done in place, ⌥Return
+  opens it in Settings; any other — a security setting among them — only opens
+  there (`overterm_settings_page::open_at`).
+- Not yet: the history and snippets scopes (no store of them in Rust yet), and a
+  row made of what is typed (an address, a port).
+
+### The settings page
+
+`overterm-settings-page` (`desktop/crates/settings`): Settings as a page over the
+tabs (⌘,; Ctrl+, elsewhere; the app menu's Settings…; Ghostty's `open_config`
+shows it too), over the app's one `Settings` store through `Hands`: what holds,
+whether the person set it, the page's own edit (written in place, never held —
+only an outside edit of a security setting is), the two files, the themes folder,
+and a follow of changes kept only while the page is on screen.
+
+- **The sections at the left**, the search over them: `SearchIndex` (the Swift
+  answers' rules), each section listed with how many it finds and every match
+  shown under its section's header. ↑ ↓ walk the sections.
+- **A row** is a setting's title, what it does, what it needs (dimmed while that
+  is off) and its control: a switch, a choice's values listed in place, a line
+  for a number, a text, a colour, a key, a file or a font (Return takes it — a
+  value out of range is refused in the schema's words, empty is the default —,
+  Esc leaves it), the theme picked in the gallery, and anything larger said and
+  opened in `settings.json`. Reset beside what the person set.
+- **Themes' gallery**: every theme drawn as a little window in its own colours,
+  the catalogue read beside the interface once the section is shown; filtered by
+  name and Popular / Dark / Light / All; a press uses it, writing the dark or the
+  light half while the terminal follows macOS; Back to the one before, this
+  session only (`ThemeHistory`).
+- **Keyboard Shortcuts** lists every command with its key as shipped on this
+  system; the keys are changed in `keybindings.json`, which it opens.
+- Not yet: recording a key on the page and its clash question, the JSON view as
+  the page's own editor with its draft (the files open in a tab), Reset Section
+  and Reset All, the held settings' history list, the agents' table, Accessibility's
+  follow-macOS rows, the font list's search, `overterm://settings/<key>` links, the
+  theme editor and import, and the `look::settings` scenario.
 
 - **It asks as it opens, before it takes the keyboard**: which commands can be done
   is up to what has that. Until then nobody reads anything for it, and nothing
