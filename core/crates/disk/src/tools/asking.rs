@@ -85,6 +85,11 @@ impl Agents {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Whether folders go anywhere on this system: without it no agent hears of `disk_trash`.
+    pub fn may_move(&self) -> bool {
+        self.cleaner.is_off().is_none()
+    }
+
     /// Why a call is refused, as the agent reads it.
     pub fn refused(&self, why: &str) -> Answer {
         self.out.refused(why)

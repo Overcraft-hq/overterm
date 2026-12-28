@@ -28,7 +28,7 @@ use crate::around::Docker;
 use crate::compared;
 use crate::folders::{Open, Ticked};
 use crate::hands::Hands;
-use crate::known::{self, Listed, Tabs};
+use crate::known::{self, Listed, OfTab, Tabs};
 use crate::making::{At, Counts, Job, Made, Row};
 use crate::reads::Reads;
 use crate::remembering::Looks;
@@ -404,7 +404,7 @@ impl DiskPage {
 
     fn combine(&mut self, cx: &mut Context<Self>) {
         let Some(listed) = &self.listed else { return };
-        let known = listed.checkouts(&self.tabs.all);
+        let known = listed.checkouts(self.tabs.all.iter().map(OfTab::in_it));
         if self.known != known {
             self.known = known;
             let checkouts = self.known.iter().map(|it| it.path.clone());
