@@ -1,0 +1,16 @@
+{"answer":true,"input":{"domain":"a.test","path":"/","url":"https://a.test/"}}
+{"answer":true,"input":{"domain":"a.test","path":"/","url":"https://www.a.test/x"}}
+{"answer":true,"input":{"domain":".a.test","path":"/","url":"https://a.test/"}}
+{"answer":true,"input":{"domain":".a.test","path":"/","url":"https://b.a.test/"}}
+{"answer":false,"input":{"domain":"a.test","path":"/","url":"https://ba.test/"}}
+{"answer":true,"input":{"domain":"A.Test","path":"/","url":"https://a.test/"}}
+{"answer":true,"input":{"domain":"a.test","path":"/shop","url":"https://a.test/shop"}}
+{"answer":true,"input":{"domain":"a.test","path":"/shop","url":"https://a.test/shop/cart"}}
+{"answer":false,"input":{"domain":"a.test","path":"/shop","url":"https://a.test/shopping"}}
+{"answer":true,"input":{"domain":"a.test","path":"/shop/","url":"https://a.test/shop/x"}}
+{"answer":false,"input":{"domain":"a.test","path":"/shop/","url":"https://a.test/shop/"}}
+{"answer":true,"input":{"domain":"a.test","path":"","url":"https://a.test/x"}}
+{"answer":false,"input":{"domain":"a.test","path":"/x","url":"https://a.test"}}
+{"answer":false,"input":{"domain":"","path":"/","url":"https://a.test/"}}
+{"answer":true,"input":{"domain":"localhost","path":"/","url":"http://localhost:3000/"}}
+{"answer":false,"input":{"domain":"a.test","path":"/","url":"file:///tmp/a"}}

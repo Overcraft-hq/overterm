@@ -10,10 +10,11 @@ use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{DefinedClass as _, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSResponder, NSView};
 use objc2_foundation::{
-    NSDictionary, NSError, NSPoint, NSRect, NSSize, NSString, NSURL, NSURLRequest,
+    NSArray, NSDictionary, NSError, NSHTTPCookie, NSPoint, NSRect, NSSize, NSString, NSURL,
+    NSURLRequest,
 };
 use objc2_web_kit::{
-    WKContentWorld, WKNavigation, WKNavigationAction, WKNavigationActionPolicy,
+    WKContentWorld, WKFrameInfo, WKNavigation, WKNavigationAction, WKNavigationActionPolicy,
     WKNavigationDelegate, WKUIDelegate, WKWebView, WKWebViewConfiguration, WKWebsiteDataStore,
     WKWindowFeatures,
 };
@@ -21,7 +22,14 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 use overterm_browser::agent_hosts::{is_personal, stops};
 
-use crate::{Answer, Config, Event, Guard, Place, State, Store, World};
+use crate::{Answer, Config, Cookie, Dialog, DialogKind, Event, Guard, Place, State, Store, World};
+
+/// How a dialog is answered: WebKit's handler, kept until then.
+enum Waiting {
+    Alert(block2::RcBlock<dyn Fn()>),
+    Confirm(block2::RcBlock<dyn Fn(objc2::runtime::Bool)>),
+    Prompt(block2::RcBlock<dyn Fn(*mut NSString)>),
+}
 
 /// What the page's two delegates tell, and what its policy keeps.
 pub struct Told {
@@ -36,6 +44,8 @@ pub struct Told {
     /// starts, the page is where it committed.
     committed: RefCell<String>,
     stopped_at: RefCell<Option<String>>,
+    /// The dialogs the page waits on, first first.
+    dialogs: RefCell<Vec<(Dialog, Waiting)>>,
 }
 
 define_class!(
@@ -105,6 +115,41 @@ define_class!(
             // The page is the browser's to open, through its own rule.
             None
         }
+
+        #[unsafe(method(webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:))]
+        fn alert(
+            &self,
+            _: &WKWebView,
+            message: &NSString,
+            frame: &WKFrameInfo,
+            done: &block2::DynBlock<dyn Fn()>,
+        ) {
+            self.dialog(DialogKind::Alert, message, None, frame, Waiting::Alert(done.copy()));
+        }
+
+        #[unsafe(method(webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:))]
+        fn confirm(
+            &self,
+            _: &WKWebView,
+            message: &NSString,
+            frame: &WKFrameInfo,
+            done: &block2::DynBlock<dyn Fn(objc2::runtime::Bool)>,
+        ) {
+            self.dialog(DialogKind::Confirm, message, None, frame, Waiting::Confirm(done.copy()));
+        }
+
+        #[unsafe(method(webView:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:))]
+        fn prompt(
+            &self,
+            _: &WKWebView,
+            message: &NSString,
+            default_text: Option<&NSString>,
+            frame: &WKFrameInfo,
+            done: &block2::DynBlock<dyn Fn(*mut NSString)>,
+        ) {
+            let waiting = Waiting::Prompt(done.copy());
+            self.dialog(DialogKind::Prompt, message, default_text, frame, waiting);
+        }
     }
 );
 
@@ -116,10 +161,32 @@ impl Delegate {
             person: RefCell::new(None),
             committed: RefCell::new(String::new()),
             stopped_at: RefCell::new(None),
+            dialogs: RefCell::new(Vec::new()),
         };
         let this = Self::alloc(main).set_ivars(told);
         // SAFETY: NSObject's own initialiser.
         unsafe { msg_send![super(this), init] }
+    }
+
+    fn dialog(
+        &self,
+        kind: DialogKind,
+        message: &NSString,
+        default_text: Option<&NSString>,
+        frame: &WKFrameInfo,
+        waiting: Waiting,
+    ) {
+        // SAFETY: the frame's origin, read on the main thread.
+        let host = unsafe { frame.securityOrigin().host() }.to_string();
+        let dialog = Dialog {
+            kind,
+            message: message.to_string(),
+            default_text: default_text.map(NSString::to_string),
+            host,
+        };
+        let told = self.ivars();
+        told.dialogs.borrow_mut().push((dialog.clone(), waiting));
+        let _ = told.tell.unbounded_send(Event::Dialog(dialog));
     }
 
     /// An agent's step sending the page to a host it may not use: stopped
@@ -236,6 +303,36 @@ impl Page {
         let request = NSURLRequest::requestWithURL(&url);
         // SAFETY: on the main thread.
         let _ = unsafe { self.view.loadRequest(&request) };
+    }
+
+    pub fn dialog(&self) -> Option<Dialog> {
+        self.delegate.ivars().dialogs.borrow().first().map(|it| it.0.clone())
+    }
+
+    pub fn answer_dialog(&self, accept: bool, text: Option<&str>) -> bool {
+        let first = {
+            let mut dialogs = self.delegate.ivars().dialogs.borrow_mut();
+            if dialogs.is_empty() { None } else { Some(dialogs.remove(0)) }
+        };
+        let Some((dialog, waiting)) = first else { return false };
+        answer(waiting, accept, text.or(dialog.default_text.as_deref()));
+        let _ = self.delegate.ivars().tell.unbounded_send(Event::Changed);
+        true
+    }
+
+    pub fn cookies(&self, tell: oneshot::Sender<Vec<Cookie>>) {
+        let tell = Cell::new(Some(tell));
+        let done = block2::RcBlock::new(move |all: std::ptr::NonNull<NSArray<NSHTTPCookie>>| {
+            let Some(tell) = tell.take() else { return };
+            // SAFETY: WebKit hands an array alive for the call.
+            let all = unsafe { all.as_ref() };
+            let _ = tell.send((0..all.count()).map(|at| cookie(&all.objectAtIndex(at))).collect());
+        });
+        // SAFETY: on the main thread; the store is the view's, the block copied by WebKit.
+        unsafe {
+            let store = self.view.configuration().websiteDataStore().httpCookieStore();
+            store.getAllCookies(&done);
+        }
     }
 
     pub fn guard(&self, guard: Option<Guard>) {
@@ -408,6 +505,11 @@ impl Page {
 impl Drop for Page {
     fn drop(&mut self) {
         self.give_keyboard_back();
+        // WebKit waits on every one: each is answered, as cancelled.
+        let dialogs = std::mem::take(&mut *self.delegate.ivars().dialogs.borrow_mut());
+        for (_, waiting) in dialogs {
+            answer(waiting, false, None);
+        }
         // SAFETY: on the main thread. WebKit may keep the view a while; it must
         // not call a delegate that is gone.
         unsafe {
@@ -416,6 +518,34 @@ impl Drop for Page {
             self.view.stopLoading();
         }
         self.view.removeFromSuperview();
+    }
+}
+
+/// A dialog's answer, as its OK (`accept`) or Cancel; a prompt's OK with `text`.
+fn answer(waiting: Waiting, accept: bool, text: Option<&str>) {
+    match waiting {
+        Waiting::Alert(done) => done.call(()),
+        Waiting::Confirm(done) => done.call((objc2::runtime::Bool::new(accept),)),
+        Waiting::Prompt(done) => {
+            let text = accept.then(|| NSString::from_str(text.unwrap_or_default()));
+            let pointer = text
+                .as_ref()
+                .map_or(std::ptr::null_mut(), |it| std::ptr::from_ref::<NSString>(it).cast_mut());
+            done.call((pointer,));
+        }
+    }
+}
+
+fn cookie(it: &NSHTTPCookie) -> Cookie {
+    Cookie {
+        name: it.name().to_string(),
+        value: it.value().to_string(),
+        domain: it.domain().to_string(),
+        path: it.path().to_string(),
+        secure: it.isSecure(),
+        http_only: it.isHTTPOnly(),
+        same_site: it.sameSitePolicy().map(|it| it.to_string()),
+        expires: it.expiresDate().map(|it| it.timeIntervalSince1970()),
     }
 }
 

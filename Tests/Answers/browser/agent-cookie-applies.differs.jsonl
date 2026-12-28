@@ -1,0 +1,1 @@
+{"input":{"domain":"a.test","path":"/shop/","url":"https://a.test/shop/"},"rust":true,"why":"Foundation's URL.path drops the trailing slash, so Swift said a cookie for /shop/ is not sent to /shop/ itself; browsers send it (RFC 6265, 5.1.4), and the list says what the page really sends."}

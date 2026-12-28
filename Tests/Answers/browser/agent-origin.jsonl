@@ -1,0 +1,8 @@
+{"answer":"http://localhost:3000","input":"http://localhost:3000/a?b"}
+{"answer":"https://shop.test","input":"https://Shop.Test/x"}
+{"answer":"https://a.test:443","input":"https://a.test:443/"}
+{"answer":null,"input":"file:///tmp/a"}
+{"answer":null,"input":"about:blank"}
+{"answer":"http://::1:8080","input":"http://[::1]:8080/"}
+{"answer":"http://a.test","input":"HTTP://A.TEST"}
+{"answer":null,"input":"data:text/html,hi"}

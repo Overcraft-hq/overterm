@@ -1,0 +1,13 @@
+{"answer":false,"input":"document.title"}
+{"answer":true,"input":"document.cookie"}
+{"answer":true,"input":"localStorage.getItem('a')"}
+{"answer":true,"input":"window.sessionStorage"}
+{"answer":true,"input":"indexedDB.open('x')"}
+{"answer":true,"input":"caches.keys()"}
+{"answer":true,"input":"cookieStore.getAll()"}
+{"answer":true,"input":"Storage.prototype.getItem"}
+{"answer":true,"input":"DOCUMENT.COOKIE"}
+{"answer":false,"input":"cookies"}
+{"answer":false,"input":"myCookie"}
+{"answer":false,"input":"a.cookie_jar"}
+{"answer":true,"input":"webkitStorageInfo"}

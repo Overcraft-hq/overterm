@@ -87,6 +87,41 @@ pub enum Event {
     /// redirect) that its guard said no to, stopped before it was sent: the
     /// address and the request's method.
     Stopped { address: String, method: String },
+    /// The page opened an alert, a confirm or a prompt and waits on its
+    /// answer ([`WebView::answer_dialog`]); its script is paused till then.
+    Dialog(Dialog),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DialogKind {
+    Alert,
+    Confirm,
+    Prompt,
+}
+
+/// A JavaScript dialog the page waits on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Dialog {
+    pub kind: DialogKind,
+    pub message: String,
+    /// A prompt's text to begin with.
+    pub default_text: Option<String>,
+    /// The asking frame's host.
+    pub host: String,
+}
+
+/// A cookie of the page's store.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cookie {
+    pub name: String,
+    pub value: String,
+    pub domain: String,
+    pub path: String,
+    pub secure: bool,
+    pub http_only: bool,
+    pub same_site: Option<String>,
+    /// Seconds since 1970; none for a session cookie.
+    pub expires: Option<f64>,
 }
 
 /// What a page's own main-frame navigations may go to while an agent's call
@@ -239,6 +274,38 @@ impl WebView {
         #[cfg(not(target_os = "macos"))]
         {
             let _ = (body, world, tell.send(Err("No web view on this system.".into())));
+        }
+        answer
+    }
+
+    /// The dialog it waits on first, if one is open.
+    pub fn dialog(&self) -> Option<Dialog> {
+        #[cfg(target_os = "macos")]
+        return self.inner.dialog();
+        #[cfg(not(target_os = "macos"))]
+        None
+    }
+
+    /// Answers the first open dialog as its OK (`accept`) or Cancel would; a
+    /// prompt's OK with `text`, else its own. False when none is open.
+    pub fn answer_dialog(&self, accept: bool, text: Option<&str>) -> bool {
+        #[cfg(target_os = "macos")]
+        return self.inner.answer_dialog(accept, text);
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (accept, text);
+            false
+        }
+    }
+
+    /// Every cookie of its store.
+    pub fn cookies(&self) -> oneshot::Receiver<Vec<Cookie>> {
+        let (tell, answer) = oneshot::channel();
+        #[cfg(target_os = "macos")]
+        self.inner.cookies(tell);
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = tell.send(Vec::new());
         }
         answer
     }

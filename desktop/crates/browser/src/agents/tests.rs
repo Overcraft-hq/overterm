@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use overterm_bridge::{Call, Reply as Person, ToolError, Trial};
 use overterm_browser::links::SearchEngine;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::*;
 
@@ -20,6 +20,10 @@ struct Pages {
     /// sends it next: stopped while held.
     sends: Vec<(String, String)>,
     stopped: Option<Stopped>,
+    /// The page's text, as its snapshot reads it.
+    text: String,
+    cookies: Vec<overterm_webview::Cookie>,
+    dialog: Option<overterm_webview::Dialog>,
 }
 
 impl Pages {
@@ -55,7 +59,7 @@ fn titled(address: &str) -> PageNow {
 impl Browse for Fake {
     fn ask(&self, _: &Call, ask: Ask) -> Result<Reply, ToolError> {
         let mut pages = self.0.lock().unwrap();
-        if !matches!(ask, Ask::Page | Ask::Pages | Ask::TakeStopped) {
+        if !matches!(ask, Ask::Page | Ask::Pages | Ask::TakeStopped | Ask::Dialog | Ask::Cookies) {
             pages.asked.push(ask.clone());
         }
         let current = pages.active.and_then(|at| pages.list.get(at)).cloned();
@@ -101,6 +105,45 @@ impl Browse for Fake {
                 Reply::Done
             }
             Ask::TakeStopped => Reply::Stopped(pages.stopped.take()),
+            Ask::Cookies => Reply::Cookies(pages.cookies.clone()),
+            Ask::Dialog => Reply::Dialog(pages.dialog.clone()),
+            Ask::AnswerDialog(..) => {
+                if pages.dialog.take().is_none() {
+                    return Err(ToolError::refused("No dialog is open on the page."));
+                }
+                Reply::Done
+            }
+            Ask::Evaluate(script) => {
+                if script.contains("confirm(") {
+                    pages.dialog = Some(confirm_dialog());
+                    return Err(ToolError::refused(
+                        "The page opened a dialog: its script waits on it.",
+                    ));
+                }
+                Reply::Value(match script.as_str() {
+                    "document.cookie" => "sid=abcdef123456; theme=dark".to_owned(),
+                    "localStorage.token" => "tok-secret-1".to_owned(),
+                    _ => "42".to_owned(),
+                })
+            }
+            Ask::Run(script) if script.contains("valueLimit") => {
+                let values = script.contains("const values = true;");
+                let value = |it: &str| if values { json!(it) } else { Value::Null };
+                Reply::Value(
+                    json!({
+                        "local": {"items": [["theme", value("dark"), 4], ["token", value("tok-secret-1"), 12]], "count": 2},
+                        "session": {"items": [], "count": 0},
+                    })
+                    .to_string(),
+                )
+            }
+            Ask::Run(script) if script.contains("s.removeItem") => Reply::Value("{}".into()),
+            Ask::Run(script) if script.contains("const ref = \"e3\"") => {
+                pages.dialog = Some(confirm_dialog());
+                return Err(ToolError::refused(
+                    "The page opened a dialog: its script waits on it.",
+                ));
+            }
             Ask::Follow(stopped) => {
                 if let Some(at) = pages.active {
                     pages.list[at] = titled(&stopped.address);
@@ -117,8 +160,10 @@ impl Browse for Fake {
                 let elements = [
                     json!({"ref": "e1", "role": "button", "name": "Save", "value": "", "states": []}),
                 ];
+                let text =
+                    if pages.text.is_empty() { "Hello".to_owned() } else { pages.text.clone() };
                 Reply::Value(
-                    json!({"title": page.title, "url": page.address, "text": "Hello", "elements": elements})
+                    json!({"title": page.title, "url": page.address, "text": text, "elements": elements})
                         .to_string(),
                 )
             }
@@ -143,6 +188,15 @@ impl Browse for Fake {
             }
             Ask::Run(_) => Reply::Value("ok".into()),
         })
+    }
+}
+
+fn confirm_dialog() -> overterm_webview::Dialog {
+    overterm_webview::Dialog {
+        kind: overterm_webview::DialogKind::Confirm,
+        message: "Delete it?".into(),
+        default_text: None,
+        host: "localhost".into(),
     }
 }
 
@@ -389,4 +443,160 @@ fn a_page_sent_on_between_calls_isnt_held() {
         .filter(|it| matches!(it, Ask::Hold(_) | Ask::Release(_)))
         .collect();
     assert_eq!(after.len(), 2);
+}
+
+/// The titles of what the person was asked, and a person who says no to
+/// what `no` names.
+fn asking(
+    no: &'static str,
+) -> (Arc<Mutex<Vec<String>>>, impl Fn(&overterm_bridge::Request) -> Person + Send + Sync + 'static)
+{
+    let titles = Arc::new(Mutex::new(Vec::new()));
+    let seen = titles.clone();
+    let person = move |request: &overterm_bridge::Request| {
+        let title = request.question.title.clone();
+        seen.lock().unwrap().push(title.clone());
+        if !no.is_empty() && title.contains(no) { Person::No } else { Person::Yes(String::new()) }
+    };
+    (titles, person)
+}
+
+#[test]
+fn cookies_are_listed_without_their_values_and_never_read() {
+    let fake = Fake::default();
+    let trial = trial(&fake, |_| Person::Yes(String::new()));
+    trial.call("browser_navigate", json!({"url": "localhost:3000/"})).unwrap();
+    let cookie = |name: &str, value: &str, domain: &str, http_only| overterm_webview::Cookie {
+        name: name.into(),
+        value: value.into(),
+        domain: domain.into(),
+        path: "/".into(),
+        secure: false,
+        http_only,
+        same_site: None,
+        expires: None,
+    };
+    {
+        let mut pages = fake.0.lock().unwrap();
+        pages.cookies = vec![
+            cookie("sid", "abcdef123456", "localhost", true),
+            cookie("theme", "darkmode", "localhost", false),
+            cookie("other", "elsewhere-value", "else.test", false),
+        ];
+        pages.text = "Your session is abcdef123456".into();
+    }
+    assert_eq!(
+        trial.call("browser_cookies", json!({})),
+        Ok("Cookies sent to http://localhost:3000/: 1, and 1 HttpOnly not listed. Values are never shown.\n- theme — localhost/ · session\nHttpOnly cookies are the server's: no tool reads them.".into())
+    );
+    let read = trial.call("browser_snapshot", json!({})).unwrap();
+    assert!(read.ends_with("Your session is ••••••"), "{read}");
+}
+
+#[test]
+fn stored_values_are_asked_once_and_every_write_each_time() {
+    let fake = Fake::default();
+    let (titles, person) = asking("remove");
+    let trial = trial(&fake, person);
+    trial.call("browser_navigate", json!({"url": "localhost:3000/"})).unwrap();
+    titles.lock().unwrap().clear();
+
+    let keys = trial.call("browser_storage", json!({})).unwrap();
+    assert!(keys.starts_with("Storage of http://localhost:3000 — keys only"), "{keys}");
+    assert!(titles.lock().unwrap().is_empty(), "keys aren't asked");
+    let values = trial.call("browser_storage", json!({"values": true, "kind": "local"})).unwrap();
+    assert_eq!(
+        values,
+        "Storage of http://localhost:3000.\n\nlocalStorage: 2 keys\n- theme (4 characters): dark\n- token (12 characters): ••••••"
+    );
+    trial.call("browser_storage", json!({"values": true})).unwrap();
+    assert_eq!(
+        *titles.lock().unwrap(),
+        ["Let the agent read this site's stored values?"],
+        "asked once"
+    );
+
+    let set = trial
+        .call("browser_storage_set", json!({"kind": "local", "key": "theme", "value": "light"}));
+    assert_eq!(set, Ok("Set “theme” in localStorage on http://localhost:3000.".into()));
+    let removed =
+        trial.call("browser_storage_set", json!({"kind": "session", "key": "x", "remove": true}));
+    assert_eq!(
+        removed,
+        Err("The person didn't allow changing “x” in sessionStorage on http://localhost:3000: nothing was changed.".into())
+    );
+    let wrong =
+        trial.call("browser_storage_set", json!({"kind": "cookie", "key": "x", "value": "1"}));
+    assert!(wrong.is_err_and(|it| it.contains("needs “kind”")));
+    let titles = titles.lock().unwrap().clone();
+    assert_eq!(
+        &titles[1..],
+        ["Let the agent change a stored value?", "Let the agent remove a stored key?"]
+    );
+}
+
+#[test]
+fn an_evaluate_is_asked_and_what_it_returns_is_masked() {
+    let fake = Fake::default();
+    let (titles, person) = asking("");
+    let trial = trial(&fake, person);
+    trial.call("browser_navigate", json!({"url": "localhost:3000/"})).unwrap();
+    fake.0.lock().unwrap().cookies = vec![overterm_webview::Cookie {
+        name: "sid".into(),
+        value: "abcdef123456".into(),
+        domain: "localhost".into(),
+        path: "/".into(),
+        secure: false,
+        http_only: true,
+        same_site: None,
+        expires: None,
+    }];
+    titles.lock().unwrap().clear();
+    assert_eq!(trial.call("browser_evaluate", json!({"script": "6*7"})), Ok("42".into()));
+    assert_eq!(*titles.lock().unwrap(), ["Let the agent run JavaScript in the page?"]);
+    // Names cookies: asked as reading the origin's values; a cookie's value never comes back.
+    let cookie = trial.call("browser_evaluate", json!({"script": "document.cookie"})).unwrap();
+    assert!(
+        cookie.starts_with("sid=••••••; theme=dark\n\n(1 cookie or stored value masked"),
+        "{cookie}"
+    );
+    assert!(
+        titles
+            .lock()
+            .unwrap()
+            .contains(&"Let the agent read this site's stored values?".to_owned())
+    );
+    // Allowed for the origin: a stored value shows, unless its key looks secret.
+    let token = trial.call("browser_evaluate", json!({"script": "localStorage.token"})).unwrap();
+    assert!(token.starts_with("••••••\n\n(1 cookie"), "{token}");
+}
+
+#[test]
+fn a_dialog_pauses_the_page_and_is_answered() {
+    let fake = Fake::default();
+    let trial = trial(&fake, |_| Person::Yes(String::new()));
+    trial.call("browser_navigate", json!({"url": "localhost:3000/"})).unwrap();
+    assert_eq!(
+        trial.call("browser_dialog", json!({"accept": true})),
+        Ok("No dialog is open on the page.".into())
+    );
+
+    // A click that opens one: the agent reads it, not a failure.
+    let clicked = trial.call("browser_click", json!({"ref": "e3"})).unwrap();
+    assert_eq!(
+        clicked,
+        "The page (localhost) asks to confirm: “Delete it?”. Answer it with browser_dialog accept: true (OK) or false (Cancel)."
+    );
+    let paused = trial.call("browser_snapshot", json!({})).unwrap();
+    assert!(paused.starts_with("The page is paused on a dialog. The page (localhost)"), "{paused}");
+    let said = trial.call("browser_dialog", json!({})).unwrap();
+    assert!(said.starts_with("The page (localhost) asks to confirm"), "{said}");
+    let answered = trial.call("browser_dialog", json!({"accept": true})).unwrap();
+    assert!(answered.starts_with("Answered the confirm with OK.\n\nPage: "), "{answered}");
+    assert!(fake.asked().contains(&Ask::AnswerDialog(true, None)));
+
+    // An evaluate that opens one says it too.
+    let evaluated =
+        trial.call("browser_evaluate", json!({"script": "confirm('Delete it?')"})).unwrap();
+    assert!(evaluated.contains("asks to confirm"), "{evaluated}");
 }
