@@ -15,10 +15,12 @@ overterm-database-drivers = { path = "../../../core/crates/database-drivers" }
 overterm-database-http = { path = "../../../core/crates/database-http" }
 overterm-database-kafka = { path = "../../../core/crates/database-kafka" }
 overterm-database-mongo = { path = "../../../core/crates/database-mongo" }
+overterm-editor = { path = "../editor" }
 overterm-field = { path = "../field" }
 overterm-net = { path = "../../../core/crates/net" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-resource-list = { path = "../resource-list" }
+overterm-syntax = { path = "../../../core/crates/syntax" }
 overterm-window = { path = "../window" }
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 zeroize.workspace = true

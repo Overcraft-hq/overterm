@@ -32,6 +32,8 @@ use crate::sheet::ConnectionSheet;
 use crate::tree::Node;
 use crate::{DATABASE, DatabasePanel, Databases};
 
+mod console;
+
 struct Scripted {
     hub: Entity<Databases>,
     page: RefCell<Option<Entity<DatabasePage>>>,
@@ -116,6 +118,8 @@ impl Stage {
         }
         let drivers = drivers(folder.path(), &runtime);
         let hub = cx.update(|cx| Databases::over(store, drivers, cx));
+        let consoles = folder.path().join("Consoles");
+        cx.update(|cx| hub.update(cx, |it, _| it.consoles = Some(consoles)));
         let host = Rc::new(Scripted { hub: hub.clone(), page: RefCell::default() });
         let made = host.clone();
         let window = cx.open_window(size(px(1_200.), px(800.)), |window, cx| {
@@ -123,6 +127,7 @@ impl Stage {
         });
         let mut cx = VisualTestContext::from_window(window.into(), cx);
         cx.update(|window, cx| {
+            overterm_editor::init(cx);
             overterm_window::bind_keys(&ghostty_config::Keybinds::default(), &[&DATABASE], cx);
             window.activate_window();
         });
@@ -245,15 +250,12 @@ fn a_schema_opens_to_its_tables(cx: &mut TestAppContext) {
     let done = made.clone();
     stage.cx.update(|_, cx| {
         session.update(cx, |it, cx| {
-            let ran = it.run(
+            it.run(
                 "CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY, total INTEGER)".into(),
                 10,
                 cx,
                 move |_, _| *done.borrow_mut() = true,
             );
-            if let Some(ran) = ran {
-                ran.detach();
-            }
         });
     });
     stage.until("made", |_| *made.borrow());

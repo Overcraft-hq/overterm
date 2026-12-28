@@ -17,6 +17,7 @@ use overterm_field::{Field, FieldEvent, here};
 use overterm_resource_list::{Cell, Column, Listing, Lists, Look};
 use overterm_window::{ChromeTheme, Confirmation, Entry, MenuItem, Workspace};
 
+use crate::console::Console;
 use crate::hub::Databases;
 use crate::session::Session;
 use crate::sheet::{ConnectionSheet, SheetEvent};
@@ -46,6 +47,9 @@ pub struct DatabasePage {
     pub said: Option<String>,
     /// The form, while it is over the window.
     pub sheet: Option<(Entity<ConnectionSheet>, Subscription)>,
+    /// The consoles open, one a connection, and the one shown.
+    pub consoles: Vec<Entity<Console>>,
+    pub console: Option<usize>,
     sessions: HashMap<String, Subscription>,
     _hears: Vec<Subscription>,
 }
@@ -79,6 +83,8 @@ impl DatabasePage {
             folded: HashSet::new(),
             said: None,
             sheet: None,
+            consoles: Vec::new(),
+            console: None,
             sessions: HashMap::new(),
             _hears,
         };
@@ -111,6 +117,9 @@ impl DatabasePage {
             it.colors = colors;
             cx.notify();
         });
+        for console in &self.consoles {
+            console.update(cx, |it, cx| it.apply(theme, cx));
+        }
         cx.notify();
     }
 
@@ -216,6 +225,80 @@ impl DatabasePage {
             Node::Table(..) | Node::Said(..) => {}
         }
         self.make(cx);
+    }
+
+    /// The connection's console, made where it has none, and shown; `text` in
+    /// it and run.
+    pub fn console_of(
+        &mut self,
+        connection: &Connection,
+        text: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<Console>> {
+        if !self.is_shown {
+            return None;
+        }
+        let found = self.consoles.iter().position(|it| it.read(cx).connection.id == connection.id);
+        let at = match found {
+            Some(at) => at,
+            None => {
+                let session = self.session(connection, cx);
+                let (folder, wishes) = {
+                    let hub = self.hub.read(cx);
+                    (hub.consoles.clone(), hub.wishes)
+                };
+                let around = crate::console::Around {
+                    folder,
+                    workspace: self.window.clone(),
+                    wishes,
+                    theme: self.theme,
+                };
+                let made = connection.clone();
+                let console = cx.new(|cx| Console::new(made, session, around, window, cx));
+                self.consoles.push(console);
+                self.consoles.len() - 1
+            }
+        };
+        self.console = Some(at);
+        let console = self.consoles[at].clone();
+        if let Some(text) = text {
+            console.update(cx, |it, cx| {
+                it.set_text(&text, window, cx);
+                it.run(true, cx);
+            });
+        }
+        window.focus(&console.read(cx).focus_handle(cx), cx);
+        cx.notify();
+        Some(console)
+    }
+
+    /// A table's rows, in its connection's console.
+    pub fn show_rows(&mut self, node: &Node, window: &mut Window, cx: &mut Context<Self>) {
+        let Node::Table(id, schema, name) = node else { return };
+        let Some(connection) = self.connection(id, cx) else { return };
+        let session = self.hub.read(cx).session_of(id).cloned();
+        let table = session.and_then(|it| {
+            let tables = it.read(cx).tables.get(schema).cloned().unwrap_or_default();
+            tables.into_iter().find(|it| it.name == *name)
+        });
+        let Some(table) = table else { return };
+        if let Some(text) = crate::statements::rows(&table, &connection) {
+            self.console_of(&connection, Some(text), window, cx);
+        }
+    }
+
+    /// Closes the console; its text stays in its file.
+    pub fn close_console(&mut self, at: usize, cx: &mut Context<Self>) {
+        if at >= self.consoles.len() {
+            return;
+        }
+        self.consoles.remove(at);
+        self.console = match self.consoles.len() {
+            0 => None,
+            count => Some(at.min(count - 1)),
+        };
+        cx.notify();
     }
 
     /// Connects, if it isn't: only while the page shows.
@@ -411,6 +494,13 @@ impl DatabasePage {
                 }),
             ));
         }
+        let five = connection.clone();
+        entries.push(item(
+            "New Console",
+            Box::new(move |it, window, cx| {
+                it.console_of(&five, None, window, cx);
+            }),
+        ));
         entries.push(Entry::Line);
         entries.push(item(
             "Edit Connection…",
@@ -501,10 +591,13 @@ impl Lists for DatabasePage {
         }
     }
 
-    fn opened(&mut self, at: usize, _: &mut Window, cx: &mut Context<Self>) {
+    fn opened(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(line) = self.lines.get(at) {
             let node = line.node.clone();
-            self.toggle(&node, cx);
+            match node {
+                Node::Table(..) => self.show_rows(&node, window, cx),
+                _ => self.toggle(&node, cx),
+            }
         }
     }
 

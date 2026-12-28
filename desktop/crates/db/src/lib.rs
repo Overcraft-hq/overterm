@@ -7,6 +7,9 @@
 //! | `hub` | the app's databases: the store, the drivers, a session a connection |
 //! | `session` | one connection opened: its driver, the catalog read a part at a time |
 //! | `form` | what the connection form asks for a kind, and what it reads and writes (pure) |
+//! | `console` | a connection's console: its text, a run, a stop, what it asks first |
+//! | `grid` | a result's rows: sorted here, copied in the export's formats |
+//! | `statements` | what the page writes (a table's rows) and asks before a run (pure) |
 //! | `sheet` | the form, over the window; its secrets kept in memory until Save |
 //! | `secret` | a password's field: dots, never copied out |
 //! | `tree` | the list: groups, connections, schemas, tables (pure) |
@@ -19,17 +22,21 @@
 
 #[cfg(test)]
 mod answers;
+mod console;
 mod form;
+mod grid;
 mod hub;
 mod page;
 mod panel;
 mod secret;
 mod session;
 mod sheet;
+mod statements;
 #[cfg(test)]
 mod tests;
 mod tree;
 mod view;
 
+pub use console::Wishes;
 pub use hub::{Databases, Ground};
 pub use panel::{DATABASE, DatabasePanel};
