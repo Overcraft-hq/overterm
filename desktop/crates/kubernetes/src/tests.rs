@@ -37,6 +37,7 @@ mod gitops;
 mod glance;
 mod helm;
 mod metrics;
+mod moved;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
 mod quick;
