@@ -16,6 +16,7 @@ mod editing;
 mod glance;
 mod host;
 mod kept;
+mod links;
 mod menu_bar;
 mod notices;
 mod openers;
@@ -30,7 +31,9 @@ mod tasks;
 mod terraform;
 
 use config::Configuration;
-use editing::Editing;
+use editing::{Asked, Editing};
+use futures::StreamExt as _;
+use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use ghostty_config::Keybinds;
 use gpui::{App, Entity, actions};
 use host::First;
@@ -42,7 +45,6 @@ use overterm_terminal::Launch;
 use overterm_window::Where;
 use overterm_window::commands::NewWindow;
 use settings::{KeysChanged, Settings};
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use taking::{FromOverterm, Taking};
@@ -57,7 +59,18 @@ const NAME: &str = "Overterm";
 
 const APP: overterm_platform::App = overterm_platform::App::PREVIEW;
 
-fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut App) {
+fn open(
+    launch: Launch,
+    servers: &Arc<Servers>,
+    asked: Option<Asked>,
+    mut links: UnboundedReceiver<Vec<String>>,
+    cx: &mut App,
+) {
+    let (file, link) = match asked {
+        Some(Asked::File(file)) => (Some(file), None),
+        Some(Asked::Link(link)) => (None, Some(link)),
+        None => (None, None),
+    };
     // The first: what it takes is read from here on.
     let taking = Taking::at_start(&launch.platform);
     let settings = Settings::open(&launch.platform, cx);
@@ -149,6 +162,15 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
                 workspace.open_file(&file, window, cx);
             }
         });
+        // Not before there is a window to say it in.
+        if let Some(link) = link {
+            cx.update(|cx| links::open(&link, cx));
+        }
+        while let Some(all) = links.next().await {
+            for link in all {
+                cx.update(|cx| links::open(&link, cx));
+            }
+        }
     })
     .detach();
 }
@@ -214,7 +236,14 @@ fn main() {
             std::process::exit(1);
         }
     };
-    gpui_platform::application().run(move |cx: &mut App| {
+    let (came, links) = unbounded();
+    let app = gpui_platform::application();
+    if links::come_here(&platform) {
+        app.on_open_urls(move |all| {
+            let _ = came.unbounded_send(all);
+        });
+    }
+    app.run(move |cx: &mut App| {
         // Without them a terminal is drawn in the system's own.
         if let Err(error) = overterm_fonts::register(|fonts| cx.text_system().add_fonts(fonts)) {
             eprintln!("overterm: the app's own fonts can't be used: {error}");
@@ -250,7 +279,7 @@ fn main() {
             diagnose::run(folder, launch, servers, cx);
             return;
         }
-        open(launch, &servers, editing::asked(), cx);
+        open(launch, &servers, editing::asked(), links, cx);
     });
 }
 

@@ -42,11 +42,12 @@ fn each_is_there_while_there_is_something_to_do_it_for(cx: &mut TestAppContext) 
     let missing: Vec<_> =
         commands::all().iter().map(|it| it.id).filter(|it| !now.contains(it)).collect();
     let numbered = (2..=9).map(|it| format!("groups.goto{it}"));
-    let expected: Vec<String> = ["agents.queuePrompt".into(), "file.saveAll".into()]
-        .into_iter()
-        .chain(numbered)
-        .chain(["tabs.forward".into()])
-        .collect();
+    let expected: Vec<String> =
+        ["agents.queuePrompt".into(), "tabs.copyLink".into(), "file.saveAll".into()]
+            .into_iter()
+            .chain(numbered)
+            .chain(["tabs.forward".into()])
+            .collect();
     assert_eq!(missing, expected);
     // Back there is nothing to group by its number, or to step to.
     assert_eq!(stage.read(|it, _| it.tabs.selected_id()), Some(other));

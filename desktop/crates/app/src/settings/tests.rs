@@ -3,13 +3,14 @@
 use std::fs;
 use std::time::Instant;
 
+use futures::channel::mpsc::unbounded;
 use gpui::{TestAppContext, VisualTestContext, WindowHandle};
 use overterm_platform::Folder;
 
 use super::*;
 use crate::APP;
 use crate::config::Configuration;
-use crate::editing::Editing;
+use crate::editing::{Asked, Editing};
 use crate::host::{First, document_of, workspace};
 
 struct Bench {
@@ -800,7 +801,9 @@ fn the_keys_one_chose_are_the_ones_to_press(cx: &mut TestAppContext) {
     fs::write(&file, "one\ntwo\nthree\nfour\n").unwrap();
     let nothing = overterm_platform::process::Environment::empty();
     let servers = Servers::new(&launch.platform, launch.processes.clone(), nothing);
-    cx.update(|cx| crate::open(launch, &Arc::new(servers), Some(file), cx));
+    cx.update(|cx| {
+        crate::open(launch, &Arc::new(servers), Some(Asked::File(file)), unbounded().1, cx)
+    });
     cx.run_until_parked();
     let window = cx.windows()[0].downcast::<Workspace>().unwrap();
     let editor = window

@@ -25,8 +25,18 @@ use crate::tasks::Began;
 use crate::terraform::Terraforms;
 
 /// The file the program was started with.
-pub fn asked() -> Option<PathBuf> {
-    named(std::env::args_os().nth(1)?)
+pub fn asked() -> Option<Asked> {
+    let word = std::env::args_os().nth(1)?;
+    match word.to_str().filter(|it| overterm_links::is_one(it)) {
+        Some(link) => Some(Asked::Link(link.to_owned())),
+        None => named(word).map(Asked::File),
+    }
+}
+
+pub enum Asked {
+    File(PathBuf),
+    /// As Linux and Windows hand one over.
+    Link(String),
 }
 
 fn named(file: OsString) -> Option<PathBuf> {

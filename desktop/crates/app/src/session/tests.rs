@@ -1,5 +1,6 @@
 use std::fs;
 
+use futures::channel::mpsc::unbounded;
 use gpui::{TestAppContext, WindowHandle};
 use overterm_editor::Servers;
 use overterm_layout::{FilePlace, SavedTab};
@@ -8,7 +9,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::APP;
-use crate::editing::Editing;
+use crate::editing::{Asked, Editing};
 use crate::host::{First, document_of, workspace};
 
 fn platform(root: &TempDir) -> Platform {
@@ -397,7 +398,9 @@ fn the_app_starts_with_what_was_open(cx: &mut TestAppContext) {
         let launch = Launch { platform: platform(&root), ..crate::isolated() };
         let nothing = overterm_platform::process::Environment::empty();
         let servers = Servers::new(&launch.platform, launch.processes.clone(), nothing);
-        cx.update(|cx| crate::open(launch, &Arc::new(servers), file, cx));
+        cx.update(|cx| {
+            crate::open(launch, &Arc::new(servers), file.map(Asked::File), unbounded().1, cx)
+        });
         cx.run_until_parked();
         let windows = cx.windows().into_iter().map(|it| it.downcast::<Workspace>().unwrap());
         windows.collect::<Vec<_>>()

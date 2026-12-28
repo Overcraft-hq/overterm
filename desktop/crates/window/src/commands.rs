@@ -31,6 +31,8 @@ actions!(
         /// For the agent in the tab in front, sent when its turn is over.
         QueuePrompt,
         PinTab,
+        /// A link that any page or message can hold, and that goes to this tab.
+        CopyLink,
         MuteTab,
         MarkUnread,
         SaveAll,
@@ -302,6 +304,16 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
             |it, window, cx| {
                 if let Some(pane) = it.agents_pane() {
                     it.host.clone().queue_prompt(pane, it, window, cx);
+                }
+            },
+        ),
+        own::<CopyLink>(
+            "tabs.copyLink",
+            "Copy Link to Tab",
+            |it, _, _| it.link_to_front().is_some(),
+            |it, _, cx| {
+                if let Some(link) = it.link_to_front() {
+                    it.copy(link, cx);
                 }
             },
         ),

@@ -163,6 +163,11 @@ pub trait Host: 'static {
     /// Asks in a sheet what a new task is, for the repository of the tab in front.
     fn new_task(&self, _: &Workspace, _: &mut Window, _: &mut Context<Workspace>) {}
 
+    /// The link that goes to a tab, where links come to this app at all.
+    fn link_to(&self, _: TabId, _name: &str) -> Option<String> {
+        None
+    }
+
     /// Shows what waits for the agent in a pane, to put another prompt behind it.
     fn queue_prompt(
         &self,

@@ -155,6 +155,10 @@ impl Host for Editing {
         ]
     }
 
+    fn link_to(&self, tab: TabId, name: &str) -> Option<String> {
+        crate::links::come_here(&self.launch.platform).then(|| crate::links::to_tab(tab, name))
+    }
+
     fn queue_prompt(
         &self,
         pane: PaneId,

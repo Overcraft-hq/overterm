@@ -13,6 +13,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/*` | what has no interface: files, processes, protocols, rules. Never GPUI, never a desktop crate |
 | `desktop/crates/*` | the app, over the core. `app` is the program (`overterm-app`) |
 | `core/crates/workspace-rules` | the rules below, as tests |
+| `core/crates/links` | an `overterm://` link, read: a stranger's text, whole or not at all |
 | `core/crates/licenses` | what the app ships and under which licences, for its Acknowledgements |
 | `core/crates/ghostty-vt-sys` | Ghostty's terminal core, built from its pinned source and linked |
 | `core/crates/ghostty-vt` | a terminal over that core: output, frames, events, input, scrollback, images |
@@ -3991,6 +3992,33 @@ and nothing is asked in its tab.
   another form under another name). It is paused the next time unless its agent goes on there.
 - **Known**: one that begins no turn (a slash command) leaves the next at "waits for the last one
   to start" until a turn has gone by.
+
+## Links
+
+`overterm://` links are read by `overterm_links` (`core/crates/links`), whole or not at all, and
+done by `desktop/crates/app/src/links.rs`. Any page can hold one, so a link goes to a place or
+opens a sheet: it starts nothing, types nothing and changes nothing by itself.
+
+| Link | What it does |
+|---|---|
+| `overterm://tab?id=…&name=…` | goes to that tab: by its id in this run, else by a name that only one open tab has |
+| `overterm://attention` | goes to the tab that needs you first |
+| `overterm://new-task` | opens New Task's sheet |
+| `overterm://open?path=/a/folder` | asks, then opens a tab there. The question shows where the path really leads |
+| `overterm://settings`, `overterm://settings/<key>` | read, and refused: there is no settings page yet |
+| `overterm://review?repo=owner/name&number=12` | read, and refused: there are no reviews yet |
+
+- `attention` and `new-task` aren't Swift's: with `open` they stand in for its three Shortcuts
+  actions, which only Swift can have. A shortcut opens the link in their place.
+- **A link that comes while something is asked is refused**, never put behind the question. A
+  refusal says why in the window's corner and never repeats the link's own words.
+- **Folders are this computer's**: `/net`, `/network` and Windows' `\\host\share` are refused
+  before anything looks there, and again for what a path turns out to be.
+- **Links come only to the shipped app** (`links::come_here`): the bundle of `App::OVERTERM` claims
+  the scheme, the preview's doesn't, and a preview or an isolated run asks the system for none.
+  Copy Link to Tab is there under the same condition. To try one: `overterm-app 'overterm://…'`.
+- **Linux and Windows** hand a link to a new process as its argument, and it is done there. Nothing
+  registers the scheme on them yet, and nothing hands a link to an Overterm that already runs.
 
 ## An agent that is isolated
 

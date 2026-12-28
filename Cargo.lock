@@ -4613,6 +4613,7 @@ dependencies = [
  "overterm-inbox",
  "overterm-info",
  "overterm-layout",
+ "overterm-links",
  "overterm-lsp",
  "overterm-masking",
  "overterm-menu-bar",
@@ -5114,6 +5115,13 @@ version = "0.0.0"
 dependencies = [
  "serde_json",
  "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
+name = "overterm-links"
+version = "0.0.0"
+dependencies = [
+ "overterm-settings",
 ]
 
 [[package]]

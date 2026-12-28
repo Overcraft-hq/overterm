@@ -48,6 +48,7 @@ overterm-import = { path = "../import" }
 overterm-inbox = { path = "../inbox" }
 overterm-info = { path = "../info" }
 overterm-layout = { path = "../../../core/crates/layout" }
+overterm-links = { path = "../../../core/crates/links" }
 overterm-masking = { path = "../../../core/crates/masking" }
 overterm-notify = { path = "../notify" }
 overterm-platform = { path = "../../../core/crates/platform" }
