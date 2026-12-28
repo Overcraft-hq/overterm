@@ -169,12 +169,12 @@ impl Editing {
         };
         let told = Told::new(&launch.platform, &settings, cx);
         let judge = terraform.read(cx).judge().clone();
-        let agents = Agents::new(&launch, &settings, &terraforms, judge, cx);
+        let docker = docker(&launch, &settings, cx);
+        let agents = Agents::new(&launch, &settings, &terraforms, judge, &docker, cx);
         let turns = Turns::new(launch.platform.awake(), &settings, cx);
         let disk = disk(&launch, &panes, &agents, cx);
         let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
-        let docker = docker(&launch, &settings, cx);
         let ground = overterm_database_page::Ground {
             platform: launch.platform.clone(),
             processes: launch.processes.clone(),
@@ -264,12 +264,12 @@ impl Editing {
         };
         let told = Told::new(&launch.platform, &settings, cx);
         let judge = terraform.read(cx).judge().clone();
-        let agents = Agents::new(&launch, &settings, &terraforms, judge, cx);
+        let docker = docker(&launch, &settings, cx);
+        let agents = Agents::new(&launch, &settings, &terraforms, judge, &docker, cx);
         let turns = Turns::new(launch.platform.awake(), &settings, cx);
         let disk = disk(&launch, &panes, &agents, cx);
         let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
-        let docker = docker(&launch, &settings, cx);
         let ground = overterm_database_page::Ground {
             platform: launch.platform.clone(),
             processes: launch.processes.clone(),

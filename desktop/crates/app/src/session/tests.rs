@@ -209,7 +209,14 @@ fn app(root: &TempDir, cx: &mut TestAppContext) -> Editing {
     editing.panes = cx.update(|cx| Panes::new(&editing.launch.platform, cx));
     editing.agents = cx.update(|cx| {
         let judge = editing.terraform.read(cx).judge().clone();
-        Agents::new(&editing.launch, &editing.settings, &editing.terraforms, judge, cx)
+        Agents::new(
+            &editing.launch,
+            &editing.settings,
+            &editing.terraforms,
+            judge,
+            &editing.docker,
+            cx,
+        )
     });
     editing.session = cx.update(|cx| {
         let Editing { launch, settings, agents, panes, .. } = &editing;

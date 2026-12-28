@@ -19,6 +19,7 @@ overterm-logs = { path = "../logs" }
 overterm-masking = { path = "../masking" }
 overterm-net = { path = "../net" }
 overterm-platform = { path = "../platform" }
+overterm-settings = { path = "../settings" }
 regex.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
