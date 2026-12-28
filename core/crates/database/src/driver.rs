@@ -16,6 +16,9 @@ use crate::result::{DatabaseError, QueryResult};
 /// What a driver's call comes to.
 pub type Answer<'a, T> = Pin<Box<dyn Future<Output = Result<T, DatabaseError>> + Send + 'a>>;
 
+/// What a driver says without failing: a dialect, a note, a maker of statements.
+pub type Told<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
 pub trait Driver: Send + Sync {
     fn connect(&self) -> Answer<'_, ()>;
 
@@ -47,6 +50,20 @@ pub trait Driver: Send + Sync {
 
     /// The server's page, where this engine has one; `None`: no page.
     fn monitoring(&self) -> Option<&dyn crate::monitoring::Monitoring> {
+        None
+    }
+
+    /// How its results' rows are edited (Swift's `DatabaseTableEditing`);
+    /// `None`: they aren't — this engine, or this kind of it (Redshift's keys
+    /// aren't enforced). A read-only connection still answers: its `apply`
+    /// refuses.
+    fn editing(&self) -> Option<&dyn crate::editing::TableEditing> {
+        None
+    }
+
+    /// Its users and roles, listed and changed (Swift's
+    /// `DatabaseUserManagement`); `None`: this engine has none to manage.
+    fn user_management(&self) -> Option<&dyn crate::users::UserManagement> {
         None
     }
 }
