@@ -3,8 +3,8 @@
 //!
 //! Of a sensitive output, and of what is masked in another, nothing is said. What an output
 //! says comes from whoever wrote the configuration: an address is one of the web's and has no
-//! name or password in it, of a database's no name or password is kept, and a cluster's name is written into no command as it is unless
-//! it is a plain word.
+//! name or password in it, of a database's no name or password is kept, and a cluster's name
+//! is written into no command as it is unless it is a plain word.
 
 use crate::state::Output;
 use crate::value::Value;
