@@ -3847,8 +3847,8 @@ The tests go to the stand-in server (`overterm-kube-fake`) through a kubeconfig 
 
 ### Changing something in a cluster
 
-A Restart, of one object at a time (`overterm_kube::change`, `ways/changes`; on the page
-`changing`); Scale and Delete are to follow. All go the same way, and there is no other:
+A Restart and a Scale, of one object at a time (`overterm_kube::change`, `ways/changes`; on
+the page `changing`); Delete is to follow. All go the same way, and there is no other:
 
 1. **May it be at all?** The kind has the verb, and the context isn't `writable: false`.
    Otherwise the key and the menu say why, and nothing is asked.

@@ -2,6 +2,7 @@
 
 use gpui::accesskit::Role;
 use gpui::{AnyElement, Context, Div, FontWeight, MouseButton, SharedString, div, prelude::*, px};
+use overterm_kube::change::spoken;
 use overterm_window::{ChromeTheme, Icon, color, icon, status};
 
 use crate::catalog::Section;
@@ -38,6 +39,18 @@ impl Page {
                 });
                 let hint = hint("↩ go · Tab complete · Esc close", theme);
                 (480.0, div().flex().flex_col().child(asks).children(lines).child(hint))
+            }
+            Over::Scale { place, has, field, why, .. } => {
+                let title = div().px(px(12.0)).pt(px(10.0)).font_weight(FontWeight::SEMIBOLD);
+                let title = title.child(format!("Scale {}", spoken(place)));
+                let small = div().px(px(12.0)).pt(px(2.0)).text_size(px(11.0));
+                let small = match why {
+                    Some(why) => small.text_color(color(status::FAILED)).child(why.clone()),
+                    None => small.text_color(theme.text3).child(format!("It has {has} replicas.")),
+                };
+                let asks = div().px(px(12.0)).py(px(10.0)).child(field.clone());
+                let all = div().flex().flex_col().child(title).child(small).child(asks);
+                (400.0, all.child(hint("↩ goes on to the question · Esc close", theme)))
             }
             Over::Keys => (560.0, self.keys()),
             Over::Compared(it) => (900.0, self.compared_drawn(it, cx)),

@@ -133,6 +133,7 @@ pub fn change(
     let object = quoted(&format!("{what}/{}", id.name));
     match change {
         Change::Restart => format!("{line} rollout restart {object}"),
+        Change::Scale { to, .. } => format!("{line} scale {object} --replicas={to}"),
     }
 }
 
@@ -193,6 +194,10 @@ mod tests {
         assert_eq!(
             change("dev", served("deployments"), &discovery, id, Change::Restart),
             "kubectl --context dev -n shop rollout restart deploy/db",
+        );
+        assert_eq!(
+            change("dev", served("deployments"), &discovery, id, Change::Scale { from: 2, to: 3 }),
+            "kubectl --context dev -n shop scale deploy/db --replicas=3",
         );
         let node = Id { namespace: None, name: "one" };
         assert_eq!(

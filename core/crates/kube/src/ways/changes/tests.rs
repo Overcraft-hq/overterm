@@ -13,7 +13,7 @@ use overterm_kube_rows::kind::Kind;
 use overterm_kube_rows::problem::Why;
 
 use super::*;
-use crate::change::{READ_ONLY, REVIEWS};
+use crate::change::{Change, NO_NUMBER, READ_ONLY, REVIEWS, Replicas};
 use crate::settings::{Class, ContextSettings};
 use crate::ways::tests::{ALL, World, contexts, contexts_set, until};
 
@@ -40,6 +40,8 @@ fn served(resource: &str) -> Served {
     let found = discovery.kinds().iter().find(|it| it.kind.resource == resource);
     found.unwrap_or_else(|| panic!("no {resource}")).clone()
 }
+
+const SCALED: &str = "/apis/apps/v1/namespaces/shop/deployments/cart/scale";
 
 fn cart() -> Place {
     let kind = Kind {
@@ -87,9 +89,24 @@ impl Shop {
     }
 
     fn asks(&self) -> Result<Asked, String> {
+        self.asks_to(Wish::Restart)
+    }
+
+    fn asks_to(&self, wish: Wish) -> Result<Asked, String> {
         let world = &self.0;
         let context = world.context("shop");
-        block_on(world.ways.asks(context, Act::Restart, &served("deployments"), &cart()))
+        block_on(world.ways.asks(context, wish, &served("deployments"), &cart()))
+    }
+
+    /// It is to have so many, by an object that was read at a version.
+    fn has(&self, uid: &str, version: &str, replicas: u32) {
+        let text = format!(
+            "{{\"kind\": \"Scale\", \"metadata\": {{\"name\": \"cart\", \"namespace\": \"shop\", \
+             \"uid\": \"{uid}\", \"resourceVersion\": \"{version}\"}}, \
+             \"spec\": {{\"replicas\": {replicas}}}}}"
+        );
+        // The last that was said comes first.
+        self.0.fake.says(SCALED, Some(Reply::json(200, text)));
     }
 
     fn change(&self, asked: Asked) -> Outcome {
@@ -222,7 +239,7 @@ fn nothing_is_asked_where_nothing_may_be_changed() {
     shop.0.ways.tell(&read_only);
     let context = read_only.get("shop").unwrap();
     let served = served("deployments");
-    let asks = block_on(shop.0.ways.asks(context, Act::Restart, &served, &cart()));
+    let asks = block_on(shop.0.ways.asks(context, Wish::Restart, &served, &cart()));
     assert_eq!(asks.unwrap_err(), READ_ONLY);
     // Nor by who still has the context as it was.
     assert!(shop.asks().is_err());
@@ -399,7 +416,7 @@ fn a_context_that_isnt_connected_takes_none() {
     let ways = &shop.0.ways;
     let served = served("deployments");
     let payments = shop.0.context("payments");
-    let asks = block_on(ways.asks(payments, Act::Restart, &served, &cart()));
+    let asks = block_on(ways.asks(payments, Wish::Restart, &served, &cart()));
     assert_eq!(asks.unwrap_err(), "payments isn't connected now: nothing was changed.");
     assert!(shop.sent().is_empty());
 }
@@ -409,4 +426,114 @@ fn a_pod_has_no_restart() {
     let shop = Shop::new();
     let refused = Act::Restart.refused(&served("pods"), shop.0.context("shop"));
     assert_eq!(refused.unwrap(), "A Pod has no restart.");
+}
+
+fn to(many: u32) -> Wish {
+    Wish::Scale(Replicas::To(many))
+}
+
+fn by(many: i32) -> Wish {
+    Wish::Scale(Replicas::By(many))
+}
+
+#[test]
+fn a_scale_is_sent_at_the_version_it_was_read_at_last() {
+    let shop = Shop::new();
+    shop.has("u-1", "41", 3);
+    shop.0.fake.takes("PATCH", SCALED, |_| Some(Reply::json(200, "{}")));
+    let asked = shop.asks_to(by(1)).unwrap();
+    assert_eq!(asked.change(), Change::Scale { from: 3, to: 4 });
+    let review = String::from_utf8(shop.sent()[0].body.clone()).unwrap();
+    assert!(review.contains("\"subresource\":\"scale\""), "{review}");
+    // A pod has come since: another version, and as many as were asked about.
+    shop.has("u-1", "42", 3);
+    let done = shop.change(asked);
+    assert_eq!(done, Outcome::Done("Scaled deployment shop/cart from 3 to 4 in shop.".into()));
+    let sent = shop.sent().pop().unwrap();
+    assert_eq!((&*sent.method, sent.path), ("PATCH", format!("{SCALED}?fieldManager=overterm")));
+    assert_eq!(sent.headers["content-type"], "application/merge-patch+json");
+    let body = String::from_utf8(sent.body).unwrap();
+    assert_eq!(body, "{\"metadata\":{\"resourceVersion\":\"42\"},\"spec\":{\"replicas\":4}}");
+    assert_eq!(shop.only().pop().unwrap(), (format!("shop PATCH {SCALED}"), true));
+}
+
+#[test]
+fn a_number_that_is_none_or_is_there_already_isnt_asked_about() {
+    let shop = Shop::new();
+    shop.has("u-1", "41", 3);
+    let already = |many| format!("deployment shop/cart has {many} replicas already.");
+    assert_eq!(shop.asks_to(to(3)).unwrap_err(), already(3));
+    assert_eq!(shop.asks_to(to(10_001)).unwrap_err(), NO_NUMBER);
+    assert!(!shop.asks_to(to(2)).unwrap().change().is_grave());
+    assert!(shop.asks_to(to(0)).unwrap().change().is_grave());
+    shop.has("u-1", "42", 0);
+    assert_eq!(shop.asks_to(by(-1)).unwrap_err(), already(0));
+    let context = shop.0.context("shop");
+    assert_eq!(block_on(shop.0.ways.replicas(context, &cart())), Ok(0));
+    // One that says nothing of them isn't guessed at.
+    let nothing = "{\"metadata\": {\"name\": \"cart\", \"namespace\": \"shop\", \"uid\": \"u-1\"}}";
+    shop.0.fake.says(SCALED, Some(Reply::json(200, nothing)));
+    let why = "Couldn't read deployment shop/cart: the answer has no replicas.";
+    assert_eq!(shop.asks_to(by(1)).unwrap_err(), why);
+    assert_eq!(shop.sent_changes(), 0);
+}
+
+#[test]
+fn a_scale_hits_what_was_asked_about_or_nothing() {
+    let shop = Shop::new();
+    shop.0.fake.takes("PATCH", SCALED, |_| Some(status(409, "it was modified", "")));
+    let after = |uid: &str, many| {
+        shop.has("u-1", "41", 3);
+        let asked = shop.asks_to(by(1)).unwrap();
+        shop.has(uid, "50", many);
+        let Outcome::Not(why) = shop.change(asked) else { panic!("it was another") };
+        why
+    };
+    assert!(after("u-2", 3).contains("was replaced meanwhile by another of its name"));
+    assert_eq!(
+        after("u-1", 5),
+        "deployment shop/cart has 5 replicas by now, which the question wasn't about: nothing \
+         was done — look again."
+    );
+    assert_eq!(shop.sent_changes(), 0);
+    // Between that look and the sending.
+    let why = after("u-1", 3);
+    assert_eq!(
+        why,
+        "deployment shop/cart changed meanwhile, and nothing was done: it was modified — look \
+         again."
+    );
+    assert_eq!(shop.sent_changes(), 1);
+}
+
+#[test]
+fn a_scale_whose_answer_is_lost_says_how_many_it_is_to_have_now() {
+    let shop = Shop::new();
+    shop.has("u-1", "41", 3);
+    let asked = shop.asks_to(by(1)).unwrap();
+    shop.0.fake.takes("PATCH", SCALED, |_| None);
+    let Outcome::Unknown(says) = shop.change(asked) else { panic!("nobody knows") };
+    assert_eq!(
+        says,
+        "It isn't known whether deployment shop/cart was scaled (the connection broke). It is to \
+         have 3 replicas now. It isn't sent again."
+    );
+    assert_eq!(shop.sent_changes(), 1);
+}
+
+#[test]
+fn who_may_not_scale_may_restart_all_the_same() {
+    let shop = Shop::new();
+    shop.has("u-1", "41", 3);
+    shop.0.fake.takes("POST", REVIEWS, |asked| {
+        let is_scale = String::from_utf8_lossy(&asked.body).contains("\"scale\"");
+        let body = format!("{{\"status\": {{\"allowed\": {}}}}}", !is_scale);
+        Some(Reply::json(201, body))
+    });
+    let no = "The cluster's access review says you may not patch deployments.apps/scale in shop.";
+    assert_eq!(shop.asks_to(by(1)).unwrap_err(), no);
+    assert!(shop.asks().is_ok());
+    let context = shop.0.context("shop");
+    assert_eq!(shop.0.ways.refused(context, Act::Scale, &cart()).as_deref(), Some(no));
+    assert_eq!(shop.0.ways.refused(context, Act::Restart, &cart()), None);
 }

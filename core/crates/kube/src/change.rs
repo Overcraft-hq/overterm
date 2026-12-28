@@ -26,12 +26,30 @@ use crate::Context;
 pub enum Act {
     /// A workload's pods are replaced as a rollout does it.
     Restart,
+    /// It has so many pods from then on.
+    Scale,
+}
+
+/// What a person wants, before anybody has looked at the object.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wish {
+    Restart,
+    Scale(Replicas),
+}
+
+/// So many of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Replicas {
+    To(u32),
+    /// So many more, or fewer, than there are: never fewer than none.
+    By(i32),
 }
 
 /// It, with all it takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Change {
     Restart,
+    Scale { from: u32, to: u32 },
 }
 
 /// What a person is asked about: they may do it, as far as anybody knows, and the object was
@@ -60,6 +78,8 @@ pub(crate) struct Object {
     /// Goes up with each change of what it is to be.
     pub generation: Option<i64>,
     pub is_going: bool,
+    /// What its replicas were read at, and how many: only of what may be scaled.
+    pub scale: Option<(String, u32)>,
     /// Whether Argo CD deploys it.
     pub marked: Marked,
 }
@@ -110,6 +130,8 @@ pub(crate) const METADATA: &str =
 /// Nothing but that, where the object isn't to come whole.
 pub(crate) const ONLY_METADATA: &str =
     "application/json;as=PartialObjectMetadata;g=meta.k8s.io;v=v1";
+/// Behind an object's path: how many replicas it is to have.
+pub(crate) const SCALE: &str = "/scale";
 /// Who changed what is kept with the object.
 const MANAGED: &str = "fieldManager=overterm";
 pub const RESTARTED: &str = "kubectl.kubernetes.io/restartedAt";
@@ -120,16 +142,21 @@ pub const CHANGED_CONTEXT: &str = "The context changed while it was asked (anoth
                                           cluster, user or class): nothing was changed. Ask again.";
 pub(crate) const GONE_CONTEXT: &str = "The context is gone: nothing was changed.";
 
+/// The most replicas that are asked for: more is a slip of the finger.
+pub const MOST_REPLICAS: u32 = 10_000;
+pub const NO_NUMBER: &str = "A whole number of replicas, 0 to 10000.";
+
 /// The longest that is said of a server's own words.
 const WORDS: usize = 400;
 
 impl Act {
-    pub const ALL: [Self; 1] = [Self::Restart];
+    pub const ALL: [Self; 2] = [Self::Restart, Self::Scale];
 
     /// `restart`, as it stands in a sentence.
     pub fn word(self) -> &'static str {
         match self {
             Self::Restart => "restart",
+            Self::Scale => "scale",
         }
     }
 
@@ -137,6 +164,7 @@ impl Act {
     fn past(self) -> &'static str {
         match self {
             Self::Restart => "restarted",
+            Self::Scale => "scaled",
         }
     }
 
@@ -149,6 +177,7 @@ impl Act {
                     && matches!(&*kind.resource, "deployments" | "statefulsets" | "daemonsets")
                     && served.verbs.has(Verb::Patch)
             }
+            Self::Scale => served.subresource("scale").has(Verb::Patch),
         }
     }
 
@@ -164,8 +193,39 @@ impl Act {
         let (group, resource) = (place.kind.group.clone(), place.kind.resource.clone());
         let (verb, subresource) = match self {
             Self::Restart => ("patch", None),
+            Self::Scale => ("patch", Some("scale")),
         };
         Access { verb, group, resource, subresource }
+    }
+}
+
+impl Wish {
+    pub fn act(self) -> Act {
+        match self {
+            Self::Restart => Act::Restart,
+            Self::Scale(_) => Act::Scale,
+        }
+    }
+
+    /// What it is for `object`, or why it is nothing.
+    pub(crate) fn of(self, place: &Place, object: &Object) -> Result<Change, String> {
+        let replicas = match self {
+            Self::Restart => return Ok(Change::Restart),
+            Self::Scale(replicas) => replicas,
+        };
+        let name = spoken(place);
+        let Some((_, from)) = object.scale else {
+            return Err(format!("Couldn't read how many replicas {name} has."));
+        };
+        let to = match replicas {
+            Replicas::To(to) => to,
+            Replicas::By(by) => from.saturating_add_signed(by),
+        };
+        match to {
+            _ if to == from => Err(format!("{name} has {from} replicas already.")),
+            0..=MOST_REPLICAS => Ok(Change::Scale { from, to }),
+            _ => Err(NO_NUMBER.into()),
+        }
     }
 }
 
@@ -173,6 +233,7 @@ impl Change {
     pub fn act(self) -> Act {
         match self {
             Self::Restart => Act::Restart,
+            Self::Scale { .. } => Act::Scale,
         }
     }
 
@@ -180,6 +241,7 @@ impl Change {
     pub fn is_grave(self) -> bool {
         match self {
             Self::Restart => false,
+            Self::Scale { to, .. } => to == 0,
         }
     }
 }
@@ -275,7 +337,23 @@ impl Object {
             generation: fields.get("generation").and_then(|it| json::whole(it)),
             is_going: text("deletionTimestamp").is_some(),
             marked: Marked::of_metadata(metadata, &on),
+            scale: {
+                let spec = whole.get("spec").and_then(|it| replicas(it));
+                text("resourceVersion")
+                    .filter(|it| !it.is_empty())
+                    .map(|it| it.into_owned())
+                    .zip(spec)
+            },
         })
+    }
+}
+
+/// Those of a `Scale`'s spec; one that says none has none.
+fn replicas(spec: &RawValue) -> Option<u32> {
+    let spec: BTreeMap<String, &RawValue> = serde_json::from_str(spec.get()).ok()?;
+    match spec.get("replicas") {
+        Some(many) => u32::try_from(json::whole(many)?).ok(),
+        None => Some(0),
     }
 }
 
@@ -312,6 +390,28 @@ impl Asked {
         Confirmed(self)
     }
 
+    /// Whether the replicas are to be read once more before it is sent.
+    pub(crate) fn counts(&self) -> bool {
+        matches!(self.change, Change::Scale { .. })
+    }
+
+    /// The same question of what was read just now, which has to be what it was about.
+    pub(crate) fn still(&mut self, now: Object) -> Result<(), String> {
+        if now.uid != self.object.uid {
+            return Err(self.replaced());
+        }
+        let many = |it: &Object| it.scale.as_ref().map(|it| it.1);
+        if many(&now) != many(&self.object) {
+            let (object, now) = (spoken(&self.place), many(&now).unwrap_or_default());
+            return Err(format!(
+                "{object} has {now} replicas by now, which the question wasn't about: nothing \
+                 was done — look again."
+            ));
+        }
+        self.object.scale = now.scale;
+        Ok(())
+    }
+
     /// `now`: milliseconds since 1970.
     pub(crate) fn request(&self, now: i64) -> Request {
         let path = self.place.path();
@@ -331,6 +431,19 @@ impl Asked {
                 .to_string()
                 .into_bytes(),
             },
+            // Read at that version: nobody has changed it since, or it is refused.
+            Change::Scale { to, .. } => Request {
+                method: Method::PATCH,
+                path: path + SCALE,
+                query: MANAGED,
+                content_type: "application/merge-patch+json",
+                body: json!({
+                    "metadata": { "resourceVersion": self.object.scale.as_ref().map(|it| &*it.0) },
+                    "spec": { "replicas": to },
+                })
+                .to_string()
+                .into_bytes(),
+            },
         }
     }
 
@@ -339,6 +452,9 @@ impl Asked {
         let (object, context) = (spoken(&self.place), &self.context.name);
         match self.change {
             Change::Restart => format!("Restarted {object}'s rollout in {context}."),
+            Change::Scale { from, to } => {
+                format!("Scaled {object} from {from} to {to} in {context}.")
+            }
         }
     }
 
@@ -383,6 +499,9 @@ impl Asked {
                 "Another object has its name by now.".into()
             }
             Ok(Some(now)) if now.is_going => "It is being deleted.".into(),
+            Ok(Some(Object { scale: Some((_, many)), .. })) => {
+                format!("It is to have {many} replicas now.")
+            }
             Ok(Some(now)) => match (self.object.generation, now.generation) {
                 (Some(before), Some(now)) if now > before => {
                     "It was changed since the question, by this or by another.".into()

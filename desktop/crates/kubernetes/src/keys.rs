@@ -58,9 +58,9 @@ pub const KEYS: &[Key] = &[
     not("o", "Open a forward in the browser column", NO_FORWARDS),
     not("d", "Database client: a database, forwarded", NO_FORWARDS),
     key("r", "Rollout restart — asked first"),
-    not("+", "Scale up by one", NO_WRITES),
-    not("-", "Scale down by one", NO_WRITES),
-    not("=", "Scale to a number", NO_WRITES),
+    key("+", "Scale up by one — asked first"),
+    key("-", "Scale down by one — asked first"),
+    key("=", "Scale to a number — asked first"),
     not("p", "Pause or resume", NO_WRITES),
     not("s", "Trigger a CronJob now", NO_WRITES),
     not("u", "Cordon or uncordon a node", NO_WRITES),
@@ -91,6 +91,7 @@ pub fn verbs(kind: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
 pub fn act(sign: &str) -> Option<Act> {
     match sign {
         "r" => Some(Act::Restart),
+        "+" | "-" | "=" => Some(Act::Scale),
         _ => None,
     }
 }

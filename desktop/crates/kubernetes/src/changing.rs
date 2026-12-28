@@ -5,7 +5,9 @@
 
 use futures::channel::oneshot;
 use gpui::{Context as Cx, SharedString, Window};
-use overterm_kube::change::{Act, Asked, Change, Outcome, spoken};
+use overterm_kube::change::{
+    Act, Asked, Change, MOST_REPLICAS, NO_NUMBER, Outcome, Replicas, Wish, spoken,
+};
 use overterm_kube_detail::object::Place;
 use overterm_kube_rows::discovery::Served;
 use overterm_kube_rows::row::Id;
@@ -13,7 +15,7 @@ use overterm_resource_list::chosen_names;
 use overterm_window::{Confirmation, Corner};
 
 use crate::kubectl;
-use crate::page::{Page, Shows};
+use crate::page::{Over, Page, Shows};
 
 const BUSY: &str = "One change at a time: the one before isn't over.";
 pub const ONE: &str = "Several are selected: this is done to one object at a time.";
@@ -53,25 +55,81 @@ impl Page {
         act.refused(served, &looks.context).or_else(known)
     }
 
-    /// A key, or a press, that would do `act`. Nothing is changed by it: when it is known
+    /// The object that `act` may be done to, as far as it is known; it is said why not.
+    fn may(&mut self, act: Act, cx: &mut Cx<Self>) -> Option<Place> {
+        let place = match self.changing {
+            Some(_) => Err(BUSY.to_owned()),
+            None => self.target().map_err(ToOwned::to_owned),
+        };
+        let place = place.and_then(|place| match self.why_not(act, &place, cx) {
+            Some(why) => Err(why),
+            None => Ok(place),
+        });
+        place.map_err(|why| self.say(why, cx)).ok()
+    }
+
+    /// `=`: how many it is to have, with how many it has to begin with.
+    pub fn open_scale(&mut self, window: &mut Window, cx: &mut Cx<Self>) {
+        let Some(place) = self.may(Act::Scale, cx) else { return };
+        let ways = self.clusters.read(cx).ways().cloned();
+        let (Some(looks), Some(ways)) = (&self.looks, ways) else { return };
+        let context = looks.context.name.clone();
+        let reads = cx.background_executor().spawn(ways.replicas(&looks.context, &place));
+        self.say(format!("Reading {}…", spoken(&place)), cx);
+        self.changing = Some(cx.spawn_in(window, async move |this, cx| {
+            let has = reads.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                (this.changing, this.says) = (None, None);
+                let has = match has {
+                    Ok(has) => has,
+                    Err(why) => return this.say(why, cx),
+                };
+                let is_there = this.is_shown
+                    && this.over.is_none()
+                    && this.looks.as_ref().is_some_and(|it| it.context.name == context);
+                if !is_there {
+                    return this.say(NOT_ASKED, cx);
+                }
+                let (field, _hears) = this.asks("Replicas", window, cx);
+                field.update(cx, |it, cx| it.set_text(&has.to_string(), cx));
+                this.over = Some(Over::Scale { place, has, field, why: None, _hears });
+                cx.notify();
+            });
+        }));
+    }
+
+    pub fn scale_typed(&mut self, window: &mut Window, cx: &mut Cx<Self>) {
+        let Some(Over::Scale { place, field, why, .. }) = &mut self.over else { return };
+        let typed = field.read(cx).text().trim();
+        let is_number = !typed.is_empty() && typed.bytes().all(|it| it.is_ascii_digit());
+        let many = typed.parse().ok().filter(|many| is_number && *many <= MOST_REPLICAS);
+        let Some(many) = many else {
+            *why = Some(NO_NUMBER.into());
+            return cx.notify();
+        };
+        let place = place.clone();
+        self.close_over(window, cx);
+        self.wants_of(Wish::Scale(Replicas::To(many)), place, window, cx);
+    }
+
+    /// A key, or a press, that would do `wish`. Nothing is changed by it: when it is known
     /// that it may be done and to what, the person is asked.
-    pub fn wants(&mut self, act: Act, window: &mut Window, cx: &mut Cx<Self>) {
+    pub fn wants(&mut self, wish: Wish, window: &mut Window, cx: &mut Cx<Self>) {
+        if let Some(place) = self.may(wish.act(), cx) {
+            self.wants_of(wish, place, window, cx);
+        }
+    }
+
+    fn wants_of(&mut self, wish: Wish, place: Place, window: &mut Window, cx: &mut Cx<Self>) {
         if self.changing.is_some() {
             return self.say(BUSY, cx);
-        }
-        let place = match self.target() {
-            Ok(place) => place,
-            Err(why) => return self.say(why, cx),
-        };
-        if let Some(why) = self.why_not(act, &place, cx) {
-            return self.say(why, cx);
         }
         let ways = self.clusters.read(cx).ways().cloned();
         let (Some(looks), Some(served), Some(ways)) = (&self.looks, self.served(&place), ways)
         else {
             return;
         };
-        let asks = cx.background_executor().spawn(ways.asks(&looks.context, act, served, &place));
+        let asks = cx.background_executor().spawn(ways.asks(&looks.context, wish, served, &place));
         self.say(format!("Checking… {}", spoken(&place)), cx);
         self.changing = Some(cx.spawn_in(window, async move |this, cx| {
             let asked = asks.await;
@@ -119,6 +177,17 @@ impl Page {
                 ],
                 "Restart",
             ),
+            Change::Scale { from, to } => {
+                let goes = match to {
+                    0 => "Every one of its pods stops.",
+                    _ => "Its controller adds or removes pods to match.",
+                };
+                (
+                    format!("Scale {object} from {from} to {to} replicas?"),
+                    vec![goes.into()],
+                    "Scale",
+                )
+            }
         };
         if asked.marked().is_argos() {
             let app = "whether selfHeal is on is in its Application";

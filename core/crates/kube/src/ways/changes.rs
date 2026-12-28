@@ -21,8 +21,8 @@ use overterm_platform::process::Cancel;
 
 use super::{GivesUp, Stand, Way, Ways};
 use crate::change::{
-    Access, Act, Asked, CHANGED_CONTEXT, Change, Confirmed, GONE_CONTEXT, METADATA, May,
-    ONLY_METADATA, Object, Outcome, Request, said, spoken,
+    Access, Act, Asked, CHANGED_CONTEXT, Confirmed, GONE_CONTEXT, METADATA, May, ONLY_METADATA,
+    Object, Outcome, Request, SCALE, Wish, said, spoken,
 };
 use crate::{Context, Only, told};
 
@@ -120,16 +120,36 @@ impl Ways {
         self.0.turn.try_lock().is_none()
     }
 
-    /// Everything before the question: whether `act` may be done, by the settings and by the
+    /// How many replicas an object is to have now.
+    pub fn replicas(
+        &self,
+        context: &Context,
+        place: &Place,
+    ) -> impl Future<Output = Result<u32, String>> + Send + 'static {
+        let (ways, context, place) = (self.clone(), context.clone(), place.clone());
+        let since = self.lock().rules.since(&context.name);
+        async move {
+            ways.still(&context, since)?;
+            let name = spoken(&place);
+            match ways.counted(&context, &place).await {
+                Ok(Some(Object { scale: Some((_, many)), .. })) => Ok(many),
+                Ok(_) => Err(format!("{name} isn't there any more: nothing to scale.")),
+                Err(why) => Err(format!("Couldn't read {name}: {why}")),
+            }
+        }
+    }
+
+    /// Everything before the question: whether `wish` may be done, by the settings and by the
     /// cluster, and which object `place` is now. Or why nobody is to be asked.
     pub fn asks(
         &self,
         context: &Context,
-        act: Act,
+        wish: Wish,
         served: &Served,
         place: &Place,
     ) -> impl Future<Output = Result<Asked, String>> + Send + 'static {
         let (ways, context, place) = (self.clone(), context.clone(), place.clone());
+        let act = wish.act();
         let refused = act.refused(served, &context);
         let since = self.lock().rules.since(&context.name);
         async move {
@@ -149,6 +169,21 @@ impl Ways {
                 }
             };
             let object = match ways.look(&context, &place).await {
+                Ok(Some(object)) if act == Act::Scale => {
+                    match ways.counted(&context, &place).await {
+                        // Its marks aren't in what says how many there are.
+                        Ok(Some(counted)) if counted.uid == object.uid => {
+                            Object { scale: counted.scale, ..object }
+                        }
+                        Ok(_) => {
+                            return Err(format!(
+                                "{} changes just now: look again.",
+                                spoken(&place)
+                            ));
+                        }
+                        Err(why) => return Err(format!("Couldn't read {}: {why}", spoken(&place))),
+                    }
+                }
                 Ok(Some(object)) => object,
                 Ok(None) => {
                     let object = spoken(&place);
@@ -159,9 +194,7 @@ impl Ways {
                 }
                 Err(why) => return Err(format!("Couldn't read {}: {why}", spoken(&place))),
             };
-            let change = match act {
-                Act::Restart => Change::Restart,
-            };
+            let change = wish.of(&place, &object)?;
             Ok(Asked { context, since, place, change, object, note })
         }
     }
@@ -174,13 +207,24 @@ impl Ways {
     ) -> impl Future<Output = Result<Changing, String>> + Send + 'static {
         let ways = self.clone();
         async move {
-            let Confirmed(asked) = confirmed;
+            let Confirmed(mut asked) = confirmed;
             let turn = ways.0.turn.clone().lock_owned().await;
             ways.still(&asked.context, asked.since)?;
-            let request = asked.request(ways.0.clock.now().clock);
+            let now = ways.0.clock.now().clock;
+            let request = asked.request(now);
             let way = ways.alone(&asked.context, &request).await.map_err(|problem| {
                 format!("Nothing was changed. {}", problem.said(&asked.context.name))
             })?;
+            if !asked.counts() {
+                return Ok(Changing { ways, asked, request, way, turn });
+            }
+            // As late as can be: its version is another with every pod that comes.
+            match ways.counted(&asked.context, &asked.place).await {
+                Ok(Some(now)) => asked.still(now)?,
+                Ok(None) => return Err(asked.replaced()),
+                Err(why) => return Err(format!("Nothing was changed. It couldn't be read: {why}")),
+            }
+            let request = asked.request(now);
             Ok(Changing { ways, asked, request, way, turn })
         }
     }
@@ -233,7 +277,25 @@ impl Ways {
     /// Which object is there now, if there is one.
     async fn look(&self, context: &Context, place: &Place) -> Result<Option<Object>, String> {
         let accept = if place.is_secret() { ONLY_METADATA } else { METADATA };
-        let ask = Ask { path: place.path(), accept };
+        let object = self.reads(context, place, Ask { path: place.path(), accept }).await?;
+        Ok(object.map(|it| Object { scale: None, ..it }))
+    }
+
+    /// The same, with how many replicas it is to have.
+    async fn counted(&self, context: &Context, place: &Place) -> Result<Option<Object>, String> {
+        let ask = Ask { path: place.path() + SCALE, accept: "application/json" };
+        match self.reads(context, place, ask).await? {
+            Some(Object { scale: None, .. }) => Err("the answer has no replicas.".into()),
+            object => Ok(object),
+        }
+    }
+
+    async fn reads(
+        &self,
+        context: &Context,
+        place: &Place,
+        ask: Ask,
+    ) -> Result<Option<Object>, String> {
         let answer = self.get_at_most(LONGEST_OBJECT, context, For::Asked, ask).await;
         let answer = answer.map_err(|why| why.said(&context.name))?;
         match answer.code {
@@ -362,7 +424,12 @@ impl Changing {
             }
             Came::Lost(why) => why,
         };
-        let looks = std::pin::pin!(ways.look(&asked.context, &asked.place));
+        let looks = std::pin::pin!(async {
+            match asked.counts() {
+                true => ways.counted(&asked.context, &asked.place).await,
+                false => ways.look(&asked.context, &asked.place).await,
+            }
+        });
         let sleeps = ways.0.clock.sleep_until(ways.now() + A_WHILE);
         let now = match future::select(looks, sleeps).await {
             Either::Left((now, _)) => now,

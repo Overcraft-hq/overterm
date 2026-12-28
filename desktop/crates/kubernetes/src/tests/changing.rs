@@ -18,6 +18,17 @@ pub fn object(uid: &str, more: &str) -> Reply {
     Reply::json(200, text)
 }
 
+const SCALED: &str = "/apis/apps/v1/namespaces/shop/deployments/cart/scale";
+
+fn has(fake: &Fake, uid: &str, version: &str, replicas: u32) {
+    let text = format!(
+        "{{\"kind\": \"Scale\", \"metadata\": {{\"name\": \"cart\", \"namespace\": \"shop\", \
+         \"uid\": \"{uid}\", \"resourceVersion\": \"{version}\"}}, \
+         \"spec\": {{\"replicas\": {replicas}}}}}"
+    );
+    fake.says(SCALED, Some(Reply::json(200, text)));
+}
+
 fn allows(fake: &Fake, is_allowed: bool) {
     let body = format!("{{\"status\": {{\"allowed\": {is_allowed}, \"reason\": \"ask acme\"}}}}");
     fake.takes("POST", REVIEWS, move |_| Some(Reply::json(201, body.clone())));
@@ -34,6 +45,8 @@ impl Stage {
         stage.fake.says(CART, Some(object("u-1", "")));
         allows(&stage.fake, true);
         stage.fake.takes("PATCH", CART, |_| Some(Reply::json(200, "{}")));
+        has(&stage.fake, "u-1", "41", 3);
+        stage.fake.takes("PATCH", SCALED, |_| Some(Reply::json(200, "{}")));
         stage.toggle();
         stage.until("its contexts are read", |it| it.update(|it, _, _| it.looks.is_some()));
         let context = context.to_owned();
@@ -350,4 +363,150 @@ fn the_details_button_asks_too(cx: &mut TestAppContext) {
     stage.press("verb Restart…");
     stage.until("it asks", |it| it.asks().is_some());
     stage.keys("escape");
+}
+
+#[gpui::test]
+fn one_more_and_one_fewer_are_asked_about(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-prod", cx);
+    let asks = stage.question("+");
+    assert_eq!(asks.title, "Scale deployment shop/cart from 3 to 4 replicas?");
+    assert!(asks.is_grave && asks.typed.is_none() && !asks.is_destructive);
+    let last = asks.lines.last().unwrap();
+    assert_eq!(last, "Equals: kubectl --context fake-prod -n shop scale deploy/cart --replicas=4");
+    stage.keys("escape");
+    assert!(stage.sent().is_empty(), "declined");
+    let asks = stage.question("-");
+    assert_eq!(asks.title, "Scale deployment shop/cart from 3 to 2 replicas?");
+    stage.keys("enter");
+    assert_eq!(stage.ends(), "Scaled deployment shop/cart from 3 to 2 in fake-prod.");
+    let sent = stage.sent();
+    assert_eq!((sent.len(), &*sent[0].path), (1, &*format!("{SCALED}?fieldManager=overterm")));
+}
+
+#[gpui::test]
+fn a_number_is_typed_over_the_one_it_has(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    let opens = |stage: &mut Stage| {
+        stage.types("=");
+        stage.until("the sheet is there", |it| {
+            it.update(|it, _, _| matches!(&it.over, Some(Over::Scale { has: 3, .. })))
+        });
+    };
+    let sets = |stage: &mut Stage, text: &str| {
+        stage.update(|it, _, cx| {
+            let Some(Over::Scale { field, .. }) = &it.over else { panic!("no sheet") };
+            assert!(!field.read(cx).text().is_empty());
+            field.clone().update(cx, |it, cx| it.set_text(text, cx));
+        });
+        stage.keys("enter");
+    };
+    opens(&mut stage);
+    for none in ["", "-1", "+2", "three", "10001", "1.5", "99999999999999"] {
+        sets(&mut stage, "7");
+        // It went on to the question: back to the sheet for the next.
+        stage.until("it asks", |it| it.asks().is_some());
+        stage.keys("escape");
+        opens(&mut stage);
+        sets(&mut stage, none);
+        let why = stage.update(|it, _, _| match &it.over {
+            Some(Over::Scale { why, .. }) => why.clone(),
+            _ => panic!("{none:?} was taken"),
+        });
+        assert_eq!(why.as_deref(), Some(overterm_kube::change::NO_NUMBER), "{none:?}");
+        stage.keys("escape");
+        opens(&mut stage);
+    }
+    sets(&mut stage, "3");
+    assert_eq!(stage.ends(), "deployment shop/cart has 3 replicas already.");
+    assert!(stage.sent().is_empty());
+}
+
+#[gpui::test]
+fn to_none_on_production_wants_the_name(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-prod", cx);
+    has(&stage.fake, "u-1", "41", 1);
+    let asks = stage.question("-");
+    assert_eq!(asks.title, "Scale deployment shop/cart from 1 to 0 replicas?");
+    assert_eq!(asks.lines[0], "Every one of its pods stops.");
+    assert!(asks.is_destructive);
+    assert_eq!(asks.typed.unwrap(), "cart");
+    // Not by Return alone, nor by another name.
+    stage.keys("enter");
+    stage.types("car");
+    stage.keys("enter");
+    stage.rests();
+    assert!(stage.asks().is_some() && stage.sent().is_empty());
+    stage.types("t");
+    stage.keys("enter");
+    assert_eq!(stage.ends(), "Scaled deployment shop/cart from 1 to 0 in fake-prod.");
+    assert_eq!(stage.sent().len(), 1);
+
+    // Elsewhere it is asked, and a press says yes.
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    has(&stage.fake, "u-1", "41", 1);
+    let asks = stage.question("-");
+    assert!(asks.typed.is_none() && asks.is_destructive);
+}
+
+#[gpui::test]
+fn a_scale_that_isnt_what_was_asked_isnt_done(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    // Another object of that name, and another number.
+    for (uid, many, says) in
+        [("u-2", 3, "was replaced meanwhile"), ("u-1", 5, "has 5 replicas by now")]
+    {
+        has(&stage.fake, "u-1", "41", 3);
+        stage.question("+");
+        has(&stage.fake, uid, "50", many);
+        stage.keys("enter");
+        let said = stage.ends();
+        assert!(said.contains(says), "{said}");
+    }
+    assert!(stage.sent().is_empty());
+    // The answer is lost.
+    has(&stage.fake, "u-1", "41", 3);
+    stage.fake.takes("PATCH", SCALED, |_| None);
+    stage.question("+");
+    stage.keys("enter");
+    let said = stage.ends();
+    assert!(
+        said.contains("It isn't known whether") && said.contains("have 3 replicas now"),
+        "{said}"
+    );
+    // The context isn't what it was.
+    stage.question("+");
+    let mut set = options();
+    let read_only = ContextSettings { writable: Some(false), ..Default::default() };
+    set.contexts.insert("fake-dev".into(), read_only);
+    stage.clusters.update(&mut stage.cx, |it, cx| it.set(set, cx));
+    stage.keys("enter");
+    let said = stage.ends();
+    assert!(said.starts_with("The context changed while it was asked"), "{said}");
+    // And read-only, it isn't asked.
+    for sign in ["+", "-", "="] {
+        stage.types(sign);
+        assert_eq!(stage.says(), overterm_kube::change::READ_ONLY);
+    }
+    // Nor of who may not.
+    stage.clusters.update(&mut stage.cx, |it, cx| it.set(options(), cx));
+    stage.cx.run_until_parked();
+    stage.cx.executor().advance_clock(Duration::from_secs(61));
+    allows(&stage.fake, false);
+    stage.types("+");
+    let no = "The cluster's access review says you may not patch deployments.apps/scale in shop: \
+              ask acme";
+    assert_eq!((stage.ends(), stage.asks(), stage.sent().len()), (no.to_owned(), None, 1));
+}
+
+#[gpui::test]
+fn a_scale_of_a_page_that_is_gone_isnt_sent(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    stage.question("+");
+    let window = stage.window;
+    window.update(&mut stage.cx, |_, window, _| window.remove_window()).unwrap();
+    for _ in 0..20 {
+        stage.cx.executor().advance_clock(Duration::from_millis(100));
+        stage.cx.run_until_parked();
+    }
+    assert!(stage.sent().is_empty());
 }
