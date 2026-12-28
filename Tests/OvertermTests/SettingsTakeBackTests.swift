@@ -136,6 +136,21 @@ final class SettingsTakeBackTests: XCTestCase {
         XCTAssertNil(SettingsJSON.setting(#"{ "a": 1, "b": 2 }"#, key: "b", json: nil))
         XCTAssertEqual(SettingsJSON.setting(#"{ "a": 1 }"#, key: "b", json: nil), #"{ "a": 1 }"#)
     }
+
+    /// JSON5's Infinity has no word in JSON: a setting Overterm doesn't
+    /// know was left out of the file by the edit of another.
+    func testAnEditKeepsWhatJSONHasNoWordFor() throws {
+        for text in [
+            "{\n  \"acme.unknown\": Infinity,\n  \"editor.tabSize\": 3\n}\n", #"{ "editor.tabSize": 3, "acme.unknown": [-Infinity, {"a/b": NaN}] }"#,
+            "{\n  // why\n  \"editor.tabSize\": 3, \"acme.unknown\": {\"b\": +Infinity, \"a\": 1}\n}\n",
+        ] {
+            let edited = try XCTUnwrap(SettingsJSON.edited(text, key: "editor.tabSize", json: "8"))
+            XCTAssertEqual(edited, text.replacingOccurrences(of: ": 3", with: ": 8"), "in place")
+            let (was, now) = (try SettingsJSON.object(from: text), try SettingsJSON.object(from: edited))
+            XCTAssertEqual(SettingsJSON.canonical(was["acme.unknown"]!), SettingsJSON.canonical(now["acme.unknown"]!))
+        }
+        XCTAssertEqual(SettingsJSON.canonical([Double.infinity, ["b": -Double.infinity, "a": 1.5] as [String: Any], "x"] as [Any]), #"[Infinity,{"a":1.5,"b":-Infinity},"x"]"#)
+    }
 }
 
 extension Settings {
