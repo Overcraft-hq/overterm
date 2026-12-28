@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use futures::executor::block_on;
 use overterm_database::dialect::TableName;
 use overterm_database::driver::Driver;
-use overterm_database::editing::{EditStatement, KeyKind};
+use overterm_database::editing::{EditStatement, KeyKind, TableEditing};
 use overterm_database::result::DatabaseError;
 use overterm_database_duckdb::{DuckDbConfig, DuckDbDriver, linked, ops};
 
@@ -171,7 +171,8 @@ fn files_and_memory() {
     block_on(reader.connect()).unwrap();
     let refused = block_on(reader.execute("CREATE TABLE x (a INT)", 1)).unwrap_err();
     assert!(refused.to_string().contains("read-only"), "{refused}");
-    let saved = block_on(reader.apply(vec![EditStatement::new("DELETE FROM t".into(), None)]));
+    let editing = reader.editing().expect("DuckDB edits rows");
+    let saved = block_on(editing.apply(vec![EditStatement::new("DELETE FROM t".into(), None)]));
     assert_eq!(saved, Err(DatabaseError::ReadOnly("saving the edits".into())));
     block_on(reader.close());
     let missing = driver(folder.path().join("ro.duckdb.missing"), true);

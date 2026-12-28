@@ -31,9 +31,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use futures::channel::oneshot;
 use overterm_database::completion::{CatalogColumn, CatalogTable};
-use overterm_database::dialect::TableName;
-use overterm_database::driver::{Answer, Driver, literal};
-use overterm_database::editing::{EditStatement, TableKey};
+use overterm_database::dialect::{self, Dialect, TableName};
+use overterm_database::driver::{Answer, Driver, Told, literal};
+use overterm_database::editing::{EditStatement, TableEditing, TableKey};
 use overterm_database::monitoring::{MonitorPart, Monitoring, ServerFact, ServerOverview};
 use overterm_database::result::{DatabaseError, QueryResult};
 
@@ -137,12 +137,39 @@ impl DuckDbDriver {
         #[cfg(not(duckdb_linked))]
         Box::pin(async { Err(DatabaseError::NotConnected) })
     }
+}
+
+/// The engine's type where it is linked; a stand-in that is never made where
+/// it isn't, so the driver's signatures are the same in both builds.
+#[cfg(duckdb_linked)]
+use engine as engine_type;
+#[cfg(not(duckdb_linked))]
+mod engine_type {
+    use overterm_database::editing::EditStatement;
+    use overterm_database::result::{DatabaseError, QueryResult};
+
+    pub enum Open {}
+    impl Open {
+        pub fn run(&self, _: &str, _: usize) -> Result<QueryResult, DatabaseError> {
+            match *self {}
+        }
+        pub fn transaction(&self, _: &[EditStatement]) -> Result<(), DatabaseError> {
+            match *self {}
+        }
+    }
+}
+
+/// DuckDB's rows edited (Swift's `DuckDBDriver: DatabaseTableEditing`).
+impl TableEditing for DuckDbDriver {
+    fn edit_dialect(&self) -> Told<'_, Dialect> {
+        Box::pin(async { Dialect::new(dialect::Engine::Duckdb) })
+    }
 
     /// The key a table's rows are edited by: its primary key, else a unique
     /// key over NOT NULL columns — never `rowid`, which DuckDB may give a row
     /// again once deleted rows are compacted. `None` for a view, a table not
     /// found or found twice, or one with neither key.
-    pub fn key<'a>(&'a self, table: &'a TableName) -> Answer<'a, Option<TableKey>> {
+    fn key<'a>(&'a self, table: &'a TableName) -> Answer<'a, Option<TableKey>> {
         Box::pin(async move {
             // DuckDB's names are matched without case, as an unquoted name is.
             let in_schema = match &table.schema {
@@ -191,31 +218,11 @@ impl DuckDbDriver {
 
     /// A Save's statements in one transaction, each checked to change the
     /// rows it should; any failure rolls all of them back.
-    pub fn apply(&self, statements: Vec<EditStatement>) -> Answer<'_, ()> {
+    fn apply(&self, statements: Vec<EditStatement>) -> Answer<'_, ()> {
         if self.config.read_only {
             return Box::pin(async { Err(DatabaseError::ReadOnly("saving the edits".into())) });
         }
         self.on_connection(move |open| open.transaction(&statements))
-    }
-}
-
-/// The engine's type where it is linked; a stand-in that is never made where
-/// it isn't, so the driver's signatures are the same in both builds.
-#[cfg(duckdb_linked)]
-use engine as engine_type;
-#[cfg(not(duckdb_linked))]
-mod engine_type {
-    use overterm_database::editing::EditStatement;
-    use overterm_database::result::{DatabaseError, QueryResult};
-
-    pub enum Open {}
-    impl Open {
-        pub fn run(&self, _: &str, _: usize) -> Result<QueryResult, DatabaseError> {
-            match *self {}
-        }
-        pub fn transaction(&self, _: &[EditStatement]) -> Result<(), DatabaseError> {
-            match *self {}
-        }
     }
 }
 
@@ -340,6 +347,10 @@ impl Driver for DuckDbDriver {
     }
 
     fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+
+    fn editing(&self) -> Option<&dyn TableEditing> {
         Some(self)
     }
 }
