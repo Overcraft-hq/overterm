@@ -23,6 +23,8 @@ overterm-masking = { path = "../masking" }
 # What a stored 3D file is, by its name.
 overterm-model3d = { path = "../model3d" }
 overterm-platform = { path = "../platform" }
+# A number as Swift reads it, and a list's cell made inert: one copy for all.
+overterm-swift-text = { path = "../swift-text" }
 pbkdf2 = "0.13"
 regex.workspace = true
 serde_json.workspace = true

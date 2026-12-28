@@ -1,9 +1,12 @@
 //! A list as a file, or as text to be pasted into a sheet.
 //!
 //! A cell is anybody's text, and a sheet runs one that begins like a formula:
-//! such a cell gets a `'` before it, which sheets take off and read as text.
+//! such a cell gets a `'` before it, which sheets take off and read as text
+//! ([`inert`], every list's, as the Swift app's `ListExport.inert`).
 
 use std::borrow::Cow;
+
+use overterm_swift_text::inert;
 
 use crate::kind::Kind;
 use crate::rows::Rows;
@@ -43,32 +46,21 @@ impl Format {
 
     fn line<'a>(self, cells: impl Iterator<Item = Cow<'a, str>>, out: &mut String) {
         for (at, cell) in cells.enumerate() {
-            let before = if starts_formula(&cell) { "'" } else { "" };
+            let cell = inert(&cell);
             match self {
                 Self::Commas => {
                     out.push_str(if at == 0 { "" } else { "," });
                     let quoted = cell.contains([',', '"', '\n', '\r']);
                     let quote = if quoted { "\"" } else { "" };
-                    out.extend([quote, before, &cell.replace('"', "\"\""), quote]);
+                    out.extend([quote, &cell.replace('"', "\"\""), quote]);
                 }
                 Self::Tabs => {
                     out.push_str(if at == 0 { "" } else { "\t" });
-                    out.extend([before, &cell.replace(['\t', '\n', '\r'], " ")]);
+                    out.push_str(&cell.replace(['\t', '\n', '\r'], " "));
                 }
             }
         }
         out.push('\n');
-    }
-}
-
-/// Whether a sheet would run it. `-` begins one too, but a number stays a
-/// number, and `-` alone is how nothing is written.
-fn starts_formula(cell: &str) -> bool {
-    let is_number = || cell.parse::<f64>().is_ok_and(f64::is_finite);
-    match cell.as_bytes().first() {
-        Some(b'=' | b'+' | b'@' | b'\t' | b'\r' | b'\n') => true,
-        Some(b'-') => cell.len() > 1 && !is_number(),
-        _ => false,
     }
 }
 

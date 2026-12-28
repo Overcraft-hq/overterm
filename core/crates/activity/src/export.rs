@@ -1,6 +1,8 @@
 //! A list as text: for a spreadsheet, or for the clipboard. The cells are
 //! those that are drawn, so what is masked there is masked here.
 
+use overterm_swift_text::inert;
+
 use crate::column::{Column, PortColumn};
 use crate::list::Item;
 use crate::page::Section;
@@ -73,17 +75,6 @@ pub fn file_name(section: Section) -> String {
     format!("activity-{}.csv", section.word())
 }
 
-/// A process is called what its author likes, and a spreadsheet runs a cell
-/// that begins like a formula: with a `'` before it, it is text.
-fn inert(cell: &str) -> String {
-    let is_run = match cell.chars().next() {
-        Some('=' | '+' | '@' | '\t' | '\r') => true,
-        Some('-') => cell.len() > 1 && cell.parse::<f64>().is_err(),
-        _ => false,
-    };
-    if is_run { format!("'{cell}") } else { cell.to_owned() }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -116,6 +107,10 @@ mod tests {
     fn a_cell_is_text_whatever_it_begins_with() {
         for (cell, written) in
             [("=1+1", "'=1+1"), ("-5", "-5"), ("-", "-"), ("-rm", "'-rm"), ("", ""), ("a", "a")]
+                .into_iter()
+                // As Swift's: a hexadecimal number is one, and `-` with a mark
+                // on it is one character.
+                .chain([("-0x1p3", "-0x1p3"), ("-\u{301}", "-\u{301}")])
         {
             assert_eq!(inert(cell), written);
         }
