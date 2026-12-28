@@ -626,6 +626,9 @@ package final class TerraformApplyRun: ObservableObject, Identifiable {
     package static let stillLocked =
         "Applied, and the state is saved. Terraform couldn't release the state's lock: plan again — if it is still held, that plan names it, and it can be cleared there."
 
+    /// It exited with 0, and nothing says that it applied all of it.
+    package nonisolated static let notKnown = "Not known how the apply ended"
+
     /// The end: the exit code and an `apply` summary decide (spike 24).
     package func ended(status: Int32?, stderr: String) {
         guard isGoing else { return }
@@ -663,7 +666,7 @@ package final class TerraformApplyRun: ObservableObject, Identifiable {
             // A log cut short by a full disk, or a script around terraform:
             // no failure is known of, nor that all of it was applied.
             phase = .failed(
-                "Not known how the apply ended: it exited with 0, but its log has no summary. \(done) applied by what the log has. Plan again to see the state.")
+                "\(Self.notKnown): it exited with 0, but its log has no summary. \(done) applied by what the log has. Plan again to see the state.")
         } else if let status {
             let first = diagnostics.first { $0.severity == .error }?.summary
             phase = .failed(

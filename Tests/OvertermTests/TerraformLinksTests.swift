@@ -34,6 +34,8 @@ final class TerraformLinksTests: XCTestCase {
         XCTAssertEqual(TerraformRunEnd.apply(.failed("x"), root: "envs/prod", workspace: "default")?.failed, true)
         XCTAssertEqual(TerraformRunEnd.apply(.applied("x"), root: "envs/prod", workspace: "default")?.text, "Apply of envs/prod @default done")
         XCTAssertNil(TerraformRunEnd.apply(.running, root: "a", workspace: "b"))
+        let unknown = TerraformRunEnd.apply(.failed(TerraformApplyRun.notKnown + ": it exited with 0"), root: "envs/prod", workspace: "default")
+        XCTAssertEqual(unknown, TerraformRunEnd(text: "Apply of envs/prod @default ended, not known how", failed: true), "never said to have failed")
         XCTAssertEqual(TerraformRunEnd.test(.failed("x"), root: "envs/dev"), TerraformRunEnd(text: "Tests of envs/dev failed", failed: true))
     }
 
