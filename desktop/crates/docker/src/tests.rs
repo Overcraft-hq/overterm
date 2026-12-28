@@ -25,6 +25,8 @@ use crate::page::{DockerPage, Tab};
 use crate::rows::{Col, Name, Row, Section, Tone};
 use crate::{DOCKER, Docker, DockerPanel, Typed};
 
+mod verbs;
+
 pub struct Fake {
     pub engine: FakeEngine,
     _folder: Option<tempfile::TempDir>,
