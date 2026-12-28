@@ -308,7 +308,10 @@ impl DockerPage {
             Name::Container(id) => {
                 let container = snapshot.containers.iter().find(|it| it.id == *id)?.clone();
                 let body = match self.tab {
-                    Tab::Overview | Tab::Vulnerabilities => self.container_overview(&container, cx),
+                    Tab::Overview | Tab::Vulnerabilities => {
+                        let stale = self.stale_line(&container, cx);
+                        self.container_overview(&container, stale, cx)
+                    }
                     Tab::Logs => self.logs_tab(cx),
                     Tab::Terminal => self.terminal_tab(&container, cx),
                     Tab::Inspect => self.inspect_tab(cx),
@@ -514,7 +517,12 @@ impl DockerPage {
         body.into_any_element()
     }
 
-    fn container_overview(&self, container: &ContainerSummary, cx: &gpui::App) -> AnyElement {
+    fn container_overview(
+        &self,
+        container: &ContainerSummary,
+        stale: Option<String>,
+        cx: &gpui::App,
+    ) -> AnyElement {
         let theme = self.theme;
         let made = self.made(cx);
         let tone = Tone::of(container);
@@ -529,6 +537,14 @@ impl DockerPage {
             .flex()
             .flex_col()
             .child(div().pb(px(6.0)).child(dotted(container.status.clone(), tone, ink, &theme)))
+            .children(stale.map(|it| {
+                div()
+                    .id("stale")
+                    .pb(px(6.0))
+                    .text_color(theme.orange_text)
+                    .child(it)
+                    .tooltip(tip("Built before the newest commits or edits under its build folder; a commit may not touch what the image holds", &theme))
+            }))
             .child(fact("Image", container.image.clone(), &theme))
             .child(fact("ID", container.short_id(), &theme))
             .children(container.command.clone().map(|it| fact("Command", it, &theme)))

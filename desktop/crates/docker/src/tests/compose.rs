@@ -198,3 +198,37 @@ fn the_checkouts_stack_before_it_runs_is_listed_first(cx: &mut TestAppContext) {
     world.stage.update(|it, _, cx| it.look_at_folder(Some(std::env::temp_dir()), cx));
     world.stage.until("gone", |it| it.names().first().map(String::as_str) != Some("plan"));
 }
+
+#[gpui::test]
+fn what_the_files_say_is_read_again_once_they_change(cx: &mut TestAppContext) {
+    let mut world = world(cx);
+    let read = |world: &mut World| {
+        world.stage.update(|it, _, cx| {
+            it.verbs(&[group("other")], cx);
+        })
+    };
+    read(&mut world);
+    world.stage.until("read", |it| it.update(|it, _, _| it.facts.contains_key("other")));
+    let configs = |world: &World| {
+        world.asked().iter().filter(|it| it.contains("config --format json")).count()
+    };
+    let first = configs(&world);
+    assert!(first >= 1);
+    // Unchanged, drawn again a while later: nothing asked again.
+    std::thread::sleep(std::time::Duration::from_millis(3_100));
+    read(&mut world);
+    world.stage.cx.run_until_parked();
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    world.stage.cx.run_until_parked();
+    assert_eq!(configs(&world), first, "the same files say the same");
+    // Edited: read again at the next draw a few seconds on.
+    std::fs::write(world.path("other/compose.yaml"), "services: {}\n# edited\n").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(3_100));
+    read(&mut world);
+    let asked = world.path("bin/asked");
+    let count = move || {
+        let text = std::fs::read_to_string(&asked).unwrap_or_default();
+        text.lines().filter(|it| it.contains("config --format json")).count()
+    };
+    world.stage.until("read again", |_| count() > first);
+}

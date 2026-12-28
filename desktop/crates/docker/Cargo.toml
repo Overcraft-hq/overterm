@@ -16,6 +16,7 @@ overterm-bridge = { path = "../../../core/crates/bridge" }
 overterm-database = { path = "../../../core/crates/database" }
 overterm-docker = { path = "../../../core/crates/docker" }
 overterm-field = { path = "../field" }
+overterm-git = { path = "../../../core/crates/git" }
 overterm-fonts = { path = "../fonts" }
 overterm-log-pane = { path = "../logs" }
 overterm-logs = { path = "../../../core/crates/logs" }

@@ -88,3 +88,37 @@ pub fn said(service: &str, changes: i64) -> Option<String> {
     };
     Some(format!("{service}'s image is probably older than {count} here"))
 }
+
+/// The commits and the uncommitted files under `context` newer than
+/// `created`, as git says them through `git` (its arguments run in a folder;
+/// None where it failed). 0 where git can't say: not a repository, no folder.
+/// Never more than 500 files' times are read.
+pub fn read(
+    context: &std::path::Path,
+    created: i64,
+    git: impl Fn(&std::path::Path, &[&str]) -> Option<String>,
+) -> i64 {
+    if !context.is_dir() {
+        return 0;
+    }
+    let most = MAX_COMMITS.to_string();
+    let Some(log) = git(context, &["log", "--format=%ct", "-n", &most, "HEAD", "--", "."]) else {
+        return 0;
+    };
+    let mut dirty = Vec::new();
+    if let (Some(top), Some(status)) = (
+        git(context, &["rev-parse", "--show-toplevel"]),
+        git(context, &["status", "--porcelain", "--", "."]),
+    ) {
+        let root = std::path::PathBuf::from(top.trim());
+        for path in paths(&status).into_iter().take(500) {
+            let modified = std::fs::metadata(root.join(&path)).and_then(|it| it.modified()).ok();
+            let seconds = modified
+                .and_then(|it| it.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|it| i64::try_from(it.as_secs()).unwrap_or(i64::MAX));
+            // A deleted file is a change with no time: counted.
+            dirty.push(seconds.unwrap_or(i64::MAX));
+        }
+    }
+    changes(&commit_times(&log), &dirty, created)
+}
