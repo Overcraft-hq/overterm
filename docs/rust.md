@@ -3480,6 +3480,10 @@ which section it shows and what the person made of each.
 - **The page runs no `docker` itself.** A shell (`e`), a followed log (`t`) and a project's up
   (`u`) and down (`D`) are typed into a new tab for Return (`Types`), so tests record them. An
   isolated run reaches no engine but `OVERTERM_DOCKER_HOST`'s.
+- **Inspect** (`y`, `inspect`): the container's JSON read when the tab opens, its env's secrets
+  and every address's password taken out (`overterm_docker::inspect::redacted`), folded by its
+  structure (Fold: top-level keys, two levels, all; a double-click on an object's first line)
+  and searched (↩ the next match; a fold opens around one). Copy takes the masked text.
 - **The Logs tab is the shared log pane** (`overterm-log-pane`, `desktop/crates/logs`):
   Swift's `LogsPane` — the filter as words or a regular expression, picking or marking, the
   level, a merged feed's source, the errors strip and pins, Copy Lines, Save As, Follow Logs

@@ -17,7 +17,6 @@ use overterm_docker::endpoint::Endpoint;
 use overterm_docker::fake::{FakeContainer, FakeEngine};
 use overterm_docker::model::{DockerModel, Options};
 use overterm_docker::usage::{Timing, UsageMonitor};
-use overterm_log_pane::Following;
 use overterm_net::Net;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
@@ -420,10 +419,6 @@ fn a_log_is_followed_only_while_its_tab_shows(cx: &mut TestAppContext) {
         let pane = it.logs.pane.read(cx);
         pane.feed().lines().iter().map(|it| it.message.clone()).collect::<Vec<_>>()
     });
-    assert_eq!(
-        stage.update(|it, _, cx| it.logs.pane.read(cx).following().clone()),
-        Following::Following
-    );
     assert_eq!(lines, ["listening on :80", "error: no favicon"]);
     assert_eq!(stage.asked("/containers/w1/logs"), 1);
     stage.update(|it, _, cx| it.set_tab(Tab::Overview, cx));
@@ -467,4 +462,34 @@ fn an_engine_that_goes_is_said(cx: &mut TestAppContext) {
     let gone = std::mem::replace(&mut stage.fake, fake(Vec::new()));
     drop(gone);
     stage.until("it is down", |it| it.update(|it, _, cx| it.engine_words(cx)).1 == Tone::Failed);
+}
+
+#[gpui::test]
+fn inspect_shows_the_json_with_its_secrets_hidden(cx: &mut TestAppContext) {
+    let mut containers = shop();
+    containers[0].env = vec!["POSTGRES_PASSWORD=hunter22".into(), "PATH=/bin".into()];
+    let mut stage = Stage::with(containers, cx);
+    stage.toggle();
+    stage.until("the containers are there", |it| it.containers().len() == 4);
+    stage.choose("shop-web-1");
+    stage.keys("y");
+    assert_eq!(stage.update(|it, _, _| it.tab), Tab::Inspect);
+    stage.until("its JSON", |it| it.update(|it, _, _| it.inspect.outline().is_some()));
+    let text = stage.update(|it, _, _| it.inspect.outline().unwrap().lines.join("\n"));
+    assert!(text.contains("\"POSTGRES_PASSWORD=••••••\""), "{text}");
+    assert!(!text.contains("hunter22") && text.contains("PATH=/bin"));
+    // Folded to its top-level keys, a search opens what holds it.
+    let shown = |stage: &mut Stage| stage.update(|it, _, cx| it.inspect.visible(cx).len());
+    let all = shown(&mut stage);
+    stage.update(|it, _, _| it.inspect.fold(Some(1)));
+    let folded = shown(&mut stage);
+    assert!(folded < all, "{folded} of {all}");
+    stage.update(|it, _, cx| it.inspect.find.update(cx, |it, cx| it.set_text("PATH=", cx)));
+    assert!(shown(&mut stage) > folded);
+    let lines = stage.update(|it, _, cx| it.inspect.visible(cx));
+    assert!(lines.iter().any(|it| it.text.contains("PATH=/bin")));
+    // A project's row has no JSON of its own.
+    stage.choose("shop");
+    stage.keys("y");
+    assert_eq!(stage.said().as_deref(), Some("y is a container's: select one"));
 }

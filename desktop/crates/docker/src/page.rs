@@ -35,6 +35,7 @@ pub enum Tab {
     #[default]
     Overview,
     Logs,
+    Inspect,
     Events,
 }
 
@@ -64,7 +65,8 @@ pub struct DockerPage {
     /// What the engine refused last, until it is put away.
     pub problem: Option<String>,
     pub logs: crate::logs::Logs,
-    _hears: [Subscription; 2],
+    pub inspect: crate::inspect::Inspect,
+    _hears: [Subscription; 3],
 }
 
 impl DockerPage {
@@ -83,9 +85,11 @@ impl DockerPage {
         })
         .detach();
         let logs = crate::logs::Logs::new(workspace.clone(), window, cx);
+        let inspect = crate::inspect::Inspect::new(cx);
         let _hears = [
             cx.observe(&hub, |this, _, cx| this.make(cx)),
             here::subscribe(&filter, window, cx, Self::filter_said),
+            here::subscribe(&inspect.find, window, cx, Self::inspect_find_said),
         ];
         let part = |section| Part {
             listing: Listing::new(rows::columns(section)),
@@ -114,6 +118,7 @@ impl DockerPage {
             busy: HashSet::new(),
             problem: None,
             logs,
+            inspect,
             _hears,
         }
     }
@@ -299,6 +304,9 @@ impl DockerPage {
             self.tab = Tab::Overview;
         }
         self.follow_logs(cx);
+        if self.tab == Tab::Inspect {
+            self.read_inspect(cx);
+        }
         cx.notify();
     }
 
@@ -314,6 +322,9 @@ impl DockerPage {
     pub fn set_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
         self.tab = tab;
         self.follow_logs(cx);
+        if tab == Tab::Inspect {
+            self.read_inspect(cx);
+        }
         cx.notify();
     }
 
