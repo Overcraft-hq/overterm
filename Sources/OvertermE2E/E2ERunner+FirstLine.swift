@@ -196,6 +196,8 @@ extension E2ERunner {
         do {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             try "resource \"terraform_data\" \"acme\" {}\n".write(to: root.appendingPathComponent("main.tf"), atomically: true, encoding: .utf8)
+            // Words left on the line since: gone, never run with it.
+            pane.typeAsKeys("echo ")
             try await git(["init", "-q", "-b", "main"], in: checkout)
             try await git(["add", "."], in: checkout)
             try await git(["commit", "-q", "-m", "init"], in: checkout)

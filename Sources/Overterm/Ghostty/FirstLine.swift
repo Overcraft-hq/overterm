@@ -187,6 +187,12 @@ extension TerminalView {
         var held: [(event: ghostty_input_key_s, text: String?)] = []
         /// No prompt came: it waits for Try Again.
         package internal(set) var gaveUp = false
+
+        /// A key went in. Once it was given up the person is at the prompt, or
+        /// answers what kept it: a Return leaves nothing on that line.
+        mutating func noteKey(_ keycode: UInt32) {
+            typed = !(gaveUp && [0x24, 0x4C].contains(keycode))  // kVK_Return, kVK_ANSI_KeypadEnter
+        }
     }
 
     package static let firstLineLooksEvery: Duration = .milliseconds(50)
@@ -204,10 +210,12 @@ extension TerminalView {
         watchForPrompt()
     }
 
-    /// Try Again on a pane whose first line wasn't typed.
-    package func typeFirstLineAgain() {
+    /// Try Again on a pane whose first line wasn't typed. `line`: as it
+    /// would be made now, where that is another.
+    package func typeFirstLineAgain(as line: String? = nil) {
         guard let held = untyped, held.gaveUp else { return }
-        untyped = Untyped(line: held.line, runs: held.runs, state: held.state.again)
+        // What is typed of a line there by now goes first, as at the start.
+        untyped = Untyped(line: line ?? held.line, runs: held.runs, state: held.state.again, typed: held.typed)
         onFirstLine?()
         watchForPrompt()
     }

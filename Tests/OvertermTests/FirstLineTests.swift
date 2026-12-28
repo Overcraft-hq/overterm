@@ -186,6 +186,24 @@ final class FirstLineTests: XCTestCase {
 
     // MARK: The terminal
 
+    /// Try Again types over nothing: words left at the prompt meanwhile go
+    /// first, or the line would be run behind them.
+    @MainActor
+    func testTryAgainKnowsWhatWasTypedMeanwhile() {
+        let pane = TerminalView()
+        func again(_ keys: [UInt32], as line: String? = nil) -> TerminalView.Untyped? {
+            pane.untyped = .init(line: "claude", runs: true, state: FirstLine(bytes: 6, marks: true), typed: true, gaveUp: true)
+            for key in keys { pane.untyped?.noteKey(key) }
+            pane.typeFirstLineAgain(as: line)
+            return pane.untyped
+        }
+        XCTAssertEqual(again([0x0E])?.typed, true)
+        XCTAssertEqual(again([0x0E, 0x24])?.typed, false, "answered: nothing is on the line")
+        XCTAssertEqual(again([0x24, 0x0E])?.typed, true)
+        XCTAssertEqual(again([0x24], as: "claude --more")?.line, "claude --more")
+        XCTAssertEqual(pane.untyped?.gaveUp, false)
+    }
+
     /// A pty of the test's own, in each of the modes.
     func testHowATerminalTakesKeys() throws {
         var controller: Int32 = -1

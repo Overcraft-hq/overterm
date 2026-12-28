@@ -3332,7 +3332,9 @@ looks like bash's prompt and isn't: a `read -e` in its startup files, which
 sets the terminal the same way with bash alone in front. The line goes in as
 its answer, and a ⌃C, if something was typed, ends the question. After a minute
 without a prompt nothing is typed: the pane's header says so, with Try
-Again. The line is never cut, and never typed without its denials.
+Again, before which ⌃C clears what was left on the line. An agent's line is
+made again then (`typeFirstLineAgain(in:)`): what is denied it goes by the
+marks of now. The line is never cut, and never typed without its denials.
 
 **Recognised** (`Agent.of(processName:)`, `Agent.of(arguments:)`, pure) by
 process name — `claude`, `codex` (its npm wrapper execs the native binary),
