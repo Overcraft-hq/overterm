@@ -26,6 +26,7 @@ pub mod fake;
 pub mod files;
 pub mod filter;
 pub mod frames;
+pub mod helpers;
 pub mod image_reference;
 pub mod image_updates;
 pub mod model;

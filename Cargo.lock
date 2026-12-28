@@ -5512,6 +5512,7 @@ name = "overterm-docker"
 version = "0.0.0"
 dependencies = [
  "futures",
+ "getrandom 0.4.4",
  "jiff 1.1.1",
  "overterm-answers",
  "overterm-command-line",

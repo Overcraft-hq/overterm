@@ -33,6 +33,7 @@ use crate::compose::{self, ComposeProject};
 use crate::database::address::{Docker, EngineConnection};
 use crate::endpoint::{Address, Endpoint};
 use crate::engine::{ContainerAction, DockerError, Engine};
+use crate::helpers::Helpers;
 use crate::models::{
     ContainerSummary, DiskUsage, EngineInfo, Event, ImageSummary, NetworkSummary, VolumeSummary,
 };
@@ -79,6 +80,9 @@ pub struct Options {
     pub patience: Duration,
     /// How long after a burst's first event its list is read.
     pub burst: Duration,
+    /// Overterm's own helpers: what a run before this one left is removed
+    /// once each engine's first list is read. None, nothing is.
+    pub helpers: Option<Helpers>,
 }
 
 impl Options {
@@ -95,6 +99,7 @@ impl Options {
             poll: Duration::from_secs(15),
             patience: Duration::from_secs(10),
             burst: Duration::from_millis(120),
+            helpers: None,
         }
     }
 }
@@ -226,6 +231,9 @@ struct State {
     loading: BTreeSet<Resource>,
     again: BTreeSet<Resource>,
     platform: platforms::Reading,
+    /// The engine whose first list was looked through for helpers a run
+    /// before this left.
+    swept: Option<u64>,
 }
 
 impl State {
@@ -760,7 +768,21 @@ fn reload(inner: &Inner) {
         return;
     }
     state.list_taken = asked;
+    // What a run before this left, once an engine connects.
+    let sweep = match &inner.options.helpers {
+        Some(helpers) if state.swept != Some(number) => {
+            state.swept = Some(number);
+            let left: Vec<ContainerSummary> =
+                list.iter().filter(|it| it.is_helper()).cloned().collect();
+            Some((helpers.clone(), left))
+        }
+        _ => None,
+    };
     state.take_list(list);
+    drop(state);
+    if let Some((helpers, left)) = sweep {
+        helpers.sweep(&left, &engine);
+    }
 }
 
 /// Events come in bursts (`compose up` makes, starts and checks a dozen
