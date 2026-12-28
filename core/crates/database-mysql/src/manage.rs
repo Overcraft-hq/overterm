@@ -36,15 +36,15 @@ async fn transaction(
             let mut count = connection.query(&statement.sql, 0).await.map_err(failed)?.affected;
             // MySQL counts only rows whose values changed: an UPDATE to the
             // same value says 0. The key finds the row or it doesn't.
-            if count != Some(statement.expected_rows) {
-                if let Some(count_sql) = &statement.count_sql {
-                    let found = connection.query(count_sql, 1).await.map_err(failed)?;
-                    count = found
-                        .rows
-                        .first()
-                        .and_then(|row| row.first().cloned().flatten())
-                        .and_then(|it| it.parse().ok());
-                }
+            if count != Some(statement.expected_rows)
+                && let Some(count_sql) = &statement.count_sql
+            {
+                let found = connection.query(count_sql, 1).await.map_err(failed)?;
+                count = found
+                    .rows
+                    .first()
+                    .and_then(|row| row.first().cloned().flatten())
+                    .and_then(|it| it.parse().ok());
             }
             let count = count.unwrap_or(0);
             if count != statement.expected_rows {
