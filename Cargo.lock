@@ -5985,6 +5985,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-kube-agents"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "jiff 1.1.1",
+ "overterm-answers",
+ "overterm-bridge",
+ "overterm-chart",
+ "overterm-command-line",
+ "overterm-kube",
+ "overterm-kube-charts",
+ "overterm-kube-detail",
+ "overterm-kube-fake",
+ "overterm-kube-gitops",
+ "overterm-kube-metrics",
+ "overterm-kube-prometheus",
+ "overterm-kube-rows",
+ "overterm-logs",
+ "overterm-masking",
+ "overterm-net",
+ "overterm-platform",
+ "serde_json",
+]
+
+[[package]]
 name = "overterm-kube-charts"
 version = "0.0.0"
 dependencies = [
@@ -6099,6 +6124,7 @@ dependencies = [
  "overterm-field",
  "overterm-fonts",
  "overterm-kube",
+ "overterm-kube-agents",
  "overterm-kube-charts",
  "overterm-kube-detail",
  "overterm-kube-fake",

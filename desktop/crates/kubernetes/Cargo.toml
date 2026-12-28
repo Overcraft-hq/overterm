@@ -19,6 +19,7 @@ overterm-command-line = { path = "../../../core/crates/command-line" }
 overterm-field = { path = "../field" }
 overterm-fonts = { path = "../fonts" }
 overterm-kube = { path = "../../../core/crates/kube" }
+overterm-kube-agents = { path = "../../../core/crates/kube-agents" }
 overterm-kube-charts = { path = "../../../core/crates/kube-charts" }
 overterm-kube-detail = { path = "../../../core/crates/kube-detail" }
 overterm-kube-gitops = { path = "../../../core/crates/kube-gitops" }

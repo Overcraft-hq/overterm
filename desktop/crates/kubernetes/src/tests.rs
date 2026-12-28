@@ -31,6 +31,7 @@ use crate::panel::Typed;
 use crate::picker::Of;
 use crate::{Clusters, KUBERNETES, Kubernetes, Options, clusters};
 
+mod agents;
 mod changes;
 mod changing;
 mod compare;
