@@ -716,11 +716,11 @@ fn a_name_asked_under_a_pinned_tab() {
     }
 }
 
-/// The place at the right, beside a terminal and over one.
+/// The place at the right, beside a terminal with its columns and beside a narrow one.
 #[test]
 fn a_view_at_the_right() {
     for dark in [true, false] {
-        for (width, how) in [(1_280.0, "beside"), (760.0, "over")] {
+        for (width, how) in [(1_280.0, "beside"), (860.0, "narrow")] {
             let host = Scripted::colored(dark);
             host.boards.set(&RIGHT);
             host.sidebar.borrow_mut().is_open = false;
@@ -870,7 +870,7 @@ fn splits(dark: bool) {
     let ground = |picture: &RgbaImage| count(picture, area, width, theme.card);
     assert!(ground(&all) > 10_000, "the panes have no bars");
     let asks = theme.card.blend(color(status::WAITING).opacity(0.18));
-    let asks = asks.blend(theme.term.opacity(crate::splits::DIM));
+    let asks = asks.blend(theme.term.opacity(crate::Wishes::default().dim));
     let left = Bounds::new(area.origin, size(area.size.width / 2.0, px(38.0)));
     assert!(count(&all, left, width, asks) > 1000, "the pane doesn't say that it asks");
     does(&mut shot, Action::ToggleSplitZoom);
@@ -948,7 +948,7 @@ fn comes_back(dark: bool) {
     // Its pane isn't the one with the keyboard.
     let under = Hsla::from(gpui::rgb(0x0c78c8));
     let theme = shot.update(|it, _, _| it.theme);
-    let dimmed = under.blend(theme.term.opacity(crate::splits::DIM));
+    let dimmed = under.blend(theme.term.opacity(crate::Wishes::default().dim));
     assert!(count(&picture, area, width, dimmed) > 100, "what was printed isn't there");
 }
 

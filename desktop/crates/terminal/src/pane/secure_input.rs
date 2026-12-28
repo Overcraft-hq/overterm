@@ -1,7 +1,8 @@
 //! Secure keyboard entry: on while the pane has the keyboard and its program
-//! asks for a password, off the moment either ends.
+//! asks for a password, off the moment either ends; or for as long as it has
+//! the keyboard, where the person wants that.
 
-use super::TerminalPane;
+use super::{PaneEvent, TerminalPane};
 use gpui::{Context, Subscription, Task, Window};
 use overterm_platform::secure_input::{Hold, SecureInput};
 use std::time::Duration;
@@ -24,10 +25,9 @@ impl Guard {
         Self { input, held: None, looking: None }
     }
 
-    /// Whether there was something to let go of.
-    pub fn let_go(&mut self) -> bool {
+    pub fn let_go(&mut self) {
         self.looking = None;
-        self.held.take().is_some()
+        self.held = None;
     }
 }
 
@@ -35,6 +35,13 @@ impl TerminalPane {
     /// Whether what is typed is kept from other programs now.
     pub fn is_guarded(&self) -> bool {
         self.guard.held.is_some()
+    }
+
+    /// As on a system that can keep the keyboard, with one that a test looks at.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn guard_with(&mut self, input: SecureInput, cx: &mut Context<Self>) {
+        self.guard.input = Some(input);
+        self.guard_keys(cx);
     }
 
     /// A window that closes says nothing of losing the keyboard, and its pane
@@ -54,12 +61,15 @@ impl TerminalPane {
         if self.guard.input.is_none() {
             return;
         }
-        let wanted = self.settings.auto_secure_input && self.focused && !self.ended;
+        let has_keyboard = self.focused && !self.ended;
+        if has_keyboard && self.settings.secure_input {
+            self.guard.looking = None;
+            return self.guards(true, cx);
+        }
+        let wanted = has_keyboard && self.settings.auto_secure_input;
         let Some(asks) = self.asks().filter(|_| wanted) else {
-            if self.guard.let_go() {
-                cx.notify();
-            }
-            return;
+            self.guard.looking = None;
+            return self.guards(false, cx);
         };
         if self.guard.looking.is_some() {
             return;
@@ -70,19 +80,22 @@ impl TerminalPane {
             loop {
                 let asks = asks.clone();
                 let asking = cx.background_executor().spawn(async move { asks() }).await;
-                let there = pane.update(cx, |pane, cx| {
-                    if asking != pane.is_guarded() {
-                        let input = pane.guard.input.as_ref().filter(|_| asking);
-                        pane.guard.held = input.map(SecureInput::hold);
-                        cx.notify();
-                    }
-                });
+                let there = pane.update(cx, |pane, cx| pane.guards(asking, cx));
                 if there.is_err() {
                     return;
                 }
                 cx.background_executor().timer(LOOK).await;
             }
         }));
+    }
+
+    fn guards(&mut self, wanted: bool, cx: &mut Context<Self>) {
+        if wanted != self.is_guarded() {
+            let input = self.guard.input.as_ref().filter(|_| wanted);
+            self.guard.held = input.map(SecureInput::hold);
+            cx.emit(PaneEvent::Guarded);
+            cx.notify();
+        }
     }
 
     fn asks(&self) -> Option<super::Asks> {

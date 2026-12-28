@@ -3,10 +3,13 @@
 
 use gpui::accesskit::Role;
 use gpui::{
-    AnyElement, App, ClickEvent, Div, ElementId, FontWeight, SharedString, Stateful, Window, div,
-    font, prelude::*, px,
+    AnyElement, App, ClickEvent, Div, ElementId, FontWeight, Pixels, SharedString, Stateful,
+    Styled, Window, div, font, prelude::*, px,
 };
 use overterm_window::{ChromeTheme, Icon, button, icon, tip};
+
+/// A page's first line.
+const HEAD: Pixels = px(56.0);
 
 /// Words over a list that are a button. Who has it says what it does.
 pub fn words(
@@ -42,6 +45,38 @@ pub fn choice(
     theme: &ChromeTheme,
 ) -> Stateful<Div> {
     words(id, said, help, theme).child(icon(Icon::DOWN, px(9.0), theme.text3))
+}
+
+/// Over a page's list: what it is of, what is shown of it, and at the end its keys. Where
+/// that isn't wide enough for one line, `controls` go on lines of their own under the
+/// first: none is ever cut off.
+pub fn head(
+    said: impl IntoElement,
+    controls: impl IntoIterator<Item = AnyElement>,
+    last: impl IntoElement,
+) -> Div {
+    let line = || div().flex().items_center();
+    let left = line().gap(px(10.0)).flex_grow(1.0).flex_shrink(1.0).flex_basis(px(160.0));
+    let controls = line().flex_wrap().gap(px(6.0)).min_w_0().py(px(8.0)).children(controls);
+    let both = line().flex_wrap().gap_x(px(8.0)).flex_1().min_w_0();
+    div()
+        .flex()
+        .flex_none()
+        .gap(px(6.0))
+        .pl(px(20.0))
+        .pr(px(12.0))
+        .child(both.child(left.min_w_0().h(HEAD).child(said)).child(controls))
+        .child(line().flex_none().h(HEAD).child(last))
+}
+
+/// A page's sections, beside its list. They give way first.
+pub fn at_side<T: Styled>(it: T, wide: f32) -> T {
+    it.w(px(wide)).min_w(px(130.0)).flex_grow(0.0).flex_shrink(1_000.0)
+}
+
+/// The list and what is around it, beside that.
+pub fn beside_side<T: Styled>(it: T) -> T {
+    it.flex_grow(1.0).flex_shrink(1.0).flex_basis(px(310.0)).min_w_0()
 }
 
 /// Over some rows at the side.

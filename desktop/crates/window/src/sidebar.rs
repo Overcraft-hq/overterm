@@ -115,6 +115,9 @@ impl Workspace {
         if self.sidebar == before {
             return;
         }
+        if before.shown(&panels).is_none() && self.shown_panel().is_some() {
+            self.put_view_away(window, cx);
+        }
         self.tell_panels(window, cx);
         if had {
             match self.shown_panel().map(|it| it.focus_handle(cx)) {
@@ -124,6 +127,11 @@ impl Workspace {
         }
         self.host.clone().keep_sidebar(&self.sidebar, cx);
         cx.notify();
+    }
+
+    /// A view at the right came and needs its room. The rail stays.
+    pub(crate) fn put_panel_away(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.change_sidebar(|sidebar, panels| sidebar.put_away(panels), window, cx);
     }
 
     pub fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -197,7 +205,7 @@ impl Workspace {
     ) {
         if self.page != page {
             self.page = page;
-            self.make_room_for_page(window, cx);
+            self.put_view_away(window, cx);
             self.settle(window, cx);
             self.focus_front(window, cx);
         }
