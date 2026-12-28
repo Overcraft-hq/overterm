@@ -3561,6 +3561,9 @@ which section it shows and what the person made of each.
   Network…** (`n` on their sections): a name, checked as it is typed (`prune::refusal`), made
   through the engine. **Copy Rows as TSV / CSV** and **Export List as CSV…**: the list as it
   shows, its columns' titles first, every cell inert (`overterm_database::export::list_text`).
+- **Its commands** (`About::commands`, in the View menu under Docker, the palette and the keys
+  file): Check Images for Updates (`docker.checkUpdates`: every tag, from Images), Clean Up…
+  (`docker.cleanUp`), Export Docker List as CSV… (`docker.exportCSV`); each shows the page first.
 - **An agent's brief** (`overterm_docker::briefing`, Swift's `DockerAgentBriefing`): Ask Why's
   — the container's inspect (`brief::about`, what it is and how it ended, a line each), its
   last log lines and its compose service, every word scrubbed of its env's secrets — and the

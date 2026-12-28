@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gpui::{AnyView, App, Context, Entity, FocusHandle, Window, prelude::*};
 use overterm_terminal::TerminalPane;
-use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
+use overterm_window::{About, ChromeTheme, Front, Icon, Panel, PanelCommand, Stands, Workspace};
 
 use crate::hub::Docker;
 use crate::page::DockerPage;
@@ -16,8 +16,31 @@ pub static DOCKER: About = About {
     icon: Icon::DOCKER,
     key: Some(("alt-cmd-p", "ctrl-shift-x p")),
     stands: Stands::Over,
-    commands: &[],
+    commands: &[
+        PanelCommand { id: CHECK, title: "Check Images for Updates", key: None },
+        PanelCommand { id: CLEAN, title: "Clean Up…", key: None },
+        PanelCommand { id: EXPORT, title: "Export Docker List as CSV…", key: None },
+    ],
 };
+
+const CHECK: &str = "docker.checkUpdates";
+const CLEAN: &str = "docker.cleanUp";
+const EXPORT: &str = "docker.exportCSV";
+
+/// The page shown, then `does` on it.
+fn on_page(
+    window: &mut Window,
+    cx: &mut App,
+    does: impl FnOnce(&mut DockerPage, &mut Window, &mut Context<DockerPage>) + 'static,
+) {
+    window.defer(cx, move |window, cx| {
+        let Some(workspace) = window.root::<Workspace>().flatten() else { return };
+        let view = workspace.update(cx, |it, cx| it.show_page(DOCKER.id, window, cx));
+        if let Some(page) = view.and_then(|it| it.downcast::<DockerPage>().ok()) {
+            page.update(cx, |page, cx| does(page, window, cx));
+        }
+    });
+}
 
 /// A line for the person to run, in a new terminal tab where `folder` says
 /// (else at home). Never run here: typed, for Return.
@@ -83,5 +106,25 @@ impl Panel for DockerPanel {
 
     fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
         self.0.update(cx, |it, cx| it.apply(theme, cx));
+    }
+
+    fn run(&self, command: &'static str, window: &mut Window, cx: &mut App) {
+        match command {
+            // Every image's tags, from Images.
+            CHECK => on_page(window, cx, |page, window, cx| {
+                page.go(crate::rows::Section::Images, window, cx);
+                let images = page.hub.read(cx).snapshot.images.clone();
+                if images.is_empty() {
+                    return page.refuse(
+                        "Images are being read: Check for Updates again once they are listed.",
+                        cx,
+                    );
+                }
+                page.check_images(&images, cx);
+            }),
+            CLEAN => on_page(window, cx, |page, window, cx| page.clean_up(false, window, cx)),
+            EXPORT => on_page(window, cx, |page, _, cx| page.export_list(cx)),
+            _ => {}
+        }
     }
 }
