@@ -60,6 +60,15 @@ fn agents_by_their_command() {
 }
 
 #[test]
+fn an_agent_of_another_user_isnt_the_persons() {
+    assert_eq!(Agent::of_the_person("env A=1 claude"), Some(Agent::Claude));
+    assert_eq!(Agent::of("sudo -u build claude"), Some(Agent::Claude));
+    assert_eq!(Agent::of_the_person("sudo -u build claude"), None);
+    assert_eq!(Agent::of_the_person("vim claude.md"), None);
+    assert!(Agent::Claude.takes_a_picture() && !Agent::Opencode.takes_a_picture());
+}
+
+#[test]
 fn an_agent_is_one_whatever_the_title_says() {
     assert_eq!(Kind::of(Some(Agent::Claude), "ssh build-1", true), Kind::Agent);
 }

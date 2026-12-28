@@ -19,6 +19,7 @@ mod list;
 mod measure;
 mod moving;
 mod over;
+mod pasting;
 mod peek;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;

@@ -719,6 +719,7 @@ impl Workspace {
                 self.retitle(id, window, cx);
             }
             PaneEvent::Bell => self.hears(id, Event::Bell, window, cx),
+            PaneEvent::Picture => self.paste_a_picture(id, cx),
             PaneEvent::Closed => self.pane_ended(id, window, cx),
             PaneEvent::Menu(at) => self.pane_menu(id, *at, window, cx),
             PaneEvent::Asked(action) => {
@@ -829,6 +830,22 @@ impl Workspace {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Only a picture was copied, which a terminal can't send. An agent reads it from the
+    /// clipboard itself at a key of its own; to anything else that key means something
+    /// else, and it isn't pressed.
+    fn paste_a_picture(&mut self, id: PaneId, cx: &mut Context<Self>) {
+        use overterm_layout::Agent;
+        let Some(pane) = self.panes.get(&id).filter(|it| !it.is_suspended()) else { return };
+        let agent = pane.command().and_then(Agent::of_the_person);
+        let Some(agent) = agent.filter(|it| it.takes_a_picture()) else { return };
+        // On Windows Ctrl+V is a terminal's own paste, and Claude Code took another.
+        let is_alt = cfg!(windows) && agent == Agent::Claude;
+        let held = if is_alt { ghostty_vt::Modifiers::ALT } else { ghostty_vt::Modifiers::CONTROL };
+        if let Some(terminal) = pane.terminal().cloned() {
+            terminal.update(cx, |it, cx| it.press_char('v', held, cx));
         }
     }
 

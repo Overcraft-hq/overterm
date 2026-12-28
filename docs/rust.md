@@ -395,6 +395,13 @@ crate; its `lib.rs` says which module does what. What holds it together:
   a program's reading is, and a refusal answers it with nothing, unless the
   person's configuration says otherwise. An
   isolated run has a clipboard of its own.
+- **A paste of a picture alone goes to an agent as its own key**: a terminal can't
+  send a picture, and Claude Code, Codex, pi and Gemini CLI read it from the
+  clipboard themselves at Ctrl+V (Claude Code on Windows at Alt+V, which nobody has
+  tried there yet). The pane only says that it was one (`PaneEvent::Picture`); the
+  window knows what runs, and presses the key for one of those started by the person
+  himself, not behind `sudo`. In a shell, `vim` or opencode nothing is pressed: there
+  the key means something else.
 - **A link is opened only for `http`, `https` and `mailto`**: the program chose
   the address.
 - **Addresses in plain text** (`addresses`) are found by Ghostty's rules, for

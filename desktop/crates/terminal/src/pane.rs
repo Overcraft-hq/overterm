@@ -79,6 +79,9 @@ pub enum PaneEvent {
     /// Empty when the program took its title back.
     Title(String),
     Bell,
+    /// A paste, of a picture and nothing else. A terminal can't send one: whoever knows
+    /// what runs here may know how that reads it itself.
+    Picture,
     /// The program is gone, and the pane may go.
     Closed,
     /// The pointer's other button, where the program has no use for it.
@@ -827,10 +830,17 @@ impl TerminalPane {
     /// A digit's key pressed from inside the app. Typed as text it would be a
     /// paste to some programs.
     pub fn press_digit(&mut self, digit: u8, cx: &mut Context<Self>) {
-        let Some(char) = char::from_digit(digit.into(), 10) else { return };
+        if let Some(char) = char::from_digit(digit.into(), 10) {
+            self.press_char(char, Modifiers::NONE, cx);
+        }
+    }
+
+    /// The key of a small letter or a digit, with others held.
+    pub fn press_char(&mut self, char: char, modifiers: Modifiers, cx: &mut Context<Self>) {
         let text = char.to_string();
         let stroke = Stroke {
             key: keys::printed(char),
+            modifiers,
             plain: text.clone(),
             text,
             unshifted: Some(char),
@@ -858,6 +868,12 @@ impl TerminalPane {
     #[cfg(any(test, feature = "test-support"))]
     pub fn written(&self) -> Vec<u8> {
         self.written.borrow().clone()
+    }
+
+    /// Something copied elsewhere, for the tests of what pastes it.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn copied(&mut self, item: gpui::ClipboardItem) {
+        self.clipboards.put(item);
     }
 
     /// A key pressed from inside the app.
@@ -1059,6 +1075,8 @@ impl TerminalPane {
     fn paste_from(&mut self, from: Clipboard, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = self.clipboards.read(from, cx) {
             self.put(&text, true, window, cx);
+        } else if from == Clipboard::Standard && self.clipboards.has_only_a_picture(cx) {
+            cx.emit(PaneEvent::Picture);
         }
     }
 
