@@ -5,13 +5,13 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use gpui::{App, AppContext as _, Task};
+use gpui::{App, AppContext as _, Task, Window};
 use overterm_palette::rank::Group;
 use overterm_palette::rows::{Values, chooses_in_place, setting_rows};
 use overterm_settings::schema::spec;
 use overterm_settings::value::Value;
 
-use crate::{Does, Entry};
+use crate::{Does, Entry, Run};
 
 /// What sets a setting: None, back to its default.
 pub type Set = Rc<dyn Fn(&'static str, Option<Value>, &mut App)>;
@@ -19,17 +19,22 @@ pub type Set = Rc<dyn Fn(&'static str, Option<Value>, &mut App)>;
 /// The key the theme in use is written to.
 pub const THEME: &str = "appearance.theme";
 
-/// A row for every setting that can be turned or chosen from here. One that
-/// only opens in Settings waits for the settings page.
-pub fn setting_entries(values: Values, set: &Set) -> Vec<Entry> {
+/// What opens Settings at a setting.
+pub type Open = Rc<dyn Fn(&'static str, &mut Window, &mut App)>;
+
+/// A row for every setting: one ⌘K may turn or choose is done in place, and
+/// opens in Settings by ⌥Return; any other — a security setting among them —
+/// only opens there.
+pub fn setting_entries(values: Values, set: &Set, open: &Open) -> Vec<Entry> {
     let mut entries = Vec::new();
     for row in setting_rows(values) {
-        if !row.toggles && !row.chooses {
-            continue;
-        }
         let Some(spec) = spec(row.key) else { continue };
         let key = row.key;
-        let does = if row.toggles {
+        let opens = open.clone();
+        let opens: Run = Rc::new(move |window, cx| opens(key, window, cx));
+        let does = if !row.toggles && !row.chooses {
+            Does::Run(opens.clone())
+        } else if row.toggles {
             let on = values(key).and_then(|it| it.as_bool()).unwrap_or(false);
             let set = set.clone();
             Does::Run(Rc::new(move |_, cx| set(key, Some(Value::Bool(!on)), cx)))
@@ -63,7 +68,7 @@ pub fn setting_entries(values: Values, set: &Set) -> Vec<Entry> {
             key: None,
             verb: row.verb,
             does,
-            alternate: None,
+            alternate: row.alternate.map(|words| (words, opens)),
             is_failed: false,
         });
     }

@@ -254,6 +254,11 @@ impl Settings {
         self.now.values.get(key).cloned()
     }
 
+    /// Whether the person set it, in the file.
+    pub fn is_set(&self, key: &str) -> bool {
+        self.now.set.contains(key)
+    }
+
     pub fn is_on(&self, key: &str) -> bool {
         self.value(key).and_then(|it| it.as_bool()) == Some(true)
     }
@@ -654,3 +659,41 @@ fn ghostty(name: &str, value: &Value) -> Vec<(String, String)> {
 
 #[cfg(test)]
 mod tests;
+
+/// What the settings page asks of the settings: the same store, the page's own
+/// edits written in place as any of the app's are.
+pub struct Page {
+    pub settings: Entity<Settings>,
+    /// The person's folder of Ghostty themes; an isolated run's own.
+    pub themes: Option<PathBuf>,
+}
+
+impl overterm_settings_page::Hands for Page {
+    fn value(&self, key: &str, cx: &App) -> Option<Value> {
+        self.settings.read(cx).value(key)
+    }
+
+    fn is_set(&self, key: &str, cx: &App) -> bool {
+        self.settings.read(cx).is_set(key)
+    }
+
+    fn set(&self, key: &'static str, value: Option<Value>, cx: &mut App) {
+        self.settings.update(cx, |it, cx| it.set(key, value, cx));
+    }
+
+    fn file(&self, which: overterm_settings_page::File, cx: &App) -> PathBuf {
+        let file = self.settings.read(cx).file().to_owned();
+        match which {
+            overterm_settings_page::File::Settings => file,
+            overterm_settings_page::File::Keys => file.with_file_name(disk::KEYS),
+        }
+    }
+
+    fn themes_folder(&self, _: &App) -> Option<PathBuf> {
+        self.themes.clone()
+    }
+
+    fn follow(&self, changed: Box<dyn Fn(&mut App)>, cx: &mut App) -> gpui::Subscription {
+        cx.subscribe(&self.settings, move |_, _: &Changed, cx| changed(cx))
+    }
+}
