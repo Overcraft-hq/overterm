@@ -155,7 +155,11 @@ impl Page {
                     return this.say(NOT_ASKED, cx);
                 }
                 let (field, _hears) = this.asks("Replicas", window, cx);
-                field.update(cx, |it, cx| it.set_text(&has.to_string(), cx));
+                field.update(cx, |it, cx| {
+                    it.set_text(&has.to_string(), cx);
+                    // What is typed takes its place: a 5 behind the 3 would be 35.
+                    it.select_all(cx);
+                });
                 this.over = Some(Over::Scale { place, has, field, why: None, _hears });
                 cx.notify();
             });

@@ -422,6 +422,14 @@ fn a_number_is_typed_over_the_one_it_has(cx: &mut TestAppContext) {
     }
     sets(&mut stage, "3");
     assert_eq!(stage.ends(), "deployment shop/cart has 3 replicas already.");
+    // What is typed takes the place of what was there.
+    opens(&mut stage);
+    stage.types("5");
+    stage.keys("enter");
+    stage.until("it asks", |it| it.asks().is_some());
+    let title = stage.asks().unwrap().title;
+    assert_eq!(title, "Scale deployment shop/cart from 3 to 5 replicas?");
+    stage.keys("escape");
     assert!(stage.sent().is_empty());
 }
 

@@ -46,7 +46,7 @@ impl Page {
                 let small = div().px(px(12.0)).pt(px(2.0)).text_size(px(11.0));
                 let small = match why {
                     Some(why) => small.text_color(color(status::FAILED)).child(why.clone()),
-                    None => small.text_color(theme.text3).child(format!("It has {has} replicas.")),
+                    None => small.text_color(theme.text3).child(format!("Replicas now: {has}")),
                 };
                 let asks = div().px(px(12.0)).py(px(10.0)).child(field.clone());
                 let all = div().flex().flex_col().child(title).child(small).child(asks);
