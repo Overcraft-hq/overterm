@@ -65,3 +65,29 @@ fn a_page_goes_to_no_other_where_its_context_is_gone(cx: &mut TestAppContext) {
     files.write("config", &text);
     files.0.until("it goes on", |it| it.names().len() == 2);
 }
+
+#[gpui::test]
+fn a_yes_to_a_terminal_is_for_the_context_that_was_asked_about(cx: &mut TestAppContext) {
+    for is_moved in [false, true] {
+        let mut files = Files::new(cx);
+        files.0.update(|it, window, cx| it.ask_for_terminal("fake-prod", window, cx));
+        let window = files.0.window;
+        files.0.until("it asks", |it| {
+            window.read_with(&it.cx, |it, cx| it.confirmation(cx).is_some()).unwrap()
+        });
+        // Nobody has looked at the files since.
+        if is_moved {
+            std::fs::remove_file(files.1.join("user")).unwrap();
+        }
+        files.0.keys("enter");
+        if !is_moved {
+            files.0.until("it is opened", |it| it.host.typed.borrow().len() == 1);
+            continue;
+        }
+        let corner = |it: &mut Stage| window.read_with(&it.cx, |it, _| it.corner_words()).unwrap();
+        files.0.until("it says so", |it| corner(it).is_some());
+        let says = corner(&mut files.0).unwrap();
+        assert!(says.contains("fake-prod isn't the cluster and user you picked"), "{says}");
+        assert!(files.0.host.typed.borrow().is_empty());
+    }
+}

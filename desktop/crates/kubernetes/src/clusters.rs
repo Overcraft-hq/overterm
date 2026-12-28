@@ -41,6 +41,9 @@ pub const NOT_ON_WINDOWS: &str = "On Windows the page can't connect to a cluster
 /// Between two looks at the files while a page is on screen.
 const LOOKS: Duration = Duration::from_secs(3);
 
+/// How long somebody may write into a file before it is waited for no more.
+const WRITTEN: Duration = Duration::from_secs(5);
+
 /// What the person set, as much of it as the page needs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Options {
@@ -301,6 +304,37 @@ impl Clusters {
                 cx.background_executor().timer(again.unwrap_or(LOOKS).min(LOOKS)).await;
             }
         }));
+    }
+
+    /// Reads them once more, before something is done by what they say. One that is being
+    /// written says what it said before: whether all of them were done with that in time.
+    pub fn read_now(&mut self, cx: &mut Context<Self>) -> Task<bool> {
+        if self.reach.is_none() {
+            return Task::ready(true);
+        }
+        // One that is under way may have read them before they were changed.
+        self.reading = None;
+        cx.spawn(async move |this, cx| {
+            let began = Instant::now();
+            let is_read = loop {
+                let Ok(begun) = this.update(cx, |this, cx| this.look(cx)) else { return false };
+                let read = begun.await;
+                let Ok(again) = this.update(cx, |this, cx| this.take(read, cx)) else {
+                    return false;
+                };
+                match again {
+                    None => break true,
+                    Some(_) if began.elapsed() > WRITTEN => break false,
+                    Some(again) => cx.background_executor().timer(again).await,
+                }
+            };
+            let _ = this.update(cx, |this, cx| {
+                if this.reading.is_none() {
+                    this.read(cx);
+                }
+            });
+            is_read
+        })
     }
 
     fn look(&mut self, cx: &mut Context<Self>) -> Task<Read> {

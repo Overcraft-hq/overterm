@@ -177,6 +177,13 @@ impl Contexts {
         self.contexts.iter().find(|context| context.name == name)
     }
 
+    /// The one a question was asked about `then`, if a yes to it still holds: it leads where it
+    /// did, and is marked as it was. The one look that is taken after every such question.
+    pub fn as_asked(&self, then: &Context) -> Option<&Context> {
+        let of = |it: &Context| (it.class(), it.is_writable());
+        self.get(&then.name).filter(|now| now.is_same_way(then) && of(now) == of(then))
+    }
+
     /// The one `kubectl` uses when it is told none. Overterm never changes it, and
     /// never leaves it to `kubectl` which one is meant.
     pub fn current(&self) -> Option<&Context> {
