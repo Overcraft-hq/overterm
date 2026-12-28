@@ -132,6 +132,9 @@ fn a_shell_is_greyed_when_it_doesnt_run(cx: &mut TestAppContext) {
             "Save as Image…",
             "Copy Name",
             "Copy ID",
+            "Copy Row as TSV",
+            "Copy Row as CSV",
+            "Export List as CSV…",
             "Remove…"
         ]
     );
@@ -311,4 +314,80 @@ fn a_container_is_saved_as_an_image_its_secrets_left_out(cx: &mut TestAppContext
     stage.until("saved", |it| it.said().is_some_and(|it| it.starts_with("cache is the image")));
     let commits = stage.fake.engine.requests().into_iter().filter(|it| it.path.contains("/commit"));
     assert_eq!(commits.count(), 2, "made anew where the store isn't known: the secret out of it");
+}
+
+#[gpui::test]
+fn clean_up_lists_what_goes_before_the_engine_prunes(cx: &mut TestAppContext) {
+    let mut stage = Stage::shown(cx);
+    stage.focus();
+    stage.keys("c");
+    assert_eq!(stage.question(), "Clean Up?");
+    let lines: Vec<String> =
+        stage.confirming().unwrap().lines.iter().map(ToString::to_string).collect();
+    assert!(lines.contains(&"Stopped containers (1):".to_owned()), "{lines:?}");
+    assert!(lines.contains(&"  shop-worker-1".to_owned()), "{lines:?}");
+    assert!(lines.iter().any(|it| it.starts_with("Volumes stay")), "{lines:?}");
+    assert_eq!(stage.sent("POST", "/prune"), 0, "nothing goes before the answer");
+    stage.answer("say yes");
+    stage.until("pruned", |it| it.said().is_some_and(|it| it.starts_with("Removed")));
+    assert_eq!(stage.said().as_deref(), Some("Removed 1, freed 0 bytes."));
+    for path in ["/containers/prune", "/images/prune", "/networks/prune", "/build/prune"] {
+        assert_eq!(stage.sent("POST", path), 1, "{path}");
+    }
+    assert_eq!(stage.sent("POST", "/volumes/prune"), 0, "volumes stay");
+}
+
+#[gpui::test]
+fn a_new_volume_is_named_checked_and_made(cx: &mut TestAppContext) {
+    let mut stage = Stage::shown(cx);
+    stage.focus();
+    stage.keys("n");
+    assert_eq!(
+        stage.said().as_deref(),
+        Some("n makes a volume or a network: go to Volumes (3) or Networks (4)")
+    );
+    stage.keys("3");
+    stage.until("volumes", |it| !it.names().is_empty());
+    stage.keys("n");
+    let typed = |stage: &mut Stage, name: &str| {
+        let name = name.to_owned();
+        stage.update(move |it, _, cx| {
+            let sheet = it.asked.as_ref().expect("a sheet").sheet.clone();
+            let field = sheet.read(cx).fields[0].1.clone();
+            field.update(cx, |it, cx| it.set_text(&name, cx));
+            it.sheet_changed(&sheet, cx);
+            sheet.read(cx).problem.clone()
+        })
+    };
+    assert_eq!(
+        typed(&mut stage, "data").as_deref(),
+        Some("A volume called “data” is there already.")
+    );
+    assert_eq!(typed(&mut stage, "fresh"), None);
+    stage.update(|it, _, cx| it.sheet_done(cx));
+    stage.until("made", |it| it.update(|it, _, _| it.asked.is_none()));
+    assert_eq!(stage.sent("POST", "/volumes/create"), 1);
+    assert_eq!(stage.said().as_deref(), Some("Made the volume “fresh”."));
+}
+
+#[gpui::test]
+fn rows_are_copied_as_the_list_shows_them(cx: &mut TestAppContext) {
+    let mut stage = Stage::shown(cx);
+    let text = stage.update(|it, _, cx| {
+        let picked = [crate::rows::Name::Container("r1".into())];
+        it.list_text(Some(&picked), overterm_database::export::Format::Csv, cx)
+    });
+    let mut lines = text.lines();
+    assert_eq!(lines.next(), Some("Name,State,Image,Ports,CPU,Memory"));
+    assert!(lines.next().unwrap().starts_with("cache,Up 2 minutes,redis:7,"), "{text}");
+    assert_eq!(lines.next(), None);
+    let titles: Vec<String> = stage.update(|it, _, cx| {
+        it.verbs(&[crate::rows::Name::Container("r1".into())], cx)
+            .into_iter()
+            .map(|it| it.title)
+            .collect()
+    });
+    for title in ["Copy Row as TSV", "Copy Row as CSV", "Export List as CSV…"] {
+        assert!(titles.contains(&title.to_owned()), "{titles:?}");
+    }
 }

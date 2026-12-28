@@ -196,13 +196,33 @@ impl DockerPage {
             )
             .child(div().min_w_0().truncate().text_color(theme.text3).child(self.counted(cx)));
         let filter = filter_box(&self.filter, Icon::SEARCH, &theme).w(px(260.0)).into_any_element();
+        let clean = resource_list::choice(
+            "clean up",
+            "Clean Up",
+            "What is unused, listed before it goes  c",
+            &theme,
+        )
+        .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+            let page = cx.weak_entity();
+            let item = |label: &'static str, everything: bool| -> overterm_window::Entry {
+                let page = page.clone();
+                overterm_window::MenuItem::new(label, move |window, cx| {
+                    let _ = page.update(cx, |it, cx| it.clean_up(everything, window, cx));
+                })
+                .into()
+            };
+            let entries = vec![item("Clean Up…", false), item("Clean Up Everything Unused…", true)];
+            let at = event.position();
+            let _ = this.window.update(cx, |it, cx| it.open_menu(entries, at, window, cx));
+        }))
+        .into_any_element();
         let keys = words("keys", "?", "The page's keys  ?", &theme).on_click(cx.listener(
             |this, _: &ClickEvent, _, cx| {
                 this.shows_keys = true;
                 cx.notify();
             },
         ));
-        head(said, [filter], keys)
+        head(said, [clean, filter], keys)
     }
 
     /// What a key said, or what the engine refused: over the list until the

@@ -22,6 +22,8 @@ pub enum Does {
     Files,
     Vulnerabilities,
     CheckUpdates,
+    CleanUp,
+    New,
 }
 
 pub struct Key {
@@ -50,7 +52,7 @@ const NAVIGATION: &str = "Navigation";
 const ROW: &str = "The selection";
 const PAGE: &str = "The page";
 
-pub const KEYS: [Key; 16] = [
+pub const KEYS: [Key; 18] = [
     key(SECTIONS, "1", Does::Show(Section::Containers), "Containers"),
     key(SECTIONS, "2", Does::Show(Section::Images), "Images"),
     key(SECTIONS, "3", Does::Show(Section::Volumes), "Volumes"),
@@ -89,6 +91,8 @@ pub const KEYS: [Key; 16] = [
         Does::CheckUpdates,
         "Check for updates in the registries — the selected images (all if none)",
     ),
+    key(PAGE, "c", Does::CleanUp, "Clean Up… — what is unused, listed before it goes"),
+    key(PAGE, "n", Does::New, "New Volume… or New Network…, on their sections"),
     key(ROW, "i", Does::Overview, "Overview, in the detail"),
     key(ROW, "f", Does::Files, "Files — its folders; a file saved here, files copied in"),
     key(ROW, "y", Does::Inspect, "Inspect — the container's raw JSON, its secrets hidden"),
@@ -171,6 +175,8 @@ impl DockerPage {
             Does::Keys => self.shows_keys = true,
             Does::Vulnerabilities => self.show_vulnerabilities(window, cx),
             Does::CheckUpdates => self.check_updates_key(cx),
+            Does::CleanUp => self.clean_up(false, window, cx),
+            Does::New => self.ask_new(window, cx),
             Does::Logs | Does::Overview | Does::Inspect | Does::Files => {
                 let tab = match does {
                     Does::Logs => Tab::Logs,

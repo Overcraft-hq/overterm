@@ -96,6 +96,11 @@ pub enum Does {
     Apple(&'static str, String),
     /// Removed, asked first.
     AppleRemove(String),
+    /// The chosen rows as text, the list's columns: CSV, or TSV for a
+    /// spreadsheet's paste.
+    CopyRows(Vec<Name>, overterm_database::export::Format),
+    /// The whole list as CSV, to a file the person names.
+    ExportList,
 }
 
 /// One thing that can be done to the selection.
@@ -275,10 +280,64 @@ impl DockerPage {
             let title = if ids.len() == 1 { "Copy ID" } else { "Copy IDs" };
             verbs.push(verb(title, None, Does::Copy(ids.join("\n"))));
         }
+        if !rows.is_empty() {
+            use overterm_database::export::Format;
+            let picked: Vec<Name> = rows.iter().map(Row::name).collect();
+            let one = if rows.len() == 1 { "Copy Row as" } else { "Copy Rows as" };
+            verbs.push(
+                verb(format!("{one} TSV"), None, Does::CopyRows(picked.clone(), Format::Tsv))
+                    .apart(),
+            );
+            verbs.push(verb(format!("{one} CSV"), None, Does::CopyRows(picked, Format::Csv)));
+            verbs.push(verb("Export List as CSV…", None, Does::ExportList));
+        }
         if let Some(remove) = self.removal(&rows, cx) {
             verbs.push(remove.apart());
         }
         verbs
+    }
+
+    /// The list as it shows, its columns' titles first; `picked` rows only,
+    /// or all.
+    pub(crate) fn list_text(
+        &self,
+        picked: Option<&[Name]>,
+        format: overterm_database::export::Format,
+        cx: &App,
+    ) -> String {
+        let made = self.made(cx);
+        let shown = &self.part().listing.columns;
+        let columns: Vec<_> = (0..shown.len()).filter_map(|at| shown.get(at)).collect();
+        let titles: Vec<String> = columns.iter().map(|it| it.title.to_string()).collect();
+        let rows: Vec<Vec<String>> = self
+            .rows()
+            .iter()
+            .filter(|it| !matches!(it, Row::Group(_)))
+            .filter(|it| picked.is_none_or(|picked| picked.contains(&it.name())))
+            .map(|row| columns.iter().map(|column| row.text(column.id, &made)).collect())
+            .collect();
+        overterm_database::export::list_text(format, &titles, &rows)
+    }
+
+    /// Export List as CSV…: where the person says.
+    fn export_list(&mut self, cx: &mut Context<Self>) {
+        let text = self.list_text(None, overterm_database::export::Format::Csv, cx);
+        let name = format!("docker-{}.csv", self.section.title().to_lowercase().replace(' ', "-"));
+        let downloads = self.hub.read(cx).home().map(|it| it.join("Downloads"));
+        let folder = downloads.unwrap_or_else(std::env::temp_dir);
+        let asked = cx.prompt_for_new_path(&folder, Some(&name));
+        cx.spawn(async move |page, cx| {
+            let Ok(Ok(Some(to))) = asked.await else { return };
+            let written = std::fs::write(&to, text);
+            let _ = page.update(cx, |it, cx| {
+                let said = match written {
+                    Ok(()) => format!("Saved to {}.", to.display()),
+                    Err(why) => format!("The list wasn't saved: {why}"),
+                };
+                it.refuse(said, cx);
+            });
+        })
+        .detach();
     }
 
     /// A project's Up, on free ports or as written, its profiles, its watch.
@@ -539,6 +598,11 @@ impl DockerPage {
             Does::Apple("kill", id) => self.ask_apple("kill", id, window, cx),
             Does::Apple(word, id) => self.apple_act(word, id, cx),
             Does::AppleRemove(id) => self.ask_apple("delete", id, window, cx),
+            Does::CopyRows(picked, format) => {
+                let text = self.list_text(Some(&picked), format, cx);
+                let _ = self.window.update(cx, |it, cx| it.copy(text, cx));
+            }
+            Does::ExportList => self.export_list(cx),
         }
         cx.notify();
     }
