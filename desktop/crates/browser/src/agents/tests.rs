@@ -80,6 +80,22 @@ impl Browse for Fake {
             Ask::Run(script) if script.contains("const ref = \"e9\"") => {
                 Reply::Value("missing".into())
             }
+            Ask::Run(script) if script.contains("pageScroller") => {
+                Reply::Value(json!({"x": 0, "y": 1999, "maxX": 0, "maxY": 2000}).to_string())
+            }
+            Ask::Run(script) if script.contains("const textField") => {
+                Reply::Value(json!({"did": "submitted"}).to_string())
+            }
+            Ask::Run(script) if script.contains("notSelect") && script.contains("\"Huge\"") => {
+                Reply::Value(json!({"unknown": ["Huge"], "options": ["S", "M"]}).to_string())
+            }
+            Ask::Run(script) if script.contains("notSelect") => {
+                Reply::Value(json!({"chosen": ["M"]}).to_string())
+            }
+            Ask::Run(script) if script.contains("const said = text") => {
+                let shown = script.contains("const text = \"Ready\"");
+                Reply::Value(json!({"selector": false, "text": shown, "url": ""}).to_string())
+            }
             Ask::Run(_) => Reply::Value("ok".into()),
         })
     }
@@ -198,4 +214,45 @@ fn only_the_tools_that_are_here_are_given() {
     let names: Vec<_> =
         definitions().into_iter().map(|it| it.name).filter(|it| GIVEN.contains(it)).collect();
     assert_eq!(names.len(), GIVEN.len());
+}
+
+#[test]
+fn scrolling_pressing_choosing_and_waiting() {
+    let fake = Fake::default();
+    let trial = trial(&fake, |_| Person::Yes(String::new()));
+    let none = trial.call("browser_scroll", json!({"direction": "down"}));
+    assert!(none.is_err_and(|it| it.contains("No page open")), "nothing to scroll yet");
+    trial.call("browser_navigate", json!({"url": "localhost:3000/"})).unwrap();
+
+    let scrolled = trial.call("browser_scroll", json!({"direction": "down"})).unwrap();
+    assert!(
+        scrolled.starts_with("Scrolled to y=1999 of 2000 (the bottom).\n\nPage: "),
+        "{scrolled}"
+    );
+    let wrong = trial.call("browser_scroll", json!({"direction": "sideways"}));
+    assert_eq!(wrong, Err("browser_scroll's direction is up, down, left or right.".into()));
+
+    let pressed = trial.call("browser_press", json!({"key": "Enter", "ref": "e1"})).unwrap();
+    assert!(pressed.starts_with("Pressed Enter (submitted).\n\n"), "{pressed}");
+    let not_a_key = trial.call("browser_press", json!({"key": "Hyper+a"}));
+    assert!(not_a_key.is_err_and(|it| it.starts_with("Not a key: “Hyper+a”")));
+
+    let chosen = trial.call("browser_select", json!({"ref": "e1", "values": ["M"]})).unwrap();
+    assert!(chosen.starts_with("Chose “M”.\n\n"), "{chosen}");
+    let unknown = trial.call("browser_select", json!({"ref": "e1", "value": "Huge"}));
+    assert_eq!(
+        unknown,
+        Err("No option “Huge” in e1 (or it is disabled). Its options: “S”, “M”.".into())
+    );
+
+    let ready = trial.call("browser_wait", json!({"text": "Ready"})).unwrap();
+    assert!(ready.starts_with("Page: "), "{ready}");
+    let never = trial.call("browser_wait", json!({"selector": ".never", "timeout": 0.3}));
+    assert_eq!(
+        never,
+        Err("Waited 0 s: selector “.never” not found. The page is as browser_snapshot shows it."
+            .into())
+    );
+    let nothing = trial.call("browser_wait", json!({}));
+    assert!(nothing.is_err_and(|it| it.contains("needs something to wait for")));
 }

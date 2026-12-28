@@ -1,6 +1,7 @@
 //! What an agent in a terminal tab does with that tab's pages (Swift's
 //! `BrowserMCP`, its first tools): open one, read it, click and type in it,
-//! go back, reload, and the tab's pages listed, opened, chosen and closed.
+//! go back, reload, scroll, press a key, choose in a list, wait for
+//! something, and the tab's pages listed, opened, chosen and closed.
 //!
 //! A tool runs on a thread of the bridge's. What it needs of a page it asks
 //! the interface's thread for ([`Ask`]), through whatever the app gives it
@@ -13,8 +14,8 @@
 //! Not yet: holding the page's own navigation to other hosts while a call
 //! runs (a page an agent's click sent elsewhere isn't read without asking,
 //! but it went there), the driving band, and the other tools (screenshot,
-//! console, network, evaluate, wait, scroll, press, select, dialogs,
-//! cookies, storage): they aren't listed.
+//! console, network, evaluate, dialogs, cookies, storage): they aren't
+//! listed. `browser_wait`'s `network_idle` says it can't be checked yet.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -30,7 +31,7 @@ use overterm_browser::url::Url;
 use serde_json::{Map, Value, json};
 
 /// The tools given, of the 24 Swift's agents have.
-pub const GIVEN: [&str; 11] = [
+pub const GIVEN: [&str; 15] = [
     "browser_navigate",
     "browser_snapshot",
     "browser_click",
@@ -42,6 +43,10 @@ pub const GIVEN: [&str; 11] = [
     "browser_tab_select",
     "browser_tab_close",
     "browser_hover",
+    "browser_scroll",
+    "browser_press",
+    "browser_select",
+    "browser_wait",
 ];
 
 /// How long a load is waited for: Swift's.
@@ -168,6 +173,9 @@ fn doing(tool: &str) -> &'static str {
         "browser_tab_new" => "open a browser tab",
         "browser_hover" => "hover over the page",
         "browser_tab_close" => "close a browser tab",
+        "browser_press" => "press a key on the page",
+        "browser_scroll" => "scroll the page",
+        "browser_select" => "choose in the page's list",
         _ => "use the browser",
     }
 }
@@ -218,6 +226,37 @@ fn what(tool: &str, call: &Call) -> String {
             format!("close tab {}", call.whole("index").map_or("?".to_owned(), |it| it.to_string()))
         }
         "browser_hover" => format!("hover over {}", element()),
+        "browser_scroll" if !text_of(call, "ref").is_empty() => format!("scroll to {}", element()),
+        "browser_scroll" => {
+            let mut place: Vec<String> = call
+                .arguments()
+                .iter()
+                .filter(|(name, _)| *name != "ref")
+                .map(|(name, value)| {
+                    let value = value.as_str().map_or_else(|| value.to_string(), ToOwned::to_owned);
+                    format!("{name} {}", shown(&value, 20))
+                })
+                .collect();
+            place.sort();
+            if place.is_empty() {
+                "scroll".to_owned()
+            } else {
+                format!("scroll {}", place.join(", "))
+            }
+        }
+        "browser_press" => {
+            let key = shown(text_of(call, "key"), 30);
+            match text_of(call, "ref") {
+                "" => format!("press {key}"),
+                _ => format!("press {key} in {}", element()),
+            }
+        }
+        "browser_select" => {
+            let values = select_values(call);
+            let said: Vec<String> =
+                values.iter().take(5).map(|it| format!("“{}”", shown(it, 40))).collect();
+            format!("choose {} in {}", said.join(", "), element())
+        }
         _ => tool.to_owned(),
     }
 }
@@ -312,8 +351,12 @@ impl Tools {
     }
 
     fn snapshot(&self, call: &Call) -> Result<Answer, ToolError> {
+        self.snapshot_text(call).map(Answer::text)
+    }
+
+    fn snapshot_text(&self, call: &Call) -> Result<String, ToolError> {
         if self.on_allowed_host(call, "read the page")?.is_none() {
-            return Ok(Answer::text("No page open: browser_navigate opens one."));
+            return Ok("No page open: browser_navigate opens one.".to_owned());
         }
         let Reply::Value(raw) =
             self.ask(call, Ask::Run(agent::script(agent::SNAPSHOT, &Map::new())))?
@@ -322,7 +365,115 @@ impl Tools {
         };
         let page: Map<String, Value> = serde_json::from_str(&raw)
             .map_err(|_| ToolError::refused("The page didn't answer."))?;
-        Ok(Answer::text(describe(&page)))
+        Ok(describe(&page))
+    }
+
+    /// A script's answer that is a JSON object.
+    fn object(&self, call: &Call, ask: Ask) -> Result<Map<String, Value>, ToolError> {
+        let Reply::Value(raw) = self.ask(call, ask)? else {
+            return Err(ToolError::refused("The page didn't answer."));
+        };
+        serde_json::from_str(&raw).map_err(|_| ToolError::refused("The page didn't answer."))
+    }
+
+    /// What the page shows once it settled, `line` over it.
+    fn after(&self, call: &Call, line: Option<String>) -> Result<Answer, ToolError> {
+        std::thread::sleep(SETTLE);
+        self.loaded(call, SETTLED_LOAD)?;
+        let text = self.snapshot_text(call)?;
+        Ok(Answer::text(match line {
+            Some(line) => format!("{line}\n\n{text}"),
+            None => text,
+        }))
+    }
+
+    fn no_element(element: &str) -> ToolError {
+        ToolError::refused(format!(
+            "No element {element} on the page: take a new browser_snapshot for its refs."
+        ))
+    }
+
+    /// `browser_wait`: the page looked at until what was asked holds, or the time is over.
+    fn wait(&self, call: &Call) -> Result<Answer, ToolError> {
+        let given = |name: &str| call.text(name).filter(|it| !it.is_empty()).map(ToOwned::to_owned);
+        let (selector, text, url) = (given("selector"), given("text"), given("url"));
+        let (load, idle, gone) = (call.flag("load"), call.flag("network_idle"), call.flag("gone"));
+        if selector.is_none() && text.is_none() && url.is_none() && !load && !idle {
+            return Err(ToolError::arguments(
+                "browser_wait needs something to wait for: selector, text, url, load or network_idle.",
+            ));
+        }
+        let timeout = agent::wait_timeout(call.arguments().get("timeout"));
+        self.needs_page(call, "wait on the page")?;
+        let most = Duration::from_secs_f64(timeout);
+        let start = Instant::now();
+        if load && !self.loaded(call, most)? {
+            return Err(ToolError::refused(format!(
+                "The page didn't finish loading within {} s.",
+                timeout as i64
+            )));
+        }
+        loop {
+            let mut met = true;
+            if selector.is_some() || text.is_some() {
+                let mut arguments = Map::new();
+                arguments.insert("selector".into(), json!(selector.clone().unwrap_or_default()));
+                arguments.insert("text".into(), json!(text.clone().unwrap_or_default()));
+                let last = match self
+                    .object(call, Ask::Run(agent::script(agent::PROBE, &arguments)))
+                {
+                    Ok(probe) => {
+                        if let Some(bad) = probe.get("bad").and_then(Value::as_str) {
+                            return Err(ToolError::arguments(format!(
+                                "Not a valid CSS selector: {bad}"
+                            )));
+                        }
+                        let is =
+                            |name: &str| probe.get(name).and_then(Value::as_bool).unwrap_or(false);
+                        (is("selector"), is("text"))
+                    }
+                    // A page between two loads answers nothing: looked at again.
+                    Err(_) => (false, false),
+                };
+                if selector.is_some() {
+                    met &= last.0 != gone;
+                }
+                if text.is_some() {
+                    met &= last.1 != gone;
+                }
+            }
+            if let Some(url) = &url {
+                met &= self.page(call)?.is_some_and(|it| it.address.contains(url.as_str()));
+            }
+            if met {
+                break;
+            }
+            if start.elapsed() >= most || call.cancel().is_cancelled() {
+                let state = if gone { "still there" } else { "not found" };
+                let mut missing = Vec::new();
+                if let Some(selector) = &selector {
+                    missing.push(format!("selector “{selector}” {state}"));
+                }
+                if let Some(text) = &text {
+                    missing.push(format!("text “{text}” {state}"));
+                }
+                if let Some(url) = &url {
+                    missing.push(format!("the address doesn't contain “{url}”"));
+                }
+                return Err(ToolError::refused(format!(
+                    "Waited {} s: {}. The page is as browser_snapshot shows it.",
+                    timeout as i64,
+                    missing.join("; ")
+                )));
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        let text = self.snapshot_text(call)?;
+        Ok(Answer::text(if idle {
+            format!("The network log isn't kept here yet, so idle couldn't be checked.\n\n{text}")
+        } else {
+            text
+        }))
     }
 
     /// Until the page that shows has loaded, or `most` has passed.
@@ -396,6 +547,7 @@ impl Tools {
     fn read(&self, name: &str, call: &Call) -> Result<Answer, ToolError> {
         match name {
             "browser_snapshot" => self.snapshot(call),
+            "browser_wait" => self.wait(call),
             "browser_tabs" => Ok(Answer::text(self.pages(call)?)),
             "browser_tab_select" => {
                 let index = Self::index(call, name)?;
@@ -447,6 +599,66 @@ impl Tools {
                 let ask = self.element_script(call, agent::HOVER, &[])?;
                 self.settled(call, ask)
             }
+            "browser_scroll" => {
+                let checked =
+                    agent::scroll_arguments(call.arguments()).map_err(ToolError::arguments)?;
+                self.needs_page(call, "scroll the page")?;
+                let place = self.object(call, Ask::Run(agent::script(agent::SCROLL, &checked)))?;
+                if place.get("missing") == Some(&Value::Bool(true)) {
+                    return Err(Self::no_element(text_of(call, "ref")));
+                }
+                let number = |name: &str| place.get(name).and_then(Value::as_f64).unwrap_or(0.0);
+                let place = agent::ScrollPlace {
+                    x: number("x"),
+                    y: number("y"),
+                    max_x: number("maxX"),
+                    max_y: number("maxY"),
+                };
+                self.after(call, Some(place.described()))
+            }
+            "browser_press" => {
+                let typed = call.needs_text("key")?;
+                let key = agent::key(typed).ok_or_else(|| {
+                    ToolError::arguments(format!(
+                        "Not a key: “{typed}”. Give one key as KeyboardEvent.key names it — Enter, Escape, Tab, ArrowDown, a — with + for modifiers (Control+a)."
+                    ))
+                })?;
+                let element = call.text("ref").unwrap_or_default();
+                self.needs_page(call, "press a key in the page")?;
+                let mut arguments = key.arguments();
+                arguments.insert("ref".into(), json!(element));
+                let said =
+                    self.object(call, Ask::Run(agent::script(agent::PRESS_KEY, &arguments)))?;
+                if said.get("missing") == Some(&Value::Bool(true)) {
+                    return Err(Self::no_element(element));
+                }
+                let did = said.get("did").and_then(Value::as_str).unwrap_or_default();
+                let did = if did.is_empty() { String::new() } else { format!(" ({did})") };
+                self.after(call, Some(format!("Pressed {typed}{did}.")))
+            }
+            "browser_select" => {
+                let element = call.needs_text("ref")?.to_owned();
+                let values = select_values(call);
+                if values.is_empty() {
+                    return Err(ToolError::arguments(
+                        "browser_select needs “values”: the options' values or labels.",
+                    ));
+                }
+                self.needs_page(call, "choose an option on the page")?;
+                let mut arguments = Map::new();
+                arguments.insert("ref".into(), json!(element));
+                arguments.insert("values".into(), json!(values));
+                let said = self.object(call, Ask::Run(agent::script(agent::SELECT, &arguments)))?;
+                select_refusal(&element, &said)?;
+                let chosen: Vec<String> = said
+                    .get("chosen")
+                    .and_then(Value::as_array)
+                    .map(|it| {
+                        it.iter().filter_map(Value::as_str).map(|it| format!("“{it}”")).collect()
+                    })
+                    .unwrap_or_default();
+                self.after(call, Some(format!("Chose {}.", chosen.join(", "))))
+            }
             "browser_back" => {
                 self.needs_page(call, "go back on the page")?;
                 self.settled(call, Ask::Back)
@@ -492,6 +704,48 @@ impl Tools {
             None => Err(ToolError::refused("No page open: browser_navigate opens one.")),
         }
     }
+}
+
+/// `browser_select`'s values: the list, or the one.
+fn select_values(call: &Call) -> Vec<String> {
+    match call.arguments().get("values").and_then(Value::as_array) {
+        Some(all) => all.iter().filter_map(Value::as_str).map(ToOwned::to_owned).collect(),
+        None => call.text("value").map(|it| vec![it.to_owned()]).unwrap_or_default(),
+    }
+}
+
+/// Why the select script chose nothing, as Swift's `select` says it.
+fn select_refusal(element: &str, said: &Map<String, Value>) -> Result<(), ToolError> {
+    let is = |name: &str| said.get(name) == Some(&Value::Bool(true));
+    if is("missing") {
+        return Err(Tools::no_element(element));
+    }
+    if let Some(role) = said.get("notSelect").and_then(Value::as_str) {
+        return Err(ToolError::refused(format!(
+            "{element} is a {role}, not a <select>: click it to open it, then click the option."
+        )));
+    }
+    if is("disabled") {
+        return Err(ToolError::refused(format!("{element} is disabled.")));
+    }
+    if is("single") {
+        return Err(ToolError::refused(format!("{element} takes one option, not several.")));
+    }
+    if let Some(unknown) = said.get("unknown").and_then(Value::as_array) {
+        let quoted = |it: &Value| it.as_str().map(|it| format!("“{it}”"));
+        let unknown: Vec<String> = unknown.iter().filter_map(quoted).collect();
+        let options: Vec<String> = said
+            .get("options")
+            .and_then(Value::as_array)
+            .map(|it| it.iter().filter_map(quoted).collect())
+            .unwrap_or_default();
+        return Err(ToolError::refused(format!(
+            "No option {} in {element} (or it is disabled). Its options: {}.",
+            unknown.join(", "),
+            options.join(", ")
+        )));
+    }
+    Ok(())
 }
 
 /// What a question shows of an address: never its query or credentials.
