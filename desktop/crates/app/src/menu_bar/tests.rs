@@ -60,7 +60,7 @@ fn key_of(name: &str, cx: &App) -> Option<String> {
 fn no_line_is_there_twice(cx: &mut TestAppContext) {
     cx.update(|cx| bind(&[], cx));
     // A Mac has three more, to hide apps and for its secure keyboard entry.
-    let count = if cfg!(target_os = "macos") { 107 } else { 104 };
+    let count = if cfg!(target_os = "macos") { 110 } else { 107 };
     let mut names: Vec<String> = lines().into_iter().map(|it| it.0).collect();
     assert_eq!(names.len(), count);
     names.sort();

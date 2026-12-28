@@ -424,3 +424,25 @@ fn ask_why_hands_a_failed_containers_brief_to_an_agent(cx: &mut TestAppContext) 
     assert!(all.contains("boom with ••••••") && !all.contains("s3cr3t-value"), "{all}");
     assert_eq!(brief.parts[0].title, "Last log line");
 }
+
+#[gpui::test]
+fn the_pages_commands_show_it_and_do_their_work(cx: &mut TestAppContext) {
+    use overterm_window::Panel as _;
+    let mut stage = Stage::shown(cx);
+    stage.toggle();
+    assert!(!stage.update(|it, _, _| it.is_shown));
+    let run = |stage: &mut Stage, id: &str| {
+        let command = crate::DOCKER.commands.iter().find(|it| it.id == id).unwrap().id;
+        let page = stage.page();
+        stage.cx.update(|window, cx| crate::DockerPanel(page).run(command, window, cx));
+        stage.cx.run_until_parked();
+    };
+    let titles: Vec<&str> = crate::DOCKER.commands.iter().map(|it| it.title).collect();
+    assert_eq!(titles, ["Check Images for Updates", "Clean Up…", "Export Docker List as CSV…"]);
+    run(&mut stage, "docker.cleanUp");
+    assert!(stage.update(|it, _, _| it.is_shown), "the page shows");
+    assert_eq!(stage.question(), "Clean Up?");
+    stage.answer("say no");
+    run(&mut stage, "docker.checkUpdates");
+    assert_eq!(stage.update(|it, _, _| it.section), Section::Images);
+}

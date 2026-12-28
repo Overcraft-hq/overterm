@@ -332,7 +332,7 @@ impl DockerPage {
     }
 
     /// Export List as CSV…: where the person says.
-    fn export_list(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn export_list(&mut self, cx: &mut Context<Self>) {
         let text = self.list_text(None, overterm_database::export::Format::Csv, cx);
         let name = format!("docker-{}.csv", self.section.title().to_lowercase().replace(' ', "-"));
         let downloads = self.hub.read(cx).home().map(|it| it.join("Downloads"));
