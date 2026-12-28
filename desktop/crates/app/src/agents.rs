@@ -8,6 +8,8 @@
 //!
 //! How one is started is in [`starts`].
 
+mod clusters;
+mod computer;
 mod looking;
 mod returning;
 mod roots;
@@ -15,7 +17,7 @@ mod starts;
 mod walls;
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -29,6 +31,7 @@ use overterm_agents::hooks;
 use overterm_agents::told::Line;
 use overterm_ask::{Card, CardEvent, Look};
 use overterm_bridge::{Bridge, Feature, Host, Options, PaneOptions, Reply, Request, Who};
+use overterm_kubernetes::Asker;
 use overterm_layout::PaneId;
 use overterm_platform::process::ProcessId;
 use overterm_platform::{Folder, Platform};
@@ -37,6 +40,7 @@ use overterm_terraform_agents::Agents as Terraform;
 use overterm_terraform_view::Judge;
 use overterm_window::{ChromeTheme, Says, Word, WordIs, Workspace, window_of, windows};
 
+use crate::panes::Panes;
 use crate::prompts::Prompts;
 use crate::settings::{Changed, Settings};
 use crate::terraform::Terraforms;
@@ -68,6 +72,7 @@ struct Set {
     coordination: bool,
     always_allowed: Vec<String>,
     has_terraform: bool,
+    has_kubernetes: bool,
     /// What an agent's browser goes by.
     browser: overterm_browser_column::AgentWishes,
     docker: overterm_docker_page::AgentWishes,
@@ -76,12 +81,13 @@ struct Set {
     /// Their terraform, where it isn't the first on the path.
     terraform: Option<PathBuf>,
     marked: Arc<Marked>,
+    computer: computer::Set,
 }
 
 impl Set {
     fn of(settings: &Settings) -> Self {
         // One that has no value isn't on: each here lets an agent do something.
-        let is_on = |key| settings.value(key).and_then(|it| it.as_bool()) == Some(true);
+        let is_on = |key: &str| settings.value(key).and_then(|it| it.as_bool()) == Some(true);
         let allowed = settings.value("agents.alwaysAllowedTools");
         Self {
             coordination: is_on("agents.coordination"),
@@ -89,6 +95,7 @@ impl Set {
                 .and_then(|it| it.as_list().map(<[_]>::to_vec))
                 .unwrap_or_default(),
             has_terraform: is_on("terraform.enabled") && is_on("terraform.agentAccess"),
+            has_kubernetes: is_on("kubernetes.enabled") && is_on("kubernetes.agentAccess"),
             browser: overterm_browser_column::AgentWishes {
                 // Only where a page can be laid in the window.
                 is_on: is_on("browser.enabled")
@@ -114,6 +121,7 @@ impl Set {
             hears_hooks: settings.value("agents.hooks").and_then(|it| it.as_bool()) != Some(false),
             terraform: crate::terraform::program(settings),
             marked: Arc::new(Marked::of(settings.marks())),
+            computer: computer::Set::of(settings, is_on),
         }
     }
 }
@@ -197,23 +205,45 @@ impl overterm_agent_tools::Host for Known {
     }
 }
 
-/// What agents are given.
-fn features(
-    known: &Arc<Known>,
-    terraform: Terraform,
+/// What agents are given of what the app has.
+pub struct Given<'a> {
+    pub terraforms: &'a Entity<Terraforms>,
+    pub judge: Judge,
+    pub panes: &'a Entity<Panes>,
+    pub activity: &'a overterm_activity_page::Reads,
+    pub clusters: Asker,
+    pub docker: &'a Entity<overterm_docker_page::Docker>,
+}
+
+/// What the tools ask of the windows' side.
+struct Asks {
     browsing: UnboundedSender<overterm_browser_column::Asked>,
     docker: overterm_docker_page::ForAgents,
+}
+
+fn features(
+    known: &Arc<Known>,
+    launch: &Launch,
+    given: &Given<'_>,
+    asks: Asks,
+    disk: &overterm_disk_page::Reads,
+    cx: &App,
 ) -> Vec<Feature> {
     let (coordination, set, browser) = (known.clone(), known.clone(), known.clone());
     let (docking, panes) = (known.clone(), known.clone());
     let checkout: overterm_docker_page::Checkout =
         Arc::new(move |pane| overterm_terraform_agents::Host::checkout(&*panes, pane));
+    let platform = &launch.platform;
     vec![
         overterm_agent_tools::feature(known.clone(), move || coordination.set().coordination),
         // Off while nobody knows what the person marked, whatever this says.
-        terraform.feature(move || set.set().has_terraform),
-        overterm_browser_column::feature(browsing, move || browser.set().browser.clone()),
-        overterm_docker_page::agent_feature(docker, move || docking.set().docker, checkout),
+        terraform(known, launch, given.terraforms.read(cx))
+            .feature(move || set.set().has_terraform),
+        overterm_browser_column::feature(asks.browsing, move || browser.set().browser.clone()),
+        overterm_docker_page::agent_feature(asks.docker, move || docking.set().docker, checkout),
+        clusters::feature(known, given.clusters.clone()),
+        computer::activity(known, given.activity, platform, cx),
+        computer::disk(known, disk, given.activity.sampler(cx), platform),
     ]
 }
 
@@ -276,6 +306,9 @@ pub struct Agents {
     settings: Entity<Settings>,
     /// What waits for them.
     prompts: Entity<Prompts>,
+    /// Who is told of the windows, for the tools that ask whose a pane is.
+    panes: Entity<Panes>,
+    disk: overterm_disk_page::Reads,
     /// The panes whose tab was closed and may come back.
     closed: Vec<Arc<str>>,
     /// The windows are looked at once this update is over.
@@ -286,19 +319,21 @@ pub struct Agents {
 }
 
 impl Agents {
-    /// Whether a checkout has a root that the person marked as production, or may have:
-    /// also where that isn't known. It reads the checkout, so not where a window is drawn.
-    pub fn may_be_production(&self) -> impl Fn(&Path) -> bool + Send + Sync + use<> {
-        let guards = self.starts.guards.clone();
-        move |top| guards.look(top) != overterm_terraform_agents::Found::None
+    /// What the disk is read with, for its page: whether a checkout is production, or may
+    /// be, is said here, where there is one judge of that.
+    pub fn disk(&self) -> &overterm_disk_page::Reads {
+        &self.disk
+    }
+
+    #[cfg(test)]
+    pub fn may_be_production(&self) -> impl Fn(&std::path::Path) -> bool + Send + Sync + use<> {
+        self.starts.may_be_production()
     }
 
     pub fn new(
         launch: &Launch,
         settings: &Entity<Settings>,
-        terraforms: &Entity<Terraforms>,
-        judge: Judge,
-        docker_hub: &Entity<overterm_docker_page::Docker>,
+        given: Given<'_>,
         cx: &mut App,
     ) -> Entity<Self> {
         let platform = &launch.platform;
@@ -308,26 +343,29 @@ impl Agents {
             panes: Mutex::default(),
             set,
             changed,
-            judge,
+            judge: given.judge.clone(),
             heard: Mutex::default(),
             home: launch.platform.folders().path(Folder::Home).to_owned(),
         });
-        let terraform = terraform(&known, launch, terraforms.read(cx));
         let (browsing, mut asked) = unbounded::<overterm_browser_column::Asked>();
         let home = launch.platform.folders().path(Folder::Home).to_owned();
-        let docking = docker(docker_hub, home, cx);
+        let asks = Asks { browsing, docker: docker(given.docker, home, cx) };
         let folder = own_folder(platform).map_err(|error| error.to_string());
+        let starts = Arc::new(Starts::new(folder.clone().ok(), &known, launch));
+        let production = starts.may_be_production();
+        let sampler = given.activity.sampler(cx);
+        let disk =
+            overterm_disk_page::Reads::new(platform, &launch.processes, sampler, production, cx);
+        let features = features(&known, launch, &given, asks, &disk, cx);
         let bridge = folder.clone().and_then(|folder| {
             let options = Options { folder, version: env!("CARGO_PKG_VERSION").to_owned() };
-            let docking = docking.clone();
-            Bridge::new(options, features(&known, terraform, browsing, docking), known.clone())
-                .map_err(|it| it.to_string())
+            Bridge::new(options, features, known.clone()).map_err(|it| it.to_string())
         });
         if let Err(error) = &bridge {
             eprintln!("overterm: no tools for agents: {error}");
         }
         let folder = folder.ok();
-        let starts = Arc::new(Starts::new(folder.clone(), &known, launch));
+        let panes = given.panes.clone();
         let prompts = Prompts::new(cx);
         cx.new(|cx| Self {
             bridge: bridge.ok(),
@@ -345,6 +383,8 @@ impl Agents {
             patience: PATIENCE,
             settings: settings.clone(),
             prompts,
+            panes,
+            disk,
             closed: Vec::new(),
             is_due: false,
             _setting: cx.subscribe(settings, |this: &mut Self, settings, _: &Changed, cx| {
@@ -505,6 +545,10 @@ impl Agents {
     /// Writes down who is where, and lays each pane's oldest question over it.
     fn look(&mut self, cx: &mut Context<Self>) {
         self.is_due = false;
+        let computer = self.known.set().computer.clone();
+        if computer.activity || computer.disk {
+            self.panes.update(cx, Panes::tell);
+        }
         let mut places = HashMap::new();
         let mut closed = Vec::new();
         for window in windows(cx) {

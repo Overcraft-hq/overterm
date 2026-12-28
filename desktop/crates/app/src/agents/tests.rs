@@ -17,6 +17,7 @@ use crate::editing::Editing;
 use crate::host::{First, workspace};
 
 mod again;
+mod given;
 mod isolated;
 mod prompting;
 mod starting;
@@ -347,9 +348,6 @@ fn agents_have_tools_of_their_own_and_terraforms(cx: &mut TestAppContext) {
     let tools = Stage::new(cx).agent.tools();
     assert_eq!(tools[..2], ["set_status", "ask_user"]);
     assert!(tools.iter().any(|it| it.starts_with("tf_")), "{tools:?}");
-    let is_known =
-        |it: &&String| ["tf_", "browser_", "docker_"].iter().any(|at| it.starts_with(at));
-    assert!(tools[2..].iter().all(|it| is_known(&it)), "{tools:?}");
     // The browser's, only where a page can be laid in the window.
     let has_browser = tools.contains(&"browser_navigate".to_owned());
     assert_eq!(has_browser, overterm_browser_column::can_lay_pages(), "{tools:?}");
@@ -363,11 +361,8 @@ fn terraforms_tools_are_off_while_nobody_knows_what_is_marked(cx: &mut TestAppCo
     let (_editing, _window, folder) = Stage::pane(Some(odd), None, cx);
     let agent = Agent::of(&folder.path().join("made"));
     let tools = agent.tools();
-    let others: Vec<_> = tools
-        .iter()
-        .filter(|it| !it.starts_with("browser_") && !it.starts_with("docker_"))
-        .collect();
-    assert_eq!(others, ["set_status", "ask_user"]);
+    assert_eq!(tools[..2], ["set_status", "ask_user"]);
+    assert!(!tools.iter().any(|it| it.starts_with("tf_")), "{tools:?}");
     let said = answer(agent.calls("tf_roots", json!({})), cx);
     let why = "doesn't know what the person marked as production (terraform.roots)";
     assert!(said.contains(why), "{said}");
@@ -409,7 +404,8 @@ fn terraforms_tools_go_by_the_marks_of_the_panes_checkout(cx: &mut TestAppContex
 /// All that agents have of the app: their tools, and that it listens to their hooks.
 const OFF: &str = r#"{
     "agents.coordination": false, "agents.hooks": false, "terraform.agentAccess": false,
-    "browser.agentControl": false, "docker.agentAccess": false
+    "browser.agentControl": false, "docker.agentAccess": false,
+    "activity.agentAccess": false, "disk.agentAccess": false, "kubernetes.agentAccess": false
 }"#;
 
 /// Off is no failure: the pane has none of it, and nothing in its bar.

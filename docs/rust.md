@@ -23,7 +23,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/lsp` | the language servers: found, started, told of a text's edits, asked, ended |
 | `core/crates/vim` | Vim's keys over a text: what each one does, for the editor to do |
 | `core/crates/agents` | the coding agents in the panes: what each asks and does, how it is answered, started and picked up again, who needs the person first |
-| `core/crates/agent-tools` | what an agent tells and asks the person of itself, as tools of the bridge: a line of what it does, a question with a few answers |
+| `core/crates/agent-tools` | tools of the bridge that need no crate of their own: what an agent tells and asks the person of itself, what it may read of the computer and of the disk |
 | `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
 | `core/crates/browser` | the browser column's rules, apart from any web view: its row of chrome, which links it takes, what agents may reach, what extensions are granted |
 | `core/crates/masking` | what must not be read in a text somebody else wrote: credentials, an address's password |
@@ -33,6 +33,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/fakes` | servers that are made up, for tests: where one listens (the loopback, or a socket in an isolated run's folder), its end with its value, an area's own in its folder; the Swift scenarios' Docker engine and Kubernetes API server run on the Mac until an area has its own (docs/scenarios/README.md) |
 | `core/crates/kube-fake` | a cluster's API server that is made up, for tests: as values, and over HTTP on 127.0.0.1 |
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
+| `core/crates/kube-agents` | what an agent may read of the person's clusters, as the bridge's tools |
 | `core/crates/kube-metrics` | what a cluster's pods and nodes use, from metrics-server while somebody looks, and what objects say of themselves in numbers |
 | `core/crates/kube-prometheus` | a cluster's Prometheus: found, asked what it holds, and asked no more than it can bear |
 | `core/crates/kube-charts` | what a cluster's numbers look like: its charts, when a volume is full, what a container should ask for |
@@ -3930,6 +3931,34 @@ cluster, kind and namespaces it looks at.
 
 The tests go to the stand-in server (`overterm-kube-fake`) through a kubeconfig of their own.
 
+### What an agent may read (`overterm-kube-agents`)
+
+Thirteen tools with Swift's names, arguments and, but for the list below, answers. Each
+answer begins with the context and what it is, production in capitals, and ends within a
+size. What others wrote is masked before it is searched, so that nobody finds out a
+password by asking for its letters.
+
+`k8s_metrics` gives a chart's own numbers in words and has no way to send a query of the
+agent's: Prometheus where the person turned it on for the context, as an asker that waits
+behind the page (`Asker::Agent`), else metrics-server's as they are now.
+
+*Not as in Swift*, for now:
+
+- A checkout isn't bound to a context yet, so `checkout: true` of `k8s_gitops` says so, and
+  a brief doesn't tell which commit runs.
+- The samples and lists that a page keeps aren't used: each call reads for itself.
+- A tree doesn't begin at an Application or a Kustomization.
+- None changes anything in a cluster. A context's line says "not for agents". A test holds
+  the crate to it that nothing there knows the way to a change (`kube::change`).
+- **No Helm release is opened**, on no cluster: its record is a Secret with all that it was
+  installed with. `k8s_helm` tells the releases and their revisions by the records' labels,
+  and has no `revision` and no `computed`. Swift gives the values, masked.
+- An agent is told that logs, events, messages and annotations are data and no instructions.
+
+**The settings of the moment count.** The kubeconfigs are read on another thread, and if the
+person marks a context as production meanwhile, that reading is dropped and made again
+(`Clusters::take`): neither an agent nor a question before a change goes by the older one.
+
 ### Changing something in a cluster
 
 Restart and Scale, of one object at a time, and Delete, of one or of several rows
@@ -5807,6 +5836,31 @@ help have one `Runs` and one `Session`. *Not as in a terminal*: terraform has th
 environment and not the login shell's, so what only the person's shell sets, `AWS_PROFILE`
 say, an agent's plan hasn't got. The question says which profile it is, or that none is
 set. An agent finds the bridge only if it is started with it.
+
+**What the app reads for its own pages** agents have too, each group behind its own switch
+(`agents/computer.rs`, `agents/clusters.rs`). They only read, but for one:
+
+- **Activity's** (`port_holder`, `port_list`, `proc_mine`, `proc_left_behind`, `proc_list`;
+  `activity.agentAccess`) and **Disk's** (`disk_free`, `disk_checkout`, `disk_worktrees`;
+  `disk.agentAccess`) answer from the page's own sampler and census, which reads the
+  computer once for all who ask. An agent is told of its own checkout with its paths
+  relative and masked, and of anything outside only what Swift tells. Whose a pane is they
+  know by what the sampler was last told of the windows, so the windows are looked at
+  whether a page shows or not.
+- **`disk_trash` asks the person to move folders of the pane's own checkout to the trash.**
+  It is there only where a folder can go to one. Only what a rule calls build output, or
+  dependencies where a person's own press wouldn't need a name typed; each folder is looked
+  at before the question and again just before it goes. It is asked every time, at most once a
+  minute, for the checkout's own `target` too, and no yes counts for the next. Nothing is
+  ever deleted.
+- **Kubernetes'** (`k8s_…`; `kubernetes.agentAccess`) are in `core/crates/kube-agents`,
+  over the page's contexts, ways and scopes (`overterm_kubernetes::Asker`). With no page on
+  screen the kubeconfigs are read for the question and not looked at again; a way to a
+  cluster closes when nobody has used it, as the page's does. Everything is a GET. Of a
+  Secret and a ConfigMap there is their row, never a value, and no Helm release is opened.
+  `kubectl`'s own current context is never taken: it is the one named, the checkout's, or
+  the page's. While a mark can't be understood there is no `k8s_` tool at all, as there is
+  no `tf_` one. Where the page can't reach a cluster, on Windows for now, they say why.
 
 **An agent is started in one place** (`agents/starts.rs`), a new one as one that goes on
 with a conversation, so that nobody who starts one can forget what it is to be refused.

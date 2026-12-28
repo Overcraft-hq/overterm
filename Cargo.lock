@@ -5211,6 +5211,7 @@ dependencies = [
  "overterm-import",
  "overterm-inbox",
  "overterm-info",
+ "overterm-kube-agents",
  "overterm-kubernetes",
  "overterm-layout",
  "overterm-links",

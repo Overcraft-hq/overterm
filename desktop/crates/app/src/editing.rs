@@ -9,13 +9,13 @@ use gpui::{App, Entity};
 use overterm_agents_view::Reader;
 use overterm_editor::{Files, Opener, Options, Others, Servers, Serving, VimMemory};
 use overterm_info::Logs;
-use overterm_kubernetes::Clusters;
+use overterm_kubernetes::{Asker, Clusters};
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::Launch;
 use overterm_terraform_view::Terraform;
 use overterm_usage_view::Usage;
 
-use crate::agents::Agents;
+use crate::agents::{Agents, Given};
 use crate::awake::Turns;
 use crate::checkouts::Checkouts;
 use crate::config::Configuration;
@@ -169,7 +169,16 @@ impl Editing {
         let told = Told::new(&launch.platform, &settings, cx);
         let judge = terraform.read(cx).judge().clone();
         let docker = docker(&launch, &settings, cx);
-        let agents = Agents::new(&launch, &settings, &terraforms, judge, &docker, cx);
+        let clusters = clusters(&launch, &settings, cx);
+        let given = Given {
+            terraforms: &terraforms,
+            judge,
+            panes: &panes,
+            activity: &reads,
+            clusters: Asker::new(&clusters, cx),
+            docker: &docker,
+        };
+        let agents = Agents::new(&launch, &settings, given, cx);
         let usage = {
             let (platform, processes) = (&launch.platform, &launch.processes);
             crate::usage::usage(platform, processes, &settings, &agents, &panes, &told, cx)
@@ -180,9 +189,8 @@ impl Editing {
             Glance::new(&launch.platform, &settings, &readings, &usage, cx)
         };
         let turns = Turns::new(launch.platform.awake(), &settings, cx);
-        let disk = disk(&launch, &panes, &agents, cx);
+        let disk = agents.read(cx).disk().clone();
         let began = Began::new(&launch.platform);
-        let clusters = clusters(&launch, &settings, cx);
         let earlier = earlier(&launch.platform);
         let ground = overterm_database_page::Ground {
             platform: launch.platform.clone(),
@@ -271,7 +279,16 @@ impl Editing {
         let told = Told::new(&launch.platform, &settings, cx);
         let judge = terraform.read(cx).judge().clone();
         let docker = docker(&launch, &settings, cx);
-        let agents = Agents::new(&launch, &settings, &terraforms, judge, &docker, cx);
+        let clusters = clusters(&launch, &settings, cx);
+        let given = Given {
+            terraforms: &terraforms,
+            judge,
+            panes: &panes,
+            activity: &reads,
+            clusters: Asker::new(&clusters, cx),
+            docker: &docker,
+        };
+        let agents = Agents::new(&launch, &settings, given, cx);
         let usage = {
             let (platform, processes) = (&launch.platform, &launch.processes);
             crate::usage::usage(platform, processes, &settings, &agents, &panes, &told, cx)
@@ -282,9 +299,8 @@ impl Editing {
             Glance::new(&launch.platform, &settings, &readings, &usage, cx)
         };
         let turns = Turns::new(launch.platform.awake(), &settings, cx);
-        let disk = disk(&launch, &panes, &agents, cx);
+        let disk = agents.read(cx).disk().clone();
         let began = Began::new(&launch.platform);
-        let clusters = clusters(&launch, &settings, cx);
         let earlier = earlier(&launch.platform);
         let ground = overterm_database_page::Ground {
             platform: launch.platform.clone(),
@@ -325,19 +341,6 @@ impl Editing {
             glance,
         }
     }
-}
-
-/// What Disk is read with. Which checkout is production is the agents' guard's to say:
-/// there is one judge of that.
-fn disk(
-    launch: &Launch,
-    panes: &Entity<Panes>,
-    agents: &Entity<Agents>,
-    cx: &mut App,
-) -> overterm_disk_page::Reads {
-    let sampler = panes.read(cx).readings().read(cx).sampler().clone();
-    let production = agents.read(cx).may_be_production();
-    overterm_disk_page::Reads::new(&launch.platform, &launch.processes, sampler, production, cx)
 }
 
 /// The clusters, by the settings as they are and as they will be.
