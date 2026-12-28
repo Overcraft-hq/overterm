@@ -5,7 +5,8 @@
 //! what an agent is told, `GitAgentText`; stacked branches, `BranchStack` and
 //! `Restack`; merged worktrees, `MergedWorktrees`; what is written on a pull
 //! request, `PullRequestWrite` and `PullRequestDraft`; a body's blocks,
-//! `MarkdownBlock`), and `gh` itself,
+//! `MarkdownBlock`; a review's comments, notes and briefs, `ReviewComments`
+//! and `ReviewNotes`), and `gh` itself,
 //! run ([`program`]). The login stays gh's: Overterm asks GitHub nothing of
 //! its own. `Tests/Answers/github` holds every reader to Swift's answers
 //! (docs/rust-answers.md), and a garbled answer only ever reads as less.
@@ -18,6 +19,7 @@ pub mod markdown;
 pub mod merged;
 pub mod program;
 pub mod pull_request;
+pub mod review;
 pub mod speech;
 pub mod stack;
 pub mod stack_git;

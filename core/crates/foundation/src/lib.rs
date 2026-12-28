@@ -20,6 +20,45 @@ pub fn encoder_pretty(value: &Value) -> String {
     out
 }
 
+/// `JSONSerialization.data(withJSONObject:options: [.sortedKeys])`: no space,
+/// `/` escaped, whole numbers without a point, keys in the order Foundation
+/// sorts them — a request body as the Swift app sends it.
+pub fn serialization_sorted(value: &Value) -> String {
+    let mut out = String::new();
+    put_compact(&mut out, value);
+    out
+}
+
+fn put_compact(out: &mut String, value: &Value) {
+    match value {
+        Value::Array(items) => {
+            out.push('[');
+            for (at, item) in items.iter().enumerate() {
+                if at > 0 {
+                    out.push(',');
+                }
+                put_compact(out, item);
+            }
+            out.push(']');
+        }
+        Value::Object(map) => {
+            let mut pairs: Vec<(&String, &Value)> = map.iter().collect();
+            pairs.sort_by(|a, b| key_order(a.0, b.0));
+            out.push('{');
+            for (at, (key, item)) in pairs.into_iter().enumerate() {
+                if at > 0 {
+                    out.push(',');
+                }
+                quote(out, key);
+                out.push(':');
+                put_compact(out, item);
+            }
+            out.push('}');
+        }
+        other => put(out, other, 0),
+    }
+}
+
 fn indent(out: &mut String, depth: usize) {
     for _ in 0..depth {
         out.push_str("  ");

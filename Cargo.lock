@@ -5574,6 +5574,7 @@ name = "overterm-github"
 version = "0.0.0"
 dependencies = [
  "overterm-answers",
+ "overterm-foundation",
  "overterm-git",
  "overterm-masking",
  "overterm-platform",
