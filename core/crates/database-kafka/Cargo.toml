@@ -12,7 +12,7 @@ workspace = true
 [dependencies]
 base64.workspace = true
 # The four codecs a record batch may be compressed with, all pure Rust.
-flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+flate2.workspace = true
 futures.workspace = true
 getrandom.workspace = true
 http.workspace = true
