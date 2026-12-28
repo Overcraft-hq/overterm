@@ -188,6 +188,14 @@ impl Sources {
         self.blocks.get(&change.block)
     }
 
+    /// Where each block begins, by its address without keys: where a `moved` or a
+    /// `removed` block goes ([`crate::moved`]).
+    pub fn places(&self) -> BTreeMap<String, Place> {
+        let places =
+            self.blocks.iter().map(|(address, block)| (address.clone(), block.place.clone()));
+        places.collect()
+    }
+
     fn written(&self, name: &Name) -> Option<&Written> {
         self.set.get(name).or_else(|| self.defaults.get(name))
     }
