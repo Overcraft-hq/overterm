@@ -1137,6 +1137,25 @@ pub mod shape {
         }
     }
 
+    /// A user as the catalogs' answers write it.
+    pub fn user(user: &DatabaseUser) -> Value {
+        json!({
+            "name": user.name, "host": user.host, "role": user.is_role, "login": user.can_login,
+            "superuser": user.superuser, "attributes": user.attributes,
+            "valid-until": user.valid_until, "limit": user.connection_limit,
+            "member-of": user.member_of,
+        })
+    }
+
+    /// A grant as the catalogs' answers write it; no target as null.
+    pub fn grant(grant: &DatabaseGrant) -> Value {
+        json!({
+            "kind": grant.kind, "object": grant.object, "privileges": grant.privileges,
+            "grantable": grant.grantable,
+            "target": grant.target.as_ref().map_or(Value::Null, target),
+        })
+    }
+
     pub fn form(form: &UserForm) -> Value {
         json!({
             "account": form.account, "account-fill": form.account_fill, "login": form.login,

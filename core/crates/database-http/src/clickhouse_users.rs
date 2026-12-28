@@ -288,3 +288,172 @@ impl UserStatementMaking for ClickHouseUserStatements {
         )))
     }
 }
+
+// MARK: Read
+
+/// `system.users` — never `auth_params`.
+pub const USERS_SQL: &str = "SELECT name, storage, toString(auth_type) AS auth, arrayStringConcat(arrayConcat(host_ip, host_names, host_names_like), ', ') AS hosts,
+  default_database
+FROM system.users ORDER BY name";
+
+pub const ROLES_SQL: &str = "SELECT name, storage FROM system.roles ORDER BY name";
+
+pub const MEMBERSHIPS_SQL: &str =
+    "SELECT user_name, role_name, granted_role_name FROM system.role_grants";
+
+/// A user's or role's grants from `system.grants`; `who` is a literal.
+pub fn grants_sql(who: &str, role: bool) -> String {
+    format!(
+        "SELECT access_type, database, table, column, is_partial_revoke, grant_option FROM system.grants WHERE {} = {who}",
+        if role { "role_name" } else { "user_name" }
+    )
+}
+
+/// The roles a user or role is granted; `who` is a literal.
+pub fn roles_granted_sql(who: &str, role: bool) -> String {
+    format!(
+        "SELECT granted_role_name, with_admin_option FROM system.role_grants WHERE {} = {who}",
+        if role { "role_name" } else { "user_name" }
+    )
+}
+
+/// The users and roles that couldn't be listed, and the grant that lists them.
+pub fn users_unread(error: &str) -> overterm_database::monitoring::MonitorGap {
+    overterm_database::monitoring::MonitorGap {
+        reason: format!("This user may not list users and roles: {error}"),
+        fix: Some(
+            "GRANT SHOW USERS, SHOW ROLES ON *.* TO <this user>; (or ACCESS MANAGEMENT)".into(),
+        ),
+    }
+}
+
+/// Grants that couldn't be read, and the grant that reads them.
+pub fn grants_unread(error: &str) -> overterm_database::monitoring::MonitorGap {
+    overterm_database::monitoring::MonitorGap {
+        reason: format!("This user may not read grants: {error}"),
+        fix: Some("GRANT SHOW USERS ON *.* TO <this user>;".into()),
+    }
+}
+
+fn elsewhere(storage: Option<&str>) -> Option<&'static str> {
+    match storage {
+        Some("users_xml") => Some(CONFIG_USER),
+        Some("ldap") => Some(LDAP_USER),
+        _ => None,
+    }
+}
+
+/// The users, then the roles, each with the roles it is granted; a user from
+/// users.xml or LDAP said so.
+pub fn users_read(
+    users: &overterm_database::result::QueryResult,
+    roles: &overterm_database::result::QueryResult,
+    memberships: &overterm_database::result::QueryResult,
+) -> Vec<DatabaseUser> {
+    use overterm_database::monitoring::ResultRow;
+    let mut member_of: std::collections::HashMap<String, Vec<String>> = Default::default();
+    for row in ResultRow::rows(memberships) {
+        let Some(role) = row.get("granted_role_name") else { continue };
+        let Some(member) = row.get("user_name").or_else(|| row.get("role_name")) else { continue };
+        member_of.entry(member.to_string()).or_default().push(role.to_string());
+    }
+    let roles_of = |name: &str| {
+        let mut roles = member_of.get(name).cloned().unwrap_or_default();
+        roles.sort();
+        roles
+    };
+    let mut out: Vec<DatabaseUser> = ResultRow::rows(users)
+        .into_iter()
+        .map(|row| {
+            let name = row.get("name").unwrap_or_default();
+            let mut attributes = Vec::new();
+            if let Some(words) = elsewhere(row.get("storage")) {
+                attributes.push(words.to_string());
+            }
+            if let Some(auth) = row.get("auth").filter(|it| !it.is_empty()) {
+                attributes.push(auth.to_string());
+            }
+            if let Some(hosts) = row.get("hosts").filter(|it| !it.is_empty() && *it != "::/0") {
+                attributes.push(format!("from {hosts}"));
+            }
+            if let Some(database) = row.get("default_database").filter(|it| !it.is_empty()) {
+                attributes.push(format!("default {database}"));
+            }
+            let mut user = DatabaseUser::new(name);
+            user.attributes = attributes;
+            user.member_of = roles_of(name);
+            user
+        })
+        .collect();
+    out.extend(ResultRow::rows(roles).into_iter().map(|row| {
+        let name = row.get("name").unwrap_or_default();
+        let mut role = DatabaseUser::new(name);
+        role.is_role = true;
+        role.can_login = false;
+        role.attributes =
+            elsewhere(row.get("storage")).map(|it| vec![it.to_string()]).unwrap_or_default();
+        role.member_of = roles_of(name);
+        role
+    }));
+    out
+}
+
+/// `system.grants` by object — `*.*`, `db.*`, `db.table` (a column's, and a
+/// partial revoke, said in the privilege) — and the roles granted.
+pub fn grants_read(
+    result: &overterm_database::result::QueryResult,
+    roles: &overterm_database::result::QueryResult,
+) -> Vec<DatabaseGrant> {
+    use overterm_database::monitoring::ResultRow;
+    let mut out: Vec<DatabaseGrant> = Vec::new();
+    let mut at: std::collections::HashMap<String, usize> = Default::default();
+    for row in ResultRow::rows(result) {
+        let Some(access) = row.get("access_type") else { continue };
+        let mut privilege = access.to_string();
+        let database = row.get("database").filter(|it| !it.is_empty());
+        let table = row.get("table").filter(|it| !it.is_empty());
+        if let Some(column) = row.get("column").filter(|it| !it.is_empty()) {
+            privilege = format!("{privilege}({column})");
+        }
+        if row.bool("is_partial_revoke") {
+            privilege = format!("revoked {privilege}");
+        }
+        let (kind, object, target) = match (database, table) {
+            (None, _) => ("server", "*.*".to_string(), GrantTarget::Server),
+            (Some(database), None) => {
+                ("database", format!("{database}.*"), GrantTarget::Database(database.into()))
+            }
+            (Some(database), Some(table)) => (
+                "table",
+                format!("{database}.{table}"),
+                GrantTarget::Table(TableName { schema: Some(database.into()), name: table.into() }),
+            ),
+        };
+        let grantable = row.bool("grant_option");
+        let id = format!("{kind} {object}");
+        if let Some(index) = at.get(&id) {
+            out[*index].privileges.push(privilege);
+            out[*index].grantable |= grantable;
+        } else {
+            at.insert(id, out.len());
+            out.push(DatabaseGrant {
+                kind: kind.into(),
+                object,
+                privileges: vec![privilege],
+                grantable,
+                target: Some(target),
+            });
+        }
+    }
+    for row in ResultRow::rows(roles) {
+        let Some(role) = row.get("granted_role_name") else { continue };
+        out.push(DatabaseGrant {
+            kind: "role".into(),
+            object: role.into(),
+            privileges: vec!["MEMBER".into()],
+            grantable: row.bool("with_admin_option"),
+            target: None,
+        });
+    }
+    out
+}

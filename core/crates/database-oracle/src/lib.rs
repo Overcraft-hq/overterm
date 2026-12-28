@@ -20,6 +20,7 @@ pub mod request;
 pub mod response;
 pub mod types;
 pub mod users;
+pub mod users_read;
 
 use std::future::Future;
 use std::pin::Pin;
