@@ -25,6 +25,7 @@ use gpui::{
     AnyView, App, AppContext as _, Context, Entity, FocusHandle, Global, WeakEntity, Window,
     WindowHandle,
 };
+pub use overterm_browser::access::NewPage;
 pub use overterm_browser::links::SearchEngine;
 use overterm_layout::TabId;
 pub use overterm_webview::Store;
@@ -61,6 +62,8 @@ pub static BROWSER_PAGE: About = About {
 pub struct Wishes {
     /// What the address searches with when it isn't an address.
     pub engine: SearchEngine,
+    /// `browser.newPageAccess`: what a new page starts as.
+    pub new_page: NewPage,
 }
 
 /// Whether this system lays a page in the window: agents get the browser

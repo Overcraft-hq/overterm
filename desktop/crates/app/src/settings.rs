@@ -397,7 +397,12 @@ impl Settings {
     pub fn browser(&self) -> overterm_browser_column::Wishes {
         let engine =
             overterm_browser_column::SearchEngine::from_name(&self.word("browser.searchEngine"));
-        overterm_browser_column::Wishes { engine: engine.unwrap_or_default() }
+        let new_page =
+            overterm_browser_column::NewPage::from_name(&self.word("browser.newPageAccess"));
+        overterm_browser_column::Wishes {
+            engine: engine.unwrap_or_default(),
+            new_page: new_page.unwrap_or_default(),
+        }
     }
 
     /// Which disk is almost full, and whether the person is told.

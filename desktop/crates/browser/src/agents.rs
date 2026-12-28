@@ -141,6 +141,9 @@ pub enum Ask {
     /// An agent's call begins on the tab's browser: the band says who.
     /// Refused while the person holds it.
     Begin(String),
+    /// The page that shows, after the person's answer at an agent's first
+    /// call on it: open to the tab's agents, or locked.
+    Access(bool),
     /// A call ended: its row for the Agent tab, and whether it began.
     End {
         began: bool,
@@ -183,6 +186,8 @@ impl Eq for Allows {}
 /// A page, as an agent is told of it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PageNow {
+    /// Its first agent call asks the person first.
+    pub ask_first: bool,
     pub title: String,
     pub address: String,
     pub is_loading: bool,
@@ -420,7 +425,9 @@ impl Tools {
             }
             Does::Destroys | Does::ActsOutside => {
                 let plan = move |call: &Call| {
-                    let place = this.page(call)?.map(|it| agent_hosts_shown(&it.address));
+                    // A locked page showing says nothing of itself.
+                    let page = this.page(call).ok().flatten();
+                    let place = page.map(|it| agent_hosts_shown(&it.address));
                     let act = Act { doing: doing(name).to_owned(), what: what(name, call), place };
                     let this = this.clone();
                     Ok(Plan::act(act, move |call, _| {
@@ -773,13 +780,22 @@ impl Tools {
         let Reply::Pages(pages, active) = self.ask(call, Ask::Pages)? else {
             return Err(ToolError::refused("The browser answered something else."));
         };
+        let kept = matches!(
+            self.ask(call, Ask::Page),
+            Err(ToolError::Refused(why)) if why == overterm_browser::access::KEPT_REFUSAL
+        );
         let gate = self.gate.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let hosts = (self.wishes)().hosts;
-        Ok(pages_text(&pages, active, |address| match Url::parse(address) {
+        let list = pages_text(&pages, active, |address| match Url::parse(address) {
             Some(url) if gate.allows(&url, &hosts) => address.to_owned(),
             Some(url) => agent_hosts::shown(&url),
             None => address.to_owned(),
-        }))
+        });
+        Ok(if kept {
+            format!("{}\n{list}", overterm_browser::access::KEPT_TABS_NOTE)
+        } else {
+            list
+        })
     }
 
     fn index(call: &Call, name: &str) -> Result<usize, ToolError> {

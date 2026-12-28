@@ -6,7 +6,8 @@
 
 use std::sync::PoisonError;
 
-use overterm_bridge::{Answer, Call, ToolError};
+use overterm_bridge::{Answer, Call, Question, ToolError, Why};
+use overterm_browser::access;
 use overterm_browser::actions::{self, Outcome, Target};
 use overterm_browser::agent;
 use overterm_browser::driving;
@@ -38,8 +39,15 @@ impl Tools {
         if began {
             self.ask(call, Ask::Begin(asker.clone()))?;
         }
-        let target = self.mark(name, call);
-        let answer = body();
+        let answer = match self.first_call(name, call, &asker) {
+            Ok(()) => {
+                let target = self.mark(name, call);
+                let answer = body();
+                (answer, target)
+            }
+            Err(error) => (Err(error), None),
+        };
+        let (answer, target) = answer;
         let action = actions::describe(name, call.arguments(), target.as_ref());
         let error = match &answer {
             Ok(_) => None,
@@ -49,6 +57,34 @@ impl Tools {
         let end = Ask::End { began, asker, tool: name.to_owned(), action, outcome };
         let _ = self.ask(call, end);
         answer
+    }
+
+    /// A page that asks at an agent's first call: the person allows it — its
+    /// tab's agents see it from then on — or locks it.
+    fn first_call(&self, name: &str, call: &Call, asker: &str) -> Result<(), ToolError> {
+        if driving::allows_while_taken_over(name) {
+            return Ok(());
+        }
+        let Ok(Some(page)) = self.page(call) else { return Ok(()) };
+        if !page.ask_first {
+            return Ok(());
+        }
+        let mut question = Question::new(access::ASK_TITLE, access::ask_detail(asker), "Allow");
+        question.choices = vec!["Lock".to_owned()];
+        match call.ask(question) {
+            Ok(yes) if yes.choice() == Some(0) => {
+                self.ask(call, Ask::Access(false))?;
+                Err(ToolError::refused(access::LOCKED_AT_ASK))
+            }
+            Ok(_) => {
+                self.ask(call, Ask::Access(true))?;
+                Ok(())
+            }
+            Err(no) if no.why == Why::Declined => Err(ToolError::refused(
+                "The person didn't let the agent use this page: nothing was read or done.",
+            )),
+            Err(_) => Err(ToolError::refused("Nobody answered: nothing was read or done.")),
+        }
     }
 
     /// The element the call acts on, read on a page the agent may use — its

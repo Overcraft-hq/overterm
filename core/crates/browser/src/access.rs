@@ -6,10 +6,11 @@
 use crate::url::Url;
 
 /// `browser.newPageAccess`: what a new page starts as.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum NewPage {
     /// A page a tab opens (a link, a server, the panel, the column's + and
     /// ⌘T) agents can see; one opened in the full size, locked.
+    #[default]
     Tab,
     /// Every new page locked, but an agent's own.
     Locked,
@@ -117,6 +118,26 @@ pub fn ask_detail(asker: &str) -> String {
     format!(
         "{asker} wants to use this page: read it, click, type, run scripts. Allow to let this tab's agents see it; Lock to keep every agent off it."
     )
+}
+
+/// What an agent's call reads while the page showing is locked (Swift's
+/// `BrowserKeptPage.agentRefusal`).
+pub const KEPT_REFUSAL: &str = "That page is locked and isn't available to agents. The person is looking at it now; browser_tabs lists this tab's own pages, browser_tab_select shows one of them and browser_tab_new opens one.";
+
+/// What `browser_tabs` adds while a locked page shows: its own pages are
+/// listed, the locked one never.
+pub const KEPT_TABS_NOTE: &str =
+    "The page showing is locked and isn't available to agents: these are this tab's own pages.";
+
+/// The tools an agent may still call while a locked page shows: they list,
+/// open, pick or close the tab's own pages, never the locked one —
+/// `browser_network` only when it names one of them.
+pub fn allows_while_kept(tool: &str, names_a_tab: bool) -> bool {
+    match tool {
+        "browser_tabs" | "browser_tab_new" | "browser_tab_select" | "browser_tab_close" => true,
+        "browser_network" => names_a_tab,
+        _ => false,
+    }
 }
 
 /// What a call reads when its page changed while it waited (a question,
