@@ -248,6 +248,10 @@ package final class TerraformFolder: ObservableObject {
     /// Files the last validate spoke of: their marks are cleared on the next.
     package private(set) var files: Set<String> = []
     private var again = false
+    /// The question of a Validate pressed while one ran: asked by the next.
+    private var askAgain: (@MainActor (TerraformCarried) async -> Bool)?
+    /// The one that runs may ask itself.
+    private var mayAsk = false
     package var providers = TerraformCarriedProviders.shared
     /// The buffers showing its files, and each one's version when the
     /// running validate started: a result is laid only over a buffer that
@@ -283,9 +287,11 @@ package final class TerraformFolder: ObservableObject {
         if case .needsInit = state, !manual { return }
         guard state != .running else {
             again = true
+            if let ask, !mayAsk { askAgain = ask }
             return
         }
         state = .running
+        mayAsk = ask != nil
         let folder = url
         Task { [weak self] in
             guard let self else { return }
@@ -315,6 +321,11 @@ package final class TerraformFolder: ObservableObject {
         (diagnostics, files, again) = ([:], [], false)
         self.state = state
         NotificationCenter.default.post(name: .terraformDiagnostics, object: self, userInfo: ["files": Array(before)])
+        // A save's stood here; the person pressed Validate meanwhile.
+        if let ask = askAgain {
+            askAgain = nil
+            validate(manual: true, ask: ask)
+        }
     }
 
     private func finish(_ result: Result<TerraformRun.Result, TerraformEditorModel.RunFailure>) {
@@ -343,8 +354,9 @@ package final class TerraformFolder: ObservableObject {
         // Every file marked before or now hears: the old marks go.
         NotificationCenter.default.post(name: .terraformDiagnostics, object: self, userInfo: ["files": Array(before.union(files))])
         if again {
-            again = false
-            validate(manual: true)
+            let ask = askAgain
+            (again, askAgain) = (false, nil)
+            validate(manual: true, ask: ask)
         }
     }
 
