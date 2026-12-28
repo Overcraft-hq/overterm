@@ -443,6 +443,10 @@ package enum KubeTaskPin {
         package var title: String
         /// The binding's namespace on its context; nil, the context's own.
         package var namespace: String?
+        /// Where its context, cluster and user stood when offered
+        /// (`KubeContext.origin`): the task it makes is refused when they
+        /// moved since — this sheet's offer, never another's.
+        package var origin: [URL?] = []
         package var id: String { context }
     }
 
@@ -462,7 +466,8 @@ package enum KubeTaskPin {
         for context in list.contexts where !context.isProduction {
             let namespace = binding?.context == context.name ? binding?.namespace : nil
             let choice = Choice(
-                context: context.name, title: context.displayName + ((namespace ?? context.namespace).map { " · " + $0 } ?? ""), namespace: namespace)
+                context: context.name, title: context.displayName + ((namespace ?? context.namespace).map { " · " + $0 } ?? ""), namespace: namespace,
+                origin: context.origin)
             if binding?.context == context.name { bound = choice } else { offer.choices.append(choice) }
         }
         if let bound {

@@ -287,6 +287,8 @@ final class KubeTabContextTests: XCTestCase {
         XCTAssertEqual(offer.choices.first?.title, "kind-fake · checkout")
         XCTAssertNil(offer.choices.last?.namespace)
         XCTAssertNil(offer.note)
+        // Each choice carries where it stood, for this sheet's Create alone.
+        XCTAssertEqual(offer.choices.map(\.origin), offer.choices.map { list().context(named: $0.context)?.origin ?? [] })
         // No binding: offered, none suggested.
         XCTAssertNil(KubeTaskPin.offer(list(), binding: nil).suggested)
         // Bound to production: not offered, and said.

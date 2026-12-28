@@ -931,16 +931,12 @@ extension TerminalWindowController: KubeManifestHost {
 // MARK: New Task pinned to a context (docs/design/kubernetes/analysis.md, 3.11)
 
 extension TerminalWindowController {
-    /// Where each context stood when New Task last offered them (`KubeContext.origin`).
-    private static var kubernetesOffered: [String: [URL?]] = [:]
-
     /// What New Task offers: Overterm's contexts but production, the
     /// repository's bound one first (`KubeTaskPin`). Read off the main thread.
     package static func kubernetesTaskOffer(for repo: URL) async -> KubeTaskPin.Offer {
         let extra = Settings.shared.kubernetesKubeconfigs
         let settings = Settings.shared.kubernetesContexts
         let list = await KubeBlocking.run { KubeContextList.load(files: AppEnvironment.kubeconfigs(extra: extra), settings: settings, guarded: AppEnvironment.guardsKubeconfig) }
-        kubernetesOffered = Dictionary(list.contexts.map { ($0.name, $0.origin) }, uniquingKeysWith: { first, _ in first })
         return KubeTaskPin.offer(list, binding: KubeBindingStore.shared.binding(for: repo))
     }
 
@@ -948,8 +944,9 @@ extension TerminalWindowController {
     /// production now, it is refused —, nothing written yet: its file is
     /// written once the worktree is made (`KubeTerminalLaunch.prepare`), so
     /// a task that fails leaves no pin behind. The namespace is the
-    /// repository's binding's on it, else the context's own.
-    package func kubernetesTaskPin(_ name: String, repo: URL) async throws -> (pin: KubeTerminalPin, kubeconfigs: [URL]) {
+    /// repository's binding's on it, else the context's own. `offered`:
+    /// where it stood in the sheet's offer (`KubeTaskPin.Choice.origin`).
+    package func kubernetesTaskPin(_ name: String, repo: URL, offered: [URL?]? = nil) async throws -> (pin: KubeTerminalPin, kubeconfigs: [URL]) {
         let extra = Settings.shared.kubernetesKubeconfigs
         let settings = Settings.shared.kubernetesContexts
         let (files, list) = await KubeBlocking.run {
@@ -960,7 +957,7 @@ extension TerminalWindowController {
         if let refused = KubeTaskPin.refused(name, in: list) { throw KubeTerminalLaunch.Problem.file(refused) }
         guard let context = list.context(named: name) else { throw KubeTerminalLaunch.Problem.noKubeconfig }
         // Its cluster or user from another file than when it was offered.
-        if let offered = Self.kubernetesOffered[name], offered != context.origin {
+        if let offered, offered != context.origin {
             throw KubeTerminalLaunch.Problem.file(KubeContextList.movedWords(name))
         }
         let binding = KubeBindingStore.shared.binding(for: repo)

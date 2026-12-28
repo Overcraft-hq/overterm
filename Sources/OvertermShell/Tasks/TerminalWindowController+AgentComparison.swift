@@ -23,7 +23,7 @@ extension TerminalWindowController {
     /// Task's, each sibling's agent sandboxed as its own launch takes it.
     @discardableResult
     package func createComparison(
-        repo: URL, branch: String, base: String, agents: [Agent], kubeContext: String? = nil, task: String = "", setup: TaskSetup = TaskSetup(),
+        repo: URL, branch: String, base: String, agents: [Agent], kubeContext: String? = nil, kubeOrigin: [URL?]? = nil, task: String = "", setup: TaskSetup = TaskSetup(),
         startAgents: Bool = true, isolation: AgentIsolation = .none,
         containerNetwork: AgentContainerNetwork? = nil, startedBy: TaskRecord.StartedByAgent? = nil
     ) async throws -> String {
@@ -46,7 +46,7 @@ extension TerminalWindowController {
         for sibling in siblings {
             do {
                 let tab = try await createTask(
-                    repo: repo, branch: sibling.branch, base: base, agent: sibling.agent, kubeContext: kubeContext, task: task, setup: setup,
+                    repo: repo, branch: sibling.branch, base: base, agent: sibling.agent, kubeContext: kubeContext, kubeOrigin: kubeOrigin, task: task, setup: setup,
                     comparison: id, startAgent: startAgents, isolation: isolation, containerNetwork: containerNetwork,
                     startedBy: startedBy)
                 if let tab { tabs.append(tab) }

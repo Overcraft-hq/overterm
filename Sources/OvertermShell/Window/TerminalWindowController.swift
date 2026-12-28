@@ -3368,7 +3368,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                         if kept != stored { try? TaskSetupStore.save(kept, for: repo) }
                         if request.agents.count > 1 {
                             try await self.createComparison(
-                                repo: repo, branch: request.branch, base: request.base, agents: request.agents, kubeContext: request.kubeContext,
+                                repo: repo, branch: request.branch, base: request.base, agents: request.agents, kubeContext: request.kubeContext, kubeOrigin: request.kubeOrigin,
                                 task: request.task, setup: setup, isolation: request.isolation, containerNetwork: request.containerNetwork,
                                 startedBy: startedBy)
                             made?(request)
@@ -3377,7 +3377,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                         }
                         try await self.createTask(
                             repo: repo, branch: request.branch, base: request.base, agent: request.agent, startStack: request.startStack,
-                            kubeContext: request.kubeContext, task: request.task, setup: setup, layout: request.layout, arguments: request.arguments,
+                            kubeContext: request.kubeContext, kubeOrigin: request.kubeOrigin, task: request.task, setup: setup, layout: request.layout, arguments: request.arguments,
                             permissionMode: request.permissionMode, isolation: request.isolation, containerNetwork: request.containerNetwork,
                             cloneDependencies: request.cloneDependencies, startedBy: startedBy)
                         made?(request)
@@ -5414,14 +5414,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// under a line saying so. Returns its tab.
     @discardableResult
     package func createTask(
-        repo: URL, branch: String, base: String, agent: Agent?, startStack: Bool = false, kubeContext: String? = nil, task: String = "",
-        setup: TaskSetup = TaskSetup(), layout: SavedLayout? = nil, arguments: String = "", comparison: String? = nil, startAgent: Bool = true,
+        repo: URL, branch: String, base: String, agent: Agent?, startStack: Bool = false, kubeContext: String? = nil, kubeOrigin: [URL?]? = nil,
+        task: String = "", setup: TaskSetup = TaskSetup(), layout: SavedLayout? = nil, arguments: String = "", comparison: String? = nil, startAgent: Bool = true,
         permissionMode: String? = nil, isolation: AgentIsolation = .none, containerNetwork: AgentContainerNetwork? = nil,
         cloneDependencies: Bool = false, startedBy: TaskRecord.StartedByAgent? = nil
     ) async throws -> Tab? {
         if let problem = TaskSetup.commandProblem(setup.command) { throw TaskSetupProblem(message: problem) }
         var checked: (pin: KubeTerminalPin, kubeconfigs: [URL])?
-        if let kubeContext { checked = try await kubernetesTaskPin(kubeContext, repo: repo) }
+        if let kubeContext { checked = try await kubernetesTaskPin(kubeContext, repo: repo, offered: kubeOrigin) }
         let path = try await TaskCreator.create(repo: repo, branch: branch, base: base, location: Settings.shared.worktreeLocation)
         // Its port block, before any pane opens in it (ACT-N1): only where
         // the repository turned it on.
