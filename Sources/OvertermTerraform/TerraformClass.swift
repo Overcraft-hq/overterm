@@ -73,9 +73,10 @@ package struct TerraformRootSettings: Equatable, Sendable {
     }
 
     /// Which of `keys` is `path`'s: the one written just so, else the same
-    /// folder said another way — `./envs/prod`, `envs/prod/`, "." for the
-    /// top, whose path is "" —, else in other letters: `Envs/Prod` is one
-    /// folder with `envs/prod` on a Mac's disk.
+    /// folder said another way — `./envs/prod`, `envs/prod/`,
+    /// `envs/dev/../prod`, "." for the top, whose path is "" —, else in
+    /// other letters: `Envs/Prod` is one folder with `envs/prod` on a
+    /// Mac's disk.
     package static func key(for path: String, among keys: some Collection<String>) -> String? {
         if keys.contains(path) { return path }
         let plain = plain(path)
@@ -84,7 +85,11 @@ package struct TerraformRootSettings: Equatable, Sendable {
     }
 
     private static func plain(_ path: String) -> String {
-        path.trimmingCharacters(in: .whitespaces).split(separator: "/").filter { $0 != "." }.joined(separator: "/")
+        var parts: [Substring] = []
+        for part in path.trimmingCharacters(in: .whitespaces).split(separator: "/") where part != "." {
+            if part == "..", let last = parts.last, last != ".." { parts.removeLast() } else { parts.append(part) }
+        }
+        return parts.joined(separator: "/")
     }
 }
 
