@@ -469,6 +469,34 @@ impl Workspace {
         self.add_tab(Tab::new(pane, directory), placement, after, window, cx)
     }
 
+    /// A terminal of the window's making in no tab and no pane of it: one a page
+    /// holds itself (a container's shell in Docker's detail), until it is
+    /// handed back with [`Self::adopt_terminal`] or dropped, which ends it.
+    pub fn loose_terminal(
+        &mut self,
+        directory: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Entity<TerminalPane>, String> {
+        self.host.terminal(directory, window, cx)
+    }
+
+    /// A loose terminal in a tab of its own, after the selected one, in front.
+    pub fn adopt_terminal(
+        &mut self,
+        terminal: Entity<TerminalPane>,
+        directory: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> TabId {
+        let after = self.tabs.selected_id();
+        let pane = self.add_pane(Content::Terminal(terminal), directory.clone(), window, cx);
+        let placement = self.tabs.placement(Opening::Here, after, directory.as_deref());
+        let id = self.add_tab(Tab::new(pane, directory), placement, after, window, cx);
+        self.go_to(id, window, cx);
+        id
+    }
+
     /// A pane with a terminal in it, in no tab yet.
     pub(crate) fn new_pane(
         &mut self,

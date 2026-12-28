@@ -29,7 +29,7 @@ pub const KEYS_OF_THE_ROW: &[(&str, &str)] = &[
     ("s", "Start or stop"),
     ("r", "Restart"),
     ("p", "Pause or unpause"),
-    ("e", "A shell in it, in a terminal tab"),
+    ("e", "A shell in it, in the detail's Terminal tab"),
     ("t", "Follow its logs in a terminal tab"),
     ("u", "A compose project's up, in a terminal tab"),
     ("D", "A compose project's down, in a terminal tab (asks first)"),
@@ -53,6 +53,8 @@ pub enum Does {
     /// Asked first.
     Remove(Vec<Name>),
     Type(Line),
+    /// A shell in the detail's Terminal tab.
+    ShellHere(Box<ContainerSummary>),
     /// `up` or `down` of a project, in a tab; down asked first.
     Compose(ComposeProject, &'static str),
     Copy(String),
@@ -193,8 +195,10 @@ impl DockerPage {
             );
             let not_running = (lead.container_state() != ContainerState::Running)
                 .then(|| format!("{} isn't running: a shell needs it running", lead.name()));
-            let shell = verb("Shell in a Tab", Some("e"), Does::Type(Line::Shell));
-            verbs.push(shell.refused(not_running.as_deref()).apart());
+            let here = verb("Shell", Some("e"), Does::ShellHere(Box::new(lead.clone())));
+            verbs.push(here.refused(not_running.as_deref()).apart());
+            let shell = verb("Shell in a Tab", None, Does::Type(Line::Shell));
+            verbs.push(shell.refused(not_running.as_deref()));
             verbs.push(verb("Follow Logs in a Tab", Some("t"), Does::Type(Line::FollowLogs)));
         }
         let made = self.made(cx);
@@ -318,6 +322,7 @@ impl DockerPage {
             Does::Kill(containers) => self.ask_kill(containers, window, cx),
             Does::Remove(names) => self.ask_remove(names, window, cx),
             Does::Type(line) => self.type_for(line, window, cx),
+            Does::ShellHere(container) => self.open_shell_here(&container, window, cx),
             Does::Compose(project, verb) => self.compose(project, verb, window, cx),
             Does::Copy(text) => {
                 let _ = self.window.update(cx, |it, cx| it.copy(text, cx));

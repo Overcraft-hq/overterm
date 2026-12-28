@@ -17,7 +17,7 @@ use overterm_resource_list::{Bar, Detail, Listing};
 use overterm_window::{ChromeTheme, Workspace};
 
 use crate::hub::Docker;
-use crate::panel::Types;
+use crate::panel::{Shells, Types};
 use crate::rows::{self, Col, Made, Name, Row, Section};
 
 /// What a section's list is, as the person made it.
@@ -35,6 +35,7 @@ pub enum Tab {
     #[default]
     Overview,
     Logs,
+    Terminal,
     Inspect,
     Events,
 }
@@ -43,6 +44,10 @@ pub struct DockerPage {
     pub hub: Entity<Docker>,
     pub window: WeakEntity<Workspace>,
     pub types: Types,
+    pub open_shell: Shells,
+    /// The containers' shells, by container id: kept through another
+    /// container, another tab, the page hidden.
+    pub shells: std::collections::HashMap<String, crate::terminal::Shell>,
     pub theme: ChromeTheme,
     pub focus: FocusHandle,
     pub filter: Entity<Field>,
@@ -74,6 +79,7 @@ impl DockerPage {
         hub: Entity<Docker>,
         workspace: WeakEntity<Workspace>,
         types: Types,
+        open_shell: Shells,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -102,6 +108,8 @@ impl DockerPage {
             hub,
             window: workspace,
             types,
+            open_shell,
+            shells: std::collections::HashMap::new(),
             theme: ChromeTheme::default(),
             focus: cx.focus_handle(),
             filter,
@@ -198,6 +206,7 @@ impl DockerPage {
         let names: HashSet<Name> = rows.iter().map(Row::name).collect();
         part.listing.chosen.keep(|it| names.contains(it));
         part.rows = rows;
+        self.prune_shells(cx);
         // A container that is gone takes its detail with it.
         if let Some(opened) = &self.opened
             && self.section_of(opened) == Some(section)
