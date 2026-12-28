@@ -11,11 +11,16 @@
 //! (`overterm_browser::agent_hosts::Gate`), and every tool that acts asks as
 //! its tool (`Plan::act`): Allow, for the session, always, or Deny.
 //!
-//! Not yet: holding the page's own navigation to other hosts while a call
-//! runs (a page an agent's click sent elsewhere isn't read without asking,
-//! but it went there), the driving band, and the other tools (screenshot,
-//! console, network, evaluate, dialogs, cookies, storage): they aren't
-//! listed. `browser_wait`'s `network_idle` says it can't be checked yet.
+//! While a call that may move the page runs, and a moment after
+//! ([`agent_hosts::GUARD_TAIL`]), the page it acts on — and any it opens —
+//! is held to the hosts the agent may use ([`Ask::Hold`]): a navigation of
+//! the page's own to another host (a link, a form, a script, a redirect) is
+//! stopped before its request leaves, then asked; allowed, a GET is
+//! followed, anything else is the agent's to do again.
+//!
+//! Not yet: the driving band, and the other tools (screenshot, console,
+//! network, evaluate, dialogs, cookies, storage): they aren't listed.
+//! `browser_wait`'s `network_idle` says it can't be checked yet.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -24,7 +29,7 @@ use futures::channel::mpsc::UnboundedSender;
 use futures::channel::oneshot;
 use overterm_bridge::{Act, Answer, Call, Feature, Plan, Question, Tool, ToolError};
 use overterm_browser::agent::{self, describe};
-use overterm_browser::agent_hosts::{self, Gate, Verdict};
+use overterm_browser::agent_hosts::{self, Gate, Stopped, Verdict};
 use overterm_browser::links::{SearchEngine, url_from_typed};
 use overterm_browser::tools::{Definition, Does, definitions};
 use overterm_browser::url::Url;
@@ -73,7 +78,37 @@ pub enum Ask {
     Open(Option<String>),
     Select(usize),
     Close(usize),
+    /// A call that may move the page begins: the page that shows, and those
+    /// opened until the hold ends, have their own navigations held to what
+    /// this allows.
+    Hold(Allows),
+    /// One hold ends, after so long.
+    Release(Duration),
+    /// The navigation the guard stopped last in the page that shows, once.
+    TakeStopped,
+    /// A stopped GET, allowed now: loaded in the page it came from, still
+    /// held as the page's own.
+    Follow(Stopped),
 }
+
+/// What a page's own navigation may go to while a call holds it, asked on
+/// the interface's thread.
+#[derive(Clone)]
+pub struct Allows(pub Arc<dyn Fn(&str) -> bool + Send + Sync>);
+
+impl std::fmt::Debug for Allows {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Allows")
+    }
+}
+
+impl PartialEq for Allows {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for Allows {}
 
 /// A page, as an agent is told of it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -89,6 +124,7 @@ pub enum Reply {
     Value(String),
     /// The pages, and which shows.
     Pages(Vec<PageNow>, Option<usize>),
+    Stopped(Option<Stopped>),
     Done,
 }
 
@@ -376,15 +412,108 @@ impl Tools {
         serde_json::from_str(&raw).map_err(|_| ToolError::refused("The page didn't answer."))
     }
 
-    /// What the page shows once it settled, `line` over it.
-    fn after(&self, call: &Call, line: Option<String>) -> Result<Answer, ToolError> {
-        std::thread::sleep(SETTLE);
-        self.loaded(call, SETTLED_LOAD)?;
+    /// What the page shows once `action` settled it, its answer's `line`
+    /// over it — or what the guard says instead, where it stopped the page.
+    fn after<T>(
+        &self,
+        call: &Call,
+        action: impl FnOnce() -> Result<T, ToolError>,
+        line: impl FnOnce(T) -> Option<String>,
+    ) -> Result<Answer, ToolError> {
+        let value = match self.settling(call, action)? {
+            Ok(value) => value,
+            Err(said) => return Ok(Answer::text(said)),
+        };
         let text = self.snapshot_text(call)?;
-        Ok(Answer::text(match line {
+        Ok(Answer::text(match line(value) {
             Some(line) => format!("{line}\n\n{text}"),
             None => text,
         }))
+    }
+
+    /// `action`, then a moment for the page to navigate or draw again, all
+    /// with the page held.
+    fn settling<T>(
+        &self,
+        call: &Call,
+        action: impl FnOnce() -> Result<T, ToolError>,
+    ) -> Result<Result<T, String>, ToolError> {
+        self.holding(call, || {
+            let value = action()?;
+            std::thread::sleep(SETTLE);
+            self.loaded(call, SETTLED_LOAD)?;
+            Ok(value)
+        })
+    }
+
+    /// What the page's own navigation may go to: a host on the list, or one
+    /// allowed this run. An address that can't be read goes nowhere.
+    fn allows(&self) -> Allows {
+        let gate = self.gate.clone();
+        let hosts = (self.wishes)().hosts;
+        Allows(Arc::new(move |address: &str| {
+            Url::parse(address).is_some_and(|url| {
+                gate.lock().unwrap_or_else(PoisonError::into_inner).allows(&url, &hosts)
+            })
+        }))
+    }
+
+    /// `body` with the page's own navigations held to the hosts (Swift's
+    /// `holding`): one the agent's step sets off to another host is stopped,
+    /// then asked; allowed, a GET is loaded, anything else is the agent's to
+    /// do again. `Err` is what the agent reads instead of the page.
+    fn holding<T>(
+        &self,
+        call: &Call,
+        body: impl FnOnce() -> Result<T, ToolError>,
+    ) -> Result<Result<T, String>, ToolError> {
+        self.ask(call, Ask::Hold(self.allows()))?;
+        let held = self.held(call, body);
+        // Held a moment past the call: a page that sends itself elsewhere
+        // just after (a handler that awaits first) is stopped too.
+        let _ = self.ask(call, Ask::Release(agent_hosts::GUARD_TAIL));
+        held
+    }
+
+    fn held<T>(
+        &self,
+        call: &Call,
+        body: impl FnOnce() -> Result<T, ToolError>,
+    ) -> Result<Result<T, String>, ToolError> {
+        let value = body()?;
+        // Stopped, asked, followed — still held, so where it goes from there
+        // (a redirect to a third host) is stopped and asked too.
+        for _ in 0..3 {
+            let Some(stopped) = self.take_stopped(call)? else { return Ok(Ok(value)) };
+            let Some(url) = Url::parse(&stopped.address) else {
+                return Ok(Err(
+                    "The page tried to go to an address that can't be read: it was stopped."
+                        .to_owned(),
+                ));
+            };
+            self.allowed(call, &url, "follow the page where its step sent it")?;
+            let method = stopped.method.to_uppercase();
+            if method != "GET" {
+                let host = agent_hosts::host_of(&url).unwrap_or_default();
+                return Ok(Err(agent_hosts::repeat_after_allowing(&host, &method)));
+            }
+            self.ask(call, Ask::Follow(stopped))?;
+            std::thread::sleep(SETTLE);
+            self.loaded(call, LOAD)?;
+        }
+        Ok(match self.take_stopped(call)? {
+            None => Ok(value),
+            Some(_) => {
+                Err("The page kept sending itself to other hosts: stopped after three.".to_owned())
+            }
+        })
+    }
+
+    fn take_stopped(&self, call: &Call) -> Result<Option<Stopped>, ToolError> {
+        match self.ask(call, Ask::TakeStopped)? {
+            Reply::Stopped(stopped) => Ok(stopped),
+            _ => Ok(None),
+        }
     }
 
     fn no_element(element: &str) -> ToolError {
@@ -492,19 +621,11 @@ impl Tools {
 
     /// After an action: what the page shows once it settled.
     fn settled(&self, call: &Call, ask: Ask) -> Result<Answer, ToolError> {
-        let missing = match self.ask(call, ask)? {
-            Reply::Value(said) => said == "missing",
-            _ => false,
+        let action = || {
+            let missing = matches!(self.ask(call, ask)?, Reply::Value(said) if said == "missing");
+            if missing { Err(Self::no_element(text_of(call, "ref"))) } else { Ok(()) }
         };
-        if missing {
-            let element = text_of(call, "ref");
-            return Err(ToolError::refused(format!(
-                "No element {element} on the page: take a new browser_snapshot for its refs."
-            )));
-        }
-        std::thread::sleep(SETTLE);
-        self.loaded(call, SETTLED_LOAD)?;
-        self.snapshot(call)
+        self.after(call, action, |()| None)
     }
 
     fn element_script(
@@ -567,13 +688,19 @@ impl Tools {
                 let url = url_from_typed(typed, engine)
                     .ok_or_else(|| ToolError::arguments(format!("Not a URL: {typed}")))?;
                 self.allowed(call, &url, "open a page")?;
-                self.ask(call, Ask::Load(url.as_str().to_owned()))?;
-                std::thread::sleep(SETTLE);
-                if !self.loaded(call, LOAD)? {
-                    return Err(ToolError::refused(format!(
-                        "The page didn't load within {} s.",
-                        LOAD.as_secs()
-                    )));
+                let went = self.holding(call, || {
+                    self.ask(call, Ask::Load(url.as_str().to_owned()))?;
+                    std::thread::sleep(SETTLE);
+                    if !self.loaded(call, LOAD)? {
+                        return Err(ToolError::refused(format!(
+                            "The page didn't load within {} s.",
+                            LOAD.as_secs()
+                        )));
+                    }
+                    Ok(())
+                })?;
+                if let Err(said) = went {
+                    return Ok(Answer::text(said));
                 }
                 self.snapshot(call)
             }
@@ -603,18 +730,22 @@ impl Tools {
                 let checked =
                     agent::scroll_arguments(call.arguments()).map_err(ToolError::arguments)?;
                 self.needs_page(call, "scroll the page")?;
-                let place = self.object(call, Ask::Run(agent::script(agent::SCROLL, &checked)))?;
-                if place.get("missing") == Some(&Value::Bool(true)) {
-                    return Err(Self::no_element(text_of(call, "ref")));
-                }
-                let number = |name: &str| place.get(name).and_then(Value::as_f64).unwrap_or(0.0);
-                let place = agent::ScrollPlace {
-                    x: number("x"),
-                    y: number("y"),
-                    max_x: number("maxX"),
-                    max_y: number("maxY"),
+                let scroll = || {
+                    let place =
+                        self.object(call, Ask::Run(agent::script(agent::SCROLL, &checked)))?;
+                    if place.get("missing") == Some(&Value::Bool(true)) {
+                        return Err(Self::no_element(text_of(call, "ref")));
+                    }
+                    let number =
+                        |name: &str| place.get(name).and_then(Value::as_f64).unwrap_or(0.0);
+                    Ok(agent::ScrollPlace {
+                        x: number("x"),
+                        y: number("y"),
+                        max_x: number("maxX"),
+                        max_y: number("maxY"),
+                    })
                 };
-                self.after(call, Some(place.described()))
+                self.after(call, scroll, |place| Some(place.described()))
             }
             "browser_press" => {
                 let typed = call.needs_text("key")?;
@@ -627,14 +758,16 @@ impl Tools {
                 self.needs_page(call, "press a key in the page")?;
                 let mut arguments = key.arguments();
                 arguments.insert("ref".into(), json!(element));
-                let said =
-                    self.object(call, Ask::Run(agent::script(agent::PRESS_KEY, &arguments)))?;
-                if said.get("missing") == Some(&Value::Bool(true)) {
-                    return Err(Self::no_element(element));
-                }
-                let did = said.get("did").and_then(Value::as_str).unwrap_or_default();
-                let did = if did.is_empty() { String::new() } else { format!(" ({did})") };
-                self.after(call, Some(format!("Pressed {typed}{did}.")))
+                let press = || {
+                    let said =
+                        self.object(call, Ask::Run(agent::script(agent::PRESS_KEY, &arguments)))?;
+                    if said.get("missing") == Some(&Value::Bool(true)) {
+                        return Err(Self::no_element(element));
+                    }
+                    let did = said.get("did").and_then(Value::as_str).unwrap_or_default();
+                    Ok(if did.is_empty() { String::new() } else { format!(" ({did})") })
+                };
+                self.after(call, press, |did| Some(format!("Pressed {typed}{did}.")))
             }
             "browser_select" => {
                 let element = call.needs_text("ref")?.to_owned();
@@ -648,16 +781,23 @@ impl Tools {
                 let mut arguments = Map::new();
                 arguments.insert("ref".into(), json!(element));
                 arguments.insert("values".into(), json!(values));
-                let said = self.object(call, Ask::Run(agent::script(agent::SELECT, &arguments)))?;
-                select_refusal(&element, &said)?;
-                let chosen: Vec<String> = said
-                    .get("chosen")
-                    .and_then(Value::as_array)
-                    .map(|it| {
-                        it.iter().filter_map(Value::as_str).map(|it| format!("“{it}”")).collect()
-                    })
-                    .unwrap_or_default();
-                self.after(call, Some(format!("Chose {}.", chosen.join(", "))))
+                let choose = || {
+                    let said =
+                        self.object(call, Ask::Run(agent::script(agent::SELECT, &arguments)))?;
+                    select_refusal(&element, &said)?;
+                    let chosen: Vec<String> = said
+                        .get("chosen")
+                        .and_then(Value::as_array)
+                        .map(|it| {
+                            it.iter()
+                                .filter_map(Value::as_str)
+                                .map(|it| format!("“{it}”"))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    Ok(chosen)
+                };
+                self.after(call, choose, |chosen| Some(format!("Chose {}.", chosen.join(", "))))
             }
             "browser_back" => {
                 self.needs_page(call, "go back on the page")?;
@@ -676,12 +816,20 @@ impl Tools {
                 if let Some(url) = &url {
                     self.allowed(call, url, "open a page")?;
                 }
-                self.ask(call, Ask::Open(url.as_ref().map(|it| it.as_str().to_owned())))?;
+                let opened = self.holding(call, || {
+                    self.ask(call, Ask::Open(url.as_ref().map(|it| it.as_str().to_owned())))?;
+                    if url.is_some() {
+                        std::thread::sleep(SETTLE);
+                        self.loaded(call, LOAD)?;
+                    }
+                    Ok(())
+                })?;
+                if let Err(said) = opened {
+                    return Ok(Answer::text(said));
+                }
                 if url.is_none() {
                     return Ok(Answer::text(self.pages(call)?));
                 }
-                std::thread::sleep(SETTLE);
-                self.loaded(call, LOAD)?;
                 self.snapshot(call)
             }
             "browser_tab_close" => {

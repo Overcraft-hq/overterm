@@ -14,6 +14,27 @@ struct Pages {
     list: Vec<PageNow>,
     active: Option<usize>,
     asked: Vec<Ask>,
+    /// How many calls hold the guard.
+    holds: i32,
+    /// Where pressing e2 sends the page, then where each followed page
+    /// sends it next: stopped while held.
+    sends: Vec<(String, String)>,
+    stopped: Option<Stopped>,
+}
+
+impl Pages {
+    /// The page sends itself on: stopped where held, else gone there.
+    fn send(&mut self) {
+        if self.sends.is_empty() {
+            return;
+        }
+        let (address, method) = self.sends.remove(0);
+        if self.holds > 0 {
+            self.stopped = Some(Stopped { address, method, page: 0 });
+        } else if let Some(at) = self.active {
+            self.list[at] = titled(&address);
+        }
+    }
 }
 
 /// A browser in memory: a load lands at once, a page is titled by its path.
@@ -34,7 +55,7 @@ fn titled(address: &str) -> PageNow {
 impl Browse for Fake {
     fn ask(&self, _: &Call, ask: Ask) -> Result<Reply, ToolError> {
         let mut pages = self.0.lock().unwrap();
-        if !matches!(ask, Ask::Page | Ask::Pages) {
+        if !matches!(ask, Ask::Page | Ask::Pages | Ask::TakeStopped) {
             pages.asked.push(ask.clone());
         }
         let current = pages.active.and_then(|at| pages.list.get(at)).cloned();
@@ -67,6 +88,30 @@ impl Browse for Fake {
                 Reply::Done
             }
             Ask::Back | Ask::Reload => Reply::Done,
+            Ask::Hold(allows) => {
+                // What the guard allows is the gate's: this machine, not elsewhere.
+                assert!((allows.0)("http://localhost:3000/"));
+                assert!(!(allows.0)("https://unasked.test/"));
+                pages.holds += 1;
+                Reply::Done
+            }
+            Ask::Release(after) => {
+                assert_eq!(after, agent_hosts::GUARD_TAIL);
+                pages.holds -= 1;
+                Reply::Done
+            }
+            Ask::TakeStopped => Reply::Stopped(pages.stopped.take()),
+            Ask::Follow(stopped) => {
+                if let Some(at) = pages.active {
+                    pages.list[at] = titled(&stopped.address);
+                }
+                pages.send();
+                Reply::Done
+            }
+            Ask::Run(script) if script.contains("const ref = \"e2\"") => {
+                pages.send();
+                Reply::Value("ok".into())
+            }
             Ask::Run(script) if script.contains("const selector = 'a[href]") => {
                 let page = current.unwrap_or_default();
                 let elements = [
@@ -133,7 +178,7 @@ fn an_agent_opens_a_page_on_this_machine_and_reads_it() {
         read,
         "Page: shop\nURL: http://localhost:3000/shop\n\nControls (use the ref):\n- [e1] button “Save”\n\nText:\nHello"
     );
-    assert_eq!(fake.asked()[0], Ask::Load("http://localhost:3000/shop".into()));
+    assert_eq!(fake.asked()[1], Ask::Load("http://localhost:3000/shop".into()));
     // Asked as its tool, never about the host: this machine's is on the list.
     assert_eq!(*asked.lock().unwrap(), ["Let the agent open a page in the browser?"]);
 
@@ -255,4 +300,93 @@ fn scrolling_pressing_choosing_and_waiting() {
     );
     let nothing = trial.call("browser_wait", json!({}));
     assert!(nothing.is_err_and(|it| it.contains("needs something to wait for")));
+}
+
+/// The fake's pages, sending the page on as `sends` says when e2 is pressed.
+fn sending(fake: &Fake, sends: &[(&str, &str)]) {
+    let mut pages = fake.0.lock().unwrap();
+    pages.sends = sends.iter().map(|(a, m)| ((*a).to_owned(), (*m).to_owned())).collect();
+}
+
+fn follows(fake: &Fake) -> Vec<String> {
+    let asked = fake.asked().into_iter();
+    asked.filter_map(|it| if let Ask::Follow(it) = it { Some(it.address) } else { None }).collect()
+}
+
+#[test]
+fn a_page_an_agent_sends_to_another_host_is_stopped_then_asked() {
+    let fake = Fake::default();
+    let titles = Arc::new(Mutex::new(Vec::new()));
+    let seen = titles.clone();
+    let trial = trial(&fake, move |request| {
+        seen.lock().unwrap().push(request.question.title.clone());
+        if request.question.title.contains("declined.test") {
+            return Person::No;
+        }
+        Person::Yes(String::new())
+    });
+    trial.call("browser_navigate", json!({"url": "localhost:3000/"})).unwrap();
+    assert_eq!(fake.0.lock().unwrap().holds, 0, "the navigate held and let go");
+
+    // Allowed: the GET it stopped is followed, and the agent reads that page.
+    sending(&fake, &[("https://elsewhere.test/a?t=1", "GET")]);
+    let read = trial.call("browser_click", json!({"ref": "e2"})).unwrap();
+    assert!(read.starts_with("Page: a?t=1\nURL: https://elsewhere.test/a?t=1"), "{read}");
+    assert_eq!(follows(&fake), ["https://elsewhere.test/a?t=1"]);
+    let asked = titles.lock().unwrap().clone();
+    assert!(asked.contains(&"Let the agent's browser use elsewhere.test?".to_owned()), "{asked:?}");
+    assert_eq!(fake.0.lock().unwrap().holds, 0);
+
+    // A form's POST: nothing was sent, so the agent does it again.
+    sending(&fake, &[("https://posted.test/form", "post")]);
+    trial.call("browser_navigate", json!({"url": "localhost:3000/"})).unwrap();
+    let posted = trial.call("browser_click", json!({"ref": "e2"})).unwrap();
+    assert_eq!(
+        posted,
+        "The page tried to POST to posted.test, which wasn't allowed yet: it was stopped before anything was sent. The person has allowed posted.test now — do the same again."
+    );
+    assert_eq!(follows(&fake).len(), 1, "a POST is never followed");
+
+    // Declined: refused, nothing followed, the guard let go all the same.
+    sending(&fake, &[("https://declined.test/", "GET")]);
+    let refused = trial.call("browser_click", json!({"ref": "e2"}));
+    assert!(refused.is_err_and(|it| it.contains("didn't allow declined.test")));
+    assert_eq!(follows(&fake).len(), 1);
+    assert_eq!(fake.0.lock().unwrap().holds, 0);
+
+    // A page that keeps sending itself on: three followed, then stopped.
+    sending(
+        &fake,
+        &[
+            ("http://localhost:3000/1", "GET"),
+            ("http://localhost:3000/2", "GET"),
+            ("http://localhost:3000/3", "GET"),
+            ("http://localhost:3000/4", "GET"),
+        ],
+    );
+    let kept = trial.call("browser_click", json!({"ref": "e2"})).unwrap();
+    assert_eq!(kept, "The page kept sending itself to other hosts: stopped after three.");
+    assert_eq!(follows(&fake).len(), 4);
+}
+
+#[test]
+fn a_page_sent_on_between_calls_isnt_held() {
+    let fake = Fake::default();
+    let trial = trial(&fake, |_| Person::Yes(String::new()));
+    trial.call("browser_navigate", json!({"url": "localhost:3000/"})).unwrap();
+    let held: Vec<_> = fake
+        .asked()
+        .into_iter()
+        .filter(|it| matches!(it, Ask::Hold(_) | Ask::Release(_)))
+        .collect();
+    assert_eq!(held.len(), 2, "{held:?}");
+    // Only reads: nothing held.
+    trial.call("browser_snapshot", json!({})).unwrap();
+    trial.call("browser_tabs", json!({})).unwrap();
+    let after: Vec<_> = fake
+        .asked()
+        .into_iter()
+        .filter(|it| matches!(it, Ask::Hold(_) | Ask::Release(_)))
+        .collect();
+    assert_eq!(after.len(), 2);
 }

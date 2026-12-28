@@ -17,6 +17,8 @@
 #[cfg(target_os = "macos")]
 mod mac;
 
+use std::rc::Rc;
+
 use futures::channel::mpsc::UnboundedSender;
 use futures::channel::oneshot;
 use raw_window_handle::HasWindowHandle;
@@ -81,7 +83,16 @@ pub enum Event {
     Failed { address: String, error: String },
     /// A load started, or one ended.
     Changed,
+    /// A navigation of the page's own (a link, a form, a script, a server's
+    /// redirect) that its guard said no to, stopped before it was sent: the
+    /// address and the request's method.
+    Stopped { address: String, method: String },
 }
+
+/// What a page's own main-frame navigations may go to while an agent's call
+/// runs: asked of each before its request leaves. A load asked for with
+/// [`WebView::load`] is the person's and never asked.
+pub type Guard = Rc<dyn Fn(&str) -> bool>;
 
 /// A script's answer: its value as JSON, or the page's error.
 pub type Answer = Result<String, String>;
@@ -122,12 +133,30 @@ impl WebView {
         }
     }
 
-    /// Goes to an address, which is taken as it is.
+    /// Goes to an address, which is taken as it is: the person's load (or
+    /// one checked for them), which a guard never holds.
     pub fn load(&self, address: &str) {
         #[cfg(target_os = "macos")]
-        self.inner.load(address);
+        self.inner.load(address, true);
         #[cfg(not(target_os = "macos"))]
         let _ = address;
+    }
+
+    /// Goes to an address as the page itself would — a popup's, a stopped
+    /// navigation followed once allowed: held by a guard as the page's own are.
+    pub fn load_as_page(&self, address: &str) {
+        #[cfg(target_os = "macos")]
+        self.inner.load(address, false);
+        #[cfg(not(target_os = "macos"))]
+        let _ = address;
+    }
+
+    /// Holds the page's own navigations to what `guard` allows, or lets go.
+    pub fn guard(&self, guard: Option<Guard>) {
+        #[cfg(target_os = "macos")]
+        self.inner.guard(guard);
+        #[cfg(not(target_os = "macos"))]
+        let _ = guard;
     }
 
     /// A page of its own text, at `base`.

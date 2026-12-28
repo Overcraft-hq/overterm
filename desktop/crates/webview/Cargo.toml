@@ -11,6 +11,8 @@ workspace = true
 
 [dependencies]
 futures.workspace = true
+# What a page's guard stops: the pure rule.
+overterm-browser = { path = "../../../core/crates/browser" }
 raw-window-handle.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]

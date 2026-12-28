@@ -1,7 +1,7 @@
 //! WebKit's view, over GPUI's in the same window.
 #![allow(unsafe_code, reason = "WebKit is Objective-C")]
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use futures::channel::mpsc::UnboundedSender;
 use futures::channel::oneshot;
@@ -13,16 +13,29 @@ use objc2_foundation::{
     NSDictionary, NSError, NSPoint, NSRect, NSSize, NSString, NSURL, NSURLRequest,
 };
 use objc2_web_kit::{
-    WKContentWorld, WKNavigation, WKNavigationAction, WKNavigationDelegate, WKUIDelegate,
-    WKWebView, WKWebViewConfiguration, WKWebsiteDataStore, WKWindowFeatures,
+    WKContentWorld, WKNavigation, WKNavigationAction, WKNavigationActionPolicy,
+    WKNavigationDelegate, WKUIDelegate, WKWebView, WKWebViewConfiguration, WKWebsiteDataStore,
+    WKWindowFeatures,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-use crate::{Answer, Config, Event, Place, State, Store, World};
+use overterm_browser::agent_hosts::{is_personal, stops};
 
-/// What the page's two delegates tell.
+use crate::{Answer, Config, Event, Guard, Place, State, Store, World};
+
+/// What the page's two delegates tell, and what its policy keeps.
 pub struct Told {
     tell: UnboundedSender<Event>,
+    /// While an agent's call runs: what the page's own navigations may go to.
+    guard: RefCell<Option<Guard>>,
+    /// The person's load (`load`), until its main-frame navigation is asked.
+    person: RefCell<Option<String>>,
+    /// The address the page last committed to, and one the guard stopped:
+    /// WebKit leaves a cancelled redirect's target as its address, so a page
+    /// that never loaded there would say it had. Until the next load
+    /// starts, the page is where it committed.
+    committed: RefCell<String>,
+    stopped_at: RefCell<Option<String>>,
 }
 
 define_class!(
@@ -39,6 +52,24 @@ define_class!(
         #[unsafe(method(webView:didStartProvisionalNavigation:))]
         fn started(&self, _: &WKWebView, _: Option<&WKNavigation>) {
             let _ = self.ivars().tell.unbounded_send(Event::Changed);
+        }
+
+        #[unsafe(method(webView:didCommitNavigation:))]
+        fn committed(&self, view: &WKWebView, _: Option<&WKNavigation>) {
+            let told = self.ivars();
+            told.committed.replace(address_of(view));
+            told.stopped_at.replace(None);
+        }
+
+        #[unsafe(method(webView:decidePolicyForNavigationAction:decisionHandler:))]
+        fn decide(
+            &self,
+            _: &WKWebView,
+            action: &WKNavigationAction,
+            decision: &block2::DynBlock<dyn Fn(WKNavigationActionPolicy)>,
+        ) {
+            let policy = self.policy(action);
+            decision.call((policy,));
         }
 
         #[unsafe(method(webView:didFinishNavigation:))]
@@ -79,14 +110,53 @@ define_class!(
 
 impl Delegate {
     fn new(tell: UnboundedSender<Event>, main: MainThreadMarker) -> Retained<Self> {
-        let this = Self::alloc(main).set_ivars(Told { tell });
+        let told = Told {
+            tell,
+            guard: RefCell::new(None),
+            person: RefCell::new(None),
+            committed: RefCell::new(String::new()),
+            stopped_at: RefCell::new(None),
+        };
+        let this = Self::alloc(main).set_ivars(told);
         // SAFETY: NSObject's own initialiser.
         unsafe { msg_send![super(this), init] }
     }
 
+    /// An agent's step sending the page to a host it may not use: stopped
+    /// here, before the request leaves — a link, a form's POST, a script, a
+    /// server's redirect alike. A frame inside the page isn't the page.
+    fn policy(&self, action: &WKNavigationAction) -> WKNavigationActionPolicy {
+        // SAFETY: the action's frame and request, read on the main thread.
+        let (main_frame, address, method) = unsafe {
+            let main_frame = action.targetFrame().is_none_or(|it| it.isMainFrame());
+            let request = action.request();
+            let address = request.URL().and_then(|it| it.absoluteString()).map(|it| it.to_string());
+            let method = request.HTTPMethod().map_or_else(|| "GET".to_owned(), |it| it.to_string());
+            (main_frame, address, method)
+        };
+        let told = self.ivars();
+        // The person's load, its first main-frame navigation: theirs, never held.
+        let asked = if main_frame { told.person.take() } else { told.person.borrow().clone() };
+        let Some(address) = address else { return WKNavigationActionPolicy::Allow };
+        let personal = main_frame && is_personal(asked.as_deref(), &address);
+        let guard = told.guard.borrow().clone();
+        let stopped = stops(guard.is_some(), main_frame, personal, || {
+            guard.as_ref().is_some_and(|allows| allows(&address))
+        });
+        if !stopped {
+            return WKNavigationActionPolicy::Allow;
+        }
+        told.stopped_at.replace(Some(address.clone()));
+        let _ = told.tell.unbounded_send(Event::Stopped { address, method });
+        WKNavigationActionPolicy::Cancel
+    }
+
     fn fail(&self, view: &WKWebView, error: &NSError) {
         // NSURLErrorCancelled: another load took its place, or it was stopped.
-        if error.code() == -999 {
+        // WebKit's 102 is a load its policy stopped (the guard's): nothing to
+        // show either.
+        let policy = error.code() == 102 && error.domain().to_string() == "WebKitErrorDomain";
+        if error.code() == -999 || policy {
             let _ = self.ivars().tell.unbounded_send(Event::Changed);
             return;
         }
@@ -153,7 +223,10 @@ impl Page {
         Some(Self { view, host, delegate, main })
     }
 
-    pub fn load(&self, address: &str) {
+    pub fn load(&self, address: &str, personal: bool) {
+        let told = self.delegate.ivars();
+        told.person.replace(personal.then(|| address.to_owned()));
+        told.stopped_at.replace(None);
         let Some(url) = NSURL::URLWithString(&NSString::from_str(address)) else {
             let error = "The address can't be read.".to_owned();
             let event = Event::Failed { address: address.to_owned(), error };
@@ -163,6 +236,10 @@ impl Page {
         let request = NSURLRequest::requestWithURL(&url);
         // SAFETY: on the main thread.
         let _ = unsafe { self.view.loadRequest(&request) };
+    }
+
+    pub fn guard(&self, guard: Option<Guard>) {
+        self.delegate.ivars().guard.replace(guard);
     }
 
     pub fn load_html(&self, html: &str, base: Option<&str>) {
@@ -236,7 +313,7 @@ impl Page {
         unsafe {
             State {
                 title: self.view.title().map(|it| it.to_string()).unwrap_or_default(),
-                address: address_of(&self.view),
+                address: self.address(),
                 is_loading: self.view.isLoading(),
                 progress: self.view.estimatedProgress(),
                 can_go_back: self.view.canGoBack(),
@@ -244,6 +321,16 @@ impl Page {
                 has_keyboard: self.has_keyboard(),
             }
         }
+    }
+
+    /// Where the page is, but never where the guard stopped it.
+    fn address(&self) -> String {
+        let told = self.delegate.ivars();
+        let now = address_of(&self.view);
+        if told.stopped_at.borrow().as_deref() == Some(now.as_str()) {
+            return told.committed.borrow().clone();
+        }
+        now
     }
 
     pub fn evaluate(&self, script: &str, tell: oneshot::Sender<Answer>) {

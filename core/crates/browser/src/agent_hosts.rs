@@ -203,3 +203,154 @@ impl Gate {
         Some(if allowed { Verdict::Go } else { Verdict::Refused(declined(host)) })
     }
 }
+
+/// A main-frame navigation an agent's call set off that its hosts didn't
+/// allow, stopped before it was sent (Swift's `BlockedNavigation`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stopped {
+    pub address: String,
+    /// GET is loaded again once allowed; anything else (a form's POST)
+    /// only the agent can send again.
+    pub method: String,
+    /// The page it was stopped in, where it is followed.
+    pub page: u64,
+}
+
+/// One tab's guard while agents' calls run (Swift's `BrowserWorkspace`
+/// `holdAgentGuard` and its fields): how many calls hold it, the pages it
+/// holds — the one a call acts on and those opened while it runs — and what
+/// it stopped, by page. A load the person asked for is never held; that is
+/// the page's to tell ([`is_personal`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NavigationGuard {
+    holds: usize,
+    pages: HashSet<u64>,
+    stopped: HashMap<u64, Stopped>,
+}
+
+impl NavigationGuard {
+    /// A call begins, acting on `active`. A hold over none forgets what an
+    /// earlier one stopped after its call: stale.
+    pub fn hold(&mut self, active: Option<u64>) {
+        if self.holds == 0 {
+            self.stopped.clear();
+            self.pages.clear();
+        }
+        self.holds += 1;
+        self.pages.extend(active);
+    }
+
+    /// One hold ends (its tail over); the last lets go of every page.
+    pub fn release(&mut self) {
+        self.holds = self.holds.saturating_sub(1);
+        if self.holds == 0 {
+            self.pages.clear();
+        }
+    }
+
+    pub fn is_holding(&self) -> bool {
+        self.holds > 0
+    }
+
+    /// A page made while a call runs — one it opened, a popup of a page — is
+    /// held as the page the call acts on.
+    pub fn opened(&mut self, page: u64) {
+        if self.holds > 0 {
+            self.pages.insert(page);
+        }
+    }
+
+    /// Whether `page`'s own navigations are held now.
+    pub fn holds(&self, page: u64) -> bool {
+        self.holds > 0 && self.pages.contains(&page)
+    }
+
+    /// The page told of a navigation it stopped.
+    pub fn stopped(&mut self, stopped: Stopped) {
+        self.stopped.insert(stopped.page, stopped);
+    }
+
+    /// What it stopped last in `page`, once.
+    pub fn take(&mut self, page: Option<u64>) -> Option<Stopped> {
+        self.stopped.remove(&page?)
+    }
+
+    /// The page is gone: nothing of it is held.
+    pub fn forget(&mut self, page: u64) {
+        self.pages.remove(&page);
+        self.stopped.remove(&page);
+    }
+}
+
+/// Whether a main-frame navigation to `address` is the load the person (or
+/// an agent's checked navigate) asked for: the first one after it, to the
+/// same host and port — never held.
+pub fn is_personal(asked: Option<&str>, address: &str) -> bool {
+    let place = |it: &str| Url::parse(it).map(|it| (it.host(), it.port()));
+    asked.is_some_and(|asked| place(asked).is_some() && place(asked) == place(address))
+}
+
+/// Whether the page's policy stops a navigation: a guard is on, it is the
+/// main frame's (a frame's, a fetch's or an image's request isn't a
+/// navigation of the page), not the person's own load, and the guard says
+/// no to it.
+pub fn stops(
+    guarded: bool,
+    main_frame: bool,
+    personal: bool,
+    allowed: impl FnOnce() -> bool,
+) -> bool {
+    guarded && main_frame && !personal && !allowed()
+}
+
+#[cfg(test)]
+mod guard_tests {
+    use super::*;
+
+    #[test]
+    fn a_guard_holds_its_pages_while_calls_run() {
+        let mut guard = NavigationGuard::default();
+        assert!(!guard.holds(1));
+        guard.hold(Some(1));
+        guard.hold(None);
+        guard.opened(2);
+        assert!(guard.holds(1) && guard.holds(2) && !guard.holds(3));
+        guard.stopped(Stopped { address: "https://a.test/".into(), method: "GET".into(), page: 2 });
+        assert_eq!(guard.take(Some(1)), None);
+        assert_eq!(guard.take(Some(2)).map(|it| it.page), Some(2));
+        assert_eq!(guard.take(Some(2)), None, "once");
+        // Nested: the first release keeps it.
+        guard.release();
+        assert!(guard.holds(1));
+        guard.stopped(Stopped {
+            address: "https://b.test/".into(),
+            method: "POST".into(),
+            page: 1,
+        });
+        guard.release();
+        assert!(!guard.holds(1) && !guard.is_holding());
+        guard.opened(4);
+        assert!(!guard.holds(4), "nothing is held between calls");
+        // A new hold over none: what the last stopped is stale.
+        guard.hold(Some(1));
+        assert_eq!(guard.take(Some(1)), None);
+        guard.forget(1);
+        assert!(!guard.holds(1));
+        guard.release();
+        guard.release();
+        assert!(!guard.is_holding());
+    }
+
+    #[test]
+    fn the_persons_load_and_frames_are_never_stopped() {
+        assert!(is_personal(Some("http://localhost:3000/a"), "http://localhost:3000/b"));
+        assert!(!is_personal(Some("http://localhost:3000/a"), "http://localhost:3001/a"));
+        assert!(!is_personal(Some("http://localhost:3000/a"), "https://example.test/"));
+        assert!(!is_personal(None, "http://localhost:3000/"));
+        assert!(stops(true, true, false, || false));
+        assert!(!stops(true, true, false, || true));
+        assert!(!stops(true, false, false, || false), "a frame");
+        assert!(!stops(true, true, true, || false), "the person's");
+        assert!(!stops(false, true, false, || false), "no call runs");
+    }
+}
