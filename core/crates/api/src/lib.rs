@@ -9,6 +9,7 @@ pub mod curl;
 pub mod discovery;
 pub mod example;
 pub mod graphql;
+pub mod graphql_format;
 pub mod grpc;
 pub mod http_file;
 pub mod import;

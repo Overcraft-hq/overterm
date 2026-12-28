@@ -15,6 +15,8 @@ serde_json.workspace = true
 regex.workspace = true
 saphyr-parser.workspace = true
 sha2.workspace = true
+# GraphQL's Prettify reads a document by characters, as Swift does.
+unicode-segmentation.workspace = true
 
 [lints]
 workspace = true
