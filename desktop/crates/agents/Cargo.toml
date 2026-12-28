@@ -7,17 +7,23 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+futures = { workspace = true, features = ["executor"] }
 gpui.workspace = true
 jiff.workspace = true
 overterm-activity = { path = "../../../core/crates/activity" }
 overterm-agents = { path = "../../../core/crates/agents" }
 overterm-chart-view = { path = "../chart-view" }
+# opencode keeps its conversations in one.
+overterm-database = { path = "../../../core/crates/database" }
+overterm-database-sqlite = { path = "../../../core/crates/database-sqlite" }
+overterm-field = { path = "../field" }
 overterm-inbox = { path = "../inbox" }
 overterm-info = { path = "../info" }
 overterm-layout = { path = "../../../core/crates/layout" }
 overterm-resource-list = { path = "../resource-list" }
 overterm-tasks-view = { path = "../tasks" }
 overterm-terminal = { path = "../terminal" }
+overterm-usage = { path = "../../../core/crates/usage" }
 overterm-window = { path = "../window" }
 
 [dev-dependencies]

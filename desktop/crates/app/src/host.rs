@@ -19,7 +19,7 @@ use gpui::{
 use overterm_activity::agent::Agent;
 use overterm_activity_page::{ACTIVITY, Activity, Link};
 use overterm_agents::start::Conversation;
-use overterm_agents_view::{AGENTS, Agents, Shows};
+use overterm_agents_view::{AGENTS, Agents, SESSION, SESSIONS, Shows};
 use overterm_disk_page::{DISK, Disk};
 use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
@@ -52,8 +52,20 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 10] =
-    [&FILES, &TAB_LIST, &INBOX, &AGENTS, &COMPARISON, &ACTIVITY, &DISK, &KUBERNETES, &ROOTS, &PLAN];
+pub static PANELS: [&About; 12] = [
+    &FILES,
+    &TAB_LIST,
+    &SESSIONS,
+    &INBOX,
+    &AGENTS,
+    &COMPARISON,
+    &ACTIVITY,
+    &DISK,
+    &KUBERNETES,
+    &ROOTS,
+    &PLAN,
+    &SESSION,
+];
 
 impl Host for Editing {
     fn terminal(
@@ -169,6 +181,8 @@ impl Host for Editing {
             source: Rc::new(Glance(self.clone())),
         };
         let agents = Agents::new(reads, board, cx);
+        let earlier = Rc::new(crate::earlier::Earlier::new(self.clone()));
+        let (sessions, session) = overterm_agents_view::earlier(earlier, window, cx);
         let home = self.launch.platform.folders().path(Folder::Home).to_owned();
         let types: overterm_kubernetes::Types = Rc::new(move |workspace, line, window, cx| {
             type_in(workspace, home.clone(), line, false, window, cx);
@@ -188,6 +202,7 @@ impl Host for Editing {
         vec![
             Rc::new(files),
             Rc::new(TabList::new(cx)),
+            Rc::new(sessions),
             Rc::new(Inbox::showing(left_behind, cx)),
             Rc::new(agents),
             Rc::new(comparison),
@@ -196,6 +211,7 @@ impl Host for Editing {
             Rc::new(kubernetes),
             Rc::new(roots),
             Rc::new(plans),
+            Rc::new(session),
         ]
     }
 

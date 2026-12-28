@@ -4584,6 +4584,7 @@ dependencies = [
 name = "overterm-agents-view"
 version = "0.0.0"
 dependencies = [
+ "futures",
  "ghostty-config",
  "gpui",
  "gpui_platform_apple",
@@ -4593,6 +4594,9 @@ dependencies = [
  "overterm-activity",
  "overterm-agents",
  "overterm-chart-view",
+ "overterm-database",
+ "overterm-database-sqlite",
+ "overterm-field",
  "overterm-fonts",
  "overterm-inbox",
  "overterm-info",
@@ -4601,6 +4605,7 @@ dependencies = [
  "overterm-tasks",
  "overterm-tasks-view",
  "overterm-terminal",
+ "overterm-usage",
  "overterm-window",
  "serde_json",
  "tempfile",

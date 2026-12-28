@@ -1,11 +1,12 @@
 //! Windows whose terminals have no programs, on a made-up computer whose agents write
 //! their logs into a folder of the test's own.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use ghostty_config::Action;
@@ -19,6 +20,7 @@ use overterm_activity::made::{Bullets, Computer, Program};
 use overterm_activity::process::Os;
 use overterm_activity::sampler::Sampler;
 use overterm_agents::card::{Agent, Card};
+use overterm_agents::conversations::Listed;
 use overterm_info::{Logs, Readings};
 use overterm_layout::TabId;
 use overterm_tasks::Task as Begun;
@@ -29,6 +31,11 @@ use serde_json::{Value, json};
 
 use crate::cards::{Cards, Shows, Source};
 use crate::page::{AGENTS, Agents, Page, Reads};
+use crate::reader::Reader;
+use crate::sessions::{self, List, Lists};
+use crate::transcript::Transcript;
+
+mod earlier;
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
@@ -63,6 +70,12 @@ struct Names {
     tags: RefCell<HashMap<EntityId, Arc<str>>>,
     left: RefCell<HashMap<TabId, usize>>,
     shown: RefCell<Vec<Shows>>,
+    /// Of the earlier conversations: the tab that one has, what was asked to go on, and
+    /// how often they were read.
+    runs: RefCell<HashMap<String, TabId>>,
+    goes: RefCell<Vec<(String, bool)>>,
+    reads: Cell<usize>,
+    is_off: Cell<bool>,
 }
 
 struct Told(Rc<Names>);
@@ -90,6 +103,38 @@ impl Source for Told {
     }
 }
 
+/// Of a repository with two worktrees.
+struct Kepts(Rc<Names>, Reader);
+
+impl Lists for Kepts {
+    fn is_on(&self, _: &App) -> bool {
+        !self.0.is_off.get()
+    }
+
+    fn read(
+        &self,
+        _: PathBuf,
+        most: usize,
+        stop: Arc<AtomicBool>,
+        cx: &mut App,
+    ) -> Task<sessions::Read> {
+        self.0.reads.set(self.0.reads.get() + 1);
+        let (reader, runs) = (self.1.clone(), self.0.runs.borrow().clone());
+        cx.background_executor().spawn(async move {
+            let places = ["/work/shop", "/work/shop-cart"];
+            let listing = reader.list(&places.map(str::to_owned), most, &stop);
+            let of = listing.conversations.iter().map(|it| runs.get(&it.id).copied());
+            let tabs = of.collect();
+            let places = places.map(PathBuf::from).to_vec();
+            sessions::Read { name: "shop".into(), places, listing, tabs }
+        })
+    }
+
+    fn goes_on(&self, it: Listed, in_new_tab: bool, _: &mut Window, _: &mut App) {
+        self.0.goes.borrow_mut().push((it.id, in_new_tab));
+    }
+}
+
 /// What the window asks of the app, with nothing of it but the page.
 struct Scripted {
     settings: TerminalSettings,
@@ -97,6 +142,8 @@ struct Scripted {
     readings: Entity<Readings>,
     logs: Logs,
     page: RefCell<Option<Entity<Page>>>,
+    reader: Reader,
+    earlier: RefCell<Option<(Entity<List>, Entity<Transcript>)>>,
 }
 
 impl Host for Scripted {
@@ -124,7 +171,7 @@ impl Host for Scripted {
         unreachable!("no file is opened here")
     }
 
-    fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
+    fn panels(&self, window: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let (board, _) = overterm_tasks_view::panels(Rc::new(Kept), cx);
         let reads = Reads {
             readings: self.readings.clone(),
@@ -133,7 +180,10 @@ impl Host for Scripted {
         };
         let page = Agents::new(reads, board, cx);
         self.page.replace(Some(page.0.clone()));
-        vec![Rc::new(page)]
+        let lists = Rc::new(Kepts(self.names.clone(), self.reader.clone()));
+        let (list, session) = sessions::earlier(lists, window, cx);
+        self.earlier.replace(Some((list.0.clone(), session.0.clone())));
+        vec![Rc::new(page), Rc::new(list), Rc::new(session)]
     }
 
     fn perform(&self, _: &Action, _: &Workspace, _: &mut App) {}
@@ -253,6 +303,8 @@ impl Stage {
             readings,
             logs: Logs::new(home.0.path().to_owned(), |_| None),
             page: RefCell::default(),
+            reader: Reader::new(home.0.path().to_owned(), |_| None),
+            earlier: RefCell::default(),
         });
         let made = host.clone();
         let window = cx.open_window(size(px(1_300.), px(900.)), |window, cx| {

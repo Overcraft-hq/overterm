@@ -10,7 +10,7 @@
 
 mod shown;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -44,7 +44,7 @@ use crate::agents::Agents;
 use crate::editing::Editing;
 use crate::host::types;
 
-pub use shown::Shown;
+pub use shown::{Shown, opens};
 
 /// So long do the setup and the agent wait for Terraform's providers. An init goes on behind
 /// them.
@@ -67,6 +67,14 @@ struct Files {
 impl Began {
     pub fn new(platform: &Platform) -> Self {
         Self { platform: platform.clone(), files: Arc::default() }
+    }
+
+    /// The worktrees of the tasks whose agents run behind their program's sandbox.
+    pub fn isolated(&self) -> Vec<PathBuf> {
+        self.files(|it| {
+            let all = it.tasks.all().iter().filter(|it| it.is_isolated && !it.is_archived());
+            all.map(|it| it.worktree.clone()).collect()
+        })
     }
 
     fn files<R>(&self, with: impl FnOnce(&mut Files) -> R) -> R {
@@ -359,7 +367,7 @@ fn say(workspace: &mut Workspace, words: String, window: &mut Window, cx: &mut C
     say_of("New Task", workspace, words, window, cx);
 }
 
-fn say_of(
+pub fn say_of(
     title: &'static str,
     workspace: &mut Workspace,
     words: String,

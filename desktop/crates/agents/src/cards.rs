@@ -122,7 +122,8 @@ struct Read {
 }
 
 /// Tells a reading that nobody waits for it any more.
-struct Stops(Arc<AtomicBool>);
+#[derive(Default)]
+pub(crate) struct Stops(pub Arc<AtomicBool>);
 
 impl Drop for Stops {
     fn drop(&mut self) {
@@ -301,9 +302,8 @@ impl Cards {
                 reads.push((tab, id, prints, terminal.shows()));
             }
         }
-        let (stop, logs, of) =
-            (Arc::new(AtomicBool::new(false)), self.logs.clone(), snapshot.clone());
-        let stops = Stops(stop.clone());
+        let (stops, logs, of) = (Stops::default(), self.logs.clone(), snapshot.clone());
+        let stop = stops.0.clone();
         // Not on the thread that draws.
         let read = cx.background_executor().spawn(async move {
             let screens = reads.into_iter().map(|(tab, id, prints, shows)| {

@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{App, Entity};
+use overterm_agents_view::Reader;
 use overterm_editor::{Files, Opener, Options, Others, Servers, Serving, VimMemory};
 use overterm_info::Logs;
 use overterm_kubernetes::Clusters;
@@ -74,6 +75,7 @@ pub struct Editing {
     pub clusters: Entity<Clusters>,
     /// Of the agents, for whoever tells what they used.
     pub logs: Logs,
+    pub earlier: Reader,
     #[cfg(target_os = "macos")]
     pub glance: Entity<Glance>,
 }
@@ -153,6 +155,7 @@ impl Editing {
         let disk = disk(&launch, &panes, &agents, cx);
         let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
+        let earlier = earlier(&launch.platform);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
         Self {
@@ -174,6 +177,7 @@ impl Editing {
             began,
             clusters,
             logs,
+            earlier,
             #[cfg(target_os = "macos")]
             glance,
         }
@@ -234,6 +238,7 @@ impl Editing {
         let disk = disk(&launch, &panes, &agents, cx);
         let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
+        let earlier = earlier(&launch.platform);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let checkouts = None;
         Self {
@@ -255,6 +260,7 @@ impl Editing {
             began,
             clusters,
             logs,
+            earlier,
             #[cfg(target_os = "macos")]
             glance,
         }
@@ -288,6 +294,13 @@ fn clusters(launch: &Launch, settings: &Entity<Settings>, cx: &mut App) -> Entit
     })
     .detach();
     clusters
+}
+
+/// What the agents have written down of their earlier conversations.
+fn earlier(platform: &Platform) -> Reader {
+    let home = platform.folders().path(Folder::Home).to_owned();
+    let environment = platform.environment();
+    Reader::new(home, move |name| environment.get(name).map(ToOwned::to_owned))
 }
 
 fn logs(platform: &Platform) -> Logs {

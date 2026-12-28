@@ -31,9 +31,54 @@ type Tell<'a> = &'a mut dyn FnMut(&mut Workspace, &mut Window, &mut Context<Work
 struct Drawn {
     cx: HeadlessAppContext,
     window: WindowHandle<Workspace>,
+    host: Rc<Scripted>,
+    home: Home,
+    theme: ChromeTheme,
 }
 
 impl Drawn {
+    fn new(dark: bool, width: f32) -> Option<Self> {
+        let Some(mut cx) = headless() else {
+            eprintln!("no pictures: nothing here can draw");
+            return None;
+        };
+        cx.update(|cx| overterm_fonts::register(|it| cx.text_system().add_fonts(it)).unwrap());
+        let mut settings = TerminalSettings::default();
+        if !dark {
+            let colors = &mut settings.colors;
+            std::mem::swap(&mut colors.background, &mut colors.foreground);
+        }
+        let theme = ChromeTheme::of_terminal(&settings);
+        let home = Home(tempfile::tempdir().unwrap());
+        let (computer, context) = computer(&home);
+        let readings = cx.update(|cx| Readings::made(cx, |wake| Sampler::made(&computer, wake)));
+        cx.update(|cx| readings.read(cx).sampler().set_context(context));
+        let host = Rc::new(Scripted {
+            settings: settings.clone(),
+            names: Rc::default(),
+            readings,
+            logs: Logs::new(home.0.path().to_owned(), |_| None),
+            page: RefCell::default(),
+            reader: Reader::new(home.0.path().to_owned(), |_| None),
+            earlier: RefCell::default(),
+        });
+        let made = host.clone();
+        let opened = cx.open_window(size(px(width), px(900.)), |window, cx| {
+            window.activate_window();
+            cx.new(|cx| Workspace::new(made, settings, true, window, cx))
+        });
+        Some(Self { window: opened.unwrap(), cx, host, home, theme })
+    }
+
+    fn until(&mut self, mut is_so: impl FnMut(&App) -> bool) {
+        let begun = std::time::Instant::now();
+        while !self.cx.update(|cx| is_so(cx)) {
+            assert!(begun.elapsed().as_secs() < 20, "in vain");
+            std::thread::sleep(Duration::from_millis(5));
+            self.cx.run_until_parked();
+        }
+    }
+
     fn draw(&mut self) {
         for _ in 0..3 {
             let draw = |_, window: &mut Window, cx: &mut App| {
@@ -67,35 +112,40 @@ impl Drawn {
     }
 }
 
-fn picture(dark: bool) {
-    let Some(mut cx) = headless() else {
-        eprintln!("no pictures: nothing here can draw");
-        return;
-    };
-    cx.update(|cx| overterm_fonts::register(|it| cx.text_system().add_fonts(it)).unwrap());
-    let mut settings = TerminalSettings::default();
-    if !dark {
-        let colors = &mut settings.colors;
-        std::mem::swap(&mut colors.background, &mut colors.foreground);
+fn save(picture: &image::RgbaImage, name: &str) {
+    if let Some(folder) = std::env::var_os("OVERTERM_PICTURES") {
+        std::fs::create_dir_all(&folder).unwrap();
+        picture.save(Path::new(&folder).join(name)).unwrap();
     }
-    let theme = ChromeTheme::of_terminal(&settings);
-    let home = Home(tempfile::tempdir().unwrap());
-    let (computer, context) = computer(&home);
-    let readings = cx.update(|cx| Readings::made(cx, |wake| Sampler::made(&computer, wake)));
-    cx.update(|cx| readings.read(cx).sampler().set_context(context));
-    let host = Rc::new(Scripted {
-        settings: settings.clone(),
-        names: Rc::default(),
-        readings,
-        logs: Logs::new(home.0.path().to_owned(), |_| None),
-        page: RefCell::default(),
-    });
-    let made = host.clone();
-    let opened = cx.open_window(size(px(1_240.), px(900.)), |window, cx| {
-        window.activate_window();
-        cx.new(|cx| Workspace::new(made, settings, true, window, cx))
-    });
-    let mut drawn = Drawn { window: opened.unwrap(), cx };
+}
+
+/// The earlier conversations beside a tab, and one of them read back.
+fn sessions_picture(dark: bool) {
+    let Some(mut drawn) = Drawn::new(dark, 1_500.0) else { return };
+    drawn.home.earlier();
+    let mut ids: Vec<TabId> = Vec::new();
+    drawn.tell(&mut |it, window, cx| ids.push(it.new_tab(window, cx)));
+    drawn.draw();
+    drawn.feed(ids[0], "\x1b]0;cart\x07\x1b]7;file:///work/shop\x07$ ");
+    drawn.host.names.runs.borrow_mut().insert(super::earlier::TAX.into(), ids[0]);
+    let list = drawn.host.earlier.borrow().as_ref().unwrap().clone();
+    if !drawn.cx.update(|cx| list.0.read(cx).is_shown) {
+        drawn.tell(&mut |it, window, cx| it.show_panel(sessions::SESSIONS.id, window, cx));
+    }
+    drawn.until(|cx| list.0.read(cx).read.is_some());
+    let shows = |_, window: &mut Window, cx: &mut App| {
+        list.0.update(cx, |it, cx| it.shows(0, window, cx));
+    };
+    drawn.cx.update_window(drawn.window.into(), shows).unwrap();
+    drawn.until(|cx| !list.1.read(cx).turns.is_empty());
+    drawn.draw();
+    let picture = drawn.cx.capture_screenshot(drawn.window.into()).unwrap();
+    save(&picture, if dark { "sessions-dark.png" } else { "sessions-light.png" });
+}
+
+fn picture(dark: bool) {
+    let Some(mut drawn) = Drawn::new(dark, 1_240.0) else { return };
+    let (host, theme) = (drawn.host.clone(), drawn.theme);
     let mut ids: Vec<TabId> = Vec::new();
     for title in ["cart", "api", "page", "prices", "shell"] {
         drawn.tell(&mut |it, window, cx| ids.push(it.new_tab(window, cx)));
@@ -140,11 +190,7 @@ fn picture(dark: bool) {
     }
     drawn.draw();
     let picture = drawn.cx.capture_screenshot(drawn.window.into()).unwrap();
-    if let Some(folder) = std::env::var_os("OVERTERM_PICTURES") {
-        std::fs::create_dir_all(&folder).unwrap();
-        let name = if dark { "agents-dark.png" } else { "agents-light.png" };
-        picture.save(Path::new(&folder).join(name)).unwrap();
-    }
+    save(&picture, if dark { "agents-dark.png" } else { "agents-light.png" });
     let accent = gpui::Rgba::from(theme.accent);
     let wanted = [accent.r, accent.g, accent.b].map(|part| (part * 255.0).round() as i32);
     let is_it = |point: &image::Rgba<u8>| {
@@ -156,9 +202,11 @@ fn picture(dark: bool) {
 #[test]
 fn it_looks_right_in_the_dark() {
     picture(true);
+    sessions_picture(true);
 }
 
 #[test]
 fn and_in_the_light() {
     picture(false);
+    sessions_picture(false);
 }

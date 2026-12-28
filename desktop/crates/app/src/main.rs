@@ -11,6 +11,7 @@ mod config;
 #[cfg(feature = "diagnose")]
 mod diagnose;
 mod document;
+mod earlier;
 mod editing;
 #[cfg(target_os = "macos")]
 mod glance;

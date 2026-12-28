@@ -523,7 +523,8 @@ fn puts_away(git: &Git, began: &super::Began, task: &Begun, commits: bool) -> Re
     })
 }
 
-fn opens(
+/// A tab in that folder, with its shell.
+pub fn opens(
     worktree: &Path,
     branch: Option<&str>,
     workspace: &mut Workspace,

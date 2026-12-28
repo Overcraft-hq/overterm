@@ -138,10 +138,16 @@ impl Workspace {
 /// to the one of its panes that does.
 pub fn go_to_tab(tab: TabId, cx: &mut App) {
     cx.activate(true);
-    let has = |it: &WindowHandle<Workspace>| it.read(cx).is_ok_and(|it| it.tabs.get(tab).is_some());
+    let is_closing = |it: &Workspace| it.tabs.closing().iter().any(|it| it.tab.id == tab);
+    let is_in = |it: &Workspace| it.tabs.get(tab).is_some() || is_closing(it);
+    let has = |it: &WindowHandle<Workspace>| it.read(cx).is_ok_and(is_in);
     let Some(window) = windows(cx).into_iter().find(has) else { return };
     let _ = window.update(cx, |workspace, window, cx| {
         window.activate_window();
+        // One that was closed a moment ago runs on: it is that one again.
+        if is_closing(workspace) {
+            workspace.bring_back(tab, window, cx);
+        }
         let wants = workspace.tabs.get(tab).filter(|it| it.activity.needs_attention());
         match wants.map(|it| it.told_by()) {
             Some(pane) => workspace.go_to_pane(pane, window, cx),

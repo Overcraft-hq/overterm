@@ -76,7 +76,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/notify` | what the system tells the person of a tab that needs him: which notice, its words and buttons, until when, on each system |
 | `desktop/crates/field` | one line to type in; Undo, Copy and their like, one set for all that has the keyboard |
 | `desktop/crates/ask` | what an agent asks the person, as a card over its pane: what is an answer and what is none |
-| `desktop/crates/agents` | the agents of every window at a glance, a card a tab, and the board of tasks as the page's other view |
+| `desktop/crates/agents` | the agents of every window at a glance, a card a tab, and the board of tasks as the page's other view; the conversations that they had before |
 | `desktop/crates/tasks` | New Task's sheet: what is asked, what is said while it is typed, the worktree made; the board of all tasks, and agents compared |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders, Overterm's own small files |
@@ -1888,6 +1888,32 @@ In what is remembered, and among a person's keys, it has the board's name.
   change of any window. The view that isn't shown reads nothing, and what was read is
   let go of as the page goes.
 
+### The conversations they had before
+
+Sessions, in the sidebar: what Claude Code, Codex and opencode have kept of the
+repository that the tab in front is in, all of its worktrees, the newest first. The
+core is `overterm_usage::conversations` and `overterm_agents::conversations`; the panel
+is `sessions` in `desktop/crates/agents`, and the app's part of it is `earlier.rs`.
+
+- **It reads only while it is on screen**, every ten seconds, and of each log only what
+  is new. With `general.sessions` off nothing is read, of opencode's database neither.
+  That is opened for reading only; one that is there and can't be read is said to be, and
+  isn't one with nothing in it.
+- **Return goes on with one, or to the tab that has it** (Shift: in a new tab, whatever
+  runs). Which of both it is is read again at the press. It goes on by `Agents::start`
+  and no other way, so with what is refused an agent there, and in the folder in which it
+  was started: its agent finds it nowhere else. Where that folder is gone it says so and
+  starts nothing. One of a task that was begun behind its program's sandbox goes on behind
+  it. Pressed twice it is still one: two agents would write to one log.
+- **Which tab has one** is certain where the agent's process or its command line names
+  it. Else it is the newest of its folder that was written to since the agent runs, and
+  only if it is the only such agent there.
+- **Space reads one back** at the right (`transcript`): what was asked and said, and a
+  line for each tool. Its end comes first, and a page more as it is asked for. Nothing of
+  it is kept once it is closed. opencode's can't be read there, which it says.
+- A tab that was closed a moment ago, and whose agent runs on, comes back
+  (`overterm_window::go_to_tab`).
+
 ### What the app says of a pane
 
 `Host::says_of` gives words for a pane's bar, with all of each over it, and
@@ -2346,6 +2372,7 @@ it.
 | | Inbox | ⌘I | always | Ctrl+Shift+X, then I; the tray at the strip's end |
 | | Agents, and their tasks; Compare Agents | ⇧⌘A | always | Ctrl+Shift+X, then Shift+A; the rail |
 | | Activity; Activity Switcher; Activity: Listening; Free a Port…; Tell Me When a Port Listens…; Open a Port When It Listens…; Tell Me When a Port Is Free… | ⌥⌘A; ⌃⌘A | always | Ctrl+Shift+X, then A; Ctrl+Shift+G, then A; the rail's foot |
+| | Sessions; Session | | always | the rail; the button at the strip's end |
 | | Kubernetes | ⌥⌘J | always | Ctrl+Shift+X, then J; the rail |
 | | Terraform; Terraform Plan | ⌥⌘E | always | Ctrl+Shift+X, then E; the rail |
 | Groups | Go to Group 1 … 9 | ⌃⌘1 … ⌃⌘9 | there is one at that place | Ctrl+Shift+G, 1 … 9 |
