@@ -85,7 +85,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
 | `desktop/crates/activity` | the Activity page: every process and port of the computer, read only while it shows |
 | `desktop/crates/disk` | the Disk page: what each checkout and each tool's cache takes, read only while it shows |
-| `desktop/crates/api` | the API client (⌥⌘R): the Bruno collections of the checkout in front, a request open as a form over its file's text in the editor (every edit an edit to the text, ⌘S Bruno's file), sent (secrets from the platform's store) and answered, its responses kept for the session and compared; read only while it shows |
+| `desktop/crates/api` | the API client (⌥⌘R): the Bruno collections of the checkout in front, a request open as a form over its file's text in the editor (every edit an edit to the text, ⌘S Bruno's file), sent (secrets from the platform's store) and answered, its responses kept for the session and compared; requests and folders made, renamed, put in the Trash, a collection imported, a folder run; read only while it shows |
 | `desktop/crates/db` | the Databases page (⌥⌘B): the saved connections in their groups, schemas and tables under an opened one, the connection form (secrets to the platform's store, never the file); opened and read only while it shows |
 | `desktop/crates/docker` | the Docker page (⌥⌘P): containers by compose project with their CPU and memory, images, volumes, networks, a container's overview, log and events beside the list; read only while it shows |
 | `desktop/crates/logs` | a log tab, whoever writes the log (Docker's container, later a pod's): the filter (words, a regular expression, marking), levels, a merged feed's sources, the errors strip and pins, Copy and Save As; the lines `overterm-logs`' |
@@ -3561,6 +3561,25 @@ open.
   (`history::adding`, 20 a request); History shows one again, Compare the difference from it
   to the newest (`history::difference`, the clock's own time on each side). An event
   stream's events come with its end, not yet as they come.
+- **A collection's files** (`files`, `manage`): New Request, New Folder and Rename… ask a
+  name in a field over the tree's foot (Return does it, Escape doesn't), as Swift names them
+  (`fileName`: no slash or colon; a request after its folder's last `seq`; a rename moves the
+  file and writes its meta name, a folder's in its folder.bru). A request open follows its
+  file; one with an edit not saved isn't renamed under it ("Save it first"). Duplicate makes
+  "<name> copy" beside it. ⌫ or Move to Trash… asks, then the platform's Trash (an isolated
+  run's folder): never removed for good; what of it is open closes.
+- **A collection made or imported**: a checkout without one offers New Collection… (bruno.json
+  as Swift writes it, a Local environment) and Import…, which takes an OpenAPI document (JSON
+  or YAML), a Postman collection or a `.http` file from the system's dialog
+  (`files::read_import`, the core's importers) and writes it as a collection of its own
+  (Swift's `writeCollection`) in `bruno/`, or beside it when that is taken. What couldn't
+  come across is said under the tree, not in an alert. New Request from cURL on the
+  Clipboard makes the command a request in the folder (`curl::parse`).
+- **A run** (Run Folder, Run Collection; `run`): the core's `Runner` off the interface's
+  thread, each request read from its file — its saved text — and set up as a send is, the
+  run's own variables carried from one to the next; a row a request as it goes, Stop, and
+  Copy Report (`agent::summary`). The results go into each request's history; the run is
+  shown in a request's place, a tab of its own.
 - **Under the address** are the names the URL and headers use that nothing defines now
   (`plan::unresolved`), or what the last thing done said: Copy as cURL (`Plan::curl`, or why
   nothing was copied) and Prettify (a JSON body indented, or left as it is with why).

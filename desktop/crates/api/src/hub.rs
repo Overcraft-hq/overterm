@@ -72,6 +72,34 @@ pub struct Apis {
     pub cannot: Option<String>,
 }
 
+/// What a run starts from.
+#[derive(Clone)]
+pub struct Snapshot {
+    pub collection: Collection,
+    pub environment: Option<String>,
+    pub values: std::collections::BTreeMap<String, String>,
+    pub process: std::collections::BTreeMap<String, String>,
+    pub wishes: Wishes,
+    pub left: Left,
+}
+
+impl Snapshot {
+    /// A request's setup in the run, from its file on disk and what the run
+    /// has left so far.
+    pub fn setup(&self, file: &BruFile, path: &Path) -> overterm_api_script::execution::Setup {
+        let around = Around {
+            collection: Some(&self.collection),
+            environment: self.environment.clone(),
+            environment_values: self.values.clone(),
+            left: Some(&self.left),
+            process: self.process.clone(),
+            wishes: self.wishes,
+            boundary: boundary(),
+        };
+        send::setup(file, path, around)
+    }
+}
+
 /// A send asked for: the request as the editor holds it.
 pub struct Ask {
     pub path: PathBuf,
@@ -149,14 +177,7 @@ impl Apis {
         let values = collection
             .map(|it| send::environment_values(it, environment.as_deref(), &self.secrets, left))
             .unwrap_or_default();
-        let process = self
-            .platform
-            .environment()
-            .iter()
-            .map(|(name, value)| {
-                (name.to_string_lossy().into_owned(), value.to_string_lossy().into_owned())
-            })
-            .collect();
+        let process = self.process();
         let around = Around {
             collection,
             environment,
@@ -169,7 +190,56 @@ impl Apis {
         send::setup(&ask.file, &ask.path, around)
     }
 
-    fn client(&mut self, root: &Path) -> Result<Arc<Client>, String> {
+    /// What a run of `collection` starts from, read now: the environment and
+    /// its values, the program's environment, what runs before left.
+    pub fn snapshot(&self, collection: &Collection) -> Snapshot {
+        let environment = self.environment(collection);
+        let left = self.left.get(&collection.root).cloned().unwrap_or_default();
+        let values = send::environment_values(
+            collection,
+            environment.as_deref(),
+            &self.secrets,
+            Some(&left),
+        );
+        Snapshot {
+            collection: collection.clone(),
+            environment,
+            values,
+            process: self.process(),
+            wishes: self.wishes,
+            left,
+        }
+    }
+
+    fn process(&self) -> std::collections::BTreeMap<String, String> {
+        self.platform
+            .environment()
+            .iter()
+            .map(|(name, value)| {
+                (name.to_string_lossy().into_owned(), value.to_string_lossy().into_owned())
+            })
+            .collect()
+    }
+
+    /// What a run left, and its requests' results, kept as a send's are.
+    pub fn ran(
+        &mut self,
+        root: &Path,
+        left: Left,
+        results: Vec<(PathBuf, RunResult)>,
+        cx: &mut Context<Self>,
+    ) {
+        self.left.insert(root.to_owned(), left);
+        for (path, result) in results {
+            let entry = Entry::new(&result, jiff::Timestamp::now());
+            let list = self.history.get(&path).cloned().unwrap_or_default();
+            self.history.insert(path.clone(), history::adding(entry, &list));
+            self.results.insert(path, result);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn client(&mut self, root: &Path) -> Result<Arc<Client>, String> {
         if let Some(client) = self.clients.get(root) {
             return Ok(client.clone());
         }

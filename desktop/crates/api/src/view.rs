@@ -12,17 +12,37 @@ use overterm_window::{ChromeTheme, Icon, button, push};
 use crate::form::{Kind, PATH, Tab};
 use crate::page::{ApiPage, Seen, method_color};
 use crate::request::{RequestView, Shown};
+use crate::tree::Node;
 
 impl ApiPage {
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // A field in the page (the filter, a name) has its own keys.
+        if !self.focus.is_focused(window) {
+            return;
+        }
         let keys = &event.keystroke;
+        let chosen = self.chosen().cloned();
+        if keys.modifiers == gpui::Modifiers::secondary_key(cx)
+            && keys.key == "enter"
+            && let Some(Node::Request(path)) = &chosen
+        {
+            // ⌘↩ is the tree's: the request opened and sent.
+            let request = self.open(path, window, cx);
+            request.update(cx, |it, cx| it.send(cx));
+            cx.stop_propagation();
+            return;
+        }
         if !keys.modifiers.modified() {
-            let done = match keys.key.as_str() {
-                "/" => {
+            let done = match (keys.key.as_str(), chosen) {
+                ("backspace" | "delete", Some(node)) if !matches!(node, Node::Collection(_)) => {
+                    self.ask_delete(node, window, cx);
+                    true
+                }
+                ("/", _) => {
                     window.focus(&self.filter.focus_handle(cx), cx);
                     true
                 }
-                "r" => {
+                ("r", _) => {
                     self.read(cx);
                     true
                 }
@@ -109,25 +129,59 @@ impl ApiPage {
             (Seen::Nothing, _) => "",
             (Seen::Read, _) => "No Bruno collection in this checkout (a bruno.json).",
         };
+        let offers = (self.seen == Seen::Read && is_on && self.top.is_some()).then(|| {
+            div()
+                .flex()
+                .gap(px(8.0))
+                .child(
+                    push("New Collection…", true, theme)
+                        .debug_selector(|| "new collection".into())
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.ask_name(crate::manage::Naming::Collection, window, cx)
+                        })),
+                )
+                .child(
+                    push("Import…", false, theme).debug_selector(|| "import".into()).on_click(
+                        cx.listener(|this, _, window, cx| this.choose_import(window, cx)),
+                    ),
+                )
+        });
         div()
             .size_full()
             .flex()
+            .flex_col()
+            .gap(px(10.0))
             .items_center()
             .justify_center()
             .px(px(16.0))
             .text_color(theme.text2)
             .child(words)
+            .children(offers)
             .into_any_element()
     }
 
     /// A tab a request, the shown one marked; × closes one.
     fn request_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
+        let run = self.run.as_ref().map(|(run, _)| {
+            let title = format!("Run: {}", run.read(cx).title);
+            div()
+                .id("run tab")
+                .px(px(8.0))
+                .py(px(3.0))
+                .rounded(px(5.0))
+                .when(self.shows_run, |it| it.bg(theme.row_selected))
+                .child(title)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.shows_run = true;
+                    cx.notify();
+                }))
+        });
         let tabs = self.requests.iter().enumerate().map(|(at, request)| {
             let request = request.read(cx);
             let unsaved = if request.is_unsaved(cx) { " •" } else { "" };
             let name = format!("{}{unsaved}", request.name());
-            let is_shown = self.request == Some(at);
+            let is_shown = self.request == Some(at) && !self.shows_run;
             let close = button(("close request", at), Icon::CLOSE, px(16.0), "Close", &theme)
                 .on_click(
                     cx.listener(move |this, _, window, cx| this.close_request(at, window, cx)),
@@ -145,6 +199,7 @@ impl ApiPage {
                 .child(close)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.request = Some(at);
+                    this.shows_run = false;
                     if let Some(request) = this.requests.get(at) {
                         let focus = request.read(cx).focus.clone();
                         window.focus(&focus, cx);
@@ -162,7 +217,28 @@ impl ApiPage {
             .border_b_1()
             .border_color(theme.border)
             .overflow_hidden()
+            .children(run)
             .children(tabs)
+    }
+
+    /// The name being typed, over the tree's foot.
+    fn naming_line(&self) -> Option<AnyElement> {
+        let (naming, field, _) = self.naming.as_ref()?;
+        let theme = self.theme;
+        Some(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(6.0))
+                .px(px(12.0))
+                .py(px(6.0))
+                .border_t_1()
+                .border_color(theme.border)
+                .child(div().flex_none().text_color(theme.text3).child(naming.title()))
+                .child(boxed(field, &theme).flex_1().min_w_0())
+                .into_any_element(),
+        )
     }
 }
 
@@ -191,8 +267,12 @@ impl Render for ApiPage {
             .child(self.head(cx))
             .child(div().flex_none().h(px(1.0)).w_full().bg(theme.border))
             .child(div().flex_1().min_h_0().child(list))
+            .children(self.naming_line())
             .children(said);
-        let shown = self.request.and_then(|at| self.requests.get(at)).cloned();
+        let shown: Option<gpui::AnyView> = match (&self.run, self.shows_run) {
+            (Some((run, _)), true) => Some(run.clone().into()),
+            _ => self.request.and_then(|at| self.requests.get(at)).cloned().map(Into::into),
+        };
         let body =
             div().size_full().flex().bg(theme.term).text_color(theme.text).text_size(px(12.0));
         match shown {
