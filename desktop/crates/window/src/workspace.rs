@@ -1258,7 +1258,6 @@ impl Workspace {
         cx.notify();
     }
 
-    #[cfg(test)]
     pub(crate) fn menu(&self) -> Option<&Entity<Menu>> {
         self.menu.as_ref().map(|it| &it.0)
     }

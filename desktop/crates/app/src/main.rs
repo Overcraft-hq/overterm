@@ -13,6 +13,8 @@ mod config;
 #[cfg(feature = "diagnose")]
 mod diagnose;
 mod document;
+#[cfg(test)]
+mod e2e;
 mod editing;
 #[cfg(target_os = "macos")]
 mod glance;

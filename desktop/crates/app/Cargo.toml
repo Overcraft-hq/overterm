@@ -93,6 +93,8 @@ futures = { workspace = true, features = ["executor"] }
 gpui = { workspace = true, features = ["test-support"] }
 image = { workspace = true, features = ["png"] }
 overterm-bundle = { path = "../../packaging/macos" }
+# The scenarios, run against the whole app without a screen.
+overterm-e2e = { path = "../e2e" }
 overterm-lsp = { path = "../../../core/crates/lsp" }
 overterm-terminal = { path = "../terminal", features = ["test-support"] }
 

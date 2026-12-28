@@ -55,6 +55,7 @@ mod closing;
 pub mod commands;
 mod confirming;
 mod corner;
+mod described;
 mod dropping;
 mod files;
 mod free;
