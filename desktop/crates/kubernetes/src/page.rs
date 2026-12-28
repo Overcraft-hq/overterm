@@ -44,6 +44,7 @@ use overterm_window::{ChromeTheme, Entry, Workspace};
 use crate::catalog::{Catalog, Offered, Section};
 use crate::clusters::{Clusters, wall};
 use crate::command::{Command, Does, Named};
+use crate::detail::metrics::Charts;
 use crate::detail::{ChartLook, LogLook, Opened, WantedLog};
 use crate::glance::Glance;
 use crate::helm::Helm;
@@ -1238,11 +1239,27 @@ impl Page {
         }
     }
 
+    /// Whether a key is the page's: a button that was pressed has the keyboard after that,
+    /// and no use for it but to be pressed again. A field has all of them.
+    fn has_keys(&self, key: &str, window: &Window, cx: &gpui::App) -> bool {
+        let opened = self.opened_detail();
+        let form = opened.and_then(|it| it.form.as_ref()).into_iter().flat_map(|it| &it.fields);
+        let dates = opened.and_then(|it| it.charts.as_ref()).into_iter().flat_map(Charts::fields);
+        let fields = [&self.finds, &self.filters, &self.log.filters].into_iter();
+        let mut fields = fields.chain(form).chain(dates);
+        let mut is_typing = || fields.any(|it| it.focus_handle(cx).is_focused(window));
+        self.focus.is_focused(window)
+            || (self.over.is_none()
+                && !matches!(key, "enter" | "space" | "tab")
+                && self.focus.contains_focused(window, cx)
+                && !is_typing())
+    }
+
     pub fn key_down(&mut self, event: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Cx<Self>) {
         self.touched(cx);
         let key = &event.keystroke;
         let stops = |cx: &mut Cx<Self>| cx.stop_propagation();
-        if !self.focus.is_focused(window) {
+        if !self.has_keys(&key.key, window, cx) {
             return;
         }
         let sign = match &*key.key {

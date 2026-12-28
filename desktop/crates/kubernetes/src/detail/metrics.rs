@@ -115,6 +115,13 @@ pub struct Charts {
 }
 
 impl Charts {
+    /// Those that are typed in now.
+    pub fn fields(&self) -> impl Iterator<Item = &Entity<Field>> {
+        self.dates.iter().flat_map(|it| [&it.from, &it.to])
+    }
+}
+
+impl Charts {
     fn new(cx: &mut Cx<Page>) -> Self {
         Self {
             pointer: cx.new(|_| Pointer::default()),
