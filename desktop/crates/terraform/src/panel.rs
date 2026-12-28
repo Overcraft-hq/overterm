@@ -28,8 +28,9 @@ pub static ROOTS: About = About {
     id: "terraform",
     name: "Terraform",
     icon: Icon::TERRAFORM,
-    key: Some(("cmd-alt-e", "ctrl-alt-e")),
+    key: Some(("alt-cmd-e", "ctrl-shift-x e")),
     stands: Stands::Beside,
+    commands: &[],
 };
 
 /// Changes that come together are one.

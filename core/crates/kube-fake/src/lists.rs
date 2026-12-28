@@ -28,6 +28,8 @@ pub struct Lists {
     pub refuses_watches: bool,
     /// Its kind has a column more. A watch keeps those it began with.
     pub is_wide: bool,
+    /// Its rows have all the columns that a server gives pods, for what is measured.
+    pub is_whole: bool,
 }
 
 type Place = (String, String);
@@ -62,13 +64,22 @@ pub enum Answer {
 /// A watch as the server has it.
 pub struct Watch {
     namespace: Option<String>,
+    phase: Option<String>,
     /// How far it has told.
     version: usize,
     /// Whether it said the columns.
     has_said: bool,
     first: First,
-    is_wide: bool,
+    shape: Shape,
     pub seconds: u64,
+}
+
+/// Which columns its rows have.
+#[derive(Clone, Copy)]
+enum Shape {
+    Few,
+    Wide,
+    Whole,
 }
 
 impl Watch {
@@ -76,10 +87,11 @@ impl Watch {
     pub fn nobody() -> Self {
         Self {
             namespace: None,
+            phase: None,
             version: usize::MAX,
             has_said: false,
             first: First::Never,
-            is_wide: false,
+            shape: Shape::Few,
             seconds: 0,
         }
     }
@@ -123,6 +135,11 @@ impl Asked {
         self.query.contains_key("sendInitialEvents")
     }
 
+    /// Of the field selectors the one for a pod's phase; it takes the others for none.
+    fn phase(&self) -> Option<&str> {
+        self.query.get("fieldSelector")?.strip_prefix("status.phase%3D")
+    }
+
     pub fn version(&self) -> Option<&str> {
         self.query.get("resourceVersion").map(String::as_str)
     }
@@ -135,9 +152,23 @@ pub fn refusal(code: u16, reason: &str) -> Vec<u8> {
         .into_bytes()
 }
 
+/// The phase of a pod whose status is this: one that crashes again and again is Running.
+fn phase_of(status: &str) -> &str {
+    let is_phase = matches!(status, "Pending" | "Succeeded" | "Failed" | "Unknown");
+    if is_phase { status } else { "Running" }
+}
+
 impl Lists {
     pub fn new() -> Self {
         Self { page: 500, ..Self::default() }
+    }
+
+    fn shape(&self) -> Shape {
+        match (self.is_whole, self.is_wide) {
+            (true, _) => Shape::Whole,
+            (_, true) => Shape::Wide,
+            _ => Shape::Few,
+        }
     }
 
     fn version(&self) -> usize {
@@ -210,11 +241,12 @@ impl Lists {
         }
         let seconds = asked.query["timeoutSeconds"].parse().expect("a number");
         Answer::Watch(Watch {
+            phase: asked.phase().map(Into::into),
             namespace: asked.namespace,
             version,
             has_said: false,
             first,
-            is_wide: self.is_wide,
+            shape: self.shape(),
             seconds,
         })
     }
@@ -234,17 +266,18 @@ impl Lists {
         let objects = self.at(version);
         let here: Vec<_> = objects
             .iter()
-            .filter(|((namespace, _), _)| {
+            .filter(|((namespace, _), status)| {
                 asked.namespace.as_ref().is_none_or(|asked| asked == namespace)
+                    && asked.phase().is_none_or(|asked| asked == phase_of(status))
             })
             .collect();
         let rows: Vec<Value> = here
             .iter()
             .skip(from)
             .take(self.page)
-            .map(|((_, name), status)| cells(self.is_wide, name, status))
+            .map(|((_, name), status)| cells(self.shape(), name, status))
             .collect();
-        let mut page = table(columns(self.is_wide), &rows);
+        let mut page = table(columns(self.shape()), &rows);
         for (at, ((namespace, _), _)) in here.iter().skip(from).take(self.page).enumerate() {
             page["rows"][at]["object"] = json!({"metadata": {"namespace": namespace}});
         }
@@ -261,6 +294,8 @@ impl Lists {
     /// What a watch has to say now, a line to an event.
     pub fn tell(&self, watch: &mut Watch) -> Vec<u8> {
         let mut said = Vec::new();
+        let phase = watch.phase.clone();
+        let is_its = |status: &String| phase.as_ref().is_none_or(|it| it == phase_of(status));
         match watch.first {
             First::Never => return said,
             First::Told => {}
@@ -268,7 +303,9 @@ impl Lists {
                 let whole = Asked { namespace: watch.namespace.clone(), query: BTreeMap::new() };
                 watch.version = self.version();
                 for ((namespace, name), status) in &self.objects {
-                    if whole.namespace.as_ref().is_none_or(|whole| whole == namespace) {
+                    if whole.namespace.as_ref().is_none_or(|whole| whole == namespace)
+                        && is_its(status)
+                    {
                         let place = (namespace.clone(), name.clone());
                         said.extend(event(watch, "ADDED", watch.version, &place, status));
                     }
@@ -285,10 +322,14 @@ impl Lists {
             if watch.namespace.as_ref().is_some_and(|namespace| *namespace != change.place.0) {
                 continue;
             }
-            let (what, status) = match (&change.before, &change.status) {
+            // What no longer fits what was asked for is gone, to whoever asked.
+            let [before, after] =
+                [&change.before, &change.status].map(|it| it.as_ref().filter(|it| is_its(it)));
+            let (what, status) = match (before, after) {
                 (None, Some(status)) => ("ADDED", status),
                 (Some(_), Some(status)) => ("MODIFIED", status),
-                (before, None) => ("DELETED", before.as_ref().expect("it was there")),
+                (Some(status), None) => ("DELETED", status),
+                (None, None) => continue,
             };
             said.extend(event(watch, what, watch.version, &change.place, status));
         }
@@ -309,22 +350,44 @@ impl Lists {
     }
 }
 
-fn columns(is_wide: bool) -> Value {
-    definitions(if is_wide { &["Name", "Ready", "Status"] } else { &["Name", "Status"] })
+fn columns(shape: Shape) -> Value {
+    definitions(match shape {
+        Shape::Few => &["Name", "Status"],
+        Shape::Wide => &["Name", "Ready", "Status"],
+        Shape::Whole => &[
+            "Name",
+            "Ready",
+            "Status",
+            "Restarts",
+            "Age",
+            "IP",
+            "Node",
+            "Nominated Node",
+            "Readiness Gates",
+        ],
+    })
 }
 
-fn cells(is_wide: bool, name: &str, status: &str) -> Value {
-    if is_wide { json!([name, "1/1", status]) } else { json!([name, status]) }
+fn cells(shape: Shape, name: &str, status: &str) -> Value {
+    match shape {
+        Shape::Few => json!([name, status]),
+        Shape::Wide => json!([name, "1/1", status]),
+        Shape::Whole => {
+            let ready = if status == "Running" { "1/1" } else { "0/1" };
+            let node = format!("node-{}.shop.acme.example", name.len() % 7);
+            json!([name, ready, status, 0, "3d4h", "10.42.17.203", node, "<none>", "<none>"])
+        }
+    }
 }
 
 /// The columns come with the first event only.
 fn first_columns(watch: &mut Watch) -> Value {
     let has_said = std::mem::replace(&mut watch.has_said, true);
-    if has_said { Value::Null } else { columns(watch.is_wide) }
+    if has_said { Value::Null } else { columns(watch.shape) }
 }
 
 fn event(watch: &mut Watch, what: &str, version: usize, place: &Place, status: &str) -> Vec<u8> {
-    let mut object = table(first_columns(watch), &[cells(watch.is_wide, &place.1, status)]);
+    let mut object = table(first_columns(watch), &[cells(watch.shape, &place.1, status)]);
     object["metadata"]["resourceVersion"] = json!(version.to_string());
     object["rows"][0]["object"] = json!({"metadata": {"namespace": place.0}});
     line(&json!({"type": what, "object": object}))

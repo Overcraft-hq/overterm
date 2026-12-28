@@ -6,7 +6,7 @@ use gpui::{Bounds, Entity, Modifiers, Pixels, Point, TestAppContext, VisualTestC
 use gpui_base::input::GutterColumn;
 
 use super::folding::beside;
-use super::marks::{BEFORE, NAME, UNDO, commit, committed, idle, marks};
+use super::marks::{BEFORE, NAME, NEXT, UNDO, commit, committed, idle, marks};
 use super::navigating::Checkout;
 use super::serving::until;
 use super::{select, shown};
@@ -269,14 +269,14 @@ fn by_the_keys(cx: &mut TestAppContext) {
     let Some(checkout) = committed(BEFORE) else { return };
     let options = Options { read_only: true, ..checkout.options() };
     let (pane, cx) = open(&checkout, AFTER, options, cx);
-    cx.simulate_keystrokes("alt-f5");
+    cx.simulate_keystrokes(NEXT);
     assert_eq!(old(&pane, cx), None);
     dispatch("editor.showOldLines", cx);
     assert_eq!(wait_for_old(&pane, cx).0, ["two"]);
     // Nothing is put back in a text that isn't written to.
     assert!(cx.debug_bounds("old-close").is_some());
     assert!(cx.debug_bounds("old-revert").is_none());
-    cx.simulate_keystrokes("alt-f5");
+    cx.simulate_keystrokes(NEXT);
     until("the next one is there", cx, |cx| {
         old(&pane, cx) == Some((vec!["four".into(), "five".into()], 3))
     });
@@ -389,7 +389,7 @@ fn beside_a_fold_and_under_the_bar(cx: &mut TestAppContext) {
     });
     assert!(folded(cx));
     for _ in 0..2 {
-        cx.simulate_keystrokes("alt-f5");
+        cx.simulate_keystrokes(NEXT);
     }
     // Going there opened it; folded again, it is opened with the change.
     pane.update_in(cx, |pane, window, cx| {

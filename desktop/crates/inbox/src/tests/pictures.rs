@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{Context, HeadlessAppContext, Window, px, size};
+use overterm_agents::attention::{Mark, Source};
 use overterm_layout::TabId;
 use overterm_terminal::TerminalSettings;
 use overterm_window::{ChromeTheme, Workspace};
@@ -45,9 +46,13 @@ fn picture(dark: bool) {
         std::mem::swap(&mut colors.background, &mut colors.foreground);
     }
     let theme = ChromeTheme::of_terminal(&settings);
-    let host = Rc::new(Scripted { settings: settings.clone(), list: Default::default() });
+    let host = Rc::new(Scripted {
+        settings: settings.clone(),
+        list: Default::default(),
+        shown: Default::default(),
+    });
     let made = host.clone();
-    let opened = cx.open_window(size(px(1_240.), px(760.)), |window, cx| {
+    let opened = cx.open_window(size(px(1_240.), px(1_400.)), |window, cx| {
         window.activate_window();
         gpui::AppContext::new(cx, |cx| Workspace::new(made, settings, true, window, cx))
     });
@@ -72,7 +77,7 @@ fn picture(dark: bool) {
         cx.run_until_parked();
     };
     let mut ids: Vec<TabId> = Vec::new();
-    for title in ["shop", "api", "codex", "build", "site"] {
+    for title in ["shop", "api", "codex", "build", "site", "docs"] {
         tell(&mut cx, &mut |it, window, cx| ids.push(it.new_tab(window, cx)));
         draw(&mut cx);
         let last = *ids.last().unwrap();
@@ -99,6 +104,11 @@ fn picture(dark: bool) {
     pass(&mut cx, 1_000);
     feed(&mut cx, window, ids[2], "Which of the two?\r\n> \x1b]9;Codex: Which of the two?\x07");
     feed(&mut cx, window, ids[3], "\x1b]9;4;2;0\x07");
+    tell(&mut cx, &mut |it, window, cx| {
+        let pane = it.tabs().get(ids[4]).unwrap().focused;
+        let words = "Claude finished — left node :3001 running";
+        it.tell(pane, Source::LeftBehind, Mark::Done, words, window, cx);
+    });
     tell(&mut cx, &mut |it, window, cx| it.show_panel(INBOX.id, window, cx));
     pass(&mut cx, 500);
     draw(&mut cx);

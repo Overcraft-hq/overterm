@@ -55,6 +55,7 @@ fn made() -> Shown {
         title: Title::masked("acme old tab", &Bullets),
         checkout: Some(WEB_FOLDER.into()),
         agent: Some(Agent::Claude),
+        unknown: crate::context::Unknown::default(),
         closed: jiff::Timestamp::UNIX_EPOCH,
     });
     context.checkouts = vec![WEB_FOLDER.into(), API_FOLDER.into()];

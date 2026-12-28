@@ -1,0 +1,42 @@
+//! A finding of the health checks, as a line: of the whole cluster's or of one object's.
+
+use gpui::accesskit::Role;
+use gpui::{App, ClickEvent, Div, SharedString, Window, div, prelude::*, px};
+use overterm_kube_detail::health::{Finding, Severity};
+use overterm_window::{ChromeTheme, color, status, tip};
+
+type Opens = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+/// How bad it is.
+pub fn mark(severity: Severity, theme: &ChromeTheme) -> Div {
+    let (ink, sign) = match severity {
+        Severity::Error => (color(status::FAILED), "▲"),
+        Severity::Warning => (theme.orange_text, "●"),
+    };
+    div().flex_none().w(px(14.0)).text_center().text_size(px(9.0)).text_color(ink).child(sign)
+}
+
+/// Its code and what it says; with the object it is about, where a press `opens` that.
+pub fn finding(id: String, it: &Finding, opens: Option<Opens>, theme: &ChromeTheme) -> Div {
+    let mono = || div().flex_none().font_family(overterm_fonts::TEXT);
+    let code = mono().text_size(px(11.0)).text_color(theme.text3).child(it.check.code());
+    let object = opens.map(|opens| {
+        let place = it.about.namespace.iter().map(|it| format!("{it}/")).collect::<String>();
+        let name = SharedString::from(format!("finding {id}"));
+        mono()
+            .id(name.clone())
+            .debug_selector(move || name.to_string())
+            .role(Role::Link)
+            .max_w(px(300.0))
+            .truncate()
+            .text_color(theme.accent_text)
+            .cursor_pointer()
+            .underline()
+            .tooltip(tip("Open its detail", theme))
+            .on_click(opens)
+            .child(format!("{place}{}", it.object()))
+    });
+    let says = div().flex_1().min_w_0().text_color(theme.text2).child(it.sentence.clone());
+    let line = div().flex().items_baseline().gap(px(8.0)).text_size(px(12.0));
+    line.child(mark(it.check.severity(), theme)).child(code).children(object).child(says)
+}

@@ -1,0 +1,273 @@
+//! What it looks like, drawn by the system's own renderer without a window on the screen.
+//! `OVERTERM_PICTURES=<folder>` keeps it for a person to look at.
+
+use gpui::{AppContext as _, HeadlessAppContext};
+
+use overterm_kube_detail::tab::Tab;
+
+use super::*;
+
+#[cfg(target_os = "macos")]
+fn headless() -> Option<HeadlessAppContext> {
+    use gpui_platform_apple::{AppleTextSystem, metal_renderer::MetalHeadlessRenderer};
+    // A machine without a graphics card of any kind (some CI's) has none.
+    MetalHeadlessRenderer::new().ok()?;
+    let renderer = || Ok(Some(Box::new(MetalHeadlessRenderer::new()?) as Box<_>));
+    let text = Arc::new(AppleTextSystem::new());
+    Some(HeadlessAppContext::with_platform(text, Arc::new(()), renderer))
+}
+
+#[cfg(target_os = "linux")]
+fn headless() -> Option<HeadlessAppContext> {
+    use gpui_renderer_wgpu::{CosmicTextSystem, WgpuHeadlessRenderer};
+    WgpuHeadlessRenderer::new().ok()?;
+    let renderer = || Ok(Some(Box::new(WgpuHeadlessRenderer::new()?) as Box<_>));
+    let text = Arc::new(CosmicTextSystem::new("DejaVu Sans Mono"));
+    Some(HeadlessAppContext::with_platform(text, Arc::new(()), renderer))
+}
+
+fn theme(is_dark: bool) -> overterm_window::ChromeTheme {
+    use overterm_window::Tone;
+    let (dark, light) = (Tone(0.086, 0.090, 0.102), Tone(1.0, 1.0, 1.0));
+    let ground = if is_dark { dark } else { light };
+    overterm_window::ChromeTheme::of(ground, if is_dark { light } else { Tone(0.11, 0.11, 0.12) })
+}
+
+/// A page that is drawn as it would be in a window, with nothing else in it.
+struct Drawn {
+    cx: HeadlessAppContext,
+    window: gpui::WindowHandle<Page>,
+    page: Entity<Page>,
+    _fake: Fake,
+}
+
+impl Drawn {
+    fn new(is_dark: bool, context: &str) -> Option<Self> {
+        Self::over(is_dark, context, options(), |_| {})
+    }
+
+    fn over(
+        is_dark: bool,
+        context: &str,
+        options: Options,
+        serves: impl Fn(&Fake),
+    ) -> Option<Self> {
+        let mut cx = headless()?;
+        cx.background_executor().allow_parking();
+        cx.update(|cx| {
+            overterm_fonts::register(|fonts| cx.text_system().add_fonts(fonts)).unwrap();
+        });
+        let fake = server();
+        super::detail::speaks(&fake);
+        serves(&fake);
+        fake.list("/api/v1/secrets", |it| it.put("shop", "db", "Opaque"));
+        let (clusters, _) = cx.update(|cx| made(&fake, options, cx));
+        let page = Rc::new(RefCell::new(None));
+        let theirs = page.clone();
+        let opened = cx.open_window(size(px(1_400.), px(860.)), move |window, cx| {
+            let types: crate::Types = Rc::new(|_, _, _, _| {});
+            let made = cx
+                .new(|cx| Page::new(clusters, gpui::WeakEntity::new_invalid(), types, window, cx));
+            made.update(cx, |it, cx| {
+                it.apply(&theme(is_dark), cx);
+                it.set_shown(true, cx);
+            });
+            theirs.replace(Some(made.clone()));
+            made
+        });
+        let window = opened.unwrap();
+        let page = page.borrow().clone().unwrap();
+        let mut drawn = Self { cx, window, page, _fake: fake };
+        drawn.until(|it, cx| it.clusters.read(cx).is_read);
+        drawn.update(|it, _, cx| it.pick_context(context, cx));
+        drawn.until(|it, _| !it.view.is_empty());
+        Some(drawn)
+    }
+
+    fn update(&mut self, change: impl FnOnce(&mut Page, &mut Window, &mut Context<Page>)) {
+        let page = self.page.clone();
+        self.cx
+            .update_window(self.window.into(), |_, window, cx| {
+                page.update(cx, |it, cx| change(it, window, cx));
+            })
+            .unwrap();
+    }
+
+    fn until(&mut self, mut is_so: impl FnMut(&Page, &App) -> bool) {
+        let start = Instant::now();
+        loop {
+            self.cx.background_executor().advance_clock(Duration::from_millis(50));
+            self.cx.run_until_parked();
+            let page = self.page.clone();
+            if self.cx.update(|cx| is_so(page.read(cx), cx)) {
+                return;
+            }
+            assert!(start.elapsed() < Duration::from_secs(20), "it never came");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    fn keep(mut self, name: &str) {
+        for _ in 0..8 {
+            self.cx
+                .update_window(self.window.into(), |_, window, cx| {
+                    window.refresh();
+                    window.draw(cx).clear(cx);
+                })
+                .unwrap();
+            self.cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(20));
+            self.cx.background_executor().advance_clock(Duration::from_millis(100));
+        }
+        let picture = self.cx.capture_screenshot(self.window.into()).unwrap();
+        if let Some(folder) = std::env::var_os("OVERTERM_PICTURES") {
+            std::fs::create_dir_all(&folder).unwrap();
+            picture.save(Path::new(&folder).join(format!("{name}.png"))).unwrap();
+        }
+        let points: std::collections::HashSet<_> = picture.pixels().map(|it| it.0).collect();
+        assert!(points.len() > 20, "{name} is empty");
+    }
+}
+
+#[test]
+fn the_page() {
+    for (name, is_dark, context, over) in [
+        ("page-dark", true, "fake-dev", ""),
+        ("page-light", false, "fake-prod", ""),
+        ("page-picker", true, "fake-dev", "n"),
+        ("page-keys", true, "fake-dev", "?"),
+    ] {
+        let Some(mut drawn) = Drawn::new(is_dark, context) else {
+            eprintln!("no pictures: nothing here can draw");
+            return;
+        };
+        if !over.is_empty() {
+            drawn.update(|it, window, cx| {
+                it.press(over, window, cx);
+            });
+        }
+        drawn.keep(name);
+    }
+}
+
+#[test]
+fn an_object() {
+    for (name, is_dark, kind, tab) in [
+        ("detail-overview-dark", true, "deployments.apps", Tab::Overview),
+        ("detail-overview-light", false, "pods", Tab::Overview),
+        ("detail-log-dark", true, "pods", Tab::Logs),
+        ("detail-log-light", false, "deployments.apps", Tab::Logs),
+        ("detail-yaml", true, "deployments.apps", Tab::Yaml),
+        ("detail-events", false, "pods", Tab::Events),
+        ("detail-history", true, "deployments.apps", Tab::History),
+        ("detail-secret", true, "secrets", Tab::Overview),
+    ] {
+        let Some(mut drawn) = Drawn::new(is_dark, "fake-dev") else { return };
+        drawn.update(|it, _, cx| it.show_kind(kind, cx));
+        drawn.until(|it, _| !it.view.is_empty());
+        drawn.update(|it, window, cx| {
+            it.tab = tab;
+            overterm_resource_list::Lists::pressed(it, 0, window, cx);
+        });
+        drawn.until(|it, cx| {
+            let is_there = it.opened_detail().unwrap().kept.read(|it| match tab {
+                Tab::Events => it.events().read.is_some(),
+                Tab::History => it.history().is_some_and(|it| it.entries.len() > 1),
+                Tab::Overview if kind != "secrets" => {
+                    it.tree().is_some_and(|it| !it.root.children.is_empty())
+                }
+                _ => true,
+            });
+            is_there && (tab != Tab::Logs || !it.log_text(cx).is_empty())
+        });
+        if tab == Tab::History {
+            drawn.update(|it, _, cx| {
+                let history = it.opened_detail().unwrap();
+                let id = history.kept.read(|it| {
+                    let entries = &it.history().unwrap().entries;
+                    entries.iter().find(|it| it.revision.is_some()).unwrap().id.clone()
+                });
+                it.turn_change(&id, cx);
+            });
+        }
+        drawn.keep(name);
+    }
+}
+
+/// Everything that charts are made of.
+fn measured(fake: &Fake) {
+    use super::metrics::{measures, node, queried, scaler, served};
+    fake.serves(served(true));
+    scaler(fake);
+    measures(fake);
+    queried(fake);
+    node(fake);
+}
+
+#[test]
+fn the_metrics() {
+    for (name, is_dark, kind, has_prometheus) in [
+        ("metrics-pod-live", true, "pods", false),
+        ("metrics-pod", false, "pods", true),
+        ("metrics-workload", true, "deployments.apps", true),
+        ("metrics-node", false, "nodes", true),
+    ] {
+        let options = if has_prometheus { super::metrics::with_prometheus() } else { options() };
+        let Some(mut drawn) = Drawn::over(is_dark, "fake-dev", options, measured) else { return };
+        drawn.update(|it, _, cx| it.show_kind(kind, cx));
+        drawn.until(|it, _| !it.view.is_empty());
+        drawn.update(|it, window, cx| {
+            it.tab = Tab::Metrics;
+            overterm_resource_list::Lists::pressed(it, 0, window, cx);
+        });
+        drawn.until(|it, _| !it.opened_detail().unwrap().drawn_panels().is_empty());
+        if has_prometheus {
+            drawn.update(|it, _, cx| it.pick_range(overterm_kube_prometheus::span::Range::Day, cx));
+            drawn.until(|it, _| it.opened_detail().unwrap().drawn_panels().len() > 1);
+        } else {
+            // Its samples come one by one, and no request may wait for longer than it does.
+            for _ in 0..240 {
+                drawn.cx.background_executor().advance_clock(Duration::from_secs(1));
+                drawn.cx.run_until_parked();
+                std::thread::sleep(Duration::from_millis(3));
+            }
+        }
+        drawn.keep(name);
+    }
+}
+
+#[test]
+fn the_overview() {
+    for (name, is_dark, context, has_prometheus) in
+        [("overview-dark", true, "fake-dev", true), ("overview-light", false, "fake-dev", false)]
+    {
+        let options = if has_prometheus { super::metrics::with_prometheus() } else { options() };
+        let Some(mut drawn) = Drawn::over(is_dark, context, options, super::glance::busy) else {
+            return;
+        };
+        drawn.update(|it, window, cx| {
+            it.press("1", window, cx);
+        });
+        let panels = if has_prometheus { 3 } else { 2 };
+        drawn.until(|it, cx| {
+            let glance = it.looks.as_ref().and_then(|it| it.glance.as_ref());
+            glance.is_some_and(|it| {
+                let it = it.read(cx);
+                it.is_whole && !it.hot().is_empty() && (panels == 3 || it.panels().len() == panels)
+            })
+        });
+        if has_prometheus {
+            drawn.update(|it, _, cx| {
+                let glance = it.looks.as_ref().unwrap().glance.clone().unwrap();
+                glance.update(cx, |it, cx| {
+                    it.pick_range(overterm_kube_prometheus::span::Range::SixHours, cx);
+                });
+            });
+            drawn.until(|it, cx| {
+                let glance = it.looks.as_ref().unwrap().glance.as_ref().unwrap();
+                glance.read(cx).panels().len() == panels
+            });
+        }
+        drawn.keep(name);
+    }
+}

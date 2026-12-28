@@ -65,8 +65,10 @@ fn a_tab_in_two_panes() {
         let readings = cx.update(|cx| Readings::made(cx, |wake| Sampler::made(&computer, wake)));
         let opened = cx.open_window(size(px(480.), px(540.)), |_, cx| {
             readings.read(cx).sampler().set_context(context);
-            let view = cx
-                .new(|cx| TabInfo::new(TabId(7), &readings, logs(&home), move |_| seen(dark), cx));
+            let view = cx.new(|cx| {
+                let it = TabInfo::new(TabId(7), &readings, logs(&home), move |_| seen(dark), cx);
+                it.showing(|_, _, _| {})
+            });
             cx.new(|_| Ground(view, dark))
         });
         let window = opened.unwrap();

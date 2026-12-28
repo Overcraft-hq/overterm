@@ -32,6 +32,7 @@
 //! | `wanted` | the tabs of all windows that want the person, and going to one |
 //! | `peek` | every tab at once, each as it is now, to go to one |
 //! | `asking`, `confirming` | what is asked in the corner; over the window, before what can't be undone |
+//! | `laid` | what is laid over the window to type in and go somewhere from |
 //! | `switcher`, `tab_list` | the islands and their tabs to go to; the tabs down a list |
 //! | `title_bar` | the window's buttons, its moving and its edges, by system |
 //! | `menu`, `menus` | a menu, and those of the strip |
@@ -61,6 +62,7 @@ mod icons;
 mod info;
 mod island;
 mod keys;
+mod laid;
 mod looks;
 mod losses;
 mod menu;
@@ -96,18 +98,21 @@ pub use asking::Question;
 pub use attending::Standing;
 pub use card::{button, tip};
 pub use checkout::{Checkout, TellCheckout};
-pub use closing::{window_of, windows};
+pub use closing::{ask, window_of, windows};
 pub use confirming::Confirmation;
 pub use corner::{Corner, CornerId};
 pub use files::{OpenFile, save_all};
 pub use icons::{Icon, icon};
-pub use keys::{ShowPanel, bind_keys, has, is_free, only_shown, words_of_both, written};
+pub use keys::{AskPanel, ShowPanel, bind_keys, has, is_free, only_shown, words_of_both, written};
+pub use laid::{over_card, over_field, over_ground, over_keys};
 pub use looks::{forget_look, keep_look, look, set_looks};
-pub use losses::{Asks, Closes, Ends, Going, Losing, Losses, Then, ends_with_the_app, would_lose};
+pub use losses::{
+    Asks, Closes, Ends, Going, Losing, Losses, Then, ends_with_the_app, on_stay, would_lose,
+};
 pub use menu::{Entry, MenuItem};
 pub use moving::Takes;
-pub use pane::{Host, Item, REVEAL, Runs, Says, Wishes, Word, WordIs};
-pub use panel::{About, Front, Panel, Stands};
+pub use pane::{Host, Item, REVEAL, Runs, Says, Shade, Wishes, Word, WordIs};
+pub use panel::{About, Front, Panel, PanelCommand, Stands};
 pub use place::{Where, options};
 pub use popover::{push, tick};
 pub use quitting::{quit, quit_when_done, quits_when_done};

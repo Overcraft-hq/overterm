@@ -3,8 +3,7 @@
 
 use overterm_activity::agent::Agent;
 use overterm_agents::isolation::{
-    Asked, Isolation, Lack, PROFILE, Repository, System, Walls, codex, credentials, linux_lacks,
-    offered,
+    Asked, Isolation, Lack, Repository, System, Walls, credentials, linux_lacks, offered,
 };
 use overterm_agents::start::{NotStarted, Start, Started};
 
@@ -166,6 +165,8 @@ fn the_real_codex_holds_its_commands() {
     use std::fs;
     use std::path::Path;
     use std::process::{Command, Output};
+
+    use overterm_agents::isolation::{PROFILE, codex};
 
     let Ok(program) = std::env::var("OVERTERM_CODEX") else {
         eprintln!("skipped: OVERTERM_CODEX doesn't say where Codex is");

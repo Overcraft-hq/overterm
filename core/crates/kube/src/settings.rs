@@ -27,8 +27,6 @@ pub enum Metrics {
 }
 
 /// One context's own settings. What isn't set is `None`, or empty.
-///
-/// Its saved charts (`charts`) aren't here: they come with the metrics.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ContextSettings {
     pub class: Option<Class>,
@@ -53,10 +51,32 @@ pub struct ContextSettings {
     pub metrics: Option<Metrics>,
     /// `namespace/service:port`.
     pub prometheus: Option<String>,
+    /// Queries that are drawn on a workload's page, in this order.
+    pub charts: Vec<SavedChart>,
     /// The names of two saved connections, for older logs and for traces.
     pub loki: Option<String>,
     pub tempo: Option<String>,
     pub is_hidden: bool,
+}
+
+/// A query of the person's own for the context's Prometheus.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavedChart {
+    pub title: String,
+    pub query: String,
+    /// What its numbers are, by the setting's own word: `perSecond`.
+    pub unit: Option<String>,
+}
+
+impl SavedChart {
+    /// Swift takes only one that has a title and a query.
+    fn of(fields: &BTreeMap<String, String>) -> Option<Self> {
+        let text = |name: &str| {
+            let text = fields.get(name)?.trim();
+            (!text.is_empty()).then(|| text.to_owned())
+        };
+        Some(Self { title: text("title")?, query: text("query")?, unit: text("unit") })
+    }
 }
 
 /// Every context's, by its name, from the value of `kubernetes.contexts`.
@@ -104,6 +124,10 @@ impl ContextSettings {
                 _ => None,
             }),
             prometheus: text("prometheus"),
+            charts: match fields.get("charts") {
+                Some(Value::Records(charts)) => charts.iter().filter_map(SavedChart::of).collect(),
+                _ => Vec::new(),
+            },
             loki: text("loki"),
             tempo: text("tempo"),
             is_hidden: is("hidden") == Some(true),

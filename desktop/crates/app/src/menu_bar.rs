@@ -9,7 +9,7 @@ use gpui::{App, KeyBinding, Menu, MenuItem, OsAction, actions};
 use overterm_field::chosen;
 use overterm_field::edit::{self, words};
 use overterm_window::commands::{self, *};
-use overterm_window::{ShowPanel, is_free, only_shown, written};
+use overterm_window::{AskPanel, ShowPanel, is_free, only_shown, written};
 
 use crate::host::PANELS;
 use crate::{NAME, Quit, QuitWhenAgentsFinish, taking};
@@ -32,8 +32,8 @@ pub fn version() -> String {
 pub fn answer(isolated: bool, cx: &mut App) {
     // The window it is asked in can't be reached until that is done.
     cx.on_action(|_: &About, cx| cx.defer(about));
-    cx.on_action(|_: &Quit, cx| cx.defer(overterm_window::quit));
-    cx.on_action(|_: &QuitWhenAgentsFinish, cx| cx.defer(overterm_window::quit_when_done));
+    cx.on_action(|_: &Quit, cx| overterm_window::quit(cx));
+    cx.on_action(|_: &QuitWhenAgentsFinish, cx| overterm_window::quit_when_done(cx));
     if MAC {
         cx.on_action(|_: &Hide, cx| cx.hide());
         cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
@@ -218,7 +218,10 @@ pub fn menus() -> Vec<Menu> {
         of_file("editor.foldLevel2"),
         of_file("editor.foldLevel3"),
     ]);
-    let panels = PANELS.iter().map(|it| MenuItem::action(it.name, ShowPanel(it.id)));
+    let panels = PANELS.iter().flat_map(|it| {
+        let asks = it.commands.iter().map(|it| MenuItem::action(it.title, AskPanel(it.id)));
+        std::iter::once(MenuItem::action(it.name, ShowPanel(it.id))).chain(asks)
+    });
     let view = [
         line::<NextAttention>(),
         line::<TabInfo>(),

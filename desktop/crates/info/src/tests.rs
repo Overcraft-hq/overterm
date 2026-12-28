@@ -8,6 +8,7 @@ use overterm_activity::context::{Context, Pane, Tab, TabId, Title};
 use overterm_activity::made::{Bullets, Computer, Program};
 use overterm_activity::process::{Id, Os};
 use overterm_activity::sampler::Sampler;
+use overterm_activity::sockets::Protocol;
 use overterm_window::{ChromeTheme, Tone};
 use serde_json::json;
 
@@ -197,6 +198,35 @@ fn a_ports_address_is_copied(cx: &mut TestAppContext) {
     cx.simulate_event(KeyUpEvent { keystroke: Keystroke::parse("enter").unwrap() });
     let copied = cx.read_from_clipboard().and_then(|it| it.text());
     assert_eq!(copied.as_deref(), Some("http://127.0.0.1:5173"));
+}
+
+/// From a tab, a process and a port to where there is more of each.
+#[gpui::test]
+fn it_leads_to_what_is_behind_it(cx: &mut TestAppContext) {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    let (view, readings, _computer, cx) = open(cx);
+    let led: Rc<RefCell<Vec<Shown>>> = Rc::default();
+    let writes = led.clone();
+    let view = cx.update(|window, cx| {
+        drop(view);
+        let logs = logs(&Home::new());
+        window.replace_root(cx, |_, cx| {
+            let it = TabInfo::new(TabId(7), &readings, logs, |_| seen(true), cx);
+            it.showing(move |shown, _, _| writes.borrow_mut().push(shown))
+        })
+    });
+    until(cx, |cx| view.read_with(cx, |it, _| it.runs().is_some_and(|it| !it.ports.is_empty())));
+    // The tab's; a port's Open, Copy, Show and Free.
+    for steps in [1, 3, 1] {
+        for _ in 0..steps {
+            cx.update(|window, cx| window.focus_next(cx));
+        }
+        cx.simulate_keystrokes("enter");
+        cx.simulate_event(KeyUpEvent { keystroke: Keystroke::parse("enter").unwrap() });
+    }
+    let [shows, frees] = [Shown::Port, Shown::Free].map(|of| of(5_173, Protocol::Tcp));
+    assert_eq!(*led.borrow(), [Shown::Tab, shows, frees]);
 }
 
 /// Two Claude Codes in one folder, each with its own conversation; a Codex; and

@@ -252,3 +252,45 @@ fn the_tightest_quota_holds() {
     assert_eq!(quota.memory, Some(Held { may: 1_073_741_824.0, has: None }));
     assert_eq!(super::quota(b"{}").unwrap(), Quota::default());
 }
+
+#[test]
+fn a_machine_says_what_is_wrong_with_it() {
+    let node = json!({
+        "spec": { "unschedulable": true, "taints": [
+            7, { "key": "node.kubernetes.io/unschedulable", "timeAdded": "2027-01-15T07:00:00Z" },
+        ] },
+        "status": {
+            "allocatable": { "cpu": "3920m", "memory": "8Gi", "pods": "58" },
+            "capacity": { "cpu": 4, "memory": "9Gi", "pods": "58" },
+            "conditions": [
+                { "type": "Ready", "status": "True" }, "odd",
+                { "type": "DiskPressure", "status": "True", "lastTransitionTime": 7 },
+                { "type": "MemoryPressure", "status": "False" },
+            ],
+        },
+    });
+    let read = machine(&bytes(node)).unwrap();
+    assert_eq!(read.room.allocatable, Some(Usage { cpu: 3.92, memory: 8_589_934_592.0 }));
+    assert_eq!((read.room.capacity.map(|it| it.cpu), read.pods), (Some(4.0), Some(58)));
+    let cordoned = Spell { title: "Cordoned", since: Some(1_799_996_400_000) };
+    assert_eq!(read.spells, [Spell { title: "DiskPressure", since: None }, cordoned]);
+    assert_eq!(machine(b"{}").unwrap(), Machine::default());
+    assert!(machine(b"no").is_err());
+}
+
+#[test]
+fn a_template_is_one_of_its_pods() {
+    let object = json!({
+        "spec": { "replicas": 9, "template": { "spec": pod()["spec"] } },
+        "status": { "replicas": 3, "active": 2, "currentNumberScheduled": 5 },
+    });
+    let object = bytes(object);
+    let of = |kind| template(&object, kind).unwrap();
+    let names: Vec<_> = of("Deployment").containers.into_iter().map(|it| it.name).collect();
+    let pods: Vec<_> =
+        containers(&bytes(pod())).unwrap().into_iter().map(|container| container.name).collect();
+    assert_eq!(names, pods);
+    let counts = ["Deployment", "DaemonSet", "Job"].map(|kind| of(kind).replicas);
+    assert_eq!(counts, [3, 5, 2]);
+    assert_eq!(template(b"{}", "Job").unwrap(), Template::default());
+}

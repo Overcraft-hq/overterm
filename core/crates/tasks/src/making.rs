@@ -160,13 +160,14 @@ impl NotMade {
     }
 }
 
-/// Makes it, telling each step as it begins. `disk` finds and checks the dependencies.
-pub fn make(
-    git: &Git,
-    disk: Option<&Program>,
-    wanted: &Wanted,
-    mut begins: impl FnMut(Step),
-) -> Result<Made, NotMade> {
+/// Where it would go.
+struct Room {
+    worktree: PathBuf,
+    is_new_branch: bool,
+}
+
+/// Whether it can be made. Nothing is made by that.
+fn room(git: &Git, wanted: &Wanted) -> Result<Room, NotMade> {
     let (repository, branch) = (&*wanted.repository, wanted.branch.trim());
     let ask = |arguments: &[&str]| git.run(repository, arguments, &Cancel::new());
     if branch.is_empty() {
@@ -192,8 +193,7 @@ pub fn make(
         return Err(NotMade::before(format!("{} already exists.", worktree.display())));
     }
     let named = format!("refs/heads/{branch}");
-    let is_there = || ask(&["rev-parse", "--verify", "--quiet", &named]).is_ok();
-    let is_new_branch = !is_there();
+    let is_new_branch = ask(&["rev-parse", "--verify", "--quiet", &named]).is_err();
     let base = match wanted.base.trim() {
         "" => "HEAD",
         base => base,
@@ -202,6 +202,57 @@ pub fn make(
     if is_new_branch && !resolves(git, repository, base) {
         return Err(NotMade::before(unknown_base(base)));
     }
+    Ok(Room { worktree, is_new_branch })
+}
+
+/// Whether all of these can be made, each on a new branch: one that can't be is said before
+/// the first of them is there.
+pub fn have_room(git: &Git, all: &[Wanted]) -> Result<(), NotMade> {
+    for wanted in all {
+        if !room(git, wanted)?.is_new_branch {
+            return Err(NotMade::before(format!(
+                "A branch {} already exists: Try with… makes new branches. Pick another name.",
+                wanted.branch.trim()
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// The commit that a base names which is another one in each checkout, as `HEAD` is: in the
+/// new worktree it would be that one's own. Any other stays as it was typed.
+pub fn settled(git: &Git, repository: &Path, base: &str) -> String {
+    let base = base.trim();
+    let is_here = base.is_empty() || base.contains("HEAD") || base.starts_with('@');
+    let asked = if base.is_empty() { "HEAD" } else { base };
+    let commit = format!("{asked}^{{commit}}");
+    let ask = || {
+        let arguments = ["rev-parse", "--verify", "--quiet", &commit];
+        let said = git.run(repository, &arguments, &Cancel::new()).ok()?;
+        Some(said.text.trim().to_owned())
+    };
+    let is_option = asked.starts_with('-');
+    (is_here && !is_option).then(ask).flatten().unwrap_or_else(|| base.to_owned())
+}
+
+/// Makes it, telling each step as it begins. `disk` finds and checks the dependencies.
+pub fn make(
+    git: &Git,
+    disk: Option<&Program>,
+    wanted: &Wanted,
+    mut begins: impl FnMut(Step),
+) -> Result<Made, NotMade> {
+    let Room { worktree, is_new_branch } = room(git, wanted)?;
+    let (repository, branch) = (&*wanted.repository, wanted.branch.trim());
+    let base = match wanted.base.trim() {
+        "" => "HEAD",
+        base => base,
+    };
+    let named = format!("refs/heads/{branch}");
+    let is_there = || {
+        let arguments = ["rev-parse", "--verify", "--quiet", &named];
+        git.run(repository, &arguments, &Cancel::new()).is_ok()
+    };
     begins(Step::Worktree);
     if wanted.location == Location::Inside {
         exclude(git, repository).map_err(NotMade::before)?;

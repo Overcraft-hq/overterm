@@ -93,12 +93,19 @@ impl FilesPanel {
                 it.begin_naming(what.clone(), window, cx);
             })
         };
+        #[cfg(target_os = "macos")]
+        let quick_look = row.cloned().map(|row| {
+            let shows = line("Quick Look", Box::new(move |it, w, cx| it.quick_look(&row, w, cx)));
+            Entry::from(shows.key(Some("Space".into())))
+        });
         let path = row.map_or_else(|| folder.clone(), Row::path);
         let mut entries: Vec<Entry> = vec![
             line("New File…", new(false)).into(),
             line("New Folder…", new(true)).into(),
             Entry::Line,
         ];
+        #[cfg(target_os = "macos")]
+        entries.extend(quick_look);
         if let Some(row) = row.filter(|it| !it.entry().is_folder) {
             let path = row.path();
             let open = line("Open", Box::new(move |it, window, cx| it.open(&path, window, cx)));
@@ -106,12 +113,7 @@ impl FilesPanel {
             let last = self.window.upgrade().and_then(|it| it.read(cx).opener(cx));
             let elsewhere = |asks: bool| -> Does {
                 let path = row.path();
-                Box::new(move |it, window, cx| {
-                    let path = path.clone();
-                    it.ask(window, cx, move |it, window, cx| {
-                        it.open_elsewhere(&path, asks, window, cx);
-                    });
-                })
+                Box::new(move |it, window, cx| it.open_elsewhere(&path, asks, window, cx))
             };
             if let Some(last) = last {
                 entries.push(named(format!("Open in {last}").into(), elsewhere(false)).into());
@@ -159,8 +161,19 @@ impl FilesPanel {
             let relative = relative.to_string_lossy().into_owned();
             entries.push(copy("Copy Relative Path", relative).into());
         }
+        let real = path.clone();
+        entries.push(
+            line(
+                "Copy Real Path",
+                Box::new(move |it, window, cx| it.copy_real_path(real.clone(), window, cx)),
+            )
+            .into(),
+        );
         if row.is_some() {
             let what = What::Rename { path: path.clone() };
+            let twice = path.clone();
+            let duplicate =
+                line("Duplicate", Box::new(move |it, window, cx| it.duplicate(&twice, window, cx)));
             let rename = line(
                 "Rename…",
                 Box::new(move |it, window, cx| it.begin_naming(what.clone(), window, cx)),
@@ -172,6 +185,7 @@ impl FilesPanel {
             entries.extend([
                 Entry::Line,
                 rename.key(Some("F2".into())).into(),
+                duplicate.into(),
                 trash.key(Some(key("⌘⌫", "Delete").into())).into(),
             ]);
         }
@@ -187,6 +201,13 @@ impl FilesPanel {
         });
     }
 
+    /// In another program: the last one that the person chose, or one that he is asked
+    /// for.
+    pub fn open_elsewhere(&self, path: &Path, asks: bool, window: &Window, cx: &mut Context<Self>) {
+        let path = path.to_owned();
+        self.ask(window, cx, move |it, window, cx| it.open_elsewhere(&path, asks, window, cx));
+    }
+
     /// Types a path in the terminal in front, quoted as its shell wants it.
     pub fn insert(&self, path: &Path, window: &Window, cx: &mut Context<Self>) {
         let path = path.to_owned();
@@ -197,7 +218,7 @@ impl FilesPanel {
         });
     }
 
-    fn copy(&self, text: String, window: &Window, cx: &mut Context<Self>) {
+    pub fn copy(&self, text: String, window: &Window, cx: &mut Context<Self>) {
         self.ask(window, cx, move |it, _, cx| it.copy(text, cx));
     }
 
@@ -291,10 +312,8 @@ impl FilesPanel {
             What::Rename { path } => self.open_files(path, cx),
             What::New { .. } => Vec::new(),
         };
-        if let Some(unsaved) = open.iter().find(|it| it.is_unsaved) {
-            let name = unsaved.file.file_name().unwrap_or_default().to_string_lossy();
-            self.failed = Some(format!("“{name}” has unsaved changes: save them first."));
-            return cx.notify();
+        if self.has_unsaved(&open, cx) {
+            return;
         }
         if let Some(naming) = &mut self.naming {
             naming.is_busy = true;
@@ -315,7 +334,16 @@ impl FilesPanel {
         .detach();
     }
 
-    fn open_files(&self, at: &Path, cx: &App) -> Vec<OpenFile> {
+    /// Whether one of them would be written under the name that it no longer has; said.
+    pub fn has_unsaved(&mut self, open: &[OpenFile], cx: &mut Context<Self>) -> bool {
+        let Some(unsaved) = open.iter().find(|it| it.is_unsaved) else { return false };
+        let name = disk::name_of(&unsaved.file);
+        self.failed = Some(format!("“{name}” has unsaved changes: save them first."));
+        cx.notify();
+        true
+    }
+
+    pub fn open_files(&self, at: &Path, cx: &App) -> Vec<OpenFile> {
         self.window.upgrade().map(|it| it.read(cx).open_files(at, cx)).unwrap_or_default()
     }
 

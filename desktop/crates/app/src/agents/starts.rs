@@ -91,6 +91,8 @@ pub(super) struct Wanted {
     /// on with one that isn't meant.
     pub folder: Option<PathBuf>,
     pub isolated: Option<Isolated>,
+    /// For this one alone, behind those that the agent has in the settings.
+    pub arguments: String,
 }
 
 /// That it is to be isolated.
@@ -110,8 +112,14 @@ impl Isolated {
 }
 
 impl Wanted {
-    fn new(agent: Agent) -> Self {
-        Self { agent, conversation: Conversation::New, folder: None, isolated: None }
+    pub(super) fn new(agent: Agent) -> Self {
+        Self {
+            agent,
+            conversation: Conversation::New,
+            folder: None,
+            isolated: None,
+            arguments: String::new(),
+        }
     }
 }
 
@@ -132,7 +140,7 @@ impl Started {
         self.wanted.isolated.as_ref().map(|it| it.how.as_str())
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(super) fn runs(&self) -> bool {
         matches!(self.stands, Stands::Runs(_))
     }
@@ -295,12 +303,16 @@ impl Starts {
         }
         let shell = Shell::named(&making.shell).ok_or_else(|| Why::Shell(making.shell.clone()))?;
         let is_windows = cfg!(windows);
-        let words = words(&ground.arguments, is_windows, |name| {
+        let named = |name: &str| {
             if name == "HOME" {
                 return Some(self.home.to_string_lossy().into_owned());
             }
             self.variable(name).map(str::to_owned)
-        });
+        };
+        // Each by itself: a quote that one leaves open isn't closed by the other.
+        let read =
+            [&ground.arguments, &making.wanted.arguments].map(|it| words(it, is_windows, named));
+        let words = read.into_iter().collect::<Result<Vec<_>, _>>().map(|it| it.concat());
         let terraform = ground.marks.is_some().then(|| {
             let top = checkout_of(&ground.folder, Some(&self.home));
             // Each time: another branch may have been checked out since.
@@ -420,6 +432,19 @@ impl Agents {
         self.begin(pane, wanted, false, cx);
     }
 
+    /// The same for a new task, with arguments of its own.
+    pub fn start_task(
+        &mut self,
+        pane: &Entity<TerminalPane>,
+        agent: Agent,
+        arguments: String,
+        is_isolated: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let isolated = is_isolated.then(|| Isolated::by(SANDBOX));
+        self.begin(pane, Wanted { arguments, isolated, ..Wanted::new(agent) }, false, cx);
+    }
+
     /// Whether the agent that was asked for in a pane has been typed there, or has ended
     /// since. Until then its shell isn't ready, or the person hasn't said what to do.
     pub fn is_started(&self, pane: &Entity<TerminalPane>) -> bool {
@@ -530,6 +555,7 @@ impl Agents {
         let wanted = match why.is_gone() {
             // Another start: what he said of the one before doesn't hold for it.
             true => Wanted {
+                arguments: started.wanted.arguments.clone(),
                 isolated: started.wanted.isolated.as_ref().map(|it| Isolated::by(&it.how)),
                 ..Wanted::new(started.wanted.agent)
             },

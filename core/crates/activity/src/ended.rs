@@ -62,8 +62,6 @@ impl Remembered {
         let is_shell =
             |id: Id| owners.get(id).and_then(|owner| owner.pane_role) == Some(PaneRole::Shell);
         let owner = row.owner.as_ref();
-        let is_foreground =
-            owner.is_some_and(|owner| owner.pane_role == Some(PaneRole::Foreground));
         Some(Self {
             id,
             name: before
@@ -83,7 +81,8 @@ impl Remembered {
                     // A command line's job gets a group of its own.
                     if parent.group == row.process.group {
                         Parent::ShellItself
-                    } else if is_foreground {
+                    } else if row.process.in_foreground() {
+                        // By its terminal: an agent's role is another one.
                         Parent::Shell
                     } else {
                         Parent::ShellInBackground

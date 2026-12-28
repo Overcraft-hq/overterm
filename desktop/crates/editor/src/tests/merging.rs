@@ -37,8 +37,8 @@ more
 three
 ";
 
-const NEXT: &str = "alt-f8";
-const PREVIOUS: &str = "shift-alt-f8";
+const NEXT: &str = if cfg!(target_os = "linux") { "ctrl-f8" } else { "alt-f8" };
+const PREVIOUS: &str = if cfg!(target_os = "linux") { "ctrl-shift-f8" } else { "shift-alt-f8" };
 
 /// What the bar says; None when there is none.
 fn bar(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Option<String> {

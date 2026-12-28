@@ -1,22 +1,25 @@
-//! One line of text to type in: a search, a name. What is put on the clipboard
+//! One line of text to type in: a search, a name; or a few lines ([`Field::area`]). What is put on the clipboard
 //! and taken from it is the owner's to do, and so are the keys that mean
 //! something to the owner.
 
 use gpui::{
     App, Bounds, Context, CursorStyle, Div, ElementInputHandler, Entity, EntityInputHandler,
     EventEmitter, FocusHandle, Focusable, Hsla, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, Pixels, Point, Render, ShapedLine, SharedString, Stateful, TextAlign, TextRun,
-    UTF16Selection, UnderlineStyle, Window, accesskit, canvas, div, fill, point, prelude::*, px,
+    MouseMoveEvent, Pixels, Point, Render, ScrollEvent, ShapedLine, SharedString, Stateful,
+    TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, accesskit, canvas, div, fill,
+    point, prelude::*, px, size,
 };
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation as _;
 
+mod area;
 pub mod chosen;
 pub mod edit;
 pub mod here;
 pub mod keyboard;
 mod past;
 
+use area::{Area, Rows};
 use past::Past;
 
 /// The text, where the cursor is, and what an input method is still making.
@@ -28,6 +31,8 @@ struct Line {
     anchor: usize,
     head: usize,
     composing: Option<Range<usize>>,
+    /// Whether it may have breaks in it.
+    has_breaks: bool,
 }
 
 impl Line {
@@ -53,13 +58,16 @@ impl Line {
     }
 
     /// Puts text over a range: else over what is being composed, else over the
-    /// selection. One line is all there is: a break becomes a blank.
+    /// selection. Where one line is all there is, a break becomes a blank.
     fn put(&mut self, range: Option<Range<usize>>, new: &str) -> Range<usize> {
         let range = range.or_else(|| self.composing.take()).unwrap_or_else(|| self.selected());
         self.composing = None;
-        let new = new.trim_end_matches(['\r', '\n']).replace("\r\n", " ");
-        let new: String =
-            new.chars().map(|char| if char.is_control() { ' ' } else { char }).collect();
+        let new = match self.has_breaks {
+            true => new.replace("\r\n", "\n").replace('\r', "\n"),
+            false => new.trim_end_matches(['\r', '\n']).replace("\r\n", " "),
+        };
+        let is_kept = |char: char| !char.is_control() || self.has_breaks && char == '\n';
+        let new: String = new.chars().map(|char| if is_kept(char) { char } else { ' ' }).collect();
         self.text.replace_range(range.clone(), &new);
         let end = range.start + new.len();
         self.select(end..end);
@@ -148,7 +156,14 @@ pub struct Field {
     focus: FocusHandle,
     /// As last drawn: the text, and how much of it is past the left edge.
     drawn: Option<(ShapedLine, Bounds<Pixels>)>,
+    /// Of one with several lines, how high it may be, and as last drawn.
+    rows: Option<Rows>,
+    area: Option<Area>,
     scrolled: Pixels,
+    /// The cursor was moved: it is to be in sight.
+    follows: bool,
+    /// How far to the right the cursor was when it began to go up or down.
+    aims: Option<Pixels>,
     dragging: bool,
 }
 
@@ -169,9 +184,26 @@ impl Field {
             colors: FieldColors::default(),
             focus: cx.focus_handle(),
             drawn: None,
+            rows: None,
+            area: None,
             scrolled: px(0.),
+            follows: true,
+            aims: None,
             dragging: false,
         }
+    }
+
+    /// One of several lines: as high as they are, from `least` rows to `most`. Return is the
+    /// owner's as in any other; with Shift or Alt it begins a new line.
+    pub fn area(
+        placeholder: impl Into<SharedString>,
+        least: usize,
+        most: usize,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut field = Self::new(placeholder, cx);
+        (field.rows, field.line.has_breaks) = (Some(Rows { least, most }), true);
+        field
     }
 
     /// The Tab key stops at it.
@@ -192,7 +224,9 @@ impl Field {
     /// Another text, the cursor after it. It isn't told of: the owner knows.
     /// What was typed before is gone with it.
     pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
-        (self.line, self.past) = Default::default();
+        let has_breaks = self.rows.is_some();
+        (self.line, self.past) = (Line { has_breaks, ..Line::default() }, Past::default());
+        self.follows = true;
         self.line.put(None, text);
         cx.notify();
     }
@@ -220,6 +254,7 @@ impl Field {
 
     fn edit(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut Line)) {
         let before = self.line.clone();
+        (self.follows, self.aims) = (true, None);
         edit(&mut self.line);
         if self.line.text != before.text {
             self.past.changed(before, &self.line);
@@ -234,6 +269,7 @@ impl Field {
         to: impl FnOnce(&mut Past, &mut Line) -> bool,
         cx: &mut Context<Self>,
     ) {
+        (self.follows, self.aims) = (true, None);
         if to(&mut self.past, &mut self.line) {
             cx.emit(FieldEvent::Changed);
             cx.notify();
@@ -262,6 +298,10 @@ impl Field {
         let command = held.secondary(cx);
         let by_word = if mac { held.alt } else { held.control };
         let shift = held.shift;
+        if self.area_key(event, shift, cx) {
+            cx.stop_propagation();
+            return;
+        }
         let line = &self.line;
         let (at, end) = (line.head, line.text.len());
         let to_start = mac && command;
@@ -280,6 +320,7 @@ impl Field {
             _ => None,
         };
         if let Some(to) = go {
+            (self.follows, self.aims) = (true, None);
             self.line.go(to, shift);
             cx.notify();
             cx.stop_propagation();
@@ -304,6 +345,46 @@ impl Field {
             _ => return,
         }
         cx.stop_propagation();
+    }
+
+    /// A key that is another one in a field with several lines.
+    fn area_key(&mut self, event: &KeyDownEvent, shift: bool, cx: &mut Context<Self>) -> bool {
+        let held = event.keystroke.modifiers;
+        let is_far = held.secondary(cx);
+        let (Some(_), key) = (self.rows, event.keystroke.key.as_str()) else { return false };
+        if key == "enter" && (shift || held.alt) {
+            self.edit(cx, |line| {
+                line.put(None, "\n");
+            });
+            return true;
+        }
+        let Some(area) = &self.area else { return false };
+        let (at, end) = (self.line.head, self.line.text.len());
+        let row = area.around(at);
+        let is_mac = cfg!(target_os = "macos");
+        let x = self.aims.unwrap_or_else(|| area.x(at));
+        let (to, aims) = match key {
+            // To the ends of all of it: those of every field.
+            "up" | "down" if is_far => return false,
+            "home" | "end" if is_far && !is_mac => return false,
+            "up" => (area.moved(at, -1, x).unwrap_or(0), Some(x)),
+            "down" => (area.moved(at, 1, x).unwrap_or(end), Some(x)),
+            "home" => (row.start, None),
+            "end" => (row.end, None),
+            "left" if is_mac && is_far => (row.start, None),
+            "right" if is_mac && is_far => (row.end, None),
+            "backspace"
+                if is_mac && is_far && self.line.selected().is_empty() && row.start < at =>
+            {
+                self.edit(cx, |line| line.erase(|_, _| row.start));
+                return true;
+            }
+            _ => return false,
+        };
+        self.line.go(to, shift);
+        (self.follows, self.aims) = (true, aims);
+        cx.notify();
+        true
     }
 
     /// What the Edit menu can have of it now.
@@ -335,6 +416,10 @@ impl Field {
     }
 
     fn at(&self, place: Point<Pixels>) -> usize {
+        if let Some(area) = &self.area {
+            let at = if self.line.text.is_empty() { 0 } else { area.at(place, self.scrolled) };
+            return at.min(self.line.text.len());
+        }
         let Some((line, bounds)) = &self.drawn else { return 0 };
         if self.line.text.is_empty() {
             return 0;
@@ -350,6 +435,7 @@ impl Field {
             return;
         }
         self.dragging = true;
+        (self.follows, self.aims) = (true, None);
         self.line.go(self.at(event.position), event.modifiers.shift);
         cx.notify();
     }
@@ -357,18 +443,42 @@ impl Field {
     fn mouse_moved(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
         self.dragging &= event.pressed_button == Some(MouseButton::Left);
         if self.dragging {
+            self.follows = true;
             self.line.go(self.at(event.position), true);
             cx.notify();
         }
     }
 
-    /// Lays the text out and scrolls it so that the cursor is in sight.
-    /// Where it was drawn last.
-    pub fn bounds(&self) -> Option<Bounds<Pixels>> {
-        self.drawn.as_ref().map(|it| it.1)
+    /// Scrolls what is higher than the field, and leaves the rest to what it stands in.
+    fn wheel(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(area) = &self.area else { return };
+        let by = event.delta.pixel_delta(area.high()).y;
+        let to = (self.scrolled - by).clamp(px(0.), area.most_scrolled());
+        if to != self.scrolled {
+            (self.scrolled, self.follows) = (to, false);
+            cx.stop_propagation();
+            cx.notify();
+        }
     }
 
-    fn lay(&mut self, bounds: Bounds<Pixels>, window: &Window) {
+    /// Where it was drawn last.
+    pub fn bounds(&self) -> Option<Bounds<Pixels>> {
+        self.area.as_ref().map(|it| it.bounds).or(self.drawn.as_ref().map(|it| it.1))
+    }
+
+    /// How high it is in rows, as wide as it was drawn last.
+    fn rows(&self, window: &Window) -> Option<usize> {
+        let rows = self.rows?;
+        let bounds = self.area.as_ref().map(|it| it.bounds);
+        let laid = bounds.map_or(0, |bounds| {
+            let (text, size, runs) = self.shaped(window);
+            Area::new(text, size, &runs, bounds, window).rows()
+        });
+        Some(rows.of(laid))
+    }
+
+    /// What is written there, and how it looks.
+    fn shaped(&self, window: &Window) -> (SharedString, Pixels, Vec<TextRun>) {
         let empty = self.line.text.is_empty();
         let text: SharedString =
             if empty { self.placeholder.clone() } else { self.line.text.clone().into() };
@@ -392,7 +502,22 @@ impl Field {
             run(text.len() - composing.end, false),
         ];
         runs.retain(|run| run.len > 0);
-        let size = style.font_size.to_pixels(window.rem_size());
+        (text, style.font_size.to_pixels(window.rem_size()), runs)
+    }
+
+    /// Lays the text out and scrolls it so that the cursor is in sight.
+    fn lay(&mut self, bounds: Bounds<Pixels>, window: &Window) {
+        let empty = self.line.text.is_empty();
+        let (text, size, runs) = self.shaped(window);
+        if self.rows.is_some() {
+            let area = Area::new(text, size, &runs, bounds, window);
+            self.scrolled = match self.follows {
+                true => area.scrolled_to(self.line.head, self.scrolled),
+                false => self.scrolled.min(area.most_scrolled()),
+            };
+            self.area = Some(area);
+            return;
+        }
         let line = window.text_system().shape_line(text, size, &runs, None);
         let cursor = if empty { px(0.) } else { line.x_for_index(self.line.head) };
         let room = bounds.size.width - px(2.);
@@ -400,7 +525,23 @@ impl Field {
         self.drawn = Some((line, bounds));
     }
 
+    fn paint_area(&self, area: &Area, window: &mut Window, cx: &mut App) {
+        let selected = self.line.selected();
+        for behind in area.boxes(&selected, self.scrolled) {
+            window.paint_quad(fill(behind, self.colors.selection));
+        }
+        area.paint(self.scrolled, window, cx);
+        if selected.is_empty() && self.focus.is_focused(window) {
+            let at = if self.line.text.is_empty() { 0 } else { self.line.head };
+            let cursor = Bounds::new(area.point(at, self.scrolled), size(px(1.5), area.high()));
+            window.paint_quad(fill(cursor, self.colors.text));
+        }
+    }
+
     fn paint(&self, window: &mut Window, cx: &mut App) {
+        if let Some(area) = &self.area {
+            return self.paint_area(area, window, cx);
+        }
         let Some((line, bounds)) = &self.drawn else { return };
         let x = |at: usize| bounds.left() - self.scrolled + line.x_for_index(at);
         let selected = self.line.selected();
@@ -422,18 +563,28 @@ impl Field {
 impl Render for Field {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (laid, painted) = (cx.entity(), cx.entity());
+        let high = window.line_height() * self.rows(window).unwrap_or(1);
+        let role = match self.rows {
+            Some(_) => accesskit::Role::MultilineTextInput,
+            None => accesskit::Role::SearchInput,
+        };
         div()
             .id("field")
-            .size_full()
+            .map(|it| match self.rows {
+                // As high as its lines, whatever room there is.
+                Some(_) => it.w_full().h(high).flex_none(),
+                None => it.size_full(),
+            })
             .overflow_hidden()
             .cursor(CursorStyle::IBeam)
             .track_focus(&self.focus)
-            .role(accesskit::Role::SearchInput)
+            .role(role)
             .aria_label(self.placeholder.clone())
             .on_key_down(cx.listener(Self::key_down))
             .map(|field| self.answers(field, cx))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
             .on_mouse_move(cx.listener(Self::mouse_moved))
+            .when(self.rows.is_some(), |it| it.on_scroll(cx.listener(Self::wheel)))
             .child(
                 canvas(
                     move |bounds, window, cx| {
@@ -443,7 +594,7 @@ impl Render for Field {
                 )
                 .size_full()
                 // What it is in may have no height but this one's.
-                .min_h(window.line_height()),
+                .min_h(high),
             )
     }
 }
@@ -519,6 +670,13 @@ impl EntityInputHandler for Field {
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
         let range = self.line.range(&units);
+        if let Some(area) = &self.area {
+            let start = area.point(range.start, self.scrolled);
+            let end = area.point(range.end, self.scrolled);
+            // Of one that goes over several rows, its beginning.
+            let right = if end.y == start.y { end.x } else { area.bounds.right() };
+            return Some(Bounds::from_corners(start, point(right, start.y + area.high())));
+        }
         let (line, bounds) = self.drawn.as_ref()?;
         let x = |at: usize| bounds.left() - self.scrolled + line.x_for_index(at);
         Some(Bounds::from_corners(
@@ -540,7 +698,7 @@ impl EntityInputHandler for Field {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{AvailableSpace, size};
+    use gpui::AvailableSpace;
 
     use super::*;
 
@@ -622,5 +780,81 @@ mod tests {
         );
         let drawn = |field: &Field, _: &App| field.drawn.as_ref().unwrap().1.size;
         assert_eq!(field.read_with(cx, drawn), size(px(90.), px(16.)));
+    }
+
+    #[test]
+    fn an_area_keeps_its_lines() {
+        let mut area = Line { has_breaks: true, ..Line::default() };
+        area.put(None, "one\r\ntwo\rthree\tx\u{1b}[201~\n");
+        assert_eq!(area.text, "one\ntwo\nthree x [201~\n");
+    }
+
+    /// Return is the owner's; with Shift it is a line. Up and down go by rows and keep how
+    /// far to the right they were.
+    #[gpui::test]
+    fn keys_in_an_area(cx: &mut gpui::TestAppContext) {
+        struct Around(Entity<Field>);
+        impl Render for Around {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().w(px(300.)).line_height(px(16.)).child(self.0.clone())
+            }
+        }
+        let mut made = None;
+        let window = cx.add_window(|_, cx| {
+            let field = cx.new(|cx| Field::area("Task", 2, 3, cx));
+            made = Some(field.clone());
+            Around(field)
+        });
+        let field = made.unwrap();
+        let heard = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let tells = heard.clone();
+        let _heard = cx.update(|cx| {
+            cx.subscribe(&field, move |_, event: &FieldEvent, _| {
+                if *event != FieldEvent::Changed {
+                    tells.borrow_mut().push(event.clone());
+                }
+            })
+        });
+        let mut cx = gpui::VisualTestContext::from_window(window.into(), cx);
+        cx.update(|window, cx| {
+            window.activate_window();
+            window.focus(&field.focus_handle(cx), cx);
+        });
+        let high = |cx: &gpui::VisualTestContext| {
+            field.read_with(cx, |it, _| it.bounds().unwrap().size.height)
+        };
+        cx.run_until_parked();
+        assert_eq!(high(&cx), px(32.));
+        cx.simulate_input("abcd");
+        cx.simulate_keystrokes("shift-enter");
+        cx.simulate_input("x");
+        cx.simulate_keystrokes("alt-enter");
+        cx.simulate_input("abcdef");
+        let stands = |cx: &gpui::VisualTestContext| {
+            field.read_with(cx, |it, _| (it.text().to_owned(), it.line.head))
+        };
+        assert_eq!(stands(&cx), ("abcd\nx\nabcdef".into(), 13));
+        assert_eq!(high(&cx), px(48.));
+        for (keys, at) in [
+            ("left left left", 10),
+            ("up", 6),
+            ("up", 3),
+            ("up", 0),
+            ("end", 4),
+            ("down", 6),
+            ("down", 11),
+            ("down", 13),
+            ("home", 7),
+        ] {
+            cx.simulate_keystrokes(keys);
+            assert_eq!(stands(&cx).1, at, "{keys}");
+        }
+        // It grows no further, and what is typed is in sight.
+        cx.simulate_keystrokes("end shift-enter shift-enter");
+        assert_eq!(high(&cx), px(48.));
+        field.read_with(&cx, |it, _| assert_eq!(it.scrolled, px(32.)));
+        assert_eq!(*heard.borrow(), []);
+        cx.simulate_keystrokes("enter");
+        assert_eq!(*heard.borrow(), [FieldEvent::Entered(false)]);
     }
 }

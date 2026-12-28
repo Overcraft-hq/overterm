@@ -4515,10 +4515,38 @@ dependencies = [
  "overterm-platform",
  "overterm-terraform",
  "rustix",
+ "serde",
  "serde_json",
  "tempfile",
  "windows 0.62.2",
  "zeroize",
+]
+
+[[package]]
+name = "overterm-activity-page"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "ghostty-config",
+ "ghostty-vt",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "jiff 1.1.1",
+ "overterm-activity",
+ "overterm-agents",
+ "overterm-chart",
+ "overterm-chart-view",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-info",
+ "overterm-layout",
+ "overterm-platform",
+ "overterm-resource-list",
+ "overterm-terminal",
+ "overterm-window",
+ "serde",
 ]
 
 [[package]]
@@ -4595,6 +4623,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
  "overterm-activity",
+ "overterm-activity-page",
  "overterm-agent-tools",
  "overterm-agents",
  "overterm-ask",
@@ -4610,6 +4639,7 @@ dependencies = [
  "overterm-import",
  "overterm-inbox",
  "overterm-info",
+ "overterm-kubernetes",
  "overterm-layout",
  "overterm-lsp",
  "overterm-masking",
@@ -4697,6 +4727,19 @@ name = "overterm-chart"
 version = "0.0.0"
 dependencies = [
  "proptest",
+]
+
+[[package]]
+name = "overterm-chart-view"
+version = "0.0.0"
+dependencies = [
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "overterm-chart",
+ "overterm-fonts",
+ "overterm-window",
 ]
 
 [[package]]
@@ -4890,6 +4933,7 @@ dependencies = [
  "overterm-fonts",
  "overterm-layout",
  "overterm-platform",
+ "overterm-quick-look",
  "overterm-terminal",
  "overterm-window",
  "proptest",
@@ -5006,7 +5050,10 @@ version = "0.0.0"
 dependencies = [
  "futures",
  "mio",
+ "overterm-kube-detail",
  "overterm-kube-fake",
+ "overterm-kube-metrics",
+ "overterm-kube-prometheus",
  "overterm-kube-rows",
  "overterm-masking",
  "overterm-net",
@@ -5016,6 +5063,34 @@ dependencies = [
  "saphyr-parser",
  "socket2",
  "zeroize",
+]
+
+[[package]]
+name = "overterm-kube-charts"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "overterm-chart",
+ "overterm-kube-metrics",
+ "overterm-kube-prometheus",
+ "overterm-kube-rows",
+ "proptest",
+ "serde_json",
+]
+
+[[package]]
+name = "overterm-kube-detail"
+version = "0.0.0"
+dependencies = [
+ "overterm-kube-fake",
+ "overterm-kube-gitops",
+ "overterm-kube-metrics",
+ "overterm-kube-rows",
+ "overterm-logs",
+ "overterm-masking",
+ "proptest",
+ "regex",
+ "serde_json",
 ]
 
 [[package]]
@@ -5074,6 +5149,41 @@ dependencies = [
  "overterm-masking",
  "proptest",
  "regex",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "overterm-kubernetes"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "ghostty-config",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "jiff 1.1.1",
+ "overterm-chart",
+ "overterm-chart-view",
+ "overterm-command-line",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-kube",
+ "overterm-kube-charts",
+ "overterm-kube-detail",
+ "overterm-kube-fake",
+ "overterm-kube-metrics",
+ "overterm-kube-prometheus",
+ "overterm-kube-rows",
+ "overterm-logs",
+ "overterm-net",
+ "overterm-platform",
+ "overterm-resource-list",
+ "overterm-search",
+ "overterm-settings",
+ "overterm-terminal",
+ "overterm-window",
  "serde",
  "serde_json",
 ]
@@ -5305,11 +5415,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-quick-look"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "raw-window-handle",
+]
+
+[[package]]
 name = "overterm-reader"
 version = "0.0.0"
 dependencies = [
  "overterm-platform",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "overterm-resource-list"
+version = "0.0.0"
+dependencies = [
+ "gpui",
+ "gpui-base",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-window",
+ "serde",
 ]
 
 [[package]]
@@ -5410,18 +5546,22 @@ name = "overterm-tasks-view"
 version = "0.0.0"
 dependencies = [
  "futures",
+ "ghostty-config",
  "gpui",
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
  "image",
+ "jiff 1.1.1",
  "overterm-activity",
  "overterm-agents",
  "overterm-disk",
  "overterm-field",
  "overterm-fonts",
  "overterm-git",
+ "overterm-layout",
  "overterm-platform",
  "overterm-tasks",
+ "overterm-terminal",
  "overterm-window",
 ]
 

@@ -59,6 +59,8 @@ pub struct Columns {
     pub(crate) restarts: Option<usize>,
     pub(crate) age: Option<usize>,
     pub(crate) created: Option<usize>,
+    /// How long ago an event was seen last.
+    pub(crate) seen: Option<usize>,
     address: Option<usize>,
 }
 
@@ -83,6 +85,7 @@ impl Columns {
             restarts: find("Restarts"),
             age: find("Age"),
             created: find("Created At"),
+            seen: find("Last Seen"),
             address: find("URL"),
             all,
         }

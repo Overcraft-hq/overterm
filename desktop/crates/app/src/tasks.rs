@@ -8,6 +8,8 @@
 //! a question of its or to a shell. Where a step can't be done the window asks or says so,
 //! and what there is by then stays.
 
+mod shown;
+
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
@@ -20,19 +22,20 @@ use gpui::{App, AppContext as _, AsyncApp, Context, Entity, WeakEntity, Window};
 use jiff::Timestamp;
 use overterm_activity::agent::Agent;
 use overterm_agents::screen::Screen;
-use overterm_agents::start::Conversation;
 use overterm_disk::git::Program;
 use overterm_field::here;
 use overterm_git::program::Git;
-use overterm_layout::Opening;
+use overterm_layout::{Opening, TabId};
 use overterm_platform::{Folder, Platform};
 use overterm_settings::value::Value;
+use overterm_tasks::compare::stem;
 use overterm_tasks::fields::Location;
 use overterm_tasks::making::{Made, main_checkout};
+use overterm_tasks::presets::{Preset, Presets};
 use overterm_tasks::setup::Setups;
 use overterm_tasks::words::{EVERY, Look, Step, Waits, typed};
 use overterm_tasks::{Task, Tasks};
-use overterm_tasks_view::{NewTask, Offer, Request, TaskEvent};
+use overterm_tasks_view::{NewTask, Offer, Request, TaskEvent, changed, show_comparison};
 use overterm_terminal::{PaneEvent, TerminalPane};
 use overterm_terraform_view::{Preparing, Terraform};
 use overterm_window::{Answered, Corner, Question, Workspace, windows};
@@ -40,6 +43,8 @@ use overterm_window::{Answered, Corner, Question, Workspace, windows};
 use crate::agents::Agents;
 use crate::editing::Editing;
 use crate::host::types;
+
+pub use shown::Shown;
 
 /// So long do the setup and the agent wait for Terraform's providers. An init goes on behind
 /// them.
@@ -50,7 +55,13 @@ const PATIENCE: Duration = Duration::from_secs(3 * 60);
 #[derive(Clone)]
 pub struct Began {
     platform: Platform,
-    files: Arc<OnceLock<Mutex<(Tasks, Setups)>>>,
+    files: Arc<OnceLock<Mutex<Files>>>,
+}
+
+struct Files {
+    tasks: Tasks,
+    setups: Setups,
+    presets: Presets,
 }
 
 impl Began {
@@ -58,15 +69,31 @@ impl Began {
         Self { platform: platform.clone(), files: Arc::default() }
     }
 
-    fn files<R>(&self, with: impl FnOnce(&mut Tasks, &mut Setups) -> R) -> R {
+    fn files<R>(&self, with: impl FnOnce(&mut Files) -> R) -> R {
         let open = || {
             let folder = self.platform.folders().path(Folder::Support);
-            let tasks = Tasks::open(folder.join("tasks.json"));
-            Mutex::new((tasks, Setups::open(folder.join("task-setups.json"))))
+            Mutex::new(Files {
+                tasks: Tasks::open(folder.join("tasks.json")),
+                setups: Setups::open(folder.join("task-setups.json")),
+                presets: Presets::open(folder.join("task-presets.json")),
+            })
         };
         let mut files = self.files.get_or_init(open).lock().unwrap_or_else(PoisonError::into_inner);
-        let (tasks, setups) = &mut *files;
-        with(tasks, setups)
+        with(&mut files)
+    }
+
+    /// Changes a repository's presets. Those there are then, or why it isn't written.
+    fn presets(
+        &self,
+        repository: &Path,
+        change: impl FnOnce(&mut Presets) -> std::io::Result<()>,
+    ) -> Result<Vec<Preset>, String> {
+        let said = |error: std::io::Error| format!("The presets couldn’t be kept: {error}.");
+        self.platform.folders().make(Folder::Support).map_err(said)?;
+        self.files(|it| {
+            change(&mut it.presets).map_err(said)?;
+            Ok(it.presets.of(repository))
+        })
     }
 
     /// The task, and its repository's setup for the next one. Why one isn't written.
@@ -75,8 +102,11 @@ impl Began {
         if let Err(error) = self.platform.folders().make(Folder::Support) {
             return Some(said("The task", error));
         }
-        self.files(|tasks, setups| {
-            let kept = match setups.of(&request.repository) == request.setup {
+        self.files(|Files { tasks, setups, .. }| {
+            // One that came with a preset is the preset's.
+            let is_same =
+                request.preset.is_some() || setups.of(&request.repository) == request.setup;
+            let kept = match is_same {
                 true => Ok(()),
                 false => setups.set(&request.repository, &request.setup),
             };
@@ -87,7 +117,7 @@ impl Began {
 
     #[cfg(test)]
     pub fn all(&self) -> Vec<Task> {
-        self.files(|tasks, _| tasks.all().to_vec())
+        self.files(|it| it.tasks.all().to_vec())
     }
 }
 
@@ -116,15 +146,16 @@ pub fn ask(
             "Open a tab inside a git repository first; the task’s worktree is created from it."
                 .to_owned()
         })?;
-        let (setup, note) = began.files(|tasks, setups| {
-            let note = setups.note().or(tasks.note()).map(str::to_owned);
-            (setups.of(&repository), note)
+        let (setup, presets, note) = began.files(|Files { tasks, setups, presets }| {
+            let note = setups.note().or(presets.note()).or(tasks.note()).map(str::to_owned);
+            (setups.of(&repository), presets.of(&repository), note)
         });
         let offer = Offer {
             base: branch.unwrap_or_else(|| "HEAD".into()),
             repository,
             location,
             setup,
+            presets,
             clones: clones != Some(false),
             agents: agents(),
             agent: Agent::ALL.into_iter().find(|it| it.command() == agent),
@@ -172,19 +203,83 @@ fn show(
         .detach();
     }
     let editing = editing.clone();
-    let hears = here::subscribe(&sheet, window, cx, move |it, _, event, window, cx| match event {
-        TaskEvent::Closed => it.hide_sheet(window, cx),
-        TaskEvent::Said(field, said) => it.field_said(field, said, cx),
-        TaskEvent::Made(made) => {
-            it.hide_sheet(window, cx);
-            let (made, request) = (**made).clone();
-            begin(it, &editing, made, request, window, cx);
-        }
-    });
+    let hears =
+        here::subscribe(&sheet, window, cx, move |it, sheet, event, window, cx| match event {
+            TaskEvent::Keeps(preset) => {
+                let (preset, name) = (preset.clone(), preset.name.clone());
+                changes(&editing, sheet, Some(name), cx, move |all, repository| {
+                    all.save(repository, &preset)
+                });
+            }
+            TaskEvent::Forgets(name) => {
+                let name = name.clone();
+                changes(&editing, sheet, None, cx, move |all, repository| {
+                    all.remove(repository, &name)
+                });
+            }
+            TaskEvent::Closed => it.hide_sheet(window, cx),
+            TaskEvent::Said(field, said) => it.field_said(field, said, cx),
+            TaskEvent::Made(made) => {
+                it.hide_sheet(window, cx);
+                let (made, request) = (**made).clone();
+                begin(it, &editing, made, request, window, cx);
+            }
+            TaskEvent::Tried(all, why) => {
+                it.hide_sheet(window, cx);
+                let like = it.front_terminal().cloned();
+                let name = all.first().and_then(|(made, request)| {
+                    Some((
+                        stem(&made.branch, request.agent).to_owned(),
+                        request.comparison.clone()?,
+                    ))
+                });
+                let begun = all
+                    .iter()
+                    .cloned()
+                    .map(|(made, request)| begin(it, &editing, made, request, window, cx));
+                let tabs: Vec<TabId> = begun.collect();
+                // Only one of them is in front, and all begin.
+                let opened = it.terminals().filter(|it| tabs.contains(&it.0));
+                for pane in opened.map(|it| it.1.clone()).collect::<Vec<_>>() {
+                    let like = like.clone();
+                    pane.update(cx, |it, cx| {
+                        it.starts_unseen(like.as_ref().map(|it| it.read(cx)));
+                    });
+                }
+                if let Some((name, comparison)) = name {
+                    it.group_as(&tabs, &name, window, cx);
+                    show_comparison(comparison, it, window, cx);
+                }
+                if let Some(why) = why {
+                    say(it, why.clone(), window, cx);
+                }
+            }
+        });
     // It ends with the sheet.
     hears.detach();
     let first = gpui::Focusable::focus_handle(sheet.read(cx), cx);
     workspace.show_sheet(sheet, first, window, cx);
+}
+
+/// Changes the presets of the sheet's repository, off the interface's thread, and tells the
+/// sheet.
+fn changes(
+    editing: &Editing,
+    sheet: &Entity<NewTask>,
+    picked: Option<String>,
+    cx: &mut Context<Workspace>,
+    change: impl FnOnce(&mut Presets, &Path) -> std::io::Result<()> + Send + 'static,
+) {
+    let (began, repository) = (editing.began.clone(), sheet.read(cx).repository().to_owned());
+    let changed = cx
+        .background_executor()
+        .spawn(async move { began.presets(&repository, |all| change(all, &repository)) });
+    let sheet = sheet.downgrade();
+    cx.spawn(async move |_, cx| {
+        let changed = changed.await;
+        let _ = sheet.update(cx, |it, cx| it.kept(changed, picked, cx));
+    })
+    .detach();
 }
 
 /// The worktree is there: its tab, and all that comes in it.
@@ -195,7 +290,7 @@ fn begin(
     request: Request,
     window: &mut Window,
     cx: &mut Context<Workspace>,
-) {
+) -> TabId {
     let after = workspace.tabs().selected_id();
     let folder = Some(made.worktree.clone());
     let tab = workspace.open_terminal(folder, Opening::Here, after, window, cx);
@@ -204,6 +299,7 @@ fn begin(
     let mut task = Task::new(&made.worktree, &request.repository, &made.branch, Timestamp::now());
     (task.base, task.text, task.agent) =
         (request.base.clone(), request.text.clone(), request.agent);
+    (task.is_isolated, task.comparison) = (request.is_isolated, request.comparison.clone());
     let (began, noted) = (editing.began.clone(), request.clone());
     let kept = cx.background_executor().spawn(async move { began.note(task, &noted) });
     let lacks = made.lacks();
@@ -214,6 +310,7 @@ fn begin(
     cx.spawn_in(window, async move |this, cx| {
         // What is said takes the place of what was: so all of it, each time.
         let words: Vec<String> = lacks.into_iter().chain(kept.await).collect();
+        let _ = cx.update(|_, cx| changed(cx));
         if !words.is_empty() {
             here::update(&this, cx, |it, window, cx| say(it, words.join("\n"), window, cx));
         }
@@ -236,7 +333,7 @@ fn begin(
         }
     })
     .detach();
-    let Some(terminal) = terminal else { return };
+    let Some(terminal) = terminal else { return tab };
     let agents = editing.agents.clone();
     // The app's: the tab may be another window's before the end of it.
     let app: &mut App = cx;
@@ -247,6 +344,7 @@ fn begin(
         goes_on(&agents, &terminal, &request, cx).await
     })
     .detach();
+    tab
 }
 
 /// So many are named.
@@ -258,7 +356,17 @@ fn named(roots: &[String]) -> String {
 }
 
 fn say(workspace: &mut Workspace, words: String, window: &mut Window, cx: &mut Context<Workspace>) {
-    let corner = Corner { title: "New Task".into(), words: words.into(), open: None };
+    say_of("New Task", workspace, words, window, cx);
+}
+
+fn say_of(
+    title: &'static str,
+    workspace: &mut Workspace,
+    words: String,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let corner = Corner { title: title.into(), words: words.into(), open: None };
     workspace.show_corner(corner, |_, _, _| (), window, cx);
 }
 
@@ -299,9 +407,9 @@ async fn goes_on(
                 agent
             }
         };
-        start(agents, terminal, agent, request.is_isolated, cx)?;
+        start(agents, terminal, agent, request, cx)?;
     } else {
-        start(agents, terminal, request.agent?, request.is_isolated, cx)?;
+        start(agents, terminal, request.agent?, request, cx)?;
     }
     let (agent, words) = (request.agent?, typed(&request.text)?);
     let why = send(agents, terminal, words, cx).await?;
@@ -321,12 +429,15 @@ fn start(
     agents: &Entity<Agents>,
     terminal: &WeakEntity<TerminalPane>,
     agent: Agent,
-    is_isolated: bool,
+    request: &Request,
     cx: &mut AsyncApp,
 ) -> Option<()> {
     let pane = terminal.upgrade()?;
     cx.update(|cx| {
-        agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, is_isolated, cx));
+        let arguments = request.arguments.clone();
+        agents.update(cx, |it, cx| {
+            it.start_task(&pane, agent, arguments, request.is_isolated, cx);
+        });
     });
     Some(())
 }
@@ -377,11 +488,12 @@ async fn run(
             }
         })
     });
+    let says_how = pane.read_with(cx, |it, _| it.says_how_one_ends());
     drop(pane);
     match types(terminal, command, true, cx).await? {
         Err(why) => return Some(Ended::NotTyped(why)),
-        Ok(false) => return Some(Ended::Unknown),
-        Ok(true) => {}
+        Ok(marks) if !marks || !says_how => return Some(Ended::Unknown),
+        Ok(_) => {}
     }
     // With the pane the one that tells is gone.
     Some(match told.next().await? {
@@ -403,7 +515,8 @@ async fn send(
         cx.background_executor().timer(EVERY).await;
         let pane = terminal.upgrade()?;
         let is_started = cx.update(|cx| agents.read(cx).is_started(&pane));
-        let (typed, shows) = pane.read_with(cx, |it, _| (it.typed_into(), it.shows()));
+        let (typed, takes_a_paste, shows) =
+            pane.read_with(cx, |it, _| (it.typed_into(), it.takes_a_paste(), it.shows()));
         let read = async move {
             let (text, columns) = shows();
             let takes_words = Screen::new(&text, columns).asks().takes_words();
@@ -418,6 +531,7 @@ async fn send(
             runs: runs == Some(true),
             // One that isn't started yet waits for its shell, or for the person.
             asks: !is_started || !takes_words,
+            takes_a_paste,
             typed,
             screen: &screen,
         };
@@ -433,12 +547,19 @@ async fn send(
                 let words = words.to_owned();
                 let sent = in_its_window(terminal, cx, move |it, _, cx| {
                     let pane = it.pane_of(&pane)?;
-                    Some(it.reply(pane, &words, cx))
+                    Some(it.reply_with_lines(pane, &words, cx))
                 });
                 match sent.flatten()?.await {
                     Answered::Done => return None,
                     Answered::Unsent => {
                         return Some("It was typed there and not sent: look in its tab.".into());
+                    }
+                    Answered::ByLines => {
+                        return Some(
+                            "It takes only one line at a time, and the task has more: each would \
+                             have been sent by itself. Nothing was typed, and the task is kept."
+                                .into(),
+                        );
                     }
                     // Nothing was typed: something came in between.
                     _ => {}
@@ -494,5 +615,5 @@ fn in_its_window<R>(
     })
 }
 
-#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
+#[cfg(test)]
 mod tests;

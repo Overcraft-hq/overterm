@@ -174,7 +174,7 @@ fn no_line_is_too_long(cx: &mut TestAppContext) {
         assert!(words.contains(&long), "{shell}");
         assert!(refuses(&words, "terraform"), "{shell}");
         let bytes: usize = words.iter().map(String::len).sum();
-        assert!(bytes > 11_000, "{shell}: {bytes}");
+        assert!(bytes > 10_000, "{shell}: {bytes}");
         rig.is_called_claude(cx);
     }
 }

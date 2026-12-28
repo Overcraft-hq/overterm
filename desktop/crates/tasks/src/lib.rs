@@ -6,9 +6,14 @@
 //! what order it is made. The tab, its setup command and its agent are the app's, which hears
 //! that the worktree is there ([`TaskEvent::Made`]).
 
+mod board;
+mod comparison;
 mod drawing;
+mod known;
+mod presets;
 #[cfg(test)]
 mod tests;
+mod trying;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -21,16 +26,21 @@ use gpui::{
     ScrollHandle, Subscription, Task, Window,
 };
 use overterm_activity::agent::Agent;
-use overterm_agents::answer::Reply;
 use overterm_agents::isolation::NotIsolated;
+use overterm_agents::queue::LONGEST;
 use overterm_disk::git::Program;
 use overterm_field::{Field, FieldColors, FieldEvent};
 use overterm_git::program::Git;
 use overterm_tasks::copy;
 use overterm_tasks::fields::{Behind, Location, Note, base_note, branch_note};
 use overterm_tasks::making::{self, Branches, Made, Step, Wanted};
+use overterm_tasks::presets::{Preset, filled};
 use overterm_tasks::setup::{Setup, paths};
 use overterm_window::ChromeTheme;
+
+pub use board::{BOARD, Board, panels};
+pub use comparison::{COMPARISON, Comparison};
+pub use known::{Does, Known, Measured, Read, Source, changed, show_comparison};
 
 /// Git isn't asked for each letter.
 const PAUSE: Duration = Duration::from_millis(200);
@@ -44,6 +54,8 @@ pub struct Offer {
     pub location: Location,
     /// The repository's, from the last time.
     pub setup: Setup,
+    /// The repository's.
+    pub presets: Vec<Preset>,
     /// Whether the dependencies are to be cloned, as the person set it.
     pub clones: bool,
     /// Those there are, and why one can't be isolated on this computer.
@@ -63,18 +75,30 @@ pub struct Request {
     pub agent: Option<Agent>,
     /// In the agent's own sandbox. Only where it was offered.
     pub is_isolated: bool,
+    /// Behind those that the agent has in the settings.
+    pub arguments: String,
     /// What the agent is to do. Empty: nothing is sent.
     pub text: String,
     /// With what was typed here, for the next time.
     pub setup: Setup,
+    /// The one that the fields came from. The setup is its, then, and not the repository's.
+    pub preset: Option<String>,
+    /// Those that were asked for together, to be compared, have the same.
+    pub comparison: Option<String>,
 }
 
 #[derive(Clone, Debug)]
 pub enum TaskEvent {
     /// The worktree is there.
     Made(Box<(Made, Request)>),
+    /// The same task's, for several agents, and why there isn't one for each of them.
+    Tried(Vec<(Made, Request)>, Option<String>),
     /// Nothing is wanted any more.
     Closed,
+    /// To be kept for the repository. [`NewTask::kept`] is told what came of it.
+    Keeps(Box<Preset>),
+    /// The one of this name isn't wanted any more.
+    Forgets(String),
     /// A field's clipboard, which it leaves to whoever has it.
     Said(Entity<Field>, FieldEvent),
 }
@@ -87,7 +111,10 @@ pub struct NewTask {
     text: Entity<Field>,
     copy: Entity<Field>,
     command: Entity<Field>,
+    arguments: Entity<Field>,
+    presets: presets::Presets,
     agent: Option<Agent>,
+    trying: trying::Trying,
     is_isolated: bool,
     clones: bool,
     /// The agents whose program the person's shell doesn't find.
@@ -128,10 +155,14 @@ impl NewTask {
         };
         let branch = field("feat/something".into(), "", cx);
         let base = field("HEAD".into(), &offer.base, cx);
-        let text = field("Sent when it starts".into(), "", cx);
+        let text = cx.new(|cx| {
+            Field::area("Sent when it starts. Shift-Return for a new line", 3, 8, cx).stops()
+        });
         let copy = field(".env, config/dev.json".into(), &offer.setup.copy.join(", "), cx);
         let command = field("npm ci".into(), &offer.setup.command, cx);
-        let all = [&branch, &base, &text, &copy, &command];
+        let arguments = field("--model opus".into(), "", cx);
+        let name = field("Bug fix with Claude".into(), "", cx);
+        let all = [&branch, &base, &text, &copy, &command, &arguments, &name];
         let listening = all.map(|it| cx.subscribe(it, Self::hears)).into_iter().collect();
         let (git, repository) = (offer.git.clone(), offer.repository.clone());
         let read = cx.background_executor().spawn(async move { Branches::read(&git, &repository) });
@@ -146,8 +177,10 @@ impl NewTask {
         let clones = offer.clones && offer.disk.is_some();
         let mut this = Self {
             agent: offer.agent,
+            trying: trying::Trying::default(),
             is_isolated: false,
             clones,
+            presets: presets::Presets::new(offer.presets.clone(), name),
             offer,
             theme,
             branch,
@@ -155,6 +188,7 @@ impl NewTask {
             text,
             copy,
             command,
+            arguments,
             missing: HashSet::new(),
             branches: None,
             lists_branches: false,
@@ -177,13 +211,18 @@ impl NewTask {
         self.theme = *theme;
         let selection = theme.accent.opacity(0.4);
         let colors = FieldColors { text: theme.text, dim: theme.text3, selection };
-        for field in [&self.branch, &self.base, &self.text, &self.copy, &self.command] {
+        let first = [&self.branch, &self.base, &self.text, &self.copy, &self.command];
+        for field in first.into_iter().chain([&self.arguments, &self.presets.name]) {
             field.update(cx, |it, cx| {
                 it.colors = colors;
                 cx.notify();
             });
         }
         cx.notify();
+    }
+
+    pub fn repository(&self) -> &std::path::Path {
+        &self.offer.repository
     }
 
     /// The person's shell doesn't find this one's program. It can be chosen all the same.
@@ -196,11 +235,14 @@ impl NewTask {
         match event {
             FieldEvent::Changed => {
                 self.error = None;
+                self.presets.error = None;
                 if field == self.base {
                     self.look_at_base(PAUSE, cx);
                 }
                 cx.notify();
             }
+            FieldEvent::Entered(_) if field == self.presets.name => self.keep_preset(cx),
+            FieldEvent::Escaped if field == self.presets.name => self.names_none(cx),
             FieldEvent::Entered(_) => self.create(cx),
             FieldEvent::Escaped => self.close(cx),
             FieldEvent::Copied(_) | FieldEvent::Pasted => {
@@ -304,27 +346,45 @@ impl NewTask {
         if self.typed(&self.branch, cx).is_empty() {
             return Some("The task has no branch yet".into());
         }
-        if self.agent.is_some() && self.typed(&self.text, cx).chars().count() > Reply::LONGEST {
-            return Some(format!("More than {} letters can’t be sent at once", Reply::LONGEST));
+        if self.whom().is_some() && self.what_to_do(cx).chars().count() > LONGEST {
+            return Some(format!("More than {} letters can’t be sent at once", LONGEST));
+        }
+        if let Some(why) = self.try_problem(cx) {
+            return Some(why);
         }
         let notes = [self.branch_note(cx), self.base_note(cx)].into_iter().flatten();
         let problem = notes.filter(|it| it.is_problem).map(|it| it.text).next();
         problem.or_else(|| self.setup_problem(cx))
     }
 
+    /// The text, with the branch and the base in their places.
+    fn what_to_do(&self, cx: &App) -> String {
+        let (branch, base) = (self.typed(&self.branch, cx), self.typed(&self.base, cx));
+        let base = if base.is_empty() { "HEAD" } else { &base };
+        filled(&self.typed(&self.text, cx), &branch, base)
+    }
+
     fn create(&mut self, cx: &mut Context<Self>) {
         if self.step.is_some() || self.is_made || self.lacks(cx).is_some() {
             return;
         }
-        let agent = self.agent;
+        let (agent, is_one) = (self.starts().first().copied(), !self.trying.is_on);
+        // One of several that can't be isolated isn't started: the person is asked there.
+        let can_be = !is_one || self.refusal().is_none();
         let request = Request {
             repository: self.offer.repository.clone(),
             base: self.typed(&self.base, cx),
             agent,
-            is_isolated: self.is_isolated && agent.is_some() && self.refusal().is_none(),
+            is_isolated: self.is_isolated && agent.is_some() && can_be,
             // Only what is seen counts, and a shell has no line for it.
-            text: agent.map(|_| self.typed(&self.text, cx)).unwrap_or_default(),
+            text: agent.map(|_| self.what_to_do(cx)).unwrap_or_default(),
+            arguments: agent
+                .filter(|_| is_one)
+                .map(|_| self.typed(&self.arguments, cx))
+                .unwrap_or_default(),
             setup: self.setup(cx),
+            preset: self.presets.picked.clone(),
+            comparison: None,
         };
         let wanted = Wanted {
             repository: request.repository.clone(),
@@ -332,8 +392,11 @@ impl NewTask {
             base: request.base.clone(),
             location: self.offer.location,
             copy: request.setup.copy.clone(),
-            clones: self.clones,
+            clones: self.clones && is_one,
         };
+        if !is_one {
+            return self.create_several(request, wanted, cx);
+        }
         let (git, disk) = (self.offer.git.clone(), self.offer.disk.clone());
         let (tell, mut steps) = unbounded();
         let make = cx.background_executor().spawn(async move {
@@ -369,6 +432,7 @@ impl NewTask {
 
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event.keystroke.key.as_str() {
+            "escape" if self.presets.is_named => self.names_none(cx),
             "escape" => self.close(cx),
             "tab" if event.keystroke.modifiers.shift => window.focus_prev(cx),
             "tab" => window.focus_next(cx),

@@ -1,0 +1,229 @@
+//! The logs of a workload as one: every container of every pod that it has now, merged by
+//! time, so many of them at once.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+
+use overterm_kube_rows::ask::Ask;
+use overterm_kube_rows::kind::Kind;
+use overterm_kube_rows::wire::{Heard, Now};
+
+use super::container::Role;
+use super::{Feed, Job, Key, Reader, Reading, Since, Wants, answered, containers};
+use crate::JSON;
+use crate::object::{Object, Place, plural};
+
+/// The first lines of each.
+const FIRST: usize = 200;
+/// As many pods are read at once for their containers.
+const AT_ONCE: usize = 4;
+
+/// One that is followed, and how.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stream {
+    pub key: Key,
+    pub reading: Reading,
+}
+
+#[derive(Debug, Default)]
+struct Pod {
+    /// `None` until it is read.
+    containers: Option<Vec<String>>,
+    is_asked: bool,
+    problem: Option<String>,
+}
+
+#[derive(Debug)]
+pub struct Merged {
+    namespace: String,
+    most: usize,
+    pub since: Since,
+    pub feed: Feed,
+    pods: BTreeMap<String, Pod>,
+    readers: BTreeMap<Key, Reader>,
+    /// Over for good while their pods stay: their places are others'.
+    ended: BTreeSet<Key>,
+    is_shown: bool,
+    is_over: bool,
+}
+
+impl Merged {
+    pub(crate) fn new(namespace: &str, most: usize) -> Self {
+        Self {
+            namespace: namespace.into(),
+            most: most.max(1),
+            since: Since::All,
+            feed: Feed::default(),
+            pods: BTreeMap::new(),
+            readers: BTreeMap::new(),
+            ended: BTreeSet::new(),
+            is_shown: false,
+            is_over: false,
+        }
+    }
+
+    pub(crate) fn show(&mut self, is_shown: bool) {
+        if self.is_shown == is_shown {
+            return;
+        }
+        self.is_shown = is_shown;
+        if is_shown {
+            self.readers.values_mut().for_each(Reader::resume);
+        } else {
+            self.is_over = true;
+            self.readers.values_mut().for_each(Reader::pause);
+        }
+        for pod in self.pods.values_mut() {
+            (pod.is_asked, pod.problem) = (false, None);
+        }
+    }
+
+    /// As many are followed at once.
+    pub fn most(&self) -> usize {
+        self.most
+    }
+
+    /// Whether these are the pods it was told of last.
+    pub fn is_of(&self, names: &[String]) -> bool {
+        names.len() == self.pods.len() && names.iter().all(|it| self.pods.contains_key(it))
+    }
+
+    /// The pods there are now.
+    pub fn pods(&mut self, names: impl IntoIterator<Item = String>) {
+        let names: BTreeSet<_> = names.into_iter().collect();
+        self.pods.retain(|name, _| names.contains(name));
+        for name in names {
+            self.pods.entry(name).or_default();
+        }
+        // One that is gone may have last words: its stream ends by itself.
+        self.ended.retain(|key| self.pods.contains_key(&key.pod));
+    }
+
+    /// Everything from the start.
+    pub fn since(&mut self, since: Since) {
+        if self.since != since {
+            self.since = since;
+            self.is_over = true;
+            self.readers.clear();
+            self.ended.clear();
+            self.feed.clear();
+            self.pods.values_mut().for_each(|pod| pod.is_asked = false);
+        }
+    }
+
+    pub(crate) fn next(&mut self, now: Now) -> Option<Wants> {
+        self.feed.turn(now);
+        if std::mem::take(&mut self.is_over) {
+            return Some(Wants::CloseAll);
+        }
+        if !self.is_shown {
+            return None;
+        }
+        self.settle();
+        if self.readers.len() < self.most
+            && self.pods.values().filter(|it| it.is_asked).count() < AT_ONCE
+        {
+            let is_new =
+                |it: &&mut Pod| it.containers.is_none() && !it.is_asked && it.problem.is_none();
+            let mut new = self.pods.iter_mut();
+            if let Some((name, pod)) =
+                new.find_map(|(name, pod)| is_new(&pod).then_some((name, pod)))
+            {
+                pod.is_asked = true;
+                let place = Place::new(Kind::pods(), "Pod", Some(&self.namespace), name);
+                let ask = Ask { path: place.path(), accept: JSON };
+                return Some(Wants::Ask(Job::Read(name.clone()), ask, false));
+            }
+        }
+        self.readers.values_mut().find_map(|it| it.next(now))
+    }
+
+    /// Gives the places of those that are over to others.
+    fn settle(&mut self) {
+        let is_over = |_: &Key, it: &mut Reader| matches!(it.reading, Reading::Ended(_));
+        let over: Vec<_> = self.readers.extract_if(.., is_over).map(|it| it.0).collect();
+        self.ended.extend(over.into_iter().filter(|it| self.pods.contains_key(&it.pod)));
+        for key in self.wanted() {
+            if self.readers.len() >= self.most {
+                break;
+            }
+            if !self.readers.contains_key(&key) {
+                let mut reader =
+                    Reader::new(&self.namespace, key.clone(), false, self.since, FIRST);
+                reader.is_named = true;
+                reader.resume();
+                self.readers.insert(key, reader);
+            }
+        }
+    }
+
+    /// Each container that isn't over, by pod.
+    fn wanted(&self) -> Vec<Key> {
+        let of = |(name, pod): (&String, &Pod)| {
+            let key = |it: &String| Key { pod: name.clone(), container: it.clone() };
+            pod.containers.iter().flatten().map(key).collect::<Vec<_>>()
+        };
+        self.pods.iter().flat_map(of).filter(|it| !self.ended.contains(it)).collect()
+    }
+
+    pub(crate) fn wakes(&self) -> Option<Duration> {
+        self.readers.values().filter_map(Reader::wakes).chain(self.feed.due).min()
+    }
+
+    pub(crate) fn heard(&mut self, job: &Job, heard: Heard, now: Now) {
+        match job {
+            Job::Read(name) => {
+                let Some(pod) = self.pods.get_mut(name) else { return };
+                pod.is_asked = false;
+                let read = answered(heard).map_err(|it| (it.code, it.message));
+                match read.map(Object::read) {
+                    Ok(Ok(object)) => {
+                        let all = containers(object.json()).into_iter();
+                        let own = all.filter(|it| it.role == Role::Container);
+                        pod.containers = Some(own.map(|it| it.name).collect());
+                    }
+                    Err((404, _)) => {
+                        self.pods.remove(name);
+                    }
+                    Ok(Err(why)) => pod.problem = Some(format!("{name}: {why}")),
+                    Err((_, why)) => pod.problem = Some(format!("{name}: {why}")),
+                }
+            }
+            Job::Follow(key) | Job::Pod(key) | Job::Older(key, _) => {
+                let Some(reader) = self.readers.get_mut(key) else { return };
+                let news = reader.heard(job, heard, now);
+                self.feed.take(news.lines, true, now);
+            }
+        }
+    }
+
+    pub fn streams(&self) -> Vec<Stream> {
+        let stream =
+            |(key, it): (&Key, &Reader)| Stream { key: key.clone(), reading: it.reading.clone() };
+        self.readers.iter().map(stream).collect()
+    }
+
+    /// What couldn't be read, by pod.
+    pub fn problems(&self) -> Vec<&str> {
+        self.pods.values().filter_map(|it| it.problem.as_deref()).collect()
+    }
+
+    /// `4 containers of 2 pods followed · at most 20 at once (kubernetes.logStreams)`.
+    pub fn summary(&self) -> String {
+        let (all, pods) = (self.readers.len(), self.pods.len());
+        let mut said = format!("{} of {} followed", plural(all, "container"), plural(pods, "pod"));
+        let left = self.wanted().iter().filter(|it| !self.readers.contains_key(it)).count();
+        if left > 0 && all >= self.most {
+            said = format!("{said} · {left} more left out");
+        }
+        let unread = self.pods.values();
+        let unread = unread.filter(|it| it.containers.is_none() && it.problem.is_none()).count();
+        if unread > 0 && all >= self.most {
+            said = format!("{said} · {} not looked at", plural(unread, "pod"));
+        }
+        if !self.ended.is_empty() {
+            said = format!("{said} · {} ended", self.ended.len());
+        }
+        format!("{said} · at most {} at once (kubernetes.logStreams)", self.most)
+    }
+}

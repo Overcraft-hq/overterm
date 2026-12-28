@@ -36,5 +36,6 @@ pub(crate) fn confirmation(question: &Question, note: Option<&'static str>) -> C
         typed: question.typed.as_ref().map(words),
         button: question.button.into(),
         is_destructive: question.is_destructive,
+        refusal: None,
     }
 }

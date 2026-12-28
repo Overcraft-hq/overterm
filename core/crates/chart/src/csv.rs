@@ -49,9 +49,9 @@ fn number(value: f64) -> String {
     }
 }
 
-/// A series is called what somebody likes, and a spreadsheet runs a cell that begins like a
+/// `text` as a cell of a CSV. It is what somebody likes to call something, and a spreadsheet runs a cell that begins like a
 /// formula: with a `'` before it it is text.
-fn cell(text: &str) -> String {
+pub fn cell(text: &str) -> String {
     let is_run = text.starts_with(['=', '+', '-', '@', '\t', '\r']);
     let text = if is_run { format!("'{text}") } else { text.to_owned() };
     match text.contains([',', '"', '\n', '\r']) {
@@ -66,8 +66,8 @@ impl Unit {
         match self {
             Self::Count => "count",
             Self::Cores => "cores",
-            Self::Bytes => "bytes",
-            Self::BytesPerSecond => "bytes/s",
+            Self::Bytes | Self::Memory => "bytes",
+            Self::BytesPerSecond | Self::MemoryPerSecond => "bytes/s",
             Self::Ratio => "ratio",
             Self::PerSecond => "per second",
             Self::Seconds => "seconds",

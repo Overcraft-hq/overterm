@@ -104,6 +104,20 @@ pub enum WordIs {
     Quiet,
     /// A press on it does something about what it says: [`Host::word_pressed`].
     Pressed,
+    /// Something of the pane's, with a menu: [`Host::word_lines`]. With ⌘ or
+    /// Ctrl held a press is as on `Pressed`.
+    Pill(Shade),
+    /// What became of one, for a moment. Nothing to press.
+    Told(Shade),
+}
+
+/// How a pill in a bar looks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shade {
+    Good,
+    /// It isn't as it was asked to be.
+    Waits,
+    Quiet,
 }
 
 /// What a person sets about tabs.
@@ -182,6 +196,11 @@ pub trait Host: 'static {
         Wishes::default()
     }
 
+    /// What a tab's menu has besides, after Tab Info.
+    fn tab_lines(&self, _: TabId, _: &App) -> Vec<crate::MenuItem> {
+        Vec::new()
+    }
+
     /// Whether programs can be stopped where they are and go on from there. Not
     /// on Windows.
     fn can_suspend(&self) -> bool {
@@ -205,6 +224,11 @@ pub trait Host: 'static {
 
     /// That word in a terminal's bar was pressed.
     fn word_pressed(&self, _: &Entity<TerminalPane>, _: &Word, _: &mut App) {}
+
+    /// The menu of a pill in a terminal's bar. None opens where it is empty.
+    fn word_lines(&self, _: &Entity<TerminalPane>, _: &Word, _: &App) -> Vec<crate::Entry> {
+        Vec::new()
+    }
 
     /// What a panel under a tab tells of it: made as the panel opens, and gone
     /// with it. None where the app has nothing to tell.

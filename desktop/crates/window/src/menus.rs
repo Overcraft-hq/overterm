@@ -13,7 +13,7 @@ use crate::commands::{
     ToggleSidebar, command, command_of,
 };
 use crate::keys;
-use crate::keys::ShowPanel;
+use crate::keys::{AskPanel, ShowPanel};
 use crate::menu::{Entry, MenuItem};
 use crate::pane::{Pane, REVEAL};
 use crate::theme::{color, status};
@@ -71,6 +71,7 @@ impl Workspace {
             it.open_info(id, window, cx);
         });
         entries.push(info.into());
+        entries.extend(self.host.tab_lines(id, cx).into_iter().map(Entry::from));
         let is_suspended = self.is_suspended(tab);
         let suspend = self.line_for::<SuspendTab>(is_suspended, cx, move |it, window, cx| {
             if is_suspended { it.resume(id, window, cx) } else { it.suspend(id, window, cx) }
@@ -167,6 +168,10 @@ impl Workspace {
         if let Some(ShowPanel(id)) = action.as_any().downcast_ref() {
             let panel = self.panels.iter().map(|it| it.about()).find(|it| it.id == *id)?;
             return keys::words_of_panel(panel, cx);
+        }
+        if let Some(AskPanel(id)) = action.as_any().downcast_ref() {
+            let mut all = self.panels.iter().flat_map(|it| it.about().commands);
+            return keys::words_of_asked(all.find(|it| it.id == *id)?, cx);
         }
         let front = self.front().and_then(|it| self.panes.get(&it));
         if front.is_some_and(|it| it.terminal().is_some())

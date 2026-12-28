@@ -1,4 +1,5 @@
-//! What is asked of one cluster: what it serves, and lists that are followed.
+//! What is asked of one cluster: what it serves, lists that are followed, and the numbers
+//! of its metrics-server and of its Prometheus.
 //!
 //! Who asks says what and when ([`Cluster`], [`Follow`]) and has no connection;
 //! [`Ways`] has one and asks nothing by itself. [`Kept`] is the two together: it
@@ -15,6 +16,12 @@ use futures::future::{self, AbortHandle, Abortable, BoxFuture};
 use futures::stream::FuturesUnordered;
 use futures::task::AtomicWaker;
 use futures::{FutureExt, StreamExt};
+use overterm_kube_detail::detail::Detail;
+use overterm_kube_detail::health::report::Checkup;
+use overterm_kube_metrics::polls::Polls;
+use overterm_kube_prometheus::find::Search;
+use overterm_kube_prometheus::reads::Reads;
+use overterm_kube_prometheus::service::Service;
 use overterm_kube_rows::ask::Ask;
 use overterm_kube_rows::cluster::Cluster;
 use overterm_kube_rows::follow::{Follow, Found};
@@ -67,6 +74,80 @@ impl Asks for Follow {
     fn found(&self) -> Option<(Found, bool)> {
         let is_gone = self.stopped().is_some_and(|status| status.code == 404);
         Some((self.found(), is_gone))
+    }
+}
+
+/// Nothing is asked before [`Reads::show`] says what somebody looks at.
+impl Asks for Reads {
+    fn next(&mut self, now: Now) -> Option<Step> {
+        self.next(now)
+    }
+
+    fn heard(&mut self, request: Request, heard: Heard, now: Now) {
+        self.heard(request, heard, now);
+    }
+
+    fn wakes(&self) -> Option<Duration> {
+        self.wakes()
+    }
+}
+
+/// Nothing is asked before [`Polls::show`] says what somebody looks at.
+impl Asks for Polls {
+    fn next(&mut self, now: Now) -> Option<Step> {
+        self.next(now)
+    }
+
+    fn heard(&mut self, request: Request, heard: Heard, now: Now) {
+        self.heard(request, heard, now);
+    }
+
+    fn wakes(&self) -> Option<Duration> {
+        self.wakes()
+    }
+}
+
+/// It asks at once, and is over once it has found one or none.
+impl Asks for Search {
+    fn next(&mut self, now: Now) -> Option<Step> {
+        self.next(now)
+    }
+
+    fn heard(&mut self, request: Request, heard: Heard, _: Now) {
+        self.heard(request, heard);
+    }
+
+    fn wakes(&self) -> Option<Duration> {
+        self.wakes()
+    }
+}
+
+/// Nothing is asked before [`Detail::look`] says that somebody looks at it.
+impl Asks for Detail {
+    fn next(&mut self, now: Now) -> Option<Step> {
+        self.next(now)
+    }
+
+    fn heard(&mut self, request: Request, heard: Heard, now: Now) {
+        self.heard(request, heard, now);
+    }
+
+    fn wakes(&self) -> Option<Duration> {
+        self.wakes()
+    }
+}
+
+impl Asks for Checkup {
+    fn next(&mut self, now: Now) -> Option<Step> {
+        self.next(now)
+    }
+
+    fn heard(&mut self, request: Request, heard: Heard, now: Now) {
+        self.heard(request, heard, now);
+    }
+
+    fn wakes(&self) -> Option<Duration> {
+        None
     }
 }
 
@@ -133,6 +214,17 @@ impl<A> Kept<A> {
         self.poke.wake();
         result
     }
+
+    /// Looks at it, or takes its news, and leaves what is wanted as it is: nobody is
+    /// woken, so whoever draws may do it for every cell.
+    pub fn read<R>(&self, read: impl FnOnce(&mut A) -> R) -> R {
+        read(&mut self.asks.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// The time as its answers are stamped with.
+    pub fn now(&self) -> Now {
+        self.clock.now()
+    }
 }
 
 impl Client {
@@ -144,7 +236,8 @@ impl Client {
         whose: For,
         tells: impl Fn() + Send + Sync + 'static,
     ) -> (Self, impl Future<Output = ()> + Send + 'static) {
-        let (cluster, runs) = keep(ways, context, whose, Cluster::new(seed()), tells, None);
+        let cluster = Cluster::new(seed());
+        let (cluster, runs) = keep(ways, context, None, whose, cluster, tells, None);
         let (ways, context) = (ways.clone(), context.clone());
         (Self { ways, context, whose, cluster: Arc::new(cluster) }, runs)
     }
@@ -162,7 +255,53 @@ impl Client {
     ) -> (Kept<Follow>, impl Future<Output = ()> + Send + 'static) {
         let follow = self.cluster.with(|cluster, _| follow.knowing(cluster.streams()));
         let cluster = Some(Arc::downgrade(&self.cluster));
-        keep(&self.ways, &self.context, self.whose, follow, tells, cluster)
+        keep(&self.ways, &self.context, None, self.whose, follow, tells, cluster)
+    }
+
+    /// One object, for as long as somebody looks at it.
+    pub fn detail(
+        &self,
+        detail: Detail,
+        tells: impl Fn() + Send + Sync + 'static,
+    ) -> (Kept<Detail>, impl Future<Output = ()> + Send + 'static) {
+        keep(&self.ways, &self.context, None, self.whose, detail, tells, None)
+    }
+
+    /// The health of what is there: a few lists, each asked for once.
+    pub fn checkup(
+        &self,
+        checkup: Checkup,
+        tells: impl Fn() + Send + Sync + 'static,
+    ) -> (Kept<Checkup>, impl Future<Output = ()> + Send + 'static) {
+        keep(&self.ways, &self.context, None, self.whose, checkup, tells, None)
+    }
+
+    /// What is used of the cluster, by its metrics-server, and what its objects say of
+    /// themselves: one for all that look at this cluster.
+    pub fn metrics(
+        &self,
+        tells: impl Fn() + Send + Sync + 'static,
+    ) -> (Kept<Polls>, impl Future<Output = ()> + Send + 'static) {
+        keep(&self.ways, &self.context, None, self.whose, Polls::default(), tells, None)
+    }
+
+    /// Looks for the cluster's Prometheus.
+    pub fn search(
+        &self,
+        tells: impl Fn() + Send + Sync + 'static,
+    ) -> (Kept<Search>, impl Future<Output = ()> + Send + 'static) {
+        keep(&self.ways, &self.context, None, self.whose, Search::default(), tells, None)
+    }
+
+    /// Reads the cluster's Prometheus at `service`, by a proxy of its own, which is there
+    /// from the first chart that is shown until some time after the last.
+    pub fn prometheus(
+        &self,
+        service: Service,
+        tells: impl Fn() + Send + Sync + 'static,
+    ) -> (Kept<Reads>, impl Future<Output = ()> + Send + 'static) {
+        let reads = Reads::new(service.clone());
+        keep(&self.ways, &self.context, Some(service), self.whose, reads, tells, None)
     }
 
     /// One GET of its own: an object, its events.
@@ -171,6 +310,16 @@ impl Client {
         ask: Ask,
     ) -> impl Future<Output = Result<Answer, Unanswered>> + Send + 'static {
         self.ways.get(&self.context, self.whose, ask)
+    }
+
+    /// The same of what may be large and is worth only so many bytes: an answer that is
+    /// longer is given up as it comes.
+    pub fn get_at_most(
+        &self,
+        most: usize,
+        ask: Ask,
+    ) -> impl Future<Output = Result<Answer, Unanswered>> + Send + 'static {
+        self.ways.get_at_most(most, &self.context, self.whose, ask)
     }
 }
 
@@ -192,6 +341,7 @@ type Out = FuturesUnordered<Abortable<BoxFuture<'static, (Request, Came)>>>;
 fn keep<A: Asks>(
     ways: &Ways,
     context: &Context,
+    prometheus: Option<Service>,
     whose: For,
     asks: A,
     tells: impl Fn() + Send + Sync + 'static,
@@ -204,6 +354,7 @@ fn keep<A: Asks>(
         asks: Arc::downgrade(&asks),
         ways: ways.clone(),
         context: context.clone(),
+        prometheus,
         whose,
         clock: clock.clone(),
         out: Out::new(),
@@ -219,6 +370,8 @@ struct Runs<A> {
     asks: Weak<Mutex<A>>,
     ways: Ways,
     context: Context,
+    /// What is asked is asked of this in the cluster, and not of the cluster.
+    prometheus: Option<Service>,
     whose: For,
     clock: Arc<dyn Clock>,
     out: Out,
@@ -301,7 +454,11 @@ impl<A: Asks> Runs<A> {
     }
 
     fn sends(&mut self, request: Request, ask: Ask, streams: bool) {
-        let came: BoxFuture<_> = if streams {
+        let came: BoxFuture<_> = if let Some(service) = &self.prometheus {
+            // A query is answered as a whole.
+            let answer = self.ways.get_of(service, &self.context, self.whose, ask);
+            async move { (request, Came::Answer(answer.await)) }.boxed()
+        } else if streams {
             let began = self.ways.stream(&self.context, self.whose, ask);
             async move { (request, Came::Began(began.await)) }.boxed()
         } else {

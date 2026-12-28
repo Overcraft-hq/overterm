@@ -3,7 +3,9 @@
 
 use std::time::Duration;
 
+use gpui::WindowVisibility;
 use overterm_activity::context::TabId as Tab;
+use overterm_activity::snapshot::Demand;
 use overterm_activity::tab::TabRuns;
 
 use super::moving::until;
@@ -15,6 +17,69 @@ use super::*;
 #[ignore = "another test starts it"]
 fn waits_a_while() {
     std::thread::sleep(Duration::from_secs(30));
+}
+
+/// As an agent: it begins another program, and ends once it is told to.
+#[cfg(unix)]
+#[test]
+#[ignore = "another test starts it"]
+fn begins_another_and_waits_for_a_line() {
+    use std::process::{Command, Stdio};
+    let mut another = Command::new(std::env::current_exe().unwrap());
+    another.args(["--exact", "host::tests::info::waits_a_while", "--ignored"]);
+    another.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    // It ends by itself, after this one.
+    drop(another.spawn().unwrap());
+    eprintln!("it is there");
+    std::io::stdin().read_line(&mut String::new()).unwrap();
+}
+
+/// The whole way: a real program with an agent's name ends in a pane, and what it began
+/// is said on its tab with nobody looking at any page.
+#[cfg(unix)]
+#[gpui::test]
+fn what_an_agent_leaves_is_said_on_its_tab(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let mut editing = cx.update(Editing::isolated);
+    editing.launch.shell = Some("/bin/sh".into());
+    cx.update(|cx| editing.says_what_happens(cx));
+    let window = cx.add_window(|window, cx| workspace(&editing, First::Terminal(None), window, cx));
+    cx.run_until_parked();
+    window.update(cx, |_, window, _| window.activate_window()).unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let agent = folder.path().join("claude");
+    std::os::unix::fs::symlink(std::env::current_exe().unwrap(), &agent).unwrap();
+    // As a shell with its marks says it.
+    let line = format!(
+        "printf '\\033]133;C;cmdline_url=claude\\007'; '{}' --exact --nocapture --ignored \
+         host::tests::info::begins_another_and_waits_for_a_line; printf '\\033]133;D;0\\007'",
+        agent.display()
+    );
+    let mut inside = VisualTestContext::from_window(window.into(), cx);
+    inside.simulate_input(&line);
+    inside.simulate_keystrokes("enter");
+    let text = |cx: &mut TestAppContext| {
+        let text = |it: &mut Workspace, _: &mut Window, cx: &mut Context<Workspace>| {
+            it.front_terminal().unwrap().read(cx).text()
+        };
+        window.update(cx, text).unwrap()
+    };
+    until(cx, "it runs", |cx| text(cx).contains("it is there"));
+    let readings = editing.panes.read_with(cx, |it, _| it.readings().clone());
+    until(cx, "it was read", |cx| {
+        let latest = readings.read_with(cx, |it, _| it.sampler().latest());
+        latest.is_some_and(|it| it.panes.iter().any(|it| it.agent.is_some()))
+    });
+    VisualTestContext::from_window(window.into(), cx).simulate_keystrokes("enter");
+    until(cx, "it is said", |cx| {
+        let said = |it: &mut Workspace, _: &mut Window, _: &mut Context<Workspace>| {
+            let tab = it.tabs().selected_id()?;
+            Some(format!("{:?}", it.attention(tab)?))
+        };
+        let said = window.update(cx, said).unwrap();
+        said.is_some_and(|it| it.contains("Claude finished — left"))
+    });
 }
 
 #[gpui::test]
@@ -49,7 +114,10 @@ fn what_runs_in_a_tab_is_found(cx: &mut TestAppContext) {
     let left = number(cx).unwrap();
 
     let readings = editing.panes.read_with(cx, |it, _| it.readings().clone());
-    assert!(readings.read_with(cx, |it, _| it.sampler().latest().is_none()), "nobody looked");
+    // For the ports in its bar the tab in front is read, and no more than that.
+    let latest = readings.read_with(cx, |it, _| it.sampler().latest());
+    let whole = Demand::everything();
+    assert!(latest.is_none_or(|it| !it.demand.covers(&whole)), "nobody looked at more");
     let mut inside = VisualTestContext::from_window(window.into(), cx);
     inside.dispatch_action(overterm_window::commands::TabInfo);
     let tab = window.update(cx, |it, _, _| it.tabs().selected_id().unwrap()).unwrap();
@@ -71,6 +139,11 @@ fn what_runs_in_a_tab_is_found(cx: &mut TestAppContext) {
     inside.simulate_input(&format!("kill %1 {left}; echo en''ded"));
     inside.simulate_keystrokes("enter");
     until(cx, "both are ended", |cx| text(cx).contains("ended"));
+    let is_read =
+        |cx: &mut TestAppContext| readings.read_with(cx, |it, _| it.sampler().is_running());
+    assert!(is_read(cx));
+    cx.simulate_window_visibility_change(window.into(), WindowVisibility::Hidden);
+    until(cx, "nobody looks", |cx| !is_read(cx));
 }
 
 /// In a tab of its own, in the folder, once; and nobody pressed Return.
@@ -86,7 +159,7 @@ fn a_line_is_typed_and_not_run(cx: &mut TestAppContext) {
     let window = open_of(&editing, file, cx);
     let line = "echo ran; pwd";
     let types = |it: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>| {
-        type_in(it, folder.path().to_owned(), line, window, cx);
+        type_in(it, folder.path().to_owned(), line, false, window, cx);
         window.activate_window();
     };
     window.update(cx, types).unwrap();
@@ -106,6 +179,65 @@ fn a_line_is_typed_and_not_run(cx: &mut TestAppContext) {
         let name = folder.path().file_name().unwrap().to_str().unwrap();
         text.lines().any(|it| it.trim_end() == "ran") && text.replace('\n', "").contains(name)
     });
+    // What was said yes to already runs at once.
+    let runs = |it: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>| {
+        type_in(it, folder.path().to_owned(), "echo at once", true, window, cx);
+    };
+    window.update(cx, runs).unwrap();
+    until(cx, "it runs", |cx| text(cx).lines().any(|it| it.trim_end() == "at once"));
+}
+
+/// A tab is closed and gone, and what it started runs on: that is told of it, by
+/// what the tab was called. It ends by itself: one run apart from the person's
+/// app sends nothing to what isn't in a pane.
+#[cfg(unix)]
+#[gpui::test]
+fn what_a_closed_tab_leaves_is_known_as_left_by_it(cx: &mut TestAppContext) {
+    use overterm_activity::owner::{Owners, Place};
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let mut editing = cx.update(Editing::isolated);
+    editing.launch.shell = Some("/bin/sh".into());
+    let window = cx.add_window(|window, cx| workspace(&editing, First::Terminal(None), window, cx));
+    cx.run_until_parked();
+    let pane = window.update(cx, |it, window, cx| {
+        window.activate_window();
+        it.new_tab(window, cx);
+        it.front().unwrap()
+    });
+    cx.run_until_parked();
+    let own = std::env::current_exe().unwrap();
+    let mut inside = VisualTestContext::from_window(window.into(), cx);
+    let waits = "--exact host::tests::info::waits_a_while --ignored";
+    let own = own.display();
+    inside.simulate_input(&format!("(nohup '{own}' {waits} >/dev/null 2>&1 & echo it is $! .)"));
+    inside.simulate_keystrokes("enter");
+    let number = |cx: &mut TestAppContext| -> Option<u32> {
+        let text = |it: &mut Workspace, _: &mut Window, cx: &mut Context<Workspace>| {
+            it.front_terminal().unwrap().read(cx).text().replace('\n', "")
+        };
+        let text = window.update(cx, text).unwrap();
+        text.rsplit_once("it is ")?.1.split_once(" .")?.0.parse().ok()
+    };
+    until(cx, "the shell answers", |cx| number(cx).is_some());
+    let pid = number(cx).unwrap();
+    let place = |cx: &mut TestAppContext| {
+        let sampler =
+            editing.panes.read_with(cx, |it, cx| it.readings().read(cx).sampler().clone());
+        let snapshot = sampler.census(Duration::ZERO)?;
+        let id = snapshot.table.with_pid(pid)?.id;
+        let owners = Owners::of(&snapshot, &sampler.context());
+        let owner = owners.get(id)?;
+        Some((owner.place.clone(), owner.reason.clone().unwrap_or_default()))
+    };
+    until(cx, "it is the tab's", |cx| place(cx).is_some_and(|it| matches!(it.0, Place::Pane(_))));
+    window.update(cx, |it, window, cx| it.pane_ended(pane.unwrap(), window, cx)).unwrap();
+    until(cx, "it is left behind", |cx| {
+        place(cx).is_some_and(|it| it.0 == Place::LeftBehind && it.1.contains("closed at"))
+    });
+    let (_, reason) = place(cx).unwrap();
+    assert!(reason.starts_with("left by “"), "{reason}");
+    assert!(!reason.contains("“”"), "{reason}");
 }
 
 /// What readings are told of the app now.

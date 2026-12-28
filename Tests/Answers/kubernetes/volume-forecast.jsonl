@@ -1,0 +1,60 @@
+{"answer":null,"input":{"available":null,"rate":null}}
+{"answer":null,"input":{"available":0,"rate":null}}
+{"answer":null,"input":{"available":50000,"rate":null}}
+{"answer":null,"input":{"available":3700000,"rate":null}}
+{"answer":null,"input":{"available":172800000,"rate":null}}
+{"answer":null,"input":{"available":180000000,"rate":null}}
+{"answer":null,"input":{"available":86000000000,"rate":null}}
+{"answer":null,"input":{"available":4000000000000,"rate":null}}
+{"answer":null,"input":{"available":-1,"rate":null}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":null,"rate":0}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":0,"rate":0}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":50000,"rate":0}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":3700000,"rate":0}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":172800000,"rate":0}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":180000000,"rate":0}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":86000000000,"rate":0}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":4000000000000,"rate":0}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":-1,"rate":0}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":null,"rate":-5}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":0,"rate":-5}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":50000,"rate":-5}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":3700000,"rate":-5}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":172800000,"rate":-5}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":180000000,"rate":-5}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":86000000000,"rate":-5}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":4000000000000,"rate":-5}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":-1,"rate":-5}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":null,"rate":9.9999999999999995e-07}}
+{"answer":{"is_alert":true,"said":"full in ~1 min"},"input":{"available":0,"rate":9.9999999999999995e-07}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":50000,"rate":9.9999999999999995e-07}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":3700000,"rate":9.9999999999999995e-07}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":172800000,"rate":9.9999999999999995e-07}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":180000000,"rate":9.9999999999999995e-07}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":86000000000,"rate":9.9999999999999995e-07}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":4000000000000,"rate":9.9999999999999995e-07}}
+{"answer":{"is_alert":true,"said":"full in ~1 min"},"input":{"available":-1,"rate":9.9999999999999995e-07}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":null,"rate":1000}}
+{"answer":{"is_alert":true,"said":"full in ~1 min"},"input":{"available":0,"rate":1000}}
+{"answer":{"is_alert":true,"said":"full in ~1 min"},"input":{"available":50000,"rate":1000}}
+{"answer":{"is_alert":true,"said":"full in ~1 h"},"input":{"available":3700000,"rate":1000}}
+{"answer":{"is_alert":false,"said":"full in ~2 d"},"input":{"available":172800000,"rate":1000}}
+{"answer":{"is_alert":false,"said":"full in ~2 d"},"input":{"available":180000000,"rate":1000}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":86000000000,"rate":1000}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":4000000000000,"rate":1000}}
+{"answer":{"is_alert":true,"said":"full in ~1 min"},"input":{"available":-1,"rate":1000}}
+{"answer":{"is_alert":false,"said":"not filling"},"input":{"available":null,"rate":1000000}}
+{"answer":{"is_alert":true,"said":"full in ~1 min"},"input":{"available":0,"rate":1000000}}
+{"answer":{"is_alert":true,"said":"full in ~1 min"},"input":{"available":50000,"rate":1000000}}
+{"answer":{"is_alert":true,"said":"full in ~1 min"},"input":{"available":3700000,"rate":1000000}}
+{"answer":{"is_alert":true,"said":"full in ~3 min"},"input":{"available":172800000,"rate":1000000}}
+{"answer":{"is_alert":true,"said":"full in ~3 min"},"input":{"available":180000000,"rate":1000000}}
+{"answer":{"is_alert":true,"said":"full in ~24 h"},"input":{"available":86000000000,"rate":1000000}}
+{"answer":{"is_alert":false,"said":"full in ~46 d"},"input":{"available":4000000000000,"rate":1000000}}
+{"answer":{"is_alert":true,"said":"full in ~1 min"},"input":{"available":-1,"rate":1000000}}
+{"answer":[20,70],"input":{"ahead":20,"capacity":100,"rate":1,"value":50}}
+{"answer":[50,100],"input":{"ahead":50,"capacity":100,"rate":1,"value":50}}
+{"answer":[50,100],"input":{"ahead":200,"capacity":100,"rate":1,"value":50}}
+{"answer":null,"input":{"ahead":20,"capacity":100,"rate":0,"value":50}}
+{"answer":null,"input":{"ahead":20,"capacity":100,"rate":1,"value":100}}
+{"answer":null,"input":{"ahead":0,"capacity":100,"rate":1,"value":50}}

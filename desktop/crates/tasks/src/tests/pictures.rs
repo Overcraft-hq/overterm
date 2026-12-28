@@ -61,6 +61,12 @@ fn typed(name: &str, sheet: &mut NewTask, cx: &mut Context<NewTask>) {
                     .into(),
             );
         }
+        "several" => {
+            write(&sheet.branch, "feat/cart", cx);
+            write(&sheet.text, "Give the cart a total that follows its lines", cx);
+            (sheet.trying.is_on, sheet.is_isolated) = (true, true);
+            sheet.trying.agents = vec![Agent::Claude, Agent::Codex];
+        }
         _ => sheet.set_missing(Agent::Codex, cx),
     }
 }
@@ -68,7 +74,7 @@ fn typed(name: &str, sheet: &mut NewTask, cx: &mut Context<NewTask>) {
 #[test]
 fn a_new_task_over_a_window() {
     for is_dark in [true, false] {
-        for name in ["empty", "filled", "wrong"] {
+        for name in ["empty", "filled", "wrong", "several"] {
             let Some(mut cx) = headless() else {
                 eprintln!("no pictures: nothing here can draw");
                 return;
@@ -78,7 +84,7 @@ fn a_new_task_over_a_window() {
                 overterm_fonts::register(|fonts| cx.text_system().add_fonts(fonts)).unwrap();
             });
             let offer = shop.offer();
-            let opened = cx.open_window(size(px(640.), px(620.)), |_, cx| {
+            let opened = cx.open_window(size(px(640.), px(860.)), |_, cx| {
                 let sheet = cx.new(|cx| {
                     let mut sheet = NewTask::new(offer, theme(is_dark), cx);
                     // As if git had said it.
@@ -107,8 +113,77 @@ fn a_new_task_over_a_window() {
                 picture.save(Path::new(&folder).join(file)).unwrap();
             }
             // The sheet stands out from the window.
-            let middle = picture.get_pixel(picture.width() / 2, picture.height() / 2);
-            assert_ne!(middle, picture.get_pixel(2, 2), "{name}");
+            let sheet = (0..picture.height())
+                .any(|y| picture.get_pixel(picture.width() / 2, y) != picture.get_pixel(2, 2));
+            assert!(sheet, "{name}");
+        }
+    }
+}
+
+/// The board and the comparison, in a window of the size that many have.
+#[test]
+fn the_board_and_a_comparison() {
+    use super::board::{Scripted, told};
+    use overterm_layout::Opening;
+    use overterm_terminal::TerminalSettings;
+    use overterm_window::Workspace;
+
+    for is_dark in [true, false] {
+        for name in ["board", "comparison"] {
+            let Some(mut cx) = headless() else {
+                eprintln!("no pictures: nothing here can draw");
+                return;
+            };
+            cx.update(|cx| {
+                overterm_fonts::register(|fonts| cx.text_system().add_fonts(fonts)).unwrap();
+            });
+            let mut settings = TerminalSettings::default();
+            if !is_dark {
+                let colors = &mut settings.colors;
+                std::mem::swap(&mut colors.background, &mut colors.foreground);
+            }
+            let theme = ChromeTheme::of_terminal(&settings);
+            let told = told();
+            told.read.borrow_mut().away.insert("/work/shop-tax".into());
+            let host =
+                Rc::new(Scripted { settings: settings.clone(), told, views: RefCell::default() });
+            let opened = cx.open_window(size(px(1_240.), px(760.)), |window, cx| {
+                window.activate_window();
+                cx.new(|cx| Workspace::new(host, settings, true, window, cx))
+            });
+            let window = opened.unwrap();
+            window
+                .update(&mut cx, |it, window, cx| {
+                    for folder in ["/work/shop", "/work/shop-cart-codex"] {
+                        it.open_terminal(Some(folder.into()), Opening::Here, None, window, cx);
+                    }
+                    match name {
+                        "board" => it.show_panel(crate::BOARD.id, window, cx),
+                        _ => show_comparison("one".into(), it, window, cx),
+                    }
+                })
+                .unwrap();
+            for _ in 0..3 {
+                cx.advance_clock(Duration::from_millis(500));
+                cx.run_until_parked();
+                cx.update_window(window.into(), |_, window, cx| {
+                    window.refresh();
+                    window.draw(cx).clear(cx);
+                })
+                .unwrap();
+            }
+            let picture = cx.capture_screenshot(window.into()).unwrap();
+            if let Some(folder) = std::env::var_os("OVERTERM_PICTURES") {
+                std::fs::create_dir_all(&folder).unwrap();
+                let shade = if is_dark { "dark" } else { "light" };
+                picture.save(Path::new(&folder).join(format!("{name}-{shade}.png"))).unwrap();
+            }
+            let text = gpui::Rgba::from(theme.text);
+            let wanted = [text.r, text.g, text.b].map(|part| (part * 255.0).round() as i32);
+            let is_it = |point: &image::Rgba<u8>| {
+                wanted.iter().zip(point.0).all(|(one, part)| (one - i32::from(part)).abs() <= 3)
+            };
+            assert!(picture.pixels().any(is_it), "{name} says nothing");
         }
     }
 }

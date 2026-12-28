@@ -17,6 +17,8 @@
 //! 6. [`answer`] reads what comes back, and [`kept`] keeps it, so that only the last few
 //!    points are asked for again.
 //!
+//! [`sizing`] is what is asked once: seven days, for what a container should ask for.
+//!
 //! [`reads`] is all of this together: what is shown goes in, and what was read comes out.
 //!
 //! Every name in a query is written so that it can only be that name. What comes back may be
@@ -34,5 +36,6 @@ pub mod reads;
 pub mod saved;
 pub mod service;
 pub mod shares;
+pub mod sizing;
 pub mod span;
 pub mod turns;

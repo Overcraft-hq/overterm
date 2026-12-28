@@ -46,7 +46,7 @@ pub(super) fn replica_set() -> String {
 }
 
 impl Workload<'_> {
-    pub(super) fn by(&self, profile: &Profile) -> By {
+    pub(crate) fn by(&self, profile: &Profile) -> By {
         let is_deployment = self.kind == "Deployment";
         let is_in_rule = is_deployment || ["StatefulSet", "DaemonSet"].contains(&self.kind);
         if is_in_rule && profile.has(WORKLOAD_RULE) {
@@ -64,7 +64,7 @@ impl Workload<'_> {
     /// The series that may be its pods'. Whoever makes a pod begins its name with its own, cut
     /// to 58 characters: so a big namespace isn't read as a whole only to throw most of it
     /// away. `db-extra`'s pass here for `db`'s, and not [`pods`](Self::pods).
-    pub(super) fn scope(&self, by: By) -> String {
+    pub(crate) fn scope(&self, by: By) -> String {
         let pods = match by {
             By::Name => pods_named(self.kind, self.name),
             _ => {
@@ -107,7 +107,7 @@ impl Workload<'_> {
 }
 
 /// How the workloads of a namespace's pods are known, if they are.
-pub(super) fn of_namespace(profile: &Profile) -> Option<By> {
+pub(crate) fn of_namespace(profile: &Profile) -> Option<By> {
     if profile.has(WORKLOAD_RULE) {
         Some(By::Rule)
     } else if !profile.has_no_states()
@@ -122,7 +122,7 @@ pub(super) fn of_namespace(profile: &Profile) -> Option<By> {
 
 /// The pods of `namespace`, 1 for each, with the workload they belong to: all of them, or
 /// those of the workloads with these names. A ReplicaSet's are its Deployment's.
-pub(super) fn with_owners(
+pub(crate) fn with_owners(
     namespace: &str,
     by: By,
     names: Option<&[&str]>,

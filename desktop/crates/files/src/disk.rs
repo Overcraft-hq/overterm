@@ -3,13 +3,15 @@
 
 use std::borrow::Cow;
 use std::cmp::{Ordering, Reverse};
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, DirEntry};
 use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use icu_normalizer::DecomposingNormalizerBorrowed;
+use overterm_platform::transfer::{self, TransferError};
 
 /// One thing in a folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -177,14 +179,130 @@ pub fn rename(path: &Path, name: &str) -> Result<PathBuf, String> {
         return Ok(to);
     }
     // Only its case is another: the disk may say that it is there already.
-    let same = |one: &Path, two: &Path| {
-        one.canonicalize().ok().zip(two.canonicalize().ok()).is_some_and(|(one, two)| one == two)
-    };
-    if to.symlink_metadata().is_ok() && !same(path, &to) {
-        return Err(is_there(&to));
+    if Key::of(&name_of(path)) == Key::of(&name_of(&to)) && are_one(path, &to) {
+        fs::rename(path, &to).map_err(|error| reason(&error))?;
+    } else {
+        transfer::move_to(path, &to).map_err(|error| why(error, &to))?;
     }
-    fs::rename(path, &to).map_err(|error| reason(&error))?;
     Ok(to)
+}
+
+/// Whether two names are of one thing. A link isn't what it leads to.
+#[cfg(unix)]
+fn are_one(one: &Path, two: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    let place = |path: &Path| path.symlink_metadata().map(|it| (it.dev(), it.ino())).ok();
+    place(one).is_some_and(|it| place(two) == Some(it))
+}
+
+#[cfg(not(unix))]
+fn are_one(one: &Path, two: &Path) -> bool {
+    let real = |path: &Path| path.canonicalize().ok().filter(|_| !path.is_symlink());
+    real(one).is_some_and(|it| real(two) == Some(it))
+}
+
+/// A copy beside it, under the first name that is free.
+pub fn duplicate(path: &Path, stop: &AtomicBool) -> Result<PathBuf, String> {
+    let is_folder = path.symlink_metadata().map_err(|error| reason(&error))?.is_dir();
+    for name in other_names(path.file_name().unwrap_or_default(), is_folder) {
+        let to = path.with_file_name(name);
+        match transfer::copy_to(path, &to, stop) {
+            Ok(()) => return Ok(to),
+            Err(TransferError::Taken) => {}
+            Err(error) => return Err(why(error, &to)),
+        }
+    }
+    Err("There are too many copies of it.".into())
+}
+
+/// Why something didn't come into another folder.
+#[derive(Debug, PartialEq, Eq)]
+pub enum NotPut {
+    /// Something else is there; it could be here.
+    Taken {
+        free: PathBuf,
+    },
+    Said(String),
+}
+
+/// Moves something, or copies it until `copies` says to stop.
+pub fn put(path: &Path, to: &Path, copies: Option<&AtomicBool>) -> Result<(), NotPut> {
+    let put = match copies {
+        Some(stop) => transfer::copy_to(path, to, stop),
+        None => transfer::move_to(path, to),
+    };
+    put.map_err(|error| match error {
+        TransferError::Taken => {
+            let is_folder = path.symlink_metadata().is_ok_and(|it| it.is_dir());
+            let names = other_names(path.file_name().unwrap_or_default(), is_folder);
+            let free = names.map(|it| to.with_file_name(it)).find(|it| !is_something(it));
+            free.map_or_else(|| NotPut::Said(is_there(to)), |free| NotPut::Taken { free })
+        }
+        error => NotPut::Said(why(error, to)),
+    })
+}
+
+fn is_something(path: &Path) -> bool {
+    path.symlink_metadata().is_ok()
+}
+
+/// Why something may not go into a folder of the tree, by where both are.
+pub fn refusal(path: &Path, folder: &Path, root: Option<&Path>) -> Option<&'static str> {
+    let is_in = |path: &Path| root.is_some_and(|root| path.starts_with(root));
+    if root == Some(path) || !is_in(path) || !is_in(folder) {
+        return Some("Only a file of this checkout can be moved or copied here, and only into it.");
+    }
+    folder.starts_with(path).then_some(INTO_ITSELF)
+}
+
+const INTO_ITSELF: &str = "A folder can't go into itself.";
+
+/// `a copy.txt`, `a copy 2.txt`… of `a.txt`, and of `a copy.txt` too.
+fn other_names(name: &OsStr, is_folder: bool) -> impl Iterator<Item = OsString> {
+    let path = Path::new(name);
+    let ending = path.extension().filter(|_| !is_folder).map(ToOwned::to_owned);
+    let stem = if ending.is_some() { path.file_stem().unwrap_or(name) } else { name };
+    let stem = stem.to_str().and_then(before_copy).map_or(stem, OsStr::new).to_owned();
+    (1..10_000).map(move |number| {
+        let mut name = stem.clone();
+        name.push(" copy");
+        if number > 1 {
+            name.push(format!(" {number}"));
+        }
+        if let Some(ending) = &ending {
+            name.push(".");
+            name.push(ending);
+        }
+        name
+    })
+}
+
+/// `a` of `a copy` and of `a copy 2`.
+fn before_copy(stem: &str) -> Option<&str> {
+    let without = stem.trim_end_matches(|it: char| it.is_ascii_digit());
+    let numbered = without.strip_suffix(' ').filter(|_| without.len() < stem.len());
+    numbered.unwrap_or(stem).strip_suffix(" copy").filter(|it| !it.is_empty())
+}
+
+/// Where it is without the links on the way to it.
+pub fn real(path: &Path) -> Result<PathBuf, String> {
+    overterm_platform::real_path(path).map_err(|error| reason(&error))
+}
+
+/// Why something didn't come to `to`.
+fn why(error: TransferError, to: &Path) -> String {
+    match error {
+        TransferError::Taken => is_there(to),
+        TransferError::IntoItself => INTO_ITSELF.into(),
+        TransferError::Failed(error) if error.kind() == io::ErrorKind::CrossesDevices => {
+            "That folder is on another disk: it can be copied there, not moved.".into()
+        }
+        TransferError::Failed(error) => reason(&error),
+        TransferError::Partly(error) => {
+            format!("“{}” isn't whole: {}", name_of(to), reason(&error))
+        }
+        TransferError::Stopped => format!("“{}” isn't whole: it was stopped.", name_of(to)),
+    }
 }
 
 /// A name that stays in the folder it is given in.
@@ -205,7 +323,7 @@ fn is_slash(char: char) -> bool {
     std::path::is_separator(char)
 }
 
-fn name_of(path: &Path) -> Cow<'_, str> {
+pub fn name_of(path: &Path) -> Cow<'_, str> {
     path.file_name().unwrap_or(path.as_os_str()).to_string_lossy()
 }
 

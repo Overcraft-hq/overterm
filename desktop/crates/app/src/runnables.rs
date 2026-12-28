@@ -85,7 +85,7 @@ fn put(
                     terminal.update(cx, |it, cx| it.paste_text(&line, cx));
                 }
                 None => {
-                    type_in(workspace, folder, line, window, cx);
+                    type_in(workspace, folder, line, false, window, cx);
                 }
             }
         });

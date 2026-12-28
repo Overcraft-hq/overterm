@@ -27,6 +27,8 @@ pub struct Sources {
     mac: Mac,
     others: Mutex<Reading>,
     is_read: Condvar,
+    /// Of a made-up computer.
+    made: Option<(String, u32)>,
 }
 
 #[derive(Default)]
@@ -49,7 +51,14 @@ impl Sources {
             mac: Mac::new(platform, processes),
             others: Mutex::default(),
             is_read: Condvar::new(),
+            made: None,
         }
+    }
+
+    /// As if launchd ran `pid` for the job `label`: for a [made-up](crate::made)
+    /// computer, whose processes the real one knows nothing of.
+    pub fn with_job(self, label: &str, pid: u32) -> Self {
+        Self { made: Some((label.to_owned(), pid)), ..self }
     }
 
     fn reading(&self) -> MutexGuard<'_, Reading> {
@@ -70,6 +79,9 @@ impl Sources {
     pub fn job_process(&self, label: &str) -> Option<u32> {
         if !is_plain_label(label) {
             return None;
+        }
+        if let Some((_, pid)) = self.made.as_ref().filter(|it| it.0 == label) {
+            return Some(*pid);
         }
         #[cfg(target_os = "macos")]
         return self.mac.job_process(label);

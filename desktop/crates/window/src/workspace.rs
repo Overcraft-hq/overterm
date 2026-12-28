@@ -34,7 +34,8 @@ use crate::dropping::Dropping;
 use crate::files::{Unsaved, note_unsaved};
 use crate::groups::Under;
 use crate::info::Info;
-use crate::keys::{self, CONTEXT, ShowPanel};
+use crate::keys::{self, AskPanel, CONTEXT, ShowPanel};
+use crate::laid::Over;
 use crate::menu::{Entry, Menu};
 use crate::pane::{Content, Host, Item, Pane, Running, SETTLED};
 use crate::panel::{Front, Panel};
@@ -127,6 +128,7 @@ pub struct Workspace {
     /// One line for every tab of an island, while it is typed.
     pub(crate) broadcast: Option<Broadcast>,
     pub(crate) switcher: Option<(Entity<Switcher>, Subscription)>,
+    pub(crate) over: Option<Over>,
     /// The first of two keys was pressed, and the second is being thought of.
     leading: Option<Task<()>>,
     pub(crate) is_leading: bool,
@@ -270,6 +272,7 @@ impl Workspace {
             under: None,
             broadcast: None,
             switcher: None,
+            over: None,
             confirming: None,
             leading: None,
             is_leading: false,
@@ -575,7 +578,7 @@ impl Workspace {
 
     /// To a tab wherever it is: its island opened, or back from the shelf.
     pub fn go_to(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
-        self.switcher = None;
+        (self.switcher, self.over) = (None, None);
         self.tabs.reveal(id);
         // Also when it was the selected one, behind a page.
         self.set_page(None, window, cx);
@@ -1095,6 +1098,14 @@ impl Workspace {
         }
     }
 
+    /// What was copied last, here or in an isolated run's own clipboard.
+    pub fn copied(&self, cx: &App) -> Option<String> {
+        match &self.clipboard {
+            Some(own) => own.clone(),
+            None => cx.read_from_clipboard().and_then(|it| it.text()),
+        }
+    }
+
     /// A field's clipboard, which it leaves to whoever has it.
     pub fn field_said(
         &mut self,
@@ -1105,11 +1116,7 @@ impl Workspace {
         match event {
             FieldEvent::Copied(text) => self.copy(text.clone(), cx),
             FieldEvent::Pasted => {
-                let text = match &self.clipboard {
-                    Some(own) => own.clone(),
-                    None => cx.read_from_clipboard().and_then(|it| it.text()),
-                };
-                if let Some(text) = text {
+                if let Some(text) = self.copied(cx) {
                     field.update(cx, |field, cx| field.insert(&text, cx));
                 }
             }
@@ -1285,6 +1292,13 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, show: &ShowPanel, window, cx| {
                 this.show_panel(show.0, window, cx);
             }))
+            .on_action(cx.listener(|this, asked: &AskPanel, window, cx| {
+                let does =
+                    |it: &&Rc<dyn Panel>| it.about().commands.iter().any(|it| it.id == asked.0);
+                if let Some(panel) = this.panels.iter().find(does).cloned() {
+                    panel.run(asked.0, window, cx);
+                }
+            }))
             .map(|it| self.answers(it, window, cx))
             .size_full()
             .flex()
@@ -1301,6 +1315,7 @@ impl Render for Workspace {
             .children(self.line_held(cx))
             .children(self.leads(window, cx))
             .children(self.switcher.as_ref().map(|it| it.0.clone()))
+            .children(self.over.as_ref().map(|it| it.view.clone()))
             .children(self.menu.as_ref().map(|it| it.0.clone()));
         let window_is = title_bar::framed(content, &theme, window);
         // Beside it, not in it: what is pressed in a sheet or a question goes nowhere else.

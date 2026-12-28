@@ -128,7 +128,7 @@ impl Found {
 fn losing(words: Words, closing: Closing, then: impl Fn(Button) -> Then) -> Losing {
     let answer = |it: Button| (it.word(closing).to_owned(), then(it));
     let answers = words.buttons.into_iter().map(answer).collect();
-    Losing { title: words.title, detail: words.detail, answers }
+    Losing { title: words.title, detail: words.detail, answers, is_destructive: false }
 }
 
 fn closing(closes: Closes) -> Closing {
@@ -207,7 +207,8 @@ fn interrupt(
         if let Some(why) = sends.await {
             let title = "Terraform couldn’t be interrupted.".to_owned();
             let detail = format!("{why} Press Ctrl-C in its pane.");
-            return Some(Losing { title, detail, answers: vec![("OK".into(), Then::Stays)] });
+            let answers = vec![("OK".into(), Then::Stays)];
+            return Some(Losing { title, detail, answers, is_destructive: false });
         }
         let ids: Arc<[Id]> = writes.iter().map(|it| it.aim.id).collect();
         loop {

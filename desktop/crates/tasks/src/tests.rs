@@ -16,6 +16,7 @@ use super::*;
 
 const APP: App = App { id: "overterm.test.new", name: "Test", folder: "test-new" };
 
+mod board;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
 
@@ -65,6 +66,7 @@ impl Shop {
             base: "main".into(),
             location: Location::Beside,
             setup: Setup { command: "npm ci".into(), ..Setup::default() },
+            presets: presets(),
             clones: true,
             agents: vec![(Agent::Claude, refused("nobody has tried it")), (Agent::Codex, None)],
             agent: Some(Agent::Claude),
@@ -72,6 +74,20 @@ impl Shop {
             disk: None,
         }
     }
+}
+
+/// One of the repository's, with something in it that isn't here yet.
+fn presets() -> Vec<Preset> {
+    let mut fix = Preset::new("Bug fix");
+    fix.base = "release/2".into();
+    fix.agent = Some(Agent::Codex);
+    fix.arguments = "--search".into();
+    fix.copy = vec![".env".into()];
+    fix.command = "make deps".into();
+    fix.text = "Fix it on {{branch}}.\nIt comes from {{base}}.".into();
+    fix.is_isolated = Some(true);
+    fix.starts_stack = true;
+    vec![fix]
 }
 
 struct Stage<'a> {
@@ -166,10 +182,77 @@ fn what_is_typed_is_what_is_made(cx: &mut TestAppContext) {
         base: "main".into(),
         agent: Some(Agent::Claude),
         is_isolated: false,
+        arguments: String::new(),
         text: "Fix the cart".into(),
         setup,
+        preset: None,
+        comparison: None,
     };
     assert_eq!(request, expected);
+}
+
+/// Its fields are the preset's, the branch isn't, and what isn't here is said.
+#[gpui::test]
+fn a_preset_fills_the_sheet(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.cx.simulate_input("fix/cart");
+    stage.clicks("preset 1");
+    stage.until("git knows it", |it| it.resolves == Some(true));
+    let kept = stage.sheet.read_with(stage.cx, |it, cx| it.as_kept("Bug fix", cx));
+    assert_eq!(kept, presets()[0]);
+    stage.clicks("create");
+    let (made, request) = stage.made();
+    assert!(made.is_new_branch);
+    let expected = Request {
+        repository: stage.shop.top.clone(),
+        base: "release/2".into(),
+        agent: Some(Agent::Codex),
+        is_isolated: true,
+        arguments: "--search".into(),
+        text: "Fix it on fix/cart.\nIt comes from release/2.".into(),
+        setup: Setup { copy: vec![".env".into()], command: "make deps".into(), ..Setup::default() },
+        preset: Some("Bug fix".into()),
+        comparison: None,
+    };
+    assert_eq!(request, expected);
+}
+
+/// Kept with what stands there, and what of it has no field stays.
+#[gpui::test]
+fn the_fields_are_kept_as_a_preset(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.clicks("preset 1");
+    stage.clicks("start Claude");
+    stage.clicks("save preset");
+    stage.cx.simulate_keystrokes("backspace enter");
+    assert!(stage.said.borrow().is_empty(), "it has no name");
+    stage.cx.simulate_input("Ours");
+    stage.cx.simulate_keystrokes("enter");
+    let said = stage.said.borrow_mut().pop();
+    let Some(TaskEvent::Keeps(kept)) = said else { panic!("{said:?}") };
+    let mut expected = presets().remove(0);
+    (expected.name, expected.agent) = ("Ours".into(), Some(Agent::Claude));
+    // It can't be, for this one.
+    expected.is_isolated = Some(false);
+    assert_eq!(*kept, expected);
+    let full = Err("the disk is full".to_owned());
+    stage.sheet.update(stage.cx, |it, cx| it.kept(full, None, cx));
+    stage.cx.run_until_parked();
+    assert!(stage.cx.debug_bounds("preset name").is_some(), "what was typed is there still");
+    let all = Ok(vec![presets().remove(0), *kept]);
+    stage.sheet.update(stage.cx, |it, cx| it.kept(all, Some("Ours".into()), cx));
+    stage.cx.run_until_parked();
+    assert!(stage.cx.debug_bounds("preset name").is_none());
+    stage.clicks("delete preset");
+    let said = stage.said.borrow_mut().pop();
+    assert!(matches!(&said, Some(TaskEvent::Forgets(name)) if name == "Ours"), "{said:?}");
+    // Escape leaves the name alone, and only then the sheet.
+    stage.clicks("save preset");
+    stage.cx.simulate_keystrokes("escape");
+    assert!(stage.said.borrow().is_empty());
+    stage.clicks("branch");
+    stage.cx.simulate_keystrokes("escape");
+    assert!(matches!(stage.said.borrow().last(), Some(TaskEvent::Closed)));
 }
 
 /// Return in the branch's field is enough, and a second one makes nothing twice.

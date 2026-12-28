@@ -45,6 +45,7 @@ pub static PLAN: About = About {
     icon: Icon::PLAN,
     key: None,
     stands: Stands::Right,
+    commands: &[],
 };
 
 /// How often one that goes on is looked at.
