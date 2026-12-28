@@ -3528,6 +3528,12 @@ window's: the tree, what is open of it, the form.
   `Monitoring` parts): each tab its own read, the one shown read again every 5 s, Slow Queries
   and Sizes when they open; nothing is read while the page or the console isn't on screen.
   It only reads: stopping a session is still to come.
+- **The Users page** (`users`; a console's Users button where the driver has
+  `UserManagement`): users and roles, a user's grants as it is chosen; New User… and Drop…
+  made by the engine's own `UserStatementMaking`, asked first with every statement shown (a
+  password masked; Drop with the user's name typed, as Swift's; production's name typed), sent
+  once and kept nowhere. A read-only connection changes nothing and isn't asked. Read only
+  while it shows.
 
 ## The Kubernetes page (`overterm-kubernetes`)
 
