@@ -365,3 +365,41 @@ fn the_drawer_says_the_console_network_and_agents(cx: &mut TestAppContext) {
     });
     stage.cx.run_until_parked();
 }
+
+#[gpui::test]
+fn a_locked_page_is_no_agents(cx: &mut TestAppContext) {
+    use futures::channel::oneshot;
+    use overterm_browser::access;
+
+    use crate::agents::{Ask, Reply};
+
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let tab =
+        stage.window.update(&mut stage.cx, |it, _, _| it.tabs().selected_id()).unwrap().unwrap();
+    let ask = |stage: &mut Stage, ask: Ask| {
+        let (answer, answered) = oneshot::channel();
+        let column = column.clone();
+        stage.cx.update(|window, cx| {
+            column.update(cx, |it, cx| it.agent(tab, ask, answer, window, cx))
+        });
+        stage.cx.run_until_parked();
+        futures::executor::block_on(answered).unwrap()
+    };
+    let _ = ask(&mut stage, Ask::Load("http://localhost:3000/".into()));
+    let _ = ask(&mut stage, Ask::Open(Some("http://localhost:3000/b".into())));
+    // The person locks the second, which shows.
+    stage.cx.update(|_, cx| column.update(cx, |it, cx| it.toggle_lock(cx)));
+    assert_eq!(ask(&mut stage, Ask::Page), Err(access::KEPT_REFUSAL.into()));
+    assert_eq!(ask(&mut stage, Ask::Reload), Err(access::KEPT_REFUSAL.into()));
+    let Ok(Reply::Pages(pages, active)) = ask(&mut stage, Ask::Pages) else { panic!("the pages") };
+    assert_eq!(pages.len(), 1, "never the locked one");
+    assert_eq!(active, None);
+    // Its own page, by its index among them.
+    assert_eq!(ask(&mut stage, Ask::Select(0)), Ok(Reply::Done));
+    assert!(
+        matches!(ask(&mut stage, Ask::Page), Ok(Reply::Page(Some(page))) if page.address == "http://localhost:3000/")
+    );
+    assert_eq!(ask(&mut stage, Ask::Close(1)), Err("No tab 1: browser_tabs lists them.".into()));
+    assert_eq!(stage.in_sight().0.len(), 2, "the locked one stays");
+}

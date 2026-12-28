@@ -12,6 +12,7 @@ use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable as _, IntoElement,
     Render, SharedString, Subscription, Task, WeakEntity, Window, canvas, div, prelude::*, px,
 };
+use overterm_browser::access::{self, Origin, Start};
 use overterm_browser::actions::AgentActions;
 use overterm_browser::agent_hosts::{NavigationGuard, Stopped};
 use overterm_browser::driving;
@@ -458,8 +459,13 @@ impl Column {
                     let new = self.next_id();
                     let then = self.tabs.entry(tab).or_default().open(new, &address);
                     // A popup made while a call runs is held as its opener;
-                    // its load is the page's own, never the person's.
-                    self.guards.entry(tab).or_default().state.opened(new);
+                    // its load is the page's own, never the person's. Of a
+                    // page an agent's call drives, it is that agent's.
+                    let guard = &mut self.guards.entry(tab).or_default().state;
+                    let by_agent = guard.holds(id);
+                    guard.opened(new);
+                    let origin = if by_agent { Origin::Agent } else { Origin::Tab };
+                    self.mark_new(tab, new, origin, cx);
                     self.then_as(Some(tab), then, false, window, cx);
                 }
             }
@@ -514,6 +520,7 @@ impl Column {
         let id = self.next_id();
         let Some(pages) = self.pages_mut() else { return };
         let then = pages.load(id, url.as_str());
+        self.mark_new_here(id, cx);
         self.then(then, window, cx);
         self.focus_page(window, cx);
     }
@@ -532,6 +539,7 @@ impl Column {
         let id = self.next_id();
         let Some(pages) = self.pages_mut() else { return };
         let then = pages.take(id, &url);
+        self.mark_new_here(id, cx);
         self.then(then, window, cx);
     }
 
@@ -552,6 +560,7 @@ impl Column {
             let state =
                 shown.and_then(|it| it.view.as_ref()).map(|it| it.state()).unwrap_or_default();
             PageNow {
+                ask_first: page.ask_first,
                 title: if state.title.is_empty() { page.title.clone() } else { state.title },
                 address: if state.address.is_empty() {
                     page.address.clone()
@@ -573,8 +582,62 @@ impl Column {
             let _ = answer.send(Err(why));
             return;
         }
+        // A locked page showing: no agent reaches it; its tab's own pages
+        // are still listed, opened, chosen and closed.
+        let kept = self.tabs.get(&tab).and_then(|it| it.active()).is_some_and(|it| it.locked);
+        let still = matches!(
+            ask,
+            Ask::Pages
+                | Ask::Open(_)
+                | Ask::Select(_)
+                | Ask::Close(_)
+                | Ask::Network(Some(_))
+                | Ask::Begin(_)
+                | Ask::End { .. }
+                | Ask::Hold(_)
+                | Ask::Release(_)
+                | Ask::TakeStopped
+        );
+        if kept && !still {
+            let _ = answer.send(Err(access::KEPT_REFUSAL.to_owned()));
+            return;
+        }
+        // An index an agent gives is of its tab's own pages.
+        let own = |pages: Option<&Pages>, at: usize| {
+            pages.and_then(|it| it.own().get(at).map(|(real, _)| *real))
+        };
+        let given = match &ask {
+            Ask::Select(at) | Ask::Close(at) | Ask::Network(Some(at)) => Some(*at),
+            _ => None,
+        };
+        let real = given.map(|at| own(self.tabs.get(&tab), at));
+        let ask = match (ask, real) {
+            (Ask::Network(Some(_)), Some(None)) => {
+                let _ = answer.send(Ok(Reply::Network(None)));
+                return;
+            }
+            (Ask::Select(at) | Ask::Close(at), Some(None)) => {
+                let _ = answer.send(Err(format!("No tab {at}: browser_tabs lists them.")));
+                return;
+            }
+            (Ask::Select(_), Some(Some(real))) => Ask::Select(real),
+            (Ask::Close(_), Some(Some(real))) => Ask::Close(real),
+            (Ask::Network(Some(_)), Some(Some(real))) => Ask::Network(Some(real)),
+            (other, _) => other,
+        };
         let reply = match ask {
             Ask::Begin(asker) => self.begin(tab, asker, cx),
+            Ask::Access(open) => {
+                if let Some(page) = self.tabs.get_mut(&tab).and_then(|pages| {
+                    let id = pages.active()?.id;
+                    pages.get_mut(id)
+                }) {
+                    page.ask_first = false;
+                    page.locked = !open;
+                }
+                cx.notify();
+                Ok(Reply::Done)
+            }
             Ask::End { began, asker, tool, action, outcome } => {
                 if let Some(shown) = active.and_then(|it| self.views.get_mut(&it)) {
                     shown.actions.append(&tool, &action, &asker, outcome, self::now());
@@ -589,12 +652,14 @@ impl Column {
                 Ok(Reply::Page(page.map(|it| now(self.views.get(&it.id), it))))
             }
             Ask::Pages => {
+                // Its own pages, never a locked one.
                 let pages = self.tabs.get(&tab);
-                let list = pages.map(|it| {
-                    it.list().iter().map(|page| now(self.views.get(&page.id), page)).collect()
-                });
-                let active = pages.filter(|it| !it.list().is_empty()).map(Pages::active_index);
-                Ok(Reply::Pages(list.unwrap_or_default(), active))
+                let own = pages.map(Pages::own).unwrap_or_default();
+                let list =
+                    own.iter().map(|(_, page)| now(self.views.get(&page.id), page)).collect();
+                let active_at = pages.map(Pages::active_index);
+                let active = own.iter().position(|(real, _)| Some(*real) == active_at);
+                Ok(Reply::Pages(list, active))
             }
             Ask::Load(address) => {
                 let id = self.next_id();
@@ -602,6 +667,7 @@ impl Column {
                 // The page it loads in is held, a new one too: a redirect
                 // from its first load is stopped and asked.
                 self.agent_page(tab);
+                self.mark_new(tab, id, Origin::Agent, cx);
                 self.then_in(Some(tab), then, window, cx);
                 Ok(Reply::Done)
             }
@@ -613,6 +679,7 @@ impl Column {
                     .or_default()
                     .open(id, address.as_deref().unwrap_or_default());
                 self.agent_page(tab);
+                self.mark_new(tab, id, Origin::Agent, cx);
                 self.then_in(Some(tab), then, window, cx);
                 Ok(Reply::Done)
             }
@@ -1039,6 +1106,45 @@ impl Column {
         Some(band.into_any_element())
     }
 
+    /// A page just made in `tab` with the number `id` starts as
+    /// `browser.newPageAccess` says for where it came from; nothing where no
+    /// page was made.
+    fn mark_new(&mut self, tab: TabId, id: u64, origin: Origin, cx: &App) {
+        let setting = (self.wishes)(cx).new_page;
+        let Some(page) = self.tabs.get_mut(&tab).and_then(|it| it.get_mut(id)) else { return };
+        let start = access::start(setting, origin);
+        page.locked = start == Start::Locked;
+        page.ask_first = start == Start::AskFirst;
+    }
+
+    /// The same for a page the person made in the tab in front: full size
+    /// is its own place.
+    fn mark_new_here(&mut self, id: u64, cx: &App) {
+        let origin = if self.full { Origin::Full } else { Origin::Tab };
+        if let Some(tab) = self.front {
+            self.mark_new(tab, id, origin, cx);
+        }
+    }
+
+    /// ✦ / 🔒: the page in sight locked from every agent, or its tab's again.
+    pub(crate) fn toggle_lock(&mut self, cx: &mut Context<Self>) {
+        let Some(page) = self.pages_mut().and_then(|pages| {
+            let id = pages.active()?.id;
+            pages.get_mut(id)
+        }) else {
+            return;
+        };
+        page.locked = !page.locked;
+        page.ask_first = false;
+        // A page locked under a call ends it: no agent reaches it from now.
+        if page.locked
+            && let Some(tab) = self.front
+        {
+            self.end_scripts(tab, access::KEPT_REFUSAL);
+        }
+        cx.notify();
+    }
+
     /// The page an agent's step just made or loaded in `tab`: held while a
     /// call runs.
     fn agent_page(&mut self, tab: TabId) {
@@ -1102,6 +1208,7 @@ impl Column {
         let id = self.next_id();
         if let Some(pages) = self.pages_mut() {
             let then = pages.open(id, "");
+            self.mark_new_here(id, cx);
             self.then(then, window, cx);
             self.open_location(&OpenLocation, window, cx);
         }
@@ -1126,6 +1233,7 @@ impl Column {
         let id = self.next_id();
         if let Some(pages) = self.pages_mut() {
             let then = pages.reopen(id);
+            self.mark_new_here(id, cx);
             self.then(then, window, cx);
         }
     }
@@ -1235,6 +1343,25 @@ impl Column {
             .font(plain())
             .text_size(px(12.0))
             .child(self.address.clone());
+        // ✦: the tab's agents see the page; 🔒: no agent does. A press switches it.
+        let locked = self.pages().and_then(|it| it.active()).map(|it| it.locked);
+        let access = locked.map(|locked| {
+            div()
+                .id("access")
+                .debug_selector(|| "browser access".to_owned())
+                .flex_none()
+                .w(size)
+                .h(size)
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(5.0))
+                .hover(|it| it.bg(theme.row_hovered))
+                .text_size(px(12.0))
+                .text_color(if locked { theme.text2 } else { theme.orange_text })
+                .child(if locked { "🔒" } else { "✦" })
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_lock(cx)))
+        });
         let new = button("new page", Icon::PLUS, size, "New Page", theme)
             .on_click(cx.listener(|this, _, window, cx| this.new_page(&NewPage, window, cx)));
         let close = button("close the browser", Icon::CLOSE, size, "Close", theme)
@@ -1252,6 +1379,7 @@ impl Column {
             .child(dim(forward, state.can_go_forward))
             .child(again)
             .child(address)
+            .children(access)
             .child(new)
             .child(close)
     }
@@ -1266,7 +1394,9 @@ impl Column {
         let active = pages.active_index();
         let chips = pages.list().iter().enumerate().map(|(at, page)| {
             let id = page.id;
-            let label: SharedString = page.label().into();
+            let label = page.label();
+            let label: SharedString =
+                if page.locked { format!("🔒 {label}").into() } else { label.into() };
             let close = button(("close page", id), Icon::CLOSE, px(16.0), "Close Page", theme)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();

@@ -62,7 +62,7 @@ impl Fake {
 
 fn titled(address: &str) -> PageNow {
     let title = address.rsplit('/').find(|it| !it.is_empty()).unwrap_or_default().to_owned();
-    PageNow { title, address: address.to_owned(), is_loading: false }
+    PageNow { title, address: address.to_owned(), is_loading: false, ask_first: false }
 }
 
 impl Browse for Fake {
@@ -111,6 +111,13 @@ impl Browse for Fake {
                 Reply::Done
             }
             Ask::Back | Ask::Reload => Reply::Done,
+            Ask::Access(open) => {
+                if let Some(at) = pages.active {
+                    pages.list[at].ask_first = false;
+                }
+                let _ = open;
+                Reply::Done
+            }
             Ask::Hold(allows) => {
                 // What the guard allows is the gate's: this machine, not elsewhere.
                 assert!((allows.0)("http://localhost:3000/"));
@@ -810,4 +817,34 @@ fn each_call_is_a_row_and_a_held_page_refuses_the_next() {
     let held = trial.call("browser_snapshot", json!({}));
     assert_eq!(held, Err(overterm_browser::driving::TAKEN_OVER_REFUSAL.into()));
     assert!(trial.call("browser_tabs", json!({})).is_ok(), "listing still runs");
+}
+
+#[test]
+fn a_page_that_asks_first_is_allowed_or_locked() {
+    let fake = Fake::default();
+    let (titles, person) = asking("");
+    let trial = trial(&fake, person);
+    trial.call("browser_navigate", json!({"url": "localhost:3000/"})).unwrap();
+    fake.0.lock().unwrap().list[0].ask_first = true;
+    titles.lock().unwrap().clear();
+    trial.call("browser_snapshot", json!({})).unwrap();
+    assert_eq!(*titles.lock().unwrap(), [overterm_browser::access::ASK_TITLE]);
+    assert!(fake.asked().contains(&Ask::Access(true)));
+    trial.call("browser_snapshot", json!({})).unwrap();
+    assert_eq!(titles.lock().unwrap().len(), 1, "asked once");
+
+    // Locked at the question: refused, the page locked.
+    let fake = Fake::default();
+    let trial = super::tests::trial(&fake, |request| {
+        if request.question.title == overterm_browser::access::ASK_TITLE {
+            Person::Choice(0)
+        } else {
+            Person::Yes(String::new())
+        }
+    });
+    trial.call("browser_navigate", json!({"url": "localhost:3000/"})).unwrap();
+    fake.0.lock().unwrap().list[0].ask_first = true;
+    let refused = trial.call("browser_snapshot", json!({}));
+    assert_eq!(refused, Err(overterm_browser::access::LOCKED_AT_ASK.into()));
+    assert!(fake.asked().contains(&Ask::Access(false)));
 }
