@@ -1,5 +1,5 @@
-//! What an agent is told that is to write into a checkout what a cluster's numbers suggest:
-//! the values, and the files that name the workload. The files go by their names alone. The
+//! What an agent is told that is to write into a checkout what a cluster's numbers suggest, or
+//! to mend there what a check found: the values, and the files that name the object. The files go by their names alone. The
 //! agent is in the checkout and reads them there; what stands in them may be anything, and
 //! not all of it is for a sheet.
 
@@ -29,47 +29,71 @@ pub struct Suggested<'a> {
     pub home: &'a str,
 }
 
+/// What a check found, to be mended where the object is written.
+#[derive(Clone, Copy, Debug)]
+pub struct Fix<'a> {
+    pub object: &'a Named,
+    /// `K101`.
+    pub code: &'a str,
+    /// What was found.
+    pub sentence: &'a str,
+    /// What would mend it.
+    pub how: &'a str,
+    pub place: &'a str,
+    pub top: &'a Path,
+    pub manifests: &'a Manifests,
+    pub home: &'a str,
+}
+
+/// The files that name it, a line for each. The error says why there is nobody to tell: none
+/// does.
+fn files(
+    object: &Named,
+    top: &Path,
+    manifests: &Manifests,
+    home: &str,
+) -> Result<Vec<String>, String> {
+    let files = manifests.naming(object, home);
+    let top = plain(&top.to_string_lossy()).into_owned();
+    if files.is_empty() {
+        let unread = manifests.unread();
+        let unread =
+            if unread.is_empty() { String::new() } else { format!(" ({})", unread.join("; ")) };
+        return Err(format!("No manifest that git has in {top} names {object}{unread}."));
+    }
+    let named: Vec<_> = files.iter().take(FILES).map(|it| format!("- {}", plain(it))).collect();
+    let mut lines =
+        vec![format!("The files of the checkout {top} that name it:"), named.join("\n")];
+    if files.len() > FILES {
+        lines.push(format!("And {} more.", files.len() - FILES));
+    }
+    if files.len() > 1 {
+        lines.push(
+            "Several name it (a base and what changes it, perhaps): change the one that should \
+             carry it."
+                .into(),
+        );
+    }
+    Ok(lines)
+}
+
+const THERE: &str = "A value that comes from elsewhere (Helm's values, a kustomize patch) is \
+                     changed where it is set. Leave the change uncommitted, for somebody to review.";
+const NEVER: &str = "Never apply it to the cluster: no kubectl apply, edit, patch, set or scale, no \
+                     helm install or upgrade, no argocd or flux sync. It gets there the way this \
+                     repository is deployed.";
+
 impl Suggested<'_> {
     /// The error says why there is nobody to tell: no file names it.
     pub fn brief(&self) -> Result<Brief, String> {
-        let Self { object, top, .. } = self;
-        let files = self.manifests.naming(object, self.home);
-        let top = plain(&top.to_string_lossy()).into_owned();
-        if files.is_empty() {
-            let unread = self.manifests.unread();
-            let unread =
-                if unread.is_empty() { String::new() } else { format!(" ({})", unread.join("; ")) };
-            return Err(format!("No manifest that git has in {top} names {object}{unread}."));
-        }
-        let named: Vec<_> = files.iter().take(FILES).map(|it| format!("- {}", plain(it))).collect();
-        let mut lines = vec![
-            format!("{object}, in {}.", self.place),
-            format!("The files of the checkout {top} that name it:"),
-            named.join("\n"),
-        ];
-        if files.len() > FILES {
-            lines.push(format!("And {} more.", files.len() - FILES));
-        }
-        if files.len() > 1 {
-            lines.push(
-                "Several name it (a base and what changes it, perhaps): change the one that \
-                 should carry the values."
-                    .into(),
-            );
-        }
-        lines.push(
+        let Self { object, place, .. } = self;
+        let mut lines = vec![format!("{object}, in {place}.")];
+        lines.extend(files(object, self.top, self.manifests, self.home)?);
+        lines.push(format!(
             "Set each container's resources to the values below, in the file's own style, and \
-             leave whatever else stands there. A value that comes from elsewhere (Helm's values, \
-             a kustomize patch) is changed where it is set. Leave the change uncommitted, for \
-             somebody to review."
-                .into(),
-        );
-        lines.push(
-            "Never apply it to the cluster: no kubectl apply, edit, patch, set or scale, no helm \
-             install or upgrade, no argocd or flux sync. It gets there the way this repository \
-             is deployed."
-                .into(),
-        );
+             leave whatever else stands there. {THERE}"
+        ));
+        lines.push(NEVER.into());
         let part = |title, text: &str| Part { title, text: text.trim_end().into() };
         Ok(Brief {
             question: format!(
@@ -82,6 +106,27 @@ impl Suggested<'_> {
                 part("the values", self.values),
                 part("what they are by, seven days of usage", self.reasons),
             ],
+        })
+    }
+}
+
+impl Fix<'_> {
+    pub fn brief(&self) -> Result<Brief, String> {
+        let Self { object, code, place, .. } = self;
+        let mut lines = vec![
+            format!("{object}, in {place}."),
+            format!("{code}: {}.", plain(self.sentence).trim_end_matches('.')),
+        ];
+        lines.extend(files(object, self.top, self.manifests, self.home)?);
+        lines.push(format!("{} Change only what this needs. {THERE}", self.how));
+        lines.push(NEVER.into());
+        Ok(Brief {
+            question: format!(
+                "Fix {code} of {object} in this checkout's manifests, not in the cluster."
+            ),
+            subject: format!("{object}, {code}"),
+            text: lines.join("\n"),
+            parts: Vec::new(),
         })
     }
 }
@@ -139,6 +184,38 @@ mod tests {
         assert!(brief.text.contains("Never apply it to the cluster"));
         assert_eq!(brief.parts[0].text, "containers:\n  - name: app");
         assert!(!format!("{brief:?}").contains("hunter2"));
+    }
+
+    #[test]
+    fn what_was_found_is_mended_in_the_file() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("cart.yaml"), DEPLOYMENT).unwrap();
+        let manifests =
+            Manifests::read(folder.path(), ["cart.yaml"].into_iter(), Limits::default());
+        let of = |namespace: &str| Named {
+            group: "apps".into(),
+            kind: "Deployment".into(),
+            namespace: Some(namespace.into()),
+            name: "cart".into(),
+        };
+        let told = |object: &Named| {
+            Fix {
+                object,
+                code: "K101",
+                sentence: "container app has no readiness probe",
+                how: "Add a readinessProbe.",
+                place: "context dev",
+                top: Path::new("/work/fleet"),
+                manifests: &manifests,
+                home: "shop",
+            }
+            .brief()
+        };
+        let brief = told(&of("shop")).unwrap();
+        assert!(brief.text.contains("K101: container app has no readiness probe.\nThe files"));
+        assert!(brief.text.contains("- cart.yaml\nAdd a readinessProbe."), "{}", brief.text);
+        assert!(brief.text.contains("Never apply it to the cluster"));
+        assert!(told(&of("payments")).is_err());
     }
 
     #[test]

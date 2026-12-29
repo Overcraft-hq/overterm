@@ -1,7 +1,7 @@
 //! A finding of the health checks, as a line: of the whole cluster's or of one object's.
 
 use gpui::accesskit::Role;
-use gpui::{App, ClickEvent, Div, SharedString, Window, div, prelude::*, px};
+use gpui::{App, ClickEvent, Div, SharedString, Stateful, Window, div, prelude::*, px};
 use overterm_kube_detail::health::{Finding, Severity};
 use overterm_window::{ChromeTheme, color, status, tip};
 
@@ -17,7 +17,14 @@ pub fn mark(severity: Severity, theme: &ChromeTheme) -> Div {
 }
 
 /// Its code and what it says; with the object it is about, where a press `opens` that.
-pub fn finding(id: String, it: &Finding, opens: Option<Opens>, theme: &ChromeTheme) -> Div {
+/// `fixes`: the button that has it mended.
+pub fn finding(
+    id: String,
+    it: &Finding,
+    opens: Option<Opens>,
+    fixes: Option<Stateful<Div>>,
+    theme: &ChromeTheme,
+) -> Div {
     let mono = || div().flex_none().font_family(overterm_fonts::TEXT);
     let code = mono().text_size(px(11.0)).text_color(theme.text3).child(it.check.code());
     let object = opens.map(|opens| {
@@ -39,5 +46,9 @@ pub fn finding(id: String, it: &Finding, opens: Option<Opens>, theme: &ChromeThe
     let says = div().flex_1().min_w_0().text_color(theme.text2).child(it.sentence.clone());
     // The baseline of words on several lines is their last one's, which isn't where it begins.
     let line = div().flex().items_start().gap(px(8.0)).text_size(px(12.0)).line_height(px(18.0));
-    line.child(mark(it.check.severity(), theme)).child(code).children(object).child(says)
+    line.child(mark(it.check.severity(), theme))
+        .child(code)
+        .children(object)
+        .child(says)
+        .children(fixes)
 }

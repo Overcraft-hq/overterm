@@ -4283,6 +4283,12 @@ cluster, kind and namespaces it looks at.
   Swift*: no Resize…; the namespace's rows are copied as CSV, not saved; and the agent is told
   the files' names, not what stands in them nor the workload's template, for either may hold
   what isn't to be sent. It reads the files where it is.
+- **A finding has Fix in Checkout…** where a manifest's edit mends it (`Check::mended_by`: the
+  probes, the requests and limits, `:latest`, an Ingress's backend) and a checkout is bound to
+  its namespace: on the Overview's checks and on the object's own (`mending`). An agent is told
+  the finding, what would mend it, and the names of the files that name the object, as with
+  Write to Checkout…. *Not as in Swift*: neither the object as the cluster has it nor the
+  files' text goes along.
 - **What a cluster says of its fields** (`docs`, `explain`; core: `kube-detail/docs`): its
   `/openapi/v3`, for the YAML that is edited: completion, hover, a mark at a field that it
   doesn't know, and Explain under the text (`kubectl explain`, whose line it copies). Read only

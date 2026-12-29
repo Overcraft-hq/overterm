@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 130 · there otherwise 19 · missing 51 · not yet 8 · left out 3 · dropped 10
+Lines: there 131 · there otherwise 19 · missing 50 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -147,7 +147,7 @@ opens a terminal is tried there only up to the line that it runs.
 | `showKubernetesKind` | 1 | there | a kind shows by its name | `switcher::it_goes_to_another_context_namespace_and_kind` |
 | `kubernetesLokiChecks` | 14 | missing | a log's older lines from Loki, a trace from Tempo | Older Lines asks the cluster alone |
 | `kubernetesSnapshotChecks` | 12 | missing | a snapshot of a failing pod into the notes | Ask Why shows the same text, and it can be copied |
-| `fixInCheckoutChecks` | 19 | missing | a finding's Fix in Checkout… | the checkout's files are read for the panel alone |
+| `fixInCheckoutChecks` | 19 | there | a finding's Fix in Checkout…, with the files that name the object | `metrics::a_finding_is_handed_to_an_agent_of_the_checkout`, `kube-gitops src/suggested.rs::what_was_found_is_mended_in_the_file` |
 | `kubernetesLogs` | 52 | there | a pod's log followed, older lines, the last instance's, nothing twice after a break, newest first, saved, searched, hidden it reads nothing | `detail::a_pod_opens_at_its_log`, `kube-detail src/log/tests.rs::a_log_goes_on_from_its_last_second_and_says_nothing_twice`, `kube-detail src/log/tests.rs::older_lines_are_put_before_the_first`, `kube-detail src/log/tests.rs::the_last_instances_log_is_read_once`, `kubernetes src/detail/logs/lines.rs::the_newest_may_be_on_top`, `kubernetes src/detail/logs/lines.rs::who_reads_above_stays_there`, `kube-detail src/log/tests.rs::hidden_it_reads_nothing_and_shown_again_goes_on`, `detail::a_logs_errors_are_held_above_it` |
 |  |  | missing | ⌘L on the lines that are picked | they can be copied, or pinned above the log |
 | `kubernetesSecrets` | 36 | there | a Secret's page says its type and keys, and reads nothing | `detail::a_secret_is_listed_and_never_read`, `kube-detail src/detail/tests.rs::a_secret_is_never_asked_for` |

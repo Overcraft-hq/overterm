@@ -148,7 +148,7 @@ impl Stage {
     }
 
     /// Scrolls down to it.
-    fn brings(&mut self, what: &'static str) {
+    pub fn brings(&mut self, what: &'static str) {
         self.scrolls(0.0);
         self.cx.run_until_parked();
         let place = self.cx.debug_bounds(what).unwrap_or_else(|| panic!("no {what}"));

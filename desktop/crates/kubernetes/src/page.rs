@@ -214,6 +214,8 @@ pub struct Page {
     pub volumes: Volumes,
     /// What the last key came to, until the next.
     pub says: Option<String>,
+    /// A checkout's files are looked for, for an agent.
+    pub mending: Option<Task<()>>,
     pub over: Option<Over>,
     /// Kept from one object to the next.
     pub tab: Tab,
@@ -314,6 +316,7 @@ impl Page {
             volumes: Volumes::default(),
             listing: Listing::new(Vec::new()),
             says: None,
+            mending: None,
             over: None,
             tab: Tab::Overview,
             unfolded: HashSet::new(),

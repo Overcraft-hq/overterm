@@ -171,7 +171,13 @@ impl Glance {
         let found = found.map(|(at, it)| {
             let (about, id) = (it.about.clone(), format!("{} {at}", check.code()));
             let opens = self.presses(move |page, cx| page.open_finding(&about, cx));
-            health::finding(id, it, Some(Box::new(opens)), theme)
+            let top = self.page.upgrade().and_then(|page| page.read(cx).mended_in(it, cx));
+            let fixes = top.map(|top| {
+                let fixed = it.clone();
+                let does = self.presses(move |page, cx| page.fix_in_checkout(&fixed, cx));
+                crate::mending::fixes(&id, &top, theme, does)
+            });
+            health::finding(id, it, Some(Box::new(opens)), fixes, theme)
         });
         let more = all.len().saturating_sub(SHOWN);
         let more = (is_open && more > 0).then(|| self.small(format!("and {more} more")));

@@ -107,6 +107,31 @@ impl Check {
     pub fn title(self) -> &'static str {
         self.known().2
     }
+
+    /// What mends it where the object is written, for those that a manifest's edit mends.
+    pub fn mended_by(self) -> Option<&'static str> {
+        Some(match self {
+            Self::NoReadinessProbe => {
+                "Add a readinessProbe that fits what the container serves: a path, or a port \
+                 that it listens on."
+            }
+            Self::NoLivenessProbe => {
+                "Add a livenessProbe that is patient enough for a slow start not to be killed."
+            }
+            Self::NoRequests => {
+                "Set resources.requests, processor and memory, from what it uses: don't guess \
+                 wildly."
+            }
+            Self::NoLimits => "Set resources.limits, memory at least, above its requests.",
+            Self::LatestImage => "Pin the image to a version's tag or a digest instead of :latest.",
+            Self::MissingService => {
+                "Point the backend at a Service that is there, or add the missing one, whichever \
+                 the repository means."
+            }
+            Self::MissingPort => "Make the backend's port one that the Service has.",
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

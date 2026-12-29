@@ -390,8 +390,14 @@ impl Page {
             .then(|| div().flex_none().flex().flex_col().gap(px(5.0)).children(facts));
         let health = (!findings.is_empty()).then(|| {
             let lines = findings.iter().enumerate();
-            let lines =
-                lines.map(|(at, it)| crate::health::finding(at.to_string(), it, None, theme));
+            let lines = lines.map(|(at, it)| {
+                let (id, fixed) = (at.to_string(), it.clone());
+                let fixes = self.mended_in(it, cx).map(|top| {
+                    let does = cx.listener(move |this, _, _, cx| this.fix_in_checkout(&fixed, cx));
+                    crate::mending::fixes(&id, &top, theme, does)
+                });
+                crate::health::finding(id, it, None, fixes, theme)
+            });
             let all = div().flex_none().flex().flex_col().gap(px(5.0));
             all.child(caption("Health checks", theme)).children(lines)
         });

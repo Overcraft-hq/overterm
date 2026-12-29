@@ -29,6 +29,7 @@ mod keys;
 mod kubectl;
 mod list;
 mod manifest;
+mod mending;
 mod numbers;
 mod over;
 mod page;

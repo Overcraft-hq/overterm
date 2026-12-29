@@ -569,6 +569,44 @@ fn what_sizing_suggests_is_handed_to_an_agent_of_the_checkout(cx: &mut TestAppCo
 }
 
 #[gpui::test]
+fn a_finding_is_handed_to_an_agent_of_the_checkout(cx: &mut TestAppContext) {
+    let cart = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: cart\n";
+    let Some((mut stage, checkout)) = Stage::railed(&[("k8s/cart.yaml", cart)], cx) else {
+        return;
+    };
+    let processes = checkout.processes.clone();
+    stage.clusters.update(&mut stage.cx, |it, _| it.processes = Some(processes));
+    super::glance::busy(&stage.fake);
+    stage.toggle();
+    stage.until("its pods are there", |it| !it.names().is_empty());
+    stage.types("1");
+    stage.until("the checks", |it| it.glance(|it| it.checked().is_some()) == Some(true));
+    stage.press("check K101");
+    let is_offered = |stage: &mut Stage| {
+        stage.update(|_, _, cx| cx.notify());
+        stage.cx.run_until_parked();
+        stage.cx.debug_bounds("fix K101 0").is_some()
+    };
+    assert!(!is_offered(&mut stage), "nobody bound it");
+    stage.binds("fake-dev", "shop", &checkout);
+    assert!(is_offered(&mut stage));
+    // What isn't to be mended in a file has none.
+    assert!(stage.cx.debug_bounds("fix K501 0").is_none());
+    let name = stage.glance(|it| {
+        let all = it.checked().unwrap().findings.iter();
+        all.clone().find(|it| it.check.code() == "K101").unwrap().about.name.clone()
+    });
+    assert_eq!(name.as_deref(), Some("cart"));
+    stage.brings("fix K101 0");
+    stage.press("fix K101 0");
+    let told = stage.told();
+    assert_eq!(told.folder.as_ref(), Some(&checkout.top));
+    assert!(told.question.starts_with("Fix K101 of Deployment shop/cart in this checkout"));
+    assert!(told.text.contains("- k8s/cart.yaml"), "{}", told.text);
+    assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
+}
+
+#[gpui::test]
 fn a_namespaces_sizing_is_a_table_of_its_workloads(cx: &mut TestAppContext) {
     let mut stage = Stage::charted(with_prometheus(), false, cx);
     let shop = json!({ "kind": "Namespace", "apiVersion": "v1",
