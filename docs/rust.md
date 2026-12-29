@@ -3213,8 +3213,17 @@ and a follow of changes kept only while the page is on screen.
   the app last read it (`Hands::keys_text`, `Hands::write_keys`), as the Swift app
   writes it. Ghostty's own defaults for a terminal command aren't known to the
   page: such a command shows the key the person gave it, or none.
-- Not yet: the JSON view as
-  the page's own editor with its draft (the files open in a tab), Reset Section
+- **The JSON view** (UI | JSON over each section but About): the section's file —
+  `settings.json`, or `keybindings.json` for Keyboard Shortcuts — in the app's
+  editor (`EditorPane::with_text`, JSON's colours, line numbers), a parse error
+  said as it is typed, Save or ⌘S writing it as typed (`Store::save`: the good
+  parts apply, a security setting the person's own only where the text changes
+  it), Revert. Untouched, the draft follows the file; edited, a change to the file
+  under it is said and Save waits for Reload or Keep Mine (`draft::reconcile`,
+  Swift's). The other file or the controls ask Save / Discard / Cancel in the page
+  first; the page put away keeps the draft. "Edit in settings.json" opens it at
+  the setting.
+- Not yet: Reset Section
   and Reset All, the held settings' history list, the agents' table, Accessibility's
   follow-macOS rows, the font list's search, `overterm://settings/<key>` links, the
   theme editor and import, and the `look::settings` scenario.

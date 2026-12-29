@@ -8,8 +8,8 @@ use std::rc::Rc;
 
 use ghostty_config::Action;
 use gpui::{
-    App, Context, Entity, Subscription, TestAppContext, VisualTestContext, Window, WindowHandle,
-    px, size,
+    App, Context, Entity, Subscription, Task, TestAppContext, VisualTestContext, Window,
+    WindowHandle, px, size,
 };
 use overterm_settings::schema::{Kind, SPECS, Section, spec};
 use overterm_settings::value::Value;
@@ -27,6 +27,8 @@ struct Memory {
     /// keybindings.json, and every time it was written.
     keys: RefCell<Option<String>>,
     keys_written: RefCell<usize>,
+    /// settings.json as the JSON view saved it.
+    text: RefCell<Option<String>>,
     /// About's buttons pressed, by their words.
     pressed: Rc<RefCell<Vec<&'static str>>>,
 }
@@ -63,13 +65,22 @@ impl Hands for Fake {
         None
     }
 
-    fn keys_text(&self, _: &App) -> Option<String> {
-        self.0.keys.borrow().clone()
+    fn text(&self, which: File, _: &App) -> String {
+        match which {
+            File::Settings => self.0.text.borrow().clone().unwrap_or_else(|| "{\n}\n".into()),
+            File::Keys => self.0.keys.borrow().clone().unwrap_or_else(|| "[\n]\n".into()),
+        }
     }
 
-    fn write_keys(&self, text: String, _: &mut App) {
-        self.0.keys.replace(Some(text));
-        *self.0.keys_written.borrow_mut() += 1;
+    fn save(&self, which: File, text: String, _: &mut App) -> Task<bool> {
+        match which {
+            File::Settings => self.0.text.replace(Some(text)),
+            File::Keys => {
+                *self.0.keys_written.borrow_mut() += 1;
+                self.0.keys.replace(Some(text))
+            }
+        };
+        Task::ready(true)
     }
 
     fn follow(&self, _: Box<dyn Fn(&mut App)>, _: &mut App) -> Subscription {
@@ -139,6 +150,7 @@ impl Stage {
         });
         let mut cx = VisualTestContext::from_window(window.into(), cx);
         cx.update(|window, cx| {
+            overterm_editor::init(cx);
             overterm_window::bind_keys(&ghostty_config::Keybinds::default(), &[&SETTINGS], cx);
             window.activate_window();
         });
@@ -456,4 +468,123 @@ fn a_press_is_taken_as_the_recorder_takes_it() {
     assert_eq!(of("cmd-escape"), Pressed::Key(parse("cmd+escape")));
     assert_eq!(crate::shortcuts::clash_text("⌘T", &["New Tab"]), "⌘T is already New Tab");
     assert_eq!(crate::shortcuts::clash_text("⌘T", &["A", "B", "C"]), "⌘T is already A, B and C");
+}
+
+impl Stage {
+    /// The page drawn: the JSON view's draft made, or brought up to its file.
+    fn draw(&mut self) {
+        self.cx.update(|window, _| window.refresh());
+        self.cx.run_until_parked();
+    }
+
+    fn draft_text(&mut self) -> Option<String> {
+        self.read(|it, cx| it.draft.as_ref().map(|it| it.text(cx)))
+    }
+
+    fn type_into_draft(&mut self, text: &str) {
+        let editor = self.read(|it, _| it.draft.as_ref().unwrap().editor.clone());
+        let text = text.to_owned();
+        self.cx.update(|window, cx| editor.update(cx, |it, cx| it.set_text(text, window, cx)));
+        self.cx.run_until_parked();
+    }
+
+    /// Somebody else writes settings.json.
+    fn file_written(&mut self, text: &str) {
+        self.host.hands.0.text.replace(Some(text.to_owned()));
+        self.on_page(|it, _, cx| {
+            it.file_may_have_changed();
+            cx.notify();
+        });
+        self.draw();
+    }
+}
+
+/// The JSON view: the file as it is, saved with Save; untouched it follows the
+/// file, edited a change under it is said and Save waits for Reload or Keep Mine.
+#[gpui::test]
+fn the_json_view_saves_its_draft_and_says_a_change_under_it(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.host.hands.0.text.replace(Some("{\n  // mine\n  \"editor.tabSize\": 2\n}\n".into()));
+    stage.show();
+    stage.on_page(|it, _, cx| it.show_json(cx));
+    stage.draw();
+    assert_eq!(stage.draft_text().as_deref(), Some("{\n  // mine\n  \"editor.tabSize\": 2\n}\n"));
+    // Untouched, it follows the file.
+    stage.file_written("{\n  \"editor.tabSize\": 3\n}\n");
+    assert_eq!(stage.draft_text().as_deref(), Some("{\n  \"editor.tabSize\": 3\n}\n"));
+
+    stage.type_into_draft("{ \"editor.tabSize\": 8, }");
+    assert!(stage.read(|it, cx| it.draft.as_ref().unwrap().is_edited(cx)));
+    stage.on_page(|it, _, cx| it.save_json(None, cx));
+    let saved = stage.host.hands.0.text.borrow().clone();
+    assert_eq!(saved.as_deref(), Some("{ \"editor.tabSize\": 8, }"), "JSON5 as typed");
+    assert!(!stage.read(|it, cx| it.draft.as_ref().unwrap().is_edited(cx)), "settled");
+
+    // Edited, and the file moves elsewhere: said, and Save waits.
+    stage.type_into_draft("{ \"editor.tabSize\": 6 }");
+    stage.file_written("{ \"editor.tabSize\": 5 }");
+    assert_eq!(stage.draft_text().as_deref(), Some("{ \"editor.tabSize\": 6 }"), "kept");
+    assert!(stage.read(|it, _| it.draft.as_ref().unwrap().conflict));
+    stage.on_page(|it, _, cx| it.save_json(None, cx));
+    let saved = stage.host.hands.0.text.borrow().clone();
+    assert_eq!(saved.as_deref(), Some("{ \"editor.tabSize\": 5 }"), "nothing written");
+    stage.on_page(|it, _, cx| it.keep_mine(cx));
+    stage.on_page(|it, _, cx| it.save_json(None, cx));
+    let saved = stage.host.hands.0.text.borrow().clone();
+    assert_eq!(saved.as_deref(), Some("{ \"editor.tabSize\": 6 }"));
+    // A text that doesn't parse is said as it is typed.
+    assert!(crate::json::typing_error(File::Settings, "{ nonsense").is_some());
+    assert!(crate::json::typing_error(File::Keys, "[]").is_none());
+    stage.draw();
+}
+
+/// Edits are never lost unasked: the other file, or the controls, asks first.
+#[gpui::test]
+fn leaving_an_edited_draft_asks_first(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.show();
+    stage.on_page(|it, _, cx| it.show_json(cx));
+    stage.draw();
+    stage.type_into_draft("{ \"editor.tabSize\": 7 }");
+    stage.on_page(|it, _, cx| it.go(Section::Shortcuts, cx));
+    assert_eq!(stage.read(|it, _| it.section), Section::General, "held for the question");
+    assert!(stage.read(|it, _| it.asking.is_some()));
+    stage.draw();
+    stage.on_page(|it, _, cx| it.answer_draft(crate::json::Answer::Cancel, cx));
+    assert_eq!(stage.read(|it, _| it.section), Section::General);
+    assert_eq!(stage.draft_text().as_deref(), Some("{ \"editor.tabSize\": 7 }"));
+
+    // Same file: no question.
+    stage.on_page(|it, _, cx| it.go(Section::Editor, cx));
+    assert_eq!(stage.read(|it, _| it.section), Section::Editor);
+
+    stage.on_page(|it, _, cx| it.go(Section::Shortcuts, cx));
+    stage.on_page(|it, _, cx| it.answer_draft(crate::json::Answer::Save, cx));
+    assert_eq!(stage.read(|it, _| it.section), Section::Shortcuts, "saved, then gone");
+    let saved = stage.host.hands.0.text.borrow().clone();
+    assert_eq!(saved.as_deref(), Some("{ \"editor.tabSize\": 7 }"));
+    stage.draw();
+    assert_eq!(stage.draft_text().as_deref(), Some("[\n]\n"), "keybindings.json's now");
+
+    stage.type_into_draft("[ oops");
+    stage.on_page(|it, _, cx| it.show_controls(cx));
+    assert_eq!(stage.read(|it, _| it.mode), crate::Mode::Json);
+    stage.on_page(|it, _, cx| it.answer_draft(crate::json::Answer::Discard, cx));
+    assert_eq!(stage.read(|it, _| it.mode), crate::Mode::Controls);
+    assert_eq!(*stage.host.hands.0.keys_written.borrow(), 0, "nothing written");
+}
+
+/// "Edit in settings.json" opens the JSON view at the setting.
+#[gpui::test]
+fn edit_in_json_shows_the_setting(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    let text = "{\n  \"editor.tabSize\": 2,\n  \"general.confirmClose\": \"always\"\n}\n";
+    stage.host.hands.0.text.replace(Some(text.into()));
+    stage.show();
+    stage.on_page(|it, _, cx| it.edit_in_json("general.confirmClose", cx));
+    stage.draw();
+    let editor = stage.read(|it, _| it.draft.as_ref().unwrap().editor.clone());
+    let selected = stage.cx.update(|_, cx| editor.read(cx).selections(cx));
+    let place = crate::json::place_of(text, "general.confirmClose").unwrap();
+    assert_eq!(selected, [place]);
 }

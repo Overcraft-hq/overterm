@@ -17,6 +17,7 @@ use overterm_settings::value::Value;
 use overterm_window::{ChromeTheme, Workspace};
 
 use crate::gallery::Gallery;
+use crate::json::{After, Draft, Mode};
 use crate::rows::{self, Control};
 use crate::shortcuts::{Clash, Recording};
 use crate::{File, Hands};
@@ -31,7 +32,7 @@ pub struct SettingsPage {
     index: SearchIndex<'static>,
     pub(crate) section: Section,
     /// The choice whose values are listed.
-    open_choice: Option<&'static str>,
+    pub(crate) open_choice: Option<&'static str>,
     /// The setting typed in now, and its line.
     editing: Option<(&'static str, Entity<Field>)>,
     /// Why what was typed for it isn't taken.
@@ -44,6 +45,17 @@ pub struct SettingsPage {
     pub(crate) recording: Option<Recording>,
     /// A key recorded that another command has, asked about.
     pub(crate) clash: Option<Clash>,
+    /// The controls, or the section's file as text.
+    pub(crate) mode: Mode,
+    pub(crate) draft: Option<Draft>,
+    /// What waits for the question about the draft's edits.
+    pub(crate) asking: Option<After>,
+    /// Why the JSON view's Save didn't write.
+    pub(crate) json_said: Option<String>,
+    /// The setting "Edit in settings.json" asked to be shown.
+    pub(crate) wants_key: Option<&'static str>,
+    /// Something changed since the draft last looked at its file.
+    pub(crate) file_changed: bool,
 }
 
 impl Focusable for SettingsPage {
@@ -98,6 +110,12 @@ impl SettingsPage {
             body: ScrollHandle::new(),
             recording: None,
             clash: None,
+            mode: Mode::default(),
+            draft: None,
+            asking: None,
+            json_said: None,
+            wants_key: None,
+            file_changed: false,
         };
         this.apply(&theme, cx);
         this
@@ -122,7 +140,10 @@ impl SettingsPage {
         if shown {
             let this = cx.weak_entity();
             let changed = Box::new(move |cx: &mut App| {
-                let _ = this.update(cx, |_, cx| cx.notify());
+                let _ = this.update(cx, |this, cx| {
+                    this.file_may_have_changed();
+                    cx.notify();
+                });
             });
             self.following = Some(self.hands.follow(changed, cx));
             self.take_asked(cx);
@@ -155,6 +176,9 @@ impl SettingsPage {
     }
 
     pub fn go(&mut self, section: Section, cx: &mut Context<Self>) {
+        if self.holds_going(section, cx) {
+            return;
+        }
         (self.section, self.open_choice, self.editing, self.problem) = (section, None, None, None);
         (self.recording, self.clash) = (None, None);
         self.body.scroll_to_item(0);
@@ -171,6 +195,10 @@ impl SettingsPage {
 
     pub fn search(&mut self, text: &str, cx: &mut Context<Self>) {
         self.search.update(cx, |it, cx| it.set_text(text, cx));
+    }
+
+    pub(crate) fn searching(&self, cx: &App) -> bool {
+        self.results(cx).searching()
     }
 
     fn results(&self, cx: &App) -> SearchResults<'static> {
@@ -591,11 +619,11 @@ impl SettingsPage {
                     .items_end()
                     .gap(px(3.0))
                     .child(div().child(said))
-                    .child(self.button(named("in file", key), "Edit in settings.json").on_click(
-                        cx.listener(|this, _, window, cx| {
-                            this.open(File::Settings, window, cx);
-                        }),
-                    ))
+                    .child(
+                        self.button(named("in file", key), "Edit in settings.json").on_click(
+                            cx.listener(move |this, _, _, cx| this.edit_in_json(key, cx)),
+                        ),
+                    )
                     .into_any_element()
             }
         }
@@ -686,8 +714,16 @@ impl SettingsPage {
         } else {
             vec![self.section]
         };
+        let json = self.mode == Mode::Json && !results.searching() && self.draft.is_some();
         for section in &sections {
             parts.push(self.header(section.title()).into_any_element());
+            if *section != Section::About && !results.searching() {
+                parts.push(self.modes(cx).into_any_element());
+            }
+            if json && *section != Section::About {
+                parts.push(self.json_view(cx).into_any_element());
+                continue;
+            }
             if *section == Section::Themes && !results.searching() {
                 parts.push(self.gallery(cx).into_any_element());
             }
@@ -735,7 +771,8 @@ fn spec_title(key: &str) -> Option<&'static str> {
 }
 
 impl Render for SettingsPage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.prepare_json(window, cx);
         let theme = self.theme;
         let results = self.results(cx);
         let cx: &Context<Self> = cx;

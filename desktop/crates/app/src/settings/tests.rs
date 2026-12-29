@@ -230,7 +230,7 @@ fn the_pages_keys_are_written_beside_the_settings(cx: &mut TestAppContext) {
     let bench = Bench::new("{}", cx);
     assert_eq!(bench.settings.read_with(cx, |it, _| it.keys_text().map(str::to_owned)), None);
     let text = "[\n  { \"key\": \"ctrl+alt+y\", \"command\": \"tabs.pin\" }\n]\n";
-    bench.settings.update(cx, |it, cx| it.write_keys(text.to_owned(), cx));
+    let _written = bench.settings.update(cx, |it, cx| it.write_keys(text.to_owned(), cx));
     settle(&bench.settings, cx);
     let file = bench.settings.read_with(cx, |it, _| it.file().with_file_name(disk::KEYS));
     assert_eq!(fs::read_to_string(file).unwrap(), text);
@@ -238,6 +238,19 @@ fn the_pages_keys_are_written_beside_the_settings(cx: &mut TestAppContext) {
     assert_eq!(read.as_deref(), Some(text));
     let said: Vec<_> = bench.settings.read_with(cx, |it, _| it.keys().said().collect());
     assert_eq!(said.len(), 1);
+}
+
+/// The JSON view's Save: the text as typed, comments and all, taken as the settings.
+#[gpui::test]
+fn the_json_views_text_is_saved_as_typed(cx: &mut TestAppContext) {
+    let bench = Bench::new("{}", cx);
+    let text = "{\n  // mine\n  \"editor.tabSize\": 3,\n}\n";
+    let _written = bench.settings.update(cx, |it, cx| it.save_text(text.to_owned(), cx));
+    settle(&bench.settings, cx);
+    let file = bench.settings.read_with(cx, |it, _| it.file().to_owned());
+    assert_eq!(fs::read_to_string(file).unwrap(), text);
+    assert_eq!(bench.value("editor.tabSize", cx), Some(Value::Int(3)));
+    assert_eq!(bench.settings.read_with(cx, |it, _| it.text().to_owned()), text);
 }
 
 #[gpui::test]
