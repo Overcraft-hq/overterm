@@ -10,7 +10,9 @@ use super::{Kubectls, Ways};
 use crate::change::{READ_ONLY, spoken};
 use crate::forward::last_line;
 use crate::inside::{Entry, Inside};
-use crate::within::{self, Copied, Ended, Exec, Folder, Hears, Home, Listing, OneFile, To, shown};
+use crate::within::{
+    self, Copied, Ended, Exec, Folder, Hears, Home, Listing, OneFile, Puts, To, shown,
+};
 use crate::{Context, Kubectl};
 
 type Heard = Box<dyn FnMut(&[u8]) -> bool + Send>;
@@ -124,7 +126,6 @@ impl Ways {
     }
 
     /// `file` as `name` in `folder`: a change of the container, that a person said yes to.
-    /// `replaces`: they were told that something has the name.
     pub fn copies_in(
         &self,
         entry: &Entry,
@@ -132,14 +133,14 @@ impl Ways {
         folder: &str,
         name: &str,
         file: Vec<u8>,
-        replaces: bool,
+        what: Puts,
     ) -> impl Future<Output = Result<(), String>> + Send + 'static {
         let size = file.len().to_string();
-        let how = if replaces { "replaces" } else { "new" };
+        let (script, how) = within::puts(what);
         let words = [folder, name, &size, how];
         let is_name = within::fits_here(name) && within::path(folder, "/").is_some();
-        let is_short = file.len() as u64 <= within::MOST_IN;
-        let script = within::puts();
+        let most = if what == Puts::Folder { 3 * within::MOST_IN } else { within::MOST_IN };
+        let is_short = file.len() as u64 <= most;
         let exec = within::exec(at(entry, home), script, &words, Some(file), within::COPIES_WITHIN);
         let (ways, entry, name) = (self.clone(), entry.clone(), shown(name));
         async move {

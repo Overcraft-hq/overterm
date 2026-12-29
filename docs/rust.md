@@ -4421,11 +4421,13 @@ cluster, kind and namespaces it looks at.
   most. What is there stays unless the person says Replace; a folder is never replaced. A path
   under what a Secret, a ConfigMap, a projected or a CSI volume put there isn't copied, nor a
   folder that holds one, nor `/proc`, `/sys` and `/dev`: the container says itself where a
-  link leads. Copy In… is one file of at most 64 MB, a change like the others: reviewed anew,
-  asked with what it replaces, the pod's name typed on production, off where the context is
-  read-only, and never into a pod that was made anew since. *Not as in Swift*: no
-  `kubectl cp` in a tab, a folder goes in only by that in a terminal, and production is asked
-  once a pod for its listings and copies out, not each time.
+  link leads. Copy In… is one file, Copy Folder In… a folder, each of at most 64 MB: a change
+  like the others, reviewed anew, asked with what it replaces, the pod's name typed on
+  production, off where the context is read-only, and never into a pod that was made anew
+  since. A folder goes as a tar that is unpacked beside its place once all of it came; links
+  stay behind and are named, and it never goes into one that is there. *Not as in Swift*: no
+  `kubectl cp` in a tab, and production is asked once a pod for its listings and copies out,
+  not each time.
 - **The Overview is made of rows** (`glance`; what they mean is `kube-rows`' `overview`): the
   pods by phase, the workloads, the nodes and the warnings, followed as a list is and only
   while it shows, all of them within the watches that one list may have. What it couldn't
