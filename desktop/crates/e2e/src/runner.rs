@@ -64,11 +64,7 @@ pub fn run(scenarios: &[&Scenario], open: &mut Open<'_>, out: &mut dyn Write) ->
     let mut report = Report::default();
     for scenario in scenarios {
         let name = scenario.full_name();
-        let given = Given::new().and_then(|mut given| {
-            scenario.ground().map_or(Ok(()), |make| make(&mut given))?;
-            Ok(given)
-        });
-        let given = match given {
+        let given = match ground(scenario) {
             Ok(given) => given,
             Err(why) => {
                 let _ = writeln!(out, "E2E FAIL {name}: what it needs is set up — {why}");
@@ -81,23 +77,7 @@ pub fn run(scenarios: &[&Scenario], open: &mut Open<'_>, out: &mut dyn Write) ->
                 let _ = writeln!(out, "E2E FAIL {name}: its window opens — {why}");
                 1
             }
-            Ok(mut drive) => {
-                let mut run = Run::new(name.clone(), drive.as_mut(), &given, out);
-                let steps = scenario.steps();
-                let ended = panic::catch_unwind(AssertUnwindSafe(|| steps(&mut run)));
-                if let Err(panic) = ended {
-                    let why = panic
-                        .downcast_ref::<&str>()
-                        .map(|it| (*it).to_owned())
-                        .or_else(|| panic.downcast_ref::<String>().cloned())
-                        .unwrap_or_else(|| "it panicked".to_owned());
-                    run.fail(&why);
-                }
-                if run.checks() == 0 {
-                    run.fail("it checked nothing");
-                }
-                run.failures()
-            }
+            Ok(mut drive) => run_one(scenario, &given, drive.as_mut(), out),
         };
         if failures == 0 {
             report.passed.push(name);
@@ -107,6 +87,43 @@ pub fn run(scenarios: &[&Scenario], open: &mut Open<'_>, out: &mut dyn Write) ->
     }
     let _ = writeln!(out, "E2E DONE {}", report.failures());
     report
+}
+
+/// What `scenario` needs before its app opens: the run's folder, its fakes
+/// started ([`Scenario::given`]).
+pub fn ground(scenario: &Scenario) -> Result<Given, String> {
+    prepare(scenario, Given::new()?)
+}
+
+/// The same in a folder `given` already is.
+pub fn prepare(scenario: &Scenario, mut given: Given) -> Result<Given, String> {
+    scenario.ground().map_or(Ok(()), |make| make(&mut given))?;
+    Ok(given)
+}
+
+/// One scenario's steps on the app `drive` is, opened on `given`: how many of
+/// its checks failed. A panic, or no check at all, is one.
+pub fn run_one(
+    scenario: &Scenario,
+    given: &Given,
+    drive: &mut dyn Drive,
+    out: &mut dyn Write,
+) -> usize {
+    let mut run = Run::new(scenario.full_name(), drive, given, out);
+    let steps = scenario.steps();
+    let ended = panic::catch_unwind(AssertUnwindSafe(|| steps(&mut run)));
+    if let Err(panic) = ended {
+        let why = panic
+            .downcast_ref::<&str>()
+            .map(|it| (*it).to_owned())
+            .or_else(|| panic.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "it panicked".to_owned());
+        run.fail(&why);
+    }
+    if run.checks() == 0 {
+        run.fail("it checked nothing");
+    }
+    run.failures()
 }
 
 /// Every scenario, a line each: its name, whether it needs a window, which

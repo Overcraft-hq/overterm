@@ -16,6 +16,8 @@ mod diagnose;
 mod document;
 #[cfg(test)]
 mod e2e;
+#[cfg(feature = "e2e")]
+mod e2e_window;
 mod earlier;
 mod editing;
 mod first;
@@ -285,7 +287,13 @@ fn main() {
         eprintln!("overterm: {error}");
         std::process::exit(1);
     };
-    let platform = Platform::from_environment(APP).unwrap_or_else(|error| cant(&error));
+    // A scenario in a real window: its folder and its fakes before the app.
+    #[cfg(feature = "e2e")]
+    let scenario = e2e_window::asked();
+    let platform = Platform::from_environment(APP);
+    #[cfg(feature = "e2e")]
+    let platform = scenario.as_ref().map_or(platform, |it| it.platform(APP));
+    let platform = platform.unwrap_or_else(|error| cant(&error));
     let (came, others) = unbounded();
     // Before anything is started or opened: there may be nothing left to do.
     let asked = editing::asked();
@@ -332,7 +340,13 @@ fn main() {
             diagnose::run(folder, launch, servers, cx);
             return;
         }
+        #[cfg(feature = "e2e")]
+        let platform = launch.platform.clone();
         open(launch, &servers, asked, others, cx);
+        #[cfg(feature = "e2e")]
+        if let Some(scenario) = scenario {
+            e2e_window::start(scenario, platform, cx);
+        }
     });
 }
 
