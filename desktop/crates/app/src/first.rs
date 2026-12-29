@@ -13,7 +13,7 @@ use std::io::{self, Write as _};
 use std::path::PathBuf;
 
 use gpui::{App, Entity};
-use overterm_onboarding::first_run::{LAST_RUN_VERSION_KEY, Launch, decide};
+use overterm_onboarding::first_run::{LAST_RUN_VERSION_KEY, LAST_UPDATE_CHECK_KEY, Launch, decide};
 use overterm_onboarding::fresh_install::{
     AGENT_NOTE_FOLDERS, AGENT_NOTE_FOLDERS_DECIDED_KEY, AGENT_NOTE_FOLDERS_KEY,
     sets_agent_note_folders,
@@ -58,8 +58,15 @@ impl FirstStart {
         let has_settings = is_there(Folder::Settings, settings::FILE)
             || is_there(Folder::Settings, settings::KEYS_FILE);
         let last = remembered.as_ref().and_then(|it| it.get(LAST_RUN_VERSION_KEY)?.as_str());
-        let launch = decide(last, has_session, has_settings, false, version);
+        let has_checked =
+            remembered.as_ref().is_some_and(|it| it.contains_key(LAST_UPDATE_CHECK_KEY));
+        let launch = decide(last, has_session, has_settings, has_checked, version);
         Self { platform: platform.clone(), launch, version: version.to_owned(), remembered }
+    }
+
+    /// Which start this is: what's new after an update is said by it.
+    pub fn launch(&self) -> &Launch {
+        &self.launch
     }
 
     /// Sets what a first start does, once and never over the person's own, and remembers
@@ -95,6 +102,34 @@ impl FirstStart {
             eprintln!("overterm: {FILE} couldn't be written: {error}");
         }
     }
+}
+
+/// What `onboarding.json` holds under `key`; none when it can't be read.
+pub fn recall(platform: &Platform, key: &str) -> Option<Json> {
+    let bytes = fs::read(platform.folders().path(Folder::Support).join(FILE)).ok()?;
+    let all: Map<String, Json> = serde_json::from_slice(&bytes).ok()?;
+    all.get(key).cloned()
+}
+
+/// `value` kept under `key` in `onboarding.json`, the rest as it was; none takes it
+/// out. A file that can't be read is left alone.
+pub fn remember(platform: &Platform, key: &str, value: Option<Json>) -> io::Result<()> {
+    let file = platform.folders().make(Folder::Support)?.join(FILE);
+    let mut all: Map<String, Json> = match fs::read(&file) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(io::Error::other)?,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Map::new(),
+        Err(error) => return Err(error),
+    };
+    let before = all.clone();
+    match value {
+        Some(value) => all.insert(key.to_owned(), value),
+        None => all.remove(key),
+    };
+    if all == before {
+        return Ok(());
+    }
+    let text = serde_json::to_string_pretty(&all)? + "\n";
+    write(&file, |new| new.write_all(text.as_bytes()))
 }
 
 #[cfg(test)]

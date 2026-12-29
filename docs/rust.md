@@ -552,17 +552,49 @@ stops half-way leaves the app that runs as it was:
   choice of "for me" or "for everyone", and puts the old files back if it
   fails part way.
 
-Not done yet: the app's side — Settings ▸ About's check and the strip's chip,
-the daily check (`updates.checkDaily`), and starting each plan through
-`overterm-platform`.
+**The app's side** (`desktop/crates/app/src/updates.rs`, over
+`overterm-update`'s `state`, which decides what is said and which buttons
+there are):
+
+- **When it asks**: once a day at the start, after the window shows, while
+  `updates.checkDaily` is on (`updates.lastCheck` in `onboarding.json`), quiet
+  unless newer; and at Overterm Preview ▸ Check for Updates…, which opens
+  Settings ▸ About. An isolated run asks nobody but a stand-in on 127.0.0.1
+  whose port it is handed (`OVERTERM_UPDATE_PORT`, of the platform's `HANDED`).
+- **Where it is said**: Settings ▸ About — the version and commit, where an
+  update is, its buttons, and What's new — and a chip at the strip's end while
+  a newer version is there, which opens About.
+- **Nothing without a press**: a release found is said; Download is a press;
+  the checked file's next step another — Open Disk Image (by what the system
+  opens it with, the platform's `Openers`), Install (the AppImage renamed over
+  the running one), Type It in a Tab (the `apt` line, never run), Install When
+  It Quits (Inno Setup started as the app quits, `Processes::hold_detached`, so
+  closing still asks as ever). A copy installed by the `overterm-preview` cask
+  offers Upgrade in a Tab instead. Without the key only Release Page.
+- **What's new**: the preview's own changelog, `desktop/CHANGELOG.md`, bundled.
+  After an update (the start's `Launch`), with `updates.whatsNew` on, the strip
+  says "What's new in <version>" until it is pressed (About, at the entries
+  since the version it came from — skipped ones too) or put away with its ×;
+  Help ▸ What's New does the same. The keys are Swift's
+  (`onboarding.whatsNewSeen`, `onboarding.whatsNewFrom`), in `onboarding.json`.
+- **The version** is the workspace's everywhere: `--version`, About, the
+  bundle's `CFBundleShortVersionString` (a pre-release read too), the packages
+  and the check. The Swift app's `VERSION` is that app's alone.
+
+Not done yet: the `updates` scenarios of `docs/scenarios/181-updates.md` (the
+unit tests cover the same against a stand-in server), the acknowledgements in
+About, a progress figure for a download, and restarting an AppImage for the
+person.
 
 ### Releasing the preview
 
 `.github/workflows/rust-release.yml`, run by hand only (Actions → Rust
 release → Run workflow) on `rust`; nothing triggers it otherwise, since it
 runs a macOS machine and ends in a release. Bump the workspace's version
-(`Cargo.toml`, `[workspace.package]`) to the next pre-release in a commit
-first: it refuses a version that isn't one, or whose tag or release exists.
+(`Cargo.toml`, `[workspace.package]`) to the next pre-release and write its
+entry in `desktop/CHANGELOG.md` in a commit first: it refuses a version that
+isn't one, has no entry, or whose tag or release exists; the entry goes into
+the notes under "What changed".
 It checks the update key before building, calls `rust-packages.yml` with the
 version (the .deb, the AppImage and the installer, each checked as on every
 push, built with the key's public half), makes the Mac's disk image itself,
@@ -608,8 +640,9 @@ Once published, from the previous preview on each of the three:
    update behind but in Downloads.
 
 A step that fails before publishing: delete the draft. After: delete the
-release and its tag. Then fix, and run it again with the next version. Until the app's side of updates is done (Updates,
-Not done yet), 4 and 5 wait; 1–3 don't.
+release and its tag. Then fix, and run it again with the next version. 4 and 5 need a previous preview
+with the app's side of updates (Updates), so they start with the second
+preview released.
 
 What costs money or publishes is the owner's alone: running the workflow (a
 macOS machine), publishing the release, a Developer ID and notarization for

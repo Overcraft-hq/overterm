@@ -67,6 +67,10 @@ jobs:
           if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "::error::A release of $tag exists (a draft too): delete it or bump the version"; exit 1
           fi
+          # Its entry in the preview's changelog: the app's What's new, and the notes.
+          if ! grep -qxF -- "## $version" <(sed -n 's/^\(## [^ ]*\).*/\1/p' desktop/CHANGELOG.md); then
+            echo "::error::desktop/CHANGELOG.md has no entry for $version (## $version — <date>, then its - lines)"; exit 1
+          fi
           echo "version=$version" >>"$GITHUB_OUTPUT"
           echo "Releasing $tag from ${GITHUB_SHA:0:9}"
 
@@ -160,6 +164,12 @@ jobs:
       VERSION: ${{ needs.prepare.outputs.version }}
       SIGNED: ${{ needs.prepare.outputs.signed }}
     steps:
+      # The preview's changelog alone, for the notes.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: desktop/CHANGELOG.md
+          sparse-checkout-cone-mode: false
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: artifacts
@@ -202,6 +212,11 @@ jobs:
             echo "## Overterm Preview $VERSION"
             echo
             echo "A preview of the Rust app, from \`${GITHUB_SHA:0:9}\` on \`rust\`. It runs beside Overterm and touches none of its files."
+            echo
+            echo "### What changed"
+            echo
+            # The entry's lines, as the app's What's new lists them.
+            awk -v v="$VERSION" '/^## /{inside = ($2 == v); next} inside && /^- /' desktop/CHANGELOG.md
             echo
             echo "### What works where"
             echo

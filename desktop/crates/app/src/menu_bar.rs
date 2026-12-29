@@ -14,7 +14,10 @@ use overterm_window::{AskPanel, ShowPanel, is_free, only_shown, written};
 use crate::host::PANELS;
 use crate::{NAME, Quit, QuitWhenAgentsFinish, taking};
 
-actions!(overterm, [About, Hide, HideOthers, SecureKeyboardEntry, Website]);
+actions!(
+    overterm,
+    [About, CheckForUpdates, Hide, HideOthers, SecureKeyboardEntry, Website, WhatsNew]
+);
 
 const MAC: bool = cfg!(target_os = "macos");
 const WEBSITE: &str = "https://github.com/Overcraft-hq/overterm";
@@ -28,7 +31,7 @@ const COMMIT: &str = env!("OVERTERM_COMMIT");
 
 /// All of it, in a line.
 pub fn version() -> String {
-    format!("{} {} ({COMMIT})", crate::APP.name, VERSION.trim())
+    format!("{} {VERSION} ({COMMIT})", crate::APP.name)
 }
 
 /// The app's own, wherever the keyboard is, and with every window minimized.
@@ -146,7 +149,9 @@ pub fn made(is_secure: bool) -> Vec<Menu> {
         or(),
     ];
     let settings = MenuItem::action("Settings…", ShowPanel(overterm_settings_page::SETTINGS.id));
-    let app = [MenuItem::action(format!("About {NAME}"), About), or(), settings, or()].into_iter();
+    let about = MenuItem::action(format!("About {NAME}"), About);
+    let check = MenuItem::action("Check for Updates…", CheckForUpdates);
+    let app = [about, check, or(), settings, or()].into_iter();
     let app = app.chain([MenuItem::action(taking::NAME, taking::FromOverterm), or()]);
     let app = app.chain(hides.into_iter().filter(|_| MAC));
     let quits = [
@@ -277,7 +282,10 @@ pub fn made(is_secure: bool) -> Vec<Menu> {
         line::<MoveTabOut>(),
         line::<MoveGroupOut>(),
     ]);
-    let help = Menu::new("Help").items([MenuItem::action("Overterm on GitHub", Website)]);
+    let help = Menu::new("Help").items([
+        MenuItem::action(format!("What’s New in {VERSION}"), WhatsNew),
+        MenuItem::action("Overterm on GitHub", Website),
+    ]);
     vec![app, file, edit, Menu::new("View").items(view), window, help]
 }
 
@@ -300,7 +308,7 @@ fn about(_: &mut App) {
             NSAboutPanelOptionVersion,
         ]
     };
-    let values = [crate::APP.name, VERSION.trim(), COMMIT].map(NSString::from_str);
+    let values = [crate::APP.name, VERSION, COMMIT].map(NSString::from_str);
     let values: Vec<&AnyObject> = values.iter().map(|it| (**it).as_ref()).collect();
     let said = NSDictionary::<NSString, AnyObject>::from_slices(&keys, &values);
     // SAFETY: a string is what the system expects of each of the three.
@@ -312,7 +320,7 @@ fn about(_: &mut App) {
 /// The same words where the system has no panel for them.
 #[cfg(not(target_os = "macos"))]
 fn about(cx: &mut App) {
-    let words = format!("Version {} ({COMMIT})", VERSION.trim());
+    let words = format!("Version {VERSION} ({COMMIT})");
     let any = || overterm_window::windows(cx).first().map(|it| (*it).into());
     let Some(front) = cx.active_window().or_else(any) else { return };
     let _ = front.update(cx, |_, window, cx| {

@@ -140,11 +140,19 @@ impl SettingsPage {
 
     /// A setting somebody asked to be shown: its section, it found there.
     fn take_asked(&mut self, cx: &mut Context<Self>) {
-        let Some(key) = cx.try_global::<crate::Asked>().and_then(|it| it.0) else { return };
+        let Some(asked) = cx.try_global::<crate::Asked>().and_then(|it| it.0) else { return };
         cx.set_global(crate::Asked(None));
-        if let Some(spec) = spec(key) {
-            self.go(spec.section, cx);
-            self.search(spec.title, cx);
+        match asked {
+            crate::Ask::Setting(key) => {
+                if let Some(spec) = spec(key) {
+                    self.go(spec.section, cx);
+                    self.search(spec.title, cx);
+                }
+            }
+            crate::Ask::Section(section) => {
+                self.search("", cx);
+                self.go(section, cx);
+            }
         }
     }
 
@@ -274,7 +282,7 @@ impl SettingsPage {
     #[cfg(test)]
     pub(crate) fn listed(&self, cx: &App) -> Vec<(Section, usize)> {
         let results = self.results(cx);
-        let sections = results.sections().into_iter().filter(|it| *it != Section::About);
+        let sections = results.sections().into_iter();
         sections.map(|it| (it, self.count(&results, it))).collect()
     }
 
@@ -309,8 +317,7 @@ impl SettingsPage {
             return;
         }
         let results = self.results(cx);
-        let sections: Vec<Section> =
-            results.sections().into_iter().filter(|it| *it != Section::About).collect();
+        let sections: Vec<Section> = results.sections().into_iter().collect();
         let at = sections.iter().position(|it| *it == self.section);
         let next = match event.keystroke.key.as_str() {
             "down" => at.map_or(0, |it| (it + 1).min(sections.len().saturating_sub(1))),
@@ -354,7 +361,7 @@ impl SettingsPage {
     fn list(&self, results: &SearchResults, cx: &Context<Self>) -> Div {
         let theme = self.theme;
         let searching = results.searching();
-        let sections = results.sections().into_iter().filter(|it| *it != Section::About);
+        let sections = results.sections().into_iter();
         let rows = sections.map(|section| {
             let is_it = section == self.section && !searching;
             let count = searching.then(|| self.count(results, section));
@@ -648,10 +655,49 @@ impl SettingsPage {
         div().flex().flex_col().child(note).children(groups)
     }
 
+    /// The app's version and its update, over About's settings.
+    fn about(&self, cx: &Context<Self>) -> Option<Stateful<Div>> {
+        let part = self.hands.about(cx)?;
+        let buttons = part.buttons.into_iter().map(|button| {
+            let press = button.press.clone();
+            self.button(named("about", button.words), button.words)
+                .debug_selector(move || format!("about {}", button.words))
+                .on_click(move |_, window, cx| press(window, cx))
+        });
+        Some(
+            div()
+                .id("about")
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .py(px(8.0))
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(part.version))
+                .child(div().id("about said").child(part.said))
+                .child(div().flex().gap(px(8.0)).children(buttons))
+                .children(self.changes(part.changes)),
+        )
+    }
+
+    /// What's new: the versions an update brought, each with its lines.
+    fn changes(&self, changes: Vec<(String, Vec<String>)>) -> Option<Div> {
+        if changes.is_empty() {
+            return None;
+        }
+        let theme = self.theme;
+        let versions = changes.into_iter().map(|(version, lines)| {
+            let title = div().pt(px(6.0)).text_size(px(11.0)).text_color(theme.text2);
+            let title = title.font_weight(FontWeight::SEMIBOLD).child(version);
+            let lines = lines.into_iter().map(|it| div().pl(px(10.0)).child(format!("• {it}")));
+            div().flex().flex_col().gap(px(2.0)).child(title).children(lines)
+        });
+        let header = div().pt(px(10.0)).font_weight(FontWeight::SEMIBOLD).child("What’s new");
+        Some(div().flex().flex_col().child(header).children(versions))
+    }
+
     fn body(&self, results: &SearchResults<'static>, cx: &Context<Self>) -> Stateful<Div> {
         let mut parts: Vec<gpui::AnyElement> = Vec::new();
         let sections: Vec<Section> = if results.searching() {
-            results.sections().into_iter().filter(|it| *it != Section::About).collect()
+            results.sections().into_iter().collect()
         } else {
             vec![self.section]
         };
@@ -659,6 +705,9 @@ impl SettingsPage {
             parts.push(self.header(section.title()).into_any_element());
             if *section == Section::Themes && !results.searching() {
                 parts.push(self.gallery(cx).into_any_element());
+            }
+            if *section == Section::About && !results.searching() {
+                parts.extend(self.about(cx).map(IntoElement::into_any_element));
             }
             for group in &results.section(*section).groups {
                 parts.push(self.group(group, cx).into_any_element());

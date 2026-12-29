@@ -24,6 +24,8 @@ struct Memory {
     set: RefCell<BTreeMap<&'static str, Value>>,
     said: RefCell<Vec<(&'static str, Option<Value>)>>,
     followers: RefCell<usize>,
+    /// About's buttons pressed, by their words.
+    pressed: Rc<RefCell<Vec<&'static str>>>,
 }
 
 #[derive(Clone, Default)]
@@ -62,6 +64,17 @@ impl Hands for Fake {
         *self.0.followers.borrow_mut() += 1;
         let memory = self.0.clone();
         Subscription::new(move || *memory.followers.borrow_mut() -= 1)
+    }
+
+    fn about(&self, _: &App) -> Option<crate::AboutPart> {
+        let pressed = self.0.pressed.clone();
+        let press = Rc::new(move |_: &mut Window, _: &mut App| pressed.borrow_mut().push("Check"));
+        Some(crate::AboutPart {
+            version: "Overterm Preview 3.0.0-preview.1 (abc)".into(),
+            said: "Overterm Preview 3.0.0-preview.1 is the newest.".into(),
+            buttons: vec![crate::AboutButton { words: "Check for Updates", press }],
+            changes: vec![("3.0.0-preview.1".into(), vec!["The first".into()])],
+        })
     }
 }
 
@@ -284,4 +297,24 @@ fn a_setting_asked_for_is_shown(cx: &mut TestAppContext) {
     stage.cx.run_until_parked();
     assert_eq!(stage.update(|it, _, _| it.shown_page().map(|it| it.about().id)), Some("settings"));
     assert_eq!(stage.read(|it, _| it.section), Section::General, "shown already: it follows");
+}
+
+/// About: the app's version and its update over the two settings, opened where
+/// the strip's chip and Check for Updates send the person.
+#[gpui::test]
+fn about_has_the_version_and_the_update(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.cx.update(crate::open_about);
+    stage.cx.run_until_parked();
+    assert_eq!(stage.read(|it, _| it.section), Section::About);
+    let shown = stage.read(|it, cx| it.shown(cx));
+    assert_eq!(shown, ["updates.checkDaily", "updates.whatsNew"]);
+    stage.cx.update(|window, _| window.refresh());
+    stage.cx.run_until_parked();
+    let button = stage.cx.debug_bounds("about Check for Updates").expect("drawn");
+    stage.cx.simulate_click(button.center(), gpui::Modifiers::none());
+    assert_eq!(*stage.host.hands.0.pressed.borrow(), ["Check"]);
+    stage.on_page(|it, _, cx| it.search("update", cx));
+    let listed = stage.read(|it, cx| it.listed(cx));
+    assert!(listed.iter().any(|it| it.0 == Section::About), "{listed:?}");
 }
