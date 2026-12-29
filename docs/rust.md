@@ -3296,7 +3296,8 @@ temporary folder. No test and no measurement opens a person's vault.
 - **Agents ask on the bridge** (`agents.rs`): `notes_search`, `notes_read`,
   `notes_base_query`, `notes_branch`, in Swift's words, and `notes_add` where
   `notes.agentWrites` is on. They have an index of their own, brought up to the
-  disk at each call. Only the folders in `notes.agentFolders` are theirs, by the
+  disk at each call. Only the folders in `notes.agentFolders` are theirs (a new
+  install names `Branches` alone: The first start there ever was), by the
   path as written and as the disk has it; a note outside them, or one that says
   `agents: false`, is answered as one that isn't there and named in no list. A
   secret is masked. `notes_add` asks every time, and looks at the folder again
@@ -6956,6 +6957,20 @@ it starts, before it reads anything of its own (`taking` in the app).
   say what agents may do too: `Taken::guards` names each. A later change of such a
   one is held here like any change from outside. Overterm's file may have one in it
   that an agent wrote and that nobody has said yes to there.
+
+### The first start there ever was
+
+`first.rs` in the app asks `overterm-onboarding` which start this is, after what
+the shipped app had is taken and before the settings are read. It is the first
+where nothing of Overterm's is here: no settings, keys, session or window's look,
+nothing taken, no session of the shipped app's, and no version remembered in
+`onboarding.json` in the app's own folder. Anything that can't be read counts as
+there. The rest of onboarding isn't here yet, and will ask the same.
+
+A first start sets one thing, once: `notes.agentFolders` is `Branches`, so that
+agents read the notes of branches and no others until the person opens more.
+Whoever had Overterm keeps what holds for them, every folder by default. An
+isolated run is never a first one; a test asks for it.
 
 ## Licences and advisories
 

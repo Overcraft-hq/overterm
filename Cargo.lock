@@ -5221,6 +5221,7 @@ dependencies = [
  "overterm-menu-bar",
  "overterm-notes-view",
  "overterm-notify",
+ "overterm-onboarding",
  "overterm-overgit",
  "overterm-palette-view",
  "overterm-platform",

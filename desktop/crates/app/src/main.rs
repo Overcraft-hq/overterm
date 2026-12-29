@@ -18,6 +18,7 @@ mod document;
 mod e2e;
 mod earlier;
 mod editing;
+mod first;
 #[cfg(target_os = "macos")]
 mod glance;
 mod helpers;
@@ -41,6 +42,7 @@ mod usage;
 
 use config::Configuration;
 use editing::{Asked, Editing};
+use first::FirstStart;
 use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use ghostty_config::Keybinds;
@@ -82,7 +84,14 @@ fn open(
     };
     // The first: what it takes is read from here on.
     let taking = Taking::at_start(&launch.platform);
+    // Only a person's own start can be the first.
+    let first = (!launch.platform.is_isolated()).then(|| {
+        FirstStart::at_start(&launch.platform, menu_bar::VERSION.trim(), taking.has_found())
+    });
     let settings = Settings::open(&launch.platform, cx);
+    if let Some(first) = first {
+        first.settles(&settings, cx);
+    }
     let configuration = Configuration::open(&launch.platform, &settings, cx);
     appearance::thicken(configuration.read(cx).thickens(), launch.platform.is_isolated());
     appearance::moves(&settings, &launch.platform, cx);

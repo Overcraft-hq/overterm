@@ -61,6 +61,16 @@ impl Taking {
         }
     }
 
+    /// Whether this start took something, or the shipped app was used here at all:
+    /// then the person isn't new. Blocks for a small file.
+    pub fn has_found(&self) -> bool {
+        let took = !self.taken.files.is_empty() || !self.taken.problems.is_empty();
+        took || self.import.as_ref().is_some_and(|it| {
+            let import = it.lock().unwrap_or_else(PoisonError::into_inner);
+            !matches!(import.tabs(), Ok(None))
+        })
+    }
+
     /// Does something with the shipped app's files, beside the interface.
     async fn with<T: Send + 'static>(
         &self,
