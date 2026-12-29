@@ -28,12 +28,38 @@ fn without_a_vault_it_says_so_and_looks_for_none(cx: &mut TestAppContext) {
         .panel(|it, window, cx| it.vault_menu(gpui::point(gpui::px(0.), gpui::px(0.)), window, cx));
     stage.until("the menu is up", |it| it.window(|it, _, cx| it.menu_labels(cx).is_some()));
     let labels = stage.window(|it, _, cx| it.menu_labels(cx).unwrap());
-    assert_eq!(labels, ["Open Folder as Vault…"]);
+    let mut wanted = vec!["Open Folder as Vault…"];
+    wanted.extend(cfg!(target_os = "macos").then_some(crate::verbs::IN_ICLOUD));
+    assert_eq!(labels, wanted);
     // One is chosen: the settings are asked to name it, and it is what they name.
     let top = stage.top().to_owned();
     stage.panel(|it, _, cx| it.show_vault(&top, cx));
     assert_eq!(*stage.chosen.borrow(), [top]);
     assert!(!stage.top().join(".obsidian").exists());
+}
+
+/// The home is made up, as every isolated run's is.
+#[gpui::test]
+#[cfg(target_os = "macos")]
+fn the_folder_in_icloud_is_taken_on_a_press_alone(cx: &mut TestAppContext) {
+    let mut stage = unchosen(cx, &[]);
+    let platform = stage.hub.read_with(&stage.cx, |it, _| it.platform.clone());
+    let folder = overterm_notes::obsidian::in_icloud(&platform).unwrap();
+    let press = |stage: &mut Stage| {
+        let at = stage.cx.debug_bounds("use icloud").unwrap().center();
+        stage.cx.simulate_click(at, gpui::Modifiers::none());
+    };
+    press(&mut stage);
+    stage.until("it is said", |it| it.panel(|it, _, _| it.failed.is_some()));
+    assert!(stage.chosen.borrow().is_empty());
+
+    fs::create_dir_all(folder.parent().unwrap()).unwrap();
+    stage.cx.run_until_parked();
+    assert!(!folder.exists());
+    press(&mut stage);
+    stage.until("it is chosen", |it| !it.chosen.borrow().is_empty());
+    assert_eq!(*stage.chosen.borrow(), std::slice::from_ref(&folder));
+    assert!(folder.is_dir());
 }
 
 #[gpui::test]

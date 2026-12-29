@@ -3263,8 +3263,10 @@ temporary folder. No test and no measurement opens a person's vault.
 `docs/` of a checkout for whoever opens that as a second one.
 
 - **No vault is looked for.** With `notes.vaultPath` empty the panel says that
-  none is chosen and offers to choose one. The folders Obsidian knows are read
-  when the person opens that menu, and never in an isolated run.
+  none is chosen and offers to choose one: any folder or, on a Mac, “Overterm
+  Notes” in iCloud Drive, where the Swift app has it by itself. That one is
+  looked at, and made, only when the person presses for it. The folders Obsidian
+  knows are read when the person opens that menu, and never in an isolated run.
 - **A vault is read while a panel shows it**, off the interface's thread, and
   followed by a watcher then. A hidden panel reads nothing.
 - **What is done to a note is the core's**: a name asked for in a sheet, a

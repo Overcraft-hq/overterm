@@ -71,11 +71,7 @@ impl Notes {
             return;
         }
         if wishes.vault != self.wishes.vault {
-            let name = wishes.vault.trim();
-            // An empty setting names the folder in iCloud: one that was not
-            // chosen is not looked at.
-            self.vault = (!name.is_empty()).then(|| {
-                let root = obsidian::root(&self.platform, name);
+            self.vault = obsidian::root(&self.platform, &wishes.vault).map(|root| {
                 let platform = self.platform.clone();
                 cx.new(|_| Book::new(root, None, platform))
             });

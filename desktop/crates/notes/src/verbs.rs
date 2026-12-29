@@ -59,6 +59,9 @@ fn renamed(path: &str, name: &str) -> Option<Result<String, Problem>> {
     Some(Ok(within(names::folder(path), &file)))
 }
 
+/// What takes the folder in iCloud Drive for the vault.
+pub const IN_ICLOUD: &str = "Use “Overterm Notes” in iCloud Drive";
+
 fn within(folder: &str, name: &str) -> String {
     if folder.is_empty() { name.to_owned() } else { format!("{folder}/{name}") }
 }
@@ -149,6 +152,23 @@ impl Shown {
             let Ok(Ok(Some(chosen))) = asks.await else { return };
             let Some(root) = chosen.into_iter().next() else { return };
             let _ = this.update(cx, |it, cx| it.show_vault(&root, cx));
+        })
+        .detach();
+    }
+
+    /// Overterm's folder in iCloud Drive is the vault from now on. The disk is
+    /// looked at only here, where the person asked for it.
+    pub fn use_icloud(&mut self, cx: &mut Context<Self>) {
+        self.failed = None;
+        let platform = self.hub.read(cx).platform.clone();
+        let made =
+            cx.background_executor().spawn(async move { obsidian::make_in_icloud(&platform) });
+        cx.spawn(async move |this, cx| {
+            let made = made.await;
+            let _ = this.update(cx, |this, cx| match made {
+                Ok(root) => this.show_vault(&root, cx),
+                Err(why) => this.fail(why, cx),
+            });
         })
         .detach();
     }
@@ -246,6 +266,9 @@ impl Shown {
         }
         let choose = Self::item("Open Folder as Vault…", |it, w, cx| it.choose_vault(w, cx), cx);
         entries.push(choose.into());
+        if own.is_none() && obsidian::in_icloud(&self.hub.read(cx).platform).is_some() {
+            entries.push(Self::item(IN_ICLOUD, |it, _, cx| it.use_icloud(cx), cx).into());
+        }
         if let Some(book) = self.book() {
             let root = book.read(cx).root().to_owned();
             entries.push(Self::item(REVEAL, move |_, _, cx| cx.reveal_path(&root), cx).into());

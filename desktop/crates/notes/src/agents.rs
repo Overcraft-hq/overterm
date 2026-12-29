@@ -172,10 +172,8 @@ impl Tools {
     /// Has the vault as it is on the disk now; only what changed is read.
     fn over<T>(&self, then: impl FnOnce(Open<'_>) -> Result<T, ToolError>) -> Result<T, ToolError> {
         let wishes = self.wishes();
-        if wishes.vault.trim().is_empty() {
-            return Err(ToolError::refused(NO_VAULT));
-        }
         let root = obsidian::root(&self.given.platform, &wishes.vault);
+        let root = root.ok_or_else(|| ToolError::refused(NO_VAULT))?;
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         let index = known.take().filter(|it| it.vault.root() == root).map(|it| it.index);
         // Anew each time: Obsidian's settings may be others by now.
