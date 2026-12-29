@@ -22,7 +22,11 @@ struct Scripted {
     reads: Reads,
     page: RefCell<Option<Entity<ActivityPage>>>,
     rested: Rested,
+    info: Asked,
 }
+
+/// Tabs whose Tab Info was asked for.
+type Asked = Rc<RefCell<Vec<overterm_layout::TabId>>>;
 
 /// The terminals whose programs were stopped with their pane, and let go on (`false`).
 type Rested = Rc<RefCell<Vec<(EntityId, bool)>>>;
@@ -42,6 +46,15 @@ impl Host for Scripted {
 
     fn runs(&self, _: &Entity<TerminalPane>, _: &gpui::App) -> Runs {
         Box::new(|| false)
+    }
+
+    fn tab_info(
+        &self,
+        tab: overterm_layout::TabId,
+        cx: &mut Within<Workspace>,
+    ) -> Option<gpui::AnyView> {
+        self.info.borrow_mut().push(tab);
+        Some(cx.new(|_| gpui::Empty).into())
     }
 
     fn can_suspend(&self) -> bool {
@@ -103,6 +116,7 @@ pub(super) struct Desk {
     pub reads: Reads,
     sent: Vec<Done>,
     rested: Rested,
+    pub info: Asked,
 }
 
 /// Two tabs, “web” with a server in the foreground and “prices” with an agent;
@@ -166,8 +180,13 @@ fn desk_over(
         };
         cx.observe(&holding, tells).detach();
     });
-    let rested = Rested::default();
-    let host = Rc::new(Scripted { reads, page: RefCell::default(), rested: rested.clone() });
+    let (rested, info) = (Rested::default(), Asked::default());
+    let host = Rc::new(Scripted {
+        reads,
+        page: RefCell::default(),
+        rested: rested.clone(),
+        info: info.clone(),
+    });
     let made = host.clone();
     let window = cx.open_window(size(px(1_300.), px(800.)), |window, cx| {
         Workspace::new(made, TerminalSettings::default(), true, window, cx)
@@ -179,7 +198,7 @@ fn desk_over(
     });
     let page = host.page.borrow().clone().unwrap();
     let reads = same;
-    Desk { cx, window, page, computer, hands, holding, reads, sent: Vec::new(), rested }
+    Desk { cx, window, page, computer, hands, holding, reads, sent: Vec::new(), rested, info }
 }
 
 impl Desk {

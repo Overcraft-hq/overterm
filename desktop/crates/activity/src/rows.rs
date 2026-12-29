@@ -511,6 +511,11 @@ impl Lists for ActivityPage {
             entries.extend(verbs);
             entries.push(Entry::Line);
         }
+        let leads = if single.is_some() { self.lines_of_leads(cx) } else { Vec::new() };
+        if !leads.is_empty() {
+            entries.extend(leads);
+            entries.push(Entry::Line);
+        }
         let watches = self.watches_of(is.as_ref(), cx);
         if !watches.is_empty() {
             entries.extend(watches);
@@ -522,9 +527,22 @@ impl Lists for ActivityPage {
             entries.push(copy("Copy Command, Masked", row.command().map(str::to_owned)).into());
         }
         if let Some(Is::Port(row)) = self.is_single_port(chosen) {
+            if let Some(secure) = row.url.as_deref().and_then(|it| it.strip_prefix("http://")) {
+                let secure = format!("https://{secure}");
+                let opens = MenuItem::new("Open as https", move |_, cx| cx.open_url(&secure));
+                entries.extend([opens.into(), Entry::Line]);
+            }
             entries.push(copy("Copy URL", row.url.clone()).into());
+            if row.protocol.is_some() {
+                entries.push(copy("Copy Port", Some(row.port.to_string())).into());
+            }
         }
         entries.push(copy(if chosen.len() > 1 { "Copy Rows" } else { "Copy Row" }, text).into());
+        let page = cx.entity().downgrade();
+        let exports = MenuItem::new("Export List as CSV…", move |_, cx| {
+            let _ = page.update(cx, |it, cx| it.export_list(cx));
+        });
+        entries.push(exports.into());
         entries
     }
 

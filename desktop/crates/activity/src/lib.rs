@@ -9,6 +9,7 @@
 //! | `making` | a reading made into rows, away from the interface |
 //! | `verbs` | what can be done to a process, for its menu, its detail and the keys |
 //! | `doing` | a verb from the key to its end: asked, read again, sent, watched |
+//! | `leading` | from a process to its program, its folder, its tab, a tool of the system's; the list as a file |
 //! | `hands` | what a process is changed with, one for the app |
 //! | `holding` | what was stopped or kept from here, and what the closed panes left; its file |
 //! | `earlier` | what an earlier run left or stopped: asked about once, as the app starts |
@@ -38,6 +39,7 @@ mod hands;
 mod head;
 mod holding;
 mod keys;
+mod leading;
 mod left;
 mod links;
 mod listening;

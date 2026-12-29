@@ -5011,6 +5011,7 @@ dependencies = [
  "overterm-terminal",
  "overterm-window",
  "serde",
+ "tempfile",
 ]
 
 [[package]]

@@ -17,6 +17,7 @@ use overterm_resource_list::{self as resource_list, Bar, BarEvent, Place, Sheet,
 use overterm_window::go_to_tab;
 
 use crate::closer::Closer;
+use crate::leading::Lead;
 use crate::page::ActivityPage;
 use crate::rows::Col;
 use crate::verbs::{self, Offer, Wish, rests, runs_behind};
@@ -49,6 +50,7 @@ pub(crate) enum Does {
     Signals,
     Priorities,
     Free,
+    Lead(Lead),
 }
 
 pub(crate) struct Key {
@@ -80,7 +82,7 @@ const NAVIGATION: &str = "Navigation";
 const LIST: &str = "The list";
 const ROW: &str = "The row";
 
-pub(crate) const KEYS: [Key; 29] = [
+pub(crate) const KEYS: [Key; 33] = [
     key(SECTIONS, "1", Does::Show(Section::Processes), "Processes"),
     key(SECTIONS, "2", Does::Show(Section::Listening), "Listening"),
     key(
@@ -111,6 +113,15 @@ pub(crate) const KEYS: [Key; 29] = [
     key(ROW, "p", Does::Rest, "Suspend, or resume"),
     key(ROW, "b", Does::Behind, "Run in the background, or normally again"),
     key(ROW, "n", Does::Priorities, "Lower its priority"),
+    key(
+        ROW,
+        "r",
+        Does::Lead(Lead::Program),
+        "Show its program in the file manager — ⌥r its folder",
+    ),
+    key(ROW, "e", Does::Lead(Lead::Terminal), "A terminal in its folder"),
+    key(ROW, "i", Does::Lead(Lead::Info), "Tab Info of its tab"),
+    key(ROW, "s", Does::Lead(Lead::Sample), "Sample it for five seconds in a new tab"),
     key(ROW, "f", Does::Free, "Listening: free the port"),
     key(LIST, "t", Does::Tree, "Tree or flat"),
     key(LIST, "G", Does::Group, "Group by checkout, tab, agent, app, user or none"),
@@ -164,13 +175,18 @@ pub(crate) fn seconds(time: Duration) -> String {
     format!("{} s", time.as_secs())
 }
 
+/// The windows' own name for it.
+pub(crate) fn tab_of(tab: TabId, cx: &App) -> Option<overterm_layout::TabId> {
+    overterm_window::windows(cx).into_iter().find_map(|it| {
+        let it = it.read(cx).ok()?;
+        it.tabs().iter().map(|it| it.id).find(|it| it.number() == tab.0)
+    })
+}
+
 /// To a tab in whichever window it is; `false` where it is in none any more. No
 /// window may be at work meanwhile.
 pub(crate) fn to_tab(tab: TabId, cx: &mut App) -> bool {
-    let found = overterm_window::windows(cx).into_iter().find_map(|it| {
-        let it = it.read(cx).ok()?;
-        it.tabs().iter().map(|it| it.id).find(|it| it.number() == tab.0)
-    });
+    let found = tab_of(tab, cx);
     if let Some(tab) = found {
         go_to_tab(tab, cx);
     }
@@ -201,10 +217,13 @@ impl ActivityPage {
         let key = &event.keystroke;
         let is_away = matches!(key.key.as_str(), "backspace" | "delete");
         let sign = if is_away && !key.modifiers.modified() { Some("k") } else { typed(event) };
-        let own = sign.and_then(|sign| KEYS.iter().find(|it| it.sign == sign));
-        if let Some(own) = own {
+        let own = sign.and_then(|sign| KEYS.iter().find(|it| it.sign == sign)).map(|it| it.does);
+        // Before the letter: a Mac writes another one with ⌥ held.
+        let is_folder = key.modifiers == gpui::Modifiers::alt() && key.key == "r";
+        let own = if is_folder { Some(Does::Lead(Lead::Folder)) } else { own };
+        if let Some(does) = own {
             self.said = None;
-            self.does(own.does, window, cx);
+            self.does(does, window, cx);
             cx.stop_propagation();
             cx.notify();
         } else if resource_list::key(self, event, window, cx) {
@@ -265,6 +284,7 @@ impl ActivityPage {
                 self.refuse("f frees a port: select it in Listening (2)", cx);
             }
             Does::Free => self.free_chosen(window, cx),
+            Does::Lead(lead) => self.leads(lead, window, cx),
             Does::Filter => {
                 window.focus(&gpui::Focusable::focus_handle(&self.filter, cx), cx);
                 self.filter.update(cx, |field, cx| field.select_all(cx));
@@ -444,7 +464,9 @@ impl ActivityPage {
                 ROW => &OF_THE_ROW,
                 _ => &[],
             };
-            let keys = KEYS.iter().filter(|it| it.group == group).map(|it| (it.sign, it.title));
+            let is_here = |it: &&Key| !matches!(it.does, Does::Lead(lead) if !lead.is_here());
+            let keys = KEYS.iter().filter(|it| it.group == group).filter(is_here);
+            let keys = keys.map(|it| (it.sign, it.title));
             (group, keys.chain(more.iter().copied()).collect())
         };
         let page = cx.entity().downgrade();

@@ -5464,6 +5464,10 @@ has it.
 - **Each section has its own** filter, scope, columns and choice.
 - **Led to a process** (`reveal`), nothing hides it: the filter goes, the scope
   widens where it must, what is above it unfolds.
+- **From a process to elsewhere** (`leading.rs`): its program and folder in the file
+  manager, a terminal there, its tab's Tab Info, `sample` and `lsof` in a new tab. They
+  only read, so nothing is asked. The list is written as CSV from what is drawn, the
+  commands masked as they are there.
 - **Other views lead here with a `Link`** (`links::show`): a tab, a process, a
   port. The page is opened if it isn't there. What was seen elsewhere a moment
   ago may be in no whole reading yet, so only a reading newer than the link says
