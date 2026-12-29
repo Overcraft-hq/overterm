@@ -7524,8 +7524,17 @@ in `docs/scenarios/`, a file an area.
   scenario that panics, checks nothing, or names a command `keybindings.json`
   doesn't have fails; the others still run. `runner::select` takes
   `area::name`, `area` or `*`, and a word that names nothing is an error.
-- **A server it needs is a fake** (`overterm-fakes`); its files are the isolated
-  run's (`Drive::platform`). Nothing of the person's is reached.
+- **A server it needs is a fake** (`overterm-fakes`), started before the app by
+  the scenario's `.given(…)`: the runner makes the isolated run's folder first
+  (`Given`), the scenario starts its fakes there (a socket in its runtime
+  folder, else the loopback) and writes what the app finds at its start, then
+  hands the app where they are by a name of `overterm_platform::HANDED`
+  (`given.hand("OVERTERM_DOCKER_HOST", engine.host())`) and keeps them
+  (`given.keep(engine)`); only then is the app opened in that folder with those.
+  The steps read a kept fake back, `run.fake::<FakeEngine>()`, to see what it
+  was asked. An isolated run is handed only those names: from the program's own
+  environment when it is started isolated, or `Platform::isolated_handed` in a
+  test; without them it reaches no engine. Nothing of the person's is reached.
 
 **What the window has to give** (issue-tracker#160) is `Drive`, over GPUI's test
 window and over a real one, the app one fresh isolated run a scenario:
@@ -7540,6 +7549,8 @@ window and over a real one, the app one fresh isolated run a scenario:
   key would do it, or why it couldn't.
 - `press(id)`: the node with that id pressed, as a click on it.
 - `type_text(text)`: to what has the keyboard, through the app's own input.
+- `key(name)`: one key by the keymap's name (`down`, `escape`, `secondary-k`,
+  which is ⌘K on the Mac and Ctrl-K elsewhere), the same way.
 - `settle(most)`: the app run until it has nothing left to do.
 - `platform()`: the isolated run it is.
 
@@ -7554,8 +7565,10 @@ by its id (`panel.<id>`, `icon.<id>` its icon in the rail, `aside.<id>`,
 `page.<id>`), `menu.<label>` a line of the open menu, `answer.<n>` a button of
 what the window asks inline, `card.<n>` one of what an agent asks over its pane,
 and `prompt.<label>` a button of what the system asks (the test window's prompt).
-What a panel shows it says itself (`Panel::nodes`, `Panel::press_node`): the
-notes' tree is `note.<path>`. `tab.<n>.close`, `.menu` and `.mark` are its ×,
+What a panel, a page or an aside draws is its own to say (`Panel::nodes`, under its
+node) and to press (`Panel::press`): the notes' tree is `note.<path>`, the Docker
+page's engine line `docker.engine`, its sections `docker.section.<title>`, its rows
+`docker.<kind>.<id>` (`docker.container.r1`). `tab.<n>.close`, `.menu` and `.mark` are its ×,
 a right press and a ⌘-press. Every window is a root, the front one `[front]`:
 the driver takes a new window as the front one, as the system does, and
 advances the app's clock with the real one while it settles, so that what

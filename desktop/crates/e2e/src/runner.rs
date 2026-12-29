@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::io::Write;
 use std::panic::{self, AssertUnwindSafe};
 
-use crate::{Drive, Needs, Run, Scenario, System};
+use crate::{Drive, Given, Needs, Run, Scenario, System};
 
 /// Picks scenarios by words, comma-separated: `window::tabs` one, `window`
 /// an area's, `*` all. Those this system can't run are left out, and those
@@ -39,8 +39,9 @@ pub fn select<'a>(
 }
 
 /// What makes a scenario its window: a fresh isolated run of the app each
-/// time, or why it couldn't.
-pub type Open<'a> = dyn FnMut(&Scenario) -> Result<Box<dyn Drive>, String> + 'a;
+/// time, in the folder [`Given`] made and with what it hands, or why it
+/// couldn't.
+pub type Open<'a> = dyn FnMut(&Scenario, &Given) -> Result<Box<dyn Drive>, String> + 'a;
 
 /// What a run of several came to.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -63,13 +64,25 @@ pub fn run(scenarios: &[&Scenario], open: &mut Open<'_>, out: &mut dyn Write) ->
     let mut report = Report::default();
     for scenario in scenarios {
         let name = scenario.full_name();
-        let failures = match open(scenario) {
+        let given = Given::new().and_then(|mut given| {
+            scenario.ground().map_or(Ok(()), |make| make(&mut given))?;
+            Ok(given)
+        });
+        let given = match given {
+            Ok(given) => given,
+            Err(why) => {
+                let _ = writeln!(out, "E2E FAIL {name}: what it needs is set up — {why}");
+                report.failed.push((name, 1));
+                continue;
+            }
+        };
+        let failures = match open(scenario, &given) {
             Err(why) => {
                 let _ = writeln!(out, "E2E FAIL {name}: its window opens — {why}");
                 1
             }
             Ok(mut drive) => {
-                let mut run = Run::new(name.clone(), drive.as_mut(), out);
+                let mut run = Run::new(name.clone(), drive.as_mut(), &given, out);
                 let steps = scenario.steps();
                 let ended = panic::catch_unwind(AssertUnwindSafe(|| steps(&mut run)));
                 if let Err(panic) = ended {

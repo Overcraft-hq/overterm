@@ -10,4 +10,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# Its engine, started for an isolated run (src/docker).
+overterm-docker = { path = "../docker" }
 overterm-platform = { path = "../platform" }

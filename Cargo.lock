@@ -5815,6 +5815,7 @@ dependencies = [
  "overterm-bridge",
  "overterm-database",
  "overterm-docker",
+ "overterm-e2e",
  "overterm-field",
  "overterm-fonts",
  "overterm-git",
@@ -5836,9 +5837,11 @@ dependencies = [
 name = "overterm-e2e"
 version = "0.0.0"
 dependencies = [
+ "overterm-fakes",
  "overterm-platform",
  "overterm-settings",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -5871,6 +5874,7 @@ dependencies = [
 name = "overterm-fakes"
 version = "0.0.0"
 dependencies = [
+ "overterm-docker",
  "overterm-platform",
 ]
 

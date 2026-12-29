@@ -123,9 +123,10 @@ pub trait Panel: 'static {
     fn nodes(&self, _: &App) -> Vec<Node> {
         Vec::new()
     }
-    /// As a click on the one of its [`nodes`](Panel::nodes) with this id; false when there
-    /// is none.
-    fn press_node(&self, _id: &str, _: &mut Window, _: &mut App) -> bool {
-        false
+    /// One of its [`Panel::nodes`] pressed by a scenario, as a click on it would:
+    /// None when none of its own has that id. Not the window: what changes it
+    /// is deferred.
+    fn press(&self, _id: &str, _: &mut Window, _: &mut App) -> Option<Result<(), String>> {
+        None
     }
 }

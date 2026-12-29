@@ -59,6 +59,6 @@ pub use deleted::is_deleted;
 pub use environment::is_a_way_in;
 pub use folders::{App, Folder, Folders};
 pub use machine::{Machine, is_this_machine, this_boot, this_machine};
-pub use platform::{ISOLATED, Platform};
+pub use platform::{HANDED, ISOLATED, Platform};
 pub use private::is_ours_alone;
 pub use real::real_path;
