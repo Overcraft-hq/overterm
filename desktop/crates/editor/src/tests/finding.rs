@@ -5,7 +5,7 @@ use gpui::{Entity, Focusable as _, TestAppContext, VisualTestContext};
 use super::{of_text, select, shown};
 use crate::{EditorPane, Options};
 
-fn find(pane: &Entity<EditorPane>, text: &str, cx: &mut VisualTestContext) {
+pub(super) fn find(pane: &Entity<EditorPane>, text: &str, cx: &mut VisualTestContext) {
     cx.simulate_keystrokes(if cfg!(target_os = "macos") { "cmd-f" } else { "ctrl-f" });
     cx.simulate_input(text);
     settle(cx);

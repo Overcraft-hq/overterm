@@ -160,10 +160,12 @@ impl EditorPane {
         let selections = sorted(&self.places(cx));
         let lines = &self.live.lines;
         let touched = |it: &Selection| {
-            let first = lines.partition_point(|line| line.range.end < it.start);
-            first..lines.partition_point(|line| line.range.start <= it.end).max(first)
+            let first = lines.partition_point(|line| line.together.end < it.start);
+            first..lines.partition_point(|line| line.together.start <= it.end).max(first)
         };
         let mut written: Vec<usize> = selections.iter().flat_map(touched).collect();
+        // Two selections may be in one comment.
+        written.sort_unstable();
         written.dedup();
         written
     }

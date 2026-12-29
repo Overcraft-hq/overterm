@@ -1412,11 +1412,12 @@ what is changed in it, and how it goes to a newer version).
     back to or it is saved.
 - **A note can be in Live Preview** (`live.rs`, `EditorPane::set_live_preview`): its
   text drawn as what it says, and as it is written on the lines where a caret or a
-  selection is. What is drawn how is the notes' core's (`overterm_notes::live`), from
-  the whole text at every edit; the view conceals the markup and has the rest as
-  decorations.
+  selection is, or on all the lines of a comment that one is in. What is drawn how is
+  the notes' core's (`overterm_notes::live`), from the whole text at every edit; the
+  view conceals the markup and has the rest as decorations.
   - The text is never another, so a copy, a search, an undo and what an input method
-    composes are of what is written, and a row breaks where what is seen does.
+    composes are of what is written, and a row breaks where what is seen does. A match
+    in what isn't seen is seen once it is gone to.
   - It is told to the view with the edit or the caret's move itself: no frame has the
     line as it was. While the mouse's button is down nothing changes, or the letters
     would move away under the pointer.
@@ -3262,7 +3263,9 @@ Swift app where that is silent.
 
 - **`live` says how a line is drawn in Live Preview**: which bytes of it are markup and
   what stands in their place, its styles, and where its links go. A code block and the
-  properties are left as they are.
+  properties are left as they are. A comment may be over several lines, by the reading
+  view's rule: one that begins its line has all up to its closing sign, one within words
+  what goes on with them.
 
 The panel, the reading view and the agents' tools are the desktop's, below.
 

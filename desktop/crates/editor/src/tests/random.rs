@@ -38,6 +38,7 @@ fn note() -> impl Strategy<Value = String> {
         1 => Just("\n```\n".to_owned()),
         1 => Just("---\n".to_owned()),
         2 => "(# |- |- \\[[ x]\\] |> |> \\[!a\\] )",
+        2 => "(%%|\n%%\n|\n\n)",
         1 => Just("[[Note#a|b]]".to_owned()),
         1 => Just("[a](b.md) https://x.dev".to_owned()),
     ];
