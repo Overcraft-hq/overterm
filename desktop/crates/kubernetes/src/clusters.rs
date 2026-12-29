@@ -18,6 +18,7 @@ use futures::future::{BoxFuture, FutureExt as _};
 use gpui::{App, BackgroundExecutor, Context, Entity, EntityId, Task, WeakEntity, prelude::*};
 use overterm_kube::forward::{Failed, Forwards, Line};
 use overterm_kube::settings::{ContextSettings, of_contexts};
+use overterm_kube::within::{Ended, Exec, Hears};
 use overterm_kube::{
     Client, Clock, Contexts, Kubeconfigs, Kubectls, Limits, Only, Opens, Reading, Unread, Way, Ways,
 };
@@ -30,12 +31,15 @@ use overterm_platform::Platform;
 use overterm_platform::process::{Cancel, Environment, Processes};
 use overterm_settings::value::Value;
 
+use crate::docs::Docs;
 use crate::follows::Followed;
 use crate::forwards;
 use crate::numbers::Numbers;
 use crate::remembered::{self, Remembered};
 use crate::setting::Writes;
 use crate::terminal::Pinned;
+use crate::typed::Lines;
+use crate::watches::Watches;
 
 /// `kubectl proxy` listens on a socket that only the person's own programs can open. The
 /// other way it has is a port, which any program on the computer could use, and any page in
@@ -70,6 +74,8 @@ pub struct Options {
     pub follows: usize,
     /// One that a change here began is followed by itself.
     pub follows_writes: bool,
+    /// What bound checkouts deploy is watched while nobody looks.
+    pub notifies: bool,
 }
 
 impl Options {
@@ -94,6 +100,8 @@ impl Options {
             streams: number("kubernetes.logStreams", 10.0).clamp(1.0, 50.0) as usize,
             follows: number("kubernetes.backgroundWatches", 4.0).clamp(1.0, 16.0) as usize,
             follows_writes: value("kubernetes.followAfterWrite").and_then(|it| it.as_bool())
+                != Some(false),
+            notifies: value("kubernetes.notifyOnFailure").and_then(|it| it.as_bool())
                 != Some(false),
             debug_image: debug_image.unwrap_or_else(|| "busybox:1.36".into()),
         }
@@ -155,6 +163,16 @@ impl Opens for Boxed {
     ) -> Result<Box<dyn Forwards>, Failed> {
         self.0.forward(context, line, cancel)
     }
+
+    fn exec(
+        &self,
+        context: &overterm_kube::Context,
+        exec: Exec,
+        hears: Hears<'static>,
+        cancel: &Cancel,
+    ) -> Result<Ended, String> {
+        self.0.exec(context, exec, hears, cancel)
+    }
 }
 
 /// What it takes to ask a cluster.
@@ -198,7 +216,11 @@ pub struct Clusters {
     /// The contexts marked as production where a person said yes to reading Helm's records.
     pub reads_releases: HashSet<String>,
     pub terminals: Pinned,
+    pub(crate) lines: Lines,
+    pub(crate) watches: Watches,
     pub(crate) forwarded: forwards::All,
+    /// What each cluster says of its own kinds.
+    pub(crate) docs: Entity<Docs>,
     reading: Option<Task<()>>,
     writing: Option<Task<()>>,
     tells: mpsc::UnboundedSender<()>,
@@ -263,7 +285,10 @@ impl Clusters {
                 shown: HashSet::new(),
                 reads_releases: HashSet::new(),
                 terminals: Pinned::default(),
+                lines: Lines::default(),
+                watches: Watches::default(),
                 forwarded: forwards::All::default(),
+                docs: cx.new(|_| Docs::default()),
                 reading: None,
                 writing: None,
                 tells,
@@ -297,6 +322,7 @@ impl Clusters {
             (self.reach, self.is_read) = (None, false);
             (self.contexts, self.unread) = Default::default();
             self.stop_forwards();
+            self.docs.update(cx, |it, _| it.forget());
             self.follows.clear();
             self.generation += 1;
         } else if of(&before) != of(&self.options) {
@@ -309,6 +335,7 @@ impl Clusters {
         }
         self.reading = None;
         self.read(cx);
+        self.looks_at_lines(cx);
         cx.notify();
     }
 

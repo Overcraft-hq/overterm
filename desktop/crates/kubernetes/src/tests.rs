@@ -7,11 +7,12 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Context, Entity, TestAppContext, VisualTestContext, Window, WindowHandle, px, size,
+    App, Context, Entity, Task, TestAppContext, VisualTestContext, Window, WindowHandle, px, size,
 };
 use overterm_agents::brief::Brief;
 use overterm_kube::forward::{Failed, Forwards, Line};
 use overterm_kube::settings::{Class, ContextSettings};
+use overterm_kube::within::{Ended, Exec, Hears};
 use overterm_kube::{Only, Opens, Way};
 use overterm_kube_fake::Fake;
 use overterm_kube_fake::api::{Api, Resource, acme, resource};
@@ -24,7 +25,7 @@ use overterm_net::Address;
 use overterm_platform::process::{Cancel, Processes};
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::{TerminalPane, TerminalSettings};
-use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
+use overterm_window::{Checkout, Host, Item, Panel, Runs, Takes, TellCheckout, Workspace};
 
 use crate::catalog::{Catalog, Section};
 use crate::page::{Over, Page};
@@ -39,7 +40,9 @@ mod changes;
 mod changing;
 mod compare;
 mod detail;
+mod docs;
 mod editing;
+mod files;
 mod follows;
 mod forwards;
 mod gitops;
@@ -58,6 +61,9 @@ mod scale;
 mod setting;
 mod switcher;
 mod terminal;
+mod typed;
+mod used;
+mod watches;
 
 /// The small cluster, with what a page wants besides.
 pub fn shop() -> Api {
@@ -127,7 +133,12 @@ pub struct Doors {
     /// The forwards, and why the next one fails.
     pub forwards: Vec<forwards::Made>,
     pub no_forward: Option<Failed>,
+    /// What was run in containers, and what each says.
+    pub runs: Vec<(String, Exec)>,
+    pub answers: Option<Answers>,
 }
+
+type Answers = Arc<dyn Fn(&Exec) -> (i32, Vec<u8>) + Send + Sync>;
 
 struct Opener(std::net::SocketAddr, Arc<Mutex<Doors>>);
 struct Door(std::net::SocketAddr, Arc<Mutex<Doors>>);
@@ -170,6 +181,23 @@ impl Opens for Opener {
         let made = forwards::Made::new(&context.name, line, pid);
         doors.forwards.push(made.clone());
         Ok(Box::new(forwards::Held(made)))
+    }
+
+    fn exec(
+        &self,
+        context: &overterm_kube::Context,
+        exec: Exec,
+        mut hears: Hears<'static>,
+        _: &Cancel,
+    ) -> Result<Ended, String> {
+        let answers = {
+            let mut doors = self.1.lock().unwrap();
+            doors.runs.push((context.name.clone(), exec.clone()));
+            doors.answers.clone()
+        };
+        let (code, answer) = answers.ok_or("Nobody answers.")?(&exec);
+        hears(&answer);
+        Ok(Ended { code, said: String::new() })
     }
 }
 
@@ -240,6 +268,15 @@ impl Host for Scripted {
         TerminalPane::scripted(TerminalSettings::default(), window, cx).map_err(|it| it.to_string())
     }
 
+    /// Each folder with a `.git` in it is one.
+    fn tell_checkout(&self, folder: PathBuf, tells: TellCheckout, _: &App) -> Task<()> {
+        let is_one = folder.join(".git").exists();
+        let checkout = || Checkout { top: folder, branch: None, repository: None };
+        let _ = tells.unbounded_send(is_one.then(checkout));
+        // It is told as long as somebody has this.
+        Task::ready(())
+    }
+
     fn runs(&self, _: &Entity<TerminalPane>, _: &App) -> Runs {
         Box::new(|| false)
     }
@@ -279,6 +316,7 @@ pub fn options() -> Options {
         debug_image: "busybox:1.36".into(),
         follows: 4,
         follows_writes: false,
+        notifies: true,
     }
 }
 

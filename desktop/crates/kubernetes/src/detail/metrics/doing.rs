@@ -247,7 +247,7 @@ impl Page {
         cx.notify();
     }
 
-    pub(super) fn read_charts_again(&mut self, cx: &mut Cx<Self>) {
+    pub fn read_charts_again(&mut self, cx: &mut Cx<Self>) {
         if let Some(charts) = self.charts_mut() {
             charts.unread = None;
         }

@@ -42,6 +42,7 @@ mod history;
 mod hover;
 mod input;
 mod keys;
+mod knowing;
 mod live;
 mod look;
 mod marks;
@@ -82,9 +83,11 @@ pub use keys::{
     SelectAllMatches, SelectNextMatch, ShowHover, ShowSignature, ToggleComment, ToggleWrap,
     bind_keys,
 };
+pub use knowing::{Knower, Knows};
 pub use look::{Look, SyntaxColors};
-pub use overterm_lsp::{Location, Servers};
+pub use overterm_lsp::{Completion, Hover, Location, Servers};
 pub use overterm_notes::live::To as NoteLink;
+pub use overterm_text::Rope;
 pub use overterm_vim::{Memory as VimMemory, Mode as VimMode};
 pub use pane::{EditorEvent, EditorPane, Options, Shape, Wraps};
 pub use places::Target;

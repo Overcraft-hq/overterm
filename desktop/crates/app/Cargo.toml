@@ -62,6 +62,7 @@ overterm-import = { path = "../import" }
 overterm-inbox = { path = "../inbox" }
 overterm-incoming = { path = "../../../core/crates/incoming" }
 overterm-info = { path = "../info" }
+overterm-kube = { path = "../../../core/crates/kube" }
 overterm-kube-agents = { path = "../../../core/crates/kube-agents" }
 overterm-kubernetes = { path = "../kubernetes" }
 overterm-layout = { path = "../../../core/crates/layout" }

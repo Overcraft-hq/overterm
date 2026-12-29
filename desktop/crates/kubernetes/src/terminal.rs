@@ -62,12 +62,21 @@ pub struct Lost {
 
 impl Pinned {
     fn has_entered(&self, entry: &Entry) -> bool {
+        self.has_been_in(&entry.context, &entry.place, entry.inside)
+    }
+
+    pub fn has_been_in(&self, of: &Context, at: &Place, how: Inside) -> bool {
         self.entered.iter().any(|(context, place, inside)| {
-            context.name == entry.context.name
-                && context.is_same_way(&entry.context)
-                && *inside == entry.inside
-                && (entry.inside == Inside::Log || *place == entry.place)
+            context.name == of.name
+                && context.is_same_way(of)
+                && *inside == how
+                && (how == Inside::Log || place == at)
         })
+    }
+
+    /// The person said yes to it.
+    pub fn was_in(&mut self, entry: &Entry) {
+        self.entered.push((entry.context.clone(), entry.place.clone(), entry.inside));
     }
 }
 
@@ -157,6 +166,10 @@ impl Clusters {
     /// Where it goes, for the next time. One that was lost is tried again then.
     pub fn pin_of(&self, terminal: EntityId) -> Option<SavedPin> {
         self.terminals.of.get(&terminal).map(|it| it.pin.clone())
+    }
+
+    pub(crate) fn is_pinned(&self, terminal: EntityId) -> bool {
+        self.terminals.of.contains_key(&terminal)
     }
 
     /// The context that a terminal goes to, if that is marked as production now.
@@ -374,6 +387,13 @@ impl Page {
                 *why = Some(NO_IMAGE.into());
                 cx.notify();
             }
+            Prompt::Folder => {
+                let not = self.typed_folder(&typed, window, cx);
+                if let Some(Over::Asks { why, .. }) = &mut self.over {
+                    *why = not.map(ToOwned::to_owned);
+                    cx.notify();
+                }
+            }
             Prompt::Namespace => match is_namespace(&typed) {
                 true => {
                     self.close_over(window, cx);
@@ -422,8 +442,7 @@ impl Page {
                     return it.say("Nothing was opened.", cx);
                 }
                 if !entry.inside.writes() {
-                    let said = (entry.context.clone(), entry.place.clone(), entry.inside);
-                    it.clusters.update(cx, |it, _| it.terminals.entered.push(said));
+                    it.clusters.update(cx, |it, _| it.terminals.was_in(&entry));
                 }
                 it.open_inside(entry, container, window, cx);
             });
@@ -560,6 +579,7 @@ impl Prompt {
         match self {
             Self::Image(entry, _) => format!("Debug {}", spoken(&entry.place)),
             Self::Namespace => "New Namespace".into(),
+            Self::Folder => "Go to Folder".into(),
         }
     }
 
@@ -570,6 +590,7 @@ impl Prompt {
             }
             Self::Image(_, None) => "The image of a container that joins the pod".into(),
             Self::Namespace => "Its name".into(),
+            Self::Folder => "A path in the container".into(),
         }
     }
 }
@@ -622,7 +643,7 @@ fn question(entry: &Entry, container: Option<&str>) -> Confirmation {
         Inside::Attach => {
             ("Attach to a production pod?", "attach to", format!("Attach in {title}"))
         }
-        Inside::Log | Inside::Debug | Inside::Drain => (
+        Inside::Log | Inside::Debug | Inside::Drain | Inside::Files => (
             "Follow a production pod's log in a tab?",
             "follow the log of",
             format!("Follow in {title}"),
@@ -635,7 +656,7 @@ fn question(entry: &Entry, container: Option<&str>) -> Confirmation {
         Inside::Attach => {
             "What you type goes to the container's own program, and an interrupt may end it."
         }
-        Inside::Log | Inside::Debug | Inside::Drain => {
+        Inside::Log | Inside::Debug | Inside::Drain | Inside::Files => {
             "It only reads. Once it ends, or is interrupted, the tab is a plain shell there."
         }
     };

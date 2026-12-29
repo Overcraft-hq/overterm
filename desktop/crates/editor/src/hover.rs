@@ -107,7 +107,8 @@ impl EditorPane {
         if self.is_live_preview() {
             self.live_pointed(self.letter_at(event.position, cx), cx);
         }
-        if self.service.server.is_none() && self.service.problems.is_empty() {
+        let is_known = self.service.server.is_some() || self.options.knower.is_some();
+        if !is_known && self.service.problems.is_empty() {
             return;
         }
         if event.pressed_button.is_some() {
@@ -332,6 +333,14 @@ impl EditorPane {
                     pane.hover_came(about, cx);
                 });
             })
+        });
+        let knower = self.options.knower.clone().filter(|_| asking.is_none());
+        let asking = asking.or_else(|| {
+            let says = knower?.0.says(self.text(), letter, by_key, cx);
+            Some(cx.spawn(async move |pane, cx| {
+                let about = says.await.map(|it| prose::blocks(&it.markdown)).unwrap_or_default();
+                let _ = pane.update(cx, |pane, cx| pane.hover_came(about, cx));
+            }))
         });
         let is_all = asking.is_none();
         self.hover = Some(Hover {

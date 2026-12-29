@@ -47,8 +47,10 @@ base64.workspace = true
 ghostty-config = { path = "../../../core/crates/ghostty-config" }
 gpui = { workspace = true, features = ["test-support"] }
 image = { workspace = true, features = ["png"] }
+overterm-docker = { path = "../../../core/crates/docker" }
 overterm-kube-fake = { path = "../../../core/crates/kube-fake" }
 overterm-terminal = { path = "../terminal", features = ["test-support"] }
+tempfile.workspace = true
 
 # What draws a picture where there is no screen.
 [target.'cfg(target_os = "macos")'.dev-dependencies]

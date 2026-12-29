@@ -4187,6 +4187,73 @@ cluster, kind and namespaces it looks at.
   the context's settings name one or say to look for it. What stands further down is asked
   once it is on the screen, and a quarter of an hour without anybody there pauses all of it.
   A workload's restarts and OOMKills are read of its first 250 pods; with more a note says so.
+- **The pods' and the nodes' lists say what each uses** (`used`): CPU and Memory before the
+  Age, as metrics-server says it, a node's with the part of what its pods may take. Among the
+  wide columns of the pods are the parts of what they request and may have, where the context's
+  settings name a Prometheus or say to look for it; they are read a namespace at a time, of at
+  most ten. All of it is read only while such a column shows or sorts the list. What isn't known
+  is a dash that says why, and is sorted last. *Not as in Swift*: without a Prometheus those
+  four columns aren't there, instead of being dashes.
+- **A `kubectl` that somebody types is told where it goes**, if that is a context the
+  person marked as production: a word in its pane's bar (`kubernetes/src/typed.rs`). What
+  it goes to is read of the line by `overterm_kube::typed` — the context it names, the
+  kubeconfig it names, else the current context of the person's own files, which is a
+  "probably", since a shell may have a `KUBECONFIG` of its own and its environment isn't
+  read. The line is the shell's word for it; where the shell says none, and for what a
+  script or an agent starts, it is the program's words as the last reading of the computer
+  had them, and no reading is made for this. The files are looked at only while such a
+  line stands and only where a context is marked, so a `kubectx` elsewhere is followed. A
+  mark nobody understands, or settings that can't be read, is said as that. A pane opened
+  in a context says its own word, and gets this one beside it only where a line names
+  another.
+- **What a checkout deploys is watched while nobody looks** (`watches`, its rules
+  `kube-gitops`' `watching`): the one thing that is read of a cluster with no page or panel on
+  screen. Only what a person bound, only while a tab of the checkout is open, and only with
+  `kubernetes.notifyOnFailure`: the pods' rows and the Deployments with their conditions, in
+  the one namespace, by the binding's labels. A pod that begins to crash, or a rollout that is
+  stuck, marks the checkout's tabs as `Source::Cluster`, once; what failed as the watch began
+  is no news, and the mark goes when the pod does or the rollout goes on.
+  `kubernetes.backgroundWatches` says how many are watched, those used last; a rollout that is
+  followed takes one of the places. They ask as `For::Watch`: a page takes their way when it
+  needs one, and nobody is signed in by a browser for them. Why one isn't watched is said in
+  the checkout's panel. Which checkouts are open, and the kubeconfigs' dates, are looked at
+  every five seconds, off the interface's thread but for the windows' own tabs. *Not as in
+  Swift*: Ask Why isn't on the mark yet, and a mark is only for a workload that the binding
+  names, where it names some.
+- **Sizing** (`detail/metrics/sizing`): a button in the Metrics tab of a pod, a workload or a
+  namespace, where the context has a Prometheus. It asks for seven days of usage once, on the
+  press: what came is taken out of what is read, so neither the time nor Try Again asks for it
+  again, only Ask Again does. A tab that is left before the answer came gives the question up.
+  The card is advice, in bars against the request and the limit, and is copied as YAML; a
+  namespace's rows are lines of words, since beside the list there is no room for eight
+  columns, and each leads to its workload. *Not as in Swift*: no Resize… and no Write to
+  Checkout…, and the namespace's rows are copied as CSV, not saved.
+- **What a cluster says of its fields** (`docs`, `explain`; core: `kube-detail/docs`): its
+  `/openapi/v3`, for the YAML that is edited: completion, hover, a mark at a field that it
+  doesn't know, and Explain under the text (`kubectl explain`, whose line it copies). Read only
+  as somebody types, points or presses: the index, and the one document of the kind. A pointer
+  that rests asks as a watch does, so nobody signs in for it, and marks go by what was read
+  already. The documents' paths are the server's words: only one under `/openapi/v3/` is asked.
+  In memory: 12 documents, 48 MB as they came, the longest unused goes first. The editor takes
+  whoever knows a text's words as `Options::knower` (`editor/src/knowing.rs`); a file with a
+  language server has only that.
+- **The files of a container** (`detail/files`; core: `kube`'s `within`): the Files tab lists
+  a folder at a time, by a `kubectl exec` of a script of ours that a plain `sh` runs. It is
+  read as the tab is opened, once, and again on a press; on production a person is asked
+  first, once a pod for as long as the app runs, as for a shell. What a container answers is
+  somebody else's text: a name with a control or bidi character, or that is no UTF-8, is shown
+  with it written out and isn't asked for. 5,000 entries are listed.
+  Copy Out… writes beside the chosen place and moves it there once all of it came: a folder
+  comes as a tar, of which only files and folders are made. Links, devices and names that lead
+  elsewhere, or can't be had here, are left out and said; 512 MB and 20,000 entries are the
+  most. What is there stays unless the person says Replace; a folder is never replaced. A path
+  under what a Secret, a ConfigMap, a projected or a CSI volume put there isn't copied, nor a
+  folder that holds one, nor `/proc`, `/sys` and `/dev`: the container says itself where a
+  link leads. Copy In… is one file of at most 64 MB, a change like the others: reviewed anew,
+  asked with what it replaces, the pod's name typed on production, off where the context is
+  read-only, and never into a pod that was made anew since. *Not as in Swift*: no
+  `kubectl cp` in a tab, a folder goes in only by that in a terminal, and production is asked
+  once a pod for its listings and copies out, not each time.
 - **The Overview is made of rows** (`glance`; what they mean is `kube-rows`' `overview`): the
   pods by phase, the workloads, the nodes and the warnings, followed as a list is and only
   while it shows, all of them within the watches that one list may have. What it couldn't

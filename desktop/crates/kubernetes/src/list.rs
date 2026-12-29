@@ -124,8 +124,23 @@ impl Lists for Page {
         Look { spoken: spoken.into(), ..Look::default() }
     }
 
-    fn cell(&self, at: usize, column: &ColumnId, _: &Context<Self>) -> Cell {
+    fn cell(&self, at: usize, column: &ColumnId, cx: &Context<Self>) -> Cell {
         let theme = &self.theme;
+        if let ColumnId::Used(used) = *column {
+            let Some(id) = self.name(at) else { return Cell::words("") };
+            let said = self.said_of(id.as_ref(), used, cx);
+            let ink = match said.of {
+                Some(of) if used.is_of_limits() && of >= 100.0 => color(status::FAILED),
+                Some(of) if used.is_of_limits() && of >= 80.0 => theme.orange_text,
+                Some(_) => theme.text2,
+                None => theme.text3,
+            };
+            let cell = Cell::words(said.words).color(ink);
+            return match said.why {
+                Some(why) => cell.help(why),
+                None => cell,
+            };
+        }
         let said = self.row(at, |row, now| {
             let columns = row.list().columns();
             let is_status = *column == ColumnId::Status || Some(*column) == columns.of_status();

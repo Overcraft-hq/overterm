@@ -68,6 +68,14 @@ fn at(context: &str, namespace: Option<&str>) -> String {
     format!("kubectl --context {}{place}", quoted(context))
 }
 
+/// What the cluster says of a field.
+pub fn explain(context: &str, resource: &str, path: &[String], api_version: &str) -> String {
+    let field = [resource].into_iter().chain(path.iter().map(String::as_str));
+    let field = quoted(&field.collect::<Vec<_>>().join("."));
+    let version = quoted(api_version);
+    format!("kubectl --context {} explain {field} --api-version={version}", quoted(context))
+}
+
 /// What was said about an object. A cluster-wide one's events are in whichever namespace
 /// they were told of.
 pub fn events(context: &str, served: &Served, discovery: &Discovery, id: Id) -> String {

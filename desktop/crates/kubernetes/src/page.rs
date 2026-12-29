@@ -61,6 +61,7 @@ use crate::numbers::{Numbers, Wanted};
 use crate::panel::{self, Finds, Types};
 use crate::picker::{Choice, Known, Of, Picker};
 use crate::remembered;
+use crate::used::Shares;
 
 /// What the page begins with.
 const FIRST: &str = "pods";
@@ -124,6 +125,8 @@ pub enum Prompt {
     Image(Box<overterm_kube::inside::Entry>, Option<String>),
     /// The name of a new namespace.
     Namespace,
+    /// A folder of the container whose files show.
+    Folder,
 }
 
 /// A list that is followed.
@@ -207,6 +210,7 @@ pub struct Page {
     pub columns: Vec<Shown>,
     pub view: View,
     pub listing: Listing<RowId, ColumnId>,
+    pub shares: Shares,
     /// What the last key came to, until the next.
     pub says: Option<String>,
     pub over: Option<Over>,
@@ -305,6 +309,7 @@ impl Page {
             layout: Layout::default(),
             columns: Vec::new(),
             view: View::default(),
+            shares: Shares::default(),
             listing: Listing::new(Vec::new()),
             says: None,
             over: None,
@@ -781,11 +786,13 @@ impl Page {
         });
         self.columns = Vec::new();
         self.lay_out();
+        // Another list needs other numbers beside it.
+        self.chart_again(cx);
         cx.notify();
     }
 
     /// The rows as they are now, in their order.
-    fn refresh(&mut self, cx: &mut Cx<Self>) {
+    pub fn refresh(&mut self, cx: &mut Cx<Self>) {
         let Some(follow) = self.looks.as_ref().and_then(|it| it.list.as_ref()) else { return };
         let (view, now) = (&mut self.view, wall());
         let drawn = follow.follow.read(|follow| {
@@ -809,12 +816,16 @@ impl Page {
     /// The columns as the server has them and the person left them.
     fn lay_out(&mut self) {
         let Some(looks) = &self.looks else { return };
+        let beside = self.beside();
         let columns = looks.list.as_ref().and_then(|it| {
             it.follow.read(|follow| {
                 let rows = follow.list().rows()?;
                 // Those that are hidden are the list's to know: it offers them again.
                 let layout = Layout { hidden: Vec::new(), ..self.layout.clone() };
-                Some((shown::columns(rows, &looks.scope, &layout), rows.columns().of_name()))
+                Some((
+                    shown::columns(rows, &looks.scope, &layout, beside),
+                    rows.columns().of_name(),
+                ))
             })
         });
         let Some((columns, name)) = columns else { return };
@@ -1016,6 +1027,8 @@ impl Page {
         let kind = self.kind.clone();
         remembered::keep_layout(&kind, layout, cx);
         self.view.set_sort(self.layout.sort());
+        self.chart_again(cx);
+        self.use_numbers(cx);
         self.refresh(cx);
         self.lay_out();
         cx.notify();

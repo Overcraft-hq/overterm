@@ -38,6 +38,7 @@ use crate::history::History;
 use crate::hover::{Hover, Pointer};
 use crate::input::{Composing, Typing};
 use crate::keys;
+use crate::knowing::Knower;
 use crate::live::Live;
 use crate::look::Look;
 use crate::marks::Marks;
@@ -119,6 +120,8 @@ pub struct Options {
     pub servers: Option<Serving>,
     /// A program beside the server, for the files that have one.
     pub helper: Option<Helper>,
+    /// Who knows the text's words where no server does.
+    pub knower: Option<Knower>,
     /// Whether what a word may become is offered as one types; asked for, it
     /// is in any case.
     pub completions: bool,
@@ -149,6 +152,7 @@ impl Default for Options {
             shares_selection: true,
             servers: None,
             helper: None,
+            knower: None,
             completions: true,
             format_on_save: false,
         }

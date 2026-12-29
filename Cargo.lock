@@ -5211,6 +5211,7 @@ dependencies = [
  "overterm-inbox",
  "overterm-incoming",
  "overterm-info",
+ "overterm-kube",
  "overterm-kube-agents",
  "overterm-kubernetes",
  "overterm-layout",
@@ -6010,6 +6011,8 @@ version = "0.0.0"
 dependencies = [
  "futures",
  "mio",
+ "overterm-command-line",
+ "overterm-docker",
  "overterm-kube-detail",
  "overterm-kube-fake",
  "overterm-kube-gitops",
@@ -6024,6 +6027,7 @@ dependencies = [
  "saphyr-parser",
  "serde_json",
  "socket2",
+ "tempfile",
  "zeroize",
 ]
 
@@ -6164,6 +6168,7 @@ dependencies = [
  "overterm-chart",
  "overterm-chart-view",
  "overterm-command-line",
+ "overterm-docker",
  "overterm-editor",
  "overterm-field",
  "overterm-fonts",
@@ -6190,6 +6195,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

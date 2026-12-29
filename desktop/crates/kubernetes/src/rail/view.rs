@@ -450,6 +450,9 @@ impl Rail {
         } else if let Some(problem) = &looks.problem {
             drawn.push(self.failed(problem.message.clone()));
         }
+        let watched = self.clusters.read(cx).watches(&looks.binding.checkout).flatten();
+        let watched = watched.map(|it| format!("Not watched while you look elsewhere. {it}"));
+        drawn.extend(watched.map(|it| self.quiet(it)));
         drawn.extend(self.running(cx));
         drawn.push(self.heading("What deploys this"));
         let its = self.deploying(cx);

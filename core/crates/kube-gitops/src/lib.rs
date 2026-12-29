@@ -92,6 +92,7 @@ pub mod summary;
 pub mod time;
 pub mod tracking;
 pub mod tree;
+pub mod watching;
 mod wire;
 pub mod workload;
 
