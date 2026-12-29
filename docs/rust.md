@@ -6103,18 +6103,20 @@ needs, and read neither the person's credentials nor another task's worktree.
   (`Asked::anyway`) is for one start. The pane says "Not isolated" for as long as that
   agent lives (`Started::isolation`), and the agent is told once (`Isolation::told`).
 - **Nothing says "isolated" that wasn't seen** (`was_seen`). Codex on macOS and Linux
-  is tried by `tests/isolation.rs` with the real program: a made-up key, another
+  and Claude Code on macOS are tried by `tests/isolation.rs` with the real program: a made-up key, another
   worktree, git's hooks and config are refused, and the same commands work without it.
-  `OVERTERM_CODEX` says where one is, and without it the test skips. So it does on
-  GitHub, which has no Codex yet: only who sets it on their own computer runs it. Claude
-  Code's settings are made (`isolation::claude`) and not given to anybody until somebody
-  saw them hold. On Windows neither was seen.
+  `OVERTERM_CODEX` and `OVERTERM_CLAUDE` say where they are, and without them the tests
+  skip, as they do on GitHub: only who sets them on their own computer runs them. Claude
+  Code runs a command only when it is asked to, so its test costs a little of the account
+  of whoever runs it. It wasn't seen on Linux, and on Windows neither was.
 - **Codex on Windows** gets its `unelevated` sandbox, which needs no administrator
   (`windows.sandbox`), and nothing is denied it to read, since that one is taken to hold
   writing alone: its pane would say "Isolated, but credentials can be read". Until somebody
   saw it hold there it is refused, as Claude Code's is.
 - **Claude Code's settings always say `failIfUnavailable`**: without it a command goes on
-  outside where the sandbox can't start.
+  outside where the sandbox can't start. And always `allowUnsandboxedCommands: false`:
+  else it may try a command again outside, and a mode or a rule of the person's can say
+  yes to that for them.
 - **opencode and pi have no sandbox**, and Gemini CLI's wasn't tried: `offered` says why.
 - **A mode of Codex's that only reads stays its own.** It is the stricter one for
   writing and reads everything, which the pane says too.
@@ -6146,6 +6148,8 @@ one way in which an agent is started, so one that comes back is no exception.
   (New Codex Tab, Isolated), and a session's file may ask. Which agents can be is
   asked before (`isolation::refused`, by the same rules): the others have the reason there
   instead of a tick.
+- **A plain new tab in the worktree of a task that was begun isolated is isolated too**
+  (`Host::new_agent`), for an agent that has a sandbox. One that has none starts as asked.
 
 ## The agents' bridge
 
