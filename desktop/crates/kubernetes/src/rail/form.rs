@@ -89,7 +89,8 @@ impl Rail {
             dim: theme.text3,
             selection: theme.accent.opacity(0.4),
         };
-        for field in self.form.iter().flat_map(|it| &it.fields) {
+        let renamed = self.renames.iter().map(|it| &it.field);
+        for field in self.form.iter().flat_map(|it| &it.fields).chain(renamed) {
             field.update(cx, |it, cx| {
                 it.colors = colors;
                 cx.notify();

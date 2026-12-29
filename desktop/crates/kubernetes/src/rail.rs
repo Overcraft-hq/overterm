@@ -191,6 +191,7 @@ pub struct Rail {
     /// Why what was pressed isn't done.
     says: Option<String>,
     pub form: Option<Form>,
+    renames: Option<forwards::Renames>,
     /// The line that the keyboard stands on.
     keyed: Option<view::Name>,
     /// Another of these since a making began makes that worth nothing.
@@ -254,6 +255,7 @@ impl Rail {
             reviews: None,
             says: None,
             form: None,
+            renames: None,
             keyed: None,
             round: 0,
             making: None,
@@ -369,7 +371,7 @@ impl Rail {
         }
         self.here = if top.is_some() { Here::Unread } else { Here::Nowhere };
         self.reaches = Reaches::default();
-        (self.form, self.keyed) = (None, None);
+        (self.form, self.keyed, self.renames) = (None, None, None);
         self.sync(cx);
     }
 
@@ -813,7 +815,8 @@ impl Rail {
 
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Cx<Self>) {
         let keystroke = &event.keystroke;
-        if self.form.is_some() || keystroke.modifiers.modified() {
+        let is_typing = self.form.is_some() || self.renames.is_some();
+        if is_typing || keystroke.modifiers.modified() {
             return;
         }
         match keystroke.key.as_str() {

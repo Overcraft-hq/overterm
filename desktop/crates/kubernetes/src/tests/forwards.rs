@@ -740,6 +740,13 @@ fn a_checkouts_forwards_are_a_set(cx: &mut TestAppContext) {
     stage.toggle();
     stage.until("it can be kept", |it| it.cx.debug_bounds("keep forwards").is_some());
     stage.press("keep forwards");
+    // What is typed for its name is no key of the panel.
+    stage.press("rename forwards");
+    stage.keys("a escape");
+    stage.press("rename forwards");
+    stage.types(" cart, all of it ");
+    stage.keys("enter");
+    assert!(stage.cx.debug_bounds("rename forwards").is_some());
     stage.press("stop forwards");
     assert!(!made.is_running() && stage.states().is_empty());
 
@@ -764,7 +771,7 @@ fn a_checkouts_forwards_are_a_set(cx: &mut TestAppContext) {
     let file = platform.folders().path(Folder::Support).join("Kubernetes/forward-sets.json");
     stage.until("it is kept", |_| file.exists());
     let sets = crate::remembered::forward_sets(&platform).unwrap();
-    assert_eq!(sets[&of].entries.len(), 1);
+    assert_eq!((sets[&of].entries.len(), &*sets[&of].name), (1, "cart, all of it"));
     assert_eq!(sets[&of].entries[0].goes.local, port, "the port it is meant to have");
     let kept = crate::remembered::forwards(&platform).unwrap();
     assert_eq!(kept[0].checkout(), Some(&*of));

@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 159 · there otherwise 22 · missing 26 · not yet 8 · left out 3 · dropped 10
+Lines: there 160 · there otherwise 22 · missing 26 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -83,7 +83,8 @@ opens a terminal is tried there only up to the line that it runs.
 | `kubernetesFollow` | 22 | there | a rollout followed to its end, told on the tab it began in, after a restart, a scale or a resume too | `follows::a_rollout_is_followed_to_its_end`, `follows::one_that_goes_or_cant_be_read_is_said`, `follows::it_is_stopped_and_only_some_are_followed`, `changing::what_a_change_rolls_out_is_followed` |
 |  |  | there | a GitOps object followed until it has applied HEAD | `rail::what_is_checked_out_is_followed_until_it_is_applied`, `kube-gitops tests/reach.rs::an_object_is_waited_for_until_it_has_the_commit` |
 | `kubernetesForwardSet` | 24 | there | a checkout's set of forwards, on free ports where another worktree or program has them | `forwards::a_checkouts_forwards_are_a_set`, `forwards::what_a_set_cant_start_is_noted` |
-|  |  | missing | an API variable or a database's address made of one, a set renamed | the address is copied from the list (`9`) |
+|  |  | there | a set renamed | `forwards::a_checkouts_forwards_are_a_set` |
+|  |  | missing | an API variable or a database's address made of one | the address is copied from the list (`9`); an API environment is written by the API client's page alone |
 | `kubernetesForwards` | 57 | there | the sheet with a target's ports and a free one here, asked first, 127.0.0.1 alone, the pod behind a Service, started again on the new pod, given up, the list, stop, remove, kept for the next run and never started by it | `forwards::a_port_is_chosen_and_forwarded`, `forwards::what_cant_be_the_near_end_says_why`, `kube src/ways/forward/tests.rs::a_service_leads_to_one_of_its_pods`, `forwards::one_that_ends_is_started_again_and_given_up`, `forwards::one_whose_pod_is_gone_stops`, `forwards::the_section_lists_and_stops_them`, `forwards::after_a_restart_they_are_listed_and_not_started`, `forwards::one_that_was_removed_isnt_there_again`, `kube src/ways/forward/tests.rs::it_is_told_one_pod_and_this_computer_alone` |
 |  |  | there otherwise | whether one may is asked by `kubectl auth can-i` as the row is picked | by an access review, once it is wanted: `forwards::who_may_not_is_told_so` |
 |  |  | there otherwise | listening on another address than 127.0.0.1 | not offered: `kube src/ways/forward/tests.rs::it_is_told_one_pod_and_this_computer_alone` |

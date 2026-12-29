@@ -4285,8 +4285,8 @@ cluster, kind and namespaces it looks at.
   (`Kubernetes/forward-sets.json`), and started together from its panel. One whose near end
   another worktree or program has goes to a free one, which is said. A context that leads
   elsewhere by its name, and production that nobody said yes to on the page yet, are left out
-  and noted. Nothing starts by itself. *Not as in Swift*: a set isn't renamed, and doesn't
-  offer its address to an API environment.
+  and noted. Nothing starts by itself. The panel says its name, and renames it. *Not as
+  in Swift*: a set doesn't offer its address to an API environment.
 - **A forward is said where it was begun**: a pill in the bar of the terminal that was in
   front, with a menu, and a line in its tab's info (`forwards_said`). It isn't that terminal's:
   closing it ends no forward. ⌘K has each, to be opened and to be stopped. In the list `e`

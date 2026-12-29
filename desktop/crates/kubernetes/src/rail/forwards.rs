@@ -1,13 +1,62 @@
 //! The bound checkout's set of forwards, in the panel.
 
-use gpui::{AnyElement, Context as Cx, div, prelude::*, px};
+use gpui::{
+    AnyElement, Context as Cx, Entity, Focusable as _, Subscription, Window, div, prelude::*, px,
+};
+use overterm_field::{Field, FieldEvent, here};
 use overterm_kube_gitops::binding::Binding;
 use overterm_window::{color, status, tip};
 
 use super::Rail;
 use crate::forwards::State;
 
+/// The name of a checkout's set, while it is typed.
+pub(super) struct Renames {
+    checkout: String,
+    pub field: Entity<Field>,
+    _hears: Subscription,
+}
+
 impl Rail {
+    fn rename_set(&mut self, checkout: &str, name: &str, window: &mut Window, cx: &mut Cx<Self>) {
+        let field = cx.new(|cx| {
+            let mut field = Field::new("Name", cx).stops();
+            field.set_text(name, cx);
+            field.select_all(cx);
+            field
+        });
+        let hears = |this: &mut Self,
+                     field: &Entity<Field>,
+                     event: &FieldEvent,
+                     window: &mut _,
+                     cx: &mut Cx<Self>| {
+            match event {
+                FieldEvent::Entered(_) => {
+                    if let Some(it) = &this.renames {
+                        let (of, name) = (it.checkout.clone(), field.read(cx).text().to_owned());
+                        this.clusters.update(cx, |it, cx| it.rename_forward_set(&of, &name, cx));
+                    }
+                    this.stop_renaming(window, cx);
+                }
+                FieldEvent::Escaped => this.stop_renaming(window, cx),
+                _ => {
+                    let _ = this.workspace.update(cx, |it, cx| it.field_said(field, event, cx));
+                }
+            }
+        };
+        let _hears = here::subscribe(&field, window, cx, hears);
+        window.focus(&field.focus_handle(cx), cx);
+        self.renames = Some(Renames { checkout: checkout.to_owned(), field, _hears });
+        self.color_form(cx);
+        cx.notify();
+    }
+
+    fn stop_renaming(&mut self, window: &mut Window, cx: &mut Cx<Self>) {
+        self.renames = None;
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
     pub(super) fn forwards(&self, binding: &Binding, cx: &mut Cx<Self>) -> Vec<AnyElement> {
         let theme = self.theme;
         let clusters = self.clusters.clone();
@@ -18,6 +67,20 @@ impl Rail {
             return Vec::new();
         }
         let mut drawn = vec![self.heading("Forwards")];
+        let renames = self.renames.as_ref().filter(|it| it.checkout == *checkout);
+        drawn.extend(match (renames, stands.set) {
+            (Some(it), _) => {
+                let field = div().h(px(24.0)).px(px(6.0)).rounded(px(5.0)).border_1();
+                let field = field.border_color(theme.accent).flex().items_center();
+                let field = field.child(it.field.clone());
+                Some(div().px(px(12.0)).py(px(4.0)).child(field).into_any_element())
+            }
+            (None, Some(set)) => {
+                let name = div().px(px(12.0)).pb(px(2.0)).truncate().child(set.name.clone());
+                Some(name.into_any_element())
+            }
+            (None, None) => None,
+        });
         let entries = stands.set.map(|it| &*it.entries).unwrap_or_default();
         let count = entries.len();
         if count > 0 {
@@ -50,6 +113,7 @@ impl Rail {
         }));
         drawn.extend(stands.notes.iter().map(|it| self.quiet(it.clone())));
         drawn.extend(clusters.unkept_sets().map(|it| self.failed(it.to_owned())));
+        let named = stands.set.filter(|_| renames.is_none()).map(|it| it.name.clone());
         let (has_set, up, is_more) = (stands.set.is_some(), stands.up, stands.is_more);
         let row = div().px(px(12.0)).py(px(6.0)).flex().flex_wrap().gap(px(6.0));
         let starts = (up < count).then(|| {
@@ -85,7 +149,7 @@ impl Rail {
             let words = if has_set { "Add What Runs" } else { "Keep as a Set" };
             let why = "Keeps what is forwarded from this context as this checkout's own, in \
                        Overterm's folder and not in the repository";
-            let does = move |this: &mut Self, _: &mut gpui::Window, cx: &mut Cx<Self>| {
+            let does = move |this: &mut Self, _: &mut Window, cx: &mut Cx<Self>| {
                 this.clusters.update(cx, |it, cx| it.keep_forward_set(&of, &context, cx));
             };
             self.pressed("keep forwards", words, false, does, cx).tooltip(tip(why, &theme))
@@ -103,7 +167,15 @@ impl Rail {
             )
             .tooltip(tip("Stops them, and the set is no more", &theme))
         });
-        let row = row.children(starts).children(stops).children(keeps).children(forgets);
+        let renames = named.map(|name| {
+            let of = checkout.clone();
+            let does = move |this: &mut Self, window: &mut Window, cx: &mut Cx<Self>| {
+                this.rename_set(&of, &name, window, cx);
+            };
+            self.pressed("rename forwards", "Rename…", false, does, cx)
+        });
+        let row = row.children(starts).children(stops).children(keeps);
+        let row = row.children(renames).children(forgets);
         drawn.push(row.into_any_element());
         drawn
     }
