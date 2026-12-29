@@ -29,18 +29,25 @@
 //! over the real one. Until it does, the runner is tried here against a stand-in
 //! (`tests/`).
 //!
+//! **What it needs before the app opens** — a fake Docker engine, a settings
+//! file — is its [`Scenario::given`]: the runner makes the run's folder, the
+//! scenario starts its fakes there and hands the app where they are
+//! ([`Given`]), and only then is the app opened, in that folder.
+//!
 //! No scenario reaches the person's folders, Docker, clusters, keychain or the
 //! network: the app it drives is an isolated run ([`Drive::platform`]), and a
 //! server it needs is a fake (`overterm-fakes`).
 
 pub mod areas;
+mod given;
 mod run;
 pub mod runner;
 mod scenario;
 mod view;
 
+pub use given::Given;
 pub use run::{Drive, Run};
-pub use scenario::{Needs, Scenario, System};
+pub use scenario::{Ground, Needs, Scenario, System};
 pub use view::{Node, View};
 
 /// Names an area's scenarios, each a file beside its `mod.rs`, and makes the

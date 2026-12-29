@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use overterm_platform::Platform;
 use overterm_settings::keybindings::COMMANDS;
 
-use crate::View;
+use crate::{Given, View};
 
 /// What the app gives a scenario: one fresh window of an isolated run. The
 /// window crate implements it (issue-tracker#160), over GPUI's test window
@@ -29,6 +29,12 @@ pub trait Drive {
     /// as typed. `\r` is Return.
     fn type_text(&mut self, text: &str);
 
+    /// Presses one key, by the keymap's name for it (`down`, `escape`,
+    /// `shift-tab`; `secondary-k` is ⌘K on the Mac and Ctrl-K elsewhere), to
+    /// what has the keyboard, through the app's own input. `Err` when the name
+    /// is no key.
+    fn key(&mut self, keystroke: &str) -> Result<(), String>;
+
     /// Lets the app run for at most `most`, returning once it has nothing
     /// left to do: what was asked has been drawn.
     fn settle(&mut self, most: Duration);
@@ -43,6 +49,7 @@ pub trait Drive {
 /// the output.
 pub struct Run<'a> {
     drive: &'a mut dyn Drive,
+    given: &'a Given,
     name: String,
     out: &'a mut dyn Write,
     checks: usize,
@@ -50,8 +57,18 @@ pub struct Run<'a> {
 }
 
 impl<'a> Run<'a> {
-    pub(crate) fn new(name: String, drive: &'a mut dyn Drive, out: &'a mut dyn Write) -> Self {
-        Run { drive, name, out, checks: 0, failures: 0 }
+    pub(crate) fn new(
+        name: String,
+        drive: &'a mut dyn Drive,
+        given: &'a Given,
+        out: &'a mut dyn Write,
+    ) -> Self {
+        Run { drive, given, name, out, checks: 0, failures: 0 }
+    }
+
+    /// A fake its [`crate::Scenario::given`] kept: what it was asked.
+    pub fn fake<T: std::any::Any>(&self) -> Option<&'a T> {
+        self.given.fake()
     }
 
     /// What it drives.

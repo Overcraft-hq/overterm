@@ -36,6 +36,7 @@ mod change;
 mod clean;
 mod compose;
 mod database;
+mod described;
 mod engine;
 mod files;
 mod hub;

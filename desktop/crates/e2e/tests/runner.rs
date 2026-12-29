@@ -50,6 +50,10 @@ impl Drive for StandIn {
 
     fn type_text(&mut self, _: &str) {}
 
+    fn key(&mut self, keystroke: &str) -> Result<(), String> {
+        Err(format!("no key {keystroke} here"))
+    }
+
     fn settle(&mut self, most: Duration) {
         std::thread::sleep(most.min(Duration::from_millis(5)));
     }
@@ -63,7 +67,7 @@ fn run(scenarios: &[&Scenario], broken: bool) -> (Report, String) {
     let mut out = Vec::new();
     let report = runner::run(
         scenarios,
-        &mut |_| Ok(Box::new(StandIn::new(broken)) as Box<dyn Drive>),
+        &mut |_, _| Ok(Box::new(StandIn::new(broken)) as Box<dyn Drive>),
         &mut out,
     );
     (report, String::from_utf8(out).expect("words"))
@@ -152,7 +156,66 @@ fn a_window_that_cant_be_made_fails_its_scenario() {
     let all = [made("fine", |run| run.check("yes", true, String::new))];
     let picked: Vec<&Scenario> = all.iter().collect();
     let mut out = Vec::new();
-    let report = runner::run(&picked, &mut |_| Err("no screen".to_owned()), &mut out);
+    let report = runner::run(&picked, &mut |_, _| Err("no screen".to_owned()), &mut out);
     assert_eq!(report.failures(), 1);
     assert!(String::from_utf8(out).expect("words").contains("its window opens — no screen"));
+}
+
+/// A server of the scenario's, kept with it.
+struct Served(&'static str);
+
+#[test]
+fn what_it_needs_is_set_up_before_its_app_and_kept_for_its_steps() {
+    let all = [made("given", |run| {
+        let served = run.fake::<Served>().map(|it| it.0);
+        run.check("its fake is kept", served == Some("here"), String::new);
+    })
+    .given(|given| {
+        given.hand("OVERTERM_DOCKER_HOST", "tcp://127.0.0.1:1")?;
+        // The app's own folders, before it opens.
+        let home = given.platform().folders().path(overterm_platform::Folder::Home);
+        assert!(home.starts_with(given.root().canonicalize().unwrap()));
+        given.keep(Served("here"));
+        Ok(())
+    })];
+    let picked: Vec<&Scenario> = all.iter().collect();
+    let mut handed = Vec::new();
+    let mut out = Vec::new();
+    let report = runner::run(
+        &picked,
+        &mut |_, given| {
+            handed.extend(given.handed().iter().map(|(name, value)| (*name, (*value).to_owned())));
+            Ok(Box::new(StandIn::new(false)) as Box<dyn Drive>)
+        },
+        &mut out,
+    );
+    let out = String::from_utf8(out).expect("words");
+    assert_eq!(report.passed, ["here::given"], "{out}");
+    assert_eq!(handed, [("OVERTERM_DOCKER_HOST", std::ffi::OsString::from("tcp://127.0.0.1:1"))]);
+}
+
+#[test]
+fn what_cant_be_set_up_fails_it_before_its_app() {
+    let all = [
+        made("refused", |run| run.check("yes", true, String::new))
+            .given(|given| given.hand("DOCKER_HOST", "unix:///var/run/docker.sock")),
+        made("broken", |run| run.check("yes", true, String::new))
+            .given(|_| Err("no engine".to_owned())),
+    ];
+    let picked: Vec<&Scenario> = all.iter().collect();
+    let mut opened = 0;
+    let mut out = Vec::new();
+    let report = runner::run(
+        &picked,
+        &mut |_, _| {
+            opened += 1;
+            Ok(Box::new(StandIn::new(false)) as Box<dyn Drive>)
+        },
+        &mut out,
+    );
+    let out = String::from_utf8(out).expect("words");
+    assert_eq!(opened, 0, "{out}");
+    assert_eq!(report.failures(), 2, "{out}");
+    assert!(out.contains("E2E FAIL here::broken: what it needs is set up — no engine\n"), "{out}");
+    assert!(out.contains("not DOCKER_HOST"), "{out}");
 }

@@ -46,7 +46,10 @@ impl Workspace {
         match self.shown_page() {
             Some(page) => {
                 let about = page.about();
-                let node = Node::new("page").id(&format!("page.{}", about.id)).text(about.name);
+                let mut node = Node::new("page").id(&format!("page.{}", about.id)).text(about.name);
+                for child in page.nodes(cx) {
+                    node = node.child(child);
+                }
                 root =
                     root.child(focused(node, page.focus_handle(cx).contains_focused(window, cx)));
             }
@@ -255,6 +258,14 @@ impl Workspace {
             let pane = self.pane_numbered(number).ok_or_else(nothing)?;
             self.go_to_pane(pane, window, cx);
             return Ok(());
+        }
+        // What is drawn of a page, a panel or an aside: theirs to press.
+        let shown = [self.shown_page(), self.shown_panel(), self.shown_aside()];
+        for panel in shown.into_iter().flatten().cloned().collect::<Vec<_>>() {
+            if let Some(done) = panel.press(id, window, cx) {
+                cx.notify();
+                return done;
+            }
         }
         Err(nothing())
     }
