@@ -23,7 +23,7 @@ pub const MESSAGE: &str = "body:ws";
 /// `body:grpc` blocks.
 pub const GRPC_MESSAGE: &str = "body:grpc:";
 
-fn grpc_place(block: &str) -> Option<usize> {
+pub fn grpc_message_index(block: &str) -> Option<usize> {
     block.strip_prefix(GRPC_MESSAGE)?.parse().ok()
 }
 
@@ -134,7 +134,7 @@ pub fn remove_message(file: &mut BruFile) {
 
 /// A text part's text: a block's, or the message shown.
 pub fn text_of(file: &BruFile, block: &str) -> String {
-    if let Some(at) = grpc_place(block) {
+    if let Some(at) = grpc_message_index(block) {
         let all = file.grpc_messages();
         return all.get(at).map_or_else(|| "{}".into(), |it| it.content.clone());
     }
@@ -449,7 +449,7 @@ pub fn is_text_body(mode: BodyMode) -> bool {
 
 /// The syntax a text part is coloured as: the message shown by its type.
 pub fn language_in(file: &BruFile, block: &str) -> Option<&'static str> {
-    if grpc_place(block).is_some() {
+    if grpc_message_index(block).is_some() {
         return Some("json");
     }
     if block == MESSAGE {
@@ -487,7 +487,7 @@ pub fn set_pairs(file: &mut BruFile, block: &str, pairs: Vec<Pair>) {
 
 /// A text block set back: an empty one taken out, as Bruno does.
 pub fn set_text(file: &mut BruFile, block: &str, text: &str) {
-    if let Some(at) = grpc_place(block) {
+    if let Some(at) = grpc_message_index(block) {
         let mut all = file.grpc_messages();
         while all.len() <= at {
             all.push(GrpcMessage {

@@ -10,6 +10,7 @@ use overterm_api::response::format_duration;
 use overterm_window::{Entry, MenuItem, color, push, status};
 
 use crate::form;
+use crate::grpc_stream::{State, Stream, is_streaming};
 use crate::request::RequestView;
 use crate::response::ResponseTab;
 use crate::rpc::Schema;
@@ -20,7 +21,39 @@ impl RequestView {
     }
 
     fn grpc_running(&self, cx: &gpui::App) -> bool {
-        self.hub.read(cx).grpc_call(&self.path).is_some_and(|it| it.running)
+        self.hub.read(cx).grpc_busy(&self.path)
+    }
+
+    /// The method's kind, as the server's methods say, else the file.
+    fn grpc_kind(&self, cx: &gpui::App) -> String {
+        let path = self.file.grpc_method();
+        match self.hub.read(cx).grpc_schema(&self.ask()) {
+            Some(Schema::Read(registry)) => registry
+                .method(&path)
+                .map(|(_, it)| it.kind().to_owned())
+                .unwrap_or_else(|| self.file.grpc_method_type()),
+            _ => self.file.grpc_method_type(),
+        }
+    }
+
+    /// Whether the open stream takes the person's messages now.
+    pub(crate) fn grpc_can_send(&self, cx: &gpui::App) -> bool {
+        self.hub.read(cx).grpc_stream(&self.path).is_some_and(|it| it.can_send())
+    }
+
+    /// Sends the message at `index` on the open stream, its variables filled
+    /// in as they are now.
+    pub(crate) fn send_grpc_message(&mut self, index: usize, cx: &mut Context<Self>) {
+        let ask = self.ask();
+        let path = self.path.clone();
+        self.hub.update(cx, |it, cx| match it.grpc_plan(&ask) {
+            Ok(plan) => {
+                if let Some(message) = plan.messages.get(index) {
+                    it.send_on_stream(&path, &protobuf::Value::from_json(message), cx);
+                }
+            }
+            Err(why) => it.note_on_stream(&path, why, cx),
+        });
     }
 
     /// The server's methods read, unless they were.
@@ -193,6 +226,15 @@ impl RequestView {
                 }))
         });
         let count = self.file.grpc_messages().len();
+        let finish = self.grpc_can_send(cx).then(|| {
+            push("Finish Sending", false, &theme)
+                .debug_selector(|| "grpc finish".into())
+                .h(px(22.0))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let path = this.path.clone();
+                    this.hub.update(cx, |it, cx| it.finish_stream(&path, cx));
+                }))
+        });
         let add =
             streams_in.then(|| {
                 push("Add Message", false, &theme)
@@ -220,15 +262,23 @@ impl RequestView {
             .children(input.map(|it| div().text_color(theme.text3).child(it)))
             .children(example)
             .child(div().flex_1())
+            .children(finish)
             .children(add)
             .children(remove)
             .into_any_element()
     }
 
-    /// The lower half: the status, the replies, headers and trailers.
+    /// The lower half: the status, the replies, headers and trailers — or
+    /// the open stream's transcript.
     pub(crate) fn grpc_half(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let theme = self.theme;
+        let kind = self.grpc_kind(cx);
         let hub = self.hub.read(cx);
+        let stream = hub.grpc_stream(&self.path);
+        let called = stream.is_some_and(|it| it.state != State::Idle);
+        if is_streaming(&kind) && (called || hub.grpc_call(&self.path).is_none()) {
+            return Some(self.stream_half(&kind, cx));
+        }
         let call = hub.grpc_call(&self.path)?.clone();
         let mut line = div().flex().items_center().gap(px(8.0)).min_w_0();
         if call.running {
@@ -350,5 +400,132 @@ impl RequestView {
                 )
                 .into_any_element(),
         )
+    }
+
+    /// The open stream's transcript: each message sent and received as it
+    /// went, newest at the bottom, the last `grpc_stream::LIMIT`.
+    fn stream_half(&self, kind: &str, cx: &mut Context<Self>) -> AnyElement {
+        let theme = self.theme;
+        let hub = self.hub.read(cx);
+        let stream = hub.grpc_stream(&self.path);
+        let streams_in = matches!(kind, "client-streaming" | "bidi-streaming");
+        let (words, tone, counts) = match stream {
+            None => ("Not called".to_owned(), theme.text3, String::new()),
+            Some(stream) => {
+                let tone = match &stream.state {
+                    State::Open | State::Receiving => color(status::DONE),
+                    State::Connecting => theme.accent_text,
+                    State::Ended(_) if stream.status == Some(0) => color(status::DONE),
+                    State::Idle | State::Ended(_) => theme.text3,
+                };
+                let counts = format!("{} sent · {} received", stream.sent, stream.received);
+                (stream.status_line(), tone, counts)
+            }
+        };
+        let dropped = stream.map_or(0, |it| it.dropped);
+        let headers = stream.map(|it| (it.headers.clone(), it.trailers.clone()));
+        let lines: Vec<AnyElement> = match self.response_tab {
+            ResponseTab::Headers => {
+                let (headers, trailers) = headers.unwrap_or_default();
+                std::iter::once("# Headers".to_owned())
+                    .chain(headers)
+                    .chain(["".to_owned(), "# Trailers".to_owned()])
+                    .chain(trailers)
+                    .map(|it| div().child(it).into_any_element())
+                    .collect()
+            }
+            _ => stream
+                .map(|it| it.transcript.as_slice())
+                .unwrap_or_default()
+                .iter()
+                .map(|entry| self.transcript_line(entry, &theme))
+                .collect(),
+        };
+        let none = lines.is_empty().then(|| {
+            let words = if streams_in {
+                "Invoke opens the stream; then each message's Send sends it, and Finish Sending ends your side."
+            } else {
+                "Invoke calls; each reply is listed as it comes."
+            };
+            div().text_color(theme.text3).child(words)
+        });
+        let earlier = (dropped > 0)
+            .then(|| div().text_color(theme.text3).child(Stream::dropped_note(dropped)));
+        let tabs = [(ResponseTab::Body, "Messages"), (ResponseTab::Headers, "Headers")].map(
+            |(tab, words)| {
+                div()
+                    .id(words)
+                    .px(px(8.0))
+                    .py(px(2.0))
+                    .rounded(px(5.0))
+                    .when(self.response_tab == tab, |it| it.bg(theme.row_selected))
+                    .when(self.response_tab != tab, |it| it.text_color(theme.text2))
+                    .child(words)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.response_tab = tab;
+                        cx.notify();
+                    }))
+            },
+        );
+        let head = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(8.0))
+            .px(px(10.0))
+            .py(px(6.0))
+            .border_b_1()
+            .border_color(theme.border)
+            .child(div().size(px(7.0)).rounded(px(4.0)).bg(tone))
+            .child(
+                div()
+                    .debug_selector(|| "grpc stream status".into())
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .whitespace_nowrap()
+                    .child(words),
+            )
+            .child(div().text_color(theme.text3).child(counts))
+            .child(
+                push("Clear", false, &theme)
+                    .debug_selector(|| "grpc clear".into())
+                    .h(px(20.0))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let path = this.path.clone();
+                        this.hub.update(cx, |it, cx| it.clear_stream(&path, cx));
+                    })),
+            );
+        let count = lines.len();
+        if self.events_followed.replace(count) != count {
+            self.events_scroll.scroll_to_bottom();
+        }
+        div()
+            .flex()
+            .flex_col()
+            .h(gpui::relative(0.5))
+            .flex_none()
+            .border_t_1()
+            .border_color(theme.border)
+            .child(head)
+            .child(div().flex().flex_none().gap(px(2.0)).px(px(10.0)).pt(px(4.0)).children(tabs))
+            .child(
+                div()
+                    .id("grpc transcript")
+                    .debug_selector(|| "grpc transcript".into())
+                    .flex_1()
+                    .min_h_0()
+                    .p(px(10.0))
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .overflow_y_scroll()
+                    .track_scroll(&self.events_scroll)
+                    .children(earlier)
+                    .children(none)
+                    .children(lines),
+            )
+            .into_any_element()
     }
 }

@@ -323,18 +323,47 @@ impl Connection {
         timeout: Duration,
         on_message: Option<OnMessage<'_>>,
     ) -> Result<Reply, Failure> {
+        self.call_until(path, metadata, messages, timeout, on_message, &Cancel::new())
+    }
+
+    /// [`Connection::call`], given up once `cancel` is: the stream reset,
+    /// the call's answer "Cancelled.".
+    pub fn call_until(
+        &self,
+        path: &str,
+        metadata: &[(String, String)],
+        messages: &[Vec<u8>],
+        timeout: Duration,
+        on_message: Option<OnMessage<'_>>,
+        cancel: &Cancel,
+    ) -> Result<Reply, Failure> {
+        // The stream's own: its drop cancels it too, so the caller's is
+        // only watched.
+        let asked = cancel.clone();
         let cancel = Cancel::new();
-        // Set when the deadline passed: a cancel alone may be the stream's
-        // own, dropped.
+        // Set when the deadline passed, or the caller cancelled: a cancel
+        // alone may be the stream's own, dropped.
         let expired = Arc::new(AtomicBool::new(false));
+        let stopped = Arc::new(AtomicBool::new(false));
         let (done, finished) = mpsc::channel::<()>();
         let watchdog = {
-            let (cancel, expired) = (cancel.clone(), expired.clone());
-            let deadline = timeout + Duration::from_secs(1);
+            let (cancel, expired, stopped) = (cancel.clone(), expired.clone(), stopped.clone());
+            let deadline = Instant::now() + timeout + Duration::from_secs(1);
             thread::Builder::new().name("overterm-grpc-deadline".into()).spawn(move || {
-                if finished.recv_timeout(deadline) == Err(mpsc::RecvTimeoutError::Timeout) {
-                    expired.store(true, Ordering::SeqCst);
-                    cancel.cancel();
+                loop {
+                    let left = deadline.saturating_duration_since(Instant::now());
+                    match finished.recv_timeout(left.min(Duration::from_millis(50))) {
+                        Err(mpsc::RecvTimeoutError::Timeout) if asked.is_cancelled() => {
+                            stopped.store(true, Ordering::SeqCst);
+                            break cancel.cancel();
+                        }
+                        Err(mpsc::RecvTimeoutError::Timeout) if left.is_zero() => {
+                            expired.store(true, Ordering::SeqCst);
+                            break cancel.cancel();
+                        }
+                        Err(mpsc::RecvTimeoutError::Timeout) => {}
+                        _ => break,
+                    }
                 }
             })
         };
@@ -387,6 +416,10 @@ impl Connection {
                 "No answer in {} s (DEADLINE_EXCEEDED).",
                 timeout.as_secs()
             )));
+        }
+        // Cancelled: however the stream ended after, the person ended it.
+        if stopped.load(Ordering::SeqCst) {
+            return Err(Failure::new("Cancelled."));
         }
         result
     }
@@ -772,15 +805,53 @@ pub fn connect(net: &Net, plan: &Plan) -> Result<(Connection, String), Failure> 
     Ok((connection, endpoint.prefix))
 }
 
+/// `plan`'s method in `registry`, or why not.
+fn method_of(plan: &Plan, registry: &Registry) -> Result<protobuf::Method, Failure> {
+    if plan.method.is_empty() {
+        return Err(Failure::new("Pick a method."));
+    }
+    match registry.method(&plan.method) {
+        Some((_, method)) => Ok(method.clone()),
+        None => Err(Failure::new(format!(
+            "The server has no method {} — it has {}.",
+            plan.method,
+            registry.paths().join(", ")
+        ))),
+    }
+}
+
+/// A call of `plan` held open (Swift's `GRPCStreamSession.open`): its
+/// schema (`known`, else read by reflection), its method, the call.
+pub struct Opened {
+    pub call: Call,
+    pub registry: Registry,
+    pub method: protobuf::Method,
+}
+
+/// Opens `plan`'s call, sending nothing yet: the caller sends each message
+/// encoded by `method.input`, then finishes — or cancels.
+pub fn open(net: &Net, plan: &Plan, known: Option<Registry>) -> Result<Opened, Failure> {
+    let (connection, prefix) = connect(net, plan)?;
+    let registry = match known {
+        Some(registry) => registry,
+        None => reflection::registry(&connection, &plan.metadata, &prefix)?,
+    };
+    let method = method_of(plan, &registry)?;
+    let call = connection.open(&format!("{prefix}{}", plan.method), &plan.metadata);
+    Ok(Opened { call, registry, method })
+}
+
 /// One call of `plan`, start to end: its schema (`known`, else read by
 /// reflection), its messages encoded by the method's input type, the
 /// replies decoded by its output type, each told to `received` as it comes.
+/// Given up once `cancel` is.
 pub fn call(
     net: &Net,
     plan: &Plan,
     known: Option<Registry>,
     timeout: Duration,
     received: Option<&dyn Fn(&Value)>,
+    cancel: &Cancel,
 ) -> Result<(Outcome, Registry), Failure> {
     let started = Instant::now();
     let (connection, prefix) = connect(net, plan)?;
@@ -788,16 +859,10 @@ pub fn call(
         Some(registry) => registry,
         None => reflection::registry(&connection, &plan.metadata, &prefix)?,
     };
-    if plan.method.is_empty() {
-        return Err(Failure::new("Pick a method."));
+    if cancel.is_cancelled() {
+        return Err(Failure::new("Cancelled."));
     }
-    let Some((_, method)) = registry.method(&plan.method) else {
-        return Err(Failure::new(format!(
-            "The server has no method {} — it has {}.",
-            plan.method,
-            registry.paths().join(", ")
-        )));
-    };
+    let method = method_of(plan, &registry)?;
     // One message for a unary call or a server stream; every one for the rest.
     let messages: Vec<Value> = if method.client_streaming {
         plan.messages.iter().map(Value::from_json).collect()
@@ -821,12 +886,13 @@ pub fn call(
             received(&decode(data));
         }
     };
-    let reply = connection.call(
+    let reply = connection.call_until(
         &format!("{prefix}{}", plan.method),
         &plan.metadata,
         &encoded,
         timeout,
         Some(&tell),
+        cancel,
     )?;
     let replies = reply
         .messages

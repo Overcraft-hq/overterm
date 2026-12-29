@@ -34,6 +34,7 @@ mod answers;
 mod files;
 mod form;
 mod graphql;
+mod grpc_stream;
 mod grpc_view;
 mod hub;
 mod manage;

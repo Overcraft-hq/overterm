@@ -348,7 +348,11 @@ impl RequestView {
             .into_any_element()
     }
 
-    fn transcript_line(&self, entry: &crate::socket::Entry, theme: &ChromeTheme) -> AnyElement {
+    pub(crate) fn transcript_line(
+        &self,
+        entry: &crate::socket::Entry,
+        theme: &ChromeTheme,
+    ) -> AnyElement {
         let (mark, tone) = match entry.kind {
             Kind::Sent => ("↑", theme.accent_text),
             Kind::Received => ("↓", color(status::DONE)),
