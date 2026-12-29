@@ -35,9 +35,11 @@ mod form;
 mod grid;
 mod history;
 mod hub;
+mod observe;
 mod page;
 mod panel;
 mod redis;
+mod redis_key;
 mod row;
 mod secret;
 mod server;
@@ -52,5 +54,5 @@ mod users;
 mod view;
 
 pub use console::Wishes;
-pub use hub::{Databases, Ground};
+pub use hub::{Databases, Finds, Ground};
 pub use panel::{DATABASE, DatabasePanel, open_found};

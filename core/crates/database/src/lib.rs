@@ -34,6 +34,7 @@ pub mod observability;
 pub mod origin;
 pub mod parameters;
 pub mod redis;
+pub mod redis_keys;
 pub mod result;
 pub mod row_count;
 pub mod s3;

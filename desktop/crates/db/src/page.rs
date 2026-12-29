@@ -12,7 +12,7 @@ use gpui::{
     AppContext as _, Context, Entity, FocusHandle, Focusable as _, Pixels, Point, Subscription,
     WeakEntity, Window, prelude::*,
 };
-use overterm_database::connection::Connection;
+use overterm_database::connection::{Connection, Kind};
 use overterm_database::history::{self, SavedQuery};
 use overterm_field::{Field, FieldEvent, here};
 use overterm_resource_list::{Cell, Column, Listing, Lists, Look};
@@ -66,7 +66,8 @@ impl DatabasePage {
     ) -> Self {
         let filter = cx.new(|cx| Field::new("Filter", cx));
         let own = cx.entity_id();
-        cx.on_release(move |this, cx| this.hub.update(cx, |it, _| it.show(own, false))).detach();
+        cx.on_release(move |this, cx| this.hub.update(cx, |it, cx| it.show(own, false, cx)))
+            .detach();
         let _hears = vec![
             cx.observe(&hub, |this, _, cx| this.make(cx)),
             here::subscribe(&filter, window, cx, Self::filter_said),
@@ -102,7 +103,7 @@ impl DatabasePage {
         }
         self.is_shown = is_shown;
         let own = cx.entity_id();
-        self.hub.update(cx, |it, _| it.show(own, is_shown));
+        self.hub.update(cx, |it, cx| it.show(own, is_shown, cx));
         if is_shown {
             // What was opened while it was hidden is read now.
             self.read_open(cx);
@@ -146,6 +147,8 @@ impl DatabasePage {
     pub fn make(&mut self, cx: &mut Context<Self>) {
         let hub = self.hub.read(cx);
         let connections = hub.connections();
+        let opened = std::collections::BTreeSet::new();
+        let found = overterm_database::found::listed(&hub.found, &connections, &opened, None);
         let mut saved: HashMap<String, Vec<SavedQuery>> = HashMap::new();
         for connection in &connections {
             let queries = history::saved_of(&hub.kept.saved, &connection.id);
@@ -183,7 +186,8 @@ impl DatabasePage {
                 (id.clone(), seen)
             })
             .collect();
-        let lines = tree::lines(&connections, &seen, &saved, &self.open, &self.folded, &filter);
+        let mut lines = tree::found_lines(&found, &self.folded, &filter);
+        lines.extend(tree::lines(&connections, &seen, &saved, &self.open, &self.folded, &filter));
         let nodes: HashSet<Node> = lines.iter().map(|it| it.node.clone()).collect();
         self.listing.chosen.keep(|it| nodes.contains(it));
         self.lines = lines;
@@ -239,7 +243,7 @@ impl DatabasePage {
                     self.open.insert(node.clone());
                 }
             }
-            Node::Table(..) | Node::Said(..) | Node::Query(..) => {}
+            Node::Table(..) | Node::Said(..) | Node::Query(..) | Node::Found(_) => {}
         }
         self.make(cx);
     }
@@ -274,6 +278,11 @@ impl DatabasePage {
                 };
                 let made = connection.clone();
                 let console = cx.new(|cx| Console::new(made, session, around, window, cx));
+                here::subscribe(&console, window, cx, |this, from, event, window, cx| {
+                    let crate::console::ConsoleEvent::OpenTrace(id) = event;
+                    this.open_trace(id, from, window, cx);
+                })
+                .detach();
                 self.consoles.push(console);
                 self.consoles.len() - 1
             }
@@ -290,6 +299,33 @@ impl DatabasePage {
         window.focus(&console.read(cx).focus_handle(cx), cx);
         cx.notify();
         Some(console)
+    }
+
+    /// A trace a log line names, in the first Tempo connection's console.
+    pub fn open_trace(
+        &mut self,
+        id: &str,
+        from: &Entity<Console>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let tempo = {
+            let store = self.hub.read(cx).store();
+            store.connections().iter().find(|it| it.kind == Kind::Tempo).cloned()
+        };
+        match tempo {
+            Some(tempo) => {
+                self.console_of(&tempo, Some(id.to_owned()), window, cx);
+            }
+            None => {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(id.to_owned()));
+                let said = "No Tempo connection here to open it in — the trace's id is copied.";
+                from.update(cx, |it, cx| {
+                    it.status = Some((said.into(), false));
+                    cx.notify();
+                });
+            }
+        }
     }
 
     /// Which console is on screen: the shown one, while the page is.
@@ -383,6 +419,26 @@ impl DatabasePage {
         let (hub, theme) = (self.hub.clone(), self.theme);
         let sheet = cx.new(|cx| ConnectionSheet::found(hub, found, theme, cx));
         self.show_form(sheet, window, cx);
+    }
+
+    /// A Found Here row: its container's inspect, then the form filled in
+    /// (or the saved connection that is the same one) — else why not.
+    pub fn press_found(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let asked = self.hub.update(cx, |it, cx| it.open_found(id, cx));
+        self.said = Some("Reading the container…".into());
+        cx.notify();
+        cx.spawn_in(window, async move |this, cx| {
+            let answer = asked.await;
+            let _ = this.update_in(cx, |it, window, cx| {
+                it.said = None;
+                match answer {
+                    Ok(guess) => it.open_found(guess, window, cx),
+                    Err(why) => it.said = Some(why),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// The form over the window: a new connection, or this one.
@@ -653,6 +709,14 @@ impl DatabasePage {
         if let Node::Query(..) = node {
             return self.query_verbs(node, cx);
         }
+        if let Node::Found(id) = node {
+            let id = id.clone();
+            let open = item(
+                "New Connection…",
+                Box::new(move |it, window, cx| it.press_found(&id, window, cx)),
+            );
+            return vec![open, Entry::Line, new];
+        }
         let Some(id) = node.connection() else { return vec![new] };
         let Some(connection) = self.connection(id, cx) else { return vec![new] };
         let is_open = self
@@ -689,6 +753,37 @@ impl DatabasePage {
                 it.console_of(&five, None, window, cx);
             }),
         ));
+        // What Swift's `ObservabilityTree` lists above the names.
+        let asked: &[(&str, String)] = match (&connection.kind, node) {
+            (Kind::Prometheus, Node::Table(_, _, name)) => {
+                &[("Graph", name.clone()), ("Graph rate(…[5m])", format!("rate({name}[5m])"))]
+            }
+            (Kind::Prometheus, _) => &[
+                ("Targets", ".targets".into()),
+                ("Alerts", ".alerts".into()),
+                ("Rules", ".rules".into()),
+            ],
+            (Kind::Tempo, _) => &[("Recent Traces", "{}".into())],
+            _ => &[],
+        };
+        for (words, text) in asked {
+            let (made, text) = (connection.clone(), text.clone());
+            entries.push(item(
+                words,
+                Box::new(move |it, window, cx| {
+                    it.console_of(&made, Some(text.clone()), window, cx);
+                }),
+            ));
+        }
+        if let Node::Table(_, _, name) = node {
+            let name = name.clone();
+            entries.push(item(
+                "Copy Name",
+                Box::new(move |_, _, cx| {
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(name.clone()));
+                }),
+            ));
+        }
         entries.push(Entry::Line);
         entries.push(item(
             "Edit Connection…",
@@ -785,6 +880,7 @@ impl Lists for DatabasePage {
             match node {
                 Node::Table(..) => self.show_rows(&node, window, cx),
                 Node::Query(..) => self.use_query(&node, false, window, cx),
+                Node::Found(id) => self.press_found(&id, window, cx),
                 _ => self.toggle(&node, cx),
             }
         }

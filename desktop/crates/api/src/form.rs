@@ -3,7 +3,7 @@
 //! request and nothing is kept beside it. Pure.
 
 use overterm_api::bru::{BruFile, Pair};
-use overterm_api::request::{AuthMode, BodyMode};
+use overterm_api::request::{AuthMode, BodyMode, GrpcMessage, WebSocketMessage};
 use overterm_api::url;
 
 /// `params:query`, `params:path`.
@@ -14,6 +14,136 @@ pub const DOCS: &str = "docs";
 /// An environment's variables, and the names of its secrets.
 pub const VARS: &str = "vars";
 pub const SECRETS: &str = "vars:secret";
+/// A WebSocket request's message shown: the `body:ws` block marked
+/// `selected`, else the first. Not one block's text, so it is read and set
+/// through [`text_of`] and [`set_text`].
+pub const MESSAGE: &str = "body:ws";
+
+/// A gRPC request's message at a place: `body:grpc:<n>`, the n-th of its
+/// `body:grpc` blocks.
+pub const GRPC_MESSAGE: &str = "body:grpc:";
+
+fn grpc_place(block: &str) -> Option<usize> {
+    block.strip_prefix(GRPC_MESSAGE)?.parse().ok()
+}
+
+/// The address: a gRPC request's in its `grpc` block.
+pub fn url_of(file: &BruFile) -> String {
+    if file.is_grpc() { file.grpc_url() } else { file.url() }
+}
+
+/// The address typed; a gRPC request's has no query to keep in step.
+pub fn type_url(file: &mut BruFile, address: &str) {
+    if file.is_grpc() {
+        file.set_grpc_url(address);
+    } else {
+        set_url(file, address);
+    }
+}
+
+/// A gRPC message added after the others, a copy of the last.
+pub fn add_grpc_message(file: &mut BruFile) {
+    let mut all = file.grpc_messages();
+    let content = all.last().map_or("{}".into(), |it| it.content.clone());
+    all.push(GrpcMessage { name: format!("message {}", all.len() + 1), content });
+    file.set_grpc_messages(&all);
+}
+
+/// The gRPC message at `at` taken out; the first always stays.
+pub fn remove_grpc_message(file: &mut BruFile, at: usize) {
+    let mut all = file.grpc_messages();
+    if all.len() > 1 && at < all.len() {
+        all.remove(at);
+        file.set_grpc_messages(&all);
+    }
+}
+
+/// A method picked from the server's: its path and kind written, and an
+/// empty first message the input's skeleton (Swift's `pick`).
+pub fn pick_grpc_method(file: &mut BruFile, path: &str, kind: &str, skeleton: Option<String>) {
+    file.set_grpc_method(path);
+    file.set_grpc_method_type(kind);
+    let all = file.grpc_messages();
+    let empty = all.iter().all(|it| matches!(it.content.trim(), "" | "{}"));
+    if empty && let Some(skeleton) = skeleton {
+        file.set_grpc_messages(&[GrpcMessage { name: "message 1".into(), content: skeleton }]);
+    }
+}
+
+/// The message shown, by its place among the `body:ws` blocks.
+pub fn message_at(file: &BruFile) -> usize {
+    file.websocket_messages().iter().position(|it| it.selected).unwrap_or(0)
+}
+
+/// The message shown changed: an edit to its `body:ws` block, one made
+/// where there is none (Swift's `edit`).
+pub fn edit_message(file: &mut BruFile, change: impl FnOnce(&mut WebSocketMessage)) {
+    let mut all = file.websocket_messages();
+    if all.is_empty() {
+        all.push(WebSocketMessage {
+            name: "message 1".into(),
+            kind: "json".into(),
+            content: String::new(),
+            selected: true,
+        });
+    }
+    let at = message_at(file).min(all.len() - 1);
+    change(&mut all[at]);
+    file.set_websocket_messages(&all);
+}
+
+/// The message picked is the one shown, as Bruno marks it: `selected: true`.
+pub fn select_message(file: &mut BruFile, at: usize) {
+    let mut all = file.websocket_messages();
+    for (index, message) in all.iter_mut().enumerate() {
+        message.selected = index == at;
+    }
+    file.set_websocket_messages(&all);
+}
+
+/// A message added after the others, a copy of the one shown, and shown.
+pub fn add_message(file: &mut BruFile) {
+    let mut all = file.websocket_messages();
+    let shown = all.get(message_at(file)).cloned();
+    for message in &mut all {
+        message.selected = false;
+    }
+    all.push(WebSocketMessage {
+        name: format!("message {}", all.len() + 1),
+        kind: shown.as_ref().map_or("json".into(), |it| it.kind.clone()),
+        content: shown.map_or("{}".into(), |it| it.content),
+        selected: true,
+    });
+    file.set_websocket_messages(&all);
+}
+
+/// The message shown taken out; the one after it (or before) shown.
+pub fn remove_message(file: &mut BruFile) {
+    let mut all = file.websocket_messages();
+    let at = message_at(file);
+    if at >= all.len() {
+        return;
+    }
+    all.remove(at);
+    if !all.is_empty() {
+        let next = at.min(all.len() - 1);
+        all[next].selected = true;
+    }
+    file.set_websocket_messages(&all);
+}
+
+/// A text part's text: a block's, or the message shown.
+pub fn text_of(file: &BruFile, block: &str) -> String {
+    if let Some(at) = grpc_place(block) {
+        let all = file.grpc_messages();
+        return all.get(at).map_or_else(|| "{}".into(), |it| it.content.clone());
+    }
+    if block == MESSAGE {
+        let all = file.websocket_messages();
+        return all.get(message_at(file)).map(|it| it.content.clone()).unwrap_or_default();
+    }
+    file.text_block(block).unwrap_or_default().to_owned()
+}
 
 /// A variable made a secret: its name into `vars:secret`, out of `vars`, so
 /// no value stays in the file; the value is the caller's to keep.
@@ -99,6 +229,10 @@ impl Kind {
 /// The request view's tabs, in Swift's order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tab {
+    /// A WebSocket request's message composer; a gRPC request's messages.
+    Message,
+    /// A gRPC request's metadata.
+    Metadata,
     Params,
     Body,
     /// A GraphQL request's: its server's schema.
@@ -130,6 +264,8 @@ impl Tab {
 
     pub fn title(self) -> &'static str {
         match self {
+            Tab::Message => "Message",
+            Tab::Metadata => "Metadata",
             Tab::Params => "Params",
             Tab::Body => "Body",
             Tab::Schema => "Schema",
@@ -148,6 +284,12 @@ impl Tab {
     /// the collection's what Bruno gives them.
     pub fn of(kind: Kind, file: &BruFile) -> Vec<Tab> {
         match kind {
+            Kind::Request if file.is_grpc() => {
+                vec![Tab::Message, Tab::Metadata, Tab::Auth, Tab::Docs]
+            }
+            Kind::Request if file.is_websocket() => {
+                vec![Tab::Message, Tab::Headers, Tab::Auth, Tab::Docs]
+            }
             Kind::Request => {
                 let graphql = is_graphql(file);
                 Tab::ALL.into_iter().filter(|it| *it != Tab::Schema || graphql).collect()
@@ -163,6 +305,7 @@ impl Tab {
     /// folder or the collection on its headers.
     pub fn first(file: &BruFile, kind: Kind) -> Tab {
         match kind {
+            Kind::Request if file.is_websocket() || file.is_grpc() => Tab::Message,
             Kind::Request if file.body_mode() != BodyMode::None => Tab::Body,
             Kind::Request => Tab::Params,
             Kind::Folder | Kind::Collection => Tab::Headers,
@@ -184,6 +327,11 @@ impl Tab {
             }
             Tab::Tests => usize::from(has("tests")),
             Tab::Docs => usize::from(has(DOCS)),
+            Tab::Message if file.is_grpc() => {
+                Some(file.grpc_messages().len()).filter(|it| *it > 1).unwrap_or(0)
+            }
+            Tab::Message => Some(file.websocket_messages().len()).filter(|it| *it > 1).unwrap_or(0),
+            Tab::Metadata => on("metadata"),
             Tab::Body | Tab::Auth | Tab::Settings | Tab::Schema => 0,
         }
     }
@@ -203,6 +351,12 @@ impl Tab {
             Tab::Docs => vec![text(DOCS)],
             Tab::Settings => vec![pairs("settings")],
             Tab::Schema => Vec::new(),
+            Tab::Message if file.is_grpc() => {
+                let count = file.grpc_messages().len().max(1);
+                (0..count).map(|at| Part::Text(format!("{GRPC_MESSAGE}{at}"))).collect()
+            }
+            Tab::Message => vec![text(MESSAGE)],
+            Tab::Metadata => vec![pairs("metadata")],
             Tab::Body => match file.body_mode() {
                 BodyMode::FormUrlEncoded => vec![pairs("body:form-urlencoded")],
                 BodyMode::MultipartForm => vec![pairs("body:multipart-form")],
@@ -258,6 +412,7 @@ impl Part {
 /// collection's, `auth { mode: }`.
 pub fn auth_mode(file: &BruFile, kind: Kind) -> AuthMode {
     match kind {
+        Kind::Request if file.is_grpc() => file.grpc_auth_mode(),
         Kind::Request => file.auth_mode(),
         Kind::Folder | Kind::Collection | Kind::Environment => file.default_auth_mode(),
     }
@@ -265,6 +420,7 @@ pub fn auth_mode(file: &BruFile, kind: Kind) -> AuthMode {
 
 pub fn set_auth_mode(file: &mut BruFile, kind: Kind, mode: AuthMode) {
     match kind {
+        Kind::Request if file.is_grpc() => file.set_grpc_auth_mode(mode),
         Kind::Request => file.set_auth_mode(mode),
         Kind::Folder | Kind::Collection | Kind::Environment => file.set_default_auth_mode(mode),
     }
@@ -291,6 +447,22 @@ pub fn is_text_body(mode: BodyMode) -> bool {
     )
 }
 
+/// The syntax a text part is coloured as: the message shown by its type.
+pub fn language_in(file: &BruFile, block: &str) -> Option<&'static str> {
+    if grpc_place(block).is_some() {
+        return Some("json");
+    }
+    if block == MESSAGE {
+        let kind = file.websocket_messages().get(message_at(file)).map(|it| it.kind.clone());
+        return match kind.as_deref() {
+            Some("json") => Some("json"),
+            Some("xml") => Some("xml"),
+            _ => None,
+        };
+    }
+    language_of(block)
+}
+
 /// The syntax a text block is coloured as.
 pub fn language_of(block: &str) -> Option<&'static str> {
     match block {
@@ -315,6 +487,20 @@ pub fn set_pairs(file: &mut BruFile, block: &str, pairs: Vec<Pair>) {
 
 /// A text block set back: an empty one taken out, as Bruno does.
 pub fn set_text(file: &mut BruFile, block: &str, text: &str) {
+    if let Some(at) = grpc_place(block) {
+        let mut all = file.grpc_messages();
+        while all.len() <= at {
+            all.push(GrpcMessage {
+                name: format!("message {}", all.len() + 1),
+                content: "{}".into(),
+            });
+        }
+        all[at].content = text.to_owned();
+        return file.set_grpc_messages(&all);
+    }
+    if block == MESSAGE {
+        return edit_message(file, |it| it.content = text.to_owned());
+    }
     file.set_text_unless_empty(block, Some(text));
 }
 
@@ -362,6 +548,57 @@ mod tests {
         let kind = Kind::of(std::path::Path::new("/c/environments/Local.bru"));
         assert_eq!(kind, Kind::Environment);
         assert_eq!(Tab::of(kind, &file), [Tab::Vars]);
+    }
+
+    #[test]
+    fn a_websockets_messages_are_edited_in_their_blocks() {
+        let mut file = BruFile::new_websocket_request("Chat", "ws://h/chat", 1);
+        assert_eq!(
+            Tab::of(Kind::Request, &file),
+            [Tab::Message, Tab::Headers, Tab::Auth, Tab::Docs]
+        );
+        assert_eq!(Tab::first(&file, Kind::Request), Tab::Message);
+        let before = file.text();
+        set_text(&mut file, MESSAGE, "{\"hi\":1}");
+        assert_eq!(text_of(&file, MESSAGE), "{\"hi\":1}");
+        add_message(&mut file);
+        assert_eq!(message_at(&file), 1);
+        set_text(&mut file, MESSAGE, "second");
+        select_message(&mut file, 0);
+        assert_eq!(text_of(&file, MESSAGE), "{\"hi\":1}");
+        assert_eq!(Tab::Message.count(&file), 2);
+        remove_message(&mut file);
+        assert_eq!(text_of(&file, MESSAGE), "second");
+        assert_eq!(file.websocket_messages().len(), 1);
+        // The blocks around the messages are as they were.
+        let head = |text: &str| text.split("body:ws").next().unwrap_or_default().to_owned();
+        assert_eq!(head(&file.text()), head(&before));
+    }
+
+    #[test]
+    fn a_grpc_requests_messages_are_its_blocks() {
+        let mut file = BruFile::new_grpc_request("Echo", "grpc://127.0.0.1:1", 1);
+        assert_eq!(
+            Tab::of(Kind::Request, &file),
+            [Tab::Message, Tab::Metadata, Tab::Auth, Tab::Docs]
+        );
+        type_url(&mut file, "grpc://h:2");
+        assert_eq!(url_of(&file), "grpc://h:2");
+        let skeleton = Some("{\n  \"text\": \"\"\n}".to_owned());
+        pick_grpc_method(&mut file, "/test.Echoer/Echo", "unary", skeleton);
+        assert_eq!(file.grpc_method(), "/test.Echoer/Echo");
+        assert_eq!(text_of(&file, "body:grpc:0"), "{\n  \"text\": \"\"\n}");
+        add_grpc_message(&mut file);
+        set_text(&mut file, "body:grpc:1", "{\"text\":\"b\"}");
+        let parts = Tab::Message.parts(&file, Kind::Request);
+        assert_eq!(parts.len(), 2);
+        // A method picked again keeps messages that were written.
+        pick_grpc_method(&mut file, "/test.Echoer/Other", "server-streaming", Some("{}".into()));
+        assert_eq!(text_of(&file, "body:grpc:1"), "{\"text\":\"b\"}");
+        remove_grpc_message(&mut file, 1);
+        assert_eq!(file.grpc_messages().len(), 1);
+        set_auth_mode(&mut file, Kind::Request, AuthMode::Bearer);
+        assert_eq!(file.grpc_auth_mode(), AuthMode::Bearer);
     }
 
     #[test]

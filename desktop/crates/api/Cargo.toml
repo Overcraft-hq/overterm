@@ -22,6 +22,12 @@ overterm-syntax = { path = "../../../core/crates/syntax" }
 overterm-window = { path = "../window" }
 
 [dev-dependencies]
+bytes.workspace = true
+http.workspace = true
+http-body-util.workspace = true
+hyper = { workspace = true, features = ["http2", "server"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "macros"] }
 ghostty-config = { path = "../../../core/crates/ghostty-config" }
 gpui = { workspace = true, features = ["test-support"] }
 overterm-answers = { path = "../../../core/crates/answers" }

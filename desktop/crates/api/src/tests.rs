@@ -23,10 +23,13 @@ use crate::tree::Node;
 use crate::{API, ApiPanel, Apis};
 
 mod graphql;
+mod grpc;
+mod grpc_server;
 mod manage;
 mod request;
 mod send;
 mod server;
+mod websocket;
 
 struct Scripted {
     hub: Entity<Apis>,

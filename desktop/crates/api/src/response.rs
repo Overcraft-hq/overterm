@@ -70,6 +70,12 @@ impl RequestView {
         if self.kind != crate::form::Kind::Request {
             return;
         }
+        if self.is_websocket() {
+            return self.websocket_return(window, cx);
+        }
+        if self.is_grpc() {
+            return self.invoke(window, cx);
+        }
         let ask = self.ask();
         let method = self.file.method();
         let production = ask.collection.as_ref().and_then(|it| {

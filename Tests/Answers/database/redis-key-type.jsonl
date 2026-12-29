@@ -1,0 +1,12 @@
+{"answer":"STRING","input":"string"}
+{"answer":"HASH","input":"hash"}
+{"answer":"LIST","input":"list"}
+{"answer":"SET","input":"set"}
+{"answer":"ZSET","input":"zset"}
+{"answer":"STREAM","input":"stream"}
+{"answer":"JSON","input":"ReJSON-RL"}
+{"answer":"TS","input":"TSDB-TYPE"}
+{"answer":"BLOOM","input":"MBbloom--"}
+{"answer":"NONE","input":"none"}
+{"answer":"VECTORSET","input":"vectorset"}
+{"answer":"","input":""}

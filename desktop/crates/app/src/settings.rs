@@ -461,6 +461,7 @@ impl Settings {
             row_limit: if rows >= 1.0 { rows as usize } else { 500 },
             confirm: self.is_on("database.confirmDestructive"),
             count: self.is_on("database.countBeforeWrite"),
+            discover: self.is_on("database.discover"),
         }
     }
 

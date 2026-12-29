@@ -162,6 +162,49 @@ impl DockerPage {
     }
 }
 
+/// The Database panel's Found Here row pressed: the container's inspect,
+/// then the connection it gives — else why there is none, in words. What
+/// Open in Database (`d`) does, without the page.
+pub fn database_of(
+    hub: &gpui::Entity<crate::hub::Docker>,
+    id: &str,
+    cx: &mut App,
+) -> gpui::Task<Result<Guess, String>> {
+    let docker = hub.read(cx);
+    let Some(container) = docker.snapshot.containers.iter().find(|it| it.id == id).cloned() else {
+        return gpui::Task::ready(Err("That container is gone from Docker's list.".into()));
+    };
+    let Some(engine) = docker.engine() else {
+        let name = container.name();
+        return gpui::Task::ready(Err(format!(
+            "Docker isn't answering, so {name} can't be read: start it, then open it again."
+        )));
+    };
+    let endpoint = docker.snapshot.endpoint.clone();
+    let place = docker.snapshot.published_host.clone().unwrap_or_else(|| "this Mac".to_owned());
+    let wanted = container.id.clone();
+    cx.background_spawn(async move {
+        let value = engine.container(&wanted).await.map_err(|it| it.message)?;
+        let detail = serde_json::from_value::<ContainerDetail>(value)
+            .map_err(|it| format!("Couldn't read {}: {it}", container.name()))?;
+        let reference = detail.config.image.clone();
+        let found = guess::find(
+            &container,
+            &detail.env(),
+            endpoint.as_ref(),
+            reference.as_deref(),
+            Some(&detail),
+        );
+        found.map_err(|refusal| {
+            let running = container.container_state() == ContainerState::Running;
+            let reference = detail.config.image.as_deref();
+            let client =
+                running.then(|| client::kind_of(&container, reference, Some(&detail))).flatten();
+            refusal.said(&container, client, &place, false)
+        })
+    })
+}
+
 /// Where a published port would be: this Mac, or a remote engine's host.
 fn place(page: &DockerPage, cx: &App) -> String {
     let host = page.hub.read(cx).snapshot.published_host.clone();

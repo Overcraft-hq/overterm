@@ -63,7 +63,7 @@ mod verbs;
 mod view;
 
 pub use agents::{AgentWishes, Ask, Checkout, ForAgents, TypesInFront, feature as agent_feature};
-pub use database::OpensDatabase;
+pub use database::{OpensDatabase, database_of};
 pub use here::{Here, show_container};
 pub use hub::{Docker, Place, SshPlace, Wishes};
 pub use panel::{DOCKER, DockerPanel, Shells, Typed, Types, panels};

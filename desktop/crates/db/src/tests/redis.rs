@@ -59,6 +59,11 @@ fn answer(words: &[String]) -> Value {
         "DBSIZE" => Value::Integer(2),
         "TTL user:1" => Value::Integer(-1),
         "HGETALL user:1" => Value::Array(Some(vec![bulk("name"), bulk("Ada")])),
+        "HLEN user:1" => Value::Integer(1),
+        "HSCAN user:1 0 MATCH * COUNT 500" => {
+            Value::Array(Some(vec![bulk("0"), Value::Array(Some(vec![bulk("name"), bulk("Ada")]))]))
+        }
+        "UNLINK user:1" => Value::Integer(1),
         _ => Value::Error(format!("ERR unknown command '{line}'")),
     }
 }
@@ -97,7 +102,7 @@ fn standin(runtime: &tokio::runtime::Runtime) -> (u16, Arc<Mutex<Vec<String>>>) 
 }
 
 #[gpui::test]
-fn the_keys_are_scanned_a_page_at_a_time_and_one_read_in_the_console(cx: &mut TestAppContext) {
+fn the_keys_are_scanned_a_page_at_a_time_and_one_opened_on_its_page(cx: &mut TestAppContext) {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let (port, seen) = standin(&runtime);
     let mut cache = Connection::new("1", "Cache", Kind::Redis);
@@ -139,9 +144,25 @@ fn the_keys_are_scanned_a_page_at_a_time_and_one_read_in_the_console(cx: &mut Te
     stage.until("filtered", |it| {
         it.cx.update(|_, cx| !keys.read(cx).is_scanning() && keys.read(cx).keys.len() == 1)
     });
-    // A key read in the console.
+    // A key's page in the list's place: its expiry, its length, its fields.
     stage.press("key 0");
+    let page = stage.cx.update(|_, cx| keys.read(cx).key.as_ref().unwrap().0.clone());
+    stage.until("read", |it| it.cx.update(|_, cx| !page.read(cx).is_reading()));
+    let (ttl, length, rows) = stage.cx.update(|_, cx| {
+        let it = page.read(cx);
+        let rows: Vec<Vec<String>> = it.rows.iter().map(|row| row.cells.clone()).collect();
+        (it.ttl, it.length, rows)
+    });
+    assert_eq!((ttl, length), (Some(-1), Some(1)));
+    assert_eq!(rows, [["name", "Ada"]]);
+    // Deleted, asked first.
+    stage.press("delete the key");
+    stage.until("asked", |it| it.confirming().is_some());
+    let asked = stage.confirming().unwrap();
+    assert!(asked.lines.iter().any(|it| it.as_ref() == "UNLINK user:1"), "{:?}", asked.lines);
+    stage.press("say yes");
     let (words, failed) = stage.ran(&console);
     assert!(!failed, "{words}");
-    assert_eq!(stage.rows(&console)[0][1].as_deref(), Some("Ada"));
+    assert!(seen.lock().unwrap().iter().any(|it| it == "UNLINK user:1"));
+    assert!(stage.cx.update(|_, cx| keys.read(cx).key.is_none()), "the page closed");
 }
