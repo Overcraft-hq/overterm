@@ -44,6 +44,7 @@ pub static NOTES: About = About {
         PanelCommand { id: OUTPUT, title: "Last Command’s Output to Today’s Note", key: None },
         PanelCommand { id: ASK, title: "Ask an Agent About This Note…", key: None },
         PanelCommand { id: HISTORY, title: "This Note’s Git History", key: None },
+        PanelCommand { id: LIVE, title: "Live Preview", key: None },
         PanelCommand { id: PRINT, title: "Print Note…", key: None },
         PanelCommand { id: EXPORT, title: "Export Note as PDF…", key: None },
         PanelCommand { id: REVERT, title: "Undo Overterm’s Last Note Change…", key: None },
@@ -61,6 +62,7 @@ const ASK: &str = "notes.askAgent";
 const HISTORY: &str = "notes.gitHistory";
 const PRINT: &str = "notes.print";
 const EXPORT: &str = "notes.exportPDF";
+const LIVE: &str = "notes.livePreview";
 const REVERT: &str = "notes.revertLastChange";
 
 /// Opens a file at a line, from 0, wherever it is open already.
@@ -87,6 +89,9 @@ pub type ReadsFront = Rc<dyn Fn(&Workspace, &App) -> Option<Written>>;
 /// sheet, or into a file as a PDF.
 pub type Prints = Rc<dyn Fn(&Workspace, Option<PathBuf>, &mut Window, &mut Context<Workspace>)>;
 
+/// Has the text of the note in front drawn as what it says, or as it is written again.
+pub type TurnsLive = Rc<dyn Fn(&Workspace, &mut Window, &mut Context<Workspace>)>;
+
 /// What only the app can do with the files that are open.
 #[derive(Clone)]
 pub struct OpenFiles {
@@ -94,6 +99,7 @@ pub struct OpenFiles {
     pub changes: ChangesOpen,
     pub reads: ReadsFront,
     pub prints: Prints,
+    pub turns_live: TurnsLive,
 }
 
 /// The panel as a window has it.
@@ -161,6 +167,7 @@ impl Panel for NotesPanel {
                     OUTPUT => it.keep_output(window, cx),
                     ASK => it.ask_about_note(window, cx),
                     HISTORY => it.show_history(window, cx),
+                    LIVE => it.turn_live(window, cx),
                     PRINT => it.print(window, cx),
                     EXPORT => it.export(window, cx),
                     NEW => it.ask_new_note(None, None, window, cx),

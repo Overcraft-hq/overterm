@@ -2,7 +2,7 @@
 
 Issue-tracker #180 (Ali). 2 scenarios, 251 checks. How to read and change this file: [README](README.md).
 
-Sorted: kept 189 · kept (window) 0 · unit 61 · unit, to write 0 · dropped 1
+Sorted: kept 175 · kept (window) 0 · unit 75 · unit, to write 0 · dropped 1
 
 ## `notes` — 218 checks
 
@@ -25,7 +25,8 @@ Sorted: kept 189 · kept (window) 0 · unit 61 · unit, to write 0 · dropped 1
 | `quickNoteChecks` (E2ERunner+QuickNote) | 6 | unit | checks 3–6, 9–10 (the field, its choices, an empty line): `overterm-notes-view src/tests/keeping.rs::a_quick_line_goes_under_its_time_in_todays_note`, `overterm-notes-view src/tests/keeping.rs::a_quick_line_goes_into_the_branchs_note` |
 | `quickNoteChecks` (E2ERunner+QuickNote) | 2 | kept | checks 1–2, the command in the menu and in ⌘K: `notes::notes` |
 | `readingView` (E2ERunner+Notes) | 5 | unit | checks 18, 37–38, 40, 46 (a task ticked, drops into folders, a link's note written): `overterm-notes tests/notes.rs::a_task_is_ticked_where_it_is_now`, `overterm-notes tests/notes.rs::a_drop_goes_into_a_folder_or_nowhere`, `overterm-notes tests/made.rs::a_link_not_written_yet_is_made_where_it_is_then_found` |
-| `readingView` (E2ERunner+Notes) | 42 | kept | the reading view and Live Preview as drawn (the Rust notes have no Live Preview yet): `notes::notes` |
+| `readingView` (E2ERunner+Notes) | 14 | unit | checks 22–28, 31–32, 41 (what is hidden, shown on the caret's line, ticked, pressed): `overterm-editor src/tests/live.rs::markup_is_seen_where_the_caret_is`, `overterm-editor src/tests/live.rs::a_press_ticks_opens_or_places_the_caret`; checks 33–36 (the note opened, its text at the heading): `overterm-app src/host/tests/notes.rs::a_notes_text_is_in_live_preview` |
+| `readingView` (E2ERunner+Notes) | 28 | kept | the reading view and Live Preview as drawn: `notes::notes` |
 | `taskFilterChecks` (E2ERunner+Notes) | 2 | kept | `notes::notes` |
 | `readerFindChecks` (E2ERunner+NotesKeys) | 2 | unit | checks 1, 4, the bar shown and put away: `overterm-notes-view src/tests/reader.rs::words_are_found_in_it` |
 | `readerFindChecks` (E2ERunner+NotesKeys) | 2 | kept | checks 2–3, what the page finds (`overterm-notes-view tests/page.rs` asks the page itself): `notes::notes` |

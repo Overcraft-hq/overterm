@@ -12,6 +12,7 @@
 //! | `view` | it drawn, and its keys |
 //! | `lower` | the part under the tree drawn |
 //! | `reader` | the reading view: a note as Obsidian shows it, in the system's web view |
+//! | `links` | where a link of a note goes, from there and from its text |
 //! | `finding` | words looked for in it |
 //! | `render` | what its page is handed for a note (pure but for the notes it reads) |
 //! | `serve` | what the page may load: the app's own files and the vault's |
@@ -40,6 +41,7 @@ mod graph;
 mod graph_view;
 mod hub;
 mod keeping;
+mod links;
 mod lower;
 mod panel;
 mod quick;
@@ -59,7 +61,10 @@ pub use agents::{AgentWishes, ForAgents, Place, agent_feature};
 pub use finding::bind_keys;
 pub use graph::{GRAPH, GraphPanel};
 pub use hub::{Ground, Notes, Wishes};
-pub use panel::{ChangesOpen, NOTES, NotesPanel, OpenFiles, OpensAt, Prints, ReadsFront, Written};
+pub use links::{Goes, line_of};
+pub use panel::{
+    ChangesOpen, NOTES, NotesPanel, OpenFiles, OpensAt, Prints, ReadsFront, TurnsLive, Written,
+};
 pub use reader::{Reader, ReaderEvent};
 pub use render::Look as ReaderLook;
 

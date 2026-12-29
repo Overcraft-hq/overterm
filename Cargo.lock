@@ -5833,6 +5833,7 @@ dependencies = [
  "overterm-fonts",
  "overterm-git",
  "overterm-lsp",
+ "overterm-notes",
  "overterm-platform",
  "overterm-settings",
  "overterm-syntax",

@@ -1367,7 +1367,9 @@ its start, its middle and its end:
 gpui-kit; not the styled `gpui-component`), pinned exactly: it draws, scrolls,
 wraps, moves carets, and tells a screen reader. It is made for our GPUI and has
 our rope. Everything else is ours. `cargo doc -p overterm-editor --open` has
-the interface; it is one type, `EditorPane`.
+the interface; it is one type, `EditorPane`. What we use is our copy of it with
+one addition, a part of a line drawn as something else (`desktop/patched/README.md`:
+what is changed in it, and how it goes to a newer version).
 
 - **The view never edits.** It is read-only for good, so its own history never
   runs: a key goes to a command of ours, that to the `Buffer`, and what the
@@ -1408,6 +1410,26 @@ the interface; it is one type, `EditorPane`.
   - When a folder above is renamed, Linux tells nobody who watches the one
     below: the file is found gone at the next look, when its window is gone
     back to or it is saved.
+- **A note can be in Live Preview** (`live.rs`, `EditorPane::set_live_preview`): its
+  text drawn as what it says, and as it is written on the lines where a caret or a
+  selection is. What is drawn how is the notes' core's (`overterm_notes::live`), from
+  the whole text at every edit; the view conceals the markup and has the rest as
+  decorations.
+  - The text is never another, so a copy, a search, an undo and what an input method
+    composes are of what is written, and a row breaks where what is seen does.
+  - It is told to the view with the edit or the caret's move itself: no frame has the
+    line as it was. While the mouse's button is down nothing changes, or the letters
+    would move away under the pointer.
+  - A press on a task's box ticks it, an edit like any other; one on a link is the
+    owner's to follow (`EditorEvent::Follow`). On a line that is being written both are
+    letters.
+  - Headings are bold and coloured, not larger: the view has one height for all its
+    rows. A text over 256 KB, which comes to the view in pieces, is as it is written.
+  - No other text is any different: its list of what is concealed is empty, and 5 MB of
+    source take as long at every step as with the published view. The longest note that
+    is drawn so (256 KB, something in every line) takes 10 ms a key with its frame, and
+    6 ms when the caret goes to another line (`measure_live`); most of it is by its
+    length.
 - **Vim's keys** (`vim.rs`) are off unless `Options::vim` has the `VimMemory`
   the app's panes share, and `EditorPane::set_vim` switches them in an open
   one. Without them nothing listens, and nothing is slower.
@@ -3238,8 +3260,11 @@ Swift app where that is silent.
 - **`Scope` says which notes agents may reach**, by the path as written and as
   the disk has it, and `is_withheld` which notes keep themselves out.
 
-Not here: Live Preview's attributes. The panel, the reading view and the agents'
-tools are the desktop's, below.
+- **`live` says how a line is drawn in Live Preview**: which bytes of it are markup and
+  what stands in their place, its styles, and where its links go. A code block and the
+  properties are left as they are.
+
+The panel, the reading view and the agents' tools are the desktop's, below.
 
 On an M1 Max in release, with 10,000 made-up notes of 1.5 KB and 70,000 links:
 
@@ -3323,6 +3348,12 @@ temporary folder. No test and no measurement opens a person's vault.
   link is another; one that is wanted no more is stopped. What is typed finds a note by
   its name, ↑↓ go through what was found and Return opens it. It reads the vault only
   while it is on screen, as the panel does.
+- **A note's text is in Live Preview** where `notes.livePreview` says so, or the person
+  turned this one (`notes.livePreview`, the command). The app's `Document` tells the
+  editor so, for the notes of an open vault alone. What a link means is asked in one
+  place for its text and its reading view (`links.rs`); pressed in the text it opens the
+  other note's text, at the heading. The vault is read for that where no panel has it
+  read.
 - **A note is printed from its reading view**, which is brought first
   (`WebView::print`): in the system's own sheet, or as a PDF where the person says. It
   waits until the page has drawn the note as it is now.
@@ -3350,7 +3381,7 @@ temporary folder. No test and no measurement opens a person's vault.
 note, an embed, a diagram, a formula and a picture, runs nothing that the note
 brings, says what is pressed, and goes on paper as a PDF.
 
-Not here yet: Live Preview, canvases, drawings (a drawing that is
+Not here yet: a link in Live Preview to a line of the checkout's code, canvases, drawings (a drawing that is
 embedded too) and `notes_draw`.
 
 ## A cluster's lists

@@ -9,10 +9,10 @@ use gpui::{
     KeyBindingContextPredicate, Pixels, SharedString, Subscription, Task, Window, actions, div,
     prelude::*,
 };
-use overterm_editor::{EditorEvent, EditorPane, Options, Target, VimMemory, Whereabouts};
+use overterm_editor::{EditorEvent, EditorPane, NoteLink, Options, Target, VimMemory, Whereabouts};
 use overterm_field::{chosen, here};
 use overterm_layout::FilePlace;
-use overterm_notes_view::{Notes, Reader, ReaderEvent, ReaderLook, Written};
+use overterm_notes_view::{Goes, Notes, Reader, ReaderEvent, ReaderLook, Written};
 use overterm_platform::process::Processes;
 use overterm_preview::{Preview, PreviewPane, Readers, switch};
 use overterm_terminal::{Launch, TerminalSettings};
@@ -71,6 +71,13 @@ pub struct Document {
     was: Option<FilePlace>,
     /// The same, read and not written, at a heading or a block of it.
     is_read: Option<Option<String>>,
+    /// The same, to be written in.
+    is_written: Option<Option<String>>,
+    /// The heading or the block of its text to go to, once that is read.
+    heading: Option<String>,
+    /// Whether its text is drawn as what it says, as the person turned it here;
+    /// the settings' where they didn't.
+    is_live: Option<bool>,
     /// How the file it was saved to can be shown.
     looking: Option<Task<()>>,
     /// Of the vaults, another of which may be chosen.
@@ -107,6 +114,9 @@ impl Document {
                 if let Some(anchor) = document.is_read.take() {
                     document.read_at(anchor, window, cx);
                 }
+                if let Some(anchor) = document.is_written.take() {
+                    document.write_at(anchor, window, cx);
+                }
             });
         })
         .detach();
@@ -132,6 +142,9 @@ impl Document {
             awaited: None,
             was: None,
             is_read: None,
+            is_written: None,
+            heading: None,
+            is_live: None,
             looking: None,
             _vaults: vaults,
             focus: cx.focus_handle(),
@@ -224,6 +237,100 @@ impl Document {
         window.focus(&self.focus_handle(cx), cx);
     }
 
+    /// Its text, at a heading or a block of it: a link in another note's text was
+    /// followed. A file that has none is shown as it is.
+    pub fn write_at(
+        &mut self,
+        anchor: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.editor.is_none() && self.preview.is_none() {
+            self.is_written = Some(anchor);
+            return;
+        }
+        if self.kind.is_some_and(|kind| !kind.is_text) {
+            return;
+        }
+        if !self.shows_text {
+            self.show(true, window, cx);
+        }
+        self.heading = anchor;
+        self.go_to_heading(cx);
+        window.focus(&self.focus_handle(cx), cx);
+    }
+
+    fn go_to_heading(&mut self, cx: &mut Context<Self>) {
+        let Some(editor) = self.editor.clone().filter(|it| !it.read(cx).is_reading()) else {
+            return;
+        };
+        let Some(anchor) = self.heading.take() else { return };
+        let line = overterm_notes_view::line_of(&editor.read(cx).text().to_string(), &anchor);
+        editor.update(cx, |editor, cx| match line {
+            Some(line) => {
+                let file = self.file.clone();
+                editor.go_to(&Target::Line { file, line: line + 1, column: Some(1) }, cx);
+            }
+            None => editor.say(format!("“{anchor}” isn’t in the note."), cx),
+        });
+    }
+
+    /// Where a link of its text goes.
+    pub fn follow(&mut self, to: &NoteLink, window: &mut Window, cx: &mut Context<Self>) {
+        let goes = self.notes.update(cx, |it, cx| it.follow(&self.file, to, cx));
+        cx.spawn_in(window, async move |document, cx| {
+            let goes = goes.await;
+            here::update(&document, cx, |document, window, cx| document.go(goes, window, cx));
+        })
+        .detach();
+    }
+
+    fn go(&mut self, goes: Goes, window: &mut Window, cx: &mut Context<Self>) {
+        let here = window.window_handle().downcast::<Workspace>();
+        match goes {
+            Goes::Here(anchor) => {
+                self.heading = anchor;
+                self.go_to_heading(cx);
+            }
+            Goes::Note { file, anchor } => {
+                cx.defer(move |cx| crate::host::write_at(&file, anchor, here, cx));
+            }
+            Goes::Open(file) => {
+                cx.defer(move |cx| crate::host::go_to(&Target::File(file), here, cx));
+            }
+            Goes::Reveal(file) => cx.reveal_path(&file),
+            Goes::Out(address) => cx.open_url(&address),
+            Goes::Nowhere(why) => {
+                if let Some(editor) = &self.editor {
+                    editor.update(cx, |it, cx| it.say(why, cx));
+                }
+            }
+        }
+    }
+
+    /// Whether its text is drawn as what it says: a note's only.
+    fn draws_live(&self, cx: &App) -> bool {
+        self.is_note
+            && !self.notes.read(cx).is_base(&self.file, cx)
+            && self.is_live.unwrap_or_else(|| self.preferred.read(cx).is_on("notes.livePreview"))
+    }
+
+    fn tell_live(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let is_live = self.draws_live(cx);
+        if let Some(editor) = &self.editor {
+            editor.update(cx, |it, cx| it.set_live_preview(is_live, window, cx));
+        }
+    }
+
+    /// For this note, as long as it is open; its text is brought for it.
+    pub fn turn_live(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.is_live = Some(!self.shows_text || !self.draws_live(cx));
+        if !self.shows_text {
+            self.show(true, window, cx);
+        }
+        self.tell_live(window, cx);
+    }
+
     /// Another vault may have been opened, or this one closed.
     fn look_for_vault(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let is_note = self.notes.read(cx).is_note(&self.file, cx);
@@ -237,6 +344,7 @@ impl Document {
             }
             self.reader = None;
         }
+        self.tell_live(window, cx);
         cx.notify();
     }
 
@@ -333,6 +441,7 @@ impl Document {
             editor.prefer(&options, window, cx);
             editor.set_look(look, cx);
         });
+        self.tell_live(window, cx);
     }
 
     fn show(&mut self, text: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -508,11 +617,15 @@ impl Document {
             if matches!(event, EditorEvent::Opened | EditorEvent::Changed) {
                 document.tell_reader(cx);
             }
+            if matches!(event, EditorEvent::Opened) {
+                document.go_to_heading(cx);
+            }
             cx.emit(event.clone());
         })
         .detach();
         Terraforms::follow(&self.terraforms, &editor, cx);
         self.editor = Some(editor);
+        self.tell_live(window, cx);
     }
 
     /// For a press on how it stands with the program beside the file's server.
@@ -534,6 +647,7 @@ impl Document {
                 document.is_note = document.notes.read(cx).is_note(&document.file, cx);
                 let is_text = kind.is_none() && !document.is_note;
                 document.show(document.shows_text || is_text, window, cx);
+                document.tell_live(window, cx);
             });
         }));
     }

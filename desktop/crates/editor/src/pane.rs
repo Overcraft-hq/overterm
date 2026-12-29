@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext as _, Bounds, Context, DispatchPhase, Entity,
-    EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton, MouseDownEvent,
+    EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton, MouseDownEvent, MouseUpEvent,
     NavigationDirection, Pixels, Render, Role, ScrollEvent, SharedString, Subscription, Task,
     WeakEntity, Window, canvas, div, prelude::*, px, relative,
 };
@@ -14,6 +14,7 @@ use gpui_base::input::{
     Editor, EditorState, GutterColumn, InputAccessibility, InputEditorStyle, MoveToEnd, SelectAll,
     SelectToEnd, TabSize,
 };
+use overterm_notes::live::To;
 use overterm_platform::watch::Watchers;
 use overterm_platform::{Folder, Platform};
 use overterm_syntax::Language;
@@ -37,6 +38,7 @@ use crate::history::History;
 use crate::hover::{Hover, Pointer};
 use crate::input::{Composing, Typing};
 use crate::keys;
+use crate::live::Live;
 use crate::look::Look;
 use crate::marks::Marks;
 use crate::menu::Menu;
@@ -182,6 +184,8 @@ pub enum EditorEvent {
     OfferRunnables,
     /// A page to show, by its address.
     Link(SharedString),
+    /// A link of a note in Live Preview was pressed on.
+    Follow(To),
     /// None is left, the text is saved, and the person says it is what they
     /// want of the merge. Git hears of it from the owner, if it was offered
     /// ([`EditorPane::offer_mark_resolved`]).
@@ -240,6 +244,7 @@ pub struct EditorPane {
     pub(crate) marks: Marks,
     pub(crate) merging: Merging,
     pub(crate) blamed: Blamed,
+    pub(crate) live: Live,
     pub(crate) folds: Folds,
     pub(crate) room: Room,
     pub(crate) looked_for: Query,
@@ -403,6 +408,7 @@ impl EditorPane {
             marks: Marks::default(),
             merging: Merging::default(),
             blamed: Blamed::default(),
+            live: Live::default(),
             folds: Folds::default(),
             room: Room::default(),
             looked_for: Query::default(),
@@ -586,6 +592,7 @@ impl EditorPane {
         self.seen = self.places(cx);
         self.vim_looks(cx);
         self.dress(cx);
+        self.live_reads(cx);
         self.parse(cx);
         self.breadcrumb = Breadcrumb::default();
         self.breadcrumb_asks(cx);
@@ -723,6 +730,9 @@ impl EditorPane {
                 search.forget_marks();
             }
             self.forget_highlight_marks();
+            if self.is_live_preview() {
+                self.live_draws(cx);
+            }
             self.dress(cx);
             cx.notify();
         }
@@ -865,7 +875,17 @@ impl EditorPane {
                         by_bar.read(cx).aim_ends();
                     }
                 });
+                if pane.read(cx).is_live_preview() {
+                    let pane = pane.clone();
+                    window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+                        // After the view, which selects up to here.
+                        if phase == DispatchPhase::Bubble {
+                            pane.update(cx, |pane, cx| pane.live_released(cx));
+                        }
+                    });
+                }
                 Self::paint_problems(&pane, window, cx);
+                Self::paint_live(&pane, window, cx);
                 Self::paint_link(&pane, window, cx);
                 Self::paint_cursors(&pane, window, cx);
                 Self::mind_popups(&pane, window, cx);

@@ -19,7 +19,7 @@ use jiff::ZonedDateTime;
 use overterm_field::edit::Find;
 use overterm_field::here;
 use overterm_notes::index::Index;
-use overterm_notes::names;
+use overterm_notes::live::To;
 use overterm_notes::parser;
 use overterm_notes::vault::{Kind, Vault, title};
 use overterm_webview::{Own, Place, WebView, quoted};
@@ -29,6 +29,7 @@ use serde_json::Value;
 use crate::book::{Book, lets_go};
 use crate::finding::{FindNext, FindPrevious, Finding, PLACE};
 use crate::hub::Notes;
+use crate::links::{self, Goes};
 use crate::render::{self, Drawing, Look};
 use crate::{remote, serve};
 
@@ -343,8 +344,7 @@ impl Reader {
 
     /// The vault as it was last read, and what it calls the note.
     fn known(&self, cx: &App) -> Option<(Arc<Vault>, Arc<Index>, String)> {
-        let book = self.book.as_ref()?.0.read(cx);
-        Some((book.vault.clone()?, book.index.clone(), book.path_of(&self.file)?))
+        links::known(&self.book.as_ref()?.0, &self.file, cx)
     }
 
     /// Draws the note when it isn't as it is drawn, off this thread.
@@ -481,10 +481,10 @@ impl Reader {
         }
         if let Some(target) = word("open") {
             let is_markdown = said.get("markdown") == Some(&Value::Bool(true));
-            return self.follow(&target, anchor, is_markdown, cx);
+            return self.follow(&To::Note { target, anchor, is_markdown }, cx);
         }
         if let Some(address) = word("external") {
-            return self.go_out(&address, cx);
+            return self.go(links::out(&address), cx);
         }
         if let Some(code) = word("code").filter(|it| it.chars().count() <= LONGEST_CODE) {
             // Only what the vault has: a checkout's file is the terminal's to open.
@@ -521,85 +521,31 @@ impl Reader {
         );
     }
 
-    /// A link out: the web, mail, Obsidian's own. Another program's scheme, in a
-    /// note that an agent or a shared vault brought, isn't opened.
-    fn go_out(&mut self, address: &str, cx: &mut Context<Self>) {
-        let scheme = address.split(':').next().unwrap_or_default().to_ascii_lowercase();
-        if ["http", "https", "mailto", "obsidian"].contains(&scheme.as_str()) {
-            cx.open_url(address);
-        } else {
-            self.say(
-                format!(
-                    "Overterm doesn't open “{scheme}” links from a note — only web, mail and Obsidian links."
-                ),
-                cx,
-            );
-        }
-    }
-
-    /// A link of the note: to a place in it, to another file, or to a note that
-    /// nobody has written yet, which is made where the link then finds it.
-    fn follow(
-        &mut self,
-        target: &str,
-        anchor: Option<String>,
-        is_markdown: bool,
-        cx: &mut Context<Self>,
-    ) {
-        let Some((vault, index, path)) = self.known(cx) else { return };
-        if target.is_empty() {
-            return anchor.iter().for_each(|it| self.go_to(it, cx));
-        }
-        let resolver = index.resolver();
-        let found = match is_markdown {
-            true => render::of_markdown(target, &path, resolver),
-            false => resolver.resolve(target, &path).cloned(),
-        };
-        if let Some(found) = found {
-            return self.open(&found, anchor, cx);
-        }
-        // A picture that isn't there is no note to write.
-        if !matches!(Kind::of(target), Kind::Note | Kind::Other) {
-            return self.say(format!("“{target}” isn’t in the vault."), cx);
-        }
-        let folder = names::folder(&path);
-        let named = if is_markdown && !folder.is_empty() {
-            names::standardized(&format!("{folder}/{target}"))
-        } else {
-            Some(target.to_owned())
-        };
-        let Some(named) = named else {
-            return self.say(format!("“{target}” isn’t in the vault."), cx);
-        };
-        let name = target.to_owned();
-        let making =
-            cx.background_executor().spawn(async move { vault.linked_note(&named, &path) });
+    /// A link of the note.
+    fn follow(&mut self, to: &To, cx: &mut Context<Self>) {
+        let Some((book, _)) = &self.book else { return };
+        let goes = links::goes(book, &self.file, to, cx);
         cx.spawn(async move |this, cx| {
-            let made = making.await;
-            let _ = this.update(cx, |this, cx| match made {
-                Ok(made) => {
-                    if let Some((book, _)) = &this.book {
-                        book.update(cx, |it, cx| it.read_again(cx));
-                    }
-                    this.open(&made.path, anchor, cx);
-                }
-                Err(why) => this.say(format!("“{name}” couldn't be made: {why}"), cx),
-            });
+            let goes = goes.await;
+            let _ = this.update(cx, |this, cx| this.go(goes, cx));
         })
         .detach();
     }
 
     fn open(&mut self, path: &str, anchor: Option<String>, cx: &mut Context<Self>) {
-        let Some((vault, _, own)) = self.known(cx) else { return };
-        if path == own {
-            return anchor.iter().for_each(|it| self.go_to(it, cx));
+        if let Some((vault, _, own)) = self.known(cx) {
+            self.go(links::to_path(&vault, &own, path, anchor), cx);
         }
-        let Ok(file) = vault.place(path) else { return };
-        match Kind::of(path) {
-            Kind::Note => cx.emit(ReaderEvent::Read { file, anchor }),
-            // Another program than the person's own may not be started by a note.
-            Kind::Folder | Kind::Other => cx.reveal_path(&file),
-            _ => cx.emit(ReaderEvent::Open(file)),
+    }
+
+    fn go(&mut self, goes: Goes, cx: &mut Context<Self>) {
+        match goes {
+            Goes::Here(anchor) => anchor.iter().for_each(|it| self.go_to(it, cx)),
+            Goes::Note { file, anchor } => cx.emit(ReaderEvent::Read { file, anchor }),
+            Goes::Open(file) => cx.emit(ReaderEvent::Open(file)),
+            Goes::Reveal(file) => cx.reveal_path(&file),
+            Goes::Out(address) => cx.open_url(&address),
+            Goes::Nowhere(why) => self.say(why, cx),
         }
     }
 

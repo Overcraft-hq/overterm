@@ -320,6 +320,11 @@ impl Host for Editing {
                     document.update(cx, |it, cx| it.print(to, window, cx));
                 }
             }),
+            turns_live: Rc::new(|workspace, window, cx| {
+                if let Some(document) = workspace.front_item().and_then(document_of) {
+                    document.update(cx, |it, cx| it.turn_live(window, cx));
+                }
+            }),
         };
         let notes = NotesPanel::new(self.notes.clone(), open, window, cx);
         let reviews = review.clone();
@@ -645,6 +650,7 @@ fn listen(
             let file = document.read(cx).file().to_owned();
             workspace.offer_runnables(&file, window, cx);
         }
+        EditorEvent::Follow(to) => document.update(cx, |it, cx| it.follow(to, window, cx)),
         EditorEvent::Link(address) => cx.open_url(address),
         EditorEvent::HelperPressed => match document.read(cx).press(cx) {
             Some(Pressed::Goes(target)) => {
@@ -1093,6 +1099,18 @@ pub fn read_at(
 ) {
     go_to_and(&Target::File(file.to_owned()), here, cx, |document, window, cx| {
         document.read_at(anchor, window, cx);
+    });
+}
+
+/// The same, in its text: a link in another note's text was followed.
+pub fn write_at(
+    file: &Path,
+    anchor: Option<String>,
+    here: Option<WindowHandle<Workspace>>,
+    cx: &mut App,
+) {
+    go_to_and(&Target::File(file.to_owned()), here, cx, |document, window, cx| {
+        document.write_at(anchor, window, cx);
     });
 }
 

@@ -4,6 +4,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use gpui::{TestAppContext, VisualTestContext};
+use overterm_editor::{EditorEvent, NoteLink};
 use overterm_notes_view::Written;
 use overterm_window::{AskPanel, ShowPanel};
 
@@ -146,8 +147,62 @@ fn the_panels_lines_are_the_texts(cx: &mut TestAppContext) {
     for (line, at) in [(2, 8), (0, 0), (1, 4)] {
         window.update(cx, |_, window, cx| open_at(&file, line, window, cx)).unwrap();
         cx.run_until_parked();
-        assert_eq!(editor.read_with(cx, |it, cx| it.selections(cx)), [at..at]);
+        let caret = editor.read_with(cx, |it, cx| it.selections(cx)[0].clone());
+        assert_eq!(caret, at..at);
     }
+}
+
+/// The vault's notes are drawn as what they say, and a link pressed in one opens the
+/// other where it says; a file outside it is as it is written.
+#[gpui::test]
+fn a_notes_text_is_in_live_preview(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let vault = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let plan = "# One\n\n# Goals\nit\n";
+    std::fs::write(vault.path().join("Plan.md"), plan).unwrap();
+    let editing = cx.update(Editing::isolated);
+    editing.notes.update(cx, |it, cx| it.choose(vault.path(), cx));
+    let mut opened = Vec::new();
+    for (folder, is_note) in [(&vault, true), (&elsewhere, false)] {
+        let file = folder.path().join("Idea.md");
+        std::fs::write(&file, "see [[Plan#Goals]]\nend\n").unwrap();
+        let window = open_of(&editing, file, cx);
+        let document = front(window, cx);
+        until(cx, |cx| document.read_with(cx, |it, _| it.editor().is_some()));
+        let editor = super::editor(window, cx);
+        is_read(&editor, cx);
+        until(cx, |cx| editor.read_with(cx, |it, _| it.is_live_preview() == is_note));
+        opened.push((window, document, editor));
+    }
+    let (window, document, editor) = opened.swap_remove(0);
+
+    // As the person turns it, whatever the settings go on to say.
+    let turn = |cx: &mut TestAppContext| {
+        window.update(cx, |_, w, cx| document.update(cx, |it, cx| it.turn_live(w, cx))).unwrap();
+        editor.read_with(cx, |it, _| it.is_live_preview())
+    };
+    assert!(!turn(cx));
+    window
+        .update(cx, |_, w, cx| document.update(cx, |it, cx| it.prefer(&editing.settings, w, cx)))
+        .unwrap();
+    assert!(!editor.read_with(cx, |it, _| it.is_live_preview()));
+    assert!(turn(cx));
+
+    let to =
+        NoteLink::Note { target: "Plan".into(), anchor: Some("Goals".into()), is_markdown: false };
+    editor.update(cx, |_, cx| cx.emit(EditorEvent::Follow(to)));
+    let goals = plan.find("# Goals").unwrap();
+    until(cx, |cx| {
+        let shown = front(window, cx);
+        let editor = shown.read_with(cx, |it, _| it.editor().cloned());
+        let is_plan = shown.read_with(cx, |it, _| it.file().ends_with("Plan.md"));
+        let at = editor.map(|it| it.read_with(cx, |it, cx| it.selections(cx)[0].clone()));
+        is_plan && at == Some(goals..goals)
+    });
+    let shown = front(window, cx);
+    assert!(shown.read_with(cx, |it, _| it.shows_text()), "to be written in");
 }
 
 /// What is handed to an agent is what is open, saved or not.

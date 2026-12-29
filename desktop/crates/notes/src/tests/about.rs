@@ -17,12 +17,12 @@ impl Stage {
     }
 
     /// As the menu does.
-    fn runs(&mut self, command: &'static str) {
+    pub fn runs(&mut self, command: &'static str) {
         let panel = NotesPanel(self.panel(|_, _, cx| cx.entity()));
         self.window(|_, window, cx| panel.run(command, window, cx));
     }
 
-    fn failed(&mut self) -> Option<String> {
+    pub fn failed(&mut self) -> Option<String> {
         self.panel(|it, _, _| it.failed.take())
     }
 

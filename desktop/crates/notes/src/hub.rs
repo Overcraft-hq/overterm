@@ -5,15 +5,17 @@
 use std::path::Path;
 use std::rc::Rc;
 
-use gpui::{App, AppContext as _, Context, Entity, EventEmitter, WeakEntity, WindowId};
+use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Task, WeakEntity, WindowId};
 use overterm_git::program::Git;
 use overterm_net::Net;
+use overterm_notes::live::To;
 use overterm_notes::obsidian;
 use overterm_notes::undo::Kept;
 use overterm_notes::vault::Kind;
 use overterm_platform::{Folder, Platform};
 
 use crate::book::Book;
+use crate::links::{self, Goes, Looking};
 
 /// Where the texts from before a change are kept, in Overterm's own folder.
 const CHANGES: &str = "NoteChanges";
@@ -139,6 +141,26 @@ impl Notes {
     /// Whether a file is a note or a base, which can be read as Obsidian shows it.
     pub fn is_note(&self, file: &Path, cx: &App) -> bool {
         self.book_of(file, cx).is_some()
+    }
+
+    /// Where a link in the text of an open note goes. Its vault is read for that
+    /// where nothing has it read.
+    pub fn follow(&mut self, file: &Path, to: &To, cx: &mut Context<Self>) -> Task<Goes> {
+        let book = match (to, self.book_of(file, cx)) {
+            (To::Address(address), _) => return Task::ready(links::out(address)),
+            (_, None) => return Task::ready(Goes::Nowhere("Its vault is closed.".into())),
+            (_, Some(book)) => book,
+        };
+        let looking = Looking::new(book.clone(), cx);
+        let known = book.update(cx, |it, cx| it.is_known(looking.entity_id(), cx));
+        let (file, to) = (file.to_owned(), to.clone());
+        cx.spawn(async move |_, cx| {
+            // Or nobody told: then it says itself what it knows.
+            let _ = known.await;
+            let goes = cx.update(|cx| links::goes(&book, &file, &to, cx)).await;
+            drop(looking);
+            goes
+        })
     }
 
     /// Has a window's panel show a tag's notes.

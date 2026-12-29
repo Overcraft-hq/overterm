@@ -106,6 +106,8 @@ pub struct Handed {
     pub reviews: RefCell<Vec<(PathBuf, Source)>>,
     /// To print what is in front.
     pub prints: RefCell<Vec<Option<PathBuf>>>,
+    /// How often the note in front was turned to Live Preview, or back.
+    pub turned: Cell<usize>,
     pub graph: RefCell<Option<Entity<GraphView>>>,
 }
 
@@ -159,12 +161,13 @@ impl Host for Scripted {
             let text = typed.or_else(|| fs::read_to_string(&file).ok())?;
             Some(Written { text, selected: handed.selected.borrow().clone() })
         };
-        let printing = self.handed.clone();
+        let (printing, turned) = (self.handed.clone(), self.handed.clone());
         let files = OpenFiles {
             opens: Rc::new(opens),
             changes: Rc::new(changes),
             reads: Rc::new(reads),
             prints: Rc::new(move |_, to, _, _| printing.prints.borrow_mut().push(to)),
+            turns_live: Rc::new(move |_, _, _| turned.turned.set(turned.turned.get() + 1)),
         };
         let panel = NotesPanel::new(self.hub.clone(), files, window, cx);
         let handed = self.handed.clone();

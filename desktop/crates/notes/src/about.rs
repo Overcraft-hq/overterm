@@ -32,6 +32,14 @@ impl Shown {
         self.hub.read(cx).book_of(file, cx)?.read(cx).path_of(file)
     }
 
+    pub fn turn_live(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.front_note(cx).is_none_or(|it| Kind::of(&it) != Kind::Note) {
+            return self.tell(NO_NOTE.to_owned(), window, cx);
+        }
+        let turns = self.files.turns_live.clone();
+        self.ask(window, cx, move |it, window, cx| turns(it, window, cx));
+    }
+
     /// The note in front, where there is a page to print it from.
     fn printable(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<String> {
         let why = match self.front_note(cx).filter(|it| Kind::of(it) == Kind::Note) {

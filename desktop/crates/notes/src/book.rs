@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures::StreamExt as _;
-use futures::channel::mpsc;
+use futures::channel::{mpsc, oneshot};
 use gpui::{Context, Entity, EntityId, Task};
 use overterm_notes::index::{Index, Update};
 use overterm_notes::vault::{Tree, Vault};
@@ -58,6 +58,8 @@ pub struct Book {
     pub deaf: Option<String>,
     pub(crate) shown: HashSet<EntityId>,
     reading: Option<Task<()>>,
+    /// Who waits for the reading that goes on.
+    awaited: Vec<oneshot::Sender<()>>,
     /// Something changed while it was read, or since.
     is_stale: bool,
     hearing: Option<Hearing>,
@@ -91,6 +93,7 @@ impl Book {
             deaf: None,
             shown: HashSet::new(),
             reading: None,
+            awaited: Vec::new(),
             is_stale: false,
             hearing: None,
             #[cfg(test)]
@@ -141,7 +144,20 @@ impl Book {
         } else if self.shown.remove(&panel) && self.shown.is_empty() {
             self.stop_following(cx);
             (self.reading, self.is_stale) = (None, false);
+            self.awaited.clear();
         }
+    }
+
+    /// Done when what is known of the vault is what is there now: at once while
+    /// somebody has it read, or else after the reading that showing it starts.
+    pub fn is_known(&mut self, looks: EntityId, cx: &mut Context<Self>) -> oneshot::Receiver<()> {
+        let is_known = !self.shown.is_empty() && (self.vault.is_some() || self.problem.is_some());
+        self.show(looks, true, cx);
+        let (tell, told) = oneshot::channel();
+        if !is_known {
+            self.awaited.push(tell);
+        }
+        told
     }
 
     /// Reads what changed, and once more when something changes meanwhile.
@@ -193,6 +209,7 @@ impl Book {
     }
 
     fn found(&mut self, found: Result<Found, String>, cx: &mut Context<Self>) {
+        let awaited = std::mem::take(&mut self.awaited);
         match found {
             Ok(Found { vault, tree, update }) => {
                 Arc::make_mut(&mut self.index).take(update);
@@ -209,6 +226,9 @@ impl Book {
                 self.problem = Some(why);
                 self.stop_following(cx);
             }
+        }
+        for one in awaited {
+            let _ = one.send(());
         }
         cx.notify();
     }
