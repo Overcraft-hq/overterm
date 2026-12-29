@@ -44,6 +44,7 @@ pub mod server_text;
 pub mod sql;
 pub mod sql_schema_change;
 pub mod sql_target;
+pub mod storage_copy;
 pub mod store;
 pub mod transactions;
 pub mod tunnel;

@@ -21,6 +21,8 @@ regex.workspace = true
 ring.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+# DeleteObjects' Content-MD5, as S3 asks.
+md-5.workspace = true
 getrandom.workspace = true
 # A password's length as Swift counts it: characters a person sees.
 unicode-segmentation.workspace = true

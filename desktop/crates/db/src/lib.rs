@@ -15,6 +15,8 @@
 //! | `redis` | a Redis database's keys, SCANned a page at a time, a key read in the console |
 //! | `server` | a connection's Server page: its tabs, read only while shown |
 //! | `users` | a connection's users and grants, a change asked first, sent once |
+//! | `storage` | a bucket's files: browsed, shown, uploaded, downloaded, copied, deleted |
+//! | `storage_ask` | what a bucket's writes ask first (pure) |
 //! | `tail` | a Kafka topic followed as a log after TAIL, never as a consumer group |
 //! | `statements` | what the page writes (a table's rows) and asks before a run (pure) |
 //! | `sheet` | the form, over the window; its secrets kept in memory until Save |
@@ -48,6 +50,7 @@ mod session;
 mod sheet;
 mod statements;
 mod storage;
+mod storage_ask;
 mod tail;
 #[cfg(test)]
 mod tests;
