@@ -4062,7 +4062,7 @@ cluster, kind and namespaces it looks at.
   nothing may be changed there. No environment is in it, no ConfigMap and no Secret, and of
   what nothing is wrong with nothing is asked. A chart isn't handed over yet.
 - **It reads, and changes an object only after a yes** (`changing`; "Changing something in a
-  cluster"). No shell and no port forward yet. Each of their keys, and each line of a row's
+  cluster"). No port forward yet. Each of its keys, and each line of a row's
   menu, is there, greyed, and says why (`keys`). So does what isn't built yet.
 - **Production is what the person marked** in `kubernetes.contexts`, and nothing else is
   called so. Without a mark a context is local by its name (kind, minikube…), or remote.
@@ -4078,8 +4078,22 @@ cluster, kind and namespaces it looks at.
   cluster, user, namespace. It comes first in that terminal's `KUBECONFIG`, before the
   person's own files, where the server and the credentials stay. The variable is set in the
   words of the shell after it has read its own files, which may set one too. For production
-  it asks first. Nothing says of the tab that it is pinned, so one that is opened again after
-  a start is a plain one.
+  it asks first. The pane's bar says which context it is, and PRODUCTION in red, by the marks
+  as they are now (`Clusters::word_of`). One that is opened again after a start is a plain one,
+  and its bar says nothing.
+- **A pod is entered in such a terminal** (`terminal`; `overterm_kube::inside`): `e` runs
+  `kubectl exec -it … -- sh -c '…'`, which takes bash where the container has it, and `A`
+  `kubectl attach -it …`, both with `--context` and `-n` though the terminal is pinned. The
+  terminal stays pinned after they end.
+  - Before that the cluster is asked whether the person may (`create pods/exec`,
+    `pods/attach`), and the pod for its containers. Of several the person picks one, the one
+    that `kubectl` would take first; those that ran before it and debug containers aren't
+    offered.
+  - On production, and where the mark can't be read, it is asked first: once for each pod, and
+    for a shell and an attach apart, for as long as the app runs.
+  - It changes no object, so a read-only context has it; `shells: false` takes it away.
+  - No agent has a tool for it. On Windows it can't be reached, since the page lists no pods
+    there; `kubectl exec` needs no socket and the line is quoted for PowerShell too.
 - **What it remembers** is which context and which namespaces of each, in a file of its own,
   and each kind's columns and sort and the detail's width, which the window keeps as every
   page's (`remembered`): names and no more.

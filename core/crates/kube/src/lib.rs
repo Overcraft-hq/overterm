@@ -19,13 +19,14 @@
 //! 4. A [`change`] of one object is asked about with [`Ways::asks`] and done with
 //!    [`Ways::change`], by a proxy that lets nothing else through.
 //!
-//! A terminal goes to one context by a [`pin`].
+//! A terminal goes to one context by a [`pin`], and in it `kubectl` goes [`inside`] a pod.
 
 pub mod change;
 mod client;
 mod context;
 mod files;
 mod gitops;
+pub mod inside;
 mod kubeconfig;
 mod kubectl;
 pub mod pin;

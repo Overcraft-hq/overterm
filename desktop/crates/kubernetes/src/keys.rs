@@ -1,10 +1,11 @@
 //! The page's keys: what each does, and why one doesn't yet.
 
 use overterm_kube::change::Act;
+use overterm_kube::inside::Inside;
 
 /// Why nothing is changed by some of them.
 pub const NO_WRITES: &str = "This version can't do this yet: nothing is changed by it.";
-const NO_TABS: &str = "This version opens no tab in a cluster: no shell, no attach, no kubectl.";
+const NO_TABS: &str = "This version follows no log in a tab yet: the pod's Logs do.";
 const NO_FORWARDS: &str = "Port forwards aren't in this version yet.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,8 +52,8 @@ pub const KEYS: &[Key] = &[
     key("⇥", "GitOps: to the objects of an app that is open, and back"),
     key("G", "GitOps: group by tool, source, owner or destination"),
     not("t", "Follow the pod's log in a tab", NO_TABS),
-    not("e", "Shell in a tab", NO_TABS),
-    not("A", "Attach in a tab", NO_TABS),
+    key("e", "Shell in a tab — on production asked first"),
+    key("A", "Attach in a tab — on production asked first"),
     not("f", "Port-forward", NO_FORWARDS),
     not("F", "Quick Forward", NO_FORWARDS),
     not("o", "Open a forward in the browser column", NO_FORWARDS),
@@ -94,6 +95,15 @@ pub fn act(sign: &str) -> Option<Act> {
         "+" | "-" | "=" => Some(Act::Scale),
         "y" => Some(Act::Apply),
         "⌫" => Some(Act::Delete),
+        _ => None,
+    }
+}
+
+/// How a key goes into a pod.
+pub fn inside(sign: &str) -> Option<Inside> {
+    match sign {
+        "e" => Some(Inside::Shell),
+        "A" => Some(Inside::Attach),
         _ => None,
     }
 }

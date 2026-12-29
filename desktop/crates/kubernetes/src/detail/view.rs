@@ -168,7 +168,10 @@ impl Page {
         let verbs = keys::verbs(&of).map(|(label, sign)| {
             let why = match keys::act(sign) {
                 Some(act) => self.why_not(act, std::slice::from_ref(place), cx),
-                None => keys::find(sign).and_then(|key| key.why).map(ToOwned::to_owned),
+                None => match keys::inside(sign) {
+                    Some(inside) => self.why_not_inside(inside, std::slice::from_ref(place), cx),
+                    None => keys::find(sign).and_then(|key| key.why).map(ToOwned::to_owned),
+                },
             };
             let verb = match why {
                 Some(why) => crate::view::greyed(label, label, why, theme),

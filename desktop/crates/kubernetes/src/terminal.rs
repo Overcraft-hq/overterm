@@ -1,13 +1,72 @@
 //! A terminal whose plain `kubectl` goes to one context ([`pin`]), whatever the person's
-//! current one is. What is typed there is theirs: nothing here reaches into it.
+//! current one is, and a pod's container entered in one ([`Inside`]). What is typed there is
+//! theirs: nothing here reaches into it.
 
-use gpui::{Context as Cx, Window};
+use std::collections::HashMap;
+
+use gpui::{App, Context as Cx, Entity, EntityId, Window};
 use overterm_kube::Context;
+use overterm_kube::inside::{Entry, Inside};
 use overterm_kube::pin::{self, Pin};
-use overterm_window::{Confirmation, Corner};
+use overterm_kube_detail::object::Place;
+use overterm_window::{Confirmation, Corner, Word, WordIs};
 
-use crate::page::Page;
+use crate::changing::{BUSY, OFF, ONE, WRITTEN, in_context};
+use crate::clusters::Clusters;
+use crate::page::{Over, Page};
 use crate::panel::Typed;
+use crate::picker::Picker;
+
+const NO_POD: &str = "Only a pod has a terminal of its own: open one of its pods.";
+const MOVED: &str = "Nothing was opened: the page went elsewhere while it was checked.";
+
+/// What is known of the terminals of a context, for as long as the app runs.
+#[derive(Default)]
+pub struct Pinned {
+    /// The context of each, by its name.
+    of: HashMap<EntityId, String>,
+    /// The pods that a person said yes to on production: each is asked about once.
+    entered: Vec<(Context, Place, Inside)>,
+}
+
+impl Pinned {
+    fn has_entered(&self, entry: &Entry) -> bool {
+        self.entered.iter().any(|(context, place, inside)| {
+            context.name == entry.context.name
+                && context.is_same_way(&entry.context)
+                && (place, *inside) == (&entry.place, entry.inside)
+        })
+    }
+}
+
+impl Clusters {
+    /// `terminal` goes to `context` from now on.
+    pub fn pins<T: 'static>(&mut self, terminal: &Entity<T>, context: String, cx: &mut Cx<Self>) {
+        let id = terminal.entity_id();
+        self.terminals.of.insert(id, context);
+        let gone = move |this: &mut Self, _: &mut T, _: &mut Cx<Self>| {
+            this.terminals.of.remove(&id);
+        };
+        cx.observe_release(terminal, gone).detach();
+    }
+
+    /// What the bar of a terminal says of where its `kubectl` goes, by the marks as they are
+    /// now.
+    pub fn word_of(&self, terminal: EntityId) -> Option<Word> {
+        let name = self.terminals.of.get(&terminal)?;
+        let context = self.contexts.get(name);
+        let is_production = context.is_some_and(Context::is_as_production);
+        let title = context.map_or(&**name, Context::title);
+        let goes = format!("A plain kubectl in this terminal goes to {name}");
+        let (word, says) = if is_production {
+            (format!("{title} · PRODUCTION"), format!("{goes}, which is production."))
+        } else {
+            (title.to_owned(), format!("{goes}."))
+        };
+        let is = if is_production { WordIs::Warns } else { WordIs::Quiet };
+        Some(Word { word: word.into(), says: says.into(), is })
+    }
+}
 
 impl Page {
     /// Opens one in `context`; where that is marked as production, once the person said yes.
@@ -22,37 +81,161 @@ impl Page {
             names.next().filter(|_| names.next().is_none()).map(ToOwned::to_owned)
         });
         let namespace = alone.or_else(|| found.opens_in().map(ToOwned::to_owned));
-        if !found.is_production() {
-            return self.open_terminal(found, namespace, window, cx);
+        if !found.is_as_production() {
+            return self.open_terminal(found, namespace, None, window, cx);
         }
         let place = namespace.as_ref().map(|it| format!(", namespace {it}")).unwrap_or_default();
         let goes = format!(
             "A plain kubectl, helm or k9s in the new tab goes to {context}{place} — with your own \
              credentials and rights. Nothing Overterm checks reaches into a terminal."
         );
+        let at = namespace.as_ref().map_or("no namespace".into(), |it| format!("namespace {it}"));
         let asks = Confirmation {
             title: "Open a terminal pinned to production?".into(),
-            scope: Some(found.title().to_owned().into()),
-            is_grave: true,
             lines: vec![goes.into(), "Your current context stays as it is.".into()],
             button: format!("Open Terminal in {}", found.title()).into(),
-            ..Confirmation::default()
+            ..in_context(&found, &at)
         };
         let page = cx.weak_entity();
-        let answered = move |yes: bool, window: &mut Window, cx: &mut gpui::App| {
+        let answered = move |yes: bool, window: &mut Window, cx: &mut App| {
             if yes {
-                let _ = page.update(cx, |it, cx| it.open_terminal(found, namespace, window, cx));
+                let _ =
+                    page.update(cx, |it, cx| it.open_terminal(found, namespace, None, window, cx));
             }
         };
         let _ = self.window.update(cx, |it, cx| it.confirm(asks, answered, window, cx));
     }
 
+    // Into a pod.
+
+    /// Why nobody goes into those, as far as it is known without asking.
+    pub fn why_not_inside(&self, inside: Inside, places: &[Place], cx: &App) -> Option<String> {
+        let looks = self.looks.as_ref()?;
+        match places {
+            [] => return Some("Nothing is selected.".into()),
+            [one] if one.is_pod() => {}
+            [_] => return Some(NO_POD.into()),
+            _ => return Some(ONE.into()),
+        }
+        if let Some(why) = inside.refused(&looks.context) {
+            return Some(why.into());
+        }
+        let ways = self.clusters.read(cx).ways()?;
+        ways.refused_inside(&looks.context, inside, &places[0])
+    }
+
+    /// `e` and `A`: into the open pod, or the one that is selected.
+    pub fn enter_chosen(&mut self, inside: Inside, window: &mut Window, cx: &mut Cx<Self>) {
+        match self.target() {
+            Ok(places) => self.enter_these(inside, places, window, cx),
+            Err(why) => self.say(why, cx),
+        }
+    }
+
+    pub fn enter_these(
+        &mut self,
+        inside: Inside,
+        mut places: Vec<Place>,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) {
+        let why = match self.changing {
+            Some(_) => Some(BUSY.to_owned()),
+            None => self.why_not_inside(inside, &places, cx),
+        };
+        if let Some(why) = why {
+            return self.say(why, cx);
+        }
+        let Some(place) = places.pop() else { return };
+        let ways = self.clusters.read(cx).ways().cloned();
+        let (Some(looks), Some(ways)) = (&self.looks, ways) else { return self.say(OFF, cx) };
+        let asks = cx.background_executor().spawn(ways.enters(&looks.context, inside, &place));
+        self.say(format!("Checking… pod {}", place.name), cx);
+        self.changing = Some(cx.spawn_in(window, async move |this, cx| {
+            let entry = asks.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                (this.changing, this.says) = (None, None);
+                cx.notify();
+                match entry {
+                    Ok(entry) => this.entered(entry, window, cx),
+                    Err(why) => this.say(why, cx),
+                }
+            });
+        }));
+    }
+
+    /// Whether the page is still where `entry` was asked for, with nothing over it.
+    fn is_at(&self, entry: &Entry) -> bool {
+        self.is_shown
+            && self.over.is_none()
+            && self.looks.as_ref().is_some_and(|it| it.context.name == entry.context.name)
+    }
+
+    /// Of several containers the person says which.
+    fn entered(&mut self, entry: Entry, window: &mut Window, cx: &mut Cx<Self>) {
+        if !self.is_at(&entry) {
+            return self.say(MOVED, cx);
+        }
+        if entry.containers.len() < 2 {
+            let container = entry.containers.first().cloned();
+            return self.enter_container(entry, container, window, cx);
+        }
+        let picker = Picker::containers(entry);
+        let (field, _hears) = self.asks("Which container?", window, cx);
+        self.over = Some(Over::Picker { picker, field, _hears });
+        cx.notify();
+    }
+
+    /// On production it is asked first, once a pod for as long as the app runs.
+    pub fn enter_container(
+        &mut self,
+        entry: Entry,
+        container: Option<String>,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) {
+        if !entry.context.is_as_production() || self.clusters.read(cx).terminals.has_entered(&entry)
+        {
+            return self.open_inside(entry, container, window, cx);
+        }
+        let stands = self.window.read_with(cx, |it, cx| it.confirmation(cx).is_some());
+        if !self.is_at(&entry) || stands.unwrap_or(true) {
+            return self.say(MOVED, cx);
+        }
+        let asks = question(&entry, container.as_deref());
+        let page = cx.weak_entity();
+        let answered = move |yes: bool, window: &mut Window, cx: &mut App| {
+            let _ = page.update(cx, |it, cx| {
+                if !yes {
+                    return it.say("Nothing was opened.", cx);
+                }
+                let said = (entry.context.clone(), entry.place.clone(), entry.inside);
+                it.clusters.update(cx, |it, _| it.terminals.entered.push(said));
+                it.open_inside(entry, container, window, cx);
+            });
+        };
+        let _ = self.window.update(cx, |it, cx| it.confirm(asks, answered, window, cx));
+    }
+
+    fn open_inside(
+        &mut self,
+        entry: Entry,
+        container: Option<String>,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) {
+        let Entry { context, place, inside, .. } = entry;
+        let words = inside.words(&context.name, &place, container.as_deref());
+        self.open_terminal(context, place.namespace, Some((inside, words)), window, cx);
+    }
+
     /// `asked`: the context as it was when the person wanted it. Another that has its name by
-    /// now isn't what they said yes to.
+    /// now isn't what they said yes to. `goes`: what `kubectl` does in it at once.
     fn open_terminal(
         &mut self,
         asked: Context,
         namespace: Option<String>,
+        goes: Option<(Inside, Vec<String>)>,
         window: &mut Window,
         cx: &mut Cx<Self>,
     ) {
@@ -61,12 +244,17 @@ impl Page {
         let platform = clusters.read(cx).platform().clone();
         let written = cx.spawn(async move |_, cx| {
             if !read.await {
-                return Err("A kubeconfig is being written just now. Try it again.".into());
+                return Err(WRITTEN.into());
             }
             let context = clusters.read_with(cx, |it, _| it.contexts.as_asked(&asked).cloned());
             let context = context.ok_or_else(|| {
                 format!("{} Or it is marked as another. Pick it again.", asked.moved())
             })?;
+            // The setting may have come meanwhile.
+            if let Some(why) = goes.as_ref().and_then(|it| it.0.refused(&context)) {
+                return Err(why.into());
+            }
+            let name = context.name.clone();
             let written = cx
                 .background_executor()
                 .spawn(async move { pin::write(&platform, &context, namespace.as_deref()) });
@@ -74,7 +262,8 @@ impl Page {
             let Pin { kubeconfig, folder } = written.await.map_err(|it| not(it.to_string()))?;
             let value = kubeconfig.into_string();
             let value = value.map_err(|_| not("a kubeconfig's path isn't a text".into()))?;
-            Ok::<_, String>(Typed::Kubeconfig { value, folder })
+            let kubectl = goes.map(|it| it.1);
+            Ok::<_, String>(Typed::Kubeconfig { value, folder, context: name, kubectl })
         });
         let (types, workspace) = (self.types.clone(), self.window.clone());
         cx.spawn_in(window, async move |this, cx| {
@@ -96,5 +285,42 @@ impl Page {
         let _ = self.window.clone().update(cx, |it, cx| {
             it.show_corner(corner, |_, _, _| (), window, cx);
         });
+    }
+}
+
+fn question(entry: &Entry, container: Option<&str>) -> Confirmation {
+    let Entry { context, place, note, .. } = entry;
+    let (name, title) = (&context.name, context.title());
+    let namespace = place.namespace.as_deref().unwrap_or_default();
+    let of = container.map(|it| format!(", container {it}")).unwrap_or_default();
+    let (asks, does, button) = match entry.inside {
+        Inside::Shell => (
+            "Open a shell in a production pod?",
+            "open a shell in",
+            format!("Open Shell in {title}"),
+        ),
+        Inside::Attach => {
+            ("Attach to a production pod?", "attach to", format!("Attach in {title}"))
+        }
+    };
+    let goes = match entry.inside {
+        Inside::Shell => {
+            "Inside the container it can do anything the container can, with your own credentials."
+        }
+        Inside::Attach => {
+            "What you type goes to the container's own program, and an interrupt may end it."
+        }
+    };
+    let mut lines = vec![
+        format!("You are about to {does} pod {namespace}/{}{of}. {goes}", place.name),
+        format!("The tab is pinned to {name}: a plain kubectl there goes to production."),
+        "This is asked once a pod for as long as Overterm runs.".into(),
+    ];
+    lines.extend(note.clone());
+    Confirmation {
+        title: asks.into(),
+        lines: lines.into_iter().map(Into::into).collect(),
+        button: button.into(),
+        ..in_context(context, &format!("namespace {namespace}"))
     }
 }

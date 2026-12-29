@@ -22,6 +22,7 @@ use gpui::{
 };
 use overterm_field::{Field, FieldEvent, here};
 use overterm_kube::change::{Replicas, Wish};
+use overterm_kube::inside::Inside;
 use overterm_kube::{Client, Context, Kept, Stand, seed};
 use overterm_kube_detail::object::Place;
 use overterm_kube_detail::tab::Tab;
@@ -1092,12 +1093,15 @@ impl Page {
                 Some(Picker::contexts(&self.clusters.read(cx).contexts, shown))
             }
             Of::Elsewhere { .. } => self.picks_elsewhere(cx),
+            // Of a pod that was looked at: `Page::enter_these`.
+            Of::Containers => None,
         };
         let Some(picker) = picker else { return };
         let asks = match of {
             Of::Namespaces => "Namespaces — find one, type its name, or a,b",
             Of::Contexts => "Contexts",
             Of::Elsewhere { .. } => "Compare with… a context, or another namespace",
+            Of::Containers => return,
         };
         let (field, _hears) = self.asks(asks, window, cx);
         self.over = Some(Over::Picker { picker, field, _hears });
@@ -1267,6 +1271,9 @@ impl Page {
             Choice::Scope(scope) => self.show_namespaces(scope, cx),
             Choice::Context(name) => self.pick_context(&name, cx),
             Choice::Elsewhere { context, namespace } => self.compare(context, namespace, cx),
+            Choice::Container(entry, name) => {
+                self.enter_container(*entry, Some(name), window, cx);
+            }
         }
     }
 
@@ -1486,6 +1493,8 @@ impl Page {
             "-" => self.wants(Wish::Scale(Replicas::By(-1)), window, cx),
             "=" => self.open_scale(window, cx),
             "y" => self.edit_chosen(cx),
+            "e" => self.enter_chosen(Inside::Shell, window, cx),
+            "A" => self.enter_chosen(Inside::Attach, window, cx),
             "⌫" => self.wants(Wish::Delete, window, cx),
             _ => match keys::find(sign).and_then(|key| key.why) {
                 Some(why) => self.say(why, cx),

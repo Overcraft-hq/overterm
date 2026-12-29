@@ -31,6 +31,7 @@ use overterm_settings::value::Value;
 
 use crate::numbers::Numbers;
 use crate::remembered::{self, Remembered};
+use crate::terminal::Pinned;
 
 /// `kubectl proxy` listens on a socket that only the person's own programs can open. The
 /// other way it has is a port, which any program on the computer could use, and any page in
@@ -167,6 +168,7 @@ pub struct Clusters {
     shown: HashSet<EntityId>,
     /// The contexts marked as production where a person said yes to reading Helm's records.
     pub reads_releases: HashSet<String>,
+    pub terminals: Pinned,
     reading: Option<Task<()>>,
     writing: Option<Task<()>>,
     tells: mpsc::UnboundedSender<()>,
@@ -228,6 +230,7 @@ impl Clusters {
                 numbers: Vec::new(),
                 shown: HashSet::new(),
                 reads_releases: HashSet::new(),
+                terminals: Pinned::default(),
                 reading: None,
                 writing: None,
                 tells,

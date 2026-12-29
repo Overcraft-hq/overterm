@@ -11,6 +11,7 @@
 //! its future.
 
 pub(crate) mod changes;
+mod inside;
 mod rules;
 
 use std::collections::HashMap;

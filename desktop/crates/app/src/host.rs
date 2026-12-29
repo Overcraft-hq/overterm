@@ -275,12 +275,17 @@ impl Host for Editing {
         let earlier = Rc::new(crate::earlier::Earlier::new(self.clone()));
         let (sessions, session) = overterm_agents_view::earlier(earlier, window, cx);
         let home = self.launch.platform.folders().path(Folder::Home).to_owned();
+        let clusters = self.clusters.clone();
         let types: overterm_kubernetes::Types =
             Rc::new(move |workspace, typed, window, cx| match typed {
                 Typed::Line(line) => type_in(workspace, home.clone(), line, false, window, cx),
-                Typed::Kubeconfig { value, folder } => {
+                Typed::Kubeconfig { value, folder, context, kubectl } => {
                     let folder = folder.unwrap_or_else(|| home.clone());
-                    set_in(workspace, folder, "KUBECONFIG", value, window, cx);
+                    let then = kubectl.map(|it| ("kubectl", it));
+                    let set = ("KUBECONFIG", value);
+                    if let Some(terminal) = set_in(workspace, folder, set, then, window, cx) {
+                        clusters.update(cx, |it, cx| it.pins(&terminal, context, cx));
+                    }
                 }
             });
         let kubernetes = Kubernetes::new(self.clusters.clone(), types, window, cx);
@@ -387,6 +392,12 @@ impl Host for Editing {
         let agents = self.agents.read(cx);
         let mut says = agents.says_of(terminal);
         says.bar.extend(agents.prompts().read(cx).says_of(terminal));
+        let pinned = self.clusters.read(cx).word_of(terminal.entity_id());
+        if let Some(it) = pinned {
+            // Before all others: where there is no room, those give way.
+            says.card = says.card.or_else(|| Some(it.word.clone()));
+            says.bar.insert(0, it);
+        }
         // The ports last, beside what the tab's mark says.
         says.bar.extend(self.reads.port_words(terminal, cx));
         says
@@ -684,18 +695,20 @@ pub fn type_in(
 }
 
 /// A new terminal with a variable set in it, in the words of its own shell and once that has
-/// read the person's files, which may set the same one.
+/// read the person's files, which may set the same one. `then` runs there at once: a program
+/// and its words.
 fn set_in(
     workspace: &mut Workspace,
     folder: PathBuf,
-    name: &'static str,
-    value: String,
+    (name, value): (&'static str, String),
+    then: Option<(&'static str, Vec<String>)>,
     window: &mut Window,
     cx: &mut Context<Workspace>,
-) {
+) -> Option<Entity<TerminalPane>> {
     let after = workspace.tabs().selected_id();
     workspace.open_terminal(Some(folder), Opening::Here, after, window, cx);
-    let Some(terminal) = workspace.front_terminal().map(Entity::downgrade) else { return };
+    let opened = workspace.front_terminal()?.clone();
+    let terminal = opened.downgrade();
     cx.spawn_in(window, async move |this, cx| {
         let begun = Instant::now();
         let shell = loop {
@@ -709,7 +722,7 @@ fn set_in(
             }
         };
         let line = match &shell {
-            Some(shell) => variable(shell, name, &value)
+            Some(shell) => set_and_run(shell, name, &value, then.as_ref())
                 .ok_or_else(|| format!("Overterm doesn’t know how {shell} is told")),
             None => Err("no shell started in it".to_owned()),
         };
@@ -725,6 +738,19 @@ fn set_in(
         });
     })
     .detach();
+    Some(opened)
+}
+
+/// One line for both: what comes after the program ends has the variable too.
+fn set_and_run(
+    shell: &str,
+    name: &str,
+    value: &str,
+    then: Option<&(&str, Vec<String>)>,
+) -> Option<String> {
+    let set = variable(shell, name, value)?;
+    let Some((program, words)) = then else { return Some(set) };
+    Some(format!("{set}; {}", Shell::named(shell)?.line(&[], program, words)?))
 }
 
 /// The line that sets a variable for all that `shell` starts after it. None: nobody here

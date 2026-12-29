@@ -22,11 +22,12 @@ use overterm_window::{Confirmation, Corner};
 use crate::kubectl;
 use crate::page::{Over, Page, Shows};
 
-const BUSY: &str = "One change at a time: the one before isn't over.";
+pub const BUSY: &str = "One change at a time: the one before isn't over.";
 pub const ONE: &str = "Several are selected: this is done to one object at a time.";
 const NOT_ASKED: &str = "Nothing was changed: the page went elsewhere while it was checked.";
-const OFF: &str = "The clusters are off now: nothing was changed.";
-const WRITTEN: &str = "A kubeconfig is being written just now: nothing was changed. Try it again.";
+pub const OFF: &str = "The clusters are off now: nothing was changed.";
+pub const WRITTEN: &str =
+    "A kubeconfig is being written just now: nothing was changed. Try it again.";
 /// How many reasons are said where there is little room.
 const FEW: usize = 3;
 const NOT_SAID: &str = "It isn't known whether it was done: look at it again.";
@@ -42,7 +43,7 @@ fn spoken_all(places: &[Place]) -> String {
 }
 
 /// What a question says of where it is about.
-fn in_context(context: &Context, at: &str) -> Confirmation {
+pub fn in_context(context: &Context, at: &str) -> Confirmation {
     let is_grave = context.is_as_production();
     let production = if is_grave { "PRODUCTION · " } else { "" };
     let unclear = is_grave && !context.is_production();

@@ -113,8 +113,16 @@ impl Drop for Waits {
 impl Ways {
     /// Why a review said lately that this person may not.
     pub fn refused(&self, context: &Context, act: Act, place: &Place) -> Option<String> {
-        let (now, access) = (self.now(), act.access(place));
-        let all = self.lock();
+        self.refused_access(context, &act.access(place), place)
+    }
+
+    pub(super) fn refused_access(
+        &self,
+        context: &Context,
+        access: &Access,
+        place: &Place,
+    ) -> Option<String> {
+        let (now, all) = (self.now(), self.lock());
         match all.reviews.known(&Of::new(context, access.clone(), place), now)? {
             May::No(why) => Some(access.refused(place, why.as_deref())),
             _ => None,
@@ -452,7 +460,7 @@ impl Ways {
 
     /// Whether `context` is what it was when it was asked about, and was so all the time
     /// `since`, and there is a way to it.
-    fn still(&self, context: &Context, since: Option<u64>) -> Result<(), String> {
+    pub(super) fn still(&self, context: &Context, since: Option<u64>) -> Result<(), String> {
         let name = &context.name;
         {
             let all = self.lock();
@@ -473,7 +481,12 @@ impl Ways {
 
     /// Whether this person may do that to each of `places`, by one way that lets nothing but
     /// reviews through.
-    async fn reviews(&self, context: &Context, access: &Access, places: &[Place]) -> Vec<May> {
+    pub(super) async fn reviews(
+        &self,
+        context: &Context,
+        access: &Access,
+        places: &[Place],
+    ) -> Vec<May> {
         let of = |place: &Place| Of::new(context, access.clone(), place);
         let mut all: Vec<Option<May>> = {
             let (now, known) = (self.now(), self.lock());

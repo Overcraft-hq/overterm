@@ -42,6 +42,11 @@ pub enum Typed {
         value: String,
         /// Where it opens, if not at home.
         folder: Option<PathBuf>,
+        /// The context that is, for the terminal's bar: [`Clusters::pins`].
+        context: String,
+        /// What `kubectl` is told there at once, each word as it is. It goes on being pinned
+        /// after that.
+        kubectl: Option<Vec<String>>,
     },
 }
 

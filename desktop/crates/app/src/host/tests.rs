@@ -269,6 +269,46 @@ fn a_variable_is_set_in_each_shells_words() {
     assert_eq!((set("cmd"), set("nu")), (None, None), "nobody here knows how");
 }
 
+/// What comes after the program has the variable as well: whoever leaves a pod is still in a
+/// terminal of that context.
+#[test]
+fn a_program_runs_behind_its_variable() {
+    let words: Vec<String> = ["exec", "a b", "it's && $HOME"].map(Into::into).into();
+    let line = |shell| set_and_run(shell, "KUBECONFIG", "/a b", Some(&("kubectl", words.clone())));
+    let posix = r"export 'KUBECONFIG=/a b'; kubectl exec 'a b' 'it'\''s && $HOME'";
+    assert_eq!(line("zsh").unwrap(), posix);
+    let fish = r"set -gx KUBECONFIG '/a b'; kubectl exec 'a b' 'it\'s && $HOME'";
+    assert_eq!(line("fish").unwrap(), fish);
+    let powershell = "$env:KUBECONFIG = '/a b'; kubectl 'exec' 'a b' 'it''s && $HOME'";
+    assert_eq!(line("pwsh").unwrap(), powershell);
+    assert_eq!(line("cmd"), None);
+}
+
+/// By a shell and a `kubectl` that only writes down what it was told.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn kubectl_is_told_each_word_as_it_is() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let folder = tempfile::tempdir().unwrap();
+    let (program, told) = (folder.path().join("kubectl"), folder.path().join("told"));
+    std::fs::write(&program, "#!/bin/sh\nprintf '%s\\n' \"$KUBECONFIG\" \"$@\" > \"$TOLD\"\n")
+        .unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let shell = "command -v bash >/dev/null && exec bash || exec sh";
+    let words = ["exec", "-it", "cart-0", "--context", "it's dev; rm", "--", "sh", "-c", shell];
+    let words: Vec<String> = words.map(Into::into).into();
+    let line = set_and_run("bash", "KUBECONFIG", "/a b:/c", Some(&("kubectl", words.clone())));
+    let ran = std::process::Command::new("/bin/bash")
+        .args(["-c", &line.unwrap()])
+        .env("PATH", format!("{}:/usr/bin:/bin", folder.path().display()))
+        .env("TOLD", &told)
+        .status();
+    assert!(ran.unwrap().success());
+    let wanted = [vec!["/a b:/c".to_owned()], words].concat().join("\n") + "\n";
+    assert_eq!(std::fs::read_to_string(told).unwrap(), wanted);
+}
+
 #[test]
 fn a_key_of_ghosttys_that_the_editor_has_is_named() {
     let has = |theirs: &Keybinds, key: &'static str| {

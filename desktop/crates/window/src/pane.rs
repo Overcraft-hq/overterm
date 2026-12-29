@@ -105,6 +105,8 @@ pub enum WordIs {
     Quiet,
     /// A press on it does something about what it says: [`Host::word_pressed`].
     Pressed,
+    /// The same as `Quiet`, and it has to be seen.
+    Warns,
     /// Something of the pane's, with a menu: [`Host::word_lines`]. With ⌘ or
     /// Ctrl held a press is as on `Pressed`.
     Pill(Shade),

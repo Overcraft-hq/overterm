@@ -241,7 +241,10 @@ impl Lists for Page {
             let act = keys::act(sign);
             let why = why.or_else(|| match act {
                 Some(act) => self.why_not(act, &places, cx),
-                None => (chosen.len() != 1).then(|| ONE.into()),
+                None => match keys::inside(sign) {
+                    Some(inside) => self.why_not_inside(inside, &places, cx),
+                    None => (chosen.len() != 1).then(|| ONE.into()),
+                },
             });
             let label = match act {
                 Some(Act::Delete) if chosen.len() > 1 => format!("Delete {}…", chosen.len()),
@@ -255,11 +258,15 @@ impl Lists for Page {
                     Some(Act::Scale) => it.open_scale_of(targets.clone(), window, cx),
                     Some(Act::Delete) => it.wants_of(Wish::Delete, targets.clone(), window, cx),
                     Some(Act::Apply) => it.edit_these(targets.clone(), cx),
-                    None => drop(it.press(sign, window, cx)),
+                    None => match keys::inside(sign) {
+                        Some(inside) => it.enter_these(inside, targets.clone(), window, cx),
+                        None => drop(it.press(sign, window, cx)),
+                    },
                 });
             });
             // The key is the open object's, if there is one.
-            let is_it = act.is_none() || self.target().is_ok_and(|it| it == places);
+            let is_the_pages = act.is_none() && keys::inside(sign).is_none();
+            let is_it = is_the_pages || self.target().is_ok_and(|it| it == places);
             let item = item.enabled(why.is_none()).key(Some(sign.into())).key_if(is_it);
             <Entry as std::convert::From<_>>::from(item.detail(why.map(Into::into)))
         }));

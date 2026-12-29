@@ -52,6 +52,7 @@ mod runs;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod scale;
 mod switcher;
+mod terminal;
 
 /// The small cluster, with what a page wants besides.
 pub fn shop() -> Api {
@@ -591,7 +592,7 @@ fn a_name_is_typed_where_they_may_not_be_listed(cx: &mut TestAppContext) {
 fn what_would_change_something_says_why_it_doesnt(cx: &mut TestAppContext) {
     let mut stage = Stage::shown(cx);
     stage.keys("down");
-    for sign in ["D", "s", "e", "f"] {
+    for sign in ["D", "s", "f"] {
         stage.types(sign);
         let why = crate::keys::find(sign).unwrap().why.unwrap();
         assert_eq!(stage.says(), why, "{sign}");
