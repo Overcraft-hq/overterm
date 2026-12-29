@@ -9,7 +9,7 @@ use gpui::{
     App, Context, Entity, TestAppContext, VisualTestContext, Window, WindowHandle, px, size,
 };
 use overterm_terminal::{TerminalPane, TerminalSettings};
-use overterm_window::{Front, Host, Item, Panel, Runs, Takes, Workspace};
+use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
 
 use crate::list::Line;
 use crate::{Form, Kept, List, SNIPPETS, Snippets};
@@ -122,7 +122,9 @@ impl Stage {
         self.cx.run_until_parked();
     }
 
-    /// The tab in front in `folder`, below the test's own.
+    /// The tab in front in `folder`, below the test's own: said by an OSC 7 URL of a Unix
+    /// path.
+    #[cfg(unix)]
     fn cd(&mut self, folder: &str) {
         let path = self.folder.path().join(folder);
         let bytes = format!("\x1b]7;file://localhost{}\x07", path.display());
@@ -196,6 +198,7 @@ fn a_placeholder_is_asked_first(cx: &mut TestAppContext) {
     assert!(written.contains("echo you you"), "{written:?}");
 }
 
+#[cfg(unix)]
 #[gpui::test]
 fn the_repositorys_own_come_first(cx: &mut TestAppContext) {
     let mut stage = Stage::new(cx);
@@ -216,7 +219,7 @@ fn the_repositorys_own_come_first(cx: &mut TestAppContext) {
     assert_eq!(first.name, "serve");
     assert_eq!(lines[2], Line::Group("Checks".into()));
     assert!(lines.contains(&Line::Heading("My Snippets".into())), "{lines:?}");
-    let front = Front { directory: Some(shop.join("src")), file: None };
+    let front = overterm_window::Front { directory: Some(shop.join("src")), file: None };
     let list = stage.list.clone();
     let rows = stage.cx.update(|_, cx| {
         let panel = Snippets(list.clone());
@@ -228,6 +231,7 @@ fn the_repositorys_own_come_first(cx: &mut TestAppContext) {
     assert_eq!(titles, ["test", "serve"]);
 }
 
+#[cfg(unix)]
 #[gpui::test]
 fn a_broken_file_is_said_and_never_listed(cx: &mut TestAppContext) {
     let mut stage = Stage::new(cx);
