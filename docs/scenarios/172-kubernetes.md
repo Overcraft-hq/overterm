@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 111 · there otherwise 18 · missing 62 · not yet 8 · left out 3 · dropped 10
+Lines: there 112 · there otherwise 18 · missing 61 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -103,7 +103,7 @@ all three.
 | `kubernetesKubectl` | 1 | there otherwise | a stand-in `kubectl` | each test writes its own: `kubernetes src/kubectl.rs::a_line_goes_where_the_page_looks` |
 | `kubernetesListLayoutChecks` | 11 | there | columns hidden, moved, made wider, sorted, each kind its own | `kube-rows tests/showing.rs::each_kinds_layout_is_kept_and_the_default_forgotten`, `kube-rows tests/showing.rs::columns_stay_where_they_were_dragged`, `kubernetes src/remembered.rs::the_windows_keep_how_a_list_is_laid_out` |
 | `kubernetesMergedLogs` | 26 | there | a workload's log from its pods, merged by time, no more streams than set, a pod that joins or goes, an expression, hidden and shown again | `detail::a_deployments_logs_are_its_pods`, `kube-detail src/log/tests.rs::many_pods_are_merged_and_no_more_than_so_many`, `kube-detail src/log/tests.rs::a_filter_picks_pods_containers_and_lines`, `detail::a_merged_log_leaves_out_what_a_person_says`, `kube-detail src/log/tests.rs::hidden_it_reads_nothing_and_shown_again_goes_on` |
-| `kubernetesMyAccess` | 19 | missing | My Access: what one may do in a namespace, who one is there, by which bindings | to come in this stage |
+| `kubernetesMyAccess` | 19 | there | My Access: what one may do in the namespaces shown, who one is there, who holds which role | a read-only context is asked the same way, not by `kubectl auth can-i`: `access::what_one_may_do_is_asked_for_the_namespaces_shown`, `access::of_every_namespace_the_contexts_own_is_asked_about`, `kube src/access.rs::a_role_is_told_with_all_who_hold_it` |
 | `kubernetesNamespaceChanges` | 11 | there | a namespace's History, over an hour and longer | `changes::a_namespaces_changes_lead_to_what_changed`, `kube-detail src/changes.rs::a_namespaces_changes_are_told_together` |
 | `kubernetesNetwork` | 22 | there | who may reach a pod, by which policy, what isn't known, a Service's pods, a policy in words | `reach::who_may_reach_a_pod_is_said_with_what_isnt_known`, `kube-detail src/reach/tests.rs::each_that_allows_is_named`, `kube-detail src/reach/tests.rs::a_service_answers_by_its_pods`, `kube-detail src/overview/tests.rs::a_network_policy_never_says_more_is_allowed_than_is` |
 | `kubernetesNodeShellAndResize` | 29 | missing | Node Shell | a privileged pod on a node; off by default in Swift too |

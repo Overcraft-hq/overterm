@@ -4317,6 +4317,23 @@ behind the page (`Asker::Agent`), else metrics-server's as they are now.
 person marks a context as production meanwhile, that reading is dropped and made again
 (`Clusters::take`): neither an agent nor a question before a change goes by the older one.
 
+### What a person may do there (`overterm_kube::access`)
+
+My Access, at the foot of the page's list, says for each kind and namespace what the person may
+do: `read`, `read, write, delete`, `all`, `get by name`. It asks a SelfSubjectRulesReview for
+each namespace that the page shows, ten at most, and for the context's own where it shows all;
+the cluster's own kinds are in any of these answers. Beside it stands whom the cluster takes the
+person for. Its other side reads the bindings, once somebody looks: each role with who holds it.
+
+- These are POSTs, so they go by a proxy of their own that lets those two paths through and
+  closes behind the last answer. A context that is read-only has them too; Swift runs
+  `kubectl auth can-i --list` there.
+- They are asked when it opens and at Refresh, never by a clock, and dropped when it closes.
+- **Nothing is decided by it.** A cluster that asks somebody else too can't tell all, which is
+  said, and each change has a review of its own.
+- Of a binding its names, its role and its subjects are read. Five hundred of each list are, and
+  it is said where there are more.
+
 ### Changing something in a cluster
 
 Restart, Scale, Pause, Cordon, Trigger and an edited YAML, of one object at a time, and Delete, of one or

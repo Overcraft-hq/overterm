@@ -5,6 +5,7 @@
 //! What else would change a cluster, or open something in one,
 //! is there and says why it can't be done yet.
 
+mod access;
 mod agents;
 mod asking;
 mod catalog;

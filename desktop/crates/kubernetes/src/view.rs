@@ -24,7 +24,6 @@ use crate::picker::{Of, class_said, class_title};
 
 const SIDE: f32 = 230.0;
 const NO_SETTINGS: &str = "This version has no page for a context's settings: they are kubernetes.contexts in settings.json.";
-const NO_ACCESS: &str = "What you may do in a cluster isn't asked in this version yet.";
 
 /// One word of how a context is: a dot's colour.
 pub fn class_color(class: Class, theme: &ChromeTheme) -> Hsla {
@@ -375,8 +374,11 @@ impl Page {
         let ink = if context.is_production() { color(status::FAILED) } else { theme.text2 };
         let class = small().text_color(ink).font_weight(FontWeight::MEDIUM);
         let name = div().truncate().font_weight(FontWeight::SEMIBOLD).text_color(theme.text);
-        let not =
-            [("settings", "Context Settings…", NO_SETTINGS), ("access", "My Access…", NO_ACCESS)];
+        let access = chip("access", "My Access…", theme)
+            .debug_selector(|| "my access".into())
+            .tooltip(tip("What you may do here, and who holds which role", theme))
+            .on_click(cx.listener(|this, _, window, cx| this.open_access(window, cx)));
+        let settings = greyed("settings", "Context Settings…", NO_SETTINGS, theme);
         let terminal = chip("terminal", "Terminal in This Context", theme)
             .debug_selector(|| "terminal here".into())
             .tooltip(tip("A plain kubectl in it goes to this context", theme))
@@ -405,7 +407,8 @@ impl Page {
                     .items_start()
                     .gap(px(4.0))
                     .child(terminal)
-                    .children(not.map(|(id, words, why)| greyed(id, words, why, theme))),
+                    .child(settings)
+                    .child(access),
             ),
         )
     }

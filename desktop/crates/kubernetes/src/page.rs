@@ -87,6 +87,7 @@ pub enum Over {
     Keys,
     Quick(crate::quick::Card),
     Compared(crate::compare::Compared),
+    Access(Box<crate::access::Access>),
     /// Those of several that weren't changed, and why.
     Left {
         title: String,
@@ -1180,6 +1181,7 @@ impl Page {
                 | Over::Asks { field, .. }
                 | Over::Forward { field, .. },
             ) => Some(field.clone()),
+            Some(Over::Access(it)) => Some(it.field.clone()),
             _ => None,
         };
         let fields = [self.finds.clone(), self.filters.clone(), self.log.filters.clone()];
@@ -1287,6 +1289,7 @@ impl Page {
                 }
             }
             (FieldEvent::Entered(_), Some(Over::Command { .. })) => self.enter(window, cx),
+            (FieldEvent::Changed, Some(Over::Access(_))) => cx.notify(),
             (FieldEvent::Changed, Some(Over::Scale { why, .. } | Over::Asks { why, .. })) => {
                 *why = None;
                 cx.notify();
@@ -1573,7 +1576,12 @@ impl Page {
 
     /// What lies over the page has its keys before the field in it does, which would take
     /// ⌥↩ for ↩.
-    pub fn over_key_down(&mut self, event: &gpui::KeyDownEvent, _: &mut Window, cx: &mut Cx<Self>) {
+    pub fn over_key_down(
+        &mut self,
+        event: &gpui::KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) {
         let key = &event.keystroke;
         let is_done = match &self.over {
             None => false,
@@ -1591,6 +1599,16 @@ impl Page {
                 true
             }
             Some(Over::Quick(_)) => self.quick_key(&key.key, cx),
+            // A button in it may have the keyboard.
+            Some(Over::Access(_)) if key.key == "escape" => {
+                self.close_over(window, cx);
+                true
+            }
+            Some(Over::Access(it)) if key.key == "tab" => {
+                let shows = !it.shows_holders;
+                self.show_holders(shows, cx);
+                true
+            }
             Some(Over::Command { .. }) if key.key == "tab" => {
                 self.complete(cx);
                 true
