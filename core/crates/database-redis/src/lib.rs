@@ -420,6 +420,10 @@ impl Driver for RedisDriver {
         Some(self)
     }
 
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
     fn user_management(&self) -> Option<&dyn overterm_database::users::UserManagement> {
         Some(self)
     }

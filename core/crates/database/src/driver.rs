@@ -61,6 +61,12 @@ pub trait Driver: Send + Sync {
         None
     }
 
+    /// The driver itself, for what only its own type offers (Redis's SCAN
+    /// a page at a time); `None` where nothing beyond this trait is reached.
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        None
+    }
+
     /// Its users and roles, listed and changed (Swift's
     /// `DatabaseUserManagement`); `None`: this engine has none to manage.
     fn user_management(&self) -> Option<&dyn crate::users::UserManagement> {
