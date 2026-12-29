@@ -267,8 +267,7 @@ impl Stage {
         self.panel(|it, _, _| it.lines.iter().find(|it| it.path == path).unwrap().clone())
     }
 
-    /// What is in front, by the vault's path.
-    /// By its path in the vault, which has a `/` on every system.
+    /// What is in front, by its path in the vault, which has a `/` on every system.
     pub fn front(&mut self) -> Option<String> {
         let top = self.top().canonicalize().unwrap();
         let file = self.window(|it, _, cx| it.front_item().map(|it| it.file(cx)))?;
