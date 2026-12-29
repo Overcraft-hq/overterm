@@ -20,7 +20,8 @@ fn text(context: &Context, namespace: &str) -> String {
     let whose: String = context.title().chars().filter(|it| !it.is_control()).collect();
     // A name of digits alone would be a number.
     let quoted = serde_json::Value::from(namespace).to_string();
-    let template = DEPLOYMENT.replace(NAMESPACE, &quoted);
+    // A checkout on Windows may have given its lines another end.
+    let template = DEPLOYMENT.replace("\r\n", "\n").replace(NAMESPACE, &quoted);
     format!(
         "# A new Deployment — {production}{whose} · namespace {namespace}\n\
          # In memory only. Apply… has the server try it, shows what it makes of it, and asks.\n\
