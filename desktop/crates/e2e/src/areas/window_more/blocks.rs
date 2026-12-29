@@ -23,13 +23,29 @@ fn rows(view: &View) -> Vec<String> {
 }
 
 fn steps(run: &mut Run<'_>) {
+    // The shell says its folder once its integration is in: what it runs is said from then.
+    run.drive().type_text("mkdir -p blk && cd blk\r");
+    let ready = run.eventually(SOON, |drive| {
+        drive.view().all("pane").iter().any(|it| it.text.ends_with("blk"))
+    });
+    let view = run.view();
+    run.check("a shell that says what it runs", ready, || view.to_string());
     run.drive().type_text("echo blockone\r");
     run.drive().type_text("false\r");
     run.drive().type_text("echo blockthree\r");
-    // The third has ended once its prompt is back.
-    run.drive().settle(Duration::from_millis(500));
-    let listed = run.perform("terminal.commands")
-        && run.eventually(SOON, |drive| rows(&drive.view()).len() >= 3);
+    // The list is what was run when it opened: opened again until the third has ended.
+    let mut listed = false;
+    for _ in 0..40 {
+        if !run.perform("terminal.commands") {
+            break;
+        }
+        if rows(&run.view()).first().is_some_and(|it| it.starts_with("echo blockthree") && !it.ends_with("running")) {
+            listed = true;
+            break;
+        }
+        run.perform("terminal.commands");
+        run.drive().settle(Duration::from_millis(250));
+    }
     let view = run.view();
     run.check("the list has the pane's commands", listed, || view.to_string());
     let rows_now = rows(&view);
