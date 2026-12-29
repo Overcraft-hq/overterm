@@ -32,6 +32,7 @@
 mod agents;
 #[cfg(test)]
 mod answers;
+mod described;
 mod discovery;
 mod drafts;
 mod files;
