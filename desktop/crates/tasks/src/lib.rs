@@ -10,6 +10,7 @@ mod board;
 mod comparison;
 mod drawing;
 mod known;
+mod ports;
 mod presets;
 mod rows;
 #[cfg(test)]
@@ -19,6 +20,7 @@ mod trying;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use futures::StreamExt as _;
@@ -35,7 +37,7 @@ use overterm_field::{Field, FieldColors, FieldEvent};
 use overterm_git::program::Git;
 use overterm_tasks::copy;
 use overterm_tasks::fields::{Behind, Location, Note, base_note, branch_note};
-use overterm_tasks::making::{self, Branches, Made, Step, Wanted};
+use overterm_tasks::making::{self, Branches, Made, NotMade, Step, Wanted};
 use overterm_tasks::presets::{Preset, filled};
 use overterm_tasks::setup::{Setup, paths};
 use overterm_window::ChromeTheme;
@@ -49,6 +51,10 @@ const PAUSE: Duration = Duration::from_millis(200);
 
 /// What the note of a branch says to begin with, where there is one.
 pub type Briefs = Rc<dyn Fn(&str, &App) -> Task<Option<String>>>;
+
+/// Reserves the ports of a worktree that is there now, on a thread that may wait. Why it
+/// has none, where it was to have some.
+pub type Reserves = Arc<dyn Fn(&Made, &Request) -> Option<String> + Send + Sync>;
 
 /// What the sheet begins with.
 pub struct Offer {
@@ -68,6 +74,7 @@ pub struct Offer {
     /// None: only a shell.
     pub agent: Option<Agent>,
     pub git: Git,
+    pub reserves: Reserves,
     /// What finds the dependencies. None: they can't be cloned here.
     pub disk: Option<Program>,
 }
@@ -90,6 +97,8 @@ pub struct Request {
     pub preset: Option<String>,
     /// Those that were asked for together, to be compared, have the same.
     pub comparison: Option<String>,
+    /// Why its worktree has no ports of its own, where it was to have some.
+    pub unported: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -117,6 +126,7 @@ pub struct NewTask {
     copy: Entity<Field>,
     command: Entity<Field>,
     arguments: Entity<Field>,
+    ports: ports::Fields,
     presets: presets::Presets,
     agent: Option<Agent>,
     trying: trying::Trying,
@@ -171,8 +181,15 @@ impl NewTask {
         let command = field("npm ci".into(), &offer.setup.command, cx);
         let arguments = field("--model opus".into(), "", cx);
         let name = field("Bug fix with Claude".into(), "", cx);
+        let (size, variables) = ports::typed(&offer.setup.ports);
+        let ports = ports::Fields {
+            is_on: offer.setup.ports.is_on,
+            size: field("10".into(), &size, cx),
+            variables: field("VITE_PORT, API_PORT".into(), &variables, cx),
+        };
         let all = [&branch, &base, &text, &copy, &command, &arguments, &name];
-        let listening = all.map(|it| cx.subscribe(it, Self::hears)).into_iter().collect();
+        let all = all.into_iter().chain([&ports.size, &ports.variables]);
+        let listening = all.map(|it| cx.subscribe(it, Self::hears)).collect();
         let (git, repository) = (offer.git.clone(), offer.repository.clone());
         let read = cx.background_executor().spawn(async move { Branches::read(&git, &repository) });
         cx.spawn(async move |this, cx| {
@@ -198,6 +215,7 @@ impl NewTask {
             copy,
             command,
             arguments,
+            ports,
             missing: HashSet::new(),
             branches: None,
             lists_branches: false,
@@ -224,7 +242,12 @@ impl NewTask {
         let selection = theme.accent.opacity(0.4);
         let colors = FieldColors { text: theme.text, dim: theme.text3, selection };
         let first = [&self.branch, &self.base, &self.text, &self.copy, &self.command];
-        for field in first.into_iter().chain([&self.arguments, &self.presets.name]) {
+        for field in first.into_iter().chain([
+            &self.arguments,
+            &self.ports.size,
+            &self.ports.variables,
+            &self.presets.name,
+        ]) {
             field.update(cx, |it, cx| {
                 it.colors = colors;
                 cx.notify();
@@ -376,6 +399,7 @@ impl NewTask {
         Setup {
             copy: paths(self.copy.read(cx).text()),
             command: self.typed(&self.command, cx),
+            ports: self.ports(cx),
             ..self.offer.setup.clone()
         }
     }
@@ -432,6 +456,7 @@ impl NewTask {
             setup: self.setup(cx),
             preset: self.presets.picked.clone(),
             comparison: None,
+            unported: None,
         };
         let wanted = Wanted {
             repository: request.repository.clone(),
@@ -446,8 +471,13 @@ impl NewTask {
         }
         let (git, disk) = (self.offer.git.clone(), self.offer.disk.clone());
         let (tell, mut steps) = unbounded();
+        let reserves = self.offer.reserves.clone();
         let make = cx.background_executor().spawn(async move {
-            making::make(&git, disk.as_ref(), &wanted, |step| drop(tell.unbounded_send(step)))
+            let tells = |step| drop(tell.unbounded_send(step));
+            let made = making::make(&git, disk.as_ref(), &wanted, tells)?;
+            // Before its first pane is opened.
+            let unported = reserves(&made, &request);
+            Ok::<_, NotMade>((made, Request { unported, ..request }))
         });
         (self.error, self.step, self.lists_branches) = (None, Some(Step::Worktree), false);
         cx.spawn(async move |this, cx| {
@@ -466,7 +496,7 @@ impl NewTask {
                 match made {
                     Ok(made) => {
                         this.is_made = true;
-                        cx.emit(TaskEvent::Made(Box::new((made, request))));
+                        cx.emit(TaskEvent::Made(Box::new(made)));
                     }
                     Err(why) => this.error = Some(why.words()),
                 }

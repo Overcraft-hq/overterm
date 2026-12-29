@@ -229,6 +229,7 @@ pub struct Given<'a> {
     pub activity: &'a overterm_activity_page::Reads,
     pub clusters: Asker,
     pub docker: &'a Entity<overterm_docker_page::Docker>,
+    pub reserved: &'a crate::tasks::Reserved,
 }
 
 /// What the tools ask of the windows' side.
@@ -261,7 +262,7 @@ fn features(
         overterm_docker_page::agent_feature(asks.docker, move || docking.set().docker, checkout),
         clusters::feature(known, given.clusters.clone()),
         notes(known, launch, asks.drawer),
-        computer::activity(known, given.activity, platform, cx),
+        computer::activity(known, given.activity, given.reserved, platform, cx),
         computer::disk(known, disk, given.activity.sampler(cx), platform),
     ]
 }

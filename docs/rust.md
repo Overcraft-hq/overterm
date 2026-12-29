@@ -6322,7 +6322,22 @@ its worktree, a tab in it and an agent at work there. The sheet is `desktop/crat
   and the window says which didn't. Dependencies aren't cloned for several, and no arguments
   are asked. Their tabs are a group named after the branch, and all begin, not only the one
   in front (`TerminalPane::starts_unseen`): a pane starts its shell when it is first drawn.
-- **Not there yet**: ports, a Compose stack or a cluster of its own, a preset's layout.
+- **Ports of its own** (`tasks/ports.rs` in `app`, off until the repository wants them): how
+  many, and what they are called besides `PORT`. The block is reserved on the thread that
+  made the worktree, before its first pane is opened (`Offer::reserves`), past every other
+  block and whatever the person's processes listen on then. Where none is left the window
+  says so and the task goes on without.
+  - Every pane that starts in the worktree has the variables (`Editing::terminal_with`), in
+    a later run of the app too. A pane may not wait for a disk, so the file is read once as
+    the app starts and kept in memory (`Reserved::now`). Whatever else sets one of those
+    names for a pane wins.
+  - A block is given back when its worktree is removed or archived. One that somebody
+    deleted elsewhere loses its block as the app starts, as the board is read, and before
+    the next is reserved. A restored task gets a block again, maybe another.
+  - No preset has them: what is set in the sheet is the repository's, with a preset too.
+  - Tab Info says which ports are the worktree's, Activity names all blocks under what
+    listens, and `port_list` tells an agent of them.
+- **Not there yet**: a Compose stack or a cluster of its own, a preset's layout.
 
 ### The board
 

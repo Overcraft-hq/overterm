@@ -113,8 +113,11 @@ impl Editing {
     ) -> Result<Entity<TerminalPane>, String> {
         let settings = self.configuration.read(cx).settings().clone();
         let tag = self.panes.update(cx, |it, _| it.name());
-        let variables = tag.as_deref().map(|tag| self.panes.read(cx).variables(tag));
-        let mut variables = variables.unwrap_or_default();
+        // First: whatever else has one of its names is what counts.
+        let mut variables = self.began.reserved.environment(directory.as_deref());
+        if let Some(tag) = &tag {
+            variables.extend(self.panes.read(cx).variables(tag));
+        }
         if let Some(tag) = &tag {
             variables.extend(self.agents.update(cx, |it, _| it.enter(tag)));
         }
@@ -607,6 +610,7 @@ impl Host for Editing {
         let panes = self.panes.clone();
         let home = self.home().map(|it| it.display().to_string().into());
         let settings = self.settings.clone();
+        let reserved = self.began.reserved.clone();
         let seen = move |cx: &App| {
             let Some(window) = window.upgrade() else { return Seen::default() };
             let it = window.read(cx);
@@ -617,6 +621,10 @@ impl Host for Editing {
                 title: about.title().to_owned().into(),
                 folder: about.directory.as_deref().map(|folder| it.tilde(folder).into()),
                 branch: it.branch(about).map(|it| it.to_owned().into()),
+                ports: about
+                    .directory
+                    .as_deref()
+                    .and_then(|it| Some(reserved.around(it)?.said().into())),
                 panes: called
                     .filter_map(|(it, name)| Some((known.tag(&it)?, name.into())))
                     .collect(),

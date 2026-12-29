@@ -4,12 +4,14 @@
 use std::cell::RefCell;
 use std::fs;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gpui::{Modifiers, TestAppContext, VisualTestContext, px, size};
 use overterm_platform::process::warden::Guard;
 use overterm_platform::process::{Cancel, Processes};
 use overterm_platform::{App, Folder, Platform};
+use overterm_tasks::ports::Ports;
 use overterm_window::Tone;
 
 use super::*;
@@ -27,6 +29,9 @@ fn theme(is_dark: bool) -> ChromeTheme {
 
 /// A repository with one commit, and what the sheet is offered of it.
 struct Shop {
+    /// As if it reserved what it is asked for.
+    reserves: Reserves,
+    reserved: Arc<Mutex<Vec<(PathBuf, Ports)>>>,
     _platform: Platform,
     top: PathBuf,
     git: Git,
@@ -48,7 +53,17 @@ impl Shop {
         }
         let processes = Processes::new(Guard::Nobody).unwrap();
         let git = Git::new(&processes, &environment).unwrap();
-        let shop = Self { _platform: platform, top, git };
+        let reserved: Arc<Mutex<Vec<(PathBuf, Ports)>>> = Arc::default();
+        let told = reserved.clone();
+        let reserves = move |made: &Made, request: &Request| {
+            assert!(made.worktree.is_dir());
+            let ports = request.setup.ports.clone();
+            let is_on = ports.is_on;
+            told.lock().unwrap().push((made.worktree.clone(), ports));
+            is_on.then(|| "none are left".to_owned())
+        };
+        let reserves = Arc::new(reserves);
+        let shop = Self { _platform: platform, top, git, reserves, reserved };
         shop.run(&["init", "-q", "-b", "main"]);
         shop.run(&["commit", "-q", "--allow-empty", "-m", "first"]);
         shop.run(&["branch", "release/2"]);
@@ -72,6 +87,7 @@ impl Shop {
             agent: Some(Agent::Claude),
             git: self.git.clone(),
             disk: None,
+            reserves: self.reserves.clone(),
         }
     }
 }
@@ -187,8 +203,40 @@ fn what_is_typed_is_what_is_made(cx: &mut TestAppContext) {
         setup,
         preset: None,
         comparison: None,
+        unported: None,
     };
     assert_eq!(request, expected);
+}
+
+/// How many and what they are called is asked once it is wanted. They are reserved before
+/// anybody hears that the worktree is there.
+#[gpui::test]
+fn a_worktree_gets_ports_of_its_own(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    // In a lower one they are scrolled to.
+    stage.cx.simulate_resize(size(px(700.0), px(1200.0)));
+    stage.cx.simulate_input("feat/cart");
+    assert!(stage.cx.debug_bounds("port count").is_none());
+    stage.clicks("ports");
+    stage.clicks("port count");
+    stage.cx.simulate_keystrokes("backspace backspace 1");
+    stage.cx.run_until_parked();
+    assert_eq!(stage.lacks().as_deref(), Some("A port block holds 2 to 100 ports."));
+    stage.cx.simulate_input("2");
+    stage.clicks("port variables");
+    stage.cx.simulate_input("VITE_PORT, 2nd");
+    assert!(stage.lacks().unwrap().starts_with("“2nd” isn’t a variable name"));
+    stage.cx.simulate_keystrokes("backspace backspace backspace");
+    stage.cx.simulate_input("API_PORT PORT");
+    stage.until("git knows it", |it| it.resolves == Some(true));
+    assert_eq!(stage.lacks(), None);
+    stage.clicks("create");
+    let (made, request) = stage.made();
+    let variables = vec!["VITE_PORT".into(), "API_PORT".into()];
+    let ports = Ports { is_on: true, size: 12, variables };
+    assert_eq!(request.setup.ports, ports);
+    assert_eq!(*stage.shop.reserved.lock().unwrap(), [(made.worktree, ports)]);
+    assert_eq!(request.unported.as_deref(), Some("none are left"));
 }
 
 /// Its fields are the preset's, the branch isn't, and what isn't here is said.
@@ -213,6 +261,7 @@ fn a_preset_fills_the_sheet(cx: &mut TestAppContext) {
         setup: Setup { copy: vec![".env".into()], command: "make deps".into(), ..Setup::default() },
         preset: Some("Bug fix".into()),
         comparison: None,
+        unported: None,
     };
     assert_eq!(request, expected);
 }

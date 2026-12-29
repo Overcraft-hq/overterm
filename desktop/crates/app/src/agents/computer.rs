@@ -16,6 +16,7 @@ use overterm_platform::{Folder, Platform};
 
 use super::Known;
 use crate::settings::Settings;
+use crate::tasks::Reserved;
 
 /// What the person set about them.
 #[derive(Clone, PartialEq)]
@@ -41,14 +42,17 @@ impl Set {
 pub(super) fn activity(
     known: &Arc<Known>,
     reads: &overterm_activity_page::Reads,
+    reserved: &Reserved,
     platform: &Platform,
     cx: &App,
 ) -> Feature {
+    let reserved = reserved.clone();
     let activity = Activity {
         sampler: reads.sampler(cx),
         sources: reads.sources().clone(),
         masker: Arc::new(Mask),
         home: platform.folders().path(Folder::Home).to_string_lossy().into_owned(),
+        blocks: Arc::new(move || reserved.for_agents()),
         is_isolated: platform.is_isolated(),
     };
     let (on, others) = (known.clone(), known.clone());

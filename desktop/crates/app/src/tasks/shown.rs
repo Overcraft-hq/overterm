@@ -85,6 +85,7 @@ impl Source for Shown {
                     kept = kept.and(tasks.note_agent(folder, *agent, session.as_deref(), now));
                 }
                 let error = kept.err().map(|it| format!("The tasks couldn’t be kept: {it}."));
+                let error = error.or(began.reserved.forget_deleted().err());
                 (tasks.all().to_vec(), error.or(tasks.note().map(str::to_owned)))
             });
             let repository = git.as_ref().zip(front);
@@ -376,12 +377,15 @@ impl Shown {
                     }
                 }
                 let forget = async move {
-                    began.files(|Files { tasks, .. }| match tasks.of(&worktree).cloned() {
-                        Some(task) => tasks.forget(&task),
-                        None => Ok(()),
-                    })
+                    let released = began.reserved.release(&worktree);
+                    let forgotten =
+                        began.files(|Files { tasks, .. }| match tasks.of(&worktree).cloned() {
+                            Some(task) => tasks.forget(&task),
+                            None => Ok(()),
+                        });
+                    forgotten.map_err(|it| not_kept(&it)).and(released)
                 };
-                cx.background_executor().spawn(forget).await.map_err(|it| not_kept(&it))
+                cx.background_executor().spawn(forget).await
             };
             let gone = gone.await;
             tells(&this, gone, cx);
@@ -447,6 +451,7 @@ impl Shown {
 
     fn restore(&self, task: Begun, window: &mut Window, cx: &mut Context<Workspace>) {
         let (git, began, editing) = (self.git(), self.0.began.clone(), self.0.clone());
+        let sampler = self.0.panes.read(cx).readings().read(cx).sampler().clone();
         let made = cx.background_executor().spawn(async move {
             let git = git.ok_or("There is no git on this app’s PATH.")?;
             let worktree = archive::restore(&git, &task)?;
@@ -461,7 +466,11 @@ impl Shown {
             };
             let copied = copy::copy(&setup.copy, &task.repository, &worktree).skipped.into_iter();
             let copied = copied.map(|(path, why)| format!("{path} wasn’t copied: {why}."));
-            let words: Vec<String> = note.into_iter().chain(copied).collect();
+            // Before its first pane. They may be others than it had.
+            let (repository, ports) = (&task.repository, &setup.ports);
+            let unported =
+                began.reserved.reserve(&worktree, repository, &task.branch, ports, &sampler);
+            let words: Vec<String> = note.into_iter().chain(copied).chain(unported).collect();
             let mut task = task;
             (task.worktree, task.archived) = (worktree, None);
             Ok::<_, String>((task, setup.command, words))
@@ -536,7 +545,8 @@ fn puts_away(git: &Git, began: &super::Began, task: &Begun, commits: bool) -> Re
         let committed = if is_committed { " Its changes are committed to its branch." } else { "" };
         let back = back.err().map(|it| format!(" {}", not_kept(&it))).unwrap_or_default();
         format!("{why}{committed}{back}")
-    })
+    })?;
+    began.reserved.release(worktree)
 }
 
 /// A tab in that folder, with its shell.
