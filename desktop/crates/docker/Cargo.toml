@@ -15,6 +15,8 @@ overterm-api = { path = "../../../core/crates/api" }
 overterm-bridge = { path = "../../../core/crates/bridge" }
 overterm-database = { path = "../../../core/crates/database" }
 overterm-docker = { path = "../../../core/crates/docker" }
+# The page as a scenario reads it (described.rs).
+overterm-e2e = { path = "../e2e" }
 overterm-field = { path = "../field" }
 overterm-git = { path = "../../../core/crates/git" }
 overterm-fonts = { path = "../fonts" }

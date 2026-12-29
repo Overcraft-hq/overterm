@@ -156,4 +156,12 @@ impl Panel for DockerPanel {
             _ => {}
         }
     }
+
+    fn nodes(&self, cx: &App) -> Vec<overterm_e2e::Node> {
+        self.0.read(cx).nodes(cx)
+    }
+
+    fn press(&self, id: &str, window: &mut Window, cx: &mut App) -> Option<Result<(), String>> {
+        self.0.update(cx, |it, cx| it.press_node(id, window, cx))
+    }
 }

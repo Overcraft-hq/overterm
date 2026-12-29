@@ -1,9 +1,8 @@
 //! Swift's `dockerScenario`, its first checks: the page comes by its icon in
 //! the rail (as by ⌥⌘P, whose key the window binds), over the tabs with the
 //! keyboard on it, and goes by it again (docs/scenarios/169-docker.md). An
-//! isolated run reaches no Docker; what the page lists against the fake
-//! engine is `overterm-docker-page`'s own tests until a scenario can start
-//! one.
+//! isolated run that is handed no engine reaches no Docker; what the page
+//! lists against the fake engine is `docker::engine`.
 
 use std::time::Duration;
 
