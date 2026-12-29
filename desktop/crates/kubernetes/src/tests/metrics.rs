@@ -342,8 +342,11 @@ fn prometheus_is_asked_for_what_shows(cx: &mut TestAppContext) {
     let when = stage.update(|it, _, cx| it.source_of_charts(cx)).when();
     assert_eq!(when, Some(When::Last(Range::SixHours)));
     assert!(stage.update(|it, _, _| it.opened_detail().is_some()));
-    let text = stage.update(|it, _, cx| it.queries_of("Pod/shop/cart-7f9/cpu", cx));
-    assert!(text.is_some_and(|it| it.contains("container_cpu_usage_seconds_total")));
+    // The six hours were left before they were all read, so they may be read again first.
+    stage.until("what it asks", |it| {
+        let text = it.update(|it, _, cx| it.queries_of("Pod/shop/cart-7f9/cpu", cx));
+        text.is_some_and(|it| it.contains("container_cpu_usage_seconds_total"))
+    });
     assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
 }
 
