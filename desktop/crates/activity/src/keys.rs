@@ -51,6 +51,8 @@ pub(crate) enum Does {
     Priorities,
     Free,
     Lead(Lead),
+    /// About the process, or the list where none alone is chosen.
+    Ask,
 }
 
 pub(crate) struct Key {
@@ -82,7 +84,7 @@ const NAVIGATION: &str = "Navigation";
 const LIST: &str = "The list";
 const ROW: &str = "The row";
 
-pub(crate) const KEYS: [Key; 33] = [
+pub(crate) const KEYS: [Key; 34] = [
     key(SECTIONS, "1", Does::Show(Section::Processes), "Processes"),
     key(SECTIONS, "2", Does::Show(Section::Listening), "Listening"),
     key(
@@ -122,6 +124,7 @@ pub(crate) const KEYS: [Key; 33] = [
     key(ROW, "e", Does::Lead(Lead::Terminal), "A terminal in its folder"),
     key(ROW, "i", Does::Lead(Lead::Info), "Tab Info of its tab"),
     key(ROW, "s", Does::Lead(Lead::Sample), "Sample it for five seconds in a new tab"),
+    key(ROW, "a", Does::Ask, "Ask an agent about it, or about the list"),
     key(ROW, "f", Does::Free, "Listening: free the port"),
     key(LIST, "t", Does::Tree, "Tree or flat"),
     key(LIST, "G", Does::Group, "Group by checkout, tab, agent, app, user or none"),
@@ -284,6 +287,7 @@ impl ActivityPage {
                 self.refuse("f frees a port: select it in Listening (2)", cx);
             }
             Does::Free => self.free_chosen(window, cx),
+            Does::Ask => self.ask_an_agent(window, cx),
             Does::Lead(lead) => self.leads(lead, window, cx),
             Does::Filter => {
                 window.focus(&gpui::Focusable::focus_handle(&self.filter, cx), cx);

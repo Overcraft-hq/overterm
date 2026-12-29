@@ -5,7 +5,7 @@ nine Swift scenarios as they word it. This one says of each part how the Rust ap
 by reading both: a line for what is asked together, and the test that holds it. How the lists
 here are read: [README](README.md).
 
-Lines: there 35 · there otherwise 4 · missing 17 · not yet 1 · left out 0 · dropped 0
+Lines: there 37 · there otherwise 4 · missing 15 · not yet 1 · left out 0 · dropped 0
 
 | Here | Means |
 |---|---|
@@ -62,8 +62,8 @@ in the window uses it.
 |  | there | Open as https, Copy Port | lines of a port’s menu |
 |  | missing | `o` in the browser column and ⌥o in the default browser, New API Request to a port | `o` is the default browser’s; the other two are pages of others |
 |  | missing | Show on the Docker Page, in Kubernetes ▸ Forwards, in Database | comes with a port's owner, above |
-| Asking an agent | missing | `a`: about the process, masked, told less where it is another checkout's | the core writes it: `activity src/brief/tests.rs::a_brief_says_where_a_process_runs_and_why`, `activity src/brief/tests.rs::only_the_agents_of_its_checkout_are_told_everything` |
-|  | missing | about the list, as a summary | the core writes it: `activity src/brief/tests.rs::a_list_is_told_by_what_stands_out` |
+| Asking an agent | there | `a`, or the menu: about the process, masked, told less where the agent is another checkout’s | `activity-page src/tests/asking.rs::a_process_is_told_of_in_whole_to_its_checkouts_agents_alone`, `activity src/brief/tests.rs::a_brief_says_where_a_process_runs_and_why`, `activity src/brief/tests.rs::only_the_agents_of_its_checkout_are_told_everything` |
+|  | there | about the list, or the rows chosen in it, as a summary | `activity-page src/tests/asking.rs::a_list_is_told_of_as_a_whole`, `activity src/brief/tests.rs::a_list_is_told_by_what_stands_out` |
 | Copying | there | rows as they are drawn, the number, the path, the command masked | `activity-page src/tests.rs::rows_are_text_without_a_secret` |
 |  | there | Export List as CSV… | `activity-page src/tests/leading.rs::the_list_is_written_as_it_is_drawn`, `activity src/export.rs::a_list_is_written_as_it_is_drawn` |
 

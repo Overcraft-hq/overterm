@@ -539,6 +539,11 @@ impl Lists for ActivityPage {
         }
         entries.push(copy(if chosen.len() > 1 { "Copy Rows" } else { "Copy Row" }, text).into());
         let page = cx.entity().downgrade();
+        let asks = MenuItem::new(self.asks_title(), move |window, cx| {
+            let _ = page.update(cx, |it, cx| it.ask_an_agent(window, cx));
+        });
+        entries.extend([Entry::Line, asks.key(Some("a".into())).into()]);
+        let page = cx.entity().downgrade();
         let exports = MenuItem::new("Export List as CSV…", move |_, cx| {
             let _ = page.update(cx, |it, cx| it.export_list(cx));
         });

@@ -2264,6 +2264,8 @@ searches the web.
   if the person says so. With nobody there a new one is started in that checkout. A worktree
   inside another checkout is its own. Of what belongs to no checkout, a cluster's, the first
   agent in the window is chosen.
+- **What one of another checkout is told may be less** (`Brief::elsewhere`): the sheet shows,
+  copies and sends that instead, as soon as such an agent is chosen.
 - **Each agent that Overterm knows can be started for it**, in a tab of its own, the one of New
   Task first. One whose program isn't in the shell's `PATH` says so and isn't chosen by
   itself; the person may, for it can be a function of his shell's.
@@ -5468,6 +5470,10 @@ has it.
   manager, a terminal there, its tab's Tab Info, `sample` and `lsof` in a new tab. They
   only read, so nothing is asked. The list is written as CSV from what is drawn, the
   commands masked as they are there.
+- **Ask an Agent** (`a`, `asking.rs`) is about the one process that is chosen, else about
+  the rows that are, else the list. Only agents of the process's own checkout are told its
+  command, folder and tab; a list crosses checkouts, so everybody is told its names, pids,
+  use and ports alone. The words are the core's (`brief`).
 - **Other views lead here with a `Link`** (`links::show`): a tab, a process, a
   port. The page is opened if it isn't there. What was seen elsewhere a moment
   ago may be in no whole reading yet, so only a reading newer than the link says
