@@ -272,6 +272,14 @@ impl Session {
         true
     }
 
+    /// A driver made by a test, open.
+    #[cfg(test)]
+    pub(crate) fn opened_with(&mut self, opened: Opened, cx: &mut Context<Self>) {
+        self.opened = Some(Arc::new(opened));
+        self.state = State::Open;
+        cx.notify();
+    }
+
     /// The driver, while it is open: for what reads beside the statements.
     pub fn opened(&self) -> Option<Arc<Opened>> {
         self.opened.clone()

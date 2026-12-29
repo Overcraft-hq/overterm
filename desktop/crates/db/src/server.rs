@@ -5,18 +5,24 @@
 //! - **It reads only while it shows.** The tab shown is read again every few
 //!   seconds; Slow Queries and Sizes, heavier, when they open and on Refresh.
 //!   Hidden, nothing is read.
-//! - It only reads: stopping a session is for a later version of this page.
+//! - A session's statement is cancelled, or the session ended, from its row:
+//!   asked first with the command shown, on production its name typed;
+//!   never this connection's own session, never on a read-only connection.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui::{Context, Entity, Render, SharedString, Task, Window, div, prelude::*, px};
+use gpui::{
+    AnyWindowHandle, Context, Entity, Render, SharedString, Task, WeakEntity, Window, div,
+    prelude::*, px,
+};
+use overterm_database::connection::{Connection, Kind};
 use overterm_database::monitoring::{
-    LockWait, MonitorPart, Monitored, ServerOverview, Session as Running, Sizes, SlowQuery,
-    duration,
+    LockWait, MonitorPart, Monitored, ServerOverview, Session as Running, SessionStop, Sizes,
+    SlowQuery, duration,
 };
 use overterm_database_drivers::Opened;
-use overterm_window::{ChromeTheme, push};
+use overterm_window::{ChromeTheme, Confirmation, Workspace, push};
 
 use crate::session::Session;
 
@@ -42,12 +48,59 @@ pub struct Server {
     pub is_shown: bool,
     /// How many reads have been made: for the tests.
     pub reads: usize,
+    /// What the last stop came to; `true` where it failed.
+    pub said: Option<(String, bool)>,
+    connection: Connection,
+    workspace: WeakEntity<Workspace>,
+    handle: AnyWindowHandle,
     theme: ChromeTheme,
     _reading: Option<Task<()>>,
+    _stopping: Option<Task<()>>,
+}
+
+/// How a session is stopped here: the engine's own ways (none: not offered),
+/// else the SQL engines' two.
+pub fn stops(opened: &Opened, session: &Running, kind: Kind) -> Vec<SessionStop> {
+    let Some(monitoring) = opened.driver.monitoring() else { return Vec::new() };
+    monitoring
+        .session_stops(session)
+        .unwrap_or_else(|| SessionStop::sql(session, matches!(kind, Kind::Mysql | Kind::Mariadb)))
+}
+
+/// A stop as it is asked (Swift's `stopQuestion`): the connection by name,
+/// the command, what it does; on production its name typed.
+pub fn stop_question(stop: &SessionStop, connection: &Connection) -> Confirmation {
+    let mut lines: Vec<SharedString> = vec![stop.command.clone().into()];
+    lines.extend(stop.effect.lines().map(|it| SharedString::from(it.to_owned())));
+    let mut asks = Confirmation {
+        title: stop.title.clone().into(),
+        scope: Some(connection.name.clone().into()),
+        lines,
+        button: stop.button.clone().into(),
+        refusal: Some("Don't".into()),
+        is_destructive: stop.terminate,
+        ..Confirmation::default()
+    };
+    if connection.is_production {
+        asks.is_grave = true;
+        asks.is_destructive = true;
+        asks.scope = Some(format!("Production · {}", connection.name).into());
+        asks.typed = Some(connection.name.clone().into());
+        asks.lines
+            .push(format!("“{}” is production: type its name to go on.", connection.name).into());
+    }
+    asks
 }
 
 impl Server {
-    pub fn new(session: Entity<Session>, theme: ChromeTheme, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        session: Entity<Session>,
+        workspace: WeakEntity<Workspace>,
+        handle: AnyWindowHandle,
+        theme: ChromeTheme,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let connection = session.read(cx).connection.clone();
         let parts = session
             .read(cx)
             .opened()
@@ -62,9 +115,74 @@ impl Server {
             error: None,
             is_shown: false,
             reads: 0,
+            said: None,
+            connection,
+            workspace,
+            handle,
             theme,
             _reading: None,
+            _stopping: None,
         }
+    }
+
+    /// The listed sessions and how each may be stopped: none for this
+    /// connection's own, none on a read-only connection.
+    pub fn stoppable(&self, cx: &gpui::App) -> Vec<(Running, Vec<SessionStop>)> {
+        let Some(Read::Activity(Monitored::Value(sessions))) = &self.read else {
+            return Vec::new();
+        };
+        let Some(opened) = self.session.read(cx).opened() else { return Vec::new() };
+        sessions
+            .iter()
+            .map(|session| {
+                let stops = if session.is_own || self.connection.read_only {
+                    Vec::new()
+                } else {
+                    stops(&opened, session, self.connection.kind)
+                };
+                (session.clone(), stops)
+            })
+            .collect()
+    }
+
+    /// Asked first, then sent; the tab read again after.
+    pub fn ask_stop(&mut self, session: Running, stop: SessionStop, cx: &mut Context<Self>) {
+        if session.is_own || self.connection.read_only {
+            return;
+        }
+        let asks = stop_question(&stop, &self.connection);
+        let page = cx.weak_entity();
+        let answered = move |yes: bool, _: &mut Window, cx: &mut gpui::App| {
+            if yes {
+                let _ = page.update(cx, |it, cx| it.stop(&session.id, stop.terminate, cx));
+            }
+        };
+        let (workspace, handle) = (self.workspace.clone(), self.handle);
+        cx.defer(move |cx| {
+            let _ = handle.update(cx, |_, window, cx| {
+                let _ = workspace.update(cx, |it, cx| it.confirm(asks, answered, window, cx));
+            });
+        });
+    }
+
+    fn stop(&mut self, id: &str, terminate: bool, cx: &mut Context<Self>) {
+        let Some(opened) = self.session.read(cx).opened() else { return };
+        let id = id.to_owned();
+        let work = cx.background_spawn(async move {
+            let monitoring = opened.driver.monitoring().ok_or("This engine has no Server page.")?;
+            monitoring.stop_session(&id, terminate).await.map_err(|it| it.to_string())
+        });
+        self._stopping = Some(cx.spawn(async move |this, cx| {
+            let done = work.await;
+            let _ = this.update(cx, |this, cx| {
+                this.said = Some(match done {
+                    Ok(()) => ("Done.".into(), false),
+                    Err(why) => (why, true),
+                });
+                this.follow(cx);
+                cx.notify();
+            });
+        }));
     }
 
     pub fn set_shown(&mut self, is_shown: bool, cx: &mut Context<Self>) {
@@ -235,6 +353,65 @@ impl Render for Server {
             (None, None) => {
                 div().p(px(10.0)).text_color(theme.text3).child("Reading…").into_any_element()
             }
+            (Some(Read::Activity(Monitored::Value(_))), None) => {
+                let header = ["Session", "User", "State", "For", "Statement"];
+                let cell = |words: String, width: f32| {
+                    div()
+                        .w(px(width))
+                        .flex_none()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .whitespace_nowrap()
+                        .child(SharedString::from(words))
+                };
+                let head = div()
+                    .flex()
+                    .gap(px(8.0))
+                    .px(px(10.0))
+                    .py(px(2.0))
+                    .text_color(theme.text3)
+                    .children(header.iter().enumerate().map(|(at, it)| {
+                        cell((*it).to_owned(), if at == 4 { 220.0 } else { 80.0 })
+                    }));
+                let rows =
+                    self.stoppable(cx).into_iter().enumerate().map(|(at, (session, stops))| {
+                        let text = |it: &Option<String>| it.clone().unwrap_or_default();
+                        let own = session
+                            .is_own
+                            .then(|| div().text_color(theme.text3).child("this connection"));
+                        let buttons = stops.into_iter().map(|stop| {
+                            let (session, label) = (session.clone(), stop.menu.clone());
+                            let selector = format!("{} {at}", stop.button);
+                            push(label, false, &theme)
+                                .debug_selector(move || selector.clone())
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.ask_stop(session.clone(), stop.clone(), cx)
+                                }))
+                        });
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.0))
+                            .px(px(10.0))
+                            .py(px(2.0))
+                            .child(cell(session.id.clone(), 80.0))
+                            .child(cell(text(&session.user), 80.0))
+                            .child(cell(text(&session.state), 80.0))
+                            .child(cell(session.seconds.map(duration).unwrap_or_default(), 80.0))
+                            .child(cell(text(&session.statement), 220.0))
+                            .children(own)
+                            .children(buttons)
+                    });
+                div()
+                    .id("server lines")
+                    .flex()
+                    .flex_col()
+                    .overflow_y_scroll()
+                    .size_full()
+                    .child(head)
+                    .children(rows)
+                    .into_any_element()
+            }
             (Some(read), None) => match lines(read) {
                 Err(gap) => div().p(px(10.0)).text_color(theme.text3).child(gap).into_any_element(),
                 Ok(lines) => {
@@ -284,6 +461,10 @@ impl Render for Server {
                     .child(div().flex_1())
                     .child(refresh),
             )
+            .children(self.said.clone().map(|(words, failed)| {
+                let color = if failed { theme.orange_text } else { theme.text3 };
+                div().flex_none().px(px(10.0)).py(px(2.0)).text_color(color).child(words)
+            }))
             .child(div().flex_1().min_h_0().child(body))
     }
 }

@@ -1076,7 +1076,10 @@ impl Console {
         self.shows_history = false;
         if self.shows_server && self.server.is_none() {
             let (session, theme) = (self.session.clone(), self.theme);
-            self.server = Some(cx.new(|cx| crate::server::Server::new(session, theme, cx)));
+            let (workspace, handle) = (self.window.clone(), self.handle);
+            self.server = Some(
+                cx.new(|cx| crate::server::Server::new(session, workspace, handle, theme, cx)),
+            );
         }
         let shown = self.is_shown;
         self.set_shown(shown, cx);
