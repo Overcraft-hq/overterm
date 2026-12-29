@@ -28,12 +28,38 @@ fn without_a_vault_it_says_so_and_looks_for_none(cx: &mut TestAppContext) {
         .panel(|it, window, cx| it.vault_menu(gpui::point(gpui::px(0.), gpui::px(0.)), window, cx));
     stage.until("the menu is up", |it| it.window(|it, _, cx| it.menu_labels(cx).is_some()));
     let labels = stage.window(|it, _, cx| it.menu_labels(cx).unwrap());
-    assert_eq!(labels, ["Open Folder as Vault…"]);
+    let mut wanted = vec!["Open Folder as Vault…"];
+    wanted.extend(cfg!(target_os = "macos").then_some(crate::verbs::IN_ICLOUD));
+    assert_eq!(labels, wanted);
     // One is chosen: the settings are asked to name it, and it is what they name.
     let top = stage.top().to_owned();
     stage.panel(|it, _, cx| it.show_vault(&top, cx));
     assert_eq!(*stage.chosen.borrow(), [top]);
     assert!(!stage.top().join(".obsidian").exists());
+}
+
+/// The home is made up, as every isolated run's is.
+#[gpui::test]
+#[cfg(target_os = "macos")]
+fn the_folder_in_icloud_is_taken_on_a_press_alone(cx: &mut TestAppContext) {
+    let mut stage = unchosen(cx, &[]);
+    let platform = stage.hub.read_with(&stage.cx, |it, _| it.platform.clone());
+    let folder = overterm_notes::obsidian::in_icloud(&platform).unwrap();
+    let press = |stage: &mut Stage| {
+        let at = stage.cx.debug_bounds("use icloud").unwrap().center();
+        stage.cx.simulate_click(at, gpui::Modifiers::none());
+    };
+    press(&mut stage);
+    stage.until("it is said", |it| it.panel(|it, _, _| it.failed.is_some()));
+    assert!(stage.chosen.borrow().is_empty());
+
+    fs::create_dir_all(folder.parent().unwrap()).unwrap();
+    stage.cx.run_until_parked();
+    assert!(!folder.exists());
+    press(&mut stage);
+    stage.until("it is chosen", |it| !it.chosen.borrow().is_empty());
+    assert_eq!(*stage.chosen.borrow(), std::slice::from_ref(&folder));
+    assert!(folder.is_dir());
 }
 
 #[gpui::test]
@@ -134,13 +160,11 @@ fn a_new_name_is_written_into_the_links(cx: &mut TestAppContext) {
     let mut stage = stage(cx, &[("Plan.md", "x"), ("Idea.md", "see [[Plan|the plan]]")]);
     let line = stage.line("Plan.md");
     stage.panel(|it, window, cx| it.press(&line, window, cx));
-    let line = stage.line("Idea.md");
-    stage.panel(|it, window, cx| it.press(&line, window, cx));
-    // Its link would be written under what the person typed there.
+    // What was typed in it would be lost: its tab begins anew at the other place.
     stage.leave_unsaved(true);
     stage.panel(|it, window, cx| it.ask_rename("Plan.md", window, cx));
     stage.name("Scheme");
-    assert_eq!(stage.refusal().unwrap(), "“Idea” has unsaved changes: save it first.");
+    assert_eq!(stage.refusal().unwrap(), "“Plan” has unsaved changes: save it first.");
     assert!(stage.top().join("Plan.md").exists());
 
     stage.leave_unsaved(false);
@@ -242,6 +266,81 @@ fn a_task_is_ticked_where_it_is_written(cx: &mut TestAppContext) {
     stage.panel(|it, window, cx| it.tick(&one, window, cx));
     assert_eq!(stage.lines.borrow().last().unwrap().1, 0);
     assert_eq!(stage.says("Plan.md"), "- [ ] one\n");
+}
+
+/// What nobody saved gets the new link where it is now, and stays unsaved.
+#[gpui::test]
+fn an_open_notes_links_follow_in_its_text(cx: &mut TestAppContext) {
+    let notes = [
+        ("Plan.md", ""),
+        ("Idea.md", "[[Plan]]"),
+        ("None.md", "nothing"),
+        ("Gone.md", "[[Plan]]"),
+        ("Shut.md", "[[Plan]]"),
+    ];
+    let mut stage = stage(cx, &notes);
+    stage.type_in("Idea.md", "a line before\n[[Plan|it]], not where it was");
+    // One that has a link only since it was typed, and one that has none any more.
+    stage.type_in("None.md", "now [[Plan#Part]]");
+    stage.type_in("Gone.md", "nothing");
+    stage.panel(|it, window, cx| it.ask_rename("Plan.md", window, cx));
+    stage.name("Scheme");
+    stage.until("the closed one is written", |it| it.says("Shut.md") == "[[Scheme]]");
+    stage.until("the typed one is", |it| it.typed("Idea.md").contains("Scheme"));
+    assert_eq!(stage.typed("Idea.md"), "a line before\n[[Scheme|it]], not where it was");
+    assert_eq!(stage.typed("None.md"), "now [[Scheme#Part]]");
+    assert_eq!(stage.typed("Gone.md"), "nothing");
+    // Their files are the person's to save.
+    assert_eq!(stage.says("Idea.md"), "[[Plan]]");
+    assert_eq!(
+        (stage.says("None.md"), stage.says("Gone.md")),
+        ("nothing".into(), "[[Plan]]".into())
+    );
+    assert!(stage.panel(|it, _, _| it.failed.is_none()));
+}
+
+/// Closed while the disk was at work, a note is its file's again.
+#[gpui::test]
+fn a_note_closed_meanwhile_is_written(cx: &mut TestAppContext) {
+    let mut stage = stage(cx, &[("Plan.md", ""), ("Idea.md", "[[Plan]]")]);
+    stage.type_in("Idea.md", "[[Plan]] typed");
+    stage.open.borrow_mut().clear();
+    stage.panel(|it, window, cx| it.ask_rename("Plan.md", window, cx));
+    stage.name("Scheme");
+    stage.until("it is written", |it| it.says("Idea.md") == "[[Scheme]]");
+}
+
+/// A folder that nothing can be written into: which notes have the new link is said.
+#[cfg(unix)]
+#[gpui::test]
+fn what_was_written_and_what_was_not_is_said(cx: &mut TestAppContext) {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let notes =
+        [("Plan.md", ""), ("Idea.md", "[[Plan]]"), ("B.md", "[[Plan]]"), ("Shut/C.md", "[[Plan]]")];
+    let mut stage = stage(cx, &notes);
+    stage.type_in("Idea.md", "[[Plan]]");
+    let shut = stage.top().join("Shut");
+    let may = |mode| fs::set_permissions(&shut, fs::Permissions::from_mode(mode)).unwrap();
+    may(0o555);
+    if fs::write(shut.join("probe"), "").is_ok() {
+        // Root writes anywhere.
+        return may(0o755);
+    }
+    stage.panel(|it, window, cx| it.ask_rename("Plan.md", window, cx));
+    stage.name("Scheme");
+    stage.until("it is said", |it| it.panel(|it, _, _| it.failed.is_some()));
+    may(0o755);
+    let said = stage.panel(|it, _, _| it.failed.clone()).unwrap().to_string();
+    assert!(
+        said.starts_with("It was moved, but its links weren’t changed in “Shut/C” ("),
+        "{said}"
+    );
+    assert!(said.ends_with(" Changed: “B”, “Idea”."), "{said}");
+    assert_eq!(
+        (stage.says("Shut/C.md"), stage.says("B.md")),
+        ("[[Plan]]".into(), "[[Scheme]]".into())
+    );
 }
 
 #[gpui::test]

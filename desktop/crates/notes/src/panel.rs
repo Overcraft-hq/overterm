@@ -12,10 +12,13 @@ use gpui::{
 use jiff::ZonedDateTime;
 use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_platform::{Folder, checkout_of};
-use overterm_window::{About, ChromeTheme, Front, Icon, Panel, PanelCommand, Stands, Workspace};
+use overterm_window::{
+    About, ChromeTheme, Front, Icon, Panel, PanelCommand, Selected, Stands, Workspace,
+};
 
 use crate::book::Book;
 use crate::hub::{Notes, TagAsked};
+use crate::quick::{Choice, Quick};
 use crate::rows::{self, Line};
 use crate::sides::{self, Asked, Side, SideLine};
 
@@ -34,6 +37,9 @@ pub static NOTES: About = About {
         PanelCommand { id: BEFORE, title: "Previous Daily Note", key: None },
         PanelCommand { id: AFTER, title: "Next Daily Note", key: None },
         PanelCommand { id: NEW, title: "New Note…", key: None },
+        PanelCommand { id: QUICK, title: "Quick Note…", key: None },
+        PanelCommand { id: BRANCH, title: "Note for This Branch", key: None },
+        PanelCommand { id: OUTPUT, title: "Last Command’s Output to Today’s Note", key: None },
         PanelCommand { id: REVERT, title: "Undo Overterm’s Last Note Change…", key: None },
     ],
 };
@@ -42,10 +48,18 @@ const DAILY: &str = "notes.daily";
 const BEFORE: &str = "notes.previousDaily";
 const AFTER: &str = "notes.nextDaily";
 const NEW: &str = "notes.new";
+const QUICK: &str = "notes.quickNote";
+const BRANCH: &str = "notes.branchNote";
+const OUTPUT: &str = "notes.outputToDaily";
 const REVERT: &str = "notes.revertLastChange";
 
 /// Opens a file at a line, from 0, wherever it is open already.
 pub type OpensAt = Rc<dyn Fn(&Path, usize, &mut Window, &mut App)>;
+
+/// Changes the text of a file as an edit of it where it is open, in whatever window:
+/// each that has changes not saved, or else one. False when it is open in none. Asked
+/// while no window is at work.
+pub type ChangesOpen = Rc<dyn Fn(&Path, &dyn Fn(&str) -> String, &mut App) -> bool>;
 
 /// The panel as a window has it.
 #[derive(Clone)]
@@ -55,11 +69,12 @@ impl NotesPanel {
     pub fn new(
         hub: Entity<Notes>,
         opens: OpensAt,
+        changes: ChangesOpen,
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) -> Self {
         let workspace = cx.weak_entity();
-        Self(cx.new(|cx| Shown::new(hub, opens, workspace, window, cx)))
+        Self(cx.new(|cx| Shown::new(hub, (opens, changes), workspace, window, cx)))
     }
 }
 
@@ -96,10 +111,25 @@ impl Panel for NotesPanel {
                 DAILY => it.open_daily(window, cx),
                 BEFORE => it.step_daily(false, window, cx),
                 AFTER => it.step_daily(true, window, cx),
+                QUICK => it.ask_quick(window, cx),
+                BRANCH => it.open_branch_note(window, cx),
+                OUTPUT => it.keep_output(window, cx),
                 NEW => it.ask_new_note(None, None, window, cx),
                 REVERT => it.ask_to_revert(window, cx),
                 _ => {}
             });
+        });
+    }
+
+    fn takes_text(&self, cx: &App) -> Option<&'static str> {
+        let hub = self.0.read(cx).hub.read(cx);
+        hub.vault().map(|_| "To Note")
+    }
+
+    fn take_text(&self, selected: Selected, window: &mut Window, cx: &mut App) {
+        let panel = self.0.downgrade();
+        window.defer(cx, move |window, cx| {
+            let _ = panel.update(cx, |it, cx| it.keep(selected, window, cx));
         });
     }
 }
@@ -114,6 +144,7 @@ pub(crate) struct Shown {
     pub hub: Entity<Notes>,
     pub window: WeakEntity<Workspace>,
     pub opens: OpensAt,
+    pub changes: ChangesOpen,
     pub theme: ChromeTheme,
     pub focus: FocusHandle,
     pub scroll: UniformListScrollHandle,
@@ -142,13 +173,16 @@ pub(crate) struct Shown {
     pub failed: Option<String>,
     /// The name asked for over the window.
     pub sheet: Option<(Entity<crate::sheet::Sheet>, Subscription)>,
+    /// The field of a quick line, and what was chosen for the last one.
+    pub quick: Option<(Entity<Quick>, Subscription)>,
+    pub quick_choice: Choice,
     _hears: Vec<Subscription>,
 }
 
 impl Shown {
     fn new(
         hub: Entity<Notes>,
-        opens: OpensAt,
+        (opens, changes): (OpensAt, ChangesOpen),
         workspace: WeakEntity<Workspace>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -170,6 +204,7 @@ impl Shown {
             hub,
             window: workspace,
             opens,
+            changes,
             theme: ChromeTheme::default(),
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
@@ -192,6 +227,8 @@ impl Shown {
             all_tasks: false,
             failed: None,
             sheet: None,
+            quick: None,
+            quick_choice: Choice::default(),
             _hears: hears,
         }
     }

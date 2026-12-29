@@ -68,6 +68,15 @@ pub struct Gauge {
     pub says: SharedString,
 }
 
+/// What was selected in a terminal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Selected {
+    pub text: String,
+    /// The command that it came from, by the shell's word.
+    pub command: Option<String>,
+    pub folder: Option<PathBuf>,
+}
+
 /// Each of these is called while the window is at work: none of them may reach
 /// back into it at once.
 pub trait Panel: 'static {
@@ -88,6 +97,13 @@ pub trait Panel: 'static {
     }
     /// One of its [`About::commands`] was asked for.
     fn run(&self, _command: &'static str, _: &mut Window, _: &mut App) {}
+    /// What a button is called that puts what is selected in a terminal into something of
+    /// this panel's; none where it takes no text now.
+    fn takes_text(&self, _: &App) -> Option<&'static str> {
+        None
+    }
+    /// That button was pressed.
+    fn take_text(&self, _: Selected, _: &mut Window, _: &mut App) {}
     /// What of it a list of everything has ([`Workspace::ask_rows`](crate::Workspace::ask_rows)),
     /// on screen or not. Read only now that it is asked, and what blocks not on the
     /// interface's thread. None where it has nothing to say.

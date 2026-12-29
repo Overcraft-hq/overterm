@@ -2,6 +2,7 @@
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -12,7 +13,10 @@ use gpui::{
     AnyView, App, Context, Entity, FocusHandle, Render, SharedString, Task, TestAppContext,
     VisualTestContext, Window, div, prelude::*, px, size,
 };
+use overterm_git::program::Git;
 use overterm_platform::Platform;
+use overterm_platform::process::Processes;
+use overterm_platform::process::warden::Guard;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
 
@@ -84,11 +88,15 @@ impl Item for Open {
     }
 }
 
+/// The texts of what is open with changes, by their real paths: an editor's.
+pub type Texts = Rc<RefCell<HashMap<PathBuf, String>>>;
+
 /// What the window asks of the app, with nothing of it but the panel.
 struct Scripted {
     hub: Entity<Notes>,
     settings: TerminalSettings,
     lines: Rc<RefCell<Vec<(PathBuf, usize)>>>,
+    open: Texts,
 }
 
 impl Host for Scripted {
@@ -118,7 +126,15 @@ impl Host for Scripted {
         let opens = move |file: &Path, line: usize, _: &mut Window, _: &mut App| {
             lines.borrow_mut().push((file.to_owned(), line));
         };
-        vec![Rc::new(NotesPanel::new(self.hub.clone(), Rc::new(opens), window, cx))]
+        let open = self.open.clone();
+        let changes = move |file: &Path, change: &dyn Fn(&str) -> String, _: &mut App| {
+            let mut open = open.borrow_mut();
+            let Some(text) = open.get_mut(&file.canonicalize().unwrap()) else { return false };
+            *text = change(text);
+            true
+        };
+        let (opens, changes) = (Rc::new(opens), Rc::new(changes));
+        vec![Rc::new(NotesPanel::new(self.hub.clone(), opens, changes, window, cx))]
     }
 
     fn opener(&self, _: &App) -> Option<SharedString> {
@@ -138,11 +154,17 @@ pub struct Stage {
     /// What the panel asked the settings to name.
     pub chosen: Rc<RefCell<Vec<PathBuf>>>,
     pub lines: Rc<RefCell<Vec<(PathBuf, usize)>>>,
+    pub open: Texts,
     folder: tempfile::TempDir,
 }
 
 pub fn wishes(vault: &Path) -> Wishes {
-    Wishes { is_on: true, vault: vault.to_string_lossy().into_owned(), keeps: true, loads: false }
+    Wishes {
+        is_on: true,
+        vault: vault.to_string_lossy().into_owned(),
+        keeps: true,
+        ..Wishes::default()
+    }
 }
 
 /// A window whose panel shows no vault yet, beside a folder with these files.
@@ -155,21 +177,24 @@ pub fn unchosen(cx: &mut TestAppContext, files: &[(&str, &str)]) -> Stage {
         put(folder.path(), path, text);
     }
     let platform = Platform::isolated(APP).unwrap();
+    let processes = Processes::new(Guard::Nobody).unwrap();
     let chosen = Rc::new(RefCell::new(Vec::new()));
     let hub = cx.update(|cx| {
         let chosen = chosen.clone();
         let chooses = Rc::new(move |root: &Path, _: &mut App| {
             chosen.borrow_mut().push(root.to_owned());
         });
-        let hub = Notes::new(Ground { platform, chooses }, cx);
+        let git = Git::new(&processes, &platform.environment());
+        let hub = Notes::new(Ground { platform, chooses, git }, cx);
         hub.update(cx, |it, cx| it.set(Wishes { is_on: true, ..Wishes::default() }, cx));
         hub
     });
-    let (settings, lines) = (TerminalSettings::default(), Rc::default());
+    let (settings, lines, open) = (TerminalSettings::default(), Rc::default(), Texts::default());
     let host = Rc::new(Scripted {
         hub: hub.clone(),
         settings: settings.clone(),
         lines: Rc::clone(&lines),
+        open: open.clone(),
     });
     let mut panel = None;
     let window = cx.open_window(size(px(900.), px(700.)), |window, cx| {
@@ -180,7 +205,7 @@ pub fn unchosen(cx: &mut TestAppContext, files: &[(&str, &str)]) -> Stage {
     let root = window.root(cx).unwrap();
     let cx = VisualTestContext::from_window(*window, cx);
     let panel = panel.unwrap();
-    let mut stage = Stage { cx, window: root, panel, hub, chosen, lines, folder };
+    let mut stage = Stage { cx, window: root, panel, hub, chosen, lines, open, folder };
     stage.cx.update(|window, _| window.activate_window());
     stage.cx.run_until_parked();
     stage
@@ -257,6 +282,20 @@ impl Stage {
             let item = it.front_item().unwrap();
             item.as_any().downcast_ref::<Open>().unwrap().unsaved.set(is_unsaved);
         });
+    }
+
+    /// Opens a note and types `text` in it, which nobody saves.
+    pub fn type_in(&mut self, path: &str, text: &str) {
+        let line = self.line(path);
+        self.panel(|it, window, cx| it.press(&line, window, cx));
+        self.leave_unsaved(true);
+        let file = self.top().join(path).canonicalize().unwrap();
+        self.open.borrow_mut().insert(file, text.to_owned());
+    }
+
+    /// What was typed in it, as it is now.
+    pub fn typed(&self, path: &str) -> String {
+        self.open.borrow()[&self.top().join(path).canonicalize().unwrap()].clone()
     }
 
     /// Types a name in the sheet that is up, and says yes to it.

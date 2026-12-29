@@ -6,6 +6,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, WeakEntity, WindowId};
+use overterm_git::program::Git;
 use overterm_net::Net;
 use overterm_notes::obsidian;
 use overterm_notes::undo::Kept;
@@ -25,6 +26,8 @@ pub type Chooses = Rc<dyn Fn(&Path, &mut App)>;
 pub struct Ground {
     pub platform: Platform,
     pub chooses: Chooses,
+    /// Asked which branch a tab is on; none where there is no git.
+    pub git: Option<Git>,
 }
 
 /// What Settings ▸ Notes says.
@@ -38,6 +41,8 @@ pub struct Wishes {
     pub keeps: bool,
     /// `notes.remoteImages`.
     pub loads: bool,
+    /// `notes.branchTemplate`.
+    pub branch_template: String,
 }
 
 /// A window's panel is to show a tag's notes.
@@ -51,6 +56,7 @@ impl EventEmitter<TagAsked> for Notes {}
 pub struct Notes {
     pub(crate) platform: Platform,
     chooses: Chooses,
+    pub(crate) git: Option<Git>,
     pub(crate) wishes: Wishes,
     vault: Option<Entity<Book>>,
     /// Gone with the last panel that shows them.
@@ -61,9 +67,9 @@ pub struct Notes {
 
 impl Notes {
     pub fn new(ground: Ground, cx: &mut App) -> Entity<Self> {
-        let Ground { platform, chooses } = ground;
+        let Ground { platform, chooses, git } = ground;
         let (wishes, vault, docs) = (Wishes::default(), None, Vec::new());
-        cx.new(|_| Self { platform, chooses, wishes, vault, docs, net: None })
+        cx.new(|_| Self { platform, chooses, git, wishes, vault, docs, net: None })
     }
 
     pub fn set(&mut self, wishes: Wishes, cx: &mut Context<Self>) {
@@ -71,11 +77,7 @@ impl Notes {
             return;
         }
         if wishes.vault != self.wishes.vault {
-            let name = wishes.vault.trim();
-            // An empty setting names the folder in iCloud: one that was not
-            // chosen is not looked at.
-            self.vault = (!name.is_empty()).then(|| {
-                let root = obsidian::root(&self.platform, name);
+            self.vault = obsidian::root(&self.platform, &wishes.vault).map(|root| {
                 let platform = self.platform.clone();
                 cx.new(|_| Book::new(root, None, platform))
             });
@@ -117,17 +119,24 @@ impl Notes {
         book
     }
 
-    /// The vault that a note is of: the person's, or a checkout's docs that are
+    /// The vault that a note, or a base, is of: the person's, or a checkout's docs that are
     /// open as one.
     pub(crate) fn book_of(&self, file: &Path, cx: &App) -> Option<Entity<Book>> {
-        if !self.wishes.is_on || Kind::of(&file.to_string_lossy()) != Kind::Note {
+        let kind = Kind::of(&file.to_string_lossy());
+        if !self.wishes.is_on || !matches!(kind, Kind::Note | Kind::Base) {
             return None;
         }
         let docs = self.docs.iter().filter_map(WeakEntity::upgrade);
         self.vault().into_iter().chain(docs).find(|it| it.read(cx).path_of(file).is_some())
     }
 
-    /// Whether a file is a note, which can be read as Obsidian shows it.
+    /// Whether a file is one of a vault's bases, which is what it lists first and its
+    /// text after.
+    pub fn is_base(&self, file: &Path, cx: &App) -> bool {
+        Kind::of(&file.to_string_lossy()) == Kind::Base && self.is_note(file, cx)
+    }
+
+    /// Whether a file is a note or a base, which can be read as Obsidian shows it.
     pub fn is_note(&self, file: &Path, cx: &App) -> bool {
         self.book_of(file, cx).is_some()
     }

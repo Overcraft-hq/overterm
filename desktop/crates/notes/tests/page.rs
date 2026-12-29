@@ -105,13 +105,13 @@ $x^2$ #work
 
     const DOT: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
-    fn drawn(vault: &Vault, text: &str) -> String {
+    fn script(vault: &Vault, path: &str, text: &str) -> String {
         let mut index = Index::default();
         let known = index.known();
         index.take(Update::all(vault, &known));
         let look = Look { is_dark: true, shown: [("bg", gpui::black())].into() };
         Drawing {
-            path: "One.md",
+            path,
             text,
             index: &index,
             now: jiff::ZonedDateTime::now(),
@@ -119,7 +119,7 @@ $x^2$ #work
             look: &look,
             reads: &|path| vault.read_if_here(path),
         }
-        .json()
+        .script()
     }
 
     pub fn run() {
@@ -156,7 +156,7 @@ $x^2$ #work
             serves: Arc::new(move |asked| serve::serve(asked, Some(&root))),
             hears: "note",
             said,
-            goes: Rc::new(serve::goes),
+            goes: Rc::new(|going| serve::goes(serve::PAGE, going)),
         };
         let page = WebView::own(&host, own).expect("a page");
         page.place(Some(Place { x: 0.0, y: 0.0, width: 640.0, height: 480.0 }));
@@ -177,7 +177,7 @@ $x^2$ #work
         };
         next("the page", &|it| it.get("ready").is_some());
         let vault = Vault::new(top.clone());
-        assert_eq!(ask(&page, &format!("OT.render({})", drawn(&vault, NOTE))), Value::Null);
+        assert_eq!(ask(&page, &script(&vault, "One.md", NOTE)), Value::Null);
         assert_eq!(next("the note", &|it| it.get("rendered").is_some()), json!({"rendered": true}));
         next("a diagram", &|it| it["mermaid"] == 1);
 
@@ -233,6 +233,20 @@ $x^2$ #work
             ask(&page, "[...document.images].some(it => it.src.startsWith('data:'))") == json!(true)
         });
 
+        // The page's own search, which the bar asks: round, and back.
+        let finds = |words: &str, back: bool| {
+            let script = format!("find({words:?}, false, {back}, true)");
+            let found = ask(&page, &script);
+            (found, ask(&page, "getSelection().toString()"))
+        };
+        assert_eq!(finds("EMBEDDED", false), (json!(true), json!("embedded")));
+        assert_eq!(finds("embedded", false), (json!(true), json!("embedded")));
+        assert_eq!(finds("a task", true), (json!(true), json!("a task")));
+        // One more letter of the same words finds the same place.
+        let typed = r#"(() => { const at = getSelection(); at.collapseToStart(); return find("a tas", false, false, true) && at.anchorNode.data; })()"#;
+        assert!(ask(&page, typed).as_str().is_some_and(|it| it.contains("a task")));
+        assert_eq!(finds("not in the note", false).0, json!(false));
+
         // Nothing but the app's files and the vault's, and no other computer.
         let gets = |address: &str| {
             let script = format!(
@@ -257,6 +271,43 @@ $x^2$ #work
         let _ = ask(&page, "OT.scrollToAnchor('Last'); 0");
         assert_eq!(ask(&page, "location.href"), json!(serve::PAGE));
         assert!(Path::new(&top).exists());
+        drop(page);
+
+        // A base's own page: its rows, its views, and a row pressed.
+        const LIST: &str = "views:\n  - type: table\n    name: All\n    order: [file.name, status]\n  - type: cards\n    name: Cards\n    order: [file.name]\n";
+        put("All.base", LIST.as_bytes());
+        let (said, mut heard) = mpsc::unbounded();
+        let root = top.clone();
+        let own = Own {
+            scheme: SCHEME,
+            serves: Arc::new(move |asked| serve::serve(asked, Some(&root))),
+            hears: "note",
+            said,
+            goes: Rc::new(|going| serve::goes(serve::BASE, going)),
+        };
+        let page = WebView::own(&host, own).expect("a page");
+        page.place(Some(Place { x: 0.0, y: 0.0, width: 640.0, height: 480.0 }));
+        page.load(serve::BASE);
+        let mut next = |what: &str| {
+            let mut got = None;
+            pump_until(what, || {
+                got = heard.try_recv().ok();
+                got.is_some()
+            });
+            serde_json::from_str::<Value>(&got.expect(what)).expect("JSON")
+        };
+        assert!(next("the base's page").get("ready").is_some());
+        ask(&page, &script(&vault, "All.base", LIST));
+        // Every file of the vault, as Obsidian has it: also the picture and itself.
+        assert_eq!(next("the base"), json!({ "rendered": true, "baseRows": 4 }));
+        let text = ask(&page, "document.body.innerText").to_string();
+        assert!(text.contains("4 results") && text.contains("open"), "{text}");
+        ask(&page, "document.querySelectorAll('.base-tab')[1].click(); 0");
+        assert_eq!(next("a view"), json!({ "rendered": true, "baseView": "Cards" }));
+        assert_eq!(ask(&page, "document.querySelectorAll('.base-card').length"), json!(4));
+        let row = "[...document.querySelectorAll('.base-row')].find(it => it.innerText.includes('Other')).click(); 0";
+        ask(&page, row);
+        assert_eq!(next("a row"), json!({ "openFile": "Other.md", "newTab": false }));
         drop(page);
         window.close();
         println!("page: ok");

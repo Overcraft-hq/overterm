@@ -362,6 +362,11 @@ impl Workspace {
         self.panes.get(&self.front()?)?.item()
     }
 
+    /// Whether what the pane in front printed is to be put nowhere ([`Pane::has_secrets`]).
+    pub fn front_has_secrets(&self) -> bool {
+        self.front().and_then(|it| self.panes.get(&it)).is_some_and(Pane::has_secrets)
+    }
+
     pub fn front_terminal(&self) -> Option<&Entity<TerminalPane>> {
         self.panes.get(&self.front()?)?.terminal()
     }

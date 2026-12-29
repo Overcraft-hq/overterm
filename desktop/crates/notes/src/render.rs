@@ -51,6 +51,27 @@ pub struct Drawing<'a> {
 }
 
 impl Drawing<'_> {
+    /// The script that has the page draw it.
+    pub fn script(&self) -> String {
+        // JSON is JavaScript as it is.
+        match Kind::of(self.path) {
+            Kind::Base => format!("OT.base({})", self.whole_base()),
+            _ => format!("OT.render({})", self.json()),
+        }
+    }
+
+    fn colors(&self) -> BTreeMap<&'static str, String> {
+        self.look.shown.iter().map(|(name, color)| (*name, css(color))).collect()
+    }
+
+    /// A base opened on its own, `this` being itself, as Obsidian has it.
+    fn whole_base(&self) -> Value {
+        let mut base = self.base(Some(self.path), self.text, None);
+        base["dark"] = json!(self.look.is_dark);
+        base["colors"] = json!(self.colors());
+        base
+    }
+
     /// For `OT.render`.
     pub fn json(&self) -> String {
         let note = parser::parse(self.text);
@@ -72,7 +93,6 @@ impl Drawing<'_> {
             let items = value.as_list().map(|it| it.iter().map(ToString::to_string));
             json!([name, value.to_string(), items.map(Iterator::collect::<Vec<_>>)])
         };
-        let colors = self.look.shown.iter().map(|(name, color)| (*name, css(color)));
         let folder = names::folder(self.path);
         let folder = if folder.is_empty() { String::new() } else { encoded(folder) + "/" };
         json!({
@@ -90,7 +110,7 @@ impl Drawing<'_> {
             "base": vault_url("") + &folder,
             "breaks": self.breaks,
             "dark": self.look.is_dark,
-            "colors": colors.collect::<BTreeMap<_, _>>(),
+            "colors": self.colors(),
         })
         .to_string()
     }

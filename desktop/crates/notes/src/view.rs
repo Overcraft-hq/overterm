@@ -15,6 +15,7 @@ use overterm_window::{ChromeTheme, Icon, button, icon, panel_header, push, tip};
 
 use crate::panel::Shown;
 use crate::rows::Line;
+use crate::verbs::IN_ICLOUD;
 
 const ROW: Pixels = px(26.0);
 const INDENT: f32 = 14.0;
@@ -395,7 +396,15 @@ impl Shown {
             ("No vault is chosen yet".to_owned(), true),
             ("A vault is a folder of Markdown notes. An Obsidian vault opens as it is — Obsidian, your phone and Overterm share it.".to_owned(), false),
         ];
-        self.says(words, Some(choose.into_any_element()))
+        let in_icloud = overterm_notes::obsidian::in_icloud(&self.hub.read(cx).platform);
+        let in_icloud = in_icloud.map(|_| {
+            push(IN_ICLOUD, false, &self.theme)
+                .debug_selector(|| "use icloud".into())
+                .text_size(px(12.0))
+                .on_click(cx.listener(|this, _, _, cx| this.use_icloud(cx)))
+        });
+        let does = div().flex().flex_col().items_start().gap(px(6.0)).child(choose);
+        self.says(words, Some(does.children(in_icloud).into_any_element()))
     }
 
     fn list(&self, cx: &mut Context<Self>) -> AnyElement {

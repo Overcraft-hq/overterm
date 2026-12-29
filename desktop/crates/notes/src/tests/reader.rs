@@ -7,7 +7,8 @@ use std::rc::Rc;
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
 
-use super::stage::{Stage, stage, wishes};
+use super::stage::{Stage, put, stage, wishes};
+use crate::finding::{bind_keys, finds};
 use crate::hub::Wishes;
 use crate::reader::{Reader, ReaderEvent};
 
@@ -161,4 +162,69 @@ fn a_press_in_it_is_a_link_or_a_task(cx: &mut TestAppContext) {
     assert_eq!(it.told(), []);
     it.hear("no JSON");
     assert_eq!(it.told(), []);
+}
+
+#[gpui::test]
+fn words_are_found_in_it(cx: &mut TestAppContext) {
+    let mut it = Reading::new(cx, &[("One.md", NOTE)], "One.md");
+    it.with(|it, window, cx| {
+        bind_keys(cx);
+        it.set_text(NOTE, cx);
+        it.set_hidden(false, window, cx);
+        window.focus(&it.focus, cx);
+    });
+    let ran = |it: &mut Reading| it.with(|it, _, _| it.ran.last().cloned().unwrap_or_default());
+    let shown =
+        |it: &mut Reading| it.with(|it, _, _| it.finding.as_ref().is_some_and(|it| it.is_shown));
+    // With nothing looked for yet, the next is asked what.
+    it.window.simulate_keystrokes("f3");
+    assert!(shown(&mut it));
+    it.window.simulate_input("a t");
+    assert_eq!(ran(&mut it), finds("a t", true, false));
+    it.window.simulate_keystrokes("enter");
+    assert_eq!(ran(&mut it), finds("a t", false, false));
+    it.window.simulate_keystrokes("shift-enter");
+    assert_eq!(ran(&mut it), finds("a t", false, true));
+    it.window.simulate_keystrokes("f3");
+    assert_eq!(ran(&mut it), finds("a t", false, false));
+    let next = it.window.debug_bounds("find previous").unwrap().center();
+    it.window.simulate_click(next, gpui::Modifiers::none());
+    assert_eq!(ran(&mut it), finds("a t", false, true));
+    // Asked again, what is there is typed over.
+    it.window.simulate_keystrokes(if cfg!(target_os = "macos") { "cmd-f" } else { "ctrl-f" });
+    it.window.simulate_input("j");
+    assert_eq!(ran(&mut it), finds("j", true, false));
+    it.window.simulate_keystrokes("escape");
+    assert!(!shown(&mut it));
+    assert!(it.with(|it, window, _| it.focus.is_focused(window)));
+}
+
+/// Its own page, which runs it over the vault anew when a note of that changes.
+#[gpui::test]
+fn a_base_is_what_it_lists(cx: &mut TestAppContext) {
+    const BASE: &str = "filters: file.folder == \"Work\"\nviews:\n  - type: table\n    name: All\n    order: [file.name, status]\n";
+    let files = [("All.base", BASE), ("Work/One.md", "---\nstatus: open\n---\n"), ("Two.md", "")];
+    let mut it = Reading::new(cx, &files, "All.base");
+    it.with(|it, window, cx| {
+        it.set_text(BASE, cx);
+        it.set_hidden(false, window, cx);
+    });
+    it.hear(r#"{"ready":true}"#);
+    let drawn = it.until_run("OT.base(");
+    assert!(drawn.contains(r#""p":"Work/One.md""#) && !drawn.contains("Two.md"), "{drawn}");
+    it.hear(r#"{"rendered":true,"baseRows":1}"#);
+    // Its views are the page's to change.
+    it.hear(r#"{"rendered":true,"baseView":"All"}"#);
+    assert!(!it.with(|it, _, _| it.ran.iter().any(|it| it.contains("loadRemote"))));
+    it.hear(r#"{"openFile":"Work/One.md","newTab":false}"#);
+    let file = it.stage.top().join("Work/One.md");
+    assert_eq!(it.told(), [ReaderEvent::Read { file, anchor: None }]);
+    let vault = it.stage.top().to_owned();
+    put(&vault, "Work/New.md", "");
+    it.until_run("Work/New.md");
+    // One that can't be read says why.
+    it.with(|it, _, cx| it.set_text("views: 3: 4", cx));
+    let drawn = it.until_run(r#""problem":""#);
+    assert!(!drawn.contains("One.md"), "{drawn}");
+    assert_eq!(it.stage.says("All.base"), BASE);
 }

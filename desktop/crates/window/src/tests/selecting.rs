@@ -127,3 +127,31 @@ fn who_can_be_asked(cx: &mut TestAppContext) {
     stage.cx.run_until_parked();
     assert_eq!(agents(&mut stage), [second, first]);
 }
+
+/// A panel that takes text has a button in the strip, and is handed what is selected.
+#[gpui::test]
+fn a_panel_takes_what_is_selected(cx: &mut TestAppContext) {
+    let host = super::support::Scripted::colored(true);
+    host.boards.set(&super::support::BOARDS);
+    let mut stage = Stage::with(host, cx, 1);
+    let tab = stage.ids()[0];
+    stage.feed(tab, RAN);
+    drag(&mut stage, tab);
+    stage.host.told.borrow_mut().clear();
+    presses(&mut stage, "keep it");
+    assert_eq!(*stage.host.told.borrow(), ["two keeps error: `x` of make"]);
+    assert!(stage.cx.debug_bounds("keep it").is_none());
+}
+
+/// What Terraform keeps secret is kept in no file.
+#[gpui::test]
+fn no_panel_takes_terraforms_secrets(cx: &mut TestAppContext) {
+    let host = super::support::Scripted::colored(true);
+    host.boards.set(&super::support::BOARDS);
+    let mut stage = Stage::with(host, cx, 1);
+    let tab = stage.ids()[0];
+    stage.feed(tab, &RAN.replace("cmdline_url=make", "cmdline_url=terraform%20output%20password"));
+    drag(&mut stage, tab);
+    assert!(stage.cx.debug_bounds("copy it").is_some());
+    assert!(stage.cx.debug_bounds("keep it").is_none());
+}

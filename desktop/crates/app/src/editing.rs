@@ -9,6 +9,7 @@ use std::time::Duration;
 use gpui::{App, Entity};
 use overterm_agents_view::Reader;
 use overterm_editor::{Files, Opener, Options, Others, Servers, Serving, VimMemory};
+use overterm_git::program::Git;
 use overterm_info::Logs;
 use overterm_kubernetes::{Asker, Clusters};
 use overterm_platform::{Folder, Platform};
@@ -429,6 +430,7 @@ fn notes(
     let ground = overterm_notes_view::Ground {
         platform: launch.platform.clone(),
         chooses: Rc::new(chooses),
+        git: Git::new(&launch.processes, &launch.platform.environment()),
     };
     let notes = overterm_notes_view::Notes::new(ground, cx);
     let wishes = settings.read(cx).notes();

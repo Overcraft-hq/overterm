@@ -58,7 +58,7 @@ pub struct Document {
     kind: Option<Preview>,
     preview: Option<Entity<PreviewPane>>,
     notes: Entity<Notes>,
-    /// It is a note of a vault that is open: it has a reading view.
+    /// It is a note or a base of a vault that is open: it has a reading view.
     is_note: bool,
     reader: Option<Entity<Reader>>,
     reads: Option<Subscription>,
@@ -94,6 +94,10 @@ impl Document {
                 document.kind = kind;
                 document.is_note = document.notes.read(cx).is_note(&document.file, cx);
                 document.show(!kind.is_some_and(|kind| kind.is_first()), window, cx);
+                if document.notes.read(cx).is_base(&document.file, cx) {
+                    // What it lists is made of its text, which is there then.
+                    document.show(false, window, cx);
+                }
                 if let Some(was) = document.was.take() {
                     document.go_back_to(was, window, cx);
                 }
@@ -439,6 +443,26 @@ impl Document {
                 }
             }
         }
+    }
+
+    /// Something is put into its text from elsewhere, as an edit like any other. False
+    /// where there is no text to edit yet: it is the file's to be changed.
+    pub fn change(
+        &mut self,
+        change: &dyn Fn(&str) -> String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(editor) = self.editor.clone().filter(|it| !it.read(cx).is_reading()) else {
+            return false;
+        };
+        let before = editor.read(cx).text().to_string();
+        let after = change(&before);
+        if after != before {
+            editor.update(cx, |editor, cx| editor.set_text(after, window, cx));
+            self.tell_reader(cx);
+        }
+        true
     }
 
     fn open_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -16,7 +16,8 @@ use overterm_terminal::{TerminalPane, TerminalSettings};
 
 use crate::{
     About, ChromeTheme, Entry, Front, Host, Icon, Item, MenuItem, Moment, Panel, PanelCommand, Row,
-    RowKind, Runs, Says, Stands, TAB_LIST, TabList, Takes, TellCheckout, Wishes, Word, Workspace,
+    RowKind, Runs, Says, Selected, Stands, TAB_LIST, TabList, Takes, TellCheckout, Wishes, Word,
+    Workspace,
 };
 
 /// Where a file would be: it takes the keyboard, and that is all.
@@ -141,6 +142,15 @@ impl Panel for Board {
 
     fn run(&self, command: &'static str, _: &mut Window, _: &mut App) {
         self.told.borrow_mut().push(format!("{} does {command}", self.about.id));
+    }
+
+    fn takes_text(&self, _: &App) -> Option<&'static str> {
+        (self.about.id == "two").then_some("Keep It")
+    }
+
+    fn take_text(&self, given: Selected, _: &mut Window, _: &mut App) {
+        let command = given.command.unwrap_or_default();
+        self.told.borrow_mut().push(format!("{} keeps {} of {command}", self.about.id, given.text));
     }
 }
 

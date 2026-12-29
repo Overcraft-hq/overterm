@@ -3263,20 +3263,42 @@ temporary folder. No test and no measurement opens a person's vault.
 `docs/` of a checkout for whoever opens that as a second one.
 
 - **No vault is looked for.** With `notes.vaultPath` empty the panel says that
-  none is chosen and offers to choose one. The folders Obsidian knows are read
-  when the person opens that menu, and never in an isolated run.
+  none is chosen and offers to choose one: any folder or, on a Mac, “Overterm
+  Notes” in iCloud Drive, where the Swift app has it by itself. That one is
+  looked at, and made, only when the person presses for it. The folders Obsidian
+  knows are read when the person opens that menu, and never in an isolated run.
 - **A vault is read while a panel shows it**, off the interface's thread, and
   followed by a watcher then. A hidden panel reads nothing.
 - **What is done to a note is the core's**: a name asked for in a sheet, a
-  rename or a move with the links it would break (refused while one of the notes
-  to write is open with unsaved changes), a move to the trash asked about with
+  rename or a move with the links it would break, a move to the trash asked about with
   the notes that link there, a task ticked. Before a closed note is written its
   text is kept in Overterm's own folder (`notes.keepChanges`), and Undo
   Overterm's Last Note Change puts it back.
+- **A note open with unsaved changes is edited in its editor** when something it
+  links to is renamed or moved: one step to undo, and still unsaved. Its links
+  are looked for in that text as it is then, not where the index had them, and
+  in every unsaved note of the vault. Such an edit isn't in what Undo Overterm's
+  Last Note Change puts back. What moves is refused itself while it has unsaved
+  changes, or a note in it: a tab that follows a file reads it anew. Where a
+  note couldn't be written, the panel names those that were changed and those
+  that weren't, with why.
 - **A note opens in the editor like any file.** One of an open vault has a
   reading view beside its text, with the key and the strip a preview has
   (`document.rs` in the app). A task ticked there is an edit of the editor's
   text, to be saved and undone there.
+- **What comes from elsewhere goes into the person's own vault** (`keeping.rs`),
+  whatever the panel shows, and also while it isn't on screen: a quick line under
+  its time and checkout in today's note, or in the note of the branch that the tab
+  in front is on. A note that is open is edited in its editor (`ChangesOpen`, the
+  app's), and any other written with its text kept, like a tick; it isn't opened
+  for that. Note for This Branch makes it, by `notes.branchTemplate`, and opens
+  it. A terminal's last output, or what is selected in it, goes to the end of
+  today's note under its command and folder, every token of a known shape masked,
+  for a vault may be synced. Nothing goes there from a pane in which Terraform printed
+  what it keeps secret (`Pane::has_secrets`): no rule tells that from other words. The strip over a selection asks the panels
+  (`Panel::takes_text`), and names no command where an agent is what runs. Which
+  branch it is, git is asked at the press (`checkout.rs`), as for the
+  agents' tool, so both name the same note.
 - **The reading view is a page of the app's own** (`Reader`): `Resources/notes`,
   as the Swift app shows it, in the system's web view. The page loads one scheme,
   `overterm-note:`, which `serve.rs` answers with the app's files, held in the
@@ -3284,6 +3306,12 @@ temporary folder. No test and no measurement opens a person's vault.
   a link is a message to the app. A note's HTML reaches the page through
   DOMPurify alone. What the page is handed is made in `render.rs`: the text, what
   each link means, the notes embedded in it, its queries' and bases' tables.
+- **A base opens as what it lists** (`base.html`, in the same `Reader`), run over
+  the vault from its text as the editor has it, and anew when a note changes; its
+  text is a press away. Nothing here writes one. A row opens its note.
+- **Words are found by the page's own search** (`finding.rs`), asked for from a bar
+  above it, on the editor's keys for the same: it marks what it finds and goes
+  round, and says whether there was anything, not how many.
 - **A remote image is fetched by the app**, when it is pressed or
   `notes.remoteImages` says so: an image, 20 MB at most, with nothing of the
   person's sent. The page's own rules let it reach no server.
@@ -3294,7 +3322,8 @@ temporary folder. No test and no measurement opens a person's vault.
 - **Agents ask on the bridge** (`agents.rs`): `notes_search`, `notes_read`,
   `notes_base_query`, `notes_branch`, in Swift's words, and `notes_add` where
   `notes.agentWrites` is on. They have an index of their own, brought up to the
-  disk at each call. Only the folders in `notes.agentFolders` are theirs, by the
+  disk at each call. Only the folders in `notes.agentFolders` are theirs (a new
+  install names `Branches` alone: The first start there ever was), by the
   path as written and as the disk has it; a note outside them, or one that says
   `agents: false`, is answered as one that isn't there and named in no list. A
   secret is masked. `notes_add` asks every time, and looks at the folder again
@@ -3305,9 +3334,8 @@ note, an embed, a diagram, a formula and a picture, runs nothing that the note
 brings, and says what is pressed.
 
 Not here yet: Live Preview, the graph, canvases, drawings (a drawing that is
-embedded too) and `notes_draw`, a `.base` file's own page, a branch's note made
-from its tab, Quick Note, a terminal's output into today's note, asking an agent
-about a note, a note's history, printing and finding in the reading view.
+embedded too) and `notes_draw`, asking an agent about a note, a note's history
+and printing.
 
 ## A cluster's lists
 
@@ -6958,6 +6986,20 @@ it starts, before it reads anything of its own (`taking` in the app).
   say what agents may do too: `Taken::guards` names each. A later change of such a
   one is held here like any change from outside. Overterm's file may have one in it
   that an agent wrote and that nobody has said yes to there.
+
+### The first start there ever was
+
+`first.rs` in the app asks `overterm-onboarding` which start this is, after what
+the shipped app had is taken and before the settings are read. It is the first
+where nothing of Overterm's is here: no settings, keys, session or window's look,
+nothing taken, no session of the shipped app's, and no version remembered in
+`onboarding.json` in the app's own folder. Anything that can't be read counts as
+there. The rest of onboarding isn't here yet, and will ask the same.
+
+A first start sets one thing, once: `notes.agentFolders` is `Branches`, so that
+agents read the notes of branches and no others until the person opens more.
+Whoever had Overterm keeps what holds for them, every folder by default. An
+isolated run is never a first one; a test asks for it.
 
 ## Licences and advisories
 

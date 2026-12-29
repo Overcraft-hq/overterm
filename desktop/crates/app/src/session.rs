@@ -25,7 +25,7 @@ use crate::kept::{sweep, write};
 use crate::panes::{Open, Panes};
 use crate::settings::{Changed, Settings};
 
-const FILE: &str = "session.json";
+pub const FILE: &str = "session.json";
 const LOCK: &str = "session.lock";
 const TEXTS: &str = "scrollback";
 const LAST: &str = "-last";

@@ -12,8 +12,10 @@ use overterm_webview::{Asked, Going, Served};
 
 use crate::render::SCHEME;
 
-/// The page.
+/// A note's page.
 pub const PAGE: &str = "overterm-note://app/reader.html";
+/// A base's own.
+pub const BASE: &str = "overterm-note://app/base.html";
 
 /// The page's scripts, in the program where a page can be laid: 3 MB of them.
 #[cfg(target_os = "macos")]
@@ -30,6 +32,7 @@ fn bundled(path: &str) -> Option<&'static [u8]> {
         "reader.html",
         "reader.css",
         "reader.js",
+        "base.html",
         "base.css",
         "base.js",
         "vendor/markdown-it.min.js",
@@ -80,13 +83,13 @@ pub fn serve(asked: &Asked, vault: Option<&Path>) -> Option<Served> {
     }
 }
 
-/// Whether the page goes there: only to itself, and a frame in it to a PDF of
+/// Whether `page` goes there: only to itself, and a frame in it to a PDF of
 /// the vault's, which the system's viewer shows.
-pub fn goes(going: &Going) -> bool {
+pub fn goes(page: &str, going: &Going) -> bool {
     let address = going.address.split(['?', '#']).next().unwrap_or_default();
     !going.is_link
         && if going.is_page {
-            address == PAGE
+            address == page
         } else {
             address.starts_with("overterm-note://vault/")
                 && address.to_ascii_lowercase().ends_with(".pdf")

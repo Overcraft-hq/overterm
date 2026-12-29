@@ -25,10 +25,12 @@ use overterm_notes::index::{Index, Update};
 use overterm_notes::scope::{Scope, is_withheld};
 use overterm_notes::search::{Search, away_note};
 use overterm_notes::vault::{Kind, Vault};
-use overterm_notes::work::{Addition, Author, branch_path};
+use overterm_notes::work::{Addition, Author};
 use overterm_notes::{names, obsidian, parser, sections};
 use overterm_platform::Platform;
 use serde_json::{Value, json};
+
+use crate::checkout::Checkout;
 
 const OFF: &str = "The notes aren't available to agents — Settings ▸ Notes.";
 const NO_VAULT: &str = "No vault is chosen: the user picks one in the Notes panel.";
@@ -172,10 +174,8 @@ impl Tools {
     /// Has the vault as it is on the disk now; only what changed is read.
     fn over<T>(&self, then: impl FnOnce(Open<'_>) -> Result<T, ToolError>) -> Result<T, ToolError> {
         let wishes = self.wishes();
-        if wishes.vault.trim().is_empty() {
-            return Err(ToolError::refused(NO_VAULT));
-        }
         let root = obsidian::root(&self.given.platform, &wishes.vault);
+        let root = root.ok_or_else(|| ToolError::refused(NO_VAULT))?;
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         let index = known.take().filter(|it| it.vault.root() == root).map(|it| it.index);
         // Anew each time: Obsidian's settings may be others by now.
@@ -323,16 +323,12 @@ impl Tools {
             || ToolError::refused("Your pane isn't in a git checkout, so it has no branch note.");
         let checkout = (self.given.place)(call.pane()).and_then(|it| it.checkout);
         let checkout = checkout.ok_or_else(nowhere)?;
-        let common = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
-        let common = self.git(&checkout, &common, call).ok_or_else(nowhere)?;
-        let branch = self.on_branch(&checkout, call).ok_or_else(|| {
+        let on = self.checkout(&checkout, call).ok_or_else(nowhere)?;
+        let (branch, path) = on.branch.clone().zip(on.note()).ok_or_else(|| {
             ToolError::refused(
                 "Your checkout isn't on a branch (a detached HEAD), so it has no branch note.",
             )
         })?;
-        let repository = PathBuf::from(common);
-        let repository = repository.parent().and_then(|it| it.file_name());
-        let path = branch_path(&repository.unwrap_or_default().to_string_lossy(), &branch);
         self.over(|it| {
             // Asked before the index: whether it is there is the folder's to say, too.
             if !it.scope.allows(&path, it.vault) {
@@ -426,23 +422,17 @@ impl Tools {
     fn author(&self, call: &Call) -> Author {
         let place = (self.given.place)(call.pane()).unwrap_or_default();
         let checkout = place.checkout.as_deref();
-        let branch = checkout.and_then(|it| self.on_branch(it, call));
+        let branch = checkout.and_then(|it| self.checkout(it, call)?.branch);
         let checkout = checkout.and_then(|it| it.file_name());
         let checkout = checkout.map(|it| it.to_string_lossy().into_owned());
         Author { agent: place.agent, checkout, branch }
     }
 
-    fn on_branch(&self, checkout: &std::path::Path, call: &Call) -> Option<String> {
-        let branch = self.git(checkout, &["symbolic-ref", "--quiet", "--short", "HEAD"], call)?;
-        (!branch.is_empty()).then_some(branch)
-    }
-
-    fn git(&self, checkout: &std::path::Path, asked: &[&str], call: &Call) -> Option<String> {
+    fn checkout(&self, folder: &std::path::Path, call: &Call) -> Option<Checkout> {
         let cancel = overterm_platform::process::Cancel::new();
         let given_up = cancel.clone();
         let _pressed = call.on_cancel(move || given_up.cancel());
-        let said = self.given.git.as_ref()?.run(checkout, asked, &cancel).ok()?;
-        Some(said.text.trim_end_matches(['\n', '\r']).to_owned())
+        Checkout::of(self.given.git.as_ref()?, folder, &cancel)
     }
 }
 

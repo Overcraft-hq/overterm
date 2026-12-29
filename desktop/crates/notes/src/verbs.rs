@@ -2,7 +2,9 @@
 //! task ticked. The disk is asked off the interface's thread, and every write is
 //! the core's.
 
+use std::cell::Cell;
 use std::collections::BTreeSet;
+use std::convert::Infallible;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -14,7 +16,7 @@ use jiff::civil::Date;
 use jiff::{Timestamp, ZonedDateTime};
 use overterm_field::here;
 use overterm_layout::Opening;
-use overterm_notes::rename::{Rename, dropped};
+use overterm_notes::rename::{Rename, Rewritten, applied, dropped};
 use overterm_notes::undo::{Done, Kept, Written};
 use overterm_notes::vault::{Kind, Problem, Vault};
 use overterm_notes::{names, obsidian, template, vault, writing};
@@ -59,6 +61,9 @@ fn renamed(path: &str, name: &str) -> Option<Result<String, Problem>> {
     Some(Ok(within(names::folder(path), &file)))
 }
 
+/// What takes the folder in iCloud Drive for the vault.
+pub const IN_ICLOUD: &str = "Use “Overterm Notes” in iCloud Drive";
+
 fn within(folder: &str, name: &str) -> String {
     if folder.is_empty() { name.to_owned() } else { format!("{folder}/{name}") }
 }
@@ -69,6 +74,23 @@ fn linked(kind: Kind, text: &str) -> String {
         Kind::Image | Kind::Drawing => format!("![[{text}]]"),
         _ => format!("[[{text}]]"),
     }
+}
+
+/// It was moved, and not every link to it could be written: which notes have the
+/// new one, and which don't and why. None when all have.
+fn half_written(written: &[&str], failed: &[(String, Problem)]) -> Option<String> {
+    let name = |path: &str| format!("“{}”", names::without_md(path));
+    let left: Vec<String> =
+        failed.iter().map(|(path, why)| format!("{} ({why})", name(path))).collect();
+    if left.is_empty() {
+        return None;
+    }
+    let written: Vec<String> = written.iter().map(|it| name(it)).collect();
+    let written = match written.is_empty() {
+        true => "No other note was changed.".to_owned(),
+        false => format!("Changed: {}.", written.join(", ")),
+    };
+    Some(format!("It was moved, but its links weren’t changed in {}. {written}", left.join(", ")))
 }
 
 /// What is asked before something goes to the trash.
@@ -104,7 +126,7 @@ impl Shown {
         Some(move || known.unwrap_or_else(|| Arc::new(Vault::new(root))))
     }
 
-    fn fail(&mut self, why: impl ToString, cx: &mut Context<Self>) {
+    pub(crate) fn fail(&mut self, why: impl ToString, cx: &mut Context<Self>) {
         self.failed = Some(why.to_string());
         cx.notify();
     }
@@ -123,7 +145,7 @@ impl Shown {
         self.open_file(file, window, cx);
     }
 
-    fn open_file(&self, file: PathBuf, window: &Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_file(&self, file: PathBuf, window: &Window, cx: &mut Context<Self>) {
         self.ask(window, cx, move |it, window, cx| {
             it.open_file(&file, window, cx);
         });
@@ -149,6 +171,23 @@ impl Shown {
             let Ok(Ok(Some(chosen))) = asks.await else { return };
             let Some(root) = chosen.into_iter().next() else { return };
             let _ = this.update(cx, |it, cx| it.show_vault(&root, cx));
+        })
+        .detach();
+    }
+
+    /// Overterm's folder in iCloud Drive is the vault from now on. The disk is
+    /// looked at only here, where the person asked for it.
+    pub fn use_icloud(&mut self, cx: &mut Context<Self>) {
+        self.failed = None;
+        let platform = self.hub.read(cx).platform.clone();
+        let made =
+            cx.background_executor().spawn(async move { obsidian::make_in_icloud(&platform) });
+        cx.spawn(async move |this, cx| {
+            let made = made.await;
+            let _ = this.update(cx, |this, cx| match made {
+                Ok(root) => this.show_vault(&root, cx),
+                Err(why) => this.fail(why, cx),
+            });
         })
         .detach();
     }
@@ -246,6 +285,9 @@ impl Shown {
         }
         let choose = Self::item("Open Folder as Vault…", |it, w, cx| it.choose_vault(w, cx), cx);
         entries.push(choose.into());
+        if own.is_none() && obsidian::in_icloud(&self.hub.read(cx).platform).is_some() {
+            entries.push(Self::item(IN_ICLOUD, |it, _, cx| it.use_icloud(cx), cx).into());
+        }
         if let Some(book) = self.book() {
             let root = book.read(cx).root().to_owned();
             entries.push(Self::item(REVEAL, move |_, _, cx| cx.reveal_path(&root), cx).into());
@@ -653,9 +695,10 @@ impl Shown {
         }
     }
 
-    /// Has the disk move it, the links to it written again. Refused while a note
-    /// that would be written has changes nobody saved: they would be lost, or
-    /// the links be.
+    /// Has the disk move it, the links to it written again: in the text of a note
+    /// that is open with changes nobody saved, for the person to save or undo,
+    /// and in the file of any other. Refused while what moves has such changes
+    /// itself: its tab begins anew at the other place.
     fn move_to(
         &mut self,
         from: &str,
@@ -671,43 +714,83 @@ impl Shown {
         let rename = Rename::new(&shown.index, from, to, vault.settings().link_format);
         let place = vault.root().join(from);
         let moved = self.open_files(&place, window, cx);
-        let all = self.open_files(vault.root(), window, cx);
-        let writes: BTreeSet<PathBuf> =
-            rename.sources().map(|it| vault.root().join(it)).chain([place.clone()]).collect();
-        let is_unsaved =
-            |it: &&OpenFile| it.is_unsaved && writes.iter().any(|at| it.file.starts_with(at));
-        if let Some(open) = all.iter().find(is_unsaved) {
+        if let Some(open) = moved.iter().find(|it| it.is_unsaved) {
             let path = vault.path_of(&open.file).unwrap_or_default();
             return Err(format!("“{}” has unsaved changes: save it first.", vault::title(&path)));
         }
         if vault.exists(to) && !vault.is_same_file(from, to) {
             return Err(Problem::Taken(vault::title(to).to_owned()).to_string());
         }
+        // Each of them, for a link may be in one that nobody saved yet.
+        let all = self.open_files(vault.root(), window, cx).into_iter();
+        let unsaved = all.filter(|it| it.is_unsaved).filter_map(|it| vault.path_of(&it.file));
+        let unsaved: BTreeSet<String> =
+            unsaved.filter(|it| matches!(Kind::of(it), Kind::Note | Kind::Drawing)).collect();
         let canvases = rename.canvases().len();
         let (from, to) = (from.to_owned(), to.to_owned());
-        let kept = self.kept(cx);
-        let done = cx.background_executor().spawn({
-            let (vault, from, to) = (vault.clone(), from.clone(), to.clone());
-            async move {
-                let done = rename.run(&vault, &[])?;
-                if let Some(kept) = kept {
-                    let label = format!("Moved “{}” to {to}", vault::title(&from));
-                    let written = done.written.iter().map(Written::from).collect();
-                    let now = Timestamp::now();
-                    let it = Done::new(&label, &vault, now, written).moving(&from, &to);
-                    // Without it the move stands: it only can't be put back.
-                    let _ = kept.keep(&it, now);
-                }
-                Ok::<_, Problem>(done)
-            }
-        });
+        let (kept, changes) = (self.kept(cx), self.changes.clone());
         cx.spawn_in(window, async move |this, cx| {
+            let ran = cx.background_executor().spawn({
+                let (vault, unsaved) = (vault.clone(), unsaved.clone());
+                async move {
+                    let open: Vec<&str> = unsaved.iter().map(String::as_str).collect();
+                    rename.run(&vault, &open).map(|done| (rename, done))
+                }
+            });
+            let (rename, mut done) = match ran.await {
+                Ok(ran) => ran,
+                Err(why) => {
+                    here::update(&this, cx, |this, _, cx| this.fail(why, cx));
+                    return;
+                }
+            };
+            let mut edited = Vec::new();
+            let mut closed = Vec::new();
+            for path in unsaved {
+                let is_edited = Cell::new(false);
+                // As its text is now, wherever the links are in it.
+                let change = |text: &str| {
+                    let changes = rename.changes(&path, text);
+                    is_edited.set(is_edited.get() || !changes.is_empty());
+                    applied(text, &changes)
+                };
+                let file = vault.root().join(&path);
+                let is_open = cx.update(|_, cx| changes(&file, &change, cx)).unwrap_or(false);
+                match is_open {
+                    true if is_edited.get() => edited.push(path),
+                    true => {}
+                    // Closed meanwhile: its file is as any other's.
+                    false => closed.push(path),
+                }
+            }
+            let done = cx.background_executor().spawn({
+                let (vault, from, to) = (vault.clone(), from.clone(), to.clone());
+                async move {
+                    for path in closed {
+                        let change = |text: &str| {
+                            Ok::<_, Infallible>(applied(text, &rename.changes(&path, text)))
+                        };
+                        match vault.edit(&path, change) {
+                            Ok(Ok((before, after))) if before != after => {
+                                done.written.push(Rewritten { path, before, after });
+                            }
+                            Ok(_) => {}
+                            Err(why) => done.failed.push((path, why)),
+                        }
+                    }
+                    if let Some(kept) = kept {
+                        let label = format!("Moved “{}” to {to}", vault::title(&from));
+                        let written = done.written.iter().map(Written::from).collect();
+                        let now = Timestamp::now();
+                        let it = Done::new(&label, &vault, now, written).moving(&from, &to);
+                        // Without it the move stands: it only can't be put back.
+                        let _ = kept.keep(&it, now);
+                    }
+                    done
+                }
+            });
             let done = done.await;
             here::update(&this, cx, |this, window, cx| {
-                let done = match done {
-                    Ok(done) => done,
-                    Err(why) => return this.fail(why, cx),
-                };
                 let folders: Vec<String> = this
                     .open
                     .iter()
@@ -719,9 +802,10 @@ impl Shown {
                 this.read_again(cx);
                 let places = [vault.root().join(&from), vault.root().join(&to)];
                 follow(moved, places, window, cx);
-                if let Some((path, why)) = done.failed.first() {
-                    let name = vault::title(path);
-                    this.fail(format!("The links in “{name}” weren’t written: {why}"), cx);
+                let written = done.written.iter().map(|it| &*it.path);
+                let written: Vec<&str> = written.chain(edited.iter().map(String::as_str)).collect();
+                if let Some(why) = half_written(&written, &done.failed) {
+                    this.fail(why, cx);
                 } else if canvases > 0 {
                     let (it, they) = match canvases {
                         1 => ("1 canvas".to_owned(), "its card loses it"),
@@ -826,7 +910,7 @@ impl Shown {
 
     /// Where a changed note's text from before goes; none when the person wants
     /// none kept.
-    fn kept(&self, cx: &App) -> Option<Kept> {
+    pub(crate) fn kept(&self, cx: &App) -> Option<Kept> {
         let hub = self.hub.read(cx);
         hub.wishes.keeps.then(|| hub.kept())
     }

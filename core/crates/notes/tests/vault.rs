@@ -110,17 +110,39 @@ fn obsidians_list_of_vaults_is_read() {
     assert_eq!(obsidian::known_vaults(&dir.path().join("none.json")).len(), 0);
 }
 
-/// An isolated run knows nobody's vault, and keeps its own to itself.
+/// An isolated run knows nobody's vault, and no run looks for one by itself.
 #[test]
-fn an_isolated_run_has_a_vault_of_its_own() {
+fn a_vault_is_one_that_the_settings_name() {
     let platform = Platform::isolated(App::OVERTERM).unwrap();
     assert_eq!(obsidian::vault_list(&platform), None);
-    let support = platform.folders().path(Folder::Support);
-    assert!(obsidian::root(&platform, "  ").starts_with(support));
+    assert_eq!(obsidian::root(&platform, "  "), None);
     let home = platform.folders().path(Folder::Home);
-    assert_eq!(obsidian::root(&platform, "~/Notes"), home.join("Notes"));
-    assert_eq!(obsidian::root(&platform, "~"), home);
-    assert_eq!(obsidian::root(&platform, "~mine"), Path::new("~mine"));
+    assert_eq!(obsidian::root(&platform, "~/Notes"), Some(home.join("Notes")));
+    assert_eq!(obsidian::root(&platform, "~"), Some(home.to_owned()));
+    assert_eq!(obsidian::root(&platform, "~mine"), Some("~mine".into()));
+}
+
+/// The home is made up, as every isolated run's is.
+#[test]
+#[cfg(target_os = "macos")]
+fn the_folder_in_icloud_is_made_only_when_asked() {
+    let platform = Platform::isolated(App::OVERTERM).unwrap();
+    let home = platform.folders().path(Folder::Home);
+    let folder = obsidian::in_icloud(&platform).unwrap();
+    assert!(folder.starts_with(home));
+    // Without iCloud Drive nothing is made in its place.
+    assert!(obsidian::make_in_icloud(&platform).unwrap_err().contains("iCloud Drive isn’t on"));
+    assert_eq!(fs::read_dir(home).unwrap().count(), 0);
+
+    fs::create_dir_all(folder.parent().unwrap()).unwrap();
+    assert_eq!(obsidian::make_in_icloud(&platform).as_ref(), Ok(&folder));
+    // One that is there is taken as it is.
+    fs::write(folder.join("Plan.md"), "kept").unwrap();
+    assert_eq!(obsidian::make_in_icloud(&platform).as_ref(), Ok(&folder));
+    assert_eq!(fs::read_to_string(folder.join("Plan.md")).unwrap(), "kept");
+    fs::remove_dir_all(&folder).unwrap();
+    fs::write(&folder, "a file").unwrap();
+    assert!(obsidian::make_in_icloud(&platform).unwrap_err().contains("couldn’t be made"));
 }
 
 // The tree
