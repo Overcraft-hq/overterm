@@ -68,7 +68,9 @@ fn save_now(editing: &Editing, tab: TabId, cx: &mut App) {
     let (began, logs, notes) = (editing.began.clone(), editing.logs.clone(), editing.notes.clone());
     let told = cx.background_executor().spawn(async move {
         let real = overterm_platform::real_path(&folder).unwrap_or_else(|_| folder.clone());
-        let task = began.around(&real);
+        // It is kept by the path that it was begun with, which may have a link on its way or
+        // be one of Windows' short names.
+        let task = began.around(&folder).or_else(|| began.around(&real));
         let (agent, conversation) = match (runs, &task) {
             // The task may know the conversation of the same agent.
             (Some((agent, None)), Some(task)) if task.agent == Some(agent) => {
