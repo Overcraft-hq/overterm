@@ -6,7 +6,8 @@
 //!   that goes from the screen closes all it has open and keeps its rows, for when it comes
 //!   back; the way to the cluster goes when nobody used it for a while
 //!   ([`Limits::idle`](overterm_kube::Limits)).
-//! - **It changes nothing in a cluster.** What would is there, greyed, with the reason.
+//! - **It changes nothing in a cluster without a yes** ([`changing`](crate::changing)). What
+//!   can't be done yet is there, greyed, with the reason.
 
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -20,6 +21,7 @@ use gpui::{
     Subscription, Task, WeakEntity, Window, prelude::*,
 };
 use overterm_field::{Field, FieldEvent, here};
+use overterm_kube::change::{Replicas, Wish};
 use overterm_kube::{Client, Context, Kept, Stand, seed};
 use overterm_kube_detail::object::Place;
 use overterm_kube_detail::tab::Tab;
@@ -69,11 +71,32 @@ const NO_COMMAND: &str = "Nothing is selected that argocd or flux knows by a nam
 
 /// What is over the page.
 pub enum Over {
-    Picker { picker: Picker, field: Entity<Field>, _hears: Subscription },
-    Command { field: Entity<Field>, chosen: usize, _hears: Subscription },
+    Picker {
+        picker: Picker,
+        field: Entity<Field>,
+        _hears: Subscription,
+    },
+    Command {
+        field: Entity<Field>,
+        chosen: usize,
+        _hears: Subscription,
+    },
     Keys,
     Quick(crate::quick::Card),
     Compared(crate::compare::Compared),
+    /// Those of several that weren't changed, and why.
+    Left {
+        title: String,
+        lines: Vec<String>,
+    },
+    /// How many replicas an object is to have.
+    Scale {
+        place: Place,
+        has: u32,
+        field: Entity<Field>,
+        why: Option<String>,
+        _hears: Subscription,
+    },
 }
 
 /// A list that is followed.
@@ -173,6 +196,9 @@ pub struct Page {
     _hears: [Subscription; 5],
     /// Ages go on while nothing changes.
     ages: Option<Task<()>>,
+    /// What is checked for a question, or done after a yes. Whoever closes the page before
+    /// that is sent has stopped it.
+    pub changing: Option<Task<()>>,
 }
 
 impl Page {
@@ -249,6 +275,7 @@ impl Page {
             _told,
             _hears,
             ages: None,
+            changing: None,
         }
     }
 
@@ -1030,7 +1057,7 @@ impl Page {
         cx.notify();
     }
 
-    fn asks(
+    pub fn asks(
         &mut self,
         asks: &'static str,
         window: &mut Window,
@@ -1057,7 +1084,11 @@ impl Page {
     pub fn apply(&mut self, theme: &ChromeTheme, cx: &mut Cx<Self>) {
         self.theme = *theme;
         let over = match &self.over {
-            Some(Over::Picker { field, .. } | Over::Command { field, .. }) => Some(field.clone()),
+            Some(
+                Over::Picker { field, .. }
+                | Over::Command { field, .. }
+                | Over::Scale { field, .. },
+            ) => Some(field.clone()),
             _ => None,
         };
         let fields = [self.finds.clone(), self.filters.clone(), self.log.filters.clone()];
@@ -1164,6 +1195,11 @@ impl Page {
                 }
             }
             (FieldEvent::Entered(_), Some(Over::Command { .. })) => self.enter(window, cx),
+            (FieldEvent::Changed, Some(Over::Scale { why, .. })) => {
+                *why = None;
+                cx.notify();
+            }
+            (FieldEvent::Entered(_), Some(Over::Scale { .. })) => self.scale_typed(window, cx),
             (FieldEvent::Escaped, _) => self.close_over(window, cx),
             _ => self.clipboard(field, event, cx),
         }
@@ -1389,6 +1425,11 @@ impl Page {
             "]" => self.go_forward(cx),
             "{" => self.step_tab(-1, cx),
             "}" => self.step_tab(1, cx),
+            "r" => self.wants(Wish::Restart, window, cx),
+            "+" => self.wants(Wish::Scale(Replicas::By(1)), window, cx),
+            "-" => self.wants(Wish::Scale(Replicas::By(-1)), window, cx),
+            "=" => self.open_scale(window, cx),
+            "⌫" => self.wants(Wish::Delete, window, cx),
             _ => match keys::find(sign).and_then(|key| key.why) {
                 Some(why) => self.say(why, cx),
                 None => return false,
@@ -1406,6 +1447,14 @@ impl Page {
             Some(Over::Keys | Over::Compared(_)) => {
                 self.over = None;
                 cx.notify();
+                true
+            }
+            // It came by itself: whoever types on hasn't read it yet.
+            Some(Over::Left { .. }) => {
+                if matches!(&*key.key, "escape" | "enter") {
+                    self.over = None;
+                    cx.notify();
+                }
                 true
             }
             Some(Over::Quick(_)) => self.quick_key(&key.key, cx),

@@ -8,6 +8,7 @@ use gpui::{
     AnyElement, Context, Div, FocusHandle, FontWeight, Hsla, Pixels, Point, Render, SharedString,
     Stateful, Window, div, prelude::*, px,
 };
+use overterm_kube::change::NOT_COUNTED;
 use overterm_kube_gitops::above::no_revision;
 use overterm_kube_gitops::filter::Part;
 use overterm_kube_gitops::groups::By;
@@ -563,10 +564,14 @@ impl Lists for GitOps {
         // What isn't there yet is there to be read, and why.
         if rows.iter().any(|it| it.object().is_some()) {
             entries.push(Entry::Line);
-            let not = [("Sync or Reconcile…", "s"), ("Pause or Resume…", "p"), ("Delete…", "⌫")];
-            entries.extend(not.map(|(label, sign)| {
+            let not = [
+                ("Sync or Reconcile…", "s", NO_WRITES),
+                ("Pause or Resume…", "p", NO_WRITES),
+                ("Delete…", "⌫", NOT_COUNTED),
+            ];
+            entries.extend(not.map(|(label, sign, why)| {
                 let item = MenuItem::new(label, |_, _| {}).key(Some(sign.into()));
-                Entry::from(item.enabled(false).detail(Some(NO_WRITES.into())))
+                Entry::from(item.enabled(false).detail(Some(why.into())))
             }));
         }
         entries

@@ -30,6 +30,8 @@ pub enum Metrics {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ContextSettings {
     pub class: Option<Class>,
+    /// Somebody wrote a class that is none: before a change that is taken for production.
+    pub is_class_unclear: bool,
     /// Whether Overterm may change objects there: unless this says no, in every
     /// class.
     pub writable: Option<bool>,
@@ -98,13 +100,18 @@ impl ContextSettings {
         let list = |name: &str| {
             fields.get(name).and_then(Value::as_list).map(<[_]>::to_vec).unwrap_or_default()
         };
+        let class = text("class").and_then(|class| match &*class {
+            "production" => Some(Class::Production),
+            "remote" => Some(Class::Remote),
+            "local" => Some(Class::Local),
+            _ => None,
+        });
+        // An empty one says nothing; a number or a list was meant for something.
+        let is_empty = |it: &Value| it.as_str().is_some_and(|it| it.trim().is_empty());
+        let is_said = fields.get("class").is_some_and(|it| !is_empty(it));
         Self {
-            class: text("class").and_then(|class| match &*class {
-                "production" => Some(Class::Production),
-                "remote" => Some(Class::Remote),
-                "local" => Some(Class::Local),
-                _ => None,
-            }),
+            class,
+            is_class_unclear: class.is_none() && is_said,
             writable: is("writable"),
             display_name: text("displayName"),
             default_namespace: text("defaultNamespace"),

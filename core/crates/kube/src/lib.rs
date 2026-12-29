@@ -1,8 +1,8 @@
 //! The way to a cluster: whose contexts there are, and what is asked of one.
 //!
 //! `overterm-kube-rows` says what to ask and what an answer means, and has no
-//! connection. This crate has it. It only reads: there is no way in it to change
-//! anything in a cluster.
+//! connection. This crate has it. All it does is read, but for one [`change`] at a time that
+//! a person said yes to.
 //!
 //! 1. [`Kubeconfigs`] are the files `kubectl` reads, and [`Contexts`] what they name
 //!    together, each with its [`settings`]. No credential comes out of a file:
@@ -16,8 +16,12 @@
 //!    lists they follow. It gives back futures for the app to run; when it is told
 //!    of news it looks at what is [`Kept`].
 //!
+//! 4. A [`change`] of one object is asked about with [`Ways::asks`] and done with
+//!    [`Ways::change`], by a proxy that lets nothing else through.
+//!
 //! A terminal goes to one context by a [`pin`].
 
+pub mod change;
 mod client;
 mod context;
 mod files;
@@ -37,6 +41,7 @@ pub use gitops::{Marked, OpenApp};
 pub use kubeconfig::{Auth, Program};
 pub use kubectl::Kubectl;
 pub use proxy::Proxy;
+pub use told::{Lets, Only};
 pub use ways::{
-    Answer, Began, Clock, Kubectls, Limits, Opens, Stand, Stream, Unanswered, Way, Ways,
+    Answer, Began, Changing, Clock, Kubectls, Limits, Opens, Stand, Stream, Unanswered, Way, Ways,
 };

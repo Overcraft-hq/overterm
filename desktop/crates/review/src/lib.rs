@@ -1,0 +1,93 @@
+//! A review over the tabs (⇧⌘R): what a branch, some commits, a range or a
+//! pull request changed, a file at a time, side by side. Swift's review tabs,
+//! one review at a time on a page of the window's.
+//!
+//! | Module | What |
+//! |---|---|
+//! | `load` | its files read at once, a file's diff when looked at; git's or `gh pr diff`'s |
+//! | `page` | the review: which file, viewed, the filter, the changes `n` and `p` go to |
+//! | `view` | the files at the left, the one picked side by side, the keys |
+//!
+//! What a review is, its patch cut into files, its rows side by side, its file
+//! list and filter are `overterm-git`'s (`review`), held to Swift's answers.
+//! Nothing is read while the page isn't on screen but what was asked for, and
+//! every run is the runner's.
+
+mod load;
+mod page;
+#[cfg(test)]
+mod tests;
+mod view;
+
+use std::path::PathBuf;
+
+use gpui::{AnyView, App, AppContext as _, Context, Entity, FocusHandle, Window};
+use overterm_git::review::Source;
+use overterm_platform::Platform;
+use overterm_platform::process::Processes;
+use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
+
+pub use load::{Loaded, Loader};
+
+use crate::page::ReviewPage;
+
+pub static REVIEW: About = About {
+    id: "review",
+    name: "Review",
+    icon: Icon::CHANGES,
+    key: Some(("cmd-shift-r", "ctrl-shift-x shift-r")),
+    stands: Stands::Over,
+    commands: &[],
+};
+
+/// The page as a window has it.
+#[derive(Clone)]
+pub struct Review(Entity<ReviewPage>);
+
+impl Review {
+    pub fn new(
+        platform: &Platform,
+        processes: &Processes,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) -> Self {
+        let loader = Loader::new(processes, &platform.environment());
+        let (platform, workspace) = (platform.clone(), cx.weak_entity());
+        Self(cx.new(|cx| ReviewPage::new(loader, platform, workspace, window, cx)))
+    }
+
+    /// Reviews `source` in `root` in place of what was, and brings the page.
+    pub fn open(&self, root: PathBuf, source: Source, window: &mut Window, cx: &mut App) {
+        self.0.update(cx, |it, cx| it.open(root, source, cx));
+        let workspace = self.0.read(cx).workspace.clone();
+        window.defer(cx, move |window, cx| {
+            let _ = workspace.update(cx, |it, cx| drop(it.show_page(REVIEW.id, window, cx)));
+        });
+    }
+}
+
+impl Panel for Review {
+    fn about(&self) -> &'static About {
+        &REVIEW
+    }
+
+    fn view(&self) -> AnyView {
+        self.0.clone().into()
+    }
+
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.0.read(cx).focus.clone()
+    }
+
+    fn set_shown(&self, shown: bool, _: &mut Window, cx: &mut App) {
+        self.0.update(cx, |it, cx| it.set_shown(shown, cx));
+    }
+
+    fn look_at(&self, front: &Front, _: &mut Window, cx: &mut App) {
+        self.0.update(cx, |it, cx| it.look_at(front.directory.clone(), cx));
+    }
+
+    fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
+        self.0.update(cx, |it, cx| it.apply(theme, cx));
+    }
+}

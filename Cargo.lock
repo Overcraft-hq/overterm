@@ -5187,6 +5187,7 @@ dependencies = [
  "overterm-browser",
  "overterm-browser-column",
  "overterm-bundle",
+ "overterm-changes",
  "overterm-checkpoints",
  "overterm-checkpoints-view",
  "overterm-command-line",
@@ -5215,6 +5216,7 @@ dependencies = [
  "overterm-palette-view",
  "overterm-platform",
  "overterm-preview",
+ "overterm-review",
  "overterm-runnables",
  "overterm-settings",
  "overterm-settings-page",
@@ -5340,6 +5342,28 @@ version = "0.0.0"
 dependencies = [
  "image",
  "overterm-platform",
+ "tempfile",
+]
+
+[[package]]
+name = "overterm-changes"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "ghostty-config",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "overterm-answers",
+ "overterm-field",
+ "overterm-files",
+ "overterm-fonts",
+ "overterm-git",
+ "overterm-layout",
+ "overterm-platform",
+ "overterm-terminal",
+ "overterm-window",
+ "serde_json",
  "tempfile",
 ]
 
@@ -6434,6 +6458,24 @@ dependencies = [
  "overterm-fonts",
  "overterm-window",
  "serde",
+]
+
+[[package]]
+name = "overterm-review"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "overterm-agents",
+ "overterm-changes",
+ "overterm-field",
+ "overterm-git",
+ "overterm-github",
+ "overterm-platform",
+ "overterm-window",
+ "tempfile",
 ]
 
 [[package]]

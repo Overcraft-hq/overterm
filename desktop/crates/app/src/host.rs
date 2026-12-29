@@ -22,6 +22,7 @@ use overterm_agents::start::Conversation;
 use overterm_agents_view::{AGENTS, Agents, SESSION, SESSIONS, Shows};
 use overterm_api_page::{API, ApiPanel};
 use overterm_browser_column::{BROWSER, BROWSER_PAGE, BrowserPanel, Store};
+use overterm_changes::{CHANGES, Changes};
 use overterm_checkpoints_view::{CHECKPOINTS, Checkpoints};
 use overterm_command_line::typed::Shell;
 use overterm_database_page::{DATABASE, DatabasePanel};
@@ -35,6 +36,7 @@ use overterm_info::{Seen, Shown, TabInfo};
 use overterm_kubernetes::{KUBERNETES, Kubernetes, Typed};
 use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
 use overterm_platform::Folder;
+use overterm_review::{REVIEW, Review};
 use overterm_settings_page::SETTINGS;
 use overterm_tasks_view::COMPARISON;
 use overterm_terminal::{Named, TerminalPane, TerminalSettings};
@@ -60,13 +62,15 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 22] = [
+pub static PANELS: [&About; 24] = [
     &SETTINGS,
     &FILES,
     &TAB_LIST,
     &SESSIONS,
     &INBOX,
+    &CHANGES,
     &CHECKPOINTS,
+    &REVIEW,
     &AGENTS,
     &COMPARISON,
     &ACTIVITY,
@@ -220,6 +224,9 @@ impl Host for Editing {
         let wishes = move |cx: &App| settings.read(cx).disk();
         let disk =
             Disk::new(self.disk.clone(), crate::tasks::Shown(self.clone()), wishes, window, cx);
+        let changes = Changes::new(&self.launch.platform, &self.launch.processes, window, cx);
+        changes.mark(&files, cx);
+        let review = Review::new(&self.launch.platform, &self.launch.processes, window, cx);
         let records = Rc::new(crate::records::Shown(self.records.clone()));
         let checkpoints = Checkpoints::new(records, cx);
         let shown = Rc::new(crate::tasks::Shown(self.clone()));
@@ -300,7 +307,9 @@ impl Host for Editing {
             Rc::new(TabList::new(cx)),
             Rc::new(sessions),
             Rc::new(Inbox::showing(left_behind, cx)),
+            Rc::new(changes),
             Rc::new(checkpoints),
+            Rc::new(review),
             Rc::new(agents),
             Rc::new(comparison),
             Rc::new(activity),

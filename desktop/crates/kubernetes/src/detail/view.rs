@@ -165,13 +165,22 @@ impl Page {
         let top = top.child(kind.text_color(theme.text3).child(place.title.clone()));
         let of = place.kind.to_string();
         let verbs = keys::verbs(&of).map(|(label, sign)| {
-            let it = match keys::find(sign).and_then(|key| key.why) {
+            let why = match keys::act(sign) {
+                Some(act) => self.why_not(act, std::slice::from_ref(place), cx),
+                None => keys::find(sign).and_then(|key| key.why).map(ToOwned::to_owned),
+            };
+            let verb = match why {
                 Some(why) => crate::view::greyed(label, label, why, theme),
-                None => crate::view::chip(label, label, theme)
+                None if sign == "a" => crate::view::chip(label, label, theme)
                     .debug_selector(move || label.into())
                     .on_click(cx.listener(|this, _, _, cx| this.ask_about_shown(cx))),
+                None => crate::view::chip(label, label, theme)
+                    .debug_selector(move || format!("verb {label}"))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.press(sign, window, cx);
+                    })),
             };
-            it.h(px(22.0)).text_size(px(11.0))
+            verb.h(px(22.0)).text_size(px(11.0))
         });
         div()
             .flex_none()
