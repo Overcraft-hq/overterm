@@ -28,6 +28,7 @@ use overterm_database_http::neo4j::Neo4j;
 use overterm_database_http::observability::Observability;
 use overterm_database_http::rabbit::RabbitMq;
 use overterm_database_http::search::Search;
+use overterm_database_http::storage::Storage;
 use overterm_database_kafka::identity::ClientIdentity;
 use overterm_database_kafka::oauth::OAuth;
 use overterm_database_kafka::schema::Registry;
@@ -77,6 +78,8 @@ pub struct Drivers {
     pub gcloud: Option<Gcloud>,
     /// BigQuery's address: [`bigquery::API`], or a test's server.
     pub bigquery_api: String,
+    /// Google Cloud Storage's address: [`overterm_database_http::storage::GCS_API`], or a test's.
+    pub gcs_api: String,
     /// What answers `mongodb+srv://`'s DNS: [`overterm_database_mongo::dns::system`]
     /// (dnssd on macOS, else `/etc/resolv.conf`'s servers), or a test's.
     pub dns: Arc<dyn Resolver>,
@@ -263,7 +266,19 @@ impl Drivers {
             Kind::Rabbitmq => Box::new(RabbitMq::new(net, config, password, server_name)?),
             Kind::KafkaConnect => Box::new(KafkaConnect::new(net, config, password, server_name)?),
             Kind::Ksqldb => Box::new(KsqlDb::new(net, config, password, server_name)?),
-            Kind::S3 | Kind::Gcs => return Err(DatabaseError::failed("Storage runs no SQL.")),
+            Kind::S3 | Kind::Gcs => Box::new(Storage::new(
+                net,
+                config,
+                if connection.kind == Kind::Gcs {
+                    secrets.service_account.clone()
+                } else {
+                    password
+                },
+                aws,
+                self.gcloud.clone(),
+                &self.gcs_api,
+                server_name,
+            )),
             Kind::Duckdb => Box::new(DuckDbDriver::new(DuckDbConfig {
                 path: expanded(&connection.file_path, &self.home),
                 read_only: connection.read_only,
@@ -294,8 +309,10 @@ impl Drivers {
         connection: &Connection,
         secrets: &Secrets,
     ) -> Result<Opened, DatabaseError> {
-        let wants_aws =
-            matches!(connection.kind, Kind::Elasticsearch | Kind::Opensearch | Kind::Dynamodb);
+        let wants_aws = matches!(
+            connection.kind,
+            Kind::Elasticsearch | Kind::Opensearch | Kind::Dynamodb | Kind::S3
+        );
         let aws = if wants_aws && !connection.aws_profile.is_empty() {
             Some(self.aws.resolve(&connection.aws_profile).await?)
         } else {

@@ -37,3 +37,5 @@ pub mod search_edit;
 pub mod search_monitor;
 pub mod search_users;
 mod sql_manage;
+pub mod storage;
+mod xml;

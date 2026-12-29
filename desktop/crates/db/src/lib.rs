@@ -47,6 +47,7 @@ mod server;
 mod session;
 mod sheet;
 mod statements;
+mod storage;
 mod tail;
 #[cfg(test)]
 mod tests;
