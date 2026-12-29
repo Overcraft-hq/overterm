@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Context, Entity, TestAppContext, VisualTestContext, Window, WindowHandle, px, size,
+    App, Context, Entity, Task, TestAppContext, VisualTestContext, Window, WindowHandle, px, size,
 };
 use overterm_agents::brief::Brief;
 use overterm_kube::forward::{Failed, Forwards, Line};
@@ -24,7 +24,7 @@ use overterm_net::Address;
 use overterm_platform::process::{Cancel, Processes};
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::{TerminalPane, TerminalSettings};
-use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
+use overterm_window::{Checkout, Host, Item, Panel, Runs, Takes, TellCheckout, Workspace};
 
 use crate::catalog::{Catalog, Section};
 use crate::page::{Over, Page};
@@ -60,6 +60,7 @@ mod switcher;
 mod terminal;
 mod typed;
 mod used;
+mod watches;
 
 /// The small cluster, with what a page wants besides.
 pub fn shop() -> Api {
@@ -242,6 +243,15 @@ impl Host for Scripted {
         TerminalPane::scripted(TerminalSettings::default(), window, cx).map_err(|it| it.to_string())
     }
 
+    /// Each folder with a `.git` in it is one.
+    fn tell_checkout(&self, folder: PathBuf, tells: TellCheckout, _: &App) -> Task<()> {
+        let is_one = folder.join(".git").exists();
+        let checkout = || Checkout { top: folder, branch: None, repository: None };
+        let _ = tells.unbounded_send(is_one.then(checkout));
+        // It is told as long as somebody has this.
+        Task::ready(())
+    }
+
     fn runs(&self, _: &Entity<TerminalPane>, _: &App) -> Runs {
         Box::new(|| false)
     }
@@ -281,6 +291,7 @@ pub fn options() -> Options {
         debug_image: "busybox:1.36".into(),
         follows: 4,
         follows_writes: false,
+        notifies: true,
     }
 }
 

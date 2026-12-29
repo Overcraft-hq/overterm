@@ -37,6 +37,7 @@ use crate::remembered::{self, Remembered};
 use crate::setting::Writes;
 use crate::terminal::Pinned;
 use crate::typed::Lines;
+use crate::watches::Watches;
 
 /// `kubectl proxy` listens on a socket that only the person's own programs can open. The
 /// other way it has is a port, which any program on the computer could use, and any page in
@@ -71,6 +72,8 @@ pub struct Options {
     pub follows: usize,
     /// One that a change here began is followed by itself.
     pub follows_writes: bool,
+    /// What bound checkouts deploy is watched while nobody looks.
+    pub notifies: bool,
 }
 
 impl Options {
@@ -95,6 +98,8 @@ impl Options {
             streams: number("kubernetes.logStreams", 10.0).clamp(1.0, 50.0) as usize,
             follows: number("kubernetes.backgroundWatches", 4.0).clamp(1.0, 16.0) as usize,
             follows_writes: value("kubernetes.followAfterWrite").and_then(|it| it.as_bool())
+                != Some(false),
+            notifies: value("kubernetes.notifyOnFailure").and_then(|it| it.as_bool())
                 != Some(false),
             debug_image: debug_image.unwrap_or_else(|| "busybox:1.36".into()),
         }
@@ -200,6 +205,7 @@ pub struct Clusters {
     pub reads_releases: HashSet<String>,
     pub terminals: Pinned,
     pub(crate) lines: Lines,
+    pub(crate) watches: Watches,
     pub(crate) forwarded: forwards::All,
     reading: Option<Task<()>>,
     writing: Option<Task<()>>,
@@ -266,6 +272,7 @@ impl Clusters {
                 reads_releases: HashSet::new(),
                 terminals: Pinned::default(),
                 lines: Lines::default(),
+                watches: Watches::default(),
                 forwarded: forwards::All::default(),
                 reading: None,
                 writing: None,

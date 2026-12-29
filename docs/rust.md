@@ -4113,6 +4113,20 @@ cluster, kind and namespaces it looks at.
   mark nobody understands, or settings that can't be read, is said as that. A pane opened
   in a context says its own word, and gets this one beside it only where a line names
   another.
+- **What a checkout deploys is watched while nobody looks** (`watches`, its rules
+  `kube-gitops`' `watching`): the one thing that is read of a cluster with no page or panel on
+  screen. Only what a person bound, only while a tab of the checkout is open, and only with
+  `kubernetes.notifyOnFailure`: the pods' rows and the Deployments with their conditions, in
+  the one namespace, by the binding's labels. A pod that begins to crash, or a rollout that is
+  stuck, marks the checkout's tabs as `Source::Cluster`, once; what failed as the watch began
+  is no news, and the mark goes when the pod does or the rollout goes on.
+  `kubernetes.backgroundWatches` says how many are watched, those used last; a rollout that is
+  followed takes one of the places. They ask as `For::Watch`: a page takes their way when it
+  needs one, and nobody is signed in by a browser for them. Why one isn't watched is said in
+  the checkout's panel. Which checkouts are open, and the kubeconfigs' dates, are looked at
+  every five seconds, off the interface's thread but for the windows' own tabs. *Not as in
+  Swift*: Ask Why isn't on the mark yet, and a mark is only for a workload that the binding
+  names, where it names some.
 - **The Overview is made of rows** (`glance`; what they mean is `kube-rows`' `overview`): the
   pods by phase, the workloads, the nodes and the warnings, followed as a list is and only
   while it shows, all of them within the watches that one list may have. What it couldn't

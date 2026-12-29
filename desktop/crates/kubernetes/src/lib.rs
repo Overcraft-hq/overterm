@@ -40,6 +40,7 @@ mod terminal;
 mod typed;
 mod used;
 mod view;
+mod watches;
 
 pub use agents::Asker;
 pub use clusters::{Clusters, Opener, Options};

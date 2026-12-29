@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 119 · there otherwise 18 · missing 57 · not yet 8 · left out 3 · dropped 10
+Lines: there 120 · there otherwise 19 · missing 56 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -56,8 +56,9 @@ all three.
 |  |  | missing | a checkout's manifest or kustomization: its bar, its difference with the cluster, Apply | the editor's part, with `kubectl kustomize` |
 | `kubernetesAskWhy` | 30 | there | `a`, the menu, the detail's button: the whole question shown first, masked, GETs alone, production said, what is well not asked about | `detail::an_agent_is_asked_about_the_row_that_is_chosen`, `kube-agents src/tests/why.rs::a_failing_pod_is_told_with_its_log_and_without_its_passwords`, `kube-detail src/detail/tests.rs::an_agent_is_told_once_the_events_are_there`, `kube-detail src/detail/tests.rs::what_nothing_is_wrong_with_isnt_asked_about` |
 |  |  | missing | ⌘L over the page asks why; Save Snapshot… | ⌘L is the terminal's and the editor's |
-| `kubernetesAttention` | 24 | missing | a bound checkout's pods watched while the page is away: its tab marked, the Inbox, Ask Why on the mark | nothing is read of a cluster while no page or panel shows |
-| `kubernetesAttentionSlot` | 6 | missing | those watches give their place up for the page | comes with them; the places themselves: `kube-rows src/slots.rs::a_page_always_gets_a_way` |
+| `kubernetesAttention` | 24 | there | a bound checkout's pods and Deployments watched while the page is away, by the binding's labels, and nothing else read: its tab alone is marked, once, and the mark goes with what failed; it ends with the tab and with the setting | `watches::a_bound_checkouts_tab_is_marked_when_a_pod_fails`, `watches::it_ends_with_the_tab_and_the_setting`, `watches::there_are_only_so_many_and_a_rollout_takes_a_place`, `kube-gitops src/watching.rs::only_what_is_new_is_told_and_once` |
+|  |  | missing | Ask Why on the mark and in the Inbox | the mark's words name the pod; Ask Why is on the page |
+| `kubernetesAttentionSlot` | 6 | there otherwise | those watches give their place up for the page, which is said in the checkout's panel | by the rules of the places: `kube-rows src/slots.rs::a_page_always_gets_a_way`; why one isn't watched: `watches::why_one_isnt_watched_is_said` |
 | `kubernetesCheckout` | 52 | there | the panel: bound by a press or the form, kept in the support folder, nothing written into the repository, read only while it shows | `rail::a_press_binds_it_and_shows_how_it_is`, `rail::a_person_types_what_it_is_bound_to`, `rail::it_reads_only_while_it_is_on_screen`, `kube-gitops src/binding.rs::it_is_kept_without_what_says_nothing`, `kube-gitops src/binding.rs::only_what_is_plain_is_offered` |
 |  |  | there otherwise | what the files name is offered | by the files that git has, not by walking the folder: `kube-gitops src/binding.rs::only_what_is_plain_is_offered` |
 |  |  | there otherwise | a pod pressed in the panel | opens on the page, where Swift shows it in the right-hand slot: `rail::what_is_pressed_opens_on_the_page` |
