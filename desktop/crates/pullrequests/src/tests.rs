@@ -1,0 +1,267 @@
+//! A repository of the tests' own and a `gh` of the tests' own: it answers
+//! from files beside it and writes down what is posted; nothing reaches
+//! GitHub. A shell script: Unix's alone.
+
+use std::path::PathBuf;
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use gpui::{Entity, TestAppContext, VisualTestContext, WeakEntity, px, size};
+use overterm_github::pull_request::{CheckState, CheckSummary, State};
+use overterm_platform::process::Processes;
+use overterm_platform::process::warden::Guard;
+use overterm_platform::{App, Folder, Platform};
+use overterm_window::{ChromeTheme, Tone};
+
+use crate::load::Loader;
+use crate::pane::{Log, Mode, Phase, PullRequestPane};
+use crate::view::checks_line;
+
+const APP: App =
+    App { id: "overterm.test.pullrequests", name: "Test", folder: "test-pullrequests" };
+
+const DETAIL: &str = r#"{"number":7,"title":"Faster prices","headRefName":"fix","headRefOid":"abc123","isCrossRepository":false,"baseRefName":"main","state":"OPEN","isDraft":true,"url":"https://github.com/acme/shop/pull/7",
+ "statusCheckRollup":[{"name":"Lint","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":"https://github.com/acme/shop/actions/runs/70/job/71"},{"name":"Test","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/acme/shop/actions/runs/70/job/72"}],
+ "body":"Does **prices**.\n\n- [x] fast","author":{"login":"ayla"},"additions":10,"deletions":2,"changedFiles":3,
+ "comments":[{"id":"IC_1","author":{"login":"deniz"},"body":"Nice.","createdAt":"2026-09-20T09:00:00Z"}],
+ "reviews":[{"id":"R_1","author":{"login":"rev"},"body":"","state":"APPROVED","submittedAt":"2026-09-20T09:30:00Z"}]}"#;
+
+const COMMENTS: &str = r#"[{"id":11,"path":"src/prices.rs","line":2,"side":"RIGHT","body":"Why 8?","user":{"login":"rev"},"created_at":"2026-12-01T10:00:00Z","diff_hunk":"@@ -1,3 +1,3 @@\n a\n-b\n+c"}]"#;
+
+const INBOX: &str = r#"{"data":{"viewer":{"login":"ayla"},
+  "review":{"issueCount":1,"nodes":[{"id":"PR_1","number":12,"title":"Fix login","url":"https://github.com/acme/web/pull/12","isDraft":false,"updatedAt":"2026-09-20T10:00:00Z","headRefName":"fix/login","isCrossRepository":false,"repository":{"nameWithOwner":"acme/web"},"author":{"login":"deniz"},"reviewDecision":"REVIEW_REQUIRED","commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"SUCCESS"}}}]}}]},
+  "mine":{"issueCount":0,"nodes":[]},"mentioned":{"issueCount":0,"nodes":[]},"assigned":null}}"#;
+
+const OTHER: &str = r#"{"number":12,"title":"Fix login","headRefName":"fix/login","headRefOid":"def","isCrossRepository":false,"baseRefName":"main","state":"OPEN","isDraft":false,"url":"https://github.com/acme/web/pull/12","statusCheckRollup":[],"body":"","author":{"login":"deniz"},"additions":1,"deletions":1,"changedFiles":1,"comments":[],"reviews":[]}"#;
+
+struct Home {
+    platform: Platform,
+    processes: Processes,
+}
+
+impl Home {
+    fn new() -> Self {
+        let platform = Platform::isolated(APP).unwrap();
+        let processes = Processes::new(Guard::Nobody).unwrap();
+        let it = Self { platform, processes };
+        it.write("shop/README.md", "# Shop\n");
+        it.git(&["init", "--quiet", "--initial-branch=main"]);
+        it.git(&["config", "user.name", "Test"]);
+        it.git(&["config", "user.email", "test@example.com"]);
+        it.git(&["add", "--all"]);
+        it.git(&["commit", "--quiet", "--message=one"]);
+        it.git(&["checkout", "--quiet", "-b", "fix"]);
+        it
+    }
+
+    fn path(&self, path: &str) -> PathBuf {
+        self.platform.folders().path(Folder::Home).join(path)
+    }
+
+    fn write(&self, path: &str, text: &str) {
+        let path = self.path(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    fn git(&self, arguments: &[&str]) {
+        let home = self.platform.folders().path(Folder::Home);
+        std::fs::create_dir_all(self.path("shop")).unwrap();
+        let ended = Command::new("git")
+            .args(arguments)
+            .current_dir(self.path("shop"))
+            .env("GIT_CONFIG_GLOBAL", home.join("no-config"))
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("HOME", home)
+            .output()
+            .unwrap();
+        assert!(ended.status.success(), "git {arguments:?}");
+    }
+
+    /// What the stand-in was asked to post, a line each.
+    fn posted(&self) -> String {
+        std::fs::read_to_string(self.path("posted.txt")).unwrap_or_default()
+    }
+
+    fn gh(&self) -> overterm_github::program::Gh {
+        self.write("answers/detail.json", DETAIL);
+        self.write("answers/comments.json", COMMENTS);
+        self.write("answers/inbox.json", INBOX);
+        self.write("answers/other.json", OTHER);
+        let (answers, posted) = (self.path("answers"), self.path("posted.txt"));
+        let (answers, posted) = (answers.display(), posted.display());
+        let script = format!(
+            "#!/bin/sh\ncase \"$*\" in\n\
+             \"pr view fix --json\"*) cat '{answers}/detail.json' ;;\n\
+             \"pr view 12 --json\"*\"-R acme/web\") cat '{answers}/other.json' ;;\n\
+             \"pr view main --json\"*) echo 'no pull requests found for branch \"main\"' >&2; exit 1 ;;\n\
+             \"api repos/{{owner}}/{{repo}}/pulls/7/comments --paginate\") cat '{answers}/comments.json' ;;\n\
+             \"api repos/acme/web/pulls/12/comments --paginate\") printf '[]' ;;\n\
+             \"api graphql\"*) cat '{answers}/inbox.json' ;;\n\
+             \"run view 70 --job 71 --log-failed\") printf 'Lint\\tRun\\t2026-01-01T00:00:00.0Z error: unused import\\n' ;;\n\
+             \"pr comment\"*|\"api repos/{{owner}}/{{repo}}/pulls/7/comments/11/replies\"*|\"pr ready\"*) echo \"$*\" >> '{posted}'; printf '{{}}' ;;\n\
+             *) echo \"unknown $*\" >&2; exit 1 ;;\nesac\n"
+        );
+        let path = self.path("bin/gh");
+        self.write("bin/gh", &script);
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        overterm_github::program::Gh::at(&self.processes, path, &self.platform.environment())
+    }
+}
+
+struct Stage<'a> {
+    pane: Entity<PullRequestPane>,
+    home: Home,
+    cx: &'a mut VisualTestContext,
+}
+
+fn open(cx: &mut TestAppContext) -> Stage<'_> {
+    cx.executor().allow_parking();
+    let home = Home::new();
+    let loader = Loader::new(&home.processes, &home.platform.environment()).with_gh(home.gh());
+    let platform = home.platform.clone();
+    let (pane, cx) = cx.add_window_view(|window, cx| {
+        let mut pane =
+            PullRequestPane::new(loader, platform, WeakEntity::new_invalid(), window, cx);
+        let theme = ChromeTheme::of(Tone(0.086, 0.09, 0.102), Tone(0.922, 0.922, 0.941));
+        pane.apply(&theme, cx);
+        pane
+    });
+    cx.simulate_resize(size(px(480.0), px(900.0)));
+    let shop = home.path("shop");
+    pane.update(cx, |it, cx| it.look_at(Some(shop), cx));
+    Stage { pane, home, cx }
+}
+
+impl Stage<'_> {
+    fn until(&mut self, what: &str, mut is_so: impl FnMut(&PullRequestPane) -> bool) {
+        let begun = Instant::now();
+        loop {
+            self.cx.run_until_parked();
+            if self.pane.read_with(self.cx, |it, _| is_so(it)) {
+                return;
+            }
+            let said = self.read(|it| (it.phase.clone(), it.post_error.clone()));
+            assert!(begun.elapsed() < Duration::from_secs(30), "in vain: {what} ({said:?})");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn read<R>(&mut self, read: impl FnOnce(&PullRequestPane) -> R) -> R {
+        self.pane.read_with(self.cx, |it, _| read(it))
+    }
+}
+
+#[gpui::test]
+fn the_branchs_pull_request_its_checks_and_a_log(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    stage.cx.run_until_parked();
+    // Nothing is asked while it isn't shown.
+    assert_eq!(stage.read(|it| it.phase.clone()), Phase::Idle);
+    stage.pane.update(stage.cx, |it, cx| it.set_shown(true, cx));
+    stage.until("the pull request", |it| it.phase == Phase::Loaded);
+    let (title, state, author, checks) = stage.read(|it| {
+        let detail = it.detail.as_ref().unwrap();
+        (
+            detail.summary.title.clone(),
+            detail.summary.state,
+            detail.author.clone(),
+            detail.checks.len(),
+        )
+    });
+    assert_eq!(
+        (title.as_str(), state, author.as_str(), checks),
+        ("Faster prices", State::Draft, "ayla", 2)
+    );
+    assert_eq!(stage.read(|it| it.repository()), "acme/shop");
+    assert_eq!(stage.read(|it| it.threads.len()), 1);
+    assert_eq!(stage.read(|it| it.detail.as_ref().unwrap().conversation.len()), 2);
+    // The failed check's log: its failed steps' tail.
+    let lint = stage.read(|it| it.detail.as_ref().unwrap().checks[0].clone());
+    assert_eq!(lint.state, CheckState::Failure);
+    stage.pane.update(stage.cx, |it, cx| it.toggle_log(&lint, cx));
+    stage.until("its log", |it| matches!(it.logs.get("Lint"), Some(Log::Loaded(_))));
+    let Some(Log::Loaded(log)) = stage.read(|it| it.logs.get("Lint").cloned()) else { panic!() };
+    assert!(log.contains("error: unused import"), "{log}");
+    stage.pane.update(stage.cx, |it, cx| it.toggle_log(&lint, cx));
+    assert!(stage.read(|it| it.logs.is_empty()));
+}
+
+#[gpui::test]
+fn a_comment_and_a_reply_are_posted_as_the_person(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    stage.pane.update(stage.cx, |it, cx| it.set_shown(true, cx));
+    stage.until("the pull request", |it| it.phase == Phase::Loaded);
+    stage.pane.update(stage.cx, |it, cx| {
+        it.comment.update(cx, |it, cx| it.set_text("Looks good.", cx));
+        it.post_comment(cx);
+    });
+    stage.until("posted", |it| !it.posting);
+    assert_eq!(stage.read(|it| it.post_error.clone()), None);
+    assert_eq!(stage.home.posted(), "pr comment 7 --body Looks good.\n");
+    let left = stage.pane.update(stage.cx, |it, cx| it.comment.read(cx).text().to_owned());
+    assert_eq!(left, "", "a comment posted leaves the box");
+    // A reply goes to the thread's root comment.
+    stage.pane.update_in(stage.cx, |it, window, cx| {
+        it.start_reply(11, window, cx);
+        it.reply.update(cx, |it, cx| it.set_text("Because the cache.", cx));
+        it.post_reply(cx);
+    });
+    stage.until("replied", |it| !it.posting && it.replying.is_none());
+    let posted = stage.home.posted();
+    assert!(
+        posted.ends_with(
+            "api repos/{owner}/{repo}/pulls/7/comments/11/replies -f body=Because the cache.\n"
+        ),
+        "{posted}"
+    );
+    // Nothing said, nothing posted.
+    stage.pane.update(stage.cx, |it, cx| it.post_comment(cx));
+    stage.cx.run_until_parked();
+    assert_eq!(stage.home.posted().lines().count(), 2);
+}
+
+#[gpui::test]
+fn a_branch_without_one_and_one_picked_from_the_inbox(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    stage.home.git(&["checkout", "--quiet", "main"]);
+    stage.pane.update(stage.cx, |it, cx| it.set_shown(true, cx));
+    stage.until("none", |it| it.phase == Phase::None);
+    assert_eq!(stage.read(|it| it.branch.clone()).as_deref(), Some("main"));
+    // Every repository's: one call, by section.
+    stage.pane.update(stage.cx, |it, cx| it.set_mode(Mode::Inbox, cx));
+    stage.until("the inbox", |it| matches!(&it.inbox, Some(Ok(_))));
+    let rows = stage.read(|it| it.inbox.clone().unwrap().unwrap().rows.len());
+    assert_eq!(rows, 1);
+    // Picked: another repository's, by -R; let go, the branch's again.
+    stage.pane.update(stage.cx, |it, cx| it.pick(12, Some("acme/web".into()), cx));
+    stage.until("the picked one", |it| it.phase == Phase::Loaded);
+    assert_eq!(stage.read(|it| it.mode), Mode::Branch);
+    assert_eq!(stage.read(|it| it.repository()), "acme/web");
+    stage.pane.update(stage.cx, |it, cx| it.unpick(cx));
+    stage.until("none again", |it| it.phase == Phase::None);
+}
+
+#[test]
+fn a_write_is_sent_by_gh_with_its_words() {
+    let home = Home::new();
+    let loader = Loader::new(&home.processes, &home.platform.environment()).with_gh(home.gh());
+    let target = crate::load::Target {
+        root: home.path("shop"),
+        selector: crate::load::Selector::Number { number: 7, repository: None },
+    };
+    let write = overterm_github::write::Write::Ready { number: 7 };
+    futures::executor::block_on(loader.write(&target, &write)).unwrap();
+    assert_eq!(home.posted(), "pr ready 7\n");
+}
+
+#[test]
+fn what_the_checks_say() {
+    let mut summary = CheckSummary::default();
+    assert_eq!(checks_line(&summary), "No checks");
+    summary.passed = 3;
+    assert_eq!(checks_line(&summary), "3 checks passing");
+    summary.failed = 1;
+    assert_eq!(checks_line(&summary), "1 failing of 4");
+}

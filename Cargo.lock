@@ -5218,6 +5218,7 @@ dependencies = [
  "overterm-palette-view",
  "overterm-platform",
  "overterm-preview",
+ "overterm-pullrequests",
  "overterm-review",
  "overterm-runnables",
  "overterm-settings",
@@ -6441,6 +6442,21 @@ dependencies = [
  "rayon",
  "tempfile",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-pullrequests"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "overterm-field",
+ "overterm-git",
+ "overterm-github",
+ "overterm-platform",
+ "overterm-window",
 ]
 
 [[package]]
