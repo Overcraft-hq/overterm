@@ -122,4 +122,20 @@ fn one_of_an_isolated_task_stays_isolated(cx: &mut TestAppContext) {
     std::fs::create_dir_all(worktree.join("api")).unwrap();
     assert!(crate::earlier::is_isolated(&rig.editing.began, &worktree.join("api")));
     assert!(!crate::earlier::is_isolated(&rig.editing.began, &rig.shop));
+
+    // Nor is a plain new tab beside it, of an agent that can be held.
+    use overterm_activity::agent::Agent;
+    let mut is_held = |agent, folder: &std::path::Path| {
+        let host = rig.editing.clone();
+        let folder = Some(folder.to_owned());
+        let pane = rig.window.update(cx, |_, window, cx| {
+            overterm_window::Host::new_agent(&host, agent, false, folder, window, cx)
+        });
+        let pane = pane.unwrap().unwrap();
+        rig.editing.agents.read_with(cx, |it, _| it.is_to_be_isolated(&pane))
+    };
+    assert!(is_held(Agent::Claude, &worktree.join("api")));
+    assert!(is_held(Agent::Codex, &worktree));
+    assert!(!is_held(Agent::Pi, &worktree), "it has no sandbox");
+    assert!(!is_held(Agent::Claude, &rig.shop));
 }
