@@ -2,7 +2,7 @@
 //! dies with it, and with the app its own applies and the tests that make real things.
 //! What is asked then is `overterm_terraform::closing`'s.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
@@ -12,8 +12,8 @@ use overterm_activity::process::Id;
 use overterm_activity::signal::{Aim, Answer, Signal};
 use overterm_activity::signals::Signals;
 use overterm_activity::system::{self, System};
-use overterm_platform::checkout_of;
 use overterm_platform::process::ProcessId;
+use overterm_platform::{Unanswered, checkout_of};
 use overterm_terraform::closing::{
     Button, Closing, InPane, Ours, Words, has_ended, inits_go, plans_go, question,
 };
@@ -26,6 +26,10 @@ use crate::panes::Panes;
 /// How often one that was interrupted is looked at.
 const LOOKS: Duration = Duration::from_millis(500);
 
+/// How long the checkouts of all their folders may take. The disk may not answer for
+/// minutes, and the person has pressed Quit.
+const ANSWERS: Duration = Duration::from_secs(1);
+
 /// A terraform that writes, in a pane.
 #[derive(Clone)]
 struct Write {
@@ -33,8 +37,44 @@ struct Write {
     says: InPane,
 }
 
+/// Finds the checkouts that they work in, as far as the disk answers.
+#[derive(Clone)]
+struct Checkouts {
+    asked: Unanswered<PathBuf, PathBuf>,
+    reads: Arc<dyn Fn(&Path) -> PathBuf + Send + Sync>,
+}
+
+impl Checkouts {
+    fn new(reads: impl Fn(&Path) -> PathBuf + Send + Sync + 'static) -> Self {
+        Self { asked: Unanswered::default(), reads: Arc::new(reads) }
+    }
+
+    /// What each of these folders is called: `envs/prod`, or the checkout's own name at its
+    /// top. One whose checkout isn't told in time has its own name.
+    fn names(&self, folders: Vec<PathBuf>) -> HashMap<PathBuf, String> {
+        let reads = self.reads.clone();
+        let tops = self.asked.ask(folders.clone(), ANSWERS, move |it: &PathBuf| reads(it));
+        let name = |it: PathBuf| {
+            let name = called(&it, tops.get(&it).unwrap_or(&it));
+            (it, name)
+        };
+        folders.into_iter().map(name).collect()
+    }
+}
+
 /// Asked from now on.
 pub fn register(terraforms: &Entity<Terraforms>, panes: &Entity<Panes>, cx: &mut App) {
+    let home = terraforms.read(cx).home.clone();
+    let checkouts = Checkouts::new(move |it| checkout_of(it, Some(&home)));
+    register_with(checkouts, terraforms, panes, cx);
+}
+
+fn register_with(
+    checkouts: Checkouts,
+    terraforms: &Entity<Terraforms>,
+    panes: &Entity<Panes>,
+    cx: &mut App,
+) {
     let session = terraforms.read(cx).session().clone();
     ends_with_the_app(
         move |_| {
@@ -45,11 +85,12 @@ pub fn register(terraforms: &Entity<Terraforms>, panes: &Entity<Panes>, cx: &mut
         cx,
     );
     let (terraforms, panes) = (terraforms.clone(), panes.clone());
-    would_lose(move |going, cx| looks(going, &terraforms, &panes, cx), cx);
+    would_lose(move |going, cx| looks(going, &checkouts, &terraforms, &panes, cx), cx);
 }
 
 fn looks(
     going: &Going,
+    checkouts: &Checkouts,
     terraforms: &Entity<Terraforms>,
     panes: &Entity<Panes>,
     cx: &mut App,
@@ -61,11 +102,11 @@ fn looks(
     let roots: Vec<(ProcessId, String)> =
         looks_at.iter().filter_map(|it| Some((it.0.read(cx).root()?, it.1.clone()))).collect();
     let ours = (closing == Closing::App).then(|| of.session().clone());
-    let home = of.home.clone();
+    let checkouts = checkouts.clone();
     let signals = panes.read(cx).signals().clone();
     let found = cx.background_executor().spawn(async move {
         let mut found =
-            Found { writes: writes(&system::here(), &roots, &home), ..Found::default() };
+            Found { writes: writes(&system::here(), &roots, &checkouts), ..Found::default() };
         if let Some(session) = ours {
             let applies = session.applies().into_iter().filter(|it| !it.is_over());
             found.applies = applies.map(|it| (format!("apply:{}", it.id()), it.ours())).collect();
@@ -147,24 +188,32 @@ impl Write {
 
 /// Those below the panes' shells, read now: a reading of a second ago may not have the one
 /// that matters. Not for the interface's thread.
-fn writes(system: &Arc<dyn System>, roots: &[(ProcessId, String)], home: &Path) -> Vec<Write> {
+///
+/// Each is among them whatever the disk does: one that doesn't answer costs a second or two
+/// and a better name.
+fn writes(
+    system: &Arc<dyn System>,
+    roots: &[(ProcessId, String)],
+    checkouts: &Checkouts,
+) -> Vec<Write> {
     if roots.is_empty() {
         return Vec::new();
     }
     let shells: Vec<_> = roots.iter().map(|it| it.0).collect();
+    let mut found = below(system, &shells).0;
+    found.retain(|it| it.2.is_some());
+    let names = checkouts.names(found.iter().filter_map(|it| it.1.folder.clone()).collect());
     let write = |(id, it, root): (Id, overterm_terraform::running::Process, Option<usize>)| {
         let (_, title) = &roots[root?];
-        let root = it.folder.map(|folder| called(&folder, home));
+        let root = it.folder.and_then(|folder| names.get(&folder).cloned());
         let says = InPane { command: it.command, root, place: title.clone() };
         Some(Write { aim: Aim::new(id, system.identity(id).path), says })
     };
-    below(system, &shells).0.into_iter().filter_map(write).collect()
+    found.into_iter().filter_map(write).collect()
 }
 
-/// `envs/prod`, or the checkout's own name at its top.
-fn called(folder: &Path, home: &Path) -> String {
-    let top: PathBuf = checkout_of(folder, Some(home));
-    let below = folder.strip_prefix(&top).unwrap_or(folder);
+fn called(folder: &Path, top: &Path) -> String {
+    let below = folder.strip_prefix(top).unwrap_or(folder);
     let last = || folder.file_name().unwrap_or(folder.as_os_str());
     let name = if below.as_os_str().is_empty() { last() } else { below.as_os_str() };
     name.to_string_lossy().into_owned()

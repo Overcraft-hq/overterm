@@ -113,6 +113,11 @@ pub trait System: Send + Sync {
     /// it is called on a thread of its own.
     fn folder(&self, id: Id) -> Option<String>;
 
+    /// Which computer it is: a made-up one has processes of the same numbers as another.
+    fn computer(&self) -> usize {
+        0
+    }
+
     /// Whether [`folder`](Self::folder) can be known here at all.
     fn tells_folders(&self) -> bool {
         true

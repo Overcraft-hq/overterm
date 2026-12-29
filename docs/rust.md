@@ -6910,6 +6910,11 @@ whatever the person has set about closing: of a pane, a tab, a window and the ap
   processes at that moment, and with the app its own applies, which go on without it, and
   the tests that make real things. Interrupt sends to the terraform in the pane what
   Ctrl-C does.
+- **A disk that doesn't answer keeps nobody from being asked.** Which checkout a write is in
+  is asked of the disk, for a second at most; then its folder's own name stands in the
+  question. A look at a close that reads the disk asks through `overterm_platform::Unanswered`:
+  a read that hangs is left on its thread, and who quits again waits for that one's answer
+  and starts no other.
 - *Not yet:* the pane doesn't say that its terraform was interrupted and is ending, beyond
   what terraform prints.
 
