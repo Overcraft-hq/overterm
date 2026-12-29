@@ -359,6 +359,13 @@ fn clusters(launch: &Launch, settings: &Entity<Settings>, cx: &mut App) -> Entit
     let options = |settings: &Settings| overterm_kubernetes::Options::of(|key| settings.value(key));
     let now = options(settings.read(cx));
     let clusters = Clusters::new(&launch.platform, &launch.processes, now, cx);
+    let file = settings.downgrade();
+    let writes: overterm_kubernetes::Writes = Rc::new(move |key, becomes, cx| {
+        // Of an app that ends nothing is told, which is a no.
+        let written = file.update(cx, |it, cx| it.change(key, becomes, cx));
+        written.unwrap_or_else(|_| futures::channel::oneshot::channel().1)
+    });
+    clusters.update(cx, |it, _| it.writes = Some(writes));
     let told = clusters.clone();
     cx.subscribe(settings, move |settings, Changed(keys), cx| {
         if keys.iter().any(|key| key.starts_with("kubernetes.")) {

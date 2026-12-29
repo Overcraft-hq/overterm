@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 112 · there otherwise 18 · missing 61 · not yet 8 · left out 3 · dropped 10
+Lines: there 113 · there otherwise 18 · missing 61 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -69,7 +69,8 @@ all three.
 |  |  | not yet | Reconcile from the panel | GitOps verbs wait for a decision |
 |  |  | missing | `k8s_gitops` with `checkout`; the commits between in Ask Why | the binding isn't given to the tools yet: `kube-agents src/tests/why.rs::of_a_checkout_no_tool_knows_the_binding` |
 | `kubernetesCommandPressCheck` | 5 | there | ⌘-press adds a row and opens nothing | `changing::several_are_deleted_after_one_question_that_names_each`, `changing::a_rows_menu_is_for_what_is_selected` |
-| `kubernetesContextSettings` | 28 | missing | Context Settings…: name, class, writable, namespaces, image; pin, hide, class from the menu | the page reads all of it (`kube tests/contexts.rs::a_contexts_settings_are_read`, `kube tests/contexts.rs::a_context_is_shown_as_it_was_set`); it is written by hand in settings.json. To come in this stage |
+| `kubernetesContextSettings` | 28 | there | Context Settings…: name, class, writable, metrics, namespaces; production made another by its name; pin and hide from the menu | `setting::a_context_is_named_and_marked_from_the_page`, `setting::production_is_made_another_only_by_its_name`, `setting::a_context_is_pinned_and_hidden`, `kube src/settings/draft.rs::only_what_was_changed_is_written`, `app src/settings/tests.rs::an_entry_is_changed_by_what_the_file_has` |
+|  |  | missing | Loki, Tempo, the node shell and its image, and what agents may write, on the same card | nothing here goes by them yet: they stay in settings.json as they are (`kube src/settings/draft.rs::only_what_was_changed_is_written`) |
 | `kubernetesCronJobRuns` | 27 | there | the runs, newest first, how each ended, the next one in its zone, a run's logs | `runs::a_run_leads_to_its_logs`, `kube-detail src/detail/tests.rs::a_cron_jobs_runs_are_read_anew_when_it_says_that_one_ended`, `kube-detail src/health/tests.rs::a_cron_jobs_runs_that_fail_one_after_the_other`, `kube-detail src/schedule.rs::it_runs_by_the_clock_of_its_zone` |
 | `kubernetesDetail` | 60 | there | a row opens beside the list, its tabs, links followed and gone back from, events asked again while shown, the YAML without the server's part, a password masked | `detail::a_row_opens_beside_the_list_and_only_what_shows_is_read`, `detail::a_link_is_followed_and_gone_back_from`, `kube-detail src/detail/tests.rs::events_are_asked_for_again_and_those_there_are_stay`, `detail::what_is_shown_has_no_secret_in_it`, `kube-detail src/overview/tests.rs::a_deployment_and_the_pods_it_picks`, `kube-detail src/rollout.rs::a_deployment_in_kubectls_words`, `kube-detail src/overview/tests.rs::any_kind_as_rows_and_what_looks_secret_is_masked` |
 | `kubernetesDocker` | 24 | missing | Run Locally and Scan | nothing of the page leads to Docker's |

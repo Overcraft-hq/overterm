@@ -33,6 +33,7 @@ mod picker;
 mod quick;
 mod rail;
 mod remembered;
+mod setting;
 mod switcher;
 mod terminal;
 mod view;
@@ -42,6 +43,7 @@ pub use clusters::{Clusters, Opener, Options};
 pub use detail::metrics::zone;
 pub use panel::{Finds, KUBERNETES, Known, Kubernetes, Typed, Types, show_cluster};
 pub use rail::{KUBERNETES_RAIL, KubernetesRail};
+pub use setting::{Becomes, Writes};
 pub use terminal::Lost;
 
 #[cfg(test)]

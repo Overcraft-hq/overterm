@@ -103,6 +103,7 @@ impl Page {
             Over::Keys => (560.0, self.keys()),
             Over::Compared(it) => (900.0, self.compared_drawn(it, cx)),
             Over::Access(it) => (780.0, self.access_drawn(it, cx)),
+            Over::Setting(it) => (620.0, self.setting_drawn(it, cx)),
             Over::Quick(card) => (640.0, self.quick_drawn(card)),
         };
         let shadow = gpui::BoxShadow::new(px(0.), px(8.), gpui::black().opacity(0.3));

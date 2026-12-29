@@ -88,6 +88,7 @@ pub enum Over {
     Quick(crate::quick::Card),
     Compared(crate::compare::Compared),
     Access(Box<crate::access::Access>),
+    Setting(Box<crate::setting::Setting>),
     /// Those of several that weren't changed, and why.
     Left {
         title: String,
@@ -1188,6 +1189,9 @@ impl Page {
         for field in fields.iter().chain(&over) {
             self.color(field, cx);
         }
+        if let Some(Over::Setting(it)) = &self.over {
+            it.all_fields().for_each(|it| self.color(it, cx));
+        }
         self.color_charts(cx);
         self.color_edit(cx);
         if let Some(glance) = self.looks.as_ref().and_then(|it| it.glance.as_ref()) {
@@ -1290,6 +1294,11 @@ impl Page {
             }
             (FieldEvent::Entered(_), Some(Over::Command { .. })) => self.enter(window, cx),
             (FieldEvent::Changed, Some(Over::Access(_))) => cx.notify(),
+            (FieldEvent::Changed, Some(Over::Setting(it))) => {
+                it.why = None;
+                cx.notify();
+            }
+            (FieldEvent::Entered(_), Some(Over::Setting(_))) => self.save_setting(window, cx),
             (FieldEvent::Changed, Some(Over::Scale { why, .. } | Over::Asks { why, .. })) => {
                 *why = None;
                 cx.notify();
@@ -1600,8 +1609,12 @@ impl Page {
             }
             Some(Over::Quick(_)) => self.quick_key(&key.key, cx),
             // A button in it may have the keyboard.
-            Some(Over::Access(_)) if key.key == "escape" => {
+            Some(Over::Access(_) | Over::Setting(_)) if key.key == "escape" => {
                 self.close_over(window, cx);
+                true
+            }
+            Some(Over::Setting(_)) if key.key == "tab" => {
+                self.next_setting(key.modifiers.shift, window, cx);
                 true
             }
             Some(Over::Access(it)) if key.key == "tab" => {

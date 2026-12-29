@@ -33,6 +33,7 @@ use overterm_settings::value::Value;
 use crate::forwards;
 use crate::numbers::Numbers;
 use crate::remembered::{self, Remembered};
+use crate::setting::Writes;
 use crate::terminal::Pinned;
 
 /// `kubectl proxy` listens on a socket that only the person's own programs can open. The
@@ -172,6 +173,8 @@ pub struct Clusters {
     pub failed: Option<String>,
     /// Why no cluster can be reached on this system, whatever its files say.
     pub cannot: Option<&'static str>,
+    /// Who writes the settings.
+    pub writes: Option<Writes>,
     pub remembered: Remembered,
     /// What a person said that each checkout deploys: the same in all windows.
     pub bindings: Bindings,
@@ -239,6 +242,7 @@ impl Clusters {
                 unread: Vec::new(),
                 is_read: false,
                 failed: None,
+                writes: None,
                 cannot: cfg!(windows).then_some(NOT_ON_WINDOWS),
                 remembered: Remembered::default(),
                 bindings: Bindings::default(),

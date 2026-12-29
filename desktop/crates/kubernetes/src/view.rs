@@ -21,9 +21,9 @@ use crate::clusters::wall;
 use crate::page::{Page, Shows};
 use crate::panel::Typed;
 use crate::picker::{Of, class_said, class_title};
+use crate::setting::NO_SETTINGS;
 
 const SIDE: f32 = 230.0;
-const NO_SETTINGS: &str = "This version has no page for a context's settings: they are kubernetes.contexts in settings.json.";
 
 /// One word of how a context is: a dot's colour.
 pub fn class_color(class: Class, theme: &ChromeTheme) -> Hsla {
@@ -225,6 +225,13 @@ impl Page {
                     .child(div().flex_1().min_w_0().truncate().child(title))
                     .children(beside.map(|it| small.child(it)))
                     .tooltip(tip(says, &theme))
+                    .on_mouse_down(MouseButton::Right, {
+                        let name = name.clone();
+                        cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                            let entries = this.context_menu(&name, cx);
+                            this.open_menu(entries, event.position, cx);
+                        })
+                    })
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.pick_context(&name, cx);
                         window.focus(&this.focus, cx);
@@ -378,7 +385,16 @@ impl Page {
             .debug_selector(|| "my access".into())
             .tooltip(tip("What you may do here, and who holds which role", theme))
             .on_click(cx.listener(|this, _, window, cx| this.open_access(window, cx)));
-        let settings = greyed("settings", "Context Settings…", NO_SETTINGS, theme);
+        let settings = match self.clusters.read(cx).writes {
+            None => greyed("settings", "Context Settings…", NO_SETTINGS, theme),
+            Some(_) => chip("settings", "Context Settings…", theme)
+                .tooltip(tip("Its class, its name here, and where it opens", theme))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    let Some(looks) = &this.looks else { return };
+                    let name = looks.context.name.clone();
+                    this.open_setting(&name, window, cx);
+                })),
+        };
         let terminal = chip("terminal", "Terminal in This Context", theme)
             .debug_selector(|| "terminal here".into())
             .tooltip(tip("A plain kubectl in it goes to this context", theme))

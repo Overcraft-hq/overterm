@@ -4317,6 +4317,21 @@ behind the page (`Asker::Agent`), else metrics-server's as they are now.
 person marks a context as production meanwhile, that reading is dropped and made again
 (`Clusters::take`): neither an agent nor a question before a change goes by the older one.
 
+### What a person set for a context (`overterm_kube::settings::draft`)
+
+Context Settings, at the foot of the page's list and in a context's menu, changes its entry in
+`kubernetes.contexts`: its class, whether Overterm may change it, where its usage comes from,
+the name it is shown by, where it opens and the namespaces that stand first. The menu pins it to
+the top (`kubernetes.pinnedContexts`) and hides it.
+
+- **Only what was changed is written.** The entry's other fields stay as the file has them, those
+  of a later version too, and so does every other context. What nothing here goes by yet (Loki,
+  Tempo, the node shell, what agents may write) isn't offered.
+- **Production is made another by its name**, typed, whether it was production as this opened or
+  has become it since. A class that nobody understands counts as production.
+- The app writes it (`Settings::change`), which first wants settled what waits for the person: a
+  change from outside, or a mark that can't be read. This would settle either unseen.
+
 ### What a person may do there (`overterm_kube::access`)
 
 My Access, at the foot of the page's list, says for each kind and namespace what the person may
