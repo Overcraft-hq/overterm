@@ -147,6 +147,8 @@ pub struct Detail {
     discovery: Option<Arc<Discovery>>,
     tab: Tab,
     is_shown: bool,
+    /// It isn't followed, for whoever wants it once.
+    is_once: bool,
     state: State,
     /// Why it isn't followed now, though it is there.
     problem: Option<String>,
@@ -201,6 +203,7 @@ impl Detail {
             discovery,
             tab: Tab::Overview,
             is_shown: false,
+            is_once: false,
             state,
             problem: None,
             object: None,
@@ -221,6 +224,11 @@ impl Detail {
             wants: VecDeque::new(),
             closes: Vec::new(),
         }
+    }
+
+    /// The same for somebody who takes what comes of it and goes: it isn't watched.
+    pub fn once(self) -> Self {
+        Self { is_once: true, ..self }
     }
 
     pub fn state(&self) -> &State {
@@ -371,6 +379,7 @@ impl Detail {
     /// While the object itself shows, or what is read off it.
     fn is_followed(&self) -> bool {
         self.is_shown
+            && !self.is_once
             && matches!(
                 self.tab,
                 Tab::Overview | Tab::Runs | Tab::Yaml | Tab::Metrics | Tab::Network

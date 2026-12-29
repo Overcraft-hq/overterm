@@ -64,7 +64,8 @@ pub fn elsewhere(here: &Object, there: &Object) -> Vec<Line> {
     changed(&crate::yaml::write(&here), &crate::yaml::write(&there))
 }
 
-pub(crate) fn changed(before: &str, after: &str) -> Vec<Line> {
+/// Two texts, line by line. What has the look of a credential is masked in it.
+pub fn changed(before: &str, after: &str) -> Vec<Line> {
     let (before, after): (Vec<_>, Vec<_>) = (before.lines().collect(), after.lines().collect());
     let mut lines = shortened(lines(&before, &after));
     for line in &mut lines {

@@ -37,6 +37,8 @@ pub struct Reads {
     pub(crate) meter: Meter,
     pub(crate) agents: Meter,
     pub(crate) guard: Guard,
+    /// The app's: it knows the tabs of every window.
+    pub(crate) sampler: Sampler,
     pub(crate) git: Option<Git>,
     /// What a rule asks of git. Without one there are no classes, and nothing
     /// of a checkout goes.
@@ -66,7 +68,8 @@ pub(crate) struct News {
 const FOLDER: &str = "Disk";
 
 impl Reads {
-    /// `sampler`: the app's, for what runs in a folder that is about to go.
+    /// `sampler`: the app's, for what runs in a folder that is about to go, and
+    /// for the tabs that agents ask from.
     pub fn new(
         platform: &Platform,
         processes: &Processes,
@@ -110,7 +113,8 @@ impl Reads {
             let read = move || snapshots::read(&processes, &environment, tmutil);
             Arc::new(read) as Arc<dyn Fn() -> Snapshots + Send + Sync>
         });
-        let around = Here { sampler, environment, home: home.clone(), is_isolated };
+        let around =
+            Here { sampler: sampler.clone(), environment, home: home.clone(), is_isolated };
         Self {
             census: Census::new(&home, classes.clone(), wake()),
             classes: classes.unwrap_or_else(|| Arc::new(NoGit)),
@@ -124,6 +128,7 @@ impl Reads {
             checkpoints: Kept::default(),
             snapshots,
             room: room(cx),
+            sampler,
             git,
             kept: folders.path(Folder::Support).join(FOLDER),
             downloads: folders.path(Folder::Downloads).to_owned(),

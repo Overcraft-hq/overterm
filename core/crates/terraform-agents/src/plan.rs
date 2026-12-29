@@ -6,6 +6,7 @@ use std::time::{Duration, SystemTime};
 use overterm_bridge::{Call, Question, ToolError};
 use overterm_terraform::agent::{self, ForAgent, MOST_LINES, Of};
 use overterm_terraform::backend::Backend;
+use overterm_terraform::config::Locked;
 use overterm_terraform::diagnostic::Severity;
 use overterm_terraform::drift::Drift;
 use overterm_terraform::plan::Plan;
@@ -13,7 +14,7 @@ use overterm_terraform::risks::Risk;
 use overterm_terraform::roots;
 use overterm_terraform::said::escaped;
 use overterm_terraform::used_by;
-use overterm_terraform_run::session::{Failure, Place, PlanNow, PlanRun};
+use overterm_terraform_run::session::{Failure, How, InitNow, Place, PlanNow, PlanRun};
 use overterm_terraform_run::{Ask, Old, Patience, Scope};
 
 use crate::Agents;
@@ -200,13 +201,13 @@ impl Agents {
         // Another checkout's is another agent's.
         let run = self.session.plan_called(id);
         match run.filter(|run| run.place().checkout == here.checkout.top()) {
-            Some(run) => Ok(self.told(&run)),
+            Some(run) => Ok(self.told(call, &here, &run)),
             None => Ok(format!("No run {} in this checkout.", escaped(id))),
         }
     }
 
     /// How a plan stands, and once it is made what is in it.
-    fn told(&self, run: &PlanRun) -> String {
+    fn told(&self, call: &Call, here: &Here, run: &PlanRun) -> String {
         let Place { root, workspace, .. } = run.place();
         let head = format!("Run {} ({})", run.id(), name(root));
         let shown = match run.now() {
@@ -247,7 +248,9 @@ impl Agents {
             said.push_str(&format!(" {stale}"));
         }
         let root = format!("{} · workspace {}", name(root), escaped(workspace));
-        let of = Of { root: &root, ..Of::default() };
+        let causes = self.causes(call, here, run, &plan);
+        let causes = causes.iter().map(|(address, why)| (&**address, &**why)).collect();
+        let of = Of { root: &root, causes, ..Of::default() };
         format!("{said}\n\n{}", agent::plan(&plan, &of, MOST_LINES))
     }
 
@@ -265,7 +268,7 @@ impl Agents {
         }
         let at = self.root(call, &here, "tf_plan_summary")?;
         match self.session.plans(&here.place(&at)).first() {
-            Some(run) => Ok(self.told(run)),
+            Some(run) => Ok(self.told(call, &here, run)),
             None => Ok(format!(
                 "Overterm hasn't planned {} this session. tf_plan starts one (non-production \
                  roots), or pass “path” for a plan you saved.",
@@ -342,6 +345,9 @@ impl Agents {
             };
             return Ok(format!("{} isn't in the plan of {}.{near}", escaped(address), at.name()));
         };
+        if let Some(why) = self.causes(call, &here, &run, &plan).get(address) {
+            said.push_str(&format!("\nWhy: {}", escaped(why)));
+        }
         if let Some(stale) = self.stale(&run) {
             said.push_str(&format!("\n{stale}"));
         }
@@ -435,14 +441,23 @@ impl Agents {
     pub(crate) fn why(&self, call: &Call) -> Result<String, ToolError> {
         let here = self.here(call)?;
         let at = self.root(call, &here, "tf_why")?;
-        let runs = self.session.plans(&here.place(&at));
+        let place = here.place(&at);
+        let runs = self.session.plans(&place);
         let failure = runs.iter().find_map(|run| match run.now() {
             PlanNow::Failed(failure) => Some((run, failure)),
             _ => None,
         });
+        // The one that failed last.
+        let init = self
+            .session
+            .last_init(&place)
+            .filter(|init| failure.as_ref().is_none_or(|(plan, _)| plan.began() < init.began()));
+        if let Some(said) = init.and_then(|init| not_set_up(&at, &init.now())) {
+            return Ok(said);
+        }
         let Some((run, failure)) = failure else {
             return Ok(format!(
-                "No failed plan of {} this session, and no lock that stopped one.",
+                "No failed plan or init of {} this session, and no lock that stopped one.",
                 at.name()
             ));
         };
@@ -462,12 +477,44 @@ impl Agents {
         if failure.told.asks_for_init() {
             lines.push("The root needs init: ask the person to run it.".to_owned());
         }
+        lines.extend(locked(&at));
         lines.extend(failure.told.diagnostics.iter().map(diagnosed));
         if failure.told.more > 0 {
             lines.push(format!("… and {} more", failure.told.more));
         }
         Ok(lines.join("\n"))
     }
+}
+
+/// Which providers the lock file has.
+fn locked(at: &At) -> Option<String> {
+    const MOST: usize = 20;
+    let all = at.root.locked.as_deref().filter(|all| !all.is_empty())?;
+    let one = |it: &Locked| {
+        let version = it.version.as_deref().unwrap_or("of no version");
+        escaped(&format!("{} {version}", it.provider)).into_owned()
+    };
+    let named: Vec<_> = all.iter().take(MOST).map(one).collect();
+    Some(format!("Providers in the lock file: {}.", named.join(", ")))
+}
+
+/// Why an init failed, with the last that it wrote. `None` where it didn't.
+fn not_set_up(at: &At, init: &InitNow) -> Option<String> {
+    /// So many lines.
+    const LAST: usize = 60;
+    let end = init.end.as_ref()?;
+    let How::Failed(why) = &end.how else { return None };
+    let mut lines = vec![format!("{} · init: {}", at.title(), escaped(why))];
+    lines.extend(end.left_behind.as_deref().map(|it| escaped(it).into_owned()));
+    lines.extend(locked(at));
+    lines.extend(init.diagnostics.iter().map(diagnosed));
+    if !init.log.is_empty() {
+        lines.push("The last lines it wrote:".to_owned());
+        let before = init.log.len().saturating_sub(LAST);
+        lines.extend(init.log.iter().skip(before).map(|line| format!("  {}", escaped(line))));
+    }
+    lines.push("Ask the person to run init: no tool does.".to_owned());
+    Some(lines.join("\n"))
 }
 
 /// The other roots of the checkout that read this one's state.

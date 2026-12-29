@@ -9,6 +9,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::APP;
+use crate::agents::Given;
 use crate::editing::{Asked, Editing};
 use crate::host::{First, document_of, workspace};
 
@@ -209,14 +210,10 @@ fn app(root: &TempDir, cx: &mut TestAppContext) -> Editing {
     editing.panes = cx.update(|cx| Panes::new(&editing.launch.platform, cx));
     editing.agents = cx.update(|cx| {
         let judge = editing.terraform.read(cx).judge().clone();
-        Agents::new(
-            &editing.launch,
-            &editing.settings,
-            &editing.terraforms,
-            judge,
-            &editing.docker,
-            cx,
-        )
+        let Editing { launch, settings, terraforms, panes, reads, clusters, docker, .. } = &editing;
+        let clusters = overterm_kubernetes::Asker::new(clusters, cx);
+        let given = Given { terraforms, judge, panes, activity: reads, clusters, docker };
+        Agents::new(launch, settings, given, cx)
     });
     editing.session = cx.update(|cx| {
         let Editing { launch, settings, agents, panes, .. } = &editing;

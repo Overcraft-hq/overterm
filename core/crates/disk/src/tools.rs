@@ -197,7 +197,7 @@ pub fn list(may_move: bool) -> Vec<Value> {
                  (with your own tab open, the person moves them on the Disk page). Never a \
                  permanent delete. Each folder goes through Disk’s checks: nothing running in it, \
                  no repository, not State or source, a reading under 10 minutes old. The person is \
-                 asked every time unless they allowed it; the answer says what moved and what was \
+                 asked every time; the answer says what moved and what was \
                  refused, and why."
             ),
             json!({

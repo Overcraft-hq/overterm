@@ -43,6 +43,11 @@ impl Marked {
         Self { said, marks }
     }
 
+    /// Whether the settings say which contexts are production: that none is, too.
+    pub(super) fn are_read(&self) -> bool {
+        matches!(self.said, settings::Marks::Read(_))
+    }
+
     /// Whether a cluster that the person marked can be reached from here, as far as
     /// anybody knows: which one `kubectl` talks to isn't read yet.
     pub(super) fn may_reach_a_cluster(&self) -> bool {

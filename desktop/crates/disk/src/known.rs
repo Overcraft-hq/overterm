@@ -25,6 +25,28 @@ pub(crate) struct OfTab {
     pub is_running: bool,
 }
 
+/// What a list of checkouts says of a tab that is in one.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct InIt<'a> {
+    pub title: &'a str,
+    pub group: Option<&'a str>,
+    pub top: &'a Path,
+    pub branch: Option<&'a str>,
+    pub is_running: bool,
+}
+
+impl OfTab {
+    pub fn in_it(&self) -> InIt<'_> {
+        InIt {
+            title: &self.title,
+            group: self.group.as_deref(),
+            top: &self.top,
+            branch: self.branch.as_deref(),
+            is_running: self.is_running,
+        }
+    }
+}
+
 /// What the windows say.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Tabs {
@@ -126,7 +148,7 @@ impl Listed {
 
     /// Every checkout with its tabs, in the order of their paths. Whether a
     /// branch is merged isn't known here, and isn't said.
-    pub fn checkouts(&self, tabs: &[OfTab]) -> Arc<[Checkout]> {
+    pub fn checkouts<'a>(&self, tabs: impl IntoIterator<Item = InIt<'a>>) -> Arc<[Checkout]> {
         let mut all: BTreeMap<PathBuf, Checkout> = BTreeMap::new();
         let new = |path: &Path, repository: &Path| Checkout {
             path: path.to_owned(),
@@ -142,16 +164,16 @@ impl Listed {
             }
         }
         for tab in tabs {
-            let Some((path, repository)) = self.tops.get(&tab.top) else { continue };
+            let Some((path, repository)) = self.tops.get(tab.top) else { continue };
             let it = all.entry(path.clone()).or_insert_with(|| new(path, repository));
             // The window's is newer than git's list.
-            it.branch.clone_from(&tab.branch);
-            it.tabs.push(tab.title.clone());
+            it.branch = tab.branch.map(str::to_owned);
+            it.tabs.push(tab.title.to_owned());
             it.is_running |= tab.is_running;
-            if let Some(group) = &tab.group
-                && !it.tab_groups.contains(group)
+            if let Some(group) = tab.group
+                && !it.tab_groups.iter().any(|it| it == group)
             {
-                it.tab_groups.push(group.clone());
+                it.tab_groups.push(group.to_owned());
             }
         }
         all.into_values().collect()

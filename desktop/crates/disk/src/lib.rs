@@ -17,6 +17,7 @@
 //! | `doing` | what goes, from the key to the end: looked at, asked, looked at again |
 //! | `links` | from another view to what it is about here |
 //! | `room` | how full the disks are, looked after while there is a window |
+//! | `agents` | the same disk for agents that ask about it |
 //! | `hands` | what the page needs of the app to do something |
 //! | `making` | what was read made into rows, away from the interface |
 //! | `rows` | the lists: their columns, a row, a cell |
@@ -25,6 +26,7 @@
 //! | `side` | the sections, and how full the disk is |
 //! | `remembering` | how the page was looked at last |
 
+mod agents;
 mod around;
 mod compared;
 mod doing;

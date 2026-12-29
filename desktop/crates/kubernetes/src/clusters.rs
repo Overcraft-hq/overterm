@@ -315,6 +315,15 @@ impl Clusters {
         }));
     }
 
+    /// Reads the files once, for who asks without a page. `None`: the feature is off.
+    pub(crate) fn look_once(&mut self, cx: &mut Context<Self>) -> Option<Task<()>> {
+        let begun = self.options.is_on.then(|| self.look(cx))?;
+        Some(cx.spawn(async move |this, cx| {
+            let read = begun.await;
+            let _ = this.update(cx, |this, cx| this.take(read, cx));
+        }))
+    }
+
     /// Reads them once more, before something is done by what they say. One that is being
     /// written says what it said before: whether all of them were done with that in time.
     pub fn read_now(&mut self, cx: &mut Context<Self>) -> Task<bool> {

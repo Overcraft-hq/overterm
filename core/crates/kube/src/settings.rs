@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use overterm_kube_prometheus::service::Service;
 use overterm_settings::value::Value;
 
 /// What a context is to whoever uses it. Production is marked, asked about and
@@ -24,6 +25,34 @@ pub enum Metrics {
     Server,
     Prometheus,
     Nothing,
+}
+
+/// Whether a context's Prometheus is asked, and which that is: what the person set.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Use {
+    #[default]
+    Off,
+    /// It is looked for in the usual places.
+    Detect,
+    At(Service),
+    /// What is set isn't a Service.
+    Invalid(String),
+}
+
+impl Use {
+    pub fn of(settings: &ContextSettings) -> Self {
+        match (settings.metrics, &settings.prometheus) {
+            (Some(Metrics::Nothing | Metrics::Server), _) => Self::Off,
+            (_, Some(text)) => match Service::of_setting(text) {
+                Some(service) => Self::At(service),
+                None => Self::Invalid(format!(
+                    "The context's prometheus setting isn't namespace/service:port: {text}"
+                )),
+            },
+            (Some(Metrics::Prometheus | Metrics::Auto), None) => Self::Detect,
+            (None, None) => Self::Off,
+        }
+    }
 }
 
 /// One context's own settings. What isn't set is `None`, or empty.

@@ -1,0 +1,34 @@
+[package]
+name = "overterm-kube-agents"
+description = "What an agent may ask of Kubernetes: rows, objects, logs, events and what is wrong, by the bridge's tools"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+futures.workspace = true
+jiff.workspace = true
+overterm-bridge = { path = "../bridge" }
+overterm-chart = { path = "../chart" }
+overterm-command-line = { path = "../command-line" }
+overterm-kube = { path = "../kube" }
+overterm-kube-charts = { path = "../kube-charts" }
+overterm-kube-detail = { path = "../kube-detail" }
+overterm-kube-gitops = { path = "../kube-gitops" }
+overterm-kube-metrics = { path = "../kube-metrics" }
+overterm-kube-prometheus = { path = "../kube-prometheus" }
+overterm-kube-rows = { path = "../kube-rows" }
+overterm-logs = { path = "../logs" }
+overterm-masking = { path = "../masking" }
+serde_json.workspace = true
+
+[dev-dependencies]
+futures = { workspace = true, features = ["executor", "thread-pool"] }
+overterm-answers = { path = "../answers" }
+overterm-kube-fake = { path = "../kube-fake" }
+overterm-net = { path = "../net" }
+overterm-platform = { path = "../platform" }

@@ -108,6 +108,11 @@ mod mac {
         got.expect("stopped")
     }
 
+    /// To its end: a load begun while the page's own is under way may lose to it.
+    fn arrives(page: &WebView, what: &str, address: &str) {
+        pump_until(what, || page.state().address == address && !page.state().is_loading);
+    }
+
     /// While a guard is on, the page's own navigations to another host are
     /// stopped before they leave; the person's load and its own host go.
     fn guarded(page: &WebView, told: &mut mpsc::UnboundedReceiver<Event>, address: &str) {
@@ -132,7 +137,7 @@ mod mac {
 
         // Its own host goes.
         let _ = wait("a script", page.evaluate("location.href = '/own'"));
-        pump_until("its own host", || page.state().address == format!("{address}own"));
+        arrives(page, "its own host", &format!("{address}own"));
 
         // The person's load is never held, though it is another host.
         page.load(&other);
@@ -147,7 +152,7 @@ mod mac {
         page.load(address);
         pump_until("back", || page.state().address == address && !page.state().is_loading);
         let _ = wait("a script", page.evaluate(&format!("location.href = '{other}free'")));
-        pump_until("unguarded", || page.state().address == format!("{other}free"));
+        arrives(page, "unguarded", &format!("{other}free"));
         page.load(address);
         pump_until("back again", || page.state().address == address && !page.state().is_loading);
         heard(told);

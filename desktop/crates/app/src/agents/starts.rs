@@ -280,6 +280,13 @@ pub(super) struct Starts {
 }
 
 impl Starts {
+    /// Whether a checkout has a root that the person marked as production, or may have:
+    /// also where that isn't known. It reads the checkout, so not where a window is drawn.
+    pub(super) fn may_be_production(&self) -> impl Fn(&Path) -> bool + Send + Sync + use<> {
+        let guards = self.guards.clone();
+        move |top| guards.look(top) != overterm_terraform_agents::Found::None
+    }
+
     pub(super) fn new(folder: Option<PathBuf>, known: &Arc<Known>, launch: &Launch) -> Self {
         let environment = launch.platform.environment();
         Self {

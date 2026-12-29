@@ -89,7 +89,9 @@ pub struct Report {
     pub checked: usize,
     /// What wasn't read, or not whole.
     pub notes: Vec<String>,
-    /// How many checks had all they need and found nothing.
+    /// The checks that had all they need.
+    pub ran: Vec<Check>,
+    /// How many of those found nothing.
     pub passed: usize,
 }
 
@@ -329,10 +331,11 @@ impl Checkup {
             findings.extend(self.ingresses());
         }
         Finding::sort(&mut findings);
-        let ran = Check::ALL.into_iter().filter(|it| self.has_run(*it));
-        let passed = ran.filter(|check| !findings.iter().any(|it| it.check == *check)).count();
+        let ran: Vec<_> = Check::ALL.into_iter().filter(|it| self.has_run(*it)).collect();
+        let is_passed = |check: &&Check| !findings.iter().any(|it| it.check == **check);
+        let passed = ran.iter().filter(is_passed).count();
         let checked = self.lists.values().map(|it| it.facts.len()).sum();
-        Report { findings, checked, notes: std::mem::take(&mut self.notes), passed }
+        Report { findings, checked, notes: std::mem::take(&mut self.notes), ran, passed }
     }
 
     /// The Services that pick none of the pods.

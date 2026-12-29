@@ -78,7 +78,7 @@ impl Source {
 
     /// Asks for the revisions. `None` where there are none to ask for, or none that can be
     /// told from others'.
-    pub(crate) fn ask(self, object: &Object) -> Option<Ask> {
+    pub fn ask(self, object: &Object) -> Option<Ask> {
         let resource = match self {
             Self::ReplicaSets => "replicasets",
             Self::ControllerRevisions => "controllerrevisions",
@@ -213,6 +213,13 @@ impl Reads {
         }
         History { entries, revisions: self.revisions.clone(), notes }
     }
+}
+
+/// What `answer`, the revisions that [`Source::ask`] asks for, says by itself.
+pub fn changes(source: Source, object: &Object, answer: &[u8]) -> History {
+    let mut reads = Reads::default();
+    reads.revisions(source, object, Ok(answer));
+    reads.history(source, object)
 }
 
 /// One without a time comes last; of the same time, what was done before what came of it.

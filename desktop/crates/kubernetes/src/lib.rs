@@ -2,6 +2,7 @@
 //! lies behind a row. It changes an object only after a person's yes ([`changing`]). What else
 //! would change a cluster, or open something in one, is there and says why it can't be done yet.
 
+mod agents;
 mod asking;
 mod catalog;
 mod changing;
@@ -27,7 +28,9 @@ mod switcher;
 mod terminal;
 mod view;
 
+pub use agents::Asker;
 pub use clusters::{Clusters, Opener, Options};
+pub use detail::metrics::zone;
 pub use panel::{Finds, KUBERNETES, Known, Kubernetes, Typed, Types, show_cluster};
 
 #[cfg(test)]
