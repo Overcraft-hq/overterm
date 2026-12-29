@@ -166,8 +166,12 @@ fn blank(
 ) -> serde_json::Value {
     match value {
         serde_json::Value::Object(object) => {
+            // Keys sorted, as Swift's `.sortedKeys` writes them — whatever
+            // order the map keeps (`preserve_order` may be on in a build).
+            let mut keys: Vec<&String> = object.keys().collect();
+            keys.sort();
             let mut out = serde_json::Map::new();
-            for (key, item) in object {
+            for (key, item) in keys.into_iter().map(|key| (key, &object[key])) {
                 path.push(key.clone());
                 let blanked = if patterns.iter().any(|it| matches(it, path)) {
                     serde_json::Value::String(IGNORED.into())
