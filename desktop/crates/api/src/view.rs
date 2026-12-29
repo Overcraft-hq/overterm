@@ -489,7 +489,42 @@ impl RequestView {
                 let entries = if is_body { this.body_entries(cx) } else { this.auth_entries(cx) };
                 this.open_menu(entries, event, window, cx);
             }));
-        Some(div().flex().flex_none().px(px(10.0)).py(px(6.0)).child(picker).into_any_element())
+        let offer = (!is_body).then(|| self.secret_offer(cx)).flatten().map(|offer| {
+            let line = div()
+                .debug_selector(|| "secret offer".into())
+                .text_size(px(11.0))
+                .text_color(theme.orange_text);
+            match offer.environment {
+                Some(environment) => div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(line.child("Written into the .bru file as it is, and committed with it."))
+                    .child(
+                        push(format!("Move to a Secret of “{environment}”"), false, &theme)
+                            .debug_selector(|| "move to secret".into())
+                            .h(px(20.0))
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.move_to_secret(window, cx)),
+                            ),
+                    ),
+                None => div().child(line.child(
+                    "Written into the .bru file as it is. Pick an environment to keep it in the secret store instead.",
+                )),
+            }
+        });
+        Some(
+            div()
+                .flex()
+                .flex_none()
+                .flex_col()
+                .gap(px(4.0))
+                .px(px(10.0))
+                .py(px(6.0))
+                .child(div().flex().child(picker))
+                .children(offer)
+                .into_any_element(),
+        )
     }
 
     fn rows(
@@ -648,6 +683,9 @@ impl RequestView {
         if self.tab == Tab::Schema {
             return self.schema_part(cx);
         }
+        if self.tab == Tab::Settings {
+            return self.settings_part(cx);
+        }
         let none = parts.is_empty().then(|| {
             let words = match self.tab {
                 Tab::Body => "This request sends no body.",
@@ -673,6 +711,126 @@ impl RequestView {
 }
 
 impl RequestView {
+    /// The Settings tab (Swift's `settings`): Bruno's own keys in the file's
+    /// settings block — encode the URL, the timeout, redirects — and the
+    /// host's certificate, let through for this collection or checked.
+    fn settings_part(&self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = self.theme;
+        let wishes = self.hub.read(cx).wishes;
+        let note = |words: String| div().text_size(px(11.0)).text_color(theme.text3).child(words);
+        let label = |words: &str| div().w(px(110.0)).flex_none().child(words.to_owned());
+        let tick = |on: bool| if on { "☑" } else { "☐" };
+        let encodes = self.file.encodes_url();
+        let encode = push(format!("{} Encode the URL", tick(encodes)), false, &theme)
+            .debug_selector(|| "encode url".into())
+            .h(px(22.0))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.edit(|file| file.set_encodes_url(!encodes), window, cx);
+            }));
+        let redirects = match self.file.follows_redirects() {
+            None if wishes.follow_redirects => "App's — follow",
+            None => "App's — don't follow",
+            Some(true) => "Follow",
+            Some(false) => "Don't follow",
+        };
+        let redirects = push(redirects, false, &theme)
+            .debug_selector(|| "redirects".into())
+            .h(px(22.0))
+            .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+                let entries = this.redirect_entries(cx);
+                this.open_menu(entries, event, window, cx);
+            }));
+        let host = self.secure_host(cx).filter(|_| self.collection.is_some());
+        let certificate = match host {
+            Some(host) => {
+                let root = self.collection.as_ref().map(|it| it.root.clone()).unwrap_or_default();
+                let excepted = self.hub.read(cx).tls().is_relaxed(&host, &root);
+                let words = format!(
+                    "{} Don't check {host}'s TLS certificate in this collection",
+                    tick(excepted)
+                );
+                let said = if wishes.verify_tls {
+                    "For a server with a self-signed certificate. Kept on this machine, not in the collection; every other host is checked."
+                } else {
+                    "Settings ▸ API Client checks no certificate at all now."
+                };
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0))
+                    .child(
+                        div().flex().child(
+                            push(words, false, &theme)
+                                .debug_selector(|| "tls exception".into())
+                                .h(px(22.0))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.set_host_excepted(!excepted, cx)
+                                })),
+                        ),
+                    )
+                    .child(note(said.into()))
+            }
+            None => div().child(note(
+                "TLS certificates are checked as Settings ▸ API Client says; an HTTPS host can be let through here, for this collection."
+                    .into(),
+            )),
+        };
+        div()
+            .id("settings")
+            .debug_selector(|| "settings".into())
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .px(px(12.0))
+            .py(px(10.0))
+            .overflow_y_scroll()
+            .child(div().flex().child(encode))
+            .child(note(
+                "Spaces and characters a URL can't hold are percent-encoded before it is sent."
+                    .into(),
+            ))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(label("Timeout"))
+                    .child(boxed(&self.timeout, &theme).w(px(140.0)))
+                    .child(div().text_color(theme.text3).child("ms")),
+            )
+            .child(div().flex().items_center().gap(px(8.0)).child(label("Redirects")).child(redirects))
+            .child(note(
+                "Kept in the file's settings block, as Bruno keeps them; empty, the app's from Settings ▸ API Client."
+                    .into(),
+            ))
+            .child(div().h(px(1.0)).bg(theme.border))
+            .child(certificate)
+            .into_any_element()
+    }
+
+    fn redirect_entries(&self, cx: &Context<Self>) -> Vec<overterm_window::Entry> {
+        let wishes = self.hub.read(cx).wishes;
+        let now = self.file.follows_redirects();
+        let app =
+            if wishes.follow_redirects { "App's — follow" } else { "App's — don't follow" };
+        [(app, None), ("Follow", Some(true)), ("Don't follow", Some(false))]
+            .into_iter()
+            .map(|(title, follows)| {
+                let view = cx.weak_entity();
+                overterm_window::Entry::Item(
+                    overterm_window::MenuItem::new(title, move |window, cx| {
+                        let _ = view.update(cx, |it, cx| {
+                            it.edit(|file| file.set_follows_redirects(follows), window, cx);
+                        });
+                    })
+                    .checked(now == follows),
+                )
+            })
+            .collect()
+    }
+
     /// The schema, or what stands in for it, and Refresh.
     fn schema_part(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = self.theme;

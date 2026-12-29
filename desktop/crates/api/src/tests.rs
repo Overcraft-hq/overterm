@@ -28,9 +28,12 @@ mod grpc_server;
 mod manage;
 mod mcp;
 mod mock;
+mod order;
 mod request;
+mod secret;
 mod send;
 mod server;
+mod settings;
 mod websocket;
 
 struct Scripted {

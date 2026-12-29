@@ -16,24 +16,22 @@ use crate::tree::{self, Node};
 /// What the name being typed is for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Naming {
-    /// A request in this folder (a collection's root, or one of its folders).
-    Request(PathBuf),
-    /// A GraphQL request in this folder.
-    Graphql(PathBuf),
     Folder(PathBuf),
     /// A request or a folder renamed.
     Rename(Node),
     /// A new collection in the checkout.
     Collection,
+    /// A draft saved: its name.
+    Draft(PathBuf),
 }
 
 impl Naming {
     pub fn title(&self) -> &'static str {
         match self {
-            Naming::Request(_) | Naming::Graphql(_) => "New request's name",
             Naming::Folder(_) => "New folder's name",
             Naming::Rename(_) => "New name",
             Naming::Collection => "New collection's name",
+            Naming::Draft(_) => "Save the request as",
         }
     }
 }
@@ -51,6 +49,18 @@ impl ApiPage {
     /// A field over the tree's foot for a name; Return does it, Escape doesn't.
     pub fn ask_name(&mut self, naming: Naming, window: &mut Window, cx: &mut Context<Self>) {
         let field = cx.new(|cx| Field::new(naming.title(), cx));
+        if let Naming::Draft(path) = &naming {
+            let name = self
+                .requests
+                .iter()
+                .find(|it| it.read(cx).path == *path)
+                .map(|it| it.read(cx).name())
+                .unwrap_or_default();
+            field.update(cx, |it, cx| {
+                it.set_text(&name, cx);
+                it.select_all(cx);
+            });
+        }
         if let Naming::Rename(node) = &naming {
             let name = self
                 .lines
@@ -99,21 +109,14 @@ impl ApiPage {
         if name.is_empty() {
             return cx.notify();
         }
-        let collection = |path: &Path| tree::collection_of(&self.collections, path).cloned();
         let mut reopen = Vec::new();
         let done = match &naming {
-            Naming::Request(folder) => {
-                files::new_request(collection(folder).as_ref(), folder, &name, None).map(Some)
-            }
-            Naming::Graphql(folder) => {
-                let file = overterm_api::bru::BruFile::new_graphql_request(&name, "", 1);
-                files::new_request(collection(folder).as_ref(), folder, &name, Some(file)).map(Some)
-            }
             Naming::Folder(parent) => files::new_folder(parent, &name).map(|_| None),
             Naming::Rename(node) => self.rename(node, &name, cx).map(|moved| {
                 reopen = moved;
                 None
             }),
+            Naming::Draft(path) => self.save_draft(path, &name, cx).map(Some),
             Naming::Collection => match self.top.clone() {
                 Some(top) => {
                     let place = files::new_collection_place(&top, &name);
@@ -155,6 +158,18 @@ impl ApiPage {
             return Err(std::io::Error::other("Save it first: it has an edit not saved."));
         }
         let made = files::rename(&path, !matches!(node, Node::Request(_)), name)?;
+        Ok(self.relocated(&path, &made, &open, cx))
+    }
+
+    /// What was open under `path` closed, and where it went now: to be
+    /// opened again.
+    fn relocated(
+        &mut self,
+        path: &Path,
+        made: &Path,
+        open: &[usize],
+        cx: &mut Context<Self>,
+    ) -> Vec<PathBuf> {
         // What was open is opened again where it went.
         let moved: Vec<PathBuf> = open
             .iter()
@@ -162,13 +177,107 @@ impl ApiPage {
             .map(|at| {
                 let old = self.requests[*at].read(cx).path.clone();
                 self.forget(*at, cx);
-                match old.strip_prefix(&path) {
+                match old.strip_prefix(path) {
                     Ok(rest) if !rest.as_os_str().is_empty() => made.join(rest),
-                    _ => made.clone(),
+                    _ => made.to_owned(),
                 }
             })
             .collect();
-        Ok(moved)
+        moved
+    }
+
+    /// A new request opens at once, unnamed and ready to send — named, and
+    /// put in `folder`, when it is saved (⌘S), as a Postman tab is.
+    pub fn open_draft(
+        &mut self,
+        folder: &Path,
+        graphql: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let personal = tree::collection_of(&self.collections, &folder.join("x"))
+            .is_some_and(|it| it.is_personal);
+        let url = if personal { "" } else { "{{baseUrl}}/" };
+        match self.hub.update(cx, |it, _| it.new_draft(folder, url, graphql)) {
+            Ok(path) => {
+                self.said = None;
+                self.open(&path, window, cx);
+            }
+            Err(why) => self.said = Some(format!("Couldn't start a request: {why}")),
+        }
+        cx.notify();
+    }
+
+    /// The draft at `path` saved as `name` in its folder: closed here, and
+    /// the request's file there, to be opened.
+    fn save_draft(
+        &mut self,
+        path: &Path,
+        name: &str,
+        cx: &mut Context<Self>,
+    ) -> std::io::Result<PathBuf> {
+        let Some(at) = self.requests.iter().position(|it| it.read(cx).path == path) else {
+            return Err(std::io::Error::other("The request isn't open any more."));
+        };
+        let request = self.requests[at].read(cx);
+        let text = request.editor.read(cx).text().to_string();
+        let collection = request.collection.clone();
+        let saved = self
+            .hub
+            .update(cx, |it, cx| it.save_draft(path, &text, name, collection.as_ref(), cx))?;
+        self.forget(at, cx);
+        Ok(saved)
+    }
+
+    /// Move Up and Move Down: the request at `index` among those beside it.
+    pub fn reorder(&mut self, path: &Path, index: usize, cx: &mut Context<Self>) {
+        let Some(collection) = tree::collection_of(&self.collections, path).cloned() else {
+            return;
+        };
+        match files::reorder(&collection, path, index) {
+            Ok(written) if written.is_empty() => {}
+            Ok(_) => self.read(cx),
+            Err(why) => self.said = Some(format!("Couldn't move it: {why}")),
+        }
+        cx.notify();
+    }
+
+    /// Move to Folder: a request or folder into another of the collection;
+    /// what of it is open follows. One with an edit not saved isn't moved.
+    pub fn move_into(
+        &mut self,
+        path: &Path,
+        folder: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(collection) = tree::collection_of(&self.collections, path).cloned() else {
+            return;
+        };
+        let open: Vec<usize> = self
+            .requests
+            .iter()
+            .enumerate()
+            .filter(|(_, it)| it.read(cx).path.starts_with(path))
+            .map(|(at, _)| at)
+            .collect();
+        if open.iter().any(|at| self.requests[*at].read(cx).is_unsaved(cx)) {
+            self.said = Some("Save it first: it has an edit not saved.".into());
+            return cx.notify();
+        }
+        match files::move_into(&collection, path, folder) {
+            Ok(made) if made == path => {}
+            Ok(made) => {
+                let reopen = self.relocated(path, &made, &open, cx);
+                self.said = None;
+                self.read(cx);
+                for path in reopen {
+                    self.open(&path, window, cx);
+                }
+            }
+            Err(why) => self.said = Some(why.to_string()),
+        }
+        cx.notify();
     }
 
     /// A copy of the request beside it.
@@ -377,11 +486,22 @@ impl ApiPage {
                 return None;
             }
         };
-        let place = files::new_collection_place(&top, &import.name);
-        let written = files::write_collection(&import, &place);
+        // Into the collection picked, as a folder of its own; a collection
+        // of its own where the checkout has none.
+        let into = self.collection().map(|it| it.root.clone());
+        let mut notes = import.notes.clone();
+        let written = match &into {
+            Some(root) => {
+                notes.extend(files::environment_conflicts(&import, root));
+                files::write_folder(&import, root)
+            }
+            None => {
+                let place = files::new_collection_place(&top, &import.name);
+                files::write_collection(&import, &place)
+            }
+        };
         let made = match written {
             Ok(folder) => {
-                let mut notes = import.notes.clone();
                 notes.insert(0, format!("Imported “{}”.", import.name));
                 self.said = Some(notes.join(" "));
                 self.read(cx);
@@ -400,13 +520,25 @@ impl ApiPage {
     pub fn more_verbs(&self, node: &Node) -> Vec<(String, Verb)> {
         let folder = self.folder_of(node);
         let mut verbs = vec![
-            ("New Request".into(), Verb::Name(Naming::Request(folder.clone()))),
-            ("New GraphQL Request".into(), Verb::Name(Naming::Graphql(folder.clone()))),
+            ("New Request".into(), Verb::Draft(folder.clone(), false)),
+            ("New GraphQL Request".into(), Verb::Draft(folder.clone(), true)),
             ("New Folder".into(), Verb::Name(Naming::Folder(folder.clone()))),
             ("New Request from cURL on the Clipboard".into(), Verb::Curl(folder)),
         ];
         match node {
             Node::Request(path) => {
+                // Order and place (API-U11): among the requests beside it.
+                let collection = tree::collection_of(&self.collections, path);
+                let siblings =
+                    collection.map(|it| files::sibling_requests(it, path)).unwrap_or_default();
+                if let Some(at) = siblings.iter().position(|it| it.path == *path) {
+                    if at > 0 {
+                        verbs.push(("Move Up".into(), Verb::Order(path.clone(), at - 1)));
+                    }
+                    if at + 1 < siblings.len() {
+                        verbs.push(("Move Down".into(), Verb::Order(path.clone(), at + 1)));
+                    }
+                }
                 verbs.push(("Rename…".into(), Verb::Name(Naming::Rename(node.clone()))));
                 verbs.push(("Duplicate".into(), Verb::Duplicate(path.clone())));
                 verbs.push(("Move to Trash…".into(), Verb::Delete(node.clone())));
@@ -427,6 +559,14 @@ impl ApiPage {
                 }
             }
         }
+        // Into another folder of the collection, as a drag does.
+        if let Node::Request(path) | Node::Folder(path) = node
+            && let Some(collection) = tree::collection_of(&self.collections, path)
+        {
+            for (folder, label) in files::move_destinations(collection, path) {
+                verbs.push((format!("Move to “{label}”"), Verb::Move(path.clone(), folder)));
+            }
+        }
         verbs
     }
 
@@ -440,6 +580,9 @@ impl ApiPage {
             Verb::Open(path) => {
                 self.open(&path, window, cx);
             }
+            Verb::Order(path, index) => self.reorder(&path, index, cx),
+            Verb::Draft(folder, graphql) => self.open_draft(&folder, graphql, window, cx),
+            Verb::Move(path, folder) => self.move_into(&path, &folder, window, cx),
         }
     }
 }
@@ -454,4 +597,10 @@ pub enum Verb {
     Run(Node),
     /// A file of the collection's opened: an environment.
     Open(PathBuf),
+    /// A new request opened unnamed, a GraphQL one or not.
+    Draft(PathBuf, bool),
+    /// A request put at a place among those beside it.
+    Order(PathBuf, usize),
+    /// A request or folder moved into a folder.
+    Move(PathBuf, PathBuf),
 }

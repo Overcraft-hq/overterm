@@ -63,7 +63,13 @@ impl Apis {
         let home = self.platform.folders().path(Folder::Home);
         let mut plan = grpc::make(&ask.file, &context, ask.collection.as_ref(), Some(home))
             .map_err(|it| it.message)?;
-        plan.verify_tls = self.wishes.verify_tls;
+        // As Settings says, unless the collection let the host through.
+        let host = overterm_api_script::grpc::endpoint(&plan.address).map(|it| it.host);
+        let relaxed = host.is_some_and(|host| {
+            let host = host.trim_start_matches('[').trim_end_matches(']').to_lowercase();
+            self.relaxed(ask.collection.as_ref()).contains(&host)
+        });
+        plan.verify_tls = self.wishes.verify_tls && !relaxed;
         Ok(plan)
     }
 

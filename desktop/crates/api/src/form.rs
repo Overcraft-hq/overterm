@@ -160,6 +160,94 @@ pub fn make_secret(file: &mut BruFile, name: &str) -> Option<String> {
     Some(value)
 }
 
+/// A credential typed into an auth field as it is, which Move to a Secret
+/// offers to keep in the store instead (Swift's `SecretOffer`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SecretOffer {
+    /// The auth block and its field: `auth:bearer`'s `token`.
+    pub block: String,
+    pub field: String,
+    /// The name it would be kept by, before any clash is settled.
+    pub name: String,
+    /// `None`: no environment picked, so nowhere to keep it — said so.
+    pub environment: Option<String>,
+}
+
+/// A value typed as it is, no `{{variable}}`, in a field whose name says
+/// it holds a secret, long enough to be one — or shaped like one (a JWT,
+/// `ghp_…`, a blob).
+pub fn looks_like_credential(value: &str, field: &str) -> bool {
+    let value = value.trim();
+    if value.is_empty() || value.contains("{{") || !overterm_masking::names::is_secret(field) {
+        return false;
+    }
+    value.chars().count() >= 8 || overterm_masking::scrub(value) != value
+}
+
+/// A header's name as a variable's: what Bruno allows in one.
+pub fn variable_name(text: &str) -> Option<String> {
+    let kept: String =
+        text.chars().filter(|c| c.is_ascii_alphanumeric() || "_-.".contains(*c)).collect();
+    (!kept.is_empty()).then_some(kept)
+}
+
+/// The offer under the Token (bearer) or the API key's Value, when what is
+/// typed there looks like a credential.
+pub fn secret_offer(
+    file: &BruFile,
+    mode: AuthMode,
+    environment: Option<String>,
+) -> Option<SecretOffer> {
+    let block = format!("auth:{}", mode.raw());
+    let (field, name, said) = match mode {
+        AuthMode::Bearer => ("token", "token".to_owned(), "token"),
+        AuthMode::Apikey => {
+            let key = file.value("key", &block).unwrap_or_default();
+            ("value", variable_name(&key).unwrap_or_else(|| "apiKey".into()), "apiKey")
+        }
+        _ => return None,
+    };
+    let value = file.value(field, &block).unwrap_or_default();
+    looks_like_credential(&value, said).then(|| SecretOffer {
+        block,
+        field: field.into(),
+        name,
+        environment,
+    })
+}
+
+/// The name a secret is kept by: `name`, else `name2`… — one the
+/// environment doesn't hold another value by, and nothing above it (a
+/// session's value, a request's or folder's own variable) shadows.
+pub fn free_secret_name(
+    name: &str,
+    value: &str,
+    plain: &std::collections::BTreeMap<String, String>,
+    secret_names: &[String],
+    stored: impl Fn(&str) -> Option<String>,
+    above: &std::collections::BTreeMap<String, String>,
+) -> Result<String, String> {
+    let free = |candidate: &str| {
+        if above.get(candidate).is_some_and(|it| it != value) {
+            return false;
+        }
+        if secret_names.iter().any(|it| it == candidate) {
+            // Declared but empty, or already this value: it is this one.
+            let current = stored(candidate).unwrap_or_default();
+            return current.is_empty() || current == value;
+        }
+        plain.get(candidate).is_none_or(|it| it == value)
+    };
+    std::iter::once(name.to_owned())
+        .chain((2..100).map(|n| format!("{name}{n}")))
+        .find(|it| free(it))
+        .ok_or_else(|| {
+            format!(
+                "Every name from {{{{{name}}}}} to {{{{{name}99}}}} is taken in this environment."
+            )
+        })
+}
+
 /// A secret made a variable again, with `value` in the file.
 pub fn make_plain(file: &mut BruFile, name: &str, value: &str) {
     let names: Vec<String> = file.secret_names().into_iter().filter(|it| it != name).collect();
@@ -349,7 +437,8 @@ impl Tab {
             Tab::Script => vec![text("script:pre-request"), text("script:post-response")],
             Tab::Tests => vec![text("tests")],
             Tab::Docs => vec![text(DOCS)],
-            Tab::Settings => vec![pairs("settings")],
+            // A form of its own (`RequestView::settings_part`).
+            Tab::Settings => Vec::new(),
             Tab::Schema => Vec::new(),
             Tab::Message if file.is_grpc() => {
                 let count = file.grpc_messages().len().max(1);
@@ -509,6 +598,49 @@ mod tests {
     use super::*;
 
     const FILE: &str = "meta {\n  name: Users\n  type: http\n  seq: 1\n}\n\nget {\n  url: {{baseUrl}}/users\n  body: none\n  auth: none\n}\n";
+
+    #[test]
+    fn a_credential_typed_as_it_is_is_offered_a_secret() {
+        let mut file = BruFile::parse(FILE);
+        file.set_auth_mode(AuthMode::Bearer);
+        file.set_value("eyJhbGciOiJIUzI1NiJ9.x.y", "token", "auth:bearer");
+        let offer = secret_offer(&file, AuthMode::Bearer, Some("Local".into())).unwrap();
+        assert_eq!(
+            (offer.block.as_str(), offer.field.as_str(), offer.name.as_str()),
+            ("auth:bearer", "token", "token")
+        );
+        file.set_value("{{token}}", "token", "auth:bearer");
+        assert!(secret_offer(&file, AuthMode::Bearer, None).is_none(), "a variable is no literal");
+        file.set_value("X-Api Key!", "key", "auth:apikey");
+        file.set_value("sk_live_1234567890", "value", "auth:apikey");
+        assert_eq!(secret_offer(&file, AuthMode::Apikey, None).unwrap().name, "X-ApiKey");
+        assert!(!looks_like_credential("short", "token"));
+        assert!(!looks_like_credential("a-long-enough-value", "name"));
+    }
+
+    #[test]
+    fn a_secrets_name_is_the_first_one_free() {
+        use std::collections::BTreeMap;
+        let plain = BTreeMap::from([("token".to_owned(), "other".to_owned())]);
+        let none = |_: &str| None;
+        let free = |above: &BTreeMap<String, String>, names: &[String]| {
+            free_secret_name("token", "v", &plain, names, none, above)
+        };
+        assert_eq!(
+            free(&BTreeMap::new(), &[]),
+            Ok("token2".into()),
+            "the environment holds another"
+        );
+        let above = BTreeMap::from([("token2".to_owned(), "x".to_owned())]);
+        assert_eq!(free(&above, &[]), Ok("token3".into()), "a request's own shadows it");
+        let declared = ["token".to_owned()];
+        let empty = BTreeMap::new();
+        assert_eq!(
+            free_secret_name("token", "v", &empty, &declared, |_| Some("v".into()), &empty),
+            Ok("token".into()),
+            "already this value: it is this one"
+        );
+    }
 
     #[test]
     fn a_query_typed_becomes_params() {

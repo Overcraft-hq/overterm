@@ -7,7 +7,7 @@ use overterm_api::bru::BruFile;
 
 use super::Stage;
 use super::server::Server;
-use crate::manage::Naming;
+use crate::manage::{Naming, Verb};
 use crate::tree::Node;
 
 fn read(stage: &Stage, path: &str) -> BruFile {
@@ -15,27 +15,57 @@ fn read(stage: &Stage, path: &str) -> BruFile {
 }
 
 #[gpui::test]
-fn a_request_is_named_made_and_opened(cx: &mut TestAppContext) {
+fn a_new_request_is_a_draft_until_it_is_saved(cx: &mut TestAppContext) {
     let mut stage = Stage::new(cx);
     stage.shown();
     let folder = stage.path("api/users");
-    stage.update(|it, window, cx| it.ask_name(Naming::Request(folder), window, cx));
+    let open = |stage: &mut Stage| {
+        stage.update(|it, _, cx| {
+            it.requests.iter().map(|it| it.read(cx).path.clone()).collect::<Vec<_>>()
+        })
+    };
+    stage.update(|it, window, cx| it.act(Verb::Draft(folder.clone(), false), window, cx));
+    let draft = open(&mut stage)[0].clone();
+    assert!(!draft.starts_with(stage.path("")), "kept in Overterm's folder: {draft:?}");
+    let request = stage.update(|it, _, _| it.requests[0].clone());
+    stage.until("read", |it| it.cx.update(|_, cx| request.read(cx).is_read(cx)));
+    assert!(stage.text(&request).contains("url: {{baseUrl}}/"));
+    // Sent as if it were in its folder: the folder's header goes too.
+    let headers = stage.cx.update(|_, cx| {
+        let ask = request.read(cx).ask();
+        stage.hub.read(cx).setup(&ask).folder_files.len()
+    });
+    assert_eq!(headers, 1, "users/folder.bru");
+    // ⌘S asks its name, then puts it in the folder, after the last there.
+    stage.request(&request, |it, window, cx| it.save(window, cx));
+    stage.secondary("a");
     stage.types("Delete user");
     stage.keys("enter");
     let made = read(&stage, "api/users/Delete user.bru");
     assert_eq!((made.name(), made.seq()), ("Delete user".to_owned(), Some(3)));
+    assert!(!draft.exists(), "the draft gone");
     stage.until("listed", |it| it.words().contains(&"Delete user".to_owned()));
-    let open = stage.update(|it, _, cx| {
-        it.requests.iter().map(|it| it.read(cx).path.clone()).collect::<Vec<_>>()
-    });
-    assert_eq!(open, [stage.path("api/users/Delete user.bru")], "and opened");
-    // A name that is taken is said, nothing written over.
-    let folder = stage.path("api/users");
-    stage.update(|it, window, cx| it.ask_name(Naming::Request(folder), window, cx));
+    assert_eq!(open(&mut stage), [stage.path("api/users/Delete user.bru")], "and opened");
+    // A name that is taken: the next one free, nothing written over.
+    stage.update(|it, window, cx| it.act(Verb::Draft(folder, false), window, cx));
+    let request = stage.update(|it, _, _| it.requests.last().cloned().unwrap());
+    stage.request(&request, |it, window, cx| it.save(window, cx));
+    stage.secondary("a");
     stage.types("Delete user");
     stage.keys("enter");
-    let said = stage.update(|it, _, _| it.said.clone());
-    assert_eq!(said.as_deref(), Some("“Delete user.bru” is already there."));
+    assert!(stage.path("api/users/Delete user 2.bru").exists());
+    // One closed unsaved is gone.
+    stage.update(|it, window, cx| {
+        it.act(Verb::Draft(stage_root(&it.collections), false), window, cx)
+    });
+    let draft = open(&mut stage).last().cloned().unwrap();
+    let at = open(&mut stage).len() - 1;
+    stage.update(|it, window, cx| it.close_request(at, window, cx));
+    assert!(!draft.exists());
+}
+
+fn stage_root(collections: &[overterm_api::collection::Collection]) -> std::path::PathBuf {
+    collections[0].root.clone()
 }
 
 #[gpui::test]
@@ -128,7 +158,7 @@ fn a_curl_command_becomes_a_request(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_checkout_without_a_collection_imports_one(cx: &mut TestAppContext) {
+fn a_checkout_without_a_collection_imports_one_then_into_it(cx: &mut TestAppContext) {
     let mut stage = Stage::with(&[(".git/HEAD", "ref: refs/heads/main\n")], cx);
     stage.toggle();
     let top = stage.folder.path().to_owned();
@@ -148,9 +178,21 @@ fn a_checkout_without_a_collection_imports_one(cx: &mut TestAppContext) {
     assert!(stage.words().contains(&"List pets".to_owned()), "{:?}", stage.words());
     let said = stage.update(|it, _, _| it.said.clone()).unwrap();
     assert!(said.starts_with("Imported “Pets”."), "{said}");
-    // A second goes beside it, not over it.
+    // A second goes into the collection picked, a folder of its own.
     let again = stage.update(|it, _, cx| it.import(&document, cx)).expect("imported again");
-    assert_eq!(again, stage.path("bruno-Pets"));
+    assert_eq!(again, stage.path("bruno/Pets"));
+    let folder = BruFile::parse(&stage.file_text("bruno/Pets/folder.bru"));
+    assert_eq!(folder.name(), "Pets");
+    assert!(stage.path("bruno/Pets/List pets.bru").exists());
+    // An environment that already sets a value otherwise: kept, said.
+    let local = stage.path("bruno/environments");
+    let environment = std::fs::read_dir(&local).unwrap().next().unwrap().unwrap().path();
+    let text = std::fs::read_to_string(&environment).unwrap();
+    std::fs::write(&environment, text.replace("http://127.0.0.1:9", "http://127.0.0.1:8")).unwrap();
+    stage.update(|it, _, cx| it.import(&document, cx)).expect("imported a third time");
+    let said = stage.update(|it, _, _| it.said.clone()).unwrap();
+    assert!(said.contains("It was left as it is."), "{said}");
+    assert!(std::fs::read_to_string(&environment).unwrap().contains("127.0.0.1:8"));
 }
 
 #[gpui::test]

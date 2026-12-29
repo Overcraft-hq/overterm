@@ -268,7 +268,7 @@ impl ApiPage {
     /// Each request open hears of its collection as read now.
     fn tell_requests(&mut self, cx: &mut Context<Self>) {
         for request in &self.requests {
-            let path = request.read(cx).path.clone();
+            let path = self.hub.read(cx).place(&request.read(cx).path);
             let collection = tree::collection_of(&self.collections, &path).cloned();
             request.update(cx, |it, cx| {
                 it.collection = collection;
@@ -320,17 +320,25 @@ impl ApiPage {
         let at = match found {
             Some(at) => at,
             None => {
-                let collection = tree::collection_of(&self.collections, path).cloned();
+                let place = self.hub.read(cx).place(path);
+                let collection = tree::collection_of(&self.collections, &place).cloned();
                 let (hub, workspace, theme) = (self.hub.clone(), self.window.clone(), self.theme);
                 let path = path.to_owned();
                 let request = cx.new(|cx| {
                     RequestView::new(path, hub, collection, workspace, theme, window, cx)
                 });
-                let hears = cx.subscribe(&request, |this, _, event, cx| match event {
-                    // Saved: the tree says what the file says now.
-                    RequestEvent::Unsaved(false) => this.read(cx),
-                    RequestEvent::Unsaved(true) => cx.notify(),
-                });
+                let hears =
+                    cx.subscribe_in(&request, window, |this, request, event, window, cx| {
+                        match event {
+                            // Saved: the tree says what the file says now.
+                            RequestEvent::Unsaved(false) => this.read(cx),
+                            RequestEvent::Unsaved(true) => cx.notify(),
+                            RequestEvent::SaveDraft => {
+                                let path = request.read(cx).path.clone();
+                                this.ask_name(crate::manage::Naming::Draft(path), window, cx);
+                            }
+                        }
+                    });
                 self.requests.push(request);
                 self._requests.push(hears);
                 self.requests.len() - 1
@@ -383,6 +391,9 @@ impl ApiPage {
         }
         let gone = self.requests.remove(at);
         drop(self._requests.remove(at));
+        // A draft closed unsaved is gone.
+        let draft = gone.read(cx).path.clone();
+        self.hub.update(cx, |it, _| it.discard_draft(&draft));
         // A WebSocket request's socket, a gRPC one's call, goes with it.
         let path = gone.read(cx).path.clone();
         self.hub.update(cx, |it, _| it.close_socket(&path));

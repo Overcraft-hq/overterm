@@ -102,6 +102,9 @@ pub struct Apis {
     pub(crate) processes: Option<overterm_platform::process::Processes>,
     /// The system's store of secrets: added MCP servers' values.
     pub(crate) store: Arc<dyn SecretStore>,
+    /// New requests not saved yet: each draft's file, and the folder it
+    /// lands in.
+    pub(crate) drafts: HashMap<PathBuf, PathBuf>,
 }
 
 /// What a run starts from.
@@ -113,6 +116,8 @@ pub struct Snapshot {
     pub process: std::collections::BTreeMap<String, String>,
     pub wishes: Wishes,
     pub left: Left,
+    /// The collection's hosts whose certificates aren't checked.
+    pub relaxed: std::collections::BTreeSet<String>,
 }
 
 impl Snapshot {
@@ -126,6 +131,7 @@ impl Snapshot {
             left: Some(&self.left),
             process: self.process.clone(),
             wishes: self.wishes,
+            relaxed: self.relaxed.clone(),
             boundary: boundary(),
         };
         send::setup(file, path, around)
@@ -185,6 +191,7 @@ impl Apis {
             mcp: crate::mcp::Inspector::default(),
             processes: None,
             store,
+            drafts: HashMap::new(),
         })
     }
 
@@ -269,9 +276,57 @@ impl Apis {
             left,
             process,
             wishes: self.wishes,
+            relaxed: self.relaxed(collection),
             boundary: boundary(),
         };
-        send::setup(&ask.file, &ask.path, around)
+        // A draft is sent from the folder it was started in.
+        send::setup(&ask.file, &self.place(&ask.path), around)
+    }
+
+    /// Keeps `value` as a secret of `environment` — the store first, read
+    /// back, then its name in the environment's `vars:secret` — by `name`
+    /// or the first free one after it (Swift's `addSecret`). The name kept.
+    pub fn add_secret(
+        &self,
+        collection: &Collection,
+        environment: &str,
+        name: &str,
+        value: &str,
+        shadowing: &std::collections::BTreeMap<String, String>,
+    ) -> Result<String, String> {
+        let found = collection.environments.iter().find(|it| it.name == environment);
+        let Some(found) = found else {
+            return Err(format!("The environment “{environment}” isn't there any more."));
+        };
+        let mut file = std::fs::read_to_string(&found.path)
+            .map(|text| BruFile::parse(&text))
+            .map_err(|_| format!("The environment “{environment}” isn't there any more."))?;
+        let plain = overterm_api::variables::Variables::map(&file.pairs("vars"));
+        let mut above = shadowing.clone();
+        if let Some(left) = self.left.get(&collection.root) {
+            above.extend(left.environment.get(environment).cloned().unwrap_or_default());
+            above.extend(left.runtime.clone());
+        }
+        let root = &collection.root;
+        let stored = |name: &str| self.secrets.value(root, environment, name);
+        let names = file.secret_names();
+        let chosen = crate::form::free_secret_name(name, value, &plain, &names, stored, &above)?;
+        // The store first, read back: one that refused leaves the file and
+        // the literal where they were, rather than a secret that is nothing.
+        self.secrets.set(Some(value), root, environment, &chosen);
+        if stored(&chosen).as_deref() != Some(value) {
+            return Err(format!(
+                "The secret store didn't keep {{{{{chosen}}}}}'s value, so the value stays where it was."
+            ));
+        }
+        if !names.contains(&chosen) {
+            let mut names = names;
+            names.push(chosen.clone());
+            file.set_list(crate::form::SECRETS, names);
+            std::fs::write(&found.path, file.text())
+                .map_err(|why| format!("The environment couldn't be written: {why}"))?;
+        }
+        Ok(chosen)
     }
 
     /// Whether `text` holds a secret: a value an environment of `collection`
@@ -358,7 +413,20 @@ impl Apis {
             process: self.process(),
             wishes: self.wishes,
             left,
+            relaxed: self.relaxed(Some(collection)),
         }
+    }
+
+    /// The collection's TLS exceptions: Overterm's folder, never the
+    /// collection's files.
+    pub fn tls(&self) -> overterm_api::tls_exceptions::TlsExceptions {
+        let folder = self.platform.folders().path(overterm_platform::Folder::Support);
+        overterm_api::tls_exceptions::TlsExceptions::new(folder.join("API/RelaxedTLS.json"))
+    }
+
+    /// The hosts `collection` lets through unchecked.
+    pub fn relaxed(&self, collection: Option<&Collection>) -> std::collections::BTreeSet<String> {
+        collection.map(|it| self.tls().relaxed(&it.root)).unwrap_or_default()
     }
 
     pub(crate) fn process(&self) -> std::collections::BTreeMap<String, String> {
@@ -529,7 +597,8 @@ impl Apis {
     /// Opens the request's socket, off this thread; what it tells comes into
     /// the request's transcript. Production is the caller's to have asked.
     pub fn connect(&mut self, ask: &Ask, cx: &mut Context<Self>) {
-        let options = send::options(&ask.file, &self.wishes);
+        let relaxed = self.relaxed(ask.collection.as_ref());
+        let options = send::options(&ask.file, &self.wishes, &relaxed);
         let root = ask.collection.as_ref().map(|it| it.root.clone()).unwrap_or_default();
         let agent = self.client(&root).map(|it| it.user_agent.clone()).unwrap_or_default();
         let plan = self.websocket_plan(ask);
