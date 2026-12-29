@@ -256,9 +256,8 @@ impl Start<'_> {
             self.words.iter().any(|it| it.split('=').next().is_some_and(|name| name == flag))
         };
         if let (Isolation::Held(_), Some(asked)) = (&started.isolation, self.isolated) {
-            let asks_nobody = isolation::asks_nobody(&self.words);
             let hooks = self.settings.as_deref();
-            let (name, text) = isolation::claude(&asked.walls, hooks, KEY, asks_nobody);
+            let (name, text) = isolation::claude(&asked.walls, hooks, KEY);
             let file = started.file(self.folder, &name, text);
             started.add(["--settings", &file]);
         } else if let Some(settings) = self.settings.clone().filter(|_| !has_own("--settings")) {
