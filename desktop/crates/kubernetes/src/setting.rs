@@ -9,7 +9,7 @@ use gpui::{
 };
 use gpui::{div, prelude::*, px};
 use overterm_field::Field;
-use overterm_kube::settings::draft::{self, CONTEXTS, Draft, PINNED, Text};
+use overterm_kube::settings::draft::{self, CONTEXTS, Draft, FAVOURITES, PINNED, Text};
 use overterm_kube::settings::{Class, Metrics};
 use overterm_settings::value::Value;
 use overterm_window::{ChromeTheme, Entry, MenuItem, color, push, status};
@@ -140,6 +140,30 @@ impl Page {
 
     pub fn pin_context(&mut self, name: String, is_pinned: bool, cx: &mut Cx<Self>) {
         self.sets(PINNED, Box::new(move |it| draft::pinned(it, &name, is_pinned)), cx);
+    }
+
+    pub fn is_favourite(&self, kind: &str, cx: &App) -> bool {
+        self.clusters.read(cx).options().favourites.iter().any(|it| it == kind)
+    }
+
+    /// By its full name, as the setting has them.
+    pub fn favour(&mut self, kind: String, cx: &mut Cx<Self>) {
+        let is_one = !self.is_favourite(&kind, cx);
+        self.sets(FAVOURITES, Box::new(move |it| draft::favourite(it, &kind, is_one)), cx);
+    }
+
+    /// The menu of a kind in the list of them.
+    pub fn kind_menu(&self, kind: &str, cx: &Cx<Self>) -> Vec<Entry> {
+        let words = match self.is_favourite(kind, cx) {
+            true => "Remove from Favourites",
+            false => "Add to Favourites",
+        };
+        let (this, kind) = (cx.weak_entity(), kind.to_owned());
+        let item = MenuItem::new(words, move |_, cx| {
+            let _ = this.update(cx, |it, cx| it.favour(kind.clone(), cx));
+        });
+        let no = self.clusters.read(cx).writes.is_none().then(|| NO_SETTINGS.into());
+        vec![item.refused(no).into()]
     }
 
     pub fn hide_context(&mut self, name: String, is_hidden: bool, cx: &mut Cx<Self>) {

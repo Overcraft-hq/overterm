@@ -1,5 +1,7 @@
 //! The page drawn.
 
+use std::collections::HashSet;
+
 use gpui::accesskit::Role;
 use gpui::{
     AnyElement, Context, Div, FontWeight, Hsla, MouseButton, Render, SharedString, Stateful,
@@ -11,6 +13,7 @@ use overterm_kube_rows::export::{self, Format};
 use overterm_kube_rows::filter::WORDS;
 use overterm_kube_rows::health::says_what_is_wrong;
 use overterm_kube_rows::problem::SignIn;
+use overterm_kube_rows::row::RowId;
 use overterm_kube_rows::scope::Scope;
 use overterm_kube_rows::shown::Layout;
 use overterm_resource_list::{at_side, beside_side, filter_box, head, list, with_detail};
@@ -364,6 +367,13 @@ impl Page {
             .child(div().flex_1().min_w_0().truncate().child(it.title.clone()))
             .children(beside.map(|it| small.child(it)))
             .tooltip(tip(name.clone(), theme))
+            .on_mouse_down(MouseButton::Right, {
+                let name = name.clone();
+                cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                    let entries = this.kind_menu(&name, cx);
+                    this.open_menu(entries, event.position, cx);
+                })
+            })
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.finds.update(cx, |it, cx| it.set_text("", cx));
                 this.show_kind(&name, cx);
@@ -575,7 +585,27 @@ impl Page {
             .on_click(cx.listener(|this, _, _, cx| this.export(cx)));
         let help = self.help_chip(cx);
         let left = div().min_w_0().flex().items_center().gap(px(10.0));
-        let left = left.child(title).child(small.child(format!("{count} · {place}")));
+        let star = offered.is_some().then(|| {
+            let is_one = self.is_favourite(&self.kind, cx);
+            let (sign, words) = match is_one {
+                true => ("★", "Remove from Favourites"),
+                false => ("☆", "Add to Favourites"),
+            };
+            let ink = if is_one { theme.accent_text } else { theme.text3 };
+            div()
+                .id("favourite")
+                .debug_selector(|| "favourite".into())
+                .role(Role::Button)
+                .aria_label(words)
+                .flex_none()
+                .cursor_pointer()
+                .text_color(ink)
+                .child(sign)
+                .tooltip(tip(words, &theme))
+                .on_click(cx.listener(|this, _, _, cx| this.favour(this.kind.clone(), cx)))
+        });
+        let left = left.child(title).children(star);
+        let left = left.child(small.child(format!("{count} · {place}")));
         let has_pinned = offered.is_some() && !self.clusters.read(cx).options().pinned.is_empty();
         let pinned = has_pinned.then(|| {
             let words = "The same list of all pinned contexts  P";
@@ -618,6 +648,28 @@ impl Page {
     }
 
     /// The list as it is shown, into a file that the person names.
+    /// Those rows as they are drawn, for the clipboard.
+    pub fn rows_as(
+        &self,
+        format: Format,
+        chosen: &[RowId],
+        cx: &mut Context<Self>,
+    ) -> Option<String> {
+        let list = self.looks.as_ref()?.list.as_ref()?;
+        let hidden = &self.layout.hidden;
+        let shown = self.columns.iter().filter(|it| !hidden.contains(&it.id.to_string()));
+        let shown: Vec<_> = shown.cloned().collect();
+        let used = self.used_words(&shown, cx);
+        let chosen: HashSet<_> = chosen.iter().map(RowId::as_ref).collect();
+        list.follow.read(|follow| {
+            let rows = follow.list().rows()?;
+            let is_one =
+                |at: &usize| self.view.row(rows, *at).is_some_and(|row| chosen.contains(&row.id()));
+            let places = (0..self.view.len()).filter(is_one);
+            Some(format.write(rows, &self.view, places, &shown, wall(), &used))
+        })
+    }
+
     pub fn export(&mut self, cx: &mut Context<Self>) {
         let Some((looks, list)) = self.looks.as_ref().and_then(|it| Some((it, it.list.as_ref()?)))
         else {

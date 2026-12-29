@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 143 · there otherwise 22 · missing 41 · not yet 8 · left out 3 · dropped 10
+Lines: there 146 · there otherwise 22 · missing 39 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -108,7 +108,7 @@ opens a terminal is tried there only up to the line that it runs.
 | `kubernetesHelmUpgrade` | 24 | not yet | Upgrade… with the checkout's chart | Helm's writes wait for a decision |
 |  |  | missing | Diff Chart with Release, which only reads | needs `helm template` run here; nothing runs `helm` yet |
 | `kubernetesKinds` | 46 | there | the sections and their kinds, `:` with its names and completion, a CRD's own columns, a new CRD that shows by itself, a Secret's row without a value | `kubernetes src/catalog.rs::a_kind_is_called_what_people_call_it`, `kubernetes src/command.rs::a_line_is_taken_apart`, `kubernetes src/command.rs::a_word_is_completed`, `kube-rows tests/serving.rs::a_kind_is_found_by_any_of_its_names`, `kube-rows tests/serving.rs::a_new_kind_shows_by_itself`, `detail::a_secret_is_listed_and_never_read`, `kube-rows tests/asking.rs::a_secrets_values_are_never_asked_for` |
-|  |  | missing | a star to make a kind a favourite, Find a kind | those in `kubernetes.favoriteKinds` are on top; `:` finds any kind |
+|  |  | there | a star to make a kind a favourite, and its menu | `setting::a_kind_is_made_a_favourite` |
 | `kubernetesKubectl` | 1 | there otherwise | a stand-in `kubectl` | each test writes its own: `kubernetes src/kubectl.rs::a_line_goes_where_the_page_looks` |
 | `kubernetesListLayoutChecks` | 11 | there | columns hidden, moved, made wider, sorted, each kind its own | `kube-rows tests/showing.rs::each_kinds_layout_is_kept_and_the_default_forgotten`, `kube-rows tests/showing.rs::columns_stay_where_they_were_dragged`, `kubernetes src/remembered.rs::the_windows_keep_how_a_list_is_laid_out` |
 | `kubernetesMergedLogs` | 26 | there | a workload's log from its pods, merged by time, no more streams than set, a pod that joins or goes, an expression, hidden and shown again | `detail::a_deployments_logs_are_its_pods`, `kube-detail src/log/tests.rs::many_pods_are_merged_and_no_more_than_so_many`, `kube-detail src/log/tests.rs::a_filter_picks_pods_containers_and_lines`, `detail::a_merged_log_leaves_out_what_a_person_says`, `kube-detail src/log/tests.rs::hidden_it_reads_nothing_and_shown_again_goes_on` |
@@ -160,7 +160,7 @@ opens a terminal is tried there only up to the line that it runs.
 | `kubernetesDatabaseAndIngress` | 22 | there | `d`: a database's pod into the Database client's form, by a forward; its Secret is named, never read | `leading::a_database_opens_in_its_page_without_its_password` |
 |  |  | missing | a saved connection's forward started again as it connects | the form says that the forward lasts until Overterm quits |
 |  |  | there | `o` on an Ingress opens its host | `leading::an_ingress_opens_its_host`, `kube-detail src/outside.rs::an_ingress_is_reached_by_its_hosts` |
-| `kubernetesPaletteVerbChecks` | 4 | missing | the selected row's verbs in ⌘K | the row's menu and the keys have them |
+| `kubernetesPaletteVerbChecks` | 4 | there | the verbs of what is open or selected in ⌘K, only while the page shows | `switcher::the_selected_rows_verbs_are_at_hand` |
 | `kubernetesPressChecks` | 4 | there | a press selects | `detail::a_row_opens_beside_the_list_and_only_what_shows_is_read` |
 | `kubernetesAllPinned` | 14 | there | one list of a kind over all pinned contexts (`P`): filter, columns side by side, a row opens in its own context, nothing done from there | `pinned::one_kind_of_all_pinned_contexts`, `kube-rows src/pinned.rs::several_lists_are_one` |
 | `kubernetesPinnedHealth` | 13 | there | a card for each other pinned context on the Overview, read only while it shows | `pinned::a_card_for_each_other_pinned_context`, `kube-rows src/pinned.rs::a_card_says_how_a_context_does` |
@@ -170,7 +170,8 @@ opens a terminal is tried there only up to the line that it runs.
 | `kubernetesNamespaceCompare` | 14 | there | all of two namespaces compared: what differs, what only one has, one of them line by line; asked first on production | `compare::all_of_a_namespace_against_another_one`, `kube-detail src/namespaces.rs::what_each_cluster_gave_its_copy_is_no_difference` |
 |  |  | there | ConfigMaps and Secrets by name and number of keys, neither read | `kube-detail src/namespaces.rs::a_secret_is_a_name_and_a_number_of_keys` |
 | `kubernetesCopyAndExport` | 11 | there | `k`, and the list as a file | `kubernetes src/kubectl.rs::a_line_goes_where_the_page_looks`, `switcher::a_list_is_exported_only_where_one_is`, `kube-rows tests/showing.rs::a_list_is_written_as_it_is_shown` |
-|  |  | missing | Copy Rows as TSV or CSV; the page's rows and commands in ⌘K | names and `kubectl`'s lines can be copied; ⌃⌘J finds the rows |
+|  |  | there | Copy Rows as TSV or CSV, as they are drawn | `switcher::rows_are_copied_as_a_table` |
+|  |  | missing | the page's rows in ⌘K | ⌃⌘J finds them |
 | `kubernetesNewTaskPinned` | 11 | missing | New Task with a context | a preset's context is kept and said not to be used: `overterm-tasks tests/setup.rs` |
 | `kubernetesPaneWarning` | 14 | there | a pane whose `kubectl` goes to production by its own words, its files or the current context is said to; a pinned one says its own | `typed::a_line_that_names_a_marked_context_is_said`, `typed::a_plain_one_follows_the_current_context`, `typed::a_pane_of_a_context_says_only_its_own` |
 | `kubernetesSavedFilters` | 5 | missing | a filter kept by a name | a list keeps its filter while it shows |

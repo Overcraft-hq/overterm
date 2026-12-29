@@ -3,7 +3,7 @@
 //!
 //! A forward isn't its terminal's: it goes on once that is closed.
 
-use gpui::{App, ClipboardItem, Entity, EntityId, SharedString, Task};
+use gpui::{App, ClipboardItem, Entity, EntityId, SharedString};
 use overterm_window::{Entry, MenuItem, Row, RowKind, Shade, Word, WordIs};
 
 use crate::clusters::Clusters;
@@ -85,7 +85,7 @@ pub fn forward_menu(clusters: &Entity<Clusters>, id: u64, cx: &App) -> Vec<Entry
 
 /// What the list of everything has of them: each to be opened, or looked at where it isn't
 /// there, and to be stopped.
-pub fn rows(page: &Entity<Page>, cx: &App) -> Option<Task<Vec<Row>>> {
+pub fn rows(page: &Entity<Page>, cx: &App) -> Vec<Row> {
     let clusters = page.read(cx).clusters.clone();
     let all = clusters.read(cx).forwards();
     let mut rows = Vec::new();
@@ -109,5 +109,5 @@ pub fn rows(page: &Entity<Page>, cx: &App) -> Option<Task<Vec<Row>>> {
         let row = Row::new(RowKind::Command, format!("{name}.stop"), stop, stops);
         rows.push(row.detail(it.place()));
     }
-    (!rows.is_empty()).then(|| Task::ready(rows))
+    rows
 }

@@ -2,7 +2,6 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use futures::FutureExt as _;
 use gpui::TestAppContext;
 use overterm_kube_fake::Reply;
 use overterm_platform::kept;
@@ -698,7 +697,6 @@ fn a_forward_is_said_where_it_was_begun(cx: &mut TestAppContext) {
     let rows = |it: &mut Stage| {
         let page = it.page();
         let read = it.cx.update(|_, cx| crate::forwards_said::rows(&page, cx));
-        let read = read.map(|it| it.now_or_never().unwrap()).unwrap_or_default();
         read.into_iter().map(|it| (it.title.to_string(), it)).collect::<Vec<_>>()
     };
     assert!(rows(&mut stage).is_empty());
