@@ -315,17 +315,20 @@ fn it_is_not_asked_again_by_a_quit_after_somebody_insisted() {
 fn who_insists_as_it_ends_by_itself_changes_nothing() {
     let desk = Desk::new();
     let (processes, insist) = (desk.processes(), Insist::new());
-    fs::write(desk.path("words"), "words").unwrap();
+    fs::write(desk.path("words"), "words\n").unwrap();
     let (pressed, was_pressed) = std::sync::mpsc::channel();
-    // The run waits in here meanwhile, and looks at the program only after.
+    // The run waits in here meanwhile, and looks at the program only after: that ends no
+    // sooner than it is told here.
     let press = {
-        let (processes, insist) = (processes.clone(), insist.clone());
+        let (processes, insist, go) = (processes.clone(), insist.clone(), desk.path("go"));
         move |_: &[u8]| {
+            fs::write(&go, "").unwrap();
             eventually("it has ended", || processes.running().is_empty());
             pressed.send(insist.press()).unwrap();
         }
     };
-    let command = Command::new(HELPER, environment()).arg("read").arg(desk.path("words"));
+    let command = Command::new(HELPER, environment()).arg("read-and-stay");
+    let command = command.arg(desk.path("words")).arg(desk.path("go"));
     let run = Run::new(command).on_stdout(press).insisted_by(&insist, Duration::ZERO);
     let ended = processes.run(run, &Cancel::new()).unwrap();
     assert_eq!(was_pressed.recv(), Ok(Pressed::Heard));
