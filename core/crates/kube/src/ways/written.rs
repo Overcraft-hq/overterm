@@ -6,6 +6,7 @@
 //! each named version serves, and the objects themselves.
 
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 
 use futures::future;
 use overterm_kube_detail::docs::Named;
@@ -125,9 +126,8 @@ impl Ways {
         for it in all.iter() {
             let kind = &it.written.kind;
             let of = (kind.group.clone(), kind.version.clone());
-            if !versions.contains_key(&of) {
-                let served = self.version(context, kind).await;
-                versions.insert(of, served);
+            if let Entry::Vacant(place) = versions.entry(of) {
+                place.insert(self.version(context, kind).await);
             }
         }
         let defined: Vec<(String, String)> = all

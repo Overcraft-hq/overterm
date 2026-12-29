@@ -87,7 +87,7 @@ impl Written {
             (pane.clone(), begins.with(&pane, ChromeTheme::default(), cx))
         });
         stage.until("the file is read", |it| {
-            it.cx.read_entity(&pane, |it, _| !it.is_reading() && it.text().to_string() == text)
+            it.cx.read_entity(&pane, |it, _| !it.is_reading() && it.text() == text)
         });
         Self { stage, file, manifest, pane }
     }
