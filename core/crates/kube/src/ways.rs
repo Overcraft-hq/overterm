@@ -10,7 +10,7 @@
 //! app to run, and the time is its [`Clock`]'s. A request is given up by dropping
 //! its future.
 
-mod changes;
+pub(crate) mod changes;
 mod rules;
 
 use std::collections::HashMap;

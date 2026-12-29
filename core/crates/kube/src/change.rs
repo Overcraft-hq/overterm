@@ -23,6 +23,11 @@ use serde_json::{Value, json};
 
 use crate::Context;
 
+mod apply;
+
+pub use apply::{Edited, Tried, Untried};
+pub(crate) use apply::{Manifest, cant_be_tried, conflicts, managers, request as apply};
+
 /// What can be done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Act {
@@ -32,6 +37,8 @@ pub enum Act {
     Scale,
     /// It goes, and what it owns after it.
     Delete,
+    /// Its fields are what somebody typed.
+    Apply,
 }
 
 /// What a person wants, before anybody has looked at the object.
@@ -54,8 +61,15 @@ pub enum Replicas {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Change {
     Restart,
-    Scale { from: u32, to: u32 },
+    Scale {
+        from: u32,
+        to: u32,
+    },
     Delete,
+    /// `forced`: fields that another manager owns are taken over, which the question said.
+    Apply {
+        forced: bool,
+    },
 }
 
 /// What a person is asked about: they may do it, as far as anybody knows, and the object was
@@ -69,6 +83,9 @@ pub struct Asked {
     pub(crate) change: Change,
     pub(crate) object: Object,
     pub(crate) note: Option<String>,
+    /// Only of what is applied.
+    pub(crate) manifest: Manifest,
+    pub(crate) tells: Vec<String>,
 }
 
 /// One yes of a person's: one request, for it can't be copied. Whoever answers for them
@@ -169,6 +186,12 @@ pub const MOST_REPLICAS: u32 = 10_000;
 pub const MOST_AT_ONCE: usize = 50;
 pub const NO_NUMBER: &str = "A whole number of replicas, 0 to 10000.";
 
+/// Why these aren't edited as a text.
+pub const HOLDS_VALUES: &str = "Its values aren't read here to be edited, so it has no text to \
+                                edit in this version.";
+pub const DEPLOYS_OTHERS: &str = "What a change of it does to all that it deploys isn't worked \
+                                  out in this version yet, so it isn't edited from here.";
+
 /// The longest that is said of a server's own words.
 const WORDS: usize = 400;
 
@@ -185,8 +208,17 @@ fn takes_others(kind: &Kind) -> bool {
     )
 }
 
+/// A Secret's and a ConfigMap's object is its values.
+fn holds_values(kind: &Kind) -> bool {
+    kind.group.is_empty() && matches!(&*kind.resource, "secrets" | "configmaps")
+}
+
+fn deploys_others(kind: &Kind) -> bool {
+    takes_others(kind) && !matches!(&*kind.group, "" | "apiextensions.k8s.io")
+}
+
 impl Act {
-    pub const ALL: [Self; 3] = [Self::Restart, Self::Scale, Self::Delete];
+    pub const ALL: [Self; 4] = [Self::Restart, Self::Scale, Self::Delete, Self::Apply];
 
     /// `restart`, as it stands in a sentence.
     pub fn word(self) -> &'static str {
@@ -194,6 +226,7 @@ impl Act {
             Self::Restart => "restart",
             Self::Scale => "scale",
             Self::Delete => "delete",
+            Self::Apply => "apply",
         }
     }
 
@@ -203,6 +236,7 @@ impl Act {
             Self::Restart => "restarted",
             Self::Scale => "scaled",
             Self::Delete => "deleted",
+            Self::Apply => "applied",
         }
     }
 
@@ -217,18 +251,28 @@ impl Act {
             }
             Self::Scale => served.subresource("scale").has(Verb::Patch),
             Self::Delete => served.verbs.has(Verb::Delete),
+            Self::Apply => served.verbs.has(Verb::Patch),
         }
     }
 
     /// Why it isn't done to any object of this kind there; what nobody has to be asked for.
     pub fn refused(self, served: &Served, context: &Context) -> Option<String> {
         if !self.is_offered(served) {
-            return Some(format!("A {} has no {}.", served.name, self.word()));
+            return Some(match self {
+                Self::Apply => format!("A {} can't be edited: it is never patched.", served.name),
+                _ => format!("A {} has no {}.", served.name, self.word()),
+            });
         }
         if !context.is_writable() {
             return Some(READ_ONLY.into());
         }
-        (self == Self::Delete && takes_others(&served.kind)).then(|| NOT_COUNTED.to_owned())
+        let why = match self {
+            Self::Delete if takes_others(&served.kind) => NOT_COUNTED,
+            Self::Apply if holds_values(&served.kind) => HOLDS_VALUES,
+            Self::Apply if deploys_others(&served.kind) => DEPLOYS_OTHERS,
+            _ => return None,
+        };
+        Some(why.into())
     }
 
     /// Why it isn't done to so many objects after one yes.
@@ -249,6 +293,7 @@ impl Act {
             Self::Restart => ("patch", None),
             Self::Scale => ("patch", Some("scale")),
             Self::Delete => ("delete", None),
+            Self::Apply => ("patch", None),
         };
         Access { verb, group, resource, subresource }
     }
@@ -292,13 +337,14 @@ impl Change {
             Self::Restart => Act::Restart,
             Self::Scale { .. } => Act::Scale,
             Self::Delete => Act::Delete,
+            Self::Apply { .. } => Act::Apply,
         }
     }
 
     /// What can't be undone, or stops what others use: there the name is typed on production.
     pub fn is_grave(self) -> bool {
         match self {
-            Self::Restart => false,
+            Self::Restart | Self::Apply { .. } => false,
             Self::Scale { to, .. } => to == 0,
             Self::Delete => true,
         }
@@ -446,9 +492,14 @@ impl Asked {
         self.note.as_deref()
     }
 
-    /// Whether the name is to be typed.
+    /// Whether the name is to be typed. What is applied on production is asked and named; where
+    /// a context's class can't be read, it is typed too.
     pub fn wants_the_name(&self) -> bool {
-        self.change.is_grave() && self.context.is_as_production()
+        let is_unclear = self.context.is_as_production() && !self.context.is_production();
+        match self.change {
+            Change::Apply { .. } => is_unclear,
+            change => change.is_grave() && self.context.is_as_production(),
+        }
     }
 
     /// The person said yes to it. **For the answer to the question and for nothing else.**
@@ -512,6 +563,8 @@ impl Asked {
                 .to_string()
                 .into_bytes(),
             },
+            // By its uid and its version, which are in the text of it.
+            Change::Apply { forced } => apply(path, &self.manifest, forced, false),
             // Read at that version: nobody has changed it since, or it is refused.
             Change::Scale { to, .. } => Request {
                 method: Method::PATCH,
@@ -534,6 +587,7 @@ impl Asked {
         match self.change {
             Change::Restart => format!("Restarted {object}'s rollout in {context}."),
             Change::Delete => format!("Deleted {object} in {context}."),
+            Change::Apply { .. } => format!("Applied the edits to {object} in {context}."),
             Change::Scale { from, to } => {
                 format!("Scaled {object} from {from} to {to} in {context}.")
             }
@@ -549,7 +603,13 @@ impl Asked {
             causes.into_iter().any(|it| it.field == "metadata.uid")
                 || status.message.contains("metadata.uid")
         };
+        let is_applied = matches!(self.change, Change::Apply { .. });
         match status.code {
+            409 if is_applied && !conflicts(status).is_empty() => {
+                self.conflicted(&conflicts(status))
+            }
+            // "uid mismatch: the provided object specified uid …, and no existing object was found"
+            409 if is_applied && status.message.contains("uid mismatch") => self.replaced(),
             403 => format!("{context} refused it — you may not {word} {object}: {why}"),
             404 => format!("{object} isn't there any more: nothing to {word}."),
             422 if names_the_uid() => self.replaced(),

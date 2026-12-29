@@ -21,7 +21,16 @@ fn asked(change: Change) -> Asked {
     let text = "contexts: [{name: shop, context: {cluster: shop, user: nobody}}]\n";
     let context = contexts(text).get("shop").unwrap().clone();
     let object = Object { uid: "u-1".into(), generation: Some(3), ..Object::default() };
-    Asked { context, since: None, place: cart(), change, object, note: None }
+    Asked {
+        context,
+        since: None,
+        place: cart(),
+        change,
+        object,
+        note: None,
+        manifest: Manifest(b"{}".to_vec()),
+        tells: Vec::new(),
+    }
 }
 
 #[test]
@@ -204,4 +213,60 @@ fn what_takes_others_with_it_isnt_deleted() {
     assert!(of("kustomize.toolkit.fluxcd.io", "kustomizations"));
     assert!(of("apiextensions.k8s.io", "customresourcedefinitions"));
     assert!(!of("", "pods") && !of("acme.example", "namespaces") && !of("argoproj.io", "rollouts"));
+}
+
+#[test]
+fn a_trial_says_that_it_is_one() {
+    let manifest = Manifest(b"{\"a\":1}".to_vec());
+    for forced in [false, true] {
+        let dry = apply("/x".into(), &manifest, forced, true);
+        let real = apply("/x".into(), &manifest, forced, false);
+        assert!(dry.query.contains("dryRun=All") && !real.query.contains("dryRun"));
+        for one in [&dry, &real] {
+            assert_eq!(one.query.contains("force=true"), forced);
+            assert_eq!(one.content_type, "application/apply-patch+yaml");
+            assert_eq!((&one.method, &one.body), (&Method::PATCH, &manifest.0));
+        }
+    }
+    let request = asked(Change::Apply { forced: false }).request(0);
+    assert_eq!(request.query, "fieldManager=overterm");
+    assert_eq!(format!("{manifest:?}"), "Manifest(7 bytes)", "it may have a password in it");
+}
+
+#[test]
+fn what_holds_values_or_deploys_others_has_no_text_to_edit() {
+    let context = asked(Change::Restart).context;
+    let why = |group: &str, resource: &str| {
+        let mut served = crate::ways::changes::tests::served("deployments");
+        (served.kind.group, served.kind.resource) = (group.into(), resource.into());
+        Act::Apply.refused(&served, &context)
+    };
+    assert_eq!(why("apps", "deployments"), None);
+    assert_eq!(why("", "namespaces"), None);
+    assert_eq!(why("", "secrets").as_deref(), Some(HOLDS_VALUES));
+    assert_eq!(why("", "configmaps").as_deref(), Some(HOLDS_VALUES));
+    assert_eq!(why("argoproj.io", "applications").as_deref(), Some(DEPLOYS_OTHERS));
+    assert_eq!(why("helm.toolkit.fluxcd.io", "helmreleases").as_deref(), Some(DEPLOYS_OTHERS));
+}
+
+#[test]
+fn who_else_sets_its_fields_is_said() {
+    let on = Identity { group: "apps", kind: "Deployment", namespace: Some("shop"), name: "cart" };
+    let said = |metadata: Value| managers(&json!({ "metadata": metadata }), &on).join("\n");
+    let argo = json!({ "annotations": {
+        "argocd.argoproj.io/tracking-id": "shop-cart:apps/Deployment:shop/cart" } });
+    let argo = said(argo);
+    assert!(argo.contains("Application shop-cart") && argo.contains("selfHeal"), "{argo}");
+    let label = said(json!({ "labels": { "app.kubernetes.io/instance": "cart" } }));
+    assert!(label.starts_with("Argo CD probably"), "{label}");
+    let flux = said(json!({ "labels": { "kustomize.toolkit.fluxcd.io/name": "apps",
+        "kustomize.toolkit.fluxcd.io/namespace": "flux-system" } }));
+    assert!(flux.contains("Kustomization flux-system/apps") && flux.contains("next reconcile"));
+    let helm = json!({ "labels": { "app.kubernetes.io/instance": "cart" },
+        "annotations": { "meta.helm.sh/release-name": "cart" } });
+    assert_eq!(said(helm), "Helm installed it (release cart): its next upgrade may set this back.");
+    let owned = json!({ "ownerReferences": [
+        { "kind": "ReplicaSet", "name": "cart-7f9", "controller": true }] });
+    assert!(said(owned).starts_with("ReplicaSet cart-7f9 controls it"));
+    assert_eq!(said(json!({})), "");
 }

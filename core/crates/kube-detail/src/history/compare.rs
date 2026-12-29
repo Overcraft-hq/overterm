@@ -60,8 +60,13 @@ pub fn elsewhere(here: &Object, there: &Object) -> Vec<Line> {
         }
         it
     };
-    let (here, there) = together(&meant(here), &meant(there));
-    changed(&crate::yaml::write(&here), &crate::yaml::write(&there))
+    values(&meant(here), &meant(there))
+}
+
+/// Two values as they are written, line by line.
+pub(crate) fn values(before: &Value, after: &Value) -> Vec<Line> {
+    let (before, after) = together(before, after);
+    changed(&crate::yaml::write(&before), &crate::yaml::write(&after))
 }
 
 /// Two texts, line by line. What has the look of a credential is masked in it.
