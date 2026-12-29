@@ -58,17 +58,15 @@ pub fn text(
         format!("    <key>{key}</key>\n    <string>{}</string>\n", escaped(&value))
     };
     let entries: String = words.into_iter().chain(wants).map(entry).collect();
-    // Whatever else would claim them takes them from the app that people have.
-    let links = match app.id == App::OVERTERM.id {
-        true => format!(
-            "    <key>CFBundleURLTypes</key>\n    <array>\n        <dict>\n            \
-             <key>CFBundleURLName</key>\n            <string>{}</string>\n            \
-             <key>CFBundleURLSchemes</key>\n            <array>\n                \
-             <string>overterm</string>\n            </array>\n        </dict>\n    </array>\n",
-            app.id
-        ),
-        false => String::new(),
-    };
+    // Whatever else claims a scheme takes its links from the app that people have.
+    let links = format!(
+        "    <key>CFBundleURLTypes</key>\n    <array>\n        <dict>\n            \
+         <key>CFBundleURLName</key>\n            <string>{}</string>\n            \
+         <key>CFBundleURLSchemes</key>\n            <array>\n                \
+         <string>{}</string>\n            </array>\n        </dict>\n    </array>\n",
+        app.id,
+        app.scheme()
+    );
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
          <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \
@@ -94,14 +92,18 @@ mod tests {
     /// Whatever claims a file, a link or a service takes it from the app that
     /// people have, as soon as macOS has seen the bundle.
     #[test]
-    fn it_claims_nothing() {
+    fn it_claims_nothing_but_links_of_its_own() {
         let said = text(&App::PREVIEW, "app", "1.2.3", "45", "a&b", Version(15, 4, 0));
-        for claim in ["URLTypes", "DocumentTypes", "NSServices", "UTExported", "LoginItem"] {
+        for claim in
+            ["<string>overterm</string>", "DocumentTypes", "NSServices", "UTExported", "LoginItem"]
+        {
             assert!(!said.contains(claim), "{claim}");
         }
         assert!(
             said.contains("<string>a&amp;b</string>") && said.contains("<string>15.4</string>")
         );
+        assert_eq!(said.matches("CFBundleURLSchemes").count(), 1);
+        assert!(said.contains("<string>overterm-preview</string>"));
         assert!(said.contains(App::PREVIEW.id) && App::PREVIEW.id != App::OVERTERM.id);
     }
 
@@ -109,6 +111,7 @@ mod tests {
     fn links_are_the_shipped_apps() {
         let said = text(&App::OVERTERM, "app", "1.2.3", "45", "a", Version(15, 4, 0));
         assert!(said.contains("<key>CFBundleURLSchemes</key>"));
+        assert!(!said.contains("overterm-preview"));
         assert_eq!(said.matches("<string>overterm</string>").count(), 1);
     }
 }

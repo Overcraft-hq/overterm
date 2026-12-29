@@ -5209,11 +5209,11 @@ dependencies = [
  "overterm-git",
  "overterm-import",
  "overterm-inbox",
+ "overterm-incoming",
  "overterm-info",
  "overterm-kube-agents",
  "overterm-kubernetes",
  "overterm-layout",
- "overterm-links",
  "overterm-lsp",
  "overterm-masking",
  "overterm-menu-bar",
@@ -5975,6 +5975,13 @@ dependencies = [
  "overterm-layout",
  "overterm-terminal",
  "overterm-window",
+]
+
+[[package]]
+name = "overterm-incoming"
+version = "0.0.0"
+dependencies = [
+ "overterm-links",
 ]
 
 [[package]]

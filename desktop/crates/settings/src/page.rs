@@ -157,6 +157,11 @@ impl SettingsPage {
         cx.notify();
     }
 
+    /// Its section, and what is looked for in it.
+    pub fn place<'a>(&self, cx: &'a App) -> (Section, &'a str) {
+        (self.section, self.search.read(cx).text())
+    }
+
     pub fn search(&mut self, text: &str, cx: &mut Context<Self>) {
         self.search.update(cx, |it, cx| it.set_text(text, cx));
     }
