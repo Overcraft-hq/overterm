@@ -109,6 +109,7 @@ impl Home {
             group: None,
             top: self.path(path),
             branch: Some(branch.into()),
+            agent: None,
             is_running: false,
         }
     }

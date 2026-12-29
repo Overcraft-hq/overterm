@@ -343,9 +343,9 @@ impl DiskPage {
             return;
         }
         self.is_gathering = true;
-        let page = cx.entity().downgrade();
+        let (page, context) = (cx.entity().downgrade(), self.reads.sampler.context());
         cx.defer(move |cx| {
-            let tabs = known::tabs(cx);
+            let tabs = known::tabs(&context, cx);
             let _ = page.update(cx, |this, cx| {
                 this.is_gathering = false;
                 if this.is_shown {

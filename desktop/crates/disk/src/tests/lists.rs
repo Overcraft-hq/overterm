@@ -154,3 +154,28 @@ fn tools_say_what_their_caches_take(cx: &mut TestAppContext) {
     }
     assert!(it.said().is_none(), "{:?}", it.said());
 }
+
+/// What is done with, by the repository itself; and the agent that works in a tab of it.
+#[gpui::test]
+fn a_merged_worktree_and_its_agent_are_said(cx: &mut TestAppContext) {
+    let home = Home::new();
+    let (shop, server) = (home.path("code/shop"), home.path("code/server.git"));
+    let server = server.to_str().unwrap();
+    home.git(&shop, &["init", "--quiet", "--bare", "--initial-branch=main", server]);
+    home.git(&shop, &["remote", "add", "origin", server]);
+    // Without a commit of its own it is in the main one, and that alone says nothing.
+    home.git(&shop, &["worktree", "add", "--quiet", "-b", "new", "../new"]);
+    home.git(&shop, &["push", "--quiet", "--set-upstream", "origin", "fix/prices"]);
+    let agent = OfTab { agent: Some("Codex"), ..home.tab("web", "code/shop", "main") };
+    let tabs = Tabs { all: vec![agent], is_waiting: false };
+    let mut it = open_with(home, tabs, Some("code/shop"), wishes(), cx);
+    it.until(|it| it.names().len() == 4);
+    let known = it.read(|it| it.known.clone());
+    let of = |branch: &str| known.iter().find(|it| it.branch.as_deref() == Some(branch)).unwrap();
+    assert_eq!(of("fix/prices").place(), "no tab · merged");
+    assert_eq!((of("new").place(), &of("new").merged), ("no tab".to_owned(), &None));
+    assert_eq!(of("main").place(), "“web” · agent: Codex");
+    it.page.update(it.cx, |it, cx| it.set_filter("is:merged", cx));
+    it.until(|it| it.names().len() == 2);
+    assert_eq!(it.names()[1], "  fix/prices");
+}

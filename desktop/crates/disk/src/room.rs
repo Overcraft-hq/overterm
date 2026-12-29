@@ -93,7 +93,7 @@ impl Reads {
             }
             return drop(look);
         };
-        let tops = known::tabs(cx).all.into_iter().map(|it| it.top);
+        let tops = known::tabs(&self.sampler.context(), cx).all.into_iter().map(|it| it.top);
         self.minds(line, tops, cx);
         let guard = self.guard.clone();
         self.room.update(cx, |it, _| {

@@ -25,6 +25,7 @@ pub mod graph;
 pub mod highlight;
 pub mod history;
 pub mod log;
+pub mod merged;
 pub mod order;
 pub mod program;
 pub mod push_remote;
