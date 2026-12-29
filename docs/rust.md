@@ -91,7 +91,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/logs` | a log tab, whoever writes the log (Docker's container, later a pod's): the filter (words, a regular expression, marking), levels, a merged feed's sources, the errors strip and pins, Copy and Save As; the lines `overterm-logs`' |
 | `desktop/crates/resource-list` | the list of any page that shows many of one kind: columns, sort, choice and keys, its rows the page's |
 | `desktop/crates/chart-view` | a chart over time, drawn: one for every page that has any |
-| `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list, one object beside it; it only reads |
+| `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list, one object beside it, and what a person changes of it |
 | `desktop/crates/terraform` | Terraform in the window: a checkout's roots in the sidebar, a plan and its apply at the right |
 | `desktop/crates/changes` | what changed in the checkout of the tab in front, at the right of the window (⌥⌘D): Uncommitted or since the branch left its base, each file's diff, a file, a hunk or picked lines staged, taken back or thrown away, a commit; read only while it shows |
 | `desktop/crates/review` | a review over the tabs (⇧⌘R): a branch with what isn't committed, some commits, a range or a pull request (`gh pr diff`), its files at the left, the one picked side by side, `j` `k` `n` `p` `v` and `/` |
@@ -3274,7 +3274,8 @@ a minute. The clusters in the tests are made up, and no test looks for a real on
 ## The way to a cluster
 
 `core/crates/kube` (`overterm-kube`) has the connection the crate above has none
-of. It only reads: nothing in it can change anything in a cluster.
+of. It reads; one change at a time, after a person's yes, goes the way that is told in
+"Changing something in a cluster".
 
 ### Contexts
 
@@ -3960,8 +3961,9 @@ cluster, kind and namespaces it looks at.
   deploys and an app of marks are told as `kube-gitops` puts them. On production it says that
   nothing may be changed there. No environment is in it, no ConfigMap and no Secret, and of
   what nothing is wrong with nothing is asked. A chart isn't handed over yet.
-- **It only reads.** No write, no shell, no port forward. Each of their keys, and each line
-  of a row's menu, is there, greyed, and says why (`keys`). So does what isn't built yet.
+- **It reads, and changes an object only after a yes** (`changing`; "Changing something in a
+  cluster"). No shell and no port forward yet. Each of their keys, and each line of a row's
+  menu, is there, greyed, and says why (`keys`). So does what isn't built yet.
 - **Production is what the person marked** in `kubernetes.contexts`, and nothing else is
   called so. Without a mark a context is local by its name (kind, minikube…), or remote.
 - **A command is copied, never run.** `k` copies what `kubectl` would be asked, always with
@@ -3984,25 +3986,41 @@ cluster, kind and namespaces it looks at.
 
 The tests go to the stand-in server (`overterm-kube-fake`) through a kubeconfig of their own.
 
-### Changing something in a cluster (a design, not built)
+### Changing something in a cluster
 
-Restart, Scale and Delete come first, of one object at a time. All go the same way, and
+Restart and Scale, of one object at a time, and Delete, of one or of several rows
+(`overterm_kube::change`, `ways/changes`; on the page `changing`). All go the same way, and
 there is no other:
 
 1. **May it be at all?** The kind has the verb, and the context isn't `writable: false`.
    Otherwise the key and the menu say why, and nothing is asked.
-2. **An access review**: whether this person may `patch deployments.apps/scale` there. A no,
-   or no answer, ends it. A review is a POST, though it changes nothing, so it can't go by
-   the proxy that everything is read by. It is made when somebody wants the change, not for
-   every row they pass; what was answered greys the verb for the next minutes.
-3. **What the question has to say** is read as everything is, by GET: how many replicas
-   there are now. Scaling to as many as there are is said to be so, and ends.
+2. **An access review**: whether this person may `patch deployments.apps/scale` there. It is a
+   POST, though it changes nothing, so it can't go by the proxy that everything is read by. It
+   is made when somebody wants the change, not for every row they pass. A no ends it, and greys
+   the verb for that object for a minute. A review that can't be answered (refused, timed out) is
+   said in the question, which is asked all the same: the server decides, as with `kubectl`.
+3. **What the question is about** is read as everything is, by GET: which object it is (its
+   `uid`), and how many replicas there are now. Scaling to as many as there are is said to be
+   so, and ends.
 4. **The question** (`Workspace::confirm`): the object, the context and the namespace, what
-   will happen, and the `kubectl` that would do the same. Production is in red, only where a
-   person marked it. The name has to be typed for what can't be undone.
+   will happen, and the `kubectl` that would do the same. Production is in red. For what
+   can't be undone there the name has to be typed.
 5. **Looked at once more**: the same cluster, user, class and `writable` as were reviewed,
-   and the kubeconfig read anew. If any of it is another now, nothing is sent.
+   and the kubeconfig read anew. If any of it is another now, or was at any time since the
+   question began, nothing is sent and the person asks again.
 6. **One request**, and what became of it, in words. The list hears of it by its watch.
+
+**Production is what a person marked**, here as everywhere. A mark that can't be understood
+(`"class": "prod"`) counts as production for a change, and the question says so: whoever
+wrote it meant something by it.
+
+**It hits the object that was asked about, or none.** Another one may have its name by the
+time of the yes. A Delete has the `uid` as its precondition; a Restart has it in its patch,
+where another one's is refused; a Scale has the `resourceVersion` that its replicas were read
+at, just before it is sent, after a look whether it still is that object with as many replicas
+as the question said. When the server refuses for that (a 409, or a 422 that names the `uid`),
+the page says that the object was replaced or changed meanwhile and that nothing was done: the
+person looks again.
 
 **A write has a proxy of its own**, started after the yes, never before, and closed when the
 answer is there or after thirty seconds. Its flags let through one path to the letter
@@ -4014,31 +4032,56 @@ lives, for about a second, another program of this person could send the same me
 same object; it could start `kubectl` as well.
 
 They don't count toward `kubernetes.maxProxies`: a page that follows its lists has all the
-places, and a write must not wait for it. There is one write at a time in the app. A
-context that isn't connected, or whose sign-in is under way, takes none.
+places, and a write must not wait for it. There is one write at a time in the app; a second
+one waits, says so, and is looked at once more when its turn comes. A context that isn't
+connected, or whose sign-in is under way, takes none.
 
-**It is sent once.** No answer is no reason to send it again: after a connection that broke
-the page says that nobody knows whether it was done, and reads the object anew.
+**It is sent once.** No answer is no reason to send it again: after a connection that broke, or
+an answer that says that the server failed, the page says that it isn't known whether it was
+done, reads the object again and says how it is now. A page that is closed before a change was
+sent sends none; what was sent goes on to its end.
 
 **What comes back isn't kept.** A PATCH is answered with the whole object and a DELETE may
-be, a Secret's values with it. Only its metadata is asked for (`PartialObjectMetadata`), and
+be, a Secret's values with it. Only its metadata is asked for (`PartialObjectMetadata`; of a
+Secret and a ConfigMap nothing else is taken, before the question either), and
 of a success nothing is read but its code; of a refusal the `Status` message, its secrets
 masked.
 
-**Only a person can.** `Ways::write` takes a `Confirmed`, which holds the request and the
+**Several rows are deleted after one question** that names each of them, 50 at most and of
+one kind. The rules are those of one:
+
+- Each has a review and a look of its own before the question, eight at a time, the reviews by
+  one proxy that lets nothing else through. A no to one ends it for all; one that is gone by
+  then is left out, and the question says so.
+- On production their number is typed, since no name is that of all of them.
+- The requests go one after another, each with its object's own `uid`, by one proxy that lets
+  `DELETE` through to those paths and to no other. Before each it is looked whether the context
+  is still what it was.
+- One that the cluster refuses keeps no other. After one that isn't answered, or doesn't get to
+  the cluster, or is told that the cluster is busy, no more are sent; nor once the page is
+  closed.
+- What wasn't deleted is said, each with why: beside the list, or in a card where it is more
+  than three.
+
+A row's menu is for what is selected in the list; a key is for the object that is open beside
+it, if one is.
+
+**Only a person can.** `Ways::change` takes a `Confirmed` for each object, which holds the change and the
 context that was reviewed. It is made in one place, by the answer to the question, and can't
-be copied: one yes is one request. Nothing that serves agents has a way to make one, and a
+be copied: a yes is one request for each object that the question named. Nothing that serves agents has a way to make one, and a
 test looks for that.
 
-| | Request, as `kubectl` makes it | Name typed |
+| | Request, as `kubectl` makes it | Name typed on production |
 |---|---|---|
 | Restart | strategic merge patch, `kubectl.kubernetes.io/restartedAt` on the template | no |
-| Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 on production |
-| Delete | DELETE, in the background, the object's own grace period | on production; a namespace; what deletes others with it: an Application, a Kustomization, a HelmRelease |
+| Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 |
+| Delete | DELETE, in the background, the object's own grace period | yes; of several, their number |
 
-`fieldManager` is `overterm`. What a namespace or a GitOps object takes with it is said for
-the worst case: it isn't counted in this version. An object that Argo CD deploys by its marks
-says that Argo CD may undo the change.
+`fieldManager` is `overterm`. What takes others with it isn't deleted before they are counted,
+and is greyed with that as the reason: a namespace, an Application, an ApplicationSet, a
+Kustomization, a HelmRelease, and a CustomResourceDefinition, which has every object of its
+kind go. An object that Argo CD deploys by its marks says that Argo CD may
+undo the change.
 
 The tests' server records each request with its method and body and refuses whatever a test
 didn't expect. The flags are tried with the `kubectl` that is installed against that server

@@ -5,11 +5,11 @@
 
 use std::collections::BTreeSet;
 
-use ghostty_config::{Action, BoundKey, Keybinds, Modifiers, Trigger};
+use ghostty_config::{Action, Binding, BoundKey, Keybinds, Modifiers, Trigger};
 use gpui::{App, KeyBinding, KeyBindingContextPredicate, Keystroke};
 use overterm_field::chosen;
 
-use crate::commands::{self, Nevermind};
+use crate::commands::{self, CommandPalette, Nevermind};
 use crate::panel::{About, PanelCommand, Stands};
 
 /// A panel or a page, by its id: shown, or put away when it has the keyboard.
@@ -144,7 +144,10 @@ pub fn bind_keys(theirs: &Keybinds, panels: &[&'static About], cx: &mut App) {
     // What was chosen here has the last word, over ours and over Ghostty's.
     let taken: Vec<String> = all.iter().filter(|it| it.1).map(|it| it.0.clone()).collect();
     let is_taken = |key: &str| taken.iter().any(|it| chosen::is_same(it, key));
-    all.retain(|(key, is_chosen, _)| *is_chosen || !is_taken(key) && is_free(key, theirs));
+    all.retain(|(key, is_chosen, action)| {
+        let is_open = || is_free(key, theirs) || is_same_there(&**action, key, theirs);
+        *is_chosen || !is_taken(key) && is_open()
+    });
     let both = all
         .into_iter()
         .flat_map(|(key, _, action)| [(key.clone(), Box::new(Nevermind) as _), (key, action)]);
@@ -155,6 +158,16 @@ pub fn bind_keys(theirs: &Keybinds, panels: &[&'static About], cx: &mut App) {
 /// Whether the person has nothing on it.
 pub fn is_free(key: &str, theirs: &Keybinds) -> bool {
     trigger(key).is_none_or(|key| theirs.iter().all(|it| it.trigger != key))
+}
+
+/// Whether Ghostty has it for the same purpose, as it has the command palette's off the
+/// Mac. The window needn't give way to that: Ghostty does it in a terminal alone.
+fn is_same_there(action: &dyn gpui::Action, key: &str, theirs: &Keybinds) -> bool {
+    let is_it = |it: &Binding, key: &Trigger| {
+        it.trigger == *key && it.actions.first() == Some(&Action::ToggleCommandPalette)
+    };
+    action.partial_eq(&CommandPalette)
+        && trigger(key).is_some_and(|key| theirs.iter().any(|it| is_it(it, &key)))
 }
 
 /// A key that the system's bar of menus shows beside an action. By itself it
@@ -345,17 +358,20 @@ mod tests {
     fn the_windows_own_give_way(cx: &mut gpui::TestAppContext) {
         let ghostty = overterm_terminal::TerminalSettings::keys();
         let ours = cx.update(|cx| {
-            let keys = commands::all().iter().flat_map(|it| it.own_keys(cx));
+            let all = commands::all().iter();
+            let keys = all.flat_map(|it| it.own_keys(cx).into_iter().map(|key| (key, it.action())));
             keys.collect::<Vec<_>>()
         });
-        for key in &ours {
-            assert!(is_free(key, &ghostty) && trigger(key).is_some(), "{key}");
+        for (key, action) in &ours {
+            let is_open = is_free(key, &ghostty) || is_same_there(&**action, key, &ghostty);
+            assert!(is_open && trigger(key).is_some(), "{key}");
         }
         let reopen = cx.update(|cx| command::<ReopenTab>().own_keys(cx).remove(0));
         cx.update(|cx| {
             bind_keys(&ghostty, &[], cx);
             assert!(key_of::<ReopenTab>(&ghostty, cx).is_some());
             assert!(key_of::<NextAttention>(&ghostty, cx).is_some());
+            assert!(key_of::<CommandPalette>(&ghostty, cx).is_some());
             // No system tells of Shift and a sign: it tells of the other sign.
             for bound in cx.key_bindings().borrow().bindings() {
                 for key in bound.keystrokes().iter().filter(|_| !is_only_shown(bound)) {
@@ -369,6 +385,12 @@ mod tests {
             bind_keys(&theirs, &[], cx);
             assert_eq!(key_of::<ReopenTab>(&theirs, cx), None);
             assert!(key_of::<GoBack>(&theirs, cx).is_some());
+            cx.clear_key_bindings();
+            // The palette's goes too, once the person has something else on it.
+            let key = command::<CommandPalette>().own_keys(cx).remove(0).replace('-', "+");
+            let theirs = Keybinds::of(&[&format!("{}=new_tab", key.replace("cmd", "super"))]);
+            bind_keys(&theirs, &[], cx);
+            assert_eq!(key_of::<CommandPalette>(&theirs, cx), None);
             cx.clear_key_bindings();
             let theirs = Keybinds::of(&["ctrl+super+f=new_window"]);
             bind_keys(&theirs, &[], cx);

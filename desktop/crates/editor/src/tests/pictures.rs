@@ -8,8 +8,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyWindowHandle, AppContext as _, Entity, Focusable as _, HeadlessAppContext, Hsla, Rgba,
-    point, px, rgb, size,
+    AnyWindowHandle, AppContext as _, BackgroundExecutor, Entity, Focusable as _,
+    HeadlessAppContext, Hsla, Rgba, point, px, rgb, size,
 };
 use image::RgbaImage;
 use overterm_lsp::{Completion, Diagnostic, Severity, Status};
@@ -25,10 +25,24 @@ use super::serving::Bench;
 use crate::problems::ProblemsOf;
 use crate::{EditorPane, Look, Options, Shape, keys};
 
+/// Its fields go in this order: the pane is let go before the app closes, and
+/// what it was waiting for after that.
 pub(crate) struct Stage {
-    pub cx: HeadlessAppContext,
-    pub window: AnyWindowHandle,
     pub pane: Entity<EditorPane>,
+    pub window: AnyWindowHandle,
+    pub cx: HeadlessAppContext,
+    _waiting: Waiting,
+}
+
+/// The tasks that are left, which would keep the folders they follow.
+struct Waiting(BackgroundExecutor);
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        if let Some(test) = self.0.dispatcher().as_test() {
+            test.drain_tasks();
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -78,7 +92,9 @@ impl Stage {
                 cx.new(|_| Shown(pane))
             })
             .unwrap();
-        let mut stage = Self { cx, window: window.into(), pane: made.unwrap() };
+        let waiting = Waiting(cx.background_executor.clone());
+        let (window, pane) = (window.into(), made.unwrap());
+        let mut stage = Self { pane, window, cx, _waiting: waiting };
         stage.settle();
         Some(stage)
     }

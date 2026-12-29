@@ -63,10 +63,10 @@ fn it_asks_for_nothing_once_it_is_gone(cx: &mut TestAppContext) {
     stage.keys("escape");
     assert!(switcher(&mut stage).is_none());
     stage.until("nothing is open", |it| it.fake.watches() == 0);
-    let asked = stage.fake.asked().len();
+    let asked = stage.all_asked().len();
     stage.cx.executor().advance_clock(Duration::from_secs(300));
     stage.cx.run_until_parked();
-    assert_eq!(stage.fake.asked().len(), asked);
+    assert_eq!(stage.all_asked().len(), asked);
     assert!(!is_shown(&mut stage));
     // Its key again puts it away as well.
     run(&mut stage, "kubernetes.switch");

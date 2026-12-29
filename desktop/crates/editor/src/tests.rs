@@ -42,6 +42,7 @@ mod vim;
 
 use std::ops::Range;
 use std::path::Path;
+use std::time::Duration;
 
 use gpui::{AppContext as _, Entity, Focusable as _, TestAppContext, VisualTestContext};
 use overterm_platform::{App, Platform};
@@ -54,11 +55,38 @@ pub(crate) const APP: App =
 /// Commands of the text that give the keyboard to something else.
 const LEAVE_THE_TEXT: [&str; 2] = ["editor.characters", "editor.showMenu"];
 
+/// Closes the app when the test is over. `#[gpui::test]` tells it to quit, which
+/// in a test does nothing: its windows would stay for as long as the tests run,
+/// each with its pane, which goes on following folders, and Linux gives a user
+/// 128 watchers. Only the tasks that are left are dropped then: this is one.
+pub(crate) fn closes_after(cx: &TestAppContext) {
+    struct Closes(TestAppContext);
+    impl Drop for Closes {
+        fn drop(&mut self) {
+            self.0.quit();
+        }
+    }
+    // One that a test made for itself has no name, and nobody drops its tasks:
+    // the test closes it.
+    if cx.test_function_name().is_none() {
+        return;
+    }
+    let (closes, never) = (Closes(cx.clone()), Duration::from_secs(u32::MAX.into()));
+    let never = cx.executor().timer(never);
+    let waits = async move {
+        never.await;
+        // A clock that ran this far did so in the middle of the test.
+        std::mem::forget(closes);
+    };
+    cx.foreground_executor().spawn(waits).detach();
+}
+
 /// One in a window of its own, with the keyboard.
 pub(crate) fn with(
     cx: &mut TestAppContext,
     make: impl FnOnce(&mut gpui::Window, &mut gpui::Context<EditorPane>) -> EditorPane,
 ) -> (Entity<EditorPane>, &mut VisualTestContext) {
+    closes_after(cx);
     cx.update(crate::init);
     let cx = cx.add_empty_window();
     let pane = cx.update(|window, cx| {

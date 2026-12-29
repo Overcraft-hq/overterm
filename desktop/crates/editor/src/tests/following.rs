@@ -1,11 +1,13 @@
 //! A file followed through the system's own watching, while others write,
 //! move and delete around it.
 
+use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use gpui::{AppContext as _, Entity, TestAppContext, VisualTestContext};
+use overterm_platform::watch::Watchers;
 
 use super::disk::{Files, asks, look};
 use super::of_file;
@@ -286,4 +288,26 @@ fn the_last_editor_closed_lets_the_folder_go(cx: &mut TestAppContext) {
     // above a watched folder keeps its name.
     let place = tree.top.parent().unwrap();
     until("free", cx, |_| fs::rename(place, place.with_file_name("elsewhere")).is_ok());
+}
+
+thread_local! {
+    /// Of the last test on this thread that left its file open.
+    static LEFT: RefCell<Watchers> = RefCell::default();
+}
+
+#[gpui::test]
+fn one_left_open_at_the_end(cx: &mut TestAppContext) {
+    let tree = Tree::new();
+    let (_pane, _) = tree.open(&tree.file, cx);
+    assert_eq!(tree.followed().len(), 1);
+    LEFT.set(tree.files.platform.watchers().clone());
+}
+
+/// Else every test holds on to what its panes followed, until there is nothing
+/// left to follow with for the last ones.
+#[test]
+fn a_test_that_is_over_follows_nothing() {
+    one_left_open_at_the_end();
+    let left = LEFT.take().roots();
+    assert!(left.is_empty(), "{left:?}");
 }

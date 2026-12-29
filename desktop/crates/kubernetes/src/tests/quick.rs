@@ -47,7 +47,7 @@ fn it_goes_along_with_the_arrows_and_any_other_key_closes_it(cx: &mut TestAppCon
     stage.keys("down");
     stage.until("the card is of the next", |it| of(it) == Some(("desk-2b1".into(), true)));
     stage.until("and drawn", |it| it.cx.debug_bounds("quick").is_some());
-    let asked = stage.fake.asked();
+    let asked = stage.all_asked();
     let of_desk: Vec<_> = asked.iter().filter(|it| it.contains("desk-2b1")).collect();
     assert_eq!(of_desk.len(), 3, "its object, its events and its log, each once: {of_desk:?}");
     assert!(asked.iter().all(|it| !it.contains("desk-2b1/log") || !it.contains("follow")));

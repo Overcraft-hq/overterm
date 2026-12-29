@@ -10,6 +10,7 @@
 //! app to run, and the time is its [`Clock`]'s. A request is given up by dropping
 //! its future.
 
+mod changes;
 mod rules;
 
 use std::collections::HashMap;
@@ -31,7 +32,10 @@ use overterm_net::{Address, Net};
 use overterm_platform::Platform;
 use overterm_platform::process::{Cancel, Environment, Processes};
 
-use crate::{Context, Contexts, Kubectl, Proxy, told};
+use crate::told::Lets;
+use crate::{Context, Contexts, Kubectl, Only, Proxy, told};
+pub use changes::Changing;
+use changes::Reviews;
 use rules::{Leave, Rules, To, Told};
 
 /// The time, and waiting for it.
@@ -51,11 +55,22 @@ pub trait Opens: Send + Sync + 'static {
         prometheus: Option<&Service>,
         cancel: &Cancel,
     ) -> Result<Box<dyn Way>, Problem>;
+
+    /// The same for that one request and nothing else.
+    fn open_only(
+        &self,
+        context: &Context,
+        only: &Only,
+        cancel: &Cancel,
+    ) -> Result<Box<dyn Way>, Problem>;
 }
 
 /// One that is open. It ends when it is dropped, or before.
 pub trait Way: Send + Sync + 'static {
     fn address(&self) -> Address;
+    /// Told the path of each request before it is sent, in the order they are begun: a
+    /// server hears of them in any order, and of one that is given up late or never.
+    fn asks(&self, _path: &str) {}
     fn is_running(&self) -> bool;
     /// How much it has printed by now, and the last of what it printed after so much: why a
     /// sign-in failed.
@@ -82,10 +97,30 @@ impl Opens for Kubectls {
         prometheus: Option<&Service>,
         cancel: &Cancel,
     ) -> Result<Box<dyn Way>, Problem> {
+        self.opens(context, prometheus.map_or(Lets::Cluster, Lets::Prometheus), cancel)
+    }
+
+    fn open_only(
+        &self,
+        context: &Context,
+        only: &Only,
+        cancel: &Cancel,
+    ) -> Result<Box<dyn Way>, Problem> {
+        self.opens(context, Lets::Only(only), cancel)
+    }
+}
+
+impl Kubectls {
+    fn opens(
+        &self,
+        context: &Context,
+        lets: Lets,
+        cancel: &Cancel,
+    ) -> Result<Box<dyn Way>, Problem> {
         let Self { platform, processes, environment, set } = self;
         // Looked for each time: it may have been installed since.
         let kubectl = Kubectl::find(platform, environment, set.as_deref())?;
-        let proxy = Proxy::open(platform, processes, &kubectl, context, prometheus, cancel)?;
+        let proxy = Proxy::open(platform, processes, &kubectl, context, lets, cancel)?;
         Ok(Box::new(proxy))
     }
 }
@@ -185,6 +220,8 @@ struct Inner {
     opens: Arc<dyn Opens>,
     tells: Box<dyn Fn() + Send + Sync>,
     minutes: Arc<Mutex<Minutes<String>>>,
+    /// Whoever has it changes something: one at a time.
+    turn: Arc<futures::lock::Mutex<()>>,
     all: Mutex<All>,
 }
 
@@ -200,6 +237,7 @@ struct All {
     waiting: Vec<oneshot::Sender<()>>,
     /// As it was told last.
     stands: HashMap<String, Stand>,
+    reviews: Reviews,
 }
 
 /// A way that is being opened, for all who want it.
@@ -250,18 +288,20 @@ impl Ways {
             is_new: false,
             waiting: Vec::new(),
             stands: HashMap::new(),
+            reviews: Reviews::default(),
         };
         let (opens, tells) = (Arc::new(opens), Box::new(tells));
-        let minutes = Arc::default();
-        Self(Arc::new(Inner { net, clock, opens, tells, minutes, all: Mutex::new(all) }))
+        let (minutes, turn) = (Arc::default(), Arc::default());
+        Self(Arc::new(Inner { net, clock, opens, tells, minutes, turn, all: Mutex::new(all) }))
     }
 
     /// The contexts are these now. Nobody is asked before they are told. A way that
     /// leads elsewhere than its context does now is closed.
     pub fn tell(&self, contexts: &Contexts) {
-        self.change(|all, _| {
+        self.with(|all, _| {
             let others = all.rules.tell(contexts);
             all.close_all(&others);
+            all.reviews.forget(&others);
         });
     }
 
@@ -285,7 +325,7 @@ impl Ways {
                 drop(there);
                 future::select(sleep, news).await;
                 let Some(there) = ways.upgrade().map(Self) else { return };
-                there.change(|all, now| {
+                there.with(|all, now| {
                     let idle = all.rules.idle(now);
                     all.close(&idle);
                 });
@@ -301,7 +341,7 @@ impl Ways {
     /// Lets what failed be tried again, of one context or of all. A sign-in that
     /// failed is, only when a person asks for it.
     pub fn retry(&self, context: Option<&str>, on: Occasion) {
-        self.change(|all, _| {
+        self.with(|all, _| {
             let closes = all.rules.retry(context, on);
             all.close_all(&closes);
         });
@@ -310,7 +350,7 @@ impl Ways {
     /// The person signs in at a terminal. Nobody asks until they say that they did,
     /// with [`retry`](Self::retry).
     pub fn signs_in_elsewhere(&self, context: &str) {
-        self.change(|all, now| {
+        self.with(|all, now| {
             all.rules.signs_in_elsewhere(context, now);
             all.close_all(&[context.to_owned()]);
         });
@@ -366,8 +406,9 @@ impl Ways {
             }
             let mut asking = ways.enter(context, to, whose).await?;
             let way = asking.way().await?;
-            ways.change(|all, now| all.is_new = all.rules.asks(asking.leave(), now));
+            ways.with(|all, now| all.is_new = all.rules.asks(asking.leave(), now));
             let given_up = GivesUp(overterm_net::Cancel::new());
+            way.asks(&ask.path);
             let transport = asking.transport(way.as_ref(), most);
             let answer = transport.send(request(ask), &given_up.0).await;
             asking.hears(answer, way.as_ref()).await
@@ -387,6 +428,7 @@ impl Ways {
             let mut asking = ways.enter(context, to, whose).await?;
             let way = asking.way().await?;
             let given_up = GivesUp(overterm_net::Cancel::new());
+            way.asks(&ask.path);
             let transport = asking.transport(way.as_ref(), MOST);
             let mut stream = match transport.stream(request(ask), &given_up.0).await {
                 Ok(stream) => stream,
@@ -415,7 +457,7 @@ impl Ways {
     async fn enter(&self, context: Context, to: To, whose: For) -> Result<Asking, Problem> {
         loop {
             let may = |all: &mut All, now| all.rules.may(&context, to.clone(), whose, now);
-            let told = self.change(|all, now| match may(all, now) {
+            let told = self.with(|all, now| match may(all, now) {
                 Told::Goes { leave, closes } => {
                     all.close(&closes);
                     Ok(Ok(leave))
@@ -443,7 +485,7 @@ impl Ways {
         context: &Context,
         leave: &Leave,
     ) -> Result<Result<Arc<dyn Way>, Opened>, Problem> {
-        self.change(|all, _| {
+        self.with(|all, _| {
             if !all.rules.is_held(leave) {
                 return Err(Problem::Closed);
             }
@@ -487,7 +529,7 @@ impl Ways {
         number: u64,
         opened: Result<Box<dyn Way>, Problem>,
     ) -> Result<(), Problem> {
-        self.change(|all, now| {
+        self.with(|all, now| {
             // Nobody waits for it any more, or they wait for another by now.
             if all.opening.get(to).is_none_or(|opening| opening.number != number) {
                 all.closed.extend(opened.ok().map(Arc::from));
@@ -526,7 +568,7 @@ impl Ways {
     }
 
     /// Changes something, then tells those who care for it.
-    fn change<R>(&self, change: impl FnOnce(&mut All, Duration) -> R) -> R {
+    fn with<R>(&self, change: impl FnOnce(&mut All, Duration) -> R) -> R {
         let now = self.now();
         let mut all = self.lock();
         let result = change(&mut all, now);
@@ -619,7 +661,7 @@ impl Asking {
     fn answered(&mut self) {
         let Self { ways, leave, .. } = self;
         let leave = leave.as_mut().expect("handed back only when it is dropped");
-        ways.change(|all, now| {
+        ways.with(|all, now| {
             all.rules.answered(leave, now);
             all.is_new = true;
         });
@@ -628,7 +670,7 @@ impl Asking {
     fn failed(&mut self, problem: &Problem) {
         let Self { ways, leave, .. } = self;
         let leave = leave.as_mut().expect("handed back only when it is dropped");
-        ways.change(|all, now| {
+        ways.with(|all, now| {
             all.rules.failed(leave, problem, now);
             all.is_new = true;
         });
@@ -733,7 +775,7 @@ impl Asking {
 impl Drop for Asking {
     fn drop(&mut self) {
         let Some(leave) = self.leave.take() else { return };
-        self.ways.change(|all, now| {
+        self.ways.with(|all, now| {
             let to = leave.to.clone();
             all.rules.done(leave, now);
             if !all.rules.is_wanted(&to) {

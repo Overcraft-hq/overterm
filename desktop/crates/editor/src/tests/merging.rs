@@ -491,6 +491,9 @@ fn what_is_known_is_what_is_there() {
                 assert_eq!(pane.merging.conflicts, read, "after {step:?} in {:?}", pane.text());
             });
         }
+        // What the pane was waiting for ends when it is next looked at.
+        drop(pane);
         app.quit();
+        app.run_until_parked();
     });
 }
