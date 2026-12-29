@@ -263,6 +263,8 @@ fn nothing_is_read_while_no_page_shows(cx: &mut TestAppContext) {
     stage.passes_by(20);
     assert!(made.is_running());
     made.ends();
+    // A look that was on its way as the page went is still answered.
+    stage.until("it waits", |it| matches!(it.states()[..], [State::Waits(_)]));
     stage.passes_by(20);
     assert_eq!(stage.asked(CART), looks);
     assert!(matches!(stage.states()[..], [State::Waits(_)]));
