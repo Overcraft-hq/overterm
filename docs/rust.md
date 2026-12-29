@@ -1420,6 +1420,9 @@ what is changed in it, and how it goes to a newer version).
   is kept where the vault has its attachments and shown at the caret; one that comes with
   text, as a table's cells do, is pasted as that. Bold, Italic and Toggle Task are any
   Markdown's, with no key of ours, as in the Swift app.
+  A heading folds what is under it, down to the next of its level, by the arrows and the keys
+  that fold any block (`folds.rs::sections`), in Live Preview too; as with any fold, what is
+  typed on its line opens it.
   Where the pointer rests on a link, a glance says where it goes: a note's first lines or its
   section, as it is being written where it is open, or the lines around a place in the code.
   F12 and a press with the link key follow it. A place is a path with a folder or a line,

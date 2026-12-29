@@ -17,6 +17,7 @@ use overterm_text::Rope;
 
 use super::changes::dispatch;
 use super::completing::{list, put};
+use super::folding::hidden;
 use super::{of_text, select, shown};
 use crate::{EditorEvent, EditorPane, NoteHelp, Offer, Options};
 
@@ -221,4 +222,35 @@ fn a_link_is_told_of_and_followed(cx: &mut TestAppContext) {
     put(&pane, "pro|se", cx);
     dispatch("editor.goToDefinition", cx);
     assert!(heard.borrow().is_empty());
+}
+
+/// A heading's arrow and the folding keys take what is under it, in Live Preview too; a
+/// change above leaves it so.
+#[gpui::test]
+fn a_heading_folds_what_is_under_it(cx: &mut TestAppContext) {
+    let (pane, cx) = note(cx);
+    let text = "so\n# A\none\n## B\ntwo|\n# C\nthree";
+    for is_live in [false, true] {
+        cx.update(|window, cx| {
+            pane.update(cx, |pane, cx| pane.set_live_preview(is_live, window, cx));
+        });
+        put(&pane, text, cx);
+        dispatch("editor.fold", cx);
+        assert_eq!(hidden(&pane, cx), [4], "live: {is_live}");
+        dispatch("editor.fold", cx);
+        assert_eq!(hidden(&pane, cx), [2, 3, 4]);
+        select(&pane, &[0..0], cx);
+        cx.simulate_input("x");
+        cx.simulate_keystrokes("enter");
+        assert_eq!(hidden(&pane, cx), [3, 4, 5]);
+        dispatch("editor.unfoldAll", cx);
+        assert!(hidden(&pane, cx).is_empty());
+        put(&pane, text, cx);
+        dispatch("editor.foldAll", cx);
+        assert_eq!(hidden(&pane, cx), [2, 3, 4, 6]);
+        dispatch("editor.unfoldAll", cx);
+    }
+    pane.update(cx, |pane, cx| pane.set_note(None, cx));
+    dispatch("editor.foldAll", cx);
+    assert!(hidden(&pane, cx).is_empty(), "a text of no vault folds as any other");
 }

@@ -23,7 +23,7 @@ use crate::look::Look;
 use crate::pane::{EditorEvent, EditorPane};
 
 /// A note longer than this is as it is written: all of it is read at every key.
-const LONGEST: usize = PIECE;
+pub(crate) const LONGEST: usize = PIECE;
 
 #[derive(Default)]
 pub(crate) struct Live {
