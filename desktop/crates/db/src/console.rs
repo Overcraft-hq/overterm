@@ -27,6 +27,7 @@ use gpui::{
 };
 use overterm_database::connection::{Connection, Kind};
 use overterm_database::history::Recorded;
+use overterm_database::observability::{Payload, Refresh, TimeRange};
 use overterm_database::result::QueryResult;
 use overterm_database::row_count::{self, Outcome};
 use overterm_database::{parameters, transactions};
@@ -37,6 +38,7 @@ use overterm_window::{ChromeTheme, Confirmation, Workspace, push};
 use crate::grid::{self, Grid, GridEvent};
 use crate::history::{HistoryEvent, HistoryView, clipboard};
 use crate::hub::Databases;
+use crate::observe::{Observed, ObservedEvent};
 use crate::row::{RowEvent, RowSheet};
 use crate::session::{Ran, Session, State};
 use crate::statements;
@@ -113,6 +115,14 @@ pub struct Console {
     pub shows_history: bool,
     /// A Kafka topic followed in the result's place (TAIL).
     pub tail: Option<crate::tail::Tail>,
+    /// What a Prometheus, Loki or Tempo query gave back, drawn in the
+    /// result's place.
+    pub observed: Option<(Entity<Observed>, Subscription)>,
+    /// The window of time those queries look at (Swift's session `range`).
+    pub range: TimeRange,
+    /// How often a graph is asked again while the console shows (Prometheus).
+    pub refresh: Refresh,
+    refreshing: Option<Task<()>>,
     /// A Redis database's keys in the console's place.
     pub keys: Option<(Entity<crate::redis::RedisKeys>, Subscription)>,
     pub shows_keys: bool,
@@ -130,6 +140,15 @@ pub struct Console {
     hub: WeakEntity<Databases>,
     _hears: Vec<Subscription>,
 }
+
+/// What a console asks of the page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConsoleEvent {
+    /// A trace by its id, in a Tempo connection's console.
+    OpenTrace(String),
+}
+
+impl gpui::EventEmitter<ConsoleEvent> for Console {}
 
 /// A console's file: `<name> — <its id's first 8>.sql`, as Swift names it.
 pub fn file_name(connection: &Connection) -> String {
@@ -211,6 +230,10 @@ impl Console {
             keys: None,
             shows_keys: false,
             tail: None,
+            observed: None,
+            range: TimeRange::H1,
+            refresh: Refresh::Off,
+            refreshing: None,
             naming: None,
             asking: None,
             values: HashMap::new(),
@@ -697,11 +720,31 @@ impl Console {
         let limit = self.wishes.row_limit;
         self.status = Some(("Running…".into(), false));
         let ran_statement = statement.clone();
-        let sent = self.session.update(cx, |it, cx| {
-            it.run(statement, limit, cx, move |ran, cx| {
-                let _ = console.update(cx, |it, cx| it.answered(ran_statement, ran, cx));
+        let sent = if self.connection.kind.is_observability() {
+            let asked = (limit, self.range, now());
+            self.session.update(cx, |it, cx| {
+                it.observe(statement, asked, cx, move |ran, payload, cx| {
+                    let _ = console.update(cx, |it, cx| {
+                        it.answered(ran_statement, ran, payload, asked, true, cx);
+                    });
+                })
             })
-        });
+        } else {
+            self.session.update(cx, |it, cx| {
+                it.run(statement, limit, cx, move |ran, cx| {
+                    let _ = console.update(cx, |it, cx| {
+                        it.answered(
+                            ran_statement,
+                            ran,
+                            None,
+                            (limit, TimeRange::H1, 0.0),
+                            true,
+                            cx,
+                        );
+                    });
+                })
+            })
+        };
         if !sent {
             self.pending.clear();
             self.status = Some(("The connection isn't open.".into(), true));
@@ -767,13 +810,30 @@ impl Console {
         });
     }
 
-    fn answered(&mut self, statement: String, ran: Ran, cx: &mut Context<Self>) {
-        self.note(&statement, &ran, cx);
-        // Another run: a topic followed is let go.
+    /// `recorded`: into the history — a refresh isn't.
+    fn answered(
+        &mut self,
+        statement: String,
+        ran: Ran,
+        payload: Option<Payload>,
+        (_, range, now): (usize, TimeRange, f64),
+        recorded: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if recorded {
+            self.note(&statement, &ran, cx);
+        }
+        // Another run: a topic followed is let go, lines followed too.
         if let Some(tail) = &mut self.tail {
             tail.stop(cx);
         }
         self.tail = None;
+        if !matches!(ran, Ran::Failed(_)) || recorded {
+            self.observed = None;
+        }
+        if let (Ran::Answered(_), Some(payload)) = (&ran, payload) {
+            self.show_observed(statement.clone(), payload, (range.window(now), range.step()), cx);
+        }
         match ran {
             Ran::Answered(result) => {
                 self.status = Some((grid::words(&result), false));
@@ -801,6 +861,207 @@ impl Console {
             }
         }
         cx.notify();
+    }
+
+    /// What the query gave back, drawn once the window is at hand (its log's
+    /// field is made in it).
+    fn show_observed(
+        &mut self,
+        statement: String,
+        payload: Payload,
+        axis: ((f64, f64), i64),
+        cx: &mut Context<Self>,
+    ) {
+        let Some(opened) = self.session.read(cx).opened() else { return };
+        let (theme, handle, console) = (self.theme, self.handle, cx.weak_entity());
+        cx.defer(move |cx| {
+            let _ = handle.update(cx, |_, window, cx| {
+                let _ = console.update(cx, |it, cx| {
+                    let grid = it.grid.clone();
+                    let view = cx.new(|cx| {
+                        Observed::new(payload, statement, axis, opened, grid, theme, window, cx)
+                    });
+                    let hears = cx.subscribe(&view, Self::observed_said);
+                    it.observed = Some((view, hears));
+                    it.restart_refresh(cx);
+                    cx.notify();
+                });
+            });
+        });
+    }
+
+    fn observed_said(
+        &mut self,
+        _: Entity<Observed>,
+        event: &ObservedEvent,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            ObservedEvent::OpenTrace(id) => {
+                if self.connection.kind == Kind::Tempo {
+                    self.send(vec![id.clone()], cx);
+                } else {
+                    // A Loki line's trace: Tempo's console, where there is one.
+                    cx.emit(ConsoleEvent::OpenTrace(id.clone()));
+                }
+            }
+            ObservedEvent::Zoom(start, end) => {
+                self.range = TimeRange::between(*start, *end);
+                self.again(cx);
+            }
+        }
+    }
+
+    /// The window of time picked: what is shown asked again over it.
+    pub fn set_range(&mut self, range: TimeRange, cx: &mut Context<Self>) {
+        if self.range == range {
+            return;
+        }
+        self.range = range;
+        self.again(cx);
+    }
+
+    pub fn set_refresh(&mut self, refresh: Refresh, cx: &mut Context<Self>) {
+        self.refresh = refresh;
+        self.restart_refresh(cx);
+        cx.notify();
+    }
+
+    /// The window of time, and how often a graph is asked again: buttons
+    /// that open their menus, on a Prometheus, Loki or Tempo console.
+    fn time_buttons(&self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+        let kind = self.connection.kind;
+        if !kind.is_observability() {
+            return Vec::new();
+        }
+        let theme = self.theme;
+        let zone = jiff::tz::TimeZone::system();
+        let mut buttons = vec![
+            push(format!("{} ▾", self.range.title(&zone)), false, &theme)
+                .debug_selector(|| "time range".into())
+                .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                    let console = cx.weak_entity();
+                    let zone = jiff::tz::TimeZone::system();
+                    let mut entries: Vec<overterm_window::Entry> = TimeRange::ALL
+                        .into_iter()
+                        .map(|range| {
+                            let console = console.clone();
+                            overterm_window::MenuItem::new(range.title(&zone), move |_, cx| {
+                                let _ = console.update(cx, |it, cx| it.set_range(range, cx));
+                            })
+                            .checked(this.range == range)
+                            .into()
+                        })
+                        .collect();
+                    if this.range.is_custom() {
+                        let words = this.range.title(&zone);
+                        entries.push(overterm_window::Entry::Line);
+                        entries.push(
+                            overterm_window::MenuItem::new(words, |_, _| {}).checked(true).into(),
+                        );
+                    }
+                    this.open_menu(entries, event.position(), window, cx);
+                }))
+                .into_any_element(),
+        ];
+        if kind == Kind::Prometheus {
+            let words = match self.refresh {
+                Refresh::Off => "Refresh: Off ▾".to_owned(),
+                refresh => format!("{} ▾", refresh.title()),
+            };
+            buttons.push(
+                push(words, false, &theme)
+                    .debug_selector(|| "refresh every".into())
+                    .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                        let console = cx.weak_entity();
+                        let entries = Refresh::ALL
+                            .into_iter()
+                            .map(|refresh| {
+                                let console = console.clone();
+                                overterm_window::MenuItem::new(refresh.title(), move |_, cx| {
+                                    let _ =
+                                        console.update(cx, |it, cx| it.set_refresh(refresh, cx));
+                                })
+                                .checked(this.refresh == refresh)
+                                .into()
+                            })
+                            .collect();
+                        this.open_menu(entries, event.position(), window, cx);
+                    }))
+                    .into_any_element(),
+            );
+        }
+        buttons
+    }
+
+    fn open_menu(
+        &self,
+        entries: Vec<overterm_window::Entry>,
+        at: gpui::Point<gpui::Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let _ = self.window.update(cx, |it, cx| it.open_menu(entries, at, window, cx));
+    }
+
+    /// The statement shown, run again — into the history, as a person asked.
+    fn again(&mut self, cx: &mut Context<Self>) {
+        let statement = self.grid.as_ref().map(|it| it.read(cx).statement.clone());
+        let statement = statement.filter(|it| !it.trim().is_empty());
+        match statement {
+            Some(statement) => self.send(vec![statement], cx),
+            None => cx.notify(),
+        }
+    }
+
+    /// Whether the graph shown is asked again now (Swift's `refreshes`):
+    /// on screen, Prometheus's, a window up to now, a graph shown.
+    pub fn refreshes(&self, cx: &gpui::App) -> bool {
+        self.is_shown
+            && self.refresh.seconds().is_some()
+            && self.connection.kind == Kind::Prometheus
+            && !self.range.is_custom()
+            && self.observed.as_ref().is_some_and(|(it, _)| it.read(cx).is_series())
+    }
+
+    fn restart_refresh(&mut self, cx: &mut Context<Self>) {
+        self.refreshing = None;
+        let (true, Some(seconds)) = (self.refreshes(cx), self.refresh.seconds()) else { return };
+        let every = std::time::Duration::from_secs(seconds.unsigned_abs());
+        self.refreshing = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(every).await;
+                let going = this.update(cx, |this, cx| {
+                    if !this.refreshes(cx) {
+                        return false;
+                    }
+                    if !this.is_running(cx) && this.pending.is_empty() {
+                        this.reread(cx);
+                    }
+                    true
+                });
+                if !matches!(going, Ok(true)) {
+                    return;
+                }
+            }
+        }));
+    }
+
+    /// The graph asked again, quietly: not into the history.
+    fn reread(&mut self, cx: &mut Context<Self>) {
+        let Some(statement) = self.grid.as_ref().map(|it| it.read(cx).statement.clone()) else {
+            return;
+        };
+        let console = cx.weak_entity();
+        let asked = (self.wishes.row_limit, self.range, now());
+        let ran_statement = statement.clone();
+        self.session.update(cx, |it, cx| {
+            it.observe(statement, asked, cx, move |ran, payload, cx| {
+                let _ = console.update(cx, |it, cx| {
+                    it.answered(ran_statement, ran, payload, asked, false, cx);
+                });
+            })
+        });
     }
 
     /// Whether the result's rows can be edited, found off the interface's
@@ -1130,7 +1391,11 @@ impl Console {
 
     /// On screen or not: the Server page reads only while it is.
     pub fn set_shown(&mut self, is_shown: bool, cx: &mut Context<Self>) {
+        let was = self.is_shown;
         self.is_shown = is_shown;
+        if was != is_shown {
+            self.restart_refresh(cx);
+        }
         let reads = is_shown && self.shows_server;
         if let Some(server) = &self.server {
             server.update(cx, |it, cx| it.set_shown(reads, cx));
@@ -1212,6 +1477,9 @@ impl Console {
         if let Some((keys, _)) = &self.keys {
             keys.update(cx, |it, cx| it.apply(theme, cx));
         }
+        if let Some((observed, _)) = &self.observed {
+            observed.update(cx, |it, cx| it.apply(theme, cx));
+        }
         if let Some(grid) = &self.grid {
             grid.update(cx, |it, cx| {
                 it.theme = *theme;
@@ -1279,6 +1547,7 @@ impl Render for Console {
                 self.connection.read_only.then(|| div().text_color(theme.text3).child("read-only")),
             )
             .child(div().flex_1())
+            .children(self.time_buttons(cx))
             .children(self.connection.kind.is_redis().then(|| {
                 let words = if self.shows_keys { "Console" } else { "Keys" };
                 push(words, false, &theme)
@@ -1379,6 +1648,10 @@ impl Render for Console {
                             .children(stop),
                     )
                     .child(div().flex_1().min_h_0().child(tail.pane.clone()))
+            }
+            (None, _) if self.observed.is_some() => {
+                let observed = self.observed.as_ref().map(|(it, _)| it.clone());
+                div().flex_1().min_h_0().children(observed)
             }
             (None, Some(grid)) => div().flex_1().min_h_0().child(grid.clone()),
             (None, None) => div().flex_1(),
@@ -1525,4 +1798,11 @@ impl Render for Console {
             .children(edits)
             .child(result)
     }
+}
+
+/// Seconds since 1970.
+fn now() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |it| it.as_secs_f64())
 }

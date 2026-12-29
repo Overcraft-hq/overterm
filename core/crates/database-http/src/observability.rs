@@ -432,6 +432,11 @@ impl Driver for Observability {
         Box::pin(async move { self.http.close() })
     }
 
+    /// For the page's own window of time, Live and the trace's waterfall.
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
     /// Over the last hour.
     fn execute<'a>(&'a self, sql: &'a str, limit: usize) -> Answer<'a, QueryResult> {
         Box::pin(async move { Ok(self.observe(sql, limit, TimeRange::H1, now()).await?.result) })

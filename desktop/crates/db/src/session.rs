@@ -10,9 +10,11 @@ use std::time::Instant;
 use gpui::{AppContext as _, Context, Task, WeakEntity};
 use overterm_database::completion::{CatalogColumn, CatalogTable};
 use overterm_database::connection::Connection;
+use overterm_database::observability::{Payload, TimeRange};
 use overterm_database::result::{DatabaseError, QueryResult};
 use overterm_database::store::Store;
 use overterm_database_drivers::{Drivers, Opened, Secrets};
+use overterm_database_http::observability::Observability;
 
 use crate::hub::{Databases, secrets_of};
 
@@ -225,6 +227,51 @@ impl Session {
         cx: &mut Context<Self>,
         then: impl FnOnce(Ran, &mut gpui::App) + 'static,
     ) -> bool {
+        self.run_with(
+            move |opened| async move {
+                opened.driver.execute(&sql, limit).await.map(|result| (result, None))
+            },
+            cx,
+            move |ran, _, cx| then(ran, cx),
+        )
+    }
+
+    /// A Prometheus, Loki or Tempo query over `range` as of `now`: its rows,
+    /// and what they were made from for the result's view (Swift's
+    /// `execute(_:limit:range:)`). Another driver answers as [`Session::run`].
+    pub fn observe(
+        &mut self,
+        sql: String,
+        (limit, range, now): (usize, TimeRange, f64),
+        cx: &mut Context<Self>,
+        then: impl FnOnce(Ran, Option<Payload>, &mut gpui::App) + 'static,
+    ) -> bool {
+        self.run_with(
+            move |opened| async move {
+                let driver =
+                    opened.driver.as_any().and_then(|it| it.downcast_ref::<Observability>());
+                match driver {
+                    Some(driver) => driver
+                        .observe(&sql, limit, range, now)
+                        .await
+                        .map(|it| (it.result, it.payload)),
+                    None => opened.driver.execute(&sql, limit).await.map(|it| (it, None)),
+                }
+            },
+            cx,
+            then,
+        )
+    }
+
+    fn run_with<F>(
+        &mut self,
+        work: impl FnOnce(Arc<Opened>) -> F + Send + 'static,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(Ran, Option<Payload>, &mut gpui::App) + 'static,
+    ) -> bool
+    where
+        F: Future<Output = Result<(QueryResult, Option<Payload>), DatabaseError>> + Send,
+    {
         let Some(opened) = self.opened.clone() else { return false };
         if self.is_running {
             return false;
@@ -232,23 +279,23 @@ impl Session {
         self.is_running = true;
         cx.notify();
         let started = Instant::now();
-        let work = cx.background_spawn(async move { opened.driver.execute(&sql, limit).await });
+        let work = cx.background_spawn(async move { work(opened).await });
         self.running = Some(cx.spawn(async move |this, cx| {
-            let ran = match work.await {
-                Ok(mut result) => {
+            let (ran, payload) = match work.await {
+                Ok((mut result, payload)) => {
                     if result.duration.is_zero() {
                         result.duration = started.elapsed();
                     }
-                    Ran::Answered(result)
+                    (Ran::Answered(result), payload)
                 }
-                Err(error) => Ran::Failed(error),
+                Err(error) => (Ran::Failed(error), None),
             };
             let _ = this.update(cx, |this, cx| {
                 this.is_running = false;
                 this.running = None;
                 cx.notify();
             });
-            cx.update(|cx| then(ran, cx));
+            cx.update(|cx| then(ran, payload, cx));
         }));
         true
     }
