@@ -4286,6 +4286,11 @@ cluster, kind and namespaces it looks at.
 - **What was read is handed on**: lines of a log that were picked (a click, ⇧ click for all as
   far as there) go to an agent by ⌘L, and what an agent would be told of an object goes into
   today's note from its row's menu, asked first and masked as it is for an agent.
+- **A saved command runs on a row**: one of the Snippets that names `${pod}`, `${container}`,
+  `${namespace}`, `${context}`, `${name}` or `${kind}` is in the menu of the rows it fits, filled
+  from the row and quoted as the terminal's own shell has it (`overterm-kube-detail`'s
+  `snippet`), and runs in a tab pinned to that context. On production its line is asked first,
+  each time.
 - **What is checked out is followed until it has got there**: beside each that deploys the
   checkout's manifests and hasn't applied its commit, Follow until `<commit>` asks for that
   object alone every ten seconds, for half an hour (`lands`, `follows`). The tab it began in is

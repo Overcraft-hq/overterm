@@ -131,6 +131,8 @@ pub enum Prompt {
     Folder,
     /// What a filter is to be called.
     Filter(String),
+    /// The next value that a saved command wants.
+    Snippet(Box<crate::snippets::Fills>),
 }
 
 /// A list that is followed.
@@ -218,6 +220,8 @@ pub struct Page {
     pub listing: Listing<RowId, ColumnId>,
     pub shares: Shares,
     pub volumes: Volumes,
+    /// The person's saved commands, one list for the app.
+    pub snippets: Entity<overterm_snippets_view::Kept>,
     /// What is read for an agent goes into a note instead.
     pub told_is_kept: bool,
     /// One kind of all pinned contexts, while that shows.
@@ -282,6 +286,8 @@ impl Page {
         let filters = cx.new(|cx| Field::new("Filter", cx));
         let log_filters = cx.new(|cx| Field::new("Filter the log", cx));
         editing::known(cx.weak_entity(), cx);
+        let snippets = overterm_snippets::file(clusters.read(cx).platform().folders());
+        let snippets = overterm_snippets_view::kept(snippets, cx);
         let own = cx.entity_id();
         // A window that is closed asks for nothing more.
         cx.on_release(move |this, cx| {
@@ -324,6 +330,7 @@ impl Page {
             view: View::default(),
             shares: Shares::default(),
             volumes: Volumes::default(),
+            snippets,
             told_is_kept: false,
             everywhere: None,
             listing: Listing::new(Vec::new()),
@@ -1365,6 +1372,7 @@ impl Page {
             Choice::Elsewhere { context, namespace } => {
                 self.compare(context, namespace, window, cx)
             }
+            Choice::Fills(fills, name) => self.fills_container(*fills, name, window, cx),
             Choice::Here(what, it) => self.container_here(what, *it, window, cx),
             Choice::Container(entry, name) => {
                 self.enter_container(*entry, Some(name), window, cx);

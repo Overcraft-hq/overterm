@@ -55,7 +55,8 @@ impl Shell {
         Some(line)
     }
 
-    fn word(self, word: &str) -> Option<String> {
+    /// One word, so that it stays one and means nothing. None as [`Shell::line`] has it.
+    pub fn word(self, word: &str) -> Option<String> {
         if self == Self::Posix {
             return Some(quoted(word));
         }

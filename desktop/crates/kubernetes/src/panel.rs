@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use gpui::{AnyView, App, Context, Entity, FocusHandle, Task, Window, prelude::*};
 use overterm_database::guess::Guess;
+use overterm_kube_detail::snippet::Filled;
 use overterm_layout::SavedPin;
 use overterm_window::{
     About, ChromeTheme, Front, Icon, Panel, PanelCommand, Row, Stands, Workspace,
@@ -56,10 +57,17 @@ pub enum Typed {
         folder: Option<PathBuf>,
         /// Where that is, for the terminal's bar and for the next time: [`Clusters::pins`].
         pin: Box<SavedPin>,
-        /// What `kubectl` is told there at once, each word as it is. It goes on being pinned
-        /// after that.
-        kubectl: Option<Vec<String>>,
+        /// What runs there at once. It goes on being pinned after that.
+        does: Option<Does>,
     },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Does {
+    /// `kubectl` with these words, each as it is.
+    Kubectl(Vec<String>),
+    /// A command of the person's, filled in as the shell there writes its words.
+    Line(Filled),
 }
 
 /// Opens it and types there.

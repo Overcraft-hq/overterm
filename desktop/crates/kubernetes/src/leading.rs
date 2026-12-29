@@ -81,7 +81,7 @@ impl Page {
     }
 
     /// The chosen object, read once; then `does` with it, where the page is still there.
-    fn with_object(
+    pub fn with_object(
         &mut self,
         place: Place,
         window: &mut Window,

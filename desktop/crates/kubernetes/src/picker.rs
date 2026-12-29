@@ -14,6 +14,7 @@ use overterm_kube_rows::scope::Scope;
 use overterm_search::fuzzy_score;
 
 use crate::leading::Here;
+use crate::snippets::Fills;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Of {
@@ -39,6 +40,8 @@ pub enum Choice {
     Container(Box<Entry>, String),
     /// One whose image is wanted here.
     Here(Here, Box<Container>),
+    /// One that a saved command wants.
+    Fills(Box<Fills>, String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -231,6 +234,27 @@ impl Picker {
             note: None,
             checked,
             all,
+            query: String::new(),
+            index: 0,
+        }
+    }
+
+    /// Containers by their names, the one first that `kubectl` would take.
+    pub fn names(all: &[String], choice: impl Fn(&String) -> Choice) -> Self {
+        let item = |name: &String| Item {
+            choice: choice(name),
+            title: name.clone(),
+            detail: String::new(),
+            is_typed: false,
+            is_production: false,
+        };
+        let (checked, known) = Default::default();
+        Self {
+            of: Of::Containers,
+            items: all.iter().map(item).collect(),
+            note: None,
+            checked,
+            all: known,
             query: String::new(),
             index: 0,
         }

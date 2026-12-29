@@ -33,7 +33,7 @@ use overterm_window::{
 
 use crate::catalog::{Catalog, Section};
 use crate::page::{Over, Page};
-use crate::panel::Typed;
+use crate::panel::{Does, Typed};
 use crate::picker::Of;
 use crate::rail::Rail;
 use crate::{Clusters, KUBERNETES, Kubernetes, KubernetesRail, Options, clusters};

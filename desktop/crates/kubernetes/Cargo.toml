@@ -39,6 +39,9 @@ overterm-search = { path = "../../../core/crates/search" }
 overterm-settings = { path = "../../../core/crates/settings" }
 # What an object's text is written in.
 overterm-syntax = { path = "../../../core/crates/syntax" }
+# The person's saved commands, for those about an object.
+overterm-snippets = { path = "../../../core/crates/snippets" }
+overterm-snippets-view = { path = "../snippets" }
 overterm-window = { path = "../window" }
 serde.workspace = true
 serde_json.workspace = true

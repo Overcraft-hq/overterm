@@ -108,7 +108,7 @@ fn a_terminal_goes_to_a_context_by_a_file_with_no_credential(cx: &mut TestAppCon
     stage.keys("enter");
     stage.until("it is opened", |it| it.host.typed.borrow().len() == 1);
     let typed = stage.host.typed.borrow()[0].clone();
-    let Typed::Kubeconfig { value, folder: None, kubectl: None, .. } = typed else {
+    let Typed::Kubeconfig { value, folder: None, does: None, .. } = typed else {
         panic!("{typed:?}")
     };
     let first = std::env::split_paths(&value).next().unwrap();

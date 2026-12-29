@@ -6211,6 +6211,8 @@ dependencies = [
  "overterm-resource-list",
  "overterm-search",
  "overterm-settings",
+ "overterm-snippets",
+ "overterm-snippets-view",
  "overterm-syntax",
  "overterm-terminal",
  "overterm-window",

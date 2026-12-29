@@ -35,6 +35,7 @@ pub mod reach;
 pub mod rollout;
 pub mod runs;
 pub mod schedule;
+pub mod snippet;
 pub mod tab;
 pub mod tree;
 pub mod versions;

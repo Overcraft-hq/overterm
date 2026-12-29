@@ -33,7 +33,7 @@ use overterm_field::here;
 use overterm_files::{FILES, Files};
 use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, Shown, TabInfo};
-use overterm_kubernetes::{KUBERNETES, KUBERNETES_RAIL, Kubernetes, KubernetesRail, Typed};
+use overterm_kubernetes::{Does, KUBERNETES, KUBERNETES_RAIL, Kubernetes, KubernetesRail, Typed};
 use overterm_layout::{
     Aside, FilePlace, Opening, PaneId, SavedAgent, SavedPin, Session, Sidebar, TabId,
 };
@@ -387,11 +387,10 @@ impl Host for Editing {
                     let opens = opens.clone();
                     window.defer(cx, move |window, cx| opens.open(&address, window, cx));
                 }
-                Typed::Kubeconfig { value, folder, pin, kubectl } => {
+                Typed::Kubeconfig { value, folder, pin, does } => {
                     let folder = folder.unwrap_or_else(|| home.clone());
-                    let then = kubectl.map(|it| ("kubectl", it));
                     let set = ("KUBECONFIG", value);
-                    if let Some(terminal) = set_in(workspace, folder, set, then, window, cx) {
+                    if let Some(terminal) = set_in(workspace, folder, set, does, window, cx) {
                         clusters.update(cx, |it, cx| it.pins(&terminal, *pin, cx));
                     }
                 }
@@ -858,13 +857,12 @@ pub fn type_in(
 }
 
 /// A new terminal with a variable set in it, in the words of its own shell and once that has
-/// read the person's files, which may set the same one. `then` runs there at once: a program
-/// and its words.
+/// read the person's files, which may set the same one. `then` runs there at once.
 fn set_in(
     workspace: &mut Workspace,
     folder: PathBuf,
     (name, value): (&'static str, String),
-    then: Option<(&'static str, Vec<String>)>,
+    then: Option<Does>,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) -> Option<Entity<TerminalPane>> {
@@ -920,15 +918,15 @@ fn told_in(
 }
 
 /// One line for both: what comes after the program ends has the variable too.
-fn set_and_run(
-    shell: &str,
-    name: &str,
-    value: &str,
-    then: Option<&(&str, Vec<String>)>,
-) -> Option<String> {
+fn set_and_run(shell: &str, name: &str, value: &str, then: Option<&Does>) -> Option<String> {
     let set = variable(shell, name, value)?;
-    let Some((program, words)) = then else { return Some(set) };
-    Some(format!("{set}; {}", Shell::named(shell)?.line(&[], program, words)?))
+    let shell = Shell::named(shell)?;
+    let line = match then {
+        None => return Some(set),
+        Some(Does::Kubectl(words)) => shell.line(&[], "kubectl", words)?,
+        Some(Does::Line(filled)) => filled.line(|it| shell.word(it))?,
+    };
+    Some(format!("{set}; {line}"))
 }
 
 /// The line that sets a variable for all that `shell` starts after it. None: nobody here

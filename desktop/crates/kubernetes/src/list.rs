@@ -306,6 +306,9 @@ impl Lists for Page {
                 });
                 entries.push(follow.into());
             }
+            if let Some(place) = self.place_of_row(&chosen[0]) {
+                entries.extend(self.snippet_entries(&place, cx));
+            }
             entries.push(Entry::Line);
         }
         // What isn't there yet is there to be read, and why.

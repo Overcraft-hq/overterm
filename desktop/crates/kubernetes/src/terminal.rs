@@ -19,7 +19,7 @@ use overterm_window::{Confirmation, Corner, Word, WordIs};
 use crate::changing::{BUSY, OFF, ONE, WRITTEN, in_context, namespace};
 use crate::clusters::Clusters;
 use crate::page::{Over, Page, Prompt};
-use crate::panel::Typed;
+use crate::panel::{Does, Typed};
 use crate::picker::Picker;
 
 const NO_POD: &str = "Only a pod has a terminal of its own: open one of its pods.";
@@ -237,10 +237,7 @@ impl Page {
         };
         // Where one looks at one namespace of it, that is the one that is meant.
         let shown = self.looks.as_ref().filter(|it| it.context.name == context);
-        let alone = shown.and_then(|it| {
-            let mut names = it.scope.names();
-            names.next().filter(|_| names.next().is_none()).map(ToOwned::to_owned)
-        });
+        let alone = shown.and_then(|_| self.namespace_alone());
         let namespace = alone.or_else(|| found.opens_in().map(ToOwned::to_owned));
         if !found.is_as_production() {
             return self.open_terminal(found, namespace, None, window, cx);
@@ -403,6 +400,12 @@ impl Page {
                     cx.notify();
                 }
             }
+            Prompt::Snippet(fills) => {
+                let mut fills = (**fills).clone();
+                fills.takes(typed);
+                self.close_over(window, cx);
+                self.fills(fills, window, cx);
+            }
             Prompt::Namespace => match is_namespace(&typed) {
                 true => {
                     self.close_over(window, cx);
@@ -468,16 +471,22 @@ impl Page {
     ) {
         let words = entry.words(container.as_deref());
         let Entry { context, place, inside, .. } = entry;
-        self.open_terminal(context, place.namespace, Some((inside, words)), window, cx);
+        self.open_terminal(
+            context,
+            place.namespace,
+            Some((Some(inside), Does::Kubectl(words))),
+            window,
+            cx,
+        );
     }
 
     /// `asked`: the context as it was when the person wanted it. Another that has its name by
-    /// now isn't what they said yes to. `goes`: what `kubectl` does in it at once.
-    fn open_terminal(
+    /// now isn't what they said yes to. `goes`: what runs in it at once.
+    pub fn open_terminal(
         &mut self,
         asked: Context,
         namespace: Option<String>,
-        goes: Option<(Inside, Vec<String>)>,
+        goes: Option<(Option<Inside>, Does)>,
         window: &mut Window,
         cx: &mut Cx<Self>,
     ) {
@@ -495,7 +504,7 @@ impl Page {
                 format!("{} Or it is marked as another. Pick it again.", asked.moved())
             })?;
             // The setting may have come meanwhile.
-            if let Some(why) = goes.as_ref().and_then(|it| it.0.refused(&context)) {
+            if let Some(why) = goes.as_ref().and_then(|it| it.0?.refused(&context)) {
                 return Err(why.into());
             }
             let to = Box::new(pin_to(&context, namespace.as_deref()));
@@ -507,8 +516,8 @@ impl Page {
                 Ok(Pin { folder, ..pin })
             });
             let (value, folder) = value_of(written.await)?;
-            let kubectl = goes.map(|it| it.1);
-            Ok::<_, String>(Typed::Kubeconfig { value, folder, pin: to, kubectl })
+            let does = goes.map(|it| it.1);
+            Ok::<_, String>(Typed::Kubeconfig { value, folder, pin: to, does })
         });
         let (types, workspace) = (self.types.clone(), self.window.clone());
         cx.spawn_in(window, async move |this, cx| {
@@ -590,6 +599,7 @@ impl Prompt {
             Self::Namespace => "New Namespace".into(),
             Self::Folder => "Go to Folder".into(),
             Self::Filter(_) => "Save This Filter".into(),
+            Self::Snippet(fills) => format!("Run “{}”", fills.name),
         }
     }
 
@@ -601,6 +611,7 @@ impl Prompt {
             Self::Image(_, None) => "The image of a container that joins the pod".into(),
             Self::Namespace => "Its name".into(),
             Self::Folder => "A path in the container".into(),
+            Self::Snippet(fills) => format!("Its {}, as it is typed", fills.wanted()),
             Self::Filter(filter) => format!("A name for {filter}, with its list and namespaces"),
         }
     }
