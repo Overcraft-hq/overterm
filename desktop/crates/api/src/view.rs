@@ -568,6 +568,7 @@ impl RequestView {
 
     fn parts(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = self.theme;
+        let can_send = self.is_grpc() && self.grpc_can_send(cx);
         let parts: Vec<AnyElement> = self
             .shown
             .iter()
@@ -579,6 +580,26 @@ impl RequestView {
                 };
                 let header = (!title.is_empty())
                     .then(|| div().text_size(px(11.0)).text_color(theme.text3).child(title));
+                // An open stream's message: sent with its own Send.
+                let sends = crate::form::grpc_message_index(shown.block())
+                    .filter(|_| can_send)
+                    .map(|index| {
+                        let name = self.file.grpc_messages().get(index).map(|it| it.name.clone());
+                        div()
+                            .flex()
+                            .items_center()
+                            .text_size(px(11.0))
+                            .text_color(theme.text3)
+                            .child(div().flex_1().child(name.unwrap_or_default()))
+                            .child(
+                                push("Send", false, &theme)
+                                    .debug_selector(move || format!("grpc send {index}"))
+                                    .h(px(20.0))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.send_grpc_message(index, cx)
+                                    })),
+                            )
+                    });
                 let body = match shown {
                     Shown::Secrets { names } => self.secrets(names, cx),
                     Shown::Rows { block, rows } => {
@@ -603,6 +624,7 @@ impl RequestView {
                     .gap(px(4.0))
                     .when(matches!(shown, Shown::Text { .. }), |it| it.flex_1().min_h_0())
                     .children(header)
+                    .children(sends)
                     .child(body)
                     .into_any_element()
             })

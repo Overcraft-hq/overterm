@@ -366,7 +366,7 @@ impl ApiPage {
         }
         let gone = self.requests.remove(at);
         drop(self._requests.remove(at));
-        // A WebSocket request's socket goes with it.
+        // A WebSocket request's socket, a gRPC one's call, goes with it.
         let path = gone.read(cx).path.clone();
         self.hub.update(cx, |it, _| it.close_socket(&path));
         self.request = match self.requests.len() {

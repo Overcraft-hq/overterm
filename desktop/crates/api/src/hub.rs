@@ -580,10 +580,12 @@ impl Apis {
         cx.notify();
     }
 
-    /// Its request closed: the socket closed and the transcript let go.
+    /// Its request closed: the socket, or the gRPC call, closed and the
+    /// transcript let go.
     pub fn close_socket(&mut self, path: &Path) {
         self._sockets.remove(path);
         self.sockets.remove(path);
+        self.close_grpc(path);
     }
 }
 

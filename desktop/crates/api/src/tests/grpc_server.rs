@@ -1,6 +1,7 @@
 //! A stand-in gRPC server on 127.0.0.1 (hyper's HTTP/2, h2c): reflection v1
-//! with one service, `test.Echoer` — `Say` (unary: `said <text> from <x-who>`)
-//! and `Many` (three replies).
+//! with one service, `test.Echoer` — `Say` (unary: `said <text> from <x-who>`),
+//! `Many` (three replies) and `Chat` (bidi: `re: <text>` for each message as
+//! it comes; how many came, once the client finishes sending).
 
 use std::convert::Infallible;
 
@@ -18,11 +19,15 @@ use overterm_api_script::grpc::{FrameReader, frame};
 type Body = BoxBody<Bytes, Infallible>;
 type Out = mpsc::Sender<Result<Frame<Bytes>, Infallible>>;
 
-fn method(name: &str, server: bool) -> Vec<u8> {
+fn method(name: &str, client: bool, server: bool) -> Vec<u8> {
     let mut writer = Writer::default();
     writer.field(1, name.as_bytes());
     writer.field(2, b".test.Echo");
     writer.field(3, b".test.Echo");
+    if client {
+        writer.tag(5, Wire::Varint);
+        writer.varint(1);
+    }
     if server {
         writer.tag(6, Wire::Varint);
         writer.varint(1);
@@ -44,8 +49,9 @@ fn echo_file() -> Vec<u8> {
     message.field(2, &field.data);
     let mut service = Writer::default();
     service.field(1, b"Echoer");
-    service.field(2, &method("Say", false));
-    service.field(2, &method("Many", true));
+    service.field(2, &method("Say", false, false));
+    service.field(2, &method("Many", false, true));
+    service.field(2, &method("Chat", true, true));
     let mut writer = Writer::default();
     writer.field(1, b"echo.proto");
     writer.field(2, b"test");
@@ -107,6 +113,9 @@ async fn answer(request: hyper::Request<Incoming>) -> Result<hyper::Response<Bod
             for message in reader.push(&data).unwrap() {
                 if path.ends_with("ServerReflectionInfo") {
                     send(&mut out, &reflection_answer(&message)).await;
+                } else if path == "/test.Echoer/Chat" {
+                    texts.push(text_of(&message));
+                    send(&mut out, &echo(&format!("re: {}", text_of(&message)))).await;
                 } else {
                     texts.push(text_of(&message));
                 }
@@ -122,6 +131,7 @@ async fn answer(request: hyper::Request<Incoming>) -> Result<hyper::Response<Bod
                     send(&mut out, &echo(&format!("{} {at}", texts[0]))).await;
                 }
             }
+            "/test.Echoer/Chat" => send(&mut out, &echo(&format!("{} came", texts.len()))).await,
             _ => {}
         }
         let mut trailers = http::HeaderMap::new();

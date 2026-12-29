@@ -12,10 +12,13 @@ use std::time::Duration;
 use gpui::{Context, Task};
 use overterm_api::grpc::{self, Plan};
 use overterm_api::protobuf::{Registry, Value};
-use overterm_api_script::grpc::{Outcome, connect, reflection};
+use overterm_api_script::grpc::{self as core, CallEvent, Outcome, connect, reflection};
 use overterm_api_script::protoc::Protoc;
 use overterm_platform::Folder;
 
+use overterm_net::Cancel;
+
+use crate::grpc_stream::{News, Stream, Write, is_streaming};
 use crate::hub::{Apis, Ask};
 
 /// A server's methods, by where they come from (`Plan::schema_key`).
@@ -42,8 +45,13 @@ pub struct Call {
 pub struct Rpc {
     pub schemas: HashMap<String, Schema>,
     pub calls: HashMap<PathBuf, Call>,
+    /// Streaming methods' calls held open, by file: while the request is
+    /// open.
+    pub streams: HashMap<PathBuf, Stream>,
     tasks: HashMap<String, Task<()>>,
     calling: HashMap<PathBuf, Task<()>>,
+    cancels: HashMap<PathBuf, Cancel>,
+    streaming: HashMap<PathBuf, Task<()>>,
     tokens: u64,
 }
 
@@ -122,9 +130,27 @@ impl Apis {
         self.rpc.calls.get(path)
     }
 
+    pub fn grpc_stream(&self, path: &Path) -> Option<&Stream> {
+        self.rpc.streams.get(path)
+    }
+
+    /// Whether the request's call, or its stream, goes on.
+    pub fn grpc_busy(&self, path: &Path) -> bool {
+        self.rpc.calls.get(path).is_some_and(|it| it.running)
+            || self.rpc.streams.get(path).is_some_and(Stream::is_active)
+    }
+
     /// Calls the request's method; its replies come into its call as they
-    /// arrive. Production is the caller's to have asked.
+    /// arrive. A streaming method is held open instead (API-G13). Another
+    /// call of the request ends the stream it had open. Production is the
+    /// caller's to have asked.
     pub fn invoke(&mut self, ask: &Ask, cx: &mut Context<Self>) {
+        if let Some(stream) = self.rpc.streams.get_mut(&ask.path) {
+            stream.cancel();
+        }
+        if let Some(cancel) = self.rpc.cancels.remove(&ask.path) {
+            cancel.cancel();
+        }
         self.rpc.tokens += 1;
         let token = self.rpc.tokens;
         let path = ask.path.clone();
@@ -147,6 +173,16 @@ impl Apis {
             _ => None,
         };
         let protoc = self.protoc();
+        let kind = known
+            .as_ref()
+            .and_then(|it| it.method(&plan.method).map(|(_, method)| method.kind().to_owned()))
+            .unwrap_or_else(|| ask.file.grpc_method_type());
+        if is_streaming(&kind) {
+            self.rpc.calls.remove(&path);
+            return self.hold_open(path, plan, net, known, protoc, cx);
+        }
+        let cancel = Cancel::new();
+        self.rpc.cancels.insert(path.clone(), cancel.clone());
         let timeout = Duration::from_secs_f64(self.wishes.timeout.max(1.0));
         let (tell, mut heard) = futures::channel::mpsc::unbounded::<Value>();
         let (answer, done) = futures::channel::oneshot::channel();
@@ -167,7 +203,7 @@ impl Apis {
             let told = |value: &Value| {
                 let _ = tell.unbounded_send(value.clone());
             };
-            let called = overterm_api_script::grpc::call(&net, &plan, known, timeout, Some(&told));
+            let called = core::call(&net, &plan, known, timeout, Some(&told), &cancel);
             let _ = answer.send(called.map_err(|it| it.message));
         };
         if let Err(why) = std::thread::Builder::new().name("api grpc call".into()).spawn(calls) {
@@ -201,6 +237,7 @@ impl Apis {
                     return;
                 }
                 call.running = false;
+                this.rpc.cancels.remove(&listened);
                 match ended {
                     Ok(Ok((outcome, registry))) => {
                         call.received = outcome.received.clone();
@@ -217,17 +254,191 @@ impl Apis {
         cx.notify();
     }
 
-    /// Lets the call go: what comes of it later is no one's.
+    /// Opens a streaming method's call, off this thread: its schema
+    /// (`known`, else the .proto files, else reflection), then the call, its
+    /// replies told as they come; a method that takes one message is sent
+    /// the plan's first and half-closed at once.
+    fn hold_open(
+        &mut self,
+        path: PathBuf,
+        plan: Plan,
+        net: overterm_net::Net,
+        known: Option<Registry>,
+        protoc: Option<Protoc>,
+        cx: &mut Context<Self>,
+    ) {
+        let key = plan.schema_key();
+        let first = plan.messages.first().map(Value::from_json);
+        let stream = self.rpc.streams.entry(path.clone()).or_default();
+        let generation = stream.connecting(&plan.method, &plan.address);
+        let (tell, mut heard) = futures::channel::mpsc::unbounded::<News>();
+        let opens = move || {
+            let known = match known {
+                Some(registry) => Some(registry),
+                None if !plan.proto_files.is_empty() => {
+                    match registry(&net, &plan, protoc.as_ref()) {
+                        Ok(registry) => Some(registry),
+                        Err(why) => {
+                            let _ = tell.unbounded_send(News::Event(CallEvent::Failed(why)));
+                            return;
+                        }
+                    }
+                }
+                None => None,
+            };
+            let opened = match core::open(&net, &plan, known) {
+                Ok(opened) => opened,
+                Err(failure) => {
+                    let _ = tell.unbounded_send(News::Event(CallEvent::Failed(failure.message)));
+                    return;
+                }
+            };
+            follow(opened, &tell);
+        };
+        if let Err(why) = std::thread::Builder::new().name("api grpc stream".into()).spawn(opens) {
+            if let Some(stream) = self.rpc.streams.get_mut(&path) {
+                stream.fail(format!("Couldn't call: {why}"));
+            }
+            return cx.notify();
+        }
+        let listened = path.clone();
+        let task = cx.spawn(async move |this, cx| {
+            use futures::StreamExt as _;
+            while let Some(news) = heard.next().await {
+                let alive = this.update(cx, |this, cx| {
+                    if let News::Opened { registry, .. } = &news {
+                        this.rpc.schemas.insert(key.clone(), Schema::Read(registry.clone()));
+                    }
+                    if let Some(stream) = this.rpc.streams.get_mut(&listened) {
+                        stream.took(generation, news, first.as_ref());
+                    }
+                    cx.notify();
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }
+        });
+        self.rpc.streaming.insert(path, task);
+        cx.notify();
+    }
+
+    /// Sends `message` on the request's open stream.
+    pub fn send_on_stream(&mut self, path: &Path, message: &Value, cx: &mut Context<Self>) {
+        if let Some(stream) = self.rpc.streams.get_mut(path) {
+            stream.send(message);
+            cx.notify();
+        }
+    }
+
+    /// Half-closes the request's open stream.
+    pub fn finish_stream(&mut self, path: &Path, cx: &mut Context<Self>) {
+        if let Some(stream) = self.rpc.streams.get_mut(path) {
+            stream.finish();
+            cx.notify();
+        }
+    }
+
+    /// Something said in the stream's transcript that changes nothing.
+    pub fn note_on_stream(&mut self, path: &Path, message: String, cx: &mut Context<Self>) {
+        if let Some(stream) = self.rpc.streams.get_mut(path) {
+            stream.note(message);
+            cx.notify();
+        }
+    }
+
+    pub fn clear_stream(&mut self, path: &Path, cx: &mut Context<Self>) {
+        if let Some(stream) = self.rpc.streams.get_mut(path) {
+            stream.clear();
+            cx.notify();
+        }
+    }
+
+    /// Ends the call now — its stream, or the call itself, reset in the
+    /// core: what comes of it later is no one's.
     pub fn let_go(&mut self, path: &Path, cx: &mut Context<Self>) {
+        if let Some(stream) = self.rpc.streams.get_mut(path)
+            && stream.is_active()
+        {
+            stream.cancel();
+            return cx.notify();
+        }
+        if let Some(cancel) = self.rpc.cancels.remove(path) {
+            cancel.cancel();
+        }
         self.rpc.calling.remove(path);
         if let Some(call) = self.rpc.calls.get_mut(path)
             && call.running
         {
             call.running = false;
             call.token = 0;
-            call.error = Some("Cancelled".into());
+            call.error = Some("Cancelled.".into());
         }
         cx.notify();
+    }
+
+    /// Its request closed: its call ended, its stream closed and its
+    /// transcript let go.
+    pub fn close_grpc(&mut self, path: &Path) {
+        if let Some(cancel) = self.rpc.cancels.remove(path) {
+            cancel.cancel();
+        }
+        self.rpc.calling.remove(path);
+        self.rpc.streaming.remove(path);
+        self.rpc.streams.remove(path);
+    }
+}
+
+/// An opened call followed on this thread, each event told, until it ends
+/// or the page lets go; its messages written, in order, by a thread of its
+/// own.
+fn follow(opened: core::Opened, tell: &futures::channel::mpsc::UnboundedSender<News>) {
+    let call = Arc::new(opened.call);
+    let (writes, written) = std::sync::mpsc::channel::<Write>();
+    let writer = {
+        let (call, tell) = (call.clone(), tell.clone());
+        move || {
+            for write in written {
+                match write {
+                    Write::Send(bytes) => {
+                        if let Err(failure) = call.send(&bytes) {
+                            let _ = tell.unbounded_send(News::NotSent(failure.message));
+                        }
+                    }
+                    Write::Finish => return call.finish(),
+                }
+            }
+        }
+    };
+    if let Err(why) = std::thread::Builder::new().name("api grpc writes".into()).spawn(writer) {
+        call.cancel();
+        let _ =
+            tell.unbounded_send(News::Event(CallEvent::Failed(format!("Couldn't call: {why}"))));
+        return;
+    }
+    let opened = News::Opened {
+        call: call.clone(),
+        writes,
+        registry: Arc::new(opened.registry),
+        method: opened.method,
+    };
+    if tell.unbounded_send(opened).is_err() {
+        return call.cancel();
+    }
+    loop {
+        match call.next(Duration::from_millis(250)) {
+            Some(event) => {
+                let last = matches!(event, CallEvent::Ended { .. } | CallEvent::Failed(_));
+                if tell.unbounded_send(News::Event(event)).is_err() {
+                    return call.cancel();
+                }
+                if last {
+                    return;
+                }
+            }
+            None if tell.is_closed() => return call.cancel(),
+            None => {}
+        }
     }
 }
 
