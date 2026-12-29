@@ -4034,7 +4034,17 @@ cluster, kind and namespaces it looks at.
   opened over it, and Escape or `[` leads back to it.
 - **An object's YAML is without who wrote what and without `kubectl`'s copy of it.** "As
   served" asks for the object once more and shows both (`detail/served`), until it is pressed
-  again; what looks secret in the copy is masked too, and a Secret has none.
+  again; what looks secret in the copy is masked too, and a Secret and a ConfigMap have none.
+- **The YAML is edited in memory** (`editing`; `kube-detail`'s `yaml::edit`): `y`, or Edit in
+  the tab. It is one text a page, in no file, without what the server says of the object, and
+  with secret-looking values masked: one that is still masked is applied as the server has it.
+  - It follows the object as long as nobody has typed. After that a banner says that the object
+    changed, was replaced or is gone, and nothing is applied until the person takes the server's
+    text or keeps theirs. Kept, it is over what is there now, and Diff shows what it undoes.
+  - Whatever would lose what was typed asks: another object, context or section, Escape, a jump
+    from elsewhere, the window, the app. Another tab of the object, or the page put away, keep it.
+  - Diff is what the server says the object would become. Apply… (⌘S, Ctrl+S) does the same and
+    then asks.
 - **Who may reach a pod** (`reach`) is told by the standard NetworkPolicies and says so above
   each answer. A rule that can't be read allows nothing; what isn't known is undecided.
 - **Space is a glance** (`quick`): each part asked for once, and not for a row that somebody
@@ -4131,7 +4141,7 @@ person marks a context as production meanwhile, that reading is dropped and made
 
 ### Changing something in a cluster
 
-Restart and Scale, of one object at a time, and Delete, of one or of several rows
+Restart, Scale and an edited YAML, of one object at a time, and Delete, of one or of several rows
 (`overterm_kube::change`, `ways/changes`; on the page `changing`). All go the same way, and
 there is no other:
 
@@ -4209,6 +4219,20 @@ one kind. The rules are those of one:
 A row's menu is for what is selected in the list; a key is for the object that is open beside
 it, if one is.
 
+**An edited text is tried before it is asked about** (`Ways::tries`, `change/apply`). After the
+review the object is read whole; if it isn't as the text was begun with, that is said and
+nothing else happens. Then the server is asked by the same PATCH with `dryRun=All`, through a
+proxy of its own, and its answer is what the difference and the question show. The text goes with
+the object's `uid` and `resourceVersion`, so one that changed after the trial refuses it.
+
+- **Fields that another program owns are never taken in silence.** The server names them; the
+  text is tried again with `force`, and the question says whose they are and has "Take Over and
+  Apply" as its button. On a production context they are refused.
+- A field that was taken out of the text and stays, since another owns it too, is named.
+- What Argo CD, Flux or Helm deploys says in the question what becomes of the change.
+- **Not editable**: a Secret and a ConfigMap, whose values aren't read for it, and an
+  Application, an ApplicationSet, a Kustomization and a HelmRelease, which deploy others.
+
 **Only a person can.** `Ways::change` takes a `Confirmed` for each object, which holds the change and the
 context that was reviewed. It is made in one place, by the answer to the question, and can't
 be copied: a yes is one request for each object that the question named. Nothing that serves agents has a way to make one, and a
@@ -4218,6 +4242,7 @@ test looks for that.
 |---|---|---|
 | Restart | strategic merge patch, `kubectl.kubernetes.io/restartedAt` on the template | no |
 | Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 |
+| Apply | server-side apply of the whole text, `force` only after a question that names whose fields | no |
 | Delete | DELETE, in the background, the object's own grace period | yes; of several, their number |
 
 `fieldManager` is `overterm`. What takes others with it isn't deleted before they are counted,

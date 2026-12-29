@@ -33,6 +33,10 @@ pub enum To {
 impl Page {
     /// Goes there, at once or as soon as it is known what the cluster serves.
     pub fn go_to(&mut self, going: Going, cx: &mut Cx<Self>) {
+        let again = going.clone();
+        if self.holds(None, move |it, cx| it.go_to(again, cx), cx) {
+            return;
+        }
         if self.looks.as_ref().is_none_or(|it| it.context.name != going.context) {
             self.pick_context(&going.context, cx);
         }

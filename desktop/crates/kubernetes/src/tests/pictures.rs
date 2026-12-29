@@ -564,3 +564,44 @@ fn those_that_werent_deleted() {
     });
     drawn.keep("left-dark");
 }
+
+/// Its text, then under it what somebody else changed, then what the server makes of it.
+#[test]
+fn a_text_that_is_edited() {
+    use overterm_kube_detail::yaml::edit::Now;
+
+    const CART: &str = "/apis/apps/v1/namespaces/shop/deployments/cart";
+    let serves = |fake: &Fake| {
+        fake.says(CART, Some(super::editing::cart("41", 3)));
+        super::changing::allows(fake, true);
+        fake.takes("PATCH", CART, |_| Some(super::editing::cart("41", 5)));
+    };
+    let Some(mut drawn) = Drawn::over(true, "fake-dev", options(), serves) else { return };
+    drawn.cx.update(overterm_editor::init);
+    drawn.update(|it, _, cx| {
+        let kind = overterm_kube_rows::kind::Kind::new("apps", "v1", "deployments", true);
+        let id = overterm_kube_rows::row::Id { namespace: Some("shop"), name: "cart" }.to_owned();
+        it.open_kind(&kind, &id, None, cx);
+        it.edit_chosen(cx);
+    });
+    drawn.until(|it, _| it.edit.is_some());
+    keep(&mut drawn.cx, drawn.window, "edit-text");
+    drawn.update(|it, window, cx| {
+        let pane = it.edit.as_ref().unwrap().pane.clone();
+        pane.update(cx, |it, cx| {
+            let text = it.text().to_string().replace("replicas: 3", "replicas: 5");
+            it.set_text(text, window, cx);
+        });
+    });
+    drawn.update(|it, _, cx| {
+        it.edit.as_mut().unwrap().buffer.now = Now::Moved("replicas: 4".into());
+        cx.notify();
+    });
+    keep(&mut drawn.cx, drawn.window, "edit-moved");
+    drawn.update(|it, window, cx| {
+        it.edit.as_mut().unwrap().buffer.now = Now::Same;
+        it.try_edit(false, window, cx);
+    });
+    drawn.until(|it, _| it.edit.as_ref().unwrap().tried.is_some());
+    keep(&mut drawn.cx, drawn.window, "edit-tried");
+}

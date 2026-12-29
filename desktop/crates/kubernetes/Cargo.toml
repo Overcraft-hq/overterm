@@ -16,6 +16,7 @@ regex.workspace = true
 overterm-chart = { path = "../../../core/crates/chart" }
 overterm-chart-view = { path = "../chart-view" }
 overterm-command-line = { path = "../../../core/crates/command-line" }
+overterm-editor = { path = "../editor" }
 overterm-field = { path = "../field" }
 overterm-fonts = { path = "../fonts" }
 overterm-git = { path = "../../../core/crates/git" }
@@ -33,6 +34,8 @@ overterm-platform = { path = "../../../core/crates/platform" }
 overterm-resource-list = { path = "../resource-list" }
 overterm-search = { path = "../../../core/crates/search" }
 overterm-settings = { path = "../../../core/crates/settings" }
+# What an object's text is written in.
+overterm-syntax = { path = "../../../core/crates/syntax" }
 overterm-window = { path = "../window" }
 serde.workspace = true
 serde_json.workspace = true

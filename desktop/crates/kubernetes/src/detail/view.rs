@@ -2,6 +2,7 @@
 
 use gpui::accesskit::{Role, Toggled};
 use gpui::{AnyElement, Context, Div, FontWeight, SharedString, Stateful, div, prelude::*, px};
+use overterm_kube::change::Act;
 use overterm_kube_detail::detail::State;
 use overterm_kube_detail::tab::Tab;
 use overterm_window::{ChromeTheme, Icon, button, color, icon, push, status, tip};
@@ -221,6 +222,12 @@ impl Page {
 
     fn tab_drawn(&mut self, state: &State, cx: &mut Context<Self>) -> AnyElement {
         let theme = self.theme;
+        // Whatever became of the object, what was typed is there.
+        if self.tab == Tab::Yaml
+            && let Some(edit) = self.edit_here()
+        {
+            return self.edit_drawn(edit, cx);
+        }
         // What a Secret's events say isn't in it.
         match state {
             State::Withheld if self.tab != Tab::Events => return self.withheld(),
@@ -306,7 +313,9 @@ impl Page {
             }
         };
         let words = if is_served { "✓ As served" } else { "As served" };
-        let served = (has_more || is_served).then(|| {
+        // Whole it has `kubectl`'s copy of a ConfigMap's values too.
+        let is_values = opened.place.is("", "configmaps");
+        let served = ((has_more && !is_values) || is_served).then(|| {
             push(words, false, &theme)
                 .id("as served")
                 .debug_selector(|| "as served".into())
@@ -326,8 +335,17 @@ impl Page {
                 this.say("Copied.", cx);
             }
         }));
+        let place = self.opened_detail().map(|it| it.place.clone());
+        let why = place.and_then(|it| self.why_not(Act::Apply, &[it], cx));
+        let edit = match why {
+            Some(why) => crate::view::greyed("edit the text", "Edit", why, &theme),
+            None => push("Edit", false, &theme)
+                .debug_selector(|| "edit the text".into())
+                .tooltip(tip("Edit the YAML  y", &theme))
+                .on_click(cx.listener(|this, _, _, cx| this.edit_chosen(cx))),
+        };
         let says = div().flex_1().min_w_0().truncate().child(says);
-        let bar = bar(&theme).child(says).children(served).child(copy);
+        let bar = bar(&theme).child(says).children(served).child(copy).child(edit);
         div()
             .size_full()
             .flex()
