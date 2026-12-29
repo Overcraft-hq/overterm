@@ -7,7 +7,7 @@ use gpui::{TestAppContext, VisualTestContext};
 use overterm_notes_view::Written;
 use overterm_window::{AskPanel, ShowPanel};
 
-use super::super::{change_open, written_in_front};
+use super::super::{change_open, open_at, written_in_front};
 use super::{front, is_read, open_of};
 use crate::editing::Editing;
 
@@ -129,6 +129,25 @@ fn a_printed_note_is_brought_as_it_is_read(cx: &mut TestAppContext) {
     assert!(document.read_with(cx, |it, _| it.shows_text()));
     window.update(cx, |_, w, cx| document.update(cx, |it, cx| it.print(None, w, cx))).unwrap();
     assert!(!document.read_with(cx, |it, _| it.shows_text()));
+}
+
+/// A line of the notes' panel, an outline's or a task's: it counts them from 0.
+#[gpui::test]
+fn the_panels_lines_are_the_texts(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("Idea.md");
+    std::fs::write(&file, "one\ntwo\nthree\n").unwrap();
+    let editing = cx.update(Editing::isolated);
+    let window = open_of(&editing, file.clone(), cx);
+    let editor = super::editor(window, cx);
+    is_read(&editor, cx);
+    for (line, at) in [(2, 8), (0, 0), (1, 4)] {
+        window.update(cx, |_, window, cx| open_at(&file, line, window, cx)).unwrap();
+        cx.run_until_parked();
+        assert_eq!(editor.read_with(cx, |it, cx| it.selections(cx)), [at..at]);
+    }
 }
 
 /// What is handed to an agent is what is open, saved or not.

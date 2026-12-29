@@ -311,14 +311,8 @@ impl Host for Editing {
             overterm_docker_page::panels(self.docker.clone(), types, shells, database, window, cx);
         let databases = DatabasePanel::new(self.databases.clone(), window, cx);
         let apis = ApiPanel::new(self.apis.clone(), window, cx);
-        let opens = Rc::new(|file: &Path, line, window: &mut Window, cx: &mut App| {
-            let target = Target::Line { file: file.to_owned(), line, column: None };
-            let here = window.window_handle().downcast::<Workspace>();
-            // Which window has it is looked for in all of them, this one too.
-            cx.defer(move |cx| go_to(&target, here, cx));
-        });
         let open = OpenFiles {
-            opens,
+            opens: Rc::new(open_at),
             changes: Rc::new(change_open),
             reads: Rc::new(written_in_front),
             prints: Rc::new(|workspace, to, window, cx| {
@@ -1053,6 +1047,14 @@ pub fn open_window(
 /// window that is in, or in one of its own beside the one that asks.
 pub fn go_to(target: &Target, here: Option<WindowHandle<Workspace>>, cx: &mut App) {
     go_to_and(target, here, cx, |document, window, cx| document.go_to(target, window, cx));
+}
+
+/// The same, for the notes' panel, which counts lines from 0.
+fn open_at(file: &Path, line: usize, window: &mut Window, cx: &mut App) {
+    let target = Target::Line { file: file.to_owned(), line: line + 1, column: Some(1) };
+    let here = window.window_handle().downcast::<Workspace>();
+    // Which window has it is looked for in all of them, this one too.
+    cx.defer(move |cx| go_to(&target, here, cx));
 }
 
 fn go_to_and(
