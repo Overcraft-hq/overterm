@@ -502,6 +502,44 @@ mod mac {
         assert!(!overterm_webview::safari_version().is_empty());
     }
 
+    /// Shields: a list compiled in a folder of the test's own, laid on the
+    /// page where its rule says, its blocked request refused; off, it goes.
+    fn shields(page: &WebView, address: &str) {
+        use overterm_webview::{Rules, Shields};
+        let folder = tempfile::tempdir().expect("a folder");
+        let json = r#"[{"trigger":{"url-filter":"tracker"},"action":{"type":"block"}}]"#;
+        let lists = vec![("test".to_owned(), json.to_owned())];
+        let rules = wait("compiled", Rules::compile(folder.path(), "overterm.test", lists))
+            .expect("compiled");
+        assert_eq!(rules.len(), 1);
+        // Found compiled the second time.
+        let again = vec![("test".to_owned(), "not json".to_owned())];
+        assert!(wait("looked up", Rules::compile(folder.path(), "overterm.test", again)).is_some());
+        let fetch = "(async () => { try { await fetch('/tracker.js'); window.went = 'yes' } catch (e) { window.went = 'no' } })()";
+        let went = |page: &WebView| {
+            let _ = wait("a fetch", page.evaluate("window.went = 'waiting'"));
+            let _ = wait("a fetch", page.evaluate(fetch));
+            let mut said = String::new();
+            pump_until("the fetch", || {
+                said = wait("its end", page.evaluate("window.went")).unwrap_or_default();
+                said != "\"waiting\""
+            });
+            said
+        };
+        let mine = address.to_owned();
+        page.shields(Some(Shields {
+            rules,
+            applies: Rc::new(move |it: &str| it.starts_with(&mine)),
+        }));
+        page.load(address);
+        arrives(page, "the page", address);
+        assert!(page.shields_on());
+        assert_eq!(went(page), "\"no\"");
+        page.shields(None);
+        assert!(!page.shields_on());
+        assert_eq!(went(page), "\"yes\"");
+    }
+
     pub fn run() {
         let main = MainThreadMarker::new().expect("the first thread");
         let _app = NSApplication::sharedApplication(main);
@@ -583,6 +621,7 @@ mod mac {
         devices(&page, &mut told, &address);
         downloads(&page, &mut told, &address);
         device(&page, &address);
+        shields(&page, &address);
 
         // A port of the test's own, closed again: refused at once. Port 1 may
         // be filtered on a CI runner, where the load waits out its timeout.

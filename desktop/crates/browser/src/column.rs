@@ -153,6 +153,9 @@ pub(crate) struct Column {
     pub(crate) safari: String,
     /// The scale the device in sight was last laid at.
     pub(crate) device_scale: Rc<std::cell::Cell<Option<f64>>>,
+    /// What Shields went by when last laid; how the column writes a setting.
+    pub(crate) shields_wanted: crate::shields::Wanted,
+    pub(crate) writes: Option<crate::Writes>,
     reading: Option<Task<()>>,
     _heard: Vec<Subscription>,
 }
@@ -225,6 +228,8 @@ impl Column {
             profile_menu: false,
             safari: overterm_webview::safari_version(),
             device_scale: Rc::default(),
+            shields_wanted: Default::default(),
+            writes: None,
             reading: None,
             _heard: vec![field, left],
         }
@@ -411,6 +416,7 @@ impl Column {
             .collect();
         let wishes = (self.wishes)(cx);
         let list = self.profile_list(cx);
+        let mut made = false;
         for (id, profile) in missing {
             let (tell, mut events) = mpsc::unbounded();
             let heard = cx.spawn_in(window, async move |this, cx| {
@@ -441,6 +447,10 @@ impl Column {
                 _heard: heard,
             };
             self.views.insert(id, shown);
+            made = true;
+        }
+        if made {
+            self.lay_shields(true, cx);
         }
     }
 
@@ -572,6 +582,7 @@ impl Column {
     /// The page in sight, read again; the keyboard follows a press in it.
     fn read(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.read_servers(cx);
+        self.lay_shields(false, cx);
         if self.read_downloads() {
             cx.notify();
         }
@@ -1610,6 +1621,7 @@ impl Column {
             .child(address)
             .children(access)
             .children(profile)
+            .children(self.shield_button(cx))
             .child(device)
             .child(history)
             .child(new)

@@ -360,6 +360,7 @@ impl Host for Editing {
         let browser_files = overterm_browser_column::Files {
             history: folders.path(Folder::Support).join("BrowserHistory.sqlite"),
             permissions: folders.path(Folder::Support).join("browser-site-permissions.json"),
+            content_rules: folders.path(Folder::Support).join("WebKit").join("ContentRuleLists"),
             downloads: folders.path(Folder::Downloads).to_owned(),
             openers: self.launch.platform.openers().clone(),
         };
@@ -369,6 +370,12 @@ impl Host for Editing {
         let settings = self.settings.clone();
         let browser =
             browser.with_profiles(Rc::new(move |cx| settings.read(cx).browser_profiles()), cx);
+        let settings = self.settings.clone();
+        let writes: overterm_browser_column::Writes = Rc::new(move |key, value, cx| {
+            let value = overterm_settings::value::Value::from_json(&value);
+            settings.update(cx, |it, cx| it.set(key, value, cx));
+        });
+        let browser = browser.with_writes(writes, cx);
         let browser = Rc::new(browser);
         let opens = browser.clone();
         let home = self.launch.platform.folders().path(Folder::Home).to_owned();

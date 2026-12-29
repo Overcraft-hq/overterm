@@ -23,6 +23,8 @@ pub struct Files {
     pub history: PathBuf,
     /// What sites may use, every profile's: the same folder's.
     pub permissions: PathBuf,
+    /// Where Shields' lists are compiled to, once.
+    pub content_rules: PathBuf,
     /// Where downloads go.
     pub downloads: PathBuf,
     /// What shows a file in its folder.

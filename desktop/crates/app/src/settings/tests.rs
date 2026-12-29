@@ -966,6 +966,7 @@ fn the_browser_reads_its_profiles_and_user_agent(cx: &mut TestAppContext) {
             "browser.userAgent": "custom",
             "browser.userAgentCustom": " Mine/1.0 ",
             "browser.historyDays": 7,
+            "browser.shieldsOff": ["ads.test"],
         }"#,
         cx,
     );
@@ -976,5 +977,7 @@ fn the_browser_reads_its_profiles_and_user_agent(cx: &mut TestAppContext) {
         assert_eq!(wishes.user_agent, overterm_browser_column::UserAgentChoice::Custom);
         assert_eq!(wishes.user_agent_custom, " Mine/1.0 ");
         assert_eq!((wishes.history, wishes.history_days, wishes.downloads_ask), (true, 7, false));
+        assert!(wishes.shields, "on by default");
+        assert_eq!(wishes.shields_off, ["ads.test"]);
     });
 }

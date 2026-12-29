@@ -5372,6 +5372,7 @@ dependencies = [
  "gpui",
  "image",
  "jiff 1.1.1",
+ "miniz_oxide 0.9.1",
  "overterm-bridge",
  "overterm-browser",
  "overterm-field",

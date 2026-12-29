@@ -337,7 +337,7 @@ fn upstream(folder: &Path) -> Result<Vec<Upstream>, String> {
 }
 
 /// The groups a pinned part may name (`group`), the first when it names none.
-const PINNED_GROUPS: [&str; 3] = ["Terminal and runtime", "Database", "Notes"];
+const PINNED_GROUPS: [&str; 4] = ["Terminal and runtime", "Database", "Notes", "Browser"];
 const SYSTEMS: [&str; 3] = ["macOS", "Linux", "Windows"];
 
 /// What isn't a crate, each good while its pin stands where it was read.
