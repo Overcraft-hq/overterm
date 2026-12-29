@@ -107,6 +107,11 @@ pub trait Hands: 'static {
     fn about(&self, _: &App) -> Option<AboutPart> {
         None
     }
+    /// A feature's own part of a section, under its settings: the browser's
+    /// Site Permissions in Browser.
+    fn part(&self, _: overterm_settings::schema::Section, _: &App) -> Option<gpui::AnyView> {
+        None
+    }
 }
 
 /// The setting a page is to show when it is next on screen, or now.

@@ -19,6 +19,7 @@ mod downloads;
 mod history;
 mod keys;
 mod pages;
+mod permissions;
 #[cfg(test)]
 mod tests;
 
@@ -42,6 +43,13 @@ pub use crate::device::Profiles;
 pub use crate::downloads::Files;
 pub use crate::history::History;
 pub use crate::keys::bind_keys;
+pub use crate::permissions::SitePermissions;
+
+/// The chrome's colours, as the browser was last given them: Settings'
+/// Site Permissions draws in them.
+pub(crate) struct Theme(pub ChromeTheme);
+
+impl Global for Theme {}
 pub use overterm_browser::device::Choice as UserAgentChoice;
 pub use overterm_browser::profiles::{Profile, list as profiles};
 
@@ -178,6 +186,7 @@ impl BrowserPanel {
         let wishes = self.0.read(cx).wishes.clone();
         let days = wishes(cx).history_days;
         let history = History::shared(files.history.clone(), days, cx);
+        permissions::open(files.permissions.clone(), cx);
         self.0.update(cx, |it, _| {
             it.history = Some(history);
             it.files = Some(files);
@@ -189,6 +198,12 @@ impl BrowserPanel {
     pub fn with_profiles(self, profiles: Profiles, cx: &mut App) -> Self {
         self.0.update(cx, |it, _| it.profiles = Some(profiles));
         self
+    }
+
+    /// Settings ▸ Browser's Site Permissions, for the settings page.
+    pub fn site_permissions(&self, cx: &mut App) -> AnyView {
+        let profiles = self.0.read(cx).profiles.clone();
+        SitePermissions::view(profiles, cx)
     }
 
     fn keep(column: &Entity<Column>, cx: &mut Context<Workspace>) {
@@ -229,6 +244,7 @@ impl Panel for BrowserPanel {
     fn look_at(&self, _: &Front, _: &mut Window, _: &mut App) {}
 
     fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
+        cx.set_global(Theme(*theme));
         self.0.update(cx, |it, cx| {
             it.theme = *theme;
             it.color(cx);

@@ -65,6 +65,16 @@ impl Decision {
         }
     }
 
+    pub const ALL: [Decision; 3] = [Decision::Ask, Decision::Allow, Decision::Block];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Decision::Ask => "Ask",
+            Decision::Allow => "Allow",
+            Decision::Block => "Block",
+        }
+    }
+
     pub fn from_name(name: &str) -> Option<Decision> {
         [Decision::Ask, Decision::Allow, Decision::Block].into_iter().find(|it| it.name() == name)
     }
@@ -182,5 +192,100 @@ impl Book {
 
     pub fn entries(&self, profile: &str) -> &[Entry] {
         self.profiles.get(profile).map_or(&[], Vec::as_slice)
+    }
+
+    /// Every profile's decisions, by profile.
+    pub fn all(&self) -> impl Iterator<Item = (&String, &Vec<Entry>)> {
+        self.profiles.iter()
+    }
+
+    /// A deleted profile's decisions go with it.
+    pub fn forget_profile(&mut self, profile: &str) {
+        self.profiles.remove(profile);
+    }
+
+    /// The sites a profile has decided for, in order, each with its decisions.
+    pub fn sites(&self, profile: &str) -> Vec<(String, Vec<Entry>)> {
+        let mut out: Vec<(String, Vec<Entry>)> = Vec::new();
+        for entry in self.entries(profile) {
+            match out.iter_mut().find(|(site, _)| *site == entry.site) {
+                Some((_, entries)) => entries.push(entry.clone()),
+                None => out.push((entry.site.clone(), vec![entry.clone()])),
+            }
+        }
+        out
+    }
+
+    /// The notifications' state a page starts with, per site: "granted",
+    /// "denied"; a site not listed is "default".
+    pub fn notification_states(
+        &self,
+        profile: &str,
+    ) -> std::collections::BTreeMap<String, &'static str> {
+        self.entries(profile)
+            .iter()
+            .filter(|it| it.kind == Kind::Notifications)
+            .map(|it| {
+                (it.site.clone(), if it.decision == Decision::Allow { "granted" } else { "denied" })
+            })
+            .collect()
+    }
+
+    /// The sites whose screen sharing is blocked.
+    pub fn screen_blocked(&self, profile: &str) -> Vec<String> {
+        let entries = self.entries(profile).iter();
+        entries
+            .filter(|it| it.kind == Kind::Screen && it.decision == Decision::Block)
+            .map(|it| it.site.clone())
+            .collect()
+    }
+
+    /// The file it is kept in, as Swift's encoder writes it: `{"profiles":
+    /// {"<profile>": [{"decision", "kind", "site"}…]}}`, keys sorted.
+    pub fn to_json(&self) -> String {
+        let profiles: serde_json::Map<String, serde_json::Value> = self
+            .profiles
+            .iter()
+            .map(|(profile, entries)| {
+                let entries = entries.iter().map(|it| {
+                    serde_json::json!({"decision": it.decision.name(), "kind": it.kind.name(), "site": it.site})
+                });
+                (profile.clone(), serde_json::Value::Array(entries.collect()))
+            })
+            .collect();
+        let file = serde_json::json!({ "profiles": profiles });
+        serde_json::to_string_pretty(&file).unwrap_or_default()
+    }
+
+    /// The file read back; none for one that isn't such a file. An entry
+    /// of a kind or decision this doesn't know is passed over.
+    pub fn from_json(text: &str) -> Option<Book> {
+        let file: serde_json::Value = serde_json::from_str(text).ok()?;
+        let mut book = Book::default();
+        for (profile, entries) in file.get("profiles")?.as_object()? {
+            for entry in entries.as_array()? {
+                let (Some(site), Some(kind), Some(decision)) = (
+                    entry.get("site").and_then(serde_json::Value::as_str),
+                    entry.get("kind").and_then(serde_json::Value::as_str).and_then(Kind::from_name),
+                    entry
+                        .get("decision")
+                        .and_then(serde_json::Value::as_str)
+                        .and_then(Decision::from_name),
+                ) else {
+                    continue;
+                };
+                book.set(decision, kind, site, profile);
+            }
+        }
+        Some(book)
+    }
+}
+
+/// What a page's `Notification.permission` says for a decision.
+pub fn notification_state(decision: Decision) -> &'static str {
+    match decision {
+        Decision::Ask => "default",
+        Decision::Allow => "granted",
+        Decision::Block => "denied",
     }
 }
