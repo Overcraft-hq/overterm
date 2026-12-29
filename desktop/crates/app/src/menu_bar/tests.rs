@@ -61,7 +61,7 @@ fn key_of(name: &str, cx: &App) -> Option<String> {
 fn no_line_is_there_twice(cx: &mut TestAppContext) {
     cx.update(|cx| bind(&[], cx));
     // A Mac has three more, to hide apps and for its secure keyboard entry.
-    let count = if cfg!(target_os = "macos") { 150 } else { 147 };
+    let count = if cfg!(target_os = "macos") { 153 } else { 150 };
     let mut names: Vec<String> = lines().into_iter().map(|it| it.0).collect();
     assert_eq!(names.len(), count);
     names.sort();
@@ -303,6 +303,10 @@ fn whoever_does_it_says_when(cx: &mut TestAppContext) {
         "Next Failure or Tab That Needs You",
         "Tab Peek",
         "Suspend / Resume Tab",
+        // A terminal's, and a file is in front.
+        "Copy the Last Command's Output",
+        "Run the Last Command Again",
+        "Commands Run in This Pane…",
     ];
     let steps = ["Show Next Tab", "Show Previous Tab"];
     let steps = steps.into_iter().chain([

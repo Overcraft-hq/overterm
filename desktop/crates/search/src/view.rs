@@ -796,7 +796,7 @@ impl Render for Spotlight {
 
 /// What a pane printed, colours out.
 fn plain(printed: Option<String>) -> String {
-    printed.map(|it| overterm_logs::line::strip_ansi(&it)).unwrap_or_default()
+    printed.map(|it| overterm_blocks::export::plain(&it)).unwrap_or_default()
 }
 
 fn sources_of(unread: Vec<(Other, Printed)>) -> Vec<Source> {

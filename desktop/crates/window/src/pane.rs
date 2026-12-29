@@ -224,6 +224,17 @@ pub trait Host: 'static {
     /// Shows the list of everything over the window (`Workspace::ask_rows`).
     fn palette(&self, _: &mut Workspace, _: &mut Window, _: &mut Context<Workspace>) {}
 
+    /// What the pane in front has run: its last command's output copied, that command
+    /// typed again, or the list of them.
+    fn pane_commands(
+        &self,
+        _: crate::commands::Blocks,
+        _: &mut Workspace,
+        _: &mut Window,
+        _: &mut Context<Workspace>,
+    ) {
+    }
+
     /// Shows ⌘F's search over the window: the terminal in front, its checkout and
     /// the other panes.
     fn search(&self, _: &mut Workspace, _: &mut Window, _: &mut Context<Workspace>) {}

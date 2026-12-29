@@ -50,6 +50,7 @@ overterm-database = { path = "../../../core/crates/database" }
 overterm-database-page = { path = "../db" }
 overterm-api-page = { path = "../api" }
 overterm-browser = { path = "../../../core/crates/browser" }
+overterm-blocks-view = { path = "../blocks" }
 overterm-browser-column = { path = "../browser" }
 overterm-docker = { path = "../../../core/crates/docker" }
 overterm-docker-page = { path = "../docker" }

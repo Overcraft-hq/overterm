@@ -8,11 +8,11 @@ publish.workspace = true
 
 [dependencies]
 gpui.workspace = true
+overterm-blocks = { path = "../../../core/crates/blocks" }
 overterm-e2e = { path = "../e2e" }
 overterm-field = { path = "../field" }
 overterm-git = { path = "../../../core/crates/git" }
 overterm-layout = { path = "../../../core/crates/layout" }
-overterm-logs = { path = "../../../core/crates/logs" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-search = { path = "../../../core/crates/search" }
 overterm-terminal = { path = "../terminal" }

@@ -99,6 +99,12 @@ actions!(
         MoveGroupOut,
         /// What is selected in the terminal in front, to an agent.
         AskSelection,
+        /// What the last command in the pane in front printed, on the clipboard.
+        CopyLastOutput,
+        /// The last command in the pane in front typed again; Return is the person's.
+        RerunLastCommand,
+        /// What the pane in front has run, newest first.
+        PaneCommands,
         /// Nothing: of two keys the second was not meant, or there is nothing
         /// to do what a key does for.
         Nevermind,
@@ -106,6 +112,19 @@ actions!(
 );
 
 type Can = fn(&Workspace, &Window, &App) -> bool;
+
+/// What a pane's commands are asked for ([`crate::Host::pane_commands`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Blocks {
+    CopyOutput,
+    Rerun,
+    List,
+}
+
+/// A terminal is in front, and nothing is asked over it.
+fn has_terminal(it: &Workspace, _: &Window, _: &App) -> bool {
+    it.front_terminal().is_some() && !it.has_sheet()
+}
 type Run = fn(&mut Workspace, &mut Window, &mut Context<Workspace>);
 
 enum Does {
@@ -399,6 +418,27 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
             Workspace::ask_about_selection,
         )
         .on("cmd-l", Some("ctrl-shift-d")),
+        own::<CopyLastOutput>(
+            "terminal.copyOutput",
+            "Copy the Last Command's Output",
+            has_terminal,
+            |it, window, cx| it.host.clone().pane_commands(Blocks::CopyOutput, it, window, cx),
+        )
+        .on("shift-cmd-c", Some("ctrl-shift-x shift-c")),
+        own::<RerunLastCommand>(
+            "terminal.rerun",
+            "Run the Last Command Again",
+            has_terminal,
+            |it, window, cx| it.host.clone().pane_commands(Blocks::Rerun, it, window, cx),
+        )
+        .on("cmd-r", Some("ctrl-shift-l")),
+        own::<PaneCommands>(
+            "terminal.commands",
+            "Commands Run in This Pane…",
+            has_terminal,
+            |it, window, cx| it.host.clone().pane_commands(Blocks::List, it, window, cx),
+        )
+        .on("shift-cmd-h", Some("ctrl-shift-h")),
         own::<TabInfo>("tabs.info", "Tab Info", is_there, Workspace::toggle_info)
             .on("ctrl-cmd-i", Some("ctrl-shift-x t")),
         own::<CommandPalette>(

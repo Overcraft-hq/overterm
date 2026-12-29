@@ -131,6 +131,7 @@ impl Editing {
         };
         let writes = self.terraforms.read(cx).writes().clone();
         writes.update(cx, |it, cx| it.follows(&pane, began, cx));
+        overterm_blocks_view::follow(&pane, cx);
         if let Some(tag) = tag {
             self.agents.update(cx, |it, cx| it.runs(&pane, tag.clone(), cx));
             self.panes.update(cx, |it, cx| it.enter(&pane, tag.clone(), cx));
@@ -212,6 +213,16 @@ impl Host for Editing {
             overterm_search::spotlight::needle(&text).map(str::to_owned)
         });
         overterm_search_view::toggle(workspace, reader, needle, window, cx);
+    }
+
+    fn pane_commands(
+        &self,
+        asked: overterm_window::commands::Blocks,
+        workspace: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) {
+        overterm_blocks_view::act(asked, workspace, window, cx);
     }
 
     fn new_task(&self, workspace: &Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
