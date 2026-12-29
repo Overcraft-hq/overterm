@@ -160,6 +160,13 @@ impl EditorPane {
         }
     }
 
+    /// Puts a text in at the carets, as one step to undo.
+    pub fn insert(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.can_edit() {
+            self.put(text, window, cx);
+        }
+    }
+
     // Markdown's keys, in any file that is some
 
     fn emphasize(&mut self, mark: &str, window: &mut Window, cx: &mut Context<Self>) {

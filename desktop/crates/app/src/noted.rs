@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use gpui::{App, Context, Entity, PromptLevel, Window, WindowHandle};
+use gpui::{App, Context, Entity, PromptLevel, Task, Window, WindowHandle};
 use overterm_editor::Target;
 use overterm_field::here;
 use overterm_notes_view::{Notes, Offered};
@@ -33,6 +33,26 @@ pub fn run_row(document: &Entity<Document>, cx: &App) -> Option<Entry> {
         .subtitle("The shell block the caret is in, asked first");
     entry.verb = Some("run it");
     Some(entry)
+}
+
+/// The templates that can be put into the note in front, once its vault is read.
+pub fn template_rows(document: &Entity<Document>, cx: &mut App) -> Option<Task<Vec<Entry>>> {
+    let (notes, file) = document.read(cx).note(cx)?;
+    let templates = notes.update(cx, |it, cx| it.templates(&file, cx));
+    let document = document.downgrade();
+    Some(cx.spawn(async move |_| {
+        let entry = |(name, path): (String, String)| {
+            let document = document.clone();
+            let run = move |window: &mut Window, cx: &mut App| {
+                let _ = document.update(cx, |it, cx| it.insert_template(&path, window, cx));
+            };
+            let title = format!("Insert Template: {name}");
+            let mut entry = Entry::new(Group::Action, format!("note.template.{name}"), title, run);
+            entry.verb = Some("put it in");
+            entry
+        };
+        templates.await.into_iter().map(entry).collect()
+    }))
 }
 
 /// Asks about a block's command of the note at `file`, and runs it.

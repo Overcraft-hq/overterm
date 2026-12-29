@@ -612,6 +612,30 @@ impl Document {
         }
     }
 
+    /// Its vaults and its file, where it is a note that is written.
+    pub fn note(&self, cx: &App) -> Option<(Entity<Notes>, PathBuf)> {
+        self.is_written_note(cx).then(|| (self.notes.clone(), self.file.clone()))
+    }
+
+    /// Puts a template of the note's vault in at the caret, in the text.
+    pub fn insert_template(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.shows_text {
+            self.show(true, window, cx);
+        }
+        let filled = self.notes.update(cx, |it, cx| it.filled(&self.file, path.to_owned(), cx));
+        cx.spawn_in(window, async move |document, cx| {
+            let filled = filled.await;
+            here::update(&document, cx, |document, window, cx| {
+                let Some(editor) = &document.editor else { return };
+                editor.update(cx, |it, cx| match filled {
+                    Ok(text) => it.insert(&text, window, cx),
+                    Err(why) => it.say(why, cx),
+                });
+            });
+        })
+        .detach();
+    }
+
     /// The command of the shell's block that the caret is in, in a note.
     pub fn block_at_caret(&self, cx: &App) -> Option<String> {
         let editor = self.editor.as_ref().filter(|_| self.is_written_note(cx))?.read(cx);

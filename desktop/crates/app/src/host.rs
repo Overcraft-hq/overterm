@@ -160,12 +160,13 @@ impl Host for Editing {
         let user = crate::config::places(&self.launch.platform).themes;
         let themes = rows::theme_entries(user, now, set, cx);
         let front = workspace.front_item().cloned();
-        let block =
-            front.as_ref().and_then(document_of).and_then(|it| crate::noted::run_row(&it, cx));
-        extra.extend(block);
+        let document = front.as_ref().and_then(document_of);
+        extra.extend(document.as_ref().and_then(|it| crate::noted::run_row(it, cx)));
+        let templates = document.and_then(|it| crate::noted::template_rows(&it, cx));
+        let reading = std::iter::once(themes).chain(templates).collect();
         let front = front.map(|it| it.file(cx));
         let notes = crate::noted::palette_rows(&self.notes, front);
-        overterm_palette_view::toggle(workspace, extra, vec![themes], Some(notes), window, cx);
+        overterm_palette_view::toggle(workspace, extra, reading, Some(notes), window, cx);
     }
 
     fn new_task(&self, workspace: &Workspace, window: &mut Window, cx: &mut Context<Workspace>) {

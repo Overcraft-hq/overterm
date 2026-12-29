@@ -1,6 +1,8 @@
 //! The vault in a window of the app: a folder of the test's own.
 
+use std::cell::RefCell;
 use std::path::Path;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -471,6 +473,45 @@ fn a_block_is_asked_about_and_run(cx: &mut TestAppContext) {
     super::answer("Run", cx);
     until(cx, |_| ran().starts_with("one\n") && ran().lines().count() == 2);
     assert_eq!(count(cx), 2);
+}
+
+/// A template of the vault goes in at the caret, filled in for the note.
+#[gpui::test]
+fn a_template_is_put_into_the_note(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let vault = tempfile::tempdir().unwrap();
+    let place = |path: &str| vault.path().join(path);
+    for folder in [".obsidian", "Templates"] {
+        std::fs::create_dir(place(folder)).unwrap();
+    }
+    std::fs::write(place(".obsidian/templates.json"), r#"{"folder":"Templates"}"#).unwrap();
+    std::fs::write(place("Templates/Meeting.md"), "## {{title}} at noon\n").unwrap();
+    std::fs::write(place("Plan.md"), "a\nb\n").unwrap();
+    let editing = cx.update(Editing::isolated);
+    editing.notes.update(cx, |it, cx| it.choose(vault.path(), cx));
+    let window = open_of(&editing, place("Plan.md"), cx);
+    let document = front(window, cx);
+    until(cx, |cx| document.read_with(cx, |it, _| it.editor().is_some()));
+    let editor = super::editor(window, cx);
+    is_read(&editor, cx);
+    until(cx, |cx| editor.read_with(cx, |it, _| it.is_note()));
+    editor.update(cx, |it, cx| it.select(std::slice::from_ref(&(2..2)), cx));
+    let found = Rc::new(RefCell::new(None));
+    let finds = found.clone();
+    cx.update(|cx| {
+        let rows = crate::noted::template_rows(&document, cx).unwrap();
+        cx.spawn(async move |_| *finds.borrow_mut() = Some(rows.await)).detach();
+    });
+    until(cx, |_| found.borrow().is_some());
+    let rows = found.take().unwrap();
+    let titles: Vec<_> = rows.iter().map(|it| it.title.as_ref()).collect();
+    assert_eq!(titles, ["Insert Template: Meeting"]);
+    let overterm_palette_view::Does::Run(run) = &rows[0].does else { panic!("it is done") };
+    VisualTestContext::from_window(window.into(), cx).update(|window, cx| run(window, cx));
+    let text = |cx: &mut TestAppContext| editor.read_with(cx, |it, _| it.text().to_string());
+    until(cx, |cx| text(cx) != "a\nb\n");
+    assert_eq!(text(cx), "a\n## Plan at noon\nb\n");
 }
 
 /// Code that a note names opens at its line, from the checkout that a tab beside it is in.

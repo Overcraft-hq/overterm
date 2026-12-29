@@ -3134,6 +3134,8 @@ the window with `Workspace::lay_over`, and the key again puts it away.
   name or alias, twenty at most, and Create Note “…” where none is called that
   (`desktop/crates/app/src/noted.rs`). The vault is read from the first letter on, not when
   the list opens; what it says comes in then.
+  With a note in front its vault's templates are rows as well, each put in at the caret with
+  the note's title and now's date in it.
 - At most 200 rows are drawn: whoever wants what is further down types a letter
   more.
 - **Every setting is a row**: one ⌘K may turn or choose is done in place, ⌥Return
