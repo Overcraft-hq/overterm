@@ -10,6 +10,7 @@ use crate::events::Event;
 use crate::health::Severity;
 use crate::overview::pod::ENVIRONMENT;
 use crate::overview::{Item, Overview, Section};
+use crate::quick;
 
 /// So many events, the newest, and so many letters of each.
 const EVENTS: usize = 15;
@@ -33,10 +34,14 @@ pub(crate) fn of(detail: &Detail, place: &str, now: i64) -> Result<Brief, String
     events.sort_by_key(|it| std::cmp::Reverse(it.at()));
     let warning = events.iter().find(|it| it.is_warning);
     let error = findings.iter().find(|it| it.check.severity() == Severity::Error);
+    // A Deployment that is stuck says it in its conditions alone.
+    let mut own = quick::reasons(object.json());
+    own.retain(|it| it.is_bad);
     // What it lacks is said, but it isn't why somebody asks where something else is there.
     let why = match (error, warning, findings.first()) {
         (Some(finding), ..) | (None, None, Some(finding)) => finding.check.title().to_owned(),
         (None, Some(event), _) => event.reason.clone(),
+        (None, None, None) if !own.is_empty() => own[0].words.clone(),
         (None, None, None) => {
             return Err(format!("Nothing is wrong with {what}, as far as is read here."));
         }
@@ -49,6 +54,10 @@ pub(crate) fn of(detail: &Detail, place: &str, now: i64) -> Result<Brief, String
     if !findings.is_empty() {
         text.push("What is wrong:".into());
         text.extend(findings.iter().map(|it| format!("- {}: {}", it.object(), it.sentence)));
+    }
+    if findings.is_empty() && !own.is_empty() {
+        text.push("What is wrong:".into());
+        text.extend(own.iter().map(|it| format!("- {}", it.words)));
     }
     if !overview.facts.is_empty() {
         text.push("What it says of itself:".into());

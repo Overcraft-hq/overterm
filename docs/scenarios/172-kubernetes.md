@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 154 · there otherwise 22 · missing 31 · not yet 8 · left out 3 · dropped 10
+Lines: there 155 · there otherwise 22 · missing 30 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -281,7 +281,7 @@ opens a terminal is tried there only up to the line that it runs.
 |---|---|---|---|---|
 | `kubernetesGitOpsMarksScenario` | 8 | there | nothing written, no Secret and no ConfigMap | `kube-gitops tests/reading.rs::a_secret_is_never_read_wherever_it_is`, `kube-gitops tests/lists.rs::only_rows_are_asked_for` |
 | `kubernetesCheckoutGitOpsMarks` | 71 | there | the panel without Applications: the bound workloads' own marks, the manifests' names, a name or an image only "probably", the others counted, production pressed | `rail::argo_cds_marks_say_it_where_it_is_elsewhere`, `kube-gitops tests/checkout.rs::where_only_marks_tell_the_bound_workloads_own_say_it`, `kube-gitops tests/checkout.rs::manifests_describe_an_app_and_never_own_it`, `kube-gitops tests/checkout.rs::a_name_or_an_image_makes_an_app_probable`, `kube-gitops tests/checkout.rs::those_in_the_bound_namespace_are_said_and_the_others_counted`, `kube-gitops tests/checkout.rs::what_a_health_is_of_is_said`, `rail::on_production_the_cluster_is_listed_only_when_pressed` |
-|  |  | missing | Ask Why from the panel | the page it opens has it |
+|  |  | there | Ask Why from the panel: `a` on a line, or its menu | `rail::an_agent_is_asked_why_from_the_panel`, `rail::argo_cds_marks_say_it_where_it_is_elsewhere` |
 | `kubernetesGitOpsMarksAgents` | 36 | there | an agent asked about an app of marks, and `k8s_gitops` there | `kube-gitops tests/words.rs::an_agent_is_told_of_an_app_by_its_marks`, `kube-gitops tests/words.rs::an_agent_is_not_told_more_than_is_known`, `kube-agents src/tests/why.rs::apps_are_told_by_their_marks_where_no_application_is` |
 | `kubernetesGitOpsMarksBeside` | 12 | there | beside read Applications, and where they are refused | `kube-gitops tests/above.rs::the_apps_beside_are_counted`, `kube-gitops tests/above.rs::only_where_that_is_seen_argo_cd_is_said_to_be_elsewhere`, `kube-gitops tests/checkout.rs::what_is_not_there_is_said_only_where_that_is_known` |
 | `kubernetesGitOpsMarksDetail` | 43 | there | an app's page: its objects, what is under them, the six rows, keys through the tree, an object and back | `gitops::an_app_of_marks_shows_its_objects`, `kube-gitops tests/tree.rs::what_only_an_application_knows_is_said_to_be_there`, `kube-gitops tests/tree.rs::hooks_are_apart_and_a_copy_is_under_what_it_names`, `kube-gitops tests/tree.rs::keys_go_through_all_of_it_as_it_is_drawn`, `kube-gitops tests/tree.rs::a_rollouts_pods_are_its_own`, `kube-gitops tests/tree.rs::what_argo_cd_deploys_it_may_set_back` |

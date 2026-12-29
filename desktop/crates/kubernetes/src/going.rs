@@ -37,6 +37,8 @@ pub enum To {
     Filter(Box<Saved>),
     /// One that deploys, in the GitOps section.
     Deploys(Goes),
+    /// The same, and an agent is asked why it isn't well.
+    WhyDeploys(Goes),
 }
 
 impl Page {
@@ -98,21 +100,31 @@ impl Page {
                     self.ask_about_shown(cx);
                 }
             }
-            To::Deploys(goes) => {
-                self.show_section(Section::GitOps, cx);
-                self.leave_detail(cx);
-                match goes {
-                    Goes::Object(key) => {
-                        if let Some(place) = self.place_of_gitops(&Of::Object(key)) {
-                            self.open_place(place, From::Link, cx);
-                        }
-                    }
-                    Goes::App(key) => {
-                        if let Some(gitops) = self.gitops().cloned() {
-                            gitops.update(cx, |it, cx| it.open_app(key, cx));
-                        }
-                    }
+            To::Deploys(goes) => self.arrive_at(goes, false, cx),
+            To::WhyDeploys(goes) => self.arrive_at(goes, true, cx),
+        }
+    }
+
+    fn arrive_at(&mut self, goes: Goes, asks_why: bool, cx: &mut Cx<Self>) {
+        self.show_section(Section::GitOps, cx);
+        self.leave_detail(cx);
+        match goes {
+            Goes::Object(key) => {
+                if let Some(place) = self.place_of_gitops(&Of::Object(key)) {
+                    self.open_place(place, From::Link, cx);
                 }
+                if asks_why && self.opened_detail().is_some() {
+                    self.ask_about_shown(cx);
+                }
+            }
+            Goes::App(key) => {
+                let Some(gitops) = self.gitops().cloned() else { return };
+                gitops.update(cx, |it, cx| {
+                    it.open_app(key, cx);
+                    if asks_why {
+                        it.ask_app(cx);
+                    }
+                });
             }
         }
     }

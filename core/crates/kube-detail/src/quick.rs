@@ -190,7 +190,7 @@ fn told(of: &Value) -> String {
 }
 
 /// Why it fails, by its containers and its conditions; nothing of one that runs.
-fn reasons(object: &Value) -> Vec<Line> {
+pub(crate) fn reasons(object: &Value) -> Vec<Line> {
     let mut all: Vec<Line> = Vec::new();
     let mut say = |words: String, is_bad| {
         let line = Line { words: short(&words), is_bad };

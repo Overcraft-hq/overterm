@@ -795,6 +795,16 @@ impl Rail {
         }
     }
 
+    /// The same place, where an agent is asked why it isn't well. A warning is about what
+    /// may be gone, and leads to none.
+    fn asks_of(&self, name: &view::Name) -> Option<To> {
+        match self.leads_to(name)? {
+            To::Object(kind, link) => Some(To::Why(kind, link)),
+            To::Deploys(goes) => Some(To::WhyDeploys(goes)),
+            _ => None,
+        }
+    }
+
     fn unbind(&mut self, cx: &mut Cx<Self>) {
         let Some(name) = self.checkout().map(|it| it.name.clone()) else { return };
         self.clusters.update(cx, |it, cx| it.unbind(&name, cx));
@@ -822,6 +832,10 @@ impl Rail {
             }
             "enter" => {
                 let Some(to) = self.keyed.as_ref().and_then(|it| self.leads_to(it)) else { return };
+                self.open(Some(to), window, cx);
+            }
+            "a" => {
+                let Some(to) = self.keyed.as_ref().and_then(|it| self.asks_of(it)) else { return };
                 self.open(Some(to), window, cx);
             }
             _ => return,

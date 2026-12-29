@@ -3,7 +3,7 @@
 use gpui::accesskit::Role;
 use gpui::{
     AnyElement, ClickEvent, Context as Cx, Div, FontWeight, Hsla, KeyDownEvent, MouseButton,
-    MouseDownEvent, Render, SharedString, Stateful, Window, div, prelude::*, px,
+    MouseDownEvent, Pixels, Point, Render, SharedString, Stateful, Window, div, prelude::*, px,
 };
 use overterm_git::review::Source;
 use overterm_kube_gitops::ladder::State;
@@ -43,6 +43,16 @@ fn of_warning(it: &Warning) -> Name {
 }
 
 impl Rail {
+    /// The keyboard is on the line of that name.
+    #[cfg(test)]
+    pub fn stand_on(&mut self, line: &str, window: &mut Window, cx: &mut Cx<Self>) {
+        let named = |it: &Name| match it {
+            Name::Object(_, name) | Name::Deploys(name) | Name::Warning(name) => name == line,
+        };
+        self.keyed = Some(self.names().into_iter().find(named).expect("it is there"));
+        window.focus(&self.focus, cx);
+    }
+
     /// The lines that the keyboard walks, in the order drawn.
     pub(super) fn names(&self) -> Vec<Name> {
         let object = |it: &Line| Name::Object(it.kind.clone(), it.name.clone());
@@ -120,6 +130,16 @@ impl Rail {
                 it.cursor_pointer()
                     .hover(|it| it.bg(theme.row_hovered))
                     .tooltip(tip("Open on the Kubernetes page", &theme))
+                    .on_mouse_down(MouseButton::Right, {
+                        let name = name.clone();
+                        cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            window.focus(&this.focus, cx);
+                            this.keyed = Some(name.clone());
+                            this.open_line_menu(&name, event.position, window, cx);
+                            cx.notify();
+                        })
+                    })
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         window.focus(&this.focus, cx);
                         this.keyed = Some(name.clone());
@@ -129,6 +149,31 @@ impl Rail {
                     }))
             })
             .into_any_element()
+    }
+
+    /// What the keys do with a line, for the mouse.
+    fn open_line_menu(
+        &self,
+        name: &Name,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) {
+        let entry = |words: &'static str, key: &'static str, to: Option<To>| {
+            let this = cx.weak_entity();
+            let item = MenuItem::new(words, move |window, cx| {
+                let to = to.clone();
+                let _ = this.update(cx, |it, cx| it.open(to, window, cx));
+            });
+            Entry::from(item.detail(Some(key.into())))
+        };
+        let why = self.asks_of(name).map(|to| entry("Ask an Agent Why…", "a", Some(to)));
+        let open = entry("Open on the Kubernetes Page", "↩", self.leads_to(name));
+        let entries: Vec<_> = std::iter::once(open).chain(why).collect();
+        let workspace = self.workspace.clone();
+        window.defer(cx, move |window, cx| {
+            let _ = workspace.update(cx, |it, cx| it.open_menu(entries, at, window, cx));
+        });
     }
 
     fn object(&self, it: &Line, cx: &mut Cx<Self>) -> AnyElement {
