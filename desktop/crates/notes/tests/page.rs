@@ -233,6 +233,20 @@ $x^2$ #work
             ask(&page, "[...document.images].some(it => it.src.startsWith('data:'))") == json!(true)
         });
 
+        // The page's own search, which the bar asks: round, and back.
+        let finds = |words: &str, back: bool| {
+            let script = format!("find({words:?}, false, {back}, true)");
+            let found = ask(&page, &script);
+            (found, ask(&page, "getSelection().toString()"))
+        };
+        assert_eq!(finds("EMBEDDED", false), (json!(true), json!("embedded")));
+        assert_eq!(finds("embedded", false), (json!(true), json!("embedded")));
+        assert_eq!(finds("a task", true), (json!(true), json!("a task")));
+        // One more letter of the same words finds the same place.
+        let typed = r#"(() => { const at = getSelection(); at.collapseToStart(); return find("a tas", false, false, true) && at.anchorNode.data; })()"#;
+        assert!(ask(&page, typed).as_str().is_some_and(|it| it.contains("a task")));
+        assert_eq!(finds("not in the note", false).0, json!(false));
+
         // Nothing but the app's files and the vault's, and no other computer.
         let gets = |address: &str| {
             let script = format!(

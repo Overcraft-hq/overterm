@@ -2,7 +2,7 @@
 
 Issue-tracker #180 (Ali). 2 scenarios, 251 checks. How to read and change this file: [README](README.md).
 
-Sorted: kept 200 · kept (window) 0 · unit 50 · unit, to write 0 · dropped 1
+Sorted: kept 198 · kept (window) 0 · unit 52 · unit, to write 0 · dropped 1
 
 ## `notes` — 218 checks
 
@@ -25,7 +25,8 @@ Sorted: kept 200 · kept (window) 0 · unit 50 · unit, to write 0 · dropped 1
 | `readingView` (E2ERunner+Notes) | 5 | unit | checks 18, 37–38, 40, 46 (a task ticked, drops into folders, a link's note written): `overterm-notes tests/notes.rs::a_task_is_ticked_where_it_is_now`, `overterm-notes tests/notes.rs::a_drop_goes_into_a_folder_or_nowhere`, `overterm-notes tests/made.rs::a_link_not_written_yet_is_made_where_it_is_then_found` |
 | `readingView` (E2ERunner+Notes) | 42 | kept | the reading view and Live Preview as drawn (the Rust notes have no Live Preview yet): `notes::notes` |
 | `taskFilterChecks` (E2ERunner+Notes) | 2 | kept | `notes::notes` |
-| `readerFindChecks` (E2ERunner+NotesKeys) | 4 | kept | `notes::notes` |
+| `readerFindChecks` (E2ERunner+NotesKeys) | 2 | unit | checks 1, 4, the bar shown and put away: `overterm-notes-view src/tests/reader.rs::words_are_found_in_it` |
+| `readerFindChecks` (E2ERunner+NotesKeys) | 2 | kept | checks 2–3, what the page finds (`overterm-notes-view tests/page.rs` asks the page itself): `notes::notes` |
 | `remoteImageChecks` (E2ERunner+SecurityPatch) | 3 | kept | `notes::notes` |
 | `type` (E2ERunner) | 1 | dropped | the Swift harness's own guard that a character has a US key to press |
 | `notesCanvasChecks` (E2ERunner+NotesCanvas) | 2 | unit | checks 1 and 16 (cards as backlinks, a PDF at its page): `overterm-notes tests/vault.rs::a_canvass_cards_are_backlinks_of_their_notes`, `overterm-notes tests/drawings.rs::a_pdf_opens_at_its_page` |

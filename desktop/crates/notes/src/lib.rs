@@ -12,6 +12,7 @@
 //! | `view` | it drawn, and its keys |
 //! | `lower` | the part under the tree drawn |
 //! | `reader` | the reading view: a note as Obsidian shows it, in the system's web view |
+//! | `finding` | words looked for in it |
 //! | `render` | what its page is handed for a note (pure but for the notes it reads) |
 //! | `serve` | what the page may load: the app's own files and the vault's |
 //! | `remote` | a remote image, fetched when asked for |
@@ -30,6 +31,7 @@
 mod agents;
 mod book;
 mod checkout;
+mod finding;
 mod hub;
 mod keeping;
 mod lower;
@@ -48,6 +50,7 @@ mod verbs;
 mod view;
 
 pub use agents::{AgentWishes, ForAgents, Place, agent_feature};
+pub use finding::bind_keys;
 pub use hub::{Ground, Notes, Wishes};
 pub use panel::{ChangesOpen, NOTES, NotesPanel, OpensAt};
 pub use reader::{Reader, ReaderEvent};

@@ -3305,6 +3305,9 @@ temporary folder. No test and no measurement opens a person's vault.
   a link is a message to the app. A note's HTML reaches the page through
   DOMPurify alone. What the page is handed is made in `render.rs`: the text, what
   each link means, the notes embedded in it, its queries' and bases' tables.
+- **Words are found by the page's own search** (`finding.rs`), asked for from a bar
+  above it, on the editor's keys for the same: it marks what it finds and goes
+  round, and says whether there was anything, not how many.
 - **A remote image is fetched by the app**, when it is pressed or
   `notes.remoteImages` says so: an image, 20 MB at most, with nothing of the
   person's sent. The page's own rules let it reach no server.
@@ -3327,7 +3330,8 @@ note, an embed, a diagram, a formula and a picture, runs nothing that the note
 brings, and says what is pressed.
 
 Not here yet: Live Preview, the graph, canvases, drawings (a drawing that is
-embedded too) and `notes_draw`, a `.base` file's own page, asking an agent about a note, a note's history, printing and finding in the reading view.
+embedded too) and `notes_draw`, a `.base` file's own page, asking an agent about
+a note, a note's history and printing.
 
 ## A cluster's lists
 

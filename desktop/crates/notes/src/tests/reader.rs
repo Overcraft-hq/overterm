@@ -8,6 +8,7 @@ use std::rc::Rc;
 use gpui::{Entity, TestAppContext, VisualTestContext};
 
 use super::stage::{Stage, stage, wishes};
+use crate::finding::{bind_keys, finds};
 use crate::hub::Wishes;
 use crate::reader::{Reader, ReaderEvent};
 
@@ -161,4 +162,39 @@ fn a_press_in_it_is_a_link_or_a_task(cx: &mut TestAppContext) {
     assert_eq!(it.told(), []);
     it.hear("no JSON");
     assert_eq!(it.told(), []);
+}
+
+#[gpui::test]
+fn words_are_found_in_it(cx: &mut TestAppContext) {
+    let mut it = Reading::new(cx, &[("One.md", NOTE)], "One.md");
+    it.with(|it, window, cx| {
+        bind_keys(cx);
+        it.set_text(NOTE, cx);
+        it.set_hidden(false, window, cx);
+        window.focus(&it.focus, cx);
+    });
+    let ran = |it: &mut Reading| it.with(|it, _, _| it.ran.last().cloned().unwrap_or_default());
+    let shown =
+        |it: &mut Reading| it.with(|it, _, _| it.finding.as_ref().is_some_and(|it| it.is_shown));
+    // With nothing looked for yet, the next is asked what.
+    it.window.simulate_keystrokes("f3");
+    assert!(shown(&mut it));
+    it.window.simulate_input("a t");
+    assert_eq!(ran(&mut it), finds("a t", true, false));
+    it.window.simulate_keystrokes("enter");
+    assert_eq!(ran(&mut it), finds("a t", false, false));
+    it.window.simulate_keystrokes("shift-enter");
+    assert_eq!(ran(&mut it), finds("a t", false, true));
+    it.window.simulate_keystrokes("f3");
+    assert_eq!(ran(&mut it), finds("a t", false, false));
+    let next = it.window.debug_bounds("find previous").unwrap().center();
+    it.window.simulate_click(next, gpui::Modifiers::none());
+    assert_eq!(ran(&mut it), finds("a t", false, true));
+    // Asked again, what is there is typed over.
+    it.window.simulate_keystrokes(if cfg!(target_os = "macos") { "cmd-f" } else { "ctrl-f" });
+    it.window.simulate_input("j");
+    assert_eq!(ran(&mut it), finds("j", true, false));
+    it.window.simulate_keystrokes("escape");
+    assert!(!shown(&mut it));
+    assert!(it.with(|it, window, _| it.focus.is_focused(window)));
 }

@@ -16,6 +16,7 @@ use gpui::{
     KeyDownEvent, Render, SharedString, Subscription, Task, Window, canvas, div, prelude::*, px,
 };
 use jiff::ZonedDateTime;
+use overterm_field::edit::Find;
 use overterm_field::here;
 use overterm_notes::index::Index;
 use overterm_notes::names;
@@ -26,6 +27,7 @@ use overterm_window::Workspace;
 use serde_json::Value;
 
 use crate::book::Book;
+use crate::finding::{FindNext, FindPrevious, Finding, PLACE};
 use crate::hub::Notes;
 use crate::render::{self, Drawing, Look};
 use crate::{remote, serve};
@@ -54,15 +56,15 @@ pub enum ReaderEvent {
 pub struct Reader {
     hub: Entity<Notes>,
     file: PathBuf,
-    look: Look,
+    pub(crate) look: Look,
     /// Nothing until the editor has read the file.
     text: Option<Arc<str>>,
     book: Option<(Entity<Book>, Subscription)>,
-    focus: FocusHandle,
+    pub(crate) focus: FocusHandle,
     is_hidden: bool,
     /// Something of the window's lies over it.
     is_covered: bool,
-    view: Option<Rc<WebView>>,
+    pub(crate) view: Option<Rc<WebView>>,
     /// The vault its page may load from.
     root: Arc<Mutex<Option<PathBuf>>>,
     /// Which laying of the view is the last one.
@@ -75,6 +77,7 @@ pub struct Reader {
     drawing: Option<(Arc<str>, Arc<str>)>,
     /// Gone to once it is drawn.
     anchor: Option<String>,
+    pub(crate) finding: Option<Finding>,
     /// What didn't work, until something else is done.
     failed: Option<SharedString>,
     making: Option<Task<()>>,
@@ -136,6 +139,7 @@ impl Reader {
             is_drawn: false,
             drawing: None,
             anchor: None,
+            finding: None,
             failed: None,
             making: None,
             hearing: None,
@@ -219,7 +223,8 @@ impl Reader {
                 cx.background_executor().timer(EVERY).await;
                 let read = here::update(&this, cx, |this, window, cx| {
                     let has_it = this.view.as_ref().is_some_and(|it| it.state().has_keyboard);
-                    if has_it && !this.focus.contains_focused(window, cx) {
+                    // Also from the bar, whose field the window says has it.
+                    if has_it && !this.focus.is_focused(window) {
                         window.focus(&this.focus, cx);
                     }
                 });
@@ -267,6 +272,7 @@ impl Reader {
     pub fn set_look(&mut self, look: Look, cx: &mut Context<Self>) {
         if self.look != look {
             self.look = look;
+            self.color_find(cx);
             self.draw(cx);
             cx.notify();
         }
@@ -376,7 +382,7 @@ impl Reader {
         }
     }
 
-    fn run(&mut self, script: String) {
+    pub(crate) fn run(&mut self, script: String) {
         if let Some(view) = &self.view {
             // Its answer is nobody's.
             drop(view.evaluate(&script));
@@ -570,10 +576,10 @@ impl Reader {
     // Drawn.
 
     /// The page's own keys, while the window has the keyboard.
-    fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+    fn key(&mut self, event: &KeyDownEvent, window: &Window, cx: &mut Context<Self>) {
         let key = &event.keystroke;
         let held = key.modifiers;
-        if self.view.is_none() || held.control || held.alt {
+        if self.view.is_none() || !self.focus.is_focused(window) || held.control || held.alt {
             return;
         }
         let by = |share: &str| format!("scrollBy(0, innerHeight * {share})");
@@ -670,8 +676,16 @@ impl Render for Reader {
         div()
             .id("reader")
             .debug_selector(|| "reader".into())
+            .key_context(PLACE)
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(|this, event, _, cx| this.key(event, cx)))
+            .on_action(cx.listener(|this, _: &Find, window, cx| this.find(window, cx)))
+            .on_action(cx.listener(|this, _: &FindNext, window, cx| {
+                this.find_next(false, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &FindPrevious, window, cx| {
+                this.find_next(true, window, cx);
+            }))
+            .on_key_down(cx.listener(|this, event, window, cx| this.key(event, window, cx)))
             .size_full()
             .flex()
             .flex_col()
@@ -679,13 +693,14 @@ impl Render for Reader {
             .text_color(color("fg"))
             .text_size(px(13.0))
             .children(failed)
+            .children(self.find_bar(cx))
             .child(div().flex_1().min_h_0().child(body))
     }
 }
 
 impl Look {
     /// By the names the page has them by; clear when there is none.
-    fn color(&self, name: &str) -> Hsla {
+    pub(crate) fn color(&self, name: &str) -> Hsla {
         self.shown.get(name).copied().unwrap_or_default()
     }
 }

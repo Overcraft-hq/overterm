@@ -47,6 +47,7 @@ fn bind(theirs: &[&str], cx: &mut App) {
     overterm_window::bind_keys(&theirs, &PANELS, cx);
     overterm_editor::bind_keys(cx);
     overterm_preview::bind_keys(cx);
+    overterm_notes_view::bind_keys(cx);
 }
 
 #[cfg(target_os = "macos")]
