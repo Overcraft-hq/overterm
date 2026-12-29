@@ -2,7 +2,7 @@
 //! test's own. Which system it may be done on is the core's to say.
 
 use std::cell::{Cell, RefCell};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use ghostty_config::Action;
@@ -114,6 +114,13 @@ impl Host for Scripted {
     fn perform(&self, _: &Action, _: &Workspace, _: &mut gpui::App) {}
 }
 
+/// A file in npm's cache, which on Windows is where `LOCALAPPDATA` says.
+fn in_npms(home: &Home) -> PathBuf {
+    let local = home.platform.environment().get("LOCALAPPDATA").map(PathBuf::from);
+    let cache = local.map_or_else(|| home.path(".npm"), |it| it.join("npm-cache"));
+    cache.join("_cacache").join("one")
+}
+
 struct Desk<'a> {
     stage: Stage<'a>,
     window: WindowHandle<Workspace>,
@@ -129,7 +136,9 @@ fn desk(cx: &mut TestAppContext) -> Desk<'_> {
 
 fn desk_where(is_production: Production, cx: &mut TestAppContext) -> Desk<'_> {
     let home = Home::new();
-    home.write(".npm/_cacache/content/one", &[3; 400_000]);
+    let npm = in_npms(&home);
+    std::fs::create_dir_all(npm.parent().unwrap()).unwrap();
+    std::fs::write(npm, [3; 400_000]).unwrap();
     home.write(".gradle/caches/one", &[3; 700_000]);
     let tabs = Tabs { all: vec![home.tab("web", "code/shop", "main")], is_waiting: false };
     let tabs = (tabs, Some(home.path("code/shop")));
@@ -419,7 +428,7 @@ mod going {
         it.answer("say yes");
         it.rest();
         assert_eq!(*it.hand.typed.borrow(), ["npm cache clean --force"]);
-        assert!(it.has(".npm/_cacache/content/one") && it.trash().is_empty());
+        assert!(in_npms(&it.stage.home).exists() && it.trash().is_empty());
         it.stage.choose("Gradle caches");
         it.stage.press("c");
         assert!(it.question().title.contains("Gradle caches"));
