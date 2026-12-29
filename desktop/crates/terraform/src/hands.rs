@@ -2,6 +2,7 @@
 //! is open: as the card does it, with the files that the person has chosen for it there.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use gpui::{App, Context, Window};
 use overterm_field::here;
@@ -12,6 +13,8 @@ use crate::every::OneRoot;
 use crate::jobs::{Job, Wanted};
 use crate::panel::{ROOTS, RootsPanel, Seen};
 use crate::plan::{PLAN, Shows, Want};
+use crate::reading::{Overview, name};
+use crate::reviewing::ForReview;
 
 #[derive(Clone, Debug)]
 pub(crate) enum Does {
@@ -23,6 +26,15 @@ pub(crate) enum Does {
     Run(Job),
     /// What was run, as the list of runs opens it.
     Open(Box<Logged>),
+}
+
+/// A root that isn't on the open card.
+pub(crate) struct At {
+    /// Its checkout's folder, as the panel knows it.
+    pub top: PathBuf,
+    pub overview: Arc<Overview>,
+    pub path: String,
+    pub review: Option<ForReview>,
 }
 
 impl RootsPanel {
@@ -45,7 +57,11 @@ impl RootsPanel {
                 self.plans.update(cx, |it, cx| it.open_run(&line, cx));
                 self.show_plans(window, cx);
             }
-            Does::Plan(_) | Does::Run(_) => self.begin(does, root, window, cx),
+            Does::Plan(_) | Does::Run(_) => {
+                let (top, overview) = (root.top.clone(), root.overview.clone());
+                let at = At { top, overview, path: root.path.clone(), review: None };
+                self.begin(does, at, window, cx);
+            }
         }
     }
 
@@ -54,10 +70,11 @@ impl RootsPanel {
     }
 
     /// Once it is known that Overterm can.
-    fn begin(&mut self, does: Does, root: &OneRoot, window: &mut Window, cx: &mut Context<Self>) {
-        let (overview, path, name) = (root.overview.clone(), root.path.clone(), root.name());
-        let files = self.chosen_in(&root.top, &path, |it| !is_backends(it));
-        let settings = self.chosen_in(&root.top, &path, is_backends);
+    pub fn begin(&mut self, does: Does, at: At, window: &mut Window, cx: &mut Context<Self>) {
+        let At { top, overview, path, review } = at;
+        let name = name(&path);
+        let files = self.chosen_in(&top, &path, |it| !is_backends(it));
+        let settings = self.chosen_in(&top, &path, is_backends);
         let words = format!("Looking for terraform, for {name}…");
         self.plans.update(cx, |it, cx| it.show(Shows::Starting(words), cx));
         self.show_plans(window, cx);
@@ -79,7 +96,7 @@ impl RootsPanel {
                     (None, Does::Plan(scope)) => {
                         let patience = Patience::Short;
                         it.start(
-                            Want { overview, path, scope, files, patience },
+                            Want { overview, path, scope, files, patience, review },
                             false,
                             window,
                             cx,

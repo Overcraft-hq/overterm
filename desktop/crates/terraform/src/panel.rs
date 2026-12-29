@@ -467,7 +467,7 @@ impl RootsPanel {
         }
         let (path, files) = (card.path.clone(), self.files(&card.path));
         let patience = Patience::Short;
-        let want = Want { overview: overview.clone(), path, scope, files, patience };
+        let want = Want { overview: overview.clone(), path, scope, files, patience, review: None };
         self.plans.update(cx, |it, cx| it.start(want, false, window, cx));
         self.ask(window, cx, |it, window, cx| it.show_aside(PLAN.id, window, cx));
     }

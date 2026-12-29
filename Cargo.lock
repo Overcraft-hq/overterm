@@ -6791,6 +6791,7 @@ dependencies = [
  "overterm-field",
  "overterm-fonts",
  "overterm-git",
+ "overterm-github",
  "overterm-layout",
  "overterm-platform",
  "overterm-resource-list",

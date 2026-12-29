@@ -12,6 +12,7 @@ use overterm_terraform::disk::{Checkout, Root};
 use overterm_terraform::list::{List, inherited};
 use overterm_terraform::marked::{About, Badge, Files, Judged, Marked};
 use overterm_terraform::plan::Plan;
+use overterm_terraform::review::{self, Why};
 use overterm_terraform::roots::{self, Folder, LIST, Listing};
 use overterm_terraform::version::{Tool, Version};
 use overterm_terraform_run::session::Place;
@@ -80,12 +81,23 @@ impl Listed {
         let folders = roots::guess(&listing, &read);
         Some(Self { checkout, listing, read, folders })
     }
+
+    /// The roots that `changed` touches, which may add one that isn't here.
+    pub fn touched(&self, changed: &[String]) -> BTreeMap<String, Why> {
+        let listing = self.listing.clone().with(changed.iter().map(String::as_str));
+        let folders = roots::guess(&listing, &self.read);
+        review::touched(&folders, &self.read, changed.iter().map(String::as_str))
+    }
 }
 
 impl Overview {
     /// `None` where neither git nor the disk can list what is there.
     pub fn read(shared: &Shared, top: &Path) -> Option<Self> {
-        let Listed { checkout, listing, read, folders } = Listed::read(shared, top)?;
+        Some(Self::of(shared, Listed::read(shared, top)?))
+    }
+
+    pub fn of(shared: &Shared, listed: Listed) -> Self {
+        let Listed { checkout, listing, read, folders } = listed;
         let git = |asked: &[&str]| shared.git(checkout.top(), asked);
         let is_any = !folders.is_empty();
         let ask = |asked: &[&str]| is_any.then(|| git(asked)).flatten();
@@ -130,7 +142,7 @@ impl Overview {
                     .to_owned(),
             ),
         }
-        Some(overview)
+        overview
     }
 
     fn judge_all(&mut self, shared: &Shared, marked: &Marked) {

@@ -42,7 +42,7 @@ use overterm_review::{REVIEW, Review};
 use overterm_settings_page::SETTINGS;
 use overterm_tasks_view::COMPARISON;
 use overterm_terminal::{Named, TerminalPane, TerminalSettings};
-use overterm_terraform_view::{EVERY, EveryRoot, PLAN, Plans, ROOTS, Roots};
+use overterm_terraform_view::{EVERY, EveryRoot, PLAN, Plans, ROOTS, ReviewedRoots, Roots};
 use overterm_usage_view::{Page as UsagePage, USAGE};
 use overterm_window::{
     About, Corner, Entry, Front, Host, Item, Left, MenuItem, Moment, Panel, Recalled, Row, Says,
@@ -134,12 +134,13 @@ impl Host for Editing {
     fn new_agent(
         &self,
         agent: Agent,
+        is_isolated: bool,
         directory: Option<PathBuf>,
         window: &mut Window,
         cx: &mut App,
     ) -> Result<Entity<TerminalPane>, String> {
         let pane = self.terminal(directory, window, cx)?;
-        self.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, false, cx));
+        self.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, is_isolated, cx));
         Ok(pane)
     }
 
@@ -318,6 +319,9 @@ impl Host for Editing {
         );
         let roots = Roots::new(&self.terraform, &plans, &self.launch.platform, types, cx);
         let every = EveryRoot::new(&self.terraform, &roots, window, cx);
+        let (platform, processes) = (&self.launch.platform, &self.launch.processes);
+        let touched = ReviewedRoots::new(&self.terraform, &roots, platform, processes, cx);
+        let review = review.with_section(Rc::new(crate::terraform::InReview(touched)), cx);
         let settings = self.settings.clone();
         let wishes = move |cx: &App| settings.read(cx).browser();
         // An isolated run keeps its pages' data in memory: never the person's.

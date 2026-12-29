@@ -216,13 +216,14 @@ impl Start<'_> {
             unguarded: self.denials.unguarded(agent, self.has_system_policies),
             isolation,
         };
-        let walls = self.isolated.map(|asked| asked.walls);
+        let walls = self.isolated.map(|asked| (asked.walls, asked.system));
         let walls = walls.filter(|_| matches!(started.isolation, Isolation::Held(_)));
         match (agent, walls) {
-            (Agent::Codex, Some(walls)) => {
+            (Agent::Codex, Some((walls, system))) => {
                 let (mode, takes_profile) = isolation::codex_mode(mode);
                 started.words.extend(mode.iter().map(|it| it.to_string()));
-                let profile = if takes_profile { isolation::codex(&walls) } else { Vec::new() };
+                let profile =
+                    if takes_profile { isolation::codex(&walls, system) } else { Vec::new() };
                 // Its tools' key is none of its commands' business.
                 let key = format!("shell_environment_policy.filters.{KEY}=\"exclude\"");
                 for setting in profile.iter().chain([&key]) {

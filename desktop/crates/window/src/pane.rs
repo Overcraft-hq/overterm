@@ -189,10 +189,12 @@ pub trait Host: 'static {
     ) -> Result<Entity<TerminalPane>, String>;
 
     /// One in which an agent is started, as a shell before that and after it. Where it
-    /// isn't started after all the pane's bar says so ([`Says`]).
+    /// isn't started after all the pane's bar says so ([`Says`]). `is_isolated`: held by its
+    /// program's own sandbox, or not started without the person's word.
     fn new_agent(
         &self,
         agent: overterm_agents::card::Agent,
+        _is_isolated: bool,
         _directory: Option<PathBuf>,
         _: &mut Window,
         _: &mut App,

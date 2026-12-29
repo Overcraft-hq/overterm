@@ -35,7 +35,7 @@ fn init(view: &mut PlanView, wanted: Wanted, window: &mut Window, cx: &mut Conte
 fn plan(view: &mut PlanView, wanted: Wanted, window: &mut Window, cx: &mut Context<PlanView>) {
     let Wanted { overview, path, files, .. } = wanted;
     view.start(
-        Want { overview, path, scope: Scope::All, files, patience: Patience::Short },
+        Want { overview, path, scope: Scope::All, files, patience: Patience::Short, review: None },
         false,
         window,
         cx,
