@@ -365,6 +365,15 @@ fn pinned(root: &Path, folder: &Path, problems: &mut Vec<String>) -> Result<Vec<
                 format!("pinned/{name}/source.toml: group {named:?} isn't one of {PINNED_GROUPS:?}")
             })?,
         };
+        // Several packages of one project under one text are one part that names them.
+        let packages = packages(&source);
+        let note = match (packages.len(), field("note").ok()) {
+            (0 | 1, note) => note,
+            (_, note) => {
+                let named = format!("Packages: {}.", packages.join(", "));
+                Some(note.map_or(named.clone(), |note| format!("{note} {named}")))
+            }
+        };
         items.push(Item {
             group,
             name: field("name")?,
@@ -377,10 +386,16 @@ fn pinned(root: &Path, folder: &Path, problems: &mut Vec<String>) -> Result<Vec<
                 Err(_) => SYSTEMS.into(),
             },
             texts,
-            note: field("note").ok(),
+            note,
         });
     }
     Ok(items)
+}
+
+/// The npm packages a pinned part stands for, each as `name@version`.
+fn packages(source: &Table) -> Vec<&str> {
+    let packages = source.get("packages").and_then(toml::Value::as_array);
+    packages.into_iter().flatten().filter_map(toml::Value::as_str).collect()
 }
 
 /// index.json and the texts beside it, a text many share written once.
@@ -480,6 +495,55 @@ mod tests {
         let on = |name: &str| items.iter().find(|it| it.name == name).map(|it| it.systems.len());
         assert_eq!((on("DuckDB"), on("DOMPurify")), (Some(3), Some(1)));
         assert_eq!(group("Zig's standard library and runtime"), Some("Terminal and runtime"));
+    }
+
+    /// Where npm put what `from` asks for: beside it, or in a folder above.
+    fn installed(lock: &Value, from: &str, name: &str) -> Option<String> {
+        let mut at = from;
+        loop {
+            let slash = if at.is_empty() { "" } else { "/" };
+            let path = format!("{at}{slash}node_modules/{name}");
+            if lock["packages"].get(&path).is_some() {
+                return Some(path);
+            }
+            if at.is_empty() {
+                return None;
+            }
+            at = at.rfind("/node_modules/").map_or("", |end| &at[..end]);
+        }
+    }
+
+    #[test]
+    fn each_package_in_excalidraws_bundle_is_there_once() {
+        let crate_folder = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let lock = crate_folder.join("../../../Scripts/excalidraw/package-lock.json");
+        let lock: Value = serde_json::from_str(&fs::read_to_string(lock).unwrap()).unwrap();
+        // Scripts/excalidraw/build.mjs leaves the first out; the others are Excalidraw's
+        // own build tools, which it lists as if it needed them.
+        let left_out = ["@excalidraw/mermaid-to-excalidraw", "sass", "cross-env"];
+        let mut bundled = BTreeSet::new();
+        let mut paths = vec![String::new()];
+        let mut seen = BTreeSet::new();
+        while let Some(path) = paths.pop() {
+            let package = &lock["packages"][&path];
+            for name in package["dependencies"].as_object().into_iter().flat_map(|it| it.keys()) {
+                let Some(found) = installed(&lock, &path, name) else { continue };
+                if !left_out.contains(&name.as_str()) && seen.insert(found.clone()) {
+                    let version = lock["packages"][&found]["version"].as_str().unwrap();
+                    bundled.insert(format!("{name}@{version}"));
+                    paths.push(found);
+                }
+            }
+        }
+        assert!(bundled.len() > 50, "{bundled:?}");
+
+        let sources = sources(&crate_folder.join("pinned")).unwrap();
+        let mut named: Vec<String> = Vec::new();
+        for (_, source, _) in &sources {
+            named.extend(packages(source).into_iter().map(str::to_owned));
+        }
+        named.sort();
+        assert_eq!(named, bundled.into_iter().collect::<Vec<_>>());
     }
 
     #[test]

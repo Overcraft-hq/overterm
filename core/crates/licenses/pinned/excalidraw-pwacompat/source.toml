@@ -1,0 +1,9 @@
+name = "pwacompat"
+version = "2.0.17"
+license = "Apache-2.0"
+url = "https://github.com/GoogleChrome/pwacompat"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-6Du7IZdIy7cHiv7AhtDy4X2QRM8IAD5DII69mt5qWibC2d15ZU8DmBG1WdZKekG11cChSu4zkSUGPF9sweOl6w=="
+packages = ["pwacompat@2.0.17"]

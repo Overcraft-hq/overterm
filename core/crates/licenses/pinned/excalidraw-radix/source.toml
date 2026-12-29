@@ -1,0 +1,48 @@
+# LICENSE: https://github.com/radix-ui/primitives, default branch on 2026-12-29,
+# sha256 0e80a2d229d2fd4fc7e8636142ec5d0ff0bc031f14c15b682e2ac01dfd5b5138
+name = "Radix Primitives"
+version = "in Excalidraw 0.18.1"
+license = "MIT"
+url = "https://github.com/radix-ui/primitives"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-3e7rn8FDMin4CgeL7Z/49smCA3rFYY3Ha2rUQ7HRWFadS5iCRw08ZgVT1LaNTCNqgvrUiyczLflrVrF0SRQtNA=="
+packages = [
+  "@radix-ui/primitive@1.0.0",
+  "@radix-ui/primitive@1.1.1",
+  "@radix-ui/react-arrow@1.1.2",
+  "@radix-ui/react-collection@1.0.1",
+  "@radix-ui/react-compose-refs@1.0.0",
+  "@radix-ui/react-compose-refs@1.1.1",
+  "@radix-ui/react-context@1.0.0",
+  "@radix-ui/react-context@1.1.1",
+  "@radix-ui/react-direction@1.0.0",
+  "@radix-ui/react-dismissable-layer@1.1.5",
+  "@radix-ui/react-focus-guards@1.1.1",
+  "@radix-ui/react-focus-scope@1.1.2",
+  "@radix-ui/react-id@1.0.0",
+  "@radix-ui/react-id@1.1.0",
+  "@radix-ui/react-popover@1.1.6",
+  "@radix-ui/react-popper@1.2.2",
+  "@radix-ui/react-portal@1.1.4",
+  "@radix-ui/react-presence@1.0.0",
+  "@radix-ui/react-presence@1.1.2",
+  "@radix-ui/react-primitive@1.0.1",
+  "@radix-ui/react-primitive@2.0.2",
+  "@radix-ui/react-roving-focus@1.0.2",
+  "@radix-ui/react-slot@1.0.1",
+  "@radix-ui/react-slot@1.1.2",
+  "@radix-ui/react-tabs@1.0.2",
+  "@radix-ui/react-use-callback-ref@1.0.0",
+  "@radix-ui/react-use-callback-ref@1.1.0",
+  "@radix-ui/react-use-controllable-state@1.0.0",
+  "@radix-ui/react-use-controllable-state@1.1.0",
+  "@radix-ui/react-use-escape-keydown@1.1.0",
+  "@radix-ui/react-use-layout-effect@1.0.0",
+  "@radix-ui/react-use-layout-effect@1.1.0",
+  "@radix-ui/react-use-rect@1.1.0",
+  "@radix-ui/react-use-size@1.1.0",
+  "@radix-ui/rect@1.1.0",
+]
+note = "The packages carry no licence text: this is the one in the project's repository, on its default branch on 2026-12-29, not of the pinned version."

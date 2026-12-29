@@ -127,6 +127,35 @@ fn a_canvas_is_handed_its_cards() {
 }
 
 /// One that embeds itself ends.
+/// By its name, or by what the plugin says in a note's properties; what isn't one in the
+/// end is the note it is.
+#[test]
+fn a_drawing_in_a_note_is_handed_as_its_scene() {
+    let packed = overterm_notes::drawing::new(true, None);
+    let said = "---\nexcalidraw-plugin: parsed\n---\nonly words\n";
+    let files = [
+        ("a.md", "![[Art]] ![[Plan.excalidraw]] ![[Said]] [[Art]]"),
+        ("Art.md", &packed),
+        ("Plan.excalidraw", "{\"mine\": 1}"),
+        ("Said.md", said),
+        (
+            "b.canvas",
+            r#"{"nodes":[{"id":"1","type":"file","file":"Art.md","x":0,"y":0,"width":9,"height":9}],"edges":[]}"#,
+        ),
+    ];
+    let it = drawn(&files, "a.md");
+    assert_eq!(
+        it["drawings"]["Plan.excalidraw"],
+        json!({"scene": "{\"mine\": 1}", "encoding": "json"})
+    );
+    assert!(it["drawings"]["Art"]["scene"].as_str().unwrap().contains("elements"), "{it}");
+    assert_eq!(it["drawings"].as_object().unwrap().len(), 2);
+    assert!(it["embeds"]["Said"].as_str().unwrap().contains("only words"));
+    let it = drawn(&files, "b.canvas");
+    let card = &it["nodes"][0]["card"];
+    assert!(card["drawings"]["Art.md"]["scene"].is_string(), "{it}");
+}
+
 #[test]
 fn notes_in_notes_end() {
     let it = drawn(&[("a.md", "![[b]]"), ("b.md", "x ![[a]] ![[b]]")], "a.md");
@@ -196,7 +225,7 @@ fn only_the_apps_files_and_the_vaults_are_served() {
         "vault/none",
         "vault/a%zz",
         "app/../../Cargo.toml",
-        "app/draw.html",
+        "app/excalidraw/licenses/react.txt",
         "other/a",
     ];
     for address in outside {
@@ -235,6 +264,42 @@ fn the_page_has_all_it_names() {
     for font in fonts {
         has(&format!("vendor/{font}"));
     }
+}
+
+/// Excalidraw and its fonts, each that its styles and its script name.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_drawings_page_has_all_it_names() {
+    let has = |path: &str| {
+        let asked = asked(&format!("{SCHEME}://app/{path}"), None);
+        serve(&asked, None).unwrap_or_else(|| panic!("{path}")).body
+    };
+    let page = String::from_utf8(has("draw.html").into_owned()).unwrap();
+    let named = page.split('"').filter(|it| it.ends_with(".js") || it.ends_with(".css"));
+    let named: Vec<_> = named.collect();
+    assert_eq!(named.len(), 5, "{named:?}");
+    for name in named {
+        has(name.trim_start_matches("overterm-note://app/"));
+    }
+    let top = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../Resources/notes/excalidraw/fonts");
+    let mut fonts = 0;
+    for family in std::fs::read_dir(top).unwrap() {
+        let family = family.unwrap();
+        for font in std::fs::read_dir(family.path()).unwrap() {
+            let font = font.unwrap();
+            let whole = std::fs::read(font.path()).unwrap();
+            let path = format!("excalidraw/fonts/{}/{}", name_of(&family), name_of(&font));
+            assert!(*has(&path) == *whole, "{path}");
+            fonts += 1;
+        }
+    }
+    assert!(fonts > 20);
+}
+
+#[cfg(target_os = "macos")]
+fn name_of(it: &std::fs::DirEntry) -> String {
+    it.file_name().into_string().unwrap()
 }
 
 #[test]

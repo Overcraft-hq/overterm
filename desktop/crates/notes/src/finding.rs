@@ -85,8 +85,9 @@ impl Reader {
 
     /// The bar shown, the keyboard in it.
     pub(crate) fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.kind() == Kind::Canvas {
-            // The page's search would scroll its plane away from under the cards.
+        if matches!(self.kind, Kind::Canvas | Kind::Drawing) {
+            // The page's search would scroll its plane away from under the cards, and
+            // Excalidraw has one of its own.
             return;
         }
         if self.finding.is_none() {

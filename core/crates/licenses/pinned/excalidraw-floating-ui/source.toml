@@ -1,0 +1,14 @@
+name = "Floating UI"
+version = "in Excalidraw 0.18.1"
+license = "MIT"
+url = "https://github.com/floating-ui/floating-ui"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ=="
+packages = [
+  "@floating-ui/core@1.8.0",
+  "@floating-ui/dom@1.8.0",
+  "@floating-ui/react-dom@2.1.9",
+  "@floating-ui/utils@0.2.12",
+]

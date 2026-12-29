@@ -8,11 +8,13 @@ use std::rc::Rc;
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Task, WeakEntity, WindowId};
 use overterm_git::program::Git;
 use overterm_net::Net;
+use overterm_notes::drawing;
 use overterm_notes::live::To;
 use overterm_notes::obsidian;
 use overterm_notes::undo::Kept;
 use overterm_notes::vault::Kind;
 use overterm_platform::{Folder, Platform};
+use overterm_webview::WebView;
 
 use crate::book::Book;
 use crate::links::{self, Goes, Looking};
@@ -121,25 +123,38 @@ impl Notes {
         book
     }
 
-    /// The vault that a note, a base or a canvas is of: the person's, or a checkout's docs that are
-    /// open as one.
+    /// The vault that a note, a base, a canvas or a drawing is of: the person's, or a
+    /// checkout's docs that are open as one.
     pub(crate) fn book_of(&self, file: &Path, cx: &App) -> Option<Entity<Book>> {
         let kind = Kind::of(&file.to_string_lossy());
-        if !self.wishes.is_on || !matches!(kind, Kind::Note | Kind::Base | Kind::Canvas) {
+        let is_shown = matches!(kind, Kind::Note | Kind::Base | Kind::Canvas | Kind::Drawing);
+        if !self.wishes.is_on || !is_shown {
             return None;
         }
         let docs = self.docs.iter().filter_map(WeakEntity::upgrade);
         self.vault().into_iter().chain(docs).find(|it| it.read(cx).path_of(file).is_some())
     }
 
-    /// Whether a file is one of a vault's bases or canvases, which is what it shows first
-    /// and its text after.
+    /// Whether a file is one of a vault's bases, canvases or drawings, which is what it
+    /// shows first and its text after. A drawing's text comes first where nothing can draw
+    /// it: that says more of it than that it can't.
     pub fn is_drawn_first(&self, file: &Path, cx: &App) -> bool {
-        Kind::of(&file.to_string_lossy()) != Kind::Note && self.is_note(file, cx)
+        let is_first = match Kind::of(&file.to_string_lossy()) {
+            Kind::Note => false,
+            Kind::Drawing => WebView::is_supported(),
+            _ => true,
+        };
+        is_first && self.is_note(file, cx)
     }
 
-    /// Whether a file is a note, a base or a canvas of a vault, which can be read as
-    /// Obsidian shows it.
+    /// Whether a file of a vault is a drawing: by its name, or a note by its text, as
+    /// Excalidraw's plugin makes them where it is told to give them no name of their own.
+    pub fn is_drawing(&self, file: &Path, text: &str, cx: &App) -> bool {
+        self.is_note(file, cx) && drawing::is_drawn(&file.to_string_lossy(), text)
+    }
+
+    /// Whether a file is a note, a base, a canvas or a drawing of a vault, which can be seen
+    /// as Obsidian shows it.
     pub fn is_note(&self, file: &Path, cx: &App) -> bool {
         self.book_of(file, cx).is_some()
     }

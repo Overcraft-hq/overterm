@@ -1,0 +1,9 @@
+name = "path-data-parser"
+version = "0.1.0"
+license = "MIT"
+url = "https://github.com/pshihn/path-data-parser"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-NOnmBpt5Y2RWbuv0LMzsayp3lVylAHLPUTut412ZA3l+C4uw4ZVkQbjShYCQ8TCpUMdPapr4YjUqLYD6v68j+w=="
+packages = ["path-data-parser@0.1.0"]

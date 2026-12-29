@@ -8,6 +8,7 @@ use overterm_git::review::Source;
 use overterm_window::Panel as _;
 
 use super::stage::{Stage, put, stage, unchosen, wishes};
+use crate::drawn::{Format, Picture};
 use crate::panel::NotesPanel;
 
 impl Stage {
@@ -167,6 +168,32 @@ fn the_note_in_front_is_printed(cx: &mut TestAppContext) {
     stage.cx.simulate_new_path_selection(|_| None);
     stage.cx.run_until_parked();
     assert_eq!(stage.handed.prints.borrow().len(), 2);
+}
+
+/// Onto the clipboard, or into the file that the person says; and nothing but a drawing.
+#[gpui::test]
+fn the_drawing_in_front_is_made_into_a_picture(cx: &mut TestAppContext) {
+    let mut stage = stage(cx, &[("Plan.md", "one\n"), ("Art.excalidraw", "{}")]);
+    stage.opens("Plan.md");
+    stage.runs("notes.copyDrawingPNG");
+    assert!(stage.failed().unwrap().starts_with("Open a drawing first"));
+    stage.opens("Art.excalidraw");
+    stage.runs("notes.copyDrawingPNG");
+    if !overterm_webview::WebView::is_supported() {
+        assert!(stage.failed().unwrap().contains("on a Mac only"));
+        return assert!(stage.handed.pictures.borrow().is_empty());
+    }
+    stage.runs("notes.copyDrawingSVG");
+    let to = stage.top().join("Mine.svg");
+    stage.runs("notes.exportDrawing");
+    stage.cx.simulate_new_path_selection(|_| Some(to.clone()));
+    stage.cx.run_until_parked();
+    let clipboard = [Format::Png, Format::Svg].map(Picture::Clipboard);
+    let wanted = [&clipboard[..], &[Picture::File(to)]].concat();
+    assert_eq!(*stage.handed.pictures.borrow(), wanted);
+    // A drawing's packed text isn't what an agent is asked about.
+    stage.runs("notes.askAgent");
+    assert!(stage.failed().unwrap().starts_with("Open a note first"));
 }
 
 /// The panel is told nothing of the tabs while it isn't on screen.

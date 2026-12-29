@@ -1,0 +1,9 @@
+name = "use-sync-external-store"
+version = "1.7.0"
+license = "MIT"
+url = "https://github.com/react/react"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-6L+EeigHMQhdaIPNIFUKwfWJSwWFQ8gJbJ2DLOs5sDIegTwR9fRxvnM3uciHKjIZhFz+KAv2emhWMRvDmMcY8A=="
+packages = ["use-sync-external-store@1.7.0"]

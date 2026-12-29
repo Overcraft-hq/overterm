@@ -99,7 +99,12 @@ fn a_base_and_a_canvas_open_as_what_they_show(cx: &mut TestAppContext) {
         editing.settings.read_with(cx, |it, _| it.value("notes.vaultPath"))
     };
     until(cx, |cx| named(cx).is_some_and(|it| it.as_str().is_some_and(|it| !it.is_empty())));
-    let files = [("All.base", "views: []\n"), ("Board.canvas", "{\"mine\": 1, \"nodes\": []}")];
+    let scene = "{\"mine\": 1, \"elements\": []}";
+    let files = [
+        ("All.base", "views: []\n"),
+        ("Board.canvas", "{\"mine\": 1, \"nodes\": []}"),
+        ("Plan.excalidraw", scene),
+    ];
     let places = [(&vault, false), (&elsewhere, true)];
     for ((name, text), (folder, shows_text)) in
         files.iter().flat_map(|it| places.map(|place| (it, place)))
@@ -110,7 +115,9 @@ fn a_base_and_a_canvas_open_as_what_they_show(cx: &mut TestAppContext) {
         let document = front(window, cx);
         until(cx, |cx| document.read_with(cx, |it, _| it.editor().is_some()));
         let (shown, has_both) = document.read_with(cx, |it, _| (it.shows_text(), it.has_both()));
-        assert_eq!((shown, has_both), (shows_text, !shows_text), "{name}");
+        // A drawing's text says more where nothing can lay it.
+        let is_text = shows_text || (*text == scene && !overterm_notes_view::can_draw());
+        assert_eq!((shown, has_both), (is_text, !shows_text), "{name}");
         // Its text is as it is written, a press away, and nothing here writes it.
         let editor = document.read_with(cx, |it, _| it.editor().unwrap().clone());
         until(cx, |cx| editor.read_with(cx, |it, _| *it.text() == *text));

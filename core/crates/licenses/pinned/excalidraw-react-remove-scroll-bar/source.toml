@@ -1,0 +1,12 @@
+# LICENSE: https://github.com/theKashey/react-remove-scroll-bar, default branch on 2026-12-29,
+# sha256 a79aae0c0f21990d9d963bb3c5a79cdcea9a46f8523ba55c58d7fe776b6ebc84
+name = "react-remove-scroll-bar"
+version = "2.3.8"
+license = "MIT"
+url = "https://github.com/theKashey/react-remove-scroll-bar"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-9r+yi9+mgU33AKcj6IbT9oRCO78WriSj6t/cF8DWBZJ9aOGPOTEDvdUDz1FwKim7QXWwmHqtdHnRJfhAxEG46Q=="
+packages = ["react-remove-scroll-bar@2.3.8"]
+note = "The package carries no licence text: this is the one in the project's repository, on its default branch on 2026-12-29, not of the pinned version."

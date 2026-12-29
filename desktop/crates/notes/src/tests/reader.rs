@@ -4,10 +4,12 @@
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
 
 use super::stage::{Stage, put, stage, wishes};
+use crate::drawn::{Format, Picture};
 use crate::finding::{bind_keys, finds};
 use crate::hub::Wishes;
 use crate::reader::{Reader, ReaderEvent};
@@ -333,4 +335,130 @@ fn a_base_is_what_it_lists(cx: &mut TestAppContext) {
     let drawn = it.until_run(r#""problem":""#);
     assert!(!drawn.contains("One.md"), "{drawn}");
     assert_eq!(it.stage.says("All.base"), BASE);
+}
+
+/// The text is on the canvas once the page says so; what is drawn on it is told as the
+/// file's text, with the text that it was drawn on.
+#[gpui::test]
+fn a_drawing_is_drawn_on(cx: &mut TestAppContext) {
+    let file = overterm_notes::drawing::new(true, None).replace("# Excal", "mine\n\n# Excal");
+    let path = "Art/a.excalidraw.md";
+    let mut it = Reading::new(cx, &[(path, &file), ("Plan.md", "# Goals\n")], path);
+    let of: Arc<str> = file.clone().into();
+    it.with(|it, window, cx| {
+        it.set_text(of.clone(), cx);
+        it.set_hidden(false, window, cx);
+    });
+    let change = |scene: &str, words: &str| {
+        serde_json::json!({ "change": {
+            "scene": scene, "encoding": "json", "texts": [{ "id": "a", "text": words }],
+        }})
+        .to_string()
+    };
+    it.hear(r#"{"ready":true}"#);
+    let asked = it.until_run("OT.load(asked)");
+    assert!(asked.contains(r#""encoding":"json""#), "{asked}");
+    // As the plugin saves them where nobody told it otherwise.
+    assert!(asked.contains(r#""saveAs":"compressed-json""#), "{asked}");
+    // Not there yet: what a page says of another one isn't this one's.
+    it.hear(&change("{}", "early"));
+    assert_eq!(it.told(), []);
+    it.with(|it, _, cx| it.is_laid(of.clone(), None, cx));
+    it.hear(&change("{\"elements\":[]}", "Hello"));
+    let told = it.told();
+    let [ReaderEvent::Drawn { over, text }] = &told[..] else { panic!("{told:?}") };
+    assert_eq!(over, &of);
+    assert!(text.contains("mine\n") && text.contains("Hello ^a\n"), "{text}");
+    // The next one is drawn on that.
+    it.hear(&change("{}", "Hello"));
+    let next = it.told();
+    let [ReaderEvent::Drawn { over, .. }] = &next[..] else { panic!("{next:?}") };
+    assert_eq!(over, text);
+    // The owner's text is the one that is there: nothing is brought anew.
+    let ReaderEvent::Drawn { text, .. } = &next[0] else { unreachable!() };
+    let ran = it.with(|it, _, cx| {
+        it.set_text(text.clone(), cx);
+        it.ran.len()
+    });
+    it.with(|it, _, _| assert_eq!(it.ran.len(), ran));
+    // Another's: the page is asked first for what it holds back.
+    let others: Arc<str> = file.replace("mine", "theirs").into();
+    it.with(|it, _, cx| {
+        it.ran.clear();
+        it.set_text(others.clone(), cx);
+    });
+    let asked = it.until_run("OT.load(asked)");
+    assert!(asked.contains("OT.load"), "{asked}");
+    let ran = it.with(|it, _, _| it.ran.clone());
+    assert_eq!((&*ran[0], ran.len()), ("OT.flush()", 2), "{ran:?}");
+}
+
+/// One that can't be read says so, and nothing is taken from its page.
+#[gpui::test]
+fn no_drawing_is_never_drawn_on(cx: &mut TestAppContext) {
+    let path = "a.excalidraw.md";
+    let mut it = Reading::new(cx, &[(path, "words\n")], path);
+    it.with(|it, window, cx| {
+        it.set_text("words\n", cx);
+        it.set_hidden(false, window, cx);
+    });
+    it.hear(r#"{"ready":true}"#);
+    let reader = it.reader.clone();
+    it.stage.until("it is no drawing", |it| reader.read_with(&it.cx, |it, _| it.is_unread()));
+    it.hear(r#"{"change":{"scene":"{}","encoding":"json","texts":[]}}"#);
+    assert_eq!(it.told(), []);
+}
+
+/// An address goes out, a note's name to the note; a program's own scheme nowhere.
+#[gpui::test]
+fn a_drawings_links_go_where_a_notes_do(cx: &mut TestAppContext) {
+    let path = "Art/a.excalidraw.md";
+    let mut it = Reading::new(cx, &[(path, ""), ("Plan.md", "# Goals\n")], path);
+    it.with(|it, window, cx| it.set_hidden(false, window, cx));
+    for written in ["[[Plan#Goals|the plan]]", "Plan#Goals"] {
+        it.hear(&serde_json::json!({ "link": written }).to_string());
+        let said = it.said.clone();
+        it.stage.until("it is gone to", |_| !said.borrow().is_empty());
+        let file = it.stage.top().join("Plan.md");
+        assert_eq!(it.told(), [ReaderEvent::Read { file, anchor: Some("Goals".into()) }]);
+    }
+    it.hear(r#"{"link":"ssh://a.test"}"#);
+    assert!(it.failed().is_some_and(|it| it.contains("ssh")));
+    it.hear(r#"{"link":"https://a.test/x"}"#);
+    assert_eq!(it.window.opened_url().as_deref(), Some("https://a.test/x"));
+}
+
+/// Asked of the page once the drawing is on it; and what isn't a picture is written nowhere.
+#[gpui::test]
+fn a_drawing_is_made_into_a_picture(cx: &mut TestAppContext) {
+    let path = "a.excalidraw";
+    let mut it = Reading::new(cx, &[(path, "{}")], path);
+    let of: Arc<str> = "{}".into();
+    let to = it.stage.top().join("Mine.SVG");
+    it.with(|it, window, cx| {
+        it.set_text(of.clone(), cx);
+        it.set_hidden(false, window, cx);
+        it.picture(Picture::File(to.clone()), cx);
+        it.picture(Picture::Clipboard(Format::Png), cx);
+        assert_eq!(it.ran.len(), 0);
+        it.is_laid(of.clone(), None, cx);
+        let asked = ["svg", "png"].map(|it| format!("return await OT.exportImage(\"{it}\")"));
+        assert_eq!(it.ran, asked);
+        it.is_pictured(Picture::File(to.clone()), Some("<html>"), cx);
+    });
+    it.window.run_until_parked();
+    assert!(it.failed().is_some_and(|it| it.contains("may be empty")) && !to.exists());
+    it.with(|it, _, cx| {
+        it.is_pictured(Picture::File(to.clone()), Some("<svg/>"), cx);
+        let png = Some("data:image/png;base64,AQID");
+        it.is_pictured(Picture::Clipboard(Format::Png), png, cx);
+    });
+    it.stage.until("it is written", |_| to.exists());
+    let copied = it.window.read_from_clipboard().unwrap();
+    let [gpui::ClipboardEntry::Image(image)] = copied.entries() else { panic!("{copied:?}") };
+    assert_eq!(image.bytes, [1, 2, 3]);
+    it.with(|it, _, cx| it.is_pictured(Picture::Clipboard(Format::Svg), Some("<svg/>"), cx));
+    let copied = it.window.read_from_clipboard().unwrap();
+    assert_eq!(copied.text().as_deref(), Some("<svg/>"));
+    assert_eq!(std::fs::read_to_string(&to).unwrap(), "<svg/>");
 }

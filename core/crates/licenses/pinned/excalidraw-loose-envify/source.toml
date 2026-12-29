@@ -1,0 +1,9 @@
+name = "loose-envify"
+version = "1.4.0"
+license = "MIT"
+url = "https://github.com/zertosh/loose-envify"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-lyuxPGr/Wfhrlem2CL/UcnUc1zcqKAImBDzukY7Y5F/yQiNdko6+fRLevlw1HgMySw7f611UIY408EtxRSoK3Q=="
+packages = ["loose-envify@1.4.0"]

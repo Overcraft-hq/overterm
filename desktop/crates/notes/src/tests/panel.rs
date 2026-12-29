@@ -376,6 +376,24 @@ fn todays_note_and_the_days_beside_it(cx: &mut TestAppContext) {
     assert_eq!(fs::read_to_string(stage.top().join(".obsidian/daily-notes.json")).unwrap(), daily);
 }
 
+/// Where the plugin puts them, or where it was asked for; its settings stay as they are.
+#[gpui::test]
+fn a_new_drawing_is_where_the_plugin_has_them(cx: &mut TestAppContext) {
+    const DATA: &str = ".obsidian/plugins/obsidian-excalidraw-plugin/data.json";
+    let data = r#"{"folder":"Art","drawingFilenamePrefix":"D","drawingFilenameDateTime":""}"#;
+    let mut stage = stage(cx, &[(DATA, data), ("In/Plan.md", "")]);
+    for (folder, wanted) in [
+        (None, "Art/D.excalidraw.md"),
+        (None, "Art/D 1.excalidraw.md"),
+        (Some("In"), "In/D.excalidraw.md"),
+    ] {
+        stage.panel(|it, window, cx| it.new_drawing(folder.map(Into::into), window, cx));
+        stage.until(wanted, |it| it.front().as_deref() == Some(wanted));
+        assert!(overterm_notes::drawing::is_drawn(wanted, &stage.says(wanted)));
+    }
+    assert_eq!(stage.says(DATA), data);
+}
+
 #[gpui::test]
 fn a_checkouts_docs_stand_beside_the_vault(cx: &mut TestAppContext) {
     let mut stage = stage(cx, &[("Plan.md", "")]);

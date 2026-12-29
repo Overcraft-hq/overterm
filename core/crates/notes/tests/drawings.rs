@@ -177,6 +177,35 @@ fn drawings_are_known_by_name_or_property() {
     assert_eq!(title("Art/Drawing 1.excalidraw.md"), "Drawing 1");
 }
 
+#[test]
+fn a_file_is_shown_as_a_drawing_where_it_is_laid_out_as_one() {
+    assert!(drawing::is_drawn("Board.md", PLUGIN) && drawing::is_drawn("a.excalidraw", ""));
+    // Said to be one, with nothing in it to draw; and one that only speaks of it.
+    let said = "---\nexcalidraw-plugin: parsed\n---\nwords\n";
+    assert!(!drawing::is_drawn("Board.md", said));
+    assert!(!drawing::is_drawn("Board.md", &PLUGIN.replacen("---\n", "", 1)));
+    assert!(!drawing::is_drawn("Board.canvas", PLUGIN));
+}
+
+/// Drawn on, a file is one that says what was drawn, or it isn't written.
+#[test]
+fn what_would_not_be_read_again_is_not_written() {
+    let drawing = Drawing::parse(PLUGIN, true).unwrap();
+    let texts = [text("a", "Hello")];
+    let drawn = drawing.redrawn("{}", Encoding::Json, &texts).unwrap();
+    assert_eq!(drawn, drawing.updated("{}", Encoding::Json, &texts));
+    for scene in ["", "\n", "{\n```\n}"] {
+        assert_eq!(drawing.redrawn(scene, Encoding::Json, &texts), None, "{scene}");
+    }
+    // Words that would be taken for the scene.
+    let words = [text("a", "x\n## Drawing\n```json\n{\"mine\": 1}\n```")];
+    assert_eq!(drawing.redrawn("{}", Encoding::Json, &words), None);
+    let plain = Drawing::parse(drawing::EMPTY, false).unwrap();
+    assert_eq!(plain.redrawn("{}", Encoding::Json, &texts).as_deref(), Some("{}"));
+    assert_eq!(Encoding::named("compressed-json"), Some(Encoding::Compressed));
+    assert_eq!(Encoding::named("yaml"), None);
+}
+
 const DATA: &str = ".obsidian/plugins/obsidian-excalidraw-plugin/data.json";
 
 #[test]
