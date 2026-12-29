@@ -5112,10 +5112,15 @@ dependencies = [
 name = "overterm-api-page"
 version = "0.0.0"
 dependencies = [
+ "bytes",
  "futures",
  "getrandom 0.4.4",
  "ghostty-config",
  "gpui",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "jiff 1.1.1",
  "overterm-answers",
  "overterm-api",
@@ -5130,6 +5135,7 @@ dependencies = [
  "overterm-window",
  "serde_json",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]

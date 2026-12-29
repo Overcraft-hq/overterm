@@ -345,7 +345,12 @@ impl RequestView {
             .gap(px(6.0))
             .px(px(10.0))
             .py(px(6.0))
-            .when(self.kind == Kind::Request && !self.is_websocket(), |it| {
+            .when(self.is_grpc(), |it| {
+                it.child(self.grpc_label())
+                    .child(boxed(&self.url, &theme).flex_1().min_w_0())
+                    .child(self.grpc_method_button(cx))
+            })
+            .when(self.kind == Kind::Request && !self.is_websocket() && !self.is_grpc(), |it| {
                 it.child(method_button).child(boxed(&self.url, &theme).flex_1().min_w_0())
             })
             .when(self.is_websocket(), |it| {
@@ -372,6 +377,9 @@ impl RequestView {
         }
         if self.is_websocket() {
             return Some(self.connect_button(cx));
+        }
+        if self.is_grpc() {
+            return Some(self.invoke_button(cx));
         }
         let theme = self.theme;
         let button = if self.is_sending(cx) {
@@ -681,6 +689,8 @@ impl Render for RequestView {
         let root = root.child(self.address_bar(cx)).children(self.undefined_line());
         let response = if self.is_websocket() {
             Some(self.transcript_half(cx))
+        } else if self.is_grpc() {
+            self.grpc_half(cx)
         } else {
             self.response_half(cx)
         };
@@ -689,8 +699,13 @@ impl Render for RequestView {
                 .child(div().flex_1().min_h_0().child(self.editor.clone()))
                 .children(response);
         }
-        let mode =
-            if self.tab == Tab::Message { Some(self.message_bar(cx)) } else { self.mode_bar(cx) };
+        let mode = if self.tab == Tab::Message && self.is_grpc() {
+            Some(self.grpc_bar(cx))
+        } else if self.tab == Tab::Message {
+            Some(self.message_bar(cx))
+        } else {
+            self.mode_bar(cx)
+        };
         root.child(self.tabs(cx)).children(mode).child(self.parts(cx)).children(response)
     }
 }

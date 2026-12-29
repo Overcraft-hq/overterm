@@ -280,7 +280,7 @@ impl RequestView {
     /// The form again from the file: only what differs, so the field typed
     /// in keeps its caret.
     fn refresh(&mut self, again: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let url = self.file.url();
+        let url = form::url_of(&self.file);
         if self.url.read(cx).text() != url {
             self.url.update(cx, |it, cx| it.set_text(&url, cx));
         }
@@ -425,8 +425,8 @@ impl RequestView {
     ) {
         if let FieldEvent::Changed = event {
             let typed = self.url.read(cx).text().to_owned();
-            if typed != self.file.url() {
-                self.edit(|file| form::set_url(file, &typed), window, cx);
+            if typed != form::url_of(&self.file) {
+                self.edit(|file| form::type_url(file, &typed), window, cx);
             }
         }
     }

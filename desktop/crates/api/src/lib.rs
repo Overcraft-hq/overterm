@@ -11,11 +11,13 @@
 //! | `request` | a request open: its file in an editor, a form over the text |
 //! | `send` | what a send is made of: the environment, its secrets, what runs left |
 //! | `graphql` | a GraphQL request's schema, read by introspection and shown as text |
+//! | `grpc_view` | a gRPC request: its method from the server's, Invoke, the replies |
 //! | `response` | a request's answer, its history and their differences |
 //! | `socket` | a WebSocket request's socket and transcript (pure but for the socket) |
 //! | `files` | a collection's files made, renamed, copied, imported, as Swift's (pure but for the files) |
 //! | `manage` | what the page does to the files: names asked, the Trash asked, a run begun |
 //! | `marks` | which environments the person marked production, in Overterm's folder (pure but for its file) |
+//! | `rpc` | a gRPC request's methods (reflection, protoc) and its call |
 //! | `run` | a folder's or a collection's requests run one after another |
 //! | `page` | what the page shows and what the person does |
 //! | `websocket` | a WebSocket request: Connect, the message composer, the transcript |
@@ -32,6 +34,7 @@ mod answers;
 mod files;
 mod form;
 mod graphql;
+mod grpc_view;
 mod hub;
 mod manage;
 mod marks;
@@ -39,6 +42,7 @@ mod page;
 mod panel;
 mod request;
 mod response;
+mod rpc;
 mod run;
 mod send;
 mod socket;
