@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 126 · there otherwise 19 · missing 54 · not yet 8 · left out 3 · dropped 10
+Lines: there 128 · there otherwise 19 · missing 52 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -186,10 +186,10 @@ opens a terminal is tried there only up to the line that it runs.
 | `kubernetesMetrics` | 55 | there | without a metrics-server it says so; refused it is said and not asked again; kept for an hour; the Overview's pods, workloads, nodes, warnings and usage | `metrics::without_a_metrics_server_it_says_so`, `kube-metrics tests/polls.rs::what_may_not_be_read_at_all_is_asked_for_once`, `kube-metrics src/ring/tests.rs::a_page_is_remembered_for_an_hour_and_a_row_for_as_long_as_it_shows`, `metrics::what_a_pod_uses_is_on_its_overview`, `glance::it_says_what_needs_attention`, `glance::it_is_followed_only_while_it_shows` |
 |  |  | there | CPU and Memory in the Pods and Nodes lists, read only while they show; a dash and why | `used::what_is_used_is_read_only_while_it_shows`, `used::the_nodes_say_which_part_of_their_room_it_is`, `used::without_a_metrics_server_each_is_a_dash_and_why`, `used::who_wants_no_numbers_has_no_columns_of_them` |
 | `kubernetesObjectCharts` | 44 | there | a workload's, a node's and a namespace's charts, by pod, by revision, together; an autoscaler's bounds; Sample Top Pods; a mark's half hour either side | `kube-metrics tests/polls.rs::a_workload_is_its_pods_together_and_by_revision`, `kube-charts src/page/tests.rs::a_node_is_held_against_its_room`, `kube-charts src/page/tests.rs::a_namespace_is_its_workloads_against_its_quota`, `kube-charts src/page/tests.rs::an_autoscaler_stands_between_its_bounds`, `kube-metrics tests/polls.rs::where_the_largest_pods_are_is_asked_for_first`, `kubernetes src/detail/metrics/span.rs::the_time_around_a_mark_is_the_longer_samples_or_prometheus`, `kube-charts src/page/tests.rs::a_nodes_largest_pods_and_its_disks_are_read_by_themselves` |
-|  |  | missing | each node's strip in the Nodes list | the Overview's nodes have theirs: `kube-charts src/tests.rs::only_the_hottest_nodes_have_a_row` |
+|  |  | there | each node's strip in the Nodes list | `used::a_nodes_last_quarter_of_an_hour_is_beside_its_number` |
 | `kubernetesObjectChartsPrometheus` | 18 | there | the same over Prometheus: ranked once, named, by owner, a namespace against its quota | `kube-charts src/page/tests.rs::a_workload_is_read_of_prometheus_as_it_was_ranked`, `kube-prometheus src/reads/tests.rs::the_largest_are_found_and_then_asked_for`, `kube-prometheus src/page/tests.rs::whose_a_pod_is_is_known_in_three_ways`, `kube-charts src/page/tests.rs::a_namespaces_quota_is_drawn_as_it_was` |
 | `kubernetesPrometheus` | 66 | there | only where the person said so; its two paths alone; a proxy of its own; the Overview's charts; what is too much for 24 hours said | `kubernetes src/numbers.rs::prometheus_is_asked_only_where_the_person_said_so`, `kube-prometheus src/service.rs::nothing_but_its_two_paths_is_let_through`, `kube src/ways/tests.rs::a_prometheus_is_asked_its_queries_and_nothing_else`, `glance::its_charts_are_prometheus_where_there_is_one`, `kube-prometheus src/cost.rs::the_whole_cluster_is_read_over_a_few_hours_only`, `kube-prometheus src/find.rs::it_is_looked_for_until_it_is_found` |
-|  |  | missing | Used in the list of claims, a claim's own chart | what they are made of is there: `kube-prometheus src/overview.rs::a_volume_is_a_claims`, `kube-charts src/tests.rs::a_volume_says_when_it_is_full` |
+|  |  | there | Used in the list of claims, a claim's own chart | `used::the_claims_say_what_their_volumes_hold`, `metrics::a_claims_volume_is_charted_on_its_overview` |
 | `kubernetesTearDown` | 3 | there | every proxy ends | `kubernetes src/tests.rs::off_is_off`, `kubernetes src/tests.rs::a_page_that_goes_closes_what_it_had_open` |
 | `chartsHover` | 8 | dropped | what SwiftUI draws again | no such layers here |
 |  |  | there | one cursor for the page's charts, a tip with the figures against their levels | `kube-charts src/text/tests.rs::a_line_is_its_figures_against_its_levels`, `metrics::prometheus_is_asked_for_what_shows` |

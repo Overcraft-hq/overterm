@@ -4227,6 +4227,13 @@ cluster, kind and namespaces it looks at.
   every five seconds, off the interface's thread but for the windows' own tabs. *Not as in
   Swift*: Ask Why isn't on the mark yet, and a mark is only for a workload that the binding
   names, where it names some.
+- **A node's last quarter of an hour is beside its number** in the list of nodes, as a strip of
+  sixty cells: of what was sampled while the list showed, so nothing is asked for it, and one in
+  which nobody looked is empty. **What is in a claim's volume** is a column of the list of
+  claims (Used), and on the claim's Overview a chart against its size, with when it is full if
+  it goes on, and its files on a press (`detail/volume`). It is the kubelet's word: only where
+  the context's settings name a Prometheus, and only while it shows. *Not as in Swift*: a volume
+  that has no fixed size is sorted as an empty one, for it is never full.
 - **Sizing** (`detail/metrics/sizing`): a button in the Metrics tab of a pod, a workload or a
   namespace, where the context has a Prometheus. It asks for seven days of usage once, on the
   press: what came is taken out of what is read, so neither the time nor Try Again asks for it

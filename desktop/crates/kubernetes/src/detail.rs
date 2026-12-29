@@ -13,6 +13,7 @@ pub mod served;
 pub mod text;
 pub mod usage;
 pub mod view;
+mod volume;
 
 use std::sync::Arc;
 
@@ -60,6 +61,8 @@ pub struct Opened {
     /// The run of a CronJob that the keys are on.
     pub run: Option<String>,
     pub charts: Option<metrics::Charts>,
+    /// What is in the volume, of a claim.
+    pub volume: volume::Filled,
     pub files: Option<files::Files>,
     pub scroll: ScrollHandle,
     pub lines: UniformListScrollHandle,
@@ -175,6 +178,7 @@ impl Page {
             window: Default::default(),
             run: None,
             charts: None,
+            volume: volume::Filled::default(),
             files: None,
             scroll: ScrollHandle::new(),
             lines: UniformListScrollHandle::new(),

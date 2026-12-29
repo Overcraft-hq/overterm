@@ -35,6 +35,8 @@ pub enum Used {
     CpuOfLimits,
     MemoryOfRequests,
     MemoryOfLimits,
+    /// What is in a claim's volume.
+    Volume,
 }
 
 /// Which columns of what is used are offered beside the server's.
@@ -43,20 +45,33 @@ pub struct Beside {
     pub uses: bool,
     /// The parts, among `-o wide`'s.
     pub shares: bool,
+    /// What is in the volumes of claims.
+    pub volumes: bool,
+}
+
+impl Beside {
+    pub fn has(self, used: Used) -> bool {
+        match used {
+            Used::Volume => self.volumes,
+            used if used.is_share() => self.shares,
+            _ => self.uses,
+        }
+    }
 }
 
 impl Used {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Cpu,
         Self::Memory,
         Self::CpuOfRequests,
         Self::CpuOfLimits,
         Self::MemoryOfRequests,
         Self::MemoryOfLimits,
+        Self::Volume,
     ];
 
     pub fn is_share(self) -> bool {
-        !matches!(self, Self::Cpu | Self::Memory)
+        !matches!(self, Self::Cpu | Self::Memory | Self::Volume)
     }
 
     pub fn is_of_limits(self) -> bool {
@@ -72,6 +87,7 @@ impl Used {
             Self::CpuOfLimits => "shares.cpu.limit",
             Self::MemoryOfRequests => "shares.memory.request",
             Self::MemoryOfLimits => "shares.memory.limit",
+            Self::Volume => "prometheus.volume",
         }
     }
 
@@ -92,6 +108,11 @@ impl Used {
             Self::CpuOfLimits => ("%CPU/L", LIMITS),
             Self::MemoryOfRequests => ("%MEM/R", REQUESTS),
             Self::MemoryOfLimits => ("%MEM/L", LIMITS),
+            Self::Volume => (
+                "Used",
+                "What the volume holds against its capacity, as the kubelet says it, from \
+                    Prometheus. Read while it shows.",
+            ),
         }
     }
 }
@@ -201,7 +222,7 @@ fn every_column(rows: &Rows, scope: &Scope, beside: Beside) -> Vec<(Shown, bool)
             ),
         );
     }
-    let offered = |it: &Used| if it.is_share() { beside.shares } else { beside.uses };
+    let offered = |it: &Used| beside.has(*it);
     let at = server.age.unwrap_or(all.len()).min(all.len());
     let used = Used::ALL.into_iter().filter(offered).map(|it| {
         let (id, (title, help)) = (ColumnId::Used(it), it.said());

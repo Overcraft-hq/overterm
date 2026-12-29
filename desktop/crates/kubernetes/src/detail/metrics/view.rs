@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, Context, Div, FontWeight, MouseButton, MouseDownEvent, Stateful, canvas, div,
-    prelude::*, px,
+    AnyElement, Context, Div, Entity, FontWeight, MouseButton, MouseDownEvent, Stateful, canvas,
+    div, prelude::*, px,
 };
 use overterm_chart_view::ChartView;
 use overterm_kube_charts::page::{Group, Later, View};
@@ -356,8 +356,17 @@ impl Page {
     }
 
     fn panel_drawn(&self, panel: &Panel, cx: &mut Context<Self>) -> Div {
-        let theme = &self.theme;
         let view = self.charts().and_then(|it| it.views.get(&panel.id));
+        self.panel_with(panel, view.map(|it| &it.view), cx)
+    }
+
+    pub(in crate::detail) fn panel_with(
+        &self,
+        panel: &Panel,
+        view: Option<&Entity<ChartView>>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let theme = &self.theme;
         let has_lines = panel.chart.legend().any(|it| !it.runs.is_empty());
         let title = div().font_weight(FontWeight::MEDIUM).child(panel.chart.title.clone());
         let headline = panel.headline.clone();
@@ -371,8 +380,8 @@ impl Page {
         let head = div().flex().items_center().gap(px(8.0)).child(title).children(headline);
         let head = head.children(chips).child(div().flex_1()).child(from);
         let id = panel.id.clone();
-        let drawn = view.filter(|_| has_lines).map(|held| {
-            let view = held.view.clone();
+        let drawn = view.filter(|_| has_lines).map(|shown| {
+            let view = shown.clone();
             div()
                 .h(px(HEIGHT))
                 .on_mouse_down(
@@ -383,7 +392,7 @@ impl Page {
                         this.open_menu(entries, event.position, cx);
                     }),
                 )
-                .child(held.view.clone())
+                .child(shown.clone())
         });
         // With no line, its place is the chart's all the same, as the Swift
         // app's is: what is further down doesn't move as answers come, nor
@@ -400,12 +409,7 @@ impl Page {
         column.children(why.map(|it| note(it, theme)))
     }
 
-    fn chart_menu(
-        &self,
-        id: &str,
-        view: &gpui::Entity<ChartView>,
-        cx: &mut Context<Self>,
-    ) -> Vec<Entry> {
+    fn chart_menu(&self, id: &str, view: &Entity<ChartView>, cx: &mut Context<Self>) -> Vec<Entry> {
         let (view, end) = (view.clone(), view.read(cx).chart().window.end);
         let mut entries = vec![Self::entry("Copy Values as CSV", false, cx, move |this, cx| {
             let text = {
@@ -463,11 +467,11 @@ impl Page {
     }
 }
 
-pub(super) fn column() -> Div {
+pub(in crate::detail) fn column() -> Div {
     div().flex().flex_col().gap(px(8.0))
 }
 
-pub(super) fn note(
+pub(in crate::detail) fn note(
     words: impl Into<gpui::SharedString>,
     theme: &overterm_window::ChromeTheme,
 ) -> Div {

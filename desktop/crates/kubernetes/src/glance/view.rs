@@ -54,7 +54,7 @@ fn phase_tone(phase: &str) -> Tone {
 }
 
 /// How hot a node was, for who can't see its cells.
-fn strip_said(node: &str, what: &str, strip: &Strip) -> String {
+pub fn strip_said(node: &str, what: &str, strip: &Strip) -> String {
     let said = |part: f64| format!("{}%", (part * 100.0).round());
     let now = strip.now().map_or("not measured now".into(), |now| format!("{} now", said(now)));
     let peak = strip.peak().map(|(part, _)| format!(", at most {}", said(part)));

@@ -577,3 +577,34 @@ fn without_prometheus_there_is_no_sizing(cx: &mut TestAppContext) {
     assert!(!stage.update(|it, _, _| it.is_sizing()));
     assert!(stage.queries().is_empty());
 }
+
+#[gpui::test]
+fn a_claims_volume_is_charted_on_its_overview(cx: &mut TestAppContext) {
+    let mut stage = Stage::with(with_prometheus(), cx);
+    speaks(&stage.fake);
+    queried(&stage.fake);
+    super::used::claims(&mut stage);
+    let claim = "/api/v1/namespaces/shop/persistentvolumeclaims/cart";
+    let object = json!({ "kind": "PersistentVolumeClaim", "apiVersion": "v1",
+        "metadata": { "name": "cart", "namespace": "shop", "uid": "c", "resourceVersion": "5" },
+        "status": { "phase": "Bound" } });
+    stage.fake.says(claim, Some(Reply::json(200, object.to_string())));
+    stage.keys("down");
+    stage.keys("enter");
+    let said = |stage: &mut Stage| {
+        stage.update(|it, _, _| it.opened_detail().map(|_| it.volume_said()).unwrap_or_default())
+    };
+    let ranged = |it: &Stage| it.queries().into_iter().filter(|it| it.contains("query_range"));
+    stage.until("its chart", |it| said(it).len() == 1);
+    let used = said(&mut stage).remove(0);
+    assert!(used.starts_with("volume/shop/cart/used ") && used.contains('%'), "{used}");
+    assert!(ranged(&stage).all(|it| !it.contains("inodes")), "not before somebody asks");
+    stage.press("volume inodes");
+    stage.until("its files", |it| said(it).len() == 2);
+    assert!(ranged(&stage).any(|it| it.contains("kubelet_volume_stats_inodes_used")));
+    // Another tab: nothing more is asked of it.
+    stage.types("v");
+    let asked = ranged(&stage).count();
+    stage.passes(300);
+    assert_eq!(ranged(&stage).count(), asked);
+}
