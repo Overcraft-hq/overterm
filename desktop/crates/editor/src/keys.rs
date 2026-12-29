@@ -74,6 +74,8 @@ actions!(
         OpenElsewhere,
         OpenWith,
         Run,
+        CopyNoteLink,
+        NotesMentioning,
         RestartServer,
         GoBack,
         GoForward,
@@ -309,6 +311,8 @@ const ALL: &[Command] = commands![
     "editor.openElsewhere", "Open in Another Program", Editor, OpenElsewhere, [], [], [];
     "editor.openWith", "Open With…", Editor, OpenWith, [], [], [];
     "editor.run", "Run…", Editor, Run, [], [], [];
+    "editor.copyNoteLink", "Copy Link for Notes", Editor, CopyNoteLink, [], [], [];
+    "editor.notesMentioning", "Notes Mentioning This File", Editor, NotesMentioning, [], [], [];
     "editor.showCommit", "Show Line’s Last Commit", Editor, ShowCommit, [], [], [];
     "terraform.validate", "Validate Terraform", Editor, Validate, [], [], [];
     "editor.goBack", "Go Back", Editor, GoBack, ["ctrl--"], ["alt-left"], ["alt-left", "ctrl-alt--"];

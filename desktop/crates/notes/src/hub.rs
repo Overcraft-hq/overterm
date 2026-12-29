@@ -111,6 +111,11 @@ impl Notes {
         cx.notify();
     }
 
+    /// Whether the person has notes on, a vault or none yet.
+    pub fn is_on(&self) -> bool {
+        self.wishes.is_on
+    }
+
     pub(crate) fn kept(&self) -> Kept {
         Kept::new(&self.platform.folders().path(Folder::Support).join(CHANGES))
     }

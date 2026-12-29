@@ -3347,6 +3347,9 @@ temporary folder. No test and no measurement opens a person's vault.
   is typed over stops the reading for the one before. Notes that only the cloud has aren't
   read, and are counted. Where no note is named what is in the filter, a button opens the
   search with it, in the vault the panel shows.
+- **Code and notes name each other**: Copy Link for Notes copies `` `src/a.rs:10-20` ``, the
+  file from its checkout and the lines that are selected, and Notes Mentioning This File opens
+  the search with that path. Neither is there in a note, nor while notes are off.
 - **A note opens in the editor like any file.** One of an open vault has a
   reading view beside its text, with the key and the strip a preview has
   (`document.rs` in the app). A task ticked there is an edit of the editor's

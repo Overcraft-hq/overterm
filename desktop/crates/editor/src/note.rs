@@ -80,6 +80,16 @@ impl EditorPane {
         self.note = help;
     }
 
+    /// Whether the app has notes, for a file of code to be named in.
+    pub fn set_has_notes(&mut self, has_notes: bool) {
+        self.has_notes = has_notes;
+    }
+
+    /// The file can be named in a note, and isn't one.
+    pub(crate) fn is_named_in_notes(&self) -> bool {
+        self.has_notes && !self.is_note() && self.is_of_a_file()
+    }
+
     pub fn is_note(&self) -> bool {
         self.note.is_some()
     }

@@ -14,8 +14,9 @@ use overterm_editor::{EditorEvent, EditorPane, NoteLink, Options, Target, VimMem
 use overterm_field::edit::{Redo, Save, Undo};
 use overterm_field::{chosen, here};
 use overterm_layout::FilePlace;
-use overterm_notes_view::{Goes, Notes, Picture, Reader, ReaderEvent, ReaderLook, Written};
+use overterm_notes_view::{Goes, Inside, Notes, Picture, Reader, ReaderEvent, ReaderLook, Written};
 use overterm_platform::process::Processes;
+use overterm_platform::{Folder, checkout_of};
 use overterm_preview::{Preview, PreviewPane, Readers, switch};
 use overterm_terminal::{Launch, TerminalSettings};
 use overterm_window::{Workspace, words_of_both};
@@ -359,9 +360,11 @@ impl Document {
 
     fn tell_live(&self, window: &mut Window, cx: &mut Context<Self>) {
         let (is_live, is_written) = (self.draws_live(cx), self.is_written_note(cx));
+        let has_notes = self.notes.read(cx).is_on();
         if let Some(editor) = &self.editor {
             editor.update(cx, |it, cx| {
                 it.set_live_preview(is_live, window, cx);
+                it.set_has_notes(has_notes);
                 if it.is_note() != is_written {
                     it.set_note(is_written.then(|| Notes::help(&self.notes, &self.file)), cx);
                 }
@@ -380,7 +383,13 @@ impl Document {
 
     /// Another vault may have been opened, or this one closed.
     fn look_for_vault(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let is_note = self.notes.read(cx).is_note(&self.file, cx);
+        let (is_note, has_notes) = {
+            let notes = self.notes.read(cx);
+            (notes.is_note(&self.file, cx), notes.is_on())
+        };
+        if let Some(editor) = &self.editor {
+            editor.update(cx, |it, _| it.set_has_notes(has_notes));
+        }
         if self.is_note == is_note || self.editor.is_none() {
             return;
         }
@@ -615,6 +624,31 @@ impl Document {
     /// Its vaults and its file, where it is a note that is written.
     pub fn note(&self, cx: &App) -> Option<(Entity<Notes>, PathBuf)> {
         self.is_written_note(cx).then(|| (self.notes.clone(), self.file.clone()))
+    }
+
+    /// The checkout it is in, or its folder.
+    fn root(&self) -> PathBuf {
+        let home = self.launch.platform.folders().path(Folder::Home);
+        checkout_of(self.file.parent().unwrap_or(&self.file), Some(home))
+    }
+
+    /// The lines that are selected, or the caret's, as a note names them. A selection that
+    /// ends where a line begins hasn't that line.
+    pub fn code_link(&self, cx: &App) -> Option<String> {
+        let editor = self.editor.as_ref()?.read(cx);
+        let (text, at) = (editor.text(), editor.selections(cx).into_iter().next()?);
+        let line = |byte| text.slice(0..byte).to_string().matches('\n').count() + 1;
+        let first = line(at.start.min(at.end));
+        let last = if at.is_empty() { first } else { line(at.end.max(at.start) - 1).max(first) };
+        overterm_notes_view::code_link(&self.file, &self.root(), first..=last)
+    }
+
+    /// What the notes are looked through for that name this file, and what it is done with.
+    pub fn named_in_notes(&self, cx: &App) -> (Option<Inside>, String, Launch) {
+        let root = self.root();
+        let path = self.file.strip_prefix(&root).unwrap_or(&self.file);
+        let path = path.to_string_lossy().replace('\\', "/");
+        (self.notes.read(cx).inside(), path, self.launch.clone())
     }
 
     /// Puts a template of the note's vault in at the caret, in the text.

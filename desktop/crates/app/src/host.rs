@@ -780,6 +780,21 @@ fn listen(
             let file = document.read(cx).file().to_owned();
             workspace.offer_runnables(&file, window, cx);
         }
+        EditorEvent::CopyNoteLink => {
+            if let Some(link) = document.read(cx).code_link(cx) {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(link));
+            }
+        }
+        EditorEvent::NotesMentioning => {
+            let (inside, path, launch) = document.read(cx).named_in_notes(cx);
+            match inside {
+                Some(inside) => {
+                    crate::noted::look_in(inside, path, &launch, workspace, window, cx);
+                }
+                // It says how to choose a vault.
+                None => workspace.show_panel(overterm_notes_view::NOTES.id, window, cx),
+            }
+        }
         EditorEvent::Follow(to) => document.update(cx, |it, cx| it.follow(to, window, cx)),
         EditorEvent::Link(address) => cx.open_url(address),
         EditorEvent::HelperPressed => match document.read(cx).press(cx) {

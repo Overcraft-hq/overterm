@@ -47,8 +47,8 @@ fn it_is_about_what_was_clicked(cx: &mut TestAppContext) {
     assert_eq!(shown(&pane, cx), "fn one() {}\nfn t|wo() {}\n");
     let keys = if cfg!(target_os = "macos") {
         [
-            "F12", "⇧F12", "⇧⌘O", "F2", "⌥⇧F", "⌘/", "›", "", "", "", "⇧⌘S", "", "", "⌘X", "⌘C",
-            "⌘V", "⌘A",
+            "F12", "⇧F12", "⇧⌘O", "F2", "⌥⇧F", "⌘/", "›", "", "", "", "⇧⌘S", "", "", "", "", "⌘X",
+            "⌘C", "⌘V", "⌘A",
         ]
     } else {
         let format = if cfg!(windows) { "Alt+Shift+F" } else { "Ctrl+Shift+I" };
@@ -62,6 +62,8 @@ fn it_is_about_what_was_clicked(cx: &mut TestAppContext) {
             format,
             comment,
             "›",
+            "",
+            "",
             "",
             "",
             "",
@@ -88,6 +90,8 @@ fn it_is_about_what_was_clicked(cx: &mut TestAppContext) {
         ("Save As…", false),
         ("Open With…", false),
         ("Run…", false),
+        ("Copy Link for Notes", false),
+        ("Notes Mentioning This File", false),
         ("Cut", false),
         ("Copy", false),
         ("Paste", true),

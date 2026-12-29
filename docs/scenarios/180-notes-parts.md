@@ -5,7 +5,7 @@ scenarios as they word it. This one says of each part how the Rust app stands to
 reading both: a line for what is asked together, and the test that holds it. How the lists here
 are read: [README](README.md).
 
-Lines: there 49 · there otherwise 5 · missing 8 · not yet 0 · left out 0 · dropped 0
+Lines: there 51 · there otherwise 5 · missing 6 · not yet 0 · left out 0 · dropped 0
 
 | Here | Means |
 |---|---|
@@ -67,8 +67,8 @@ that the rule is written and tested in `overterm-notes`, and that nothing in the
 |  | there otherwise | a template put into the note that is open | by ⌘K’s Insert Template rows; a note’s right-click menu has no list of them, as the Swift app’s has: `app src/host/tests/notes.rs::a_template_is_put_into_the_note`, `notes tests/made.rs::a_template_is_filled_in` |
 |  | there | a heading folds what is under it | `editor src/tests/note.rs::a_heading_folds_what_is_under_it`, `editor src/folding.rs::a_heading_has_what_is_under_it`, `notes tests/notes.rs::headings_fold_what_is_under_them` |
 | A block of shell | there otherwise | ▶ in the reading view and Run Code Block in Terminal (⌘K, with the caret in the block): asked with all of it and where it goes, then typed and run | a note is a tab of its own here, so there is no selected terminal behind it: at a free prompt beside it, or else in a new terminal in the note's checkout; never where a program could hear it: `app src/host/tests/notes.rs::a_block_is_asked_about_and_run`, `notes-view src/tests/reader.rs::a_press_in_it_is_a_link_or_a_task`, `notes tests/notes.rs::a_shell_block_is_a_command` |
-| Code and notes | missing | Copy Link for Notes on a line of code | no such command in the editor |
-|  | missing | Notes Mentioning This File | no such command in the editor; it opens a search, see ⌘F below |
+| Code and notes | there | Copy Link for Notes on a line of code or the lines selected | `app src/host/tests/notes.rs::code_is_named_for_a_note_and_the_notes_that_name_it_are_found`, in the menu too: `editor src/tests/menu.rs` |
+|  | there | Notes Mentioning This File, which opens the search at the notes with its path | `app src/host/tests/notes.rs::code_is_named_for_a_note_and_the_notes_that_name_it_are_found` |
 
 ## The reading view
 

@@ -97,6 +97,16 @@ pub fn command_around(text: &str, line: usize) -> Option<String> {
     overterm_notes::code::command_around(text, line)
 }
 
+/// How a note names these lines of a file, from 1, for it to be copied; none for a file out
+/// of the checkout at `root`.
+pub fn code_link(
+    file: &std::path::Path,
+    root: &std::path::Path,
+    lines: std::ops::RangeInclusive<usize>,
+) -> Option<String> {
+    overterm_notes::mention::Mention::link(file, root, Some(lines))
+}
+
 /// What ticks a note's task on `line`, or unticks it: the one nearest to it that
 /// says these words. In bytes of the text.
 pub fn tick(text: &str, line: usize, words: &str) -> Option<(std::ops::Range<usize>, String)> {

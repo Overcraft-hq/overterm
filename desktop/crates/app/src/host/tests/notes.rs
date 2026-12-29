@@ -9,7 +9,7 @@ use gpui::{
     ClipboardEntry, ClipboardItem, ExternalPaths, Image, ImageFormat, TestAppContext,
     VisualTestContext,
 };
-use overterm_editor::{EditorEvent, GoToDefinition, NoteLink};
+use overterm_editor::{CopyNoteLink, EditorEvent, GoToDefinition, NoteLink, NotesMentioning};
 use overterm_notes_view::{Notes, Written};
 use overterm_window::{AskPanel, ShowPanel};
 
@@ -596,4 +596,62 @@ fn until(cx: &mut TestAppContext, mut is_so: impl FnMut(&mut TestAppContext) -> 
         assert!(begun.elapsed() < Duration::from_secs(30));
         std::thread::sleep(Duration::from_millis(5));
     }
+}
+
+/// A file of code is named in a note by its checkout's path and its lines, and the notes that
+/// name it are looked for. A note itself has neither.
+#[gpui::test]
+fn code_is_named_for_a_note_and_the_notes_that_name_it_are_found(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let (vault, shop) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    std::fs::write(vault.path().join("Plan.md"), "- fix `src/a.rs:2`\n").unwrap();
+    std::fs::write(vault.path().join("Other.md"), "a.rs\n").unwrap();
+    std::fs::create_dir_all(shop.path().join("src")).unwrap();
+    std::fs::create_dir(shop.path().join(".git")).unwrap();
+    let file = shop.path().join("src/a.rs");
+    std::fs::write(&file, "one\ntwo\nthree\nfour\n").unwrap();
+    let editing = cx.update(Editing::isolated);
+    let window = open_of(&editing, file, cx);
+    let editor = super::editor(window, cx);
+    is_read(&editor, cx);
+    let copied = |cx: &mut TestAppContext, selected: std::ops::Range<usize>| {
+        cx.write_to_clipboard(ClipboardItem::new_string("before".into()));
+        editor.update(cx, |it, cx| it.select(std::slice::from_ref(&selected), cx));
+        let mut inside = VisualTestContext::from_window(window.into(), cx);
+        inside.dispatch_action(CopyNoteLink);
+        inside.run_until_parked();
+        cx.read_from_clipboard().and_then(|it| it.text()).unwrap()
+    };
+    let on = editing.notes.update(cx, |it, cx| {
+        let is_on = it.is_on();
+        it.set(overterm_notes_view::Wishes::default(), cx);
+        is_on
+    });
+    assert_eq!((on, copied(cx, 5..5).as_str()), (true, "before"), "none while notes are off");
+
+    editing.notes.update(cx, |it, cx| it.choose(vault.path(), cx));
+    until(cx, |cx| copied(cx, 5..5) == "`src/a.rs:2`");
+    // Of the second line and the third, whose end is where the fourth begins.
+    assert_eq!(copied(cx, 5..14), "`src/a.rs:2-3`");
+
+    let mut inside = VisualTestContext::from_window(window.into(), cx);
+    inside.dispatch_action(NotesMentioning);
+    let rows = |cx: &mut TestAppContext| {
+        cx.executor().advance_clock(Duration::from_millis(200));
+        let view = window.update(cx, |it, window, cx| it.describe(window, cx)).unwrap();
+        let rows = view.all("row").into_iter().filter(|it| it.id.starts_with("spotlight."));
+        rows.map(|it| it.text.clone()).collect::<Vec<_>>()
+    };
+    until(cx, |cx| rows(cx) == ["Plan:1 · - fix `src/a.rs:2` · In note"]);
+
+    let window = open_of(&editing, vault.path().join("Plan.md"), cx);
+    let editor = super::editor(window, cx);
+    is_read(&editor, cx);
+    until(cx, |cx| editor.read_with(cx, |it, _| it.is_note()));
+    cx.write_to_clipboard(ClipboardItem::new_string("before".into()));
+    let mut inside = VisualTestContext::from_window(window.into(), cx);
+    inside.dispatch_action(CopyNoteLink);
+    inside.run_until_parked();
+    assert_eq!(cx.read_from_clipboard().and_then(|it| it.text()).as_deref(), Some("before"));
 }
