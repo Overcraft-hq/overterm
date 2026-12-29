@@ -41,13 +41,6 @@ use crate::terminal::Pinned;
 use crate::typed::Lines;
 use crate::watches::Watches;
 
-/// `kubectl proxy` listens on a socket that only the person's own programs can open. The
-/// other way it has is a port, which any program on the computer could use, and any page in
-/// a browser: that is not a way out.
-pub const NOT_ON_WINDOWS: &str = "On Windows the page can't connect to a cluster yet: the way \
-     it reaches one, a private socket of kubectl's, can't be opened there by this version. \
-     Your contexts are listed; nothing is asked of them.";
-
 /// Between two looks at the files while a page is on screen.
 const LOOKS: Duration = Duration::from_secs(3);
 
@@ -197,8 +190,6 @@ pub struct Clusters {
     pub is_read: bool,
     /// Why nothing could be reached: what failed as the app looked.
     pub failed: Option<String>,
-    /// Why no cluster can be reached on this system, whatever its files say.
-    pub cannot: Option<&'static str>,
     /// Who writes the settings.
     pub writes: Option<Writes>,
     /// The rollouts that are followed.
@@ -276,7 +267,6 @@ impl Clusters {
                 failed: None,
                 writes: None,
                 follows: Vec::new(),
-                cannot: cfg!(windows).then_some(NOT_ON_WINDOWS),
                 remembered: Remembered::default(),
                 bindings: Bindings::default(),
                 unkept: None,

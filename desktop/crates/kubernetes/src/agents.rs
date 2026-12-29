@@ -90,9 +90,6 @@ impl Clusters {
         if !self.options().is_on {
             return Err(OFF.into());
         }
-        if let Some(why) = self.cannot {
-            return Err(why.into());
-        }
         let Some(ways) = self.ways() else {
             let why = self.failed.clone();
             return Err(why.unwrap_or_else(|| "The kubeconfig wasn't read yet.".into()));

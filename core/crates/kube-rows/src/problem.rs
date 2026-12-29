@@ -150,6 +150,13 @@ const KNOWN: &[(&str, Why)] = &[
     ("network is unreachable", Why::NotReached),
     ("no route to host", Why::NotReached),
     ("could not connect to the endpoint", Why::NotReached),
+    // The same on Windows, which Go has in English where the system does, and else only
+    // its own name for the call.
+    ("actively refused", Why::NotReached),
+    ("unreachable host", Why::NotReached),
+    ("unreachable network", Why::NotReached),
+    ("did not properly respond", Why::TookTooLong),
+    ("connectex:", Why::NotReached),
     ("deadline exceeded", Why::TookTooLong),
     ("timed out", Why::TookTooLong),
     ("timeout", Why::TookTooLong),
@@ -173,11 +180,15 @@ const KNOWN: &[(&str, Why)] = &[
     ("not logged in", Why::NobodySignedIn),
     ("login required", Why::NobodySignedIn),
     ("permission denied", Why::NotAllowed),
+    ("access is denied", Why::NotAllowed),
     ("error: context \"", Why::NoContext),
     // The rest of a connection.
     ("x509:", Why::NoTls),
     ("tls:", Why::NoTls),
     ("connection reset", Why::Broke),
+    ("forcibly closed", Why::Broke),
+    ("wsarecv:", Why::Broke),
+    ("wsasend:", Why::Broke),
     ("broken pipe", Why::Broke),
     ("unexpected eof", Why::Broke),
     (": eof", Why::Broke),
@@ -186,6 +197,7 @@ const KNOWN: &[(&str, Why)] = &[
 /// How Go says that there was no way, of a request of the proxy's own.
 const NO_WAY: &[&str] = &[
     "dial tcp",
+    "connectex:",
     "no such host",
     "i/o timeout",
     "connection refused",

@@ -326,20 +326,6 @@ fn a_person_types_what_it_is_bound_to(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn where_no_cluster_can_be_reached_it_says_so(cx: &mut TestAppContext) {
-    let Some((mut stage, checkout)) = Stage::railed(&[], cx) else { return };
-    stage.clusters.update(&mut stage.cx, |it, cx| {
-        it.cannot = Some("Not here.");
-        cx.notify();
-    });
-    stage.binds("fake-dev", "shop", &checkout);
-    stage.cx.executor().advance_clock(Duration::from_secs(30));
-    stage.cx.run_until_parked();
-    assert!(stage.all_asked().is_empty() && stage.doors.lock().unwrap().opened.is_empty());
-    assert!(stage.cx.debug_bounds("bound Deployment cart").is_none());
-}
-
-#[gpui::test]
 fn whether_this_branch_has_got_there_is_asked_of_git_alone(cx: &mut TestAppContext) {
     let Some((mut stage, checkout)) = Stage::railed(&[("k8s/cart.yaml", CART)], cx) else { return };
     checkout.git(&stage, &["checkout", "-q", "-B", "main"]);

@@ -79,18 +79,3 @@ fn an_older_reading_that_comes_late_is_none(cx: &mut TestAppContext) {
         drop((again, look));
     }
 }
-
-/// Where the page tries no way to a cluster, an agent doesn't either.
-#[gpui::test]
-fn where_no_cluster_can_be_reached_agents_hear_why(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
-    let fake = server();
-    let (clusters, doors) = cx.update(|cx| made(&fake, options(), cx));
-    clusters.update(cx, |it, _| it.cannot = Some(clusters::NOT_ON_WINDOWS));
-    let asker = cx.update(|cx| Asker::new(&clusters, cx));
-    let asked = asker.clusters();
-    cx.run_until_parked();
-    let why = asked.now_or_never().expect("an answer").err().unwrap();
-    assert_eq!(why, clusters::NOT_ON_WINDOWS);
-    assert!(doors.lock().unwrap().opened.is_empty());
-}

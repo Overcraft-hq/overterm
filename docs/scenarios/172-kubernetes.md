@@ -20,10 +20,9 @@ A named test asks the same, not each of the part's checks one by one. None of it
 tried in the real window by a scenario (`desktop/crates/e2e/src/areas/kubernetes` has none
 yet), nor with a real cluster.
 
-**On Windows** the page says why it can't connect, and reads nothing
-(`where_no_cluster_can_be_reached_none_is_tried`), until `overterm-net` opens such a socket
-there. So a "there" of the page is of macOS and Linux; what the core crates read and mean is of
-all three.
+**On Windows** the page reaches a cluster by the same socket (`the_apps_own_client_asks_by_the_socket`,
+`a_list_is_followed_through_kubectl`). Nobody has looked at the page on that system yet, and what
+opens a terminal is tried there only up to the line that it runs.
 
 **What the Swift app changed since 2.0.2**, up to 2.0.7, and how it is here:
 

@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use overterm_platform::Folder;
+use overterm_platform::{Folder, is_ours_alone};
 use socket2::{Domain, SockAddr, Socket, Type};
 
 use super::real::connect;
@@ -157,4 +157,71 @@ fn whoever_may_write_to_a_sockets_file_may_connect_and_no_other() {
         assert_eq!(said(&same), *expected, "this user, no administrator, at {path}");
         assert_eq!(said(&own), "open", "an administrator at {path}");
     }
+}
+
+/// What a list of rights gives, as `icacls` saves it: `D:PAI(A;OICI;FA;;;SY)…`.
+fn list(path: &Path) -> String {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    icacls(path, &["/save", file.path().to_str().unwrap()]);
+    // UTF-16, of which all that matters here is ASCII.
+    let saved = std::fs::read(file.path()).unwrap().into_iter().filter(|it| *it != 0);
+    let saved: String = saved.map(char::from).collect();
+    let at = saved.find("D:").unwrap_or_else(|| panic!("no list of {}: {saved}", path.display()));
+    saved[at..].trim().to_owned()
+}
+
+/// Each entry's kind, flags, rights and whom it is about.
+fn entries(list: &str) -> Vec<[String; 4]> {
+    let all = list.split('(').skip(1).map(|it| it.split(')').next().unwrap());
+    all.map(|it| {
+        let parts: Vec<_> = it.split(';').collect();
+        [parts[0], parts[1], parts[2], parts[5]].map(ToOwned::to_owned)
+    })
+    .collect()
+}
+
+/// The list itself, entry by entry: the person, the system and its administrators, and
+/// nobody else, on the folder and on what somebody who knows nothing of it makes there.
+#[test]
+fn the_folder_and_a_socket_in_it_have_three_on_their_list_and_no_more() {
+    let world = super::World::new(super::PLAIN);
+    let folder = world.platform.folders().make(Folder::Runtime).unwrap();
+    let path = super::super::socket(&folder);
+    let _listens = listens(&path);
+    let (of_folder, of_socket) = (list(&folder), list(&path));
+    println!("the folder: {of_folder}\nthe socket: {of_socket}");
+    let flags = of_folder.split('(').next().unwrap();
+    assert!(flags.contains('P'), "it takes over what stands above it: {of_folder}");
+    let mut whom = Vec::new();
+    for [kind, flags, rights, who] in entries(&of_folder) {
+        assert_eq!((&*kind, &*flags, &*rights), ("A", "OICI", "FA"), "{of_folder}");
+        whom.push(who);
+    }
+    whom.sort();
+    assert!(whom.len() == 3 && ["SY", "BA"].iter().all(|it| whom.iter().any(|who| who == it)));
+    let mut theirs = Vec::new();
+    for [kind, flags, rights, who] in entries(&of_socket) {
+        assert_eq!((&*kind, &*flags, &*rights), ("A", "ID", "FA"), "{of_socket}");
+        theirs.push(who);
+    }
+    theirs.sort();
+    assert_eq!(theirs, whom, "{of_socket}");
+    // The third is this person, by what the system says of the owner too.
+    assert!(is_ours_alone(&folder).unwrap() && is_ours_alone(&path).unwrap());
+
+    // To read it is no way to connect, but it isn't ours alone any more.
+    icacls(&path, &["/grant", &everybody("(R)")]);
+    assert!(!is_ours_alone(&path).unwrap());
+}
+
+/// A person whose name isn't in English: `kubectl` and we say the same path in UTF-8.
+#[test]
+fn a_socket_is_found_under_a_name_that_isnt_ascii() {
+    let world = super::World::new(super::PLAIN);
+    let folder = world.home.join("Çağrı Öz");
+    std::fs::create_dir(&folder).unwrap();
+    let path = folder.join("k.sock");
+    let _listens = listens(&path);
+    assert!(std::fs::symlink_metadata(&path).is_ok(), "{:?}", std::fs::read_dir(&folder));
+    assert_eq!(tries(&format!("{}\n", path.display())), "open\n");
 }

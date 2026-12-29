@@ -473,7 +473,7 @@ impl Page {
         let clusters = self.clusters.read(cx);
         let (last, pinned) = (clusters.remembered.context(), &clusters.options().pinned);
         let context = clusters.contexts.first(self.wanted.as_deref(), last, pinned).cloned();
-        let can = clusters.ways().is_some() && clusters.cannot.is_none();
+        let can = clusters.ways().is_some();
         let Some(context) = context.filter(|_| can) else {
             self.leave_numbers(cx);
             self.looks = None;

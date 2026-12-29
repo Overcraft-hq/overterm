@@ -122,6 +122,8 @@ fn a_cluster_that_isnt_reached_is_asked_again() {
         "dial tcp 10.0.0.10:6443: i/o timeout",
         "dial tcp: lookup k8s.acme.example: no such host",
         "Get \"https://k8s.acme.example/api\": connect: Connection Refused",
+        "dial tcp 10.0.0.10:6443: connectex: No connection could be made because the target \
+         machine actively refused it.",
     ] {
         let found = problem(body, "", &aws(None)).unwrap();
         assert_eq!(found, Problem::Unreachable, "{body}");

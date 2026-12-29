@@ -859,9 +859,6 @@ impl Page {
                          Settings ▸ Kubernetes ▸ More kubeconfig files.";
             return Some(note("No kubeconfig", words, theme));
         }
-        if let Some(why) = clusters.cannot {
-            return Some(note("Not on this system yet", why, theme));
-        }
         let was = self.moved(cx)?;
         let words = format!("{}\nPick it again, or another, on the left or with c.", was.moved());
         Some(note(format!("{} isn't what it was", was.title()), words, theme))

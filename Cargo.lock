@@ -6010,7 +6010,6 @@ name = "overterm-kube"
 version = "0.0.0"
 dependencies = [
  "futures",
- "mio",
  "overterm-command-line",
  "overterm-docker",
  "overterm-kube-detail",

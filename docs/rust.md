@@ -3613,7 +3613,12 @@ of. It reads; one change at a time, after a person's yes, goes the way that is t
   the person's kubeconfig as well. The folder's own rights decide nothing, but the
   file takes them over as it is made. `proxy/tests/rights.rs` holds Windows to that,
   as another user too, where `OVERTERM_TEST_OTHER_USERS` is set on GitHub's machines.
-  Until `overterm-net` can connect to one, only the tests start a proxy there.
+  The list itself, entry by entry, is held to by a test that runs everywhere on Windows.
+- **`overterm-net` connects to it there as well.** Neither the standard library nor tokio
+  has a unix socket on Windows. It is made with `socket2`, which tokio makes its own with,
+  and handed to tokio as one of TCP's: what waits for it asks the system of the socket and
+  never of its address. There is no port to fall back to: any program on the computer, and
+  any page in a browser, could use that. Windows has had such sockets since 10, 1803.
 - **The socket is looked at before the first request** (`is_ours_alone`), on every
   system: if others may open it, for a person or a policy opened the folder, the proxy
   is ended and it is said which folder it was (`Problem::OpenToOthers`).
@@ -4394,8 +4399,7 @@ cluster, kind and namespaces it looks at.
     kept, which has no such digest. What is removed from the list is gone from the file. A file
     that can't be read is said, and laid aside once there is something new to keep.
   - No agent can start one.
-  - `kubectl port-forward` needs no unix socket, but whom to forward to is read through the
-    proxy, so on Windows there is none until that can be reached.
+  - `kubectl port-forward` needs no unix socket; whom to forward to is read through the proxy.
 - **What it remembers** is which context and which namespaces of each, in a file of its own,
   and each kind's columns and sort and the detail's width, which the window keeps as every
   page's (`remembered`): names and no more.
@@ -6540,7 +6544,7 @@ set. An agent finds the bridge only if it is started with it.
   Secret and a ConfigMap there is their row, never a value, and no Helm release is opened.
   `kubectl`'s own current context is never taken: it is the one named, the checkout's, or
   the page's. While a mark can't be understood there is no `k8s_` tool at all, as there is
-  no `tf_` one. Where the page can't reach a cluster, on Windows for now, they say why.
+  no `tf_` one.
 
 **An agent is started in one place** (`agents/starts.rs`), a new one as one that goes on
 with a conversation, so that nobody who starts one can forget what it is to be refused.

@@ -1,12 +1,11 @@
 //! Lists and sign-ins through the `kubectl` that is installed, to a server that is
 //! made up.
 
-use std::os::unix::fs::PermissionsExt;
 use std::time::Instant;
 
 use futures::executor::ThreadPool;
 use overterm_kube_fake::Fake;
-use overterm_kube_rows::problem::{Problem, Why};
+use overterm_kube_rows::problem::Problem;
 
 use super::*;
 use crate::proxy::tests::World;
@@ -141,8 +140,11 @@ fn where_a_prometheus_sends_us_nobody_goes() {
 
 /// `kubectl` runs a sign-in program only for a server it speaks TLS with, and before
 /// it connects.
+#[cfg(unix)]
 #[test]
 fn what_a_sign_in_program_does_is_known_through_kubectl() {
+    use overterm_kube_rows::problem::Why;
+    use std::os::unix::fs::PermissionsExt;
     let fake = Fake::start();
     let context =
         |name: &str| format!("- {{name: {name}, context: {{cluster: shop, user: {name}}}}}\n");

@@ -38,10 +38,6 @@ impl Proxy {
         lets: Lets,
         cancel: &Cancel,
     ) -> Result<Self, Problem> {
-        // Not there yet: `overterm-net` can't connect to a unix socket on Windows.
-        if cfg!(all(windows, not(test))) {
-            return Err(Problem::NotStarted(Some(Why::NotAllowed)));
-        }
         let folder = platform.folders();
         let made = folder.make(Folder::Runtime).map_err(|error| match error.kind() {
             ErrorKind::PermissionDenied => open_to_others(folder.path(Folder::Runtime)),

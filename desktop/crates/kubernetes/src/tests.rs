@@ -361,8 +361,6 @@ fn made_in(
     let opener: crate::Opener =
         Arc::new(move |_, _| Box::new(Opener(address, theirs.clone())) as Box<dyn Opens>);
     let clusters = Clusters::opened_by(platform, opener, options, cx);
-    // The page is the same everywhere but for the way to a cluster.
-    clusters.update(cx, |it, _| it.cannot = None);
     (clusters, doors)
 }
 
@@ -721,18 +719,6 @@ fn a_sign_in_that_is_over_is_offered(cx: &mut TestAppContext) {
     stage.doors.lock().unwrap().fails = None;
     stage.update(|it, _, cx| it.try_again(cx));
     stage.until("it goes on", |it| it.names().len() == 2);
-}
-
-#[gpui::test]
-fn where_no_cluster_can_be_reached_none_is_tried(cx: &mut TestAppContext) {
-    let mut stage = Stage::new(cx);
-    stage.clusters.update(&mut stage.cx, |it, _| it.cannot = Some(clusters::NOT_ON_WINDOWS));
-    stage.toggle();
-    stage.until("the contexts are read", |it| it.clusters.read_with(&it.cx, |it, _| it.is_read));
-    stage.cx.executor().advance_clock(Duration::from_secs(60));
-    stage.cx.run_until_parked();
-    assert!(stage.doors.lock().unwrap().opened.is_empty() && stage.all_asked().is_empty());
-    assert_eq!(stage.clusters.read_with(&stage.cx, |it, _| it.contexts.iter().count()), 3);
 }
 
 /// Asks for the context whose cluster is at that address, as another page does.

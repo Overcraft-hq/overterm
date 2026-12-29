@@ -130,7 +130,7 @@ impl Clusters {
     }
 
     fn looks_around(&mut self, cx: &mut Cx<Self>) -> Task<()> {
-        let is_on = self.options().is_on && self.options().notifies && self.cannot.is_none();
+        let is_on = self.options().is_on && self.options().notifies;
         let open = if is_on { open(cx) } else { Vec::new() };
         if open.is_empty() {
             self.watch(&[], cx);
