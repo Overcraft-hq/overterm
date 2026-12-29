@@ -15,6 +15,7 @@
 //! | `render` | what its page is handed for a note (pure but for the notes it reads) |
 //! | `serve` | what the page may load: the app's own files and the vault's |
 //! | `remote` | a remote image, fetched when asked for |
+//! | `agents` | what agents may ask of the vault, for the bridge |
 //! | `verbs` | what is done to a note: made, renamed, moved, put in the trash, ticked |
 //! | `sheet` | a name asked for over the window |
 //!
@@ -23,6 +24,7 @@
 //! (`Vault`). With no vault chosen nothing is looked for: the panel says so
 //! and asks.
 
+mod agents;
 mod book;
 mod hub;
 mod lower;
@@ -39,6 +41,7 @@ mod tests;
 mod verbs;
 mod view;
 
+pub use agents::{AgentWishes, ForAgents, Place, agent_feature};
 pub use hub::{Ground, Notes, Wishes};
 pub use panel::{NOTES, NotesPanel, OpensAt};
 pub use reader::{Reader, ReaderEvent};

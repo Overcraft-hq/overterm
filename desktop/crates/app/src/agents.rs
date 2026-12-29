@@ -31,6 +31,7 @@ use overterm_agents::hooks;
 use overterm_agents::told::Line;
 use overterm_ask::{Card, CardEvent, Look};
 use overterm_bridge::{Bridge, Feature, Host, Options, PaneOptions, Reply, Request, Who};
+use overterm_git::program::Git;
 use overterm_kubernetes::Asker;
 use overterm_layout::PaneId;
 use overterm_platform::process::ProcessId;
@@ -76,6 +77,7 @@ struct Set {
     /// What an agent's browser goes by.
     browser: overterm_browser_column::AgentWishes,
     docker: overterm_docker_page::AgentWishes,
+    notes: overterm_notes_view::AgentWishes,
     /// Off only by the person's own word for it.
     hears_hooks: bool,
     /// Their terraform, where it isn't the first on the path.
@@ -117,6 +119,16 @@ impl Set {
                 writes: is_on("docker.enabled")
                     && is_on("docker.agentAccess")
                     && is_on("docker.agentWrites"),
+            },
+            notes: overterm_notes_view::AgentWishes {
+                is_on: is_on("notes.enabled") && is_on("notes.agentAccess"),
+                adds: is_on("notes.agentWrites"),
+                // None where nobody says which: nothing is open then.
+                folders: settings
+                    .value("notes.agentFolders")
+                    .and_then(|it| it.as_list().map(<[_]>::to_vec))
+                    .unwrap_or_default(),
+                vault: settings.notes().vault,
             },
             hears_hooks: settings.value("agents.hooks").and_then(|it| it.as_bool()) != Some(false),
             terraform: crate::terraform::program(settings),
@@ -242,9 +254,25 @@ fn features(
         overterm_browser_column::feature(asks.browsing, move || browser.set().browser.clone()),
         overterm_docker_page::agent_feature(asks.docker, move || docking.set().docker, checkout),
         clusters::feature(known, given.clusters.clone()),
+        notes(known, launch),
         computer::activity(known, given.activity, platform, cx),
         computer::disk(known, disk, given.activity.sampler(cx), platform),
     ]
+}
+
+/// The person's vault, for the agent of a pane.
+fn notes(known: &Arc<Known>, launch: &Launch) -> Feature {
+    let (wishes, panes) = (known.clone(), known.clone());
+    overterm_notes_view::agent_feature(overterm_notes_view::ForAgents {
+        platform: launch.platform.clone(),
+        git: Git::new(&launch.processes, &launch.platform.environment()),
+        wishes: Box::new(move || wishes.set().notes.clone()),
+        place: Box::new(move |pane| {
+            let agent = Host::who(&*panes, pane)?.agent;
+            let checkout = overterm_terraform_agents::Host::checkout(&*panes, pane);
+            Some(overterm_notes_view::Place { agent, checkout })
+        }),
+    })
 }
 
 /// What Docker's tools ask of the app: a line typed into a tab of the window in front.

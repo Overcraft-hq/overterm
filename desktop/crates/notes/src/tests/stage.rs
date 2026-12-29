@@ -20,7 +20,7 @@ use crate::hub::{Ground, Notes, Wishes};
 use crate::panel::{NotesPanel, Shown};
 use crate::rows::Line;
 
-const APP: overterm_platform::App = overterm_platform::App {
+pub const APP: overterm_platform::App = overterm_platform::App {
     id: "io.github.overcraft-hq.overterm.notes-view-test",
     name: "Overterm Notes View Test",
     folder: "overterm-notes-view-test",
