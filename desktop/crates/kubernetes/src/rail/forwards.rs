@@ -59,7 +59,13 @@ impl Rail {
                 "start forwards",
                 "Start",
                 false,
-                move |this, _, cx| this.clusters.update(cx, |it, cx| it.start_forward_set(&of, cx)),
+                move |this, _, cx| {
+                    let front = this
+                        .workspace
+                        .read_with(cx, |it, _| it.front_terminal().map(|it| it.entity_id()));
+                    let from = front.ok().flatten();
+                    this.clusters.update(cx, |it, cx| it.start_forward_set(&of, from, cx));
+                },
                 cx,
             )
             .tooltip(tip(why, &theme))

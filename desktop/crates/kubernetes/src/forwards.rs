@@ -13,7 +13,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use futures::channel::oneshot;
-use gpui::{AsyncApp, BackgroundExecutor, Context as Cx, Task, WeakEntity};
+use gpui::{AsyncApp, BackgroundExecutor, Context as Cx, EntityId, Task, WeakEntity};
 use overterm_kube::forward::{Backoff, Forwards, Line, Points, Target};
 use overterm_kube::{Context, Ways};
 use serde_json::{Map, Value};
@@ -111,6 +111,8 @@ pub struct Forward {
     pod: Option<String>,
     /// It waits for a page to show.
     wakes: Option<oneshot::Sender<()>>,
+    /// The terminal that was in front as it began.
+    pub(crate) from: Option<EntityId>,
     /// Its `kubectl` ends with this.
     runs: Option<Task<()>>,
 }
@@ -199,6 +201,7 @@ impl Clusters {
             pid: None,
             pod: None,
             wakes: None,
+            from: None,
             runs: None,
         });
         id
@@ -237,6 +240,12 @@ impl Clusters {
             this.forwarded.is_unreadable = sets_aside;
         };
         self.writes(move |it| remembered::keep_forwards(it, &all, sets_aside), failed, cx);
+    }
+
+    pub(crate) fn began_from(&mut self, id: u64, terminal: EntityId) {
+        if let Some(it) = self.forward_mut(id) {
+            it.from = Some(terminal);
+        }
     }
 
     /// One that stopped by itself.

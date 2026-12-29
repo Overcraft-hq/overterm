@@ -5,13 +5,14 @@ use gpui::{
     AnyElement, Context, Div, FontWeight, Hsla, MouseButton, MouseDownEvent, SharedString, div,
     prelude::*, px,
 };
+use overterm_kube::forward::Target;
 use overterm_kube_detail::gitops::Header;
 use overterm_kube_detail::object::Link;
 use overterm_kube_detail::overview::{Item, Overview, Section, Tone};
 use overterm_kube_detail::rollout::{Rollout, State};
 use overterm_kube_detail::tree::{Health, Node, Relation, Tree};
 use overterm_kube_rows::health;
-use overterm_window::{ChromeTheme, Entry, Icon, MenuItem, button, color, status};
+use overterm_window::{ChromeTheme, Entry, Icon, MenuItem, button, color, push, status, tip};
 
 use super::Tab;
 use super::view::caption;
@@ -125,6 +126,7 @@ impl Page {
                 div().text_color(ink(it.tone, theme)).child(it.value.clone()).into_any_element()
             }
         };
+        let forwards = it.port.and_then(|port| self.forwards_port(port, cx));
         let bar = it.fraction.map(|part| {
             let part = part.clamp(0.0, 1.0) as f32;
             let full = if part > 0.9 { color(status::FAILED) } else { theme.accent };
@@ -160,6 +162,22 @@ impl Page {
             )
             .child(label.child(it.label.clone()))
             .child(mono(what, it.is_mono).child(value).children(detail).children(bar))
+            .children(forwards)
+    }
+
+    /// The button of a port of the object that is open.
+    fn forwards_port(&self, port: u16, cx: &mut Context<Self>) -> Option<gpui::Stateful<Div>> {
+        let place = self.opened_detail()?.place.clone();
+        Target::of(&place)?;
+        let press = push("Forward…", false, &self.theme)
+            .debug_selector(move || format!("forward port {port}"))
+            .flex_none()
+            .tooltip(tip("To a port of this computer", &self.theme));
+        let press = press.on_click(cx.listener(move |this, _, window, cx| {
+            this.forward_port(place.clone(), port, window, cx);
+        }));
+        // They all say the same, and a button is told from the others by its words.
+        Some(div().id(("forward to", usize::from(port))).child(press))
     }
 
     fn part(&self, of: &Section, cx: &mut Context<Self>) -> Div {

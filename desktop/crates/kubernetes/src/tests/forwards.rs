@@ -2,9 +2,11 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use futures::FutureExt as _;
 use gpui::TestAppContext;
 use overterm_kube_fake::Reply;
 use overterm_platform::kept;
+use overterm_window::{Shade, WordIs};
 use serde_json::json;
 
 use super::changing::allows;
@@ -72,6 +74,7 @@ pub fn serves(fake: &Fake) {
             {"name": "http", "containerPort": 8080}, {"name": "admin", "containerPort": 9090},
         ]);
         let pod = json!({
+            "apiVersion": "v1", "kind": "Pod",
             "metadata": {"name": name, "uid": "u-1"},
             "spec": {"containers": [{"name": "web", "ports": ports}]},
             "status": {"phase": "Running"},
@@ -636,6 +639,92 @@ fn turned_off_and_on_they_are_as_after_a_restart(cx: &mut TestAppContext) {
     assert!(stage.states().is_empty());
     stage.clusters.update(&mut stage.cx, |it, cx| it.set(options(), cx));
     stage.until("it is listed", |it| it.states() == [State::Kept]);
+}
+
+/// Another port of it, or another one here, in its place in the list.
+#[gpui::test]
+fn one_of_the_list_is_edited(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_one("fake-dev", options(), cx);
+    stage.types("F");
+    let first = stage.goes(1);
+    let id = stage.clusters.read_with(&stage.cx, |it, _| it.forwards()[0].id);
+    // It is of its own context, wherever the page is.
+    stage.update(|it, _, cx| it.pick_context("fake-prod", cx));
+    stage.types("9");
+    stage.press(format!("forward {id}").leak());
+    stage.types("e");
+    assert_eq!(stage.card(), format!("{}:8080", first.line.local));
+    stage.keys("down");
+    let second = stage.card();
+    assert!(second.ends_with(":9090"));
+    assert!(first.is_running(), "nothing is done before it is said");
+    stage.keys("enter");
+    let made = stage.goes(2);
+    assert_eq!((&*made.context, made.line.to.port), ("fake-dev", 9090));
+    assert_eq!(second, format!("{}:9090", made.line.local));
+    assert!(!first.is_running());
+    assert_eq!(stage.states().len(), 1);
+    // The same near end is its own.
+    stage.types("e");
+    let card = stage.card();
+    stage.types(&card.replace(":9090", ":8080"));
+    stage.keys("enter");
+    let third = stage.goes(3);
+    assert_eq!((third.line.local, third.line.to.port), (made.line.local, 8080));
+}
+
+#[gpui::test]
+fn a_port_of_a_pod_is_pressed(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_one("fake-dev", options(), cx);
+    stage.keys("enter");
+    stage.update(|it, _, cx| it.show_tab(overterm_kube_detail::tab::Tab::Overview, cx));
+    stage.until("its ports", |it| it.cx.debug_bounds("forward port 9090").is_some());
+    stage.update(|it, _, cx| {
+        // The part is below the window.
+        it.opened_detail().unwrap().scroll.set_offset(gpui::point(gpui::px(0.0), gpui::px(-500.0)));
+        cx.notify();
+    });
+    stage.press("forward port 9090");
+    assert!(stage.card().ends_with(":9090"));
+    stage.keys("enter");
+    assert_eq!(stage.goes(1).line.to.port, 9090);
+}
+
+/// Where the page isn't: the bar of the terminal that it was begun from, and the list of
+/// everything.
+#[gpui::test]
+fn a_forward_is_said_where_it_was_begun(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_one("fake-dev", options(), cx);
+    let rows = |it: &mut Stage| {
+        let page = it.page();
+        let read = it.cx.update(|_, cx| crate::forwards_said::rows(&page, cx));
+        let read = read.map(|it| it.now_or_never().unwrap()).unwrap_or_default();
+        read.into_iter().map(|it| (it.title.to_string(), it)).collect::<Vec<_>>()
+    };
+    assert!(rows(&mut stage).is_empty());
+    let window = stage.window;
+    let of = |it: &Workspace, _: &App| it.front_terminal().map(|it| it.entity_id());
+    let terminal = window.read_with(&stage.cx, of).unwrap();
+    stage.types("F");
+    let made = stage.goes(1);
+    let (local, said) = (made.line.local, format!("127.0.0.1:{}", made.line.local));
+    if let Some(terminal) = terminal {
+        let words = |it: &Stage| it.clusters.read_with(&it.cx, |it, _| it.forward_words(terminal));
+        let word = words(&stage).remove(0);
+        assert_eq!(word.word, format!(":{local} → pod/cart-7f9"));
+        assert_eq!(word.is, WordIs::Pill(Shade::Good));
+        let id = |it: &Clusters, _: &App| it.forward_of_word(terminal, &word);
+        assert!(stage.clusters.read_with(&stage.cx, id).is_some());
+    }
+    let all = rows(&mut stage);
+    assert_eq!(all[0].0, format!("{said} → pod/cart-7f9:8080"));
+    assert_eq!(all[1].0, format!("Stop Forward {said} → pod/cart-7f9:8080"));
+    let opened = stage.host.typed.borrow().len();
+    stage.cx.update(|window, cx| all[0].1.run(window, cx));
+    stage.until("it is opened", |it| it.host.typed.borrow().len() > opened);
+    stage.cx.update(|window, cx| all[1].1.run(window, cx));
+    stage.until("it is over", |it| it.states().is_empty());
+    assert!(!made.is_running());
 }
 
 /// What a checkout needs is started together, each worktree's beside the other's.

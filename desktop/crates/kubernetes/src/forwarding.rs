@@ -12,6 +12,7 @@ use overterm_kube_detail::object::Place;
 use overterm_resource_list::head;
 use overterm_window::{Confirmation, color, push, status, tip};
 
+use crate::catalog::Section;
 use crate::changing::{BUSY, OFF, ONE, in_context};
 use crate::detail::view::alone;
 use crate::forwards::{Forward, Goes, Kept, State, Wanted};
@@ -30,6 +31,20 @@ enum Begins {
     New(bool),
     /// One of the list, which stopped.
     Again(u64),
+    /// In place of one of the list.
+    Instead(u64),
+}
+
+/// How a port is chosen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum How {
+    Asks,
+    /// The first, at once, and it is opened when it is there.
+    Quick,
+    /// The card stands at that one.
+    At(u16),
+    /// The same, for one of the list that is to be another.
+    Instead(u64),
 }
 
 /// What the card asks about.
@@ -42,12 +57,19 @@ pub struct Asks {
     pub chosen: usize,
     /// That nobody knows whether this person may.
     pub note: Option<String>,
+    /// The one of the list that it takes the place of.
+    instead: Option<u64>,
 }
 
 impl Asks {
     fn pair(&self) -> String {
         let of = |(it, local): &(Offered, u16)| format!("{local}:{}", it.port);
         self.offered.get(self.chosen).map(of).unwrap_or_default()
+    }
+
+    /// Whether it changes something of the list.
+    pub fn is_edit(&self) -> bool {
+        self.instead.is_some()
     }
 
     /// Goes along the ports; what the field is to say then.
@@ -89,6 +111,27 @@ impl Page {
         window: &mut Window,
         cx: &mut Cx<Self>,
     ) {
+        self.forwards_by(places, if is_quick { How::Quick } else { How::Asks }, window, cx);
+    }
+
+    /// A port that was pressed on an object's own page.
+    pub fn forward_port(
+        &mut self,
+        place: Place,
+        port: u16,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) {
+        self.forwards_by(vec![place], How::At(port), window, cx);
+    }
+
+    fn forwards_by(
+        &mut self,
+        places: Vec<Place>,
+        how: How,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) {
         let why = match self.changing {
             Some(_) => Some(BUSY.to_owned()),
             None => self.why_not_forward(&places, cx),
@@ -97,17 +140,48 @@ impl Page {
             return self.say(why, cx);
         }
         let Some(target) = places.first().and_then(Target::of) else { return };
-        let clusters = self.clusters.read(cx);
-        let (Some(looks), Some(ways)) = (&self.looks, clusters.ways().cloned()) else {
+        let Some(context) = self.looks.as_ref().map(|it| it.context.clone()) else {
             return self.say(OFF, cx);
         };
-        let (context, taken) = (looks.context.clone(), clusters.taken_ports());
+        self.asks_port(context, target, how, window, cx);
+    }
+
+    /// Another port of what one of the list forwards to, or another here.
+    fn edits_forward(&mut self, id: u64, window: &mut Window, cx: &mut Cx<Self>) {
+        let Some(it) = self.clusters.read(cx).forward(id) else { return };
+        let Some(wanted) = it.wanted() else { return self.say(it.state.said(), cx) };
+        if self.changing.is_some() {
+            return self.say(BUSY, cx);
+        }
+        self.asks_port(wanted.context, wanted.goes.target, How::Instead(id), window, cx);
+    }
+
+    fn asks_port(
+        &mut self,
+        context: Context,
+        target: Target,
+        how: How,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) {
+        let clusters = self.clusters.read(cx);
+        let Some(ways) = clusters.ways().cloned() else { return self.say(OFF, cx) };
+        let taken = clusters.taken_ports();
+        let is_quick = how == How::Quick;
+        let instead = match how {
+            How::Instead(id) => clusters.forward(id).map(|it| (id, it.kept.goes.clone())),
+            _ => None,
+        };
+        let now = instead.as_ref().map(|it| (it.1.remote, it.1.local));
         let may = ways.may_forward(&context, &target);
         let offers = ways.offers(&context, &target);
         let reads = cx.background_executor().spawn(async move {
             let (note, offered) = futures::future::try_join(may, offers).await?;
             let near = |it: Offered| {
                 // The same number is easier to remember; a quick one takes any.
+                if let Some((_, local)) = now.filter(|now| now.0 == it.port) {
+                    return Some((it, local));
+                }
                 let wanted = Some(it.port).filter(|it| !is_quick && *it >= 1024);
                 free_port(wanted, &taken).map(|local| (it, local))
             };
@@ -125,10 +199,21 @@ impl Page {
                     Ok(read) => read,
                     Err(why) => return this.say(why, cx),
                 };
-                if !this.is_still(&context) {
+                let is_still = match how {
+                    How::Instead(_) => this.is_free(),
+                    _ => this.is_still(&context),
+                };
+                if !is_still {
                     return this.say(MOVED, cx);
                 }
-                let asks = Asks { context, target, offered, chosen: 0, note };
+                let port = match (how, &now) {
+                    (How::At(port), _) => Some(port),
+                    (_, now) => now.map(|it| it.0),
+                };
+                let chosen = offered.iter().position(|it| Some(it.0.port) == port);
+                let chosen = chosen.unwrap_or(0);
+                let instead = instead.map(|it| it.0);
+                let asks = Asks { context, target, offered, chosen, note, instead };
                 match (is_quick, asks.offered.first()) {
                     (true, Some((it, local))) => {
                         let goes = Goes {
@@ -146,23 +231,37 @@ impl Page {
                             cx,
                         );
                     }
-                    (false, _) => this.open_forward_card(asks, window, cx),
+                    (false, _) => {
+                        // It may be one that the object doesn't name.
+                        let pair = now.map(|(remote, local)| format!("{local}:{remote}"));
+                        let text = pair.unwrap_or_else(|| asks.pair());
+                        this.open_forward_card(asks, &text, window, cx);
+                    }
                 }
             });
         }));
     }
 
-    /// Whether the page is still where something was asked for, with nothing over it.
-    fn is_still(&self, context: &Context) -> bool {
-        self.is_shown
-            && self.over.is_none()
-            && self.looks.as_ref().is_some_and(|it| it.context.name == context.name)
+    /// Whether it is on screen with nothing over it.
+    fn is_free(&self) -> bool {
+        self.is_shown && self.over.is_none()
     }
 
-    fn open_forward_card(&mut self, asks: Asks, window: &mut Window, cx: &mut Cx<Self>) {
+    /// Whether the page is still where something was asked for, with nothing over it.
+    fn is_still(&self, context: &Context) -> bool {
+        self.is_free() && self.looks.as_ref().is_some_and(|it| it.context.name == context.name)
+    }
+
+    fn open_forward_card(
+        &mut self,
+        asks: Asks,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) {
         let (field, _hears) = self.asks("local:remote", window, cx);
         field.update(cx, |it, cx| {
-            it.set_text(&asks.pair(), cx);
+            it.set_text(text, cx);
             it.select_all(cx);
         });
         self.over = Some(Over::Forward { asks: Box::new(asks), field, why: None, _hears });
@@ -188,8 +287,15 @@ impl Page {
         let is_https = offered.map_or(matches!(remote, 443 | 8443), Offered::is_https);
         let (context, target) = (asks.context.clone(), asks.target.clone());
         let wanted = Wanted { context, goes: Goes { target, remote, local, is_https } };
-        let taken = self.clusters.read(cx).taken_ports();
-        let looks = cx.background_executor().spawn(async move { unusable(local, &taken) });
+        let instead = asks.instead;
+        let begins = instead.map_or(Begins::New(false), Begins::Instead);
+        let clusters = self.clusters.read(cx);
+        // Its own near end is free once it is gone.
+        let its = instead.and_then(|id| clusters.forward(id));
+        let is_its = its.is_some_and(|it| it.kept.goes.local == local && !it.state.is_stopped());
+        let taken = clusters.taken_ports();
+        let looks = async move { if is_its { None } else { unusable(local, &taken) } };
+        let looks = cx.background_executor().spawn(looks);
         self.changing = Some(cx.spawn_in(window, async move |this, cx| {
             let unusable = looks.await;
             let _ = this.update_in(cx, |this, window, cx| {
@@ -203,7 +309,7 @@ impl Page {
                 }
                 let note = asks.note.take();
                 this.close_over(window, cx);
-                this.forwards_to(wanted, Begins::New(false), note, window, cx);
+                this.forwards_to(wanted, begins, note, window, cx);
             });
         }));
     }
@@ -226,7 +332,7 @@ impl Page {
         // One that is listed is of any context.
         let is_still = match begins {
             Begins::New(_) => self.is_still(context),
-            Begins::Again(_) => self.is_shown && self.over.is_none(),
+            Begins::Again(_) | Begins::Instead(_) => self.is_free(),
         };
         if !is_still || stands.unwrap_or(true) {
             return self.say(MOVED, cx);
@@ -247,14 +353,29 @@ impl Page {
     }
 
     fn begins_forward(&mut self, wanted: Wanted, begins: Begins, cx: &mut Cx<Self>) {
-        let opens = match begins {
-            Begins::New(opens) => opens,
+        let (opens, instead) = match begins {
+            Begins::New(opens) => (opens, None),
+            Begins::Instead(id) => (false, Some(id)),
             Begins::Again(id) => {
                 return self.clusters.update(cx, |it, cx| it.start_forward_again(id, cx));
             }
         };
+        let front = self.window.read_with(cx, |it, _| it.front_terminal().map(|it| it.entity_id()));
         self.say(format!("Forwarding {}…  9 lists it", wanted.goes.said()), cx);
-        let id = self.clusters.update(cx, |it, cx| it.start_forward(wanted, cx));
+        let id = self.clusters.update(cx, |it, cx| {
+            // Whose it is, it stays.
+            let before = instead.and_then(|id| it.forward(id));
+            let from = before.and_then(|it| it.from).or(front.ok().flatten());
+            let others = before.map(|it| it.kept.others.clone()).unwrap_or_default();
+            if let Some(id) = instead {
+                it.stop_forward(id, cx);
+            }
+            let id = it.start_forward_of(wanted, others, cx);
+            if let Some(from) = from {
+                it.began_from(id, from);
+            }
+            id
+        });
         (self.started, self.forward) = (Some((id, opens)), Some(id));
     }
 
@@ -315,6 +436,23 @@ impl Page {
         }
     }
 
+    /// One of the list, from elsewhere.
+    pub fn opens_forward(&mut self, id: u64, cx: &mut Cx<Self>) {
+        let of = |it: &Forward| (goes(it), it.kept.goes.url());
+        match self.clusters.read(cx).forward(id).map(of) {
+            Some((true, url)) => self.open_address(url, cx),
+            Some(_) => self.shows_forward(id, cx),
+            None => {}
+        }
+    }
+
+    pub fn shows_forward(&mut self, id: u64, cx: &mut Cx<Self>) {
+        self.leave_detail(cx);
+        self.show_section(Section::Forwards, cx);
+        self.forward = Some(id);
+        cx.notify();
+    }
+
     // The section.
 
     /// Along the list. Whether the key was for that.
@@ -343,7 +481,7 @@ impl Page {
 
     /// What a sign does to the one that is selected. Whether it is one of the section's.
     pub fn forwards_press(&mut self, sign: &str, window: &mut Window, cx: &mut Cx<Self>) -> bool {
-        if self.shows != Shows::Forwards || !matches!(sign, "k" | "r" | "⌫" | "/" | "w") {
+        if self.shows != Shows::Forwards || !matches!(sign, "k" | "r" | "e" | "⌫" | "/" | "w") {
             return false;
         }
         if matches!(sign, "/" | "w") {
@@ -361,6 +499,7 @@ impl Page {
                 self.say("Copied as kubectl.", cx);
             }
             "r" => self.starts_again(id, window, cx),
+            "e" => self.edits_forward(id, window, cx),
             _ => self.stops_forward(id, cx),
         }
         true
@@ -499,6 +638,14 @@ impl Page {
                 },
             ))
         });
+        let edits = context.is_some().then(|| {
+            act("Edit…", "Another port of it, or another one here  e").on_click(cx.listener(
+                move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.edits_forward(id, window, cx);
+                },
+            ))
+        });
         let stop = if state.is_stopped() { "Remove" } else { "Stop" };
         let stops = act(stop, "Ends it and takes it from the list  ⌫").on_click(cx.listener(
             move |this, _, _, cx| {
@@ -532,6 +679,7 @@ impl Page {
             .children(opens)
             .child(copies)
             .children(again)
+            .children(edits)
             .child(stops)
             .into_any_element()
     }

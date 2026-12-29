@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 134 · there otherwise 20 · missing 48 · not yet 8 · left out 3 · dropped 10
+Lines: there 135 · there otherwise 21 · missing 47 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -86,7 +86,8 @@ opens a terminal is tried there only up to the line that it runs.
 | `kubernetesForwards` | 57 | there | the sheet with a target's ports and a free one here, asked first, 127.0.0.1 alone, the pod behind a Service, started again on the new pod, given up, the list, stop, remove, kept for the next run and never started by it | `forwards::a_port_is_chosen_and_forwarded`, `forwards::what_cant_be_the_near_end_says_why`, `kube src/ways/forward/tests.rs::a_service_leads_to_one_of_its_pods`, `forwards::one_that_ends_is_started_again_and_given_up`, `forwards::one_whose_pod_is_gone_stops`, `forwards::the_section_lists_and_stops_them`, `forwards::after_a_restart_they_are_listed_and_not_started`, `forwards::one_that_was_removed_isnt_there_again`, `kube src/ways/forward/tests.rs::it_is_told_one_pod_and_this_computer_alone` |
 |  |  | there otherwise | whether one may is asked by `kubectl auth can-i` as the row is picked | by an access review, once it is wanted: `forwards::who_may_not_is_told_so` |
 |  |  | there otherwise | listening on another address than 127.0.0.1 | not offered: `kube src/ways/forward/tests.rs::it_is_told_one_pod_and_this_computer_alone` |
-|  |  | missing | a forward's pill on the tab it was asked from, in Tab Info, on closing that tab; in ⌘K; Edit in the list; a port pressed on the pod's Overview | the list (`9`) has them all, whoever asked |
+|  |  | there | a forward's pill on the terminal it was asked from and its line in Tab Info; in ⌘K; Edit in the list; a port pressed on the pod's Overview | `forwards::a_forward_is_said_where_it_was_begun`, `forwards::one_of_the_list_is_edited`, `forwards::a_port_of_a_pod_is_pressed` |
+|  |  | there otherwise | closing the tab that it was asked from ends it or asks | a forward isn't its tab's: it goes on, and the list (`9`) and ⌘K have it |
 | `kubernetesForwardInBrowser` | 7 | there | a forward opens in the browser column | `forwards::the_quick_one_is_opened_once_it_listens` |
 | `forwardFreeChecks` | 6 | there | Activity names it and Free there asks and stops it | `activity src/tests/errands.rs::a_forward_is_stopped_by_who_started_it`, `activity src/port_free/tests.rs::a_containers_and_a_forwards_stop_say_what_they_do` |
 | `kubernetesGitOpsSection` | 75 | there | Argo CD's and Flux's objects in one list, worst first, each with why, where from and where to; chips; Hide Ready; the header in an object's page; lists read once and then what moved; masked; an agent asked | `gitops::what_deploys_here_is_one_section`, `kube-gitops tests/judging.rs::every_made_up_object_is_as_it_should_be`, `kube-gitops tests/section.rs::what_is_in_the_scope_is_shown_and_problems_first`, `kube-gitops tests/section.rs::a_row_says_where_from_where_to_and_what`, `gitops::it_leads_to_what_it_waits_for`, `gitops::it_asks_only_while_it_shows`, `gitops::an_empty_place_says_where_they_are`, `kube-gitops tests/objects.rs::only_what_says_something_new_is_read_again`, `kube-gitops tests/words.rs::an_agent_is_told_why_and_what_from`, `kube-gitops src/controllers.rs::one_that_is_not_ready_is_said_and_so_is_whose_it_is`, `gitops::flux_alone_is_refused_where_it_isnt` |

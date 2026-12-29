@@ -66,7 +66,8 @@ impl Page {
             }
             Over::Forward { asks, field, why, .. } => {
                 let title = div().px(px(12.0)).pt(px(10.0)).font_weight(FontWeight::SEMIBOLD);
-                let title = title.child(format!("Forward {}", asks.target));
+                let edit = if asks.is_edit() { "Edit the Forward to" } else { "Forward" };
+                let title = title.child(format!("{edit} {}", asks.target));
                 let small = div().px(px(12.0)).pt(px(2.0)).text_size(px(11.0));
                 let small = match (why, &asks.note) {
                     (Some(why), _) => small.text_color(color(status::FAILED)).child(why.clone()),

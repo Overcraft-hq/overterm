@@ -52,7 +52,7 @@ pub const KEYS: &[Key] = &[
     key("⇥", "GitOps: to the objects of an app that is open, and back"),
     key("G", "GitOps: group by tool, source, owner or destination"),
     key("t", "Follow the pod's log in a tab — on production asked first"),
-    key("e", "Shell in a tab — on production asked first"),
+    key("e", "Shell in a tab — on production asked first; of a forward, another port"),
     key("A", "Attach in a tab — on production asked first"),
     key("f", "Port-forward: a port of it on this computer — on production asked first"),
     key("F", "Quick Forward: its first port, opened in the browser"),

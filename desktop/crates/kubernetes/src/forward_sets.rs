@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use gpui::{Context as Cx, Task};
+use gpui::{Context as Cx, EntityId, Task};
 use overterm_kube::forward::{free_port, unusable};
 use serde_json::{Map, Value};
 
@@ -161,8 +161,9 @@ impl Clusters {
     }
 
     /// Starts those that don't run, each at its own near end or, where that is somebody
-    /// else's, at a free one. What isn't started is noted, and why.
-    pub fn start_forward_set(&mut self, checkout: &str, cx: &mut Cx<Self>) {
+    /// else's, at a free one. What isn't started is noted, and why. `from`: the terminal in
+    /// front.
+    pub fn start_forward_set(&mut self, checkout: &str, from: Option<EntityId>, cx: &mut Cx<Self>) {
         let Some(set) = self.sets.all.get(checkout) else { return };
         let left = set.entries.iter().filter(|it| self.forward_of(checkout, it).is_none());
         let steps: Vec<_> = left.map(|it| (it.clone(), self.wants(it))).collect();
@@ -224,7 +225,10 @@ impl Clusters {
                     );
                     let mut others = kept.others;
                     others.insert("checkout".into(), checkout.clone().into());
-                    this.start_forward_of(wanted, others, cx);
+                    let id = this.start_forward_of(wanted, others, cx);
+                    if let Some(from) = from {
+                        this.began_from(id, from);
+                    }
                 }
                 cx.notify();
             });

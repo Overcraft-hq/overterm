@@ -3,9 +3,11 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use gpui::{AnyView, App, Context, Entity, FocusHandle, Window, prelude::*};
+use gpui::{AnyView, App, Context, Entity, FocusHandle, Task, Window, prelude::*};
 use overterm_layout::SavedPin;
-use overterm_window::{About, ChromeTheme, Front, Icon, Panel, PanelCommand, Stands, Workspace};
+use overterm_window::{
+    About, ChromeTheme, Front, Icon, Panel, PanelCommand, Row, Stands, Workspace,
+};
 
 use crate::clusters::Clusters;
 use crate::page::Page;
@@ -119,6 +121,10 @@ impl Panel for Kubernetes {
 
     fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
         self.0.update(cx, |it, cx| it.apply(theme, cx));
+    }
+
+    fn rows(&self, _: &Front, cx: &mut App) -> Option<Task<Vec<Row>>> {
+        crate::forwards_said::rows(&self.0, cx)
     }
 
     fn run(&self, command: &'static str, window: &mut Window, cx: &mut App) {

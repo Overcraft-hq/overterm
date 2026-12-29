@@ -529,11 +529,17 @@ impl Host for Editing {
             says.bar.insert(0, it);
         }
         // The ports last, beside what the tab's mark says.
+        says.bar.extend(self.clusters.read(cx).forward_words(terminal.entity_id()));
         says.bar.extend(self.reads.port_words(terminal, cx));
         says
     }
 
     fn word_pressed(&self, terminal: &Entity<TerminalPane>, word: &Word, cx: &mut App) {
+        let clusters = self.clusters.read(cx);
+        if let Some(id) = clusters.forward_of_word(terminal.entity_id(), word) {
+            let url = clusters.forward(id).map(|it| it.kept.goes.url());
+            return url.into_iter().for_each(|it| cx.open_url(&it));
+        }
         match word.is {
             WordIs::Pill(_) => self.reads.open_port(terminal, word, cx),
             WordIs::Opens => {
@@ -545,6 +551,10 @@ impl Host for Editing {
     }
 
     fn word_lines(&self, terminal: &Entity<TerminalPane>, word: &Word, cx: &App) -> Vec<Entry> {
+        let forward = self.clusters.read(cx).forward_of_word(terminal.entity_id(), word);
+        if let Some(id) = forward {
+            return overterm_kubernetes::forward_menu(&self.clusters, id, cx);
+        }
         let has_page = self.settings.read(cx).activity().is_on;
         self.reads.port_lines(terminal, word, has_page, cx)
     }
@@ -580,6 +590,7 @@ impl Host for Editing {
         let panes = self.panes.clone();
         let home = self.home().map(|it| it.display().to_string().into());
         let settings = self.settings.clone();
+        let clusters = self.clusters.clone();
         let seen = move |cx: &App| {
             let Some(window) = window.upgrade() else { return Seen::default() };
             let it = window.read(cx);
@@ -592,6 +603,11 @@ impl Host for Editing {
                 branch: it.branch(about).map(|it| it.to_owned().into()),
                 panes: called
                     .filter_map(|(it, name)| Some((known.tag(&it)?, name.into())))
+                    .collect(),
+                forwards: it
+                    .called(tab, cx)
+                    .iter()
+                    .flat_map(|(it, _)| clusters.read(cx).forward_lines(it.entity_id()))
                     .collect(),
                 has_disk: it.checkout(about).is_some() && settings.read(cx).disk().is_on,
                 home: home.clone(),

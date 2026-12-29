@@ -4257,6 +4257,11 @@ cluster, kind and namespaces it looks at.
   elsewhere by its name, and production that nobody said yes to on the page yet, are left out
   and noted. Nothing starts by itself. *Not as in Swift*: a set isn't renamed, and doesn't
   offer its address to an API environment.
+- **A forward is said where it was begun**: a pill in the bar of the terminal that was in
+  front, with a menu, and a line in its tab's info (`forwards_said`). It isn't that terminal's:
+  closing it ends no forward. ⌘K has each, to be opened and to be stopped. In the list `e`
+  changes its port, there or here, and a port on a pod's or a Service's own page is pressed to
+  forward to it.
 - **What is checked out is followed until it has got there**: beside each that deploys the
   checkout's manifests and hasn't applied its commit, Follow until `<commit>` asks for that
   object alone every ten seconds, for half an hour (`lands`, `follows`). The tab it began in is
