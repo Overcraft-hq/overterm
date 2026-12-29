@@ -38,6 +38,9 @@ impl Workspace {
             if let Some(folder) = self.told.get(about.id).and_then(|it| it.directory.as_ref()) {
                 node = node.child(Node::new("folder").text(&folder.to_string_lossy()));
             }
+            for child in panel.nodes(cx) {
+                node = node.child(child);
+            }
             root = root.child(focused(node, panel.focus_handle(cx).contains_focused(window, cx)));
         }
         match self.shown_page() {

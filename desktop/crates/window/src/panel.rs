@@ -115,4 +115,9 @@ pub trait Panel: 'static {
     fn badge(&self, _: &App) -> Option<SharedString> {
         None
     }
+    /// What it shows, as a scenario reads it under the panel's own node
+    /// ([`Workspace::describe`](crate::Workspace::describe)). Read only while it is shown.
+    fn nodes(&self, _: &App) -> Vec<overterm_e2e::Node> {
+        Vec::new()
+    }
 }
