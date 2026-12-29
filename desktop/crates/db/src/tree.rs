@@ -6,7 +6,7 @@
 use std::collections::{HashMap, HashSet};
 
 use overterm_database::completion::CatalogTable;
-use overterm_database::connection::Connection;
+use overterm_database::connection::{Connection, Kind};
 use overterm_database::found::{FoundDatabase, SECTION_TITLE};
 use overterm_database::history::SavedQuery;
 
@@ -64,6 +64,8 @@ pub enum Node {
     Query(String, String),
     /// A database found running beside the saved ones, by its finder's id.
     Found(String),
+    /// An observability name's label or value: the connection, the name, it.
+    Value(String, String, String),
 }
 
 impl Node {
@@ -76,7 +78,8 @@ impl Node {
             | Node::Table(id, _, _)
             | Node::Said(id, _)
             | Node::Saved(id)
-            | Node::Query(id, _) => Some(id),
+            | Node::Query(id, _)
+            | Node::Value(id, _, _) => Some(id),
         }
     }
 }
@@ -88,6 +91,21 @@ pub struct Seen<'a> {
     pub tables: &'a HashMap<String, Vec<CatalogTable>>,
     pub gaps: &'a HashMap<Part, String>,
     pub reading: &'a HashSet<Part>,
+    pub values: &'a HashMap<String, Vec<String>>,
+}
+
+/// Values listed under a name at most (Swift's `shownLimit`).
+pub const VALUES_SHOWN: usize = 500;
+
+/// A Tempo tag as the panel names it: without its scope (`service.name`),
+/// the whole name on hover — cut in the middle, `resource.…` names all
+/// looked the same.
+pub fn tag_title(name: &str) -> &str {
+    const SCOPES: [&str; 5] = ["resource", "span", "event", "link", "instrumentation"];
+    match name.split_once('.') {
+        Some((scope, rest)) if SCOPES.contains(&scope) => rest,
+        _ => name,
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -312,20 +330,66 @@ fn connection_lines(
         } else if tables.is_some_and(Vec::is_empty) {
             lines.push(under("No tables".into(), false));
         }
+        let observes = connection.kind.is_observability();
         for table in wanted {
+            let node = Node::Table(id.clone(), schema.clone(), table.name.clone());
+            let is_open = observes && open.contains(&node);
+            let words = if connection.kind == Kind::Tempo {
+                tag_title(&table.name).to_owned()
+            } else {
+                table.name.clone()
+            };
             lines.push(Line {
-                node: Node::Table(id.clone(), schema.clone(), table.name.clone()),
+                node,
                 depth: depth + 2,
-                words: table.name.clone(),
+                words,
                 detail: match (&table.detail, table.is_view) {
                     (Some(detail), _) => detail.clone(),
                     (None, true) => "view".into(),
                     (None, false) => String::new(),
                 },
-                is_open: None,
+                is_open: observes.then_some(is_open),
                 is_problem: false,
             });
+            if is_open {
+                values(lines, &id, &table.name, seen, depth + 3);
+            }
         }
+    }
+}
+
+/// A name's labels or values, as far as they were read.
+fn values(lines: &mut Vec<Line>, id: &str, name: &str, seen: &Seen<'_>, depth: usize) {
+    let said = |words: String, is_problem: bool| Line {
+        node: Node::Said(id.to_owned(), format!("{name}\u{1}{words}")),
+        depth,
+        words,
+        detail: String::new(),
+        is_open: None,
+        is_problem,
+    };
+    let part = Part::Values(name.to_owned());
+    if let Some(gap) = seen.gaps.get(&part) {
+        return lines.push(said(format!("Couldn't be read: {gap}"), true));
+    }
+    let Some(values) = seen.values.get(name) else {
+        return lines.push(said("Reading…".into(), false));
+    };
+    if values.is_empty() {
+        lines.push(said("None".into(), false));
+    }
+    for value in values.iter().take(VALUES_SHOWN) {
+        lines.push(Line {
+            node: Node::Value(id.to_owned(), name.to_owned(), value.clone()),
+            depth,
+            words: value.clone(),
+            detail: String::new(),
+            is_open: None,
+            is_problem: false,
+        });
+    }
+    if values.len() > VALUES_SHOWN {
+        lines.push(said(format!("{} more", values.len() - VALUES_SHOWN), false));
     }
 }
 
@@ -369,13 +433,14 @@ mod tests {
             detail: None,
         };
         tables.insert("public".into(), vec![table("orders"), table("users")]);
-        let (gaps, reading) = (HashMap::new(), HashSet::new());
+        let (gaps, reading, values) = (HashMap::new(), HashSet::new(), HashMap::new());
         let seen = Seen {
             state: &state,
             schemas: &schemas,
             tables: &tables,
             gaps: &gaps,
             reading: &reading,
+            values: &values,
         };
         let sessions = HashMap::from([("1".to_owned(), seen)]);
         let open = HashSet::from([
@@ -428,5 +493,51 @@ mod tests {
             ["Shop", "Saved Queries", "Late orders", "Users"],
             "all: its name"
         );
+    }
+}
+
+#[cfg(test)]
+mod observed {
+    use overterm_database::connection::Kind;
+
+    use super::*;
+
+    #[test]
+    fn a_label_opens_to_its_values_and_a_tag_drops_its_scope() {
+        let mut loki = Connection::new("1", "Logs", Kind::Loki);
+        loki.host = "127.0.0.1".into();
+        let state = State::Open;
+        let schemas = vec!["labels".to_owned()];
+        let table = |name: &str| CatalogTable {
+            schema: "labels".into(),
+            name: name.into(),
+            is_view: false,
+            detail: None,
+        };
+        let tables = HashMap::from([("labels".to_owned(), vec![table("app"), table("env")])]);
+        let values = HashMap::from([("app".to_owned(), vec!["api".to_owned(), "web".to_owned()])]);
+        let (gaps, reading) = (HashMap::new(), HashSet::new());
+        let seen = Seen {
+            state: &state,
+            schemas: &schemas,
+            tables: &tables,
+            gaps: &gaps,
+            reading: &reading,
+            values: &values,
+        };
+        let sessions = HashMap::from([("1".to_owned(), seen)]);
+        let open = HashSet::from([
+            Node::Connection("1".into()),
+            Node::Schema("1".into(), "labels".into()),
+            Node::Table("1".into(), "labels".into(), "app".into()),
+            Node::Table("1".into(), "labels".into(), "env".into()),
+        ]);
+        let all = [loki];
+        let shown = lines(&all, &sessions, &HashMap::new(), &open, &HashSet::new(), "");
+        let words: Vec<&str> = shown.iter().map(|it| it.words.as_str()).collect();
+        assert_eq!(words, ["Logs", "labels", "app", "api", "web", "env", "Reading…"]);
+        assert_eq!(shown[3].node, Node::Value("1".into(), "app".into(), "api".into()));
+        assert_eq!(tag_title("resource.service.name"), "service.name");
+        assert_eq!(tag_title("http.method"), "http.method");
     }
 }

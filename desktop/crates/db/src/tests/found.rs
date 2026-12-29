@@ -69,3 +69,34 @@ fn found_databases_are_listed_while_the_page_shows_and_open_the_form(cx: &mut Te
     assert_eq!(wanted.borrow().last(), Some(&false));
     assert!(stage.cx.update(|_, cx| hub.read(cx).found.is_empty()));
 }
+
+#[gpui::test]
+fn the_front_tabs_checkout_puts_its_own_stacks_first(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(vec![sqlite("1", "Shop", "shop.db")], cx);
+    let checkout = stage.folder.path().join("shop-repo");
+    std::fs::create_dir_all(checkout.join(".git")).unwrap();
+    std::fs::create_dir_all(checkout.join("src")).unwrap();
+    let key = overterm_database::checkouts::key(&checkout.to_string_lossy());
+    let finds = Finds {
+        shows: Rc::new(|_, _| {}),
+        opens: Rc::new(|_, _| Task::ready(Err("not here".into()))),
+    };
+    let hub = stage.hub.clone();
+    stage.cx.update(|_, cx| hub.update(cx, |it, cx| it.set_finds(finds, cx)));
+    stage.toggle();
+    let mut ours = found("c2", "shop-db", State::Stopped);
+    ours.folders = vec![key.clone()];
+    let list = vec![found("c1", "another-db", State::Running), ours];
+    stage.cx.update(|_, cx| hub.update(cx, |it, cx| it.set_found(list, cx)));
+    stage.cx.run_until_parked();
+    assert_eq!(
+        stage.words()[..3],
+        ["Found Here", "another-db", "shop-db"],
+        "no checkout: running first"
+    );
+    let inside = checkout.join("src");
+    stage.update(|it, _, cx| it.look_at_folder(Some(inside.clone()), cx));
+    stage.until("its checkout", |it| it.update(|page, _, _| page.checkout.is_some()));
+    assert_eq!(stage.update(|page, _, _| page.checkout.clone()), Some(key));
+    assert_eq!(stage.words()[..3], ["Found Here", "shop-db", "another-db"], "its own stack first");
+}

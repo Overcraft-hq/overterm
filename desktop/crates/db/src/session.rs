@@ -44,6 +44,8 @@ pub enum Part {
     Schemas,
     Tables(String),
     Columns(String),
+    /// A metric's labels, a Loki label's values, a Tempo tag's values.
+    Values(String),
 }
 
 /// What a statement came to, and how long it took.
@@ -59,6 +61,8 @@ pub struct Session {
     pub schemas: Vec<String>,
     pub tables: HashMap<String, Vec<CatalogTable>>,
     pub columns: HashMap<String, Vec<CatalogColumn>>,
+    /// An observability name's labels or values, by name.
+    pub values: HashMap<String, Vec<String>>,
     /// What couldn't be read, in the server's words.
     pub gaps: HashMap<Part, String>,
     /// Parts being read.
@@ -85,6 +89,7 @@ impl Session {
             schemas: Vec::new(),
             tables: HashMap::new(),
             columns: HashMap::new(),
+            values: HashMap::new(),
             gaps: HashMap::new(),
             reading: HashSet::new(),
             is_running: false,
@@ -196,11 +201,49 @@ impl Session {
         cx.notify();
     }
 
+    /// A Prometheus metric's labels, a Loki label's values, a Tempo tag's
+    /// values — read as the panel opens it (Swift's `ObservabilityCatalog`).
+    pub fn read_values(&mut self, name: &str, cx: &mut Context<Self>) {
+        let part = Part::Values(name.to_owned());
+        if self.values.contains_key(name) || self.reading.contains(&part) {
+            return;
+        }
+        let Some(opened) = self.opened.clone() else { return };
+        self.reading.insert(part.clone());
+        self.gaps.remove(&part);
+        let wanted = name.to_owned();
+        let read = cx.background_spawn(async move {
+            let driver = opened.driver.as_any().and_then(|it| it.downcast_ref::<Observability>());
+            match driver {
+                Some(driver) => driver.values(&wanted).await,
+                None => Err(DatabaseError::failed("Only Prometheus, Loki and Tempo have values.")),
+            }
+        });
+        let name = name.to_owned();
+        self.reads.push(cx.spawn(async move |this, cx| {
+            let answer = read.await;
+            let _ = this.update(cx, |this, cx| {
+                this.reading.remove(&part);
+                match answer {
+                    Ok(values) => {
+                        this.values.insert(name, values);
+                    }
+                    Err(error) => {
+                        this.gaps.insert(part, error.to_string());
+                    }
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
     /// Reads the schemas again, and forgets the tables.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         let Some(opened) = self.opened.clone() else { return self.open(cx) };
         self.tables.clear();
         self.columns.clear();
+        self.values.clear();
         self.gaps.clear();
         let read = cx.background_spawn(async move { opened.driver.schemas().await });
         self.reads.push(cx.spawn(async move |this, cx| {

@@ -25,6 +25,7 @@
 //! | `page` | what the page shows and what the person does |
 //! | `view` | the page drawn, and its keys |
 //! | `panel` | the page as a window has it |
+//! | `described` | the page as a scenario reads and presses it |
 //!
 //! A secret never goes to a file: the store hands it to the system's secret
 //! store (`overterm-platform`), an isolated run's in memory.
@@ -34,6 +35,7 @@ mod agents;
 mod answers;
 mod asker;
 mod console;
+mod described;
 mod edit;
 mod form;
 mod grid;

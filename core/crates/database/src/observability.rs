@@ -1449,3 +1449,22 @@ pub fn complete(before: &str, kind: Kind, names: &[String]) -> Option<(String, V
     }
     if out.is_empty() { None } else { Some((typed, out)) }
 }
+
+/// What a query on one value looks like in each language (Swift's
+/// `DatabaseSession.selector`): Loki's stream selector, Tempo's TraceQL
+/// (`status` and `kind` are words, not strings; a bare tag is any scope's),
+/// else a Prometheus series with the label.
+pub fn selector(kind: crate::connection::Kind, name: &str, value: &str) -> String {
+    use crate::connection::Kind;
+    let quoted = format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""));
+    match kind {
+        Kind::Loki => format!("{{{name}={quoted}}}"),
+        Kind::Tempo => {
+            let bare = ["status", "kind", "span:status", "span:kind"].contains(&name);
+            let whole = name.contains('.') || name.contains(':') || bare;
+            let name = if whole { name.to_owned() } else { format!(".{name}") };
+            format!("{{ {name} = {} }}", if bare { value } else { &quoted })
+        }
+        _ => format!("{name}{{{value}!=\"\"}}"),
+    }
+}
