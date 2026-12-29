@@ -26,8 +26,11 @@ pub const ISOLATED: &str = "OVERTERM_ISOLATED";
 /// without them it reaches none. They stay in its environment
 /// ([`Platform::environment`]), taken from the program's own when it is started
 /// isolated, or handed in by [`Platform::isolated_handed`]. Never read in the
-/// person's run. To add one, say here what reads it.
-pub const HANDED: &[&str] = &["OVERTERM_DOCKER_HOST", "OVERTERM_DOCKER_CLI", "OVERTERM_XCRUN"];
+/// person's run. To add one, say here what reads it. `OVERTERM_UPDATE_PORT`
+/// is the port on 127.0.0.1 of a stand-in for GitHub's releases, the only one
+/// the update check asks in an isolated run (the app's `updates`).
+pub const HANDED: &[&str] =
+    &["OVERTERM_DOCKER_HOST", "OVERTERM_DOCKER_CLI", "OVERTERM_XCRUN", "OVERTERM_UPDATE_PORT"];
 
 /// What is the person's: their folders, their secrets, their trash and their
 /// environment. Or, isolated, none of it: one switch turns all of them, so a

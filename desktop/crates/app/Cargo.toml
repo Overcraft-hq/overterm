@@ -76,6 +76,8 @@ overterm-kube-agents = { path = "../../../core/crates/kube-agents" }
 overterm-kubernetes = { path = "../kubernetes" }
 overterm-layout = { path = "../../../core/crates/layout" }
 overterm-masking = { path = "../../../core/crates/masking" }
+# The update check's requests.
+overterm-net = { path = "../../../core/crates/net" }
 overterm-notes-view = { path = "../notes" }
 overterm-notify = { path = "../notify" }
 overterm-palette-view = { path = "../palette" }
@@ -97,6 +99,7 @@ overterm-terraform-agents = { path = "../../../core/crates/terraform-agents" }
 overterm-terraform-view = { path = "../terraform" }
 overterm-terraform-run = { path = "../../../core/crates/terraform-run" }
 overterm-tasks = { path = "../../../core/crates/tasks" }
+overterm-update = { path = "../update" }
 overterm-tasks-view = { path = "../tasks" }
 overterm-text = { path = "../../../core/crates/text" }
 overterm-terminal = { path = "../terminal" }

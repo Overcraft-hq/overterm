@@ -61,7 +61,7 @@ fn key_of(name: &str, cx: &App) -> Option<String> {
 fn no_line_is_there_twice(cx: &mut TestAppContext) {
     cx.update(|cx| bind(&[], cx));
     // A Mac has three more, to hide apps and for its secure keyboard entry.
-    let count = if cfg!(target_os = "macos") { 154 } else { 151 };
+    let count = if cfg!(target_os = "macos") { 156 } else { 153 };
     let mut names: Vec<String> = lines().into_iter().map(|it| it.0).collect();
     assert_eq!(names.len(), count);
     names.sort();
@@ -317,7 +317,8 @@ fn whoever_does_it_says_when(cx: &mut TestAppContext) {
     ]);
     // These are heard of once the app has begun.
     let secure = cfg!(target_os = "macos").then_some("Secure Keyboard Entry");
-    let begun = secure.into_iter().chain([taking::NAME]);
+    let whats_new = format!("What’s New in {VERSION}");
+    let begun = secure.into_iter().chain([taking::NAME, "Check for Updates…", whats_new.leak()]);
     let all = known.chain(groups).chain(panes).chain(window).chain(steps).chain(begun);
     let mut all: Vec<String> = all.map(str::to_owned).chain(numbered).collect();
     let mut grey = grey;
@@ -334,7 +335,7 @@ fn about_says_the_version(cx: &mut TestAppContext) {
     stage.choose("About Overterm", cx);
     let (title, words) = cx.pending_prompt().unwrap();
     assert_eq!(title, NAME);
-    assert!(words.starts_with(&format!("Version {} (", VERSION.trim())), "{words}");
+    assert!(words.starts_with(&format!("Version {} (", VERSION)), "{words}");
     cx.simulate_prompt_answer("OK");
     assert!(!cx.has_pending_prompt());
 }
@@ -345,5 +346,5 @@ fn the_bundle_is_this_apps() {
     assert_eq!(overterm_bundle::APP, crate::APP);
     assert_eq!(overterm_bundle::READERS, overterm_preview::READERS);
     let said = version();
-    assert_eq!(overterm_bundle::version_of(&said, crate::APP.name), Some((VERSION.trim(), COMMIT)));
+    assert_eq!(overterm_bundle::version_of(&said, crate::APP.name), Some((VERSION, COMMIT)));
 }
