@@ -367,6 +367,17 @@ impl Agents {
         self.starts.may_be_production()
     }
 
+    /// The question that lies over this pane, and its buttons in their order.
+    #[cfg(test)]
+    pub fn asked_over(&self, pane: PaneId, cx: &App) -> Option<(String, Vec<String>)> {
+        let shown = self.shown.values().find(|it| it.pane == pane)?;
+        let question = &shown.card.read(cx).request().question;
+        let words = [&question.title, &question.detail].map(String::as_str).join("\n");
+        let mut answers = vec![question.cancel.clone(), question.button.clone()];
+        answers.extend(question.choices.iter().cloned());
+        Some((words, answers))
+    }
+
     pub fn new(
         launch: &Launch,
         settings: &Entity<Settings>,

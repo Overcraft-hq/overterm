@@ -484,6 +484,16 @@ $x^2$ #work
         };
         assert_eq!(lay(&file, Encoding::Compressed), Value::Null);
         pump_until("a canvas", || ask(&page, "OT.state().ready") == json!(true));
+        // It is as wide as its place, which goes with the pane.
+        for width in [900.0, 420.0, 1200.0, 900.0] {
+            page.place(Some(Place { x: 0.0, y: 0.0, width, height: 600.0 }));
+            pump_until("a canvas that fits", || {
+                let is = ask(&page, "OT.state()");
+                [&is["page"], &is["width"], &is["appWidth"]]
+                    .iter()
+                    .all(|it| it.as_f64().is_some_and(|it| (it - width).abs() <= 1.0))
+            });
+        }
         let boxes = json!([
             { "type": "rectangle", "id": "one", "x": 0, "y": 0, "width": 200, "height": 80,
               "label": { "text": "Login service" }, "link": "[[Plan#Goals]]" },

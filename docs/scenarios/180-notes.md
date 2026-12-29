@@ -2,7 +2,7 @@
 
 Issue-tracker #180 (Ali). 2 scenarios, 251 checks. How to read and change this file: [README](README.md).
 
-Sorted: kept 171 · kept (window) 0 · unit 79 · unit, to write 0 · dropped 1
+Sorted: kept 165 · kept (window) 0 · unit 85 · unit, to write 0 · dropped 1
 
 ## `notes` — 218 checks
 
@@ -65,10 +65,12 @@ Sorted: kept 171 · kept (window) 0 · unit 79 · unit, to write 0 · dropped 1
 | `drawingScenario` (E2ERunner+Drawing) | 2 | unit | checks 14–15 (exported, copied): `overterm-notes-view src/tests/reader.rs::a_drawing_is_made_into_a_picture`, `overterm-notes-view src/tests/about.rs::the_drawing_in_front_is_made_into_a_picture` |
 | `drawingScenario` (E2ERunner+Drawing) | 2 | unit | checks 17 and 19 (an agent's is a new drawing, and is opened): `overterm-notes-view src/tests/agents.rs::an_agents_drawing_is_a_new_file_the_person_said_yes_to` |
 | `drawingScenario` (E2ERunner+Drawing) | 1 | unit | check 21 (a note that embeds one shows its picture): `overterm-notes-view src/tests/page.rs::a_drawing_in_a_note_is_handed_as_its_scene`, and `tests/page.rs` there draws it |
-| `drawingScenario` (E2ERunner+Drawing) | 7 | kept | the rest: Excalidraw on screen, and in the tree (`overterm-notes-view tests/page.rs` asks the page itself): `notes::drawing` |
+| `drawingScenario` (E2ERunner+Drawing) | 3 | kept | checks 1, 2 and 6 (a vault of its own, the file open in a tab, in the tree as a drawing): `notes::drawing`, written |
+| `drawingScenario` (E2ERunner+Drawing) | 2 | unit | checks 8 and 13 (Excalidraw runs, a drawing brought again shows what was drawn): `overterm-notes-view tests/page.rs`, with a real page |
+| `drawingScenario` (E2ERunner+Drawing) | 2 | unit | checks 7 and 9 (its place on screen, under a long path too): `overterm-app src/host/tests/notes.rs::a_drawing_stays_in_its_pane_under_a_long_path` |
 | `agentNoteChecks` (E2ERunner+AgentNotes) | 2 | unit | checks 8 and 10 (headed, the secret masked; Don't writes nothing): `overterm-notes tests/made.rs::an_addition_says_who_and_no_secret`, `overterm-notes tests/made.rs::an_addition_is_asked_about_and_never_over_a_note` |
-| `agentNoteChecks` (E2ERunner+AgentNotes) | 8 | kept | the tool off by default, the card, Allow, the index: `notes::drawing` |
-| `checkDrawingFits` (E2ERunner+Drawing) | 2 | kept | `notes::drawing` |
+| `agentNoteChecks` (E2ERunner+AgentNotes) | 8 | kept | the tool off by default, the card, Allow, the index: `notes::drawing`, written; not on Windows, whose shell has no `env` to say what a pane was given |
+| `checkDrawingFits` (E2ERunner+Drawing) | 2 | unit | inside the window: `overterm-app src/host/tests/notes.rs::a_drawing_stays_in_its_pane_under_a_long_path`; as wide as its pane: `overterm-notes-view tests/page.rs` |
 
 <details><summary>The checks</summary>
 

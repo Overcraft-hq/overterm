@@ -126,6 +126,41 @@ fn a_base_and_a_canvas_open_as_what_they_show(cx: &mut TestAppContext) {
     }
 }
 
+/// Where the system lays the drawing's page is the pane's width, however long its path is.
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn a_drawing_stays_in_its_pane_under_a_long_path(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let vault = tempfile::tempdir().unwrap();
+    let long = ["a folder with a long name"; 24].join("/");
+    let folder = vault.path().join(long);
+    std::fs::create_dir_all(&folder).unwrap();
+    let editing = cx.update(Editing::isolated);
+    editing.notes.update(cx, |it, cx| it.choose(vault.path(), cx));
+    let named = |cx: &mut TestAppContext| {
+        editing.settings.read_with(cx, |it, _| it.value("notes.vaultPath"))
+    };
+    until(cx, |cx| named(cx).is_some_and(|it| it.as_str().is_some_and(|it| !it.is_empty())));
+    let mut places = Vec::new();
+    for folder in [vault.path(), &folder] {
+        let file = folder.join("Plan.excalidraw");
+        std::fs::write(&file, "{\"elements\": []}").unwrap();
+        let window = open_of(&editing, file, cx);
+        let document = front(window, cx);
+        until(cx, |cx| document.read_with(cx, |it, _| it.editor().is_some()));
+        let mut inside = VisualTestContext::from_window(window.into(), cx);
+        for width in [1200.0, 600.0, 1400.0] {
+            inside.simulate_resize(gpui::size(gpui::px(width), gpui::px(700.0)));
+            inside.run_until_parked();
+            let at = inside.debug_bounds("reader").expect("the drawing");
+            assert!(at.left() >= gpui::px(0.0) && at.right() <= gpui::px(width), "{at:?}");
+            places.push(at);
+        }
+    }
+    assert_eq!(places[..3], places[3..]);
+}
+
 fn is_same(one: &Path, other: &Path) -> bool {
     one.canonicalize().ok() == other.canonicalize().ok()
 }
