@@ -1061,6 +1061,12 @@ pub fn go_to(target: &Target, here: Option<WindowHandle<Workspace>>, cx: &mut Ap
 }
 
 /// The same, for the notes' panel, which counts lines from 0.
+/// Opens a file as what it is, in the window that has it, or else the one in front.
+pub fn open_in_front(file: &Path, cx: &mut App) {
+    let front = cx.active_window().and_then(|it| it.downcast::<Workspace>());
+    go_to(&Target::File(file.to_owned()), front, cx);
+}
+
 fn open_at(file: &Path, line: usize, window: &mut Window, cx: &mut App) {
     let target = Target::Line { file: file.to_owned(), line: line + 1, column: Some(1) };
     let here = window.window_handle().downcast::<Workspace>();

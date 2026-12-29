@@ -491,9 +491,22 @@ $x^2$ #work
             { "type": "arrow", "x": 100, "y": 80, "width": 0, "height": 120,
               "start": { "id": "one" }, "end": { "id": "two" } },
         ]);
-        ask(&page, &format!("OT.add({boxes})"));
-        let mut take = |what: &str| {
-            let it = next(what);
+        // The page takes the first that Excalidraw says of a scene for that scene as it was
+        // laid: what is added before it has said so is told with the next. So it is added
+        // until the page tells of it.
+        let mut draw = |script: &str| {
+            let mut told = None;
+            pump_until("what was drawn", || {
+                ask(&page, script);
+                let begun = Instant::now();
+                while told.is_none() && begun.elapsed() < Duration::from_secs(1) {
+                    let until = NSDate::dateWithTimeIntervalSinceNow(0.02);
+                    NSRunLoop::currentRunLoop().runUntilDate(&until);
+                    told = heard.try_recv().ok();
+                }
+                told.is_some()
+            });
+            let it: Value = serde_json::from_str(&told.expect("a change")).expect("JSON");
             let change = &it["change"];
             let texts = change["texts"].as_array().unwrap_or_else(|| panic!("{it}"));
             let text = |it: &Value| Text {
@@ -505,9 +518,10 @@ $x^2$ #work
             let scene = change["scene"].as_str().expect("a scene").to_owned();
             (scene, encoding.expect("an encoding"), texts)
         };
-        let (scene, encoding, texts) = take("what was drawn");
-        assert_eq!((encoding, texts.len()), (Encoding::Compressed, 1));
-        assert_eq!(texts[0].text, "Login service");
+        let (scene, encoding, texts) = draw(&format!("OT.add({boxes})"));
+        assert_eq!(encoding, Encoding::Compressed);
+        assert!(!texts.is_empty() && texts.iter().all(|it| it.text == "Login service"));
+        let boxed = texts.len();
         let read = drawing::Drawing::parse(&file, true).expect("a drawing");
         let after = read.redrawn(&scene, encoding, &texts).expect("one that is read again");
         assert!(after.contains("My own words.") && after.contains("Login service ^"));
@@ -518,18 +532,14 @@ $x^2$ #work
 
         // The file as it is now, brought anew: the same, and nothing to write.
         assert_eq!(lay(&after, Encoding::Json), Value::Null);
-        count(4);
+        count(4 * boxed);
         // What waits is told at once when it is asked for, before the answer.
-        ask(&page, "OT.add([{ type: 'text', x: 0, y: 400, text: 'more' }])");
-        pump_until("the change", || {
-            ask(&page, "OT.flush()");
-            ask(&page, "OT.state().count") == json!(5)
-        });
-        let (scene, encoding, texts) = take("the last of it");
-        assert_eq!((encoding, texts.len()), (Encoding::Json, 2));
+        let more = "OT.add([{ type: 'text', x: 0, y: 400, text: 'more' }]); OT.flush(); 0";
+        let (scene, encoding, texts) = draw(more);
+        assert!(encoding == Encoding::Json && texts.last().is_some_and(|it| it.text == "more"));
         let scene: Value = serde_json::from_str(&scene).expect("JSON");
-        assert_eq!(scene["elements"].as_array().map(Vec::len), Some(5));
-
+        let there = scene["elements"].as_array().map(Vec::len);
+        assert_eq!(there, Some(4 * boxed + texts.len() - boxed));
         // One that this Excalidraw would lose something of, or can't read, isn't laid.
         for (scene, why) in [
             (r#"{"elements":[{"type":"hologram"}]}"#, "hologram"),
@@ -541,7 +551,7 @@ $x^2$ #work
             let said = ask(&page, &script).to_string();
             assert!(said.contains(why), "{scene}: {said}");
         }
-        assert_eq!(ask(&page, "OT.state().count"), json!(5));
+        assert_eq!(ask(&page, "OT.state().count"), json!(there));
 
         // A picture of it, for the clipboard and a file.
         for (kind, start) in [("svg", "<svg"), ("png", "data:image/png;base64,")] {
@@ -571,6 +581,37 @@ $x^2$ #work
         }
         let _ = ask(&page, "location.href = 'https://example.invalid/'; 0");
         assert_eq!(ask(&page, "location.href"), json!(serve::DRAW));
+
+        // An agent's, laid out by a page that is never shown.
+        let (said, mut heard) = mpsc::unbounded();
+        let own = Own {
+            scheme: SCHEME,
+            serves: Arc::new(|asked| serve::serve(asked, None)),
+            hears: "draw",
+            said,
+            goes: Rc::new(|going| serve::goes(serve::DRAW, going)),
+            is_enlarged: false,
+        };
+        let begun = Instant::now();
+        let hidden = WebView::own(host, own).expect("a page");
+        hidden.load(serve::DRAW);
+        pump_until("the page out of sight", || heard.try_recv().is_ok());
+        let made = ask(&hidden, &render::converted(&boxes, Encoding::Compressed));
+        println!("page: an agent's drawing is made after {:?}", begun.elapsed());
+        assert_eq!(
+            (&made["count"], &made["texts"][0]["text"]),
+            (&json!(4), &json!("Login service"))
+        );
+        let scene = made["scene"].as_str().expect("a scene");
+        let empty = drawing::new(true, None);
+        let read = drawing::Drawing::parse(&empty, true).expect("a drawing");
+        assert!(read.redrawn(scene, Encoding::Compressed, &[]).is_some());
+        let mut answer = hidden.evaluate(&render::converted(&json!([null]), Encoding::Json));
+        pump_until("a refusal", || match answer.try_recv().expect("an answer") {
+            Some(it) => it.is_err(),
+            None => false,
+        });
+        drop(hidden);
 
         // A big one: 5,000 elements.
         let many: Vec<_> = (0..5_000)

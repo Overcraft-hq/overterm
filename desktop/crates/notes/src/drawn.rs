@@ -97,11 +97,14 @@ impl Board {
 fn change(said: &Value) -> Option<(&str, Encoding, Vec<Text>)> {
     let scene = said["scene"].as_str()?;
     let encoding = Encoding::named(said["encoding"].as_str()?)?;
+    Some((scene, encoding, texts(&said["texts"])?))
+}
+
+pub(crate) fn texts(said: &Value) -> Option<Vec<Text>> {
     let text = |it: &Value| {
         Some(Text { id: it["id"].as_str()?.to_owned(), text: it["text"].as_str()?.to_owned() })
     };
-    let texts = said["texts"].as_array()?.iter().map(text).collect::<Option<_>>()?;
-    Some((scene, encoding, texts))
+    said.as_array()?.iter().map(text).collect()
 }
 
 /// Where an element's link goes: an address, or a note by its name, in brackets or not.

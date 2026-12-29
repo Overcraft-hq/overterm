@@ -124,6 +124,7 @@ impl Set {
             notes: overterm_notes_view::AgentWishes {
                 is_on: is_on("notes.enabled") && is_on("notes.agentAccess"),
                 adds: is_on("notes.agentWrites"),
+                draws: is_on("notes.agentDrawings"),
                 // None where nobody says which: nothing is open then.
                 folders: settings
                     .value("notes.agentFolders")
@@ -232,6 +233,8 @@ pub struct Given<'a> {
 struct Asks {
     browsing: UnboundedSender<overterm_browser_column::Asked>,
     docker: overterm_docker_page::ForAgents,
+    /// None where no drawing can be made.
+    drawer: Option<overterm_notes_view::Drawer>,
 }
 
 fn features(
@@ -255,14 +258,18 @@ fn features(
         overterm_browser_column::feature(asks.browsing, move || browser.set().browser.clone()),
         overterm_docker_page::agent_feature(asks.docker, move || docking.set().docker, checkout),
         clusters::feature(known, given.clusters.clone()),
-        notes(known, launch),
+        notes(known, launch, asks.drawer),
         computer::activity(known, given.activity, platform, cx),
         computer::disk(known, disk, given.activity.sampler(cx), platform),
     ]
 }
 
 /// The person's vault, for the agent of a pane.
-fn notes(known: &Arc<Known>, launch: &Launch) -> Feature {
+fn notes(
+    known: &Arc<Known>,
+    launch: &Launch,
+    drawer: Option<overterm_notes_view::Drawer>,
+) -> Feature {
     let (wishes, panes) = (known.clone(), known.clone());
     overterm_notes_view::agent_feature(overterm_notes_view::ForAgents {
         platform: launch.platform.clone(),
@@ -273,6 +280,7 @@ fn notes(known: &Arc<Known>, launch: &Launch) -> Feature {
             let checkout = overterm_terraform_agents::Host::checkout(&*panes, pane);
             Some(overterm_notes_view::Place { agent, checkout })
         }),
+        drawer,
     })
 }
 
@@ -378,7 +386,9 @@ impl Agents {
         });
         let (browsing, mut asked) = unbounded::<overterm_browser_column::Asked>();
         let home = launch.platform.folders().path(Folder::Home).to_owned();
-        let asks = Asks { browsing, docker: docker(given.docker, home, cx) };
+        let opens: overterm_notes_view::OpensInFront = std::rc::Rc::new(crate::host::open_in_front);
+        let drawer = overterm_notes_view::Drawer::new(opens, cx);
+        let asks = Asks { browsing, docker: docker(given.docker, home, cx), drawer };
         let folder = own_folder(platform).map_err(|error| error.to_string());
         let starts = Arc::new(Starts::new(folder.clone().ok(), &known, launch));
         let production = starts.may_be_production();

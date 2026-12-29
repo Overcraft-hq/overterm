@@ -3412,15 +3412,21 @@ temporary folder. No test and no measurement opens a person's vault.
   path as written and as the disk has it; a note outside them, or one that says
   `agents: false`, is answered as one that isn't there and named in no list. A
   secret is masked. `notes_add` asks every time, and looks at the folder again
-  after the yes. A checkout's docs are never theirs.
+  after the yes. A checkout's docs are never theirs. `notes_draw` makes a new Excalidraw
+  drawing of an agent's boxes and arrows where `notes.agentDrawings` is on, in the folder of
+  the plugin or another, if that is open to agents. Excalidraw's page lays them out in a web
+  view that is never shown and is gone after it (`drawer.rs`); what looks like a secret is
+  masked before. It asks every time, with the words in it, which the Swift app doesn't: a
+  tool that asks nobody would have to be one of the bridge's `UNASKED`. It is offered on a
+  Mac only.
 
 `tests/page.rs` runs the real page in a web view that is never shown: it draws a
 note, an embed, a diagram, a formula and a picture, runs nothing that the note
 brings, says what is pressed, and goes on paper as a PDF. A base's page and a canvas's
 are asked the same way, and Excalidraw's is drawn on: what the plugin's file becomes, what
-isn't laid, and how long 5,000 elements take to be there.
+isn't laid, what an agent's skeletons are made into, and how long 5,000 elements take to be there.
 
-Not here yet: a link in Live Preview to a line of the checkout's code, and `notes_draw`. A picture that the plugin keeps as a file of the vault, and only
+Not here yet: a link in Live Preview to a line of the checkout's code. A picture that the plugin keeps as a file of the vault, and only
 names in the drawing, is an empty frame on the canvas, as in the Swift app; its name stays
 in the file.
 

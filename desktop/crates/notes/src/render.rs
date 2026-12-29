@@ -95,6 +95,12 @@ pub fn on_canvas(
     ))
 }
 
+/// The script that makes a scene of what an agent gave, on no canvas: its scene, its texts
+/// and how many elements it has.
+pub fn converted(elements: &Value, saves: drawing::Encoding) -> String {
+    format!("OT.convert({elements}, {:?})", saves.name())
+}
+
 /// A note as it is drawn.
 pub struct Drawing<'a> {
     pub path: &'a str,

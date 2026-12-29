@@ -6,13 +6,15 @@ use std::sync::{Arc, Mutex};
 
 use overterm_bridge::{Reply, Request, Trial};
 use overterm_git::program::Git;
+use overterm_notes::drawing::{self, Drawing, Encoding, Text};
 use overterm_platform::process::Processes;
 use overterm_platform::process::warden::Guard;
 use overterm_platform::{Folder, Platform};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::stage::{APP, put};
 use crate::agents::{AgentWishes, ForAgents, Place, agent_feature};
+use crate::drawer::{Ask, Drawer, Made};
 
 struct Desk {
     folder: tempfile::TempDir,
@@ -20,6 +22,32 @@ struct Desk {
     wishes: Arc<Mutex<AgentWishes>>,
     asked: Arc<Mutex<Vec<Request>>>,
     trial: Trial,
+    /// What the page was given, and the files that were opened.
+    drawn: Arc<Mutex<Vec<Value>>>,
+    opened: Arc<Mutex<Vec<PathBuf>>>,
+}
+
+/// A page's stand-in, on a thread: its scene is what it was given. One that is no
+/// Excalidraw's is refused.
+fn drawer(drawn: Arc<Mutex<Vec<Value>>>, opened: Arc<Mutex<Vec<PathBuf>>>) -> Drawer {
+    let (asks, asked) = futures::channel::mpsc::unbounded();
+    std::thread::spawn(move || {
+        for asked in futures::executor::block_on_stream(asked) {
+            match asked {
+                Ask::Make { elements, answer, .. } => {
+                    let words = elements[0]["label"]["text"].as_str();
+                    let made = words.ok_or_else(|| "no words".to_owned()).map(|words| Made {
+                        scene: json!({ "elements": elements }).to_string(),
+                        texts: vec![Text { id: "a1".into(), text: words.to_owned() }],
+                    });
+                    drawn.lock().unwrap().push(elements);
+                    let _ = answer.send(made);
+                }
+                Ask::Open(file) => opened.lock().unwrap().push(file),
+            }
+        }
+    });
+    Drawer(asks)
 }
 
 impl Desk {
@@ -41,11 +69,13 @@ impl Desk {
         let wishes = Arc::new(Mutex::new(AgentWishes {
             is_on: true,
             adds: false,
+            draws: true,
             folders: open.iter().map(|it| (*it).to_owned()).collect(),
             vault: vault.to_string_lossy().into_owned(),
         }));
         let platform = Platform::isolated(APP).unwrap();
         let processes = Processes::new(Guard::Nobody).unwrap();
+        let (drawn, opened) = (Arc::default(), Arc::default());
         let (set, checkout) = (wishes.clone(), folder.path().join("shop"));
         let feature = agent_feature(ForAgents {
             platform: platform.clone(),
@@ -54,6 +84,7 @@ impl Desk {
             place: Box::new(move |_| {
                 Some(Place { agent: Some("Codex".into()), checkout: Some(checkout.clone()) })
             }),
+            drawer: Some(drawer(Arc::clone(&drawn), Arc::clone(&opened))),
         });
         let asked = Arc::new(Mutex::new(Vec::new()));
         let hears = asked.clone();
@@ -61,7 +92,7 @@ impl Desk {
             hears.lock().unwrap().push(request.clone());
             person(&vault)
         });
-        Self { folder, platform, wishes, asked, trial: trial.unwrap() }
+        Self { folder, platform, wishes, asked, trial: trial.unwrap(), drawn, opened }
     }
 
     fn vault(&self) -> PathBuf {
@@ -96,23 +127,30 @@ impl Desk {
     }
 }
 
-/// Swift's words and arguments; a drawing is made by neither yet.
+/// Swift's words and arguments; and none for a drawing where nothing can make one.
 #[test]
-fn the_tools_are_swifts_but_for_the_drawing() {
-    let platform = Platform::isolated(APP).unwrap();
-    let feature = agent_feature(ForAgents {
-        platform,
-        git: None,
-        wishes: Box::new(AgentWishes::default),
-        place: Box::new(|_| None),
-    });
-    let ours: Vec<_> = feature.tools().iter().map(|it| it.described()).collect();
+fn the_tools_are_swifts() {
+    let ours = |drawer| {
+        let feature = agent_feature(ForAgents {
+            platform: Platform::isolated(APP).unwrap(),
+            git: None,
+            wishes: Box::new(AgentWishes::default),
+            place: Box::new(|_| None),
+            drawer,
+        });
+        let mut all: Vec<_> = feature.tools().iter().map(|it| it.described()).collect();
+        all.sort_by_key(|it| it["name"].to_string());
+        all
+    };
     let swift = overterm_answers::load("bridge", "tools");
     let theirs = swift.cases().iter().map(|it| &it.answer);
     let theirs = theirs.filter(|it| it["name"].as_str().unwrap_or_default().starts_with("notes_"));
-    let theirs: Vec<_> = theirs.filter(|it| it["name"] != "notes_draw").cloned().collect();
-    assert_eq!(theirs.len(), 5);
-    assert_eq!(ours, theirs);
+    let mut theirs: Vec<_> = theirs.cloned().collect();
+    theirs.sort_by_key(|it| it["name"].to_string());
+    assert_eq!(theirs.len(), 6);
+    assert_eq!(ours(Some(drawer(Arc::default(), Arc::default()))), theirs);
+    theirs.retain(|it| it["name"] != "notes_draw");
+    assert_eq!(ours(None), theirs);
 }
 
 const FILES: &[(&str, &str)] = &[
@@ -303,4 +341,79 @@ fn no_vault_is_looked_for() {
     assert!(desk.refuses("notes_search", json!({"query": "a"})).contains("isn't there"));
     desk.set(|it| it.is_on = false);
     assert!(desk.refuses("notes_search", json!({"query": "a"})).contains("Settings ▸ Notes"));
+}
+
+const DATA: &str = ".obsidian/plugins/obsidian-excalidraw-plugin/data.json";
+
+/// Where the plugin has them and as it writes them, once the person said yes; always a new
+/// file, and only where agents may be.
+#[test]
+fn an_agents_drawing_is_a_new_file_the_person_said_yes_to() {
+    let data = r#"{"folder":"Work/Art","compress":false}"#;
+    let there = "mine";
+    let files = [(DATA, data), ("Work/Art/Boxes.excalidraw.md", there), ("Private/a.md", "")];
+    let desk = Desk::with(&files, &["Work"], |_| Reply::Yes(String::new()));
+    let label = json!({ "text": "Login ghp_abcdefghijklmnopqrstuvwxyz0123456789" });
+    let element = json!({ "type": "rectangle", "x": 0, "y": 0, "label": label });
+    let draw = json!({ "title": "Boxes", "elements": [element] });
+    let said = desk.says("notes_draw", draw.clone());
+    let path = "Work/Art/Boxes 1.excalidraw.md";
+    assert_eq!(said, format!("Drew 1 elements into {path}."));
+    let read = |path: &str| std::fs::read_to_string(desk.vault().join(path)).unwrap();
+    assert_eq!((&*read("Work/Art/Boxes.excalidraw.md"), &*read(DATA)), (there, data));
+    let text = read(path);
+    let made = Drawing::parse(&text, true).unwrap();
+    assert!(drawing::is_drawn(path, &text) && made.encoding() == Encoding::Json);
+    assert!(made.texts()[0].text.starts_with("Login") && !text.contains("ghp_abc"), "{text}");
+    let opened = || desk.opened.lock().unwrap().clone();
+    let begun = std::time::Instant::now();
+    while opened().is_empty() {
+        assert!(begun.elapsed() < std::time::Duration::from_secs(10));
+        std::thread::yield_now();
+    }
+    assert!(opened()[0].ends_with(path));
+
+    // Every time, with what is in it.
+    let mut again = draw.clone();
+    again["open"] = false.into();
+    desk.says("notes_draw", again);
+    let asked = std::mem::take(&mut *desk.asked.lock().unwrap());
+    assert_eq!(asked.len(), 2);
+    let question = &asked[0].question;
+    assert_eq!((&*question.button, &*question.cancel), ("Add Drawing", "Don't Add"));
+    assert!(
+        question.detail.starts_with("“Boxes” in Work/Art/\n1 element, with these words:\nLogin"),
+        "{}",
+        question.detail
+    );
+    assert!(!question.detail.contains("ghp_abc"));
+    assert_eq!(opened().len(), 1);
+
+    // Not outside what is open, nor to Obsidian's own: nothing is made and nobody asked.
+    let drawn = desk.drawn.lock().unwrap().len();
+    for folder in ["Private", "..", "Work/../Private", ".obsidian", "/etc", "/"] {
+        let mut draw = draw.clone();
+        draw["folder"] = folder.into();
+        let said = desk.refuses("notes_draw", draw);
+        assert!(said.contains("isn't a folder"), "{folder}: {said}");
+    }
+    for bad in [json!([]), json!("a"), json!(["a"]), Value::Null] {
+        let said = desk.refuses("notes_draw", json!({ "title": "a", "elements": bad }));
+        assert!(said.contains("elements"), "{said}");
+    }
+    assert_eq!(desk.drawn.lock().unwrap().len(), drawn);
+    let said = desk.refuses("notes_draw", json!({ "title": "a", "elements": [{}] }));
+    assert_eq!(said, "Excalidraw couldn't read those elements: no words");
+    desk.set(|it| it.draws = false);
+    assert!(desk.refuses("notes_draw", draw).contains("Agents can add drawings"));
+    assert!(desk.asked.lock().unwrap().is_empty());
+}
+
+#[test]
+fn no_drawing_is_added_without_a_yes() {
+    let desk = Desk::new(&[], &["*"]);
+    let element = json!({ "label": { "text": "a" } });
+    let said = desk.refuses("notes_draw", json!({ "title": "a", "elements": [element] }));
+    assert_eq!(said, "The user said no: the drawing wasn't added.");
+    assert_eq!(std::fs::read_dir(desk.vault()).unwrap().count(), 0);
 }
