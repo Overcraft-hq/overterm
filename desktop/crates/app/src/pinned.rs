@@ -159,3 +159,6 @@ fn redraw(cx: &mut AsyncApp) {
         }
     });
 }
+
+#[cfg(test)]
+mod tests;

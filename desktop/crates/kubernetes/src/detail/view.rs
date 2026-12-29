@@ -4,10 +4,12 @@ use gpui::accesskit::{Role, Toggled};
 use gpui::{AnyElement, Context, Div, FontWeight, SharedString, Stateful, div, prelude::*, px};
 use overterm_kube::change::Act;
 use overterm_kube_detail::detail::State;
+use overterm_kube_detail::follow::has_rollout;
 use overterm_kube_detail::tab::Tab;
 use overterm_window::{ChromeTheme, Icon, button, color, icon, push, status, tip};
 
 use super::Opened;
+use crate::follows;
 use crate::keys;
 use crate::page::Page;
 
@@ -180,6 +182,15 @@ impl Page {
             };
             verb.h(px(22.0)).text_size(px(11.0))
         });
+        let follow = has_rollout(&place.kind).then(|| {
+            let (title, of) = (follows::title(self.is_followed(place, cx)), place.clone());
+            crate::view::chip("follow", title, theme)
+                .debug_selector(|| "follow the rollout".into())
+                .on_click(cx.listener(move |this, _, _, cx| this.toggle_follow(&of, cx)))
+                .h(px(22.0))
+                .text_size(px(11.0))
+        });
+        let verbs = verbs.chain(follow);
         div()
             .flex_none()
             .flex()

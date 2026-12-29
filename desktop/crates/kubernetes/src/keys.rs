@@ -5,7 +5,6 @@ use overterm_kube::inside::Inside;
 
 /// Why nothing is changed by some of them.
 pub const NO_WRITES: &str = "This version can't do this yet: nothing is changed by it.";
-const NO_TABS: &str = "This version follows no log in a tab yet: the pod's Logs do.";
 const NO_DATABASE: &str =
     "A connection isn't made from here yet: forward it, then connect on the Database page.";
 
@@ -52,7 +51,7 @@ pub const KEYS: &[Key] = &[
     key("C", "Compare with… the same object elsewhere"),
     key("⇥", "GitOps: to the objects of an app that is open, and back"),
     key("G", "GitOps: group by tool, source, owner or destination"),
-    not("t", "Follow the pod's log in a tab", NO_TABS),
+    key("t", "Follow the pod's log in a tab — on production asked first"),
     key("e", "Shell in a tab — on production asked first"),
     key("A", "Attach in a tab — on production asked first"),
     key("f", "Port-forward: a port of it on this computer — on production asked first"),
@@ -66,9 +65,9 @@ pub const KEYS: &[Key] = &[
     key("p", "Pause or resume a rollout or a schedule — asked first"),
     key("s", "Trigger a CronJob now — asked first"),
     key("u", "Cordon or uncordon a node — asked first"),
-    not("D", "Drain a node", NO_WRITES),
-    not("N", "New namespace", NO_WRITES),
-    not("E", "Debug container", NO_WRITES),
+    key("D", "Drain a node in a tab — asked first"),
+    key("N", "New namespace — its name, then asked"),
+    key("E", "Debug container in a tab — its image, then asked"),
     key("y", "Edit the YAML — tried by the server, then asked"),
     key("⌫", "Delete what is selected — asked first"),
 ];
@@ -78,8 +77,10 @@ pub fn verbs(kind: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
     let is_run = matches!(kind, "pods" | "deployments.apps" | "statefulsets.apps");
     let all = [
         ("Ask an Agent Why…", "a", true),
+        ("Follow Logs in a Tab", "t", kind == "pods"),
         ("Shell in a Tab", "e", kind == "pods"),
         ("Attach in a Tab", "A", kind == "pods"),
+        ("Debug Container in a Tab…", "E", kind == "pods"),
         ("Port-Forward…", "f", is_run || kind == "services"),
         ("Quick Forward", "F", is_run || kind == "services"),
         ("Restart…", "r", is_run || kind == "daemonsets.apps"),
@@ -88,6 +89,7 @@ pub fn verbs(kind: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
         ("Trigger Now…", "s", kind == "cronjobs.batch"),
         ("Suspend or Resume…", "p", kind == "cronjobs.batch"),
         ("Cordon or Uncordon…", "u", kind == "nodes"),
+        ("Drain in a Tab…", "D", kind == "nodes"),
         ("Edit YAML", "y", true),
         ("Delete…", "⌫", true),
     ];
@@ -108,11 +110,14 @@ pub fn act(sign: &str) -> Option<Act> {
     }
 }
 
-/// How a key goes into a pod.
+/// What a key has done by a `kubectl` in a terminal.
 pub fn inside(sign: &str) -> Option<Inside> {
     match sign {
         "e" => Some(Inside::Shell),
         "A" => Some(Inside::Attach),
+        "t" => Some(Inside::Log),
+        "E" => Some(Inside::Debug),
+        "D" => Some(Inside::Drain),
         _ => None,
     }
 }

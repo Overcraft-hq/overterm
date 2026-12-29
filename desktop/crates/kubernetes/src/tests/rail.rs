@@ -429,3 +429,52 @@ fn a_partial_clone_fetches_nothing(cx: &mut TestAppContext) {
     assert!(git.run(&clone, &["ls-tree", "HEAD"], &Cancel::new()).is_ok());
     assert!(ask(&git, &clone, tree()).is_ok());
 }
+
+/// What an image was built from, where its tag names a commit that is here.
+#[gpui::test]
+fn which_commit_runs_is_said_and_can_be_reviewed(cx: &mut TestAppContext) {
+    let Some((mut stage, checkout)) = Stage::railed(&[("k8s/cart.yaml", CART)], cx) else { return };
+    checkout.git(&stage, &["checkout", "-q", "-B", "main"]);
+    let first = checkout.commits(&stage, "one");
+    checkout.git(&stage, &["checkout", "-q", "-B", "fix/cart"]);
+    checkout.commits(&stage, "two");
+    let table = serde_json::json!({
+        "kind": "Table", "apiVersion": "meta.k8s.io/v1",
+        "metadata": { "resourceVersion": "1" },
+        "columnDefinitions": [
+            { "name": "Name", "type": "string", "format": "name" },
+            { "name": "Ready", "type": "string" }, { "name": "Images", "type": "string" },
+        ],
+        "rows": [{
+            "cells": ["cart", "1/1", format!("registry.acme.example/acme/cart:v2-{}", &first[..7])],
+            "object": { "kind": "PartialObjectMetadata", "apiVersion": "meta.k8s.io/v1",
+                "metadata": { "name": "cart", "namespace": "shop", "uid": "c1" } },
+        }],
+    });
+    stage.fake.says(&format!("{IN_SHOP}?limit=500"), Some(Reply::json(200, table.to_string())));
+    let reviewed: Rc<RefCell<Vec<Source>>> = Rc::default();
+    let (rail, into) = (stage.host.rail.borrow().clone().unwrap(), reviewed.clone());
+    stage.cx.update(|_, cx| {
+        let opens = move |_, source, _: &mut Window, _: &mut App| into.borrow_mut().push(source);
+        KubernetesRail(rail).on_review(opens, cx);
+    });
+    stage.binds("fake-dev", "shop", &checkout);
+    let words = |it: &mut Stage| {
+        it.rail(|it| it.reaches.runs.answer.as_ref().map(|it| it.words.clone())).unwrap_or_default()
+    };
+    let wanted =
+        format!("deployed {}, up to date with main; this branch is 1 commit ahead", &first[..7]);
+    // The panel read the checkout before there was a commit, and looks again by itself.
+    stage.until("which commit runs", |it| {
+        it.cx.executor().advance_clock(Duration::from_secs(10));
+        words(it) == wanted
+    });
+    stage.press("review what runs");
+    assert_eq!(*reviewed.borrow(), [Source::Range { base: first, head: "HEAD".into() }]);
+    // Another commit here is another answer.
+    checkout.commits(&stage, "three");
+    stage.until("it is asked again", |it| {
+        it.cx.executor().advance_clock(Duration::from_secs(10));
+        words(it).ends_with("this branch is 2 commits ahead")
+    });
+}

@@ -19,6 +19,7 @@ pub mod changes;
 pub mod database;
 pub mod detail;
 pub mod events;
+pub mod follow;
 pub mod gitops;
 pub mod health;
 pub mod helm;

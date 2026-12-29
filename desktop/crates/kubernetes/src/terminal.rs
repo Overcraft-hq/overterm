@@ -6,27 +6,34 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use gpui::{App, Context as Cx, Entity, EntityId, Task, Window};
-use overterm_kube::inside::{Entry, Inside};
+use overterm_command_line::quote::quoted;
+use overterm_kube::change::{NO_NAMESPACE, Wish, is_namespace, spoken};
+use overterm_kube::inside::{Entry, Inside, is_image};
 use overterm_kube::pin::{self, Pin};
 use overterm_kube::{Context, Unread};
 use overterm_kube_detail::object::Place;
+use overterm_kube_rows::discovery::{Served, Verb};
 use overterm_layout::SavedPin;
 use overterm_window::{Confirmation, Corner, Word, WordIs};
 
-use crate::changing::{BUSY, OFF, ONE, WRITTEN, in_context};
+use crate::changing::{BUSY, OFF, ONE, WRITTEN, in_context, namespace};
 use crate::clusters::Clusters;
-use crate::page::{Over, Page};
+use crate::page::{Over, Page, Prompt};
 use crate::panel::Typed;
 use crate::picker::Picker;
 
 const NO_POD: &str = "Only a pod has a terminal of its own: open one of its pods.";
+const NO_NODE: &str = "Only a node is drained: choose one under Nodes.";
+const NO_DEBUG: &str = "This cluster's pods take no debug container.";
+const NO_IMAGE: &str = "That names no image: name[:tag][@digest].";
 const MOVED: &str = "Nothing was opened: the page went elsewhere while it was checked.";
 
 /// What is known of the terminals of a context, for as long as the app runs.
 #[derive(Default)]
 pub struct Pinned {
     of: HashMap<EntityId, Held>,
-    /// The pods that a person said yes to on production: each is asked about once.
+    /// The pods that a person said yes to on production: each is asked about once, and a
+    /// context's logs once for all of its pods.
     entered: Vec<(Context, Place, Inside)>,
 }
 
@@ -58,7 +65,8 @@ impl Pinned {
         self.entered.iter().any(|(context, place, inside)| {
             context.name == entry.context.name
                 && context.is_same_way(&entry.context)
-                && (place, *inside) == (&entry.place, entry.inside)
+                && *inside == entry.inside
+                && (entry.inside == Inside::Log || *place == entry.place)
         })
     }
 }
@@ -253,6 +261,10 @@ impl Page {
         let looks = self.looks.as_ref()?;
         match places {
             [] => return Some("Nothing is selected.".into()),
+            [one] if inside == Inside::Drain => match one.is("", "nodes") {
+                true => {}
+                false => return Some(NO_NODE.into()),
+            },
             [one] if one.is_pod() => {}
             [_] => return Some(NO_POD.into()),
             _ => return Some(ONE.into()),
@@ -260,11 +272,15 @@ impl Page {
         if let Some(why) = inside.refused(&looks.context) {
             return Some(why.into());
         }
+        let takes = |it: &Served| it.subresource("ephemeralcontainers").has(Verb::Patch);
+        if inside == Inside::Debug && !self.served(&places[0]).is_some_and(takes) {
+            return Some(NO_DEBUG.into());
+        }
         let ways = self.clusters.read(cx).ways()?;
         ways.refused_inside(&looks.context, inside, &places[0])
     }
 
-    /// `e` and `A`: into the open pod, or the one that is selected.
+    /// `e`, `A`, `t` and `E`: into the open pod, or the one that is selected; `D`: of a node.
     pub fn enter_chosen(&mut self, inside: Inside, window: &mut Window, cx: &mut Cx<Self>) {
         match self.target() {
             Ok(places) => self.enter_these(inside, places, window, cx),
@@ -290,7 +306,7 @@ impl Page {
         let ways = self.clusters.read(cx).ways().cloned();
         let (Some(looks), Some(ways)) = (&self.looks, ways) else { return self.say(OFF, cx) };
         let asks = cx.background_executor().spawn(ways.enters(&looks.context, inside, &place));
-        self.say(format!("Checking… pod {}", place.name), cx);
+        self.say(format!("Checking… {}", spoken(&place)), cx);
         self.changing = Some(cx.spawn_in(window, async move |this, cx| {
             let entry = asks.await;
             let _ = this.update_in(cx, |this, window, cx| {
@@ -326,7 +342,59 @@ impl Page {
         cx.notify();
     }
 
-    /// On production it is asked first, once a pod for as long as the app runs.
+    /// The image of a debug container, with what the settings say to begin with.
+    fn asks_image(
+        &mut self,
+        entry: Entry,
+        container: Option<String>,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) {
+        if !self.is_at(&entry) {
+            return self.say(MOVED, cx);
+        }
+        let own = entry.context.settings.debug_image.clone();
+        let image = own.unwrap_or_else(|| self.clusters.read(cx).options().debug_image.clone());
+        let (field, _hears) = self.asks("Image", window, cx);
+        field.update(cx, |it, cx| {
+            it.set_text(&image, cx);
+            it.select_all(cx);
+        });
+        let asks = Prompt::Image(Box::new(entry), container);
+        self.over = Some(Over::Asks { asks, field, why: None, _hears });
+        cx.notify();
+    }
+
+    /// What was asked for is typed.
+    pub fn answered(&mut self, window: &mut Window, cx: &mut Cx<Self>) {
+        let Some(Over::Asks { asks, field, why, .. }) = &mut self.over else { return };
+        let typed = field.read(cx).text().trim().to_owned();
+        match asks {
+            Prompt::Image(..) if !is_image(&typed) => {
+                *why = Some(NO_IMAGE.into());
+                cx.notify();
+            }
+            Prompt::Namespace => match is_namespace(&typed) {
+                true => {
+                    self.close_over(window, cx);
+                    self.wants_of(Wish::Create, vec![namespace(&typed)], window, cx);
+                }
+                false => {
+                    *why = Some(NO_NAMESPACE.into());
+                    cx.notify();
+                }
+            },
+            Prompt::Image(entry, container) => {
+                let entry = Entry { image: Some(typed), ..(**entry).clone() };
+                let container = container.clone();
+                self.close_over(window, cx);
+                self.enter_container(entry, container, window, cx);
+            }
+        }
+    }
+
+    /// On production it is asked first, once a pod for as long as the app runs; what changes
+    /// something, everywhere and each time.
     pub fn enter_container(
         &mut self,
         entry: Entry,
@@ -334,8 +402,12 @@ impl Page {
         window: &mut Window,
         cx: &mut Cx<Self>,
     ) {
-        if !entry.context.is_as_production() || self.clusters.read(cx).terminals.has_entered(&entry)
-        {
+        if entry.inside == Inside::Debug && entry.image.is_none() {
+            return self.asks_image(entry, container, window, cx);
+        }
+        let is_free = !entry.context.is_as_production()
+            || self.clusters.read(cx).terminals.has_entered(&entry);
+        if is_free && !entry.inside.writes() {
             return self.open_inside(entry, container, window, cx);
         }
         let stands = self.window.read_with(cx, |it, cx| it.confirmation(cx).is_some());
@@ -349,8 +421,10 @@ impl Page {
                 if !yes {
                     return it.say("Nothing was opened.", cx);
                 }
-                let said = (entry.context.clone(), entry.place.clone(), entry.inside);
-                it.clusters.update(cx, |it, _| it.terminals.entered.push(said));
+                if !entry.inside.writes() {
+                    let said = (entry.context.clone(), entry.place.clone(), entry.inside);
+                    it.clusters.update(cx, |it, _| it.terminals.entered.push(said));
+                }
                 it.open_inside(entry, container, window, cx);
             });
         };
@@ -364,8 +438,8 @@ impl Page {
         window: &mut Window,
         cx: &mut Cx<Self>,
     ) {
+        let words = entry.words(container.as_deref());
         let Entry { context, place, inside, .. } = entry;
-        let words = inside.words(&context.name, &place, container.as_deref());
         self.open_terminal(context, place.namespace, Some((inside, words)), window, cx);
     }
 
@@ -481,7 +555,60 @@ fn other(now: &Context, then: &SavedPin) -> Option<String> {
     (!is_same).then(|| why.into())
 }
 
+impl Prompt {
+    pub fn title(&self) -> String {
+        match self {
+            Self::Image(entry, _) => format!("Debug {}", spoken(&entry.place)),
+            Self::Namespace => "New Namespace".into(),
+        }
+    }
+
+    pub fn says(&self) -> String {
+        match self {
+            Self::Image(_, Some(container)) => {
+                format!("The image of a container that sees {container}'s processes")
+            }
+            Self::Image(_, None) => "The image of a container that joins the pod".into(),
+            Self::Namespace => "Its name".into(),
+        }
+    }
+}
+
+/// What changes something is asked with the line that does it.
+fn question_of_change(entry: &Entry, container: Option<&str>) -> Confirmation {
+    let Entry { context, place, image, note, .. } = entry;
+    let words: Vec<_> = entry.words(container).iter().map(|it| quoted(it)).collect();
+    let ends =
+        format!("Runs in a new tab pinned to {}: kubectl {}", context.title(), words.join(" "));
+    let at = place.namespace.as_ref().map_or("cluster-wide".into(), |it| format!("namespace {it}"));
+    let asks = |title: String, does: String, button: &'static str| Confirmation {
+        title: title.into(),
+        lines: [does, ends].into_iter().chain(note.clone()).map(Into::into).collect(),
+        typed: context.is_as_production().then(|| place.name.clone().into()),
+        button: button.into(),
+        is_destructive: entry.inside == Inside::Drain,
+        ..in_context(context, &at)
+    };
+    if entry.inside == Inside::Drain {
+        let does = "It is cordoned, then its pods are evicted — DaemonSets' stay — each only as \
+                    its PodDisruptionBudgets allow: the tab shows what is evicted and what blocks \
+                    it. Uncordon it after.";
+        return asks(format!("Drain {}?", spoken(place)), does.into(), "Drain in a Tab");
+    }
+    let sees = container.map(|it| format!(", seeing container {it}'s processes"));
+    let does = format!(
+        "An ephemeral container running {} joins the pod{}, and the tab attaches to it. It stays \
+         in the pod's spec until the pod goes: it can't be removed.",
+        image.as_deref().unwrap_or_default(),
+        sees.unwrap_or_default()
+    );
+    asks(format!("Add a debug container to {}?", spoken(place)), does, "Debug in a Tab")
+}
+
 fn question(entry: &Entry, container: Option<&str>) -> Confirmation {
+    if entry.inside.writes() {
+        return question_of_change(entry, container);
+    }
     let Entry { context, place, note, .. } = entry;
     let (name, title) = (&context.name, context.title());
     let namespace = place.namespace.as_deref().unwrap_or_default();
@@ -495,6 +622,11 @@ fn question(entry: &Entry, container: Option<&str>) -> Confirmation {
         Inside::Attach => {
             ("Attach to a production pod?", "attach to", format!("Attach in {title}"))
         }
+        Inside::Log | Inside::Debug | Inside::Drain => (
+            "Follow a production pod's log in a tab?",
+            "follow the log of",
+            format!("Follow in {title}"),
+        ),
     };
     let goes = match entry.inside {
         Inside::Shell => {
@@ -503,11 +635,18 @@ fn question(entry: &Entry, container: Option<&str>) -> Confirmation {
         Inside::Attach => {
             "What you type goes to the container's own program, and an interrupt may end it."
         }
+        Inside::Log | Inside::Debug | Inside::Drain => {
+            "It only reads. Once it ends, or is interrupted, the tab is a plain shell there."
+        }
+    };
+    let once = match entry.inside {
+        Inside::Log => "This is asked once a context for as long as Overterm runs.",
+        _ => "This is asked once a pod for as long as Overterm runs.",
     };
     let mut lines = vec![
         format!("You are about to {does} pod {namespace}/{}{of}. {goes}", place.name),
         format!("The tab is pinned to {name}: a plain kubectl there goes to production."),
-        "This is asked once a pod for as long as Overterm runs.".into(),
+        once.into(),
     ];
     lines.extend(note.clone());
     Confirmation {

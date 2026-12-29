@@ -148,14 +148,14 @@ impl Stands {
 }
 
 /// The commit that git found.
-fn one(answer: Result<String, String>) -> Option<Commit> {
+pub(crate) fn one(answer: Result<String, String>) -> Option<Commit> {
     match found(answer) {
         Found::One(commit) => Some(commit),
         _ => None,
     }
 }
 
-fn found(answer: Result<String, String>) -> Found {
+pub(crate) fn found(answer: Result<String, String>) -> Found {
     match answer {
         Ok(output) => Found::of(true, &output, ""),
         Err(errors) => Found::of(false, "", &errors),
@@ -355,9 +355,9 @@ fn count(answer: Result<String, String>) -> Option<usize> {
 }
 
 /// A branch or a tag as a person reads it, and what it is at.
-struct Followed {
-    name: String,
-    at: Commit,
+pub(crate) struct Followed {
+    pub name: String,
+    pub at: Commit,
 }
 
 /// Where the checkout has what is followed: as the remote has it, or as its own.
@@ -417,7 +417,8 @@ pub fn answer(asks: &Asks, stands: &Stands, root: &Path, run: &Run) -> Answer {
         Applied::Other(shown) => format!("{} isn't a commit ({shown})", asks.revision()),
         Applied::Commit(named) => match found(run(named.verify())) {
             Found::One(commit) => {
-                let (words, differs) = held(&commit, followed.as_ref(), stands, run);
+                let (words, differs) =
+                    held("manifests at", &commit, followed.as_ref(), stands, run);
                 answer.differs_from = differs.then(|| commit.clone());
                 applied = Some(commit);
                 words
@@ -470,8 +471,14 @@ pub fn answer(asks: &Asks, stands: &Stands, root: &Path, run: &Run) -> Answer {
 
 /// Where what is applied stands beside what is followed and what is checked out, and whether
 /// it and that differ.
-fn held(applied: &Commit, to: Option<&Followed>, at: &Stands, run: &Run) -> (String, bool) {
-    let mut words = format!("manifests at {}", applied.short());
+pub(crate) fn held(
+    what: &str,
+    applied: &Commit,
+    to: Option<&Followed>,
+    at: &Stands,
+    run: &Run,
+) -> (String, bool) {
+    let mut words = format!("{what} {}", applied.short());
     if let Some(to) = to
         && let Some(behind) = count(run(git::behind(applied, &to.at)))
     {

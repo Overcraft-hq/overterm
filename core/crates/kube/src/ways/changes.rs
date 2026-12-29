@@ -89,7 +89,7 @@ pub struct Changing {
 }
 
 /// What a request came to.
-enum Came {
+pub(super) enum Came {
     /// With the answer's body, where that was wanted.
     Success(Vec<u8>),
     Refused(Status),
@@ -180,6 +180,22 @@ impl Ways {
             let looked = match act {
                 Act::Pause | Act::Cordon => ways.held(&context, &place).await,
                 _ => ways.look(&context, &place).await,
+            };
+            // Who may make one needn't be able to look for it.
+            let mut note = note;
+            let looked = match looked {
+                Ok(Some(_)) if act == Act::Create => {
+                    let object = spoken(&place);
+                    return Err(format!("{object} is there already: nothing to create."));
+                }
+                Ok(None) if act == Act::Create => Ok(Some(Object::default())),
+                Err(why) if act == Act::Create => {
+                    note.get_or_insert(format!(
+                        "Whether it is there already couldn't be read: {why}"
+                    ));
+                    Ok(Some(Object::default()))
+                }
+                looked => looked,
             };
             let object = match looked {
                 Ok(Some(object)) if act == Act::Scale => {
@@ -619,7 +635,11 @@ impl Ways {
     }
 
     /// A way for that and nothing else, opened on a thread of its own.
-    async fn alone(&self, context: &Context, only: Only) -> Result<Box<dyn Way>, Problem> {
+    pub(super) async fn alone(
+        &self,
+        context: &Context,
+        only: Only,
+    ) -> Result<Box<dyn Way>, Problem> {
         let (says, said) = oneshot::channel();
         let cancel = Cancel::new();
         let mut waits = Waits(Some(cancel.clone()));
@@ -637,7 +657,13 @@ impl Ways {
 
     /// Sends it, once. Of a success the body is read only where somebody wants it, and at most
     /// so much of it: it may be a Secret.
-    async fn sends(&self, way: &dyn Way, context: &Context, request: Request, most: usize) -> Came {
+    pub(super) async fn sends(
+        &self,
+        way: &dyn Way,
+        context: &Context,
+        request: Request,
+        most: usize,
+    ) -> Came {
         let reads = most > 0;
         let given_up = GivesUp(overterm_net::Cancel::new());
         let limits = Limits { body: LONGEST.max(most), timeout: UNANSWERED };

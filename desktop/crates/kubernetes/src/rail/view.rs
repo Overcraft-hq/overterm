@@ -186,6 +186,34 @@ impl Rail {
         drawn
     }
 
+    /// Which commit runs, and what is here and not there.
+    fn running(&self, cx: &mut Cx<Self>) -> Vec<AnyElement> {
+        let answer = self.reaches.runs.answer.as_ref();
+        let Some(it) = answer.filter(|_| !self.lines.workloads.is_empty()) else {
+            return Vec::new();
+        };
+        let mut drawn = vec![self.heading("What runs")];
+        if it.source.is_some() {
+            drawn.push(self.said(it.words.clone(), self.theme.text2).into_any_element());
+        } else {
+            drawn.push(self.quiet(it.words.clone()));
+        }
+        drawn.extend(it.source.clone().map(|it| self.quiet(it)));
+        drawn.extend(it.is_of_last_fetch.then(|| self.quiet("as of the last fetch")));
+        let differs = it.differs_from.clone().filter(|_| self.reviews.is_some());
+        drawn.extend(differs.map(|it| {
+            let does = move |this: &mut Self, window: &mut Window, cx: &mut Cx<Self>| {
+                let source = Source::Range { base: it.to_string(), head: "HEAD".into() };
+                this.review(source, window, cx);
+            };
+            let why = "Review what is checked out and isn't in what runs";
+            let review = self.pressed("review what runs", "Diff Deployed…Current", false, does, cx);
+            let review = review.tooltip(tip(why, &self.theme));
+            div().px(px(12.0)).py(px(6.0)).flex().child(review).into_any_element()
+        }));
+        drawn
+    }
+
     /// What of the checkout can be read as a review, under the one it is about.
     fn reviewed(
         &self,
@@ -422,6 +450,7 @@ impl Rail {
         } else if let Some(problem) = &looks.problem {
             drawn.push(self.failed(problem.message.clone()));
         }
+        drawn.extend(self.running(cx));
         drawn.push(self.heading("What deploys this"));
         let its = self.deploying(cx);
         let is_empty = its.is_empty();

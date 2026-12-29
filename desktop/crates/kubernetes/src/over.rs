@@ -52,6 +52,18 @@ impl Page {
                 let all = div().flex().flex_col().child(title).child(small).child(asks);
                 (400.0, all.child(hint("↩ goes on to the question · Esc close", theme)))
             }
+            Over::Asks { asks, field, why, .. } => {
+                let title = div().px(px(12.0)).pt(px(10.0)).font_weight(FontWeight::SEMIBOLD);
+                let small = div().px(px(12.0)).pt(px(2.0)).text_size(px(11.0));
+                let small = match why {
+                    Some(why) => small.text_color(color(status::FAILED)).child(why.clone()),
+                    None => small.text_color(theme.text3).child(asks.says()),
+                };
+                let typed = div().px(px(12.0)).py(px(10.0)).child(field.clone());
+                let all = div().flex().flex_col().child(title.child(asks.title()));
+                let hint = hint("↩ goes on to the question · Esc close", theme);
+                (440.0, all.child(small).child(typed).child(hint))
+            }
             Over::Forward { asks, field, why, .. } => {
                 let title = div().px(px(12.0)).pt(px(10.0)).font_weight(FontWeight::SEMIBOLD);
                 let title = title.child(format!("Forward {}", asks.target));
@@ -90,6 +102,8 @@ impl Page {
             }
             Over::Keys => (560.0, self.keys()),
             Over::Compared(it) => (900.0, self.compared_drawn(it, cx)),
+            Over::Access(it) => (780.0, self.access_drawn(it, cx)),
+            Over::Setting(it) => (620.0, self.setting_drawn(it, cx)),
             Over::Quick(card) => (640.0, self.quick_drawn(card)),
         };
         let shadow = gpui::BoxShadow::new(px(0.), px(8.), gpui::black().opacity(0.3));

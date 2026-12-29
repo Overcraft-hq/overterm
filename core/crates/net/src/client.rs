@@ -29,11 +29,23 @@ use crate::response::Response;
 pub struct Net(Arc<Shared>);
 
 struct Shared {
-    runtime: tokio::runtime::Runtime,
+    /// There until it is dropped.
+    runtime: Option<tokio::runtime::Runtime>,
     /// `Err`: the system's certificates couldn't be read, and why.
     tls: Result<Arc<rustls::ClientConfig>, String>,
     /// The same, asking for HTTP/2 by ALPN.
     tls_h2: Result<Arc<rustls::ClientConfig>, String>,
+}
+
+impl Drop for Shared {
+    /// The last to have it may be one of its own requests, whose asker went first: a runtime
+    /// that waited there for its threads would wait for itself, and tokio panics instead.
+    fn drop(&mut self) {
+        let is_its_own = tokio::runtime::Handle::try_current().is_ok();
+        if let Some(runtime) = self.runtime.take_if(|_| is_its_own) {
+            runtime.shutdown_background();
+        }
+    }
 }
 
 /// Which HTTP a transport speaks.
@@ -67,7 +79,7 @@ impl Net {
             .build()?;
         let tls = tls_config();
         let tls_h2 = tls.clone().map(|config| with_alpn(&config, b"h2"));
-        Ok(Net(Arc::new(Shared { runtime, tls, tls_h2 })))
+        Ok(Net(Arc::new(Shared { runtime: Some(runtime), tls, tls_h2 })))
     }
 
     /// A server at `address`, its requests' `Host` header `host` (over
@@ -83,7 +95,9 @@ impl Net {
     }
 
     fn spawn<F: Future<Output = ()> + Send + 'static>(&self, work: F) {
-        self.0.runtime.spawn(work);
+        if let Some(runtime) = &self.0.runtime {
+            runtime.spawn(work);
+        }
     }
 }
 
@@ -852,5 +866,26 @@ impl Drop for Upgraded {
         if !self.split {
             self.cancel.cancel();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn its_last_request_may_outlive_whoever_asked() {
+        let net = Net::new().unwrap();
+        let (goes, went) = oneshot::channel::<()>();
+        let (says, said) = oneshot::channel();
+        let last = net.clone();
+        net.spawn(async move {
+            let _ = went.await;
+            drop(last);
+            let _ = says.send(());
+        });
+        drop(net);
+        goes.send(()).unwrap();
+        assert!(futures::executor::block_on(said).is_ok(), "it panicked");
     }
 }

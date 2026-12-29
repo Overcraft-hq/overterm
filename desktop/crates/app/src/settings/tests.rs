@@ -534,6 +534,37 @@ fn a_mark_that_nobody_understands_is_not_nothing_marked(cx: &mut TestAppContext)
     assert_eq!(class_of(&bench.settings, cx).as_deref(), Some("production"));
 }
 
+/// The page of a cluster changes one entry of it.
+#[gpui::test]
+fn an_entry_is_changed_by_what_the_file_has(cx: &mut TestAppContext) {
+    let changes = |bench: &Bench, cx: &mut TestAppContext| {
+        let becomes = |file: Option<&Value>| {
+            let mut all = file.and_then(Value::as_entries).cloned().unwrap_or_default();
+            all.entry("acme".into()).or_default().insert("hidden".into(), Value::Bool(true));
+            Ok(Value::Entries(all))
+        };
+        let key = "kubernetes.contexts";
+        let mut told = bench.settings.update(cx, |it, cx| it.change(key, becomes, cx));
+        settle(&bench.settings, cx);
+        told.try_recv().unwrap().unwrap()
+    };
+    let bench = Bench::new(PRODUCTION, cx);
+    assert_eq!(changes(&bench, cx), Ok(()));
+    assert_eq!(class_of(&bench.settings, cx).as_deref(), Some("production"));
+    let Some(Value::Entries(all)) = bench.value("kubernetes.contexts", cx) else { panic!() };
+    assert_eq!(all["acme"]["hidden"], Value::Bool(true));
+    // What waits for the person isn't settled by it.
+    bench.writes(REMOTE, cx);
+    assert!(changes(&bench, cx).unwrap_err().contains("changed outside"));
+    assert_eq!(class_of(&bench.settings, cx).as_deref(), Some("production"));
+    let odd = r#"{ "kubernetes.contexts": { "acme": { "class": "prod" } } }"#;
+    let bench = Bench::new(odd, cx);
+    assert!(changes(&bench, cx).unwrap_err().contains("must be one of"));
+    assert_eq!(bench.marks(cx), Marks::NotRead);
+    bench.writes("{ \"kubernetes", cx);
+    assert!(changes(&bench, cx).unwrap_err().contains("doesn't parse"));
+}
+
 const NO_PATTERN: &str = r#""terraform.productionPattern": "prod(?!uct)""#;
 const NO_ACCOUNT: &str = r#""terraform.productionAccounts": [123456789012]"#;
 

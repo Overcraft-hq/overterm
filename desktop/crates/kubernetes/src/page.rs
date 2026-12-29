@@ -22,7 +22,6 @@ use gpui::{
 };
 use overterm_field::{Field, FieldEvent, here};
 use overterm_kube::change::{Replicas, Wish};
-use overterm_kube::inside::Inside;
 use overterm_kube::{Client, Context, Kept, Stand, seed};
 use overterm_kube_detail::object::Place;
 use overterm_kube_detail::tab::Tab;
@@ -88,6 +87,8 @@ pub enum Over {
     Keys,
     Quick(crate::quick::Card),
     Compared(crate::compare::Compared),
+    Access(Box<crate::access::Access>),
+    Setting(Box<crate::setting::Setting>),
     /// Those of several that weren't changed, and why.
     Left {
         title: String,
@@ -101,6 +102,13 @@ pub enum Over {
         why: Option<String>,
         _hears: Subscription,
     },
+    /// What has to be typed before something is asked.
+    Asks {
+        asks: Prompt,
+        field: Entity<Field>,
+        why: Option<String>,
+        _hears: Subscription,
+    },
     /// Which port of an object, and which one here.
     Forward {
         asks: Box<Asks>,
@@ -108,6 +116,14 @@ pub enum Over {
         why: Option<String>,
         _hears: Subscription,
     },
+}
+
+/// What is typed, and what for.
+pub enum Prompt {
+    /// The image of a debug container that looks at that one.
+    Image(Box<overterm_kube::inside::Entry>, Option<String>),
+    /// The name of a new namespace.
+    Namespace,
 }
 
 /// A list that is followed.
@@ -1163,13 +1179,18 @@ impl Page {
                 Over::Picker { field, .. }
                 | Over::Command { field, .. }
                 | Over::Scale { field, .. }
+                | Over::Asks { field, .. }
                 | Over::Forward { field, .. },
             ) => Some(field.clone()),
+            Some(Over::Access(it)) => Some(it.field.clone()),
             _ => None,
         };
         let fields = [self.finds.clone(), self.filters.clone(), self.log.filters.clone()];
         for field in fields.iter().chain(&over) {
             self.color(field, cx);
+        }
+        if let Some(Over::Setting(it)) = &self.over {
+            it.all_fields().for_each(|it| self.color(it, cx));
         }
         self.color_charts(cx);
         self.color_edit(cx);
@@ -1272,7 +1293,13 @@ impl Page {
                 }
             }
             (FieldEvent::Entered(_), Some(Over::Command { .. })) => self.enter(window, cx),
-            (FieldEvent::Changed, Some(Over::Scale { why, .. })) => {
+            (FieldEvent::Changed, Some(Over::Access(_))) => cx.notify(),
+            (FieldEvent::Changed, Some(Over::Setting(it))) => {
+                it.why = None;
+                cx.notify();
+            }
+            (FieldEvent::Entered(_), Some(Over::Setting(_))) => self.save_setting(window, cx),
+            (FieldEvent::Changed, Some(Over::Scale { why, .. } | Over::Asks { why, .. })) => {
                 *why = None;
                 cx.notify();
             }
@@ -1282,6 +1309,7 @@ impl Page {
             }
             (FieldEvent::Entered(_), Some(Over::Forward { .. })) => self.forward_typed(window, cx),
             (FieldEvent::Entered(_), Some(Over::Scale { .. })) => self.scale_typed(window, cx),
+            (FieldEvent::Entered(_), Some(Over::Asks { .. })) => self.answered(window, cx),
             (FieldEvent::Escaped, _) => self.close_over(window, cx),
             _ => self.clipboard(field, event, cx),
         }
@@ -1537,8 +1565,12 @@ impl Page {
             "s" => self.wants(Wish::Trigger, window, cx),
             "u" => self.wants(Wish::Cordon, window, cx),
             "y" => self.edit_chosen(cx),
-            "e" => self.enter_chosen(Inside::Shell, window, cx),
-            "A" => self.enter_chosen(Inside::Attach, window, cx),
+            "N" => self.open_new(window, cx),
+            "e" | "A" | "t" | "E" | "D" => {
+                if let Some(inside) = keys::inside(sign) {
+                    self.enter_chosen(inside, window, cx);
+                }
+            }
             "f" => self.forward_chosen(false, window, cx),
             "F" => self.forward_chosen(true, window, cx),
             "o" => self.open_forward(cx),
@@ -1553,7 +1585,12 @@ impl Page {
 
     /// What lies over the page has its keys before the field in it does, which would take
     /// ⌥↩ for ↩.
-    pub fn over_key_down(&mut self, event: &gpui::KeyDownEvent, _: &mut Window, cx: &mut Cx<Self>) {
+    pub fn over_key_down(
+        &mut self,
+        event: &gpui::KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) {
         let key = &event.keystroke;
         let is_done = match &self.over {
             None => false,
@@ -1571,6 +1608,20 @@ impl Page {
                 true
             }
             Some(Over::Quick(_)) => self.quick_key(&key.key, cx),
+            // A button in it may have the keyboard.
+            Some(Over::Access(_) | Over::Setting(_)) if key.key == "escape" => {
+                self.close_over(window, cx);
+                true
+            }
+            Some(Over::Setting(_)) if key.key == "tab" => {
+                self.next_setting(key.modifiers.shift, window, cx);
+                true
+            }
+            Some(Over::Access(it)) if key.key == "tab" => {
+                let shows = !it.shows_holders;
+                self.show_holders(shows, cx);
+                true
+            }
             Some(Over::Command { .. }) if key.key == "tab" => {
                 self.complete(cx);
                 true

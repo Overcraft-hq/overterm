@@ -10,6 +10,7 @@
 //! app to run, and the time is its [`Clock`]'s. A request is given up by dropping
 //! its future.
 
+mod access;
 pub(crate) mod changes;
 mod forward;
 mod inside;
@@ -37,6 +38,7 @@ use overterm_platform::process::{Cancel, Environment, Processes};
 use crate::forward::{Failed, Forwards, Line};
 use crate::told::Lets;
 use crate::{Context, Contexts, Kubectl, Only, Proxy, told};
+pub use access::Tells;
 pub use changes::Changing;
 use changes::Reviews;
 use rules::{Leave, Rules, To, Told};

@@ -33,12 +33,14 @@ use crate::picker::Of;
 use crate::rail::Rail;
 use crate::{Clusters, KUBERNETES, Kubernetes, KubernetesRail, Options, clusters};
 
+mod access;
 mod agents;
 mod changes;
 mod changing;
 mod compare;
 mod detail;
 mod editing;
+mod follows;
 mod forwards;
 mod gitops;
 mod glance;
@@ -53,6 +55,7 @@ mod reach;
 mod runs;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod scale;
+mod setting;
 mod switcher;
 mod terminal;
 
@@ -273,6 +276,9 @@ pub fn options() -> Options {
         most: 4,
         idle: Duration::from_secs(600),
         streams: 10,
+        debug_image: "busybox:1.36".into(),
+        follows: 4,
+        follows_writes: false,
     }
 }
 
@@ -632,11 +638,10 @@ fn a_name_is_typed_where_they_may_not_be_listed(cx: &mut TestAppContext) {
 fn what_would_change_something_says_why_it_doesnt(cx: &mut TestAppContext) {
     let mut stage = Stage::shown(cx);
     stage.keys("down");
-    for sign in ["D", "E", "d"] {
-        stage.types(sign);
-        let why = crate::keys::find(sign).unwrap().why.unwrap();
-        assert_eq!(stage.says(), why, "{sign}");
-    }
+    stage.types("d");
+    assert_eq!(stage.says(), crate::keys::find("d").unwrap().why.unwrap());
+    stage.types("D");
+    assert!(stage.says().starts_with("Only a node is drained"));
     stage.types("k");
     assert_eq!(stage.says(), "Copied as kubectl.");
     let line = stage.update(|it, _, _| it.as_kubectl()).unwrap();
