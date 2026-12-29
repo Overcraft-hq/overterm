@@ -1,0 +1,8 @@
+name = "Virgil (font)"
+version = "in Excalidraw 0.18.1"
+license = "OFL-1.1"
+url = "https://github.com/excalidraw/virgil"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-6i5Gt7IDTOH//qa0Z315Ly5iVRhjWpu2whrlQFqkuwrkKUWgRsMk0P5qdE7bpyDpai7jeLeWYkyj1eVAfni1lw=="

@@ -1,0 +1,9 @@
+name = "tunnel-rat"
+version = "0.1.2"
+license = "MIT"
+url = "https://github.com/pmndrs/tunnel-rat"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-lR5VHmkPhzdhrM092lI2nACsLO4QubF0/yoOhzX7c+wIpbN1GjHNzCc91QlpxBi+cnx8vVJ+Ur6vL5cEoQPFpQ=="
+packages = ["tunnel-rat@0.1.2"]

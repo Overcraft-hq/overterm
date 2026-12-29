@@ -25,6 +25,9 @@ fn each_group_of_tools_is_the_persons_to_switch_off(cx: &mut TestAppContext) {
     // A new note only where the person lets agents ask.
     let has = |tools: &[String], tool: &str| tools.iter().any(|it| it == tool);
     assert!(NOTES.iter().all(|it| has(&all, it)) && !has(&all, "notes_add"), "{all:?}");
+    assert_eq!(has(&all, "notes_draw"), overterm_notes_view::can_draw());
+    let no_drawings = r#"{ "notes.agentDrawings": false }"#;
+    assert!(!has(&Stage::with(Some(no_drawings), None, cx).agent.tools(), "notes_draw"));
     let writes = Stage::with(Some(r#"{ "notes.agentWrites": true }"#), None, cx).agent.tools();
     assert!(has(&writes, "notes_add"), "{writes:?}");
     let off = r#"{ "activity.agentAccess": false, "disk.enabled": false, "notes.agentAccess": false,

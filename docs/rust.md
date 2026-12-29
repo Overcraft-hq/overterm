@@ -3356,6 +3356,28 @@ temporary folder. No test and no measurement opens a person's vault.
   none. As in the Swift app it is only read: no card is moved, nothing here writes one,
   and a rename says which canvases still name the old path. 5,000 cards are drawn, 200 of
   them with what their note says.
+- **A drawing opens on Excalidraw's canvas** (`draw.html`, in the same `Reader`,
+  `drawn.rs`): one named as the plugin names them, a plain `.excalidraw`, and a note that
+  says it is one in its properties. Its page is handed the scene and nothing of the vault,
+  and reaches no server. What is drawn comes back as the file's text with another scene and
+  other words in it (`Drawing::redrawn`, the core's: every other byte is kept, and what
+  wouldn't be read again as what was drawn isn't written). The app's `Document` makes that
+  an edit of the editor's text, saved a second after the last line. A change says which text
+  it was drawn on: where another program wrote the file meanwhile, both are kept, ours in
+  the editor and theirs in the file, and nothing is saved by itself until the person says
+  Save. One that can't be read, that a newer Excalidraw wrote, or that has a kind of element
+  this one doesn't know, isn't laid, so it is never written; its text is a press away. A link
+  in one is followed only when it is pressed, by the rules of a note's. On Windows and
+  Linux, where there is no such page yet, a drawing opens as its text and says so.
+- **New Drawing** makes one where the plugin's `data.json` says, called and started as the
+  plugin would (`Vault::make_drawing`), or in the folder whose menu it is in; that file is
+  read and never written. It is offered where a drawing can be laid.
+- **A drawing is a picture for elsewhere**: Copy Drawing as PNG and as SVG, and Export
+  Drawing… into a file that the person names. Excalidraw makes it from what is on the
+  canvas, light and on its own background; an SVG is copied as its text.
+- **A drawing in a note, or on a canvas's card, is its picture**, made by Excalidraw in that
+  page from the scene in its file (`drawings` in what the page is handed). It is loaded
+  when a note first has one.
 - **The graph is a view of its own at the right** (`graph.rs`, `graph_view.rs`), of the
   vault that the panel shows: the note in front and what is up to three links away, or
   the whole vault. The core lays it out off the interface's thread, and anew only when a
@@ -3380,7 +3402,8 @@ temporary folder. No test and no measurement opens a person's vault.
 - **The web view lies over everything GPUI draws**, so it is hidden while a menu,
   the palette or a sheet is over the window (`Workspace::is_covered`), and
   nothing is read for it meanwhile. It is there on a Mac; elsewhere the view says
-  so, and the scripts aren't in the program.
+  so, and the scripts aren't in the program. On a Mac they are 7 MB of it, Excalidraw and
+  its fonts 3.8 MB.
 - **Agents ask on the bridge** (`agents.rs`): `notes_search`, `notes_read`,
   `notes_base_query`, `notes_branch`, in Swift's words, and `notes_add` where
   `notes.agentWrites` is on. They have an index of their own, brought up to the
@@ -3389,15 +3412,23 @@ temporary folder. No test and no measurement opens a person's vault.
   path as written and as the disk has it; a note outside them, or one that says
   `agents: false`, is answered as one that isn't there and named in no list. A
   secret is masked. `notes_add` asks every time, and looks at the folder again
-  after the yes. A checkout's docs are never theirs.
+  after the yes. A checkout's docs are never theirs. `notes_draw` makes a new Excalidraw
+  drawing of an agent's boxes and arrows where `notes.agentDrawings` is on, in the folder of
+  the plugin or another, if that is open to agents. Excalidraw's page lays them out in a web
+  view that is never shown and is gone after it (`drawer.rs`); what looks like a secret is
+  masked before. It asks every time, with the words in it, which the Swift app doesn't: a
+  tool that asks nobody would have to be one of the bridge's `UNASKED`. It is offered on a
+  Mac only.
 
 `tests/page.rs` runs the real page in a web view that is never shown: it draws a
 note, an embed, a diagram, a formula and a picture, runs nothing that the note
 brings, says what is pressed, and goes on paper as a PDF. A base's page and a canvas's
-are asked the same way.
+are asked the same way, and Excalidraw's is drawn on: what the plugin's file becomes, what
+isn't laid, what an agent's skeletons are made into, and how long 5,000 elements take to be there.
 
-Not here yet: a link in Live Preview to a line of the checkout's code, drawings (one that is embedded, or on
-a canvas, too: its card has its name) and `notes_draw`.
+Not here yet: a link in Live Preview to a line of the checkout's code. A picture that the plugin keeps as a file of the vault, and only
+names in the drawing, is an empty frame on the canvas, as in the Swift app; its name stays
+in the file.
 
 ## A cluster's lists
 
@@ -7291,7 +7322,13 @@ and CI fails (`make rust-licenses CHECK=1`) when one is missing or out of date:
 - `pinned/<part>`: what isn't a crate. `pin` is a line that has to stand in
   `pin_file`: a new Ghostty, Zig, Rust or DuckDB asks for its texts to be
   looked at. `group` names its group ("Database" for DuckDB), else it is
-  "Terminal and runtime".
+  "Terminal and runtime". `pinned/excalidraw*` is what `Resources/notes/excalidraw`
+  holds: every npm package in the bundle, its fonts, and the two libraries in it
+  as WebAssembly. Packages of one project under one text are one part, which
+  names them in `packages`; a test compares those names with Excalidraw's lock
+  file, so a package that comes or goes is seen. Radix's packages and
+  `react-remove-scroll-bar` are published without a text: theirs are from the
+  default branch of their repositories, as their `note` says.
 
 cargo-about was tried in its place (0.9.3). For a crate without a text it fills
 in a blank one ("Copyright (c) <year> <copyright holders>"), it shows one

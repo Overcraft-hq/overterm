@@ -1,0 +1,9 @@
+name = "tslib"
+version = "2.9.1"
+license = "0BSD"
+url = "https://github.com/Microsoft/tslib"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="
+packages = ["tslib@2.9.1"]

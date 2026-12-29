@@ -14,7 +14,7 @@ use overterm_notes::index::Index;
 use overterm_notes::links::Resolver;
 use overterm_notes::parser::{self, Link, Note};
 use overterm_notes::vault::Kind;
-use overterm_notes::{base, names, query, sections};
+use overterm_notes::{base, drawing, names, query, sections};
 use serde_json::{Map, Value, json};
 
 /// The scheme everything the page shows comes by.
@@ -27,6 +27,25 @@ const CARDS: usize = 5_000;
 const NOTE_CARDS: usize = 200;
 /// Such a card's note is cut here, in letters.
 const LONGEST_CARD: usize = 50_000;
+
+/// The kinds of elements that this Excalidraw knows. It leaves out any other, which would be
+/// gone from the file with the first line that is drawn.
+const KNOWN: [&str; 14] = [
+    "rectangle",
+    "diamond",
+    "ellipse",
+    "arrow",
+    "line",
+    "draw",
+    "freedraw",
+    "text",
+    "image",
+    "frame",
+    "magicframe",
+    "iframe",
+    "embeddable",
+    "selection",
+];
 
 /// How the page looks.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -41,6 +60,45 @@ fn css(color: &Hsla) -> String {
     let Rgba { r, g, b, a } = (*color).into();
     let [r, g, b] = [r, g, b].map(|it| (it * 255.0).round());
     format!("rgba({r},{g},{b},{a:.3})")
+}
+
+/// The script that lays a scene on the canvas and answers why it couldn't, if so.
+pub fn on_canvas(
+    text: &str,
+    is_markdown: bool,
+    saves: drawing::Encoding,
+    is_dark: bool,
+) -> Option<String> {
+    let read = drawing::Drawing::parse(text, is_markdown)?;
+    let asked = json!({
+        "scene": read.scene(),
+        "encoding": read.encoding().name(),
+        // A plain one is JSON alone.
+        "saveAs": if is_markdown { saves } else { drawing::Encoding::Json }.name(),
+        "dark": is_dark,
+    });
+    let known = json!(KNOWN);
+    Some(format!(
+        r#"((asked) => {{
+  try {{
+    const scene = DrawingFile.read(asked.scene, asked.encoding);
+    if (!scene || !Array.isArray(scene.elements)) return "it has no elements";
+    if (scene.version > 2) return "it is of a newer Excalidraw";
+    const other = scene.elements.find((it) => !{known}.includes(it?.type));
+    if (other !== undefined) return `it has a “${{other?.type}}”, which this Excalidraw doesn’t know`;
+    OT.load(asked);
+    return null;
+  }} catch (error) {{
+    return String(error.message || error);
+  }}
+}})({asked})"#
+    ))
+}
+
+/// The script that makes a scene of what an agent gave, on no canvas: its scene, its texts
+/// and how many elements it has.
+pub fn converted(elements: &Value, saves: drawing::Encoding) -> String {
+    format!("OT.convert({elements}, {:?})", saves.name())
 }
 
 /// A note as it is drawn.
@@ -166,7 +224,11 @@ impl Drawing<'_> {
                     kind => named(kind),
                 });
                 drawn["page"] = json!(anchor.and_then(canvas::page));
-                if Kind::of(&path) == Kind::Note
+                if self.is_drawing(&path) && *notes < NOTE_CARDS {
+                    // Its picture says more of it than its text.
+                    *notes += 1;
+                    drawn["card"] = self.on_card(&format!("![[{path}]]"));
+                } else if Kind::of(&path) == Kind::Note
                     && *notes < NOTE_CARDS
                     && let Some(whole) = (self.reads)(&path)
                 {
@@ -224,8 +286,7 @@ impl Drawing<'_> {
             "properties": note.properties.iter().map(shown).collect::<Vec<_>>(),
             "links": found.links,
             "embeds": found.embeds,
-            // Excalidraw's scenes: its scripts aren't in this app yet.
-            "drawings": {},
+            "drawings": found.drawings,
             "queries": queries,
             "bases": found.bases,
             "vault": vault_url(""),
@@ -253,11 +314,33 @@ impl Drawing<'_> {
                 continue;
             };
             match Kind::of(path) {
+                Kind::Drawing | Kind::Note if self.embed_drawing(link, path, found) => {}
                 Kind::Base => self.embed_base(link, path, found),
                 Kind::Note => self.embed(link, path, depth, found),
                 _ => {}
             }
         }
+    }
+
+    fn is_drawing(&self, path: &str) -> bool {
+        drawing::is_drawing(path, self.index.note(path))
+    }
+
+    /// The scene of a drawing, which the page makes a picture of. False: the file is none.
+    fn embed_drawing(&self, link: &Link, path: &str, found: &mut Found) -> bool {
+        if found.drawings.contains_key(&link.target) {
+            return true;
+        }
+        if !self.is_drawing(path) {
+            return false;
+        }
+        let text = (self.reads)(path);
+        let read =
+            text.as_deref().and_then(|it| drawing::Drawing::parse(it, Kind::is_markdown(path)));
+        let Some(read) = read else { return false };
+        let scene = json!({ "scene": read.scene(), "encoding": read.encoding().name() });
+        found.drawings.insert(link.target.clone(), scene);
+        true
     }
 
     fn embed_base(&self, link: &Link, path: &str, found: &mut Found) {
@@ -311,6 +394,8 @@ struct Found {
     links: BTreeMap<String, Value>,
     embeds: BTreeMap<String, String>,
     bases: BTreeMap<String, Value>,
+    /// Excalidraw's scenes, by what names them.
+    drawings: BTreeMap<String, Value>,
     /// The notes shown whole.
     seen: HashSet<String>,
 }

@@ -1,0 +1,9 @@
+name = "png-chunks-extract"
+version = "1.0.0"
+license = "MIT"
+url = "https://github.com/hughsk/png-chunks-extract"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-ZiVwF5EJ0DNZyzAqld8BP1qyJBaGOFaq9zl579qfbkcmOwWLLO4I9L8i2O4j3HkI6/35i0nKG2n+dZplxiT89Q=="
+packages = ["png-chunks-extract@1.0.0"]

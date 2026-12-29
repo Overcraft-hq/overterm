@@ -1,0 +1,9 @@
+name = "roughjs"
+version = "4.6.4"
+license = "MIT"
+url = "https://github.com/pshihn/rough"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-s6EZ0BntezkFYMf/9mGn7M8XGIoaav9QQBCnJROWB3brUWQ683Q2LbRD/hq0Z3bAJ/9NVpU/5LpiTWvQMyLDhw=="
+packages = ["roughjs@4.6.4"]

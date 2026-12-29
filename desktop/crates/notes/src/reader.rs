@@ -1,4 +1,5 @@
-//! The reading view: a note, a base or a canvas as Obsidian shows it, drawn by the app's own page
+//! The reading view: a note, a base or a canvas as Obsidian shows it, and a drawing on
+//! Excalidraw's canvas (`drawn.rs`), drawn by the app's own page
 //! (`Resources/notes`) in the system's web view. What is drawn is the text as
 //! the editor holds it; the page goes nowhere and loads nothing but the app's
 //! files and the vault's (`serve`), and what is pressed in it is said here.
@@ -10,7 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use futures::StreamExt as _;
-use futures::channel::mpsc;
+use futures::channel::{mpsc, oneshot};
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
     KeyDownEvent, Render, SharedString, Subscription, Task, Window, canvas, div, prelude::*, px,
@@ -22,11 +23,12 @@ use overterm_notes::index::Index;
 use overterm_notes::live::To;
 use overterm_notes::parser;
 use overterm_notes::vault::{Kind, Vault, title};
-use overterm_webview::{Own, Place, WebView, quoted};
+use overterm_webview::{Answer, Own, Place, WebView, quoted};
 use overterm_window::Workspace;
 use serde_json::Value;
 
 use crate::book::{Book, lets_go};
+use crate::drawn::{self, Board, Picture};
 use crate::finding::{FindNext, FindPrevious, Finding, PLACE};
 use crate::hub::Notes;
 use crate::links::{self, Goes};
@@ -53,17 +55,22 @@ pub enum ReaderEvent {
     Open(PathBuf),
     /// The notes that have it are listed.
     Tag(String),
+    /// Something was drawn on the file's text `over`, which with that is `text`.
+    Drawn { over: Arc<str>, text: Arc<str> },
 }
 
 pub struct Reader {
     hub: Entity<Notes>,
     file: PathBuf,
+    /// A base and a canvas have a page of their own: a base's views, run over the vault,
+    /// and a canvas's cards on their plane; a drawing has Excalidraw.
+    pub(crate) kind: Kind,
     pub(crate) look: Look,
     /// Nothing until the editor has read the file.
-    text: Option<Arc<str>>,
+    pub(crate) text: Option<Arc<str>>,
     book: Option<(Entity<Book>, Subscription)>,
     pub(crate) focus: FocusHandle,
-    is_hidden: bool,
+    pub(crate) is_hidden: bool,
     /// Something of the window's lies over it.
     is_covered: bool,
     pub(crate) view: Option<Rc<WebView>>,
@@ -72,9 +79,11 @@ pub struct Reader {
     /// Which laying of the view is the last one.
     laid: Rc<Cell<u64>>,
     /// The page can be asked to draw.
-    is_ready: bool,
+    pub(crate) is_ready: bool,
     /// It has drawn once: before that it is blank.
-    is_drawn: bool,
+    pub(crate) is_drawn: bool,
+    /// What a drawing's page has.
+    pub(crate) board: Board,
     /// What is drawn, or will be once the page is ready, and of which text.
     drawing: Option<(Arc<str>, Arc<str>)>,
     /// Its text is none that can be drawn.
@@ -83,11 +92,13 @@ pub struct Reader {
     is_behind: bool,
     /// Goes on paper once it is drawn: to where the person says there, or into this file.
     printing: Option<Option<PathBuf>>,
+    /// The pictures asked of a drawing, until it is on its canvas.
+    pub(crate) pictures: Vec<Picture>,
     /// Gone to once it is drawn.
     anchor: Option<String>,
     pub(crate) finding: Option<Finding>,
     /// What didn't work, until something else is done.
-    failed: Option<SharedString>,
+    pub(crate) failed: Option<SharedString>,
     making: Option<Task<()>>,
     hearing: Option<Task<()>>,
     polling: Option<Task<()>>,
@@ -132,11 +143,13 @@ impl Reader {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let kind = Kind::of(&file.to_string_lossy());
         let hears = cx.observe(&hub, |this, _, cx| this.choose_book(cx));
         lets_go(cx, |this| this.book.as_ref().map(|it| it.0.clone()));
         let mut this = Self {
             hub,
             file,
+            kind,
             look,
             text: None,
             book: None,
@@ -148,10 +161,12 @@ impl Reader {
             laid: Rc::default(),
             is_ready: false,
             is_drawn: false,
+            board: Board::default(),
             drawing: None,
             is_unread: false,
             is_behind: false,
             printing: None,
+            pictures: Vec::new(),
             anchor: None,
             finding: None,
             failed: None,
@@ -170,6 +185,13 @@ impl Reader {
         this
     }
 
+    /// The same for a file whose text is a drawing's, though its name says a note.
+    #[must_use]
+    pub fn of_drawing(mut self) -> Self {
+        self.kind = Kind::Drawing;
+        self
+    }
+
     // The window.
 
     /// It is about to be another window's: the system's view is this one's.
@@ -178,6 +200,8 @@ impl Reader {
         (self.covers, self.left) = (None, None);
         (self.is_ready, self.is_drawn, self.is_covered) = (false, false, false);
         self.printing = None;
+        self.pictures.clear();
+        self.wipe();
     }
 
     pub fn enter_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -207,9 +231,10 @@ impl Reader {
     fn make_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (said, mut heard) = mpsc::unbounded::<String>();
         let root = self.root.clone();
-        let page = match self.kind() {
+        let page = match self.kind {
             Kind::Base => serve::BASE,
             Kind::Canvas => serve::CANVAS,
+            Kind::Drawing => serve::DRAW,
             _ => serve::PAGE,
         };
         let own = Own {
@@ -218,10 +243,10 @@ impl Reader {
                 let root = root.lock().unwrap_or_else(PoisonError::into_inner).clone();
                 serve::serve(asked, root.as_deref())
             }),
-            hears: "note",
+            hears: if self.is_drawing() { "draw" } else { "note" },
             said,
             goes: Rc::new(move |going| serve::goes(page, going)),
-            is_enlarged: self.kind() == Kind::Note,
+            is_enlarged: self.kind == Kind::Note,
         };
         let Some(view) = WebView::own(window, own) else { return };
         self.hearing = Some(cx.spawn_in(window, async move |this, cx| {
@@ -250,6 +275,16 @@ impl Reader {
                     if has_it && !this.focus.is_focused(window) {
                         window.focus(&this.focus, cx);
                     }
+                    // A drawing's keys are its page's: Excalidraw has one for each tool.
+                    if !has_it
+                        && this.board.text.is_some()
+                        && this.focus.is_focused(window)
+                        && window.is_window_active()
+                        && !this.is_covered
+                        && let Some(view) = &this.view
+                    {
+                        view.focus();
+                    }
                 });
                 if read.is_none() {
                     return;
@@ -259,12 +294,6 @@ impl Reader {
     }
 
     // What it shows.
-
-    /// A base and a canvas have a page of their own: a base's views, run over the
-    /// vault, and a canvas's cards on their plane.
-    pub(crate) fn kind(&self) -> Kind {
-        Kind::of(&self.file.to_string_lossy())
-    }
 
     pub fn file(&self) -> &Path {
         &self.file
@@ -279,6 +308,8 @@ impl Reader {
         self.failed = None;
         if hidden {
             self.let_go(cx);
+            // What was drawn last belongs to the text, which is shown now.
+            self.flush(cx).detach();
             (self.making, self.printing) = (None, None);
         } else {
             if self.view.is_none() {
@@ -301,6 +332,9 @@ impl Reader {
     pub fn set_look(&mut self, look: Look, cx: &mut Context<Self>) {
         if self.look != look {
             self.look = look;
+            if self.board.text.is_some() {
+                self.run(format!("OT.theme({})", self.look.is_dark));
+            }
             self.color_find(cx);
             self.draw(cx);
             cx.notify();
@@ -317,7 +351,7 @@ impl Reader {
 
     #[cfg(test)]
     pub(crate) fn is_unread(&self) -> bool {
-        self.is_unread
+        self.is_unread || self.board.refused.is_some()
     }
 
     #[cfg(test)]
@@ -348,7 +382,9 @@ impl Reader {
             if let Some(book) = wanted {
                 let hears = cx.observe(&book, |this, _, cx| this.draw(cx));
                 let (id, root) = (cx.entity_id(), book.read(cx).root().to_owned());
-                *self.root.lock().unwrap_or_else(PoisonError::into_inner) = Some(root);
+                // A drawing's file has all of its pictures in it.
+                let root = (!self.is_drawing()).then_some(root);
+                *self.root.lock().unwrap_or_else(PoisonError::into_inner) = root;
                 self.book = Some((book.clone(), hears));
                 book.update(cx, |it, cx| it.show(id, true, cx));
             }
@@ -358,7 +394,7 @@ impl Reader {
     }
 
     /// The vault as it was last read, and what it calls the note.
-    fn known(&self, cx: &App) -> Option<(Arc<Vault>, Arc<Index>, String)> {
+    pub(crate) fn known(&self, cx: &App) -> Option<(Arc<Vault>, Arc<Index>, String)> {
         links::known(&self.book.as_ref()?.0, &self.file, cx)
     }
 
@@ -366,6 +402,9 @@ impl Reader {
     fn draw(&mut self, cx: &mut Context<Self>) {
         if self.is_hidden {
             return;
+        }
+        if self.is_drawing() {
+            return self.bring(cx);
         }
         let Some(((vault, index, path), text)) = self.known(cx).zip(self.text.clone()) else {
             return cx.notify();
@@ -418,7 +457,7 @@ impl Reader {
 
     fn go_to_anchor(&mut self, _: &mut Context<Self>) {
         // Only a note has headings.
-        if let Some(anchor) = self.anchor.take().filter(|_| self.kind() == Kind::Note) {
+        if let Some(anchor) = self.anchor.take().filter(|_| self.kind == Kind::Note) {
             self.run(format!("OT.scrollToAnchor({})", quoted(&anchor)));
         }
     }
@@ -452,12 +491,16 @@ impl Reader {
     }
 
     pub(crate) fn run(&mut self, script: String) {
-        if let Some(view) = &self.view {
-            // Its answer is nobody's.
-            drop(view.evaluate(&script));
-        }
+        // Its answer is nobody's.
+        drop(self.ask_page(script));
+    }
+
+    /// None where there is no page.
+    pub(crate) fn ask_page(&mut self, script: String) -> Option<oneshot::Receiver<Answer>> {
+        let answer = self.view.as_ref().map(|it| it.evaluate(&script));
         #[cfg(test)]
         self.ran.push(script);
+        answer
     }
 
     // What the page says.
@@ -469,14 +512,21 @@ impl Reader {
         if said.contains_key("ready") {
             // Also when WebKit had to load it once more.
             self.is_ready = true;
+            if self.is_drawing() {
+                self.wipe();
+                return self.bring(cx);
+            }
             return self.ask_to_draw();
+        }
+        if self.is_drawing() {
+            return self.heard_of_drawing(&said, cx);
         }
         if said.contains_key("rendered") {
             // The whole note; its diagrams and bases tell of themselves later.
             if said.len() == 1 || said.contains_key("baseRows") || said.contains_key("canvas") {
                 (self.is_drawn, self.is_behind) = (true, false);
                 self.go_to_anchor(cx);
-                if self.kind() != Kind::Base && self.hub.read(cx).wishes.loads {
+                if self.kind != Kind::Base && self.hub.read(cx).wishes.loads {
                     self.run("OT.loadRemoteImages()".into());
                 }
                 self.print_drawn(cx);
@@ -520,7 +570,7 @@ impl Reader {
     }
 
     fn tick(&mut self, line: usize, cx: &mut Context<Self>) {
-        let drawing = self.drawing.as_ref().filter(|_| self.kind() == Kind::Note);
+        let drawing = self.drawing.as_ref().filter(|_| self.kind == Kind::Note);
         let Some((_, text)) = drawing else { return };
         let tasks = parser::parse(text).tasks;
         match tasks.into_iter().find(|it| it.line == line) {
@@ -543,7 +593,7 @@ impl Reader {
     }
 
     /// A link of the note.
-    fn follow(&mut self, to: &To, cx: &mut Context<Self>) {
+    pub(crate) fn follow(&mut self, to: &To, cx: &mut Context<Self>) {
         let Some((book, _)) = &self.book else { return };
         let goes = links::goes(book, &self.file, to, cx);
         cx.spawn(async move |this, cx| {
@@ -559,7 +609,7 @@ impl Reader {
         }
     }
 
-    fn go(&mut self, goes: Goes, cx: &mut Context<Self>) {
+    pub(crate) fn go(&mut self, goes: Goes, cx: &mut Context<Self>) {
         match goes {
             Goes::Here(anchor) => anchor.iter().for_each(|it| self.go_to(it, cx)),
             Goes::Note { file, anchor } => cx.emit(ReaderEvent::Read { file, anchor }),
@@ -596,10 +646,16 @@ impl Reader {
     fn key(&mut self, event: &KeyDownEvent, window: &Window, cx: &mut Context<Self>) {
         let key = &event.keystroke;
         let held = key.modifiers;
-        if self.view.is_none() || !self.focus.is_focused(window) || held.control || held.alt {
+        // Until a drawing's page has the keyboard, its keys are nobody's.
+        if self.view.is_none()
+            || self.is_drawing()
+            || !self.focus.is_focused(window)
+            || held.control
+            || held.alt
+        {
             return;
         }
-        if self.kind() == Kind::Canvas {
+        if self.kind == Kind::Canvas {
             if let Some(script) = plane::on_canvas(&key.key).filter(|_| !held.platform) {
                 self.run(script);
                 cx.stop_propagation();
@@ -633,10 +689,13 @@ impl Reader {
             return Some(format!("The vault can’t be read: {why}").into());
         }
         if !WebView::is_supported() {
-            return Some(ELSEWHERE.into());
+            return Some(if self.is_drawing() { drawn::ELSEWHERE } else { ELSEWHERE }.into());
         }
         if self.view.is_none() {
             return Some("The page couldn’t be made.".into());
+        }
+        if let Some((_, why)) = &self.board.refused {
+            return Some(why.clone());
         }
         if self.is_unread {
             return Some(NO_CANVAS.into());

@@ -8,11 +8,13 @@ use gpui::{App, Context, Window};
 use overterm_agents::brief::Brief;
 use overterm_git::program::{Git, GitError};
 use overterm_git::review::Source;
+use overterm_notes::drawing;
 use overterm_notes::vault::{Kind, title};
 use overterm_platform::Folder;
 use overterm_platform::process::Cancel;
 use overterm_webview::WebView;
 
+use crate::drawn::{Format, Picture};
 use crate::panel::{Shown, Written};
 
 const NO_NOTE: &str = "Open a note first: it is about the one in front.";
@@ -77,6 +79,49 @@ impl Shown {
         .detach();
     }
 
+    /// The drawing in front, by what its text says as it is open.
+    fn front_drawing(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<String> {
+        let written = self.window.upgrade().and_then(|it| (self.files.reads)(it.read(cx), cx));
+        let path = self.front_note(cx).zip(written);
+        let path = path.filter(|(path, it)| drawing::is_drawn(path, &it.text)).map(|it| it.0);
+        let why = match path {
+            Some(path) if WebView::is_supported() => return Some(path),
+            Some(_) => "A drawing is made into a picture on a Mac only, for now.",
+            None => "Open a drawing first: it is about the one in front.",
+        };
+        self.tell(why.to_owned(), window, cx);
+        None
+    }
+
+    pub fn copy_drawing(&mut self, format: Format, window: &mut Window, cx: &mut Context<Self>) {
+        if self.front_drawing(window, cx).is_some() {
+            self.picture(Picture::Clipboard(format), window, cx);
+        }
+    }
+
+    fn picture(&self, to: Picture, window: &mut Window, cx: &mut Context<Self>) {
+        let pictures = self.files.pictures.clone();
+        self.ask(window, cx, move |it, window, cx| pictures(it, to, window, cx));
+    }
+
+    /// As the file that the person says: an SVG by its name's ending, else a PNG.
+    pub fn export_drawing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = self.front_drawing(window, cx) else { return };
+        let name = format!("{}.png", title(&path));
+        let folder = self.hub.read(cx).platform.folders().path(Folder::Home).join("Downloads");
+        let asked = cx.prompt_for_new_path(&folder, Some(&name));
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(to))) = asked.await else { return };
+            let _ = this.update_in(cx, |this, window, cx| {
+                // Another may have come in front while it was asked.
+                if this.front_note(cx).as_ref() == Some(&path) {
+                    this.picture(Picture::File(to), window, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
     /// What the last commits changed in the note in front, on the review page. What isn't
     /// committed isn't in it. Git is only read.
     pub fn show_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -107,7 +152,9 @@ impl Shown {
     /// anything goes. The folders that agents may read themselves don't matter here: it is
     /// the person who presses, for this note alone.
     pub fn ask_about_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(path) = self.front_note(cx) else {
+        // A drawing's text is mostly its scene, packed: it would tell an agent nothing.
+        let path = self.front_note(cx).filter(|it| Kind::of(it) != Kind::Drawing);
+        let Some(path) = path else {
             return self.tell(NO_NOTE.to_owned(), window, cx);
         };
         let workspace = self.window.upgrade();

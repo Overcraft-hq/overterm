@@ -321,6 +321,12 @@ impl Shown {
         let folder =
             Self::item("New Folder…", |it, w, cx| it.ask_new_folder(String::new(), w, cx), cx);
         entries.push(folder.into());
+        if crate::can_draw() {
+            entries.insert(
+                1,
+                Self::item("New Drawing", |it, w, cx| it.new_drawing(None, w, cx), cx).into(),
+            );
+        }
         self.open_menu(entries, at, window, cx);
     }
 
@@ -343,7 +349,7 @@ impl Shown {
             Some(line) => names::folder(&line.path).to_owned(),
             None => String::new(),
         };
-        let (note, new) = (folder.clone(), folder);
+        let (note, new, drawing) = (folder.clone(), folder.clone(), folder);
         let mut entries: Vec<Entry> = vec![
             Self::item(
                 "New Note…",
@@ -354,6 +360,12 @@ impl Shown {
             Self::item("New Folder…", move |it, w, cx| it.ask_new_folder(new.clone(), w, cx), cx)
                 .into(),
         ];
+        if crate::can_draw() {
+            let new = move |it: &mut Self, w: &mut Window, cx: &mut Context<Self>| {
+                it.new_drawing(Some(drawing.clone()), w, cx);
+            };
+            entries.insert(1, Self::item("New Drawing", new, cx).into());
+        }
         let Some(line) = line else { return entries };
         entries.push(Entry::Line);
         let book = book.read(cx);
@@ -447,6 +459,31 @@ impl Shown {
             let wanted = Wanted { title: "New Note", about, name, button: "Create" };
             (Naming::Note { folder, template }, wanted)
         });
+    }
+
+    /// Makes an empty one and opens it: in `folder`, or where Excalidraw's plugin is told to
+    /// put them, called as it calls them. Its name isn't asked for, for the plugin has one.
+    pub fn new_drawing(
+        &mut self,
+        folder: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(vault) = self.vault(window, cx) else { return };
+        let made = cx
+            .background_executor()
+            .spawn(async move { vault().make_drawing(folder.as_deref(), &ZonedDateTime::now()) });
+        cx.spawn_in(window, async move |this, cx| {
+            let made = made.await;
+            here::update(&this, cx, |this, window, cx| match made {
+                Ok(path) => {
+                    this.read_again(cx);
+                    this.open(&path, window, cx);
+                }
+                Err(why) => this.fail(why, cx),
+            });
+        })
+        .detach();
     }
 
     pub fn ask_new_folder(&mut self, folder: String, window: &mut Window, cx: &mut Context<Self>) {

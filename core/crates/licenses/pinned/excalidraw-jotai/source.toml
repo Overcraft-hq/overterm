@@ -1,0 +1,9 @@
+name = "jotai"
+version = "2.11.0"
+license = "MIT"
+url = "https://github.com/pmndrs/jotai"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-zKfoBBD1uDw3rljwHkt0fWuja1B76R7CjznuBO+mSX6jpsO1EBeWNRKpeaQho9yPI/pvCv4recGfgOXGxwPZvQ=="
+packages = ["jotai@2.11.0"]

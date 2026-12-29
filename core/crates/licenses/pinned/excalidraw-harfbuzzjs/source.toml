@@ -1,0 +1,10 @@
+# Not in the lock file: Excalidraw's release carries it as WebAssembly, with this notice.
+name = "harfbuzzjs"
+version = "0.3.6"
+license = "MIT AND Apache-2.0"
+url = "https://github.com/harfbuzz/harfbuzzjs"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-6i5Gt7IDTOH//qa0Z315Ly5iVRhjWpu2whrlQFqkuwrkKUWgRsMk0P5qdE7bpyDpai7jeLeWYkyj1eVAfni1lw=="
+note = "Compiled into Excalidraw 0.18.1."

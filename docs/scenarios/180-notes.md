@@ -59,8 +59,13 @@ Sorted: kept 171 · kept (window) 0 · unit 79 · unit, to write 0 · dropped 1
 
 | Part (Swift) | Checks | Sorted | Where, or why |
 |---|---|---|---|
+| `drawingScenario` (E2ERunner+Drawing) | 1 | unit | check 4 (New Drawing opens as one): `overterm-notes-view src/tests/panel.rs::a_new_drawing_is_where_the_plugin_has_them` |
 | `drawingScenario` (E2ERunner+Drawing) | 5 | unit | checks 3, 5, 11, 18, 20 (made as the plugin would, written back, an agent's labels, never over one): `overterm-notes tests/drawings.rs::a_drawing_is_made_as_the_plugin_would`, `overterm-notes tests/drawings.rs::the_plugins_settings_are_read_and_its_defaults_without_it`, `overterm-notes tests/drawings.rs::a_change_keeps_everything_else`, `overterm-notes tests/drawings.rs::skeletons_are_boxes_with_links_and_bound_arrows`, `overterm-notes tests/vault.rs::nothing_there_is_written_over` |
-| `drawingScenario` (E2ERunner+Drawing) | 16 | kept | Excalidraw on screen, export, copy, redraw, opening: `notes::drawing` |
+| `drawingScenario` (E2ERunner+Drawing) | 3 | unit | checks 10, 12, 16 (drawn on and saved, opened as a drawing again, drawn anew): `overterm-app src/document.rs::what_is_drawn_is_saved`, `overterm-app src/document.rs::nothing_is_drawn_over_anothers`, `overterm-notes-view src/tests/reader.rs::a_drawing_is_drawn_on` |
+| `drawingScenario` (E2ERunner+Drawing) | 2 | unit | checks 14–15 (exported, copied): `overterm-notes-view src/tests/reader.rs::a_drawing_is_made_into_a_picture`, `overterm-notes-view src/tests/about.rs::the_drawing_in_front_is_made_into_a_picture` |
+| `drawingScenario` (E2ERunner+Drawing) | 2 | unit | checks 17 and 19 (an agent's is a new drawing, and is opened): `overterm-notes-view src/tests/agents.rs::an_agents_drawing_is_a_new_file_the_person_said_yes_to` |
+| `drawingScenario` (E2ERunner+Drawing) | 1 | unit | check 21 (a note that embeds one shows its picture): `overterm-notes-view src/tests/page.rs::a_drawing_in_a_note_is_handed_as_its_scene`, and `tests/page.rs` there draws it |
+| `drawingScenario` (E2ERunner+Drawing) | 7 | kept | the rest: Excalidraw on screen, and in the tree (`overterm-notes-view tests/page.rs` asks the page itself): `notes::drawing` |
 | `agentNoteChecks` (E2ERunner+AgentNotes) | 2 | unit | checks 8 and 10 (headed, the secret masked; Don't writes nothing): `overterm-notes tests/made.rs::an_addition_says_who_and_no_secret`, `overterm-notes tests/made.rs::an_addition_is_asked_about_and_never_over_a_note` |
 | `agentNoteChecks` (E2ERunner+AgentNotes) | 8 | kept | the tool off by default, the card, Allow, the index: `notes::drawing` |
 | `checkDrawingFits` (E2ERunner+Drawing) | 2 | kept | `notes::drawing` |

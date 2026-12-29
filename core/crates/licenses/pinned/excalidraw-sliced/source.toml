@@ -1,0 +1,9 @@
+name = "sliced"
+version = "1.0.1"
+license = "MIT"
+url = "https://github.com/aheckmann/sliced"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-VZBmZP8WU3sMOZm1bdgTadsQbcscK0UM8oKxKVBs4XAhUo2Xxzm/OFMGBkPusxw9xL3Uy8LrzEqGqJhclsr0yA=="
+packages = ["sliced@1.0.1"]

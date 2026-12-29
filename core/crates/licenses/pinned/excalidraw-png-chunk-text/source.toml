@@ -1,0 +1,9 @@
+name = "png-chunk-text"
+version = "1.0.0"
+license = "MIT"
+url = "https://github.com/hughsk/png-chunk-text"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-DEROKU3SkkLGWNMzru3xPVgxyd48UGuMSZvioErCure6yhOc/pRH2ZV+SEn7nmaf7WNf3NdIpH+UTrRdKyq9Lw=="
+packages = ["png-chunk-text@1.0.0"]

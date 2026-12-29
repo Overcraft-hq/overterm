@@ -1,0 +1,9 @@
+name = "perfect-freehand"
+version = "1.2.0"
+license = "MIT"
+url = "https://github.com/steveruizok/perfect-freehand"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-h/0ikF1M3phW7CwpZ5MMvKnfpHficWoOEyr//KVNTxV4F6deRK1eYMtHyBKEAKFK0aXIEUK9oBvlF6PNXMDsAw=="
+packages = ["perfect-freehand@1.2.0"]
