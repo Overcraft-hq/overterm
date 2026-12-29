@@ -80,6 +80,17 @@ impl PullRequests {
         self.bring(window, cx);
     }
 
+    /// The one that the pane shows: its checkout and its number, where it is one of the
+    /// checkout's own repository.
+    pub fn shown(&self, cx: &App) -> Option<(PathBuf, u64)> {
+        self.0.read(cx).shown_own()
+    }
+
+    /// Something was sent to a pull request from elsewhere in the window.
+    pub fn read_again(&self, cx: &mut App) {
+        self.0.update(cx, |it, cx| it.refresh(cx));
+    }
+
     fn bring(&self, window: &mut Window, cx: &mut App) {
         let workspace = self.0.read(cx).workspace.clone();
         window.defer(cx, move |window, cx| {

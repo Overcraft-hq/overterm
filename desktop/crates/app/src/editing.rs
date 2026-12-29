@@ -460,6 +460,7 @@ fn notes(
         platform: launch.platform.clone(),
         chooses: Rc::new(chooses),
         git: Git::new(&launch.processes, &launch.platform.environment()),
+        asks: overterm_notes_view::Asks::find(&launch.processes, &launch.platform.environment()),
         checkouts: Rc::new(crate::host::checkouts),
         open: Rc::new(crate::host::open_text),
     };

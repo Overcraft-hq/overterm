@@ -24,6 +24,7 @@ use overterm_window::BranchNote;
 
 use crate::book::Book;
 use crate::links::{self, Goes, Looking};
+use crate::reviewed::Asks;
 
 /// Where the texts from before a change are kept, in Overterm's own folder.
 const CHANGES: &str = "NoteChanges";
@@ -42,6 +43,8 @@ pub struct Ground {
     pub chooses: Chooses,
     /// Asked which branch a tab is on; none where there is no git.
     pub git: Option<Git>,
+    /// GitHub, for a pull request's review note; none where there is no `gh`.
+    pub asks: Option<Asks>,
     /// The checkouts that are open, the nearest to what is in front first.
     pub checkouts: Checkouts,
     /// A file's text where it is open, saved or not.
@@ -77,6 +80,7 @@ pub struct Notes {
     pub(crate) platform: Platform,
     chooses: Chooses,
     pub(crate) git: Option<Git>,
+    pub(crate) asks: Option<Asks>,
     checkouts: Checkouts,
     pub(crate) open: Open,
     pub(crate) wishes: Wishes,
@@ -91,13 +95,14 @@ pub struct Notes {
 
 impl Notes {
     pub fn new(ground: Ground, cx: &mut App) -> Entity<Self> {
-        let Ground { platform, chooses, git, checkouts, open } = ground;
+        let Ground { platform, chooses, git, asks, checkouts, open } = ground;
         let (wishes, vault, docs) = (Wishes::default(), None, Vec::new());
         let (branches, net) = (None, None);
         cx.new(|_| Self {
             platform,
             chooses,
             git,
+            asks,
             checkouts,
             open,
             wishes,

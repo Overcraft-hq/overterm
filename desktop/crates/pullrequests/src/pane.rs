@@ -523,6 +523,14 @@ impl PullRequestPane {
         self.detail.as_ref().map(|it| it.summary.number)
     }
 
+    /// What is shown of the checkout's own repository. A pane out of sight may have an old one.
+    pub fn shown_own(&self) -> Option<(PathBuf, u64)> {
+        let is_own = self.picked.as_ref().is_none_or(|it| it.1.is_none());
+        let is_seen = self.is_shown && self.mode == Mode::Branch && is_own;
+        let number = self.number().filter(|_| is_seen)?;
+        Some((self.front.clone()?, u64::try_from(number).ok()?))
+    }
+
     /// A write, asked first over the window; sent as the person.
     pub fn ask_write(&mut self, write: Write, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(problem) = write.problem() {

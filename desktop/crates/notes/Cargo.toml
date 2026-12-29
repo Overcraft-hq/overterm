@@ -19,6 +19,7 @@ overterm-bridge = { path = "../../../core/crates/bridge" }
 overterm-editor = { path = "../editor" }
 overterm-field = { path = "../field" }
 overterm-git = { path = "../../../core/crates/git" }
+overterm-github = { path = "../../../core/crates/github" }
 overterm-layout = { path = "../../../core/crates/layout" }
 overterm-masking = { path = "../../../core/crates/masking" }
 overterm-net = { path = "../../../core/crates/net" }

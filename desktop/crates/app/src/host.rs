@@ -37,7 +37,7 @@ use overterm_kubernetes::{KUBERNETES, KUBERNETES_RAIL, Kubernetes, KubernetesRai
 use overterm_layout::{
     Aside, FilePlace, Opening, PaneId, SavedAgent, SavedPin, Session, Sidebar, TabId,
 };
-use overterm_notes_view::{GRAPH, GraphPanel, NOTES, NotesPanel, OpenFiles, Written};
+use overterm_notes_view::{GRAPH, GraphPanel, NOTES, NotesPanel, OpenFiles, Pull, Pulls, Written};
 use overterm_overgit::{OVERGIT, Overgit};
 use overterm_platform::Folder;
 use overterm_pullrequests::{PULL_REQUEST, PullRequests};
@@ -448,6 +448,15 @@ impl Host for Editing {
         let notes = NotesPanel::new(self.notes.clone(), open, window, cx);
         let reviews = review.clone();
         notes.on_review(move |root, source, window, cx| reviews.open(root, source, window, cx), cx);
+        let (pulls, sent) = (pull_requests.clone(), pull_requests.clone());
+        let pulls = Pulls {
+            shown: Rc::new(move |cx| {
+                let (checkout, number) = pulls.shown(cx)?;
+                Some(Pull { checkout, number })
+            }),
+            sent: Rc::new(move |cx| sent.read_again(cx)),
+        };
+        notes.on_pull_request(pulls, cx);
         let graph = GraphPanel::new(&notes, window, cx);
         let around = Rc::new(crate::terraform::Beside(self.settings.clone()));
         let plans = Plans::new(&self.terraform, around, cx);

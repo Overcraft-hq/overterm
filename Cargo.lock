@@ -6384,6 +6384,7 @@ dependencies = [
  "overterm-editor",
  "overterm-field",
  "overterm-git",
+ "overterm-github",
  "overterm-layout",
  "overterm-masking",
  "overterm-net",

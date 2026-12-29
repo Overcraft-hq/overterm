@@ -135,7 +135,7 @@ impl Shown {
     }
 
     /// The person's vault; without one the panel says so, and offers one.
-    fn place(
+    pub(crate) fn place(
         &mut self,
         window: &Window,
         cx: &mut Context<Self>,

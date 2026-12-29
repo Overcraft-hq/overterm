@@ -3381,6 +3381,11 @@ temporary folder. No test and no measurement opens a person's vault.
   and changed files, and the agent's own log's cost to a new note under `Sessions`, with a line
   in the branch's note. Nothing a terminal printed is in it, and tokens are masked. What git or
   the log doesn't say is said to be unknown, never nothing.
+- **A pull request's review note** (`reviewed`): made from what the person's own `gh` says of
+  the one that the window's pane shows, else of the branch's, and never written again once it
+  is there. **Post Review Note as a Comment…** is asked every time with all that is sent. It is
+  sent by the link in the note, once the checkout's repository has that number at that link; what
+  is typed while the question stands isn't sent, and tokens are masked before it is shown.
 - **An agent is asked about the note in front** (`about.rs`) as about anything else, by
   `Workspace::ask_agent`: its text as it is open, or what is selected of it, under the
   vault's path of it. The sheet shows all that would go before it does, what looks like a

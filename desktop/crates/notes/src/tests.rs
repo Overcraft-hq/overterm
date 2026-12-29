@@ -13,4 +13,7 @@ mod panel;
 #[cfg(target_os = "macos")]
 pub mod quick_look;
 mod reader;
+// Its `gh` is a script of the shell's.
+#[cfg(unix)]
+mod reviewed;
 mod stage;

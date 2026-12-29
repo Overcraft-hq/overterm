@@ -24,6 +24,7 @@ use crate::drawn::{Format, Picture};
 use crate::hub::{Notes, TagAsked};
 use crate::inside::Inside;
 use crate::quick::{Choice, Quick};
+use crate::reviewed::Pulls;
 use crate::rows::{self, Line};
 use crate::sides::{self, Asked, Side, SideLine};
 
@@ -44,6 +45,8 @@ pub static NOTES: About = About {
         PanelCommand { id: NEW, title: "New Note…", key: None },
         PanelCommand { id: QUICK, title: "Quick Note…", key: None },
         PanelCommand { id: BRANCH, title: "Note for This Branch", key: None },
+        PanelCommand { id: REVIEW, title: "Review Note for This Pull Request", key: None },
+        PanelCommand { id: POST, title: "Post Review Note as a Comment…", key: None },
         PanelCommand { id: OUTPUT, title: "Last Command’s Output to Today’s Note", key: None },
         PanelCommand { id: ASK, title: "Ask an Agent About This Note…", key: None },
         PanelCommand { id: HISTORY, title: "This Note’s Git History", key: None },
@@ -63,6 +66,8 @@ const AFTER: &str = "notes.nextDaily";
 const NEW: &str = "notes.new";
 const QUICK: &str = "notes.quickNote";
 const BRANCH: &str = "notes.branchNote";
+const REVIEW: &str = "notes.reviewNote";
+const POST: &str = "notes.postReviewNote";
 const OUTPUT: &str = "notes.outputToDaily";
 const ASK: &str = "notes.askAgent";
 const HISTORY: &str = "notes.gitHistory";
@@ -143,6 +148,11 @@ impl NotesPanel {
     ) {
         self.0.update(cx, |it, _| it.reviews = Some(Rc::new(opens)));
     }
+
+    /// The window's pane of a pull request, for the review notes.
+    pub fn on_pull_request(&self, pulls: Pulls, cx: &mut App) {
+        self.0.update(cx, |it, _| it.pulls = Some(pulls));
+    }
 }
 
 impl Panel for NotesPanel {
@@ -182,6 +192,8 @@ impl Panel for NotesPanel {
                     AFTER => it.step_daily(true, window, cx),
                     QUICK => it.ask_quick(window, cx),
                     BRANCH => it.open_branch_note(window, cx),
+                    REVIEW => it.open_review_note(window, cx),
+                    POST => it.post_review_note(window, cx),
                     OUTPUT => it.keep_output(window, cx),
                     ASK => it.ask_about_note(window, cx),
                     HISTORY => it.show_history(window, cx),
@@ -253,6 +265,7 @@ pub(crate) struct Shown {
     pub window: WeakEntity<Workspace>,
     pub files: OpenFiles,
     pub reviews: Option<Reviews>,
+    pub pulls: Option<Pulls>,
     pub theme: ChromeTheme,
     pub focus: FocusHandle,
     pub scroll: UniformListScrollHandle,
@@ -328,6 +341,7 @@ impl Shown {
             window: workspace,
             files,
             reviews: None,
+            pulls: None,
             theme: ChromeTheme::default(),
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),

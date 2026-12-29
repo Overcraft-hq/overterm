@@ -29,6 +29,7 @@
 //! | `quick_look` | a Mac's own preview of the selected line |
 //! | `keeping` | what is put into a note from elsewhere in the window; a tab's branch note |
 //! | `session` | what an agent's session came to, as a note |
+//! | `reviewed` | a pull request's review note, and it sent there as a comment |
 //! | `graph` | the graph at the right: what of the vault is in it, what is looked for |
 //! | `graph_view` | it drawn, and the pointer in it |
 //! | `about` | an agent asked about the note in front, git for its history, and the system to print it |
@@ -63,6 +64,7 @@ mod quick_look;
 mod reader;
 mod remote;
 mod render;
+mod reviewed;
 mod rows;
 mod serve;
 mod session;
@@ -89,6 +91,7 @@ pub use panel::{
 };
 pub use reader::{Reader, ReaderEvent};
 pub use render::Look as ReaderLook;
+pub use reviewed::{Asks, Pull, Pulls};
 pub use session::Told;
 
 /// Whether a drawing can be laid in the window on this system.

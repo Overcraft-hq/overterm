@@ -267,7 +267,7 @@ pub fn unchosen(cx: &mut TestAppContext, files: &[(&str, &str)]) -> Stage {
         let git = Git::new(&processes, &platform.environment());
         let checkouts = Rc::new(move |_: &App| of_app.checkouts.borrow().clone());
         let open = Rc::new(|_: &Path, _: &App| None);
-        let hub = Notes::new(Ground { platform, chooses, git, checkouts, open }, cx);
+        let hub = Notes::new(Ground { platform, chooses, git, asks: None, checkouts, open }, cx);
         hub.update(cx, |it, cx| it.set(Wishes { is_on: true, ..Wishes::default() }, cx));
         hub
     });

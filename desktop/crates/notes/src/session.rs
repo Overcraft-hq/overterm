@@ -35,7 +35,7 @@ pub struct Told {
 }
 
 /// `~/code/shop`
-fn written(folder: &Path, home: &Path) -> String {
+pub(crate) fn written(folder: &Path, home: &Path) -> String {
     let shown = match folder.strip_prefix(home) {
         Ok(rest) => Path::new("~").join(rest),
         Err(_) => folder.to_owned(),
