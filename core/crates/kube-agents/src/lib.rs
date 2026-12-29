@@ -38,6 +38,10 @@ use futures::future::BoxFuture;
 use overterm_bridge::{Answer, Call, Feature, Tool, ToolError};
 pub use overterm_chart::Zone;
 use overterm_kube::{Contexts, Ways};
+use overterm_kube_gitops::binding::Binding;
+use overterm_kube_gitops::checkout::Checkout;
+use overterm_kube_gitops::manifests::Manifests;
+use overterm_kube_gitops::reach::Stands;
 use overterm_kube_rows::scope::Scope;
 use serde_json::Value;
 
@@ -45,11 +49,12 @@ use serde_json::Value;
 pub trait Host: Send + Sync + 'static {
     /// The contexts as they stand now, and by what way they are asked; or why there are
     /// none. The ways know these contexts.
-    fn clusters(&self) -> BoxFuture<'static, Result<Clusters, String>>;
+    /// `pane` is where the agent that asks works.
+    fn clusters(&self, pane: &str) -> BoxFuture<'static, Result<Clusters, String>>;
 
-    /// What the checkout that the agent of `pane` works in is bound to.
-    fn binding(&self, pane: &str) -> Option<Binding> {
-        let _ = pane;
+    /// The checkout of a binding, read anew: its git and its files are waited for here.
+    fn worktree(&self, top: &str) -> Option<Worktree> {
+        let _ = top;
         None
     }
 
@@ -73,13 +78,22 @@ pub struct Clusters {
     pub selected: Option<String>,
     /// The namespaces the page shows, by context.
     pub scopes: HashMap<String, Scope>,
+    /// What the checkout that the agent works in is bound to.
+    pub binding: Option<Binding>,
 }
 
-/// Where a checkout's workloads are.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Binding {
-    pub context: String,
-    pub namespace: String,
+/// Asks a checkout's git. In English, and it fetches nothing.
+pub type Git = Box<dyn Fn(Vec<String>) -> Result<String, String>>;
+
+/// A checkout as its git and its files say it.
+pub struct Worktree {
+    pub checkout: Checkout,
+    pub manifests: Manifests,
+    /// What it is at, where git can say.
+    pub stands: Option<Stands>,
+    /// Why its files weren't listed.
+    pub unlisted: Option<String>,
+    pub git: Git,
 }
 
 /// What the tools work with. One for the app.

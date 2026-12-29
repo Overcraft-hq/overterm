@@ -54,7 +54,7 @@ mod used;
 mod view;
 mod watches;
 
-pub use agents::Asker;
+pub use agents::{Asker, worktree};
 pub use clusters::{Clusters, Opener, Options};
 pub use detail::metrics::apart::{KUBERNETES_CHART, KubernetesChart};
 pub use detail::metrics::zone;

@@ -4644,8 +4644,11 @@ behind the page (`Asker::Agent`), else metrics-server's as they are now.
 
 *Not as in Swift*, for now:
 
-- What a checkout is bound to in the panel isn't given to the tools yet, so `checkout: true`
-  of `k8s_gitops` says so, and a brief doesn't tell which commit runs.
+- **A tool goes by what the agent's own checkout is bound to** in the panel, before what is
+  picked on the page. `checkout: true` of `k8s_gitops` says what deploys it and how far what
+  is checked out has got, by the panel's own rules and the checkout's git, which fetches
+  nothing. On production only the owners are asked for that the bound workloads name. A
+  brief doesn't tell which commit runs.
 - The samples and lists that a page keeps aren't used: each call reads for itself.
 - A tree doesn't begin at an Application or a Kustomization.
 - None changes anything in a cluster. A context's line says "not for agents". A test holds

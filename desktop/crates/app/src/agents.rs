@@ -260,7 +260,7 @@ fn features(
             .feature(move || set.set().has_terraform),
         overterm_browser_column::feature(asks.browsing, move || browser.set().browser.clone()),
         overterm_docker_page::agent_feature(asks.docker, move || docking.set().docker, checkout),
-        clusters::feature(known, given.clusters.clone()),
+        clusters::feature(known, launch, given.clusters.clone()),
         notes(known, launch, asks.drawer),
         computer::activity(known, given.activity, given.reserved, platform, cx),
         computer::disk(known, disk, given.activity.sampler(cx), platform),

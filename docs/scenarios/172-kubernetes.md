@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 160 · there otherwise 22 · missing 26 · not yet 8 · left out 3 · dropped 10
+Lines: there 161 · there otherwise 22 · missing 26 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -71,7 +71,8 @@ opens a terminal is tried there only up to the line that it runs.
 | `kubernetesCheckoutGitOps` | 67 | there | who deploys the bound workloads: by their marks, by the repository and path; one GET an owner; production only when pressed; no Secret, no token | `kube-gitops tests/checkout.rs::an_application_is_from_here_by_its_repository_and_path`, `kube-gitops tests/checkout.rs::fluxs_objects_are_from_here_through_their_source`, `kube-gitops tests/checkout.rs::each_owner_is_asked_for_once_the_sure_ones_first`, `kube-gitops tests/apps.rs::a_copied_mark_makes_an_object_nobodys`, `rail::on_production_the_cluster_is_listed_only_when_pressed`, `kube-gitops tests/reading.rs::a_secret_is_never_read` |
 |  |  | there | what is applied against this branch, what was only tried, the changed files as a review | `rail::whether_this_branch_has_got_there_is_asked_of_git_alone`, `kube-gitops tests/reach.rs::what_flux_only_tried_isnt_applied`, `kube-gitops tests/reach.rs::what_argo_cd_synced_is_held_against_both_branches`, `kube-gitops tests/reach.rs::the_paths_are_all_that_the_manifests_are_made_of` |
 |  |  | not yet | Reconcile from the panel | GitOps verbs wait for a decision |
-|  |  | missing | `k8s_gitops` with `checkout`; the commits between in Ask Why | the binding isn't given to the tools yet: `kube-agents src/tests/why.rs::of_a_checkout_no_tool_knows_the_binding` |
+|  |  | there | `k8s_gitops` with `checkout`: what deploys the agent's own checkout, and how far it got; on production the owners alone | `kube-agents src/tests/why.rs::what_deploys_the_agents_own_checkout_is_told_with_how_far_it_got`, `kube-agents src/tests/why.rs::of_a_checkout_on_production_only_the_owners_are_asked_for`, `agents::an_agents_folder_finds_what_its_checkout_is_bound_to` |
+|  |  | missing | the commits between in Ask Why | the brief says the revisions; the panel says how many commits lie between |
 | `kubernetesCommandPressCheck` | 5 | there | ⌘-press adds a row and opens nothing | `changing::several_are_deleted_after_one_question_that_names_each`, `changing::a_rows_menu_is_for_what_is_selected` |
 | `kubernetesContextSettings` | 28 | there | Context Settings…: name, class, writable, metrics, namespaces; production made another by its name; pin and hide from the menu | `setting::a_context_is_named_and_marked_from_the_page`, `setting::production_is_made_another_only_by_its_name`, `setting::a_context_is_pinned_and_hidden`, `kube src/settings/draft.rs::only_what_was_changed_is_written`, `app src/settings/tests.rs::an_entry_is_changed_by_what_the_file_has` |
 |  |  | missing | Loki, Tempo, the node shell and its image, and what agents may write, on the same card | nothing here goes by them yet: they stay in settings.json as they are (`kube src/settings/draft.rs::only_what_was_changed_is_written`) |
