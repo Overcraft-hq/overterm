@@ -232,8 +232,20 @@ impl Ways {
                 }
                 _ => (Manifest::default(), None),
             };
-            let (tells, text) = (Vec::new(), Text::default());
-            Ok(Asked { context, since, place, change, object, note, manifest, makes, tells, text })
+            let (tells, resized, text) = (Vec::new(), Vec::new(), Text::default());
+            Ok(Asked {
+                context,
+                since,
+                place,
+                change,
+                object,
+                note,
+                manifest,
+                makes,
+                tells,
+                text,
+                resized,
+            })
         }
     }
 
@@ -285,6 +297,7 @@ impl Ways {
                             makes: None,
                             tells: Vec::new(),
                             text: Text::default(),
+                            resized: Vec::new(),
                         }),
                         Ok(None) => gone.push((*place).clone()),
                         Err(why) => return Err(format!("Couldn't read {}: {why}", spoken(place))),
@@ -344,6 +357,7 @@ impl Ways {
                 makes: None,
                 tells: Vec::new(),
                 text: Text::Edited,
+                resized: Vec::new(),
             };
             let first = apply(asked.place.path(), &asked.manifest, false, true);
             let way = ways.alone(&asked.context, Only::of(&first, &[])).await;
@@ -500,9 +514,14 @@ impl Ways {
                 format!("Nothing was changed. {}", problem.said(&context.name))
             })?;
             let mut all: Vec<_> = asked.into_iter().zip(requests).collect();
-            for (asked, request) in all.iter_mut().filter(|it| it.0.counts()) {
-                // As late as can be: its version is another with every pod that comes.
-                match ways.counted(&context, &asked.place).await {
+            for (asked, request) in all.iter_mut().filter(|it| it.0.counts() || it.0.resizes()) {
+                // As late as can be: its version is another with every pod that comes, and a
+                // pod's with every word that the kubelet says of it.
+                let read = match asked.counts() {
+                    true => ways.counted(&context, &asked.place).await,
+                    false => ways.held(&context, &asked.place).await,
+                };
+                match read {
                     Ok(Some(now)) => asked.still(now)?,
                     Ok(None) => return Err(asked.replaced()),
                     Err(why) => {
@@ -857,7 +876,9 @@ impl Ways {
         let looks = std::pin::pin!(async {
             match () {
                 () if asked.counts() => self.counted(&asked.context, &asked.place).await,
-                () if asked.holds() => self.held(&asked.context, &asked.place).await,
+                () if asked.holds() || asked.resizes() => {
+                    self.held(&asked.context, &asked.place).await
+                }
                 () => self.look(&asked.context, &asked.looked_at()).await,
             }
         });

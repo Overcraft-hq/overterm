@@ -167,7 +167,7 @@ pub fn served(is_measured: bool) -> Api {
     let versions = vec![version("v2", vec![scalers])];
     api.groups.push(Group { name: "autoscaling", versions });
     api.groups.retain(|it| is_measured || it.name != "metrics.k8s.io");
-    api
+    api.that_resizes()
 }
 
 /// Who scales the Deployment there is.
@@ -573,6 +573,14 @@ fn sizing_is_asked_once_on_a_press(cx: &mut TestAppContext) {
     stage.press("Copy as YAML");
     let copied = stage.window.read_with(&stage.cx, |it, cx| it.copied(cx)).unwrap().unwrap();
     assert!(copied.contains("containers:\n  - name: app\n    resources:"), "{copied}");
+    // What it suggests is typed into the pod's own card, which asks as ever.
+    stage.press("Resize…");
+    stage.until("the card is there", |it| it.update(|it, _, cx| it.resizes(cx).is_some()));
+    let (typed, _) = stage.update(|it, _, cx| it.resizes(cx)).unwrap();
+    assert!(typed[0][0].ends_with('m') && typed[0][0] != "100m", "{typed:?}");
+    assert!(typed[0][1].is_empty() && typed[0][2] == typed[0][3], "{typed:?}");
+    assert_eq!(typed[1], <[String; 4]>::default(), "nothing is suggested for it");
+    stage.keys("escape");
     // It stands while another tab is looked at, and a press asks again.
     stage.types("o");
     stage.types("m");

@@ -55,6 +55,7 @@ pub const KEYS: &[Key] = &[
     key("+", "Scale up by one — asked first"),
     key("-", "Scale down by one — asked first"),
     key("=", "Scale to a number — asked first"),
+    key("R", "Resize a pod in place: its CPU and memory, typed, then asked"),
     key("p", "Pause or resume a rollout or a schedule — asked first"),
     key("s", "Trigger a CronJob now — asked first"),
     key("u", "Cordon or uncordon a node — asked first"),
@@ -80,6 +81,7 @@ pub fn verbs(kind: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
         ("Open in Browser", "o", kind == "ingresses.networking.k8s.io"),
         ("Restart…", "r", is_run || kind == "daemonsets.apps"),
         ("Scale…", "=", is_run && kind != "pods"),
+        ("Resize in Place…", "R", kind == "pods"),
         ("Pause or Resume…", "p", kind == "deployments.apps"),
         // Its History has a button beside each revision.
         ("Roll Back…", "h", kind == "deployments.apps"),
@@ -98,6 +100,7 @@ pub fn act(sign: &str) -> Option<Act> {
     match sign {
         "r" => Some(Act::Restart),
         "+" | "-" | "=" => Some(Act::Scale),
+        "R" => Some(Act::Resize),
         "p" => Some(Act::Pause),
         "u" => Some(Act::Cordon),
         "s" => Some(Act::Trigger),

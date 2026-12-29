@@ -408,6 +408,7 @@ impl Page {
             return match act {
                 Act::Restart => self.wants_of(Wish::Restart, places, window, cx),
                 Act::Scale => self.open_scale_of(places, window, cx),
+                Act::Resize => self.open_resize_of(places, Vec::new(), window, cx),
                 Act::Pause => self.wants_of(Wish::Pause, places, window, cx),
                 Act::Cordon => self.wants_of(Wish::Cordon, places, window, cx),
                 Act::Trigger => self.wants_of(Wish::Trigger, places, window, cx),

@@ -26,12 +26,15 @@ use crate::Context;
 mod apply;
 mod hold;
 mod job;
+mod resize;
 
 pub use apply::{Edited, Tried, Untried};
 pub(crate) use apply::{Manifest, cant_be_tried, conflicts, managers, request as apply};
 
 pub use hold::Hold;
 pub(crate) use job::made as job;
+pub use resize::{Field, NOT_RESIZED, Resized, Size, Sizes, Suggested, Typed};
+pub(crate) use resize::{maker, undone};
 
 /// What can be done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -50,6 +53,8 @@ pub enum Act {
     Delete,
     /// Its fields are what somebody typed.
     Apply,
+    /// A pod's containers ask for, or may have, another CPU or memory while they run.
+    Resize,
     /// A namespace that isn't there yet, with nothing but its name.
     Create,
 }
@@ -95,6 +100,8 @@ pub enum Change {
     Apply {
         forced: bool,
     },
+    /// To what is in [`Asked::resized`].
+    Resize,
     Create,
 }
 
@@ -116,6 +123,8 @@ pub struct Asked {
     pub(crate) tells: Vec<String>,
     /// Only of what is applied.
     pub(crate) text: Text,
+    /// Only of a pod that is resized.
+    pub(crate) resized: Vec<Resized>,
 }
 
 /// Where the text that is applied is from.
@@ -147,6 +156,8 @@ pub(crate) struct Object {
     pub scale: Option<(String, u32)>,
     /// Whether it is held: only of what may be, read whole.
     pub is_held: Option<bool>,
+    /// The CPU and the memory of a pod's containers: only of one that was read whole.
+    pub sizes: Option<Sizes>,
     /// Whether Argo CD deploys it.
     pub marked: Marked,
 }
@@ -276,6 +287,10 @@ fn takes_others(kind: &Kind) -> bool {
     )
 }
 
+fn is_pods(kind: &Kind) -> bool {
+    kind.group.is_empty() && kind.resource == "pods"
+}
+
 fn is_fluxs(kind: &Kind) -> bool {
     kind.group.ends_with(".toolkit.fluxcd.io")
 }
@@ -290,7 +305,7 @@ fn deploys_others(kind: &Kind) -> bool {
 }
 
 impl Act {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Restart,
         Self::Scale,
         Self::Pause,
@@ -298,6 +313,7 @@ impl Act {
         Self::Trigger,
         Self::Delete,
         Self::Apply,
+        Self::Resize,
         Self::Create,
     ];
 
@@ -311,6 +327,7 @@ impl Act {
             Self::Trigger => "trigger",
             Self::Delete => "delete",
             Self::Apply => "apply",
+            Self::Resize => "resize",
             Self::Create => "create",
         }
     }
@@ -325,6 +342,7 @@ impl Act {
             Self::Trigger => "triggered",
             Self::Delete => "deleted",
             Self::Apply => "applied",
+            Self::Resize => "resized",
             Self::Create => "made",
         }
     }
@@ -346,6 +364,7 @@ impl Act {
             Self::Trigger => Hold::of(kind) == Some(Hold::Schedule) && served.verbs.has(Verb::Get),
             Self::Delete => served.verbs.has(Verb::Delete),
             Self::Apply => served.verbs.has(Verb::Patch),
+            Self::Resize => is_pods(kind) && served.subresource("resize").has(Verb::Patch),
             Self::Create => {
                 kind.group.is_empty()
                     && kind.resource == "namespaces"
@@ -359,6 +378,7 @@ impl Act {
         if !self.is_offered(served) {
             return Some(match self {
                 Self::Apply => format!("A {} can't be edited: it is never patched.", served.name),
+                Self::Resize if is_pods(&served.kind) => NOT_RESIZED.into(),
                 Self::Pause if is_fluxs(&served.kind) => NOT_SUSPENDED.into(),
                 Self::Trigger if is_fluxs(&served.kind) || deploys_others(&served.kind) => {
                     NOT_SYNCED.into()
@@ -400,6 +420,7 @@ impl Act {
         let (verb, subresource) = match self {
             Self::Restart | Self::Pause | Self::Cordon => ("patch", None),
             Self::Scale => ("patch", Some("scale")),
+            Self::Resize => ("patch", Some("resize")),
             Self::Delete => ("delete", None),
             Self::Apply | Self::Trigger => ("patch", None),
             Self::Create => ("create", None),
@@ -460,6 +481,7 @@ impl Change {
             Self::Trigger => Act::Trigger,
             Self::Delete => Act::Delete,
             Self::Apply { .. } => Act::Apply,
+            Self::Resize => Act::Resize,
             Self::Create => Act::Create,
         }
     }
@@ -487,6 +509,7 @@ impl Change {
             | Self::Hold { .. }
             | Self::Trigger
             | Self::Apply { .. }
+            | Self::Resize
             | Self::Create => false,
             Self::Scale { to, .. } => to == 0,
             Self::Delete => true,
@@ -591,8 +614,15 @@ impl Object {
             namespace: place.namespace.as_deref(),
             name: &place.name,
         };
+        let uid = text("uid").filter(|it| is_its && !it.is_empty())?.into_owned();
+        let version = text("resourceVersion").filter(|it| !it.is_empty());
         Some(Self {
-            uid: text("uid").filter(|it| is_its && !it.is_empty())?.into_owned(),
+            sizes: {
+                let spec = whole.get("spec").filter(|_| place.is_pod());
+                let of = version.as_deref().zip(spec);
+                of.and_then(|(version, spec)| Sizes::read(&uid, version, spec))
+            },
+            uid,
             generation: fields.get("generation").and_then(|it| json::whole(it)),
             is_going: text("deletionTimestamp").is_some(),
             marked: Marked::of_metadata(metadata, &on),
@@ -602,10 +632,7 @@ impl Object {
             },
             scale: {
                 let spec = whole.get("spec").and_then(|it| replicas(it));
-                text("resourceVersion")
-                    .filter(|it| !it.is_empty())
-                    .map(|it| it.into_owned())
-                    .zip(spec)
+                version.map(|it| it.into_owned()).zip(spec)
             },
         })
     }
@@ -649,9 +676,10 @@ impl Asked {
     }
 
     /// Whether the name is to be typed: on production, and where a context's class can't be
-    /// read. A text may set any field, so it is typed for each that is applied.
+    /// read. A text may set any field, so it is typed for each that is applied; and a running
+    /// pod that gets less than it needs is stopped.
     pub fn wants_the_name(&self) -> bool {
-        let is_applied = self.change.act() == Act::Apply;
+        let is_applied = matches!(self.change.act(), Act::Apply | Act::Resize);
         (is_applied || self.change.is_grave()) && self.context.is_as_production()
     }
 
@@ -673,6 +701,11 @@ impl Asked {
     /// Whether the replicas are to be read once more before it is sent.
     pub(crate) fn counts(&self) -> bool {
         matches!(self.change, Change::Scale { .. })
+    }
+
+    /// Whether its containers are.
+    pub(crate) fn resizes(&self) -> bool {
+        self.change == Change::Resize
     }
 
     /// Whether it is to be read whole, for what it says of itself.
@@ -718,7 +751,17 @@ impl Asked {
                  was done — look again."
             ));
         }
-        self.object.scale = now.scale;
+        if self.resizes() {
+            let is_same = now.sizes.as_ref().zip(self.object.sizes.as_ref());
+            if !is_same.is_some_and(|(now, was)| now.is_as(was)) {
+                return Err(format!(
+                    "The containers of {} have other values by now, which the question wasn't \
+                     about: nothing was done — look again.",
+                    spoken(&self.place)
+                ));
+            }
+        }
+        (self.object.scale, self.object.sizes) = (now.scale, now.sizes);
         Ok(())
     }
 
@@ -789,6 +832,7 @@ impl Asked {
             },
             // By its uid and its version, which are in the text of it.
             Change::Apply { forced } => apply(path, &self.manifest, forced, false),
+            Change::Resize => self.resize(path),
             // Read at that version: nobody has changed it since, or it is refused.
             Change::Scale { to, .. } => Request {
                 method: Method::PATCH,
@@ -822,6 +866,10 @@ impl Asked {
                 Text::File => format!("Applied {object} to {context}."),
                 Text::New => format!("Made {object} in {context}."),
             },
+            Change::Resize => format!(
+                "Resized {object} in place in {context}: the kubelet does it now, or its \
+                 PodResizePending condition says why not."
+            ),
             Change::Scale { from, to } => {
                 format!("Scaled {object} from {from} to {to} in {context}.")
             }
@@ -896,6 +944,9 @@ impl Asked {
             Ok(Some(now)) if now.is_going => "It is being deleted.".into(),
             Ok(Some(Object { scale: Some((_, many)), .. })) => {
                 format!("It is to have {many} replicas now.")
+            }
+            Ok(Some(Object { sizes: Some(now), .. })) if self.resizes() => {
+                self.sized_now(now).into()
             }
             Ok(Some(Object { is_held: Some(on), .. })) if self.holds() => {
                 let hold = Hold::of(&self.place.kind);

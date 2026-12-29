@@ -129,14 +129,15 @@ pub fn logs(context: &str, id: Id, logs: &Logs, since: Option<Since>, has_times:
     if has_times { line + " --timestamps" } else { line }
 }
 
-/// What the page is about to do, after a yes; `makes`: what is made by it.
+/// What the page is about to do, after a yes; `with`: the name of what is made by it, or the
+/// patch.
 pub fn change(
     context: &str,
     served: &Served,
     discovery: &Discovery,
     id: Id,
     change: Change,
-    makes: Option<&str>,
+    with: Option<&str>,
 ) -> String {
     let object = || quoted(&format!("{}/{}", resource(served, discovery), id.name));
     let line = at(context, id.namespace);
@@ -155,8 +156,13 @@ pub fn change(
             format!("{line} {} {}", if on { "cordon" } else { "uncordon" }, quoted(id.name))
         }
         Change::Trigger => {
-            let job = quoted(makes.unwrap_or_default());
+            let job = quoted(with.unwrap_or_default());
             format!("{line} create job {job} --from=cronjob/{}", quoted(id.name))
+        }
+        Change::Resize => {
+            let (what, patch) = (resource(served, discovery), with.unwrap_or_default());
+            let (what, patch) = (quoted(&what), quoted(patch));
+            format!("{line} patch {what} {} --subresource=resize -p {patch}", quoted(id.name))
         }
         Change::Create => format!("{line} create namespace {}", quoted(id.name)),
         Change::Scale { to, .. } => format!("{line} scale {} --replicas={to}", object()),

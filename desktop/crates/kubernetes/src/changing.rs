@@ -26,7 +26,7 @@ use crate::page::{Over, Page, Prompt, Shows};
 
 pub const BUSY: &str = "One change at a time: the one before isn't over.";
 pub const ONE: &str = "Several are selected: this is done to one object at a time.";
-const NOT_ASKED: &str = "Nothing was changed: the page went elsewhere while it was checked.";
+pub const NOT_ASKED: &str = "Nothing was changed: the page went elsewhere while it was checked.";
 pub const OFF: &str = "The clusters are off now: nothing was changed.";
 pub const WRITTEN: &str =
     "A kubeconfig is being written just now: nothing was changed. Try it again.";
@@ -290,6 +290,17 @@ impl Page {
         } else {
             ways.asks_of_several(&looks.context, wish, served, places).boxed()
         };
+        self.asks_after(checks, asks, window, cx);
+    }
+
+    /// Asks the person once it is known what about, or says why nobody is asked.
+    pub fn asks_after(
+        &mut self,
+        checks: String,
+        asks: impl Future<Output = Result<Several, String>> + Send + 'static,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) {
         let asks = cx.background_executor().spawn(asks);
         self.say(checks, cx);
         self.changing = Some(cx.spawn_in(window, async move |this, cx| {
@@ -383,6 +394,14 @@ impl Page {
                     if forced { "Take Over and Apply" } else { "Apply" },
                 )
             }
+            Change::Resize => (
+                format!("Resize {object} in place?"),
+                vec![
+                    "Its containers' CPU and memory change without the pod being made again:"
+                        .into(),
+                ],
+                "Resize",
+            ),
             Change::Scale { from, to } => {
                 let goes = match to {
                     0 => "Every one of its pods stops.",
@@ -396,8 +415,10 @@ impl Page {
             }
         };
         lines.extend(asked.tells().iter().cloned());
-        // A Job that is made is nothing that Argo CD has an opinion of.
-        let is_undone = !matches!(asked.change(), Change::Apply { .. } | Change::Trigger);
+        // A Job that is made is nothing that Argo CD has an opinion of, and the others say
+        // more of it themselves.
+        let is_said = |it| matches!(it, Change::Apply { .. } | Change::Resize | Change::Trigger);
+        let is_undone = !is_said(asked.change());
         if asked.marked().is_argos() && is_undone {
             lines.push(format!("Argo CD deploys it and may undo this: {APP}."));
         }
@@ -492,7 +513,9 @@ impl Page {
         let discovery = self.looks.as_ref()?.discovery.as_ref()?;
         let id = Id { namespace: place.namespace.as_deref(), name: &place.name };
         let (served, change) = (self.served(place)?, asked.change());
-        Some(kubectl::change(context, served, discovery, id, change, asked.makes()))
+        let patch = (change == Change::Resize).then(|| asked.as_patch());
+        let with = patch.as_deref().or(asked.makes());
+        Some(kubectl::change(context, served, discovery, id, change, with))
     }
 
     /// A person has said yes to it.

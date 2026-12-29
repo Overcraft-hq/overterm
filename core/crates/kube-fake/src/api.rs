@@ -140,6 +140,18 @@ pub fn acme_with_jobs() -> Api {
 }
 
 impl Api {
+    /// The same, where a pod gets another CPU and memory while it runs.
+    pub fn that_resizes(mut self) -> Self {
+        let pods = self.group("").versions[0].resources.iter_mut().find(|it| it.plural == "pods");
+        pods.expect("it has pods").subresources = &[
+            ("log", &["get"]),
+            ("exec", &["create", "get"]),
+            ("status", &["get", "patch"]),
+            ("resize", &["get", "patch", "update"]),
+        ];
+        self
+    }
+
     pub fn group(&mut self, name: &str) -> &mut Group {
         self.groups.iter_mut().find(|group| group.name == name).expect("a group it has")
     }

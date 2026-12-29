@@ -4753,8 +4753,8 @@ person for. Its other side reads the bindings, once somebody looks: each role wi
 
 ### Changing something in a cluster
 
-Restart and Delete, of one or of several rows, and Scale, Pause, Cordon, Trigger and an edited
-YAML, of one object at a time
+Restart and Delete, of one or of several rows, and Scale, Resize, Pause, Cordon, Trigger and an
+edited YAML, of one object at a time
 (`overterm_kube::change`, `ways/changes`; on the page `changing`). All go the same way, and
 there is no other:
 
@@ -4857,12 +4857,31 @@ test looks for that.
 |---|---|---|
 | Restart | strategic merge patch, `kubectl.kubernetes.io/restartedAt` on the template | no; of several, their number |
 | Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 |
+| Resize in Place (`R`) | strategic merge patch of a pod's `…/resize`, only the values that change | yes |
 | Pause, Resume (`p`) | a Deployment's `spec.paused`, by a strategic merge patch; a CronJob's `spec.suspend`, by a merge patch | no |
 | Cordon, Uncordon (`u`) | a node's `spec.unschedulable`, by a strategic merge patch | no |
 | New namespace (`N`) | a Namespace is POSTed with nothing but its name | no |
 | Trigger (`s`) | a Job is POSTed: the CronJob's `jobTemplate`, marked `cronjob.kubernetes.io/instantiate=manual`, the CronJob its owner | no |
 | Apply | server-side apply of the whole text, `force` only after a question that names whose fields; a file's objects one after another | yes; of several, their number |
 | Delete | DELETE, in the background, the object's own grace period | yes; of several, their number |
+
+**Resize in Place… gives a running pod another CPU and memory** (`change/resize`,
+`ways/resizing`; on the page `resizing`). A card has what each container asks for and may have,
+to be typed over; Sizing's Resize… opens the same card with what it suggests typed in.
+
+- What can't be is said at the card, before the cluster is asked: no quantity, the unit of
+  something else (`1Gi` of CPU, `512m` of memory), a request over its limit, a value taken
+  away, another QoS class. The class is worked out as Kubernetes does it, init containers too.
+- The question has each value, old → new, and says which container restarts for it (its
+  `resizePolicy`), that a lowered memory limit is refused by 1.33, and what becomes of the
+  change: what makes the pod leaves it as it is, but makes the next one with the old values. It
+  is named, up to the Deployment of a ReplicaSet, with Argo CD, Flux or Helm where one of them
+  deploys that. A pod that is deployed by itself is set back by them, and it says so.
+- The pod is read again just before it is sent. The patch has its `uid` and the
+  `resourceVersion` of that reading, and other values than the question said end it.
+- A cluster that doesn't serve `pods/resize` (before 1.33) says so, and the verb is greyed.
+- Done means that the pod's spec has the values. When the kubelet does it, or why it can't yet,
+  is in the pod's `PodResizePending` and `PodResizeInProgress` conditions.
 
 One key does both of a pair: how the object is now is read before the question, which says what
 would become of it. Each has the object's `uid` in its patch, as a Restart has. Flux's

@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 171 · there otherwise 24 · missing 14 · not yet 8 · left out 3 · dropped 10
+Lines: there 174 · there otherwise 24 · missing 12 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -118,7 +118,8 @@ opens a terminal is tried there only up to the line that it runs.
 | `kubernetesNamespaceChanges` | 11 | there | a namespace's History, over an hour and longer | `changes::a_namespaces_changes_lead_to_what_changed`, `kube-detail src/changes.rs::a_namespaces_changes_are_told_together` |
 | `kubernetesNetwork` | 22 | there | who may reach a pod, by which policy, what isn't known, a Service's pods, a policy in words | `reach::who_may_reach_a_pod_is_said_with_what_isnt_known`, `kube-detail src/reach/tests.rs::each_that_allows_is_named`, `kube-detail src/reach/tests.rs::a_service_answers_by_its_pods`, `kube-detail src/overview/tests.rs::a_network_policy_never_says_more_is_allowed_than_is` |
 | `kubernetesNodeShellAndResize` | 29 | missing | Node Shell | a privileged pod on a node; off by default in Swift too |
-|  |  | missing | Resize in Place… | no request for `…/resize` yet |
+|  |  | there | Resize in Place…: the values typed and checked, then asked about old → new, with who restarts and what undoes it; sent once to `…/resize` | `resizing::a_pods_sizes_are_typed_then_asked_about_and_sent_once`, `kube src/ways/resizing/tests.rs::a_pod_is_resized_once_at_the_version_it_was_read_at_last`, `kube src/change/resize/tests.rs::a_pods_class_stays`, `kube src/change/resize/tests.rs::what_undoes_it_is_said` |
+|  |  | there | on production the name is typed; a cluster that doesn't serve it says so | `resizing::a_resize_on_production_wants_the_name`, `resizing::a_cluster_that_resizes_nothing_in_place_says_so` |
 | `kubernetesPodCommands` | 43 | there | a shell and an attach in a tab that is pinned, of several containers one picked, on production asked once a pod | `terminal::a_shell_goes_where_the_page_looks`, `terminal::of_several_containers_one_is_picked`, `terminal::production_is_asked_about_once_a_pod`, `terminal::only_a_pod_is_entered`, `kube src/inside.rs::a_line_names_where_it_goes` |
 |  |  | there | `t`: a log followed in a tab, on production asked once a context | `terminal::on_production_a_log_is_asked_about_once_a_context`, `terminal::a_shell_goes_where_the_page_looks` |
 | `kubernetesPodFiles` | 24 | there | Copy from and into a container: what is there is asked about, a Secret's files stay, a read-only context gets nothing | `files::a_copy_goes_where_the_person_says_and_over_nothing_unasked`, `files::a_file_goes_into_a_container_after_a_yes`, `files::nothing_goes_into_a_container_of_a_read_only_context`, `kube src/ways/within/tests.rs::what_a_secret_put_there_stays_whatever_way_leads_to_it` |
@@ -222,7 +223,7 @@ opens a terminal is tried there only up to the line that it runs.
 | `savedQueriesPart` | 10 | there | the entry's own queries, held to the object, refused where they read more | `kube-charts src/page/tests.rs::a_saved_query_is_drawn_or_says_why_not`, `kube-prometheus src/saved/tests.rs::what_reads_more_than_one_workload_is_refused`, `kube-prometheus src/page/tests.rs::a_persons_own_queries_are_asked_beside` |
 | `sizingPart` | 35 | there | Sizing: a week of a pod's, a workload's or a namespace's usage, asked once on a press and given up if its tab is left before it came; the suggestion copied as YAML, a namespace's table as CSV | `metrics::sizing_is_asked_once_on_a_press`, `metrics::sizing_that_is_left_before_it_came_is_given_up`, `metrics::a_namespaces_sizing_is_a_table_of_its_workloads`, `kube-charts src/tests.rs::what_to_ask_for_stands_beside_what_is_asked_for` |
 |  |  | there | Write to Checkout… hands the suggestion to an agent, with the files that name the workload | `metrics::what_sizing_suggests_is_handed_to_an_agent_of_the_checkout`, `kube-gitops src/suggested.rs::the_files_that_name_it_are_named_and_not_quoted` |
-|  |  | missing | Resize… with the suggestion typed in | no write of a pod's size yet |
+|  |  | there | Resize… with the suggestion typed in | `metrics::sizing_is_asked_once_on_a_press`, `kube src/change/resize/tests.rs::a_suggestion_is_typed_over_what_there_is` |
 | `type` | 1 | dropped | the Swift harness's own key-code guard | no such keys here |
 
 ## `kubernetesPerf` — 182 checks

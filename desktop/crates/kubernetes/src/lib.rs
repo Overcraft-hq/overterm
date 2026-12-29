@@ -44,6 +44,7 @@ mod pinned;
 mod quick;
 mod rail;
 mod remembered;
+mod resizing;
 mod setting;
 mod snippets;
 mod switcher;

@@ -21,9 +21,13 @@ const CART: &str = "/apis/apps/v1/namespaces/shop/deployments/cart";
 
 /// What the server says of itself, with nobody between.
 pub(crate) fn served(resource: &str) -> Served {
+    served_by(overterm_kube_fake::api::acme_with_jobs(), resource)
+}
+
+pub(crate) fn served_by(api: overterm_kube_fake::api::Api, resource: &str) -> Served {
     use overterm_kube_rows::cluster::Cluster;
     use overterm_kube_rows::wire::{Heard, Now, Step};
-    let (api, mut cluster) = (overterm_kube_fake::api::acme_with_jobs(), Cluster::new(1));
+    let mut cluster = Cluster::new(1);
     let now = Now { since: Duration::ZERO, clock: 0 };
     let discovery: Discovery = loop {
         if let Some(found) = cluster.discovery() {

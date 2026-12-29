@@ -65,7 +65,7 @@ impl Stage {
         stage
     }
 
-    fn asks(&mut self) -> Option<Confirmation> {
+    pub fn asks(&mut self) -> Option<Confirmation> {
         let window = self.window;
         window.update(&mut self.cx, |it, _, cx| it.confirmation(cx).cloned()).unwrap()
     }
@@ -78,19 +78,19 @@ impl Stage {
     }
 
     /// Everything that wasn't a GET, but for the reviews.
-    fn sent(&self) -> Vec<Asked> {
+    pub fn sent(&self) -> Vec<Asked> {
         let all = self.fake.requests();
         all.into_iter().filter(|it| it.method != "GET" && it.method != "POST").collect()
     }
 
     /// Waits until nothing is under way, and gives what is said of it.
-    fn ends(&mut self) -> String {
+    pub fn ends(&mut self) -> String {
         self.until("it is over", |it| it.update(|it, _, _| it.changing.is_none()));
         self.says()
     }
 
     /// Time goes on, and nothing comes.
-    fn rests(&mut self) {
+    pub fn rests(&mut self) {
         for _ in 0..20 {
             self.cx.executor().advance_clock(Duration::from_millis(100));
             self.cx.run_until_parked();

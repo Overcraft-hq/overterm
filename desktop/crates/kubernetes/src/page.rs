@@ -92,6 +92,8 @@ pub enum Over {
     Namespaces(Box<crate::namespaces::Compared>),
     Access(Box<crate::access::Access>),
     Setting(Box<crate::setting::Setting>),
+    /// Another CPU and memory for a pod's containers.
+    Resize(Box<crate::resizing::Resize>),
     /// Those of several that weren't changed, and why.
     Left {
         title: String,
@@ -1278,6 +1280,9 @@ impl Page {
         if let Some(Over::Setting(it)) = &self.over {
             it.all_fields().for_each(|it| self.color(it, cx));
         }
+        if let Some(Over::Resize(it)) = &self.over {
+            it.fields().for_each(|it| self.color(it, cx));
+        }
         self.color_charts(cx);
         self.color_edit(cx);
         if let Some(glance) = self.looks.as_ref().and_then(|it| it.glance.as_ref()) {
@@ -1385,6 +1390,11 @@ impl Page {
                 cx.notify();
             }
             (FieldEvent::Entered(_), Some(Over::Setting(_))) => self.save_setting(window, cx),
+            (FieldEvent::Changed, Some(Over::Resize(it))) => {
+                it.why = None;
+                cx.notify();
+            }
+            (FieldEvent::Entered(_), Some(Over::Resize(_))) => self.resize_typed(window, cx),
             (FieldEvent::Changed, Some(Over::Scale { why, .. } | Over::Asks { why, .. })) => {
                 *why = None;
                 cx.notify();
@@ -1652,6 +1662,7 @@ impl Page {
             "+" => self.wants(Wish::Scale(Replicas::By(1)), window, cx),
             "-" => self.wants(Wish::Scale(Replicas::By(-1)), window, cx),
             "=" => self.open_scale(window, cx),
+            "R" => self.open_resize(window, cx),
             "p" => self.wants(Wish::Pause, window, cx),
             "s" => self.wants(Wish::Trigger, window, cx),
             "u" => self.wants(Wish::Cordon, window, cx),
@@ -1707,12 +1718,16 @@ impl Page {
             }
             Some(Over::Quick(_)) => self.quick_key(&key.key, cx),
             // A button in it may have the keyboard.
-            Some(Over::Access(_) | Over::Setting(_)) if key.key == "escape" => {
+            Some(Over::Access(_) | Over::Setting(_) | Over::Resize(_)) if key.key == "escape" => {
                 self.close_over(window, cx);
                 true
             }
             Some(Over::Setting(_)) if key.key == "tab" => {
                 self.next_setting(key.modifiers.shift, window, cx);
+                true
+            }
+            Some(Over::Resize(_)) if key.key == "tab" => {
+                self.next_size(key.modifiers.shift, window, cx);
                 true
             }
             Some(Over::Access(it)) if key.key == "tab" => {

@@ -67,6 +67,7 @@ mod pinned;
 mod quick;
 mod rail;
 mod reach;
+mod resizing;
 mod runs;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod scale;
