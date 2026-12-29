@@ -50,6 +50,8 @@ pub enum Act {
     Delete,
     /// Its fields are what somebody typed.
     Apply,
+    /// A namespace that isn't there yet, with nothing but its name.
+    Create,
 }
 
 /// What a person wants, before anybody has looked at the object.
@@ -63,6 +65,7 @@ pub enum Wish {
     Cordon,
     Trigger,
     Delete,
+    Create,
 }
 
 /// So many of them.
@@ -92,6 +95,7 @@ pub enum Change {
     Apply {
         forced: bool,
     },
+    Create,
 }
 
 /// What a person is asked about: they may do it, as far as anybody knows, and the object was
@@ -107,7 +111,7 @@ pub struct Asked {
     pub(crate) note: Option<String>,
     /// Only of what is applied, and of what is made.
     pub(crate) manifest: Manifest,
-    /// What is made, by its name.
+    /// What is made of the object, by its name.
     pub(crate) makes: Option<String>,
     pub(crate) tells: Vec<String>,
 }
@@ -211,6 +215,18 @@ pub const MOST_REPLICAS: u32 = 10_000;
 /// read.
 pub const MOST_AT_ONCE: usize = 50;
 pub const NO_NUMBER: &str = "A whole number of replicas, 0 to 10000.";
+pub const NO_NAMESPACE: &str = "A namespace is named with lowercase letters, digits and -, which \
+                                it neither begins nor ends with, 63 at most.";
+
+/// What the cluster would take as a namespace's name.
+pub fn is_namespace(name: &str) -> bool {
+    let is_end = |it: Option<&u8>| it.is_some_and(|it| it != &b'-');
+    let bytes = name.as_bytes();
+    bytes.len() <= 63
+        && bytes.iter().all(|it| it.is_ascii_lowercase() || it.is_ascii_digit() || *it == b'-')
+        && is_end(bytes.first())
+        && is_end(bytes.last())
+}
 
 /// Why these aren't edited as a text.
 pub const HOLDS_VALUES: &str = "Its values aren't read here to be edited, so it has no text to \
@@ -253,7 +269,7 @@ fn deploys_others(kind: &Kind) -> bool {
 }
 
 impl Act {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Restart,
         Self::Scale,
         Self::Pause,
@@ -261,6 +277,7 @@ impl Act {
         Self::Trigger,
         Self::Delete,
         Self::Apply,
+        Self::Create,
     ];
 
     /// `restart`, as it stands in a sentence.
@@ -273,6 +290,7 @@ impl Act {
             Self::Trigger => "trigger",
             Self::Delete => "delete",
             Self::Apply => "apply",
+            Self::Create => "create",
         }
     }
 
@@ -293,6 +311,11 @@ impl Act {
             Self::Trigger => Hold::of(kind) == Some(Hold::Schedule) && served.verbs.has(Verb::Get),
             Self::Delete => served.verbs.has(Verb::Delete),
             Self::Apply => served.verbs.has(Verb::Patch),
+            Self::Create => {
+                kind.group.is_empty()
+                    && kind.resource == "namespaces"
+                    && served.verbs.has(Verb::Create)
+            }
         }
     }
 
@@ -343,6 +366,7 @@ impl Act {
             Self::Scale => ("patch", Some("scale")),
             Self::Delete => ("delete", None),
             Self::Apply | Self::Trigger => ("patch", None),
+            Self::Create => ("create", None),
         };
         Access { verb, group, resource, subresource }
     }
@@ -357,6 +381,7 @@ impl Wish {
             Self::Cordon => Act::Cordon,
             Self::Trigger => Act::Trigger,
             Self::Delete => Act::Delete,
+            Self::Create => Act::Create,
         }
     }
 
@@ -366,6 +391,7 @@ impl Wish {
             Self::Restart => return Ok(Change::Restart),
             Self::Delete => return Ok(Change::Delete),
             Self::Trigger => return Ok(Change::Trigger),
+            Self::Create => return Ok(Change::Create),
             Self::Pause | Self::Cordon => {
                 let held = Hold::of(&place.kind).zip(object.is_held);
                 let change = held.map(|(hold, is_held)| Change::Hold { hold, on: !is_held });
@@ -398,6 +424,7 @@ impl Change {
             Self::Trigger => Act::Trigger,
             Self::Delete => Act::Delete,
             Self::Apply { .. } => Act::Apply,
+            Self::Create => Act::Create,
         }
     }
 
@@ -418,13 +445,18 @@ impl Change {
             Self::Trigger => "triggered",
             Self::Delete => "deleted",
             Self::Apply { .. } => "applied",
+            Self::Create => "made",
         }
     }
 
     /// What can't be undone, or stops what others use.
     pub fn is_grave(self) -> bool {
         match self {
-            Self::Restart | Self::Hold { .. } | Self::Trigger | Self::Apply { .. } => false,
+            Self::Restart
+            | Self::Hold { .. }
+            | Self::Trigger
+            | Self::Apply { .. }
+            | Self::Create => false,
             Self::Scale { to, .. } => to == 0,
             Self::Delete => true,
         }
@@ -702,6 +734,18 @@ impl Asked {
                 content_type: "application/json",
                 body: self.manifest.0.clone(),
             },
+            Change::Create => Request {
+                method: Method::POST,
+                path: "/api/v1/namespaces".into(),
+                query: MANAGED,
+                content_type: "application/json",
+                body: json!({
+                    "apiVersion": "v1", "kind": "Namespace",
+                    "metadata": { "name": self.place.name },
+                })
+                .to_string()
+                .into_bytes(),
+            },
             // By its uid and its version, which are in the text of it.
             Change::Apply { forced } => apply(path, &self.manifest, forced, false),
             // Read at that version: nobody has changed it since, or it is refused.
@@ -731,6 +775,7 @@ impl Asked {
                 format!("Triggered {object} in {context}: {} is made.", spoken(&made))
             }
             Change::Delete => format!("Deleted {object} in {context}."),
+            Change::Create => format!("Made {object} in {context}."),
             Change::Apply { .. } => format!("Applied the edits to {object} in {context}."),
             Change::Scale { from, to } => {
                 format!("Scaled {object} from {from} to {to} in {context}.")
@@ -749,6 +794,9 @@ impl Asked {
         };
         let is_applied = matches!(self.change, Change::Apply { .. });
         match status.code {
+            409 if self.change == Change::Create => {
+                format!("{object} is there already in {context}: nothing was made.")
+            }
             409 if is_applied && !conflicts(status).is_empty() => {
                 self.conflicted(&conflicts(status))
             }
@@ -787,6 +835,9 @@ impl Asked {
         let (object, was) = (spoken(&self.place), self.change.past());
         let now = match now {
             Err(why) => format!("It couldn't be read again: {why}"),
+            Ok(now) if self.change == Change::Create => {
+                if now.is_some() { "It is there now." } else { "It isn't there." }.into()
+            }
             Ok(now) if self.is_a_copy() => {
                 let there = if now.is_some() { "is there now" } else { "isn't there" };
                 format!("{} {there}.", spoken(&self.looked_at()))

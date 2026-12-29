@@ -18,7 +18,6 @@ use overterm_window::{ChromeTheme, Entry, Icon, MenuItem, button, color, icon, p
 
 use crate::catalog::{Offered, Section};
 use crate::clusters::wall;
-use crate::keys::NO_WRITES;
 use crate::page::{Page, Shows};
 use crate::panel::Typed;
 use crate::picker::{Of, class_said, class_title};
@@ -560,8 +559,13 @@ impl Page {
         let left = left.child(title).child(small.child(format!("{count} · {place}")));
         let mut controls = vec![wide.into_any_element()];
         controls.extend(scope.map(IntoElement::into_any_element));
-        let new = greyed("new", "New", NO_WRITES, &theme).into_any_element();
-        let more = [filter.into_any_element(), new, kubectl.into_any_element()];
+        // Nothing else is made here yet.
+        if self.kind == "namespaces" {
+            let new = chip("new", "New", &theme).tooltip(tip("New namespace…  N", &theme));
+            let new = new.on_click(cx.listener(|this, _, window, cx| this.open_new(window, cx)));
+            controls.push(new.into_any_element());
+        }
+        let more = [filter.into_any_element(), kubectl.into_any_element()];
         controls.extend(more.into_iter().chain([export.into_any_element()]));
         Some(head(left.children(failing), controls, help))
     }

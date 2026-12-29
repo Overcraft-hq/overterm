@@ -15,12 +15,13 @@ use overterm_kube::change::{
 };
 use overterm_kube_detail::object::Place;
 use overterm_kube_rows::discovery::Served;
+use overterm_kube_rows::kind::Kind;
 use overterm_kube_rows::row::Id;
 use overterm_resource_list::chosen_names;
 use overterm_window::{Confirmation, Corner};
 
 use crate::kubectl;
-use crate::page::{Over, Page, Shows};
+use crate::page::{Over, Page, Prompt, Shows};
 
 pub const BUSY: &str = "One change at a time: the one before isn't over.";
 pub const ONE: &str = "Several are selected: this is done to one object at a time.";
@@ -77,6 +78,10 @@ fn held(hold: Hold, on: bool, object: &str) -> (String, Vec<String>, &'static st
         }
     };
     (title, vec![does.into()], button)
+}
+
+pub fn namespace(name: &str) -> Place {
+    Place::new(Kind::new("", "v1", "namespaces", false), "Namespace", None, name)
 }
 
 /// What a question says of where it is about.
@@ -154,6 +159,15 @@ impl Page {
         };
         self.say(why, cx);
         None
+    }
+
+    /// `N`: what a new namespace is to be called.
+    pub fn open_new(&mut self, window: &mut Window, cx: &mut Cx<Self>) {
+        if self.may(Act::Create, &[namespace("")], cx) {
+            let (field, _hears) = self.asks("Name", window, cx);
+            self.over = Some(Over::Asks { asks: Prompt::Namespace, field, why: None, _hears });
+            cx.notify();
+        }
     }
 
     /// `=`: how many it is to have, with how many it has to begin with.
@@ -315,6 +329,11 @@ impl Page {
                     asked.makes().unwrap_or_default()
                 )],
                 "Trigger",
+            ),
+            Change::Create => (
+                format!("Create {object}?"),
+                vec!["An empty namespace, nothing but its name.".into()],
+                "Create",
             ),
             Change::Delete => {
                 let goes = "It is deleted in the background: what it owns goes after it.";

@@ -4423,6 +4423,7 @@ test looks for that.
 | Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 |
 | Pause, Resume (`p`) | a Deployment's `spec.paused`, by a strategic merge patch; a CronJob's `spec.suspend`, by a merge patch | no |
 | Cordon, Uncordon (`u`) | a node's `spec.unschedulable`, by a strategic merge patch | no |
+| New namespace (`N`) | a Namespace is POSTed with nothing but its name | no |
 | Trigger (`s`) | a Job is POSTed: the CronJob's `jobTemplate`, marked `cronjob.kubernetes.io/instantiate=manual`, the CronJob its owner | no |
 | Apply | server-side apply of the whole text, `force` only after a question that names whose fields | yes |
 | Delete | DELETE, in the background, the object's own grace period | yes; of several, their number |
@@ -4435,6 +4436,9 @@ Trigger reads the CronJob whole and keeps what the Job is made of between the qu
 yes, in memory and never shown or logged. Just before it is sent the CronJob is looked at once
 more: another one, or one that changed since, makes no Job. If nobody answers, the Job is looked
 for by its name. The access review is for `create jobs.batch`, without a name.
+
+A new namespace is looked for before the question, and one that is there already isn't asked
+about. Who may make one but not read it is asked all the same, with that said.
 
 `fieldManager` is `overterm`. What takes others with it isn't deleted before they are counted,
 and is greyed with that as the reason: a namespace, an Application, an ApplicationSet, a

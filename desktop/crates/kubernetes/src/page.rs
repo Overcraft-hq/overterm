@@ -120,6 +120,8 @@ pub enum Over {
 pub enum Prompt {
     /// The image of a debug container that looks at that one.
     Image(Box<overterm_kube::inside::Entry>, Option<String>),
+    /// The name of a new namespace.
+    Namespace,
 }
 
 /// A list that is followed.
@@ -1551,6 +1553,7 @@ impl Page {
             "s" => self.wants(Wish::Trigger, window, cx),
             "u" => self.wants(Wish::Cordon, window, cx),
             "y" => self.edit_chosen(cx),
+            "N" => self.open_new(window, cx),
             "e" | "A" | "t" | "E" | "D" => {
                 if let Some(inside) = keys::inside(sign) {
                     self.enter_chosen(inside, window, cx);

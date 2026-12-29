@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use gpui::{App, Context as Cx, Entity, EntityId, Task, Window};
 use overterm_command_line::quote::quoted;
-use overterm_kube::change::spoken;
+use overterm_kube::change::{NO_NAMESPACE, Wish, is_namespace, spoken};
 use overterm_kube::inside::{Entry, Inside, is_image};
 use overterm_kube::pin::{self, Pin};
 use overterm_kube::{Context, Unread};
@@ -16,7 +16,7 @@ use overterm_kube_rows::discovery::{Served, Verb};
 use overterm_layout::SavedPin;
 use overterm_window::{Confirmation, Corner, Word, WordIs};
 
-use crate::changing::{BUSY, OFF, ONE, WRITTEN, in_context};
+use crate::changing::{BUSY, OFF, ONE, WRITTEN, in_context, namespace};
 use crate::clusters::Clusters;
 use crate::page::{Over, Page, Prompt};
 use crate::panel::Typed;
@@ -374,6 +374,16 @@ impl Page {
                 *why = Some(NO_IMAGE.into());
                 return cx.notify();
             }
+            Prompt::Namespace => match is_namespace(&typed) {
+                true => {
+                    self.close_over(window, cx);
+                    self.wants_of(Wish::Create, vec![namespace(&typed)], window, cx);
+                }
+                false => {
+                    *why = Some(NO_NAMESPACE.into());
+                    cx.notify();
+                }
+            },
             Prompt::Image(entry, container) => {
                 let entry = Entry { image: Some(typed), ..(**entry).clone() };
                 let container = container.clone();
@@ -549,6 +559,7 @@ impl Prompt {
     pub fn title(&self) -> String {
         match self {
             Self::Image(entry, _) => format!("Debug {}", spoken(&entry.place)),
+            Self::Namespace => "New Namespace".into(),
         }
     }
 
@@ -558,6 +569,7 @@ impl Prompt {
                 format!("The image of a container that sees {container}'s processes")
             }
             Self::Image(_, None) => "The image of a container that joins the pod".into(),
+            Self::Namespace => "Its name".into(),
         }
     }
 }

@@ -66,7 +66,7 @@ pub const KEYS: &[Key] = &[
     key("s", "Trigger a CronJob now — asked first"),
     key("u", "Cordon or uncordon a node — asked first"),
     key("D", "Drain a node in a tab — asked first"),
-    not("N", "New namespace", NO_WRITES),
+    key("N", "New namespace — its name, then asked"),
     key("E", "Debug container in a tab — its image, then asked"),
     key("y", "Edit the YAML — tried by the server, then asked"),
     key("⌫", "Delete what is selected — asked first"),

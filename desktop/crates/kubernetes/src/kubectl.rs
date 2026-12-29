@@ -150,6 +150,7 @@ pub fn change(
             let job = quoted(makes.unwrap_or_default());
             format!("{line} create job {job} --from=cronjob/{}", quoted(id.name))
         }
+        Change::Create => format!("{line} create namespace {}", quoted(id.name)),
         Change::Scale { to, .. } => format!("{line} scale {} --replicas={to}", object()),
         Change::Apply { forced } => {
             let forced = if forced { " --force-conflicts" } else { "" };

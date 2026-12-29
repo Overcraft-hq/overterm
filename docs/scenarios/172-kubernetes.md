@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 110 · there otherwise 18 · missing 63 · not yet 8 · left out 3 · dropped 10
+Lines: there 111 · there otherwise 18 · missing 62 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -125,7 +125,7 @@ all three.
 | `kubernetesManagedHistory` | 7 | there | another kind's History by who wrote which fields | `kube-detail src/history/tests.rs::any_other_kind_tells_who_wrote_it`, `kube-detail src/object.rs::whose_fields_by_name_and_never_a_value` |
 | `kubernetesTree` | 22 | there | the tree down to containers and out to what reaches them, what is missing in red, no Secret read | `kube-detail src/tree/tests.rs::a_deployment_down_to_its_containers_and_out_to_what_reaches_it`, `kube-detail src/tree/tests.rs::secrets_that_come_whole_are_dropped`, `kube-detail src/detail/tests.rs::a_tree_is_read_by_a_few_lists_at_once` |
 | `kubernetesVerbs` | 45 | there | Trigger, Cordon, their questions, one request each, and why not on a read-only context | `changing::a_schedule_is_triggered`, `changing::a_node_and_a_schedule_are_held_as_kubectl_does`, `changing::a_context_that_is_read_only_is_asked_nothing` |
-|  |  | missing | `N`, a new namespace | to come in this stage |
+|  |  | there | `N`, a new namespace | `changing::a_namespace_is_made_by_its_name`, `changing::a_namespace_that_is_there_isnt_made_again` |
 |  |  | not yet | a namespace deleted, with what it holds counted | deletes that take others with them wait for a decision |
 | `kubernetesWrites` | 44 | there | an access review, the question, one request, the list by its watch; a scale; what is refused past the page | `changing::a_restart_is_asked_and_sent_once`, `kube src/ways/changes/tests.rs::a_scale_is_sent_at_the_version_it_was_read_at_last`, `kube src/change/tests.rs::a_review_says_who_may_not_do_what_where`, `kube src/proxy/tests/real.rs::only_reading_goes_through_and_never_into_what_runs_there`, `kube src/proxy/tests/real.rs::of_a_change_only_that_one_request_goes_through`, `changing::production_is_said_in_red_and_so_is_a_mark_that_is_none` |
 |  |  | there otherwise | a delete, and a scale to none, on production | the name is typed. Swift stopped asking for it at a delete in 2.0.2; this was decided apart for the Rust page: `changing::a_delete_wants_the_name_on_production`, `changing::to_none_on_production_wants_the_name` |

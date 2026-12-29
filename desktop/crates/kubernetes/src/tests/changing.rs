@@ -931,3 +931,57 @@ fn a_schedule_is_triggered(cx: &mut TestAppContext) {
     assert!(says.starts_with("Triggered cronjob shop/nightly in fake-dev: job shop/"), "{says}");
     assert_eq!(stage.asked(&format!("{jobs}?fieldManager=overterm")), 1);
 }
+
+const NAMESPACES: &str = "/api/v1/namespaces";
+
+#[gpui::test]
+fn a_namespace_is_made_by_its_name(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    stage.fake.says("/api/v1/namespaces/team-a", Some(Reply::json(404, "{}")));
+    stage.fake.takes("POST", NAMESPACES, |_| Some(Reply::json(201, "{}")));
+    let why = |stage: &mut Stage| {
+        stage.update(|it, _, _| match &it.over {
+            Some(Over::Asks { why, .. }) => why.clone(),
+            _ => None,
+        })
+    };
+    stage.types("N");
+    stage.types("Team A");
+    stage.keys("enter");
+    assert!(why(&mut stage).unwrap().starts_with("A namespace is named"));
+    stage.keys("escape");
+    stage.types("N");
+    stage.types("team-a");
+    stage.keys("enter");
+    stage.until("it asks", |it| it.asks().is_some());
+    let asks = stage.asks().unwrap();
+    assert_eq!((&*asks.title, &*asks.button), ("Create namespace team-a?", "Create"));
+    let line = "Equals: kubectl --context fake-dev create namespace team-a";
+    assert_eq!(asks.lines.last().unwrap(), line);
+    assert!(asks.typed.is_none() && !asks.is_destructive);
+    assert_eq!(stage.asked("/api/v1/namespaces?fieldManager"), 0);
+    stage.keys("enter");
+    assert_eq!(stage.ends(), "Made namespace team-a in fake-dev.");
+    assert_eq!(stage.asked("/api/v1/namespaces?fieldManager=overterm"), 1);
+}
+
+#[gpui::test]
+fn a_namespace_that_is_there_isnt_made_again(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    let there = held("Namespace", "team-a", "", "{}");
+    stage.fake.says("/api/v1/namespaces/team-a", Some(there));
+    stage.types("N");
+    stage.types("team-a");
+    stage.keys("enter");
+    let says = "namespace team-a is there already: nothing to create.";
+    stage.until("it is said", |it| it.says() == says);
+    // One that came between the question and the yes.
+    stage.fake.says("/api/v1/namespaces/team-a", Some(Reply::json(404, "{}")));
+    stage.fake.takes("POST", NAMESPACES, |_| Some(Reply::json(409, "{}")));
+    stage.types("N");
+    stage.types("team-a");
+    stage.keys("enter");
+    stage.until("it asks", |it| it.asks().is_some());
+    stage.keys("enter");
+    assert_eq!(stage.ends(), "namespace team-a is there already in fake-dev: nothing was made.");
+}

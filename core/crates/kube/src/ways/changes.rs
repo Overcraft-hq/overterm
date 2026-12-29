@@ -181,6 +181,22 @@ impl Ways {
                 Act::Pause | Act::Cordon => ways.held(&context, &place).await,
                 _ => ways.look(&context, &place).await,
             };
+            // Who may make one needn't be able to look for it.
+            let mut note = note;
+            let looked = match looked {
+                Ok(Some(_)) if act == Act::Create => {
+                    let object = spoken(&place);
+                    return Err(format!("{object} is there already: nothing to create."));
+                }
+                Ok(None) if act == Act::Create => Ok(Some(Object::default())),
+                Err(why) if act == Act::Create => {
+                    note.get_or_insert(format!(
+                        "Whether it is there already couldn't be read: {why}"
+                    ));
+                    Ok(Some(Object::default()))
+                }
+                looked => looked,
+            };
             let object = match looked {
                 Ok(Some(object)) if act == Act::Scale => {
                     match ways.counted(&context, &place).await {

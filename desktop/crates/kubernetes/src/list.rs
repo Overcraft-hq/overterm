@@ -302,6 +302,7 @@ impl Page {
                 Act::Trigger => self.wants_of(Wish::Trigger, places, window, cx),
                 Act::Delete => self.wants_of(Wish::Delete, places, window, cx),
                 Act::Apply => self.edit_these(places, cx),
+                Act::Create => {}
             };
         }
         if let Some(inside) = keys::inside(sign) {
