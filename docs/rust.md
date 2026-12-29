@@ -4062,7 +4062,7 @@ cluster, kind and namespaces it looks at.
   nothing may be changed there. No environment is in it, no ConfigMap and no Secret, and of
   what nothing is wrong with nothing is asked. A chart isn't handed over yet.
 - **It reads, and changes an object only after a yes** (`changing`; "Changing something in a
-  cluster"). No port forward yet. Each of its keys, and each line of a row's
+  cluster"). Each of its keys, and each line of a row's
   menu, is there, greyed, and says why (`keys`). So does what isn't built yet.
 - **Production is what the person marked** in `kubernetes.contexts`, and nothing else is
   called so. Without a mark a context is local by its name (kind, minikube…), or remote.
@@ -4094,6 +4094,25 @@ cluster, kind and namespaces it looks at.
   - It changes no object, so a read-only context has it; `shells: false` takes it away.
   - No agent has a tool for it. On Windows it can't be reached, since the page lists no pods
     there; `kubectl exec` needs no socket and the line is quoted for PowerShell too.
+- **A port of a cluster is brought here by a `kubectl port-forward` of the app's own**
+  (`forwards`; `overterm_kube::forward`), which is a `Service` of `overterm-platform`: it ends
+  with the app, and after a crash as its other children do. `f` lists the ports that a pod, a
+  Service, a Deployment or a StatefulSet names and offers a free one here; `F` takes the first
+  and opens it in the browser column; `9` lists them all, whatever context the page is on.
+  - `kubectl` is told one pod, and to listen at 127.0.0.1 alone. Whom a Service or a workload
+    means is asked of the cluster at each start, by EndpointSlices or by the selector, and the
+    pod it had is kept while it is still among them. So a forward goes on after a rollout.
+  - One that ended is started again after 1, 2, 4, 8, 15 and then 30 seconds, for as long as a
+    page shows, and given up after eight tries in a row; at once where the cluster refuses, where
+    signing in failed or where the target is gone. The list says why in each case.
+  - The pod of each is looked at every five seconds while a page shows. While none does, nothing
+    is read, and one that ended waits for a page.
+  - It changes no object, so a read-only context has it. The cluster is asked first whether the
+    person may (`create pods/portforward`), and on production the person is, once a target.
+  - It stops for good when the kubeconfig's context leads to another cluster or user.
+  - None is kept over a restart of the app. No agent can start one.
+  - `kubectl port-forward` needs no unix socket, but whom to forward to is read through the
+    proxy, so on Windows there is none until that can be reached.
 - **What it remembers** is which context and which namespaces of each, in a file of its own,
   and each kind's columns and sort and the detail's width, which the window keeps as every
   page's (`remembered`): names and no more.

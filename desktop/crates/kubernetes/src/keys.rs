@@ -6,7 +6,8 @@ use overterm_kube::inside::Inside;
 /// Why nothing is changed by some of them.
 pub const NO_WRITES: &str = "This version can't do this yet: nothing is changed by it.";
 const NO_TABS: &str = "This version follows no log in a tab yet: the pod's Logs do.";
-const NO_FORWARDS: &str = "Port forwards aren't in this version yet.";
+const NO_DATABASE: &str =
+    "A connection isn't made from here yet: forward it, then connect on the Database page.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Key {
@@ -54,10 +55,10 @@ pub const KEYS: &[Key] = &[
     not("t", "Follow the pod's log in a tab", NO_TABS),
     key("e", "Shell in a tab — on production asked first"),
     key("A", "Attach in a tab — on production asked first"),
-    not("f", "Port-forward", NO_FORWARDS),
-    not("F", "Quick Forward", NO_FORWARDS),
-    not("o", "Open a forward in the browser column", NO_FORWARDS),
-    not("d", "Database client: a database, forwarded", NO_FORWARDS),
+    key("f", "Port-forward: a port of it on this computer — on production asked first"),
+    key("F", "Quick Forward: its first port, opened in the browser"),
+    key("o", "Open a forward in the browser column"),
+    not("d", "Database client: a database, forwarded", NO_DATABASE),
     key("r", "Rollout restart — asked first"),
     key("+", "Scale up by one — asked first"),
     key("-", "Scale down by one — asked first"),
@@ -80,6 +81,7 @@ pub fn verbs(kind: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
         ("Shell in a Tab", "e", kind == "pods"),
         ("Attach in a Tab", "A", kind == "pods"),
         ("Port-Forward…", "f", is_run || kind == "services"),
+        ("Quick Forward", "F", is_run || kind == "services"),
         ("Restart…", "r", is_run || kind == "daemonsets.apps"),
         ("Scale…", "=", is_run && kind != "pods"),
         ("Edit YAML", "y", true),
@@ -106,6 +108,20 @@ pub fn inside(sign: &str) -> Option<Inside> {
         "A" => Some(Inside::Attach),
         _ => None,
     }
+}
+
+/// Whether a key forwards a port, and whether at once.
+pub fn forward(sign: &str) -> Option<bool> {
+    match sign {
+        "f" => Some(false),
+        "F" => Some(true),
+        _ => None,
+    }
+}
+
+/// Whether a key is for the page, and not for objects that are chosen.
+pub fn is_the_pages(sign: &str) -> bool {
+    act(sign).is_none() && inside(sign).is_none() && forward(sign).is_none()
 }
 
 pub fn find(sign: &str) -> Option<&'static Key> {

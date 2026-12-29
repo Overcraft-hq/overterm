@@ -166,13 +166,7 @@ impl Page {
         let top = top.child(kind.text_color(theme.text3).child(place.title.clone()));
         let of = place.kind.to_string();
         let verbs = keys::verbs(&of).map(|(label, sign)| {
-            let why = match keys::act(sign) {
-                Some(act) => self.why_not(act, std::slice::from_ref(place), cx),
-                None => match keys::inside(sign) {
-                    Some(inside) => self.why_not_inside(inside, std::slice::from_ref(place), cx),
-                    None => keys::find(sign).and_then(|key| key.why).map(ToOwned::to_owned),
-                },
-            };
+            let why = self.why_not_by(sign, std::slice::from_ref(place), cx);
             let verb = match why {
                 Some(why) => crate::view::greyed(label, label, why, theme),
                 None if sign == "a" => crate::view::chip(label, label, theme)

@@ -10,6 +10,7 @@ use gpui::{
     App, Context, Entity, TestAppContext, VisualTestContext, Window, WindowHandle, px, size,
 };
 use overterm_agents::brief::Brief;
+use overterm_kube::forward::{Failed, Forwards, Line};
 use overterm_kube::settings::{Class, ContextSettings};
 use overterm_kube::{Only, Opens, Way};
 use overterm_kube_fake::Fake;
@@ -38,6 +39,7 @@ mod changing;
 mod compare;
 mod detail;
 mod editing;
+mod forwards;
 mod gitops;
 mod glance;
 mod helm;
@@ -119,6 +121,9 @@ pub struct Doors {
     pub fails: Option<Problem>,
     /// Those that let one request through.
     pub only: Vec<String>,
+    /// The forwards, and why the next one fails.
+    pub forwards: Vec<forwards::Made>,
+    pub no_forward: Option<Failed>,
 }
 
 struct Opener(std::net::SocketAddr, Arc<Mutex<Doors>>);
@@ -146,6 +151,22 @@ impl Opens for Opener {
         _: &Cancel,
     ) -> Result<Box<dyn Way>, Problem> {
         Ok(self.only(context, only))
+    }
+
+    fn forward(
+        &self,
+        context: &overterm_kube::Context,
+        line: &Line,
+        _: &Cancel,
+    ) -> Result<Box<dyn Forwards>, Failed> {
+        let mut doors = self.1.lock().unwrap();
+        if let Some(failed) = doors.no_forward.clone() {
+            return Err(failed);
+        }
+        let pid = 700 + doors.forwards.len() as u32;
+        let made = forwards::Made::new(&context.name, line, pid);
+        doors.forwards.push(made.clone());
+        Ok(Box::new(forwards::Held(made)))
     }
 }
 
@@ -592,7 +613,7 @@ fn a_name_is_typed_where_they_may_not_be_listed(cx: &mut TestAppContext) {
 fn what_would_change_something_says_why_it_doesnt(cx: &mut TestAppContext) {
     let mut stage = Stage::shown(cx);
     stage.keys("down");
-    for sign in ["D", "s", "f"] {
+    for sign in ["D", "s", "d"] {
         stage.types(sign);
         let why = crate::keys::find(sign).unwrap().why.unwrap();
         assert_eq!(stage.says(), why, "{sign}");

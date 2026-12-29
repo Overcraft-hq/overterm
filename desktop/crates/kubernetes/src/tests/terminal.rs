@@ -45,7 +45,7 @@ impl Stage {
         stage
     }
 
-    fn question_of(&mut self) -> Option<Confirmation> {
+    pub fn question_of(&mut self) -> Option<Confirmation> {
         let window = self.window;
         window.read_with(&self.cx, |it, cx| it.confirmation(cx).cloned()).unwrap()
     }

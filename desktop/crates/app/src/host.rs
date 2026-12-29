@@ -274,11 +274,29 @@ impl Host for Editing {
         );
         let earlier = Rc::new(crate::earlier::Earlier::new(self.clone()));
         let (sessions, session) = overterm_agents_view::earlier(earlier, window, cx);
+        let settings = self.settings.clone();
+        let wishes = move |cx: &App| settings.read(cx).browser();
+        // An isolated run keeps its pages' data in memory: never the person's.
+        let store = if self.launch.platform.is_isolated() { Store::Memory } else { Store::Kept };
+        let readings = self.panes.read(cx).readings().clone();
+        let browser = BrowserPanel::new(wishes, store, window, cx)
+            .with_servers(crate::browsing::servers(readings), cx);
+        let browser = Rc::new(browser);
+        let opens = browser.clone();
         let home = self.launch.platform.folders().path(Folder::Home).to_owned();
         let clusters = self.clusters.clone();
         let types: overterm_kubernetes::Types =
             Rc::new(move |workspace, typed, window, cx| match typed {
                 Typed::Line(line) => type_in(workspace, home.clone(), line, false, window, cx),
+                Typed::Address(address) => {
+                    // Elsewhere it goes to the system's own browser.
+                    if overterm_browser_column::can_lay_pages() {
+                        workspace.show_aside(BROWSER.id, window, cx);
+                    }
+                    // The column asks the window which tab is in front.
+                    let opens = opens.clone();
+                    window.defer(cx, move |window, cx| opens.open(&address, window, cx));
+                }
                 Typed::Kubeconfig { value, folder, context, kubectl } => {
                     let folder = folder.unwrap_or_else(|| home.clone());
                     let then = kubectl.map(|it| ("kubectl", it));
@@ -329,13 +347,6 @@ impl Host for Editing {
         let (platform, processes) = (&self.launch.platform, &self.launch.processes);
         let touched = ReviewedRoots::new(&self.terraform, &roots, platform, processes, cx);
         let review = review.with_section(Rc::new(crate::terraform::InReview(touched)), cx);
-        let settings = self.settings.clone();
-        let wishes = move |cx: &App| settings.read(cx).browser();
-        // An isolated run keeps its pages' data in memory: never the person's.
-        let store = if self.launch.platform.is_isolated() { Store::Memory } else { Store::Kept };
-        let readings = self.panes.read(cx).readings().clone();
-        let browser = BrowserPanel::new(wishes, store, window, cx)
-            .with_servers(crate::browsing::servers(readings), cx);
         let page = crate::settings::Page {
             settings: self.settings.clone(),
             themes: crate::config::places(&self.launch.platform).themes,
@@ -367,7 +378,7 @@ impl Host for Editing {
             Rc::new(every),
             Rc::new(plans),
             Rc::new(browser.page()),
-            Rc::new(browser),
+            browser,
             Rc::new(session),
             Rc::new(usage),
         ]
