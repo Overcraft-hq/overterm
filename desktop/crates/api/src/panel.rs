@@ -50,6 +50,14 @@ impl Panel for ApiPanel {
         self.0.update(cx, |it, cx| it.apply(theme, cx));
     }
 
+    fn nodes(&self, cx: &App) -> Vec<overterm_e2e::Node> {
+        self.0.read(cx).nodes(cx)
+    }
+
+    fn press(&self, id: &str, window: &mut Window, cx: &mut App) -> Option<Result<(), String>> {
+        self.0.update(cx, |it, cx| it.press_node(id, window, cx))
+    }
+
     /// ⌘K's rows (Swift's `apiPaletteItems`): the requests of the
     /// collection already read — nothing is read for it —, and its
     /// environments to switch to.
