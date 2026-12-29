@@ -33,8 +33,10 @@ impl Stage {
 
     fn caret_at(&mut self, word: &str) {
         let at = self.text().find(word).unwrap() + 1;
+        let caret = at..at;
         let pane = self.pane();
-        self.cx.update(|_, cx| pane.update(cx, |it, cx| it.select(&[at..at], cx)));
+        self.cx
+            .update(|_, cx| pane.update(cx, |it, cx| it.select(std::slice::from_ref(&caret), cx)));
         self.cx.run_until_parked();
     }
 
@@ -96,8 +98,9 @@ fn a_field_is_offered_as_it_is_typed(cx: &mut TestAppContext) {
     says_all(&stage);
     stage.replaces("  replicas: 3\n", "  \n  replicas: 3\n");
     let at = stage.text().find("spec:\n  \n").unwrap() + "spec:\n  ".len();
+    let caret = at..at;
     let pane = stage.pane();
-    stage.cx.update(|_, cx| pane.update(cx, |it, cx| it.select(&[at..at], cx)));
+    stage.cx.update(|_, cx| pane.update(cx, |it, cx| it.select(std::slice::from_ref(&caret), cx)));
     stage.types("rev");
     stage.until("its document is read", |it| it.asked(made_up::APPS) == 1);
     stage.passes(1);

@@ -46,7 +46,9 @@ pub struct Said {
 
 /// What the pods of each namespace ask for, as it was read last.
 #[derive(Default)]
-pub struct Shares(HashMap<String, (Arc<Vec<Series>>, Option<HashMap<String, Asks>>)>);
+pub struct Shares(HashMap<String, (Arc<Vec<Series>>, Option<ByPod>)>);
+
+type ByPod = HashMap<String, Asks>;
 
 impl Said {
     fn waits() -> Self {

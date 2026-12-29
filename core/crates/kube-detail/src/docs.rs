@@ -41,7 +41,7 @@ impl Named {
     /// `apps/v1` and `Deployment`.
     pub fn new(api_version: &str, kind: &str) -> Option<Self> {
         let (group, version) = match api_version.split_once('/') {
-            Some((group, _)) if group.is_empty() => return None,
+            Some(("", _)) => return None,
             Some((group, version)) => (group, version),
             None => ("", api_version),
         };
