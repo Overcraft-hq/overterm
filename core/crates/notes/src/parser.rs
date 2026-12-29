@@ -187,6 +187,29 @@ pub fn parse(text: &str) -> Note {
     parser.note
 }
 
+/// `---` on the first line, to the next `---` or `...`; one that is never
+/// closed is text. What is between the two, and where the body starts.
+pub(crate) fn front_matter(text: &str) -> Option<(Range<usize>, usize)> {
+    let first = text.strip_prefix("---")?;
+    let start = match first.as_bytes() {
+        [b'\n', ..] => 4,
+        [b'\r', b'\n', ..] => 5,
+        _ => return None,
+    };
+    let mut at = start;
+    loop {
+        let end = text[at..].find('\n').map_or(text.len(), |length| at + length + 1);
+        let line = text[at..end].trim_end_matches(['\n', '\r']).trim_end_matches([' ', '\t']);
+        if line == "---" || line == "..." {
+            return Some((start..at, end));
+        }
+        if end == text.len() {
+            return None;
+        }
+        at = end;
+    }
+}
+
 struct Parser<'a> {
     text: &'a str,
     note: Note,
@@ -197,31 +220,10 @@ struct Parser<'a> {
 }
 
 impl Parser<'_> {
-    /// `---` on the first line, to the next `---` or `...`; one that is never
-    /// closed is text. Returns where the body starts.
+    /// Reads the properties. Returns where the body starts.
     fn front_matter(&mut self) -> usize {
         let text = self.text;
-        let Some(first) = text.strip_prefix("---") else { return 0 };
-        let start = match first.as_bytes() {
-            [b'\n', ..] => 4,
-            [b'\r', b'\n', ..] => 5,
-            _ => return 0,
-        };
-        let mut at = start;
-        let mut lines = 1;
-        let end = loop {
-            let end = text[at..].find('\n').map_or(text.len(), |length| at + length + 1);
-            let line = text[at..end].trim_end_matches(['\n', '\r']).trim_end_matches([' ', '\t']);
-            lines += 1;
-            if line == "---" || line == "..." {
-                break end;
-            }
-            if end == text.len() {
-                return 0;
-            }
-            at = end;
-        };
-        let yaml = start..start.max(at);
+        let Some((yaml, end)) = front_matter(text) else { return 0 };
         let read = yaml::parse(&text[yaml.clone()]);
         let is_readable = matches!(read, Ok(Value::Map(_) | Value::Null));
         if let Ok(Value::Map(properties)) = read {
@@ -230,7 +232,7 @@ impl Parser<'_> {
             self.property_links(yaml.clone());
         }
         self.note.front_matter = Some(FrontMatter { range: 0..end, yaml, is_readable });
-        self.line = if text[..end].ends_with('\n') { lines } else { lines - 1 };
+        self.line = text[..end].matches('\n').count();
         end
     }
 
@@ -469,7 +471,7 @@ fn block(line: &str) -> Option<&str> {
 }
 
 /// Code between backticks: as many after it as before it.
-fn spans(line: &str) -> Vec<Range<usize>> {
+pub(crate) fn spans(line: &str) -> Vec<Range<usize>> {
     let bytes = line.as_bytes();
     let mut runs: Vec<Range<usize>> = Vec::new();
     let mut at = 0;
@@ -555,7 +557,7 @@ const DEEPEST: i32 = 32;
 
 /// The destination that starts at `at`, after `](`, and where the link ends:
 /// CommonMark's rules, on one line.
-fn destination(line: &str, at: usize) -> Option<(Range<usize>, usize)> {
+pub(crate) fn destination(line: &str, at: usize) -> Option<(Range<usize>, usize)> {
     let blank = [' ', '\t'];
     let rest = line[at..].trim_start_matches(blank);
     let start = line.len() - rest.len();
@@ -593,7 +595,7 @@ fn destination(line: &str, at: usize) -> Option<(Range<usize>, usize)> {
 
 /// `https://…`, `mailto:…`: something with a scheme, which a file's name
 /// can't have, `:` being refused in one.
-fn is_url(destination: &str) -> bool {
+pub(crate) fn is_url(destination: &str) -> bool {
     destination.split_once(':').is_some_and(|(scheme, _)| {
         scheme.len() > 1
             && scheme.starts_with(|char: char| char.is_ascii_alphabetic())
@@ -602,7 +604,7 @@ fn is_url(destination: &str) -> bool {
 }
 
 /// Without its `%20`s; as it is when they don't make text.
-fn decoded(written: &str) -> String {
+pub(crate) fn decoded(written: &str) -> String {
     if !written.contains('%') {
         return written.to_owned();
     }
