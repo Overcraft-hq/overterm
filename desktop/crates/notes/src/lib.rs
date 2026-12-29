@@ -12,6 +12,7 @@
 //! | `view` | it drawn, and its keys |
 //! | `lower` | the part under the tree drawn |
 //! | `reader` | the reading view: a note as Obsidian shows it, in the system's web view |
+//! | `drawn` | a drawing on Excalidraw's canvas there, and what is drawn on it |
 //! | `links` | where a link of a note goes, from there and from its text |
 //! | `finding` | words looked for in it |
 //! | `render` | what its page is handed for a note (pure but for the notes it reads) |
@@ -36,6 +37,7 @@ mod about;
 mod agents;
 mod book;
 mod checkout;
+mod drawn;
 mod finding;
 mod graph;
 mod graph_view;
@@ -68,6 +70,11 @@ pub use panel::{
 };
 pub use reader::{Reader, ReaderEvent};
 pub use render::Look as ReaderLook;
+
+/// Whether a drawing can be laid in the window on this system.
+pub const fn can_draw() -> bool {
+    overterm_webview::WebView::is_supported()
+}
 
 /// What ticks a note's task on `line`, or unticks it: the one nearest to it that
 /// says these words. In bytes of the text.

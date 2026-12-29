@@ -107,7 +107,9 @@ impl Shown {
     /// anything goes. The folders that agents may read themselves don't matter here: it is
     /// the person who presses, for this note alone.
     pub fn ask_about_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(path) = self.front_note(cx) else {
+        // A drawing's text is mostly its scene, packed: it would tell an agent nothing.
+        let path = self.front_note(cx).filter(|it| Kind::of(it) != Kind::Drawing);
+        let Some(path) = path else {
             return self.tell(NO_NOTE.to_owned(), window, cx);
         };
         let workspace = self.window.upgrade();

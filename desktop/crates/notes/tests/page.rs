@@ -34,6 +34,7 @@ mod mac {
     use objc2::{MainThreadMarker, MainThreadOnly as _};
     use objc2_app_kit::{NSApplication, NSBackingStoreType, NSView, NSWindow, NSWindowStyleMask};
     use objc2_foundation::{NSDate, NSPoint, NSRect, NSRunLoop, NSSize};
+    use overterm_notes::drawing::{self, Encoding, Text};
     use overterm_notes::index::{Index, Update};
     use overterm_notes::vault::Vault;
     use overterm_webview::{Own, Place, WebView};
@@ -43,7 +44,7 @@ mod mac {
     use serde_json::{Value, json};
 
     use crate::render::{Drawing, Look, SCHEME};
-    use crate::{keys, serve};
+    use crate::{keys, render, serve};
 
     struct Host(Retained<NSView>);
 
@@ -411,7 +412,168 @@ $x^2$ #work
         assert!(ask(&page, "OT.canvasInfo().text").to_string().contains("Shipped"));
         assert_eq!(std::fs::read(top.join("Board.canvas")).expect("the file"), BOARD.as_bytes());
         drop(page);
+        drawing(&host, folder.path());
         window.close();
         println!("page: ok");
+    }
+
+    /// A drawing's page: Excalidraw, its scene as the file has it, what is drawn told as the
+    /// file is to have it, and nothing from outside.
+    fn drawing(host: &Host, folder: &Path) {
+        let (said, mut heard) = mpsc::unbounded();
+        let served = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let serves = served.clone();
+        let own = Own {
+            scheme: SCHEME,
+            serves: Arc::new(move |asked| {
+                let it = serve::serve(asked, None);
+                serves.lock().expect("a list").push((asked.address.clone(), it.is_some()));
+                it
+            }),
+            hears: "draw",
+            said,
+            goes: Rc::new(|going| serve::goes(serve::DRAW, going)),
+            is_enlarged: false,
+        };
+        let begun = Instant::now();
+        let page = WebView::own(host, own).expect("a page");
+        page.place(Some(Place { x: 0.0, y: 0.0, width: 900.0, height: 600.0 }));
+        page.load(serve::DRAW);
+        let mut next = |what: &str| {
+            let mut got = None;
+            pump_until(what, || {
+                got = heard.try_recv().ok();
+                got.is_some()
+            });
+            serde_json::from_str::<Value>(&got.expect(what)).expect("JSON")
+        };
+        assert!(next("Excalidraw").get("ready").is_some());
+        println!("page: Excalidraw is there after {:?}", begun.elapsed());
+
+        // What the plugin wrote, packed, and drawn on: every other byte stays.
+        let file = drawing::new(true, None)
+            .replace("# Excalidraw Data", "My own words.\n\n# Excalidraw Data");
+        let lay = |file: &str, saves| {
+            let script = render::on_canvas(file, true, saves, true).expect("a drawing");
+            ask(&page, &script)
+        };
+        let count = |many: usize| {
+            pump_until("the elements", || ask(&page, "OT.state().count") == json!(many));
+        };
+        assert_eq!(lay(&file, Encoding::Compressed), Value::Null);
+        pump_until("a canvas", || ask(&page, "OT.state().ready") == json!(true));
+        let boxes = json!([
+            { "type": "rectangle", "id": "one", "x": 0, "y": 0, "width": 200, "height": 80,
+              "label": { "text": "Login service" }, "link": "[[Plan#Goals]]" },
+            { "type": "ellipse", "id": "two", "x": 0, "y": 200, "width": 200, "height": 80 },
+            { "type": "arrow", "x": 100, "y": 80, "width": 0, "height": 120,
+              "start": { "id": "one" }, "end": { "id": "two" } },
+        ]);
+        ask(&page, &format!("OT.add({boxes})"));
+        let mut take = |what: &str| {
+            let it = next(what);
+            let change = &it["change"];
+            let texts = change["texts"].as_array().unwrap_or_else(|| panic!("{it}"));
+            let text = |it: &Value| Text {
+                id: it["id"].as_str().expect("an id").to_owned(),
+                text: it["text"].as_str().expect("words").to_owned(),
+            };
+            let texts: Vec<Text> = texts.iter().map(text).collect();
+            let encoding = Encoding::named(change["encoding"].as_str().expect("a name"));
+            let scene = change["scene"].as_str().expect("a scene").to_owned();
+            (scene, encoding.expect("an encoding"), texts)
+        };
+        let (scene, encoding, texts) = take("what was drawn");
+        assert_eq!((encoding, texts.len()), (Encoding::Compressed, 1));
+        assert_eq!(texts[0].text, "Login service");
+        let read = drawing::Drawing::parse(&file, true).expect("a drawing");
+        let after = read.redrawn(&scene, encoding, &texts).expect("one that is read again");
+        assert!(after.contains("My own words.") && after.contains("Login service ^"));
+        let again = drawing::Drawing::parse(&after, true).expect("a drawing");
+        assert_eq!((again.encoding(), again.texts()), (Encoding::Compressed, texts));
+        // Packed as the plugin packs it: in lines of 256.
+        assert!(again.scene().lines().all(|it| it.len() <= 256));
+
+        // The file as it is now, brought anew: the same, and nothing to write.
+        assert_eq!(lay(&after, Encoding::Json), Value::Null);
+        count(4);
+        // What waits is told at once when it is asked for, before the answer.
+        ask(&page, "OT.add([{ type: 'text', x: 0, y: 400, text: 'more' }])");
+        pump_until("the change", || {
+            ask(&page, "OT.flush()");
+            ask(&page, "OT.state().count") == json!(5)
+        });
+        let (scene, encoding, texts) = take("the last of it");
+        assert_eq!((encoding, texts.len()), (Encoding::Json, 2));
+        let scene: Value = serde_json::from_str(&scene).expect("JSON");
+        assert_eq!(scene["elements"].as_array().map(Vec::len), Some(5));
+
+        // One that this Excalidraw would lose something of, or can't read, isn't laid.
+        for (scene, why) in [
+            (r#"{"elements":[{"type":"hologram"}]}"#, "hologram"),
+            (r#"{"elements":[],"version":3}"#, "newer"),
+            (r#"{"mine":1}"#, "no elements"),
+            ("{", "JSON"),
+        ] {
+            let script = render::on_canvas(scene, false, Encoding::Json, false).expect("a file");
+            let said = ask(&page, &script).to_string();
+            assert!(said.contains(why), "{scene}: {said}");
+        }
+        assert_eq!(ask(&page, "OT.state().count"), json!(5));
+
+        // A picture of it, for the clipboard and a file.
+        for (kind, start) in [("svg", "<svg"), ("png", "data:image/png;base64,")] {
+            let mut answer = page.call(
+                &format!("return await OT.exportImage({kind:?})"),
+                overterm_webview::World::Page,
+            );
+            let mut got = None;
+            pump_until(kind, || {
+                got = answer.try_recv().expect("an answer").or(got.take());
+                got.is_some()
+            });
+            let picture = got.expect("an answer").expect("a picture");
+            assert!(picture.starts_with(start), "{}", &picture[..picture.len().min(80)]);
+        }
+
+        // It reaches no other computer, nor a file of the vault.
+        for other in ["https://example.invalid/", "overterm-note://vault/One.md"] {
+            ask(
+                &page,
+                &format!(
+                    "window.got = null; fetch({other:?}).then(() => window.got = 'there', () => window.got = 'refused'); 0"
+                ),
+            );
+            pump_until(other, || !ask(&page, "window.got").is_null());
+            assert_eq!(ask(&page, "window.got"), json!("refused"), "{other}");
+        }
+        let _ = ask(&page, "location.href = 'https://example.invalid/'; 0");
+        assert_eq!(ask(&page, "location.href"), json!(serve::DRAW));
+
+        // A big one: 5,000 elements.
+        let many: Vec<_> = (0..5_000)
+            .map(|at| {
+                json!({ "type": "rectangle", "x": at % 100 * 120, "y": at / 100 * 90,
+                        "width": 100, "height": 60 })
+            })
+            .collect();
+        let made = ask(&page, &format!("OT.convert({}, 'json').scene", json!(many)));
+        let made = made.as_str().expect("a scene");
+        let begun = Instant::now();
+        let script = render::on_canvas(made, false, Encoding::Json, false).expect("a drawing");
+        assert_eq!(ask(&page, &script), Value::Null);
+        count(5_000);
+        ask(&page, "new Promise(requestAnimationFrame) && 0");
+        println!(
+            "page: a drawing of 5,000 elements, {} KB, is there after {:?}",
+            made.len() / 1024,
+            begun.elapsed()
+        );
+        // All that was asked for was in the program, but for what was asked above.
+        let missed: Vec<_> = served.lock().expect("a list").clone();
+        let missed: Vec<_> = missed.into_iter().filter(|it| !it.1).map(|it| it.0).collect();
+        assert_eq!(missed, ["overterm-note://vault/One.md"]);
+        assert!(folder.exists());
+        drop(page);
     }
 }

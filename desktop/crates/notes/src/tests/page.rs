@@ -196,7 +196,7 @@ fn only_the_apps_files_and_the_vaults_are_served() {
         "vault/none",
         "vault/a%zz",
         "app/../../Cargo.toml",
-        "app/draw.html",
+        "app/excalidraw/licenses/react.txt",
         "other/a",
     ];
     for address in outside {
@@ -235,6 +235,42 @@ fn the_page_has_all_it_names() {
     for font in fonts {
         has(&format!("vendor/{font}"));
     }
+}
+
+/// Excalidraw and its fonts, each that its styles and its script name.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_drawings_page_has_all_it_names() {
+    let has = |path: &str| {
+        let asked = asked(&format!("{SCHEME}://app/{path}"), None);
+        serve(&asked, None).unwrap_or_else(|| panic!("{path}")).body
+    };
+    let page = String::from_utf8(has("draw.html").into_owned()).unwrap();
+    let named = page.split('"').filter(|it| it.ends_with(".js") || it.ends_with(".css"));
+    let named: Vec<_> = named.collect();
+    assert_eq!(named.len(), 5, "{named:?}");
+    for name in named {
+        has(name.trim_start_matches("overterm-note://app/"));
+    }
+    let top = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../Resources/notes/excalidraw/fonts");
+    let mut fonts = 0;
+    for family in std::fs::read_dir(top).unwrap() {
+        let family = family.unwrap();
+        for font in std::fs::read_dir(family.path()).unwrap() {
+            let font = font.unwrap();
+            let whole = std::fs::read(font.path()).unwrap();
+            let path = format!("excalidraw/fonts/{}/{}", name_of(&family), name_of(&font));
+            assert!(*has(&path) == *whole, "{path}");
+            fonts += 1;
+        }
+    }
+    assert!(fonts > 20);
+}
+
+#[cfg(target_os = "macos")]
+fn name_of(it: &std::fs::DirEntry) -> String {
+    it.file_name().into_string().unwrap()
 }
 
 #[test]

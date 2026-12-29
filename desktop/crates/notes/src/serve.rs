@@ -18,8 +18,11 @@ pub const PAGE: &str = "overterm-note://app/reader.html";
 pub const BASE: &str = "overterm-note://app/base.html";
 /// A canvas's.
 pub const CANVAS: &str = "overterm-note://app/canvas.html";
+/// A drawing's: Excalidraw.
+pub const DRAW: &str = "overterm-note://app/draw.html";
 
-/// The page's scripts, in the program where a page can be laid: 3 MB of them.
+/// The page's scripts, in the program where a page can be laid: 7 MB of them, half of it
+/// Excalidraw.
 #[cfg(target_os = "macos")]
 fn bundled(path: &str) -> Option<&'static [u8]> {
     macro_rules! files {
@@ -40,6 +43,37 @@ fn bundled(path: &str) -> Option<&'static [u8]> {
         "canvas.html",
         "canvas.css",
         "canvas.js",
+        "draw.html",
+        "draw.css",
+        "draw.js",
+        "drawing-file.js",
+        "excalidraw/excalidraw.css",
+        "excalidraw/excalidraw.js",
+        "excalidraw/fonts/Assistant/Assistant-Bold.woff2",
+        "excalidraw/fonts/Assistant/Assistant-Medium.woff2",
+        "excalidraw/fonts/Assistant/Assistant-Regular.woff2",
+        "excalidraw/fonts/Assistant/Assistant-SemiBold.woff2",
+        "excalidraw/fonts/Cascadia/CascadiaCode-Regular.woff2",
+        "excalidraw/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+        "excalidraw/fonts/ComicShanns/ComicShanns-Regular-6e066e8de2ac57ea9283adb9c24d7f0c.woff2",
+        "excalidraw/fonts/ComicShanns/ComicShanns-Regular-dc6a8806fa96795d7b3be5026f989a17.woff2",
+        "excalidraw/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2",
+        "excalidraw/fonts/Excalifont/Excalifont-Regular-349fac6ca4700ffec595a7150a0d1e1d.woff2",
+        "excalidraw/fonts/Excalifont/Excalifont-Regular-3f2c5db56cc93c5a6873b1361d730c16.woff2",
+        "excalidraw/fonts/Excalifont/Excalifont-Regular-41b173a47b57366892116a575a43e2b6.woff2",
+        "excalidraw/fonts/Excalifont/Excalifont-Regular-623ccf21b21ef6b3a0d87738f77eb071.woff2",
+        "excalidraw/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2",
+        "excalidraw/fonts/Excalifont/Excalifont-Regular-b9dcf9d2e50a1eaf42fc664b50a3fd0d.woff2",
+        "excalidraw/fonts/Excalifont/Excalifont-Regular-be310b9bcd4f1a43f571c46df7809174.woff2",
+        "excalidraw/fonts/Liberation/LiberationSans-Regular.woff2",
+        "excalidraw/fonts/Lilita/Lilita-Regular-i7dPIFZ9Zz-WBtRtedDbYE98RXi4EwSsbg.woff2",
+        "excalidraw/fonts/Lilita/Lilita-Regular-i7dPIFZ9Zz-WBtRtedDbYEF8RXi4EwQ.woff2",
+        "excalidraw/fonts/Nunito/Nunito-Regular-XRXI3I6Li01BKofiOc5wtlZ2di8HDIkhdTA3j6zbXWjgevT5.woff2",
+        "excalidraw/fonts/Nunito/Nunito-Regular-XRXI3I6Li01BKofiOc5wtlZ2di8HDIkhdTQ3j6zbXWjgeg.woff2",
+        "excalidraw/fonts/Nunito/Nunito-Regular-XRXI3I6Li01BKofiOc5wtlZ2di8HDIkhdTk3j6zbXWjgevT5.woff2",
+        "excalidraw/fonts/Nunito/Nunito-Regular-XRXI3I6Li01BKofiOc5wtlZ2di8HDIkhdTo3j6zbXWjgevT5.woff2",
+        "excalidraw/fonts/Nunito/Nunito-Regular-XRXI3I6Li01BKofiOc5wtlZ2di8HDIkhdTs3j6zbXWjgevT5.woff2",
+        "excalidraw/fonts/Virgil/Virgil-Regular.woff2",
         "vendor/markdown-it.min.js",
         "vendor/markdown-it-footnote.min.js",
         "vendor/purify.min.js",

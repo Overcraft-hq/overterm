@@ -3356,6 +3356,19 @@ temporary folder. No test and no measurement opens a person's vault.
   none. As in the Swift app it is only read: no card is moved, nothing here writes one,
   and a rename says which canvases still name the old path. 5,000 cards are drawn, 200 of
   them with what their note says.
+- **A drawing opens on Excalidraw's canvas** (`draw.html`, in the same `Reader`,
+  `drawn.rs`): one named as the plugin names them, a plain `.excalidraw`, and a note that
+  says it is one in its properties. Its page is handed the scene and nothing of the vault,
+  and reaches no server. What is drawn comes back as the file's text with another scene and
+  other words in it (`Drawing::redrawn`, the core's: every other byte is kept, and what
+  wouldn't be read again as what was drawn isn't written). The app's `Document` makes that
+  an edit of the editor's text, saved a second after the last line. A change says which text
+  it was drawn on: where another program wrote the file meanwhile, both are kept, ours in
+  the editor and theirs in the file, and nothing is saved by itself until the person says
+  Save. One that can't be read, that a newer Excalidraw wrote, or that has a kind of element
+  this one doesn't know, isn't laid, so it is never written; its text is a press away. A link
+  in one is followed only when it is pressed, by the rules of a note's. On Windows and
+  Linux, where there is no such page yet, a drawing opens as its text and says so.
 - **The graph is a view of its own at the right** (`graph.rs`, `graph_view.rs`), of the
   vault that the panel shows: the note in front and what is up to three links away, or
   the whole vault. The core lays it out off the interface's thread, and anew only when a
@@ -3380,7 +3393,8 @@ temporary folder. No test and no measurement opens a person's vault.
 - **The web view lies over everything GPUI draws**, so it is hidden while a menu,
   the palette or a sheet is over the window (`Workspace::is_covered`), and
   nothing is read for it meanwhile. It is there on a Mac; elsewhere the view says
-  so, and the scripts aren't in the program.
+  so, and the scripts aren't in the program. On a Mac they are 7 MB of it, Excalidraw and
+  its fonts 3.8 MB.
 - **Agents ask on the bridge** (`agents.rs`): `notes_search`, `notes_read`,
   `notes_base_query`, `notes_branch`, in Swift's words, and `notes_add` where
   `notes.agentWrites` is on. They have an index of their own, brought up to the
@@ -3394,10 +3408,14 @@ temporary folder. No test and no measurement opens a person's vault.
 `tests/page.rs` runs the real page in a web view that is never shown: it draws a
 note, an embed, a diagram, a formula and a picture, runs nothing that the note
 brings, says what is pressed, and goes on paper as a PDF. A base's page and a canvas's
-are asked the same way.
+are asked the same way, and Excalidraw's is drawn on: what the plugin's file becomes, what
+isn't laid, and how long 5,000 elements take to be there.
 
-Not here yet: a link in Live Preview to a line of the checkout's code, drawings (one that is embedded, or on
-a canvas, too: its card has its name) and `notes_draw`.
+Not here yet: a link in Live Preview to a line of the checkout's code, a drawing that is embedded or
+on a canvas (its card has its name), New Drawing, a picture of one for the clipboard or a
+file, and `notes_draw`. A picture that the plugin keeps as a file of the vault, and only
+names in the drawing, is an empty frame on the canvas, as in the Swift app; its name stays
+in the file.
 
 ## A cluster's lists
 

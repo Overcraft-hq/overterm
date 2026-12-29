@@ -14,7 +14,7 @@ use overterm_notes::index::Index;
 use overterm_notes::links::Resolver;
 use overterm_notes::parser::{self, Link, Note};
 use overterm_notes::vault::Kind;
-use overterm_notes::{base, names, query, sections};
+use overterm_notes::{base, drawing, names, query, sections};
 use serde_json::{Map, Value, json};
 
 /// The scheme everything the page shows comes by.
@@ -27,6 +27,25 @@ const CARDS: usize = 5_000;
 const NOTE_CARDS: usize = 200;
 /// Such a card's note is cut here, in letters.
 const LONGEST_CARD: usize = 50_000;
+
+/// The kinds of elements that this Excalidraw knows. It leaves out any other, which would be
+/// gone from the file with the first line that is drawn.
+const KNOWN: [&str; 14] = [
+    "rectangle",
+    "diamond",
+    "ellipse",
+    "arrow",
+    "line",
+    "draw",
+    "freedraw",
+    "text",
+    "image",
+    "frame",
+    "magicframe",
+    "iframe",
+    "embeddable",
+    "selection",
+];
 
 /// How the page looks.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -41,6 +60,39 @@ fn css(color: &Hsla) -> String {
     let Rgba { r, g, b, a } = (*color).into();
     let [r, g, b] = [r, g, b].map(|it| (it * 255.0).round());
     format!("rgba({r},{g},{b},{a:.3})")
+}
+
+/// The script that lays a scene on the canvas and answers why it couldn't, if so.
+pub fn on_canvas(
+    text: &str,
+    is_markdown: bool,
+    saves: drawing::Encoding,
+    is_dark: bool,
+) -> Option<String> {
+    let read = drawing::Drawing::parse(text, is_markdown)?;
+    let asked = json!({
+        "scene": read.scene(),
+        "encoding": read.encoding().name(),
+        // A plain one is JSON alone.
+        "saveAs": if is_markdown { saves } else { drawing::Encoding::Json }.name(),
+        "dark": is_dark,
+    });
+    let known = json!(KNOWN);
+    Some(format!(
+        r#"((asked) => {{
+  try {{
+    const scene = DrawingFile.read(asked.scene, asked.encoding);
+    if (!scene || !Array.isArray(scene.elements)) return "it has no elements";
+    if (scene.version > 2) return "it is of a newer Excalidraw";
+    const other = scene.elements.find((it) => !{known}.includes(it?.type));
+    if (other !== undefined) return `it has a “${{other?.type}}”, which this Excalidraw doesn’t know`;
+    OT.load(asked);
+    return null;
+  }} catch (error) {{
+    return String(error.message || error);
+  }}
+}})({asked})"#
+    ))
 }
 
 /// A note as it is drawn.
