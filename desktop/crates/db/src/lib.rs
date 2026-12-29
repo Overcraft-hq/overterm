@@ -12,6 +12,7 @@
 //! | `history` | a connection's history: searched, into the console, kept as a query |
 //! | `edit` | a result's rows edited: whether, the Save's statements, its question |
 //! | `row` | a row's values in a sheet, into the grid's edits |
+//! | `redis` | a Redis database's keys, SCANned a page at a time, a key read in the console |
 //! | `server` | a connection's Server page: its tabs, read only while shown |
 //! | `users` | a connection's users and grants, a change asked first, sent once |
 //! | `statements` | what the page writes (a table's rows) and asks before a run (pure) |
@@ -35,6 +36,7 @@ mod history;
 mod hub;
 mod page;
 mod panel;
+mod redis;
 mod row;
 mod secret;
 mod server;

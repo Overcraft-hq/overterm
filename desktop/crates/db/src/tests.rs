@@ -36,6 +36,7 @@ mod console;
 mod editing;
 mod grid;
 mod kept;
+mod redis;
 mod server;
 mod sessions;
 

@@ -111,6 +111,9 @@ pub struct Console {
     /// The history in the console's place.
     pub history: Option<(Entity<HistoryView>, Subscription)>,
     pub shows_history: bool,
+    /// A Redis database's keys in the console's place.
+    pub keys: Option<(Entity<crate::redis::RedisKeys>, Subscription)>,
+    pub shows_keys: bool,
     /// Save Query's name, while it is asked.
     pub naming: Option<Naming>,
     /// The `:name` values, while they are asked.
@@ -203,6 +206,8 @@ impl Console {
             is_shown: false,
             history: None,
             shows_history: false,
+            keys: None,
+            shows_keys: false,
             naming: None,
             asking: None,
             values: HashMap::new(),
@@ -326,11 +331,40 @@ impl Console {
         cx.notify();
     }
 
+    /// A Redis database's keys, or the console again; scanned when first shown.
+    pub fn toggle_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.shows_keys = !self.shows_keys;
+        (self.shows_history, self.shows_server, self.shows_users) = (false, false, false);
+        if self.shows_keys && self.keys.is_none() {
+            let (session, theme) = (self.session.clone(), self.theme);
+            let connection = self.connection.clone();
+            let view =
+                cx.new(|cx| crate::redis::RedisKeys::new(session, &connection, theme, window, cx));
+            let hears = here::subscribe(
+                &view,
+                window,
+                cx,
+                |this, _, event: &crate::redis::KeysEvent, _, cx| match event {
+                    crate::redis::KeysEvent::View(key) => {
+                        this.shows_keys = false;
+                        let line = format!("VIEW {}", overterm_database::redis::quoted(key));
+                        this.send(vec![line], cx);
+                    }
+                },
+            );
+            view.update(cx, |it, cx| it.scan(cx));
+            self.keys = Some((view, hears));
+        }
+        let shown = self.is_shown;
+        self.set_shown(shown, cx);
+    }
+
     /// The history, or the console again.
     pub fn toggle_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.shows_history = !self.shows_history;
         self.shows_server = false;
         self.shows_users = false;
+        self.shows_keys = false;
         if self.shows_history && self.history.is_none() {
             let Some(hub) = self.hub.upgrade() else { return };
             let (connection, theme) = (self.connection.clone(), self.theme);
@@ -1074,6 +1108,7 @@ impl Console {
         self.shows_server = !self.shows_server;
         self.shows_users = false;
         self.shows_history = false;
+        self.shows_keys = false;
         if self.shows_server && self.server.is_none() {
             let (session, theme) = (self.session.clone(), self.theme);
             let (workspace, handle) = (self.window.clone(), self.handle);
@@ -1090,6 +1125,7 @@ impl Console {
         self.shows_users = !self.shows_users;
         self.shows_server = false;
         self.shows_history = false;
+        self.shows_keys = false;
         if self.shows_users && self.users.is_none() {
             let (session, theme) = (self.session.clone(), self.theme);
             let (workspace, handle) = (self.window.clone(), self.handle);
@@ -1133,6 +1169,9 @@ impl Console {
         self.theme = *theme;
         if let Some((history, _)) = &self.history {
             history.update(cx, |it, cx| it.apply(theme, cx));
+        }
+        if let Some((keys, _)) = &self.keys {
+            keys.update(cx, |it, cx| it.apply(theme, cx));
         }
         if let Some(grid) = &self.grid {
             grid.update(cx, |it, cx| {
@@ -1201,6 +1240,12 @@ impl Render for Console {
                 self.connection.read_only.then(|| div().text_color(theme.text3).child("read-only")),
             )
             .child(div().flex_1())
+            .children(self.connection.kind.is_redis().then(|| {
+                let words = if self.shows_keys { "Console" } else { "Keys" };
+                push(words, false, &theme)
+                    .debug_selector(|| "redis keys".into())
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_keys(window, cx)))
+            }))
             .child({
                 let words = if self.shows_history { "Console" } else { "History" };
                 push(words, false, &theme)
@@ -1355,6 +1400,15 @@ impl Render for Console {
                         .on_click(cx.listener(|this, _, window, cx| this.values_given(window, cx))),
                 )
         });
+        if let (true, Some((keys, _))) = (self.shows_keys, &self.keys) {
+            return div()
+                .id("console")
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(bar)
+                .child(div().flex_1().min_h_0().child(keys.clone()));
+        }
         if let (true, Some((history, _))) = (self.shows_history, &self.history) {
             return div()
                 .id("console")
