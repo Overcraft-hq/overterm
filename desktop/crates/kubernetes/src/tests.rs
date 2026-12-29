@@ -10,6 +10,7 @@ use gpui::{
     App, Context, Entity, TestAppContext, VisualTestContext, Window, WindowHandle, px, size,
 };
 use overterm_agents::brief::Brief;
+use overterm_kube::forward::{Failed, Forwards, Line};
 use overterm_kube::settings::{Class, ContextSettings};
 use overterm_kube::{Only, Opens, Way};
 use overterm_kube_fake::Fake;
@@ -20,7 +21,7 @@ use overterm_kube_rows::discovery::Discovery;
 use overterm_kube_rows::problem::Problem;
 use overterm_kube_rows::scope::Scope;
 use overterm_net::Address;
-use overterm_platform::process::Cancel;
+use overterm_platform::process::{Cancel, Processes};
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
@@ -29,13 +30,18 @@ use crate::catalog::{Catalog, Section};
 use crate::page::{Over, Page};
 use crate::panel::Typed;
 use crate::picker::Of;
-use crate::{Clusters, KUBERNETES, Kubernetes, Options, clusters};
+use crate::rail::Rail;
+use crate::{Clusters, KUBERNETES, Kubernetes, KubernetesRail, Options, clusters};
 
+mod access;
 mod agents;
 mod changes;
 mod changing;
 mod compare;
 mod detail;
+mod editing;
+mod follows;
+mod forwards;
 mod gitops;
 mod glance;
 mod helm;
@@ -44,11 +50,14 @@ mod moved;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
 mod quick;
+mod rail;
 mod reach;
 mod runs;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod scale;
+mod setting;
 mod switcher;
+mod terminal;
 
 /// The small cluster, with what a page wants besides.
 pub fn shop() -> Api {
@@ -57,6 +66,7 @@ pub fn shop() -> Api {
         |plural, name, short| Resource { namespaced: false, ..resource(plural, name, short) };
     api.group("").versions[0].resources.extend([
         resource("secrets", "Secret", &[]),
+        resource("configmaps", "ConfigMap", &["cm"]),
         resource("services", "Service", &["svc"]),
         whole("namespaces", "Namespace", &["ns"]),
     ]);
@@ -114,6 +124,9 @@ pub struct Doors {
     pub fails: Option<Problem>,
     /// Those that let one request through.
     pub only: Vec<String>,
+    /// The forwards, and why the next one fails.
+    pub forwards: Vec<forwards::Made>,
+    pub no_forward: Option<Failed>,
 }
 
 struct Opener(std::net::SocketAddr, Arc<Mutex<Doors>>);
@@ -141,6 +154,22 @@ impl Opens for Opener {
         _: &Cancel,
     ) -> Result<Box<dyn Way>, Problem> {
         Ok(self.only(context, only))
+    }
+
+    fn forward(
+        &self,
+        context: &overterm_kube::Context,
+        line: &Line,
+        _: &Cancel,
+    ) -> Result<Box<dyn Forwards>, Failed> {
+        let mut doors = self.1.lock().unwrap();
+        if let Some(failed) = doors.no_forward.clone() {
+            return Err(failed);
+        }
+        let pid = 700 + doors.forwards.len() as u32;
+        let made = forwards::Made::new(&context.name, line, pid);
+        doors.forwards.push(made.clone());
+        Ok(Box::new(forwards::Held(made)))
     }
 }
 
@@ -184,6 +213,9 @@ struct Scripted {
     page: RefCell<Option<Entity<Page>>>,
     typed: Rc<RefCell<Vec<Typed>>>,
     told: RefCell<Vec<Brief>>,
+    /// The checkout's panel is there as well, with who starts its git.
+    beside: Option<Processes>,
+    rail: RefCell<Option<Entity<Rail>>>,
 }
 
 impl Host for Scripted {
@@ -223,7 +255,10 @@ impl Host for Scripted {
         });
         let page = Kubernetes::new(self.clusters.clone(), types, window, cx);
         self.page.replace(Some(page.0.clone()));
-        vec![Rc::new(page)]
+        let rail = self.beside.as_ref().map(|it| KubernetesRail::new(&page, it, cx));
+        self.rail.replace(rail.as_ref().map(|it| it.0.clone()));
+        let rail = rail.map(|it| Rc::new(it) as Rc<dyn Panel>);
+        [Rc::new(page) as Rc<dyn Panel>].into_iter().chain(rail).collect()
     }
 
     fn perform(&self, _: &ghostty_config::Action, _: &Workspace, _: &mut App) {}
@@ -241,6 +276,9 @@ pub fn options() -> Options {
         most: 4,
         idle: Duration::from_secs(600),
         streams: 10,
+        debug_image: "busybox:1.36".into(),
+        follows: 4,
+        follows_writes: false,
     }
 }
 
@@ -271,11 +309,20 @@ pub fn server() -> Fake {
 }
 
 pub fn made(fake: &Fake, options: Options, cx: &mut App) -> (Entity<Clusters>, Arc<Mutex<Doors>>) {
+    made_in(&platform(), fake, options, cx)
+}
+
+fn made_in(
+    platform: &Platform,
+    fake: &Fake,
+    options: Options,
+    cx: &mut App,
+) -> (Entity<Clusters>, Arc<Mutex<Doors>>) {
     let doors = Arc::<Mutex<Doors>>::default();
     let (address, theirs) = (fake.address(), doors.clone());
     let opener: crate::Opener =
         Arc::new(move |_, _| Box::new(Opener(address, theirs.clone())) as Box<dyn Opens>);
-    let clusters = Clusters::opened_by(&platform(), opener, options, cx);
+    let clusters = Clusters::opened_by(platform, opener, options, cx);
     // The page is the same everywhere but for the way to a cluster.
     clusters.update(cx, |it, _| it.cannot = None);
     (clusters, doors)
@@ -297,14 +344,30 @@ impl Stage {
 
     /// The page isn't on screen yet.
     pub fn with(options: Options, cx: &mut TestAppContext) -> Self {
+        Self::beside(None, options, cx)
+    }
+
+    pub fn beside(beside: Option<Processes>, options: Options, cx: &mut TestAppContext) -> Self {
+        Self::of(&platform(), beside, options, cx)
+    }
+
+    /// The app as it starts with what an earlier one kept there.
+    fn of(
+        platform: &Platform,
+        beside: Option<Processes>,
+        options: Options,
+        cx: &mut TestAppContext,
+    ) -> Self {
         cx.executor().allow_parking();
         let fake = server();
-        let (clusters, doors) = cx.update(|cx| made(&fake, options, cx));
+        let (clusters, doors) = cx.update(|cx| made_in(platform, &fake, options, cx));
         let host = Rc::new(Scripted {
             clusters: clusters.clone(),
             page: RefCell::default(),
             typed: Rc::default(),
             told: RefCell::default(),
+            beside,
+            rail: RefCell::default(),
         });
         let made = host.clone();
         let window = cx.open_window(size(px(1_300.), px(800.)), |window, cx| {
@@ -575,11 +638,10 @@ fn a_name_is_typed_where_they_may_not_be_listed(cx: &mut TestAppContext) {
 fn what_would_change_something_says_why_it_doesnt(cx: &mut TestAppContext) {
     let mut stage = Stage::shown(cx);
     stage.keys("down");
-    for sign in ["D", "y", "e", "f"] {
-        stage.types(sign);
-        let why = crate::keys::find(sign).unwrap().why.unwrap();
-        assert_eq!(stage.says(), why, "{sign}");
-    }
+    stage.types("d");
+    assert_eq!(stage.says(), crate::keys::find("d").unwrap().why.unwrap());
+    stage.types("D");
+    assert!(stage.says().starts_with("Only a node is drained"));
     stage.types("k");
     assert_eq!(stage.says(), "Copied as kubectl.");
     let line = stage.update(|it, _, _| it.as_kubectl()).unwrap();

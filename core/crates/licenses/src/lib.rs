@@ -21,6 +21,9 @@ use toml::Table;
 /// The program whose dependencies are what ships.
 const APP: &str = "overterm-app";
 
+/// Others' crates with a change of ours, each in its folder.
+const PATCHED: &str = "desktop/patched";
+
 /// Shorter than this a file only names a licence ("MIT OR Apache-2.0").
 const SHORTEST_TEXT: usize = 200;
 
@@ -154,12 +157,13 @@ fn crates(metadata: &Value, shipped: &Shipped) -> Result<Vec<Item>, String> {
         if !found.insert(key.clone()) {
             return Err(format!("{} {} is there twice, from two sources", key.0, key.1));
         }
-        // Without a source it is ours.
-        if package["source"].is_null() {
-            continue;
-        }
         let manifest = PathBuf::from(field("manifest_path"));
         let folder = manifest.parent().ok_or("a manifest without a folder")?;
+        // Without a source it is ours, or another's that we changed.
+        let is_patched = folder.parent().is_some_and(|parent| parent.ends_with(PATCHED));
+        if package["source"].is_null() && !is_patched {
+            continue;
+        }
         let (name, version) = key;
         let url = match field("repository") {
             url if url.is_empty() => format!("https://crates.io/crates/{name}"),
@@ -173,7 +177,7 @@ fn crates(metadata: &Value, shipped: &Shipped) -> Result<Vec<Item>, String> {
             group: "Rust crates",
             texts: texts(folder, package["license_file"].as_str())?,
             systems: systems.clone(),
-            note: None,
+            note: is_patched.then(|| "changed by Overterm".to_owned()),
             name,
             version,
             license,
@@ -333,7 +337,8 @@ fn upstream(folder: &Path) -> Result<Vec<Upstream>, String> {
 }
 
 /// The groups a pinned part may name (`group`), the first when it names none.
-const PINNED_GROUPS: [&str; 2] = ["Terminal and runtime", "Database"];
+const PINNED_GROUPS: [&str; 3] = ["Terminal and runtime", "Database", "Notes"];
+const SYSTEMS: [&str; 3] = ["macOS", "Linux", "Windows"];
 
 /// What isn't a crate, each good while its pin stands where it was read.
 fn pinned(root: &Path, folder: &Path, problems: &mut Vec<String>) -> Result<Vec<Item>, String> {
@@ -360,18 +365,37 @@ fn pinned(root: &Path, folder: &Path, problems: &mut Vec<String>) -> Result<Vec<
                 format!("pinned/{name}/source.toml: group {named:?} isn't one of {PINNED_GROUPS:?}")
             })?,
         };
+        // Several packages of one project under one text are one part that names them.
+        let packages = packages(&source);
+        let note = match (packages.len(), field("note").ok()) {
+            (0 | 1, note) => note,
+            (_, note) => {
+                let named = format!("Packages: {}.", packages.join(", "));
+                Some(note.map_or(named.clone(), |note| format!("{note} {named}")))
+            }
+        };
         items.push(Item {
             group,
             name: field("name")?,
             version: field("version")?,
             license: field("license")?,
             url: field("url")?,
-            systems: ["macOS", "Linux", "Windows"].into(),
+            // `only`: the one system whose program has it.
+            systems: match field("only") {
+                Ok(one) => SYSTEMS.into_iter().filter(|it| *it == one).collect(),
+                Err(_) => SYSTEMS.into(),
+            },
             texts,
-            note: field("note").ok(),
+            note,
         });
     }
     Ok(items)
+}
+
+/// The npm packages a pinned part stands for, each as `name@version`.
+fn packages(source: &Table) -> Vec<&str> {
+    let packages = source.get("packages").and_then(toml::Value::as_array);
+    packages.into_iter().flatten().filter_map(toml::Value::as_str).collect()
 }
 
 /// index.json and the texts beside it, a text many share written once.
@@ -467,7 +491,59 @@ mod tests {
         assert_eq!(problems, Vec::<String>::new());
         let group = |name: &str| items.iter().find(|it| it.name == name).map(|it| it.group);
         assert_eq!(group("DuckDB"), Some("Database"));
+        assert_eq!(group("DOMPurify"), Some("Notes"));
+        let on = |name: &str| items.iter().find(|it| it.name == name).map(|it| it.systems.len());
+        assert_eq!((on("DuckDB"), on("DOMPurify")), (Some(3), Some(1)));
         assert_eq!(group("Zig's standard library and runtime"), Some("Terminal and runtime"));
+    }
+
+    /// Where npm put what `from` asks for: beside it, or in a folder above.
+    fn installed(lock: &Value, from: &str, name: &str) -> Option<String> {
+        let mut at = from;
+        loop {
+            let slash = if at.is_empty() { "" } else { "/" };
+            let path = format!("{at}{slash}node_modules/{name}");
+            if lock["packages"].get(&path).is_some() {
+                return Some(path);
+            }
+            if at.is_empty() {
+                return None;
+            }
+            at = at.rfind("/node_modules/").map_or("", |end| &at[..end]);
+        }
+    }
+
+    #[test]
+    fn each_package_in_excalidraws_bundle_is_there_once() {
+        let crate_folder = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let lock = crate_folder.join("../../../Scripts/excalidraw/package-lock.json");
+        let lock: Value = serde_json::from_str(&fs::read_to_string(lock).unwrap()).unwrap();
+        // Scripts/excalidraw/build.mjs leaves the first out; the others are Excalidraw's
+        // own build tools, which it lists as if it needed them.
+        let left_out = ["@excalidraw/mermaid-to-excalidraw", "sass", "cross-env"];
+        let mut bundled = BTreeSet::new();
+        let mut paths = vec![String::new()];
+        let mut seen = BTreeSet::new();
+        while let Some(path) = paths.pop() {
+            let package = &lock["packages"][&path];
+            for name in package["dependencies"].as_object().into_iter().flat_map(|it| it.keys()) {
+                let Some(found) = installed(&lock, &path, name) else { continue };
+                if !left_out.contains(&name.as_str()) && seen.insert(found.clone()) {
+                    let version = lock["packages"][&found]["version"].as_str().unwrap();
+                    bundled.insert(format!("{name}@{version}"));
+                    paths.push(found);
+                }
+            }
+        }
+        assert!(bundled.len() > 50, "{bundled:?}");
+
+        let sources = sources(&crate_folder.join("pinned")).unwrap();
+        let mut named: Vec<String> = Vec::new();
+        for (_, source, _) in &sources {
+            named.extend(packages(source).into_iter().map(str::to_owned));
+        }
+        named.sort();
+        assert_eq!(named, bundled.into_iter().collect::<Vec<_>>());
     }
 
     #[test]
@@ -503,6 +579,27 @@ mod tests {
         fill(&mut items, &[project("own", "1")], &mut problems);
         assert!(problems[0].contains("remove the line"), "{problems:?}");
         assert!(items[0].note.is_none());
+    }
+
+    #[test]
+    fn a_crate_we_changed_is_others_still() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").canonicalize().unwrap();
+        let package = |name: &str, folder: &str| {
+            let manifest = root.join(folder).join("Cargo.toml");
+            json!({ "name": name, "version": "1.1.0", "source": null, "license": "Apache-2.0",
+                "manifest_path": manifest, "repository": "https://example.com" })
+        };
+        let packages = [
+            package("gpui-base", "desktop/patched/gpui-base"),
+            package("overterm-text", "core/crates/text"),
+        ];
+        let shipped = ["gpui-base", "overterm-text"]
+            .map(|name| ((name.to_owned(), "1.1.0".to_owned()), BTreeSet::from(["macOS"])));
+        let items = crates(&json!({ "packages": packages }), &shipped.into()).expect("read");
+        let [item] = &items[..] else { panic!("only the one that isn't ours: {items:?}") };
+        assert_eq!((item.name.as_str(), item.license.as_str()), ("gpui-base", "Apache-2.0"));
+        assert_eq!(item.note.as_deref(), Some("changed by Overterm"));
+        assert!(has_own(&item.texts));
     }
 
     #[test]

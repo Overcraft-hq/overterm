@@ -1,6 +1,7 @@
 //! The Overview against a made-up server: what it follows, only while it shows, and what a
 //! press on it opens.
 
+use gpui::{InputEvent as _, MouseButton, MouseDownEvent, MouseUpEvent};
 use overterm_kube::settings::Metrics;
 use overterm_kube_detail::tab::Tab;
 use overterm_kube_fake::Reply;
@@ -122,7 +123,14 @@ impl Stage {
     pub fn press(&mut self, what: &'static str) {
         self.cx.run_until_parked();
         let place = self.cx.debug_bounds(what).unwrap_or_else(|| panic!("no {what}"));
-        self.cx.simulate_click(place.center(), gpui::Modifiers::default());
+        let (position, button) = (place.center(), MouseButton::Left);
+        // Both at once: what is read meanwhile may move the line between them.
+        let down = MouseDownEvent { position, button, click_count: 1, ..Default::default() };
+        let up = MouseUpEvent { position, button, click_count: 1, ..Default::default() };
+        self.cx.update(|window, cx| {
+            window.dispatch_event(down.to_platform_input(), cx);
+            window.dispatch_event(up.to_platform_input(), cx);
+        });
         self.cx.run_until_parked();
     }
 

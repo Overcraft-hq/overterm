@@ -6,14 +6,21 @@
 //! wide the detail is are the window's to keep, as every page's are.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use gpui::App;
+use overterm_kube::forward::Target;
+use overterm_kube_gitops::binding::Bindings;
 use overterm_kube_rows::scope::Scope;
 use overterm_kube_rows::shown::{Layout, Layouts};
 use overterm_platform::{Folder, Platform, kept};
 use overterm_resource_list::Detail;
 use overterm_window::{forget_look, keep_look, look};
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::clusters::wall;
+use crate::forwards::{Goes, Kept};
 
 const PAGE: &str = "kubernetes";
 /// As [`Layouts`] writes itself, all kinds together: it keeps no more than it should.
@@ -111,6 +118,131 @@ impl Remembered {
     }
 }
 
+/// The bindings' file, as the shipped app has it.
+fn bindings_file(folder: &Path) -> PathBuf {
+    folder.join("Kubernetes").join("bindings.json")
+}
+
+/// Blocks. One that is there and can't be read isn't as none.
+pub fn bindings(platform: &Platform) -> Result<Bindings, String> {
+    let file = bindings_file(platform.folders().path(Folder::Support));
+    match kept::read(&file, LONGEST).map_err(|it| it.to_string())? {
+        Some(bytes) => Bindings::read(&bytes),
+        None => Ok(Bindings::default()),
+    }
+}
+
+/// Blocks. `sets_aside`: what is there is somebody's, and couldn't be read.
+pub fn keep_bindings(
+    platform: &Platform,
+    bindings: &Bindings,
+    sets_aside: bool,
+) -> std::io::Result<()> {
+    let file = bindings_file(&platform.folders().make(Folder::Support)?);
+    if sets_aside {
+        kept::set_aside(&file, wall() / 1_000)?;
+    }
+    kept::write(&file, &bindings.written())
+}
+
+/// The forwards' file, as the shipped app has it, with where each one's context led. That is
+/// a digest; there is no address in it and no credential.
+fn forwards_file(folder: &Path) -> PathBuf {
+    folder.join("Kubernetes").join("forwards.json")
+}
+
+const FORWARDS_VERSION: u32 = 1;
+/// More than anybody has.
+const MOST_FORWARDS: usize = 200;
+
+#[derive(Deserialize, Serialize)]
+struct Forwards {
+    version: u32,
+    forwards: Vec<Spec>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Spec {
+    context: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    way: Option<String>,
+    namespace: String,
+    target: To,
+    remote_port: u16,
+    local_port: u16,
+    #[serde(default)]
+    https: bool,
+    #[serde(flatten)]
+    others: Map<String, Value>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct To {
+    kind: String,
+    name: String,
+}
+
+impl Spec {
+    fn of(Kept { context, way, goes, others }: &Kept) -> Self {
+        let Goes { target, remote, local, is_https } = goes;
+        Self {
+            context: context.clone(),
+            way: way.clone(),
+            namespace: target.namespace.clone(),
+            target: To { kind: target.to.word().to_owned(), name: target.name.clone() },
+            remote_port: *remote,
+            local_port: *local,
+            https: *is_https,
+            others: others.clone(),
+        }
+    }
+
+    /// `None`: no object is called so, or there is no such port.
+    fn kept(self) -> Option<Kept> {
+        let is_name = |it: &str| {
+            let is_plain = |it: u8| it.is_ascii_alphanumeric() || matches!(it, b'-' | b'.');
+            (1..=253).contains(&it.len())
+                && it.bytes().all(is_plain)
+                && it.starts_with(|it: char| it.is_ascii_alphanumeric())
+        };
+        let To { kind, name } = self.target;
+        let is_so = is_name(&self.namespace) && is_name(&name) && !self.context.is_empty();
+        let has_ports = self.remote_port > 0 && self.local_port > 0;
+        let to = overterm_kube::forward::To::named(&kind).filter(|_| is_so && has_ports)?;
+        let target = Target { to, namespace: self.namespace, name };
+        let (remote, local) = (self.remote_port, self.local_port);
+        let goes = Goes { target, remote, local, is_https: self.https };
+        Some(Kept { context: self.context, way: self.way, goes, others: self.others })
+    }
+}
+
+/// Blocks. One that is there and can't be read isn't as none.
+pub fn forwards(platform: &Platform) -> Result<Vec<Kept>, String> {
+    let file = forwards_file(platform.folders().path(Folder::Support));
+    let Some(bytes) = kept::read(&file, LONGEST).map_err(|it| it.to_string())? else {
+        return Ok(Vec::new());
+    };
+    let read: Forwards = serde_json::from_slice(&bytes).map_err(|it| it.to_string())?;
+    if read.version > FORWARDS_VERSION {
+        return Err(format!("it is of a newer Overterm (version {})", read.version));
+    }
+    let all: Option<Vec<Kept>> =
+        read.forwards.into_iter().take(MOST_FORWARDS).map(Spec::kept).collect();
+    all.ok_or_else(|| "one of them has no such target or port".into())
+}
+
+/// Blocks. `sets_aside`: as for [`keep_bindings`].
+pub fn keep_forwards(platform: &Platform, all: &[Kept], sets_aside: bool) -> std::io::Result<()> {
+    let file = forwards_file(&platform.folders().make(Folder::Support)?);
+    if sets_aside {
+        kept::set_aside(&file, wall() / 1_000)?;
+    }
+    let forwards = all.iter().take(MOST_FORWARDS).map(Spec::of).collect();
+    let all = Forwards { version: FORWARDS_VERSION, forwards };
+    kept::write(&file, &serde_json::to_vec_pretty(&all)?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,6 +268,18 @@ mod tests {
             keep_look(PAGE, DETAIL, &-4.0, cx);
             assert_eq!((layout("pods", cx), detail(cx).wanted), (Layout::default(), None));
         });
+    }
+
+    #[test]
+    fn bindings_that_cant_be_read_are_laid_aside() {
+        let platform = Platform::isolated(App::OVERTERM).unwrap();
+        assert_eq!(bindings(&platform), Ok(Bindings::default()));
+        let file = bindings_file(platform.folders().path(Folder::Support));
+        kept::write(&file, b"{\"version\": 9, \"bindings\": []}").unwrap();
+        assert!(bindings(&platform).unwrap_err().contains("newer"));
+        keep_bindings(&platform, &Bindings::default(), true).unwrap();
+        assert_eq!(bindings(&platform), Ok(Bindings::default()));
+        assert!(kept::is_any_aside(&file));
     }
 
     #[test]

@@ -13,13 +13,15 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use futures::StreamExt as _;
-use futures::channel::mpsc;
+use futures::channel::{mpsc, oneshot};
 use futures::future::{BoxFuture, FutureExt as _};
 use gpui::{App, BackgroundExecutor, Context, Entity, EntityId, Task, WeakEntity, prelude::*};
+use overterm_kube::forward::{Failed, Forwards, Line};
 use overterm_kube::settings::{ContextSettings, of_contexts};
 use overterm_kube::{
     Client, Clock, Contexts, Kubeconfigs, Kubectls, Limits, Only, Opens, Reading, Unread, Way, Ways,
 };
+use overterm_kube_gitops::binding::{Binding, Bindings};
 use overterm_kube_prometheus::service::Service;
 use overterm_kube_rows::problem::Problem;
 use overterm_kube_rows::wire::{Now, Occasion};
@@ -28,8 +30,12 @@ use overterm_platform::Platform;
 use overterm_platform::process::{Cancel, Environment, Processes};
 use overterm_settings::value::Value;
 
+use crate::follows::Followed;
+use crate::forwards;
 use crate::numbers::Numbers;
-use crate::remembered::Remembered;
+use crate::remembered::{self, Remembered};
+use crate::setting::Writes;
+use crate::terminal::Pinned;
 
 /// `kubectl proxy` listens on a socket that only the person's own programs can open. The
 /// other way it has is a port, which any program on the computer could use, and any page in
@@ -58,6 +64,12 @@ pub struct Options {
     pub idle: Duration,
     /// So many containers' logs are followed at once where they are merged.
     pub streams: usize,
+    /// What a debug container is made of, where a context's own settings don't say.
+    pub debug_image: String,
+    /// So many rollouts are followed at once.
+    pub follows: usize,
+    /// One that a change here began is followed by itself.
+    pub follows_writes: bool,
 }
 
 impl Options {
@@ -65,7 +77,9 @@ impl Options {
     pub fn of(value: impl Fn(&str) -> Option<Value>) -> Self {
         let list = |key| value(key).and_then(|it| Some(it.as_list()?.to_vec())).unwrap_or_default();
         let number = |key, or: f64| value(key).and_then(|it| it.as_number()).unwrap_or(or);
+        let text = |key| value(key).and_then(|it| Some(it.as_str()?.trim().to_owned()));
         let kubectl = value("kubernetes.kubectlPath").and_then(|it| Some(it.as_str()?.to_owned()));
+        let debug_image = text("kubernetes.debugImage").filter(|it| !it.is_empty());
         Self {
             is_on: value("kubernetes.enabled").and_then(|it| it.as_bool()) == Some(true),
             kubeconfigs: list("kubernetes.kubeconfigs"),
@@ -78,6 +92,10 @@ impl Options {
                 number("kubernetes.proxyIdleMinutes", 10.0).clamp(0.1, 1_440.0) * 60.0,
             ),
             streams: number("kubernetes.logStreams", 10.0).clamp(1.0, 50.0) as usize,
+            follows: number("kubernetes.backgroundWatches", 4.0).clamp(1.0, 16.0) as usize,
+            follows_writes: value("kubernetes.followAfterWrite").and_then(|it| it.as_bool())
+                != Some(false),
+            debug_image: debug_image.unwrap_or_else(|| "busybox:1.36".into()),
         }
     }
 }
@@ -128,6 +146,15 @@ impl Opens for Boxed {
     ) -> Result<Box<dyn Way>, Problem> {
         self.0.open_only(context, only, cancel)
     }
+
+    fn forward(
+        &self,
+        context: &overterm_kube::Context,
+        line: &Line,
+        cancel: &Cancel,
+    ) -> Result<Box<dyn Forwards>, Failed> {
+        self.0.forward(context, line, cancel)
+    }
 }
 
 /// What it takes to ask a cluster.
@@ -154,12 +181,24 @@ pub struct Clusters {
     pub failed: Option<String>,
     /// Why no cluster can be reached on this system, whatever its files say.
     pub cannot: Option<&'static str>,
+    /// Who writes the settings.
+    pub writes: Option<Writes>,
+    /// The rollouts that are followed.
+    pub follows: Vec<Followed>,
     pub remembered: Remembered,
+    /// What a person said that each checkout deploys: the same in all windows.
+    pub bindings: Bindings,
+    /// Why the file of them couldn't be read, or be written.
+    pub unkept: Option<String>,
+    /// It is laid aside before a new one takes its place.
+    is_unreadable: bool,
     /// What each cluster uses, for as long as a page looks at it.
     numbers: Vec<(overterm_kube::Context, u64, WeakEntity<Numbers>)>,
     shown: HashSet<EntityId>,
     /// The contexts marked as production where a person said yes to reading Helm's records.
     pub reads_releases: HashSet<String>,
+    pub terminals: Pinned,
+    pub(crate) forwarded: forwards::All,
     reading: Option<Task<()>>,
     writing: Option<Task<()>>,
     tells: mpsc::UnboundedSender<()>,
@@ -213,11 +252,18 @@ impl Clusters {
                 unread: Vec::new(),
                 is_read: false,
                 failed: None,
+                writes: None,
+                follows: Vec::new(),
                 cannot: cfg!(windows).then_some(NOT_ON_WINDOWS),
                 remembered: Remembered::default(),
+                bindings: Bindings::default(),
+                unkept: None,
+                is_unreadable: false,
                 numbers: Vec::new(),
                 shown: HashSet::new(),
                 reads_releases: HashSet::new(),
+                terminals: Pinned::default(),
+                forwarded: forwards::All::default(),
                 reading: None,
                 writing: None,
                 tells,
@@ -250,6 +296,8 @@ impl Clusters {
             // Off is off: no contexts, no ways, and nothing remembered of them.
             (self.reach, self.is_read) = (None, false);
             (self.contexts, self.unread) = Default::default();
+            self.stop_forwards();
+            self.follows.clear();
             self.generation += 1;
         } else if of(&before) != of(&self.options) {
             self.renew(cx);
@@ -294,9 +342,17 @@ impl Clusters {
         }
         if self.shown.is_empty() {
             self.reading = None;
-        } else if self.reading.is_none() {
+            return;
+        }
+        self.forwards_are_looked_at();
+        if self.reading.is_none() {
             self.read(cx);
         }
+    }
+
+    /// Whether a page is on screen, in any window.
+    pub(crate) fn is_looked_at(&self) -> bool {
+        !self.shown.is_empty()
     }
 
     /// Reads the files now, and every few seconds for as long as a page is on screen.
@@ -330,6 +386,11 @@ impl Clusters {
         if self.reach.is_none() {
             return Task::ready(true);
         }
+        self.read_through(cx)
+    }
+
+    /// The same, also where they were never read.
+    pub(crate) fn read_through(&mut self, cx: &mut Context<Self>) -> Task<bool> {
         // One that is under way may have read them before they were changed.
         self.reading = None;
         cx.spawn(async move |this, cx| {
@@ -364,7 +425,11 @@ impl Clusters {
             let mut files = files
                 .unwrap_or_else(|| Kubeconfigs::of(&platform, &environment, &options.kubeconfigs));
             let reading = files.read(&options.contexts, SystemTime::now());
-            let remembered = is_first.then(|| Remembered::read(&platform));
+            let remembered = is_first.then(|| Before {
+                page: Remembered::read(&platform),
+                bindings: remembered::bindings(&platform),
+                forwards: remembered::forwards(&platform),
+            });
             let net = is_first.then(|| Net::new().map_err(|error| error.to_string()));
             Read { by: options, environment, files, reading, remembered, net }
         })
@@ -394,12 +459,24 @@ impl Clusters {
             reach.files.get_or_insert(files);
         }
         // Left alone while they were read elsewhere.
-        if let Some(remembered) = remembered.filter(|_| !self.is_read) {
-            self.remembered = remembered;
+        if let Some(Before { page, bindings, forwards }) = remembered.filter(|_| !self.is_read) {
+            self.remembered = page;
+            self.forwards_come_back(forwards);
+            self.is_unreadable = bindings.is_err();
+            match bindings {
+                Ok(bindings) => (self.bindings, self.unkept) = (bindings, None),
+                Err(why) => {
+                    self.unkept = Some(format!(
+                        "The checkouts' bindings couldn't be read: {why}. Their file is laid \
+                         aside once you bind one anew."
+                    ));
+                }
+            }
         }
         let Reading { contexts, unread, again } = reading;
         if !self.is_read || (&self.contexts, &self.unread) != (&contexts, &unread) {
             (self.contexts, self.unread, self.is_read) = (contexts, unread, true);
+            self.forwards_follow_contexts();
             // Before anybody asks for one of them.
             if let Some(ways) = self.ways() {
                 ways.tell(&self.contexts);
@@ -459,6 +536,73 @@ impl Clusters {
             }
         }));
     }
+
+    pub fn bind(&mut self, binding: Binding, cx: &mut Context<Self>) {
+        if self.bindings.bind(binding) {
+            self.keep_bindings(cx);
+        }
+    }
+
+    /// As if the file said it, whenever that is read.
+    #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
+    pub fn bindings_are(&mut self, binding: Binding, cx: &mut Context<Self>) {
+        let mut all = Bindings::default();
+        all.bind(binding);
+        remembered::keep_bindings(&self.platform, &all, false).unwrap();
+        self.bindings = all;
+        cx.notify();
+    }
+
+    pub fn unbind(&mut self, checkout: &str, cx: &mut Context<Self>) {
+        if self.bindings.unbind(checkout) {
+            self.keep_bindings(cx);
+        }
+    }
+
+    fn keep_bindings(&mut self, cx: &mut Context<Self>) {
+        let kept = self.bindings.clone();
+        let sets_aside = std::mem::take(&mut self.is_unreadable);
+        self.unkept = None;
+        let failed = move |this: &mut Self, why| {
+            this.unkept = Some(format!("The bindings couldn't be kept: {why}"));
+            this.is_unreadable = sets_aside;
+        };
+        self.writes(move |it| remembered::keep_bindings(it, &kept, sets_aside), failed, cx);
+        cx.notify();
+    }
+
+    /// Writes one of the page's files beside the interface. `failed` is told why not.
+    pub(crate) fn writes(
+        &mut self,
+        write: impl FnOnce(&Platform) -> std::io::Result<()> + Send + 'static,
+        failed: impl FnOnce(&mut Self, std::io::Error) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let (platform, before) = (self.platform.clone(), self.writing.take());
+        let (tells, told) = oneshot::channel();
+        self.writing = Some(cx.background_executor().spawn(async move {
+            // One after the other: the last is what is there in the end.
+            if let Some(before) = before {
+                before.await;
+            }
+            let _ = tells.send(write(&platform));
+        }));
+        cx.spawn(async move |this, cx| {
+            let Ok(Err(why)) = told.await else { return };
+            let _ = this.update(cx, |this, cx| {
+                failed(this, why);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+}
+
+/// What the page's own files said, read once.
+struct Before {
+    page: Remembered,
+    bindings: Result<Bindings, String>,
+    forwards: Result<Vec<forwards::Kept>, String>,
 }
 
 /// What a look at the files came to.
@@ -468,7 +612,7 @@ struct Read {
     environment: Environment,
     files: Kubeconfigs,
     reading: Reading,
-    remembered: Option<Remembered>,
+    remembered: Option<Before>,
     /// Made once.
     net: Option<Result<Net, String>>,
 }

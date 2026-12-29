@@ -13,6 +13,8 @@ const COMPUTER: [&str; 8] = [
     "disk_worktrees",
 ];
 
+const NOTES: [&str; 4] = ["notes_search", "notes_read", "notes_base_query", "notes_branch"];
+
 /// Each group is a switch of its own, and what a pane is given are those that are on.
 #[gpui::test]
 fn each_group_of_tools_is_the_persons_to_switch_off(cx: &mut TestAppContext) {
@@ -20,11 +22,20 @@ fn each_group_of_tools_is_the_persons_to_switch_off(cx: &mut TestAppContext) {
     for tool in COMPUTER.iter().chain(&["k8s_contexts", "k8s_get", "k8s_why", "k8s_metrics"]) {
         assert!(all.iter().any(|it| it == tool), "no {tool}: {all:?}");
     }
-    let off = r#"{ "activity.agentAccess": false, "disk.enabled": false,
+    // A new note only where the person lets agents ask.
+    let has = |tools: &[String], tool: &str| tools.iter().any(|it| it == tool);
+    assert!(NOTES.iter().all(|it| has(&all, it)) && !has(&all, "notes_add"), "{all:?}");
+    assert_eq!(has(&all, "notes_draw"), overterm_notes_view::can_draw());
+    let no_drawings = r#"{ "notes.agentDrawings": false }"#;
+    assert!(!has(&Stage::with(Some(no_drawings), None, cx).agent.tools(), "notes_draw"));
+    let writes = Stage::with(Some(r#"{ "notes.agentWrites": true }"#), None, cx).agent.tools();
+    assert!(has(&writes, "notes_add"), "{writes:?}");
+    let off = r#"{ "activity.agentAccess": false, "disk.enabled": false, "notes.agentAccess": false,
         "kubernetes.agentAccess": false }"#;
     let some = Stage::with(Some(off), None, cx).agent.tools();
     for tool in &some {
-        let is_off = ["port_", "proc_", "disk_", "k8s_"].iter().any(|it| tool.starts_with(it));
+        let is_off =
+            ["port_", "proc_", "disk_", "k8s_", "notes_"].iter().any(|it| tool.starts_with(it));
         assert!(!is_off, "{tool} is switched off");
     }
     assert!(some.iter().any(|it| it == "set_status"));
@@ -34,7 +45,8 @@ fn each_group_of_tools_is_the_persons_to_switch_off(cx: &mut TestAppContext) {
 #[gpui::test]
 fn what_is_switched_off_answers_nobody(cx: &mut TestAppContext) {
     let off = r#"{ "activity.agentAccess": false, "disk.agentAccess": false,
-        "kubernetes.agentAccess": false, "terraform.agentAccess": false }"#;
+        "kubernetes.agentAccess": false, "terraform.agentAccess": false,
+        "notes.enabled": false }"#;
     // The pane has tools: the agents' own stay on.
     let stage = Stage::with(Some(off), None, cx);
     // Where nothing goes to the trash there is no tool for it, on or off.
@@ -46,6 +58,7 @@ fn what_is_switched_off_answers_nobody(cx: &mut TestAppContext) {
         ("disk_trash", "Disk"),
         ("k8s_contexts", "Kubernetes"),
         ("tf_roots", "Terraform"),
+        ("notes_search", "Notes"),
     ] {
         if tool == "disk_trash" && !has_trash {
             continue;
@@ -89,6 +102,20 @@ fn an_agent_is_told_of_its_own_tab(cx: &mut TestAppContext) {
     let stage = Stage::new(cx);
     let said = answer(stage.agent.calls("proc_mine", json!({})), cx);
     assert!(said.contains("\"processes\""), "{said}");
+}
+
+/// The vault that the settings name, and no other is looked for.
+#[gpui::test]
+fn an_agent_searches_the_persons_vault(cx: &mut TestAppContext) {
+    let vault = tempfile::tempdir().unwrap();
+    std::fs::write(vault.path().join("Boat.md"), "it floats").unwrap();
+    let settings = json!({ "notes.vaultPath": vault.path() }).to_string();
+    let stage = Stage::with(Some(&settings), None, cx);
+    let said = answer(stage.agent.calls("notes_search", json!({"query": "floats"})), cx);
+    assert_eq!(said, "Lines:\n- Boat.md:1: it floats");
+    let stage = Stage::new(cx);
+    let said = answer(stage.agent.calls("notes_search", json!({"query": "floats"})), cx);
+    assert!(said.contains("No vault is chosen"), "{said}");
 }
 
 /// No page is on screen: the files are read for the question, and of a cluster there is

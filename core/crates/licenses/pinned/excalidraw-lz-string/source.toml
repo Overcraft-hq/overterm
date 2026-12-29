@@ -1,0 +1,9 @@
+name = "lz-string"
+version = "1.5.0"
+license = "MIT"
+url = "https://github.com/pieroxy/lz-string"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ=="
+packages = ["lz-string@1.5.0"]

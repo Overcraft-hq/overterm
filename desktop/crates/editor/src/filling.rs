@@ -117,6 +117,7 @@ impl EditorPane {
         self.seen = self.places(cx);
         if is_whole {
             self.filling = None;
+            self.live_reads(cx);
         }
         self.vim_looks(cx);
         cx.notify();

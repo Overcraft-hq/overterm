@@ -17,7 +17,10 @@
 #[cfg(target_os = "macos")]
 mod mac;
 
+use std::borrow::Cow;
+use std::path::Path;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use futures::channel::mpsc::UnboundedSender;
 use futures::channel::oneshot;
@@ -149,6 +152,53 @@ pub type Guard = Rc<dyn Fn(&str) -> bool>;
 /// A script's answer: its value as JSON, or the page's error.
 pub type Answer = Result<String, String>;
 
+/// What an address is, for [`Own`].
+pub type Serves = Arc<dyn Fn(&Asked) -> Option<Served> + Send + Sync>;
+
+/// Pages of the app's own: read from the program and the folder it says, by a
+/// scheme no other view knows, and nothing else. The view keeps nothing,
+/// records nothing and has no dialogs.
+pub struct Own {
+    /// Such as `overterm-note`.
+    pub scheme: &'static str,
+    /// What an address of the scheme is, asked off the interface's thread and
+    /// of several threads at a time. None is no such file.
+    pub serves: Serves,
+    /// The name its scripts post under: `webkit.messageHandlers.<name>`.
+    pub hears: &'static str,
+    /// What they post, as JSON: only the page's own, never a frame's in it.
+    pub said: UnboundedSender<String>,
+    /// Whether the page goes there. Asked of every navigation, the first too.
+    pub goes: Rc<dyn Fn(&Going) -> bool>,
+    /// The system enlarges it by a pinch. Not one that has its own way to.
+    pub is_enlarged: bool,
+}
+
+/// A file a page of [`Own`] asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Asked {
+    pub address: String,
+    /// The request's `Range`, as a player of sound or film asks.
+    pub range: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Served {
+    pub status: u16,
+    pub headers: Vec<(&'static str, String)>,
+    pub body: Cow<'static, [u8]>,
+}
+
+/// Where a page of [`Own`] is about to go.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Going {
+    pub address: String,
+    /// The page itself, not a frame in it.
+    pub is_page: bool,
+    /// Somebody pressed a link.
+    pub is_link: bool,
+}
+
 /// Where a script runs: among the page's own scripts, or in a world of the
 /// app's that the page can't see (an agent's snapshot and clicks).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -184,6 +234,18 @@ impl WebView {
         #[cfg(not(target_os = "macos"))]
         {
             let _ = (window, config, tell);
+            None
+        }
+    }
+
+    /// A view of the app's own pages in `window` ([`Own`]), not yet on screen.
+    /// None where [`WebView::new`] says none.
+    pub fn own(window: &impl HasWindowHandle, own: Own) -> Option<Self> {
+        #[cfg(target_os = "macos")]
+        return mac::Page::own(window, own).map(|inner| Self { inner });
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (window, own);
             None
         }
     }
@@ -357,6 +419,20 @@ impl WebView {
             let _ = tell.send(Err("No web view on this system.".into()));
         }
         answer
+    }
+
+    /// Prints what it shows, asked of the person in the system's own sheet; or, with a
+    /// place, writes it there as a PDF in pages, and asks nothing. It goes on after this
+    /// returns. The system may run the window's events meanwhile, so not from within GPUI's
+    /// own work. False where there is no engine or no window.
+    pub fn print(&self, name: &str, to: Option<&Path>) -> bool {
+        #[cfg(target_os = "macos")]
+        return self.inner.print(name, to);
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (name, to);
+            false
+        }
     }
 }
 

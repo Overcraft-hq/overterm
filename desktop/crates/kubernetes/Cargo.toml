@@ -16,8 +16,10 @@ regex.workspace = true
 overterm-chart = { path = "../../../core/crates/chart" }
 overterm-chart-view = { path = "../chart-view" }
 overterm-command-line = { path = "../../../core/crates/command-line" }
+overterm-editor = { path = "../editor" }
 overterm-field = { path = "../field" }
 overterm-fonts = { path = "../fonts" }
+overterm-git = { path = "../../../core/crates/git" }
 overterm-kube = { path = "../../../core/crates/kube" }
 overterm-kube-agents = { path = "../../../core/crates/kube-agents" }
 overterm-kube-charts = { path = "../../../core/crates/kube-charts" }
@@ -26,12 +28,16 @@ overterm-kube-gitops = { path = "../../../core/crates/kube-gitops" }
 overterm-kube-metrics = { path = "../../../core/crates/kube-metrics" }
 overterm-kube-prometheus = { path = "../../../core/crates/kube-prometheus" }
 overterm-kube-rows = { path = "../../../core/crates/kube-rows" }
+# Where a terminal went, for the next time.
+overterm-layout = { path = "../../../core/crates/layout" }
 overterm-logs = { path = "../../../core/crates/logs" }
 overterm-net = { path = "../../../core/crates/net" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-resource-list = { path = "../resource-list" }
 overterm-search = { path = "../../../core/crates/search" }
 overterm-settings = { path = "../../../core/crates/settings" }
+# What an object's text is written in.
+overterm-syntax = { path = "../../../core/crates/syntax" }
 overterm-window = { path = "../window" }
 serde.workspace = true
 serde_json.workspace = true

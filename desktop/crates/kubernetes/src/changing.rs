@@ -10,23 +10,25 @@ use futures::future::FutureExt as _;
 use gpui::{Context as Cx, SharedString, Window};
 use overterm_kube::Context;
 use overterm_kube::change::{
-    Act, Asked, Change, MOST_REPLICAS, NO_NUMBER, NOT_COUNTED, Replicas, Several, Wish, named,
-    spoken, summed,
+    Act, Asked, Change, Hold, MOST_REPLICAS, NO_NUMBER, NOT_COUNTED, Outcome, Replicas, Several,
+    Wish, named, spoken, summed,
 };
 use overterm_kube_detail::object::Place;
 use overterm_kube_rows::discovery::Served;
+use overterm_kube_rows::kind::Kind;
 use overterm_kube_rows::row::Id;
 use overterm_resource_list::chosen_names;
 use overterm_window::{Confirmation, Corner};
 
 use crate::kubectl;
-use crate::page::{Over, Page, Shows};
+use crate::page::{Over, Page, Prompt, Shows};
 
-const BUSY: &str = "One change at a time: the one before isn't over.";
+pub const BUSY: &str = "One change at a time: the one before isn't over.";
 pub const ONE: &str = "Several are selected: this is done to one object at a time.";
 const NOT_ASKED: &str = "Nothing was changed: the page went elsewhere while it was checked.";
-const OFF: &str = "The clusters are off now: nothing was changed.";
-const WRITTEN: &str = "A kubeconfig is being written just now: nothing was changed. Try it again.";
+pub const OFF: &str = "The clusters are off now: nothing was changed.";
+pub const WRITTEN: &str =
+    "A kubeconfig is being written just now: nothing was changed. Try it again.";
 /// How many reasons are said where there is little room.
 const FEW: usize = 3;
 const NOT_SAID: &str = "It isn't known whether it was done: look at it again.";
@@ -41,8 +43,49 @@ fn spoken_all(places: &[Place]) -> String {
     }
 }
 
+/// What is asked before one is held, or goes on, what that does, and the button.
+fn held(hold: Hold, on: bool, object: &str) -> (String, Vec<String>, &'static str) {
+    let (title, does, button) = match (hold, on) {
+        (Hold::Rollout, true) => (
+            format!("Pause {object}'s rollout?"),
+            "A change to its pod template no longer rolls out until it is resumed (spec.paused); \
+             its pods keep running.",
+            "Pause",
+        ),
+        (Hold::Rollout, false) => (
+            format!("Resume {object}'s rollout?"),
+            "A pod template that was changed while it was paused rolls out now.",
+            "Resume",
+        ),
+        (Hold::Schedule, true) => (
+            format!("Suspend {object}?"),
+            "No Job is scheduled until it is resumed; Jobs that run now go on.",
+            "Suspend",
+        ),
+        (Hold::Schedule, false) => (
+            format!("Resume {object}'s schedule?"),
+            "Its next run is scheduled again. A run that it missed meanwhile may start at once, \
+             within its startingDeadlineSeconds.",
+            "Resume",
+        ),
+        (Hold::Node, true) => (
+            format!("Cordon {object}?"),
+            "No new pod is scheduled on it (spec.unschedulable); the pods on it keep running.",
+            "Cordon",
+        ),
+        (Hold::Node, false) => {
+            (format!("Uncordon {object}?"), "Pods may be scheduled on it again.", "Uncordon")
+        }
+    };
+    (title, vec![does.into()], button)
+}
+
+pub fn namespace(name: &str) -> Place {
+    Place::new(Kind::new("", "v1", "namespaces", false), "Namespace", None, name)
+}
+
 /// What a question says of where it is about.
-fn in_context(context: &Context, at: &str) -> Confirmation {
+pub fn in_context(context: &Context, at: &str) -> Confirmation {
     let is_grave = context.is_as_production();
     let production = if is_grave { "PRODUCTION · " } else { "" };
     let unclear = is_grave && !context.is_production();
@@ -57,7 +100,7 @@ fn in_context(context: &Context, at: &str) -> Confirmation {
 }
 
 impl Page {
-    fn served(&self, place: &Place) -> Option<&Served> {
+    pub fn served(&self, place: &Place) -> Option<&Served> {
         let discovery = self.looks.as_ref()?.discovery.as_ref()?;
         discovery.kinds().iter().find(|it| it.kind == place.kind)
     }
@@ -94,7 +137,7 @@ impl Page {
     }
 
     /// Whether `act` may be done to them, as far as it is known; it is said why not.
-    fn may(&mut self, act: Act, places: &[Place], cx: &mut Cx<Self>) -> bool {
+    pub fn may(&mut self, act: Act, places: &[Place], cx: &mut Cx<Self>) -> bool {
         let why = match self.changing {
             Some(_) => Some(BUSY.to_owned()),
             None => self.why_not(act, places, cx),
@@ -107,7 +150,7 @@ impl Page {
     }
 
     /// The same as [`Self::target`]; it is said why there is none.
-    fn meant(&mut self, act: Act, cx: &mut Cx<Self>) -> Option<Vec<Place>> {
+    pub fn meant(&mut self, act: Act, cx: &mut Cx<Self>) -> Option<Vec<Place>> {
         let why = match self.target() {
             Ok(places) => return Some(places),
             // Nothing else is listed there.
@@ -116,6 +159,15 @@ impl Page {
         };
         self.say(why, cx);
         None
+    }
+
+    /// `N`: what a new namespace is to be called.
+    pub fn open_new(&mut self, window: &mut Window, cx: &mut Cx<Self>) {
+        if self.may(Act::Create, &[namespace("")], cx) {
+            let (field, _hears) = self.asks("Name", window, cx);
+            self.over = Some(Over::Asks { asks: Prompt::Namespace, field, why: None, _hears });
+            cx.notify();
+        }
     }
 
     /// `=`: how many it is to have, with how many it has to begin with.
@@ -225,7 +277,7 @@ impl Page {
         }));
     }
 
-    fn asks_about(&mut self, several: Several, window: &mut Window, cx: &mut Cx<Self>) {
+    pub fn asks_about(&mut self, several: Several, window: &mut Window, cx: &mut Cx<Self>) {
         let Some(first) = several.asked.first() else { return };
         let is_there = self.is_shown
             && self.looks.as_ref().is_some_and(|it| it.context.name == first.context().name);
@@ -268,11 +320,38 @@ impl Page {
                 ],
                 "Restart",
             ),
+            Change::Hold { hold, on } => held(hold, on, &object),
+            Change::Trigger => (
+                format!("Trigger {object} now?"),
+                vec![format!(
+                    "Job {} is made of its jobTemplate, owned by the CronJob and marked as made \
+                     by hand, as kubectl create job --from makes it. Its schedule is unchanged.",
+                    asked.makes().unwrap_or_default()
+                )],
+                "Trigger",
+            ),
+            Change::Create => (
+                format!("Create {object}?"),
+                vec!["An empty namespace, nothing but its name.".into()],
+                "Create",
+            ),
             Change::Delete => {
                 let goes = "It is deleted in the background: what it owns goes after it.";
                 let pod =
                     if place.is_pod() { " The pod stops after its grace period." } else { "" };
                 (format!("Delete {object}?"), vec![format!("{goes}{pod}")], "Delete")
+            }
+            Change::Apply { forced } => {
+                let shown = self.edit.as_ref().and_then(|it| it.tried.as_ref());
+                let summed = shown.map(|it| it.summed()).unwrap_or_default();
+                (
+                    format!("Apply the edits to {object}?"),
+                    vec![format!(
+                        "Its lines change by {summed}, as its YAML tab shows. The server tried it \
+                         just now; if the object has changed since, nothing is done."
+                    )],
+                    if forced { "Take Over and Apply" } else { "Apply" },
+                )
             }
             Change::Scale { from, to } => {
                 let goes = match to {
@@ -286,7 +365,10 @@ impl Page {
                 )
             }
         };
-        if asked.marked().is_argos() {
+        lines.extend(asked.tells().iter().cloned());
+        // A Job that is made is nothing that Argo CD has an opinion of.
+        let is_undone = !matches!(asked.change(), Change::Apply { .. } | Change::Trigger);
+        if asked.marked().is_argos() && is_undone {
             lines.push(format!("Argo CD deploys it and may undo this: {APP}."));
         }
         lines.extend(asked.note().map(ToOwned::to_owned));
@@ -300,7 +382,8 @@ impl Page {
             lines: lines.into_iter().map(SharedString::from).collect(),
             typed: asked.wants_the_name().then(|| place.name.clone().into()),
             button: button.into(),
-            is_destructive: asked.change().is_grave(),
+            is_destructive: asked.change().is_grave()
+                || asked.change() == (Change::Apply { forced: true }),
             ..in_context(context, &at)
         }
     }
@@ -358,7 +441,8 @@ impl Page {
         let (place, context) = (asked.place(), &asked.context().name);
         let discovery = self.looks.as_ref()?.discovery.as_ref()?;
         let id = Id { namespace: place.namespace.as_deref(), name: &place.name };
-        Some(kubectl::change(context, self.served(place)?, discovery, id, asked.change()))
+        let (served, change) = (self.served(place)?, asked.change());
+        Some(kubectl::change(context, served, discovery, id, change, asked.makes()))
     }
 
     /// **The one place where a yes is one**: the answer to the question, by a person.
@@ -369,6 +453,13 @@ impl Page {
         let Some(context) = asked.first().map(|it| it.context().name.clone()) else { return };
         let places: Vec<_> = asked.iter().map(|it| it.place().clone()).collect();
         let many = places.len();
+        let rolls = |it: &&Asked| {
+            let resumes = Change::Hold { hold: Hold::Rollout, on: false };
+            matches!(it.change(), Change::Restart | Change::Scale { .. }) || it.change() == resumes
+        };
+        let rolls = asked.first().filter(rolls).map(|it| it.place().clone());
+        let applied = asked.first().filter(|it| it.change().act() == Act::Apply);
+        let applied = applied.map(|it| it.place().clone());
         self.say(format!("On its way: {}…", spoken_all(&places)), cx);
         let confirmed = asked.into_iter().map(|it| it.person_said_yes()).collect();
         // Somebody may have written another context meanwhile.
@@ -414,7 +505,19 @@ impl Page {
                         }
                     }
                     match told.await {
-                        Ok(became) => summed(&became, &context),
+                        Ok(became) => {
+                            let is_done = matches!(&became[..], [(_, Outcome::Done(_))]);
+                            if let Some(place) = applied.filter(|_| is_done) {
+                                let _ = this.update(cx, |it, cx| it.was_applied(&place, cx));
+                            }
+                            let (mut line, others) = summed(&became, &context);
+                            if let Some(place) = rolls.filter(|_| is_done) {
+                                let more = this
+                                    .update(cx, |it, cx| it.follows_after(&context, &place, cx));
+                                line += &more.unwrap_or_default();
+                            }
+                            (line, others)
+                        }
                         Err(_) => (NOT_SAID.into(), Vec::new()),
                     }
                 }

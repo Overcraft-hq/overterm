@@ -1,12 +1,16 @@
 //! A large cluster, and a page that is left open: how long a person waits, and that nothing
 //! grows without an end. Run by hand, in release:
-//! `cargo test --release -p overterm-kubernetes scale -- --ignored --nocapture`.
+//! `cargo test --release -p overterm-kubernetes scale -- --ignored --nocapture`, less than a
+//! minute in all. A cluster that changes is watched for five seconds at a time, or for as many
+//! as `OVERTERM_SCALE_SECONDS` says.
 
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use overterm_kube_fake::Reply;
 use overterm_kube_fake::table::{definitions, table};
+use overterm_kube_rows::shown::ColumnId;
+use overterm_kube_rows::view::Sort;
 use serde_json::{Value, json};
 
 use super::metrics::{measures, served, stamp};
@@ -15,12 +19,23 @@ use super::*;
 const CART: &str = "/api/v1/namespaces/shop/pods/cart-7f9";
 const PODS_OF_IT: usize = 10_000;
 const NODES: usize = 200;
+/// How many of them change in a second, and how many batches the server says that in.
+const CHANGES: usize = 150;
+const BATCHES: usize = 10;
 const APPLICATIONS: usize = 600;
 const WARNINGS: usize = 8_000;
 
-/// What the process holds, in megabytes: the made-up server's part is in it.
+/// What the process holds, in megabytes: the made-up server's part is in it. On a Mac it is
+/// what Activity Monitor calls its memory, without the pages that were given back and that
+/// the system hasn't taken yet.
 fn holds() -> f64 {
     let own = std::process::id().to_string();
+    let said = Command::new("/usr/bin/footprint").args(["-f", "bytes", "-p", &own]).output();
+    let said = said.map(|it| String::from_utf8_lossy(&it.stdout).into_owned()).unwrap_or_default();
+    let mut words = said.split_whitespace().skip_while(|it| *it != "Footprint:").skip(1);
+    if let Some(bytes) = words.next().and_then(|it| it.parse::<f64>().ok()) {
+        return bytes / 1_048_576.0;
+    }
     let said = Command::new("/bin/ps").args(["-o", "rss=", "-p", &own]).output().unwrap();
     String::from_utf8(said.stdout).unwrap().trim().parse::<f64>().unwrap() / 1_024.0
 }
@@ -263,6 +278,117 @@ fn scale_of_ten_thousand_pods(cx: &mut TestAppContext) {
     println!("after it: {:.0} MB", holds());
 }
 
+/// What a stretch of time cost the thread that draws. The page's work off it is in this too:
+/// a test has one thread for both.
+struct Busy {
+    share: f64,
+    longest: Duration,
+    /// The turns that something was done in, and the middle one of them.
+    turns: usize,
+    middle: Duration,
+}
+
+impl Stage {
+    /// A stretch of real time, a frame at a time, in which `also` goes on besides.
+    fn goes_on(&mut self, what: &str, mut also: impl FnMut(&Self, usize)) -> Busy {
+        let seconds = std::env::var("OVERTERM_SCALE_SECONDS").ok().and_then(|it| it.parse().ok());
+        let whole = Duration::from_secs(seconds.unwrap_or(5));
+        let before = holds();
+        let (start, mut last, mut done) = (Instant::now(), Instant::now(), 0);
+        let mut turns = Vec::new();
+        while start.elapsed() < whole {
+            let due = (start.elapsed().as_secs_f64() * BATCHES as f64) as usize;
+            while done < due {
+                also(self, done);
+                done += 1;
+            }
+            let since = std::mem::replace(&mut last, Instant::now()).elapsed();
+            let one = Instant::now();
+            self.cx.executor().advance_clock(since);
+            self.cx.run_until_parked();
+            turns.push(one.elapsed());
+            std::thread::sleep(Duration::from_millis(16).saturating_sub(one.elapsed()));
+        }
+        let all: Duration = turns.iter().sum();
+        // Most frames have nothing to do.
+        turns.retain(|it| *it > Duration::from_millis(1));
+        turns.sort_unstable();
+        let busy = Busy {
+            share: all.as_secs_f64() / start.elapsed().as_secs_f64() * 100.0,
+            longest: turns.last().copied().unwrap_or_default(),
+            middle: turns.get(turns.len() / 2).copied().unwrap_or_default(),
+            turns: turns.len(),
+        };
+        println!(
+            "{what}: {:.0}% busy, {} turns, the middle one {:.1?}, the longest {:.1?}, {:+.0} MB",
+            busy.share,
+            busy.turns,
+            busy.middle,
+            busy.longest,
+            holds() - before
+        );
+        busy
+    }
+}
+
+/// So many pods more that restarted, all over the list.
+fn changes(stage: &Stage, batch: usize) {
+    stage.fake.list(PODS, |pods| {
+        for one in 0..CHANGES / BATCHES {
+            let at = (batch * (CHANGES / BATCHES) + one) * 37 % PODS_OF_IT;
+            let status = if batch / 100 % 2 == 0 { "Pending" } else { "Running" };
+            pods.put(&format!("team-{}", at % 40), &format!("cart-{at}-7f9c4d"), status);
+        }
+    });
+}
+
+#[gpui::test]
+#[ignore = "measures, in release"]
+fn scale_of_a_list_that_goes_on_changing(cx: &mut TestAppContext) {
+    let mut stage = Stage::with(options(), cx);
+    large(&stage.fake);
+    let before = holds();
+    stage.toggle();
+    stage.timed("the cluster", |it| {
+        it.update(|it, _, _| it.looks.as_ref().is_some_and(|it| it.discovery.is_some()))
+    });
+    stage.update(|it, _, cx| it.show_namespaces(Scope::all(), cx));
+    stage.timed("the list", |it| it.update(|it, _, _| it.view.len()) >= PODS_OF_IT);
+    println!("with the list: {:+.0} MB", holds() - before);
+
+    let one = Instant::now();
+    stage.keys("end");
+    println!("to its end: {:.1?}", one.elapsed());
+    let mut steps: Vec<_> = (0..60)
+        .map(|_| {
+            let one = Instant::now();
+            stage.keys("pageup");
+            one.elapsed()
+        })
+        .collect();
+    steps.sort_unstable();
+    println!("a page of it: {:.1?}, one in twenty {:.1?}", steps[30], steps[57]);
+    for (name, column) in [("Name", ColumnId::Cell(0)), ("Status", ColumnId::Cell(2))] {
+        let one = Instant::now();
+        stage.update(|it, _, cx| it.sort_by(Some(Sort { column, descending: true }), cx));
+        println!("sorted by {name}: {:.1?}", one.elapsed());
+    }
+    stage.update(|it, _, cx| it.sort_by(None, cx));
+
+    let nothing = stage.goes_on("nothing changes", |_, _| {});
+    let open = stage.goes_on("150 changes a second", changes);
+    stage.keys("down enter");
+    stage.goes_on("the same with a pod open", changes);
+    stage.keys("escape");
+    stage.update(|it, _, cx| it.set_filter("cart-3", cx));
+    stage.goes_on("the same with a filter", changes);
+    stage.update(|it, _, cx| it.set_filter("", cx));
+    println!("after it: {:+.0} MB", holds() - before);
+    // Far above what it is, so that only what went wrong is told, on any Mac.
+    assert!(nothing.share < 10.0 && open.share < 60.0 && open.longest < Duration::from_secs(1));
+    assert!(open.turns > 0);
+}
+
 #[gpui::test]
 #[ignore = "measures, in release"]
 fn scale_of_a_log_that_goes_on(cx: &mut TestAppContext) {
@@ -305,6 +431,53 @@ fn scale_of_a_log_that_goes_on(cx: &mut TestAppContext) {
     println!("a log left open, {} lines, {kept} kept: {held:?} MB", asked * 4_000);
     assert!(kept > 1_000 && kept <= overterm_logs::feed::KEEP);
     stage.draws("the log");
+}
+
+/// Ten pods of a Deployment, as many lines of each in a second as a busy server says.
+#[gpui::test]
+#[ignore = "measures, in release"]
+fn scale_of_ten_logs_in_one(cx: &mut TestAppContext) {
+    const TEN: usize = 10;
+    let mut stage = Stage::with(options(), cx);
+    detail::speaks(&stage.fake);
+    stage.fake.list(PODS, |pods| {
+        pods.delete("shop", "cart-7f9");
+        for at in 0..TEN {
+            pods.put("shop", &format!("cart-{at}"), "Running");
+        }
+    });
+    stage.fake.says(CART, None);
+    stage.fake.says(&format!("{CART}/log"), None);
+    stage.fake.makes("/api/v1/namespaces/shop/pods/cart-", |path| {
+        let name = path.rsplit('/').next().unwrap();
+        let pod = json!({ "kind": "Pod", "apiVersion": "v1",
+            "metadata": { "name": name, "namespace": "shop", "uid": name },
+            "spec": { "containers": [{ "name": "app", "image": "acme/cart:1" }] },
+            "status": { "phase": "Running", "containerStatuses": [
+                { "name": "app", "state": { "running": {} } }] } });
+        Reply::json(200, pod.to_string())
+    });
+    // Five lines, ten times a second.
+    stage.fake.tells("/api/v1/namespaces/shop/pods/cart-", Duration::from_millis(100), |many| {
+        let line = |at: usize| {
+            let time = stamp(clusters::wall() / 1_000);
+            let at = many * 5 + at;
+            format!("{time} {{\"level\":\"info\",\"msg\":\"GET /cart/items/{at}\",\"ms\":12}}\n")
+        };
+        (0..5).map(line).collect::<String>().into_bytes()
+    });
+    stage.toggle();
+    stage.until("its pods are there", |it| !it.names().is_empty());
+    stage.types(":deploy");
+    stage.keys("enter");
+    stage.until("the deployments", |it| it.names() == ["cart"]);
+    stage.keys("down");
+    stage.types("l");
+    stage.until("all of them are followed", |it| it.asked("follow=true") >= TEN);
+    let open = stage.goes_on("ten logs of 50 lines a second", |_, _| {});
+    let kept = stage.update(|it, _, cx| it.log_text(cx)).lines().count();
+    println!("{kept} lines kept");
+    assert!(kept > 1_000 && open.share < 60.0);
 }
 
 const ARGO: &str = "/apis/argoproj.io/v1alpha1/applications";
@@ -373,8 +546,8 @@ fn scale_of_a_thousand_applications(cx: &mut TestAppContext) {
     stage.types("GG");
     println!("grouped twice: {:.1?}", one.elapsed());
     stage.draws("grouped");
-    // It goes up by about an answer's length: `vmmap` has it as blocks that are free, kept
-    // by the system's allocator, and `heap` finds no more in use after forty times than one.
+    // It goes up by about an answer's length: `vmmap` has it as `Malloc Large (empty)`, which
+    // the system's allocator keeps for a while. With MallocLargeCache=0 it stays as it is.
     let mut held = Vec::new();
     for _ in 0..12 {
         stage.update(|it, _, cx| it.try_again(cx));

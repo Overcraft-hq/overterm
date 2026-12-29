@@ -1,0 +1,9 @@
+name = "canvas-roundrect-polyfill"
+version = "0.0.1"
+license = "MIT"
+url = "https://github.com/Kaiido/roundRect"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-yWq+R3U3jE+coOeEb3a3GgE2j/0MMiDKM/QpLb6h9ihf5fGY9UXtvK9o4vNqjWXoZz7/3EaSVU3IX53TvFFUOw=="
+packages = ["canvas-roundrect-polyfill@0.0.1"]

@@ -667,6 +667,7 @@ impl Render for ReviewPage {
             .text_color(theme.text)
             .text_size(px(12.0))
             .child(self.header(cx))
+            .children(self.section.as_ref().map(|it| it.view()))
             .child(div().flex().flex_1().min_h_0().child(list).child(diff))
     }
 }

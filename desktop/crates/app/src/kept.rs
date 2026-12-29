@@ -13,7 +13,7 @@ use overterm_layout::{Aside, Looks, Sidebar};
 use overterm_platform::{Folder, Platform};
 use serde::{Deserialize, Serialize};
 
-const FILE: &str = "window.json";
+pub const FILE: &str = "window.json";
 /// How each page was looked at.
 const PAGES: &str = "pages.json";
 

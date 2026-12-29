@@ -263,9 +263,10 @@ impl Workspace {
             }
         }
         let ids: Vec<TabId> = asked.iter().map(|it| it.id).collect();
+        let own = Some(cx.window_handle().window_id());
         let going = this.read_with(cx, |this, cx| {
             let terminals = if is_last { this.all_terminals() } else { this.terminals_of(&ids) };
-            Going { closes: closes(cx), terminals }
+            Going { closes: closes(cx), window: own, terminals }
         });
         let (tabs, window) = (this.clone(), cx.window_handle());
         let again = move |cx: &mut App| {
@@ -429,7 +430,9 @@ impl Workspace {
         };
         self.asking = true;
         let closing = cx.spawn_in(window, async move |this, cx| {
-            let going = Going { closes: Closes::Pane, terminals: terminal.into_iter().collect() };
+            let window = Some(cx.window_handle().window_id());
+            let terminals = terminal.into_iter().collect();
+            let going = Going { closes: Closes::Pane, window, terminals };
             if ask_for_pane(runs, item, going, again, cx).await.is_some() {
                 here::update(&this, cx, |this, window, cx| this.pane_ended(id, window, cx));
             }
@@ -570,8 +573,10 @@ impl Workspace {
                 return Some(Answer::Waits);
             }
         }
+        let own = Some(cx.window_handle().window_id());
         let going = this.read_with(cx, |this, cx| Going {
             closes: last_or_not(cx),
+            window: own,
             terminals: this.all_terminals(),
         });
         let (closed, window) = (this.clone(), cx.window_handle());

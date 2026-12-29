@@ -2,7 +2,8 @@
 //! sections, kinds, defaults and security marks as the Swift app's
 //! `SettingsSchema`, which `Tests/Answers/settings/schema.jsonl` holds them to.
 //! Written by `core/crates/settings/specs.py` from Swift's; a setting added on
-//! `main` comes here by running it again.
+//! `main` comes here by running it again. What this app says in words of its
+//! own is in that script.
 
 use super::{Choice, Field, Kind, Section, Source, Spec};
 
@@ -3287,7 +3288,7 @@ pub static SPECS: &[Spec] = &[
         group: "Notes",
         title: "Vault folder",
         help: Some(
-            "Empty: “Overterm Notes” in iCloud Drive. An Obsidian vault's folder (the Notes panel lists the ones Obsidian knows) uses it as it is.",
+            "Empty: no vault. The Notes panel chooses one: a folder, one of the vaults Obsidian knows, or on a Mac “Overterm Notes” in iCloud Drive. An Obsidian vault's folder is used as it is.",
         ),
         kind: Kind::Text {
             placeholder: "~/Library/Mobile Documents/iCloud~md~obsidian/Documents/My Vault",

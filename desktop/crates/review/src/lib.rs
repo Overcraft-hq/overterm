@@ -6,6 +6,7 @@
 //! |---|---|
 //! | `load` | its files read at once, a file's diff when looked at; git's or `gh pr diff`'s |
 //! | `page` | the review: which file, viewed, the filter, the changes `n` and `p` go to |
+//! | `section` | what another feature shows over the files |
 //! | `view` | the files at the left, the one picked side by side, the keys |
 //!
 //! What a review is, its patch cut into files, its rows side by side, its file
@@ -15,11 +16,13 @@
 
 mod load;
 mod page;
+mod section;
 #[cfg(test)]
 mod tests;
 mod view;
 
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use gpui::{AnyView, App, AppContext as _, Context, Entity, FocusHandle, Window};
 use overterm_git::review::Source;
@@ -28,6 +31,7 @@ use overterm_platform::process::Processes;
 use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
 
 pub use load::{Loaded, Loader};
+pub use section::{Reviewed, Section};
 
 use crate::page::ReviewPage;
 
@@ -54,6 +58,18 @@ impl Review {
         let loader = Loader::new(processes, &platform.environment());
         let (platform, workspace) = (platform.clone(), cx.weak_entity());
         Self(cx.new(|cx| ReviewPage::new(loader, platform, workspace, window, cx)))
+    }
+
+    /// The one that `workspace` has.
+    pub fn of(workspace: &Workspace) -> Option<Self> {
+        workspace.view_of(REVIEW.id)?.downcast().ok().map(Self)
+    }
+
+    /// With `section` between its head and its files.
+    #[must_use]
+    pub fn with_section(self, section: Rc<dyn Section>, cx: &mut App) -> Self {
+        self.0.update(cx, |it, _| it.section = Some(section));
+        self
     }
 
     /// Reviews `source` in `root` in place of what was, and brings the page.

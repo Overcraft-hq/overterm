@@ -1,5 +1,7 @@
 //! What a person set for a context: its entry in `kubernetes.contexts`.
 
+pub mod draft;
+
 use std::collections::BTreeMap;
 
 use overterm_kube_prometheus::service::Service;

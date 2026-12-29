@@ -7,10 +7,11 @@ use std::time::{Duration, Instant};
 
 use ghostty_config::Action;
 use gpui::{
-    App, Context, Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, Window, px,
-    size,
+    AnyView, App, Context, Entity, FocusHandle, Modifiers, MouseButton, TestAppContext,
+    VisualTestContext, Window, px, size,
 };
 use overterm_agents::brief::Brief;
+use overterm_github::program::Gh;
 use overterm_layout::Opening;
 use overterm_platform::process::Processes;
 use overterm_platform::process::warden::Guard;
@@ -21,12 +22,12 @@ use overterm_terraform::opens::Opens;
 use overterm_terraform::running::Running;
 use overterm_terraform_run::Runs;
 use overterm_terraform_run::session::Session;
-use overterm_window::{Host, Item, Panel, Takes, Workspace};
+use overterm_window::{About, ChromeTheme, Front, Host, Item, Panel, Stands, Takes, Workspace};
 
 use crate::every_page::EveryPage;
 use crate::panel::RootsPanel;
 use crate::plan::PlanView;
-use crate::{Around, EveryRoot, Known, Plans, ROOTS, Roots, Terraform};
+use crate::{Around, EveryRoot, Known, Plans, ROOTS, ReviewedRoots, Roots, Terraform};
 
 const STAND_IN: &str = "overterm-terraform-stand-in";
 pub const SECRET: &str = "acme-hunter2";
@@ -131,6 +132,43 @@ pub struct Scripted {
     pub typed: Typed,
     pub asked: Asked,
     pub views: Views,
+    /// The gh that the review's section is to have, and that section.
+    pub gh: (Gh, Processes),
+    pub reviewed: Rc<RefCell<Option<ReviewedRoots>>>,
+}
+
+pub static REVIEW: About = About {
+    id: "a review",
+    name: "A review",
+    icon: overterm_window::Icon::CHANGES,
+    key: None,
+    stands: Stands::Over,
+    commands: &[],
+};
+
+/// The section alone, where a review has it.
+struct ReviewPage(ReviewedRoots, FocusHandle);
+
+impl Panel for ReviewPage {
+    fn about(&self) -> &'static About {
+        &REVIEW
+    }
+
+    fn view(&self) -> AnyView {
+        self.0.view()
+    }
+
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.1.clone()
+    }
+
+    fn set_shown(&self, _: bool, _: &mut Window, _: &mut App) {}
+
+    fn look_at(&self, _: &Front, _: &mut Window, _: &mut App) {}
+
+    fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
+        self.0.apply(theme, cx);
+    }
 }
 
 /// Those of the window, once it is made.
@@ -173,7 +211,12 @@ impl Host for Scripted {
         let roots = Roots::new(&self.app, &plans, &self.platform, type_in, cx);
         let every = EveryRoot::new(&self.app, &roots, window, cx);
         *self.views.borrow_mut() = Some((roots.0.clone(), plans.0.clone(), every.0.clone()));
-        vec![Rc::new(roots), Rc::new(plans), Rc::new(every)]
+        let (gh, processes) = self.gh.clone();
+        let reviewed = ReviewedRoots::new(&self.app, &roots, &self.platform, &processes, cx)
+            .with_gh(gh, processes, cx);
+        *self.reviewed.borrow_mut() = Some(reviewed.clone());
+        let page = ReviewPage(reviewed, cx.focus_handle());
+        vec![Rc::new(roots), Rc::new(plans), Rc::new(every), Rc::new(page)]
     }
 
     fn perform(&self, _: &Action, _: &Workspace, _: &mut App) {}
@@ -187,7 +230,7 @@ pub struct Desk {
     /// The terraforms that run on it, as far as anybody can tell.
     pub running: Arc<Mutex<Option<Running>>>,
     program: Option<PathBuf>,
-    processes: Processes,
+    pub processes: Processes,
 }
 
 /// Where a build of the whole workspace puts it: above a test's own folder.
@@ -233,11 +276,13 @@ impl Desk {
         let stand_in = stand_in()?;
         let mut desk = Self::new();
         let program = desk.bin.join(format!("terraform{}", std::env::consts::EXE_SUFFIX));
+        let gh = desk.gh().program().to_owned();
         // Linux starts no program that is open for writing, and a copy may still be, in
         // a child that another test starts.
         if !(cfg!(target_os = "linux") && fs::hard_link(&stand_in, &program).is_ok()) {
             fs::copy(&stand_in, &program).unwrap();
         }
+        fs::copy(&stand_in, gh).unwrap();
         // It starts the applies as well, in the place of the app.
         desk.processes = Processes::new(Guard::Program(stand_in)).unwrap();
         desk.program = Some(program);
@@ -253,6 +298,29 @@ impl Desk {
         let path = self.top.join(path);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
+    }
+
+    /// In the checkout, as nobody in particular.
+    pub fn git(&self, asked: &[&str]) -> String {
+        let home = self.platform.folders().path(Folder::Home);
+        let ended = std::process::Command::new("git")
+            .args(["-c", "user.name=Test", "-c", "user.email=test@example.com"])
+            .args(asked)
+            .current_dir(&self.top)
+            .env("GIT_CONFIG_GLOBAL", home.join("no-config"))
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("HOME", home)
+            .output()
+            .unwrap();
+        assert!(ended.status.success(), "git {asked:?}: {ended:?}");
+        String::from_utf8(ended.stdout).unwrap().trim().to_owned()
+    }
+
+    /// Beside that terraform and no more than it: it does what files say. Without one there
+    /// is none either.
+    pub fn gh(&self) -> Gh {
+        let program = self.bin.join(format!("gh{}", std::env::consts::EXE_SUFFIX));
+        Gh::at(&self.processes, program, &self.platform.environment())
     }
 
     pub fn says(&self, file: &str, text: &str) {
@@ -283,6 +351,7 @@ pub struct Stage {
     pub every: Entity<EveryPage>,
     pub typed: Typed,
     pub asked: Asked,
+    pub reviewed: ReviewedRoots,
 }
 
 pub fn stage(cx: &mut TestAppContext, desk: Desk, marked: Option<Marked>) -> Stage {
@@ -293,6 +362,7 @@ pub fn stage(cx: &mut TestAppContext, desk: Desk, marked: Option<Marked>) -> Sta
     let (settings, typed) = (TerminalSettings::default(), Typed::default());
     let (platform, views) = (desk.platform.clone(), Views::default());
     let asked = Asked::default();
+    let reviewed = Rc::<RefCell<Option<ReviewedRoots>>>::default();
     let host = Rc::new(Scripted {
         asked: asked.clone(),
         settings: settings.clone(),
@@ -300,6 +370,8 @@ pub fn stage(cx: &mut TestAppContext, desk: Desk, marked: Option<Marked>) -> Sta
         app: app.clone(),
         typed: typed.clone(),
         views: views.clone(),
+        gh: (desk.gh(), desk.processes.clone()),
+        reviewed: reviewed.clone(),
     });
     let opened = cx.open_window(size(px(1_300.0), px(800.0)), |window, cx| {
         Workspace::new(host, settings, true, window, cx)
@@ -320,7 +392,8 @@ pub fn stage(cx: &mut TestAppContext, desk: Desk, marked: Option<Marked>) -> Sta
     });
     cx.run_until_parked();
     let (roots, plans, every) = views.take().unwrap();
-    Stage { cx, desk, app, window, roots, plans, every, typed, asked }
+    let reviewed = reviewed.take().unwrap();
+    Stage { cx, desk, app, window, roots, plans, every, typed, asked, reviewed }
 }
 
 impl Stage {

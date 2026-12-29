@@ -1,16 +1,19 @@
 //! What every file is opened with.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{App, Entity};
 use overterm_agents_view::Reader;
 use overterm_editor::{Files, Opener, Options, Others, Servers, Serving, VimMemory};
+use overterm_git::program::Git;
 use overterm_info::Logs;
 use overterm_kubernetes::{Asker, Clusters};
 use overterm_platform::{Folder, Platform};
+use overterm_settings::value::Value;
 use overterm_terminal::Launch;
 use overterm_terraform_view::Terraform;
 use overterm_usage_view::Usage;
@@ -36,13 +39,17 @@ const LAUNCHED: Duration = Duration::from_secs(10);
 
 /// The file the program was started with.
 pub fn asked() -> Option<Asked> {
-    let word = std::env::args_os().nth(1)?;
-    match word.to_str().filter(|it| overterm_links::is_one(it)) {
+    of(std::env::args_os().nth(1)?)
+}
+
+fn of(word: OsString) -> Option<Asked> {
+    match word.to_str().filter(|it| overterm_incoming::is_one(it)) {
         Some(link) => Some(Asked::Link(link.to_owned())),
         None => named(word).map(Asked::File),
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
 pub enum Asked {
     File(PathBuf),
     /// As Linux and Windows hand one over.
@@ -93,6 +100,8 @@ pub struct Editing {
     pub databases: Entity<overterm_database_page::Databases>,
     /// The same: no collection is read before a window shows the page.
     pub apis: Entity<overterm_api_page::Apis>,
+    /// The same: no vault is read before a window shows the panel.
+    pub notes: Entity<overterm_notes_view::Notes>,
     pub records: Entity<Records>,
     /// Of the agents, for whoever tells what they used.
     pub logs: Logs,
@@ -170,6 +179,7 @@ impl Editing {
         let judge = terraform.read(cx).judge().clone();
         let docker = docker(&launch, &settings, cx);
         let clusters = clusters(&launch, &settings, cx);
+        panes.update(cx, |it, cx| it.know_forwards(&clusters, cx));
         let given = Given {
             terraforms: &terraforms,
             judge,
@@ -198,6 +208,7 @@ impl Editing {
         };
         let databases = databases(ground, &settings, cx);
         let apis = apis(&launch, &settings, cx);
+        let notes = notes(&launch, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
@@ -223,6 +234,7 @@ impl Editing {
             docker,
             databases,
             apis,
+            notes,
             records,
             logs,
             earlier,
@@ -280,6 +292,7 @@ impl Editing {
         let judge = terraform.read(cx).judge().clone();
         let docker = docker(&launch, &settings, cx);
         let clusters = clusters(&launch, &settings, cx);
+        panes.update(cx, |it, cx| it.know_forwards(&clusters, cx));
         let given = Given {
             terraforms: &terraforms,
             judge,
@@ -308,6 +321,7 @@ impl Editing {
         };
         let databases = databases(ground, &settings, cx);
         let apis = apis(&launch, &settings, cx);
+        let notes = notes(&launch, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let checkouts = None;
@@ -333,6 +347,7 @@ impl Editing {
             docker,
             databases,
             apis,
+            notes,
             records,
             logs,
             earlier,
@@ -348,6 +363,13 @@ fn clusters(launch: &Launch, settings: &Entity<Settings>, cx: &mut App) -> Entit
     let options = |settings: &Settings| overterm_kubernetes::Options::of(|key| settings.value(key));
     let now = options(settings.read(cx));
     let clusters = Clusters::new(&launch.platform, &launch.processes, now, cx);
+    let file = settings.downgrade();
+    let writes: overterm_kubernetes::Writes = Rc::new(move |key, becomes, cx| {
+        // Of an app that ends nothing is told, which is a no.
+        let written = file.update(cx, |it, cx| it.change(key, becomes, cx));
+        written.unwrap_or_else(|_| futures::channel::oneshot::channel().1)
+    });
+    clusters.update(cx, |it, _| it.writes = Some(writes));
     let told = clusters.clone();
     cx.subscribe(settings, move |settings, Changed(keys), cx| {
         if keys.iter().any(|key| key.starts_with("kubernetes.")) {
@@ -405,6 +427,36 @@ fn apis(
     })
     .detach();
     apis
+}
+
+/// The vault, by the settings as they are and as they will be.
+fn notes(
+    launch: &Launch,
+    settings: &Entity<Settings>,
+    cx: &mut App,
+) -> Entity<overterm_notes_view::Notes> {
+    let named = settings.downgrade();
+    let chooses = move |root: &Path, cx: &mut App| {
+        let root = Value::String(root.to_string_lossy().into_owned());
+        let _ = named.update(cx, |it, cx| it.set("notes.vaultPath", Some(root), cx));
+    };
+    let ground = overterm_notes_view::Ground {
+        platform: launch.platform.clone(),
+        chooses: Rc::new(chooses),
+        git: Git::new(&launch.processes, &launch.platform.environment()),
+    };
+    let notes = overterm_notes_view::Notes::new(ground, cx);
+    let wishes = settings.read(cx).notes();
+    notes.update(cx, |it, cx| it.set(wishes, cx));
+    let told = notes.clone();
+    cx.subscribe(settings, move |settings, Changed(keys), cx| {
+        if keys.iter().any(|key| key.starts_with("notes.")) {
+            let wishes = settings.read(cx).notes();
+            told.update(cx, |it, cx| it.set(wishes, cx));
+        }
+    })
+    .detach();
+    notes
 }
 
 /// The app's Docker, by the settings as they are and as they will be.
@@ -480,5 +532,14 @@ mod tests {
         assert_eq!(named("a file.rs".into()), Some(here.join("a file.rs")));
         let whole = here.join("b.rs");
         assert_eq!(named(whole.clone().into()), Some(whole));
+    }
+
+    /// Whatever is written after the scheme: none is a file of that name.
+    #[test]
+    fn a_link_is_no_file() {
+        for link in ["overterm://attention", "Overterm-Preview://run?x", "overterm-preview:"] {
+            assert_eq!(of(link.into()), Some(Asked::Link(link.into())));
+        }
+        assert!(matches!(of("overterm".into()), Some(Asked::File(_))));
     }
 }

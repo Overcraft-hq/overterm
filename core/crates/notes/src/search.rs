@@ -30,6 +30,7 @@ const AT_ONCE: usize = 512;
 pub struct Search {
     words: Vec<String>,
     notes: Vec<Arc<str>>,
+    per_note: usize,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -59,7 +60,13 @@ impl Search {
         // One letter is on every line.
         let is_enough = query.chars().nth(1).is_some();
         let words = query.split_whitespace().filter(|_| is_enough).map(names::plain);
-        Self { words: words.collect(), notes: notes.map(Arc::from).collect() }
+        Self { words: words.collect(), notes: notes.map(Arc::from).collect(), per_note: PER_NOTE }
+    }
+
+    /// At most this many lines of one note.
+    #[must_use]
+    pub fn per_note(self, lines: usize) -> Self {
+        Self { per_note: lines, ..self }
     }
 
     /// Reads the notes that are on this disk, and asks the cloud for none.
@@ -100,7 +107,7 @@ impl Search {
         let has_all = |plain: &str| self.words.iter().all(|word| plain.contains(&**word));
         lines
             .filter(|(_, (_, plain))| has_all(plain))
-            .take(PER_NOTE)
+            .take(self.per_note)
             .map(|(line, (text, _))| Line {
                 path: path.to_owned(),
                 line,

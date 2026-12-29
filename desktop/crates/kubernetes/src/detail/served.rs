@@ -43,7 +43,13 @@ impl Page {
         let Some(ways) = self.clusters.read(cx).ways().cloned() else { return };
         let Some(looks) = self.looks.as_mut().filter(|_| self.is_shown) else { return };
         let context = looks.context.clone();
-        let Some(opened) = looks.opened.as_mut().filter(|it| !it.place.is_secret()) else { return };
+        let Some(opened) = looks
+            .opened
+            .as_mut()
+            .filter(|it| !it.place.is_secret() && !it.place.is("", "configmaps"))
+        else {
+            return;
+        };
         let asked = ways.get(&context, For::Asked, Ask { path: opened.place.path(), accept: JSON });
         let reads = cx.background_executor().spawn(async move { text(asked.await, &context.name) });
         let _reads = cx.spawn(async move |this, cx| {

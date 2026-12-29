@@ -1,6 +1,7 @@
 # Kubernetes — the Swift scenarios' checks
 
 Issue-tracker #171 / #172 (Ali). 6 scenarios, 3016 checks. How to read and change this file: [README](README.md).
+What of it the Rust page has by now, and what it hasn't: [172-kubernetes.md](172-kubernetes.md).
 
 Sorted: kept 2891 · kept (window) 0 · unit 108 · unit, to write 0 · dropped 17
 

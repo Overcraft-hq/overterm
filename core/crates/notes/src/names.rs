@@ -160,7 +160,7 @@ pub fn sort_paths<T: AsRef<str>>(paths: &mut [T]) {
 }
 
 /// The first `most` letters as a person counts them, never half of one.
-pub(crate) fn cut(text: &str, most: usize) -> &str {
+pub fn cut(text: &str, most: usize) -> &str {
     use unicode_segmentation::UnicodeSegmentation;
     if text.len() <= most {
         return text;

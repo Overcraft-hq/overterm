@@ -7,6 +7,10 @@ While both apps ship, a setting added on main reaches the Rust app this way:
     cargo fmt -p overterm-settings
 """
 import json, sys
+# What this app says of a setting in its own words, where it does something else than Swift's.
+HELP = {
+    'notes.vaultPath': 'Empty: no vault. The Notes panel chooses one: a folder, one of the vaults Obsidian knows, or on a Mac “Overterm Notes” in iCloud Drive. An Obsidian vault\'s folder is used as it is.',
+}
 src, out = sys.argv[1], sys.argv[2]
 def s(t):
     r = []
@@ -49,7 +53,7 @@ def kind(k, ind):
     if t == 'entries': return 'Kind::Entries { noun: %s, fields: %s }' % (s(k['noun']), fields(k['fields'], ind + '    '))
     if t == 'records': return 'Kind::Records(%s)' % fields(k['fields'], ind + '    ')
     raise SystemExit('unknown kind ' + t)
-lines = ['//! Every setting, in the order the Settings page shows them: the same keys,', '//! sections, kinds, defaults and security marks as the Swift app\'s', '//! `SettingsSchema`, which `Tests/Answers/settings/schema.jsonl` holds them to.', '//! Written by `core/crates/settings/specs.py` from Swift\'s; a setting added on', '//! `main` comes here by running it again.', '', 'use super::{Choice, Field, Kind, Section, Source, Spec};', '', '/// Every setting.', 'pub static SPECS: &[Spec] = &[']
+lines = ['//! Every setting, in the order the Settings page shows them: the same keys,', '//! sections, kinds, defaults and security marks as the Swift app\'s', '//! `SettingsSchema`, which `Tests/Answers/settings/schema.jsonl` holds them to.', '//! Written by `core/crates/settings/specs.py` from Swift\'s; a setting added on', '//! `main` comes here by running it again. What this app says in words of its', '//! own is in that script.', '', 'use super::{Choice, Field, Kind, Section, Source, Spec};', '', '/// Every setting.', 'pub static SPECS: &[Spec] = &[']
 for l in open(src):
     c = json.loads(l); a = c['answer']; key = c['input']['key']
     hc = a.get('helpCommand')
@@ -59,7 +63,7 @@ for l in open(src):
     lines.append('        section: Section::%s,' % (a['section'][0].upper() + a['section'][1:]))
     lines.append('        group: %s,' % s(a['group']))
     lines.append('        title: %s,' % s(a['title']))
-    lines.append('        help: %s,' % opt(a.get('help')))
+    lines.append('        help: %s,' % opt(HELP.get(key, a.get('help'))))
     lines.append('        kind: %s,' % kind(a['kind'], '            '))
     lines.append('        default: %s,' % opt(a['default']))
     lines.append('        ghostty: %s,' % opt(a.get('ghostty')))

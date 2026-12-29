@@ -74,7 +74,7 @@ impl PlanView {
                 this.starting = None;
                 match read {
                     Ok(overview) => {
-                        let want = Want { overview, path, scope, files, patience };
+                        let want = Want { overview, path, scope, files, patience, review: None };
                         this.start(want, false, window, cx);
                     }
                     Err(why) => this.show(Shows::Refused(name(&path), why), cx),

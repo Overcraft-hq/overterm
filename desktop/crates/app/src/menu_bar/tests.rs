@@ -47,6 +47,7 @@ fn bind(theirs: &[&str], cx: &mut App) {
     overterm_window::bind_keys(&theirs, &PANELS, cx);
     overterm_editor::bind_keys(cx);
     overterm_preview::bind_keys(cx);
+    overterm_notes_view::bind_keys(cx);
 }
 
 #[cfg(target_os = "macos")]
@@ -60,7 +61,7 @@ fn key_of(name: &str, cx: &App) -> Option<String> {
 fn no_line_is_there_twice(cx: &mut TestAppContext) {
     cx.update(|cx| bind(&[], cx));
     // A Mac has three more, to hide apps and for its secure keyboard entry.
-    let count = if cfg!(target_os = "macos") { 131 } else { 128 };
+    let count = if cfg!(target_os = "macos") { 150 } else { 147 };
     let mut names: Vec<String> = lines().into_iter().map(|it| it.0).collect();
     assert_eq!(names.len(), count);
     names.sort();

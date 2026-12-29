@@ -75,6 +75,8 @@ pub struct Made {
     places: HashMap<Of, usize>,
     pub hovers: HashMap<Of, String>,
     pub marks: Option<Marks>,
+    /// What of the workloads wasn't looked at for them.
+    pub unread: Vec<String>,
     pub words: Words,
     pub is_reading: bool,
     pub held: Held,
@@ -201,6 +203,7 @@ impl Making {
             places,
             hovers,
             marks: Some(marks),
+            unread: reading.unread(),
             words,
             is_reading: is_reading || reading.is_reading(),
             held: self.held,

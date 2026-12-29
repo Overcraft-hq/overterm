@@ -16,7 +16,8 @@ use overterm_terminal::{TerminalPane, TerminalSettings};
 
 use crate::{
     About, ChromeTheme, Entry, Front, Host, Icon, Item, MenuItem, Moment, Panel, PanelCommand, Row,
-    RowKind, Runs, Says, Stands, TAB_LIST, TabList, Takes, TellCheckout, Wishes, Word, Workspace,
+    RowKind, Runs, Says, Selected, Stands, TAB_LIST, TabList, Takes, TellCheckout, Wishes, Word,
+    Workspace,
 };
 
 /// Where a file would be: it takes the keyboard, and that is all.
@@ -142,6 +143,15 @@ impl Panel for Board {
     fn run(&self, command: &'static str, _: &mut Window, _: &mut App) {
         self.told.borrow_mut().push(format!("{} does {command}", self.about.id));
     }
+
+    fn takes_text(&self, _: &App) -> Option<&'static str> {
+        (self.about.id == "two").then_some("Keep It")
+    }
+
+    fn take_text(&self, given: Selected, _: &mut Window, _: &mut App) {
+        let command = given.command.unwrap_or_default();
+        self.told.borrow_mut().push(format!("{} keeps {} of {command}", self.about.id, given.text));
+    }
 }
 
 const LOOKS: PanelCommand =
@@ -195,6 +205,8 @@ pub(crate) struct Scripted {
     pub opened: RefCell<Vec<Option<PathBuf>>>,
     /// The agents that were asked for, and where.
     pub agents: RefCell<Vec<(Agent, Option<PathBuf>)>>,
+    /// Which of those were to be isolated.
+    pub isolated: RefCell<Vec<bool>>,
     /// The words in panes' bars that were pressed.
     pub pressed: RefCell<Vec<(EntityId, Word)>>,
     /// The moments of the agents, and where they were.
@@ -226,6 +238,8 @@ pub(crate) struct Scripted {
     pub rung: Cell<usize>,
     /// What was to go to an agent.
     pub briefs: RefCell<Vec<overterm_agents::brief::Brief>>,
+    /// Where the terminals go that go to a cluster.
+    pub pins: RefCell<Vec<(EntityId, overterm_layout::SavedPin)>>,
 }
 
 impl Scripted {
@@ -236,6 +250,7 @@ impl Scripted {
             busy: RefCell::default(),
             opened: RefCell::default(),
             agents: RefCell::default(),
+            isolated: RefCell::default(),
             pressed: RefCell::default(),
             moments: RefCell::default(),
             fails: Cell::new(false),
@@ -255,6 +270,7 @@ impl Scripted {
             wishes: Cell::default(),
             rung: Cell::default(),
             briefs: RefCell::default(),
+            pins: RefCell::default(),
         }
     }
 }
@@ -277,14 +293,33 @@ impl Host for Scripted {
         TerminalPane::scripted(self.settings.clone(), window, cx).map_err(|it| it.to_string())
     }
 
+    fn pinned_terminal(
+        &self,
+        directory: Option<PathBuf>,
+        pin: overterm_layout::SavedPin,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<Entity<TerminalPane>, String> {
+        let pane = self.terminal(directory, window, cx)?;
+        self.pins.borrow_mut().push((pane.entity_id(), pin));
+        Ok(pane)
+    }
+
+    fn pin_of(&self, pane: &Entity<TerminalPane>, _: &App) -> Option<overterm_layout::SavedPin> {
+        let pins = self.pins.borrow();
+        pins.iter().find(|it| it.0 == pane.entity_id()).map(|it| it.1.clone())
+    }
+
     fn new_agent(
         &self,
         agent: Agent,
+        is_isolated: bool,
         directory: Option<PathBuf>,
         window: &mut Window,
         cx: &mut App,
     ) -> Result<Entity<TerminalPane>, String> {
         self.agents.borrow_mut().push((agent, directory.clone()));
+        self.isolated.borrow_mut().push(is_isolated);
         self.terminal(directory, window, cx)
     }
 

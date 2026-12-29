@@ -12,6 +12,8 @@ use futures::channel::oneshot;
 use futures::future::{self, Either};
 use futures::lock::OwnedMutexGuard;
 use overterm_kube_detail::object::Place;
+use overterm_kube_detail::yaml::edit as yaml;
+use overterm_kube_gitops::tracking::Identity;
 use overterm_kube_rows::ask::Ask;
 use overterm_kube_rows::discovery::Served;
 use overterm_kube_rows::problem::{Answer as Whole, Problem, SignIn};
@@ -19,11 +21,13 @@ use overterm_kube_rows::slots::For;
 use overterm_kube_rows::status::Status;
 use overterm_net::{Error, Limits, Response};
 use overterm_platform::process::Cancel;
+use serde_json::Value;
 
 use super::{GivesUp, Stand, Way, Ways};
 use crate::change::{
-    Access, Act, Asked, CHANGED_CONTEXT, Change, Confirmed, GONE_CONTEXT, METADATA, May,
-    ONLY_METADATA, Object, Outcome, Request, SCALE, Several, Wish, said, spoken,
+    Access, Act, Asked, CHANGED_CONTEXT, Change, Confirmed, Edited, GONE_CONTEXT, METADATA,
+    Manifest, May, ONLY_METADATA, Object, Outcome, Request, SCALE, Several, Tried, Untried, Wish,
+    apply, cant_be_tried, conflicts, job, managers, said, spoken,
 };
 use crate::{Context, Only, told};
 
@@ -85,7 +89,7 @@ pub struct Changing {
 }
 
 /// What a request came to.
-enum Came {
+pub(super) enum Came {
     /// With the answer's body, where that was wanted.
     Success(Vec<u8>),
     Refused(Status),
@@ -96,7 +100,7 @@ enum Came {
 }
 
 /// Ends what opens when it isn't waited for any more.
-struct Waits(Option<Cancel>);
+pub(super) struct Waits(pub(super) Option<Cancel>);
 
 impl Drop for Waits {
     fn drop(&mut self) {
@@ -109,8 +113,16 @@ impl Drop for Waits {
 impl Ways {
     /// Why a review said lately that this person may not.
     pub fn refused(&self, context: &Context, act: Act, place: &Place) -> Option<String> {
-        let (now, access) = (self.now(), act.access(place));
-        let all = self.lock();
+        self.refused_access(context, &act.access(place), place)
+    }
+
+    pub(super) fn refused_access(
+        &self,
+        context: &Context,
+        access: &Access,
+        place: &Place,
+    ) -> Option<String> {
+        let (now, all) = (self.now(), self.lock());
         match all.reviews.known(&Of::new(context, access.clone(), place), now)? {
             May::No(why) => Some(access.refused(place, why.as_deref())),
             _ => None,
@@ -165,7 +177,27 @@ impl Ways {
                 Some(May::No(why)) => return Err(access.refused(&place, why.as_deref())),
                 may => may.and_then(|it| it.note(&access)),
             };
-            let object = match ways.look(&context, &place).await {
+            let looked = match act {
+                Act::Pause | Act::Cordon => ways.held(&context, &place).await,
+                _ => ways.look(&context, &place).await,
+            };
+            // Who may make one needn't be able to look for it.
+            let mut note = note;
+            let looked = match looked {
+                Ok(Some(_)) if act == Act::Create => {
+                    let object = spoken(&place);
+                    return Err(format!("{object} is there already: nothing to create."));
+                }
+                Ok(None) if act == Act::Create => Ok(Some(Object::default())),
+                Err(why) if act == Act::Create => {
+                    note.get_or_insert(format!(
+                        "Whether it is there already couldn't be read: {why}"
+                    ));
+                    Ok(Some(Object::default()))
+                }
+                looked => looked,
+            };
+            let object = match looked {
                 Ok(Some(object)) if act == Act::Scale => {
                     match ways.counted(&context, &place).await {
                         // Its marks aren't in what says how many there are.
@@ -192,7 +224,15 @@ impl Ways {
                 Err(why) => return Err(format!("Couldn't read {}: {why}", spoken(&place))),
             };
             let change = wish.of(&place, &object)?;
-            Ok(Asked { context, since, place, change, object, note })
+            let (manifest, makes) = match change {
+                Change::Trigger => {
+                    let (name, manifest) = ways.copied(&context, &place, &object).await?;
+                    (manifest, Some(name))
+                }
+                _ => (Manifest::default(), None),
+            };
+            let tells = Vec::new();
+            Ok(Asked { context, since, place, change, object, note, manifest, makes, tells })
         }
     }
 
@@ -238,6 +278,9 @@ impl Ways {
                             change: Change::Delete,
                             object,
                             note: may.note(&access),
+                            manifest: Manifest::default(),
+                            makes: None,
+                            tells: Vec::new(),
                         }),
                         Ok(None) => gone.push((*place).clone()),
                         Err(why) => return Err(format!("Couldn't read {}: {why}", spoken(place))),
@@ -249,6 +292,156 @@ impl Ways {
                 false => Ok(Several { asked, gone }),
             }
         }
+    }
+
+    /// Everything before the question whether a text is applied: whether it may be, whether the
+    /// object is still what the text was taken from, and what the server says would become of
+    /// it. Nothing is changed by that.
+    pub fn tries(
+        &self,
+        context: &Context,
+        served: &Served,
+        place: &Place,
+        edited: Edited,
+    ) -> impl Future<Output = Result<Tried, Untried>> + Send + 'static {
+        let (ways, context, place) = (self.clone(), context.clone(), place.clone());
+        let refused = Act::Apply.refused(served, &context);
+        let refused = refused.or_else(|| {
+            (served.kind != place.kind).then(|| "It isn't served any more.".to_owned())
+        });
+        let since = self.lock().rules.since(&context.name);
+        async move {
+            if let Some(why) = refused {
+                return Err(why.into());
+            }
+            ways.still(&context, since)?;
+            let access = Act::Apply.access(&place);
+            let may = ways.reviews(&context, &access, std::slice::from_ref(&place)).await.pop();
+            let note = match may {
+                Some(May::No(why)) => return Err(access.refused(&place, why.as_deref()).into()),
+                may => may.and_then(|it| it.note(&access)),
+            };
+            let (live, object) = ways.whole(&context, &place).await?;
+            if object.uid != edited.uid || yaml::text(&live)? != edited.base {
+                return Err(Untried::Moved);
+            }
+            let typed = yaml::manifest(&edited.typed, &live)?;
+            let mut asked = Asked {
+                context,
+                since,
+                place,
+                change: Change::Apply { forced: false },
+                object,
+                note,
+                manifest: Manifest(typed.to_string().into_bytes()),
+                makes: None,
+                tells: Vec::new(),
+            };
+            let (then, taken) = ways.dry(&mut asked).await?;
+            // Somebody took its name between the two.
+            if then["metadata"]["uid"].as_str() != Some(&*asked.object.uid) {
+                return Err(asked.replaced().into());
+            }
+            let place = &asked.place;
+            let on = Identity {
+                group: &place.kind.group,
+                kind: &place.title,
+                namespace: place.namespace.as_deref(),
+                name: &place.name,
+            };
+            let mut tells = managers(&live, &on);
+            if !taken.is_empty() {
+                tells.push(format!(
+                    "Other managers own what this changes: {}. It takes these over from them, and \
+                     they may set them back or refuse to go on.",
+                    taken.join(", ")
+                ));
+            }
+            let stays = yaml::stays(&live, &typed, &then);
+            if !stays.is_empty() {
+                tells.push(format!(
+                    "Taken out of the text, and there all the same, for another manager has it \
+                     too: {}.",
+                    stays.join(", ")
+                ));
+            }
+            asked.tells = tells;
+            Ok(Tried { lines: yaml::difference(&live, &then), asked })
+        }
+    }
+
+    /// What the server makes of it without doing it, by a way for that alone, and whose fields
+    /// it would take over: only then is the change a forced one.
+    async fn dry(&self, asked: &mut Asked) -> Result<(Value, Vec<String>), Untried> {
+        let context = asked.context.clone();
+        let path = asked.place.path();
+        let request = |asked: &Asked, forced| apply(path.clone(), &asked.manifest, forced, true);
+        let first = request(asked, false);
+        let way = self.alone(&context, Only::of(&first, &[])).await;
+        let way = way.map_err(|problem| problem.said(&context.name))?;
+        self.still(&context, asked.since)?;
+        let mut came = self.sends(way.as_ref(), &context, first, LONGEST_OBJECT).await;
+        let mut taken = Vec::new();
+        if let Came::Refused(status) = &came
+            && status.code == 409
+        {
+            taken = conflicts(status);
+            if !taken.is_empty() {
+                if context.is_as_production() {
+                    return Err(asked.conflicted(&taken).into());
+                }
+                asked.change = Change::Apply { forced: true };
+                self.still(&context, asked.since)?;
+                let forced = request(asked, true);
+                came = self.sends(way.as_ref(), &context, forced, LONGEST_OBJECT).await;
+            }
+        }
+        way.close();
+        let object = spoken(&asked.place);
+        let not = |why: String| Untried::Why(format!("Nothing was changed. {why}"));
+        match came {
+            Came::Success(body) => match serde_json::from_slice(&body) {
+                Ok(then) => Ok((then, taken)),
+                Err(_) => Err(not(format!("What would become of {object} can't be read."))),
+            },
+            Came::Refused(status) if cant_be_tried(&status) => Err(not(format!(
+                "Something that checks {object} can't be asked without doing it, so what the \
+                 edits would do can't be shown: {}.",
+                said(&status)
+            ))),
+            Came::Refused(status) if status.code == 409 && conflicts(&status).is_empty() => {
+                match status.message.contains("uid mismatch") {
+                    true => Err(asked.replaced().into()),
+                    false => Err(Untried::Moved),
+                }
+            }
+            Came::Refused(status) => Err(Untried::Why(asked.refused(&status))),
+            Came::NotSent(why) | Came::Lost(why) => {
+                Err(not(format!("The trial of the edits to {object} wasn't answered: {why}.")))
+            }
+        }
+    }
+
+    /// The object as it is, whole. Never one whose object is its values: whoever asks has
+    /// looked at that.
+    async fn whole(&self, context: &Context, place: &Place) -> Result<(Value, Object), String> {
+        let name = spoken(place);
+        let ask = Ask { path: place.path(), accept: "application/json" };
+        let answer = self.get_at_most(LONGEST_OBJECT, context, For::Asked, ask).await;
+        let answer =
+            answer.map_err(|why| format!("Couldn't read {name}: {}", why.said(&context.name)))?;
+        match answer.code {
+            200..300 => {}
+            404 => return Err(format!("{name} isn't there any more: nothing to apply.")),
+            code => {
+                let retry = answer.retry_after.as_deref();
+                let status = Status::of_answer(code, retry, &answer.body);
+                return Err(format!("Couldn't read {name}: {}.", said(&status)));
+            }
+        }
+        let object = Object::read(&answer.body, place).map(|it| Object { scale: None, ..it });
+        let live = serde_json::from_slice::<Value>(&answer.body).ok();
+        live.zip(object).ok_or_else(|| format!("The answer doesn't say which object {name} is."))
     }
 
     /// Waits for its turn and opens the way for what a person said yes to, one object or
@@ -290,13 +483,41 @@ impl Ways {
                 }
                 *request = asked.request(now);
             }
+            for (asked, _) in all.iter().filter(|it| it.0.is_a_copy()) {
+                let now = ways.look(&context, &asked.place).await;
+                let now =
+                    now.map_err(|why| format!("Nothing was changed. It couldn't be read: {why}"))?;
+                asked.is_as_copied(now.as_ref())?;
+            }
             Ok(Changing { ways, all, way, turn })
         }
     }
 
+    /// The Job that a CronJob would make now, by its name: of the same one as `object`.
+    async fn copied(
+        &self,
+        context: &Context,
+        place: &Place,
+        object: &Object,
+    ) -> Result<(String, Manifest), String> {
+        let name = spoken(place);
+        let ask = Ask { path: place.path(), accept: "application/json" };
+        let answer = self.get_at_most(LONGEST_OBJECT, context, For::Asked, ask).await;
+        let answer =
+            answer.map_err(|why| format!("Couldn't read {name}: {}", why.said(&context.name)))?;
+        let is_it = (200..300).contains(&answer.code)
+            && Object::read(&answer.body, place)
+                .is_some_and(|it| (&it.uid, it.generation) == (&object.uid, object.generation));
+        if !is_it {
+            return Err(format!("{name} changes just now: look again."));
+        }
+        let made = job(&answer.body, place, self.0.clock.now().clock);
+        made.ok_or_else(|| format!("{name} doesn't say what its Jobs are."))
+    }
+
     /// Whether `context` is what it was when it was asked about, and was so all the time
     /// `since`, and there is a way to it.
-    fn still(&self, context: &Context, since: Option<u64>) -> Result<(), String> {
+    pub(super) fn still(&self, context: &Context, since: Option<u64>) -> Result<(), String> {
         let name = &context.name;
         {
             let all = self.lock();
@@ -317,7 +538,12 @@ impl Ways {
 
     /// Whether this person may do that to each of `places`, by one way that lets nothing but
     /// reviews through.
-    async fn reviews(&self, context: &Context, access: &Access, places: &[Place]) -> Vec<May> {
+    pub(super) async fn reviews(
+        &self,
+        context: &Context,
+        access: &Access,
+        places: &[Place],
+    ) -> Vec<May> {
         let of = |place: &Place| Of::new(context, access.clone(), place);
         let mut all: Vec<Option<May>> = {
             let (now, known) = (self.now(), self.lock());
@@ -333,7 +559,8 @@ impl Ways {
             // Who doesn't answer isn't asked fifty times.
             let (Ok(way), None) = (&way, &unsaid) else { break };
             let asks = some.iter().map(async |at| {
-                match self.sends(way.as_ref(), context, access.review(&places[*at]), true).await {
+                match self.sends(way.as_ref(), context, access.review(&places[*at]), LONGEST).await
+                {
                     Came::Success(body) => May::read(&body),
                     Came::Refused(status) => May::Unsaid(said(&status)),
                     Came::NotSent(why) | Came::Lost(why) => May::Unsaid(why),
@@ -370,6 +597,13 @@ impl Ways {
         Ok(object.map(|it| Object { scale: None, ..it }))
     }
 
+    /// The same, with whether it is held, which its metadata doesn't say.
+    async fn held(&self, context: &Context, place: &Place) -> Result<Option<Object>, String> {
+        let ask = Ask { path: place.path(), accept: "application/json" };
+        let object = self.reads(context, place, ask).await?;
+        Ok(object.map(|it| Object { scale: None, ..it }))
+    }
+
     /// The same, with how many replicas it is to have.
     async fn counted(&self, context: &Context, place: &Place) -> Result<Option<Object>, String> {
         let ask = Ask { path: place.path() + SCALE, accept: "application/json" };
@@ -401,7 +635,11 @@ impl Ways {
     }
 
     /// A way for that and nothing else, opened on a thread of its own.
-    async fn alone(&self, context: &Context, only: Only) -> Result<Box<dyn Way>, Problem> {
+    pub(super) async fn alone(
+        &self,
+        context: &Context,
+        only: Only,
+    ) -> Result<Box<dyn Way>, Problem> {
         let (says, said) = oneshot::channel();
         let cancel = Cancel::new();
         let mut waits = Waits(Some(cancel.clone()));
@@ -417,11 +655,18 @@ impl Ways {
         opened
     }
 
-    /// Sends it, once. Of a success the body is read only where somebody wants it: it may be
-    /// a Secret.
-    async fn sends(&self, way: &dyn Way, context: &Context, request: Request, reads: bool) -> Came {
+    /// Sends it, once. Of a success the body is read only where somebody wants it, and at most
+    /// so much of it: it may be a Secret.
+    pub(super) async fn sends(
+        &self,
+        way: &dyn Way,
+        context: &Context,
+        request: Request,
+        most: usize,
+    ) -> Came {
+        let reads = most > 0;
         let given_up = GivesUp(overterm_net::Cancel::new());
-        let limits = Limits { body: LONGEST, timeout: UNANSWERED };
+        let limits = Limits { body: LONGEST.max(most), timeout: UNANSWERED };
         let transport = self.0.net.transport(way.address(), told::HOST).limits(limits);
         let path = match request.query {
             "" => request.path,
@@ -440,9 +685,10 @@ impl Ways {
         let is_success = (200..300).contains(&status);
         let mut body = Vec::new();
         if reads || !is_success {
+            let longest = if is_success { most } else { LONGEST };
             let until = self.now() + A_WHILE;
             let rest = async {
-                while body.len() < LONGEST
+                while body.len() < longest
                     && let Some(Ok(bytes)) = stream.next().await
                 {
                     body.extend_from_slice(&bytes);
@@ -520,7 +766,7 @@ impl Changing {
                 became.push((asked.place, Outcome::Left(ends.clone())));
                 continue;
             };
-            let came = ways.sends(way.as_ref(), &asked.context, request, false).await;
+            let came = ways.sends(way.as_ref(), &asked.context, request, 0).await;
             let ended = match &came {
                 Came::Success(_) => None,
                 Came::Refused(status) if status.code == 429 => Some("The cluster is busy."),
@@ -545,15 +791,16 @@ impl Ways {
             Came::Success(_) => return Outcome::Done(asked.done()),
             Came::Refused(status) => return Outcome::Not(asked.refused(&status)),
             Came::NotSent(why) => {
-                let (word, object) = (asked.change.act().word(), spoken(&asked.place));
+                let (word, object) = (asked.change.word(), spoken(&asked.place));
                 return Outcome::Not(format!("Couldn't {word} {object}: {why}"));
             }
             Came::Lost(why) => why,
         };
         let looks = std::pin::pin!(async {
-            match asked.counts() {
-                true => self.counted(&asked.context, &asked.place).await,
-                false => self.look(&asked.context, &asked.place).await,
+            match () {
+                () if asked.counts() => self.counted(&asked.context, &asked.place).await,
+                () if asked.holds() => self.held(&asked.context, &asked.place).await,
+                () => self.look(&asked.context, &asked.looked_at()).await,
             }
         });
         let sleeps = self.0.clock.sleep_until(self.now() + A_WHILE);
@@ -566,4 +813,4 @@ impl Ways {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

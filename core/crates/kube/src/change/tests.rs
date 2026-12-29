@@ -21,7 +21,17 @@ fn asked(change: Change) -> Asked {
     let text = "contexts: [{name: shop, context: {cluster: shop, user: nobody}}]\n";
     let context = contexts(text).get("shop").unwrap().clone();
     let object = Object { uid: "u-1".into(), generation: Some(3), ..Object::default() };
-    Asked { context, since: None, place: cart(), change, object, note: None }
+    Asked {
+        context,
+        since: None,
+        place: cart(),
+        change,
+        object,
+        note: None,
+        manifest: Manifest(b"{}".to_vec()),
+        makes: None,
+        tells: Vec::new(),
+    }
 }
 
 #[test]
@@ -37,6 +47,24 @@ fn a_moment_is_said_as_the_server_reads_it() {
         assert_eq!(stamp(at), text);
         assert_eq!(stamp(at + 999), text);
     }
+}
+
+#[test]
+fn a_namespace_is_named_as_the_cluster_would_take_it() {
+    for it in ["shop", "a", "7", "team-a-2", &"a".repeat(63)] {
+        assert!(is_namespace(it), "{it}");
+    }
+    for it in ["", "-a", "a-", "A", "a.b", "a_b", "a b", "ş", "--force", &"a".repeat(64)] {
+        assert!(!is_namespace(it), "{it}");
+    }
+    let place = place("", "namespaces", "Namespace", None, "team-a");
+    let request = Asked { place, ..asked(Change::Create) }.request(0);
+    assert_eq!((request.method, &*request.path), (Method::POST, "/api/v1/namespaces"));
+    let body: Value = serde_json::from_slice(&request.body).unwrap();
+    let wanted = json!({
+        "apiVersion": "v1", "kind": "Namespace", "metadata": { "name": "team-a" },
+    });
+    assert_eq!(body, wanted);
 }
 
 #[test]
@@ -204,4 +232,145 @@ fn what_takes_others_with_it_isnt_deleted() {
     assert!(of("kustomize.toolkit.fluxcd.io", "kustomizations"));
     assert!(of("apiextensions.k8s.io", "customresourcedefinitions"));
     assert!(!of("", "pods") && !of("acme.example", "namespaces") && !of("argoproj.io", "rollouts"));
+}
+
+#[test]
+fn a_trial_says_that_it_is_one() {
+    let manifest = Manifest(b"{\"a\":1}".to_vec());
+    for forced in [false, true] {
+        let dry = apply("/x".into(), &manifest, forced, true);
+        let real = apply("/x".into(), &manifest, forced, false);
+        assert!(dry.query.contains("dryRun=All") && !real.query.contains("dryRun"));
+        for one in [&dry, &real] {
+            assert_eq!(one.query.contains("force=true"), forced);
+            assert_eq!(one.content_type, "application/apply-patch+yaml");
+            assert_eq!((&one.method, &one.body), (&Method::PATCH, &manifest.0));
+        }
+    }
+    let request = asked(Change::Apply { forced: false }).request(0);
+    assert_eq!(request.query, "fieldManager=overterm");
+    assert_eq!(format!("{manifest:?}"), "Manifest(7 bytes)", "it may have a password in it");
+}
+
+#[test]
+fn what_holds_values_or_deploys_others_has_no_text_to_edit() {
+    let context = asked(Change::Restart).context;
+    let why = |group: &str, resource: &str| {
+        let mut served = crate::ways::changes::tests::served("deployments");
+        (served.kind.group, served.kind.resource) = (group.into(), resource.into());
+        Act::Apply.refused(&served, &context)
+    };
+    assert_eq!(why("apps", "deployments"), None);
+    assert_eq!(why("", "namespaces"), None);
+    assert_eq!(why("", "secrets").as_deref(), Some(HOLDS_VALUES));
+    assert_eq!(why("", "configmaps").as_deref(), Some(HOLDS_VALUES));
+    assert_eq!(why("argoproj.io", "applications").as_deref(), Some(DEPLOYS_OTHERS));
+    assert_eq!(why("helm.toolkit.fluxcd.io", "helmreleases").as_deref(), Some(DEPLOYS_OTHERS));
+}
+
+#[test]
+fn who_else_sets_its_fields_is_said() {
+    let on = Identity { group: "apps", kind: "Deployment", namespace: Some("shop"), name: "cart" };
+    let said = |metadata: Value| managers(&json!({ "metadata": metadata }), &on).join("\n");
+    let argo = json!({ "annotations": {
+        "argocd.argoproj.io/tracking-id": "shop-cart:apps/Deployment:shop/cart" } });
+    let argo = said(argo);
+    assert!(argo.contains("Application shop-cart") && argo.contains("selfHeal"), "{argo}");
+    let label = said(json!({ "labels": { "app.kubernetes.io/instance": "cart" } }));
+    assert!(label.starts_with("Argo CD probably"), "{label}");
+    let flux = said(json!({ "labels": { "kustomize.toolkit.fluxcd.io/name": "apps",
+        "kustomize.toolkit.fluxcd.io/namespace": "flux-system" } }));
+    assert!(flux.contains("Kustomization flux-system/apps") && flux.contains("next reconcile"));
+    let helm = json!({ "labels": { "app.kubernetes.io/instance": "cart" },
+        "annotations": { "meta.helm.sh/release-name": "cart" } });
+    assert_eq!(said(helm), "Helm installed it (release cart): its next upgrade may set this back.");
+    let owned = json!({ "ownerReferences": [
+        { "kind": "ReplicaSet", "name": "cart-7f9", "controller": true }] });
+    assert!(said(owned).starts_with("ReplicaSet cart-7f9 controls it"));
+    assert_eq!(said(json!({})), "");
+}
+
+#[test]
+fn what_is_held_is_said_as_kubectl_says_it() {
+    let nightly = place("batch", "cronjobs", "CronJob", Some("shop"), "nightly");
+    let node = place("", "nodes", "Node", None, "one");
+    let strategic = "application/strategic-merge-patch+json";
+    let merge = "application/merge-patch+json";
+    for (place, on, content_type, spec, done) in [
+        (
+            cart(),
+            true,
+            strategic,
+            json!({ "paused": true }),
+            "Paused deployment shop/cart's rollout in shop.",
+        ),
+        (
+            cart(),
+            false,
+            strategic,
+            json!({ "paused": null }),
+            "Resumed deployment shop/cart's rollout in shop.",
+        ),
+        (
+            nightly.clone(),
+            true,
+            merge,
+            json!({ "suspend": true }),
+            "Suspended cronjob shop/nightly in shop: no Job is scheduled until it is resumed.",
+        ),
+        (
+            nightly,
+            false,
+            merge,
+            json!({ "suspend": false }),
+            "Resumed cronjob shop/nightly's schedule in shop.",
+        ),
+        (
+            node.clone(),
+            true,
+            strategic,
+            json!({ "unschedulable": true }),
+            "Cordoned node one in shop: no new pod is scheduled on it.",
+        ),
+        (node, false, strategic, json!({ "unschedulable": null }), "Uncordoned node one in shop."),
+    ] {
+        let hold = Hold::of(&place.kind).unwrap();
+        let change = Change::Hold { hold, on };
+        let path = place.path();
+        let asked = Asked { place, ..asked(change) };
+        let request = asked.request(0);
+        assert_eq!(
+            (request.method.clone(), &request.path, request.content_type),
+            (Method::PATCH, &path, content_type)
+        );
+        let body: Value = serde_json::from_slice(&request.body).unwrap();
+        assert_eq!(body, json!({ "metadata": { "uid": "u-1" }, "spec": spec }));
+        assert_eq!(asked.done(), done);
+        assert!(!change.is_grave());
+    }
+}
+
+#[test]
+fn whether_one_is_held_is_what_its_spec_says() {
+    let read = |spec: &str| {
+        let text = format!(
+            "{{\"metadata\": {{\"name\": \"cart\", \"namespace\": \"shop\", \"uid\": \"u-1\"}}{spec}}}"
+        );
+        Object::read(text.as_bytes(), &cart()).unwrap()
+    };
+    for (spec, is_held) in [
+        (", \"spec\": {\"paused\": true}", Some(true)),
+        (", \"spec\": {\"paused\": false}", Some(false)),
+        (", \"spec\": {\"replicas\": 1, \"suspend\": true}", Some(false)),
+        (", \"spec\": {\"paused\": \"yes\"}", None),
+        ("", None),
+    ] {
+        let object = read(spec);
+        assert_eq!(object.is_held, is_held, "{spec}");
+        let change = Wish::Pause.of(&cart(), &object);
+        match is_held {
+            Some(is) => assert_eq!(change, Ok(Change::Hold { hold: Hold::Rollout, on: !is })),
+            None => assert!(change.unwrap_err().contains("Couldn't read how")),
+        }
+    }
 }

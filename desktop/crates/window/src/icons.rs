@@ -103,6 +103,10 @@ impl Icon {
     pub const SETTINGS: Self = Self(line!(
         "<path d='M4 6.5h9M17 6.5h3M4 12h3M11 12h9M4 17.5h11M19 17.5h1'/><circle cx='15' cy='6.5' r='2'/><circle cx='9' cy='12' r='2'/><circle cx='17' cy='17.5' r='2'/>"
     ));
+    /// Things joined by lines.
+    pub const GRAPH: Self = Self(line!(
+        "<circle cx='6' cy='17' r='2.5'/><circle cx='11.5' cy='6' r='2.5'/><circle cx='18.5' cy='15.5' r='2.5'/><path d='M7.1 14.8l3.3-6.6M12.9 8.1l4.1 5.4M8.5 16.7l7.5-.8'/>"
+    ));
     pub const SEARCH: Self =
         Self(line!("<circle cx='10.5' cy='10.5' r='6.5'/><path d='M15.5 15.5l5 5'/>"));
 
@@ -197,6 +201,14 @@ impl Icon {
     /// The API client: a pair of braces.
     pub const API: Self = Self(line!(
         "<path d='M8.5 4C6.5 4 5.5 5 5.5 7v2.5c0 1.3-.8 2.2-2 2.5 1.2.3 2 1.2 2 2.5V17c0 2 1 3 3 3M15.5 4c2 0 3 1 3 3v2.5c0 1.3.8 2.2 2 2.5-1.2.3-2 1.2-2 2.5V17c0 2-1 3-3 3'/>"
+    ));
+    /// The notes: a page with a corner to write on.
+    pub const NOTES: Self = Self(line!(
+        "<path d='M19.5 11V5.5A1.5 1.5 0 0 0 18 4H6a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 6 20h5M8 8.5h8M8 12h4'/><path d='M14 20l.6-2.6 5.2-5.2 2 2-5.2 5.2z'/>"
+    ));
+    /// A day's page.
+    pub const CALENDAR: Self = Self(line!(
+        "<rect x='4' y='5.5' width='16' height='14.5' rx='2'/><path d='M4 10h16M8.5 3.5v4M15.5 3.5v4M12 14h.1'/>"
     ));
     /// A checkout's roots: blocks on one another.
     pub const TERRAFORM: Self = Self(line!(
@@ -333,6 +345,8 @@ mod tests {
             Icon::DOWN,
             Icon::BACK_IN_TIME,
             Icon::BOOKMARK,
+            Icon::NOTES,
+            Icon::CALENDAR,
             Icon::MUTED,
             Icon::WAITS,
             Icon::FAILED,

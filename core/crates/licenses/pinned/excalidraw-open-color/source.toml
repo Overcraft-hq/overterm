@@ -1,0 +1,9 @@
+name = "open-color"
+version = "1.9.1"
+license = "MIT"
+url = "https://github.com/yeun/open-color"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-vCseG/EQ6/RcvxhUcGJiHViOgrtz4x0XbZepXvKik66TMGkvbmjeJrKFyBEx6daG5rNyyd14zYXhz0hZVwQFOw=="
+packages = ["open-color@1.9.1"]

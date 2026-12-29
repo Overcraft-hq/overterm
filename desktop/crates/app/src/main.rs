@@ -18,6 +18,7 @@ mod document;
 mod e2e;
 mod earlier;
 mod editing;
+mod first;
 #[cfg(target_os = "macos")]
 mod glance;
 mod helpers;
@@ -29,6 +30,7 @@ mod named;
 mod notices;
 mod openers;
 mod panes;
+mod pinned;
 mod prompts;
 mod records;
 mod runnables;
@@ -41,6 +43,7 @@ mod usage;
 
 use config::Configuration;
 use editing::{Asked, Editing};
+use first::FirstStart;
 use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use ghostty_config::Keybinds;
@@ -82,7 +85,14 @@ fn open(
     };
     // The first: what it takes is read from here on.
     let taking = Taking::at_start(&launch.platform);
+    // Only a person's own start can be the first.
+    let first = (!launch.platform.is_isolated()).then(|| {
+        FirstStart::at_start(&launch.platform, menu_bar::VERSION.trim(), taking.has_found())
+    });
     let settings = Settings::open(&launch.platform, cx);
+    if let Some(first) = first {
+        first.settles(&settings, cx);
+    }
     let configuration = Configuration::open(&launch.platform, &settings, cx);
     appearance::thicken(configuration.read(cx).thickens(), launch.platform.is_isolated());
     appearance::moves(&settings, &launch.platform, cx);
@@ -198,11 +208,11 @@ fn open(
         });
         // Not before there is a window to say it in.
         if let Some(link) = link {
-            cx.update(|cx| links::open(&link, cx));
+            cx.update(|cx| links::open(&link, &editing, cx));
         }
         while let Some(all) = links.next().await {
-            for link in all {
-                cx.update(|cx| links::open(&link, cx));
+            if let Some(link) = links::first(all) {
+                cx.update(|cx| links::open(&link, &editing, cx));
             }
         }
     })
@@ -225,6 +235,7 @@ fn bind_keys(settings: &Entity<Settings>, configuration: &Entity<Configuration>,
     overterm_editor::bind_keys(cx);
     overterm_preview::bind_keys(cx);
     overterm_browser_column::bind_keys(cx);
+    overterm_notes_view::bind_keys(cx);
     document::bind_keys(cx);
     if quits || chosen::is_chosen("app.quit", cx) {
         let key = if cfg!(target_os = "macos") { "cmd-q" } else { "ctrl-shift-q" };

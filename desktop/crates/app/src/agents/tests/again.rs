@@ -18,7 +18,8 @@ const OWN: &str = "0f1e2d3c-0000-4000-8000-000000000001";
 /// what was said in a log of its folder. Its words are there once it has its own
 /// name, and it isn't bash any more: a look at a process that runs the same program as at
 /// the last one doesn't read its words anew. `~/quiet`: nobody has asked it anything yet;
-/// `~/gone`: it finds no conversation.
+/// `~/gone`: it finds no conversation. A shell reads for it: that one goes on with it
+/// after it was stopped.
 fn claude() -> String {
     format!(
         r#"#!/bin/bash
@@ -28,7 +29,7 @@ echo "{{\"pid\": $$, \"sessionId\": \"{OWN}\"}}" > ~/.claude/sessions/$$.json
 folder=~/.claude/projects/$(pwd -P | sed 's/[^a-zA-Z0-9]/-/g')
 [ -e ~/quiet ] || {{ mkdir -p "$folder"; echo '{{}}' > "$folder/{OWN}.jsonl"; }}
 printf '%s\0' "$@" > ~/claude.making
-exec -a claude /usr/bin/awk 'BEGIN {{ system("mv ~/claude.making ~/claude.words"); getline < "-" }}'
+exec -a claude /usr/bin/awk 'BEGIN {{ system("mv ~/claude.making ~/claude.words; read line") }}'
 "#
     )
 }

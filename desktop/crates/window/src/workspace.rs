@@ -362,6 +362,11 @@ impl Workspace {
         self.panes.get(&self.front()?)?.item()
     }
 
+    /// Whether what the pane in front printed is to be put nowhere ([`Pane::has_secrets`]).
+    pub fn front_has_secrets(&self) -> bool {
+        self.front().and_then(|it| self.panes.get(&it)).is_some_and(Pane::has_secrets)
+    }
+
     pub fn front_terminal(&self) -> Option<&Entity<TerminalPane>> {
         self.panes.get(&self.front()?)?.terminal()
     }
@@ -394,11 +399,22 @@ impl Workspace {
     /// A tab with an agent in it, in the folder of the one in front. Where its program
     /// isn't found the person is asked first.
     pub fn new_agent_tab(&mut self, agent: Agent, window: &mut Window, cx: &mut Context<Self>) {
+        self.agent_tab(agent, false, window, cx);
+    }
+
+    /// The same with an agent that is to be `is_isolated`.
+    pub(crate) fn agent_tab(
+        &mut self,
+        agent: Agent,
+        is_isolated: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let after = self.tabs.selected_id();
         // Also where a new tab opens at home: an agent is for what is worked on here.
         let directory = self.directory().map(Path::to_owned);
         let Some(missing) = self.host.clone().is_missing(agent, cx) else {
-            return self.open_agent_tab(agent, directory, after, window, cx);
+            return self.open_agent_tab((agent, is_isolated), directory, after, window, cx);
         };
         let opening = cx.spawn_in(window, async move |this, cx| {
             // A folder that doesn't answer holds no tab up.
@@ -409,7 +425,7 @@ impl Workspace {
             };
             here::update(&this, cx, |this, window, cx| {
                 if !is_missing {
-                    return this.open_agent_tab(agent, directory, after, window, cx);
+                    return this.open_agent_tab((agent, is_isolated), directory, after, window, cx);
                 }
                 let question = Question {
                     title: format!("{} isn’t on your PATH.", agent.product()).into(),
@@ -421,7 +437,7 @@ impl Workspace {
                                      window: &mut Window,
                                      cx: &mut Context<Self>| {
                     if answer == Some(0) {
-                        this.open_agent_tab(agent, directory, after, window, cx);
+                        this.open_agent_tab((agent, is_isolated), directory, after, window, cx);
                     }
                 };
                 this.ask_corner(question, answered, window, cx);
@@ -432,7 +448,7 @@ impl Workspace {
 
     pub(crate) fn open_agent_tab(
         &mut self,
-        agent: Agent,
+        (agent, is_isolated): (Agent, bool),
         directory: Option<PathBuf>,
         after: Option<TabId>,
         window: &mut Window,
@@ -440,7 +456,7 @@ impl Workspace {
     ) {
         // It may have been closed since.
         let after = after.filter(|it| self.tabs.index(*it).is_some());
-        let opened = self.host.clone().new_agent(agent, directory.clone(), window, cx);
+        let opened = self.host.clone().new_agent(agent, is_isolated, directory.clone(), window, cx);
         let pane = self.add_pane(Content::of(opened), directory.clone(), window, cx);
         let placement = self.tabs.placement(Opening::Here, after, directory.as_deref());
         self.add_tab(Tab::new(pane, directory), placement, after, window, cx);
@@ -1304,6 +1320,19 @@ impl Workspace {
     pub(crate) fn close_menu(&mut self, cx: &mut Context<Self>) {
         self.menu = None;
         cx.notify();
+    }
+
+    /// Whether something lies over what the tabs show: a menu, a question, the
+    /// palette. A view of the system's lies over all that is drawn here, so
+    /// whoever has one hides it for so long.
+    pub fn is_covered(&self) -> bool {
+        self.menu.is_some()
+            || self.under.is_some()
+            || self.switcher.is_some()
+            || self.over.is_some()
+            || self.sheet.is_some()
+            || self.confirming.is_some()
+            || self.asked.is_some()
     }
 
     pub(crate) fn menu(&self) -> Option<&Entity<Menu>> {

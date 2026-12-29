@@ -19,13 +19,19 @@
 //! 4. A [`change`] of one object is asked about with [`Ways::asks`] and done with
 //!    [`Ways::change`], by a proxy that lets nothing else through.
 //!
-//! A terminal goes to one context by a [`pin`].
+//! What the person may do there at all is told by [`access`].
+//!
+//! A terminal goes to one context by a [`pin`], and in it `kubectl` goes [`inside`] a pod. A
+//! [`forward`] is a `kubectl` of the app's own, for as long as somebody wants it.
 
+pub mod access;
 pub mod change;
 mod client;
 mod context;
 mod files;
+pub mod forward;
 mod gitops;
+pub mod inside;
 mod kubeconfig;
 mod kubectl;
 pub mod pin;
@@ -43,5 +49,6 @@ pub use kubectl::Kubectl;
 pub use proxy::Proxy;
 pub use told::{Lets, Only};
 pub use ways::{
-    Answer, Began, Changing, Clock, Kubectls, Limits, Opens, Stand, Stream, Unanswered, Way, Ways,
+    Answer, Began, Changing, Clock, Kubectls, Limits, Opens, Stand, Stream, Tells, Unanswered, Way,
+    Ways,
 };

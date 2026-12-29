@@ -16,9 +16,9 @@ use super::*;
 use crate::gitops::GitOps;
 use crate::page::Shows;
 
-const FLEET: &str =
+pub const FLEET: &str =
     "/apis/source.toolkit.fluxcd.io/v1/namespaces/flux-system/gitrepositories/fleet";
-const SHOP: &str =
+pub const SHOP: &str =
     "/apis/kustomize.toolkit.fluxcd.io/v1/namespaces/flux-system/kustomizations/shop";
 
 fn ready(reason: &str, message: &str) -> Value {
@@ -47,8 +47,8 @@ pub fn lists(fake: &Fake, path: &str, names: &'static [&'static str], all: Vec<(
     });
 }
 
-const KUSTOMIZATIONS: &str = "/apis/kustomize.toolkit.fluxcd.io/v1/kustomizations";
-const REPOSITORIES: &str = "/apis/source.toolkit.fluxcd.io/v1/gitrepositories";
+pub const KUSTOMIZATIONS: &str = "/apis/kustomize.toolkit.fluxcd.io/v1/kustomizations";
+pub const REPOSITORIES: &str = "/apis/source.toolkit.fluxcd.io/v1/gitrepositories";
 
 /// What [`deploys`] has, one that is well, and one that is none of the namespace's.
 pub fn flux(fake: &Fake) {
@@ -335,7 +335,7 @@ fn flux_alone_is_refused_where_it_isnt(cx: &mut TestAppContext) {
 }
 
 /// That repository, and the Kustomization.
-fn both() -> (Value, Value) {
+pub fn both() -> (Value, Value) {
     let fleet = json!({ "apiVersion": "source.toolkit.fluxcd.io/v1", "kind": "GitRepository",
         "metadata": { "name": "fleet", "namespace": "flux-system" },
         "spec": { "url": "https://ali:ghp_fake@git.acme.example/acme/fleet.git",

@@ -383,6 +383,49 @@ fn commands_are_told_of_and_gone_between(cx: &mut TestAppContext) {
     assert_eq!(top(cx), "$ three");
 }
 
+#[gpui::test]
+fn what_the_last_command_printed_is_known(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    let last = |cx: &mut VisualTestContext| {
+        let last = pane.update(cx, |pane, _| pane.last_output());
+        last.map(|(ran, text)| (ran.line, ran.exit, text))
+    };
+    let runs = |name: &str, prints: &str, cx: &mut VisualTestContext| {
+        feed(&pane, &format!("\x1b]133;A\x07$ \x1b]133;B\x07{name}\r\n"), cx);
+        feed(&pane, &format!("\x1b]133;C;cmdline_url={name}\x07{prints}"), cx);
+    };
+    let ends = |code: i32, cx: &mut VisualTestContext| {
+        feed(&pane, &format!("\x1b]133;D;{code}\x07\x1b]133;A\x07$ \x1b]133;B\x07"), cx);
+    };
+    assert_eq!(last(cx), None);
+    runs("ls", "a.rs\r\nb.rs\r\n", cx);
+    assert_eq!(last(cx), None);
+    ends(0, cx);
+    let listed = Some(("ls".to_owned(), Some(0), "a.rs\nb.rs".to_owned()));
+    assert_eq!(last(cx), listed);
+    // One that runs has none yet, and Return on an empty line is no command.
+    feed(&pane, "\r\n", cx);
+    ends(0, cx);
+    assert_eq!(last(cx), listed);
+    runs("make", "no end", cx);
+    assert_eq!(last(cx), listed);
+    ends(2, cx);
+    assert_eq!(last(cx), Some(("make".to_owned(), Some(2), "no end".to_owned())));
+    runs("true", "", cx);
+    ends(0, cx);
+    assert_eq!(last(cx), Some(("true".to_owned(), Some(0), String::new())));
+    // A screen cleared at a prompt is scrolled away, and still held.
+    runs("ls", "a.rs\r\n", cx);
+    ends(0, cx);
+    feed(&pane, "\x1b[2J\x1b[H\x1b]133;A\x07$ \x1b]133;B\x07", cx);
+    assert_eq!(last(cx), Some(("ls".to_owned(), Some(0), "a.rs".to_owned())));
+    // Erased where it stood, there is other text now.
+    runs("ls", "b.rs\r\n", cx);
+    ends(0, cx);
+    feed(&pane, "\x1b[H\x1b[J\x1b]133;A\x07$ \x1b]133;B\x07", cx);
+    assert_eq!(last(cx), None);
+}
+
 /// Another limit is for the images that are there, as soon as it is set.
 #[gpui::test]
 fn no_room_for_images_takes_them_away(cx: &mut TestAppContext) {

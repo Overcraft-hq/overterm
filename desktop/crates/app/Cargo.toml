@@ -60,14 +60,16 @@ overterm-fonts = { path = "../fonts" }
 overterm-git = { path = "../../../core/crates/git" }
 overterm-import = { path = "../import" }
 overterm-inbox = { path = "../inbox" }
+overterm-incoming = { path = "../../../core/crates/incoming" }
 overterm-info = { path = "../info" }
 overterm-kube-agents = { path = "../../../core/crates/kube-agents" }
 overterm-kubernetes = { path = "../kubernetes" }
 overterm-layout = { path = "../../../core/crates/layout" }
-overterm-links = { path = "../../../core/crates/links" }
 overterm-masking = { path = "../../../core/crates/masking" }
+overterm-notes-view = { path = "../notes" }
 overterm-notify = { path = "../notify" }
 overterm-palette-view = { path = "../palette" }
+overterm-onboarding = { path = "../../../core/crates/onboarding" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-preview = { path = "../preview" }
 overterm-overgit = { path = "../overgit" }

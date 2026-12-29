@@ -75,8 +75,8 @@ pub enum Isolation {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Held {
-    /// The sandbox that he chose with the agent's mode keeps it from writing, and from
-    /// reading nothing.
+    /// The sandbox that he chose with the agent's mode, or the one that there is on this
+    /// system, keeps it from writing, and from reading nothing.
     pub reads_credentials: bool,
     pub has_ports: bool,
 }
@@ -167,10 +167,13 @@ pub fn refused(
 }
 
 /// Whether somebody saw there, once, that a credential and another worktree are refused
-/// to its commands. Until then nothing says that an agent is isolated. Codex's are held
-/// by `tests/isolation.rs`, which asks the real one wherever `OVERTERM_CODEX` names it.
+/// to its commands. Until then nothing says that an agent is isolated. `tests/isolation.rs`
+/// asks the real ones, wherever `OVERTERM_CODEX` and `OVERTERM_CLAUDE` name them.
 fn was_seen(agent: Agent, system: System) -> bool {
-    matches!((agent, system), (Agent::Codex, System::Mac | System::Linux))
+    matches!(
+        (agent, system),
+        (Agent::Codex, System::Mac | System::Linux) | (Agent::Claude, System::Mac)
+    )
 }
 
 /// What a start of `agent` gets, whose own words are `his`.
@@ -208,7 +211,8 @@ pub(crate) fn of(
     let is_read_only = agent == Agent::Codex && has_pair(mode, READ_ONLY);
     // A sandbox that only reads has no network either.
     let has_ports = asked.walls.has_ports && !is_read_only;
-    Ok(Held { reads_credentials: is_read_only, has_ports })
+    let reads_credentials = is_read_only || !reads_are_held(asked.system);
+    Ok(Held { reads_credentials, has_ports })
 }
 
 /// What Linux hasn't got for the sandbox of `agent`. Codex brings bubblewrap with it.
@@ -318,15 +322,23 @@ pub(crate) fn codex_mode<'a>(mode: &[&'a str]) -> (Vec<&'a str>, bool) {
     (left, true)
 }
 
+/// Whether Codex's sandbox there keeps its commands from reading a file.
+fn reads_are_held(system: System) -> bool {
+    system != System::Windows
+}
+
 /// The name of Overterm's profile, in the words of one start alone.
 pub const PROFILE: &str = "overterm";
 
 /// Codex's settings that hold its commands behind `walls`, for a `-c` each: a profile
 /// that begins as Codex's own for a workspace.
 ///
+/// On Windows it is Codex's `unelevated` sandbox, which needs no administrator. It keeps
+/// commands from writing and not from reading, so nothing is said to be denied there.
+///
 /// What git needs of the shared folder is written, but not what git runs or believes:
 /// `config`, `hooks` and `info`.
-pub fn codex(walls: &Walls<'_>) -> Vec<String> {
+pub fn codex(walls: &Walls<'_>, system: System) -> Vec<String> {
     let mut files: Vec<(String, &str)> = Vec::new();
     if let Some(git) = walls.repository {
         files.push((git.shared.into(), "write"));
@@ -335,11 +347,17 @@ pub fn codex(walls: &Walls<'_>) -> Vec<String> {
         let kept = ["config", "hooks", "info"];
         files.extend(kept.map(|it| (format!("{}{line}{it}", git.shared), "read")));
     }
-    files.extend(walls.credentials.iter().chain(walls.others).map(|it| (it.clone(), "deny")));
+    if reads_are_held(system) {
+        let denied = walls.credentials.iter().chain(walls.others);
+        files.extend(denied.map(|it| (it.clone(), "deny")));
+    }
     // A string of JSON's is one of TOML's.
     let files = files.iter().map(|(path, may)| format!("{}={}", json!(path), json!(may)));
     let files = files.collect::<Vec<_>>().join(",");
     let mut settings = vec![format!("permissions.{PROFILE}.extends=\":workspace\"")];
+    if system == System::Windows {
+        settings.push("windows.sandbox=\"unelevated\"".into());
+    }
     if !files.is_empty() {
         settings.push(format!("permissions.{PROFILE}.filesystem={{{files}}}"));
     }
@@ -350,30 +368,23 @@ pub fn codex(walls: &Walls<'_>) -> Vec<String> {
 
 /// Claude Code's settings with its sandbox in them, beside the hooks of `settings`, and
 /// a name for their file that no other checkout's have.
-pub(crate) fn claude(
-    walls: &Walls<'_>,
-    settings: Option<&str>,
-    key: &str,
-    asks_nobody: bool,
-) -> (String, String) {
+pub(crate) fn claude(walls: &Walls<'_>, settings: Option<&str>, key: &str) -> (String, String) {
     let hooks = settings.and_then(|text| serde_json::from_str::<Map<String, Value>>(text).ok());
     let mut all = hooks.unwrap_or_default();
     let info = walls.repository.map(|git| format!("{}/info", git.shared));
     let writes: Vec<String> = info.into_iter().chain(walls.others.iter().cloned()).collect();
     let reads: Vec<&String> = walls.credentials.iter().chain(walls.others).collect();
-    let mut sandbox = json!({
+    let sandbox = json!({
         "enabled": true,
         // Else a command runs outside where the sandbox can't start, and nothing says so.
         "failIfUnavailable": true,
+        // Else it may try a command again outside. It asks for that, but not where a mode
+        // or a rule of the person's answers for them.
+        "allowUnsandboxedCommands": false,
         "network": {"allowLocalBinding": walls.has_ports},
         "filesystem": {"denyWrite": writes, "denyRead": reads},
         "credentials": {"envVars": [{"name": key, "mode": "deny"}]},
     });
-    // It may try a command again outside, and asks for that. Where it asks for nothing,
-    // it would simply do it.
-    if asks_nobody {
-        sandbox["allowUnsandboxedCommands"] = false.into();
-    }
     all.insert("sandbox".into(), sandbox);
     let text = Value::Object(all).to_string();
     let mut hasher = DefaultHasher::new();
@@ -381,32 +392,22 @@ pub(crate) fn claude(
     (format!("claude-sandbox-{:016x}.json", hasher.finish()), text)
 }
 
-/// Whether Claude Code was told to do all without asking.
-pub(crate) fn asks_nobody(his: &[String]) -> bool {
-    let is_bypass = |pair: &[String]| matches!(pair, [flag, mode] if flag == "--permission-mode" && mode == "bypassPermissions");
-    his.windows(2).any(is_bypass)
-        || his.iter().any(|word| {
-            word.starts_with("--dangerously-skip-permissions")
-                || word == "--permission-mode=bypassPermissions"
-        })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// What Claude Code will be given, once it was seen to hold (`was_seen`).
     #[test]
     fn claude_codes_sandbox_is_beside_its_hooks() {
         let (keys, others) = (["/home/a/.ssh".to_owned()], ["/r/shop-web".to_owned()]);
         let repository = Some(Repository { shared: "/r/shop/.git", own: None });
         let walls = Walls { repository, credentials: &keys, others: &others, has_ports: false };
         let hooks = r#"{"hooks":{"Stop":[]}}"#;
-        let (name, text) = claude(&walls, Some(hooks), "KEY", false);
+        let (name, text) = claude(&walls, Some(hooks), "KEY");
         let settings: Value = serde_json::from_str(&text).unwrap();
         let sandbox = json!({
             "enabled": true,
             "failIfUnavailable": true,
+            "allowUnsandboxedCommands": false,
             "network": {"allowLocalBinding": false},
             "filesystem": {
                 "denyWrite": ["/r/shop/.git/info", "/r/shop-web"],
@@ -415,27 +416,22 @@ mod tests {
             "credentials": {"envVars": [{"name": "KEY", "mode": "deny"}]},
         });
         assert_eq!(settings, json!({"hooks": {"Stop": []}, "sandbox": sandbox}));
-        assert_eq!(claude(&walls, Some(hooks), "KEY", false).0, name);
+        assert_eq!(claude(&walls, Some(hooks), "KEY").0, name);
         let other = Walls { others: &[], ..walls };
-        assert_ne!(claude(&other, Some(hooks), "KEY", false).0, name, "another checkout's file");
-        // Where nobody is asked, no command goes on outside.
-        let settings: Value = serde_json::from_str(&claude(&walls, None, "KEY", true).1).unwrap();
-        assert_eq!(settings["sandbox"]["allowUnsandboxedCommands"], false);
+        assert_ne!(claude(&other, Some(hooks), "KEY").0, name, "another checkout's file");
     }
 
+    /// What Codex will be given on Windows, once it was seen to hold there.
     #[test]
-    fn who_asks_nobody_is_known() {
-        let asks_nobody =
-            |his: &str| asks_nobody(&his.split(' ').map(str::to_owned).collect::<Vec<_>>());
-        for his in [
-            "--dangerously-skip-permissions",
-            "--model opus --permission-mode bypassPermissions",
-            "--permission-mode=bypassPermissions",
-        ] {
-            assert!(asks_nobody(his), "{his}");
-        }
-        for his in ["", "--permission-mode plan", "--model bypassPermissions"] {
-            assert!(!asks_nobody(his), "{his}");
-        }
+    fn codex_on_windows_has_the_sandbox_without_an_administrator() {
+        let keys = [r"C:\Users\a\.ssh".to_owned()];
+        let repository = Some(Repository { shared: r"C:\r\shop\.git", own: None });
+        let walls = Walls { repository, credentials: &keys, others: &[], has_ports: false };
+        let settings = codex(&walls, System::Windows);
+        assert!(settings.contains(&"windows.sandbox=\"unelevated\"".to_owned()), "{settings:?}");
+        assert!(!settings.iter().any(|it| it.contains("deny")), "it would hold no reading");
+        let elsewhere = codex(&walls, System::Linux);
+        assert!(!elsewhere.iter().any(|it| it.contains("unelevated")));
+        assert!(elsewhere.iter().any(|it| it.contains("deny")));
     }
 }

@@ -30,6 +30,21 @@ fn text() -> impl Strategy<Value = String> {
     proptest::collection::vec(part, 0..12).prop_map(|parts| parts.concat())
 }
 
+fn note() -> impl Strategy<Value = String> {
+    let part = prop_oneof![
+        4 => "[a-c ş*_`~=$%]{0,6}",
+        3 => Just("\n".to_owned()),
+        1 => Just("\r\n".to_owned()),
+        1 => Just("\n```\n".to_owned()),
+        1 => Just("---\n".to_owned()),
+        2 => "(# |- |- \\[[ x]\\] |> |> \\[!a\\] )",
+        2 => "(%%|\n%%\n|\n\n)",
+        1 => Just("[[Note#a|b]]".to_owned()),
+        1 => Just("[a](b.md) https://x.dev".to_owned()),
+    ];
+    proptest::collection::vec(part, 0..16).prop_map(|parts| parts.concat())
+}
+
 #[derive(Debug, Clone)]
 enum Step {
     Type(String),
@@ -202,6 +217,41 @@ proptest! {
             }
             prop_assert!(pane.read_with(cx, |pane, _| pane.filling.is_none()), "never filled");
             agree(&pane, cx, &Step::Wait(1));
+            pane.read_with(cx, |pane, _| assert_eq!(*pane.text(), first.as_str()));
+        }
+        cx.quit();
+    }
+
+    /// The same of a note in Live Preview, with what it draws.
+    #[test]
+    fn a_note_is_drawn_as_what_it_says(
+        first in note(),
+        steps in proptest::collection::vec(prop_oneof![
+            4 => step(),
+            1 => note().prop_map(Step::Paste),
+            1 => note().prop_map(Step::Outside),
+        ], 1..40),
+    ) {
+        let mut cx = TestAppContext::single();
+        {
+            let options = Options {
+                language: overterm_syntax::Language::named("markdown"),
+                ..Options::default()
+            };
+            let (pane, cx) = of_text(&first, options, &mut cx);
+            cx.update(|window, cx| {
+                pane.update(cx, |pane, cx| pane.set_live_preview(true, window, cx));
+            });
+            for step in &steps {
+                take(step, &pane, cx);
+                agree(&pane, cx, step);
+                super::live::agrees(&pane, cx, &format!("after {step:?}"));
+            }
+            cx.update(|window, cx| pane.update(cx, |pane, cx| pane.end_composing(window, cx)));
+            take_all_back(&pane, cx, |cx| {
+                take(&Step::Undo, &pane, cx);
+                super::live::agrees(&pane, cx, "taken back");
+            });
             pane.read_with(cx, |pane, _| assert_eq!(*pane.text(), first.as_str()));
         }
         cx.quit();

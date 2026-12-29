@@ -1,0 +1,9 @@
+name = "zustand"
+version = "4.5.7"
+license = "MIT"
+url = "https://github.com/pmndrs/zustand"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-CHOUy7mu3lbD6o6LJLfllpjkzhHXSBlX8B9+qPddUsIfeF5S/UZ5q0kmCsnRqT1UHFQZchNFDDzMbQsuesHWlw=="
+packages = ["zustand@4.5.7"]

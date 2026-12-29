@@ -1,0 +1,9 @@
+name = "jotai-scope"
+version = "0.7.2"
+license = "MIT"
+url = "https://github.com/jotaijs/jotai-scope"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-Gwed97f3dDObrO43++2lRcgOqw4O2sdr4JCjP/7eHK1oPACDJ7xKHGScpJX9XaflU+KBHXF+VhwECnzcaQiShg=="
+packages = ["jotai-scope@0.7.2"]

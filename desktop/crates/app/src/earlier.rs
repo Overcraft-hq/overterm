@@ -101,9 +101,14 @@ pub fn having(
 
 /// Whether what runs in `folder` was begun isolated: then it goes on so too.
 pub fn is_isolated(began: &Began, folder: &Path) -> bool {
+    let isolated = began.isolated();
+    // Most often there is none, and no disk is asked.
+    if isolated.is_empty() {
+        return false;
+    }
     let real = |it: &Path| it.canonicalize().unwrap_or_else(|_| it.to_owned());
     let folder = real(folder);
-    began.isolated().iter().any(|it| folder.starts_with(real(it)))
+    isolated.iter().any(|it| folder.starts_with(real(it)))
 }
 
 /// The repository's worktrees, its own checkout first; else the folder alone. And what they

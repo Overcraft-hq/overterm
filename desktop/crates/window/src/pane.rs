@@ -105,6 +105,8 @@ pub enum WordIs {
     Quiet,
     /// A press on it does something about what it says: [`Host::word_pressed`].
     Pressed,
+    /// The same as `Quiet`, and it has to be seen.
+    Warns,
     /// Something of the pane's, with a menu: [`Host::word_lines`]. With ⌘ or
     /// Ctrl held a press is as on `Pressed`.
     Pill(Shade),
@@ -188,11 +190,30 @@ pub trait Host: 'static {
         cx: &mut App,
     ) -> Result<Entity<TerminalPane>, String>;
 
+    /// One whose plain `kubectl` went to a cluster when it was open the last time: it is to
+    /// go there again, or nowhere.
+    fn pinned_terminal(
+        &self,
+        directory: Option<PathBuf>,
+        _: overterm_layout::SavedPin,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<Entity<TerminalPane>, String> {
+        self.terminal(directory, window, cx)
+    }
+
+    /// The cluster that a plain `kubectl` goes to in that one, for the next time.
+    fn pin_of(&self, _: &Entity<TerminalPane>, _: &App) -> Option<overterm_layout::SavedPin> {
+        None
+    }
+
     /// One in which an agent is started, as a shell before that and after it. Where it
-    /// isn't started after all the pane's bar says so ([`Says`]).
+    /// isn't started after all the pane's bar says so ([`Says`]). `is_isolated`: held by its
+    /// program's own sandbox, or not started without the person's word.
     fn new_agent(
         &self,
         agent: overterm_agents::card::Agent,
+        _is_isolated: bool,
         _directory: Option<PathBuf>,
         _: &mut Window,
         _: &mut App,
@@ -507,6 +528,12 @@ impl Pane {
             && overterm_terraform::command::commands(line).iter().any(|it| it.prints_secrets());
         self.has_secrets |= shows;
         shows
+    }
+
+    /// Whether Terraform printed in it what it keeps secret, which no rule tells from any
+    /// other word.
+    pub fn has_secrets(&self) -> bool {
+        self.has_secrets
     }
 
     /// Whether what was printed in it may come back with it. An agent keeps

@@ -1,0 +1,258 @@
+//! The vault in a window of the app: a folder of the test's own.
+
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use gpui::{TestAppContext, VisualTestContext};
+use overterm_editor::{EditorEvent, NoteLink};
+use overterm_notes_view::Written;
+use overterm_window::{AskPanel, ShowPanel};
+
+use super::super::{change_open, open_at, written_in_front};
+use super::{front, is_read, open_of};
+use crate::editing::Editing;
+
+/// The settings name what was chosen, and the panel's commands are the window's.
+#[gpui::test]
+fn a_chosen_vault_is_kept_and_its_daily_note_is_a_tab(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("a.txt");
+    std::fs::write(&file, "one\n").unwrap();
+    let vault = folder.path().join("vault");
+    std::fs::create_dir(&vault).unwrap();
+    let editing = cx.update(Editing::isolated);
+    let window = open_of(&editing, file, cx);
+    let mut inside = VisualTestContext::from_window(window.into(), cx);
+    inside.dispatch_action(ShowPanel("notes"));
+    inside.run_until_parked();
+    let shown = window.read_with(cx, |it, _| it.shown_panel().map(|it| it.about().id)).unwrap();
+    assert_eq!(shown, Some("notes"));
+    // Chosen by nobody: none is.
+    assert!(inside.debug_bounds("choose vault").is_some());
+
+    editing.notes.update(cx, |it, cx| it.choose(&vault, cx));
+    let named = |cx: &mut TestAppContext| {
+        editing.settings.read_with(cx, |it, _| it.value("notes.vaultPath"))
+    };
+    until(cx, |cx| named(cx).and_then(|it| Some(it.as_str()? == vault.to_str()?)) == Some(true));
+    let mut inside = VisualTestContext::from_window(window.into(), cx);
+    inside.dispatch_action(AskPanel("notes.daily"));
+    let front = |cx: &mut TestAppContext| {
+        window.read_with(cx, |it, cx| it.front_item().map(|it| it.file(cx))).unwrap()
+    };
+    until(cx, |cx| front(cx).is_some_and(|it| it.parent().is_some_and(|it| is_same(it, &vault))));
+    let made: Vec<_> = std::fs::read_dir(&vault).unwrap().map(|it| it.unwrap().path()).collect();
+    assert_eq!(made.len(), 1, "{made:?}");
+}
+
+/// As a rename has it: one step to undo, and the person's to save.
+#[gpui::test]
+fn an_open_text_is_changed_as_an_edit_of_it(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("Idea.md");
+    std::fs::write(&file, "[[Plan]]\n").unwrap();
+    let editing = cx.update(Editing::isolated);
+    let windows = [open_of(&editing, file.clone(), cx), open_of(&editing, file.clone(), cx)];
+    let editors = windows.map(|window| {
+        let document = front(window, cx);
+        document.read_with(cx, |it, _| it.editor().cloned()).unwrap()
+    });
+    editors.iter().for_each(|it| is_read(it, cx));
+    let typed = "before\n[[Plan]]\n";
+    windows[1]
+        .update(cx, |_, w, cx| editors[1].update(cx, |it, cx| it.set_text(typed, w, cx)))
+        .unwrap();
+    let change = |text: &str| text.replace("Plan", "Scheme");
+    assert!(cx.update(|cx| change_open(&file, &change, cx)));
+    let texts = |cx: &mut TestAppContext| {
+        editors
+            .each_ref()
+            .map(|it| it.read_with(cx, |it, _| (it.text().to_string(), it.is_unsaved())))
+    };
+    // The one that has nothing unsaved goes by the file.
+    let untouched = ("[[Plan]]\n".to_owned(), false);
+    assert_eq!(texts(cx), [untouched.clone(), ("before\n[[Scheme]]\n".into(), true)]);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "[[Plan]]\n");
+    let mut inside = VisualTestContext::from_window(windows[1].into(), cx);
+    inside.dispatch_action(overterm_field::edit::Undo);
+    assert_eq!(texts(cx), [untouched, (typed.into(), true)]);
+
+    let nowhere = folder.path().join("Other.md");
+    std::fs::write(&nowhere, "").unwrap();
+    assert!(!cx.update(|cx| change_open(&nowhere, &change, cx)));
+}
+
+/// What it lists comes first, and its text is the other side of it.
+#[gpui::test]
+fn a_base_and_a_canvas_open_as_what_they_show(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let vault = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let editing = cx.update(Editing::isolated);
+    editing.notes.update(cx, |it, cx| it.choose(vault.path(), cx));
+    let named = |cx: &mut TestAppContext| {
+        editing.settings.read_with(cx, |it, _| it.value("notes.vaultPath"))
+    };
+    until(cx, |cx| named(cx).is_some_and(|it| it.as_str().is_some_and(|it| !it.is_empty())));
+    let scene = "{\"mine\": 1, \"elements\": []}";
+    let files = [
+        ("All.base", "views: []\n"),
+        ("Board.canvas", "{\"mine\": 1, \"nodes\": []}"),
+        ("Plan.excalidraw", scene),
+    ];
+    let places = [(&vault, false), (&elsewhere, true)];
+    for ((name, text), (folder, shows_text)) in
+        files.iter().flat_map(|it| places.map(|place| (it, place)))
+    {
+        let file = folder.path().join(name);
+        std::fs::write(&file, text).unwrap();
+        let window = open_of(&editing, file, cx);
+        let document = front(window, cx);
+        until(cx, |cx| document.read_with(cx, |it, _| it.editor().is_some()));
+        let (shown, has_both) = document.read_with(cx, |it, _| (it.shows_text(), it.has_both()));
+        // A drawing's text says more where nothing can lay it.
+        let is_text = shows_text || (*text == scene && !overterm_notes_view::can_draw());
+        assert_eq!((shown, has_both), (is_text, !shows_text), "{name}");
+        // Its text is as it is written, a press away, and nothing here writes it.
+        let editor = document.read_with(cx, |it, _| it.editor().unwrap().clone());
+        until(cx, |cx| editor.read_with(cx, |it, _| *it.text() == *text));
+        assert!(!editor.read_with(cx, |it, _| it.is_live_preview() || it.is_unsaved()));
+        assert_eq!(std::fs::read_to_string(folder.path().join(name)).unwrap(), *text);
+    }
+}
+
+fn is_same(one: &Path, other: &Path) -> bool {
+    one.canonicalize().ok() == other.canonicalize().ok()
+}
+
+/// From what it looks like read, which is brought for it.
+#[gpui::test]
+fn a_printed_note_is_brought_as_it_is_read(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let vault = tempfile::tempdir().unwrap();
+    let file = vault.path().join("Idea.md");
+    std::fs::write(&file, "one\n").unwrap();
+    let editing = cx.update(Editing::isolated);
+    editing.notes.update(cx, |it, cx| it.choose(vault.path(), cx));
+    let window = open_of(&editing, file, cx);
+    let document = front(window, cx);
+    until(cx, |cx| document.read_with(cx, |it, _| it.has_both() && it.editor().is_some()));
+    assert!(document.read_with(cx, |it, _| it.shows_text()));
+    window.update(cx, |_, w, cx| document.update(cx, |it, cx| it.print(None, w, cx))).unwrap();
+    assert!(!document.read_with(cx, |it, _| it.shows_text()));
+}
+
+/// A line of the notes' panel, an outline's or a task's: it counts them from 0.
+#[gpui::test]
+fn the_panels_lines_are_the_texts(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("Idea.md");
+    std::fs::write(&file, "one\ntwo\nthree\n").unwrap();
+    let editing = cx.update(Editing::isolated);
+    let window = open_of(&editing, file.clone(), cx);
+    let editor = super::editor(window, cx);
+    is_read(&editor, cx);
+    for (line, at) in [(2, 8), (0, 0), (1, 4)] {
+        window.update(cx, |_, window, cx| open_at(&file, line, window, cx)).unwrap();
+        cx.run_until_parked();
+        let caret = editor.read_with(cx, |it, cx| it.selections(cx)[0].clone());
+        assert_eq!(caret, at..at);
+    }
+}
+
+/// The vault's notes are drawn as what they say, and a link pressed in one opens the
+/// other where it says; a file outside it is as it is written.
+#[gpui::test]
+fn a_notes_text_is_in_live_preview(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let vault = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let plan = "# One\n\n# Goals\nit\n";
+    std::fs::write(vault.path().join("Plan.md"), plan).unwrap();
+    let editing = cx.update(Editing::isolated);
+    editing.notes.update(cx, |it, cx| it.choose(vault.path(), cx));
+    let mut opened = Vec::new();
+    for (folder, is_note) in [(&vault, true), (&elsewhere, false)] {
+        let file = folder.path().join("Idea.md");
+        std::fs::write(&file, "see [[Plan#Goals]]\nend\n").unwrap();
+        let window = open_of(&editing, file, cx);
+        let document = front(window, cx);
+        until(cx, |cx| document.read_with(cx, |it, _| it.editor().is_some()));
+        let editor = super::editor(window, cx);
+        is_read(&editor, cx);
+        until(cx, |cx| editor.read_with(cx, |it, _| it.is_live_preview() == is_note));
+        opened.push((window, document, editor));
+    }
+    let (window, document, editor) = opened.swap_remove(0);
+
+    // As the person turns it, whatever the settings go on to say.
+    let turn = |cx: &mut TestAppContext| {
+        window.update(cx, |_, w, cx| document.update(cx, |it, cx| it.turn_live(w, cx))).unwrap();
+        editor.read_with(cx, |it, _| it.is_live_preview())
+    };
+    assert!(!turn(cx));
+    window
+        .update(cx, |_, w, cx| document.update(cx, |it, cx| it.prefer(&editing.settings, w, cx)))
+        .unwrap();
+    assert!(!editor.read_with(cx, |it, _| it.is_live_preview()));
+    assert!(turn(cx));
+
+    let to =
+        NoteLink::Note { target: "Plan".into(), anchor: Some("Goals".into()), is_markdown: false };
+    editor.update(cx, |_, cx| cx.emit(EditorEvent::Follow(to)));
+    let goals = plan.find("# Goals").unwrap();
+    until(cx, |cx| {
+        let shown = front(window, cx);
+        let editor = shown.read_with(cx, |it, _| it.editor().cloned());
+        let is_plan = shown.read_with(cx, |it, _| it.file().ends_with("Plan.md"));
+        let at = editor.map(|it| it.read_with(cx, |it, cx| it.selections(cx)[0].clone()));
+        is_plan && at == Some(goals..goals)
+    });
+    let shown = front(window, cx);
+    assert!(shown.read_with(cx, |it, _| it.shows_text()), "to be written in");
+}
+
+/// What is handed to an agent is what is open, saved or not.
+#[gpui::test]
+fn the_text_in_front_is_read_as_it_is_there(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("Idea.md");
+    std::fs::write(&file, "one\ntwo\n").unwrap();
+    let editing = cx.update(Editing::isolated);
+    let window = open_of(&editing, file, cx);
+    let editor = super::editor(window, cx);
+    is_read(&editor, cx);
+    let written = |cx: &mut TestAppContext| {
+        window.update(cx, |it, _, cx| written_in_front(it, cx)).unwrap().unwrap()
+    };
+    assert_eq!(written(cx), Written { text: "one\ntwo\n".into(), selected: String::new() });
+    let typed = "one\nzwei\n";
+    window.update(cx, |_, w, cx| editor.update(cx, |it, cx| it.set_text(typed, w, cx))).unwrap();
+    editor.update(cx, |it, cx| it.select(std::slice::from_ref(&(4..8)), cx));
+    cx.run_until_parked();
+    assert_eq!(written(cx), Written { text: typed.into(), selected: "zwei".into() });
+}
+
+fn until(cx: &mut TestAppContext, mut is_so: impl FnMut(&mut TestAppContext) -> bool) {
+    let begun = Instant::now();
+    loop {
+        cx.executor().advance_clock(Duration::from_millis(100));
+        cx.run_until_parked();
+        if is_so(cx) {
+            return;
+        }
+        assert!(begun.elapsed() < Duration::from_secs(30));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}

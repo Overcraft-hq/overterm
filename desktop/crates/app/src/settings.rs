@@ -23,6 +23,7 @@ use std::rc::{Rc, Weak};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use futures::channel::oneshot;
 use gpui::{
     App, AppContext as _, Context, Entity, EntityId, EventEmitter, SharedString, Task, Window,
 };
@@ -36,6 +37,7 @@ use overterm_settings::value::Value;
 use overterm_window::{Bell, Corner, Question, Wishes, Workspace};
 
 use disk::{Disk, OWN};
+pub use disk::{FILE, KEYS as KEYS_FILE};
 pub use keys::Keys;
 use marks::About;
 pub use marks::{KEYS as MARKS, Marked, Marks};
@@ -149,6 +151,31 @@ impl Now {
     }
 }
 
+fn changed(
+    store: &mut Store<Disk>,
+    key: &str,
+    becomes: impl FnOnce(Option<&Value>) -> Result<Value, String>,
+) -> Result<(), String> {
+    store.reload();
+    let not = |why: &str| Err(format!("{why} Nothing was written."));
+    if !store.files().is_whole() {
+        return not("settings.json doesn't parse: mend it first.");
+    }
+    if store.held().contains_key(key) {
+        return not("settings.json was changed outside the app: say first whether that holds.");
+    }
+    let odd = marks::odd(store).remove(key).map(|it| it.1);
+    if odd.is_some() || store.files().unclear().contains_key(key) {
+        let why = odd.unwrap_or_else(|| "a mark was there that nobody understood".into());
+        return not(&format!("In settings.json {why}: settle that first."));
+    }
+    let value = becomes(store.file_value(key).as_ref())?;
+    match store.set(key, Some(value)) {
+        true => Ok(()),
+        false => not("settings.json couldn't be written."),
+    }
+}
+
 impl EventEmitter<Changed> for Settings {}
 impl EventEmitter<KeysChanged> for Settings {}
 
@@ -181,6 +208,43 @@ impl Settings {
                 marks::is_said(store, key);
             }
         });
+    }
+
+    /// Changes a setting that holds several things by what the file has, all else in it kept,
+    /// and tells how that went. Where somebody else's change waits for the person, or a mark
+    /// in it can't be understood, that is settled first: this would settle it unseen.
+    pub fn change(
+        &mut self,
+        key: &'static str,
+        becomes: impl FnOnce(Option<&Value>) -> Result<Value, String> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) -> oneshot::Receiver<Result<(), String>> {
+        let (tells, told) = oneshot::channel();
+        self.does(cx, move |store| {
+            let _ = tells.send(changed(store, key, becomes));
+        });
+        told
+    }
+
+    /// What a first start sets, in the file before anything goes by it, which blocks.
+    /// False when it couldn't be written.
+    pub fn set_at_start(
+        &mut self,
+        key: &'static str,
+        value: Value,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let (is_set, now) = {
+            let mut store = lock(&self.store);
+            (store.set(key, Some(value)), Now::of(&store))
+        };
+        self.take(now, cx);
+        is_set
+    }
+
+    #[cfg(test)]
+    pub fn asks_about(&self, key: &str) -> bool {
+        self.now.about.held.contains_key(key)
     }
 
     /// Does something to the store beside the interface, and takes what holds
@@ -376,6 +440,16 @@ impl Settings {
             timeout: if timeout > 0.0 { timeout } else { 30.0 },
             follow_redirects: self.is_on("api.followRedirects"),
             verify_tls: self.is_on("api.verifyTLS"),
+        }
+    }
+
+    pub fn notes(&self) -> overterm_notes_view::Wishes {
+        overterm_notes_view::Wishes {
+            is_on: self.is_on("notes.enabled"),
+            vault: self.word("notes.vaultPath"),
+            keeps: self.is_on("notes.keepChanges"),
+            loads: self.is_on("notes.remoteImages"),
+            branch_template: self.word("notes.branchTemplate"),
         }
     }
 

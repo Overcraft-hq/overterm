@@ -8,6 +8,7 @@
 //!
 //! How one is started is in [`starts`].
 
+mod aside;
 mod clusters;
 mod computer;
 mod looking;
@@ -23,6 +24,7 @@ use std::time::{Duration, Instant};
 
 use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
+use futures::channel::oneshot;
 use ghostty_vt::Event;
 use gpui::{App, AppContext as _, Context, Entity, EntityId, SharedString, Subscription, Task};
 use gpui::{WeakEntity, Window};
@@ -31,6 +33,7 @@ use overterm_agents::hooks;
 use overterm_agents::told::Line;
 use overterm_ask::{Card, CardEvent, Look};
 use overterm_bridge::{Bridge, Feature, Host, Options, PaneOptions, Reply, Request, Who};
+use overterm_git::program::Git;
 use overterm_kubernetes::Asker;
 use overterm_layout::PaneId;
 use overterm_platform::process::ProcessId;
@@ -46,6 +49,7 @@ use crate::settings::{Changed, Settings};
 use crate::terraform::Terraforms;
 pub use returning::kept;
 use roots::Marked;
+pub use starts::Before;
 use starts::{Found, PATIENCE, Started, Starts};
 
 /// The panes' config files, a folder for each run of the app: two may run at once.
@@ -76,6 +80,7 @@ struct Set {
     /// What an agent's browser goes by.
     browser: overterm_browser_column::AgentWishes,
     docker: overterm_docker_page::AgentWishes,
+    notes: overterm_notes_view::AgentWishes,
     /// Off only by the person's own word for it.
     hears_hooks: bool,
     /// Their terraform, where it isn't the first on the path.
@@ -117,6 +122,17 @@ impl Set {
                 writes: is_on("docker.enabled")
                     && is_on("docker.agentAccess")
                     && is_on("docker.agentWrites"),
+            },
+            notes: overterm_notes_view::AgentWishes {
+                is_on: is_on("notes.enabled") && is_on("notes.agentAccess"),
+                adds: is_on("notes.agentWrites"),
+                draws: is_on("notes.agentDrawings"),
+                // None where nobody says which: nothing is open then.
+                folders: settings
+                    .value("notes.agentFolders")
+                    .and_then(|it| it.as_list().map(<[_]>::to_vec))
+                    .unwrap_or_default(),
+                vault: settings.notes().vault,
             },
             hears_hooks: settings.value("agents.hooks").and_then(|it| it.as_bool()) != Some(false),
             terraform: crate::terraform::program(settings),
@@ -219,6 +235,8 @@ pub struct Given<'a> {
 struct Asks {
     browsing: UnboundedSender<overterm_browser_column::Asked>,
     docker: overterm_docker_page::ForAgents,
+    /// None where no drawing can be made.
+    drawer: Option<overterm_notes_view::Drawer>,
 }
 
 fn features(
@@ -242,9 +260,30 @@ fn features(
         overterm_browser_column::feature(asks.browsing, move || browser.set().browser.clone()),
         overterm_docker_page::agent_feature(asks.docker, move || docking.set().docker, checkout),
         clusters::feature(known, given.clusters.clone()),
+        notes(known, launch, asks.drawer),
         computer::activity(known, given.activity, platform, cx),
         computer::disk(known, disk, given.activity.sampler(cx), platform),
     ]
+}
+
+/// The person's vault, for the agent of a pane.
+fn notes(
+    known: &Arc<Known>,
+    launch: &Launch,
+    drawer: Option<overterm_notes_view::Drawer>,
+) -> Feature {
+    let (wishes, panes) = (known.clone(), known.clone());
+    overterm_notes_view::agent_feature(overterm_notes_view::ForAgents {
+        platform: launch.platform.clone(),
+        git: Git::new(&launch.processes, &launch.platform.environment()),
+        wishes: Box::new(move || wishes.set().notes.clone()),
+        place: Box::new(move |pane| {
+            let agent = Host::who(&*panes, pane)?.agent;
+            let checkout = overterm_terraform_agents::Host::checkout(&*panes, pane);
+            Some(overterm_notes_view::Place { agent, checkout })
+        }),
+        drawer,
+    })
 }
 
 /// What Docker's tools ask of the app: a line typed into a tab of the window in front.
@@ -297,6 +336,8 @@ pub struct Agents {
     /// Those that were started here and haven't ended, by their terminals: one without a
     /// name, and so without tools, is started all the same.
     started: HashMap<EntityId, Started>,
+    /// What is done in a terminal before anything else is, until that is over.
+    before: HashMap<EntityId, oneshot::Receiver<Before>>,
     /// What runs in each by the last look, or is still to go on there.
     running: HashMap<EntityId, returning::Known>,
     shell: looking::Shell,
@@ -349,7 +390,9 @@ impl Agents {
         });
         let (browsing, mut asked) = unbounded::<overterm_browser_column::Asked>();
         let home = launch.platform.folders().path(Folder::Home).to_owned();
-        let asks = Asks { browsing, docker: docker(given.docker, home, cx) };
+        let opens: overterm_notes_view::OpensInFront = std::rc::Rc::new(crate::host::open_in_front);
+        let drawer = overterm_notes_view::Drawer::new(opens, cx);
+        let asks = Asks { browsing, docker: docker(given.docker, home, cx), drawer };
         let folder = own_folder(platform).map_err(|error| error.to_string());
         let starts = Arc::new(Starts::new(folder.clone().ok(), &known, launch));
         let production = starts.may_be_production();
@@ -377,6 +420,7 @@ impl Agents {
             shown: HashMap::new(),
             found: HashMap::new(),
             started: HashMap::new(),
+            before: HashMap::new(),
             running: HashMap::new(),
             shell: looking::Shell::new(&launch.processes),
             starts,

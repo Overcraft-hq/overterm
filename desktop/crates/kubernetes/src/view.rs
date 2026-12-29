@@ -18,14 +18,12 @@ use overterm_window::{ChromeTheme, Entry, Icon, MenuItem, button, color, icon, p
 
 use crate::catalog::{Offered, Section};
 use crate::clusters::wall;
-use crate::keys::NO_WRITES;
 use crate::page::{Page, Shows};
 use crate::panel::Typed;
 use crate::picker::{Of, class_said, class_title};
+use crate::setting::NO_SETTINGS;
 
 const SIDE: f32 = 230.0;
-const NO_SETTINGS: &str = "This version has no page for a context's settings: they are kubernetes.contexts in settings.json.";
-const NO_ACCESS: &str = "What you may do in a cluster isn't asked in this version yet.";
 
 /// One word of how a context is: a dot's colour.
 pub fn class_color(class: Class, theme: &ChromeTheme) -> Hsla {
@@ -227,6 +225,13 @@ impl Page {
                     .child(div().flex_1().min_w_0().truncate().child(title))
                     .children(beside.map(|it| small.child(it)))
                     .tooltip(tip(says, &theme))
+                    .on_mouse_down(MouseButton::Right, {
+                        let name = name.clone();
+                        cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                            let entries = this.context_menu(&name, cx);
+                            this.open_menu(entries, event.position, cx);
+                        })
+                    })
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.pick_context(&name, cx);
                         window.focus(&this.focus, cx);
@@ -302,12 +307,15 @@ impl Page {
             Section::Overview => self.shows == Shows::Overview,
             Section::Helm => self.shows == Shows::Helm,
             Section::GitOps => self.shows == Shows::GitOps,
+            Section::Forwards => self.shows == Shows::Forwards,
             _ => false,
         };
-        let why = section.missing().map(ToOwned::to_owned).or_else(|| {
-            (count == 0 && !is_apart)
-                .then(|| format!("This cluster serves nothing under {}.", section.title()))
-        });
+        let why = (count == 0 && !is_apart)
+            .then(|| format!("This cluster serves nothing under {}.", section.title()));
+        let count = match section {
+            Section::Forwards => self.clusters.read(cx).forwards().len(),
+            _ => count,
+        };
         let small = || div().flex_none().text_size(px(10.5)).text_color(theme.text3);
         let fold = if is_open { Icon::DOWN } else { Icon::MORE };
         let line =
@@ -373,8 +381,20 @@ impl Page {
         let ink = if context.is_production() { color(status::FAILED) } else { theme.text2 };
         let class = small().text_color(ink).font_weight(FontWeight::MEDIUM);
         let name = div().truncate().font_weight(FontWeight::SEMIBOLD).text_color(theme.text);
-        let not =
-            [("settings", "Context Settings…", NO_SETTINGS), ("access", "My Access…", NO_ACCESS)];
+        let access = chip("access", "My Access…", theme)
+            .debug_selector(|| "my access".into())
+            .tooltip(tip("What you may do here, and who holds which role", theme))
+            .on_click(cx.listener(|this, _, window, cx| this.open_access(window, cx)));
+        let settings = match self.clusters.read(cx).writes {
+            None => greyed("settings", "Context Settings…", NO_SETTINGS, theme),
+            Some(_) => chip("settings", "Context Settings…", theme)
+                .tooltip(tip("Its class, its name here, and where it opens", theme))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    let Some(looks) = &this.looks else { return };
+                    let name = looks.context.name.clone();
+                    this.open_setting(&name, window, cx);
+                })),
+        };
         let terminal = chip("terminal", "Terminal in This Context", theme)
             .debug_selector(|| "terminal here".into())
             .tooltip(tip("A plain kubectl in it goes to this context", theme))
@@ -403,7 +423,8 @@ impl Page {
                     .items_start()
                     .gap(px(4.0))
                     .child(terminal)
-                    .children(not.map(|(id, words, why)| greyed(id, words, why, theme))),
+                    .child(settings)
+                    .child(access),
             ),
         )
     }
@@ -557,8 +578,13 @@ impl Page {
         let left = left.child(title).child(small.child(format!("{count} · {place}")));
         let mut controls = vec![wide.into_any_element()];
         controls.extend(scope.map(IntoElement::into_any_element));
-        let new = greyed("new", "New", NO_WRITES, &theme).into_any_element();
-        let more = [filter.into_any_element(), new, kubectl.into_any_element()];
+        // Nothing else is made here yet.
+        if self.kind == "namespaces" {
+            let new = chip("new", "New", &theme).tooltip(tip("New namespace…  N", &theme));
+            let new = new.on_click(cx.listener(|this, _, window, cx| this.open_new(window, cx)));
+            controls.push(new.into_any_element());
+        }
+        let more = [filter.into_any_element(), kubectl.into_any_element()];
         controls.extend(more.into_iter().chain([export.into_any_element()]));
         Some(head(left.children(failing), controls, help))
     }
@@ -852,6 +878,7 @@ impl Render for Page {
                     Shows::Overview => (self.glance_header(cx), self.glance_drawn(cx)),
                     Shows::Helm => (self.helm_header(cx), self.helm_drawn(cx)),
                     Shows::GitOps => (self.gitops_header(cx), self.gitops_drawn(cx)),
+                    Shows::Forwards => (self.forwards_header(cx), self.forwards_drawn(cx)),
                     Shows::List => {
                         let empty = (self.view.is_empty()).then(|| self.nothing(cx));
                         let rows = list(self, "objects", empty, window, cx).into_any_element();

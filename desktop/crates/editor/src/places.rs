@@ -211,7 +211,7 @@ impl EditorPane {
     }
 
     /// Something for the foot, until the person goes on.
-    pub(crate) fn say(&mut self, words: impl Into<SharedString>, cx: &mut Context<Self>) {
+    pub fn say(&mut self, words: impl Into<SharedString>, cx: &mut Context<Self>) {
         self.said = Some(words.into());
         cx.notify();
     }

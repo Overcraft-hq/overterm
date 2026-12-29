@@ -10,7 +10,10 @@
 //! app to run, and the time is its [`Clock`]'s. A request is given up by dropping
 //! its future.
 
-mod changes;
+mod access;
+pub(crate) mod changes;
+mod forward;
+mod inside;
 mod rules;
 
 use std::collections::HashMap;
@@ -32,8 +35,10 @@ use overterm_net::{Address, Net};
 use overterm_platform::Platform;
 use overterm_platform::process::{Cancel, Environment, Processes};
 
+use crate::forward::{Failed, Forwards, Line};
 use crate::told::Lets;
 use crate::{Context, Contexts, Kubectl, Only, Proxy, told};
+pub use access::Tells;
 pub use changes::Changing;
 use changes::Reviews;
 use rules::{Leave, Rules, To, Told};
@@ -63,6 +68,16 @@ pub trait Opens: Send + Sync + 'static {
         only: &Only,
         cancel: &Cancel,
     ) -> Result<Box<dyn Way>, Problem>;
+
+    /// Starts a forward. Blocks until it listens.
+    fn forward(
+        &self,
+        _context: &Context,
+        _line: &Line,
+        _cancel: &Cancel,
+    ) -> Result<Box<dyn Forwards>, Failed> {
+        Err(Failed::for_good("Nobody forwards here."))
+    }
 }
 
 /// One that is open. It ends when it is dropped, or before.
@@ -107,6 +122,15 @@ impl Opens for Kubectls {
         cancel: &Cancel,
     ) -> Result<Box<dyn Way>, Problem> {
         self.opens(context, Lets::Only(only), cancel)
+    }
+
+    fn forward(
+        &self,
+        context: &Context,
+        line: &Line,
+        cancel: &Cancel,
+    ) -> Result<Box<dyn Forwards>, Failed> {
+        self.forwards(context, line, cancel)
     }
 }
 

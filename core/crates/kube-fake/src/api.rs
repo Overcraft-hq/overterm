@@ -121,6 +121,16 @@ pub fn acme() -> Api {
     }
 }
 
+/// The same with what runs once, what runs by the clock, and the namespaces.
+pub fn acme_with_jobs() -> Api {
+    let mut api = acme();
+    let kinds = vec![resource("cronjobs", "CronJob", &["cj"]), resource("jobs", "Job", &[])];
+    api.groups.push(Group { name: "batch", versions: vec![version("v1", kinds)] });
+    let namespaces = Resource { namespaced: false, ..resource("namespaces", "Namespace", &["ns"]) };
+    api.group("").versions[0].resources.push(namespaces);
+    api
+}
+
 impl Api {
     pub fn group(&mut self, name: &str) -> &mut Group {
         self.groups.iter_mut().find(|group| group.name == name).expect("a group it has")

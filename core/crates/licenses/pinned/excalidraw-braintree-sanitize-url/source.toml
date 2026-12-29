@@ -1,0 +1,9 @@
+name = "@braintree/sanitize-url"
+version = "6.0.2"
+license = "MIT"
+url = "https://github.com/braintree/sanitize-url"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-Tbsj02wXCbqGmzdnXNk0SOF19ChhRU70BsroIi4Pm6Ehp56in6vch94mfbdQ17DozxkL3BAVjbZ4Qc1a0HFRAg=="
+packages = ["@braintree/sanitize-url@6.0.2"]

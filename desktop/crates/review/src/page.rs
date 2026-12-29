@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use gpui::{
     App, AppContext as _, Context, Entity, FocusHandle, Focusable as _, ScrollStrategy,
@@ -20,6 +21,7 @@ use overterm_platform::{Folder, Platform, checkout_of};
 use overterm_window::{ChromeTheme, Confirmation, Workspace};
 
 use crate::load::{Loaded, Loader};
+use crate::section::{Reviewed, Section};
 
 /// Lines of one file's diff shown at most: a review is for reading, still a
 /// bound for a generated file.
@@ -132,6 +134,7 @@ pub(crate) struct ReviewPage {
     /// Why the last thing asked didn't work.
     pub problem: Option<String>,
     posting: Option<Task<()>>,
+    pub section: Option<Rc<dyn Section>>,
     _filter: Subscription,
     _note: Subscription,
     _reply: Subscription,
@@ -228,6 +231,7 @@ impl ReviewPage {
             note,
             problem: None,
             posting: None,
+            section: None,
             _filter: listening,
             _note: noting,
             _reply: replying,
@@ -236,6 +240,9 @@ impl ReviewPage {
 
     pub fn apply(&mut self, theme: &ChromeTheme, cx: &mut Context<Self>) {
         self.theme = *theme;
+        if let Some(section) = &self.section {
+            section.apply(theme, cx);
+        }
         let selection = theme.accent.opacity(0.3);
         let colors = FieldColors { text: theme.text, dim: theme.text3, selection };
         for field in [&self.filter, &self.note, &self.reply] {
@@ -250,6 +257,7 @@ impl ReviewPage {
     pub fn set_shown(&mut self, shown: bool, cx: &mut Context<Self>) {
         self.is_shown = shown;
         if !shown {
+            self.tell_section(false, cx);
             return;
         }
         // A branch's review follows the tab in front; another review stays
@@ -295,6 +303,7 @@ impl ReviewPage {
             self.viewed.clear();
             self.selected = None;
             (self.threads, self.drafts) = (Vec::new(), Vec::new());
+            self.tell_section(false, cx);
             (self.pull, self.replying) = (None, None);
         }
         self.review = Some((root, source));
@@ -339,10 +348,22 @@ impl ReviewPage {
                     }
                 }
                 this.lay(cx);
+                this.tell_section(this.phase == Phase::Loaded, cx);
                 this.read_threads(cx);
             });
         }));
         cx.notify();
+    }
+
+    fn tell_section(&self, is_read: bool, cx: &mut App) {
+        let Some(section) = &self.section else { return };
+        let read = self.review.as_ref().filter(|_| is_read && self.is_shown);
+        let reviewed = read.map(|(root, source)| {
+            let paths = self.files().iter().flat_map(|it| [Some(&it.path), it.original.as_ref()]);
+            let changed = paths.flatten().cloned().collect();
+            Reviewed { root: root.clone(), source: source.clone(), changed }
+        });
+        section.look(reviewed, cx);
     }
 
     pub fn files(&self) -> &[ChangedFile] {

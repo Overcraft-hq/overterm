@@ -466,8 +466,15 @@ fn an_agent_has_a_tab_beside_the_one_it_came_from(cx: &mut TestAppContext) {
     let agents = ["Claude", "Codex", "opencode", "pi", "Gemini"];
     let lines = agents.map(|it| format!("New {it} Tab"));
     assert_eq!(stage.menu()[2..7], lines);
+    // Only those that have a sandbox are offered with it.
+    let held: Vec<_> = stage.menu().into_iter().filter(|it| it.ends_with("Isolated")).collect();
+    assert_eq!(held, ["New Claude Tab, Isolated", "New Codex Tab, Isolated"]);
     stage.choose("New Gemini Tab");
     let asked = stage.host.agents.take().into_iter().map(|it| it.0);
     assert_eq!(asked.collect::<Vec<_>>(), [Agent::Codex, Agent::Gemini]);
     assert_eq!(stage.ids().len(), 5);
+    stage.update(|it, window, cx| it.new_menu(point(px(500.0), px(40.0)), window, cx));
+    stage.choose("New Codex Tab, Isolated");
+    assert_eq!(stage.host.agents.take(), [(Agent::Codex, shop())]);
+    assert_eq!(stage.host.isolated.take(), [false, false, false, true]);
 }

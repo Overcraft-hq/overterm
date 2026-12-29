@@ -1,0 +1,9 @@
+name = "fractional-indexing"
+version = "3.2.0"
+license = "CC0-1.0"
+url = "https://github.com/rocicorp/fractional-indexing"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-PcOxmqwYCW7O2ovKRU8OoQQj2yqTfEB/yeTYk4gPid6dN5ODRfU1hXd9tTVZzax/0NkO7AxpHykvZnT1aYp/BQ=="
+packages = ["fractional-indexing@3.2.0"]

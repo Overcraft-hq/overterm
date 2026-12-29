@@ -2,11 +2,14 @@
 
 use gpui::accesskit::{Role, Toggled};
 use gpui::{AnyElement, Context, Div, FontWeight, SharedString, Stateful, div, prelude::*, px};
+use overterm_kube::change::Act;
 use overterm_kube_detail::detail::State;
+use overterm_kube_detail::follow::has_rollout;
 use overterm_kube_detail::tab::Tab;
 use overterm_window::{ChromeTheme, Icon, button, color, icon, push, status, tip};
 
 use super::Opened;
+use crate::follows;
 use crate::keys;
 use crate::page::Page;
 
@@ -165,10 +168,7 @@ impl Page {
         let top = top.child(kind.text_color(theme.text3).child(place.title.clone()));
         let of = place.kind.to_string();
         let verbs = keys::verbs(&of).map(|(label, sign)| {
-            let why = match keys::act(sign) {
-                Some(act) => self.why_not(act, std::slice::from_ref(place), cx),
-                None => keys::find(sign).and_then(|key| key.why).map(ToOwned::to_owned),
-            };
+            let why = self.why_not_by(sign, std::slice::from_ref(place), cx);
             let verb = match why {
                 Some(why) => crate::view::greyed(label, label, why, theme),
                 None if sign == "a" => crate::view::chip(label, label, theme)
@@ -182,6 +182,15 @@ impl Page {
             };
             verb.h(px(22.0)).text_size(px(11.0))
         });
+        let follow = has_rollout(&place.kind).then(|| {
+            let (title, of) = (follows::title(self.is_followed(place, cx)), place.clone());
+            crate::view::chip("follow", title, theme)
+                .debug_selector(|| "follow the rollout".into())
+                .on_click(cx.listener(move |this, _, _, cx| this.toggle_follow(&of, cx)))
+                .h(px(22.0))
+                .text_size(px(11.0))
+        });
+        let verbs = verbs.chain(follow);
         div()
             .flex_none()
             .flex()
@@ -221,6 +230,12 @@ impl Page {
 
     fn tab_drawn(&mut self, state: &State, cx: &mut Context<Self>) -> AnyElement {
         let theme = self.theme;
+        // Whatever became of the object, what was typed is there.
+        if self.tab == Tab::Yaml
+            && let Some(edit) = self.edit_here()
+        {
+            return self.edit_drawn(edit, cx);
+        }
         // What a Secret's events say isn't in it.
         match state {
             State::Withheld if self.tab != Tab::Events => return self.withheld(),
@@ -306,7 +321,9 @@ impl Page {
             }
         };
         let words = if is_served { "✓ As served" } else { "As served" };
-        let served = (has_more || is_served).then(|| {
+        // Whole it has `kubectl`'s copy of a ConfigMap's values too.
+        let is_values = opened.place.is("", "configmaps");
+        let served = ((has_more && !is_values) || is_served).then(|| {
             push(words, false, &theme)
                 .id("as served")
                 .debug_selector(|| "as served".into())
@@ -326,8 +343,17 @@ impl Page {
                 this.say("Copied.", cx);
             }
         }));
+        let place = self.opened_detail().map(|it| it.place.clone());
+        let why = place.and_then(|it| self.why_not(Act::Apply, &[it], cx));
+        let edit = match why {
+            Some(why) => crate::view::greyed("edit the text", "Edit", why, &theme),
+            None => push("Edit", false, &theme)
+                .debug_selector(|| "edit the text".into())
+                .tooltip(tip("Edit the YAML  y", &theme))
+                .on_click(cx.listener(|this, _, _, cx| this.edit_chosen(cx))),
+        };
         let says = div().flex_1().min_w_0().truncate().child(says);
-        let bar = bar(&theme).child(says).children(served).child(copy);
+        let bar = bar(&theme).child(says).children(served).child(copy).child(edit);
         div()
             .size_full()
             .flex()

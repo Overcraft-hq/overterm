@@ -20,7 +20,7 @@ const MAC: bool = cfg!(target_os = "macos");
 const WEBSITE: &str = "https://github.com/Overcraft-hq/overterm";
 
 /// Of the app people have now: this one has no number of its own yet.
-const VERSION: &str = include_str!("../../../../VERSION");
+pub const VERSION: &str = include_str!("../../../../VERSION");
 const COMMIT: &str = env!("OVERTERM_COMMIT");
 
 /// All of it, in a line.

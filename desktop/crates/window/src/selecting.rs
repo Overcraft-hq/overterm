@@ -10,6 +10,7 @@ use overterm_layout::PaneId;
 use crate::ChromeTheme;
 use crate::commands::{AskSelection, command};
 use crate::corner::Corner;
+use crate::panel::Selected;
 use crate::wanted::known;
 use crate::workspace::Workspace;
 
@@ -18,6 +19,7 @@ enum Does {
     Ask,
     Copy,
     CopyFenced,
+    Keep,
     Search,
 }
 
@@ -55,7 +57,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Option<gpui::Entity<overterm_terminal::TerminalPane>> {
         let folder = folder.or_else(|| self.directory().map(ToOwned::to_owned));
-        self.open_agent_tab(agent, folder, self.tabs.selected_id(), window, cx);
+        self.open_agent_tab((agent, false), folder, self.tabs.selected_id(), window, cx);
         self.front_terminal().cloned()
     }
 
@@ -106,6 +108,15 @@ impl Workspace {
             Does::Ask => self.ask_about(id, window, cx),
             Does::Copy => terminal.update(cx, |it, cx| it.copy(cx)),
             Does::CopyFenced => self.copy(fenced(&text), cx),
+            Does::Keep => {
+                let Some(pane) = self.panes.get(&id).filter(|it| !it.has_secrets()) else { return };
+                // What an agent shows came from no command of the person's.
+                let ran = terminal.read(cx).selected_of().filter(|_| pane.agent().is_none());
+                let (command, folder) = (ran.map(|it| it.line), pane.directory.clone());
+                if let Some(panel) = self.panels.iter().find(|it| it.takes_text(cx).is_some()) {
+                    panel.clone().take_text(Selected { text, command, folder }, window, cx);
+                }
+            }
             Does::Search => cx.open_url(&searched(&text)),
         }
     }
@@ -133,6 +144,10 @@ impl Workspace {
                 })
         };
         let ask = part("ask an agent", crate::card::with_key("Ask an Agent", key), Does::Ask);
+        // What Terraform keeps secret is kept in no file.
+        let may_keep = it.panes.get(&id).is_some_and(|it| !it.has_secrets());
+        let keep = it.panels.iter().filter(|_| may_keep).find_map(|it| it.takes_text(cx));
+        let keep = keep.map(|words| part("keep it", words.into(), Does::Keep));
         let strip = div()
             .flex()
             .gap(px(2.0))
@@ -147,6 +162,7 @@ impl Workspace {
             .child(ask)
             .child(part("copy it", "Copy".into(), Does::Copy))
             .child(part("copy it fenced", "Copy as Markdown".into(), Does::CopyFenced))
+            .children(keep)
             .child(part("search for it", "Search the Web".into(), Does::Search));
         Some(strip.into_any_element())
     }

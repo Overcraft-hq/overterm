@@ -30,11 +30,16 @@ pub enum Encoding {
 }
 
 impl Encoding {
-    fn name(self) -> &'static str {
+    /// As the plugin's file says it, and the page that draws.
+    pub fn name(self) -> &'static str {
         match self {
             Self::Json => "json",
             Self::Compressed => "compressed-json",
         }
+    }
+
+    pub fn named(name: &str) -> Option<Self> {
+        [Self::Json, Self::Compressed].into_iter().find(|it| it.name() == name)
     }
 }
 
@@ -122,6 +127,20 @@ impl<'a> Drawing<'a> {
         texts
     }
 
+    /// [`updated`](Self::updated), where what comes of it is the drawing that was drawn: a
+    /// scene is written into no file from which it wouldn't be read again.
+    pub fn redrawn(&self, scene: &str, encoding: Encoding, texts: &[Text]) -> Option<String> {
+        if scene.trim().is_empty() || scene.contains("\n```") {
+            return None;
+        }
+        let file = self.updated(scene, encoding, texts);
+        // A plain one has no name of its encoding, and is JSON alone.
+        let is_same = Drawing::parse(&file, self.parts.is_some()).is_some_and(|it| {
+            it.scene() == scene && (it.encoding == encoding || self.parts.is_none())
+        });
+        is_same.then_some(file)
+    }
+
     /// The file with another scene and the text elements in it. A plain
     /// `.excalidraw` has room for the JSON alone.
     pub fn updated(&self, scene: &str, encoding: Encoding, texts: &[Text]) -> String {
@@ -161,6 +180,16 @@ fn line(text: &str, wanted: &str, from: usize) -> Option<Range<usize>> {
 pub fn is_drawing(path: &str, note: Option<&Note>) -> bool {
     Kind::of(path) == Kind::Drawing
         || note.is_some_and(|note| note.property("excalidraw-plugin").is_some())
+}
+
+/// Whether `text` at `path` is laid out as one, and is to be shown so.
+pub fn is_drawn(path: &str, text: &str) -> bool {
+    Kind::of(path) == Kind::Drawing
+        || (Kind::of(path) == Kind::Note
+            // Asked of every note that is opened: most say nothing of it.
+            && text.contains("excalidraw-plugin")
+            && is_drawing(path, Some(&crate::parser::parse(text)))
+            && Drawing::parse(text, true).is_some())
 }
 
 /// What the plugin puts first in a new drawing.

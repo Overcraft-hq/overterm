@@ -2554,8 +2554,6 @@ dependencies = [
 [[package]]
 name = "gpui-base"
 version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3de2f30a2c48143ede7656e7aab45684e39734f2f9eb087f4df2c71ac520c594"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -5211,15 +5209,17 @@ dependencies = [
  "overterm-git",
  "overterm-import",
  "overterm-inbox",
+ "overterm-incoming",
  "overterm-info",
  "overterm-kube-agents",
  "overterm-kubernetes",
  "overterm-layout",
- "overterm-links",
  "overterm-lsp",
  "overterm-masking",
  "overterm-menu-bar",
+ "overterm-notes-view",
  "overterm-notify",
+ "overterm-onboarding",
  "overterm-overgit",
  "overterm-palette-view",
  "overterm-platform",
@@ -5835,6 +5835,7 @@ dependencies = [
  "overterm-fonts",
  "overterm-git",
  "overterm-lsp",
+ "overterm-notes",
  "overterm-platform",
  "overterm-settings",
  "overterm-syntax",
@@ -5976,6 +5977,13 @@ dependencies = [
  "overterm-layout",
  "overterm-terminal",
  "overterm-window",
+]
+
+[[package]]
+name = "overterm-incoming"
+version = "0.0.0"
+dependencies = [
+ "overterm-links",
 ]
 
 [[package]]
@@ -6158,8 +6166,10 @@ dependencies = [
  "overterm-chart",
  "overterm-chart-view",
  "overterm-command-line",
+ "overterm-editor",
  "overterm-field",
  "overterm-fonts",
+ "overterm-git",
  "overterm-kube",
  "overterm-kube-agents",
  "overterm-kube-charts",
@@ -6169,12 +6179,14 @@ dependencies = [
  "overterm-kube-metrics",
  "overterm-kube-prometheus",
  "overterm-kube-rows",
+ "overterm-layout",
  "overterm-logs",
  "overterm-net",
  "overterm-platform",
  "overterm-resource-list",
  "overterm-search",
  "overterm-settings",
+ "overterm-syntax",
  "overterm-terminal",
  "overterm-window",
  "regex",
@@ -6321,6 +6333,39 @@ dependencies = [
  "sha2",
  "tempfile",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-notes-view"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures",
+ "ghostty-config",
+ "gpui",
+ "gpui-base",
+ "jiff 1.1.1",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "overterm-agents",
+ "overterm-answers",
+ "overterm-bridge",
+ "overterm-browser",
+ "overterm-field",
+ "overterm-git",
+ "overterm-layout",
+ "overterm-masking",
+ "overterm-net",
+ "overterm-notes",
+ "overterm-platform",
+ "overterm-terminal",
+ "overterm-text",
+ "overterm-webview",
+ "overterm-window",
+ "raw-window-handle",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -6811,6 +6856,7 @@ dependencies = [
  "overterm-field",
  "overterm-fonts",
  "overterm-git",
+ "overterm-github",
  "overterm-layout",
  "overterm-platform",
  "overterm-resource-list",

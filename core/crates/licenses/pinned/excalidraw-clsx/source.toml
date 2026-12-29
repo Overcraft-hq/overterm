@@ -1,0 +1,9 @@
+name = "clsx"
+version = "1.1.1"
+license = "MIT"
+url = "https://github.com/lukeed/clsx"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-6/bPho624p3S2pMyvP5kKBPXnI3ufHLObBFCfgx+LkeR5lg2XYy2hqZqUf45ypD8COn2bhgGJSUE+l5dhNBieA=="
+packages = ["clsx@1.1.1"]

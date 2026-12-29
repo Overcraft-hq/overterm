@@ -14,6 +14,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/*` | the app, over the core. `app` is the program (`overterm-app`) |
 | `core/crates/workspace-rules` | the rules below, as tests |
 | `core/crates/links` | an `overterm://` link read as untrusted text: the four forms it may be (a tab, a folder, a setting, a review) or why it is none, a tab's link written, the repository a review's number is in |
+| `core/crates/incoming` | what a link to Overterm asks this app for: those four forms, `new-task` and `attention`, a folder of Windows, the preview's own scheme |
 | `core/crates/licenses` | what the app ships and under which licences, for its Acknowledgements |
 | `core/crates/ghostty-vt-sys` | Ghostty's terminal core, built from its pinned source and linked |
 | `core/crates/ghostty-vt` | a terminal over that core: output, frames, events, input, scrollback, images |
@@ -88,11 +89,12 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/disk` | the Disk page: what each checkout and each tool's cache takes, read only while it shows |
 | `desktop/crates/api` | the API client (⌥⌘R): the Bruno collections of the checkout in front, a request open as a form over its file's text in the editor (every edit an edit to the text, ⌘S Bruno's file), sent (secrets from the platform's store) and answered, its responses kept for the session and compared; requests and folders made, renamed, put in the Trash, a collection imported, a folder run; read only while it shows |
 | `desktop/crates/db` | the Databases page (⌥⌘B): the saved connections in their groups, schemas and tables under an opened one, the connection form (secrets to the platform's store, never the file); opened and read only while it shows |
+| `desktop/crates/notes` | the sidebar's notes (⌥⌘N): a vault's tree, links, outline, tags and tasks, a note as it reads, and what agents may ask of the vault |
 | `desktop/crates/docker` | the Docker page (⌥⌘P): containers by compose project with their CPU and memory, images, volumes, networks, a container's overview, log and events beside the list; read only while it shows |
 | `desktop/crates/logs` | a log tab, whoever writes the log (Docker's container, later a pod's): the filter (words, a regular expression, marking), levels, a merged feed's sources, the errors strip and pins, Copy and Save As; the lines `overterm-logs`' |
 | `desktop/crates/resource-list` | the list of any page that shows many of one kind: columns, sort, choice and keys, its rows the page's |
 | `desktop/crates/chart-view` | a chart over time, drawn: one for every page that has any |
-| `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list, one object beside it, and what a person changes of it |
+| `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list, one object beside it, and what a person changes of it; the sidebar's panel of a checkout, with what is bound to it and what deploys it |
 | `desktop/crates/terraform` | Terraform in the window: a checkout's roots in the sidebar, a plan and its apply at the right |
 | `desktop/crates/changes` | what changed in the checkout of the tab in front, at the right of the window (⌥⌘D): Uncommitted or since the branch left its base, each file's diff, a file, a hunk or picked lines staged, taken back or thrown away, a commit; read only while it shows |
 | `desktop/crates/review` | a review over the tabs (⇧⌘R): a branch with what isn't committed, some commits, a range or a pull request (`gh pr diff`), its files at the left, the one picked side by side, `j` `k` `n` `p` `v` and `/` |
@@ -437,7 +439,8 @@ server; what it can't see is a person's to try:
 - a window on X11 and on Wayland (GNOME, KDE), on a clean Ubuntu 22.04 and 24.04;
 - the menu entry, its icon, and the dock's icon matching it — GPUI is given no
   `app_id` yet, so Wayland can't tie the window to the desktop file;
-- `overterm://` links: the app has no handler, so the desktop file claims none;
+- links: the desktop file claims no scheme before a link can be handed to the app
+  that runs (Links);
 - Turkish and Japanese input (IBus, Fcitx), Orca, and Claude Code in a pane.
 
 **Windows** (`desktop/packaging/windows`, #168): `package.ps1` puts the four
@@ -1366,7 +1369,9 @@ its start, its middle and its end:
 gpui-kit; not the styled `gpui-component`), pinned exactly: it draws, scrolls,
 wraps, moves carets, and tells a screen reader. It is made for our GPUI and has
 our rope. Everything else is ours. `cargo doc -p overterm-editor --open` has
-the interface; it is one type, `EditorPane`.
+the interface; it is one type, `EditorPane`. What we use is our copy of it with
+one addition, a part of a line drawn as something else (`desktop/patched/README.md`:
+what is changed in it, and how it goes to a newer version).
 
 - **The view never edits.** It is read-only for good, so its own history never
   runs: a key goes to a command of ours, that to the `Buffer`, and what the
@@ -1407,6 +1412,27 @@ the interface; it is one type, `EditorPane`.
   - When a folder above is renamed, Linux tells nobody who watches the one
     below: the file is found gone at the next look, when its window is gone
     back to or it is saved.
+- **A note can be in Live Preview** (`live.rs`, `EditorPane::set_live_preview`): its
+  text drawn as what it says, and as it is written on the lines where a caret or a
+  selection is, or on all the lines of a comment that one is in. What is drawn how is
+  the notes' core's (`overterm_notes::live`), from the whole text at every edit; the
+  view conceals the markup and has the rest as decorations.
+  - The text is never another, so a copy, a search, an undo and what an input method
+    composes are of what is written, and a row breaks where what is seen does. A match
+    in what isn't seen is seen once it is gone to.
+  - It is told to the view with the edit or the caret's move itself: no frame has the
+    line as it was. While the mouse's button is down nothing changes, or the letters
+    would move away under the pointer.
+  - A press on a task's box ticks it, an edit like any other; one on a link is the
+    owner's to follow (`EditorEvent::Follow`). On a line that is being written both are
+    letters.
+  - Headings are bold and coloured, not larger: the view has one height for all its
+    rows. A text over 256 KB, which comes to the view in pieces, is as it is written.
+  - No other text is any different: its list of what is concealed is empty, and 5 MB of
+    source take as long at every step as with the published view. The longest note that
+    is drawn so (256 KB, something in every line) takes 10 ms a key with its frame, and
+    6 ms when the caret goes to another line (`measure_live`); most of it is by its
+    length.
 - **Vim's keys** (`vim.rs`) are off unless `Options::vim` has the `VimMemory`
   the app's panes share, and `EditorPane::set_vim` switches them in an open
   one. Without them nothing listens, and nothing is slower.
@@ -2788,6 +2814,10 @@ into files, its rows side by side, its file list and filter are `overterm-git`'s
   …/pulls/N/reviews --method POST --input -`, the body Swift's to the byte), then
   reads the threads again. The tests' gh is a stand-in that records what is posted.
 
+- **Another feature's section** may stand over the files (`Review::with_section`): its own
+  view, told what is on screen each time that its files are read, and `None` once it isn't.
+  Terraform's is one, put together in the app (`terraform/reviewed.rs`).
+
 Still to come: the pull request's header (title, author, checks), replies to a
 thread, unified layout, the dividers dragged and kept, `?`'s sheet, agents'
 `ui_open_review`.
@@ -3233,7 +3263,13 @@ Swift app where that is silent.
 - **`Scope` says which notes agents may reach**, by the path as written and as
   the disk has it, and `is_withheld` which notes keep themselves out.
 
-Not here: the reading view, Live Preview's attributes, and the agents' tools.
+- **`live` says how a line is drawn in Live Preview**: which bytes of it are markup and
+  what stands in their place, its styles, and where its links go. A code block and the
+  properties are left as they are. A comment may be over several lines, by the reading
+  view's rule: one that begins its line has all up to its closing sign, one within words
+  what goes on with them.
+
+The panel, the reading view and the agents' tools are the desktop's, below.
 
 On an M1 Max in release, with 10,000 made-up notes of 1.5 KB and 70,000 links:
 
@@ -3249,6 +3285,150 @@ On an M1 Max in release, with 10,000 made-up notes of 1.5 KB and 70,000 links:
 
 `cargo run --release -p overterm-notes --example measure_notes` says them again, in a
 temporary folder. No test and no measurement opens a person's vault.
+
+### The notes in the window (`overterm-notes-view`)
+
+`desktop/crates/notes` is the panel, the reading view and the agents' tools.
+`Notes` is the app's: the settings, the vault they name (`Book`), and the
+`docs/` of a checkout for whoever opens that as a second one.
+
+- **No vault is looked for.** With `notes.vaultPath` empty the panel says that
+  none is chosen and offers to choose one: any folder or, on a Mac, “Overterm
+  Notes” in iCloud Drive, where the Swift app has it by itself. That one is
+  looked at, and made, only when the person presses for it. The folders Obsidian
+  knows are read when the person opens that menu, and never in an isolated run.
+- **A vault is read while a panel shows it**, off the interface's thread, and
+  followed by a watcher then. A hidden panel reads nothing.
+- **What is done to a note is the core's**: a name asked for in a sheet, a
+  rename or a move with the links it would break, a move to the trash asked about with
+  the notes that link there, a task ticked. Before a closed note is written its
+  text is kept in Overterm's own folder (`notes.keepChanges`), and Undo
+  Overterm's Last Note Change puts it back.
+- **A note open with unsaved changes is edited in its editor** when something it
+  links to is renamed or moved: one step to undo, and still unsaved. Its links
+  are looked for in that text as it is then, not where the index had them, and
+  in every unsaved note of the vault. Such an edit isn't in what Undo Overterm's
+  Last Note Change puts back. What moves is refused itself while it has unsaved
+  changes, or a note in it: a tab that follows a file reads it anew. Where a
+  note couldn't be written, the panel names those that were changed and those
+  that weren't, with why.
+- **A note opens in the editor like any file.** One of an open vault has a
+  reading view beside its text, with the key and the strip a preview has
+  (`document.rs` in the app). A task ticked there is an edit of the editor's
+  text, to be saved and undone there.
+- **What comes from elsewhere goes into the person's own vault** (`keeping.rs`),
+  whatever the panel shows, and also while it isn't on screen: a quick line under
+  its time and checkout in today's note, or in the note of the branch that the tab
+  in front is on. A note that is open is edited in its editor (`ChangesOpen`, the
+  app's), and any other written with its text kept, like a tick; it isn't opened
+  for that. Note for This Branch makes it, by `notes.branchTemplate`, and opens
+  it. A terminal's last output, or what is selected in it, goes to the end of
+  today's note under its command and folder, every token of a known shape masked,
+  for a vault may be synced. Nothing goes there from a pane in which Terraform printed
+  what it keeps secret (`Pane::has_secrets`): no rule tells that from other words. The strip over a selection asks the panels
+  (`Panel::takes_text`), and names no command where an agent is what runs. Which
+  branch it is, git is asked at the press (`checkout.rs`), as for the
+  agents' tool, so both name the same note.
+- **An agent is asked about the note in front** (`about.rs`) as about anything else, by
+  `Workspace::ask_agent`: its text as it is open, or what is selected of it, under the
+  vault's path of it. The sheet shows all that would go before it does, what looks like a
+  secret masked and not to be put back, and of a long note the start. The person presses
+  for this one note, so the folders open to agents have no say in it; nothing else goes.
+- **A note's history is a review of it**: what its last five commits changed, on the
+  review page (`NotesPanel::on_review`), where the vault is in a git repository. Git is
+  asked at the press and only read.
+- **The reading view is a page of the app's own** (`Reader`): `Resources/notes`,
+  as the Swift app shows it, in the system's web view. The page loads one scheme,
+  `overterm-note:`, which `serve.rs` answers with the app's files, held in the
+  program, and the vault's, no path or link leading out of it. It goes nowhere:
+  a link is a message to the app. A note's HTML reaches the page through
+  DOMPurify alone. What the page is handed is made in `render.rs`: the text, what
+  each link means, the notes embedded in it, its queries' and bases' tables.
+- **A base opens as what it lists** (`base.html`, in the same `Reader`), run over
+  the vault from its text as the editor has it, and anew when a note changes; its
+  text is a press away. Nothing here writes one. A row opens its note.
+- **A canvas opens as its cards** (`canvas.html`, in the same `Reader`), on a plane that
+  is dragged, scrolled and pinched; its text, which is JSON, is a press away. Each card's
+  Markdown is a note's own payload (`Drawing::canvas`), so its links and embeds mean what
+  they mean in a note. A card of a note, a picture or a PDF opens that file, a link card
+  its address, which is shown and never fetched. It is drawn anew when its text or a note
+  on it changes, and stays where one was looking. What isn't JSON Canvas is said to be
+  none. As in the Swift app it is only read: no card is moved, nothing here writes one,
+  and a rename says which canvases still name the old path. 5,000 cards are drawn, 200 of
+  them with what their note says.
+- **A drawing opens on Excalidraw's canvas** (`draw.html`, in the same `Reader`,
+  `drawn.rs`): one named as the plugin names them, a plain `.excalidraw`, and a note that
+  says it is one in its properties. Its page is handed the scene and nothing of the vault,
+  and reaches no server. What is drawn comes back as the file's text with another scene and
+  other words in it (`Drawing::redrawn`, the core's: every other byte is kept, and what
+  wouldn't be read again as what was drawn isn't written). The app's `Document` makes that
+  an edit of the editor's text, saved a second after the last line. A change says which text
+  it was drawn on: where another program wrote the file meanwhile, both are kept, ours in
+  the editor and theirs in the file, and nothing is saved by itself until the person says
+  Save. One that can't be read, that a newer Excalidraw wrote, or that has a kind of element
+  this one doesn't know, isn't laid, so it is never written; its text is a press away. A link
+  in one is followed only when it is pressed, by the rules of a note's. On Windows and
+  Linux, where there is no such page yet, a drawing opens as its text and says so.
+- **New Drawing** makes one where the plugin's `data.json` says, called and started as the
+  plugin would (`Vault::make_drawing`), or in the folder whose menu it is in; that file is
+  read and never written. It is offered where a drawing can be laid.
+- **A drawing is a picture for elsewhere**: Copy Drawing as PNG and as SVG, and Export
+  Drawing… into a file that the person names. Excalidraw makes it from what is on the
+  canvas, light and on its own background; an SVG is copied as its text.
+- **A drawing in a note, or on a canvas's card, is its picture**, made by Excalidraw in that
+  page from the scene in its file (`drawings` in what the page is handed). It is loaded
+  when a note first has one.
+- **The graph is a view of its own at the right** (`graph.rs`, `graph_view.rs`), of the
+  vault that the panel shows: the note in front and what is up to three links away, or
+  the whole vault. The core lays it out off the interface's thread, and anew only when a
+  link is another; one that is wanted no more is stopped. What is typed finds a note by
+  its name, ↑↓ go through what was found and Return opens it. It reads the vault only
+  while it is on screen, as the panel does.
+- **A note's text is in Live Preview** where `notes.livePreview` says so, or the person
+  turned this one (`notes.livePreview`, the command). The app's `Document` tells the
+  editor so, for the notes of an open vault alone. What a link means is asked in one
+  place for its text and its reading view (`links.rs`); pressed in the text it opens the
+  other note's text, at the heading. The vault is read for that where no panel has it
+  read.
+- **A note is printed from its reading view**, which is brought first
+  (`WebView::print`): in the system's own sheet, or as a PDF where the person says. It
+  waits until the page has drawn the note as it is now.
+- **Words are found by the page's own search** (`finding.rs`), asked for from a bar
+  above it, on the editor's keys for the same: it marks what it finds and goes
+  round, and says whether there was anything, not how many.
+- **A remote image is fetched by the app**, when it is pressed or
+  `notes.remoteImages` says so: an image, 20 MB at most, with nothing of the
+  person's sent. The page's own rules let it reach no server.
+- **The web view lies over everything GPUI draws**, so it is hidden while a menu,
+  the palette or a sheet is over the window (`Workspace::is_covered`), and
+  nothing is read for it meanwhile. It is there on a Mac; elsewhere the view says
+  so, and the scripts aren't in the program. On a Mac they are 7 MB of it, Excalidraw and
+  its fonts 3.8 MB.
+- **Agents ask on the bridge** (`agents.rs`): `notes_search`, `notes_read`,
+  `notes_base_query`, `notes_branch`, in Swift's words, and `notes_add` where
+  `notes.agentWrites` is on. They have an index of their own, brought up to the
+  disk at each call. Only the folders in `notes.agentFolders` are theirs (a new
+  install names `Branches` alone: The first start there ever was), by the
+  path as written and as the disk has it; a note outside them, or one that says
+  `agents: false`, is answered as one that isn't there and named in no list. A
+  secret is masked. `notes_add` asks every time, and looks at the folder again
+  after the yes. A checkout's docs are never theirs. `notes_draw` makes a new Excalidraw
+  drawing of an agent's boxes and arrows where `notes.agentDrawings` is on, in the folder of
+  the plugin or another, if that is open to agents. Excalidraw's page lays them out in a web
+  view that is never shown and is gone after it (`drawer.rs`); what looks like a secret is
+  masked before. It asks every time, with the words in it, which the Swift app doesn't: a
+  tool that asks nobody would have to be one of the bridge's `UNASKED`. It is offered on a
+  Mac only.
+
+`tests/page.rs` runs the real page in a web view that is never shown: it draws a
+note, an embed, a diagram, a formula and a picture, runs nothing that the note
+brings, says what is pressed, and goes on paper as a PDF. A base's page and a canvas's
+are asked the same way, and Excalidraw's is drawn on: what the plugin's file becomes, what
+isn't laid, what an agent's skeletons are made into, and how long 5,000 elements take to be there.
+
+Not here yet: a link in Live Preview to a line of the checkout's code. A picture that the plugin keeps as a file of the vault, and only
+names in the drawing, is an empty frame on the canvas, as in the Swift app; its name stays
+in the file.
 
 ## A cluster's lists
 
@@ -4034,7 +4214,17 @@ cluster, kind and namespaces it looks at.
   opened over it, and Escape or `[` leads back to it.
 - **An object's YAML is without who wrote what and without `kubectl`'s copy of it.** "As
   served" asks for the object once more and shows both (`detail/served`), until it is pressed
-  again; what looks secret in the copy is masked too, and a Secret has none.
+  again; what looks secret in the copy is masked too, and a Secret and a ConfigMap have none.
+- **The YAML is edited in memory** (`editing`; `kube-detail`'s `yaml::edit`): `y`, or Edit in
+  the tab. It is one text a page, in no file, without what the server says of the object, and
+  with secret-looking values masked: one that is still masked is applied as the server has it.
+  - It follows the object as long as nobody has typed. After that a banner says that the object
+    changed, was replaced or is gone, and nothing is applied until the person takes the server's
+    text or keeps theirs. Kept, it is over what is there now, and Diff shows what it undoes.
+  - Whatever would lose what was typed asks: another object, context or section, Escape, a jump
+    from elsewhere, the window, the app. Another tab of the object, or the page put away, keep it.
+  - Diff is what the server says the object would become. Apply… (⌘S, Ctrl+S) does the same and
+    then asks; on production with the object's name typed.
 - **Who may reach a pod** (`reach`) is told by the standard NetworkPolicies and says so above
   each answer. A rule that can't be read allows nothing; what isn't known is undecided.
 - **Space is a glance** (`quick`): each part asked for once, and not for a row that somebody
@@ -4048,7 +4238,7 @@ cluster, kind and namespaces it looks at.
   nothing may be changed there. No environment is in it, no ConfigMap and no Secret, and of
   what nothing is wrong with nothing is asked. A chart isn't handed over yet.
 - **It reads, and changes an object only after a yes** (`changing`; "Changing something in a
-  cluster"). No shell and no port forward yet. Each of their keys, and each line of a row's
+  cluster"). Each of its keys, and each line of a row's
   menu, is there, greyed, and says why (`keys`). So does what isn't built yet.
 - **Production is what the person marked** in `kubernetes.contexts`, and nothing else is
   called so. Without a mark a context is local by its name (kind, minikube…), or remote.
@@ -4063,14 +4253,143 @@ cluster, kind and namespaces it looks at.
 - **A terminal goes to a context by a file with names in it** (`overterm_kube::pin`): context,
   cluster, user, namespace. It comes first in that terminal's `KUBECONFIG`, before the
   person's own files, where the server and the credentials stay. The variable is set in the
-  words of the shell after it has read its own files, which may set one too. For production
-  it asks first. Nothing says of the tab that it is pinned, so one that is opened again after
-  a start is a plain one.
+  words of the shell after it has read its own files, which may set one too. It opens in the
+  context's `terminalDirectory`, else in the checkout that is bound to the context (that of the
+  tab in front before others), else at home. For production
+  it asks first. The pane's bar says which context it is, and PRODUCTION in red, by the marks
+  as they are now (`Clusters::word_of`).
+- **One that comes back after a start, or as a closed tab, goes there again or nowhere**
+  (`app`'s `pinned`; `Clusters::pins_again`). The session keeps the names and a digest of where
+  the context led. Its shell starts with a `KUBECONFIG` that names no cluster; once the shell
+  waits for a line it is told a new file, looked up in the kubeconfigs and marks as they are
+  now. Where the context is gone, or is another cluster, user or file, the bar says "pin lost"
+  and why, and `kubectl` goes on reaching nothing there. The session keeps such a pin, so that
+  the next start tries again.
+  - What the person types first is theirs: it waits for the next empty prompt.
+  - Neither `kubectl exec` nor `attach` is run again. An agent that ran there goes on once the
+    terminal is told, but on production only when the person presses its word in the bar.
+  - The file has the context that the terminal was opened for, and not another one that
+    `kubectl config use-context` chose in it since.
+- **A pod is entered in such a terminal** (`terminal`; `overterm_kube::inside`): `e` runs
+  `kubectl exec -it … -- sh -c '…'`, which takes bash where the container has it, and `A`
+  `kubectl attach -it …`, both with `--context` and `-n` though the terminal is pinned. The
+  terminal stays pinned after they end.
+  - Before that the cluster is asked whether the person may (`create pods/exec`,
+    `pods/attach`), and the pod for its containers. Of several the person picks one, the one
+    that `kubectl` would take first; those that ran before it and debug containers aren't
+    offered.
+  - On production, and where the mark can't be read, it is asked first: once for each pod, and
+    for a shell and an attach apart, for as long as the app runs.
+  - It changes no object, so a read-only context has it; `shells: false` takes it away.
+  - `t` follows a log the same way, `kubectl logs -f --tail=200 …` (`get pods/log`), of any of
+    the pod's containers, also one that ran before the others. It is no shell, so `shells:
+    false` leaves it. Once it ends the tab is a shell that goes to the context, so on
+    production it is asked too, once for each context.
+  - `E` puts a debug container into the pod (`kubectl debug -it … --image=… --target=…`), to
+    look at the container that the person picks. That changes the pod, and it can't be taken
+    out again: so it needs a context that is writable, is asked about everywhere and each time
+    with the line that will run, and on production wants the pod's name typed. The cluster is
+    asked for `patch pods/ephemeralcontainers` and `create pods/attach`. The image is typed
+    before the question; the context's `debugImage`, else `kubernetes.debugImage`, stands there
+    to begin with, and what names no image goes no further.
+  - `D` drains a node the same way (`kubectl drain … --ignore-daemonsets`): the tab shows what
+    is evicted and what a PodDisruptionBudget blocks, and ⌃C ends it. It is asked everywhere
+    and each time, on production with the node's name typed, after reviews of `patch nodes` and
+    of `create pods/eviction` in the whole cluster. No flag that forces anything is given
+    (`--force`, `--delete-emptydir-data`): `kubectl` says so where it needs one, and the person
+    may type it there.
+  - No agent has a tool for it. On Windows it can't be reached, since the page lists no pods
+    there; `kubectl exec` needs no socket and the line is quoted for PowerShell too.
+- **A port of a cluster is brought here by a `kubectl port-forward` of the app's own**
+  (`forwards`; `overterm_kube::forward`), which is a `Service` of `overterm-platform`: it ends
+  with the app, and after a crash as its other children do. `f` lists the ports that a pod, a
+  Service, a Deployment or a StatefulSet names and offers a free one here; `F` takes the first
+  and opens it in the browser column; `9` lists them all, whatever context the page is on.
+  - `kubectl` is told one pod, and to listen at 127.0.0.1 alone. Whom a Service or a workload
+    means is asked of the cluster at each start, by EndpointSlices or by the selector, and the
+    pod it had is kept while it is still among them. So a forward goes on after a rollout.
+  - One that ended is started again after 1, 2, 4, 8, 15 and then 30 seconds, for as long as a
+    page shows, and given up after eight tries in a row; at once where the cluster refuses, where
+    signing in failed or where the target is gone. The list says why in each case.
+  - The pod of each is looked at every five seconds while a page shows. While none does, nothing
+    is read, and one that ended waits for a page.
+  - It changes no object, so a read-only context has it. The cluster is asked first whether the
+    person may (`create pods/portforward`), and on production the person is, once a target.
+  - It stops for good when the kubeconfig's context leads to another cluster or user.
+  - Activity names it as the port's owner, and Free there asks and stops the forward itself:
+    were only its process ended, it would be started again.
+  - After a restart each is listed again, stopped: `Kubernetes/forwards.json` in the support
+    folder has the names, the ports, and a digest of where the context led
+    (`overterm_kube::Context::way`), no address and no credential. Nothing is asked of a cluster
+    for one until Start Again. Then its near end has to be free, on production the person is
+    asked anew, and so is the cluster whether they may. One whose context is gone, or is another
+    cluster, user or file by then, says so and can only be removed; so can one that the Swift app
+    kept, which has no such digest. What is removed from the list is gone from the file. A file
+    that can't be read is said, and laid aside once there is something new to keep.
+  - No agent can start one.
+  - `kubectl port-forward` needs no unix socket, but whom to forward to is read through the
+    proxy, so on Windows there is none until that can be reached.
 - **What it remembers** is which context and which namespaces of each, in a file of its own,
   and each kind's columns and sort and the detail's width, which the window keeps as every
   page's (`remembered`): names and no more.
 
 The tests go to the stand-in server (`overterm-kube-fake`) through a kubeconfig of their own.
+
+### The panel of a checkout (`rail`)
+
+The sidebar's panel says what the checkout of the tab in front deploys: its workloads and
+their pods in one namespace of one context, and what deploys them.
+
+- **A person binds it, and Overterm keeps that** (`kube-gitops`' `binding`): context,
+  namespace, and if they like a release, labels or the workloads by name. It is the file that
+  the Swift app has, `Kubernetes/bindings.json` in the support folder, by the checkout's real
+  path; nothing is written into the repository. All windows show the same (`Clusters`). A file
+  that can't be read is said, and laid aside once something is bound anew.
+- **One press binds what is offered**: the context that the page points at, and the one
+  namespace that the checkout's own files name (a kustomization's, else the manifests'). With
+  several it offers none and says why, and the form opens with what is known. The files are
+  those that git has: one that was never added isn't seen, where Swift walks the folder.
+  Nothing of a cluster is read for an offer.
+- **It reads only while it is the panel on screen**: Deployments, StatefulSets and pods of the
+  namespace as rows, DaemonSets only where one is named. A panel that goes ends all of it and
+  drops the rows. Of a list that is refused it says so, and shows the others.
+- **What deploys it** (`kube-gitops`' `checkout::deploys`): those that the marks on the bound
+  workloads name, each asked for alone, and those whose source is this repository, which are
+  found by the page's own GitOps reading over the whole cluster. One that can't be read is
+  never called absent. Where no Application is here, Argo CD's apps are told by the marks.
+- **On production the cluster is listed only when the person presses for it**, and so it is
+  where the marks can't be read. What a mark names is asked for all the same.
+- **A press opens it on the page** (`going`): the page goes to the context and namespace, and
+  on to the object once it is known what the cluster serves.
+- **Has this branch got there?** (`kube-gitops`' `reach`, `rail::reach`) Of an Application, a
+  Kustomization or a HelmRelease whose manifests are the repository's own, it says what is
+  *applied*, and how far that is behind the branch it follows and what is checked out. What
+  Flux tried and failed at, and what was only fetched, stand beside it as such. The changed
+  files are those under its own paths: its path, `manifest-generate-paths`, and what its
+  kustomization names, one level deep. A press opens them as a review, or all that isn't
+  deployed.
+  - *The checkout's git answers, off the main thread, by `kube-gitops`' commands alone*, which
+    take only checked commits, refs and paths. **Nothing is fetched**: a clone that has only
+    some of its objects is kept from getting the rest (`GIT_NO_LAZY_FETCH`, and no protocol
+    allowed for a git that doesn't know that).
+  - *An answer is kept by what git reads* (`Asks`, `Stands`): the revisions, the paths, HEAD and
+    where every branch and tag is. How the object is and why it failed is said anew without
+    git. Once a minute the panel looks whether HEAD or a branch moved, and only then reads the
+    checkout again. An edit of a kustomization that isn't committed waits for that.
+  - *Not as in Swift*: a branch that nobody here knows (no `origin/HEAD`) isn't taken for
+    `main`; an OCI tag isn't looked for as a branch; no more than 50 objects are held against a
+    checkout; an object isn't followed until it has applied this branch, and no agent is handed
+    the commits.
+- **It changes nothing in a cluster.** Swift's verbs of the panel and Run Locally aren't here
+  yet.
+- **Which commit runs** (`overterm_kube_gitops::deployed`, `rail/runs.rs`) is told by the tags of
+  the bound workloads' images: the whole tag or its last part, where that is a commit of the
+  checkout. It is held against the branch that the others come from and against what is checked
+  out, and Diff Deployed…Current reviews what is here and doesn't run. Digits alone count only
+  where the checkout has such a commit. Git is asked once for as long as neither the images nor
+  the checkout are others, and nothing is fetched. *Not as in Swift*: the remote's default branch
+  comes before a `main` that is only here; no registry is asked for an image's revision label,
+  nor a release for its chart's `appVersion`.
 
 ### What an agent may read (`overterm-kube-agents`)
 
@@ -4085,8 +4404,8 @@ behind the page (`Asker::Agent`), else metrics-server's as they are now.
 
 *Not as in Swift*, for now:
 
-- A checkout isn't bound to a context yet, so `checkout: true` of `k8s_gitops` says so, and
-  a brief doesn't tell which commit runs.
+- What a checkout is bound to in the panel isn't given to the tools yet, so `checkout: true`
+  of `k8s_gitops` says so, and a brief doesn't tell which commit runs.
 - The samples and lists that a page keeps aren't used: each call reads for itself.
 - A tree doesn't begin at an Application or a Kustomization.
 - None changes anything in a cluster. A context's line says "not for agents". A test holds
@@ -4100,9 +4419,51 @@ behind the page (`Asker::Agent`), else metrics-server's as they are now.
 person marks a context as production meanwhile, that reading is dropped and made again
 (`Clusters::take`): neither an agent nor a question before a change goes by the older one.
 
+### A rollout that is followed (`overterm_kube_detail::follow`)
+
+Follow Rollout, on a Deployment, a StatefulSet or a DaemonSet, reads the object every three
+seconds until its rollout is over, and marks the tab that was in front as it began: done, or
+failed with why (stuck, paused, deleted, still going after fifteen minutes, five reads that
+failed one after the other). It goes on while the page is put away, which keeps the way to that
+cluster open as long. A restart, a scale and a resume from here are followed by themselves,
+unless `kubernetes.followAfterWrite` is off; `kubernetes.backgroundWatches` says how many at once.
+
+### What a person set for a context (`overterm_kube::settings::draft`)
+
+Context Settings, at the foot of the page's list and in a context's menu, changes its entry in
+`kubernetes.contexts`: its class, whether Overterm may change it, where its usage comes from,
+the name it is shown by, where it opens and the namespaces that stand first. The menu pins it to
+the top (`kubernetes.pinnedContexts`) and hides it.
+
+- **Only what was changed is written.** The entry's other fields stay as the file has them, those
+  of a later version too, and so does every other context. What nothing here goes by yet (Loki,
+  Tempo, the node shell, what agents may write) isn't offered.
+- **Production is made another by its name**, typed, whether it was production as this opened or
+  has become it since. A class that nobody understands counts as production.
+- The app writes it (`Settings::change`), which first wants settled what waits for the person: a
+  change from outside, or a mark that can't be read. This would settle either unseen.
+
+### What a person may do there (`overterm_kube::access`)
+
+My Access, at the foot of the page's list, says for each kind and namespace what the person may
+do: `read`, `read, write, delete`, `all`, `get by name`. It asks a SelfSubjectRulesReview for
+each namespace that the page shows, ten at most, and for the context's own where it shows all;
+the cluster's own kinds are in any of these answers. Beside it stands whom the cluster takes the
+person for. Its other side reads the bindings, once somebody looks: each role with who holds it.
+
+- These are POSTs, so they go by a proxy of their own that lets those two paths through and
+  closes behind the last answer. A context that is read-only has them too; Swift runs
+  `kubectl auth can-i --list` there.
+- They are asked when it opens and at Refresh, never by a clock, and dropped when it closes.
+- **Nothing is decided by it.** A cluster that asks somebody else too can't tell all, which is
+  said, and each change has a review of its own.
+- Of a binding its names, its role and its subjects are read. Five hundred of each list are, and
+  it is said where there are more.
+
 ### Changing something in a cluster
 
-Restart and Scale, of one object at a time, and Delete, of one or of several rows
+Restart, Scale, Pause, Cordon, Trigger and an edited YAML, of one object at a time, and Delete, of one or
+of several rows
 (`overterm_kube::change`, `ways/changes`; on the page `changing`). All go the same way, and
 there is no other:
 
@@ -4180,6 +4541,20 @@ one kind. The rules are those of one:
 A row's menu is for what is selected in the list; a key is for the object that is open beside
 it, if one is.
 
+**An edited text is tried before it is asked about** (`Ways::tries`, `change/apply`). After the
+review the object is read whole; if it isn't as the text was begun with, that is said and
+nothing else happens. Then the server is asked by the same PATCH with `dryRun=All`, through a
+proxy of its own, and its answer is what the difference and the question show. The text goes with
+the object's `uid` and `resourceVersion`, so one that changed after the trial refuses it.
+
+- **Fields that another program owns are never taken in silence.** The server names them; the
+  text is tried again with `force`, and the question says whose they are and has "Take Over and
+  Apply" as its button. On a production context they are refused.
+- A field that was taken out of the text and stays, since another owns it too, is named.
+- What Argo CD, Flux or Helm deploys says in the question what becomes of the change.
+- **Not editable**: a Secret and a ConfigMap, whose values aren't read for it, and an
+  Application, an ApplicationSet, a Kustomization and a HelmRelease, which deploy others.
+
 **Only a person can.** `Ways::change` takes a `Confirmed` for each object, which holds the change and the
 context that was reviewed. It is made in one place, by the answer to the question, and can't
 be copied: a yes is one request for each object that the question named. Nothing that serves agents has a way to make one, and a
@@ -4189,7 +4564,24 @@ test looks for that.
 |---|---|---|
 | Restart | strategic merge patch, `kubectl.kubernetes.io/restartedAt` on the template | no |
 | Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 |
+| Pause, Resume (`p`) | a Deployment's `spec.paused`, by a strategic merge patch; a CronJob's `spec.suspend`, by a merge patch | no |
+| Cordon, Uncordon (`u`) | a node's `spec.unschedulable`, by a strategic merge patch | no |
+| New namespace (`N`) | a Namespace is POSTed with nothing but its name | no |
+| Trigger (`s`) | a Job is POSTed: the CronJob's `jobTemplate`, marked `cronjob.kubernetes.io/instantiate=manual`, the CronJob its owner | no |
+| Apply | server-side apply of the whole text, `force` only after a question that names whose fields | yes |
 | Delete | DELETE, in the background, the object's own grace period | yes; of several, their number |
+
+One key does both of a pair: how the object is now is read before the question, which says what
+would become of it. Each has the object's `uid` in its patch, as a Restart has. Flux's
+`spec.suspend` isn't among them: what a resume would apply isn't worked out yet.
+
+Trigger reads the CronJob whole and keeps what the Job is made of between the question and the
+yes, in memory and never shown or logged. Just before it is sent the CronJob is looked at once
+more: another one, or one that changed since, makes no Job. If nobody answers, the Job is looked
+for by its name. The access review is for `create jobs.batch`, without a name.
+
+A new namespace is looked for before the question, and one that is there already isn't asked
+about. Who may make one but not read it is asked all the same, with that said.
 
 `fieldManager` is `overterm`. What takes others with it isn't deleted before they are counted,
 and is greyed with that as the reason: a namespace, an Application, an ApplicationSet, a
@@ -4588,6 +4980,34 @@ thread that draws, and shown.
   commands too.
 - **Check Drift** is a plan that only looks; what it found stands over its rows in words, and
   Accept writes the state alone, through all that an apply is checked by.
+
+#### In a review
+
+`ReviewedRoots` is a section over a review's files: the roots that would do something else
+for it, production first, each with why (a file of its own, or a module that it calls,
+through others too). The rules are `terraform::review`'s.
+
+- **It reads while its review is on screen**, and `gh` is asked nothing where neither a file
+  of Terraform's nor one in a root or a module has changed.
+- **A plan is of the review's head or there is none.** The checkout at its commit is looked
+  for among the repository's worktrees; one that has only the branch is said to be at
+  another commit, and nothing is planned there. The branch of a pull request counts only
+  where `gh` says that it is this repository's. Just before the plan the commit is read
+  again, and a file that isn't as it was committed refuses it, by name. What git ignores
+  isn't among those. A branch's own review plans what is there.
+- **Each plan is asked about**, on any root: whose code it is, and all that it runs and
+  gets, with the module that does. The yes is to that: it is read again after it, and where it
+  is another by then the person is asked again.
+- **Post to Pull Request…** shows the comment to the letter and what is left out of it, with
+  why, and runs `gh pr comment N --body-file -` only after a press on Post. Return is a no. Only
+  whole plans that were begun by the person at the pull request's commit, with nothing
+  uncommitted, are in it; which commit a plan is of is written down as it begins
+  (`Shared::stamps`), so an agent's isn't posted. After the yes all is read again, `gh` too.
+- The comment is the masked summary, in a fence longer than any run of backticks in it, with
+  nothing outside it that GitHub acts on, and cut to its size, which is said.
+
+*Not there:* Check Out in a New Worktree…, and an apply's result as a comment. *Not tried:* a
+real `gh`, or a real pull request.
 
 ### In the editor
 
@@ -5810,31 +6230,49 @@ and nothing is asked in its tab.
 
 ## Links
 
-`overterm://` links are read by `overterm_links` (`core/crates/links`), whole or not at all, as
-Swift reads them (`Tests/Answers/links`), and done by `desktop/crates/app/src/links.rs`. What only
-this app has is in `links/read.rs` beside it: `attention`, `new-task` and a folder of Windows. Any page can hold one, so a link goes to a place or
-opens a sheet: it starts nothing, types nothing and changes nothing by itself.
+`overterm://` links are read by `overterm_incoming` (`core/crates/incoming`), whole or not at
+all, over `overterm_links`, which reads Swift's forms as Swift does (`Tests/Answers/links`). What
+only this app has is the former's: `attention`, `new-task`, a folder of Windows and the preview's
+scheme. `desktop/crates/app/src/links.rs` does them. Any page can hold one, so a link goes to a
+place or opens a sheet or a question: it starts nothing, types nothing and changes nothing by
+itself.
 
 | Link | What it does |
 |---|---|
 | `overterm://tab?id=…&name=…` | goes to that tab: by its id in this run (a UUID made of the run and the tab), else by a name that only one open tab has |
 | `overterm://attention` | goes to the tab that needs you first |
-| `overterm://new-task` | opens New Task's sheet |
+| `overterm://new-task` | opens New Task's sheet; nothing starts before Start is pressed there |
 | `overterm://open?path=/a/folder` | asks, then opens a tab there. The question shows where the path really leads |
-| `overterm://settings`, `overterm://settings/<key>` | read, and refused: there is no settings page yet |
-| `overterm://review?repo=owner/name&number=12` | read, and refused: there are no reviews yet |
+| `overterm://settings`, `overterm://settings/<key or section>` | opens Settings as it was, at the section, or at the setting |
+| `overterm://review?repo=owner/name&number=12` | asks, then opens the review in the open checkout whose pull requests gh takes from there. The question names both |
 
 - `attention` and `new-task` aren't Swift's: with `open` they stand in for its three Shortcuts
-  actions, which only Swift can have. A shortcut opens the link in their place.
-- **A link that comes while something is asked is refused**, never put behind the question. A
-  refusal says why in the window's corner and never repeats the link's own words.
+  actions, which only Swift can have. In Shortcuts, "Open URLs" with the link takes the place of
+  New Task, Open Checkout and Go to the Tab That Needs You.
+- **Two schemes, one language**: `overterm-preview://` is the preview's (`App::scheme`), and the
+  only one its bundle claims, so it takes no link from the app that people have. Either app reads
+  both. Nobody claims `overterm://` for this app before the last release, whose bundle is
+  `App::OVERTERM`'s. Copy Link to Tab writes the running app's own.
+- **A link that comes while something is asked is refused**, never put behind the question; so is
+  one whose turn comes after a look at the disk, when something else is asked by then. Of what the
+  system brings at once, one is done. A refusal says why in the window's corner and never repeats
+  the link's own words.
 - **Folders are this computer's**: `/net`, `/network` and Windows' `\\host\share` are refused
   before anything looks there, and again for what a path turns out to be.
-- **Links come only to the shipped app** (`links::come_here`): the bundle of `App::OVERTERM` claims
-  the scheme, the preview's doesn't, and a preview or an isolated run asks the system for none.
-  Copy Link to Tab is there under the same condition. To try one: `overterm-app 'overterm://…'`.
-- **Linux and Windows** hand a link to a new process as its argument, and it is done there. Nothing
-  registers the scheme on them yet, and nothing hands a link to an Overterm that already runs.
+- **Before a review is asked about, git's settings are read** in the checkouts that the tabs are
+  in, as Swift does (`git config --get-regexp ^remote\.`, 5 s at most): the question has to name
+  the one it is about. gh starts after the yes.
+- **macOS** brings links by GPUI's `on_open_urls`: to the app that runs, or to the one it starts
+  for that, where they wait for the first window (`links::come_here`). Nothing comes to an isolated
+  run, nor to a program that isn't in a bundle.
+- **Linux and Windows** hand a link to a new process as its argument, and it is done there, in
+  that process alone. That process is a second app, which knows none of the first one's tabs, so
+  `tab` and `attention` find nothing. Nothing claims a scheme there yet, on purpose. Missing for
+  it, in this order: a way to hand a link to the app that runs (a socket in `Folder::Runtime`, a
+  named pipe on Windows; the lock on `session` already tells a second app that there is a first),
+  then `MimeType=x-scheme-handler/overterm-preview;` with `%u` in the desktop file and
+  `Software\Classes\overterm-preview` in the installer.
+- To try one without the system: `overterm-app 'overterm-preview://…'`.
 
 ## An agent that is isolated
 
@@ -5847,12 +6285,20 @@ needs, and read neither the person's credentials nor another task's worktree.
   (`Asked::anyway`) is for one start. The pane says "Not isolated" for as long as that
   agent lives (`Started::isolation`), and the agent is told once (`Isolation::told`).
 - **Nothing says "isolated" that wasn't seen** (`was_seen`). Codex on macOS and Linux
-  is tried by `tests/isolation.rs` with the real program: a made-up key, another
+  and Claude Code on macOS are tried by `tests/isolation.rs` with the real program: a made-up key, another
   worktree, git's hooks and config are refused, and the same commands work without it.
-  `OVERTERM_CODEX` says where one is, and without it the test skips. So it does on
-  GitHub, which has no Codex yet: only who sets it on their own computer runs it. Claude
-  Code's settings are made (`isolation::claude`) and not given to anybody until somebody
-  saw them hold. On Windows neither was seen.
+  `OVERTERM_CODEX` and `OVERTERM_CLAUDE` say where they are, and without them the tests
+  skip, as they do on GitHub: only who sets them on their own computer runs them. Claude
+  Code runs a command only when it is asked to, so its test costs a little of the account
+  of whoever runs it. It wasn't seen on Linux, and on Windows neither was.
+- **Codex on Windows** gets its `unelevated` sandbox, which needs no administrator
+  (`windows.sandbox`), and nothing is denied it to read, since that one is taken to hold
+  writing alone: its pane would say "Isolated, but credentials can be read". Until somebody
+  saw it hold there it is refused, as Claude Code's is.
+- **Claude Code's settings always say `failIfUnavailable`**: without it a command goes on
+  outside where the sandbox can't start. And always `allowUnsandboxedCommands: false`:
+  else it may try a command again outside, and a mode or a rule of the person's can say
+  yes to that for them.
 - **opencode and pi have no sandbox**, and Gemini CLI's wasn't tried: `offered` says why.
 - **A mode of Codex's that only reads stays its own.** It is the stricter one for
   writing and reads everything, which the pane says too.
@@ -5876,9 +6322,16 @@ one way in which an agent is started, so one that comes back is no exception.
   `isolation`, as the Swift app's, and the next start is refused again.
 - The bar says "Not isolated", or "Isolated", until the agent has ended, and the agent of
   that pane alone is told it isn't, among its tools' instructions (`Host::told`).
-- New Task asks for one that is isolated, and a session's file may. Which agents can be is
+- **One that was stopped (Control-Z) is followed** (`agents/aside.rs`): the shell says of it
+  what it says of one that has ended. Nothing is said while the shell has the terminal, for
+  another may be started there by hand; the words are back once the agent is. The session's
+  file goes on saying that it is to be isolated.
+- New Task asks for one that is isolated, the + menu has a line for each agent that can be
+  (New Codex Tab, Isolated), and a session's file may ask. Which agents can be is
   asked before (`isolation::refused`, by the same rules): the others have the reason there
   instead of a tick.
+- **A plain new tab in the worktree of a task that was begun isolated is isolated too**
+  (`Host::new_agent`), for an agent that has a sandbox. One that has none starts as asked.
 
 ## The agents' bridge
 
@@ -6727,10 +7180,11 @@ elsewhere, beside one that somebody is trying. `overterm-bundle`
 - **It touches nothing of the shipped app's.** Its names are `App::PREVIEW` in
   `overterm-platform`, the one place for them: another name in the menus, folders,
   sockets, a cache and keychain items of its own. Both run beside each other.
-- **It claims nothing.** macOS gives a kind of file, a link or a service to any
-  bundle it has seen that asks for it, so the preview asks for none: no Open
-  With, no `overterm://`, no line in the Finder's menu, no login item. It isn't
-  installed, and nothing tells the system about it.
+- **It claims links of its own and nothing else.** macOS gives a kind of file, a
+  link or a service to any bundle it has seen that asks for it, so the preview
+  asks for `overterm-preview://` alone (Links): no Open With, no `overterm://`,
+  no line in the Finder's menu, no login item. It isn't installed, and nothing
+  that builds or tests it tells the system about it.
 - **What is in it**: the app and the three programs that read files in
   `Contents/MacOS`, which is where the app looks for them; the `overterm` command
   in `Contents/Helpers`, a folder that can be on a `PATH` without the others, and is
@@ -6803,6 +7257,20 @@ it starts, before it reads anything of its own (`taking` in the app).
   one is held here like any change from outside. Overterm's file may have one in it
   that an agent wrote and that nobody has said yes to there.
 
+### The first start there ever was
+
+`first.rs` in the app asks `overterm-onboarding` which start this is, after what
+the shipped app had is taken and before the settings are read. It is the first
+where nothing of Overterm's is here: no settings, keys, session or window's look,
+nothing taken, no session of the shipped app's, and no version remembered in
+`onboarding.json` in the app's own folder. Anything that can't be read counts as
+there. The rest of onboarding isn't here yet, and will ask the same.
+
+A first start sets one thing, once: `notes.agentFolders` is `Branches`, so that
+agents read the notes of branches and no others until the person opens more.
+Whoever had Overterm keeps what holds for them, every folder by default. An
+isolated run is never a first one; a test asks for it.
+
 ## Licences and advisories
 
 `make rust-deny` (CI too) refuses a crate whose licence isn't in `deny.toml`:
@@ -6854,7 +7322,13 @@ and CI fails (`make rust-licenses CHECK=1`) when one is missing or out of date:
 - `pinned/<part>`: what isn't a crate. `pin` is a line that has to stand in
   `pin_file`: a new Ghostty, Zig, Rust or DuckDB asks for its texts to be
   looked at. `group` names its group ("Database" for DuckDB), else it is
-  "Terminal and runtime".
+  "Terminal and runtime". `pinned/excalidraw*` is what `Resources/notes/excalidraw`
+  holds: every npm package in the bundle, its fonts, and the two libraries in it
+  as WebAssembly. Packages of one project under one text are one part, which
+  names them in `packages`; a test compares those names with Excalidraw's lock
+  file, so a package that comes or goes is seen. Radix's packages and
+  `react-remove-scroll-bar` are published without a text: theirs are from the
+  default branch of their repositories, as their `note` says.
 
 cargo-about was tried in its place (0.9.3). For a crate without a text it fills
 in a blank one ("Copyright (c) <year> <copyright holders>"), it shows one

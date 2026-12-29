@@ -33,8 +33,11 @@ use overterm_field::here;
 use overterm_files::{FILES, Files};
 use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, Shown, TabInfo};
-use overterm_kubernetes::{KUBERNETES, Kubernetes, Typed};
-use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
+use overterm_kubernetes::{KUBERNETES, KUBERNETES_RAIL, Kubernetes, KubernetesRail, Typed};
+use overterm_layout::{
+    Aside, FilePlace, Opening, PaneId, SavedAgent, SavedPin, Session, Sidebar, TabId,
+};
+use overterm_notes_view::{GRAPH, GraphPanel, NOTES, NotesPanel, OpenFiles, Written};
 use overterm_overgit::{OVERGIT, Overgit};
 use overterm_platform::Folder;
 use overterm_pullrequests::{PULL_REQUEST, PullRequests};
@@ -42,7 +45,7 @@ use overterm_review::{REVIEW, Review};
 use overterm_settings_page::SETTINGS;
 use overterm_tasks_view::COMPARISON;
 use overterm_terminal::{Named, TerminalPane, TerminalSettings};
-use overterm_terraform_view::{EVERY, EveryRoot, PLAN, Plans, ROOTS, Roots};
+use overterm_terraform_view::{EVERY, EveryRoot, PLAN, Plans, ROOTS, ReviewedRoots, Roots};
 use overterm_usage_view::{Page as UsagePage, USAGE};
 use overterm_window::{
     About, Corner, Entry, Front, Host, Item, Left, MenuItem, Moment, Panel, Recalled, Row, Says,
@@ -60,15 +63,17 @@ use crate::settings::{Changed, Settings};
 use crate::terraform::Pressed;
 
 /// How long a new shell is waited for: a home whose files take longer is slow every day.
-const PATIENCE: Duration = Duration::from_secs(20);
-const MOMENT: Duration = Duration::from_millis(50);
+pub(crate) const PATIENCE: Duration = Duration::from_secs(20);
+pub(crate) const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 27] = [
+pub static PANELS: [&About; 30] = [
     &SETTINGS,
     &FILES,
     &OVERGIT,
     &TAB_LIST,
+    &NOTES,
+    &GRAPH,
     &SESSIONS,
     &INBOX,
     &CHANGES,
@@ -80,6 +85,7 @@ pub static PANELS: [&About; 27] = [
     &ACTIVITY,
     &DISK,
     &KUBERNETES,
+    &KUBERNETES_RAIL,
     &DOCKER,
     &DOCKER_RAIL,
     &DOCKER_SLOT,
@@ -94,9 +100,11 @@ pub static PANELS: [&About; 27] = [
     &USAGE,
 ];
 
-impl Host for Editing {
-    fn terminal(
+impl Editing {
+    /// A terminal, with one more variable from the start.
+    pub(crate) fn terminal_with(
         &self,
+        variable: Option<(String, String)>,
         directory: Option<PathBuf>,
         window: &mut Window,
         cx: &mut App,
@@ -110,6 +118,7 @@ impl Host for Editing {
         }
         let began = directory.clone();
         variables.extend(crate::helpers::path(&self.launch.platform));
+        variables.extend(variable);
         let launch = overterm_terminal::Launch { directory, variables, ..self.launch.clone() };
         let pane = match TerminalPane::open(launch, settings, window, cx) {
             Ok(pane) => pane,
@@ -130,16 +139,49 @@ impl Host for Editing {
         }
         Ok(pane)
     }
+}
 
-    fn new_agent(
+impl Host for Editing {
+    fn terminal(
         &self,
-        agent: Agent,
         directory: Option<PathBuf>,
         window: &mut Window,
         cx: &mut App,
     ) -> Result<Entity<TerminalPane>, String> {
+        self.terminal_with(None, directory, window, cx)
+    }
+
+    fn pinned_terminal(
+        &self,
+        directory: Option<PathBuf>,
+        pin: SavedPin,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<Entity<TerminalPane>, String> {
+        crate::pinned::opens(self, directory, pin, window, cx)
+    }
+
+    fn pin_of(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Option<SavedPin> {
+        self.clusters.read(cx).pin_of(terminal.entity_id())
+    }
+
+    fn new_agent(
+        &self,
+        agent: Agent,
+        is_isolated: bool,
+        directory: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<Entity<TerminalPane>, String> {
+        // In the worktree of a task that was begun isolated, one more is held as its first is.
+        // One that has no sandbox at all stays what the person asked for.
+        let is_isolated = is_isolated
+            || overterm_agents::isolation::offered(agent).is_ok()
+                && directory
+                    .as_ref()
+                    .is_some_and(|it| crate::earlier::is_isolated(&self.began, it));
         let pane = self.terminal(directory, window, cx)?;
-        self.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, false, cx));
+        self.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, is_isolated, cx));
         Ok(pane)
     }
 
@@ -287,16 +329,43 @@ impl Host for Editing {
         );
         let earlier = Rc::new(crate::earlier::Earlier::new(self.clone()));
         let (sessions, session) = overterm_agents_view::earlier(earlier, window, cx);
+        let settings = self.settings.clone();
+        let wishes = move |cx: &App| settings.read(cx).browser();
+        // An isolated run keeps its pages' data in memory: never the person's.
+        let store = if self.launch.platform.is_isolated() { Store::Memory } else { Store::Kept };
+        let readings = self.panes.read(cx).readings().clone();
+        let browser = BrowserPanel::new(wishes, store, window, cx)
+            .with_servers(crate::browsing::servers(readings), cx);
+        let browser = Rc::new(browser);
+        let opens = browser.clone();
         let home = self.launch.platform.folders().path(Folder::Home).to_owned();
+        let clusters = self.clusters.clone();
         let types: overterm_kubernetes::Types =
             Rc::new(move |workspace, typed, window, cx| match typed {
                 Typed::Line(line) => type_in(workspace, home.clone(), line, false, window, cx),
-                Typed::Kubeconfig { value, folder } => {
+                Typed::Address(address) => {
+                    // Elsewhere it goes to the system's own browser.
+                    if overterm_browser_column::can_lay_pages() {
+                        workspace.show_aside(BROWSER.id, window, cx);
+                    }
+                    // The column asks the window which tab is in front.
+                    let opens = opens.clone();
+                    window.defer(cx, move |window, cx| opens.open(&address, window, cx));
+                }
+                Typed::Kubeconfig { value, folder, pin, kubectl } => {
                     let folder = folder.unwrap_or_else(|| home.clone());
-                    set_in(workspace, folder, "KUBECONFIG", value, window, cx);
+                    let then = kubectl.map(|it| ("kubectl", it));
+                    let set = ("KUBECONFIG", value);
+                    if let Some(terminal) = set_in(workspace, folder, set, then, window, cx) {
+                        clusters.update(cx, |it, cx| it.pins(&terminal, *pin, cx));
+                    }
                 }
             });
         let kubernetes = Kubernetes::new(self.clusters.clone(), types, window, cx);
+        let kubernetes_rail = KubernetesRail::new(&kubernetes, &self.launch.processes, cx);
+        let reviews = review.clone();
+        kubernetes_rail
+            .on_review(move |root, source, window, cx| reviews.open(root, source, window, cx), cx);
         let home = self.launch.platform.folders().path(Folder::Home).to_owned();
         let types: overterm_docker_page::Types = Rc::new(move |workspace, typed, window, cx| {
             let folder = typed.folder.unwrap_or_else(|| home.clone());
@@ -320,6 +389,30 @@ impl Host for Editing {
             overterm_docker_page::panels(self.docker.clone(), types, shells, database, window, cx);
         let databases = DatabasePanel::new(self.databases.clone(), window, cx);
         let apis = ApiPanel::new(self.apis.clone(), window, cx);
+        let open = OpenFiles {
+            opens: Rc::new(open_at),
+            changes: Rc::new(change_open),
+            reads: Rc::new(written_in_front),
+            prints: Rc::new(|workspace, to, window, cx| {
+                if let Some(document) = workspace.front_item().and_then(document_of) {
+                    document.update(cx, |it, cx| it.print(to, window, cx));
+                }
+            }),
+            pictures: Rc::new(|workspace, to, window, cx| {
+                if let Some(document) = workspace.front_item().and_then(document_of) {
+                    document.update(cx, |it, cx| it.picture(to, window, cx));
+                }
+            }),
+            turns_live: Rc::new(|workspace, window, cx| {
+                if let Some(document) = workspace.front_item().and_then(document_of) {
+                    document.update(cx, |it, cx| it.turn_live(window, cx));
+                }
+            }),
+        };
+        let notes = NotesPanel::new(self.notes.clone(), open, window, cx);
+        let reviews = review.clone();
+        notes.on_review(move |root, source, window, cx| reviews.open(root, source, window, cx), cx);
+        let graph = GraphPanel::new(&notes, window, cx);
         let around = Rc::new(crate::terraform::Beside(self.settings.clone()));
         let plans = Plans::new(&self.terraform, around, cx);
         let types = Rc::new(
@@ -333,13 +426,9 @@ impl Host for Editing {
         );
         let roots = Roots::new(&self.terraform, &plans, &self.launch.platform, types, cx);
         let every = EveryRoot::new(&self.terraform, &roots, window, cx);
-        let settings = self.settings.clone();
-        let wishes = move |cx: &App| settings.read(cx).browser();
-        // An isolated run keeps its pages' data in memory: never the person's.
-        let store = if self.launch.platform.is_isolated() { Store::Memory } else { Store::Kept };
-        let readings = self.panes.read(cx).readings().clone();
-        let browser = BrowserPanel::new(wishes, store, window, cx)
-            .with_servers(crate::browsing::servers(readings), cx);
+        let (platform, processes) = (&self.launch.platform, &self.launch.processes);
+        let touched = ReviewedRoots::new(&self.terraform, &roots, platform, processes, cx);
+        let review = review.with_section(Rc::new(crate::terraform::InReview(touched)), cx);
         let page = crate::settings::Page {
             settings: self.settings.clone(),
             themes: crate::config::places(&self.launch.platform).themes,
@@ -350,6 +439,8 @@ impl Host for Editing {
             Rc::new(files),
             Rc::new(overgit),
             Rc::new(TabList::new(cx)),
+            Rc::new(notes),
+            Rc::new(graph),
             Rc::new(sessions),
             Rc::new(Inbox::showing(left_behind, cx)),
             Rc::new(changes),
@@ -361,6 +452,7 @@ impl Host for Editing {
             Rc::new(activity),
             Rc::new(disk),
             Rc::new(kubernetes),
+            Rc::new(kubernetes_rail),
             Rc::new(docker),
             Rc::new(docker_rail),
             Rc::new(docker_slot),
@@ -370,7 +462,7 @@ impl Host for Editing {
             Rc::new(every),
             Rc::new(plans),
             Rc::new(browser.page()),
-            Rc::new(browser),
+            browser,
             Rc::new(session),
             Rc::new(usage),
         ]
@@ -395,6 +487,12 @@ impl Host for Editing {
         let agents = self.agents.read(cx);
         let mut says = agents.says_of(terminal);
         says.bar.extend(agents.prompts().read(cx).says_of(terminal));
+        let pinned = self.clusters.read(cx).word_of(terminal.entity_id());
+        if let Some(it) = pinned {
+            // Before all others: where there is no room, those give way.
+            says.card = says.card.or_else(|| Some(it.word.clone()));
+            says.bar.insert(0, it);
+        }
         // The ports last, beside what the tab's mark says.
         says.bar.extend(self.reads.port_words(terminal, cx));
         says
@@ -634,6 +732,7 @@ fn listen(
             let file = document.read(cx).file().to_owned();
             workspace.offer_runnables(&file, window, cx);
         }
+        EditorEvent::Follow(to) => document.update(cx, |it, cx| it.follow(to, window, cx)),
         EditorEvent::Link(address) => cx.open_url(address),
         EditorEvent::HelperPressed => match document.read(cx).press(cx) {
             Some(Pressed::Goes(target)) => {
@@ -692,18 +791,20 @@ pub fn type_in(
 }
 
 /// A new terminal with a variable set in it, in the words of its own shell and once that has
-/// read the person's files, which may set the same one.
+/// read the person's files, which may set the same one. `then` runs there at once: a program
+/// and its words.
 fn set_in(
     workspace: &mut Workspace,
     folder: PathBuf,
-    name: &'static str,
-    value: String,
+    (name, value): (&'static str, String),
+    then: Option<(&'static str, Vec<String>)>,
     window: &mut Window,
     cx: &mut Context<Workspace>,
-) {
+) -> Option<Entity<TerminalPane>> {
     let after = workspace.tabs().selected_id();
     workspace.open_terminal(Some(folder), Opening::Here, after, window, cx);
-    let Some(terminal) = workspace.front_terminal().map(Entity::downgrade) else { return };
+    let opened = workspace.front_terminal()?.clone();
+    let terminal = opened.downgrade();
     cx.spawn_in(window, async move |this, cx| {
         let begun = Instant::now();
         let shell = loop {
@@ -717,7 +818,7 @@ fn set_in(
             }
         };
         let line = match &shell {
-            Some(shell) => variable(shell, name, &value)
+            Some(shell) => set_and_run(shell, name, &value, then.as_ref())
                 .ok_or_else(|| format!("Overterm doesn’t know how {shell} is told")),
             None => Err("no shell started in it".to_owned()),
         };
@@ -733,11 +834,24 @@ fn set_in(
         });
     })
     .detach();
+    Some(opened)
+}
+
+/// One line for both: what comes after the program ends has the variable too.
+fn set_and_run(
+    shell: &str,
+    name: &str,
+    value: &str,
+    then: Option<&(&str, Vec<String>)>,
+) -> Option<String> {
+    let set = variable(shell, name, value)?;
+    let Some((program, words)) = then else { return Some(set) };
+    Some(format!("{set}; {}", Shell::named(shell)?.line(&[], program, words)?))
 }
 
 /// The line that sets a variable for all that `shell` starts after it. None: nobody here
 /// knows how, or it has no way to write the value.
-fn variable(shell: &str, name: &str, value: &str) -> Option<String> {
+pub(crate) fn variable(shell: &str, name: &str, value: &str) -> Option<String> {
     let words = |words: &[&str]| words.iter().map(|it| (*it).to_owned()).collect::<Vec<_>>();
     let shell = Shell::named(shell)?;
     match shell {
@@ -1035,6 +1149,29 @@ pub fn open_window(
 /// A place in another file, or that file: in the tab that has it, whichever
 /// window that is in, or in one of its own beside the one that asks.
 pub fn go_to(target: &Target, here: Option<WindowHandle<Workspace>>, cx: &mut App) {
+    go_to_and(target, here, cx, |document, window, cx| document.go_to(target, window, cx));
+}
+
+/// The same, for the notes' panel, which counts lines from 0.
+/// Opens a file as what it is, in the window that has it, or else the one in front.
+pub fn open_in_front(file: &Path, cx: &mut App) {
+    let front = cx.active_window().and_then(|it| it.downcast::<Workspace>());
+    go_to(&Target::File(file.to_owned()), front, cx);
+}
+
+fn open_at(file: &Path, line: usize, window: &mut Window, cx: &mut App) {
+    let target = Target::Line { file: file.to_owned(), line: line + 1, column: Some(1) };
+    let here = window.window_handle().downcast::<Workspace>();
+    // Which window has it is looked for in all of them, this one too.
+    cx.defer(move |cx| go_to(&target, here, cx));
+}
+
+fn go_to_and(
+    target: &Target,
+    here: Option<WindowHandle<Workspace>>,
+    cx: &mut App,
+    then: impl FnOnce(&mut Document, &mut Window, &mut Context<Document>),
+) {
     // A server may know the file by another name than the person gave.
     let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
     let file = real(target.file());
@@ -1051,9 +1188,66 @@ pub fn go_to(target: &Target, here: Option<WindowHandle<Workspace>>, cx: &mut Ap
         }
         let item = workspace.open_file(target.file(), window, cx);
         if let Some(document) = document_of(&item) {
-            document.update(cx, |document, cx| document.go_to(target, window, cx));
+            document.update(cx, |document, cx| then(document, window, cx));
         }
     });
+}
+
+/// The same, in its reading view: a link in another note's was followed.
+pub fn read_at(
+    file: &Path,
+    anchor: Option<String>,
+    here: Option<WindowHandle<Workspace>>,
+    cx: &mut App,
+) {
+    go_to_and(&Target::File(file.to_owned()), here, cx, |document, window, cx| {
+        document.read_at(anchor, window, cx);
+    });
+}
+
+/// The same, in its text: a link in another note's text was followed.
+pub fn write_at(
+    file: &Path,
+    anchor: Option<String>,
+    here: Option<WindowHandle<Workspace>>,
+    cx: &mut App,
+) {
+    go_to_and(&Target::File(file.to_owned()), here, cx, |document, window, cx| {
+        document.write_at(anchor, window, cx);
+    });
+}
+
+/// The text in front of a window, saved or not, and what is selected of it.
+fn written_in_front(workspace: &Workspace, cx: &App) -> Option<Written> {
+    document_of(workspace.front_item()?)?.read(cx).written(cx)
+}
+
+/// Changes the text of a file as an edit of it where it is open, in whatever window:
+/// each that has changes not saved, or else one. False when it is open in none.
+fn change_open(file: &Path, change: &dyn Fn(&str) -> String, cx: &mut App) -> bool {
+    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    let file = real(file);
+    let mut open = Vec::new();
+    for window in overterm_window::windows(cx) {
+        let _ = window.read_with(cx, |workspace, cx| {
+            let own = workspace.items().filter(|(_, it)| real(&it.file(cx)) == file);
+            let own = own.filter_map(|(_, it)| Some((document_of(it)?, it.is_unsaved(cx))));
+            open.extend(own.map(|(document, is_unsaved)| (window, document, is_unsaved)));
+        });
+    }
+    if open.iter().any(|it| it.2) {
+        open.retain(|it| it.2);
+    } else {
+        open.truncate(1);
+    }
+    let mut is_done = false;
+    for (window, document, _) in open {
+        let changed = window.update(cx, |_, window, cx| {
+            document.update(cx, |it, cx| it.change(change, window, cx))
+        });
+        is_done |= changed.unwrap_or(false);
+    }
+    is_done
 }
 
 /// Whether a file is open in another editor than the one that asks, in

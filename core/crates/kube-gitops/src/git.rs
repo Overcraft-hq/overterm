@@ -5,9 +5,13 @@
 //! written, never as git's patterns, and every option is over before anything of
 //! the cluster's comes. Nothing here fetches.
 
+use std::collections::HashMap;
 use std::fmt;
+use std::path::Path;
 
+use crate::checkout::{Checkout, Remote};
 use crate::path::Inside;
+use crate::repository::Repository;
 
 /// How a commit is called: seven to forty hexadecimal digits, small letters.
 /// Whether there is one, git says ([`Commit::verify`]).
@@ -45,6 +49,11 @@ impl Commit {
     /// Asks git which commit it is; [`Found::of`] reads what comes back.
     pub fn verify(&self) -> Vec<String> {
         verify(self)
+    }
+
+    /// Seven digits of it, as a person reads one.
+    pub fn short(&self) -> &str {
+        &self.0[..7]
     }
 }
 
@@ -144,6 +153,73 @@ pub fn changed(base: &Commit, paths: &[Inside]) -> Option<Vec<String>> {
 /// back. The patterns are ours, so they are read as such.
 pub fn manifests() -> Vec<String> {
     ["ls-files", "-z", "--", "*.yaml", "*.yml"].map(Into::into).into()
+}
+
+/// Asks git where its remotes are: what [`checkout`] reads first.
+pub fn remotes() -> Vec<String> {
+    ["remote", "-v"].map(Into::into).into()
+}
+
+/// Asks git which branch each remote begins with.
+pub fn heads() -> Vec<String> {
+    ["for-each-ref", "--format=%(refname) %(symref)", "refs/remotes/*/HEAD"].map(Into::into).into()
+}
+
+/// Asks git which branch is checked out: it isn't well where that is none.
+pub fn branch() -> Vec<String> {
+    ["symbolic-ref", "--quiet", "--short", "HEAD"].map(Into::into).into()
+}
+
+/// Asks git which commit is checked out; [`Found::of`] reads what comes back. There is none
+/// before the first one is made.
+pub fn head() -> Vec<String> {
+    git(["rev-parse", "--verify", NO_MORE, "HEAD^{commit}"])
+}
+
+/// Asks git for its branches and tags, and where each is: what moves when somebody fetches.
+pub fn refs() -> Vec<String> {
+    let format = "--format=%(objectname) %(refname)";
+    ["for-each-ref", format, "refs/heads", "refs/remotes", "refs/tags"].map(Into::into).into()
+}
+
+/// Asks git for how many commits `from` hasn't, of those that `to` was made from.
+pub fn behind(from: &Commit, to: &Commit) -> Vec<String> {
+    git(["rev-list", "--count", NO_MORE, &format!("{from}..{to}"), "--"])
+}
+
+/// Asks git for how many commits only the one was made from, and how many only the other;
+/// [`sides`] reads what comes back.
+pub fn apart(one: &Commit, other: &Commit) -> Vec<String> {
+    git(["rev-list", "--left-right", "--count", NO_MORE, &format!("{one}...{other}"), "--"])
+}
+
+/// What [`apart`] asked for.
+pub fn sides(output: &str) -> Option<(usize, usize)> {
+    let (one, other) = output.trim().split_once('\t')?;
+    Some((one.parse().ok()?, other.parse().ok()?))
+}
+
+/// The checkout at `root`, by what [`remotes`], [`heads`] and [`branch`] came to. Of an
+/// address only the repository is kept, and not what signs in to it.
+pub fn checkout(root: &Path, remotes: &str, heads: &str, branch: Option<&str>) -> Checkout {
+    let heads: HashMap<&str, &str> = heads
+        .lines()
+        .filter_map(|line| {
+            let (name, to) = line.split_once(' ')?;
+            let name = name.strip_prefix("refs/remotes/")?.strip_suffix("/HEAD")?;
+            Some((name, to.strip_prefix("refs/remotes/")?.strip_prefix(name)?.strip_prefix('/')?))
+        })
+        .collect();
+    let remote = |line: &str| {
+        let (name, address) = line.strip_suffix(" (fetch)")?.split_once('\t')?;
+        Some(Remote {
+            name: name.into(),
+            repository: Repository::of(address)?,
+            default_branch: heads.get(name).map(|it| (*it).to_owned()),
+        })
+    };
+    let branch = branch.map(str::trim).filter(|it| !it.is_empty()).map(Into::into);
+    Checkout { root: root.into(), remotes: remotes.lines().filter_map(remote).collect(), branch }
 }
 
 /// The names [`changed`] or [`manifests`] asked for.

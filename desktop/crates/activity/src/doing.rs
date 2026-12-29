@@ -1027,7 +1027,17 @@ impl Run {
         }
         match step {
             Frees::Stop(_) => {}
-            Frees::StopContainer { .. } | Frees::StopForward { .. } | Frees::Disconnect { .. } => {
+            Frees::StopForward { pid, .. } => {
+                let question = step.question(&row, &now.snapshot).ok_or(No::Asked)?;
+                self.ask(question, true).await?;
+                let hands = self.reads.hands.clone();
+                if self.app(|cx| hands.stop_forward(pid, cx)) {
+                    self.show().await;
+                    return Ok(Some(format!("Stopped the forward on :{port}")));
+                }
+                return Err(No::told(NOT, "The forward ended or was started again meanwhile."));
+            }
+            Frees::StopContainer { .. } | Frees::Disconnect { .. } => {
                 return Err(why(ELSEWHERE.to_owned()));
             }
             _ => return self.by_a_command(&step, &row, &now).await,

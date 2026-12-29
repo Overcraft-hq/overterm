@@ -2,6 +2,8 @@
 
 use std::sync::mpsc;
 
+use overterm_kube::change::Wish;
+use overterm_kube_detail::object::Place;
 use overterm_kube_fake::{Asked, Reply};
 use overterm_resource_list::Lists;
 use overterm_window::Confirmation;
@@ -30,7 +32,7 @@ pub fn has(fake: &Fake, uid: &str, version: &str, replicas: u32) {
     fake.says(SCALED, Some(Reply::json(200, text)));
 }
 
-fn allows(fake: &Fake, is_allowed: bool) {
+pub fn allows(fake: &Fake, is_allowed: bool) {
     let body = format!("{{\"status\": {{\"allowed\": {is_allowed}, \"reason\": \"ask acme\"}}}}");
     fake.takes("POST", REVIEWS, move |_| Some(Reply::json(201, body.clone())));
 }
@@ -43,6 +45,7 @@ impl Stage {
 
     fn on_cart_with(context: &str, options: Options, cx: &mut TestAppContext) -> Self {
         let mut stage = Self::with(options, cx);
+        stage.fake.serves(overterm_kube_fake::api::acme_with_jobs());
         stage.fake.says(CART, Some(object("u-1", "")));
         allows(&stage.fake, true);
         stage.fake.takes("PATCH", CART, |_| Some(Reply::json(200, "{}")));
@@ -118,6 +121,17 @@ fn a_restart_is_asked_and_sent_once(cx: &mut TestAppContext) {
     let doors = stage.doors.lock().unwrap();
     assert_eq!(doors.only, [format!("fake-dev POST {REVIEWS}"), format!("fake-dev PATCH {CART}")]);
     assert_eq!(doors.opened, ["fake-dev"]);
+}
+
+#[gpui::test]
+fn what_a_change_rolls_out_is_followed(cx: &mut TestAppContext) {
+    let options = Options { follows_writes: true, ..options() };
+    let mut stage = Stage::on_cart_with("fake-dev", options, cx);
+    stage.question("r");
+    stage.keys("enter");
+    let says = stage.ends();
+    assert!(says.contains("in fake-dev. Its rollout is followed"), "{says}");
+    assert!(stage.clusters.read_with(&stage.cx, |it, _| it.is_following()));
 }
 
 #[gpui::test]
@@ -831,4 +845,154 @@ fn a_rows_menu_is_for_what_is_selected(cx: &mut TestAppContext) {
     assert_ne!(other.as_ref().name, opened);
     let title = last(&mut stage);
     assert_eq!(title, format!("Delete pod {other}?", other = other.as_ref()));
+}
+
+fn held(kind: &str, name: &str, namespace: &str, spec: &str) -> Reply {
+    let text = format!(
+        "{{\"kind\": \"{kind}\", \"metadata\": {{\"name\": \"{name}\"{namespace}, \"uid\": \"u-9\"}}, \
+         \"spec\": {spec}}}"
+    );
+    Reply::json(200, text)
+}
+
+#[gpui::test]
+fn a_rollout_is_paused_and_resumed_by_one_key(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-prod", cx);
+    let shop = ", \"namespace\": \"shop\"";
+    stage.fake.says(CART, Some(held("Deployment", "cart", shop, "{}")));
+    let asks = stage.question("p");
+    assert_eq!(asks.title, "Pause deployment shop/cart's rollout?");
+    assert!(asks.is_grave && asks.typed.is_none(), "asked on production, and nothing typed");
+    let last = asks.lines.last().unwrap();
+    assert_eq!(last, "Equals: kubectl --context fake-prod -n shop rollout pause deploy/cart");
+    stage.keys("enter");
+    assert_eq!(stage.ends(), "Paused deployment shop/cart's rollout in fake-prod.");
+    stage.fake.says(CART, Some(held("Deployment", "cart", shop, "{\"paused\": true}")));
+    let asks = stage.question("p");
+    assert_eq!((asks.button.as_ref(), stage.sent().len()), ("Resume", 1));
+    stage.keys("escape");
+    // A Deployment is no node.
+    stage.types("u");
+    assert_eq!(stage.says(), "A Deployment has no cordon.");
+}
+
+impl Stage {
+    /// Somebody wants it of the one object of `kind`, by its row's menu.
+    fn wants_one(&mut self, kind: &str, title: &str, name: &str, wish: Wish) -> Confirmation {
+        let page = self.page();
+        let (kind, title, name) = (kind.to_owned(), title.to_owned(), name.to_owned());
+        let ask = |_: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>| {
+            window.defer(cx, move |window, cx| {
+                page.update(cx, |it, cx| {
+                    let kinds = it.looks.as_ref().unwrap().discovery.as_ref().unwrap().kinds();
+                    let kind = kinds.iter().find(|it| it.kind.to_string() == kind).unwrap();
+                    let namespace = kind.kind.namespaced.then_some("shop");
+                    let place = Place::new(kind.kind.clone(), &title, namespace, &name);
+                    it.wants_of(wish, vec![place], window, cx);
+                });
+            });
+        };
+        let window = self.window;
+        window.update(&mut self.cx, ask).unwrap();
+        self.until("it asks", |it| it.asks().is_some());
+        self.asks().unwrap()
+    }
+}
+
+#[gpui::test]
+fn a_node_and_a_schedule_are_held_as_kubectl_does(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    let nightly = "/apis/batch/v1/namespaces/shop/cronjobs/nightly";
+    let node = "/api/v1/nodes/one";
+    let shop = ", \"namespace\": \"shop\"";
+    stage.fake.says(nightly, Some(held("CronJob", "nightly", shop, "{\"suspend\": true}")));
+    stage.fake.says(node, Some(held("Node", "one", "", "{}")));
+    for path in [nightly, node] {
+        stage.fake.takes("PATCH", path, |_| Some(Reply::json(200, "{}")));
+    }
+    let asks = stage.wants_one("cronjobs.batch", "CronJob", "nightly", Wish::Pause);
+    let line = "Equals: kubectl --context fake-dev -n shop patch cj nightly --type=merge -p \
+                '{\"spec\":{\"suspend\":false}}'";
+    assert_eq!(asks.lines.last().unwrap(), line);
+    stage.keys("enter");
+    assert_eq!(stage.ends(), "Resumed cronjob shop/nightly's schedule in fake-dev.");
+    let asks = stage.wants_one("nodes", "Node", "one", Wish::Cordon);
+    assert_eq!(asks.lines.last().unwrap(), "Equals: kubectl --context fake-dev cordon one");
+    stage.keys("enter");
+    let says = "Cordoned node one in fake-dev: no new pod is scheduled on it.";
+    assert_eq!(stage.ends(), says);
+}
+
+#[gpui::test]
+fn a_schedule_is_triggered(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    let shop = ", \"namespace\": \"shop\"";
+    let spec = "{\"jobTemplate\": {\"spec\": {}}}";
+    let nightly = "/apis/batch/v1/namespaces/shop/cronjobs/nightly";
+    stage.fake.says(nightly, Some(held("CronJob", "nightly", shop, spec)));
+    let jobs = "/apis/batch/v1/namespaces/shop/jobs";
+    stage.fake.takes("POST", jobs, |_| Some(Reply::json(201, "{}")));
+    let asks = stage.wants_one("cronjobs.batch", "CronJob", "nightly", Wish::Trigger);
+    assert_eq!(asks.title, "Trigger cronjob shop/nightly now?");
+    let last = asks.lines.last().unwrap();
+    let begins = "Equals: kubectl --context fake-dev -n shop create job nightly-manual-";
+    assert!(last.starts_with(begins) && last.ends_with(" --from=cronjob/nightly"), "{last}");
+    stage.keys("enter");
+    let says = stage.ends();
+    assert!(says.starts_with("Triggered cronjob shop/nightly in fake-dev: job shop/"), "{says}");
+    assert_eq!(stage.asked(&format!("{jobs}?fieldManager=overterm")), 1);
+}
+
+const NAMESPACES: &str = "/api/v1/namespaces";
+
+#[gpui::test]
+fn a_namespace_is_made_by_its_name(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    stage.fake.says("/api/v1/namespaces/team-a", Some(Reply::json(404, "{}")));
+    stage.fake.takes("POST", NAMESPACES, |_| Some(Reply::json(201, "{}")));
+    let why = |stage: &mut Stage| {
+        stage.update(|it, _, _| match &it.over {
+            Some(Over::Asks { why, .. }) => why.clone(),
+            _ => None,
+        })
+    };
+    stage.types("N");
+    stage.types("Team A");
+    stage.keys("enter");
+    assert!(why(&mut stage).unwrap().starts_with("A namespace is named"));
+    stage.keys("escape");
+    stage.types("N");
+    stage.types("team-a");
+    stage.keys("enter");
+    stage.until("it asks", |it| it.asks().is_some());
+    let asks = stage.asks().unwrap();
+    assert_eq!((&*asks.title, &*asks.button), ("Create namespace team-a?", "Create"));
+    let line = "Equals: kubectl --context fake-dev create namespace team-a";
+    assert_eq!(asks.lines.last().unwrap(), line);
+    assert!(asks.typed.is_none() && !asks.is_destructive);
+    assert_eq!(stage.asked("/api/v1/namespaces?fieldManager"), 0);
+    stage.keys("enter");
+    assert_eq!(stage.ends(), "Made namespace team-a in fake-dev.");
+    assert_eq!(stage.asked("/api/v1/namespaces?fieldManager=overterm"), 1);
+}
+
+#[gpui::test]
+fn a_namespace_that_is_there_isnt_made_again(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    let there = held("Namespace", "team-a", "", "{}");
+    stage.fake.says("/api/v1/namespaces/team-a", Some(there));
+    stage.types("N");
+    stage.types("team-a");
+    stage.keys("enter");
+    let says = "namespace team-a is there already: nothing to create.";
+    stage.until("it is said", |it| it.says() == says);
+    // One that came between the question and the yes.
+    stage.fake.says("/api/v1/namespaces/team-a", Some(Reply::json(404, "{}")));
+    stage.fake.takes("POST", NAMESPACES, |_| Some(Reply::json(409, "{}")));
+    stage.types("N");
+    stage.types("team-a");
+    stage.keys("enter");
+    stage.until("it asks", |it| it.asks().is_some());
+    stage.keys("enter");
+    assert_eq!(stage.ends(), "namespace team-a is there already in fake-dev: nothing was made.");
 }

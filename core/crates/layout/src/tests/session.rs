@@ -242,3 +242,41 @@ fn each_agent_is_its_panes() {
     let all: Vec<_> = session.agents_mut().map(of).collect();
     assert_eq!(all, [("/a".into(), "codex".into()), ("/b/web".into(), "claude".into())]);
 }
+
+#[test]
+fn each_pane_keeps_the_cluster_it_went_to() {
+    let pin = |name: &str| {
+        format!(
+            r#"{{"cluster":"c","context":"{name}","displayName":"{name}","isProduction":false,
+            "kubeconfigs":["/home/.kube/config"],"namespace":"shop","user":"u"}}"#
+        )
+    };
+    let split = r#""panes":{"split":{"axis":"horizontal","ratio":0.5,
+        "first":{"pane":{}},"second":{"pane":{}}}}"#;
+    let session = read(&format!(
+        r#"{{"tabs":[
+        {{"isPinned":false,"kubeContext":{one}}},
+        {{"isPinned":false,{split},"paneKubeContexts":[null,{two}]}},
+        {{"isPinned":false}}]}}"#,
+        one = pin("one"),
+        two = pin("two")
+    ));
+    let names = |session: &Session| -> Vec<Option<String>> {
+        opened(session).1.into_iter().map(|it| it.1.pin.map(|it| it.context)).collect()
+    };
+    let wanted = [Some("one".to_owned()), None, Some("two".to_owned()), None];
+    assert_eq!(names(&session), wanted);
+    let mut kept = again(&session);
+    kept.selected_index = None;
+    // Which of them has the keyboard wasn't said.
+    kept.tabs[1].focused_pane = None;
+    assert_eq!(kept, session);
+    // Of a file from before panes had their own it is the tab's, for each.
+    let older = format!(r#"{{"tabs":[{{{split},"kubeContext":{}}}]}}"#, pin("one"));
+    assert_eq!(names(&read(&older)), [Some("one".to_owned()), Some("one".to_owned())]);
+    // The Swift app gives the whole file up where one of these isn't there.
+    let written = serde_json::to_value(&kept.tabs[0].kube_context).unwrap();
+    for key in ["context", "cluster", "user", "displayName", "isProduction", "kubeconfigs"] {
+        assert!(written.get(key).is_some(), "{key}");
+    }
+}
