@@ -8,7 +8,7 @@
 
 use std::ops::Range;
 
-use crate::code::{Fences, Line as Fence};
+use crate::code::{Fences, Line as Fence, unquoted};
 use crate::parser;
 
 const BLANK: [char; 2] = [' ', '\t'];
@@ -74,6 +74,9 @@ pub enum To {
 pub struct Line {
     /// Without its ending.
     pub range: Range<usize>,
+    /// The lines that are written out together: this one, or all that a comment
+    /// is over, which nobody could edit a line at a time.
+    pub together: Range<usize>,
     /// A later one is over the earlier.
     pub styles: Vec<(Range<usize>, Style)>,
     /// In the text's order, none in another.
@@ -82,29 +85,60 @@ pub struct Line {
 }
 
 impl Line {
-    /// Whether one of the selections is on it, at its end too.
+    /// Whether one of the selections is on it, at its end too, or on another of
+    /// those that are written out with it.
     pub fn is_touched(&self, selections: &[Range<usize>]) -> bool {
-        selections.iter().any(|it| it.start <= self.range.end && it.end >= self.range.start)
+        selections.iter().any(|it| it.start <= self.together.end && it.end >= self.together.start)
     }
 }
 
 /// The lines that have something to draw, in order.
 pub fn read(text: &str) -> Vec<Line> {
-    let mut lines = Vec::new();
+    let mut lines: Vec<Line> = Vec::new();
     let mut fences = Fences::default();
+    // A comment from a line above, to where its closing sign ends.
+    let mut comment: Option<usize> = None;
     let mut at = parser::front_matter(text).map_or(0, |(_, end)| end);
     for whole in text[at..].split_inclusive('\n') {
         let line = whole.trim_end_matches(['\n', '\r']);
         let range = at..at + line.len();
         at += whole.len();
-        let mut read = Line { range: range.clone(), ..Line::default() };
-        match fences.line(line) {
-            Fence::Opening | Fence::Closing => read.styles.push((range, Style::Muted)),
-            Fence::Inside => {}
-            Fence::Text | Fence::After if line.len() > LONGEST => {}
-            Fence::Text | Fence::After => {
-                Reading { line, start: range.start, read: &mut read, taken: Vec::new() }.whole();
+        let mut read = Line { range: range.clone(), together: range.clone(), ..Line::default() };
+        let after = (at, &text[at..]);
+        let reading =
+            Reading { line, start: range.start, after, read: &mut read, taken: Vec::new() };
+        let opened = if let Some(end) = comment.take() {
+            // No block of code begins in it, nor anything else.
+            if end > range.end {
+                reading.unseen();
+                comment = Some(end);
+                None
+            } else {
+                reading.after_comment(end - range.start)
             }
+        } else {
+            match fences.line(line) {
+                Fence::Opening | Fence::Closing => {
+                    read.styles.push((range.clone(), Style::Muted));
+                    None
+                }
+                Fence::Inside => None,
+                Fence::Text | Fence::After if line.len() > LONGEST => None,
+                Fence::Text | Fence::After => reading.whole(),
+            }
+        };
+        if let Some(end) = opened {
+            let rest = &text[end..];
+            let last = end + rest.lines().next().map_or(0, str::len);
+            let first = lines.last().filter(|it| it.together.end >= range.start);
+            read.together = first.map_or(range.start, |it| it.together.start)..last;
+            let before = lines.iter_mut().rev();
+            for line in before.take_while(|it| it.together.start == read.together.start) {
+                line.together.end = last;
+            }
+            comment = Some(end);
+        } else if let Some(first) = lines.last().filter(|it| it.together.end >= range.end) {
+            read.together = first.together.clone();
         }
         if !(read.styles.is_empty() && read.markup.is_empty()) {
             read.markup.sort_by_key(|it| it.range.start);
@@ -118,6 +152,8 @@ struct Reading<'a> {
     line: &'a str,
     /// Where it starts in the text.
     start: usize,
+    /// The text under it, and where that starts.
+    after: (usize, &'a str),
     read: &'a mut Line,
     /// What is read already, in the line's bytes: nothing else is looked for
     /// there.
@@ -146,12 +182,30 @@ impl Reading<'_> {
         self.taken.iter().all(|it| it.end <= range.start || range.end <= it.start)
     }
 
-    fn whole(mut self) {
+    /// A line that a comment is over: the bars of a quote stay.
+    fn unseen(mut self) {
+        let at = self.quote();
+        if at < self.line.len() {
+            self.markup(at..self.line.len(), Shows::Nothing);
+        }
+    }
+
+    /// A line that a comment from above ends on, at `end`. Where one that opens
+    /// after it ends.
+    fn after_comment(mut self, end: usize) -> Option<usize> {
+        let at = self.quote();
+        self.markup(at..end, Shows::Nothing);
+        if self.line.len() > LONGEST { None } else { self.inline(end) }
+    }
+
+    /// Where a comment ends that opens here and goes on under the line.
+    fn whole(mut self) -> Option<usize> {
         let end = self.line.len();
         let mut at = self.quote();
         let rest = &self.line[at..];
         if is_rule(rest) {
-            return self.markup(at..end, Shows::Rule);
+            self.markup(at..end, Shows::Rule);
+            return None;
         }
         if let Some(marks) = heading(rest) {
             self.style(at..end, Style::Heading);
@@ -160,7 +214,7 @@ impl Reading<'_> {
         } else {
             at = self.item(at);
         }
-        self.inline(at);
+        self.inline(at)
     }
 
     /// The `>`s before a line, and the kind of a callout.
@@ -231,9 +285,9 @@ impl Reading<'_> {
 
     /// What is in the words, from the strongest: nothing is looked for in what
     /// one of them took.
-    fn inline(&mut self, from: usize) {
+    fn inline(&mut self, from: usize) -> Option<usize> {
         self.code(from);
-        self.comments(from);
+        let opened = self.comments(from);
         self.links(from);
         self.addresses(from);
         self.tags(from);
@@ -242,6 +296,7 @@ impl Reading<'_> {
             self.pairs(from, mark, style);
         }
         self.emphasis(from);
+        opened
     }
 
     fn code(&mut self, from: usize) {
@@ -254,14 +309,50 @@ impl Reading<'_> {
         }
     }
 
-    /// `%%unseen%%`, on one line.
-    fn comments(&mut self, from: usize) {
+    /// `%%unseen%%`; and where one ends that is over the lines under this one too.
+    fn comments(&mut self, from: usize) -> Option<usize> {
         while let Some(range) = self.pair(from, "%%", |_| true) {
-            let (start, end) = (self.start + range.start, self.start + range.end);
-            // Code in it isn't seen either.
-            self.read.markup.retain(|it| it.range.end <= start || end <= it.range.start);
-            self.markup(range, Shows::Nothing);
+            self.comment(range);
         }
+        let is_sign = |at: &usize| self.is_free(&(*at..at + 2)) && !is_escaped(self.line, *at);
+        let signs = self.line[from..].match_indices("%%").map(|(at, _)| from + at);
+        let open = signs.into_iter().find(is_sign)?;
+        let end = self.closes(open)?;
+        self.comment(open..self.line.len());
+        Some(end)
+    }
+
+    fn comment(&mut self, range: Range<usize>) {
+        let (start, end) = (self.start + range.start, self.start + range.end);
+        // Code in it isn't seen either.
+        self.read.markup.retain(|it| it.range.end <= start || end <= it.range.start);
+        self.markup(range, Shows::Nothing);
+    }
+
+    /// Where the comment that opens at `open` ends in the lines under it, as the
+    /// reading view has it: one that begins its line has all up to its closing
+    /// sign, in a quote what is in the quote; one in words, only what goes on
+    /// with these. One that is never closed is none.
+    fn closes(&self, open: usize) -> Option<usize> {
+        let is_first = unquoted(&self.line[..open]).is_empty();
+        let is_quoted = self.line.trim_start().starts_with('>');
+        let (mut at, under) = self.after;
+        for whole in under.split_inclusive('\n') {
+            let line = whole.trim_end_matches(['\n', '\r']);
+            let is_out = if is_first {
+                is_quoted && !line.trim_start().starts_with('>')
+            } else {
+                begins(line)
+            };
+            if is_out {
+                return None;
+            }
+            if let Some(found) = line.find("%%") {
+                return Some(at + found + 2);
+            }
+            at += whole.len();
+        }
+        None
     }
 
     fn links(&mut self, from: usize) {
@@ -518,6 +609,15 @@ impl Reading<'_> {
     }
 }
 
+/// Whether a line is no more of the words above it.
+fn begins(line: &str) -> bool {
+    let words = line.trim_start_matches(BLANK);
+    let number = words.trim_start_matches(|char: char| char.is_ascii_digit());
+    words.is_empty()
+        || words.starts_with(['#', '>', '-', '*', '+', '|', '`', '~'])
+        || number.len() < words.len() && number.starts_with(['.', ')'])
+}
+
 fn anchored(named: &str) -> (&str, Option<String>) {
     match named.split_once('#') {
         Some((target, anchor)) => (target, Some(anchor.trim().to_owned())),
@@ -612,6 +712,34 @@ mod tests {
     }
 
     #[test]
+    fn a_comment_over_lines_is_not_seen() {
+        for (text, clean) in [
+            ("a\n%%\nnot **so**\n\n```\n- [ ] x\n%%\n**b**", "a\n\n\n\n\n\n\nb"),
+            ("%% one\r\ntwo %% **b** %% c\nd %% e", "\r\n b \n e"),
+            ("so %% one\ntwo %% **b**", "so \n b"),
+            ("- %% one\n  two %% b", "• \n b"),
+            ("> %%\n> one\n> %%\n> b", "|\n|\n|\n|b"),
+            // Never closed; or by another line's words, or outside its quote.
+            ("%%\n**b**", "%%\nb"),
+            ("- 100%% a\n- 200%% b", "• 100%% a\n• 200%% b"),
+            ("so %% a\n\nb %% c", "so %% a\n\nb %% c"),
+            ("> %%\n\n%% b", "|%%\n\n%% b"),
+            ("```\n%%\n```\n**b** %%", "```\n%%\n```\nb %%"),
+            ("`%%`\n%%", "%%\n%%"),
+        ] {
+            assert_eq!(seen(text, &[]), clean, "{text}");
+        }
+        // All of it is written out for whoever is in it, also on its empty line.
+        let text = "**a**\n%% one\n\ntwo %% %% c\nd %%\n**b**";
+        for place in [6, 13, 15, text.len() - 7] {
+            let caret = place..place;
+            let shown = seen(text, slice::from_ref(&caret));
+            assert_eq!(shown, "a\n%% one\n\ntwo %% %% c\nd %%\nb", "{place}");
+        }
+        assert_eq!(seen(text, slice::from_ref(&(0..0))), "**a**\n\n\n \n\nb");
+    }
+
+    #[test]
     fn lists_quotes_and_rules_are_drawn() {
         let text = "- one\n  * two\n- [ ] open\n- [x] done\n1. first\n2) [x] second\n> said\n> > again\n> [!note]- A title\n***\n- - -\n-not\n-";
         let clean = "• one\n  • two\n[ ] open\n[done] done\n1. first\n2) [done] second\n|said\n||again\n|A title\n----\n----\n-not\n-";
@@ -697,8 +825,13 @@ mod tests {
         #[test]
         fn it_holds_for_any_text(text in "([-*_`~=%$#>! \\[\\]()|\\\\a-c0-1é\r\n]|https://|\\[\\[|\\]\\]|- \\[ \\] ){0,60}") {
             let mut last = 0;
+            let mut group = 0..0;
             for line in read(&text) {
                 prop_assert!(line.range.start >= last);
+                let together = line.together.clone();
+                prop_assert!(together.start <= line.range.start && line.range.end <= together.end);
+                prop_assert!(together == group || together.start >= group.end, "{line:?}");
+                group = together;
                 for Markup { range, .. } in &line.markup {
                     prop_assert!(range.start >= last && range.start < range.end, "{line:?}");
                     prop_assert!(range.end <= line.range.end);

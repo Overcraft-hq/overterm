@@ -1412,11 +1412,12 @@ what is changed in it, and how it goes to a newer version).
     back to or it is saved.
 - **A note can be in Live Preview** (`live.rs`, `EditorPane::set_live_preview`): its
   text drawn as what it says, and as it is written on the lines where a caret or a
-  selection is. What is drawn how is the notes' core's (`overterm_notes::live`), from
-  the whole text at every edit; the view conceals the markup and has the rest as
-  decorations.
+  selection is, or on all the lines of a comment that one is in. What is drawn how is
+  the notes' core's (`overterm_notes::live`), from the whole text at every edit; the
+  view conceals the markup and has the rest as decorations.
   - The text is never another, so a copy, a search, an undo and what an input method
-    composes are of what is written, and a row breaks where what is seen does.
+    composes are of what is written, and a row breaks where what is seen does. A match
+    in what isn't seen is seen once it is gone to.
   - It is told to the view with the edit or the caret's move itself: no frame has the
     line as it was. While the mouse's button is down nothing changes, or the letters
     would move away under the pointer.
@@ -3262,7 +3263,9 @@ Swift app where that is silent.
 
 - **`live` says how a line is drawn in Live Preview**: which bytes of it are markup and
   what stands in their place, its styles, and where its links go. A code block and the
-  properties are left as they are.
+  properties are left as they are. A comment may be over several lines, by the reading
+  view's rule: one that begins its line has all up to its closing sign, one within words
+  what goes on with them.
 
 The panel, the reading view and the agents' tools are the desktop's, below.
 
@@ -3342,6 +3345,15 @@ temporary folder. No test and no measurement opens a person's vault.
 - **A base opens as what it lists** (`base.html`, in the same `Reader`), run over
   the vault from its text as the editor has it, and anew when a note changes; its
   text is a press away. Nothing here writes one. A row opens its note.
+- **A canvas opens as its cards** (`canvas.html`, in the same `Reader`), on a plane that
+  is dragged, scrolled and pinched; its text, which is JSON, is a press away. Each card's
+  Markdown is a note's own payload (`Drawing::canvas`), so its links and embeds mean what
+  they mean in a note. A card of a note, a picture or a PDF opens that file, a link card
+  its address, which is shown and never fetched. It is drawn anew when its text or a note
+  on it changes, and stays where one was looking. What isn't JSON Canvas is said to be
+  none. As in the Swift app it is only read: no card is moved, nothing here writes one,
+  and a rename says which canvases still name the old path. 5,000 cards are drawn, 200 of
+  them with what their note says.
 - **The graph is a view of its own at the right** (`graph.rs`, `graph_view.rs`), of the
   vault that the panel shows: the note in front and what is up to three links away, or
   the whole vault. The core lays it out off the interface's thread, and anew only when a
@@ -3379,10 +3391,11 @@ temporary folder. No test and no measurement opens a person's vault.
 
 `tests/page.rs` runs the real page in a web view that is never shown: it draws a
 note, an embed, a diagram, a formula and a picture, runs nothing that the note
-brings, says what is pressed, and goes on paper as a PDF.
+brings, says what is pressed, and goes on paper as a PDF. A base's page and a canvas's
+are asked the same way.
 
-Not here yet: a link in Live Preview to a line of the checkout's code, canvases, drawings (a drawing that is
-embedded too) and `notes_draw`.
+Not here yet: a link in Live Preview to a line of the checkout's code, drawings (one that is embedded, or on
+a canvas, too: its card has its name) and `notes_draw`.
 
 ## A cluster's lists
 

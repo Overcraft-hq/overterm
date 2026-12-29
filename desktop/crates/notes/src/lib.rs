@@ -44,6 +44,7 @@ mod keeping;
 mod links;
 mod lower;
 mod panel;
+mod plane;
 mod quick;
 mod reader;
 mod remote;

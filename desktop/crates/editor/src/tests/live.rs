@@ -12,6 +12,7 @@ use overterm_notes::live;
 use overterm_syntax::Language;
 
 use super::changes::dispatch;
+use super::finding::{count, find, settle};
 use super::folding::hidden;
 use super::{of_text, select, shown};
 use crate::{EditorEvent, EditorPane, NoteLink, Options};
@@ -261,6 +262,41 @@ fn a_narrow_window_a_fold_and_a_search_go_on(cx: &mut TestAppContext) {
     agrees(&pane, cx, "folded");
     dispatch("editor.unfoldAll", cx);
     assert_eq!(rows(cx), away);
+}
+
+/// The bar finds what is written, and a match that is hidden, wholly or in part,
+/// is seen once it is gone to.
+#[gpui::test]
+fn a_match_in_hidden_markup_is_seen(cx: &mut TestAppContext) {
+    let text = "a **bold** word\n[plan](far/bold.md)\n%%\n\nold **bold** one\n%%\n*end*\n";
+    let (pane, cx) = note(text, cx);
+    let clean = "a bold word\nplan\n\n\n\n\nend\n";
+    assert_eq!(drawn(&pane, cx), clean);
+    select(&pane, &[0..0], cx);
+    find(&pane, "bold", cx);
+    assert_eq!(count(&pane, cx), "1/3");
+    assert_eq!(drawn(&pane, cx), clean.replacen("a bold", "a **bold**", 1));
+    // In a link's address, which nobody sees; then in a comment over lines.
+    cx.simulate_keystrokes("enter");
+    assert!(shown(&pane, cx).contains("[plan](far/«bold».md)"));
+    assert_eq!(drawn(&pane, cx), clean.replacen("plan", "[plan](far/bold.md)", 1));
+    cx.simulate_keystrokes("enter");
+    let comment = "%%\n\nold **bold** one\n%%";
+    assert_eq!(drawn(&pane, cx), clean.replacen("\n\n\n\n\n", &format!("\n{comment}\n"), 1));
+    // Across the markup and the words, in the letters of the text.
+    cx.simulate_keystrokes("escape");
+    select(&pane, &[text.len()..text.len()], cx);
+    assert_eq!(drawn(&pane, cx), clean);
+    find(&pane, "a **b", cx);
+    settle(cx);
+    assert!(shown(&pane, cx).starts_with("«a **b»old**"));
+    assert!(drawn(&pane, cx).starts_with("a **bold** word\nplan"));
+    agrees(&pane, cx, "found");
+    cx.simulate_keystrokes("escape");
+    // Two in one comment, the second to the line under it.
+    let (first, second) = (text.find("%%").unwrap(), text.find("old **").unwrap());
+    select(&pane, &[first..first, second..text.find("*end").unwrap()], cx);
+    agrees(&pane, cx, "two in one");
 }
 
 /// It is drawn so in the next window too, and a long text only as it is

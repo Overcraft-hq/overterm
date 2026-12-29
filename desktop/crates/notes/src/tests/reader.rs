@@ -259,6 +259,53 @@ fn one_that_is_closed_reads_the_vault_no_more(cx: &mut TestAppContext) {
     assert_eq!(shown(&stage), 1);
 }
 
+/// Its cards, drawn again when a note on one changes; it is read and never written.
+#[gpui::test]
+fn a_canvas_is_its_cards(cx: &mut TestAppContext) {
+    const CANVAS: &str = r##"{"mine":1,"nodes":[
+        {"id":"n","type":"file","file":"Work/One.md","subpath":"#Two","x":0,"y":0,"width":9,"height":9},
+        {"id":"l","type":"link","url":"https://a.test/","x":0,"y":0,"width":9,"height":9}],"edges":[]}"##;
+    let files = [("Boards/All.canvas", CANVAS), ("Work/One.md", "# Two\nwords"), ("a.pdf", "")];
+    let mut it = Reading::new(cx, &files, "Boards/All.canvas");
+    it.with(|it, window, cx| {
+        bind_keys(cx);
+        it.set_text(CANVAS, cx);
+        it.set_hidden(false, window, cx);
+        window.focus(&it.focus, cx);
+    });
+    it.hear(r#"{"ready":true}"#);
+    let drawn = it.until_run("OT.canvas(");
+    assert!(drawn.contains("# Two\\nwords"), "{drawn}");
+    // A place in it is no note's.
+    it.with(|it, _, cx| it.go_to("Two", cx));
+    it.hear(r#"{"rendered":true,"canvas":2}"#);
+    assert!(!it.with(|it, _, _| it.ran.iter().any(|it| it.contains("scrollTo"))));
+    let top = it.stage.top().to_owned();
+    it.hear(r#"{"openFile":"Work/One.md","anchor":"Two","newTab":false}"#);
+    let file = top.join("Work/One.md");
+    assert_eq!(it.told(), [ReaderEvent::Read { file, anchor: Some("Two".into()) }]);
+    it.hear(r#"{"openFile":"a.pdf","anchor":"page=2","newTab":false}"#);
+    assert_eq!(it.told(), [ReaderEvent::Open(top.join("a.pdf"))]);
+    it.hear(r#"{"external":"https://a.test/"}"#);
+    assert_eq!(it.window.opened_url().as_deref(), Some("https://a.test/"));
+    it.hear(r#"{"toggleTask":0}"#);
+    assert_eq!((it.told(), it.failed()), (vec![], None));
+    // Nor does the page's search go over it.
+    it.window.simulate_keystrokes(if cfg!(target_os = "macos") { "cmd-f" } else { "ctrl-f" });
+    assert!(it.with(|it, _, _| it.finding.is_none()));
+
+    put(&top, "Work/One.md", "# Two\nother words");
+    it.until_run("other words");
+    it.with(|it, _, cx| it.set_text("{", cx));
+    let is_unread = |it: &mut Reading| it.with(|it, _, _| it.is_unread());
+    let reader = it.reader.clone();
+    it.stage.until("no canvas", |it| reader.read_with(&it.cx, |it, _| it.is_unread()));
+    it.with(|it, _, cx| it.set_text("", cx));
+    it.until_run(r#""nodes":[]"#);
+    assert!(!is_unread(&mut it));
+    assert_eq!(it.stage.says("Boards/All.canvas"), CANVAS);
+}
+
 #[gpui::test]
 fn a_base_is_what_it_lists(cx: &mut TestAppContext) {
     const BASE: &str = "filters: file.folder == \"Work\"\nviews:\n  - type: table\n    name: All\n    order: [file.name, status]\n";

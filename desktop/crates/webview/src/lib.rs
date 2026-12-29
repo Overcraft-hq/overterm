@@ -170,6 +170,8 @@ pub struct Own {
     pub said: UnboundedSender<String>,
     /// Whether the page goes there. Asked of every navigation, the first too.
     pub goes: Rc<dyn Fn(&Going) -> bool>,
+    /// The system enlarges it by a pinch. Not one that has its own way to.
+    pub is_enlarged: bool,
 }
 
 /// A file a page of [`Own`] asked for.

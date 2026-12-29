@@ -16,6 +16,8 @@ use crate::render::SCHEME;
 pub const PAGE: &str = "overterm-note://app/reader.html";
 /// A base's own.
 pub const BASE: &str = "overterm-note://app/base.html";
+/// A canvas's.
+pub const CANVAS: &str = "overterm-note://app/canvas.html";
 
 /// The page's scripts, in the program where a page can be laid: 3 MB of them.
 #[cfg(target_os = "macos")]
@@ -35,6 +37,9 @@ fn bundled(path: &str) -> Option<&'static [u8]> {
         "base.html",
         "base.css",
         "base.js",
+        "canvas.html",
+        "canvas.css",
+        "canvas.js",
         "vendor/markdown-it.min.js",
         "vendor/markdown-it-footnote.min.js",
         "vendor/purify.min.js",

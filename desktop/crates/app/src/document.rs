@@ -58,7 +58,7 @@ pub struct Document {
     kind: Option<Preview>,
     preview: Option<Entity<PreviewPane>>,
     notes: Entity<Notes>,
-    /// It is a note or a base of a vault that is open: it has a reading view.
+    /// It is a note, a base or a canvas of a vault that is open: it has a reading view.
     is_note: bool,
     reader: Option<Entity<Reader>>,
     reads: Option<Subscription>,
@@ -101,8 +101,8 @@ impl Document {
                 document.kind = kind;
                 document.is_note = document.notes.read(cx).is_note(&document.file, cx);
                 document.show(!kind.is_some_and(|kind| kind.is_first()), window, cx);
-                if document.notes.read(cx).is_base(&document.file, cx) {
-                    // What it lists is made of its text, which is there then.
+                if document.notes.read(cx).is_drawn_first(&document.file, cx) {
+                    // What it shows is made of its text, which is there then.
                     document.show(false, window, cx);
                 }
                 if let Some(was) = document.was.take() {
@@ -311,7 +311,7 @@ impl Document {
     /// Whether its text is drawn as what it says: a note's only.
     fn draws_live(&self, cx: &App) -> bool {
         self.is_note
-            && !self.notes.read(cx).is_base(&self.file, cx)
+            && !self.notes.read(cx).is_drawn_first(&self.file, cx)
             && self.is_live.unwrap_or_else(|| self.preferred.read(cx).is_on("notes.livePreview"))
     }
 

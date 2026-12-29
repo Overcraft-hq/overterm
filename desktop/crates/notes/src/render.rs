@@ -1,6 +1,7 @@
 //! What the reading view's page is handed for a note (`reader.js`): its text,
 //! its properties, and what every link in it and in the notes it embeds means.
-//! The page only draws. Pure but for the notes it is given to read.
+//! The page only draws; a canvas's page (`canvas.js`) is handed its cards so, each a
+//! note of its own. Pure but for the notes it is given to read.
 
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
@@ -8,7 +9,7 @@ use std::sync::Arc;
 use gpui::{Hsla, Rgba};
 use jiff::ZonedDateTime;
 use overterm_notes::base::{Cover, Drawn, Run, State, Table};
-use overterm_notes::canvas::Color;
+use overterm_notes::canvas::{self, Canvas, Card, Color, Side, Style};
 use overterm_notes::index::Index;
 use overterm_notes::links::Resolver;
 use overterm_notes::parser::{self, Link, Note};
@@ -20,6 +21,12 @@ use serde_json::{Map, Value, json};
 pub const SCHEME: &str = "overterm-note";
 /// Notes in notes in notes are shown so deep.
 const DEEPEST: usize = 3;
+/// A canvas's cards after these aren't drawn, and the page says how many.
+const CARDS: usize = 5_000;
+/// So many of its cards show what their note says, the others its name.
+const NOTE_CARDS: usize = 200;
+/// Such a card's note is cut here, in letters.
+const LONGEST_CARD: usize = 50_000;
 
 /// How the page looks.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -51,13 +58,14 @@ pub struct Drawing<'a> {
 }
 
 impl Drawing<'_> {
-    /// The script that has the page draw it.
-    pub fn script(&self) -> String {
+    /// The script that has the page draw it; None of a canvas that is none.
+    pub fn script(&self) -> Option<String> {
         // JSON is JavaScript as it is.
-        match Kind::of(self.path) {
+        Some(match Kind::of(self.path) {
             Kind::Base => format!("OT.base({})", self.whole_base()),
-            _ => format!("OT.render({})", self.json()),
-        }
+            Kind::Canvas => format!("OT.canvas({})", self.canvas()?),
+            _ => format!("OT.render({})", self.note()),
+        })
     }
 
     fn colors(&self) -> BTreeMap<&'static str, String> {
@@ -72,8 +80,124 @@ impl Drawing<'_> {
         base
     }
 
+    /// For `OT.canvas`: its cards and edges in the file's order. A link card is its
+    /// address, and nothing of what is there.
+    fn canvas(&self) -> Option<Value> {
+        let canvas = Canvas::parse(self.text)?;
+        let mut notes = 0;
+        let shown = &canvas.nodes[..canvas.nodes.len().min(CARDS)];
+        let nodes: Vec<Value> = shown
+            .iter()
+            .map(|node| {
+                let mut drawn = self.card(&node.card, &mut notes);
+                drawn["id"] = json!(node.id);
+                drawn["color"] = json!(node.color.as_ref().map(of_color));
+                for (name, number) in
+                    [("x", node.x), ("y", node.y), ("width", node.width), ("height", node.height)]
+                {
+                    drawn[name] = json!(number);
+                }
+                drawn
+            })
+            .collect();
+        let ids: HashSet<&str> = shown.iter().map(|it| &*it.id).collect();
+        let is_shown = |it: &&canvas::Edge| {
+            ids.contains(it.from.node.as_str()) && ids.contains(it.to.node.as_str())
+        };
+        let end = |it: &canvas::End| if it.is_arrow { "arrow" } else { "none" };
+        let edge = |it: &canvas::Edge| {
+            json!({
+                "id": it.id,
+                "fromNode": it.from.node,
+                "fromSide": it.from.side.map(of_side),
+                "fromEnd": end(&it.from),
+                "toNode": it.to.node,
+                "toSide": it.to.side.map(of_side),
+                "toEnd": end(&it.to),
+                "color": it.color.as_ref().map(of_color),
+                "label": it.label,
+            })
+        };
+        Some(json!({
+            "path": self.path,
+            "vault": vault_url(""),
+            "base": self.folder_url(),
+            "breaks": true,
+            "dark": self.look.is_dark,
+            "colors": self.colors(),
+            "nodes": nodes,
+            "edges": canvas.edges.iter().filter(is_shown).map(edge).collect::<Vec<_>>(),
+            "truncated": canvas.nodes.len() - shown.len(),
+        }))
+    }
+
+    /// `notes` counts the cards that show what a note says.
+    fn card(&self, card: &Card, notes: &mut usize) -> Value {
+        let resolve = |path: &str| self.index.resolver().resolve(path, "").cloned();
+        match card {
+            Card::Text(text) => json!({ "type": "text", "card": self.on_card(text) }),
+            Card::Link(url) => json!({ "type": "link", "url": url }),
+            Card::Group { label, background, style } => {
+                let picture = background.as_deref().and_then(resolve);
+                let picture = picture.filter(|it| Kind::of(it) == Kind::Image);
+                json!({
+                    "type": "group",
+                    "label": label,
+                    "background": picture.map(|it| vault_url(&it)),
+                    "backgroundStyle": match style {
+                        Some(Style::Ratio) => "ratio",
+                        Some(Style::Repeat) => "repeat",
+                        Some(Style::Cover) | None => "cover",
+                    },
+                })
+            }
+            Card::File { path, part } => {
+                let anchor = part.as_deref().and_then(|it| it.strip_prefix('#'));
+                let mut drawn =
+                    json!({ "type": "file", "name": names::name(path), "anchor": anchor });
+                let Some(path) = resolve(path) else {
+                    drawn["kind"] = json!("missing");
+                    return drawn;
+                };
+                drawn["path"] = json!(&*path);
+                drawn["kind"] = json!(match Kind::of(&path) {
+                    Kind::Audio => "audio",
+                    Kind::Video => "video",
+                    kind => named(kind),
+                });
+                drawn["page"] = json!(anchor.and_then(canvas::page));
+                if Kind::of(&path) == Kind::Note
+                    && *notes < NOTE_CARDS
+                    && let Some(whole) = (self.reads)(&path)
+                {
+                    *notes += 1;
+                    let part = sections::part(&whole, anchor).unwrap_or_default();
+                    let part = match part.char_indices().nth(LONGEST_CARD) {
+                        Some((cut, _)) => format!("{}\n\n…", &part[..cut]),
+                        None => part.to_owned(),
+                    };
+                    // Its links mean here what they mean in the note.
+                    drawn["card"] = self.on_card(&absolute(&part, &path, self.index.resolver()));
+                }
+                drawn
+            }
+        }
+    }
+
+    /// Markdown on a card, a line's end being one there. The page has the colors.
+    fn on_card(&self, text: &str) -> Value {
+        let mut note = Drawing { text, breaks: true, now: self.now.clone(), ..*self }.note();
+        note["colors"] = json!({});
+        note
+    }
+
+    fn folder_url(&self) -> String {
+        let folder = names::folder(self.path);
+        vault_url("") + &if folder.is_empty() { String::new() } else { encoded(folder) + "/" }
+    }
+
     /// For `OT.render`.
-    pub fn json(&self) -> String {
+    pub fn note(&self) -> Value {
         let note = parser::parse(self.text);
         let start = note.front_matter.as_ref().map_or(0, |it| it.range.end);
         let body = &self.text[start..];
@@ -93,8 +217,6 @@ impl Drawing<'_> {
             let items = value.as_list().map(|it| it.iter().map(ToString::to_string));
             json!([name, value.to_string(), items.map(Iterator::collect::<Vec<_>>)])
         };
-        let folder = names::folder(self.path);
-        let folder = if folder.is_empty() { String::new() } else { encoded(folder) + "/" };
         json!({
             "path": self.path,
             "text": body,
@@ -107,12 +229,11 @@ impl Drawing<'_> {
             "queries": queries,
             "bases": found.bases,
             "vault": vault_url(""),
-            "base": vault_url("") + &folder,
+            "base": self.folder_url(),
             "breaks": self.breaks,
             "dark": self.look.is_dark,
             "colors": self.colors(),
         })
-        .to_string()
     }
 
     fn collect(&self, note: &Note, source: &str, depth: usize, found: &mut Found) {
@@ -207,8 +328,28 @@ pub fn of_markdown(target: &str, source: &str, resolver: &Resolver) -> Option<Ar
     beside.or_else(|| resolver.resolve(target, source).cloned())
 }
 
+fn of_color(color: &Color) -> String {
+    match color {
+        Color::Preset(number) => number.to_string(),
+        Color::Hex(color) => color.clone(),
+    }
+}
+
+fn of_side(side: Side) -> &'static str {
+    match side {
+        Side::Top => "top",
+        Side::Right => "right",
+        Side::Bottom => "bottom",
+        Side::Left => "left",
+    }
+}
+
 fn target(path: &str) -> Value {
-    let kind = match Kind::of(path) {
+    json!({ "path": path, "kind": named(Kind::of(path)) })
+}
+
+fn named(kind: Kind) -> &'static str {
+    match kind {
         Kind::Note => "note",
         Kind::Image => "image",
         Kind::Pdf => "pdf",
@@ -218,8 +359,7 @@ fn target(path: &str) -> Value {
         Kind::Folder => "folder",
         // A sound or a film is told by its ending there.
         Kind::Audio | Kind::Video | Kind::Other => "other",
-    };
-    json!({ "path": path, "kind": kind })
+    }
 }
 
 /// `text`'s `[[links]]` by the paths they mean from `source`, read as before: an

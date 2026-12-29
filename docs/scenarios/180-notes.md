@@ -2,7 +2,7 @@
 
 Issue-tracker #180 (Ali). 2 scenarios, 251 checks. How to read and change this file: [README](README.md).
 
-Sorted: kept 175 · kept (window) 0 · unit 75 · unit, to write 0 · dropped 1
+Sorted: kept 171 · kept (window) 0 · unit 79 · unit, to write 0 · dropped 1
 
 ## `notes` — 218 checks
 
@@ -12,7 +12,7 @@ Sorted: kept 175 · kept (window) 0 · unit 75 · unit, to write 0 · dropped 1
 | `notesScenario` (E2ERunner+Notes) | 52 | kept | the rest (the panel and tree, the panes, New Note's sheet, the trash question, completion, ⌘F, the modes, Graph View): `notes::notes` |
 | `docsVaultChecks` (E2ERunner+DocsVault) | 14 | kept | `notes::notes` |
 | `notesBasesChecks` (E2ERunner+NotesBases) | 2 | unit | checks 7 and 15 (the rows in order with their formulas, a base block's own filter): `overterm-notes tests/tables.rs::a_table_is_filtered_sorted_and_filled`, `overterm-notes tests/tables.rs::formulas_see_each_other_and_not_themselves`, `overterm-notes tests/tables.rs::a_block_in_a_note_is_a_base_too` |
-| `notesBasesChecks` (E2ERunner+NotesBases) | 5 | unit | checks 1–3, 10–11 (a base opens drawn over its text, its rows, never written, a row opening its note): `overterm-app src/host/tests/notes.rs::a_base_opens_as_what_it_lists`, `overterm-notes-view src/tests/reader.rs::a_base_is_what_it_lists` |
+| `notesBasesChecks` (E2ERunner+NotesBases) | 5 | unit | checks 1–3, 10–11 (a base opens drawn over its text, its rows, never written, a row opening its note): `overterm-app src/host/tests/notes.rs::a_base_and_a_canvas_open_as_what_they_show`, `overterm-notes-view src/tests/reader.rs::a_base_is_what_it_lists` |
 | `notesBasesChecks` (E2ERunner+NotesBases) | 9 | kept | the rest, its views and cards as drawn (`overterm-notes-view tests/page.rs` asks the page itself): `notes::notes` |
 | `notesGraphFilterChecks` (E2ERunner+NotesKeys) | 4 | unit | checks 1–2, 6–7 (the graph at the right with its filter, Return, Esc): `overterm-notes-view src/tests/graph.rs::a_note_is_found_by_its_name` |
 | `notesGraphFilterChecks` (E2ERunner+NotesKeys) | 3 | kept | checks 3–5, what it says it found, the colours and the notes for VoiceOver: `notes::notes` |
@@ -33,7 +33,8 @@ Sorted: kept 175 · kept (window) 0 · unit 75 · unit, to write 0 · dropped 1
 | `remoteImageChecks` (E2ERunner+SecurityPatch) | 3 | kept | `notes::notes` |
 | `type` (E2ERunner) | 1 | dropped | the Swift harness's own guard that a character has a US key to press |
 | `notesCanvasChecks` (E2ERunner+NotesCanvas) | 2 | unit | checks 1 and 16 (cards as backlinks, a PDF at its page): `overterm-notes tests/vault.rs::a_canvass_cards_are_backlinks_of_their_notes`, `overterm-notes tests/drawings.rs::a_pdf_opens_at_its_page` |
-| `notesCanvasChecks` (E2ERunner+NotesCanvas) | 16 | kept | the canvas drawn, its cards pressed, never written, nothing loaded: `notes::notes` |
+| `notesCanvasChecks` (E2ERunner+NotesCanvas) | 4 | unit | checks 2–3, 11, 13 (opened drawn over its text, never written, a card opening its note): `overterm-app src/host/tests/notes.rs::a_base_and_a_canvas_open_as_what_they_show`, `overterm-notes-view src/tests/reader.rs::a_canvas_is_its_cards` |
+| `notesCanvasChecks` (E2ERunner+NotesCanvas) | 12 | kept | the rest: its cards and edges as drawn and nothing loaded (`overterm-notes-view tests/page.rs` asks the page itself), where its links go, a note's PDF and film: `notes::notes` |
 
 <details><summary>The checks</summary>
 

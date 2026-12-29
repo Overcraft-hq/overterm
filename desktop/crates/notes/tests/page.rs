@@ -4,6 +4,9 @@
 #![allow(unsafe_code, reason = "a window of the test's own is handed over as the system's")]
 
 #[cfg(target_os = "macos")]
+#[path = "../src/plane.rs"]
+mod keys;
+#[cfg(target_os = "macos")]
 #[path = "../src/render.rs"]
 mod render;
 #[cfg(target_os = "macos")]
@@ -40,7 +43,7 @@ mod mac {
     use serde_json::{Value, json};
 
     use crate::render::{Drawing, Look, SCHEME};
-    use crate::serve;
+    use crate::{keys, serve};
 
     struct Host(Retained<NSView>);
 
@@ -120,6 +123,7 @@ $x^2$ #work
             reads: &|path| vault.read_if_here(path),
         }
         .script()
+        .expect("a page")
     }
 
     pub fn run() {
@@ -157,6 +161,7 @@ $x^2$ #work
             hears: "note",
             said,
             goes: Rc::new(|going| serve::goes(serve::PAGE, going)),
+            is_enlarged: true,
         };
         let page = WebView::own(&host, own).expect("a page");
         page.place(Some(Place { x: 0.0, y: 0.0, width: 640.0, height: 480.0 }));
@@ -293,6 +298,7 @@ $x^2$ #work
             hears: "note",
             said,
             goes: Rc::new(|going| serve::goes(serve::BASE, going)),
+            is_enlarged: false,
         };
         let page = WebView::own(&host, own).expect("a page");
         page.place(Some(Place { x: 0.0, y: 0.0, width: 640.0, height: 480.0 }));
@@ -317,6 +323,93 @@ $x^2$ #work
         let row = "[...document.querySelectorAll('.base-row')].find(it => it.innerText.includes('Other')).click(); 0";
         ask(&page, row);
         assert_eq!(next("a row"), json!({ "openFile": "Other.md", "newTab": false }));
+        drop(page);
+
+        // A canvas's: its cards and edges, the note in one, a press on a card, and
+        // nothing of what a link card names.
+        const BOARD: &str = r##"{"nodes":[
+            {"id":"g","type":"group","x":-40,"y":-60,"width":760,"height":420,"label":"Release","color":"6"},
+            {"id":"t","type":"text","text":"# Ship it\n\nAsk [[Other]] <img src=x onerror='window.ran = 1'>\n- [ ] x","x":0,"y":0,"width":260,"height":160},
+            {"id":"n","type":"file","file":"Other.md","subpath":"#Two","x":320,"y":0,"width":360,"height":300,"color":"4"},
+            {"id":"p","type":"file","file":"dot.png","x":320,"y":320,"width":60,"height":60},
+            {"id":"m","type":"file","file":"gone.md","x":400,"y":320,"width":200,"height":120},
+            {"id":"l","type":"link","url":"https://example.invalid/release","x":0,"y":200,"width":260,"height":100}],
+            "edges":[{"id":"e","fromNode":"t","toNode":"n","label":"then"},{"id":"f","fromNode":"t","toNode":"l","color":"1"}]}"##;
+        put("Board.canvas", BOARD.as_bytes());
+        let (said, mut heard) = mpsc::unbounded();
+        let root = top.clone();
+        let own = Own {
+            scheme: SCHEME,
+            serves: Arc::new(move |asked| serve::serve(asked, Some(&root))),
+            hears: "note",
+            said,
+            goes: Rc::new(|going| serve::goes(serve::CANVAS, going)),
+            is_enlarged: false,
+        };
+        let page = WebView::own(&host, own).expect("a page");
+        page.place(Some(Place { x: 0.0, y: 0.0, width: 640.0, height: 480.0 }));
+        page.load(serve::CANVAS);
+        let mut next = |what: &str| {
+            let mut got = None;
+            pump_until(what, || {
+                got = heard.try_recv().ok();
+                got.is_some()
+            });
+            serde_json::from_str::<Value>(&got.expect(what)).expect("JSON")
+        };
+        assert!(next("the canvas's page").get("ready").is_some());
+        ask(&page, &script(&vault, "Board.canvas", BOARD));
+        assert_eq!(next("the canvas"), json!({ "rendered": true, "canvas": 6 }));
+        let info = ask(&page, "OT.canvasInfo()");
+        assert_eq!((&info["cards"], &info["edges"]), (&json!(6), &json!(2)));
+        let text = info["text"].as_str().expect("words");
+        for words in ["Ship it", "Ask Other", "embedded words", "https://example.invalid/release"] {
+            assert!(text.contains(words), "{words}: {text}");
+        }
+        assert!(text.contains("Not in the vault."), "{text}");
+        pump_until("its picture", || {
+            ask(&page, "[...document.images].some(it => it.naturalWidth === 1)") == json!(true)
+        });
+        assert_eq!(ask(&page, "typeof window.ran"), json!("undefined"));
+        assert_eq!(
+            ask(&page, "document.querySelectorAll('iframe, object, embed').length"),
+            json!(0)
+        );
+        let press = |what: &str| {
+            ask(&page, &format!("document.querySelector({what:?}).click(); 0"));
+        };
+        press("[data-id=l]");
+        assert_eq!(next("a link card"), json!({ "external": "https://example.invalid/release" }));
+        press("[data-id=n] .card-title");
+        let opened = next("a note's card");
+        assert_eq!((&opened["openFile"], &opened["anchor"]), (&json!("Other.md"), &json!("Two")));
+        press("[data-id=t] a");
+        assert_eq!(next("a link on a card")["open"], json!("Other"));
+        // The window's keys do as the page's own and the wheel.
+        let place = || {
+            ask(
+                &page,
+                "(({ e, f }) => [e, f, OT.canvasInfo().zoom])(new DOMMatrix(getComputedStyle(document.getElementById('world')).transform))",
+            )
+        };
+        let number = |it: &Value, at: usize| it[at].as_f64().expect("a number");
+        let first = place();
+        ask(&page, &format!("{}; 0", keys::on_canvas("+").expect("a key")));
+        let nearer = place();
+        assert!((number(&nearer, 2) / number(&first, 2) - 1.25).abs() < 1e-6, "{first} {nearer}");
+        ask(&page, &format!("{}; 0", keys::on_canvas("right").expect("a key")));
+        let moved = place();
+        assert!((number(&nearer, 0) - number(&moved, 0) - 48.0).abs() < 0.1, "{nearer} {moved}");
+        ask(&page, &format!("{}; 0", keys::on_canvas("0").expect("a key")));
+        assert_eq!(place(), first);
+        // Drawn again as it is now, it stays where it is looked at.
+        ask(&page, &format!("{}; 0", keys::on_canvas("down").expect("a key")));
+        let looked = place();
+        ask(&page, &script(&vault, "Board.canvas", &BOARD.replace("Ship it", "Shipped")));
+        next("the canvas again");
+        assert_eq!(place(), looked);
+        assert!(ask(&page, "OT.canvasInfo().text").to_string().contains("Shipped"));
+        assert_eq!(std::fs::read(top.join("Board.canvas")).expect("the file"), BOARD.as_bytes());
         drop(page);
         window.close();
         println!("page: ok");

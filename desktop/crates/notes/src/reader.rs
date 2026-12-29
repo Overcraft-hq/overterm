@@ -1,4 +1,4 @@
-//! The reading view: a note as Obsidian shows it, drawn by the app's own page
+//! The reading view: a note, a base or a canvas as Obsidian shows it, drawn by the app's own page
 //! (`Resources/notes`) in the system's web view. What is drawn is the text as
 //! the editor holds it; the page goes nowhere and loads nothing but the app's
 //! files and the vault's (`serve`), and what is pressed in it is said here.
@@ -31,12 +31,13 @@ use crate::finding::{FindNext, FindPrevious, Finding, PLACE};
 use crate::hub::Notes;
 use crate::links::{self, Goes};
 use crate::render::{self, Drawing, Look};
-use crate::{remote, serve};
+use crate::{plane, remote, serve};
 
 /// A press in the page is the system's view's: how soon the window hears of it.
 const EVERY: Duration = Duration::from_millis(200);
 /// What a press on code may name.
 const LONGEST_CODE: usize = 400;
+const NO_CANVAS: &str = "This isn’t a canvas that can be read. What is in the file is under Text.";
 const ELSEWHERE: &str =
     "The reading view is laid in the window on a Mac only, for now. The note’s text is under Text.";
 
@@ -76,6 +77,8 @@ pub struct Reader {
     is_drawn: bool,
     /// What is drawn, or will be once the page is ready, and of which text.
     drawing: Option<(Arc<str>, Arc<str>)>,
+    /// Its text is none that can be drawn.
+    is_unread: bool,
     /// The page was asked to draw and hasn't said that it did.
     is_behind: bool,
     /// Goes on paper once it is drawn: to where the person says there, or into this file.
@@ -146,6 +149,7 @@ impl Reader {
             is_ready: false,
             is_drawn: false,
             drawing: None,
+            is_unread: false,
             is_behind: false,
             printing: None,
             anchor: None,
@@ -203,7 +207,11 @@ impl Reader {
     fn make_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (said, mut heard) = mpsc::unbounded::<String>();
         let root = self.root.clone();
-        let page = if self.is_base() { serve::BASE } else { serve::PAGE };
+        let page = match self.kind() {
+            Kind::Base => serve::BASE,
+            Kind::Canvas => serve::CANVAS,
+            _ => serve::PAGE,
+        };
         let own = Own {
             scheme: render::SCHEME,
             serves: Arc::new(move |asked| {
@@ -213,6 +221,7 @@ impl Reader {
             hears: "note",
             said,
             goes: Rc::new(move |going| serve::goes(page, going)),
+            is_enlarged: self.kind() == Kind::Note,
         };
         let Some(view) = WebView::own(window, own) else { return };
         self.hearing = Some(cx.spawn_in(window, async move |this, cx| {
@@ -251,9 +260,10 @@ impl Reader {
 
     // What it shows.
 
-    /// A base's page is its own: its views, run over the vault.
-    fn is_base(&self) -> bool {
-        Kind::of(&self.file.to_string_lossy()) == Kind::Base
+    /// A base and a canvas have a page of their own: a base's views, run over the
+    /// vault, and a canvas's cards on their plane.
+    pub(crate) fn kind(&self) -> Kind {
+        Kind::of(&self.file.to_string_lossy())
     }
 
     pub fn file(&self) -> &Path {
@@ -303,6 +313,11 @@ impl Reader {
         if self.is_drawn && self.making.is_none() {
             self.go_to_anchor(cx);
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_unread(&self) -> bool {
+        self.is_unread
     }
 
     #[cfg(test)]
@@ -368,12 +383,17 @@ impl Reader {
                 look: &look,
                 reads: &reads,
             };
-            Arc::from(drawing.script())
+            drawing.script().map(Arc::from)
         });
         self.making = Some(cx.spawn(async move |this, cx| {
-            let made: Arc<str> = making.await;
+            let made: Option<Arc<str>> = making.await;
             let _ = this.update(cx, |this, cx| {
                 this.making = None;
+                if this.is_unread != made.is_none() {
+                    this.is_unread = made.is_none();
+                    cx.notify();
+                }
+                let Some(made) = made else { return };
                 let is_same = this.drawing.as_ref().is_some_and(|it| it.0 == made);
                 this.drawing = Some((made, of));
                 if !is_same {
@@ -397,8 +417,8 @@ impl Reader {
     }
 
     fn go_to_anchor(&mut self, _: &mut Context<Self>) {
-        // A base has no headings.
-        if let Some(anchor) = self.anchor.take().filter(|_| !self.is_base()) {
+        // Only a note has headings.
+        if let Some(anchor) = self.anchor.take().filter(|_| self.kind() == Kind::Note) {
             self.run(format!("OT.scrollToAnchor({})", quoted(&anchor)));
         }
     }
@@ -453,10 +473,10 @@ impl Reader {
         }
         if said.contains_key("rendered") {
             // The whole note; its diagrams and bases tell of themselves later.
-            if said.len() == 1 || said.contains_key("baseRows") {
+            if said.len() == 1 || said.contains_key("baseRows") || said.contains_key("canvas") {
                 (self.is_drawn, self.is_behind) = (true, false);
                 self.go_to_anchor(cx);
-                if !self.is_base() && self.hub.read(cx).wishes.loads {
+                if self.kind() != Kind::Base && self.hub.read(cx).wishes.loads {
                     self.run("OT.loadRemoteImages()".into());
                 }
                 self.print_drawn(cx);
@@ -500,7 +520,8 @@ impl Reader {
     }
 
     fn tick(&mut self, line: usize, cx: &mut Context<Self>) {
-        let Some((_, text)) = &self.drawing else { return };
+        let drawing = self.drawing.as_ref().filter(|_| self.kind() == Kind::Note);
+        let Some((_, text)) = drawing else { return };
         let tasks = parser::parse(text).tasks;
         match tasks.into_iter().find(|it| it.line == line) {
             Some(task) => cx.emit(ReaderEvent::Tick { line, words: task.text }),
@@ -578,6 +599,13 @@ impl Reader {
         if self.view.is_none() || !self.focus.is_focused(window) || held.control || held.alt {
             return;
         }
+        if self.kind() == Kind::Canvas {
+            if let Some(script) = plane::on_canvas(&key.key).filter(|_| !held.platform) {
+                self.run(script);
+                cx.stop_propagation();
+            }
+            return;
+        }
         let by = |share: &str| format!("scrollBy(0, innerHeight * {share})");
         let script = match key.key.as_str() {
             "up" | "home" if held.platform => "scrollTo(0, 0)".to_owned(),
@@ -609,6 +637,9 @@ impl Reader {
         }
         if self.view.is_none() {
             return Some("The page couldn’t be made.".into());
+        }
+        if self.is_unread {
+            return Some(NO_CANVAS.into());
         }
         (!self.is_drawn).then(|| "Reading…".into())
     }
