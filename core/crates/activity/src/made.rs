@@ -60,6 +60,9 @@ impl Masker for Bullets {
 
 pub const ME: User = User(501);
 
+/// This process, as the computer has it: a number that no system gives.
+pub const OWN: u32 = 1_999_999_999;
+
 /// One of this user's that started `start` microseconds in, waits, and has no
 /// terminal.
 pub fn process(pid: u32, start: u64, parent: u32) -> Process {
@@ -594,6 +597,10 @@ impl State {
 }
 
 impl Control for Computer {
+    fn own(&self) -> u32 {
+        OWN
+    }
+
     fn pin(&self, pid: u32) -> Option<Box<dyn Pinned + '_>> {
         let state = self.ask("pin");
         let program = state.programs.get(&pid).filter(|_| !state.refuses_handles)?;

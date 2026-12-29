@@ -329,7 +329,7 @@ impl Signals {
         if id.pid <= 1 {
             return Err(Answer::Refused(Refusal::System));
         }
-        if id.pid == self.app || id.pid == std::process::id() {
+        if id.pid == self.app || id.pid == self.control.own() {
             return Err(Answer::Refused(Refusal::Overterm));
         }
         let process = self.read(id)?;
