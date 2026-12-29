@@ -84,6 +84,30 @@ fn an_open_text_is_changed_as_an_edit_of_it(cx: &mut TestAppContext) {
     assert!(!cx.update(|cx| change_open(&nowhere, &change, cx)));
 }
 
+/// What it lists comes first, and its text is the other side of it.
+#[gpui::test]
+fn a_base_opens_as_what_it_lists(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let vault = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let editing = cx.update(Editing::isolated);
+    editing.notes.update(cx, |it, cx| it.choose(vault.path(), cx));
+    let named = |cx: &mut TestAppContext| {
+        editing.settings.read_with(cx, |it, _| it.value("notes.vaultPath"))
+    };
+    until(cx, |cx| named(cx).is_some_and(|it| it.as_str().is_some_and(|it| !it.is_empty())));
+    for (folder, shows_text) in [(&vault, false), (&elsewhere, true)] {
+        let file = folder.path().join("All.base");
+        std::fs::write(&file, "views: []\n").unwrap();
+        let window = open_of(&editing, file, cx);
+        let document = front(window, cx);
+        until(cx, |cx| document.read_with(cx, |it, _| it.editor().is_some()));
+        let (shown, has_both) = document.read_with(cx, |it, _| (it.shows_text(), it.has_both()));
+        assert_eq!((shown, has_both), (shows_text, !shows_text));
+    }
+}
+
 fn is_same(one: &Path, other: &Path) -> bool {
     one.canonicalize().ok() == other.canonicalize().ok()
 }

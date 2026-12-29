@@ -119,17 +119,24 @@ impl Notes {
         book
     }
 
-    /// The vault that a note is of: the person's, or a checkout's docs that are
+    /// The vault that a note, or a base, is of: the person's, or a checkout's docs that are
     /// open as one.
     pub(crate) fn book_of(&self, file: &Path, cx: &App) -> Option<Entity<Book>> {
-        if !self.wishes.is_on || Kind::of(&file.to_string_lossy()) != Kind::Note {
+        let kind = Kind::of(&file.to_string_lossy());
+        if !self.wishes.is_on || !matches!(kind, Kind::Note | Kind::Base) {
             return None;
         }
         let docs = self.docs.iter().filter_map(WeakEntity::upgrade);
         self.vault().into_iter().chain(docs).find(|it| it.read(cx).path_of(file).is_some())
     }
 
-    /// Whether a file is a note, which can be read as Obsidian shows it.
+    /// Whether a file is one of a vault's bases, which is what it lists first and its
+    /// text after.
+    pub fn is_base(&self, file: &Path, cx: &App) -> bool {
+        Kind::of(&file.to_string_lossy()) == Kind::Base && self.is_note(file, cx)
+    }
+
+    /// Whether a file is a note or a base, which can be read as Obsidian shows it.
     pub fn is_note(&self, file: &Path, cx: &App) -> bool {
         self.book_of(file, cx).is_some()
     }

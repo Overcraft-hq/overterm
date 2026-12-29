@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::stage::put;
 use crate::render::{Drawing, Look, SCHEME, absolute};
-use crate::serve::{PAGE, goes, serve};
+use crate::serve::{BASE, PAGE, goes, serve};
 
 fn drawn(files: &[(&str, &str)], path: &str) -> Value {
     let folder = tempfile::tempdir().unwrap();
@@ -168,9 +168,10 @@ fn the_page_has_all_it_names() {
 #[test]
 fn the_page_goes_nowhere() {
     let going = |address: &str, is_page, is_link| {
-        goes(&Going { address: address.to_owned(), is_page, is_link })
+        goes(PAGE, &Going { address: address.to_owned(), is_page, is_link })
     };
-    assert!(going(PAGE, true, false));
+    assert!(going(PAGE, true, false) && !going(BASE, true, false));
+    assert!(goes(BASE, &Going { address: BASE.to_owned(), is_page: true, is_link: false }));
     assert!(going("overterm-note://vault/a.PDF#page=2", false, false));
     assert!(!going(PAGE, true, true) && !going(PAGE, false, false));
     assert!(!going("overterm-note://vault/a.html", false, false));

@@ -190,6 +190,7 @@ impl Reader {
     fn make_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (said, mut heard) = mpsc::unbounded::<String>();
         let root = self.root.clone();
+        let page = if self.is_base() { serve::BASE } else { serve::PAGE };
         let own = Own {
             scheme: render::SCHEME,
             serves: Arc::new(move |asked| {
@@ -198,7 +199,7 @@ impl Reader {
             }),
             hears: "note",
             said,
-            goes: Rc::new(serve::goes),
+            goes: Rc::new(move |going| serve::goes(page, going)),
         };
         let Some(view) = WebView::own(window, own) else { return };
         self.hearing = Some(cx.spawn_in(window, async move |this, cx| {
@@ -208,7 +209,7 @@ impl Reader {
                 }
             }
         }));
-        view.load(serve::PAGE);
+        view.load(page);
         self.view = Some(Rc::new(view));
     }
 
@@ -236,6 +237,11 @@ impl Reader {
     }
 
     // What it shows.
+
+    /// A base's page is its own: its views, run over the vault.
+    fn is_base(&self) -> bool {
+        Kind::of(&self.file.to_string_lossy()) == Kind::Base
+    }
 
     pub fn file(&self) -> &Path {
         &self.file
@@ -350,7 +356,7 @@ impl Reader {
                 look: &look,
                 reads: &reads,
             };
-            Arc::from(drawing.json())
+            Arc::from(drawing.script())
         });
         self.making = Some(cx.spawn(async move |this, cx| {
             let made: Arc<str> = making.await;
@@ -371,13 +377,13 @@ impl Reader {
         if self.is_ready
             && let Some((drawing, _)) = &self.drawing
         {
-            // Its JSON is JavaScript as it is.
-            self.run(format!("OT.render({drawing})"));
+            self.run(drawing.to_string());
         }
     }
 
     fn go_to_anchor(&mut self, _: &mut Context<Self>) {
-        if let Some(anchor) = self.anchor.take() {
+        // A base has no headings.
+        if let Some(anchor) = self.anchor.take().filter(|_| !self.is_base()) {
             self.run(format!("OT.scrollToAnchor({})", quoted(&anchor)));
         }
     }
@@ -404,10 +410,10 @@ impl Reader {
         }
         if said.contains_key("rendered") {
             // The whole note; its diagrams and bases tell of themselves later.
-            if said.len() == 1 {
+            if said.len() == 1 || said.contains_key("baseRows") {
                 self.is_drawn = true;
                 self.go_to_anchor(cx);
-                if self.hub.read(cx).wishes.loads {
+                if !self.is_base() && self.hub.read(cx).wishes.loads {
                     self.run("OT.loadRemoteImages()".into());
                 }
                 cx.notify();

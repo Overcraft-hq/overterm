@@ -58,7 +58,7 @@ pub struct Document {
     kind: Option<Preview>,
     preview: Option<Entity<PreviewPane>>,
     notes: Entity<Notes>,
-    /// It is a note of a vault that is open: it has a reading view.
+    /// It is a note or a base of a vault that is open: it has a reading view.
     is_note: bool,
     reader: Option<Entity<Reader>>,
     reads: Option<Subscription>,
@@ -94,6 +94,10 @@ impl Document {
                 document.kind = kind;
                 document.is_note = document.notes.read(cx).is_note(&document.file, cx);
                 document.show(!kind.is_some_and(|kind| kind.is_first()), window, cx);
+                if document.notes.read(cx).is_base(&document.file, cx) {
+                    // What it lists is made of its text, which is there then.
+                    document.show(false, window, cx);
+                }
                 if let Some(was) = document.was.take() {
                     document.go_back_to(was, window, cx);
                 }

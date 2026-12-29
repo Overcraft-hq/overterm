@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
 
-use super::stage::{Stage, stage, wishes};
+use super::stage::{Stage, put, stage, wishes};
 use crate::finding::{bind_keys, finds};
 use crate::hub::Wishes;
 use crate::reader::{Reader, ReaderEvent};
@@ -197,4 +197,34 @@ fn words_are_found_in_it(cx: &mut TestAppContext) {
     it.window.simulate_keystrokes("escape");
     assert!(!shown(&mut it));
     assert!(it.with(|it, window, _| it.focus.is_focused(window)));
+}
+
+/// Its own page, which runs it over the vault anew when a note of that changes.
+#[gpui::test]
+fn a_base_is_what_it_lists(cx: &mut TestAppContext) {
+    const BASE: &str = "filters: file.folder == \"Work\"\nviews:\n  - type: table\n    name: All\n    order: [file.name, status]\n";
+    let files = [("All.base", BASE), ("Work/One.md", "---\nstatus: open\n---\n"), ("Two.md", "")];
+    let mut it = Reading::new(cx, &files, "All.base");
+    it.with(|it, window, cx| {
+        it.set_text(BASE, cx);
+        it.set_hidden(false, window, cx);
+    });
+    it.hear(r#"{"ready":true}"#);
+    let drawn = it.until_run("OT.base(");
+    assert!(drawn.contains(r#""p":"Work/One.md""#) && !drawn.contains("Two.md"), "{drawn}");
+    it.hear(r#"{"rendered":true,"baseRows":1}"#);
+    // Its views are the page's to change.
+    it.hear(r#"{"rendered":true,"baseView":"All"}"#);
+    assert!(!it.with(|it, _, _| it.ran.iter().any(|it| it.contains("loadRemote"))));
+    it.hear(r#"{"openFile":"Work/One.md","newTab":false}"#);
+    let file = it.stage.top().join("Work/One.md");
+    assert_eq!(it.told(), [ReaderEvent::Read { file, anchor: None }]);
+    let vault = it.stage.top().to_owned();
+    put(&vault, "Work/New.md", "");
+    it.until_run("Work/New.md");
+    // One that can't be read says why.
+    it.with(|it, _, cx| it.set_text("views: 3: 4", cx));
+    let drawn = it.until_run(r#""problem":""#);
+    assert!(!drawn.contains("One.md"), "{drawn}");
+    assert_eq!(it.stage.says("All.base"), BASE);
 }

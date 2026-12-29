@@ -2,7 +2,7 @@
 
 Issue-tracker #180 (Ali). 2 scenarios, 251 checks. How to read and change this file: [README](README.md).
 
-Sorted: kept 198 · kept (window) 0 · unit 52 · unit, to write 0 · dropped 1
+Sorted: kept 193 · kept (window) 0 · unit 57 · unit, to write 0 · dropped 1
 
 ## `notes` — 218 checks
 
@@ -12,7 +12,8 @@ Sorted: kept 198 · kept (window) 0 · unit 52 · unit, to write 0 · dropped 1
 | `notesScenario` (E2ERunner+Notes) | 52 | kept | the rest (the panel and tree, the panes, New Note's sheet, the trash question, completion, ⌘F, the modes, Graph View): `notes::notes` |
 | `docsVaultChecks` (E2ERunner+DocsVault) | 14 | kept | `notes::notes` |
 | `notesBasesChecks` (E2ERunner+NotesBases) | 2 | unit | checks 7 and 15 (the rows in order with their formulas, a base block's own filter): `overterm-notes tests/tables.rs::a_table_is_filtered_sorted_and_filled`, `overterm-notes tests/tables.rs::formulas_see_each_other_and_not_themselves`, `overterm-notes tests/tables.rs::a_block_in_a_note_is_a_base_too` |
-| `notesBasesChecks` (E2ERunner+NotesBases) | 14 | kept | the base drawn, its views and cards, never written, a row opening its note: `notes::notes` |
+| `notesBasesChecks` (E2ERunner+NotesBases) | 5 | unit | checks 1–3, 10–11 (a base opens drawn over its text, its rows, never written, a row opening its note): `overterm-app src/host/tests/notes.rs::a_base_opens_as_what_it_lists`, `overterm-notes-view src/tests/reader.rs::a_base_is_what_it_lists` |
+| `notesBasesChecks` (E2ERunner+NotesBases) | 9 | kept | the rest, its views and cards as drawn (`overterm-notes-view tests/page.rs` asks the page itself): `notes::notes` |
 | `notesGraphFilterChecks` (E2ERunner+NotesKeys) | 7 | kept | `notes::notes` |
 | `notesKeyboardChecks` (E2ERunner+NotesKeys) | 11 | kept | `notes::notes` |
 | `notesWritingChecks` (E2ERunner+NotesWriting) | 10 | unit | checks 2–8, 10, 14, 16 (lists, links, tasks, bold, /, folding a heading, a shell block): `overterm-notes tests/notes.rs::keys_write_markdown`, `overterm-notes tests/notes.rs::a_slash_offers_what_can_be_put_there`, `overterm-notes tests/notes.rs::headings_fold_what_is_under_them`, `overterm-notes tests/notes.rs::a_shell_block_is_a_command` |

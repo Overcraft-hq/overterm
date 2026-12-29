@@ -3305,6 +3305,9 @@ temporary folder. No test and no measurement opens a person's vault.
   a link is a message to the app. A note's HTML reaches the page through
   DOMPurify alone. What the page is handed is made in `render.rs`: the text, what
   each link means, the notes embedded in it, its queries' and bases' tables.
+- **A base opens as what it lists** (`base.html`, in the same `Reader`), run over
+  the vault from its text as the editor has it, and anew when a note changes; its
+  text is a press away. Nothing here writes one. A row opens its note.
 - **Words are found by the page's own search** (`finding.rs`), asked for from a bar
   above it, on the editor's keys for the same: it marks what it finds and goes
   round, and says whether there was anything, not how many.
@@ -3330,8 +3333,8 @@ note, an embed, a diagram, a formula and a picture, runs nothing that the note
 brings, and says what is pressed.
 
 Not here yet: Live Preview, the graph, canvases, drawings (a drawing that is
-embedded too) and `notes_draw`, a `.base` file's own page, asking an agent about
-a note, a note's history and printing.
+embedded too) and `notes_draw`, asking an agent about a note, a note's history
+and printing.
 
 ## A cluster's lists
 
