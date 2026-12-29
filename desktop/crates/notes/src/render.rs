@@ -1,0 +1,360 @@
+//! What the reading view's page is handed for a note (`reader.js`): its text,
+//! its properties, and what every link in it and in the notes it embeds means.
+//! The page only draws. Pure but for the notes it is given to read.
+
+use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
+
+use gpui::{Hsla, Rgba};
+use jiff::ZonedDateTime;
+use overterm_notes::base::{Cover, Drawn, Run, State, Table};
+use overterm_notes::canvas::Color;
+use overterm_notes::index::Index;
+use overterm_notes::links::Resolver;
+use overterm_notes::parser::{self, Link, Note};
+use overterm_notes::vault::Kind;
+use overterm_notes::{base, names, query, sections};
+use serde_json::{Map, Value, json};
+
+/// The scheme everything the page shows comes by.
+pub const SCHEME: &str = "overterm-note";
+/// Notes in notes in notes are shown so deep.
+const DEEPEST: usize = 3;
+
+/// How the page looks.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Look {
+    pub is_dark: bool,
+    /// By the names `reader.css` knows them by.
+    pub shown: BTreeMap<&'static str, Hsla>,
+}
+
+/// As CSS says it.
+fn css(color: &Hsla) -> String {
+    let Rgba { r, g, b, a } = (*color).into();
+    let [r, g, b] = [r, g, b].map(|it| (it * 255.0).round());
+    format!("rgba({r},{g},{b},{a:.3})")
+}
+
+/// A note as it is drawn.
+pub struct Drawing<'a> {
+    pub path: &'a str,
+    /// What the editor holds, saved or not.
+    pub text: &'a str,
+    pub index: &'a Index,
+    pub now: ZonedDateTime,
+    /// A line ends where the text's does, as Obsidian has it unless told.
+    pub breaks: bool,
+    pub look: &'a Look,
+    /// Another note's or base's text; None when it can't be read now.
+    pub reads: &'a dyn Fn(&str) -> Option<String>,
+}
+
+impl Drawing<'_> {
+    /// The script that has the page draw it.
+    pub fn script(&self) -> String {
+        // JSON is JavaScript as it is.
+        match Kind::of(self.path) {
+            Kind::Base => format!("OT.base({})", self.whole_base()),
+            _ => format!("OT.render({})", self.json()),
+        }
+    }
+
+    fn colors(&self) -> BTreeMap<&'static str, String> {
+        self.look.shown.iter().map(|(name, color)| (*name, css(color))).collect()
+    }
+
+    /// A base opened on its own, `this` being itself, as Obsidian has it.
+    fn whole_base(&self) -> Value {
+        let mut base = self.base(Some(self.path), self.text, None);
+        base["dark"] = json!(self.look.is_dark);
+        base["colors"] = json!(self.colors());
+        base
+    }
+
+    /// For `OT.render`.
+    pub fn json(&self) -> String {
+        let note = parser::parse(self.text);
+        let start = note.front_matter.as_ref().map_or(0, |it| it.range.end);
+        let body = &self.text[start..];
+        let before = self.text[..start].matches('\n').count();
+        let mut found = Found { seen: HashSet::from([self.path.to_owned()]), ..Found::default() };
+        self.collect(&note, self.path, 0, &mut found);
+        let mut queries = Map::new();
+        for (line, asked) in query::blocks(body) {
+            let table = query::table(asked, self.index, self.now.time_zone());
+            queries.insert((line + before).to_string(), of_query(table));
+        }
+        for (line, text) in base::blocks(body) {
+            let base = self.base(None, text, None);
+            found.bases.insert(format!("line:{}", line + before), base);
+        }
+        let shown = |(name, value): &(String, overterm_notes::yaml::Value)| {
+            let items = value.as_list().map(|it| it.iter().map(ToString::to_string));
+            json!([name, value.to_string(), items.map(Iterator::collect::<Vec<_>>)])
+        };
+        let folder = names::folder(self.path);
+        let folder = if folder.is_empty() { String::new() } else { encoded(folder) + "/" };
+        json!({
+            "path": self.path,
+            "text": body,
+            "lineOffset": before,
+            "properties": note.properties.iter().map(shown).collect::<Vec<_>>(),
+            "links": found.links,
+            "embeds": found.embeds,
+            // Excalidraw's scenes: its scripts aren't in this app yet.
+            "drawings": {},
+            "queries": queries,
+            "bases": found.bases,
+            "vault": vault_url(""),
+            "base": vault_url("") + &folder,
+            "breaks": self.breaks,
+            "dark": self.look.is_dark,
+            "colors": self.colors(),
+        })
+        .to_string()
+    }
+
+    fn collect(&self, note: &Note, source: &str, depth: usize, found: &mut Found) {
+        let resolver = self.index.resolver();
+        for link in note.links.iter().filter(|it| it.is_markdown && !it.target.is_empty()) {
+            let key = format!("md:{}", link.target);
+            if let Some(path) = of_markdown(&link.target, source, resolver) {
+                found.links.entry(key).or_insert_with(|| target(&path));
+            }
+        }
+        for link in note.links.iter().filter(|it| !it.is_markdown) {
+            let resolved = resolver.resolve(&link.target, source);
+            if let Some(path) = resolved.filter(|_| !link.target.is_empty()) {
+                found.links.entry(link.target.clone()).or_insert_with(|| target(path));
+            }
+            let Some(path) = resolved.filter(|_| link.is_embed && depth < DEEPEST) else {
+                continue;
+            };
+            match Kind::of(path) {
+                Kind::Base => self.embed_base(link, path, found),
+                Kind::Note => self.embed(link, path, depth, found),
+                _ => {}
+            }
+        }
+    }
+
+    fn embed_base(&self, link: &Link, path: &str, found: &mut Found) {
+        let view = link.heading.as_deref();
+        let key = format!("embed:{}{}", link.target, anchored(view));
+        if found.bases.contains_key(&key) {
+            return;
+        }
+        let base = match (self.reads)(path) {
+            Some(text) => self.base(Some(path), &text, view),
+            None => of_base(Some(path), Err("The base can't be read.".into())),
+        };
+        found.bases.insert(key, base);
+    }
+
+    fn embed(&self, link: &Link, path: &str, depth: usize, found: &mut Found) {
+        let block = link.block.as_ref().map(|it| format!("^{it}"));
+        let anchor = block.as_deref().or(link.heading.as_deref());
+        let key = format!("{}{}", link.target, anchored(anchor));
+        if found.embeds.contains_key(&key) {
+            return;
+        }
+        // One that embeds itself whole would never end.
+        if anchor.is_none() && !found.seen.insert(path.to_owned()) {
+            found.embeds.insert(key, String::new());
+            return;
+        }
+        let Some(whole) = (self.reads)(path) else { return };
+        let part = sections::part(&whole, anchor).unwrap_or_default();
+        // Its links by their paths: a name means the file closest to the note
+        // it stands in, not to the one it is shown in.
+        let text = absolute(part, path, self.index.resolver());
+        let note = parser::parse(&text);
+        found.embeds.insert(key, text);
+        self.collect(&note, path, depth + 1, found);
+    }
+
+    fn base(&self, path: Option<&str>, text: &str, view: Option<&str>) -> Value {
+        let run = Run {
+            index: self.index,
+            this: Some(self.path),
+            now: self.now.clone(),
+            shows: &|_| true,
+        };
+        of_base(path, run.all(text, view))
+    }
+}
+
+#[derive(Default)]
+struct Found {
+    links: BTreeMap<String, Value>,
+    embeds: BTreeMap<String, String>,
+    bases: BTreeMap<String, Value>,
+    /// The notes shown whole.
+    seen: HashSet<String>,
+}
+
+fn anchored(anchor: Option<&str>) -> String {
+    anchor.map(|it| format!("#{it}")).unwrap_or_default()
+}
+
+/// The file a Markdown link names: a path from the note's folder, else by
+/// Obsidian's rules.
+pub fn of_markdown(target: &str, source: &str, resolver: &Resolver) -> Option<Arc<str>> {
+    let folder = names::folder(source);
+    let from = if folder.is_empty() { target.to_owned() } else { format!("{folder}/{target}") };
+    let beside = names::standardized(&from).and_then(|it| resolver.resolve(&it, "").cloned());
+    beside.or_else(|| resolver.resolve(target, source).cloned())
+}
+
+fn target(path: &str) -> Value {
+    let kind = match Kind::of(path) {
+        Kind::Note => "note",
+        Kind::Image => "image",
+        Kind::Pdf => "pdf",
+        Kind::Base => "base",
+        Kind::Drawing => "drawing",
+        Kind::Canvas => "canvas",
+        Kind::Folder => "folder",
+        // A sound or a film is told by its ending there.
+        Kind::Audio | Kind::Video | Kind::Other => "other",
+    };
+    json!({ "path": path, "kind": kind })
+}
+
+/// `text`'s `[[links]]` by the paths they mean from `source`, read as before: an
+/// alias stays, a name becomes one.
+pub fn absolute(text: &str, source: &str, resolver: &Resolver) -> String {
+    let mut text = text.to_owned();
+    let mut links = parser::parse(&text).links;
+    links.retain(|it| !it.is_markdown);
+    links.sort_by_key(|it| it.range.start);
+    for link in links.into_iter().rev() {
+        let Some(path) = resolver.resolve(&link.target, source) else { continue };
+        // In a table the bar stays escaped.
+        let bar = if text[link.range.clone()].contains("\\|") { "\\|" } else { "|" };
+        let block = link.block.as_ref().map(|it| format!("^{it}"));
+        let mut inner = names::without_md(path).to_owned();
+        inner += &anchored(link.heading.as_deref());
+        inner += &anchored(block.as_deref());
+        match (&link.alias, &link.heading) {
+            (Some(alias), _) => inner += &format!("{bar}{alias}"),
+            _ if link.is_embed => {}
+            (None, Some(heading)) if link.target.is_empty() => inner += &format!("{bar}{heading}"),
+            (None, Some(heading)) => inner += &format!("{bar}{} > {heading}", link.target),
+            (None, None) => inner += &format!("{bar}{}", link.target),
+        }
+        let sign = if link.is_embed { "!" } else { "" };
+        text.replace_range(link.range, &format!("{sign}[[{inner}]]"));
+    }
+    text
+}
+
+fn of_query(table: Result<query::Table, String>) -> Value {
+    let (table, error) = match table {
+        Ok(table) => (table, None),
+        Err(error) => (query::Table::default(), Some(error)),
+    };
+    let cell = |it: &query::Cell| match &it.path {
+        Some(path) => json!({ "t": it.text, "p": path }),
+        None => json!({ "t": it.text }),
+    };
+    let row = |it: &Vec<query::Cell>| it.iter().map(cell).collect::<Vec<_>>();
+    json!({
+        "columns": table.columns,
+        "error": error,
+        "truncated": table.is_cut,
+        "rows": table.rows.iter().map(row).collect::<Vec<_>>(),
+    })
+}
+
+fn of_base(path: Option<&str>, tables: Result<(Vec<Table>, usize), String>) -> Value {
+    let (tables, selected, problem) = match tables {
+        Ok((tables, selected)) => (tables, selected, None),
+        Err(problem) => (Vec::new(), 0, Some(problem)),
+    };
+    json!({
+        "path": path,
+        "selected": selected,
+        "problem": problem,
+        "vault": vault_url(""),
+        "views": tables.iter().map(view).collect::<Vec<_>>(),
+    })
+}
+
+fn view(table: &Table) -> Value {
+    let row = |at: usize| {
+        let row = &table.rows[at];
+        let cell = |cell: &base::Cell| {
+            let parts = cell.parts.iter().map(|it| json!([it.text, it.path]));
+            let text = || {
+                let words = cell.text();
+                Some(words).filter(|it| !it.is_empty()).map(Value::String)
+            };
+            let sort = cell.number.map(|it| json!(it)).or_else(text);
+            let state = match cell.state {
+                State::Value => "value",
+                State::Error => "error",
+                State::Unsupported => "unsupported",
+            };
+            json!({ "t": parts.collect::<Vec<_>>(), "s": sort, "st": state })
+        };
+        let mut shown = json!({
+            "p": row.path,
+            "name": names::stem(&row.path),
+            "c": row.cells.iter().map(cell).collect::<Vec<_>>(),
+        });
+        let cover = match &row.cover {
+            Some(Cover::Image(path)) => json!({ "image": vault_url(path) }),
+            Some(Cover::Color(Color::Hex(color))) => json!({ "color": color }),
+            Some(Cover::Remote(address)) => json!({ "remote": address }),
+            Some(Cover::Color(Color::Preset(_))) | None => return shown,
+        };
+        shown["cover"] = cover;
+        shown
+    };
+    let groups = match &table.groups {
+        Some(groups) => groups
+            .iter()
+            .map(|it| json!({ "title": it.title, "rows": it.rows.clone().map(row).collect::<Vec<_>>() }))
+            .collect(),
+        None => vec![json!({ "title": null, "rows": (0..table.rows.len()).map(row).collect::<Vec<_>>() })],
+    };
+    let columns = table.columns.iter().map(|it| json!({ "id": it.id, "title": it.title }));
+    json!({
+        "name": table.name,
+        "type": table.kind,
+        "drawnAs": match table.drawn {
+            Drawn::Table => "table",
+            Drawn::Cards => "cards",
+            Drawn::List => "list",
+        },
+        "matched": table.matched,
+        "error": table.error,
+        "notices": table.notices,
+        "columns": columns.collect::<Vec<_>>(),
+        "summaries": table.summaries,
+        "cardSize": table.card_size,
+        "imageFit": table.image_fit,
+        "imageAspectRatio": table.image_ratio,
+        "groups": groups,
+    })
+}
+
+/// Where the page finds a file of the vault.
+fn vault_url(path: &str) -> String {
+    format!("{SCHEME}://vault/{}", encoded(path))
+}
+
+/// `path` as an address has it, its folders apart.
+fn encoded(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    for byte in path.bytes() {
+        match byte {
+            b'/' | b'-' | b'_' | b'.' | b'~' => out.push(byte.into()),
+            it if it.is_ascii_alphanumeric() => out.push(it.into()),
+            it => out.push_str(&format!("%{it:02X}")),
+        }
+    }
+    out
+}

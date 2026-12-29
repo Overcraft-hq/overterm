@@ -1,16 +1,19 @@
 //! What every file is opened with.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{App, Entity};
 use overterm_agents_view::Reader;
 use overterm_editor::{Files, Opener, Options, Others, Servers, Serving, VimMemory};
+use overterm_git::program::Git;
 use overterm_info::Logs;
 use overterm_kubernetes::{Asker, Clusters};
 use overterm_platform::{Folder, Platform};
+use overterm_settings::value::Value;
 use overterm_terminal::Launch;
 use overterm_terraform_view::Terraform;
 use overterm_usage_view::Usage;
@@ -93,6 +96,8 @@ pub struct Editing {
     pub databases: Entity<overterm_database_page::Databases>,
     /// The same: no collection is read before a window shows the page.
     pub apis: Entity<overterm_api_page::Apis>,
+    /// The same: no vault is read before a window shows the panel.
+    pub notes: Entity<overterm_notes_view::Notes>,
     pub records: Entity<Records>,
     /// Of the agents, for whoever tells what they used.
     pub logs: Logs,
@@ -199,6 +204,7 @@ impl Editing {
         };
         let databases = databases(ground, &settings, cx);
         let apis = apis(&launch, &settings, cx);
+        let notes = notes(&launch, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
@@ -224,6 +230,7 @@ impl Editing {
             docker,
             databases,
             apis,
+            notes,
             records,
             logs,
             earlier,
@@ -310,6 +317,7 @@ impl Editing {
         };
         let databases = databases(ground, &settings, cx);
         let apis = apis(&launch, &settings, cx);
+        let notes = notes(&launch, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let checkouts = None;
@@ -335,6 +343,7 @@ impl Editing {
             docker,
             databases,
             apis,
+            notes,
             records,
             logs,
             earlier,
@@ -407,6 +416,36 @@ fn apis(
     })
     .detach();
     apis
+}
+
+/// The vault, by the settings as they are and as they will be.
+fn notes(
+    launch: &Launch,
+    settings: &Entity<Settings>,
+    cx: &mut App,
+) -> Entity<overterm_notes_view::Notes> {
+    let named = settings.downgrade();
+    let chooses = move |root: &Path, cx: &mut App| {
+        let root = Value::String(root.to_string_lossy().into_owned());
+        let _ = named.update(cx, |it, cx| it.set("notes.vaultPath", Some(root), cx));
+    };
+    let ground = overterm_notes_view::Ground {
+        platform: launch.platform.clone(),
+        chooses: Rc::new(chooses),
+        git: Git::new(&launch.processes, &launch.platform.environment()),
+    };
+    let notes = overterm_notes_view::Notes::new(ground, cx);
+    let wishes = settings.read(cx).notes();
+    notes.update(cx, |it, cx| it.set(wishes, cx));
+    let told = notes.clone();
+    cx.subscribe(settings, move |settings, Changed(keys), cx| {
+        if keys.iter().any(|key| key.starts_with("notes.")) {
+            let wishes = settings.read(cx).notes();
+            told.update(cx, |it, cx| it.set(wishes, cx));
+        }
+    })
+    .detach();
+    notes
 }
 
 /// The app's Docker, by the settings as they are and as they will be.

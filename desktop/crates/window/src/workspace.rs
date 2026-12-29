@@ -362,6 +362,11 @@ impl Workspace {
         self.panes.get(&self.front()?)?.item()
     }
 
+    /// Whether what the pane in front printed is to be put nowhere ([`Pane::has_secrets`]).
+    pub fn front_has_secrets(&self) -> bool {
+        self.front().and_then(|it| self.panes.get(&it)).is_some_and(Pane::has_secrets)
+    }
+
     pub fn front_terminal(&self) -> Option<&Entity<TerminalPane>> {
         self.panes.get(&self.front()?)?.terminal()
     }
@@ -1315,6 +1320,19 @@ impl Workspace {
     pub(crate) fn close_menu(&mut self, cx: &mut Context<Self>) {
         self.menu = None;
         cx.notify();
+    }
+
+    /// Whether something lies over what the tabs show: a menu, a question, the
+    /// palette. A view of the system's lies over all that is drawn here, so
+    /// whoever has one hides it for so long.
+    pub fn is_covered(&self) -> bool {
+        self.menu.is_some()
+            || self.under.is_some()
+            || self.switcher.is_some()
+            || self.over.is_some()
+            || self.sheet.is_some()
+            || self.confirming.is_some()
+            || self.asked.is_some()
     }
 
     pub(crate) fn menu(&self) -> Option<&Entity<Menu>> {

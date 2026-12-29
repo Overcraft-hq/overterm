@@ -36,6 +36,7 @@ use overterm_settings::value::Value;
 use overterm_window::{Bell, Corner, Question, Wishes, Workspace};
 
 use disk::{Disk, OWN};
+pub use disk::{FILE, KEYS as KEYS_FILE};
 pub use keys::Keys;
 use marks::About;
 pub use marks::{KEYS as MARKS, Marked, Marks};
@@ -181,6 +182,27 @@ impl Settings {
                 marks::is_said(store, key);
             }
         });
+    }
+
+    /// What a first start sets, in the file before anything goes by it, which blocks.
+    /// False when it couldn't be written.
+    pub fn set_at_start(
+        &mut self,
+        key: &'static str,
+        value: Value,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let (is_set, now) = {
+            let mut store = lock(&self.store);
+            (store.set(key, Some(value)), Now::of(&store))
+        };
+        self.take(now, cx);
+        is_set
+    }
+
+    #[cfg(test)]
+    pub fn asks_about(&self, key: &str) -> bool {
+        self.now.about.held.contains_key(key)
     }
 
     /// Does something to the store beside the interface, and takes what holds
@@ -376,6 +398,16 @@ impl Settings {
             timeout: if timeout > 0.0 { timeout } else { 30.0 },
             follow_redirects: self.is_on("api.followRedirects"),
             verify_tls: self.is_on("api.verifyTLS"),
+        }
+    }
+
+    pub fn notes(&self) -> overterm_notes_view::Wishes {
+        overterm_notes_view::Wishes {
+            is_on: self.is_on("notes.enabled"),
+            vault: self.word("notes.vaultPath"),
+            keeps: self.is_on("notes.keepChanges"),
+            loads: self.is_on("notes.remoteImages"),
+            branch_template: self.word("notes.branchTemplate"),
         }
     }
 

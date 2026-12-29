@@ -509,6 +509,12 @@ impl Pane {
         shows
     }
 
+    /// Whether Terraform printed in it what it keeps secret, which no rule tells from any
+    /// other word.
+    pub fn has_secrets(&self) -> bool {
+        self.has_secrets
+    }
+
     /// Whether what was printed in it may come back with it. An agent keeps
     /// what was said to it itself, and it isn't for another file.
     pub fn keeps_text(&self) -> bool {

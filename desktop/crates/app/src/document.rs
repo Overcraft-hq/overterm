@@ -6,15 +6,17 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding,
-    KeyBindingContextPredicate, Pixels, SharedString, Task, Window, actions, div, prelude::*,
+    KeyBindingContextPredicate, Pixels, SharedString, Subscription, Task, Window, actions, div,
+    prelude::*,
 };
 use overterm_editor::{EditorEvent, EditorPane, Options, Target, VimMemory, Whereabouts};
 use overterm_field::{chosen, here};
 use overterm_layout::FilePlace;
+use overterm_notes_view::{Notes, Reader, ReaderEvent, ReaderLook};
 use overterm_platform::process::Processes;
 use overterm_preview::{Preview, PreviewPane, Readers, switch};
 use overterm_terminal::{Launch, TerminalSettings};
-use overterm_window::words_of_both;
+use overterm_window::{Workspace, words_of_both};
 
 use crate::editing::Editing;
 use crate::settings::{Letters, Settings};
@@ -55,6 +57,11 @@ pub struct Document {
     /// How it can be shown, when that isn't its text alone.
     kind: Option<Preview>,
     preview: Option<Entity<PreviewPane>>,
+    notes: Entity<Notes>,
+    /// It is a note or a base of a vault that is open: it has a reading view.
+    is_note: bool,
+    reader: Option<Entity<Reader>>,
+    reads: Option<Subscription>,
     /// Once it was opened it stays, for what is written and undone in it.
     editor: Option<Entity<EditorPane>>,
     shows_text: bool,
@@ -62,8 +69,12 @@ pub struct Document {
     awaited: Option<Target>,
     /// Where one was in it the last time, until its text is shown again.
     was: Option<FilePlace>,
+    /// The same, read and not written, at a heading or a block of it.
+    is_read: Option<Option<String>>,
     /// How the file it was saved to can be shown.
     looking: Option<Task<()>>,
+    /// Of the vaults, another of which may be chosen.
+    _vaults: Subscription,
     focus: FocusHandle,
 }
 
@@ -81,16 +92,27 @@ impl Document {
             let kind = kind.await;
             here::update(&document, cx, |document, window, cx| {
                 document.kind = kind;
+                document.is_note = document.notes.read(cx).is_note(&document.file, cx);
                 document.show(!kind.is_some_and(|kind| kind.is_first()), window, cx);
+                if document.notes.read(cx).is_base(&document.file, cx) {
+                    // What it lists is made of its text, which is there then.
+                    document.show(false, window, cx);
+                }
                 if let Some(was) = document.was.take() {
                     document.go_back_to(was, window, cx);
                 }
                 if let Some(target) = document.awaited.take() {
                     document.go_to(&target, window, cx);
                 }
+                if let Some(anchor) = document.is_read.take() {
+                    document.read_at(anchor, window, cx);
+                }
             });
         })
         .detach();
+        let vaults = here::observe(&editing.notes, window, cx, |document, _, window, cx| {
+            document.look_for_vault(window, cx);
+        });
         Self {
             file,
             launch: editing.launch.clone(),
@@ -101,11 +123,17 @@ impl Document {
             settings: editing.configuration.read(cx).settings().clone(),
             kind: None,
             preview: None,
+            notes: editing.notes.clone(),
+            is_note: false,
+            reader: None,
+            reads: None,
             editor: None,
             shows_text: false,
             awaited: None,
             was: None,
+            is_read: None,
             looking: None,
+            _vaults: vaults,
             focus: cx.focus_handle(),
         }
     }
@@ -174,7 +202,42 @@ impl Document {
 
     /// Its text can be seen, and something else of it.
     pub fn has_both(&self) -> bool {
-        self.kind.is_some_and(|kind| kind.is_text)
+        self.is_note || self.kind.is_some_and(|kind| kind.is_text)
+    }
+
+    /// Its reading view, at a heading or a block of it: a link in another note's
+    /// was followed. A file that has none is shown as it is.
+    pub fn read_at(&mut self, anchor: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.editor.is_none() && self.preview.is_none() {
+            self.is_read = Some(anchor);
+            return;
+        }
+        if !self.is_note {
+            return;
+        }
+        if self.shows_text {
+            self.show(false, window, cx);
+        }
+        if let Some((reader, anchor)) = self.reader.as_ref().zip(anchor) {
+            reader.update(cx, |reader, cx| reader.go_to(&anchor, cx));
+        }
+        window.focus(&self.focus_handle(cx), cx);
+    }
+
+    /// Another vault may have been opened, or this one closed.
+    fn look_for_vault(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let is_note = self.notes.read(cx).is_note(&self.file, cx);
+        if self.is_note == is_note || self.editor.is_none() {
+            return;
+        }
+        self.is_note = is_note;
+        if !is_note {
+            if !self.shows_text && self.kind.is_none() {
+                self.show(true, window, cx);
+            }
+            self.reader = None;
+        }
+        cx.notify();
     }
 
     /// Where somebody types, of what is shown.
@@ -202,6 +265,9 @@ impl Document {
         if let Some(preview) = &self.preview {
             preview.update(cx, |preview, cx| preview.leave_window(window, cx));
         }
+        if let Some(reader) = &self.reader {
+            reader.update(cx, |reader, _| reader.leave_window());
+        }
     }
 
     pub fn enter_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -211,6 +277,14 @@ impl Document {
         if let Some(preview) = &self.preview {
             preview.update(cx, |preview, cx| preview.enter_window(window, cx));
         }
+        if let Some(reader) = &self.reader {
+            reader.update(cx, |reader, cx| reader.enter_window(window, cx));
+        }
+        // What it says is heard in the window it is in.
+        self._vaults = here::observe(&self.notes.clone(), window, cx, |document, _, window, cx| {
+            document.look_for_vault(window, cx);
+        });
+        self.hear_reader(window, cx);
     }
 
     pub fn editor(&self) -> Option<&Entity<EditorPane>> {
@@ -235,6 +309,11 @@ impl Document {
         }
         if let Some(preview) = &self.preview {
             preview.update(cx, |preview, cx| preview.set_look(preview_look(&self.settings), cx));
+        }
+        if let Some(reader) = &self.reader {
+            let look =
+                reader_look(&editor_look(&self.settings, &self.preferred.read(cx).letters()));
+            reader.update(cx, |reader, cx| reader.set_look(look, cx));
         }
         cx.notify();
     }
@@ -266,8 +345,13 @@ impl Document {
                 }
             }
             Some(kind) if self.preview.is_none() => self.open_preview(kind, window, cx),
+            None if self.is_note && self.reader.is_none() => self.open_reader(window, cx),
             _ => {}
         }
+        if let Some(reader) = &self.reader {
+            reader.update(cx, |reader, cx| reader.set_hidden(text, window, cx));
+        }
+        self.tell_reader(cx);
         if let Some(preview) = &self.preview {
             preview.update(cx, |preview, cx| preview.set_hidden(text, cx));
         }
@@ -287,6 +371,100 @@ impl Document {
         preview.update(cx, |preview, cx| preview.set_unsaved(text.as_ref(), cx));
     }
 
+    /// The reading view is of the text as it is here, saved or not.
+    fn tell_reader(&self, cx: &mut Context<Self>) {
+        let Some(reader) = self.reader.as_ref().filter(|_| !self.shows_text) else { return };
+        let Some(editor) = self.editor.as_ref().map(|editor| editor.read(cx)) else { return };
+        if !editor.is_reading() {
+            let text = editor.text().to_string();
+            reader.update(cx, |reader, cx| reader.set_text(text, cx));
+        }
+    }
+
+    fn open_reader(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let look = reader_look(&editor_look(&self.settings, &self.preferred.read(cx).letters()));
+        let (notes, file) = (self.notes.clone(), self.file.clone());
+        self.reader = Some(cx.new(|cx| Reader::new(notes, file, look, window, cx)));
+        self.hear_reader(window, cx);
+    }
+
+    fn hear_reader(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.reads = self.reader.clone().map(|reader| {
+            here::subscribe(&reader, window, cx, |document, _, said, window, cx| {
+                document.follow_reader(said, window, cx);
+            })
+        });
+    }
+
+    fn follow_reader(&mut self, said: &ReaderEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let here = window.window_handle().downcast::<Workspace>();
+        match said {
+            ReaderEvent::Tick { line, words } => self.tick(*line, words, window, cx),
+            ReaderEvent::Read { file, anchor } => {
+                let (file, anchor) = (file.clone(), anchor.clone());
+                cx.defer(move |cx| crate::host::read_at(&file, anchor, here, cx));
+            }
+            ReaderEvent::Open(file) => {
+                let target = Target::File(file.clone());
+                cx.defer(move |cx| crate::host::go_to(&target, here, cx));
+            }
+            ReaderEvent::Tag(tag) => {
+                let (tag, notes) = (tag.clone(), self.notes.clone());
+                let id = window.window_handle().window_id();
+                window.defer(cx, move |window, cx| {
+                    if let Some(workspace) = window.root::<Workspace>().flatten() {
+                        workspace.update(cx, |it, cx| {
+                            let notes = overterm_notes_view::NOTES.id;
+                            if it.shown_panel().is_none_or(|it| it.about().id != notes) {
+                                it.show_panel(notes, window, cx);
+                            }
+                        });
+                    }
+                    notes.update(cx, |it, cx| it.show_tag(tag, id, cx));
+                });
+            }
+        }
+    }
+
+    /// An edit of the text like any other: undone, and saved when the person
+    /// saves it.
+    fn tick(&mut self, line: usize, words: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(editor) = self.editor.clone() else { return };
+        let mut text = editor.read(cx).text().to_string();
+        match overterm_notes_view::tick(&text, line, words) {
+            Some((range, mark)) => {
+                text.replace_range(range, &mark);
+                editor.update(cx, |editor, cx| editor.set_text(text, window, cx));
+                self.tell_reader(cx);
+            }
+            None => {
+                if let Some(reader) = &self.reader {
+                    reader.update(cx, |reader, cx| reader.task_moved(Some(words), cx));
+                }
+            }
+        }
+    }
+
+    /// Something is put into its text from elsewhere, as an edit like any other. False
+    /// where there is no text to edit yet: it is the file's to be changed.
+    pub fn change(
+        &mut self,
+        change: &dyn Fn(&str) -> String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(editor) = self.editor.clone().filter(|it| !it.read(cx).is_reading()) else {
+            return false;
+        };
+        let before = editor.read(cx).text().to_string();
+        let after = change(&before);
+        if after != before {
+            editor.update(cx, |editor, cx| editor.set_text(after, window, cx));
+            self.tell_reader(cx);
+        }
+        true
+    }
+
     fn open_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let preferred = self.preferred.read(cx);
         let look = editor_look(&self.settings, &preferred.letters());
@@ -298,6 +476,9 @@ impl Document {
         cx.subscribe(&editor, |document, _, event, cx| {
             if matches!(event, EditorEvent::Unsaved(_)) {
                 document.tell_unsaved(cx);
+            }
+            if matches!(event, EditorEvent::Opened | EditorEvent::Changed) {
+                document.tell_reader(cx);
             }
             cx.emit(event.clone());
         })
@@ -321,7 +502,10 @@ impl Document {
             let kind = kind.await.filter(|kind| kind.is_text);
             here::update(&document, cx, |document, window, cx| {
                 (document.kind, document.preview, document.looking) = (kind, None, None);
-                document.show(document.shows_text || kind.is_none(), window, cx);
+                (document.reader, document.reads) = (None, None);
+                document.is_note = document.notes.read(cx).is_note(&document.file, cx);
+                let is_text = kind.is_none() && !document.is_note;
+                document.show(document.shows_text || is_text, window, cx);
             });
         }));
     }
@@ -343,6 +527,7 @@ impl Document {
     fn shown(&self) -> Option<AnyElement> {
         match self.shows_text {
             true => Some(self.editor.clone()?.into_any_element()),
+            false if self.preview.is_none() => Some(self.reader.clone()?.into_any_element()),
             false => Some(self.preview.clone()?.into_any_element()),
         }
     }
@@ -386,11 +571,37 @@ fn preview_look(settings: &TerminalSettings) -> overterm_preview::Look {
     overterm_preview::Look::of_terminal(background, text, palette)
 }
 
+/// The editor's colours by the names the reading view's page has for them.
+fn reader_look(look: &overterm_editor::Look) -> ReaderLook {
+    let syntax = |name| look.syntax.get(name).and_then(|it| it.color).unwrap_or(look.text);
+    let shown = [
+        ("bg", look.background),
+        ("fg", look.text),
+        ("muted", look.dim),
+        ("accent", look.note),
+        ("border", look.border),
+        ("surface", look.raised),
+        ("error", look.error),
+        ("mark", look.caution.opacity(0.3)),
+        ("kw", syntax("keyword")),
+        ("str", syntax("string")),
+        ("num", syntax("constant.numeric")),
+        ("fn", syntax("function")),
+        ("type", syntax("type")),
+        ("comment", syntax("comment")),
+        ("prop", syntax("variable.other.member")),
+    ];
+    ReaderLook { is_dark: look.background.l < 0.5, shown: shown.into_iter().collect() }
+}
+
 impl Focusable for Document {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         match (self.shows_text, &self.editor, &self.preview) {
             (true, Some(editor), _) => editor.focus_handle(cx),
             (false, _, Some(preview)) => preview.focus_handle(cx),
+            (false, _, None) if self.reader.is_some() => {
+                self.reader.as_ref().map_or_else(|| self.focus.clone(), |it| it.focus_handle(cx))
+            }
             _ => self.focus.clone(),
         }
     }
@@ -497,6 +708,55 @@ mod tests {
         cx.run_until_parked();
         let written = std::fs::read_to_string(&file).unwrap();
         assert_eq!(written, format!("xz{DRAWING}"));
+    }
+
+    /// A note is its text and its reading view in turns; a file of no vault is
+    /// its text alone. A task ticked while it is read is an edit of the text.
+    #[gpui::test]
+    fn a_note_is_read_and_a_task_in_it_is_ticked(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("a.md");
+        std::fs::write(&file, "# A\n\n- [ ] one\n").unwrap();
+        let (document, cx) = open(file.clone(), cx);
+        let is_read = |cx: &mut VisualTestContext| {
+            document.read_with(cx, |it, _| (it.shows_text, it.reader.is_some()))
+        };
+        cx.simulate_keystrokes(SWITCH);
+        assert_eq!(is_read(cx), (true, false));
+
+        // Its folder becomes the vault while it is open.
+        let notes = document.read_with(cx, |it, _| it.notes.clone());
+        let vault = folder.path().to_string_lossy().into_owned();
+        let wishes = overterm_notes_view::Wishes { is_on: true, vault, ..Default::default() };
+        notes.update(cx, |it, cx| it.set(wishes, cx));
+        cx.run_until_parked();
+        cx.simulate_keystrokes(SWITCH);
+        assert_eq!(is_read(cx), (false, true));
+        // The keyboard went with it: a letter is no text there.
+        cx.simulate_input("y");
+
+        let tick = |line, words: &str, cx: &mut VisualTestContext| {
+            let said = ReaderEvent::Tick { line, words: words.into() };
+            document.update_in(cx, |it, window, cx| it.follow_reader(&said, window, cx));
+            let editor = document.read_with(cx, |it, _| it.editor.clone().unwrap());
+            editor.read_with(cx, |it, _| (it.text().to_string(), it.is_unsaved()))
+        };
+        assert_eq!(tick(2, "one", cx), ("# A\n\n- [x] one\n".to_owned(), true));
+        assert_eq!(tick(2, "gone", cx).0, "# A\n\n- [x] one\n");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "# A\n\n- [ ] one\n");
+        cx.simulate_keystrokes(SWITCH);
+        let undo = if cfg!(target_os = "macos") { "cmd-z" } else { "ctrl-z" };
+        cx.simulate_keystrokes(undo);
+        let editor = document.read_with(cx, |it, _| it.editor.clone().unwrap());
+        assert!(!editor.read_with(cx, |it, _| it.is_unsaved()));
+
+        // A link in another note's reading view: read, not written.
+        document.update_in(cx, |it, window, cx| it.read_at(Some("A".into()), window, cx));
+        assert_eq!(is_read(cx), (false, true));
+        // No vault any more: the text again.
+        notes.update(cx, |it, cx| it.set(overterm_notes_view::Wishes::default(), cx));
+        cx.run_until_parked();
+        assert_eq!(is_read(cx), (true, false));
     }
 
     #[gpui::test]

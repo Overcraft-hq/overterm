@@ -19,12 +19,14 @@ use objc2_foundation::{
 };
 use objc2_web_kit::{
     WKContentWorld, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction,
-    WKNavigationActionPolicy, WKNavigationDelegate, WKPermissionDecision, WKScriptMessage,
-    WKScriptMessageHandler, WKSecurityOrigin, WKUIDelegate, WKUserContentController, WKUserScript,
-    WKUserScriptInjectionTime, WKWebView, WKWebViewConfiguration, WKWebsiteDataStore,
-    WKWindowFeatures,
+    WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationType, WKPermissionDecision,
+    WKScriptMessage, WKScriptMessageHandler, WKSecurityOrigin, WKUIDelegate,
+    WKUserContentController, WKUserScript, WKUserScriptInjectionTime, WKWebView,
+    WKWebViewConfiguration, WKWebsiteDataStore, WKWindowFeatures,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+mod own;
 
 use overterm_browser::agent_hosts::{is_personal, stops};
 use overterm_browser::network::{self, Header, Kind};
@@ -62,7 +64,11 @@ pub struct Told {
     /// The devices' requests waiting on an answer, by number.
     asks: RefCell<Vec<(u64, Decides)>>,
     next_ask: Cell<u64>,
+    /// The app's own pages: where they go, instead of all of the above.
+    goes: Option<Goes>,
 }
+
+type Goes = std::rc::Rc<dyn Fn(&crate::Going) -> bool>;
 
 define_class!(
     // SAFETY: NSObject asks nothing of who comes from it, and this has no `Drop`.
@@ -431,7 +437,11 @@ fn http(response: Option<&NSURLResponse>) -> (Option<i64>, Vec<Header>) {
 }
 
 impl Delegate {
-    fn new(tell: UnboundedSender<Event>, main: MainThreadMarker) -> Retained<Self> {
+    fn new(
+        tell: UnboundedSender<Event>,
+        goes: Option<Goes>,
+        main: MainThreadMarker,
+    ) -> Retained<Self> {
         let told = Told {
             tell,
             guard: RefCell::new(None),
@@ -441,6 +451,7 @@ impl Delegate {
             dialogs: RefCell::new(Vec::new()),
             asks: RefCell::new(Vec::new()),
             next_ask: Cell::new(0),
+            goes,
         };
         let this = Self::alloc(main).set_ivars(told);
         // SAFETY: NSObject's own initialiser.
@@ -481,6 +492,20 @@ impl Delegate {
             (main_frame, address, method)
         };
         let told = self.ivars();
+        if let Some(goes) = &told.goes {
+            // SAFETY: a property, read on the main thread.
+            let is_link = unsafe { action.navigationType() } == WKNavigationType::LinkActivated;
+            let going = crate::Going {
+                address: address.unwrap_or_default(),
+                // No frame is a window of its own, which is no page here.
+                is_page: main_frame,
+                is_link,
+            };
+            return match goes(&going) {
+                true => WKNavigationActionPolicy::Allow,
+                false => WKNavigationActionPolicy::Cancel,
+            };
+        }
         // The person's load, its first main-frame navigation: theirs, never held.
         let asked = if main_frame { told.person.take() } else { told.person.borrow().clone() };
         let Some(address) = address else { return WKNavigationActionPolicy::Allow };
@@ -524,7 +549,10 @@ pub struct Page {
     view: Retained<WKWebView>,
     host: Retained<NSView>,
     delegate: Retained<Delegate>,
-    console: Retained<Console>,
+    /// The page's console; none for the app's own pages.
+    console: Option<Retained<Console>>,
+    /// What the app's own pages load from and post to; WebKit holds both.
+    own: Option<own::Held>,
     scripts: Retained<WKUserContentController>,
     /// WebKit holds it weakly: this keeps it; none where WebKit has no such delegate.
     network: Option<Retained<Network>>,
@@ -586,7 +614,7 @@ impl Page {
                 network
             })
         };
-        let delegate = Delegate::new(tell, main);
+        let delegate = Delegate::new(tell, None, main);
         // SAFETY: the delegates are held as long as the view, and taken off it first.
         unsafe {
             view.setNavigationDelegate(Some(ProtocolObject::from_ref(&*delegate)));
@@ -602,7 +630,8 @@ impl Page {
         }
         view.setHidden(true);
         host.addSubview(&view);
-        Some(Self { view, host, delegate, console, scripts, network, main })
+        let console = Some(console);
+        Some(Self { view, host, delegate, console, own: None, scripts, network, main })
     }
 
     pub fn load(&self, address: &str, personal: bool) {
@@ -862,12 +891,16 @@ impl Drop for Page {
                 let none: Option<&NSObject> = None;
                 let _: () = msg_send![&*self.view, _setResourceLoadDelegate: none];
             }
+            let hears = self.own.as_ref().map_or("overterm", |it| it.hears);
             self.scripts.removeScriptMessageHandlerForName_contentWorld(
-                &NSString::from_str("overterm"),
+                &NSString::from_str(hears),
                 &WKContentWorld::pageWorld(self.main),
             );
         }
         let _ = &self.console;
+        if let Some(own) = &self.own {
+            own.end();
+        }
         self.view.removeFromSuperview();
     }
 }

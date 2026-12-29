@@ -16,8 +16,8 @@ use super::keys::Keys;
 use super::words::Fault;
 use crate::kept::write;
 
-pub(super) const FILE: &str = "settings.json";
-pub(super) const KEYS: &str = "keybindings.json";
+pub const FILE: &str = "settings.json";
+pub const KEYS: &str = "keybindings.json";
 const CONFIRMED: &str = "settings-confirmed.json";
 /// In that file, beside the settings: [`Disk::unclear`]. The store passes over it.
 const UNCLEAR: &str = "marks.notUnderstood";

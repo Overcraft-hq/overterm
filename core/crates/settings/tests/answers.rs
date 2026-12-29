@@ -149,7 +149,13 @@ mod schema {
             out.insert("kind".into(), kind(&spec.kind));
             out.insert("default".into(), json!(spec.default));
             out.insert("held".into(), json!(spec.held));
-            if let Some(help) = spec.help {
+            // Here an empty one is no vault, and in Swift the folder in iCloud.
+            let is_own = spec.key == "notes.vaultPath";
+            if is_own {
+                assert!(spec.help.is_some_and(|it| it.starts_with("Empty: no vault.")));
+            }
+            let swift = "Empty: “Overterm Notes” in iCloud Drive. An Obsidian vault's folder (the Notes panel lists the ones Obsidian knows) uses it as it is.";
+            if let Some(help) = if is_own { Some(swift) } else { spec.help } {
                 out.insert("help".into(), json!(help));
             }
             if let Some(ghostty) = spec.ghostty {

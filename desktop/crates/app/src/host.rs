@@ -35,6 +35,7 @@ use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, Shown, TabInfo};
 use overterm_kubernetes::{KUBERNETES, KUBERNETES_RAIL, Kubernetes, KubernetesRail, Typed};
 use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
+use overterm_notes_view::{NOTES, NotesPanel};
 use overterm_overgit::{OVERGIT, Overgit};
 use overterm_platform::Folder;
 use overterm_pullrequests::{PULL_REQUEST, PullRequests};
@@ -64,11 +65,12 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 28] = [
+pub static PANELS: [&About; 29] = [
     &SETTINGS,
     &FILES,
     &OVERGIT,
     &TAB_LIST,
+    &NOTES,
     &SESSIONS,
     &INBOX,
     &CHANGES,
@@ -331,6 +333,13 @@ impl Host for Editing {
             overterm_docker_page::panels(self.docker.clone(), types, shells, database, window, cx);
         let databases = DatabasePanel::new(self.databases.clone(), window, cx);
         let apis = ApiPanel::new(self.apis.clone(), window, cx);
+        let opens = Rc::new(|file: &Path, line, window: &mut Window, cx: &mut App| {
+            let target = Target::Line { file: file.to_owned(), line, column: None };
+            let here = window.window_handle().downcast::<Workspace>();
+            // Which window has it is looked for in all of them, this one too.
+            cx.defer(move |cx| go_to(&target, here, cx));
+        });
+        let notes = NotesPanel::new(self.notes.clone(), opens, Rc::new(change_open), window, cx);
         let around = Rc::new(crate::terraform::Beside(self.settings.clone()));
         let plans = Plans::new(&self.terraform, around, cx);
         let types = Rc::new(
@@ -357,6 +366,7 @@ impl Host for Editing {
             Rc::new(files),
             Rc::new(overgit),
             Rc::new(TabList::new(cx)),
+            Rc::new(notes),
             Rc::new(sessions),
             Rc::new(Inbox::showing(left_behind, cx)),
             Rc::new(changes),
@@ -1064,6 +1074,15 @@ pub fn open_window(
 /// A place in another file, or that file: in the tab that has it, whichever
 /// window that is in, or in one of its own beside the one that asks.
 pub fn go_to(target: &Target, here: Option<WindowHandle<Workspace>>, cx: &mut App) {
+    go_to_and(target, here, cx, |document, window, cx| document.go_to(target, window, cx));
+}
+
+fn go_to_and(
+    target: &Target,
+    here: Option<WindowHandle<Workspace>>,
+    cx: &mut App,
+    then: impl FnOnce(&mut Document, &mut Window, &mut Context<Document>),
+) {
     // A server may know the file by another name than the person gave.
     let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
     let file = real(target.file());
@@ -1080,9 +1099,49 @@ pub fn go_to(target: &Target, here: Option<WindowHandle<Workspace>>, cx: &mut Ap
         }
         let item = workspace.open_file(target.file(), window, cx);
         if let Some(document) = document_of(&item) {
-            document.update(cx, |document, cx| document.go_to(target, window, cx));
+            document.update(cx, |document, cx| then(document, window, cx));
         }
     });
+}
+
+/// The same, in its reading view: a link in another note's was followed.
+pub fn read_at(
+    file: &Path,
+    anchor: Option<String>,
+    here: Option<WindowHandle<Workspace>>,
+    cx: &mut App,
+) {
+    go_to_and(&Target::File(file.to_owned()), here, cx, |document, window, cx| {
+        document.read_at(anchor, window, cx);
+    });
+}
+
+/// Changes the text of a file as an edit of it where it is open, in whatever window:
+/// each that has changes not saved, or else one. False when it is open in none.
+fn change_open(file: &Path, change: &dyn Fn(&str) -> String, cx: &mut App) -> bool {
+    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    let file = real(file);
+    let mut open = Vec::new();
+    for window in overterm_window::windows(cx) {
+        let _ = window.read_with(cx, |workspace, cx| {
+            let own = workspace.items().filter(|(_, it)| real(&it.file(cx)) == file);
+            let own = own.filter_map(|(_, it)| Some((document_of(it)?, it.is_unsaved(cx))));
+            open.extend(own.map(|(document, is_unsaved)| (window, document, is_unsaved)));
+        });
+    }
+    if open.iter().any(|it| it.2) {
+        open.retain(|it| it.2);
+    } else {
+        open.truncate(1);
+    }
+    let mut is_done = false;
+    for (window, document, _) in open {
+        let changed = window.update(cx, |_, window, cx| {
+            document.update(cx, |it, cx| it.change(change, window, cx))
+        });
+        is_done |= changed.unwrap_or(false);
+    }
+    is_done
 }
 
 /// Whether a file is open in another editor than the one that asks, in

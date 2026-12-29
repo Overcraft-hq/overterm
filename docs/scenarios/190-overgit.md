@@ -2,7 +2,7 @@
 
 Issue-tracker #190 (Bahattin). 9 scenarios, 436 checks. How to read and change this file: [README](README.md).
 
-Sorted: kept 332 · kept (window) 0 · unit 99 · unit, to write 0 · dropped 5
+Sorted: kept 331 · kept (window) 0 · unit 100 · unit, to write 0 · dropped 5
 
 ## `pullRequest` — 67 checks
 
@@ -96,7 +96,7 @@ Sorted: kept 332 · kept (window) 0 · unit 99 · unit, to write 0 · dropped 5
 | `agentFolderChecks` (E2ERunner+BranchNotes) | 6 | kept | an update keeps the whole vault, a fresh install only Branches, the agent's branch note and search through the bridge: `overgit::overgit_git` |
 | `branchTemplateChecks` (E2ERunner+BranchNotes) | 2 | unit | a new branch note from the template the setting names, else Overterm's own: `overterm-notes tests/made.rs::a_branch_has_a_note` |
 | `quickNoteBranchChecks` (E2ERunner+QuickNote) | 2 | unit | a line under the time, today's line naming the checkout: `overterm-notes tests/made.rs::a_quick_line_goes_under_its_time_and_checkout` |
-| `quickNoteBranchChecks` (E2ERunner+QuickNote) | 1 | kept | Quick Note's Branch Note goes to the tab's branch note: `overgit::overgit_git` |
+| `quickNoteBranchChecks` (E2ERunner+QuickNote) | 1 | unit | Quick Note's Branch Note goes to the tab's branch note: `overterm-notes-view src/tests/keeping.rs::a_quick_line_goes_into_the_branchs_note` |
 | `sessionNoteChecks` (E2ERunner+BranchNotes) | 13 | kept | Save Session to Note from an agent's tab: the note under Sessions/<repo>, linked from the branch note open or closed, never written over: `overgit::overgit_git` |
 | `type` (E2ERunner) | 1 | dropped | a helper's own check that a character can be typed by the Swift harness |
 

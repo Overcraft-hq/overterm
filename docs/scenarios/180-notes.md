@@ -2,17 +2,18 @@
 
 Issue-tracker #180 (Ali). 2 scenarios, 251 checks. How to read and change this file: [README](README.md).
 
-Sorted: kept 206 · kept (window) 0 · unit 44 · unit, to write 0 · dropped 1
+Sorted: kept 193 · kept (window) 0 · unit 57 · unit, to write 0 · dropped 1
 
 ## `notes` — 218 checks
 
 | Part (Swift) | Checks | Sorted | Where, or why |
 |---|---|---|---|
-| `notesScenario` (E2ERunner+Notes) | 15 | unit | checks 1, 4–6, 20, 23, 25, 28–30, 38–39, 45, 48, 64 (the vault's rules): `overterm-notes tests/vault.rs::an_isolated_run_has_a_vault_of_its_own`, `overterm-notes tests/vault.rs::the_tree_is_in_obsidians_order_with_placeholders_by_their_names`, `overterm-notes tests/notes.rs::the_index_answers`, `overterm-notes tests/vault.rs::a_new_note_has_a_name_that_links_can_say`, `overterm-notes tests/made.rs::new_notes_are_untitled_and_numbered`, `overterm-notes tests/made.rs::todays_note_is_made_from_the_template_once`, `overterm-notes tests/made.rs::daily_notes_are_found_by_their_day`, `overterm-notes tests/notes.rs::a_rename_writes_only_the_links_it_would_break`, `overterm-notes tests/notes.rs::a_task_is_ticked_where_it_is_now`, `overterm-notes tests/made.rs::a_pasted_picture_is_named_and_shown_as_obsidian_does`, `overterm-notes tests/made.rs::a_template_is_filled_in`, `overterm-notes tests/made.rs::terminal_text_is_fenced_under_its_command` |
-| `notesScenario` (E2ERunner+Notes) | 52 | kept | the rest (the panel and tree, the panes, New Note's sheet, the trash question, completion, ⌘F, the modes, Graph View): `notes::notes`; the Rust vault has no interface yet |
+| `notesScenario` (E2ERunner+Notes) | 15 | unit | checks 1, 4–6, 20, 23, 25, 28–30, 38–39, 45, 48, 64 (the vault's rules): `overterm-notes tests/vault.rs::a_vault_is_one_that_the_settings_name`, `overterm-notes tests/vault.rs::the_tree_is_in_obsidians_order_with_placeholders_by_their_names`, `overterm-notes tests/notes.rs::the_index_answers`, `overterm-notes tests/vault.rs::a_new_note_has_a_name_that_links_can_say`, `overterm-notes tests/made.rs::new_notes_are_untitled_and_numbered`, `overterm-notes tests/made.rs::todays_note_is_made_from_the_template_once`, `overterm-notes tests/made.rs::daily_notes_are_found_by_their_day`, `overterm-notes tests/notes.rs::a_rename_writes_only_the_links_it_would_break`, `overterm-notes tests/notes.rs::a_task_is_ticked_where_it_is_now`, `overterm-notes tests/made.rs::a_pasted_picture_is_named_and_shown_as_obsidian_does`, `overterm-notes tests/made.rs::a_template_is_filled_in`, `overterm-notes tests/made.rs::terminal_text_is_fenced_under_its_command` |
+| `notesScenario` (E2ERunner+Notes) | 52 | kept | the rest (the panel and tree, the panes, New Note's sheet, the trash question, completion, ⌘F, the modes, Graph View): `notes::notes` |
 | `docsVaultChecks` (E2ERunner+DocsVault) | 14 | kept | `notes::notes` |
 | `notesBasesChecks` (E2ERunner+NotesBases) | 2 | unit | checks 7 and 15 (the rows in order with their formulas, a base block's own filter): `overterm-notes tests/tables.rs::a_table_is_filtered_sorted_and_filled`, `overterm-notes tests/tables.rs::formulas_see_each_other_and_not_themselves`, `overterm-notes tests/tables.rs::a_block_in_a_note_is_a_base_too` |
-| `notesBasesChecks` (E2ERunner+NotesBases) | 14 | kept | the base drawn, its views and cards, never written, a row opening its note: `notes::notes` |
+| `notesBasesChecks` (E2ERunner+NotesBases) | 5 | unit | checks 1–3, 10–11 (a base opens drawn over its text, its rows, never written, a row opening its note): `overterm-app src/host/tests/notes.rs::a_base_opens_as_what_it_lists`, `overterm-notes-view src/tests/reader.rs::a_base_is_what_it_lists` |
+| `notesBasesChecks` (E2ERunner+NotesBases) | 9 | kept | the rest, its views and cards as drawn (`overterm-notes-view tests/page.rs` asks the page itself): `notes::notes` |
 | `notesGraphFilterChecks` (E2ERunner+NotesKeys) | 7 | kept | `notes::notes` |
 | `notesKeyboardChecks` (E2ERunner+NotesKeys) | 11 | kept | `notes::notes` |
 | `notesWritingChecks` (E2ERunner+NotesWriting) | 10 | unit | checks 2–8, 10, 14, 16 (lists, links, tasks, bold, /, folding a heading, a shell block): `overterm-notes tests/notes.rs::keys_write_markdown`, `overterm-notes tests/notes.rs::a_slash_offers_what_can_be_put_there`, `overterm-notes tests/notes.rs::headings_fold_what_is_under_them`, `overterm-notes tests/notes.rs::a_shell_block_is_a_command` |
@@ -20,11 +21,13 @@ Sorted: kept 206 · kept (window) 0 · unit 44 · unit, to write 0 · dropped 1
 | `outgoingLinkChecks` (E2ERunner+Notes) | 1 | unit | "Create writes a note not written yet": `overterm-notes tests/made.rs::a_link_not_written_yet_is_made_where_it_is_then_found` |
 | `outgoingLinkChecks` (E2ERunner+Notes) | 1 | kept | "Links to lists…": `notes::notes` |
 | `quickNoteChecks` (E2ERunner+QuickNote) | 2 | unit | checks 7–8, the line as a task under its time: `overterm-notes tests/made.rs::a_quick_line_is_an_item_or_a_task`, `overterm-notes tests/made.rs::a_quick_line_goes_under_its_time_and_checkout` |
-| `quickNoteChecks` (E2ERunner+QuickNote) | 8 | kept | the command, its field, the choices: `notes::notes` |
+| `quickNoteChecks` (E2ERunner+QuickNote) | 6 | unit | checks 3–6, 9–10 (the field, its choices, an empty line): `overterm-notes-view src/tests/keeping.rs::a_quick_line_goes_under_its_time_in_todays_note`, `overterm-notes-view src/tests/keeping.rs::a_quick_line_goes_into_the_branchs_note` |
+| `quickNoteChecks` (E2ERunner+QuickNote) | 2 | kept | checks 1–2, the command in the menu and in ⌘K: `notes::notes` |
 | `readingView` (E2ERunner+Notes) | 5 | unit | checks 18, 37–38, 40, 46 (a task ticked, drops into folders, a link's note written): `overterm-notes tests/notes.rs::a_task_is_ticked_where_it_is_now`, `overterm-notes tests/notes.rs::a_drop_goes_into_a_folder_or_nowhere`, `overterm-notes tests/made.rs::a_link_not_written_yet_is_made_where_it_is_then_found` |
-| `readingView` (E2ERunner+Notes) | 42 | kept | the reading view and Live Preview as drawn (the Rust notes have neither yet): `notes::notes` |
+| `readingView` (E2ERunner+Notes) | 42 | kept | the reading view and Live Preview as drawn (the Rust notes have no Live Preview yet): `notes::notes` |
 | `taskFilterChecks` (E2ERunner+Notes) | 2 | kept | `notes::notes` |
-| `readerFindChecks` (E2ERunner+NotesKeys) | 4 | kept | `notes::notes` |
+| `readerFindChecks` (E2ERunner+NotesKeys) | 2 | unit | checks 1, 4, the bar shown and put away: `overterm-notes-view src/tests/reader.rs::words_are_found_in_it` |
+| `readerFindChecks` (E2ERunner+NotesKeys) | 2 | kept | checks 2–3, what the page finds (`overterm-notes-view tests/page.rs` asks the page itself): `notes::notes` |
 | `remoteImageChecks` (E2ERunner+SecurityPatch) | 3 | kept | `notes::notes` |
 | `type` (E2ERunner) | 1 | dropped | the Swift harness's own guard that a character has a US key to press |
 | `notesCanvasChecks` (E2ERunner+NotesCanvas) | 2 | unit | checks 1 and 16 (cards as backlinks, a PDF at its page): `overterm-notes tests/vault.rs::a_canvass_cards_are_backlinks_of_their_notes`, `overterm-notes tests/drawings.rs::a_pdf_opens_at_its_page` |

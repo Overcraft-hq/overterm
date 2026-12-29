@@ -150,29 +150,42 @@ pub fn known_vaults(list: &Path) -> Vec<PathBuf> {
     vaults.into_iter().map(|(_, path)| path).collect()
 }
 
-/// Where the notes are when the settings name no folder: one in iCloud
-/// Drive, so that it is on every device, or in Documents. An isolated run's
-/// is its own.
-pub fn default_root(platform: &Platform) -> PathBuf {
-    if platform.is_isolated() {
-        return platform.folders().path(Folder::Support).join("notes-vault");
-    }
+/// The folder that notes are in on every device of a person who has no vault
+/// yet: Overterm's own in iCloud Drive. Only its path, with nothing looked at;
+/// None where there is no iCloud Drive.
+pub fn in_icloud(platform: &Platform) -> Option<PathBuf> {
     let home = platform.folders().path(Folder::Home);
     let drive = home.join("Library/Mobile Documents/com~apple~CloudDocs");
-    let folder =
-        if cfg!(target_os = "macos") && drive.is_dir() { drive } else { home.join("Documents") };
-    folder.join("Overterm Notes")
+    cfg!(target_os = "macos").then(|| drive.join("Overterm Notes"))
 }
 
-/// The folder the settings name, `~` being the person's; the default for
-/// none.
-pub fn root(platform: &Platform, setting: &str) -> PathBuf {
+/// That folder, made unless it is there: once the person asks for it. What is
+/// wrong otherwise, in words for them.
+pub fn make_in_icloud(platform: &Platform) -> Result<PathBuf, String> {
+    let folder = in_icloud(platform).ok_or("There is no iCloud Drive here.")?;
+    if !folder.parent().is_some_and(Path::is_dir) {
+        return Err("iCloud Drive isn’t on for this Mac: turn it on in System Settings, or \
+                    choose a folder."
+            .to_owned());
+    }
+    match fs::create_dir(&folder) {
+        Err(_) if folder.is_dir() => {}
+        made => made.map_err(|why| format!("“Overterm Notes” couldn’t be made: {why}"))?,
+    }
+    Ok(folder)
+}
+
+/// The folder the settings name, `~` being the person's. None is chosen by an
+/// empty setting, and none is looked for.
+pub fn root(platform: &Platform, setting: &str) -> Option<PathBuf> {
     let setting = setting.trim();
     let home = platform.folders().path(Folder::Home);
-    match setting.strip_prefix('~') {
-        _ if setting.is_empty() => default_root(platform),
+    if setting.is_empty() {
+        return None;
+    }
+    Some(match setting.strip_prefix('~') {
         Some("") => home.to_owned(),
         Some(rest) if rest.starts_with(['/', std::path::MAIN_SEPARATOR]) => home.join(&rest[1..]),
         _ => PathBuf::from(setting),
-    }
+    })
 }

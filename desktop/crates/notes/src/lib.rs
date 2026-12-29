@@ -1,0 +1,64 @@
+//! Notes: a vault, which is Obsidian's folder, in the window's sidebar. What a
+//! note says, what links to it and how a file is written is the core's
+//! (`overterm-notes`); here it is shown, and asked about.
+//!
+//! | Module | What |
+//! |---|---|
+//! | `hub` | the app's: the settings, the vault they name, the checkouts' docs opened beside it |
+//! | `book` | one vault: read off the interface's thread and followed, while a panel shows it |
+//! | `rows` | its tree as lines (pure) |
+//! | `sides` | the lines under the tree: links, outline, tags, tasks (pure) |
+//! | `panel` | the panel as a window has it |
+//! | `view` | it drawn, and its keys |
+//! | `lower` | the part under the tree drawn |
+//! | `reader` | the reading view: a note as Obsidian shows it, in the system's web view |
+//! | `finding` | words looked for in it |
+//! | `render` | what its page is handed for a note (pure but for the notes it reads) |
+//! | `serve` | what the page may load: the app's own files and the vault's |
+//! | `remote` | a remote image, fetched when asked for |
+//! | `agents` | what agents may ask of the vault, for the bridge |
+//! | `verbs` | what is done to a note: made, renamed, moved, put in the trash, ticked |
+//! | `sheet` | a name asked for over the window |
+//! | `quick` | the field a quick line is typed in |
+//! | `keeping` | what is put into a note from elsewhere in the window; a tab's branch note |
+//! | `checkout` | which branch a folder is on |
+//!
+//! **The vault is Obsidian's.** `.obsidian/` is read and never written, nothing
+//! of Overterm's is kept in the vault, and every write is the core's
+//! (`Vault`). With no vault chosen nothing is looked for: the panel says so
+//! and asks.
+
+mod agents;
+mod book;
+mod checkout;
+mod finding;
+mod hub;
+mod keeping;
+mod lower;
+mod panel;
+mod quick;
+mod reader;
+mod remote;
+mod render;
+mod rows;
+mod serve;
+mod sheet;
+mod sides;
+#[cfg(test)]
+mod tests;
+mod verbs;
+mod view;
+
+pub use agents::{AgentWishes, ForAgents, Place, agent_feature};
+pub use finding::bind_keys;
+pub use hub::{Ground, Notes, Wishes};
+pub use panel::{ChangesOpen, NOTES, NotesPanel, OpensAt};
+pub use reader::{Reader, ReaderEvent};
+pub use render::Look as ReaderLook;
+
+/// What ticks a note's task on `line`, or unticks it: the one nearest to it that
+/// says these words. In bytes of the text.
+pub fn tick(text: &str, line: usize, words: &str) -> Option<(std::ops::Range<usize>, String)> {
+    let change = overterm_notes::writing::tick(text, line, Some(words))?;
+    Some((change.range, change.text))
+}
