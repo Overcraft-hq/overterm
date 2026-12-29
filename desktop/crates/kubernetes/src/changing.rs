@@ -307,6 +307,15 @@ impl Page {
                 "Restart",
             ),
             Change::Hold { hold, on } => held(hold, on, &object),
+            Change::Trigger => (
+                format!("Trigger {object} now?"),
+                vec![format!(
+                    "Job {} is made of its jobTemplate, owned by the CronJob and marked as made \
+                     by hand, as kubectl create job --from makes it. Its schedule is unchanged.",
+                    asked.makes().unwrap_or_default()
+                )],
+                "Trigger",
+            ),
             Change::Delete => {
                 let goes = "It is deleted in the background: what it owns goes after it.";
                 let pod =
@@ -338,8 +347,9 @@ impl Page {
             }
         };
         lines.extend(asked.tells().iter().cloned());
-        let is_applied = asked.change().act() == Act::Apply;
-        if asked.marked().is_argos() && !is_applied {
+        // A Job that is made is nothing that Argo CD has an opinion of.
+        let is_undone = !matches!(asked.change(), Change::Apply { .. } | Change::Trigger);
+        if asked.marked().is_argos() && is_undone {
             lines.push(format!("Argo CD deploys it and may undo this: {APP}."));
         }
         lines.extend(asked.note().map(ToOwned::to_owned));
@@ -412,7 +422,8 @@ impl Page {
         let (place, context) = (asked.place(), &asked.context().name);
         let discovery = self.looks.as_ref()?.discovery.as_ref()?;
         let id = Id { namespace: place.namespace.as_deref(), name: &place.name };
-        Some(kubectl::change(context, self.served(place)?, discovery, id, asked.change()))
+        let (served, change) = (self.served(place)?, asked.change());
+        Some(kubectl::change(context, served, discovery, id, change, asked.makes()))
     }
 
     /// **The one place where a yes is one**: the answer to the question, by a person.

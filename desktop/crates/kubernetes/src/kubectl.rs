@@ -121,13 +121,14 @@ pub fn logs(context: &str, id: Id, logs: &Logs, since: Option<Since>, has_times:
     if has_times { line + " --timestamps" } else { line }
 }
 
-/// What the page is about to do, after a yes.
+/// What the page is about to do, after a yes; `makes`: what is made by it.
 pub fn change(
     context: &str,
     served: &Served,
     discovery: &Discovery,
     id: Id,
     change: Change,
+    makes: Option<&str>,
 ) -> String {
     let object = || quoted(&format!("{}/{}", resource(served, discovery), id.name));
     let line = at(context, id.namespace);
@@ -144,6 +145,10 @@ pub fn change(
         }
         Change::Hold { hold: Hold::Node, on } => {
             format!("{line} {} {}", if on { "cordon" } else { "uncordon" }, quoted(id.name))
+        }
+        Change::Trigger => {
+            let job = quoted(makes.unwrap_or_default());
+            format!("{line} create job {job} --from=cronjob/{}", quoted(id.name))
         }
         Change::Scale { to, .. } => format!("{line} scale {} --replicas={to}", object()),
         Change::Apply { forced } => {
@@ -222,15 +227,22 @@ mod tests {
             "kubectl --context dev -n shop events --for deploy/db",
         );
         assert_eq!(
-            change("dev", served("deployments"), &discovery, id, Change::Delete),
+            change("dev", served("deployments"), &discovery, id, Change::Delete, None),
             "kubectl --context dev -n shop delete deploy db",
         );
         assert_eq!(
-            change("dev", served("deployments"), &discovery, id, Change::Restart),
+            change("dev", served("deployments"), &discovery, id, Change::Restart, None),
             "kubectl --context dev -n shop rollout restart deploy/db",
         );
         assert_eq!(
-            change("dev", served("deployments"), &discovery, id, Change::Scale { from: 2, to: 3 }),
+            change(
+                "dev",
+                served("deployments"),
+                &discovery,
+                id,
+                Change::Scale { from: 2, to: 3 },
+                None
+            ),
             "kubectl --context dev -n shop scale deploy/db --replicas=3",
         );
         let node = Id { namespace: None, name: "one" };

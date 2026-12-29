@@ -29,6 +29,7 @@ fn asked(change: Change) -> Asked {
         object,
         note: None,
         manifest: Manifest(b"{}".to_vec()),
+        makes: None,
         tells: Vec::new(),
     }
 }

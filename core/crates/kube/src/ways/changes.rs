@@ -27,7 +27,7 @@ use super::{GivesUp, Stand, Way, Ways};
 use crate::change::{
     Access, Act, Asked, CHANGED_CONTEXT, Change, Confirmed, Edited, GONE_CONTEXT, METADATA,
     Manifest, May, ONLY_METADATA, Object, Outcome, Request, SCALE, Several, Tried, Untried, Wish,
-    apply, cant_be_tried, conflicts, managers, said, spoken,
+    apply, cant_be_tried, conflicts, job, managers, said, spoken,
 };
 use crate::{Context, Only, told};
 
@@ -208,8 +208,15 @@ impl Ways {
                 Err(why) => return Err(format!("Couldn't read {}: {why}", spoken(&place))),
             };
             let change = wish.of(&place, &object)?;
-            let (manifest, tells) = (Manifest::default(), Vec::new());
-            Ok(Asked { context, since, place, change, object, note, manifest, tells })
+            let (manifest, makes) = match change {
+                Change::Trigger => {
+                    let (name, manifest) = ways.copied(&context, &place, &object).await?;
+                    (manifest, Some(name))
+                }
+                _ => (Manifest::default(), None),
+            };
+            let tells = Vec::new();
+            Ok(Asked { context, since, place, change, object, note, manifest, makes, tells })
         }
     }
 
@@ -256,6 +263,7 @@ impl Ways {
                             object,
                             note: may.note(&access),
                             manifest: Manifest::default(),
+                            makes: None,
                             tells: Vec::new(),
                         }),
                         Ok(None) => gone.push((*place).clone()),
@@ -310,6 +318,7 @@ impl Ways {
                 object,
                 note,
                 manifest: Manifest(typed.to_string().into_bytes()),
+                makes: None,
                 tells: Vec::new(),
             };
             let (then, taken) = ways.dry(&mut asked).await?;
@@ -458,8 +467,36 @@ impl Ways {
                 }
                 *request = asked.request(now);
             }
+            for (asked, _) in all.iter().filter(|it| it.0.is_a_copy()) {
+                let now = ways.look(&context, &asked.place).await;
+                let now =
+                    now.map_err(|why| format!("Nothing was changed. It couldn't be read: {why}"))?;
+                asked.is_as_copied(now.as_ref())?;
+            }
             Ok(Changing { ways, all, way, turn })
         }
+    }
+
+    /// The Job that a CronJob would make now, by its name: of the same one as `object`.
+    async fn copied(
+        &self,
+        context: &Context,
+        place: &Place,
+        object: &Object,
+    ) -> Result<(String, Manifest), String> {
+        let name = spoken(place);
+        let ask = Ask { path: place.path(), accept: "application/json" };
+        let answer = self.get_at_most(LONGEST_OBJECT, context, For::Asked, ask).await;
+        let answer =
+            answer.map_err(|why| format!("Couldn't read {name}: {}", why.said(&context.name)))?;
+        let is_it = (200..300).contains(&answer.code)
+            && Object::read(&answer.body, place)
+                .is_some_and(|it| (&it.uid, it.generation) == (&object.uid, object.generation));
+        if !is_it {
+            return Err(format!("{name} changes just now: look again."));
+        }
+        let made = job(&answer.body, place, self.0.clock.now().clock);
+        made.ok_or_else(|| format!("{name} doesn't say what its Jobs are."))
     }
 
     /// Whether `context` is what it was when it was asked about, and was so all the time
@@ -737,7 +774,7 @@ impl Ways {
             match () {
                 () if asked.counts() => self.counted(&asked.context, &asked.place).await,
                 () if asked.holds() => self.held(&asked.context, &asked.place).await,
-                () => self.look(&asked.context, &asked.place).await,
+                () => self.look(&asked.context, &asked.looked_at()).await,
             }
         });
         let sleeps = self.0.clock.sleep_until(self.now() + A_WHILE);

@@ -865,56 +865,69 @@ fn a_rollout_is_paused_and_resumed_by_one_key(cx: &mut TestAppContext) {
     assert_eq!(stage.says(), "A Deployment has no cordon.");
 }
 
-#[gpui::test]
-fn a_node_and_a_schedule_are_held_as_kubectl_does(cx: &mut TestAppContext) {
-    let mut stage = Stage::on_cart("fake-dev", cx);
-    let nightly = "/apis/batch/v1/namespaces/shop/cronjobs/nightly";
-    let node = "/api/v1/nodes/one";
-    stage.fake.says(
-        nightly,
-        Some(held("CronJob", "nightly", ", \"namespace\": \"shop\"", "{\"suspend\": true}")),
-    );
-    stage.fake.says(node, Some(held("Node", "one", "", "{}")));
-    for path in [nightly, node] {
-        stage.fake.takes("PATCH", path, |_| Some(Reply::json(200, "{}")));
-    }
-    for (kind, title, namespace, name, wish, line, done) in [
-        (
-            "cronjobs.batch",
-            "CronJob",
-            Some("shop"),
-            "nightly",
-            Wish::Pause,
-            "-n shop patch cj nightly --type=merge -p '{\"spec\":{\"suspend\":false}}'",
-            "Resumed cronjob shop/nightly's schedule in fake-dev.",
-        ),
-        (
-            "nodes",
-            "Node",
-            None,
-            "one",
-            Wish::Cordon,
-            "cordon one",
-            "Cordoned node one in fake-dev: no new pod is scheduled on it.",
-        ),
-    ] {
-        let window = stage.window;
-        let page = stage.page();
+impl Stage {
+    /// Somebody wants it of the one object of `kind`, by its row's menu.
+    fn wants_one(&mut self, kind: &str, title: &str, name: &str, wish: Wish) -> Confirmation {
+        let page = self.page();
+        let (kind, title, name) = (kind.to_owned(), title.to_owned(), name.to_owned());
         let ask = |_: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>| {
             window.defer(cx, move |window, cx| {
                 page.update(cx, |it, cx| {
                     let kinds = it.looks.as_ref().unwrap().discovery.as_ref().unwrap().kinds();
                     let kind = kinds.iter().find(|it| it.kind.to_string() == kind).unwrap();
-                    let place = Place::new(kind.kind.clone(), title, namespace, name);
+                    let namespace = kind.kind.namespaced.then_some("shop");
+                    let place = Place::new(kind.kind.clone(), &title, namespace, &name);
                     it.wants_of(wish, vec![place], window, cx);
                 });
             });
         };
-        window.update(&mut stage.cx, ask).unwrap();
-        stage.until("it asks", |it| it.asks().is_some());
-        let last = stage.asks().unwrap().lines.last().unwrap().clone();
-        assert_eq!(last, format!("Equals: kubectl --context fake-dev {line}"));
-        stage.keys("enter");
-        assert_eq!(stage.ends(), done);
+        let window = self.window;
+        window.update(&mut self.cx, ask).unwrap();
+        self.until("it asks", |it| it.asks().is_some());
+        self.asks().unwrap()
     }
+}
+
+#[gpui::test]
+fn a_node_and_a_schedule_are_held_as_kubectl_does(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    let nightly = "/apis/batch/v1/namespaces/shop/cronjobs/nightly";
+    let node = "/api/v1/nodes/one";
+    let shop = ", \"namespace\": \"shop\"";
+    stage.fake.says(nightly, Some(held("CronJob", "nightly", shop, "{\"suspend\": true}")));
+    stage.fake.says(node, Some(held("Node", "one", "", "{}")));
+    for path in [nightly, node] {
+        stage.fake.takes("PATCH", path, |_| Some(Reply::json(200, "{}")));
+    }
+    let asks = stage.wants_one("cronjobs.batch", "CronJob", "nightly", Wish::Pause);
+    let line = "Equals: kubectl --context fake-dev -n shop patch cj nightly --type=merge -p \
+                '{\"spec\":{\"suspend\":false}}'";
+    assert_eq!(asks.lines.last().unwrap(), line);
+    stage.keys("enter");
+    assert_eq!(stage.ends(), "Resumed cronjob shop/nightly's schedule in fake-dev.");
+    let asks = stage.wants_one("nodes", "Node", "one", Wish::Cordon);
+    assert_eq!(asks.lines.last().unwrap(), "Equals: kubectl --context fake-dev cordon one");
+    stage.keys("enter");
+    let says = "Cordoned node one in fake-dev: no new pod is scheduled on it.";
+    assert_eq!(stage.ends(), says);
+}
+
+#[gpui::test]
+fn a_schedule_is_triggered(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    let shop = ", \"namespace\": \"shop\"";
+    let spec = "{\"jobTemplate\": {\"spec\": {}}}";
+    let nightly = "/apis/batch/v1/namespaces/shop/cronjobs/nightly";
+    stage.fake.says(nightly, Some(held("CronJob", "nightly", shop, spec)));
+    let jobs = "/apis/batch/v1/namespaces/shop/jobs";
+    stage.fake.takes("POST", jobs, |_| Some(Reply::json(201, "{}")));
+    let asks = stage.wants_one("cronjobs.batch", "CronJob", "nightly", Wish::Trigger);
+    assert_eq!(asks.title, "Trigger cronjob shop/nightly now?");
+    let last = asks.lines.last().unwrap();
+    let begins = "Equals: kubectl --context fake-dev -n shop create job nightly-manual-";
+    assert!(last.starts_with(begins) && last.ends_with(" --from=cronjob/nightly"), "{last}");
+    stage.keys("enter");
+    let says = stage.ends();
+    assert!(says.starts_with("Triggered cronjob shop/nightly in fake-dev: job shop/"), "{says}");
+    assert_eq!(stage.asked(&format!("{jobs}?fieldManager=overterm")), 1);
 }

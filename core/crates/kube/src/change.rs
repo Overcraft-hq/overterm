@@ -25,11 +25,13 @@ use crate::Context;
 
 mod apply;
 mod hold;
+mod job;
 
 pub use apply::{Edited, Tried, Untried};
 pub(crate) use apply::{Manifest, cant_be_tried, conflicts, managers, request as apply};
 
 pub use hold::Hold;
+pub(crate) use job::made as job;
 
 /// What can be done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -42,6 +44,8 @@ pub enum Act {
     Pause,
     /// A node takes no new pods, or takes them again.
     Cordon,
+    /// A CronJob's Job is made now, besides its schedule.
+    Trigger,
     /// It goes, and what it owns after it.
     Delete,
     /// Its fields are what somebody typed.
@@ -57,6 +61,7 @@ pub enum Wish {
     Pause,
     /// The same of a node.
     Cordon,
+    Trigger,
     Delete,
 }
 
@@ -81,6 +86,7 @@ pub enum Change {
         hold: Hold,
         on: bool,
     },
+    Trigger,
     Delete,
     /// `forced`: fields that another manager owns are taken over, which the question said.
     Apply {
@@ -99,8 +105,10 @@ pub struct Asked {
     pub(crate) change: Change,
     pub(crate) object: Object,
     pub(crate) note: Option<String>,
-    /// Only of what is applied.
+    /// Only of what is applied, and of what is made.
     pub(crate) manifest: Manifest,
+    /// What is made, by its name.
+    pub(crate) makes: Option<String>,
     pub(crate) tells: Vec<String>,
 }
 
@@ -213,6 +221,8 @@ pub const DEPLOYS_OTHERS: &str = "What a change of it does to all that it deploy
 const NOT_SUSPENDED: &str = "Flux isn't told to stop or to go on from here in this version yet: what \
                              it would apply then isn't worked out.";
 
+const NOT_SYNCED: &str = "Nothing is synced or reconciled from here in this version yet.";
+
 /// The longest that is said of a server's own words.
 const WORDS: usize = 400;
 
@@ -243,8 +253,15 @@ fn deploys_others(kind: &Kind) -> bool {
 }
 
 impl Act {
-    pub const ALL: [Self; 6] =
-        [Self::Restart, Self::Scale, Self::Pause, Self::Cordon, Self::Delete, Self::Apply];
+    pub const ALL: [Self; 7] = [
+        Self::Restart,
+        Self::Scale,
+        Self::Pause,
+        Self::Cordon,
+        Self::Trigger,
+        Self::Delete,
+        Self::Apply,
+    ];
 
     /// `restart`, as it stands in a sentence.
     pub fn word(self) -> &'static str {
@@ -253,6 +270,7 @@ impl Act {
             Self::Scale => "scale",
             Self::Pause => "pause",
             Self::Cordon => "cordon",
+            Self::Trigger => "trigger",
             Self::Delete => "delete",
             Self::Apply => "apply",
         }
@@ -271,6 +289,8 @@ impl Act {
             Self::Pause | Self::Cordon => {
                 Hold::of(kind).is_some_and(|it| it.act() == self) && served.verbs.has(Verb::Patch)
             }
+            // It is read for what its Jobs are made of.
+            Self::Trigger => Hold::of(kind) == Some(Hold::Schedule) && served.verbs.has(Verb::Get),
             Self::Delete => served.verbs.has(Verb::Delete),
             Self::Apply => served.verbs.has(Verb::Patch),
         }
@@ -282,6 +302,9 @@ impl Act {
             return Some(match self {
                 Self::Apply => format!("A {} can't be edited: it is never patched.", served.name),
                 Self::Pause if is_fluxs(&served.kind) => NOT_SUSPENDED.into(),
+                Self::Trigger if is_fluxs(&served.kind) || deploys_others(&served.kind) => {
+                    NOT_SYNCED.into()
+                }
                 _ => format!("A {} has no {}.", served.name, self.word()),
             });
         }
@@ -310,12 +333,16 @@ impl Act {
     }
 
     pub(crate) fn access(self, place: &Place) -> Access {
+        if self == Self::Trigger {
+            let (group, resource) = ("batch".into(), "jobs".into());
+            return Access { verb: "create", group, resource, subresource: None };
+        }
         let (group, resource) = (place.kind.group.clone(), place.kind.resource.clone());
         let (verb, subresource) = match self {
             Self::Restart | Self::Pause | Self::Cordon => ("patch", None),
             Self::Scale => ("patch", Some("scale")),
             Self::Delete => ("delete", None),
-            Self::Apply => ("patch", None),
+            Self::Apply | Self::Trigger => ("patch", None),
         };
         Access { verb, group, resource, subresource }
     }
@@ -328,6 +355,7 @@ impl Wish {
             Self::Scale(_) => Act::Scale,
             Self::Pause => Act::Pause,
             Self::Cordon => Act::Cordon,
+            Self::Trigger => Act::Trigger,
             Self::Delete => Act::Delete,
         }
     }
@@ -337,6 +365,7 @@ impl Wish {
         let replicas = match self {
             Self::Restart => return Ok(Change::Restart),
             Self::Delete => return Ok(Change::Delete),
+            Self::Trigger => return Ok(Change::Trigger),
             Self::Pause | Self::Cordon => {
                 let held = Hold::of(&place.kind).zip(object.is_held);
                 let change = held.map(|(hold, is_held)| Change::Hold { hold, on: !is_held });
@@ -366,6 +395,7 @@ impl Change {
             Self::Restart => Act::Restart,
             Self::Scale { .. } => Act::Scale,
             Self::Hold { hold, .. } => hold.act(),
+            Self::Trigger => Act::Trigger,
             Self::Delete => Act::Delete,
             Self::Apply { .. } => Act::Apply,
         }
@@ -385,6 +415,7 @@ impl Change {
             Self::Restart => "restarted",
             Self::Scale { .. } => "scaled",
             Self::Hold { hold, on } => hold.past(on),
+            Self::Trigger => "triggered",
             Self::Delete => "deleted",
             Self::Apply { .. } => "applied",
         }
@@ -393,7 +424,7 @@ impl Change {
     /// What can't be undone, or stops what others use.
     pub fn is_grave(self) -> bool {
         match self {
-            Self::Restart | Self::Hold { .. } | Self::Apply { .. } => false,
+            Self::Restart | Self::Hold { .. } | Self::Trigger | Self::Apply { .. } => false,
             Self::Scale { to, .. } => to == 0,
             Self::Delete => true,
         }
@@ -416,8 +447,12 @@ impl Access {
     pub fn review(&self, place: &Place) -> Request {
         let mut asks = json!({
             "verb": self.verb, "group": self.group, "resource": self.resource,
-            "version": place.kind.version, "name": place.name,
+            "version": place.kind.version,
         });
+        // One that isn't there yet has no name that a role could be for.
+        if self.verb != "create" || self.subresource.is_some() {
+            asks["name"] = place.name.as_str().into();
+        }
         if let Some(it) = self.subresource {
             asks["subresource"] = it.into();
         }
@@ -535,6 +570,11 @@ impl Asked {
         self.change
     }
 
+    /// What is made, by its name.
+    pub fn makes(&self) -> Option<&str> {
+        self.makes.as_deref()
+    }
+
     /// What the object says of the Argo CD that deploys it.
     pub fn marked(&self) -> &Marked {
         &self.object.marked
@@ -565,6 +605,31 @@ impl Asked {
     /// Whether it is to be read whole, for what it says of itself.
     pub(crate) fn holds(&self) -> bool {
         matches!(self.change, Change::Hold { .. })
+    }
+
+    /// Whether what is sent was made of what the object said when it was asked about.
+    pub(crate) fn is_a_copy(&self) -> bool {
+        self.change == Change::Trigger
+    }
+
+    /// Whether it says the same still.
+    pub(crate) fn is_as_copied(&self, now: Option<&Object>) -> Result<(), String> {
+        match now {
+            Some(now) if now.uid != self.object.uid => Err(self.replaced()),
+            Some(now) if now.generation == self.object.generation => Ok(()),
+            Some(_) => Err(format!(
+                "{} changed meanwhile, and nothing was done — look again.",
+                spoken(&self.place)
+            )),
+            None => {
+                Err(format!("{} isn't there any more: nothing to trigger.", spoken(&self.place)))
+            }
+        }
+    }
+
+    /// What is looked at when nobody said whether it was done.
+    pub(crate) fn looked_at(&self) -> Place {
+        self.makes.as_ref().map_or_else(|| self.place.clone(), |it| job::place(&self.place, it))
     }
 
     /// The same question of what was read just now, which has to be what it was about.
@@ -630,6 +695,13 @@ impl Asked {
                 .to_string()
                 .into_bytes(),
             },
+            Change::Trigger => Request {
+                method: Method::POST,
+                path: job::path(&self.place),
+                query: MANAGED,
+                content_type: "application/json",
+                body: self.manifest.0.clone(),
+            },
             // By its uid and its version, which are in the text of it.
             Change::Apply { forced } => apply(path, &self.manifest, forced, false),
             // Read at that version: nobody has changed it since, or it is refused.
@@ -654,6 +726,10 @@ impl Asked {
         match self.change {
             Change::Restart => format!("Restarted {object}'s rollout in {context}."),
             Change::Hold { hold, on } => hold.done(on, &object, context),
+            Change::Trigger => {
+                let made = self.looked_at();
+                format!("Triggered {object} in {context}: {} is made.", spoken(&made))
+            }
             Change::Delete => format!("Deleted {object} in {context}."),
             Change::Apply { .. } => format!("Applied the edits to {object} in {context}."),
             Change::Scale { from, to } => {
@@ -685,6 +761,9 @@ impl Asked {
             409 if self.change == Change::Delete && status.message.contains("UID in ") => {
                 self.replaced()
             }
+            409 if self.is_a_copy() => {
+                format!("That Job's name is taken already: {why} — trigger it again.")
+            }
             409 => {
                 format!("{object} changed meanwhile, and nothing was done: {why} — look again.")
             }
@@ -708,6 +787,10 @@ impl Asked {
         let (object, was) = (spoken(&self.place), self.change.past());
         let now = match now {
             Err(why) => format!("It couldn't be read again: {why}"),
+            Ok(now) if self.is_a_copy() => {
+                let there = if now.is_some() { "is there now" } else { "isn't there" };
+                format!("{} {there}.", spoken(&self.looked_at()))
+            }
             Ok(None) => "It isn't there any more.".into(),
             Ok(Some(now)) if now.uid != self.object.uid => {
                 "Another object has its name by now.".into()

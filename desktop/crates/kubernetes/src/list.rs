@@ -299,6 +299,7 @@ impl Page {
                 Act::Scale => self.open_scale_of(places, window, cx),
                 Act::Pause => self.wants_of(Wish::Pause, places, window, cx),
                 Act::Cordon => self.wants_of(Wish::Cordon, places, window, cx),
+                Act::Trigger => self.wants_of(Wish::Trigger, places, window, cx),
                 Act::Delete => self.wants_of(Wish::Delete, places, window, cx),
                 Act::Apply => self.edit_these(places, cx),
             };

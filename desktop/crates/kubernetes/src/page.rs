@@ -1534,6 +1534,7 @@ impl Page {
             "-" => self.wants(Wish::Scale(Replicas::By(-1)), window, cx),
             "=" => self.open_scale(window, cx),
             "p" => self.wants(Wish::Pause, window, cx),
+            "s" => self.wants(Wish::Trigger, window, cx),
             "u" => self.wants(Wish::Cordon, window, cx),
             "y" => self.edit_chosen(cx),
             "e" => self.enter_chosen(Inside::Shell, window, cx),
