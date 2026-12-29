@@ -1,3 +1,4 @@
+use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -18,6 +19,15 @@ use crate::watch::Watchers;
 /// that goes with it, or a full path in that folder, which stays. An isolated
 /// run hands it to its children, so an Overterm among them is in it too.
 pub const ISOLATED: &str = "OVERTERM_ISOLATED";
+
+/// What a harness hands an isolated run, by name: where its made-up servers
+/// are, the stand-ins it runs for a tool. An isolated run reaches no engine but
+/// `OVERTERM_DOCKER_HOST`'s and runs no `docker` but `OVERTERM_DOCKER_CLI`'s;
+/// without them it reaches none. They stay in its environment
+/// ([`Platform::environment`]), taken from the program's own when it is started
+/// isolated, or handed in by [`Platform::isolated_handed`]. Never read in the
+/// person's run. To add one, say here what reads it.
+pub const HANDED: &[&str] = &["OVERTERM_DOCKER_HOST", "OVERTERM_DOCKER_CLI"];
 
 /// What is the person's: their folders, their secrets, their trash and their
 /// environment. Or, isolated, none of it: one switch turns all of them, so a
@@ -41,6 +51,8 @@ struct Inner {
 
 struct Isolated {
     root: PathBuf,
+    /// What its harness handed it, of [`HANDED`].
+    handed: Vec<(&'static str, OsString)>,
     /// Removes `root` at the end, when it was made here.
     own: Option<tempfile::TempDir>,
 }
@@ -69,9 +81,15 @@ impl Platform {
         match std::env::var_os(ISOLATED) {
             Some(value) if value == "0" || value.is_empty() => Self::the_persons(app),
             Some(value) if Path::new(&value).is_absolute() => {
-                Self::isolated_in(app, Path::new(&value))
+                let root = Path::new(&value);
+                private::make(root)?;
+                Self::in_a_folder(app, root.to_owned(), None, handed_here())
             }
-            Some(_) => Self::isolated(app),
+            Some(_) => {
+                let own = tempfile::Builder::new().prefix("ot-").tempdir()?;
+                let root = own.path().to_owned();
+                Self::in_a_folder(app, root, Some(own), handed_here())
+            }
             None => Self::the_persons(app),
         }
     }
@@ -101,16 +119,37 @@ impl Platform {
     pub fn isolated(app: App) -> io::Result<Self> {
         let own = tempfile::Builder::new().prefix("ot-").tempdir()?;
         let root = own.path().to_owned();
-        Self::in_a_folder(app, root, Some(own))
+        Self::in_a_folder(app, root, Some(own), Vec::new())
     }
 
     /// In `root`, which stays: a harness prepared it, or looks into it after.
     pub fn isolated_in(app: App, root: &Path) -> io::Result<Self> {
-        private::make(root)?;
-        Self::in_a_folder(app, root.to_owned(), None)
+        Self::isolated_handed(app, root, &[])
     }
 
-    fn in_a_folder(app: App, root: PathBuf, own: Option<tempfile::TempDir>) -> io::Result<Self> {
+    /// The same, handed where its harness's made-up servers are: names of
+    /// [`HANDED`] alone, any other refused.
+    pub fn isolated_handed(app: App, root: &Path, handed: &[(&str, &OsStr)]) -> io::Result<Self> {
+        let mut kept = Vec::new();
+        for (name, value) in handed {
+            let Some(known) = HANDED.iter().find(|it| *it == name) else {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("an isolated run is handed only {HANDED:?}, not {name}"),
+                ));
+            };
+            kept.push((*known, (*value).to_owned()));
+        }
+        private::make(root)?;
+        Self::in_a_folder(app, root.to_owned(), None, kept)
+    }
+
+    fn in_a_folder(
+        app: App,
+        root: PathBuf,
+        own: Option<tempfile::TempDir>,
+        handed: Vec<(&'static str, OsString)>,
+    ) -> io::Result<Self> {
         // The real path: what a watcher reports.
         let root = if cfg!(windows) { root } else { root.canonicalize()? };
         let folders = Folders::under(&root, app);
@@ -122,7 +161,7 @@ impl Platform {
             secure_input: None,
             watchers: Watchers::default(),
             openers: Openers::made_up(),
-            isolated: Some(Isolated { root, own }),
+            isolated: Some(Isolated { root, handed, own }),
         })))
     }
 
@@ -211,7 +250,11 @@ impl Platform {
         let Some(isolated) = &self.0.isolated else { return environment::persons(start) };
         // A program given a TMPDIR that isn't there fails at its first file.
         let _ = self.0.folders.make(Folder::Temporary);
-        environment::isolated(&start, &self.0.folders, &isolated.root)
+        let mut environment = environment::isolated(&start, &self.0.folders, &isolated.root);
+        for (name, value) in &isolated.handed {
+            environment.set(*name, value);
+        }
+        environment
     }
 }
 
@@ -222,6 +265,15 @@ impl fmt::Debug for Platform {
             .field("isolated", &self.0.isolated.as_ref().map(|isolated| &isolated.root))
             .finish_non_exhaustive()
     }
+}
+
+/// What this program was handed of [`HANDED`], started isolated.
+fn handed_here() -> Vec<(&'static str, OsString)> {
+    let said = |name: &&'static str| {
+        let value = std::env::var_os(name).filter(|it| !it.is_empty())?;
+        Some((*name, value))
+    };
+    HANDED.iter().filter_map(said).collect()
 }
 
 /// Whether this process is the app somebody uses, and may leave something of
@@ -332,5 +384,20 @@ mod tests {
         let root = given.path().join("run");
         drop(Platform::isolated_in(App::OVERTERM, &root).unwrap());
         assert!(root.join("home").is_dir());
+    }
+
+    #[test]
+    fn a_harness_hands_where_its_fakes_are() {
+        let given = tempfile::tempdir().unwrap();
+        let socket = OsStr::new("unix:///made/up.sock");
+        let handed = [("OVERTERM_DOCKER_HOST", socket)];
+        let platform = Platform::isolated_handed(App::OVERTERM, given.path(), &handed).unwrap();
+        let environment = platform.environment();
+        assert_eq!(environment.get("OVERTERM_DOCKER_HOST"), Some(socket));
+        assert_eq!(environment.get("OVERTERM_DOCKER_CLI"), None);
+        // Nothing else is handed in: not the person's own Docker.
+        let wrong = [("DOCKER_HOST", socket)];
+        let refused = Platform::isolated_handed(App::OVERTERM, given.path(), &wrong).unwrap_err();
+        assert_eq!(refused.kind(), io::ErrorKind::InvalidInput);
     }
 }

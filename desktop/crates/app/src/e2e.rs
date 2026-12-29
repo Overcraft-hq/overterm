@@ -8,7 +8,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use gpui::{AnyWindowHandle, Keystroke, TestAppContext, WindowHandle};
-use overterm_e2e::{Drive, Node, System, View, areas, runner};
+use overterm_e2e::{Drive, Given, Node, System, View, areas, runner};
 use overterm_platform::Platform;
 use overterm_window::Workspace;
 
@@ -28,12 +28,16 @@ pub struct Headless {
 }
 
 impl Headless {
-    pub fn open() -> Self {
+    /// In the folder `given` made, handed what it hands: where its fakes are.
+    pub fn open(given: &Given) -> Result<Self, String> {
+        let platform = Platform::isolated_handed(crate::APP, given.root(), &given.handed())
+            .map_err(|error| error.to_string())?;
+        let launch = crate::isolated_on(platform);
         let mut cx = TestAppContext::single();
         // A shell's output comes on threads the test's clock doesn't know.
         cx.executor().allow_parking();
         cx.update(overterm_editor::init);
-        let mut editing = cx.update(Editing::isolated);
+        let mut editing = cx.update(|cx| Editing::isolated_in(launch, cx));
         // A shell that says its folder (shell integration), where there is one.
         if cfg!(unix) {
             let bash = ["/bin/bash", "/usr/bin/bash"].into_iter().find(|it| Path::new(it).exists());
@@ -45,7 +49,7 @@ impl Headless {
         let front = cx.add_window(|window, cx| workspace(&editing, first, window, cx));
         front.update(&mut cx, |_, window, _| window.activate_window()).unwrap();
         cx.run_until_parked();
-        Self { cx, editing, front, known: vec![front], active: None }
+        Ok(Self { cx, editing, front, known: vec![front], active: None })
     }
 
     /// Every window of the app, the front one first.
@@ -160,6 +164,17 @@ impl Drive for Headless {
         self.cx.run_until_parked();
     }
 
+    fn key(&mut self, keystroke: &str) -> Result<(), String> {
+        self.follow_front();
+        let window = AnyWindowHandle::from(self.front);
+        let os = self.cx.read(|cx| cx.platform_info().os);
+        let keystroke = Keystroke::parse_with_os(keystroke, os).map_err(|it| it.to_string())?;
+        self.cx.dispatch_keystroke(window, keystroke);
+        self.cx.run_until_parked();
+        self.follow_front();
+        Ok(())
+    }
+
     fn settle(&mut self, most: Duration) {
         // The app's timers go by the test's clock: it goes as fast as the
         // real one meanwhile, so that what waits a second waits one.
@@ -188,7 +203,8 @@ fn scenarios_without_a_screen() {
         std::env::var("OVERTERM_E2E").unwrap_or_else(|_| "app,window,window_more".to_owned());
     let picked = runner::select(&all, &words, System::here(), false).unwrap();
     let mut out = std::io::stdout();
-    let report = runner::run(&picked, &mut |_| Ok(Box::new(Headless::open())), &mut out);
+    let report =
+        runner::run(&picked, &mut |_, given| Ok(Box::new(Headless::open(given)?)), &mut out);
     let _ = out.flush();
     assert_eq!(report.failures(), 0, "{:?}", report.failed);
 }

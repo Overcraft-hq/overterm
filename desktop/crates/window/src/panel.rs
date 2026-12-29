@@ -120,4 +120,10 @@ pub trait Panel: 'static {
     fn nodes(&self, _: &App) -> Vec<overterm_e2e::Node> {
         Vec::new()
     }
+    /// One of its [`Panel::nodes`] pressed by a scenario, as a click on it would:
+    /// None when none of its own has that id. Not the window: what changes it
+    /// is deferred.
+    fn press(&self, _id: &str, _: &mut Window, _: &mut App) -> Option<Result<(), String>> {
+        None
+    }
 }

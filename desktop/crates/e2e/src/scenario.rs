@@ -1,6 +1,6 @@
 //! What a scenario is: what it asks, where it can run, and its steps.
 
-use crate::Run;
+use crate::{Given, Run};
 
 /// What a scenario needs to run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,6 +35,9 @@ impl System {
     }
 }
 
+/// What a scenario sets up before its app opens ([`Scenario::given`]).
+pub type Ground = fn(&mut Given) -> Result<(), String>;
+
 /// One scenario.
 #[derive(Clone, Debug)]
 pub struct Scenario {
@@ -43,6 +46,7 @@ pub struct Scenario {
     about: &'static str,
     needs: Needs,
     systems: &'static [System],
+    given: Option<Ground>,
     steps: fn(&mut Run<'_>),
 }
 
@@ -50,12 +54,28 @@ impl Scenario {
     /// What it asks, in a line, and its steps. Without a screen, on every
     /// system, until said otherwise.
     pub fn new(about: &'static str, steps: fn(&mut Run<'_>)) -> Self {
-        Scenario { area: "", name: "", about, needs: Needs::Headless, systems: System::ALL, steps }
+        Scenario {
+            area: "",
+            name: "",
+            about,
+            needs: Needs::Headless,
+            systems: System::ALL,
+            given: None,
+            steps,
+        }
     }
 
     /// It needs a real window.
     pub fn window(mut self) -> Self {
         self.needs = Needs::Window;
+        self
+    }
+
+    /// What it sets up before the app opens: its fakes started and handed to
+    /// the app, files in the run's folders ([`Given`]). An `Err` fails it
+    /// before its app is made.
+    pub fn given(mut self, given: Ground) -> Self {
+        self.given = Some(given);
         self
     }
 
@@ -98,6 +118,10 @@ impl Scenario {
 
     pub fn runs_on(&self, system: System) -> bool {
         self.systems.contains(&system)
+    }
+
+    pub(crate) fn ground(&self) -> Option<Ground> {
+        self.given
     }
 
     pub(crate) fn steps(&self) -> fn(&mut Run<'_>) {

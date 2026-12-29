@@ -170,3 +170,22 @@ fn it_opens_as_it_was_left(cx: &mut TestAppContext) {
     bare.update(|it, window, cx| it.toggle_sidebar(window, cx));
     assert!(bare.read(|it, _| it.sidebar.is_open));
 }
+
+/// A scenario reads what a page and a panel draw under their own nodes, and
+/// presses it there; what none of them has is nothing.
+#[gpui::test]
+fn a_scenario_reads_and_presses_what_a_page_draws(cx: &mut TestAppContext) {
+    let mut stage = stage(cx, 0);
+    stage.icon("page");
+    stage.told();
+    let view = stage.update(|it, window, cx| it.describe(window, cx));
+    let page = view.find("page.page").expect("the page");
+    assert!(page.children.iter().any(|it| it.id == "page.knob"), "{view}");
+    assert!(
+        view.find("panel.one").is_some_and(|it| it.children.iter().any(|it| it.id == "one.knob"))
+    );
+    let pressed = stage.update(|it, window, cx| it.press_node("page.knob", window, cx));
+    assert_eq!((pressed, stage.told()), (Ok(()), vec!["page pressed".to_owned()]));
+    let pressed = stage.update(|it, window, cx| it.press_node("two.knob", window, cx));
+    assert_eq!(pressed, Err("nothing is two.knob".to_owned()));
+}
