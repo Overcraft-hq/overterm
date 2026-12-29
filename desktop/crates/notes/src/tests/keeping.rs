@@ -5,8 +5,10 @@ use std::process::Command;
 
 use gpui::{Modifiers, TestAppContext};
 use overterm_platform::Folder;
+use overterm_window::{Panel as _, Selected};
 
 use super::stage::{Stage, put, stage, unchosen, wishes};
+use crate::panel::NotesPanel;
 use crate::quick::To;
 
 const DAILY: (&str, &str) =
@@ -60,6 +62,11 @@ fn asks(stage: &mut Stage) {
 fn presses(stage: &mut Stage, name: &'static str) {
     let at = stage.cx.debug_bounds(name).unwrap().center();
     stage.cx.simulate_click(at, Modifiers::none());
+}
+
+fn takes(stage: &mut Stage) -> Option<&'static str> {
+    let panel = NotesPanel(stage.panel(|_, _, cx| cx.entity()));
+    stage.window(|_, _, cx| panel.takes_text(cx))
 }
 
 /// A line without the time in it.
@@ -188,6 +195,36 @@ fn a_branchs_note_is_made_once_and_opened(cx: &mut TestAppContext) {
     assert!(said.starts_with("“shop” isn’t on a branch"), "{said}");
 }
 
+/// Under its command, with no token of it, and nothing opened.
+#[gpui::test]
+fn what_a_terminal_printed_goes_to_todays_note(cx: &mut TestAppContext) {
+    let mut stage = stage(cx, &[DAILY]);
+    assert_eq!(takes(&mut stage), Some("To Note"));
+    let token = format!("ghp_{}", "a1B2c3D4e5F6".repeat(3));
+    let what = Selected {
+        text: format!("two\nlines {token}\n"),
+        command: Some("make".into()),
+        folder: Some("/x/shop".into()),
+    };
+    let panel = NotesPanel(stage.panel(|_, _, cx| cx.entity()));
+    stage.window(|_, window, cx| {
+        panel.take_text(what, window, cx);
+    });
+    stage.until("it is written", |it| !today(it).is_empty());
+    let note = today(&stage);
+    assert_eq!(untimed(&note)[..3], ["#### — `make` in /x/shop", "```", "two"]);
+    assert!(note.contains("\nlines ") && !note.contains(&token), "{note}");
+    assert_eq!(stage.front(), None);
+
+    // A file is in front, and no terminal.
+    let _shop = Shop::new(&mut stage, "main");
+    stage.panel(|it, window, cx| it.keep_output(window, cx));
+    assert_eq!(
+        stage.panel(|it, _, _| it.failed.clone()).unwrap(),
+        "There is no terminal in front."
+    );
+}
+
 /// With no vault there is nowhere for it: the panel is what is shown.
 #[gpui::test]
 fn without_a_vault_nothing_is_asked(cx: &mut TestAppContext) {
@@ -195,4 +232,5 @@ fn without_a_vault_nothing_is_asked(cx: &mut TestAppContext) {
     stage.panel(|it, window, cx| it.ask_quick(window, cx));
     assert!(stage.panel(|it, _, _| it.quick.is_none()));
     assert!(stage.cx.debug_bounds("choose vault").is_some());
+    assert_eq!(takes(&mut stage), None);
 }

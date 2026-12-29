@@ -3,7 +3,9 @@
 
 use std::collections::VecDeque;
 
-use ghostty_vt::{CommandMark, CommandStep, Mark, PromptKind, Terminal};
+use ghostty_vt::{
+    CommandMark, CommandStep, Mark, Point, PromptKind, Selection, Terminal, TextFormat,
+};
 
 use super::TerminalPane;
 
@@ -31,6 +33,10 @@ pub(super) struct Commands {
     prompt: Option<Mark>,
     /// The oldest first.
     all: VecDeque<Command>,
+    /// Where the output of the one that runs begins.
+    begun: Option<Mark>,
+    /// The last that ended: where its output begins, and where it ended.
+    ended: Option<(Ran, Mark, Mark)>,
 }
 
 impl Commands {
@@ -53,8 +59,13 @@ impl Commands {
                 while self.all.back().is_some_and(|it| is_gone(it, terminal)) {
                     self.all.pop_back();
                 }
+                let begins = |it: &(Ran, Mark, Mark), terminal: &mut Terminal| {
+                    terminal.position(&it.1).is_some_and(|it| it.row <= row)
+                };
+                self.ended = self.ended.take().filter(|it| begins(it, terminal));
             }
             CommandStep::Output { command } => {
+                self.begun = place(terminal);
                 let at = self.prompt.take().or_else(|| place(terminal));
                 let (Some(at), Some(line)) = (at, command) else { return };
                 let ran = Ran { line: line.clone(), exit: None };
@@ -65,6 +76,8 @@ impl Commands {
                 // Return on an empty line ends too, with the last one's code.
                 if let Some(last) = self.all.back_mut().filter(|it| !it.is_over) {
                     (last.ran.exit, last.is_over) = (*exit_code, true);
+                    let places = self.begun.take().zip(place(terminal));
+                    self.ended = places.map(|(from, to)| (last.ran.clone(), from, to));
                 }
             }
             CommandStep::Prompt(_) | CommandStep::Input => {}
@@ -75,6 +88,22 @@ impl Commands {
     fn at(&self, row: u32, terminal: &mut Terminal) -> Option<&Command> {
         let mut all = self.all.iter().rev();
         all.find(|it| terminal.position(&it.at).is_some_and(|it| it.row <= row))
+    }
+
+    /// The last that ended, and what it printed, as far as that is still held.
+    fn last(&self, terminal: &mut Terminal) -> Option<(Ran, String)> {
+        let (ran, from, to) = self.ended.as_ref()?;
+        let (from, to) = (terminal.position(from)?, terminal.position(to)?);
+        // The cell before the end's own, which the next prompt has.
+        let last = match to.col {
+            0 => Point::new(terminal.size().cols.saturating_sub(1), to.row.checked_sub(1)?),
+            col => Point::new(col - 1, to.row),
+        };
+        let text = match from <= last {
+            true => terminal.text(&Selection::new(from, last), TextFormat::Plain),
+            false => String::new(),
+        };
+        Some((ran.clone(), text))
     }
 }
 
@@ -87,5 +116,11 @@ impl TerminalPane {
             let row = selection.start.row.min(selection.end.row);
             Some(self.commands.at(row, terminal)?.ran.clone())
         })
+    }
+
+    /// The last command that ended, and what it printed. None where the shell says nothing
+    /// of its commands, and once it isn't held any more.
+    pub fn last_output(&self) -> Option<(Ran, String)> {
+        self.terminal.with(|terminal| self.commands.last(terminal))
     }
 }

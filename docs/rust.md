@@ -3292,7 +3292,11 @@ temporary folder. No test and no measurement opens a person's vault.
   in front is on. A note that is open is edited in its editor (`ChangesOpen`, the
   app's), and any other written with its text kept, like a tick; it isn't opened
   for that. Note for This Branch makes it, by `notes.branchTemplate`, and opens
-  it. Which branch it is, git is asked at the press (`checkout.rs`), as for the
+  it. A terminal's last output, or what is selected in it, goes to the end of
+  today's note under its command and folder, every token of a known shape masked,
+  for a vault may be synced. The strip over a selection asks the panels
+  (`Panel::takes_text`), and names no command where an agent is what runs. Which
+  branch it is, git is asked at the press (`checkout.rs`), as for the
   agents' tool, so both name the same note.
 - **The reading view is a page of the app's own** (`Reader`): `Resources/notes`,
   as the Swift app shows it, in the system's web view. The page loads one scheme,
@@ -3323,9 +3327,7 @@ note, an embed, a diagram, a formula and a picture, runs nothing that the note
 brings, and says what is pressed.
 
 Not here yet: Live Preview, the graph, canvases, drawings (a drawing that is
-embedded too) and `notes_draw`, a `.base` file's own page, a terminal's output
-into today's note, asking an agent
-about a note, a note's history, printing and finding in the reading view.
+embedded too) and `notes_draw`, a `.base` file's own page, asking an agent about a note, a note's history, printing and finding in the reading view.
 
 ## A cluster's lists
 

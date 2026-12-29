@@ -9,11 +9,12 @@ use std::sync::Arc;
 use gpui::{App, AsyncWindowContext, Context, Entity, Focusable as _, Task, Window, prelude::*};
 use jiff::{Timestamp, ZonedDateTime};
 use overterm_field::here;
+use overterm_masking::tokens::mask_tokens;
 use overterm_notes::undo::{Done, Kept, Written};
 use overterm_notes::vault::{Problem, Vault, title};
 use overterm_notes::{append, work};
 use overterm_platform::process::Cancel;
-use overterm_window::{Corner, Workspace};
+use overterm_window::{Corner, Selected, Workspace};
 
 use crate::book::Book;
 use crate::checkout::Checkout;
@@ -252,6 +253,58 @@ impl Shown {
                 Ok(file) => this.open_file(file, window, cx),
                 Err(why) => this.tell(why, window, cx),
             });
+        })
+        .detach();
+    }
+
+    // What a terminal printed.
+
+    /// What the last command of the terminal in front printed goes to today's note.
+    pub fn keep_output(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(workspace) = self.window.upgrade() else { return };
+        let workspace = workspace.read(cx);
+        let folder = workspace.directory().map(Path::to_owned);
+        let Some(terminal) = workspace.front_terminal() else {
+            return self.tell("There is no terminal in front.".into(), window, cx);
+        };
+        let Some((ran, text)) = terminal.read(cx).last_output() else {
+            let why = "No command that ended is known here: the shell tells of none, or its output is gone.";
+            return self.tell(why.into(), window, cx);
+        };
+        if text.trim().is_empty() {
+            let command = overterm_masking::excerpt(&ran.line, 60);
+            let why = format!("“{command}” printed nothing to put in the note.");
+            return self.tell(why, window, cx);
+        }
+        self.keep(Selected { text, command: Some(ran.line), folder }, window, cx);
+    }
+
+    /// At the end of today's note, under its command. The terminal keeps the keyboard.
+    pub fn keep(&mut self, what: Selected, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(place) = self.place(window, cx) else { return };
+        let place = place();
+        let folder = what.folder.map(|it| self.written(&it, cx));
+        cx.spawn_in(window, async move |this, cx| {
+            let vault = place.vault.clone();
+            let made = cx.background_executor().spawn(async move {
+                let now = ZonedDateTime::now();
+                let day = vault.daily_note(&now).map_err(|why| why.to_string())?;
+                // A vault may be synced, and is read by others: no token goes into it.
+                let text = mask_tokens(&what.text).0;
+                let command = what.command.map(|it| mask_tokens(&it).0);
+                let (command, folder) = (command.as_deref(), folder.as_deref());
+                let entry = append::terminal(&text, command, folder, &now, vault.settings());
+                Ok::<_, String>((day.path, entry))
+            });
+            let put = match made.await {
+                Err(why) => Err(why),
+                Ok((path, entry)) => {
+                    place.put(path, move |note| append::after(note, &entry), cx).await
+                }
+            };
+            if let Err(why) = put {
+                here::update(&this, cx, |this, window, cx| this.tell(why, window, cx));
+            }
         })
         .detach();
     }

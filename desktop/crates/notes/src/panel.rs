@@ -12,7 +12,9 @@ use gpui::{
 use jiff::ZonedDateTime;
 use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_platform::{Folder, checkout_of};
-use overterm_window::{About, ChromeTheme, Front, Icon, Panel, PanelCommand, Stands, Workspace};
+use overterm_window::{
+    About, ChromeTheme, Front, Icon, Panel, PanelCommand, Selected, Stands, Workspace,
+};
 
 use crate::book::Book;
 use crate::hub::{Notes, TagAsked};
@@ -37,6 +39,7 @@ pub static NOTES: About = About {
         PanelCommand { id: NEW, title: "New Note…", key: None },
         PanelCommand { id: QUICK, title: "Quick Note…", key: None },
         PanelCommand { id: BRANCH, title: "Note for This Branch", key: None },
+        PanelCommand { id: OUTPUT, title: "Last Command’s Output to Today’s Note", key: None },
         PanelCommand { id: REVERT, title: "Undo Overterm’s Last Note Change…", key: None },
     ],
 };
@@ -47,6 +50,7 @@ const AFTER: &str = "notes.nextDaily";
 const NEW: &str = "notes.new";
 const QUICK: &str = "notes.quickNote";
 const BRANCH: &str = "notes.branchNote";
+const OUTPUT: &str = "notes.outputToDaily";
 const REVERT: &str = "notes.revertLastChange";
 
 /// Opens a file at a line, from 0, wherever it is open already.
@@ -109,10 +113,23 @@ impl Panel for NotesPanel {
                 AFTER => it.step_daily(true, window, cx),
                 QUICK => it.ask_quick(window, cx),
                 BRANCH => it.open_branch_note(window, cx),
+                OUTPUT => it.keep_output(window, cx),
                 NEW => it.ask_new_note(None, None, window, cx),
                 REVERT => it.ask_to_revert(window, cx),
                 _ => {}
             });
+        });
+    }
+
+    fn takes_text(&self, cx: &App) -> Option<&'static str> {
+        let hub = self.0.read(cx).hub.read(cx);
+        hub.vault().map(|_| "To Note")
+    }
+
+    fn take_text(&self, selected: Selected, window: &mut Window, cx: &mut App) {
+        let panel = self.0.downgrade();
+        window.defer(cx, move |window, cx| {
+            let _ = panel.update(cx, |it, cx| it.keep(selected, window, cx));
         });
     }
 }
