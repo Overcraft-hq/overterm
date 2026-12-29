@@ -4283,6 +4283,9 @@ cluster, kind and namespaces it looks at.
   and context, a finding of the health checks on its object or in its whole namespace. Both are
   in Overterm's folder in the shipped app's files (`filters.json`, `health-ignores.json`), one
   that can't be read is laid aside, and how many findings are ignored is always said.
+- **What was read is handed on**: lines of a log that were picked (a click, ⇧ click for all as
+  far as there) go to an agent by ⌘L, and what an agent would be told of an object goes into
+  today's note from its row's menu, asked first and masked as it is for an agent.
 - **What is checked out is followed until it has got there**: beside each that deploys the
   checkout's manifests and hasn't applied its commit, Follow until `<commit>` asks for that
   object alone every ten seconds, for half an hour (`lands`, `follows`). The tab it began in is

@@ -218,6 +218,8 @@ pub struct Page {
     pub listing: Listing<RowId, ColumnId>,
     pub shares: Shares,
     pub volumes: Volumes,
+    /// What is read for an agent goes into a note instead.
+    pub told_is_kept: bool,
     /// One kind of all pinned contexts, while that shows.
     pub everywhere: Option<Everywhere>,
     /// What the last key came to, until the next.
@@ -322,6 +324,7 @@ impl Page {
             view: View::default(),
             shares: Shares::default(),
             volumes: Volumes::default(),
+            told_is_kept: false,
             everywhere: None,
             listing: Listing::new(Vec::new()),
             says: None,

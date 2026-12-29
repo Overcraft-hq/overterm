@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 148 · there otherwise 22 · missing 37 · not yet 8 · left out 3 · dropped 10
+Lines: there 151 · there otherwise 22 · missing 34 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -150,10 +150,10 @@ opens a terminal is tried there only up to the line that it runs.
 | `kubernetesYAMLEditsAsk` | 19 | there | whatever would lose what was typed asks | `editing::whatever_would_lose_them_asks`, `kube-detail src/yaml/edit/tests.rs::edits_are_never_taken_away` |
 | `showKubernetesKind` | 1 | there | a kind shows by its name | `switcher::it_goes_to_another_context_namespace_and_kind` |
 | `kubernetesLokiChecks` | 14 | missing | a log's older lines from Loki, a trace from Tempo | Older Lines asks the cluster alone |
-| `kubernetesSnapshotChecks` | 12 | missing | a snapshot of a failing pod into the notes | Ask Why shows the same text, and it can be copied |
+| `kubernetesSnapshotChecks` | 12 | there | a snapshot of an object, as an agent would be told of it, into today's note after a question | `detail::a_snapshot_goes_into_the_note_once_a_person_says_so` |
 | `fixInCheckoutChecks` | 19 | there | a finding's Fix in Checkout…, with the files that name the object | `metrics::a_finding_is_handed_to_an_agent_of_the_checkout`, `kube-gitops src/suggested.rs::what_was_found_is_mended_in_the_file` |
 | `kubernetesLogs` | 52 | there | a pod's log followed, older lines, the last instance's, nothing twice after a break, newest first, saved, searched, hidden it reads nothing | `detail::a_pod_opens_at_its_log`, `kube-detail src/log/tests.rs::a_log_goes_on_from_its_last_second_and_says_nothing_twice`, `kube-detail src/log/tests.rs::older_lines_are_put_before_the_first`, `kube-detail src/log/tests.rs::the_last_instances_log_is_read_once`, `kubernetes src/detail/logs/lines.rs::the_newest_may_be_on_top`, `kubernetes src/detail/logs/lines.rs::who_reads_above_stays_there`, `kube-detail src/log/tests.rs::hidden_it_reads_nothing_and_shown_again_goes_on`, `detail::a_logs_errors_are_held_above_it` |
-|  |  | missing | ⌘L on the lines that are picked | they can be copied, or pinned above the log |
+|  |  | there | lines picked by a click and ⇧ click, copied, and by ⌘L handed to an agent with whose log it is | `detail::picked_lines_go_to_an_agent` |
 | `kubernetesSecrets` | 36 | there | a Secret's page says its type and keys, and reads nothing | `detail::a_secret_is_listed_and_never_read`, `kube-detail src/detail/tests.rs::a_secret_is_never_asked_for` |
 |  |  | left out | Show Values, Reveal, a TLS Secret's certificate, its YAML masked | no value of a Secret is read here, the rule of this page; its button is there and says so. The certificate's reader is made and unused: `kube-detail src/certificate/tests.rs::a_tls_certificate_is_read` |
 | `resourceDetailPaneCheck` | 5 | there | the detail's edge is dragged and its width kept | `kubernetes src/remembered.rs::it_comes_back` |
@@ -205,7 +205,7 @@ opens a terminal is tried there only up to the line that it runs.
 | `prometheusOverviewParts` | 13 | there | by namespace and by node, a node's row leads to it | `kube-prometheus src/overview.rs::a_cluster_is_read_from_what_is_cheapest`, `kube-charts src/tests.rs::the_largest_namespaces_and_all_others_are_the_whole`, `glance::what_is_pressed_opens` |
 | `prometheusShares` | 19 | there | `%CPU/R` and the like in the wide Pods list, where the context has a Prometheus | `used::the_wide_list_says_which_part_of_what_they_ask_for`, `kube-prometheus src/shares.rs::a_share_is_of_what_every_container_says` |
 | `prometheusTiers` | 7 | there | recording rules where there are any, probed again after an hour | `kube-prometheus src/page/tests.rs::a_long_stretch_keeps_its_peaks_and_reads_rules`, `kube-prometheus src/reads/tests.rs::what_it_holds_may_be_other_after_an_hour` |
-| `prometheusVolumeForecast` | 10 | missing | when a claim is full, its inodes | made and tested, no page draws it: `kube-charts src/tests.rs::a_volume_says_when_it_is_full`, `kube-charts tests/answers.rs::a_volume_is_full_at_the_same_time` |
+| `prometheusVolumeForecast` | 10 | there | a claim's volume against its size, when it is full, its inodes, on its Overview | `metrics::a_claims_volume_is_charted_on_its_overview`, `kube-charts src/tests.rs::a_volume_says_when_it_is_full`, `kube-charts tests/answers.rs::a_volume_is_full_at_the_same_time` |
 | `sharedCrosshair` | 8 | dropped | what SwiftUI draws again | no such layers here |
 |  |  | there | the Overview's charts share one cursor | `glance::its_charts_are_prometheus_where_there_is_one` |
 | `showKubernetesKind` | 1 | there | a kind shows by its name | `switcher::it_goes_to_another_context_namespace_and_kind` |

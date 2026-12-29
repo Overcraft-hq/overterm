@@ -13,6 +13,7 @@ use jiff::tz::TimeZone;
 use overterm_field::{Field, FieldEvent};
 use overterm_kube_detail::detail::Logs;
 use overterm_kube_detail::log::{Log, Reading, Role, Since, file_name};
+use overterm_kube_gitops::brief::Brief as Told;
 use overterm_logs::errors as pins;
 use overterm_logs::feed::KEEP;
 use overterm_logs::line::LogLine;
@@ -22,8 +23,11 @@ pub use form::Form;
 pub use lines::{Least, Picked};
 use lines::{Shown, Sought, Takes, drawn, time};
 
+use super::Tab;
 use super::view::{alone, bar};
 use crate::page::Page;
+
+const NO_LINES: &str = "Pick lines of a log first: a click takes one, ⇧ click all as far as there.";
 
 /// A log that is opened once its containers are known.
 #[derive(Clone, Debug)]
@@ -141,12 +145,69 @@ impl Page {
             let Some(feed) = errors::feed(it) else { return String::new() };
             let lines = feed.lines().iter().filter(|line| takes.takes(line));
             let said = |line: &LogLine| {
+                // Its own words begin with the time, which is there only when it shows.
+                let words = LogLine { timestamp: None, ..line.clone() }.plain();
                 let stamp = line.timestamp.as_deref().filter(|_| self.log.has_times);
                 let parts = stamp.into_iter().chain(line.source.as_deref());
-                parts.map(|it| format!("{it} ")).collect::<String>() + &line.plain() + "\n"
+                parts.map(|it| format!("{it} ")).collect::<String>() + &words + "\n"
             };
             lines.map(said).collect()
         })
+    }
+
+    pub fn pick_line(&mut self, id: u64, is_as_far: bool, cx: &mut Context<Self>) {
+        if let Some(opened) = self.opened_detail_mut() {
+            opened.picked.choose(id, is_as_far);
+            cx.notify();
+        }
+    }
+
+    /// Those that are picked, as they are in the log, oldest first.
+    pub fn picked_lines(&self) -> Vec<String> {
+        let Some(opened) = self.opened_detail().filter(|_| self.tab == Tab::Logs) else {
+            return Vec::new();
+        };
+        let chosen = opened.picked.chosen_ids();
+        opened.kept.read(|it| {
+            let Some(feed) = errors::feed(it).filter(|_| !chosen.is_empty()) else {
+                return Vec::new();
+            };
+            let lines = feed.ids().iter().zip(feed.lines());
+            let said = |line: &LogLine| {
+                let source = line.source.as_ref().map(|it| format!("{it} ")).unwrap_or_default();
+                source + &line.plain()
+            };
+            lines.filter(|it| chosen.contains(it.0)).map(|it| said(it.1)).collect()
+        })
+    }
+
+    /// `⌘L`: what is picked goes to an agent, with whose log it is.
+    pub fn ask_about_lines(&mut self, cx: &mut Context<Self>) {
+        let lines = self.picked_lines();
+        let Some(opened) = self.opened_detail().filter(|_| !lines.is_empty()) else {
+            return self.say(NO_LINES, cx);
+        };
+        let place = &opened.place;
+        let container = opened.kept.read(|it| match it.logs() {
+            Logs::One(log) => log.container.clone(),
+            _ => None,
+        });
+        let of = container.map(|it| format!(", container {it}")).unwrap_or_default();
+        let whose = format!("{}/{}", place.title.to_lowercase(), place.name);
+        let at = place.namespace.as_ref().map(|it| format!(", namespace {it}")).unwrap_or_default();
+        let (s, count) = (if lines.len() == 1 { "" } else { "s" }, lines.len());
+        let mut text = format!(
+            "{count} line{s} of the log of {whose}{of} in {}{at}:\n\n",
+            self.agents_place()
+        );
+        text += &lines.join("\n");
+        if let Some(line) = self.detail_as_kubectl() {
+            text += &format!("\n\nRead more of it with: {line}");
+        }
+        let subject = format!("{count} log line{s} of {}", place.name);
+        let told =
+            Told { question: "What do these lines say?".into(), subject, text, parts: vec![] };
+        self.hand_over(told, cx);
     }
 
     fn save_log(&mut self, cx: &mut Context<Self>) {
@@ -228,7 +289,17 @@ impl Page {
         let pin = Self::entry("Pin Above the Log", false, cx, move |this, cx| {
             this.pin(pin.clone(), cx);
         });
-        self.open_menu(vec![copy, pin], at, cx);
+        let mut entries = vec![copy, pin];
+        let picked = self.picked_lines();
+        if !picked.is_empty() {
+            let copy = Self::entry("Copy Picked Lines", false, cx, move |this, cx| {
+                this.copy(picked.join("\n"), cx);
+                this.say("Copied.", cx);
+            });
+            entries.extend([Entry::Line, copy]);
+            entries.push(Self::entry("Ask an Agent About Them…", false, cx, Self::ask_about_lines));
+        }
+        self.open_menu(entries, at, cx);
         Some(())
     }
 
@@ -408,6 +479,10 @@ impl Page {
         let asks: lines::Asks = Rc::new(move |id, at, cx| {
             let _ = page.update(cx, |it, cx| it.ask_of_line(id, at, cx));
         });
+        let page = cx.weak_entity();
+        let picks: lines::Picks = Rc::new(move |id, is_as_far, cx| {
+            let _ = page.update(cx, |it, cx| it.pick_line(id, is_as_far, cx));
+        });
         let Some(opened) = self.opened_detail_mut() else { return div().into_any_element() };
         let picked = &mut opened.picked;
         // Another container's lines are none of these, whatever their numbers are.
@@ -429,7 +504,7 @@ impl Page {
         });
         let shown = picked.rows.len();
         let (is_at_end, is_wrong) = (picked.is_at_end(wraps), picked.takes.is_wrong);
-        let lines = drawn(picked, has_times, wraps, asks, &theme);
+        let lines = drawn(picked, has_times, wraps, (asks, picks), &theme);
         let errors = picked.errors.clone();
         let pins = opened.pins.clone();
         let levels = self.picks(

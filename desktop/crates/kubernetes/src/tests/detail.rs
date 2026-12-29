@@ -457,3 +457,61 @@ fn an_agent_is_asked_about_the_row_that_is_chosen(cx: &mut TestAppContext) {
     assert_eq!(stage.told().subject, told.subject);
     assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
 }
+
+#[gpui::test]
+fn picked_lines_go_to_an_agent(cx: &mut TestAppContext) {
+    use overterm_window::commands::AskSelection;
+    let mut stage = Stage::spoken(cx);
+    stage.keys("down enter");
+    stage.until("its log", |it| it.log().lines().count() == 4);
+    stage.cx.run_until_parked();
+    stage.cx.dispatch_action(AskSelection);
+    assert!(stage.says().starts_with("Pick lines of a log first"));
+    let pick = |stage: &mut Stage, at: usize, is_as_far| {
+        stage.update(|it, _, cx| {
+            let id = it.opened_detail().unwrap().picked.rows[at].id;
+            it.pick_line(id, is_as_far, cx);
+        });
+    };
+    pick(&mut stage, 2, false);
+    pick(&mut stage, 1, true);
+    let lines = stage.update(|it, _, _| it.picked_lines());
+    let whole = stage.log();
+    assert_eq!(lines, whole.lines().skip(1).take(2).collect::<Vec<_>>());
+    stage.cx.dispatch_action(AskSelection);
+    let told = stage.told();
+    assert_eq!(told.subject, "2 log lines of cart-7f9");
+    assert!(told.text.starts_with("2 lines of the log of pod/cart-7f9, container app in context"));
+    assert!(told.text.contains(&lines.join("\n")) && told.is_made);
+    // The only one pressed again is let go of.
+    pick(&mut stage, 0, false);
+    pick(&mut stage, 0, false);
+    assert!(stage.update(|it, _, _| it.picked_lines()).is_empty());
+}
+
+#[gpui::test]
+fn a_snapshot_goes_into_the_note_once_a_person_says_so(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    let snapshot = |stage: &mut Stage| {
+        stage.update(|it, _, cx| {
+            let id = it.row(0, |row, _| row.id().to_owned()).unwrap();
+            let place = it.place_of_row(&id).unwrap();
+            it.ask_for_snapshot(place, cx);
+        });
+        stage.until("it asks", |it| it.question_of().is_some());
+    };
+    snapshot(&mut stage);
+    let title = stage.question_of().unwrap().title.to_string();
+    assert!(title.contains("into today's note?"), "{title}");
+    stage.keys("escape");
+    assert!(stage.host.kept.borrow().is_empty());
+    snapshot(&mut stage);
+    stage.keys("enter");
+    stage.cx.run_until_parked();
+    let kept = stage.host.kept.borrow().clone();
+    assert_eq!(kept.len(), 1);
+    assert!(kept[0].text.contains("cart-7f9") && !stage.has_told(), "{:?}", kept[0]);
+    // Asking why goes to an agent as ever.
+    stage.types("a");
+    stage.until("an agent is asked", |it| it.has_told());
+}

@@ -113,11 +113,21 @@ impl Workspace {
                 // What an agent shows came from no command of the person's.
                 let ran = terminal.read(cx).selected_of().filter(|_| pane.agent().is_none());
                 let (command, folder) = (ran.map(|it| it.line), pane.directory.clone());
-                if let Some(panel) = self.panels.iter().find(|it| it.takes_text(cx).is_some()) {
-                    panel.clone().take_text(Selected { text, command, folder }, window, cx);
-                }
+                self.keep_text(Selected { text, command, folder }, window, cx);
             }
             Does::Search => cx.open_url(&searched(&text)),
+        }
+    }
+
+    /// Whether a panel takes a text now: a note does.
+    pub fn may_keep_text(&self, cx: &App) -> bool {
+        self.panels.iter().any(|it| it.takes_text(cx).is_some())
+    }
+
+    /// Puts a text into something of a panel's, which says where it went wrong itself.
+    pub fn keep_text(&self, text: Selected, window: &mut Window, cx: &mut App) {
+        if let Some(panel) = self.panels.iter().find(|it| it.takes_text(cx).is_some()) {
+            panel.clone().take_text(text, window, cx);
         }
     }
 

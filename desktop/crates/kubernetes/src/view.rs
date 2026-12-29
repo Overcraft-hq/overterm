@@ -17,6 +17,7 @@ use overterm_kube_rows::row::RowId;
 use overterm_kube_rows::scope::Scope;
 use overterm_kube_rows::shown::Layout;
 use overterm_resource_list::{at_side, beside_side, filter_box, head, list, with_detail};
+use overterm_window::commands::AskSelection;
 use overterm_window::{ChromeTheme, Entry, Icon, MenuItem, button, color, icon, push, status, tip};
 
 use crate::catalog::{Offered, Section};
@@ -980,6 +981,7 @@ impl Render for Page {
         div()
             .id("kubernetes")
             .key_context("Kubernetes")
+            .on_action(cx.listener(|this, _: &AskSelection, _, cx| this.ask_about_lines(cx)))
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(Self::over_key_down))
             .on_key_down(cx.listener(Self::key_down))

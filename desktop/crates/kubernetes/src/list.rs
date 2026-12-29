@@ -291,6 +291,14 @@ impl Lists for Page {
                 });
             });
             entries.push(compare.key(Some("C".into())).into());
+            if let Some(place) = self.place_of_row(&chosen[0]) {
+                let page = page.clone();
+                let keeps = MenuItem::new("Snapshot into Today's Note…", move |_, cx| {
+                    let place = place.clone();
+                    let _ = page.update(cx, |it, cx| it.ask_for_snapshot(place, cx));
+                });
+                entries.push(keeps.into());
+            }
             if let Some(place) = self.place_of_row(&chosen[0]).filter(|it| has_rollout(&it.kind)) {
                 let (page, title) = (page.clone(), follows::title(self.is_followed(&place, cx)));
                 let follow = MenuItem::new(title, move |_, cx| {
