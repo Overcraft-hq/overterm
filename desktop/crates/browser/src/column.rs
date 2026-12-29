@@ -1426,7 +1426,6 @@ impl Column {
         }
     }
 
-    #[cfg(test)]
     pub(crate) fn address(&self) -> &Entity<Field> {
         &self.address
     }
@@ -1512,6 +1511,10 @@ impl Column {
         }
         self.hide_all();
         self.then(Then::Nothing, window, cx);
+    }
+
+    pub(crate) fn select_page(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.select(at, window, cx);
     }
 
     fn select(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {

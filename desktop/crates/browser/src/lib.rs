@@ -14,6 +14,7 @@
 
 mod agents;
 mod column;
+mod described;
 mod device;
 mod downloads;
 mod history;
@@ -262,6 +263,14 @@ impl Panel for BrowserPanel {
 
     fn look_at(&self, _: &Front, _: &mut Window, _: &mut App) {}
 
+    fn nodes(&self, cx: &App) -> Vec<overterm_window::Node> {
+        self.0.read(cx).nodes(cx)
+    }
+
+    fn press(&self, id: &str, window: &mut Window, cx: &mut App) -> Option<Result<(), String>> {
+        self.0.update(cx, |it, cx| it.press(id, window, cx))
+    }
+
     fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
         cx.set_global(Theme(*theme));
         self.0.update(cx, |it, cx| {
@@ -277,6 +286,14 @@ pub struct BrowserPage(Entity<Column>);
 impl Panel for BrowserPage {
     fn about(&self) -> &'static About {
         &BROWSER_PAGE
+    }
+
+    fn nodes(&self, cx: &App) -> Vec<overterm_window::Node> {
+        self.0.read(cx).nodes(cx)
+    }
+
+    fn press(&self, id: &str, window: &mut Window, cx: &mut App) -> Option<Result<(), String>> {
+        self.0.update(cx, |it, cx| it.press(id, window, cx))
     }
 
     fn view(&self) -> AnyView {

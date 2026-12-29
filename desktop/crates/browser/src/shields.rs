@@ -141,6 +141,19 @@ impl Column {
         }
     }
 
+    /// Whether Shields are on for the page in sight's site: none where they
+    /// have nothing to say (off in Settings, a local server, an agents' host).
+    pub(crate) fn shields_here(&self) -> Option<bool> {
+        let wanted = &self.shields_wanted;
+        if !wanted.enabled {
+            return None;
+        }
+        let url = Url::parse(&self.pages()?.active()?.address);
+        let site = shields::site_of(url.as_ref())?;
+        let on = shields::applies(url.as_ref(), true, &wanted.off, &wanted.agent_hosts);
+        (on || overterm_browser::agent_hosts::allows(&site, &wanted.off)).then_some(on)
+    }
+
     /// The toolbar's shield: on, off for the site, or nothing to say.
     pub(crate) fn shield_button(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let wanted = &self.shields_wanted;

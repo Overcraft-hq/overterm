@@ -516,6 +516,8 @@ fn settle(stage: &mut Stage, done: impl Fn(&Column) -> bool) {
 
 #[gpui::test]
 fn visits_are_kept_and_history_finds_them(cx: &mut TestAppContext) {
+    // The history answers from a thread of its own, which the test's clock doesn't know.
+    cx.executor().allow_parking();
     let folder = tempfile::tempdir().expect("a folder");
     let mut stage = Stage::new(cx);
     let column = stage.column();

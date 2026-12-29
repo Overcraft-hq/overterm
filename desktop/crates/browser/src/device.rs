@@ -89,6 +89,17 @@ impl Column {
         self.set_device(id, Some(mode), cx);
     }
 
+    /// A change to the Device Mode of the page in sight; none when it is off.
+    pub(crate) fn press_device(
+        &mut self,
+        change: impl FnOnce(&mut Mode),
+        cx: &mut Context<Self>,
+    ) -> Option<()> {
+        let (_, Some(_)) = self.active_device()? else { return None };
+        self.change_device(change, cx);
+        Some(())
+    }
+
     /// The Device Mode of the page in sight.
     #[cfg(test)]
     pub(crate) fn device(&self) -> Option<Mode> {

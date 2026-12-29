@@ -10,6 +10,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# The browser's history file, made as the app keeps it before it opens.
+overterm-browser = { path = "../../../core/crates/browser" }
 # The servers a scenario starts for the app before it opens (Given).
 overterm-fakes = { path = "../../../core/crates/fakes" }
 overterm-platform = { path = "../../../core/crates/platform" }
