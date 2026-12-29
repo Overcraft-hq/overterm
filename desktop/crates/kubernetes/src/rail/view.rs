@@ -5,12 +5,14 @@ use gpui::{
     AnyElement, ClickEvent, Context as Cx, Div, FontWeight, Hsla, KeyDownEvent, MouseButton,
     MouseDownEvent, Render, SharedString, Stateful, Window, div, prelude::*, px,
 };
+use overterm_git::review::Source;
 use overterm_kube_gitops::ladder::State;
 use overterm_kube_rows::health::Tone;
 use overterm_kube_rows::problem::Problem;
 use overterm_window::{Entry, Icon, MenuItem, button, color, panel_header, push, status, tip};
 
 use super::form::PARTS;
+use super::reach::Says;
 use super::rows::Line;
 use super::{Here, Looks, Rail};
 use crate::going::To;
@@ -163,14 +165,63 @@ impl Rail {
                 .gap(px(6.0))
                 .child(div().flex_1().min_w_0().truncate().child(it.name.clone()))
                 .child(small().flex_none().text_color(ink).child(it.word.clone()));
+            let reached = self.reached(it);
+            let has = reached.iter().map(|it| match it.1 {
+                Says::Reached => small().text_color(theme.text2).child(it.0.clone()),
+                Says::Failed => small().text_color(color(status::FAILED)).child(it.0.clone()),
+                Says::Besides => small().child(it.0.clone()),
+            });
             let body = div()
                 .child(head)
                 .child(small().child(it.whys.clone()))
-                .children(it.more.iter().map(|it| small().child(it.clone())));
-            let spoken = format!("{}, {}, {}", it.name, it.word, it.whys);
-            self.line(Name::Deploys(it.name.clone()), spoken, body, cx)
+                .children(it.more.iter().map(|it| small().child(it.clone())))
+                .children(has);
+            let first = reached.first().map(|it| format!(", {}", it.0)).unwrap_or_default();
+            let spoken = format!("{}, {}, {}{first}", it.name, it.word, it.whys);
+            let line = self.line(Name::Deploys(it.name.clone()), spoken, body, cx);
+            [Some(line), self.reviewed(it, cx)]
         };
-        lines.iter().map(|it| line(it, cx)).collect()
+        let mut drawn: Vec<_> = lines.iter().flat_map(|it| line(it, cx)).flatten().collect();
+        drawn.extend(self.passes_over().map(|it| self.quiet(it)));
+        drawn
+    }
+
+    /// What of the checkout can be read as a review, under the one it is about.
+    fn reviewed(
+        &self,
+        of: &overterm_kube_gitops::checkout::deploys::Line,
+        cx: &mut Cx<Self>,
+    ) -> Option<AnyElement> {
+        self.reviews.as_ref()?;
+        let answer = self.reaches.of(&of.name)?.clone();
+        let changed = answer.changed.filter(|it| !it.files.is_empty()).map(|it| {
+            let words = it.to_string();
+            let why = format!("Review these files, from where this branch left {}", it.against);
+            let source = Source::Paths {
+                base: it.base.to_string(),
+                head: it.head.to_string(),
+                paths: it.files,
+            };
+            ("review changed", words, why, source)
+        });
+        let differs = answer.differs_from.map(|it| {
+            let why = "Review what is checked out and isn't in the manifests' commit";
+            let source = Source::Range { base: it.to_string(), head: "HEAD".into() };
+            ("review deployed", "Diff Deployed…Current".to_owned(), why.to_owned(), source)
+        });
+        let both: Vec<_> = changed.into_iter().chain(differs).collect();
+        if both.is_empty() {
+            return None;
+        }
+        let row = div().id(SharedString::from(format!("reviews of {}", of.name)));
+        let row = row.px(px(12.0)).pt(px(2.0)).pb(px(6.0)).flex().flex_wrap().gap(px(6.0));
+        let buttons = both.into_iter().map(|(name, words, why, source)| {
+            let does = move |this: &mut Self, window: &mut Window, cx: &mut Cx<Self>| {
+                this.review(source.clone(), window, cx);
+            };
+            self.pressed(name, words, false, does, cx).tooltip(tip(why, &self.theme))
+        });
+        Some(row.children(buttons).into_any_element())
     }
 
     /// Nothing is bound: what is offered, and why nothing is.

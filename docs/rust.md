@@ -4160,10 +4160,23 @@ cluster, kind and namespaces it looks at.
 - **A terminal goes to a context by a file with names in it** (`overterm_kube::pin`): context,
   cluster, user, namespace. It comes first in that terminal's `KUBECONFIG`, before the
   person's own files, where the server and the credentials stay. The variable is set in the
-  words of the shell after it has read its own files, which may set one too. For production
+  words of the shell after it has read its own files, which may set one too. It opens in the
+  context's `terminalDirectory`, else in the checkout that is bound to the context (that of the
+  tab in front before others), else at home. For production
   it asks first. The pane's bar says which context it is, and PRODUCTION in red, by the marks
-  as they are now (`Clusters::word_of`). One that is opened again after a start is a plain one,
-  and its bar says nothing.
+  as they are now (`Clusters::word_of`).
+- **One that comes back after a start, or as a closed tab, goes there again or nowhere**
+  (`app`'s `pinned`; `Clusters::pins_again`). The session keeps the names and a digest of where
+  the context led. Its shell starts with a `KUBECONFIG` that names no cluster; once the shell
+  waits for a line it is told a new file, looked up in the kubeconfigs and marks as they are
+  now. Where the context is gone, or is another cluster, user or file, the bar says "pin lost"
+  and why, and `kubectl` goes on reaching nothing there. The session keeps such a pin, so that
+  the next start tries again.
+  - What the person types first is theirs: it waits for the next empty prompt.
+  - Neither `kubectl exec` nor `attach` is run again. An agent that ran there goes on once the
+    terminal is told, but on production only when the person presses its word in the bar.
+  - The file has the context that the terminal was opened for, and not another one that
+    `kubectl config use-context` chose in it since.
 - **A pod is entered in such a terminal** (`terminal`; `overterm_kube::inside`): `e` runs
   `kubectl exec -it … -- sh -c '…'`, which takes bash where the container has it, and `A`
   `kubectl attach -it …`, both with `--context` and `-n` though the terminal is pinned. The
@@ -4195,7 +4208,15 @@ cluster, kind and namespaces it looks at.
   - It stops for good when the kubeconfig's context leads to another cluster or user.
   - Activity names it as the port's owner, and Free there asks and stops the forward itself:
     were only its process ended, it would be started again.
-  - None is kept over a restart of the app. No agent can start one.
+  - After a restart each is listed again, stopped: `Kubernetes/forwards.json` in the support
+    folder has the names, the ports, and a digest of where the context led
+    (`overterm_kube::Context::way`), no address and no credential. Nothing is asked of a cluster
+    for one until Start Again. Then its near end has to be free, on production the person is
+    asked anew, and so is the cluster whether they may. One whose context is gone, or is another
+    cluster, user or file by then, says so and can only be removed; so can one that the Swift app
+    kept, which has no such digest. What is removed from the list is gone from the file. A file
+    that can't be read is said, and laid aside once there is something new to keep.
+  - No agent can start one.
   - `kubectl port-forward` needs no unix socket, but whom to forward to is read through the
     proxy, so on Windows there is none until that can be reached.
 - **What it remembers** is which context and which namespaces of each, in a file of its own,
@@ -4230,8 +4251,26 @@ their pods in one namespace of one context, and what deploys them.
   where the marks can't be read. What a mark names is asked for all the same.
 - **A press opens it on the page** (`going`): the page goes to the context and namespace, and
   on to the object once it is known what the cluster serves.
-- **It changes nothing in a cluster.** Swift's verbs of the panel, its line on whether this
-  branch has reached the cluster, and Run Locally aren't here yet.
+- **Has this branch got there?** (`kube-gitops`' `reach`, `rail::reach`) Of an Application, a
+  Kustomization or a HelmRelease whose manifests are the repository's own, it says what is
+  *applied*, and how far that is behind the branch it follows and what is checked out. What
+  Flux tried and failed at, and what was only fetched, stand beside it as such. The changed
+  files are those under its own paths: its path, `manifest-generate-paths`, and what its
+  kustomization names, one level deep. A press opens them as a review, or all that isn't
+  deployed.
+  - *The checkout's git answers, off the main thread, by `kube-gitops`' commands alone*, which
+    take only checked commits, refs and paths. **Nothing is fetched**: a clone that has only
+    some of its objects is kept from getting the rest (`GIT_NO_LAZY_FETCH`, and no protocol
+    allowed for a git that doesn't know that).
+  - *An answer is kept by what git reads* (`Asks`, `Stands`): the revisions, the paths, HEAD and
+    where every branch and tag is. How the object is and why it failed is said anew without
+    git. Once a minute the panel looks whether HEAD or a branch moved, and only then reads the
+    checkout again. An edit of a kustomization that isn't committed waits for that.
+  - *Not as in Swift*: a branch that nobody here knows (no `origin/HEAD`) isn't taken for
+    `main`; an OCI tag isn't looked for as a branch; no more than 50 objects are held against a
+    checkout; Follow, and the commits handed to an agent, aren't here yet.
+- **It changes nothing in a cluster.** Swift's verbs of the panel, its line on the commit that
+  an image was built from, and Run Locally aren't here yet.
 
 ### What an agent may read (`overterm-kube-agents`)
 
@@ -4263,7 +4302,8 @@ person marks a context as production meanwhile, that reading is dropped and made
 
 ### Changing something in a cluster
 
-Restart, Scale and an edited YAML, of one object at a time, and Delete, of one or of several rows
+Restart, Scale, Pause, Cordon, Trigger and an edited YAML, of one object at a time, and Delete, of one or
+of several rows
 (`overterm_kube::change`, `ways/changes`; on the page `changing`). All go the same way, and
 there is no other:
 
@@ -4364,8 +4404,20 @@ test looks for that.
 |---|---|---|
 | Restart | strategic merge patch, `kubectl.kubernetes.io/restartedAt` on the template | no |
 | Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 |
+| Pause, Resume (`p`) | a Deployment's `spec.paused`, by a strategic merge patch; a CronJob's `spec.suspend`, by a merge patch | no |
+| Cordon, Uncordon (`u`) | a node's `spec.unschedulable`, by a strategic merge patch | no |
+| Trigger (`s`) | a Job is POSTed: the CronJob's `jobTemplate`, marked `cronjob.kubernetes.io/instantiate=manual`, the CronJob its owner | no |
 | Apply | server-side apply of the whole text, `force` only after a question that names whose fields | yes |
 | Delete | DELETE, in the background, the object's own grace period | yes; of several, their number |
+
+One key does both of a pair: how the object is now is read before the question, which says what
+would become of it. Each has the object's `uid` in its patch, as a Restart has. Flux's
+`spec.suspend` isn't among them: what a resume would apply isn't worked out yet.
+
+Trigger reads the CronJob whole and keeps what the Job is made of between the question and the
+yes, in memory and never shown or logged. Just before it is sent the CronJob is looked at once
+more: another one, or one that changed since, makes no Job. If nobody answers, the Job is looked
+for by its name. The access review is for `create jobs.batch`, without a name.
 
 `fieldManager` is `overterm`. What takes others with it isn't deleted before they are counted,
 and is greyed with that as the reason: a namespace, an Application, an ApplicationSet, a

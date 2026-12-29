@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 
 use futures::StreamExt as _;
 use futures::channel::mpsc::{Receiver, channel};
+use futures::channel::oneshot;
 use futures::future::{Either, select};
 use ghostty_vt::{CommandMark, CommandStep, Event, Key, Modifiers};
 use gpui::{App, AsyncApp, Context, Entity, EntityId, Subscription, Task, WeakEntity};
@@ -172,6 +173,14 @@ struct Unguarded {
     says: String,
 }
 
+/// What was done in a terminal before its agent is started there.
+pub struct Before {
+    /// How often it was typed into by then, but by the person: [`TerminalPane::typed_into`].
+    pub typed: u64,
+    /// Why nothing is started there by itself.
+    pub refused: Option<String>,
+}
+
 /// Why an agent isn't started.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Why {
@@ -191,6 +200,8 @@ enum Why {
     Folder(PathBuf),
     /// One that was to go on with a conversation ended at once, with this.
     Ended(i32),
+    /// Nothing is run by itself in this terminal.
+    Held(String),
     /// It was to be isolated and can't be.
     NotIsolated(NotIsolated),
 }
@@ -228,6 +239,7 @@ impl Why {
                 "It ended at once with {code}: its conversation may be gone. What it said of that \
                  is in the terminal."
             ),
+            Self::Held(why) => why.clone(),
             Self::NotIsolated(why) => {
                 format!("It is to be isolated, and can’t be: {}", reason(why))
             }
@@ -449,6 +461,23 @@ impl Agents {
         self.begin(pane, wanted, false, cx);
     }
 
+    /// Whatever is started in that terminal waits for the end of this.
+    pub fn waits_first(
+        &mut self,
+        pane: &Entity<TerminalPane>,
+        before: oneshot::Receiver<Before>,
+        cx: &mut Context<Self>,
+    ) {
+        let id = pane.entity_id();
+        self.before.insert(id, before);
+        cx.observe_release(pane, move |this, _, _| drop(this.before.remove(&id))).detach();
+    }
+
+    /// It is over: what is started there from now on needn't wait.
+    pub fn waited(&mut self, pane: EntityId) {
+        self.before.remove(&pane);
+    }
+
     /// The same for a new task, with arguments of its own.
     pub fn start_task(
         &mut self,
@@ -598,8 +627,19 @@ impl Agents {
         // From now on: the shell isn't there yet, and what the person types waits for it.
         let typed = pane.read(cx).typed_into();
         let (mut tell, looked_at) = channel(1);
+        let before = self.before.remove(&pane.entity_id());
         let going = cx.spawn(async move |this, cx| {
-            let end = types(&this, &terminal, asked, (typed, is_again), looked_at, cx).await;
+            let (typed, refused) = match before {
+                None => (typed, None),
+                Some(before) => match before.await {
+                    Ok(Before { typed, refused }) => (typed, refused),
+                    Err(_) => return,
+                },
+            };
+            let end = match refused {
+                Some(why) => Some(Err(Why::Held(why))),
+                None => types(&this, &terminal, asked, (typed, is_again), looked_at, cx).await,
+            };
             let stands = match end {
                 Some(Ok(holds)) => Stands::Runs(holds),
                 Some(Err(why)) => Stands::Not(why),
@@ -706,6 +746,11 @@ impl Agents {
             Stands::Not(why @ Why::NotIsolated(_)) => Word {
                 word: format!("{product} wasn’t started").into(),
                 says: format!("{} Press to choose.", why.words(agent)).into(),
+                is: WordIs::Pressed,
+            },
+            Stands::Not(Why::Held(why)) => Word {
+                word: format!("{product} waits for you").into(),
+                says: format!("{why} Press to let it go on.").into(),
                 is: WordIs::Pressed,
             },
             Stands::Not(why) if why.is_gone() => Word {

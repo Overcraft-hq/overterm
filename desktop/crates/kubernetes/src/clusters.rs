@@ -365,6 +365,11 @@ impl Clusters {
         if self.reach.is_none() {
             return Task::ready(true);
         }
+        self.read_through(cx)
+    }
+
+    /// The same, also where they were never read.
+    pub(crate) fn read_through(&mut self, cx: &mut Context<Self>) -> Task<bool> {
         // One that is under way may have read them before they were changed.
         self.reading = None;
         cx.spawn(async move |this, cx| {
@@ -399,8 +404,11 @@ impl Clusters {
             let mut files = files
                 .unwrap_or_else(|| Kubeconfigs::of(&platform, &environment, &options.kubeconfigs));
             let reading = files.read(&options.contexts, SystemTime::now());
-            let remembered =
-                is_first.then(|| (Remembered::read(&platform), remembered::bindings(&platform)));
+            let remembered = is_first.then(|| Before {
+                page: Remembered::read(&platform),
+                bindings: remembered::bindings(&platform),
+                forwards: remembered::forwards(&platform),
+            });
             let net = is_first.then(|| Net::new().map_err(|error| error.to_string()));
             Read { by: options, environment, files, reading, remembered, net }
         })
@@ -430,8 +438,9 @@ impl Clusters {
             reach.files.get_or_insert(files);
         }
         // Left alone while they were read elsewhere.
-        if let Some((remembered, bindings)) = remembered.filter(|_| !self.is_read) {
-            self.remembered = remembered;
+        if let Some(Before { page, bindings, forwards }) = remembered.filter(|_| !self.is_read) {
+            self.remembered = page;
+            self.forwards_come_back(forwards);
             self.is_unreadable = bindings.is_err();
             match bindings {
                 Ok(bindings) => (self.bindings, self.unkept) = (bindings, None),
@@ -530,28 +539,49 @@ impl Clusters {
     }
 
     fn keep_bindings(&mut self, cx: &mut Context<Self>) {
-        let (kept, platform) = (self.bindings.clone(), self.platform.clone());
+        let kept = self.bindings.clone();
         let sets_aside = std::mem::take(&mut self.is_unreadable);
         self.unkept = None;
-        let before = self.writing.take();
+        let failed = move |this: &mut Self, why| {
+            this.unkept = Some(format!("The bindings couldn't be kept: {why}"));
+            this.is_unreadable = sets_aside;
+        };
+        self.writes(move |it| remembered::keep_bindings(it, &kept, sets_aside), failed, cx);
+        cx.notify();
+    }
+
+    /// Writes one of the page's files beside the interface. `failed` is told why not.
+    pub(crate) fn writes(
+        &mut self,
+        write: impl FnOnce(&Platform) -> std::io::Result<()> + Send + 'static,
+        failed: impl FnOnce(&mut Self, std::io::Error) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let (platform, before) = (self.platform.clone(), self.writing.take());
         let (tells, told) = oneshot::channel();
         self.writing = Some(cx.background_executor().spawn(async move {
+            // One after the other: the last is what is there in the end.
             if let Some(before) = before {
                 before.await;
             }
-            let _ = tells.send(remembered::keep_bindings(&platform, &kept, sets_aside));
+            let _ = tells.send(write(&platform));
         }));
         cx.spawn(async move |this, cx| {
             let Ok(Err(why)) = told.await else { return };
             let _ = this.update(cx, |this, cx| {
-                this.unkept = Some(format!("The bindings couldn't be kept: {why}"));
-                this.is_unreadable = sets_aside;
+                failed(this, why);
                 cx.notify();
             });
         })
         .detach();
-        cx.notify();
     }
+}
+
+/// What the page's own files said, read once.
+struct Before {
+    page: Remembered,
+    bindings: Result<Bindings, String>,
+    forwards: Result<Vec<forwards::Kept>, String>,
 }
 
 /// What a look at the files came to.
@@ -561,7 +591,7 @@ struct Read {
     environment: Environment,
     files: Kubeconfigs,
     reading: Reading,
-    remembered: Option<(Remembered, Result<Bindings, String>)>,
+    remembered: Option<Before>,
     /// Made once.
     net: Option<Result<Net, String>>,
 }

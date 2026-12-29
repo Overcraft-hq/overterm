@@ -28,6 +28,8 @@ overterm-kube-gitops = { path = "../../../core/crates/kube-gitops" }
 overterm-kube-metrics = { path = "../../../core/crates/kube-metrics" }
 overterm-kube-prometheus = { path = "../../../core/crates/kube-prometheus" }
 overterm-kube-rows = { path = "../../../core/crates/kube-rows" }
+# Where a terminal went, for the next time.
+overterm-layout = { path = "../../../core/crates/layout" }
 overterm-logs = { path = "../../../core/crates/logs" }
 overterm-net = { path = "../../../core/crates/net" }
 overterm-platform = { path = "../../../core/crates/platform" }
@@ -46,7 +48,6 @@ ghostty-config = { path = "../../../core/crates/ghostty-config" }
 gpui = { workspace = true, features = ["test-support"] }
 image = { workspace = true, features = ["png"] }
 overterm-kube-fake = { path = "../../../core/crates/kube-fake" }
-overterm-layout = { path = "../../../core/crates/layout" }
 overterm-terminal = { path = "../terminal", features = ["test-support"] }
 
 # What draws a picture where there is no screen.

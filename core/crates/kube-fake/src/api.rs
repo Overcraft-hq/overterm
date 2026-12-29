@@ -121,6 +121,14 @@ pub fn acme() -> Api {
     }
 }
 
+/// The same with what runs once and what runs by the clock.
+pub fn acme_with_jobs() -> Api {
+    let mut api = acme();
+    let kinds = vec![resource("cronjobs", "CronJob", &["cj"]), resource("jobs", "Job", &[])];
+    api.groups.push(Group { name: "batch", versions: vec![version("v1", kinds)] });
+    api
+}
+
 impl Api {
     pub fn group(&mut self, name: &str) -> &mut Group {
         self.groups.iter_mut().find(|group| group.name == name).expect("a group it has")

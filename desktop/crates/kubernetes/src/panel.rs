@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{AnyView, App, Context, Entity, FocusHandle, Window, prelude::*};
+use overterm_layout::SavedPin;
 use overterm_window::{About, ChromeTheme, Front, Icon, Panel, PanelCommand, Stands, Workspace};
 
 use crate::clusters::Clusters;
@@ -44,8 +45,8 @@ pub enum Typed {
         value: String,
         /// Where it opens, if not at home.
         folder: Option<PathBuf>,
-        /// The context that is, for the terminal's bar: [`Clusters::pins`].
-        context: String,
+        /// Where that is, for the terminal's bar and for the next time: [`Clusters::pins`].
+        pin: Box<SavedPin>,
         /// What `kubectl` is told there at once, each word as it is. It goes on being pinned
         /// after that.
         kubectl: Option<Vec<String>>,

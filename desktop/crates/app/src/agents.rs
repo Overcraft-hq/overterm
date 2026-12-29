@@ -24,6 +24,7 @@ use std::time::{Duration, Instant};
 
 use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
+use futures::channel::oneshot;
 use ghostty_vt::Event;
 use gpui::{App, AppContext as _, Context, Entity, EntityId, SharedString, Subscription, Task};
 use gpui::{WeakEntity, Window};
@@ -48,6 +49,7 @@ use crate::settings::{Changed, Settings};
 use crate::terraform::Terraforms;
 pub use returning::kept;
 use roots::Marked;
+pub use starts::Before;
 use starts::{Found, PATIENCE, Started, Starts};
 
 /// The panes' config files, a folder for each run of the app: two may run at once.
@@ -326,6 +328,8 @@ pub struct Agents {
     /// Those that were started here and haven't ended, by their terminals: one without a
     /// name, and so without tools, is started all the same.
     started: HashMap<EntityId, Started>,
+    /// What is done in a terminal before anything else is, until that is over.
+    before: HashMap<EntityId, oneshot::Receiver<Before>>,
     /// What runs in each by the last look, or is still to go on there.
     running: HashMap<EntityId, returning::Known>,
     shell: looking::Shell,
@@ -406,6 +410,7 @@ impl Agents {
             shown: HashMap::new(),
             found: HashMap::new(),
             started: HashMap::new(),
+            before: HashMap::new(),
             running: HashMap::new(),
             shell: looking::Shell::new(&launch.processes),
             starts,

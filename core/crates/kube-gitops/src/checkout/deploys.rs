@@ -13,6 +13,7 @@ use crate::controllers::home;
 use crate::ladder::{Peers, State};
 use crate::manifests::Manifests;
 use crate::object::{Key, Object, Role, Tool};
+use crate::reach::Question;
 use crate::summary::judged;
 
 /// What came of asking for one that a mark names.
@@ -74,6 +75,9 @@ pub struct Line {
     pub whys: String,
     /// How it is, in a line; what its health is of.
     pub more: Vec<String>,
+    /// Whether what is checked out has got there, to be asked of the checkout's git. Only of
+    /// one that takes its manifests from the repository.
+    pub reach: Option<Question>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -164,6 +168,11 @@ fn by_objects(read: &Read) -> Deploys {
         let verdict = judged.iter().find(|it| it.object.key == one.key).map(|it| &it.verdict);
         let verdict = verdict.filter(|_| is_here);
         let why = verdict.map(|it| it.why.clone()).filter(|it| !it.is_empty());
+        let from = one.whys.iter().find(|it| it.is_from_repository()).filter(|_| is_here);
+        let reach = from.zip(peers.get(&one.key)).and_then(|(from, object)| {
+            let word = verdict.map(|it| it.state.to_string());
+            Question::of(object, from, read.checkout, &peers, word.as_deref())
+        });
         deploys.lines.push(Line {
             name: one.key.to_string(),
             goes: is_here.then_some(Goes::Object(one.key)),
@@ -171,6 +180,7 @@ fn by_objects(read: &Read) -> Deploys {
             word: verdict.map(|it| it.state.to_string()).unwrap_or_default(),
             whys: said(&one.whys),
             more: why.into_iter().chain(one.tracks).collect(),
+            reach,
         });
     }
     deploys
@@ -221,6 +231,7 @@ fn by_marks(read: &Read, deploys: &mut Deploys) {
             word: app.health.word(),
             whys: said(&one.whys),
             more: vec![of.to_string()],
+            reach: None,
         });
     }
     deploys.notes.extend(answer.more());

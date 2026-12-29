@@ -52,8 +52,13 @@ impl To {
         }
     }
 
+    /// By its [`word`](Self::word).
+    pub fn named(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|it| it.word() == word)
+    }
+
     /// As `kubectl` has it for short.
-    fn word(self) -> &'static str {
+    pub fn word(self) -> &'static str {
         match self {
             Self::Pod => "pod",
             Self::Service => "svc",

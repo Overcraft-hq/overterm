@@ -30,6 +30,7 @@ mod named;
 mod notices;
 mod openers;
 mod panes;
+mod pinned;
 mod prompts;
 mod records;
 mod runnables;

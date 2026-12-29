@@ -3,12 +3,14 @@
 //! theirs: nothing here reaches into it.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
-use gpui::{App, Context as Cx, Entity, EntityId, Window};
-use overterm_kube::Context;
+use gpui::{App, Context as Cx, Entity, EntityId, Task, Window};
 use overterm_kube::inside::{Entry, Inside};
 use overterm_kube::pin::{self, Pin};
+use overterm_kube::{Context, Unread};
 use overterm_kube_detail::object::Place;
+use overterm_layout::SavedPin;
 use overterm_window::{Confirmation, Corner, Word, WordIs};
 
 use crate::changing::{BUSY, OFF, ONE, WRITTEN, in_context};
@@ -23,10 +25,32 @@ const MOVED: &str = "Nothing was opened: the page went elsewhere while it was ch
 /// What is known of the terminals of a context, for as long as the app runs.
 #[derive(Default)]
 pub struct Pinned {
-    /// The context of each, by its name.
-    of: HashMap<EntityId, String>,
+    of: HashMap<EntityId, Held>,
     /// The pods that a person said yes to on production: each is asked about once.
     entered: Vec<(Context, Place, Inside)>,
+}
+
+/// Where one goes, and whether it does.
+struct Held {
+    pin: SavedPin,
+    stands: Stands,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Stands {
+    Goes,
+    /// It went there before the app was started again, and isn't told yet.
+    Comes,
+    Lost(Lost),
+}
+
+/// Why a terminal doesn't go where it went the last time.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lost {
+    pub why: String,
+    /// Its shell was told of a file with nothing in it, so that `kubectl` reaches no cluster.
+    /// Not so where it couldn't be told anything.
+    pub is_nowhere: bool,
 }
 
 impl Pinned {
@@ -40,20 +64,136 @@ impl Pinned {
 }
 
 impl Clusters {
-    /// `terminal` goes to `context` from now on.
-    pub fn pins<T: 'static>(&mut self, terminal: &Entity<T>, context: String, cx: &mut Cx<Self>) {
+    /// `terminal` goes there from now on.
+    pub fn pins<T: 'static>(&mut self, terminal: &Entity<T>, pin: SavedPin, cx: &mut Cx<Self>) {
+        self.holds(terminal, pin, Stands::Goes, cx);
+    }
+
+    /// It went there when it was open the last time. Until [`settles`](Self::settles) its
+    /// bar says that it doesn't yet.
+    pub fn comes_back<T: 'static>(
+        &mut self,
+        terminal: &Entity<T>,
+        pin: SavedPin,
+        cx: &mut Cx<Self>,
+    ) {
+        self.holds(terminal, pin, Stands::Comes, cx);
+    }
+
+    fn holds<T: 'static>(
+        &mut self,
+        terminal: &Entity<T>,
+        pin: SavedPin,
+        stands: Stands,
+        cx: &mut Cx<Self>,
+    ) {
         let id = terminal.entity_id();
-        self.terminals.of.insert(id, context);
+        self.terminals.of.insert(id, Held { pin, stands });
         let gone = move |this: &mut Self, _: &mut T, _: &mut Cx<Self>| {
             this.terminals.of.remove(&id);
         };
         cx.observe_release(terminal, gone).detach();
     }
 
+    /// Writes the file for one that comes back: its new `KUBECONFIG`, or why it has none. By
+    /// the kubeconfigs and the marks as they are now, and never for another cluster or user
+    /// than it had, whatever the context is called.
+    pub fn pins_again(
+        &mut self,
+        terminal: EntityId,
+        cx: &mut Cx<Self>,
+    ) -> Task<Result<String, String>> {
+        let Some(saved) = self.terminals.of.get(&terminal).map(|it| it.pin.clone()) else {
+            return Task::ready(Err("it isn’t known any more.".into()));
+        };
+        let read = self.read_through(cx);
+        let platform = self.platform().clone();
+        cx.spawn(async move |this, cx| {
+            let is_read = read.await;
+            let found = this.read_with(cx, |it, _| {
+                if !it.options().is_on {
+                    return Err("Kubernetes is turned off in Settings.".to_owned());
+                }
+                if !is_read {
+                    return Err(WRITTEN.into());
+                }
+                let context = it.contexts.get(&saved.context);
+                context
+                    .ok_or_else(|| gone(&it.unread))
+                    .and_then(|it| other(it, &saved).map_or_else(|| Ok(it.clone()), Err))
+            });
+            let context = found.map_err(|_| "Overterm is quitting.".to_owned())??;
+            let namespace = saved.namespace.clone();
+            let now = pin_to(&context, namespace.as_deref());
+            let written = cx
+                .background_executor()
+                .spawn(async move { pin::write(&platform, &context, namespace.as_deref()) });
+            let value = value_of(written.await)?.0;
+            let _ = this.update(cx, |it, _| {
+                if let Some(held) = it.terminals.of.get_mut(&terminal) {
+                    held.pin = now;
+                }
+            });
+            Ok(value)
+        })
+    }
+
+    /// Its shell was told, or won't be.
+    pub fn settles(&mut self, terminal: EntityId, end: Result<(), Lost>, cx: &mut Cx<Self>) {
+        if let Some(held) = self.terminals.of.get_mut(&terminal) {
+            held.stands = end.map_or_else(Stands::Lost, |()| Stands::Goes);
+            cx.notify();
+        }
+    }
+
+    /// Where it goes, for the next time. One that was lost is tried again then.
+    pub fn pin_of(&self, terminal: EntityId) -> Option<SavedPin> {
+        self.terminals.of.get(&terminal).map(|it| it.pin.clone())
+    }
+
+    /// The context that a terminal goes to, if that is marked as production now.
+    pub fn production_of(&self, terminal: EntityId) -> Option<String> {
+        let held = self.terminals.of.get(&terminal).filter(|it| it.stands == Stands::Goes)?;
+        let context = self.contexts.get(&held.pin.context)?;
+        context.is_as_production().then(|| context.name.clone())
+    }
+
     /// What the bar of a terminal says of where its `kubectl` goes, by the marks as they are
     /// now.
     pub fn word_of(&self, terminal: EntityId) -> Option<Word> {
-        let name = self.terminals.of.get(&terminal)?;
+        let Held { pin, stands } = self.terminals.of.get(&terminal)?;
+        let name = &pin.context;
+        let said = Some(&pin.display_name).filter(|it| !it.is_empty()).unwrap_or(name);
+        match stands {
+            Stands::Goes => {}
+            Stands::Comes => {
+                return Some(Word {
+                    word: format!("{said} · not yet").into(),
+                    says: format!(
+                        "This terminal went to {name}. It isn’t told yet, and until then a plain \
+                         kubectl in it reaches no cluster."
+                    )
+                    .into(),
+                    is: WordIs::Quiet,
+                });
+            }
+            Stands::Lost(Lost { why, is_nowhere }) => {
+                let goes = if *is_nowhere {
+                    "A plain kubectl in it reaches no cluster."
+                } else {
+                    "Its shell couldn’t be told: look where kubectl goes before you use it."
+                };
+                return Some(Word {
+                    word: format!("{said} — pin lost").into(),
+                    says: format!(
+                        "This terminal went to {name}, and doesn’t any more: {why} {goes} Open a \
+                         new one from the Kubernetes page."
+                    )
+                    .into(),
+                    is: WordIs::Warns,
+                });
+            }
+        }
         let context = self.contexts.get(name);
         let is_production = context.is_some_and(Context::is_as_production);
         let title = context.map_or(&**name, Context::title);
@@ -242,6 +382,8 @@ impl Page {
         let read = self.clusters.update(cx, |it, cx| it.read_now(cx));
         let clusters = self.clusters.clone();
         let platform = clusters.read(cx).platform().clone();
+        let front = self.window.read_with(cx, |it, _| it.directory().map(Path::to_owned));
+        let front = front.ok().flatten();
         let written = cx.spawn(async move |_, cx| {
             if !read.await {
                 return Err(WRITTEN.into());
@@ -254,16 +396,17 @@ impl Page {
             if let Some(why) = goes.as_ref().and_then(|it| it.0.refused(&context)) {
                 return Err(why.into());
             }
-            let name = context.name.clone();
-            let written = cx
-                .background_executor()
-                .spawn(async move { pin::write(&platform, &context, namespace.as_deref()) });
-            let not = |why: String| format!("Its kubeconfig wasn’t written: {why}");
-            let Pin { kubeconfig, folder } = written.await.map_err(|it| not(it.to_string()))?;
-            let value = kubeconfig.into_string();
-            let value = value.map_err(|_| not("a kubeconfig's path isn't a text".into()))?;
+            let to = Box::new(pin_to(&context, namespace.as_deref()));
+            let bound: Vec<PathBuf> = clusters
+                .read_with(cx, |it, _| it.bindings.on(&context.name).map(PathBuf::from).collect());
+            let written = cx.background_executor().spawn(async move {
+                let pin = pin::write(&platform, &context, namespace.as_deref())?;
+                let folder = pin.folder.or_else(|| checkout_of(bound, front.as_deref()));
+                Ok(Pin { folder, ..pin })
+            });
+            let (value, folder) = value_of(written.await)?;
             let kubectl = goes.map(|it| it.1);
-            Ok::<_, String>(Typed::Kubeconfig { value, folder, context: name, kubectl })
+            Ok::<_, String>(Typed::Kubeconfig { value, folder, pin: to, kubectl })
         });
         let (types, workspace) = (self.types.clone(), self.window.clone());
         cx.spawn_in(window, async move |this, cx| {
@@ -286,6 +429,56 @@ impl Page {
             it.show_corner(corner, |_, _, _| (), window, cx);
         });
     }
+}
+
+/// The checkout that a terminal of its context opens in: that of the tab in front, else the
+/// first that is there. Blocks.
+fn checkout_of(bound: Vec<PathBuf>, front: Option<&Path>) -> Option<PathBuf> {
+    // A binding has its real path.
+    let front = front.and_then(|it| it.canonicalize().ok());
+    let is_around = |it: &&PathBuf| front.as_ref().is_some_and(|front| front.starts_with(it));
+    let own = bound.iter().filter(is_around).max_by_key(|it| it.components().count()).cloned();
+    own.into_iter().chain(bound).find(|it| it.is_dir())
+}
+
+/// The `KUBECONFIG` that was written, as a text, and the folder that it opens in.
+fn value_of(written: std::io::Result<Pin>) -> Result<(String, Option<PathBuf>), String> {
+    let not = |why: String| format!("Its kubeconfig wasn’t written: {why}");
+    let Pin { kubeconfig, folder } = written.map_err(|it| not(it.to_string()))?;
+    let value = kubeconfig.into_string();
+    Ok((value.map_err(|_| not("a kubeconfig's path isn't a text".into()))?, folder))
+}
+
+fn pin_to(context: &Context, namespace: Option<&str>) -> SavedPin {
+    SavedPin {
+        context: context.name.clone(),
+        cluster: context.cluster.clone(),
+        user: context.user.clone(),
+        namespace: namespace.map(ToOwned::to_owned),
+        display_name: context.title().to_owned(),
+        is_production: context.is_as_production(),
+        kubeconfigs: context.files().map(|it| it.to_string_lossy().into_owned()).collect(),
+        way: Some(context.way()),
+    }
+}
+
+/// Why there is no context of that name.
+fn gone(unread: &[Unread]) -> String {
+    match unread {
+        [] => "No kubeconfig names that context any more.".into(),
+        _ => "No kubeconfig that can be read names that context.".into(),
+    }
+}
+
+/// Why it isn't the one that was meant, though it has its name.
+fn other(now: &Context, then: &SavedPin) -> Option<String> {
+    let is_same = match &then.way {
+        Some(way) => *way == now.way(),
+        // The Swift app has no more than their names.
+        None => (&now.cluster, &now.user) == (&then.cluster, &then.user),
+    };
+    let why = "That context is another cluster or user by now, or is in another file.";
+    (!is_same).then(|| why.into())
 }
 
 fn question(entry: &Entry, container: Option<&str>) -> Confirmation {

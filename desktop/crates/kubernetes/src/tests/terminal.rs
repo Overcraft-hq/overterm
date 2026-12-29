@@ -2,6 +2,8 @@
 
 use gpui::{AppContext as _, TestAppContext};
 use overterm_kube_fake::Reply;
+use overterm_kube_gitops::binding::Binding;
+use overterm_layout::SavedPin;
 use overterm_window::{Confirmation, WordIs};
 use serde_json::{Value, json};
 
@@ -19,6 +21,10 @@ fn pod(name: &str, containers: &[&str]) -> Value {
         }},
         "spec": {"containers": containers, "initContainers": [{"name": "migrate"}]},
     })
+}
+
+fn went(context: &str) -> SavedPin {
+    SavedPin { context: context.into(), ..SavedPin::default() }
 }
 
 impl Stage {
@@ -59,7 +65,8 @@ impl Stage {
     fn enters(&mut self, many: usize) -> (String, String) {
         self.until("a terminal opens", |it| it.host.typed.borrow().len() == many);
         let typed = self.host.typed.borrow().last().unwrap().clone();
-        let Typed::Kubeconfig { value, context, kubectl, .. } = typed else { panic!("{typed:?}") };
+        let Typed::Kubeconfig { value, pin, kubectl, .. } = typed else { panic!("{typed:?}") };
+        let context = pin.context;
         let first = std::env::split_paths(&value).next().unwrap();
         let first = std::fs::read_to_string(first).unwrap();
         assert!(first.contains(&context) && !first.contains("ghp_fake"), "{first}");
@@ -84,6 +91,65 @@ fn a_shell_goes_where_the_page_looks(cx: &mut TestAppContext) {
     let body = String::from_utf8(sent.iter().find(|it| it.method == "POST").unwrap().body.clone());
     let body = body.unwrap();
     assert!(body.contains("\"create\"") && body.contains("\"exec\""), "{body}");
+}
+
+#[gpui::test]
+fn it_opens_in_the_checkout_that_is_bound_to_its_context(cx: &mut TestAppContext) {
+    let mut stage = Stage::shown(cx);
+    let home = stage.clusters.read_with(&stage.cx, |it, _| {
+        it.platform().folders().path(Folder::Home).canonicalize().unwrap()
+    });
+    let folder = |name: &str| {
+        let folder = home.join(name);
+        std::fs::create_dir_all(folder.join("deep")).unwrap();
+        folder
+    };
+    let binds = |stage: &mut Stage, checkout: &Path, context: &str| {
+        let binding = Binding {
+            checkout: checkout.to_str().unwrap().into(),
+            context: context.into(),
+            namespace: "shop".into(),
+            ..Binding::default()
+        };
+        stage.clusters.update(&mut stage.cx, |it, cx| it.bind(binding, cx));
+    };
+    let mut many = 0;
+    let mut opens = |stage: &mut Stage| {
+        many += 1;
+        let window = stage.window;
+        let page = stage.page();
+        let ask = |_: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>| {
+            window.defer(cx, move |window, cx| {
+                page.update(cx, |it, cx| it.ask_for_terminal("fake-dev", window, cx));
+            });
+        };
+        window.update(&mut stage.cx, ask).unwrap();
+        stage.until("it is opened", |it| it.host.typed.borrow().len() == many);
+        let typed = stage.host.typed.borrow().last().unwrap().clone();
+        let Typed::Kubeconfig { folder, .. } = typed else { panic!("{typed:?}") };
+        folder
+    };
+    let (other, first, second) = (folder("a-other"), folder("b-first"), folder("c-second"));
+    binds(&mut stage, &other, "kind-shop");
+    assert_eq!(opens(&mut stage), None, "home, where none is bound to it");
+    binds(&mut stage, &home.join("a-gone"), "fake-dev");
+    binds(&mut stage, &first, "fake-dev");
+    binds(&mut stage, &second, "fake-dev");
+    assert_eq!(opens(&mut stage), Some(first), "the first that is there");
+    let deep = second.join("deep");
+    let front = |it: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>| {
+        it.open_terminal(Some(deep), overterm_layout::Opening::Here, None, window, cx);
+    };
+    stage.window.update(&mut stage.cx, front).unwrap();
+    assert_eq!(opens(&mut stage), Some(second), "that of the tab in front");
+    // What the person set for the context is before all of them.
+    let set = ContextSettings {
+        terminal_directory: Some(other.to_str().unwrap().into()),
+        ..Default::default()
+    };
+    let with = Options { contexts: [("fake-dev".to_owned(), set)].into(), ..options() };
+    stage.clusters.update(&mut stage.cx, |it, cx| it.set(with, cx));
+    assert_eq!(opens(&mut stage), Some(other));
 }
 
 #[gpui::test]
@@ -188,7 +254,7 @@ fn a_terminals_bar_says_where_it_goes(cx: &mut TestAppContext) {
     let id = terminal.entity_id();
     let word = |stage: &mut Stage| stage.clusters.read_with(&stage.cx, |it, _| it.word_of(id));
     assert!(word(&mut stage).is_none());
-    stage.clusters.update(&mut stage.cx, |it, cx| it.pins(&terminal, "fake-prod".into(), cx));
+    stage.clusters.update(&mut stage.cx, |it, cx| it.pins(&terminal, went("fake-prod"), cx));
     let said = word(&mut stage).unwrap();
     assert_eq!((&*said.word, said.is), ("fake-prod · PRODUCTION", WordIs::Warns));
     // By the marks as they are now.

@@ -14,13 +14,14 @@ use overterm_window::{Confirmation, color, push, status, tip};
 
 use crate::changing::{BUSY, OFF, ONE, in_context};
 use crate::detail::view::alone;
-use crate::forwards::{Forward, State, Wanted};
+use crate::forwards::{Forward, Goes, Kept, State, Wanted};
 use crate::page::{Over, Page, Shows};
 use crate::panel::Typed;
 
 const NO_PORTS: &str = "Only a pod, a Service, a Deployment or a StatefulSet is forwarded to.";
 const NO_FREE: &str = "No free port was found on this computer.";
 const MOVED: &str = "Nothing was forwarded: the page went elsewhere while it was checked.";
+const FOR_ALL: &str = "of all contexts, until Overterm quits; listed again after that";
 const NONE: &str = "No forward leads to it now  f starts one";
 
 #[derive(Clone, Copy)]
@@ -130,13 +131,13 @@ impl Page {
                 let asks = Asks { context, target, offered, chosen: 0, note };
                 match (is_quick, asks.offered.first()) {
                     (true, Some((it, local))) => {
-                        let wanted = Wanted {
-                            context: asks.context.clone(),
+                        let goes = Goes {
                             target: asks.target.clone(),
                             remote: it.port,
                             local: *local,
                             is_https: it.is_https(),
                         };
+                        let wanted = Wanted { context: asks.context.clone(), goes };
                         this.forwards_to(wanted, Begins::New(true), asks.note, window, cx);
                     }
                     (true, None) => {
@@ -186,7 +187,7 @@ impl Page {
         let offered = asks.offered.iter().map(|it| &it.0).find(|it| it.port == remote);
         let is_https = offered.map_or(matches!(remote, 443 | 8443), Offered::is_https);
         let (context, target) = (asks.context.clone(), asks.target.clone());
-        let wanted = Wanted { context, target, remote, local, is_https };
+        let wanted = Wanted { context, goes: Goes { target, remote, local, is_https } };
         let taken = self.clusters.read(cx).taken_ports();
         let looks = cx.background_executor().spawn(async move { unusable(local, &taken) });
         self.changing = Some(cx.spawn_in(window, async move |this, cx| {
@@ -216,7 +217,7 @@ impl Page {
         window: &mut Window,
         cx: &mut Cx<Self>,
     ) {
-        let Wanted { context, target, .. } = &wanted;
+        let Wanted { context, goes: Goes { target, .. } } = &wanted;
         let has_agreed = self.clusters.read(cx).has_agreed(context, target);
         if !context.is_as_production() || has_agreed {
             return self.begins_forward(wanted, begins, cx);
@@ -237,7 +238,7 @@ impl Page {
                 if !yes {
                     return it.say("Nothing was forwarded.", cx);
                 }
-                let (context, target) = (&wanted.context, &wanted.target);
+                let (context, target) = (&wanted.context, &wanted.goes.target);
                 it.clusters.update(cx, |it, _| it.agrees(context, target));
                 it.begins_forward(wanted, begins, cx);
             });
@@ -252,7 +253,7 @@ impl Page {
                 return self.clusters.update(cx, |it, cx| it.start_forward_again(id, cx));
             }
         };
-        self.say(format!("Forwarding {}…  9 lists it", wanted.said()), cx);
+        self.say(format!("Forwarding {}…  9 lists it", wanted.goes.said()), cx);
         let id = self.clusters.update(cx, |it, cx| it.start_forward(wanted, cx));
         (self.started, self.forward) = (Some((id, opens)), Some(id));
     }
@@ -260,7 +261,7 @@ impl Page {
     /// What became of the one that this page started last.
     pub fn hear_forward(&mut self, cx: &mut Cx<Self>) {
         let Some((id, opens)) = self.started else { return };
-        let of = |it: &Forward| (it.state.clone(), it.wanted.said(), it.wanted.url());
+        let of = |it: &Forward| (it.state.clone(), it.kept.goes.said(), it.kept.goes.url());
         let Some((state, said, url)) = self.clusters.read(cx).forward(id).map(of) else {
             self.started = None;
             return;
@@ -272,7 +273,9 @@ impl Page {
                 said
             }
             State::Goes(_) => format!("{said}  o opens it, 9 lists it"),
-            State::Waits(_) | State::Stopped(_) => format!("{said}: {}", state.said()),
+            State::Kept | State::Waits(_) | State::Stopped(_) => {
+                format!("{said}: {}", state.said())
+            }
         };
         self.started = None;
         self.says = Some(words);
@@ -300,11 +303,11 @@ impl Page {
             };
             let name = self.looks.as_ref().map(|it| &it.context.name);
             let is_its = |it: &&Forward| {
-                Some(&it.wanted.target) == target.as_ref() && Some(&it.wanted.context.name) == name
+                Some(&it.kept.goes.target) == target.as_ref() && Some(&it.kept.context) == name
             };
             clusters.forwards().iter().filter(is_its).max_by_key(|it| goes(it))
         };
-        match found.map(|it| (goes(it), it.wanted.url(), it.state.said())) {
+        match found.map(|it| (goes(it), it.kept.goes.url(), it.state.said())) {
             Some((true, url, _)) => self.open_address(url, cx),
             Some((false, _, said)) => self.say(said, cx),
             None if self.shows == Shows::Forwards => self.say("Nothing is selected.", cx),
@@ -348,7 +351,7 @@ impl Page {
             return true;
         }
         let chosen = self.forward.and_then(|id| self.clusters.read(cx).forward(id));
-        let Some((id, line)) = chosen.map(|it| (it.id, as_kubectl(&it.wanted))) else {
+        let Some((id, line)) = chosen.map(|it| (it.id, as_kubectl(&it.kept))) else {
             self.say("Nothing is selected.", cx);
             return true;
         };
@@ -368,11 +371,28 @@ impl Page {
         if !it.state.is_stopped() {
             return self.say("It isn't stopped.", cx);
         }
-        if it.is_lost {
-            return self.say(it.state.said(), cx);
+        let Some(wanted) = it.wanted() else { return self.say(it.state.said(), cx) };
+        if self.changing.is_some() {
+            return self.say(BUSY, cx);
         }
-        let wanted = it.wanted.clone();
-        self.forwards_to(wanted, Begins::Again(id), None, window, cx);
+        // Somebody else may have its near end by now.
+        let (local, taken) = (wanted.goes.local, self.clusters.read(cx).taken_ports());
+        let looks = cx.background_executor().spawn(async move { unusable(local, &taken) });
+        self.changing = Some(cx.spawn_in(window, async move |this, cx| {
+            let unusable = looks.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.changing = None;
+                cx.notify();
+                if let Some(why) = unusable {
+                    return this.say(format!("It wasn't started: {why}"), cx);
+                }
+                // As it is now: it may have been marked, moved or removed meanwhile.
+                let now = this.clusters.read(cx).forward(id);
+                let now = now.filter(|it| it.state.is_stopped()).and_then(Forward::wanted);
+                let Some(wanted) = now else { return this.say(MOVED, cx) };
+                this.forwards_to(wanted, Begins::Again(id), None, window, cx);
+            });
+        }));
     }
 
     fn stops_forward(&mut self, id: u64, cx: &mut Cx<Self>) {
@@ -387,8 +407,8 @@ impl Page {
         let (theme, count) = (&self.theme, self.clusters.read(cx).forwards().len());
         let title = div().text_size(px(20.0)).font_weight(FontWeight::SEMIBOLD).child("Forwards");
         let words = match count {
-            0 => "of all contexts, until Overterm quits".to_owned(),
-            _ => format!("{count} · of all contexts, until Overterm quits"),
+            0 => FOR_ALL.to_owned(),
+            _ => format!("{count} · {FOR_ALL}"),
         };
         let small = div().min_w_0().truncate().text_size(px(12.0)).text_color(theme.text3);
         let left = div().min_w_0().flex().items_center().gap(px(10.0));
@@ -399,21 +419,29 @@ impl Page {
     pub fn forwards_drawn(&self, cx: &mut Cx<Self>) -> AnyElement {
         let clusters = self.clusters.clone();
         let all = clusters.read(cx).forwards();
+        let unkept = clusters.read(cx).unkept_forwards();
+        if let Some(why) = unkept.filter(|_| all.is_empty()) {
+            return alone(why, &self.theme).into_any_element();
+        }
         if all.is_empty() {
             let words = "Nothing is forwarded. On a pod, a Service, a Deployment or a \
                          StatefulSet, f forwards a port of it to this computer.";
             return alone(words, &self.theme).into_any_element();
         }
-        let rows: Vec<_> =
-            all.iter().map(|it| (it.id, it.wanted.clone(), it.state.clone(), it.is_lost)).collect();
+        let unkept = unkept.map(|it| {
+            let it = div().px(px(16.0)).py(px(7.0)).text_size(px(11.0)).child(it.to_owned());
+            it.text_color(self.theme.text2)
+        });
+        let of = |it: &Forward| (it.id, it.kept.clone(), it.context.clone(), it.state.clone());
+        let rows: Vec<_> = all.iter().map(of).collect();
         let rows = rows.into_iter().map(|it| self.forward_row(it, cx)).collect::<Vec<_>>();
         let all = div().id("forwards").size_full().overflow_y_scroll();
-        all.flex().flex_col().children(rows).into_any_element()
+        all.flex().flex_col().children(unkept).children(rows).into_any_element()
     }
 
     fn forward_row(
         &self,
-        (id, wanted, state, is_lost): (u64, Wanted, State, bool),
+        (id, kept, context, state): (u64, Kept, Option<Context>, State),
         cx: &mut Cx<Self>,
     ) -> AnyElement {
         let (theme, said) = (self.theme, state.said());
@@ -421,18 +449,21 @@ impl Page {
             State::Goes(_) => color(status::DONE),
             State::Waits(_) => color(status::WAITING),
             State::Stopped(_) => color(status::FAILED),
+            State::Kept => theme.text3,
             _ => color(status::WORKING),
         };
         let small = || div().min_w_0().truncate().text_size(px(11.0)).text_color(theme.text3);
-        let is_production = wanted.context.is_as_production();
-        let place = format!("{} · {}", wanted.context.title(), wanted.target.namespace);
+        let goes = kept.goes;
+        let is_production = context.as_ref().is_some_and(Context::is_as_production);
+        let title = context.as_ref().map_or(&*kept.context, Context::title);
+        let place = format!("{title} · {}", goes.target.namespace);
         let place = small()
             .when(is_production, |it| it.text_color(color(status::FAILED)))
             .child(if is_production { format!("{place} · PRODUCTION") } else { place });
         let words = div()
             .flex_1()
             .min_w_0()
-            .child(div().truncate().child(wanted.said()))
+            .child(div().truncate().child(goes.said()))
             .child(place)
             .child(small().text_color(theme.text2).child(said.clone()));
         let act = |name: &'static str, help: &'static str| {
@@ -443,7 +474,7 @@ impl Page {
                 .text_size(px(11.0))
                 .tooltip(tip(help, &theme))
         };
-        let url = wanted.url();
+        let url = goes.url();
         let opened = url.clone();
         let opens = matches!(state, State::Goes(_)).then(|| {
             act("Open", "In the browser beside the terminal  o").on_click(cx.listener(
@@ -460,7 +491,7 @@ impl Page {
                 this.say("Copied.", cx);
             },
         ));
-        let again = (state.is_stopped() && !is_lost).then(|| {
+        let again = (state.is_stopped() && context.is_some()).then(|| {
             act("Start Again", "Looks for its pod anew  r").on_click(cx.listener(
                 move |this, _, window, cx| {
                     cx.stop_propagation();
@@ -480,7 +511,7 @@ impl Page {
             .id(("forward", id))
             .debug_selector(move || format!("forward {id}"))
             .role(Role::Row)
-            .aria_label(format!("{}, {said}", wanted.said()))
+            .aria_label(format!("{}, {said}", goes.said()))
             .aria_selected(is_chosen)
             .flex_none()
             .flex()
@@ -511,8 +542,8 @@ fn goes(it: &Forward) -> bool {
 }
 
 /// For a terminal: there `kubectl` finds a pod by itself, once.
-fn as_kubectl(it: &Wanted) -> String {
-    let (target, context) = (it.target.to_string(), &it.context.name);
+fn as_kubectl(Kept { context, goes: it, .. }: &Kept) -> String {
+    let target = it.target.to_string();
     format!(
         "kubectl --context {} port-forward -n {} {} {}:{}",
         quoted(context),
@@ -524,7 +555,7 @@ fn as_kubectl(it: &Wanted) -> String {
 }
 
 fn question(wanted: &Wanted, note: Option<String>) -> Confirmation {
-    let Wanted { context, target, remote, local, .. } = wanted;
+    let Wanted { context, goes: Goes { target, remote, local, .. } } = wanted;
     let mut lines = vec![
         format!(
             "You are about to open 127.0.0.1:{local} into {target}:{remote} in {}, with your own \

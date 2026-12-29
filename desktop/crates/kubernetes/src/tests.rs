@@ -303,11 +303,20 @@ pub fn server() -> Fake {
 }
 
 pub fn made(fake: &Fake, options: Options, cx: &mut App) -> (Entity<Clusters>, Arc<Mutex<Doors>>) {
+    made_in(&platform(), fake, options, cx)
+}
+
+fn made_in(
+    platform: &Platform,
+    fake: &Fake,
+    options: Options,
+    cx: &mut App,
+) -> (Entity<Clusters>, Arc<Mutex<Doors>>) {
     let doors = Arc::<Mutex<Doors>>::default();
     let (address, theirs) = (fake.address(), doors.clone());
     let opener: crate::Opener =
         Arc::new(move |_, _| Box::new(Opener(address, theirs.clone())) as Box<dyn Opens>);
-    let clusters = Clusters::opened_by(&platform(), opener, options, cx);
+    let clusters = Clusters::opened_by(platform, opener, options, cx);
     // The page is the same everywhere but for the way to a cluster.
     clusters.update(cx, |it, _| it.cannot = None);
     (clusters, doors)
@@ -333,9 +342,19 @@ impl Stage {
     }
 
     pub fn beside(beside: Option<Processes>, options: Options, cx: &mut TestAppContext) -> Self {
+        Self::of(&platform(), beside, options, cx)
+    }
+
+    /// The app as it starts with what an earlier one kept there.
+    fn of(
+        platform: &Platform,
+        beside: Option<Processes>,
+        options: Options,
+        cx: &mut TestAppContext,
+    ) -> Self {
         cx.executor().allow_parking();
         let fake = server();
-        let (clusters, doors) = cx.update(|cx| made(&fake, options, cx));
+        let (clusters, doors) = cx.update(|cx| made_in(platform, &fake, options, cx));
         let host = Rc::new(Scripted {
             clusters: clusters.clone(),
             page: RefCell::default(),
@@ -613,7 +632,7 @@ fn a_name_is_typed_where_they_may_not_be_listed(cx: &mut TestAppContext) {
 fn what_would_change_something_says_why_it_doesnt(cx: &mut TestAppContext) {
     let mut stage = Stage::shown(cx);
     stage.keys("down");
-    for sign in ["D", "s", "d"] {
+    for sign in ["D", "E", "d"] {
         stage.types(sign);
         let why = crate::keys::find(sign).unwrap().why.unwrap();
         assert_eq!(stage.says(), why, "{sign}");

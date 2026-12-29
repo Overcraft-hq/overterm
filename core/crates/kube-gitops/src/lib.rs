@@ -22,6 +22,7 @@
 //! - [`tracking`], [`owner`]: who deploys any object, by the marks on it.
 //! - [`binding`]: what a person said that a checkout deploys; [`checkout`]: who deploys
 //!   that, and why it is said.
+//! - [`reach`]: whether what is checked out has got there, by the checkout's own git.
 //!
 //! Where a cluster has no Application to read, because it is deployed to from
 //! another one:
@@ -78,6 +79,7 @@ pub mod opened;
 pub mod owner;
 pub mod path;
 mod plain;
+pub mod reach;
 mod read;
 pub mod reading;
 pub mod reads;

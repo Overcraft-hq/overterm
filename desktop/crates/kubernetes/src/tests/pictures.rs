@@ -249,6 +249,7 @@ fn the_panel_of_a_checkout() {
             checkout: Checkout { root: checkout.into(), remotes: Vec::new(), branch: None },
             manifests: Manifests::default(),
             guess,
+            stands: None,
             unlisted: None,
         };
         let made = Rc::new(RefCell::new(None));
@@ -634,12 +635,12 @@ fn a_port_and_those_that_are_forwarded() {
         drawn.update(|it, _, cx| {
             let (first, prod) = {
                 let clusters = it.clusters.read(cx);
-                let first = clusters.forwards()[0].wanted.clone();
+                let first = clusters.forwards()[0].wanted().unwrap();
                 (first, clusters.contexts.get("fake-prod").unwrap().clone())
             };
             let mut gone = first.clone();
             gone.context = prod;
-            gone.target.name = "gone".into();
+            gone.goes.target.name = "gone".into();
             it.clusters.update(cx, |it, cx| it.start_forward(gone, cx));
             it.show_section(crate::catalog::Section::Forwards, cx);
         });
