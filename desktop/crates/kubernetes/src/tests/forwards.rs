@@ -31,7 +31,7 @@ impl Made {
         Self { context: context.to_owned(), line: line.clone(), pid, runs }
     }
 
-    fn is_running(&self) -> bool {
+    pub fn is_running(&self) -> bool {
         self.runs.load(Ordering::SeqCst)
     }
 

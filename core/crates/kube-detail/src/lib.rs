@@ -27,6 +27,7 @@ pub mod helm;
 pub mod history;
 pub mod log;
 pub mod object;
+pub mod outside;
 pub mod overview;
 pub mod quick;
 pub mod reach;

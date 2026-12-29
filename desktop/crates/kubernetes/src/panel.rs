@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{AnyView, App, Context, Entity, FocusHandle, Task, Window, prelude::*};
+use overterm_database::guess::Guess;
 use overterm_layout::SavedPin;
 use overterm_window::{
     About, ChromeTheme, Front, Icon, Panel, PanelCommand, Row, Stands, Workspace,
@@ -35,12 +36,18 @@ const TERMINAL: &str = "kubernetes.terminal";
 const EXPORT: &str = "kubernetes.exportCSV";
 
 /// What a new terminal is opened for.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Typed {
     /// A line, for the person to run.
     Line(String),
+    /// A program and its words, for the person to run.
+    Program { program: &'static str, words: Vec<String> },
     /// Nothing: this address is shown in the browser beside the terminal.
     Address(String),
+    /// Nothing: the Database page's form is filled in with it.
+    Database(Box<Guess>),
+    /// Nothing: Docker's page shows this image.
+    Image { name: String, digest: Option<String> },
     /// A plain `kubectl` in it goes where this `KUBECONFIG` says. It is set there in the
     /// words of its shell, once that has read the person's own files: they may set one too.
     Kubeconfig {

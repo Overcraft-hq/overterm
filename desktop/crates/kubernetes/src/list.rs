@@ -22,6 +22,7 @@ use crate::detail::From;
 use crate::follows;
 use crate::glance::strip_said;
 use crate::keys;
+use crate::leading::{Here, has_containers};
 use crate::page::Page;
 
 /// A node's strip of the last quarter of an hour.
@@ -287,6 +288,17 @@ impl Lists for Page {
         }
         // What isn't there yet is there to be read, and why.
         let places: Vec<_> = chosen.iter().filter_map(|it| self.place_of_row(it)).collect();
+        for what in Here::ALL.into_iter().filter(|_| places.first().is_some_and(has_containers)) {
+            let (page, targets) = (page.clone(), places.clone());
+            let why = self.why_not_here(&places, cx);
+            let item = MenuItem::new(what.title(), move |window, cx| {
+                let _ = page.update(cx, |it, cx| it.here(what, &targets, window, cx));
+            });
+            entries.push(item.enabled(why.is_none()).detail(why.map(Into::into)).into());
+        }
+        if places.first().is_some_and(has_containers) {
+            entries.push(Entry::Line);
+        }
         entries.extend(keys::verbs(&self.kind).map(|(label, sign)| {
             let why = self.why_not_by(sign, &places, cx);
             let label = match keys::act(sign) {
@@ -320,14 +332,14 @@ impl Lists for Page {
 impl Page {
     /// Why a key isn't for those objects, as far as it is known without asking.
     pub fn why_not_by(&self, sign: &str, places: &[Place], cx: &App) -> Option<String> {
-        if let Some(why) = keys::find(sign).and_then(|key| key.why) {
-            return Some(why.to_owned());
-        }
         if let Some(act) = keys::act(sign) {
             return self.why_not(act, places, cx);
         }
         if let Some(inside) = keys::inside(sign) {
             return self.why_not_inside(inside, places, cx);
+        }
+        if sign == "d" {
+            return self.why_no_database(places, cx);
         }
         match keys::forward(sign) {
             Some(_) => self.why_not_forward(places, cx),
@@ -357,6 +369,12 @@ impl Page {
         }
         if let Some(inside) = keys::inside(sign) {
             return self.enter_these(inside, places, window, cx);
+        }
+        if sign == "d" {
+            return self.connects(places, window, cx);
+        }
+        if let ("o", [one]) = (sign, &places[..]) {
+            return self.open_ingress(one.clone(), window, cx);
         }
         match keys::forward(sign) {
             Some(is_quick) => self.forward_these(places, is_quick, window, cx),

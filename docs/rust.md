@@ -4262,6 +4262,12 @@ cluster, kind and namespaces it looks at.
   closing it ends no forward. ⌘K has each, to be opened and to be stopped. In the list `e`
   changes its port, there or here, and a port on a pod's or a Service's own page is pressed to
   forward to it.
+- **What leads out of the cluster** (`leading`, `kube-detail`'s `outside`): `d` forwards to the
+  database that a pod runs and fills in the Database page's form, with the user and database
+  that its settings name. Its Secret is named and never read: the password is typed there. `o`
+  on an Ingress opens its first host. Run Locally writes a `docker run` line in a new tab, after
+  saying what wasn't copied (what looks like a password, what a Secret or a ConfigMap holds,
+  mounts), and the person runs it; Scan shows the image on Docker's page, where Scan is pressed.
 - **What is checked out is followed until it has got there**: beside each that deploys the
   checkout's manifests and hasn't applied its commit, Follow until `<commit>` asks for that
   object alone every ten seconds, for half an hour (`lands`, `follows`). The tab it began in is

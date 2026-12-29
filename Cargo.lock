@@ -6189,6 +6189,7 @@ dependencies = [
  "overterm-chart",
  "overterm-chart-view",
  "overterm-command-line",
+ "overterm-database",
  "overterm-docker",
  "overterm-editor",
  "overterm-field",

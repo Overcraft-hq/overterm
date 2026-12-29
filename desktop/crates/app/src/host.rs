@@ -369,6 +369,15 @@ impl Host for Editing {
         let types: overterm_kubernetes::Types =
             Rc::new(move |workspace, typed, window, cx| match typed {
                 Typed::Line(line) => type_in(workspace, home.clone(), line, false, window, cx),
+                Typed::Program { program, words } => {
+                    let line = move |shell: &str| Shell::named(shell)?.line(&[], program, &words);
+                    let not = format!("The line of {program} wasn’t typed");
+                    told_in(workspace, home.clone(), (not, line, false), window, cx);
+                }
+                Typed::Database(found) => overterm_database_page::open_found(*found, window, cx),
+                Typed::Image { name, digest } => {
+                    overterm_docker_page::show_image(name, digest, window, cx);
+                }
                 Typed::Address(address) => {
                     // Elsewhere it goes to the system's own browser.
                     if overterm_browser_column::can_lay_pages() {
@@ -859,6 +868,20 @@ fn set_in(
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) -> Option<Entity<TerminalPane>> {
+    let line = move |shell: &str| set_and_run(shell, name, &value, then.as_ref());
+    let not = format!("{name} wasn’t set in the new terminal");
+    told_in(workspace, folder, (not, line, true), window, cx)
+}
+
+/// A new terminal, told a line in the words of its own shell once that waits for one: what is
+/// said where it can't be, the line, and whether it runs there at once.
+fn told_in(
+    workspace: &mut Workspace,
+    folder: PathBuf,
+    (not, line, is_run): (String, impl Fn(&str) -> Option<String> + 'static, bool),
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) -> Option<Entity<TerminalPane>> {
     let after = workspace.tabs().selected_id();
     workspace.open_terminal(Some(folder), Opening::Here, after, window, cx);
     let opened = workspace.front_terminal()?.clone();
@@ -876,17 +899,18 @@ fn set_in(
             }
         };
         let line = match &shell {
-            Some(shell) => set_and_run(shell, name, &value, then.as_ref())
-                .ok_or_else(|| format!("Overterm doesn’t know how {shell} is told")),
+            Some(shell) => {
+                line(shell).ok_or_else(|| format!("Overterm doesn’t know how {shell} is told"))
+            }
             None => Err("no shell started in it".to_owned()),
         };
         let set = match line {
-            Ok(line) => types(&terminal, &line, true, cx).await,
+            Ok(line) => types(&terminal, &line, is_run, cx).await,
             Err(why) => Some(Err(why)),
         };
         let Some(Err(why)) = set else { return };
         here::update(&this, cx, |workspace, window, cx| {
-            let words = format!("{name} wasn’t set in the new terminal: {why}");
+            let words = format!("{not}: {why}");
             let corner = Corner { title: "Terminal".into(), words: words.into(), open: None };
             workspace.show_corner(corner, |_, _, _| (), window, cx);
         });

@@ -50,7 +50,7 @@ use crate::command::{Command, Does, Named};
 use crate::detail::metrics::Charts;
 use crate::detail::{ChartLook, From, LogLook, Opened, WantedLog};
 use crate::editing::{self, Edit};
-use crate::forwarding::Asks;
+use crate::forwarding::{Asks, Then};
 use crate::gitops::{self, GitOps};
 use crate::glance::Glance;
 use crate::going::Going;
@@ -247,7 +247,7 @@ pub struct Page {
     pub forward: Option<u64>,
     /// The one that was started last, until it is known what became of it, and whether it is
     /// opened then.
-    pub started: Option<(u64, bool)>,
+    pub started: Option<(u64, Then)>,
 }
 
 impl Page {
@@ -1340,6 +1340,7 @@ impl Page {
             Choice::Scope(scope) => self.show_namespaces(scope, cx),
             Choice::Context(name) => self.pick_context(&name, cx),
             Choice::Elsewhere { context, namespace } => self.compare(context, namespace, cx),
+            Choice::Here(what, it) => self.container_here(what, *it, window, cx),
             Choice::Container(entry, name) => {
                 self.enter_container(*entry, Some(name), window, cx);
             }
@@ -1592,12 +1593,13 @@ impl Page {
             }
             "f" => self.forward_chosen(false, window, cx),
             "F" => self.forward_chosen(true, window, cx),
-            "o" => self.open_forward(cx),
-            "⌫" => self.wants(Wish::Delete, window, cx),
-            _ => match keys::find(sign).and_then(|key| key.why) {
-                Some(why) => self.say(why, cx),
-                None => return false,
+            "o" => self.open_forward(window, cx),
+            "d" => match self.target() {
+                Ok(places) => self.connects(places, window, cx),
+                Err(why) => self.say(why, cx),
             },
+            "⌫" => self.wants(Wish::Delete, window, cx),
+            _ => return false,
         }
         true
     }
@@ -1685,7 +1687,7 @@ impl Page {
         if !key.modifiers.modified()
             && (self.runs_key(&key.key, cx)
                 || self.helm_key(&key.key, cx)
-                || self.forwards_key(&key.key, cx))
+                || self.forwards_key(&key.key, window, cx))
         {
             return stops(cx);
         }

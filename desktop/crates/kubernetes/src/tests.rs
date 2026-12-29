@@ -48,6 +48,7 @@ mod forwards;
 mod gitops;
 mod glance;
 mod helm;
+mod leading;
 mod manifest;
 mod metrics;
 mod moved;
@@ -318,6 +319,8 @@ pub fn options() -> Options {
         follows: 4,
         follows_writes: false,
         notifies: true,
+        has_databases: true,
+        has_docker: true,
     }
 }
 
@@ -675,8 +678,6 @@ fn a_name_is_typed_where_they_may_not_be_listed(cx: &mut TestAppContext) {
 fn what_would_change_something_says_why_it_doesnt(cx: &mut TestAppContext) {
     let mut stage = Stage::shown(cx);
     stage.keys("down");
-    stage.types("d");
-    assert_eq!(stage.says(), crate::keys::find("d").unwrap().why.unwrap());
     stage.types("D");
     assert!(stage.says().starts_with("Only a node is drained"));
     stage.types("k");

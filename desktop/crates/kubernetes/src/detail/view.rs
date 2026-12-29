@@ -11,6 +11,7 @@ use overterm_window::{ChromeTheme, Icon, button, color, icon, push, status, tip}
 use super::Opened;
 use crate::follows;
 use crate::keys;
+use crate::leading::{Here, has_containers};
 use crate::page::Page;
 
 const WITHHELD: &str = "A Secret's keys and values come only with the object itself, and one GET \
@@ -188,7 +189,19 @@ impl Page {
                 .h(px(22.0))
                 .text_size(px(11.0))
         });
-        let verbs = verbs.chain(follow);
+        let here = Here::ALL.into_iter().filter(|_| has_containers(place)).map(|what| {
+            let (label, of) = (what.title(), place.clone());
+            let verb = match self.why_not_here(std::slice::from_ref(place), cx) {
+                Some(why) => crate::view::greyed(label, label, why, theme),
+                None => crate::view::chip(label, label, theme)
+                    .debug_selector(move || format!("verb {label}"))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.here(what, std::slice::from_ref(&of), window, cx);
+                    })),
+            };
+            verb.h(px(22.0)).text_size(px(11.0))
+        });
+        let verbs = verbs.chain(here).chain(follow);
         div()
             .flex_none()
             .flex()

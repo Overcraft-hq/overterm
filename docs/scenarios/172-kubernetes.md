@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 135 · there otherwise 21 · missing 47 · not yet 8 · left out 3 · dropped 10
+Lines: there 138 · there otherwise 22 · missing 45 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -77,7 +77,8 @@ opens a terminal is tried there only up to the line that it runs.
 |  |  | missing | Loki, Tempo, the node shell and its image, and what agents may write, on the same card | nothing here goes by them yet: they stay in settings.json as they are (`kube src/settings/draft.rs::only_what_was_changed_is_written`) |
 | `kubernetesCronJobRuns` | 27 | there | the runs, newest first, how each ended, the next one in its zone, a run's logs | `runs::a_run_leads_to_its_logs`, `kube-detail src/detail/tests.rs::a_cron_jobs_runs_are_read_anew_when_it_says_that_one_ended`, `kube-detail src/health/tests.rs::a_cron_jobs_runs_that_fail_one_after_the_other`, `kube-detail src/schedule.rs::it_runs_by_the_clock_of_its_zone` |
 | `kubernetesDetail` | 60 | there | a row opens beside the list, its tabs, links followed and gone back from, events asked again while shown, the YAML without the server's part, a password masked | `detail::a_row_opens_beside_the_list_and_only_what_shows_is_read`, `detail::a_link_is_followed_and_gone_back_from`, `kube-detail src/detail/tests.rs::events_are_asked_for_again_and_those_there_are_stay`, `detail::what_is_shown_has_no_secret_in_it`, `kube-detail src/overview/tests.rs::a_deployment_and_the_pods_it_picks`, `kube-detail src/rollout.rs::a_deployment_in_kubectls_words`, `kube-detail src/overview/tests.rs::any_kind_as_rows_and_what_looks_secret_is_masked` |
-| `kubernetesDocker` | 24 | missing | Run Locally and Scan | nothing of the page leads to Docker's |
+| `kubernetesDocker` | 24 | there | Run Locally and Scan: a container's image, ports and settings as a `docker run` line, without what is secret; its image on Docker's page | `kube-detail src/outside.rs::a_container_is_run_here_without_what_is_secret`, `leading::a_container_goes_to_this_computers_docker`, `docker src/tests/registry.rs::another_page_shows_an_image_and_scans_nothing` |
+|  |  | there otherwise | Run Locally in Docker's own Run window | that window isn't there: the line is written in a tab, not run |
 | `kubernetesFieldSelector` | 10 | there | `field:`, `node:` and `age:` | `kube-rows src/selectors.rs::fields_are_asked_of_the_server_as_typed`, `kube-rows src/selectors.rs::both_are_read_from_one_filter`, `kube-rows tests/following.rs::a_filter_by_age_lets_rows_go_as_they_grow_old` |
 | `kubernetesFollow` | 22 | there | a rollout followed to its end, told on the tab it began in, after a restart, a scale or a resume too | `follows::a_rollout_is_followed_to_its_end`, `follows::one_that_goes_or_cant_be_read_is_said`, `follows::it_is_stopped_and_only_some_are_followed`, `changing::what_a_change_rolls_out_is_followed` |
 |  |  | there | a GitOps object followed until it has applied HEAD | `rail::what_is_checked_out_is_followed_until_it_is_applied`, `kube-gitops tests/reach.rs::an_object_is_waited_for_until_it_has_the_commit` |
@@ -156,8 +157,9 @@ opens a terminal is tried there only up to the line that it runs.
 | `kubernetesSecrets` | 36 | there | a Secret's page says its type and keys, and reads nothing | `detail::a_secret_is_listed_and_never_read`, `kube-detail src/detail/tests.rs::a_secret_is_never_asked_for` |
 |  |  | left out | Show Values, Reveal, a TLS Secret's certificate, its YAML masked | no value of a Secret is read here, the rule of this page; its button is there and says so. The certificate's reader is made and unused: `kube-detail src/certificate/tests.rs::a_tls_certificate_is_read` |
 | `resourceDetailPaneCheck` | 5 | there | the detail's edge is dragged and its width kept | `kubernetes src/remembered.rs::it_comes_back` |
-| `kubernetesDatabaseAndIngress` | 22 | missing | `d`: a database's pod into the Database client's form | what a pod says of itself is read (`kube-detail src/database/tests.rs::a_postgres_pod_is_read_and_its_password_left_in_its_secret`); it needs its Secret's one value, which no path here reads |
-|  |  | missing | `o` on an Ingress opens its host | `o` opens a forward |
+| `kubernetesDatabaseAndIngress` | 22 | there | `d`: a database's pod into the Database client's form, by a forward; its Secret is named, never read | `leading::a_database_opens_in_its_page_without_its_password` |
+|  |  | missing | a saved connection's forward started again as it connects | the form says that the forward lasts until Overterm quits |
+|  |  | there | `o` on an Ingress opens its host | `leading::an_ingress_opens_its_host`, `kube-detail src/outside.rs::an_ingress_is_reached_by_its_hosts` |
 | `kubernetesPaletteVerbChecks` | 4 | missing | the selected row's verbs in ⌘K | the row's menu and the keys have them |
 | `kubernetesPressChecks` | 4 | there | a press selects | `detail::a_row_opens_beside_the_list_and_only_what_shows_is_read` |
 | `kubernetesAllPinned` | 14 | missing | one list of a kind over all pinned contexts | the pinned ones stand first in the list of contexts |

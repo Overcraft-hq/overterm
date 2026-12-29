@@ -6,6 +6,7 @@ use gpui::{
     AnyElement, App, Context as Cx, Div, FontWeight, SharedString, Window, div, prelude::*, px,
 };
 use overterm_command_line::quote::quoted;
+use overterm_database::guess::Guess;
 use overterm_kube::Context;
 use overterm_kube::forward::{Offered, Target, free_port, typed, unusable};
 use overterm_kube_detail::object::Place;
@@ -16,19 +17,27 @@ use crate::catalog::Section;
 use crate::changing::{BUSY, OFF, ONE, in_context};
 use crate::detail::view::alone;
 use crate::forwards::{Forward, Goes, Kept, State, Wanted};
+use crate::leading::is_ingress;
 use crate::page::{Over, Page, Shows};
 use crate::panel::Typed;
 
 const NO_PORTS: &str = "Only a pod, a Service, a Deployment or a StatefulSet is forwarded to.";
-const NO_FREE: &str = "No free port was found on this computer.";
+pub const NO_FREE: &str = "No free port was found on this computer.";
 const MOVED: &str = "Nothing was forwarded: the page went elsewhere while it was checked.";
 const FOR_ALL: &str = "of all contexts, until Overterm quits; listed again after that";
 const NONE: &str = "No forward leads to it now  f starts one";
 
-#[derive(Clone, Copy)]
-enum Begins {
-    /// Whether it is opened once it listens.
-    New(bool),
+/// What is done with a new one once it listens.
+pub enum Then {
+    Nothing,
+    /// It is opened in the browser.
+    Opens,
+    /// The form of a connection by it.
+    Connects(Box<Guess>),
+}
+
+pub enum Begins {
+    New(Then),
     /// One of the list, which stopped.
     Again(u64),
     /// In place of one of the list.
@@ -223,7 +232,7 @@ impl Page {
                             is_https: it.is_https(),
                         };
                         let wanted = Wanted { context: asks.context.clone(), goes };
-                        this.forwards_to(wanted, Begins::New(true), asks.note, window, cx);
+                        this.forwards_to(wanted, Begins::New(Then::Opens), asks.note, window, cx);
                     }
                     (true, None) => {
                         this.say(
@@ -248,7 +257,7 @@ impl Page {
     }
 
     /// Whether the page is still where something was asked for, with nothing over it.
-    fn is_still(&self, context: &Context) -> bool {
+    pub fn is_still(&self, context: &Context) -> bool {
         self.is_free() && self.looks.as_ref().is_some_and(|it| it.context.name == context.name)
     }
 
@@ -288,7 +297,7 @@ impl Page {
         let (context, target) = (asks.context.clone(), asks.target.clone());
         let wanted = Wanted { context, goes: Goes { target, remote, local, is_https } };
         let instead = asks.instead;
-        let begins = instead.map_or(Begins::New(false), Begins::Instead);
+        let begins = instead.map_or(Begins::New(Then::Nothing), Begins::Instead);
         let clusters = self.clusters.read(cx);
         // Its own near end is free once it is gone.
         let its = instead.and_then(|id| clusters.forward(id));
@@ -315,7 +324,7 @@ impl Page {
     }
 
     /// On production it is asked first, once for each target as long as the app runs.
-    fn forwards_to(
+    pub fn forwards_to(
         &mut self,
         wanted: Wanted,
         begins: Begins,
@@ -330,7 +339,7 @@ impl Page {
         }
         let stands = self.window.read_with(cx, |it, cx| it.confirmation(cx).is_some());
         // One that is listed is of any context.
-        let is_still = match begins {
+        let is_still = match &begins {
             Begins::New(_) => self.is_still(context),
             Begins::Again(_) | Begins::Instead(_) => self.is_free(),
         };
@@ -353,9 +362,9 @@ impl Page {
     }
 
     fn begins_forward(&mut self, wanted: Wanted, begins: Begins, cx: &mut Cx<Self>) {
-        let (opens, instead) = match begins {
-            Begins::New(opens) => (opens, None),
-            Begins::Instead(id) => (false, Some(id)),
+        let (then, instead) = match begins {
+            Begins::New(then) => (then, None),
+            Begins::Instead(id) => (Then::Nothing, Some(id)),
             Begins::Again(id) => {
                 return self.clusters.update(cx, |it, cx| it.start_forward_again(id, cx));
             }
@@ -376,44 +385,46 @@ impl Page {
             }
             id
         });
-        (self.started, self.forward) = (Some((id, opens)), Some(id));
+        (self.started, self.forward) = (Some((id, then)), Some(id));
     }
 
     /// What became of the one that this page started last.
     pub fn hear_forward(&mut self, cx: &mut Cx<Self>) {
-        let Some((id, opens)) = self.started else { return };
+        let Some((id, _)) = &self.started else { return };
+        let id = *id;
         let of = |it: &Forward| (it.state.clone(), it.kept.goes.said(), it.kept.goes.url());
         let Some((state, said, url)) = self.clusters.read(cx).forward(id).map(of) else {
             self.started = None;
             return;
         };
-        let words = match state {
-            State::Checks | State::Finds | State::Starts(_) => return,
-            State::Goes(_) if opens => {
-                self.open_address(url, cx);
+        if matches!(state, State::Checks | State::Finds | State::Starts(_)) {
+            return;
+        }
+        let Some((_, then)) = self.started.take() else { return };
+        let words = match (state, then) {
+            (State::Goes(_), Then::Opens) => {
+                self.opens(Typed::Address(url), cx);
                 said
             }
-            State::Goes(_) => format!("{said}  o opens it, 9 lists it"),
-            State::Kept | State::Waits(_) | State::Stopped(_) => {
-                format!("{said}: {}", state.said())
+            // Its page comes to the front, which isn't for one who looks at another by now.
+            (State::Goes(_), Then::Connects(guess)) if self.is_shown => {
+                self.opens(Typed::Database(guess), cx);
+                said
             }
+            (State::Goes(_), _) => format!("{said}  o opens it, 9 lists it"),
+            (state, _) => format!("{said}: {}", state.said()),
         };
-        self.started = None;
         self.says = Some(words);
     }
 
-    /// In the browser beside the terminal.
-    fn open_address(&self, url: String, cx: &mut Cx<Self>) {
-        let (own, workspace, types) = (self.own, self.window.clone(), self.types.clone());
-        cx.defer(move |cx| {
-            let _ = own.update(cx, |_, window, cx| {
-                let _ = workspace.update(cx, |it, cx| types(it, Typed::Address(url), window, cx));
-            });
-        });
-    }
-
     /// `o`: the one that is selected, else the one that leads to the chosen object.
-    pub fn open_forward(&mut self, cx: &mut Cx<Self>) {
+    pub fn open_forward(&mut self, window: &mut Window, cx: &mut Cx<Self>) {
+        if self.shows != Shows::Forwards
+            && let Ok([one]) = self.target().as_deref()
+            && is_ingress(one)
+        {
+            return self.open_ingress(one.clone(), window, cx);
+        }
         let clusters = self.clusters.read(cx);
         let found = if self.shows == Shows::Forwards {
             self.forward.and_then(|id| clusters.forward(id))
@@ -429,7 +440,7 @@ impl Page {
             clusters.forwards().iter().filter(is_its).max_by_key(|it| goes(it))
         };
         match found.map(|it| (goes(it), it.kept.goes.url(), it.state.said())) {
-            Some((true, url, _)) => self.open_address(url, cx),
+            Some((true, url, _)) => self.opens(Typed::Address(url), cx),
             Some((false, _, said)) => self.say(said, cx),
             None if self.shows == Shows::Forwards => self.say("Nothing is selected.", cx),
             None => self.say(NONE, cx),
@@ -440,7 +451,7 @@ impl Page {
     pub fn opens_forward(&mut self, id: u64, cx: &mut Cx<Self>) {
         let of = |it: &Forward| (goes(it), it.kept.goes.url());
         match self.clusters.read(cx).forward(id).map(of) {
-            Some((true, url)) => self.open_address(url, cx),
+            Some((true, url)) => self.opens(Typed::Address(url), cx),
             Some(_) => self.shows_forward(id, cx),
             None => {}
         }
@@ -456,7 +467,7 @@ impl Page {
     // The section.
 
     /// Along the list. Whether the key was for that.
-    pub fn forwards_key(&mut self, key: &str, cx: &mut Cx<Self>) -> bool {
+    pub fn forwards_key(&mut self, key: &str, window: &mut Window, cx: &mut Cx<Self>) -> bool {
         if self.shows != Shows::Forwards {
             return false;
         }
@@ -469,7 +480,7 @@ impl Page {
             "home" => 0,
             "end" => last,
             "enter" => {
-                self.open_forward(cx);
+                self.open_forward(window, cx);
                 return true;
             }
             _ => return false,
@@ -619,7 +630,7 @@ impl Page {
             act("Open", "In the browser beside the terminal  o").on_click(cx.listener(
                 move |this, _, _, cx| {
                     cx.stop_propagation();
-                    this.open_address(opened.clone(), cx);
+                    this.opens(Typed::Address(opened.clone()), cx);
                 },
             ))
         });

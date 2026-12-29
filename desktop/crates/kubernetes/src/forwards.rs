@@ -242,6 +242,17 @@ impl Clusters {
         self.writes(move |it| remembered::keep_forwards(it, &all, sets_aside), failed, cx);
     }
 
+    /// The near end of one that leads there now.
+    pub fn goes_to(&self, context: &str, target: &Target, remote: u16) -> Option<u16> {
+        let is_it = |it: &&Forward| {
+            let goes = &it.kept.goes;
+            it.kept.context == context
+                && matches!(it.state, State::Goes(_))
+                && (&goes.target, goes.remote) == (target, remote)
+        };
+        self.forwards().iter().find(is_it).map(|it| it.kept.goes.local)
+    }
+
     pub(crate) fn began_from(&mut self, id: u64, terminal: EntityId) {
         if let Some(it) = self.forward_mut(id) {
             it.from = Some(terminal);

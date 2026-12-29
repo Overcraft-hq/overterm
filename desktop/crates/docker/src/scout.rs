@@ -7,10 +7,11 @@ use std::collections::HashSet;
 
 use gpui::accesskit::Role;
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, Entity, FontWeight, Hsla, MouseButton, MouseDownEvent,
-    SharedString, Window, div, prelude::*, px,
+    AnyElement, App, ClickEvent, Context, Div, Entity, FontWeight, Hsla, MouseButton,
+    MouseDownEvent, SharedString, Window, div, prelude::*, px,
 };
 use jiff::Timestamp;
+use overterm_docker::image_reference::ImageReference;
 use overterm_docker::models::ImageSummary;
 use overterm_docker::scans::State;
 use overterm_docker::scout::{self, Failure, Finding, Report, Severity};
@@ -72,7 +73,50 @@ fn dot(ink: Hsla) -> Div {
     div().flex_none().size(px(7.0)).rounded(px(4.0)).bg(ink)
 }
 
+/// The page, with the tab of what is wrong with the image that another page names. Nothing
+/// is scanned before the person presses it there.
+pub fn show_image(name: String, digest: Option<String>, window: &mut Window, cx: &mut App) {
+    crate::panel::on_page(window, cx, move |page, window, cx| {
+        page.go(crate::rows::Section::Images, window, cx);
+        page.wanted_image = Some((name, digest));
+        page.find_wanted(cx);
+    });
+}
+
 impl DockerPage {
+    /// Opens the image that another page asked for, once the images are read.
+    pub(crate) fn find_wanted(&mut self, cx: &mut Context<Self>) {
+        if self.section != crate::rows::Section::Images {
+            self.wanted_image = None;
+        }
+        let Some((name, digest)) = &self.wanted_image else { return };
+        let snapshot = &self.hub.read(cx).snapshot;
+        if snapshot.images.is_empty() {
+            return;
+        }
+        let same = |it: &str| {
+            let key = |it: &str| ImageReference::parse(it).and_then(|it| it.key());
+            it == name || key(it).is_some_and(|its| Some(its) == key(name))
+        };
+        // What the cluster ran, before what is called the same here.
+        let is_it = |it: &&ImageSummary| {
+            let mut digests = it.repo_digests.iter().flatten();
+            digest.as_ref().is_some_and(|wanted| digests.any(|it| it.ends_with(&**wanted)))
+        };
+        let images = &snapshot.images;
+        let found = images.iter().find(is_it);
+        let found = found.or_else(|| images.iter().find(|it| it.tags().iter().any(|it| same(it))));
+        let (found, name) = (found.map(|it| it.id.clone()), name.clone());
+        self.wanted_image = None;
+        match found {
+            Some(id) => {
+                self.open_detail(crate::rows::Name::Image(id), cx);
+                self.set_tab(crate::page::Tab::Vulnerabilities, cx);
+            }
+            None => self.refuse(format!("{name} isn't on this engine: pull it first."), cx),
+        }
+    }
+
     /// Scan for Vulnerabilities: the image's tab, and Scout asked of it by its
     /// name — pressed, never by itself.
     pub fn scan_image(&mut self, image: &ImageSummary, cx: &mut Context<Self>) {

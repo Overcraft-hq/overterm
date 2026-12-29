@@ -9,8 +9,11 @@ use std::collections::BTreeSet;
 use overterm_kube::inside::Entry;
 use overterm_kube::settings::Class;
 use overterm_kube::{Context, Contexts};
+use overterm_kube_detail::outside::Container;
 use overterm_kube_rows::scope::Scope;
 use overterm_search::fuzzy_score;
+
+use crate::leading::Here;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Of {
@@ -34,6 +37,8 @@ pub enum Choice {
         namespace: Option<String>,
     },
     Container(Box<Entry>, String),
+    /// One whose image is wanted here.
+    Here(Here, Box<Container>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -226,6 +231,27 @@ impl Picker {
             note: None,
             checked,
             all,
+            query: String::new(),
+            index: 0,
+        }
+    }
+
+    /// Which of them is wanted on this computer.
+    pub fn images(what: Here, all: Vec<Container>) -> Self {
+        let item = |it: Container| Item {
+            title: it.name.clone(),
+            detail: it.image.clone(),
+            choice: Choice::Here(what, Box::new(it)),
+            is_typed: false,
+            is_production: false,
+        };
+        let (checked, known) = Default::default();
+        Self {
+            of: Of::Containers,
+            items: all.into_iter().map(item).collect(),
+            note: None,
+            checked,
+            all: known,
             query: String::new(),
             index: 0,
         }

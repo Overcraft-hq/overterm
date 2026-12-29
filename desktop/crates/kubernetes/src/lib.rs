@@ -29,6 +29,7 @@ mod health;
 mod helm;
 mod keys;
 mod kubectl;
+mod leading;
 mod list;
 mod manifest;
 mod mending;
