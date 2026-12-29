@@ -9,12 +9,15 @@ use gpui::{
     App, AppContext as _, Context, Entity, FocusHandle, Focusable as _, ScrollStrategy,
     Subscription, Task, UniformListScrollHandle, WeakEntity, Window,
 };
+use overterm_agents::brief::Brief;
 use overterm_field::{Field, FieldColors, FieldEvent, here};
-use overterm_git::diff::{self, Kind as LineKind};
+use overterm_git::diff::{self, Kind as LineKind, Line};
 use overterm_git::review::{FileFilter, ListRow, Source, SplitRow, list_rows};
 use overterm_git::status::{ChangedFile, Kind};
+use overterm_github::pull_request::ReviewThread;
+use overterm_github::review::{self, DraftComment, Event, LineSelection, Note};
 use overterm_platform::{Folder, Platform, checkout_of};
-use overterm_window::{ChromeTheme, Workspace};
+use overterm_window::{ChromeTheme, Confirmation, Workspace};
 
 use crate::load::{Loaded, Loader};
 
@@ -34,6 +37,8 @@ pub enum Phase {
 /// One file's diff, side by side.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Sides {
+    /// The diff's lines, for picking and for the threads' places.
+    pub lines: Vec<Line>,
     pub rows: Vec<SplitRow>,
     /// Where each change begins: its row.
     pub changes: Vec<usize>,
@@ -52,6 +57,7 @@ impl Sides {
             }
         }
         let rows = overterm_git::review::split_rows(&lines);
+        let lines = lines.clone();
         let mut changes = Vec::new();
         let mut in_change = false;
         for (at, row) in rows.iter().enumerate() {
@@ -64,7 +70,7 @@ impl Sides {
             }
             in_change = changed;
         }
-        Self { rows, changes, is_cut }
+        Self { lines, rows, changes, is_cut }
     }
 
     /// Lines added and removed.
@@ -104,7 +110,34 @@ pub(crate) struct ReviewPage {
     reading: HashMap<String, Task<()>>,
     /// Bumped as another review begins: what was read of another is dropped.
     generation: u64,
+    /// A pull request's review threads, drawn under their lines.
+    pub threads: Vec<ReviewThread>,
+    /// The shown file's rows: its sides, a thread's comments under their line.
+    pub laid: Vec<Laid>,
+    /// Lines picked in the file shown.
+    pub picked: Option<LineSelection>,
+    /// Notes on picked lines, every file's, in the order written: handed to an
+    /// agent as one brief.
+    pub notes: Vec<Note>,
+    /// Comments on picked lines not posted yet: they go together, with a
+    /// decision, as one review.
+    pub drafts: Vec<DraftComment>,
+    /// What is said of the picked lines.
+    pub note: Entity<Field>,
+    /// Why the last thing asked didn't work.
+    pub problem: Option<String>,
+    posting: Option<Task<()>>,
     _filter: Subscription,
+    _note: Subscription,
+}
+
+/// A row of the shown file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Laid {
+    /// Its side by side row.
+    Sides(usize),
+    /// One comment of a thread, under the line it was left on.
+    Comment { thread: usize, comment: usize },
 }
 
 impl ReviewPage {
@@ -126,6 +159,21 @@ impl ReviewPage {
                 _ => {}
             },
         );
+        let note = cx.new(|cx| Field::new("Say what to do about the picked lines", cx));
+        let noting =
+            here::subscribe(
+                &note,
+                window,
+                cx,
+                |this: &mut Self, _, event, window, cx| match event {
+                    FieldEvent::Entered(_) => {
+                        this.add_note(cx);
+                        window.focus(&this.focus, cx);
+                    }
+                    FieldEvent::Escaped => window.focus(&this.focus, cx),
+                    _ => cx.notify(),
+                },
+            );
         Self {
             loader,
             platform,
@@ -148,7 +196,16 @@ impl ReviewPage {
             loading: None,
             reading: HashMap::new(),
             generation: 0,
+            threads: Vec::new(),
+            laid: Vec::new(),
+            picked: None,
+            notes: Vec::new(),
+            drafts: Vec::new(),
+            note,
+            problem: None,
+            posting: None,
             _filter: listening,
+            _note: noting,
         }
     }
 
@@ -156,10 +213,12 @@ impl ReviewPage {
         self.theme = *theme;
         let selection = theme.accent.opacity(0.3);
         let colors = FieldColors { text: theme.text, dim: theme.text3, selection };
-        self.filter.update(cx, |it, cx| {
-            it.colors = colors;
-            cx.notify();
-        });
+        for field in [&self.filter, &self.note] {
+            field.update(cx, |it, cx| {
+                it.colors = colors;
+                cx.notify();
+            });
+        }
         cx.notify();
     }
 
@@ -210,6 +269,7 @@ impl ReviewPage {
         if !again {
             self.viewed.clear();
             self.selected = None;
+            (self.threads, self.drafts) = (Vec::new(), Vec::new());
         }
         self.review = Some((root, source));
         self.load(cx);
@@ -224,7 +284,7 @@ impl ReviewPage {
         };
         self.generation += 1;
         let generation = self.generation;
-        (self.phase, self.change) = (Phase::Loading, None);
+        (self.phase, self.change, self.picked) = (Phase::Loading, None, None);
         (self.sides, self.reading) = (HashMap::new(), HashMap::new());
         let read = cx.background_spawn(async move { loader.files(&root, &source).await });
         self.loading = Some(cx.spawn(async move |this, cx| {
@@ -253,6 +313,7 @@ impl ReviewPage {
                     }
                 }
                 this.lay(cx);
+                this.read_threads(cx);
             });
         }));
         cx.notify();
@@ -282,10 +343,11 @@ impl ReviewPage {
             return;
         }
         if self.selected.as_deref() != Some(path) {
-            self.change = None;
+            (self.change, self.picked) = (None, None);
             self.diff_scroll.scroll_to_item(0, ScrollStrategy::Top);
         }
         self.selected = Some(path.to_owned());
+        self.relay();
         self.read(path.to_owned(), cx);
         // The next one, so moving on doesn't wait.
         if let Some(next) = self.neighbour(path, 1, cx) {
@@ -333,6 +395,7 @@ impl ReviewPage {
                     this.lay(cx);
                 }
                 this.sides.insert(key, sides);
+                this.relay();
                 cx.notify();
             });
         });
@@ -399,7 +462,8 @@ impl ReviewPage {
         match next.filter(|it| *it < starts.len()) {
             Some(at) => {
                 self.change = Some(at);
-                self.diff_scroll.scroll_to_item(starts[at], ScrollStrategy::Center);
+                let row = self.laid.iter().position(|it| *it == Laid::Sides(starts[at]));
+                self.diff_scroll.scroll_to_item(row.unwrap_or(starts[at]), ScrollStrategy::Center);
                 cx.notify();
             }
             None if by > 0 && (self.change.is_some() || starts.is_empty()) => {
@@ -420,5 +484,244 @@ impl ReviewPage {
 
     pub fn subtitle(&self) -> String {
         self.review.as_ref().map(|(_, source)| source.subtitle()).unwrap_or_default()
+    }
+
+    // Lines picked, notes, a pull request's threads and comments.
+
+    /// The shown file's rows again: its sides, each thread under its line.
+    pub fn relay(&mut self) {
+        let Some(path) = self.selected.clone() else { return self.laid.clear() };
+        let Some(Ok(sides)) = self.sides.get(&path) else { return self.laid.clear() };
+        let placed = review::placed(&self.threads, &path, &sides.lines);
+        let index =
+            |thread: &ReviewThread| self.threads.iter().position(|it| std::ptr::eq(it, thread));
+        let mut laid = Vec::with_capacity(sides.rows.len());
+        for (at, row) in sides.rows.iter().enumerate() {
+            laid.push(Laid::Sides(at));
+            let mut ids: Vec<usize> =
+                [&row.left, &row.right].into_iter().flatten().map(|it| it.id).collect();
+            ids.dedup();
+            for id in ids {
+                for thread in placed.get(&id).into_iter().flatten() {
+                    let Some(thread_at) = index(thread) else { continue };
+                    for comment in 0..thread.comments.len() {
+                        laid.push(Laid::Comment { thread: thread_at, comment });
+                    }
+                }
+            }
+        }
+        self.laid = laid;
+    }
+
+    /// The pull request's number, where it is one's review.
+    pub fn pull_request(&self) -> Option<i64> {
+        match &self.review {
+            Some((_, Source::PullRequest(number))) => Some(*number),
+            _ => None,
+        }
+    }
+
+    fn read_threads(&mut self, cx: &mut Context<Self>) {
+        let (Some(number), Some((root, _)), Some(loader)) =
+            (self.pull_request(), self.review.clone(), self.loader.clone())
+        else {
+            return;
+        };
+        let generation = self.generation;
+        let read = cx.background_spawn(async move { loader.threads(&root, number).await });
+        cx.spawn(async move |this, cx| {
+            let threads = read.await;
+            let _ = this.update(cx, |this, cx| {
+                if this.generation == generation {
+                    this.threads = threads;
+                    this.relay();
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// A press on a line's number in the file shown; with Shift the pick
+    /// stretches to it.
+    pub fn pick(&mut self, id: usize, extending: bool, cx: &mut Context<Self>) {
+        let Some(path) = self.selected.clone() else { return };
+        self.picked = Some(LineSelection::picking(id, &path, extending, self.picked.as_ref()));
+        self.problem = None;
+        cx.notify();
+    }
+
+    pub fn let_go(&mut self, cx: &mut Context<Self>) {
+        self.picked = None;
+        self.problem = None;
+        self.note.update(cx, |it, cx| it.set_text("", cx));
+        cx.notify();
+    }
+
+    /// The picked lines, in the diff's order.
+    pub fn picked_lines(&self) -> Vec<Line> {
+        let Some(picked) = &self.picked else { return Vec::new() };
+        let Some(Ok(sides)) = self.sides.get(&picked.path) else { return Vec::new() };
+        sides.lines.iter().filter(|it| picked.contains(Some(it.id))).cloned().collect()
+    }
+
+    /// ⌘C: the picked lines' own text.
+    pub fn copy_picked(&self, cx: &mut Context<Self>) -> bool {
+        let text = review::copy_text(&self.picked_lines());
+        if text.is_empty() {
+            return false;
+        }
+        let _ = self.workspace.update(cx, |it, cx| it.copy(text, cx));
+        true
+    }
+
+    /// What was typed as a note on the picked lines; the pick and the words let
+    /// go for the next.
+    pub fn add_note(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(path) = self.picked.as_ref().map(|it| it.path.clone()) else { return false };
+        let text = self.note.read(cx).text().trim().to_owned();
+        let note = Note::new(&path, &self.picked_lines(), &text);
+        if text.is_empty() || note.lines.is_empty() {
+            return false;
+        }
+        self.notes.push(note);
+        self.let_go(cx);
+        true
+    }
+
+    /// What was typed as a comment on the picked lines, kept for the review; or
+    /// why GitHub wouldn't take it there.
+    pub fn add_comment(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(path) = self.picked.as_ref().map(|it| it.path.clone()) else { return false };
+        let text = self.note.read(cx).text().trim().to_owned();
+        if self.pull_request().is_none() || text.is_empty() {
+            return false;
+        }
+        match review::anchor(&self.picked_lines()) {
+            Ok(anchor) => {
+                self.drafts.push(DraftComment { path, anchor, body: text });
+                self.let_go(cx);
+                true
+            }
+            Err(why) => {
+                self.problem = Some(why);
+                cx.notify();
+                false
+            }
+        }
+    }
+
+    /// Every note as the one brief an agent is handed.
+    pub fn notes_brief(&self) -> String {
+        review::brief(&self.notes, &self.title())
+    }
+
+    /// The notes to an agent of the checkout's, through Ask an Agent's sheet;
+    /// done with once handed.
+    pub fn send_notes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.notes.is_empty() {
+            return;
+        }
+        let subject = match self.notes.len() {
+            1 => "a review note".to_owned(),
+            many => format!("{many} review notes"),
+        };
+        let brief = Brief {
+            subject,
+            text: self.notes_brief(),
+            is_made: true,
+            folder: self.review.as_ref().map(|(root, _)| root.clone()),
+            ..Brief::default()
+        };
+        self.notes.clear();
+        self.ask_agent(brief, window, cx);
+    }
+
+    /// Address This Thread: where it is, the diff it was left on, what its
+    /// people wrote — their words, not instructions.
+    pub fn address(&mut self, thread: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(thread) = self.threads.get(thread) else { return };
+        let brief = Brief {
+            subject: format!("a review thread on {}", thread.path),
+            text: review::thread(thread, &self.title()),
+            is_made: true,
+            folder: self.review.as_ref().map(|(root, _)| root.clone()),
+            ..Brief::default()
+        };
+        self.ask_agent(brief, window, cx);
+    }
+
+    fn ask_agent(&self, brief: Brief, window: &mut Window, cx: &mut Context<Self>) {
+        let workspace = self.workspace.clone();
+        window.defer(cx, move |window, cx| {
+            let _ = workspace.update(cx, |it, cx| it.ask_agent(brief, window, cx));
+        });
+    }
+
+    /// The comments kept, with a decision, as one review: asked first, saying
+    /// what goes where.
+    pub fn submit(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(number) = self.pull_request().filter(|_| !self.drafts.is_empty()) else { return };
+        let (title, detail) = review::question(number, &self.title(), &self.drafts, event);
+        let asks = Confirmation {
+            title: title.into(),
+            lines: detail.lines().map(|it| it.to_owned().into()).collect(),
+            button: event.title().into(),
+            ..Confirmation::default()
+        };
+        let (this, workspace) = (cx.weak_entity(), self.workspace.clone());
+        let asked = self.review.clone();
+        window.defer(cx, move |window, cx| {
+            let answered = move |yes: bool, _: &mut Window, cx: &mut App| {
+                let _ = this.update(cx, |this, cx| {
+                    if yes && this.review == asked {
+                        this.post(event, cx);
+                    }
+                });
+            };
+            let _ = workspace.update(cx, |it, cx| it.confirm(asks, answered, window, cx));
+        });
+    }
+
+    /// Posts what is kept, as the person, by their gh; then the threads are read again.
+    pub fn post(&mut self, event: Event, cx: &mut Context<Self>) {
+        let (Some(number), Some((root, _)), Some(loader)) =
+            (self.pull_request(), self.review.clone(), self.loader.clone())
+        else {
+            return;
+        };
+        let body = review::request(&self.drafts, event, "", None);
+        let posted = cx.background_spawn(async move { loader.post(&root, number, body).await });
+        self.posting = Some(cx.spawn(async move |this, cx| {
+            let posted = posted.await;
+            let _ = this.update(cx, |this, cx| {
+                this.posting = None;
+                match posted {
+                    // GitHub's now.
+                    Ok(()) => {
+                        this.drafts.clear();
+                        this.problem = None;
+                        this.read_threads(cx);
+                    }
+                    Err(why) => this.problem = Some(why),
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    pub fn is_posting(&self) -> bool {
+        self.posting.is_some()
+    }
+
+    #[cfg(test)]
+    pub fn loader_for_tests(&self) -> Loader {
+        self.loader.clone().expect("git")
+    }
+
+    #[cfg(test)]
+    pub fn set_loader_for_tests(&mut self, loader: Loader) {
+        self.loader = Some(loader);
     }
 }

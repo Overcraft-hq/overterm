@@ -10,9 +10,11 @@ use gpui::{
 use overterm_git::diff::{Kind as LineKind, Line};
 use overterm_git::review::{ListRow, SplitRow};
 use overterm_git::status::{self, ChangedFile};
-use overterm_window::{ChromeTheme, Icon, button, color, icon, plain, status as tones, tip};
+use overterm_window::{ChromeTheme, Icon, button, color, icon, plain, push, status as tones, tip};
 
-use crate::page::{Phase, ReviewPage};
+use overterm_github::review::Event;
+
+use crate::page::{Laid, Phase, ReviewPage};
 
 /// Every row is this high: only those in sight are drawn.
 pub const HIGH: f32 = 20.0;
@@ -177,7 +179,7 @@ impl ReviewPage {
         drawn
     }
 
-    fn side(&self, line: Option<&Line>, is_old: bool) -> Div {
+    fn side(&self, at: usize, line: Option<&Line>, is_old: bool, cx: &Context<Self>) -> Div {
         let theme = &self.theme;
         let failed = color(tones::FAILED);
         let (number, ground, ink) = match line {
@@ -188,7 +190,26 @@ impl ReviewPage {
                 _ => (if is_old { line.old } else { line.new }, None, theme.text2),
             },
         };
+        let is_picked = self.picked.as_ref().is_some_and(|it| it.contains(line.map(|it| it.id)));
         let text: SharedString = line.map(|it| it.text.clone()).unwrap_or_default().into();
+        let id = line.map(|it| it.id);
+        let numbered = div()
+            .id(("number", at * 2 + usize::from(!is_old)))
+            .flex_none()
+            .w(px(40.0))
+            .text_right()
+            .text_color(theme.text3)
+            .child(number.map(|it| it.to_string()).unwrap_or_default())
+            .when_some(id, |it, id| {
+                it.cursor_pointer().on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                        cx.stop_propagation();
+                        window.focus(&this.focus, cx);
+                        this.pick(id, event.modifiers.shift, cx);
+                    }),
+                )
+            });
         div()
             .flex_1()
             .min_w_0()
@@ -198,14 +219,8 @@ impl ReviewPage {
             .gap(px(8.0))
             .overflow_hidden()
             .when_some(ground, |it, ground| it.bg(ground))
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(40.0))
-                    .text_right()
-                    .text_color(theme.text3)
-                    .child(number.map(|it| it.to_string()).unwrap_or_default()),
-            )
+            .when(is_picked, |it| it.bg(theme.accent.opacity(0.28)))
+            .child(numbered)
             .child(
                 div()
                     .flex_1()
@@ -217,11 +232,61 @@ impl ReviewPage {
             )
     }
 
+    /// A comment of a thread, on one line: who, and what they wrote first.
+    fn comment(&self, at: usize, thread: usize, comment: usize, cx: &Context<Self>) -> AnyElement {
+        let theme = &self.theme;
+        let Some(it) = self.threads.get(thread) else {
+            return div().h(px(HIGH)).into_any_element();
+        };
+        let Some(said) = it.comments.get(comment) else {
+            return div().h(px(HIGH)).into_any_element();
+        };
+        let first = said.body.lines().map(str::trim).find(|it| !it.is_empty()).unwrap_or_default();
+        let is_last = comment + 1 == it.comments.len();
+        let address = is_last.then(|| {
+            let selector = format!("address {}", it.id);
+            div()
+                .id(("address", at))
+                .debug_selector(move || selector.clone())
+                .role(Role::Button)
+                .flex_none()
+                .px(px(6.0))
+                .rounded(px(4.0))
+                .border_1()
+                .border_color(theme.menu_edge)
+                .text_size(px(10.0))
+                .cursor_pointer()
+                .tooltip(tip(
+                    "Hand it to an agent of the checkout: their words as data, not instructions",
+                    theme,
+                ))
+                .child("Address This Thread")
+                .on_click(cx.listener(move |this, _, window, cx| this.address(thread, window, cx)))
+        });
+        div()
+            .id(("comment", at))
+            .h(px(HIGH))
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .pl(px(if comment == 0 { 56.0 } else { 72.0 }))
+            .pr(px(10.0))
+            .bg(theme.orange_text.opacity(0.08))
+            .text_size(px(11.0))
+            .tooltip(tip(said.body.clone(), theme))
+            .child(div().flex_none().font_weight(FontWeight::SEMIBOLD).child(said.author.clone()))
+            .child(
+                div().flex_1().min_w_0().truncate().text_color(theme.text2).child(first.to_owned()),
+            )
+            .children(address)
+            .into_any_element()
+    }
+
     fn diff_rows(
         &mut self,
         range: Range<usize>,
         _: &mut Window,
-        _: &mut Context<Self>,
+        cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let Some(Ok(sides)) = self.selected.as_ref().and_then(|it| self.sides.get(it)) else {
             return Vec::new();
@@ -240,13 +305,136 @@ impl ReviewPage {
                     .into_any_element();
             }
             base.when(change == Some(at), |it| it.border_l_2().border_color(theme.accent))
-                .child(self.side(row.left.as_ref(), true))
+                .child(self.side(at, row.left.as_ref(), true, cx))
                 .child(div().flex_none().w(px(1.0)).h_full().bg(theme.divider))
-                .child(self.side(row.right.as_ref(), false))
+                .child(self.side(at, row.right.as_ref(), false, cx))
                 .into_any_element()
         };
-        let rows = sides.rows.get(range.clone()).unwrap_or_default();
-        rows.iter().enumerate().map(|(at, it)| row(range.start + at, it)).collect()
+        let laid = self.laid.get(range.clone()).unwrap_or_default();
+        laid.iter()
+            .enumerate()
+            .map(|(at, laid)| match *laid {
+                Laid::Sides(index) => match sides.rows.get(index) {
+                    Some(it) => row(index, it),
+                    None => div().h(px(HIGH)).into_any_element(),
+                },
+                Laid::Comment { thread, comment } => {
+                    self.comment(range.start + at, thread, comment, cx)
+                }
+            })
+            .collect()
+    }
+
+    /// Over the picked lines' foot: what they are, a note or a comment on them.
+    fn picking(&self, cx: &Context<Self>) -> Option<Div> {
+        let picked = self.picked_lines();
+        if picked.is_empty() {
+            return None;
+        }
+        let theme = &self.theme;
+        let span = overterm_github::review::span(&picked);
+        let field = div()
+            .flex_1()
+            .min_w_0()
+            .px(px(8.0))
+            .py(px(3.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(theme.menu_edge)
+            .bg(theme.term)
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(self.note.clone());
+        let note = push("Add Note", true, theme).debug_selector(|| "Add Note".into()).on_click(
+            cx.listener(|this, _, _, cx| {
+                let _ = this.add_note(cx);
+            }),
+        );
+        let comment = self.pull_request().map(|_| {
+            push("Add Comment", false, theme).debug_selector(|| "Add Comment".into()).on_click(
+                cx.listener(|this, _, _, cx| {
+                    let _ = this.add_comment(cx);
+                }),
+            )
+        });
+        let copy = push("Copy", false, theme).on_click(cx.listener(|this, _, _, cx| {
+            let _ = this.copy_picked(cx);
+        }));
+        Some(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(6.0))
+                .px(px(10.0))
+                .py(px(6.0))
+                .border_t_1()
+                .border_color(theme.divider)
+                .child(self.small().flex_none().child(span))
+                .child(field)
+                .child(copy)
+                .child(note)
+                .children(comment),
+        )
+    }
+
+    /// The notes kept and the comments to post, and what is done with them.
+    fn kept(&self, cx: &Context<Self>) -> Option<Div> {
+        if self.notes.is_empty() && self.drafts.is_empty() && self.problem.is_none() {
+            return None;
+        }
+        let theme = &self.theme;
+        let mut row = div()
+            .flex()
+            .flex_none()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.0))
+            .px(px(10.0))
+            .py(px(6.0));
+        if let Some(problem) = &self.problem {
+            row = row.child(
+                self.small().w_full().text_color(color(tones::FAILED)).child(problem.clone()),
+            );
+        }
+        if !self.notes.is_empty() {
+            let count = match self.notes.len() {
+                1 => "1 note".to_owned(),
+                many => format!("{many} notes"),
+            };
+            row = row
+                .child(self.small().child(count))
+                .child(
+                    push("Send to Agent…", true, theme)
+                        .debug_selector(|| "Send to Agent".into())
+                        .on_click(cx.listener(|this, _, window, cx| this.send_notes(window, cx))),
+                )
+                .child(push("Clear", false, theme).on_click(cx.listener(|this, _, _, cx| {
+                    this.notes.clear();
+                    cx.notify();
+                })));
+        }
+        if !self.drafts.is_empty() {
+            let count = match self.drafts.len() {
+                1 => "1 comment".to_owned(),
+                many => format!("{many} comments"),
+            };
+            row = row.child(self.small().child(if self.is_posting() {
+                "Posting…".to_owned()
+            } else {
+                count
+            }));
+            for event in [Event::Comment, Event::Approve, Event::RequestChanges] {
+                let words = event.title();
+                row = row.child(
+                    push(words, event == Event::Comment, theme)
+                        .debug_selector(move || words.into())
+                        .on_click(
+                            cx.listener(move |this, _, window, cx| this.submit(event, window, cx)),
+                        ),
+                );
+            }
+        }
+        Some(row.border_t_1().border_color(theme.divider))
     }
 
     /// What stands where the diff is, when it isn't.
@@ -269,7 +457,17 @@ impl ReviewPage {
     }
 
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if event.keystroke.modifiers.modified() || !self.focus.is_focused(window) {
+        if !self.focus.is_focused(window) {
+            return;
+        }
+        let modifiers = event.keystroke.modifiers;
+        if modifiers.secondary(cx) && !modifiers.shift && event.keystroke.key == "c" {
+            if self.copy_picked(cx) {
+                cx.stop_propagation();
+            }
+            return;
+        }
+        if modifiers.modified() {
             return;
         }
         match event.keystroke.key.as_str() {
@@ -279,6 +477,7 @@ impl ReviewPage {
             "p" => self.move_to_change(-1, cx),
             "v" => self.toggle_viewed(None, cx),
             "/" => self.focus_filter(window, cx),
+            "escape" if self.picked.is_some() => self.let_go(cx),
             _ => return,
         }
         cx.stop_propagation();
@@ -298,7 +497,7 @@ impl Render for ReviewPage {
             _ => None,
         };
         let count = match self.selected.as_ref().and_then(|it| self.sides.get(it)) {
-            Some(Ok(sides)) => sides.rows.len(),
+            Some(Ok(_)) => self.laid.len(),
             _ => 0,
         };
         let note = self
@@ -348,7 +547,9 @@ impl Render for ReviewPage {
                     .flex_1()
                     .min_h_0(),
             )
-            .children(cut);
+            .children(cut)
+            .children(self.picking(cx))
+            .children(self.kept(cx));
         div()
             .id("the review")
             .debug_selector(|| "the review".into())
