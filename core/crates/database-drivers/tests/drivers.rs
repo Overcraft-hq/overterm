@@ -62,6 +62,7 @@ fn drivers(desk: &Path, runtime: &tokio::runtime::Runtime) -> Drivers {
         aws: Arc::new(AwsProfiles::new(desk, None)),
         gcloud: None,
         bigquery_api: "http://127.0.0.1:9".into(),
+        gcs_api: "http://127.0.0.1:9".into(),
         dns: Arc::new(SystemDns),
     }
 }
@@ -142,20 +143,14 @@ fn every_kind_is_made_or_says_why_not() {
         Kind::Neo4j,
         Kind::Ksqldb,
         Kind::Oracle,
+        Kind::S3,
+        Kind::Gcs,
     ] {
         assert!(
             drivers.make(&Connection::new("2", "x", kind), &Secrets::default(), None, None).is_ok(),
             "{kind:?}"
         );
     }
-    let refusal = |kind| {
-        drivers
-            .make(&Connection::new("3", "x", kind), &Secrets::default(), None, None)
-            .err()
-            .unwrap()
-            .to_string()
-    };
-    assert_eq!(refusal(Kind::S3), "Storage runs no SQL.");
 
     let mut dynamo = Connection::new("4", "Dynamo", Kind::Dynamodb);
     dynamo.aws_profile = "prod".into();

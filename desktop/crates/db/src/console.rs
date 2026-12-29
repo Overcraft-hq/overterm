@@ -125,6 +125,8 @@ pub struct Console {
     /// How often a graph is asked again while the console shows (Prometheus).
     pub refresh: Refresh,
     refreshing: Option<Task<()>>,
+    /// A storage connection's files, in the whole console's place.
+    pub storage: Option<Entity<crate::storage::StorageView>>,
     /// A Redis database's keys in the console's place.
     pub keys: Option<(Entity<crate::redis::RedisKeys>, Subscription)>,
     pub shows_keys: bool,
@@ -233,6 +235,7 @@ impl Console {
             shows_keys: false,
             tail: None,
             observed: None,
+            storage: None,
             range: TimeRange::H1,
             refresh: Refresh::Off,
             refreshing: None,
@@ -1433,6 +1436,11 @@ impl Console {
 
     /// On screen or not: the Server page reads only while it is.
     pub fn set_shown(&mut self, is_shown: bool, cx: &mut Context<Self>) {
+        // A bucket's files, read once it is first shown.
+        if is_shown && self.connection.kind.is_storage() && self.storage.is_none() {
+            let (session, theme) = (self.session.clone(), self.theme);
+            self.storage = Some(cx.new(|cx| crate::storage::StorageView::new(session, theme, cx)));
+        }
         let was = self.is_shown;
         self.is_shown = is_shown;
         if was != is_shown {
@@ -1521,6 +1529,9 @@ impl Console {
         }
         if let Some((observed, _)) = &self.observed {
             observed.update(cx, |it, cx| it.apply(theme, cx));
+        }
+        if let Some(storage) = &self.storage {
+            storage.update(cx, |it, cx| it.apply(theme, cx));
         }
         if let Some(grid) = &self.grid {
             grid.update(cx, |it, cx| {
@@ -1789,6 +1800,29 @@ impl Render for Console {
                         .on_click(cx.listener(|this, _, window, cx| this.values_given(window, cx))),
                 )
         });
+        if let Some(storage) = &self.storage {
+            return div()
+                .id("console")
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap(px(8.0))
+                        .px(px(10.0))
+                        .py(px(6.0))
+                        .child(
+                            div()
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .child(self.connection.name.clone()),
+                        )
+                        .child(div().text_color(theme.text3).child("read only here")),
+                )
+                .child(div().flex_1().min_h_0().child(storage.clone()));
+        }
         if let (true, Some((keys, _))) = (self.shows_keys, &self.keys) {
             return div()
                 .id("console")

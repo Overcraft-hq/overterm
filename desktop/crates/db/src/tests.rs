@@ -42,6 +42,7 @@ mod observe;
 mod redis;
 mod server;
 mod sessions;
+mod storage;
 
 struct Scripted {
     hub: Entity<Databases>,
@@ -99,6 +100,7 @@ fn drivers(desk: &Path, runtime: &tokio::runtime::Runtime) -> Drivers {
         aws: Arc::new(AwsProfiles::new(desk, None)),
         gcloud: None,
         bigquery_api: "http://127.0.0.1:9".into(),
+        gcs_api: "http://127.0.0.1:9".into(),
         dns: Arc::new(SystemDns),
     }
 }

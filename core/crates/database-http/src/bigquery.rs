@@ -160,6 +160,44 @@ fn reach(net: &Net, address: &str, timeout: Duration) -> Result<(Http, String), 
     Ok((http, path))
 }
 
+/// A service account key's JWT for an access token to `scope`, at its
+/// `token_uri`: the token and when it expires (seconds since 1970).
+pub(crate) async fn trade(
+    net: &Net,
+    key: &str,
+    scope: &str,
+) -> Result<(Zeroizing<String>, u64), DatabaseError> {
+    let parsed: Value = serde_json::from_str(key).unwrap_or_default();
+    let (Some(email), Some(pem)) = (
+        parsed.get("client_email").and_then(Value::as_str),
+        parsed.get("private_key").and_then(Value::as_str),
+    ) else {
+        return Err(DatabaseError::failed(
+            "That isn't a service account key: it has no client_email or private_key.",
+        ));
+    };
+    let audience = parsed.get("token_uri").and_then(Value::as_str).unwrap_or(TOKEN_URI);
+    let assertion = jwt(email, pem, audience, unix_now(), scope)?;
+    let (http, path) = reach(net, audience, Duration::from_secs(30))?;
+    let body = format!(
+        "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion={assertion}"
+    );
+    let request = Request::new(Method::POST, if path.is_empty() { "/".into() } else { path })
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .body(body.into_bytes());
+    let response = http.send(request).await?;
+    let answer: Value = serde_json::from_slice(&response.body).unwrap_or_default();
+    let Some(token) = answer.get("access_token").and_then(Value::as_str) else {
+        let reason = answer
+            .get("error_description")
+            .and_then(Value::as_str)
+            .map_or_else(|| String::from_utf8_lossy(&response.body).into_owned(), str::to_owned);
+        return Err(DatabaseError::failed(format!("Google refused the service account: {reason}")));
+    };
+    let lasts = answer.get("expires_in").and_then(Value::as_u64).unwrap_or(3600);
+    Ok((Zeroizing::new(token.to_owned()), unix_now() + lasts))
+}
+
 pub struct BigQuery {
     config: Connection,
     net: Net,
@@ -210,7 +248,7 @@ impl BigQuery {
                 let key = self.service_account.as_deref().filter(|it| !it.is_empty()).ok_or_else(
                     || DatabaseError::failed("No service account key — Edit Connection to add it."),
                 )?;
-                self.trade(key).await?
+                trade(&self.net, key, SCOPE).await?
             }
             BigQueryAuth::Gcloud => {
                 let gcloud = self.gcloud.as_ref().ok_or_else(|| {
@@ -221,41 +259,6 @@ impl BigQuery {
         };
         *self.token.lock().unwrap_or_else(PoisonError::into_inner) = Some(fresh.clone());
         Ok(fresh.0)
-    }
-
-    /// The key's JWT for an access token, at its `token_uri`.
-    async fn trade(&self, key: &str) -> Result<(Zeroizing<String>, u64), DatabaseError> {
-        let parsed: Value = serde_json::from_str(key).unwrap_or_default();
-        let (Some(email), Some(pem)) = (
-            parsed.get("client_email").and_then(Value::as_str),
-            parsed.get("private_key").and_then(Value::as_str),
-        ) else {
-            return Err(DatabaseError::failed(
-                "That isn't a service account key: it has no client_email or private_key.",
-            ));
-        };
-        let audience = parsed.get("token_uri").and_then(Value::as_str).unwrap_or(TOKEN_URI);
-        let assertion = jwt(email, pem, audience, unix_now(), SCOPE)?;
-        let (http, path) = reach(&self.net, audience, Duration::from_secs(30))?;
-        let body = format!(
-            "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion={assertion}"
-        );
-        let request = Request::new(Method::POST, if path.is_empty() { "/".into() } else { path })
-            .header("Content-Type", "application/x-www-form-urlencoded")
-            .body(body.into_bytes());
-        let response = http.send(request).await?;
-        let answer: Value = serde_json::from_slice(&response.body).unwrap_or_default();
-        let Some(token) = answer.get("access_token").and_then(Value::as_str) else {
-            let reason = answer.get("error_description").and_then(Value::as_str).map_or_else(
-                || String::from_utf8_lossy(&response.body).into_owned(),
-                str::to_owned,
-            );
-            return Err(DatabaseError::failed(format!(
-                "Google refused the service account: {reason}"
-            )));
-        };
-        let lasts = answer.get("expires_in").and_then(Value::as_u64).unwrap_or(3600);
-        Ok((Zeroizing::new(token.to_owned()), unix_now() + lasts))
     }
 
     async fn send(&self, request: Request) -> Result<Map<String, Value>, DatabaseError> {
