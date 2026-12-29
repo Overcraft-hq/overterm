@@ -22,7 +22,6 @@ use gpui::{
 };
 use overterm_field::{Field, FieldEvent, here};
 use overterm_kube::change::{Replicas, Wish};
-use overterm_kube::inside::Inside;
 use overterm_kube::{Client, Context, Kept, Stand, seed};
 use overterm_kube_detail::object::Place;
 use overterm_kube_detail::tab::Tab;
@@ -1537,8 +1536,11 @@ impl Page {
             "s" => self.wants(Wish::Trigger, window, cx),
             "u" => self.wants(Wish::Cordon, window, cx),
             "y" => self.edit_chosen(cx),
-            "e" => self.enter_chosen(Inside::Shell, window, cx),
-            "A" => self.enter_chosen(Inside::Attach, window, cx),
+            "e" | "A" | "t" => {
+                if let Some(inside) = keys::inside(sign) {
+                    self.enter_chosen(inside, window, cx);
+                }
+            }
             "f" => self.forward_chosen(false, window, cx),
             "F" => self.forward_chosen(true, window, cx),
             "o" => self.open_forward(cx),

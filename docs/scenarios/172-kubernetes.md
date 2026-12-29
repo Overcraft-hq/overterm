@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 107 · there otherwise 18 · missing 66 · not yet 8 · left out 3 · dropped 10
+Lines: there 108 · there otherwise 18 · missing 65 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -109,7 +109,7 @@ all three.
 | `kubernetesNodeShellAndResize` | 29 | missing | Node Shell | a privileged pod on a node; off by default in Swift too |
 |  |  | missing | Resize in Place… | no request for `…/resize` yet |
 | `kubernetesPodCommands` | 43 | there | a shell and an attach in a tab that is pinned, of several containers one picked, on production asked once a pod | `terminal::a_shell_goes_where_the_page_looks`, `terminal::of_several_containers_one_is_picked`, `terminal::production_is_asked_about_once_a_pod`, `terminal::only_a_pod_is_entered`, `kube src/inside.rs::a_line_names_where_it_goes` |
-|  |  | missing | `t`: a log followed in a tab | to come in this stage |
+|  |  | there | `t`: a log followed in a tab, on production asked once a context | `terminal::on_production_a_log_is_asked_about_once_a_context`, `terminal::a_shell_goes_where_the_page_looks` |
 | `kubernetesPodFiles` | 24 | missing | Copy from and into a container | nothing runs in a container but what the person types |
 | `kubernetesPodFolders` | 21 | missing | the Files tab | the same; its tab says so |
 | `kubernetesQuickLook` | 20 | there | Space, the card, along with the arrows, any other key closes it | `quick::it_goes_along_with_the_arrows_and_any_other_key_closes_it`, `kube-detail src/quick/tests.rs::a_pod_that_falls_over_says_why_and_the_log_before`, `kube-detail src/quick/tests.rs::who_goes_past_asks_nothing`, `kube-detail src/quick/tests.rs::a_pod_without_a_log_says_so` |

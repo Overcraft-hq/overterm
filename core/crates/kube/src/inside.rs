@@ -1,9 +1,9 @@
-//! Into a pod: a shell in one of its containers, or its own program at a terminal. `kubectl`
-//! does it, in a terminal of the person's ([`pin`](crate::pin)). Here is whether that may be,
-//! into which containers, and the words it is told.
+//! Into a pod: a shell in one of its containers, its own program at a terminal, or its log as
+//! it goes on. `kubectl` does it, in a terminal of the person's ([`pin`](crate::pin)). Here is
+//! whether that may be, into which containers, and the words it is told.
 //!
 //! It changes no object, so a context that is read-only has it; `shells: false` in its
-//! settings takes it away.
+//! settings takes the first two away.
 
 use overterm_kube_detail::log::{Role, containers, default_container};
 use overterm_kube_detail::object::Place;
@@ -20,7 +20,12 @@ const SHELL: &str = "command -v bash >/dev/null && exec bash || exec sh";
 pub enum Inside {
     Shell,
     Attach,
+    /// Its log, followed.
+    Log,
 }
+
+/// So many lines of a log are there at once.
+const TAIL: &str = "--tail=200";
 
 /// A pod that may be entered, as it was when that was looked at.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,7 +33,7 @@ pub struct Entry {
     pub context: Context,
     pub place: Place,
     pub inside: Inside,
-    /// Those that run beside each other, the one `kubectl` would take first. None: the pod
+    /// Those that run beside each other, and for a log the others too; first the one `kubectl` would take first. None: the pod
     /// has said none, and `kubectl` chooses.
     pub containers: Vec<String>,
     /// That nobody knows whether this person may, and why.
@@ -38,16 +43,17 @@ pub struct Entry {
 impl Inside {
     /// Why nobody does it in `context`.
     pub fn refused(self, context: &Context) -> Option<&'static str> {
-        (context.settings.shells == Some(false)).then_some(NO_SHELLS)
+        (self != Self::Log && context.settings.shells == Some(false)).then_some(NO_SHELLS)
     }
 
     pub(crate) fn access(self) -> Access {
-        let subresource = match self {
-            Self::Shell => "exec",
-            Self::Attach => "attach",
+        let (verb, subresource) = match self {
+            Self::Shell => ("create", "exec"),
+            Self::Attach => ("create", "attach"),
+            Self::Log => ("get", "log"),
         };
         Access {
-            verb: "create",
+            verb,
             group: String::new(),
             resource: "pods".into(),
             subresource: Some(subresource),
@@ -57,11 +63,12 @@ impl Inside {
     /// What `kubectl` is told. The context and the namespace are named always, also where the
     /// terminal is pinned to them.
     pub fn words(self, context: &str, place: &Place, container: Option<&str>) -> Vec<String> {
-        let verb = match self {
-            Self::Shell => "exec",
-            Self::Attach => "attach",
+        let mut words = match self {
+            Self::Shell => vec!["exec", "-it"],
+            Self::Attach => vec!["attach", "-it"],
+            Self::Log => vec!["logs", "-f", TAIL],
         };
-        let mut words = vec![verb, "-it", &place.name];
+        words.push(&place.name);
         words.extend(container.into_iter().flat_map(|it| ["-c", it]));
         words.extend(["--context", context]);
         words.extend(place.namespace.iter().flat_map(|it| ["-n", it.as_str()]));
@@ -73,12 +80,12 @@ impl Inside {
 }
 
 /// Those that a person may go into, from the pod: not those that ran before it began, nor
-/// one that was put in to look at another.
-pub(crate) fn enterable(pod: &Value) -> Vec<String> {
+/// one that was put in to look at another. A log they all have.
+pub(crate) fn enterable(pod: &Value, inside: Inside) -> Vec<String> {
     let first = default_container(pod);
     let mut all: Vec<_> = containers(pod)
         .into_iter()
-        .filter(|it| it.role == Role::Container)
+        .filter(|it| inside == Inside::Log || it.role == Role::Container)
         .map(|it| it.name)
         .collect();
     all.sort_by_key(|it| Some(it) != first.as_ref());
@@ -101,6 +108,8 @@ mod tests {
         assert_eq!(words[9..], ["--", "sh", "-c", SHELL]);
         let words = Inside::Attach.words("dev", &pod, None);
         assert_eq!(words, ["attach", "-it", "cart-0", "--context", "dev", "-n", "shop"]);
+        let words = Inside::Log.words("dev", &pod, Some("web")).join(" ");
+        assert_eq!(words, "logs -f --tail=200 cart-0 -c web --context dev -n shop");
     }
 
     #[test]
@@ -113,13 +122,17 @@ mod tests {
                 "ephemeralContainers": [{"name": "debug"}],
             },
         });
-        assert_eq!(enterable(&pod), ["proxy", "web"]);
+        assert_eq!(enterable(&pod, Inside::Shell), ["proxy", "web"]);
         let default = "kubectl.kubernetes.io/default-container";
         pod["metadata"]["annotations"][default] = "web".into();
-        assert_eq!(enterable(&pod), ["web", "proxy"]);
+        assert_eq!(enterable(&pod, Inside::Attach), ["web", "proxy"]);
+        let mut all = enterable(&pod, Inside::Log);
+        assert_eq!(all[0], "web");
+        all.sort();
+        assert_eq!(all, ["debug", "migrate", "proxy", "web"]);
         // One that is none of them.
         pod["metadata"]["annotations"][default] = "migrate".into();
-        assert_eq!(enterable(&pod), ["proxy", "web"]);
-        assert!(enterable(&json!({})).is_empty());
+        assert_eq!(enterable(&pod, Inside::Shell), ["proxy", "web"]);
+        assert!(enterable(&json!({}), Inside::Log).is_empty());
     }
 }

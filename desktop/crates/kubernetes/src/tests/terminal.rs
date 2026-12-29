@@ -85,6 +85,14 @@ fn a_shell_goes_where_the_page_looks(cx: &mut TestAppContext) {
     assert!(stage.question_of().is_none(), "it isn't production");
     stage.types("A");
     assert_eq!(stage.enters(2).1, "attach -it cart-7f9 -c web --context fake-dev -n shop");
+    stage.types("t");
+    stage.settles();
+    let (_, line) = {
+        // The container that ran first has a log too.
+        stage.keys("enter");
+        stage.enters(3)
+    };
+    assert_eq!(line, "logs -f --tail=200 cart-7f9 -c web --context fake-dev -n shop");
     // The review and nothing else is no GET.
     let sent = stage.fake.requests();
     assert!(sent.iter().all(|it| it.method == "GET" || it.path.ends_with("accessreviews")));
@@ -200,6 +208,36 @@ fn production_is_asked_about_once_a_pod(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn on_production_a_log_is_asked_about_once_a_context(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_pod("fake-prod", options(), &["web"], cx);
+    stage.fake.list(PODS, |it| it.put("payments", "till-1", "Running"));
+    stage.fake.says(
+        "/api/v1/namespaces/payments/pods/till-1",
+        Some(Reply::json(200, pod("till-1", &["web"]).to_string())),
+    );
+    stage.until("another pod", |it| it.names().len() == 2);
+    stage.types("t");
+    stage.settles();
+    stage.keys("enter");
+    stage.until("it asks", |it| it.question_of().is_some());
+    let asks = stage.question_of().unwrap();
+    assert_eq!(asks.title, "Follow a production pod's log in a tab?");
+    assert!(asks.lines[0].contains("the tab is a plain shell there"), "{:?}", asks.lines);
+    assert!(asks.lines[1].contains("goes to production"), "{:?}", asks.lines);
+    stage.keys("enter");
+    assert!(stage.enters(1).1.starts_with("logs -f --tail=200 till-0"));
+    stage.keys("down");
+    stage.types("t");
+    stage.settles();
+    stage.keys("enter");
+    assert!(stage.enters(2).1.starts_with("logs -f --tail=200 till-1"));
+    assert!(stage.question_of().is_none());
+    // A shell is another thing.
+    stage.types("e");
+    stage.until("it asks", |it| it.question_of().is_some());
+}
+
+#[gpui::test]
 fn a_mark_that_cant_be_read_is_asked_about(cx: &mut TestAppContext) {
     let unclear = ContextSettings { is_class_unclear: true, ..Default::default() };
     let options = Options { contexts: [("fake-dev".to_owned(), unclear)].into(), ..options() };
@@ -222,6 +260,11 @@ fn where_there_are_no_shells_nothing_is_asked(cx: &mut TestAppContext) {
         assert_eq!(stage.says(), overterm_kube::inside::NO_SHELLS);
     }
     assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
+    // A log is none.
+    stage.types("t");
+    stage.settles();
+    stage.keys("enter");
+    stage.enters(1);
     // It changes no object: a read-only context has it.
     let read_only = ContextSettings { writable: Some(false), ..Default::default() };
     let mut stage = Stage::on_pod("fake-dev", of(read_only), &["web"], cx);

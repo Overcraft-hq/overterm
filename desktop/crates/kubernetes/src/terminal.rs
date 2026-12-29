@@ -26,7 +26,8 @@ const MOVED: &str = "Nothing was opened: the page went elsewhere while it was ch
 #[derive(Default)]
 pub struct Pinned {
     of: HashMap<EntityId, Held>,
-    /// The pods that a person said yes to on production: each is asked about once.
+    /// The pods that a person said yes to on production: each is asked about once, and a
+    /// context's logs once for all of its pods.
     entered: Vec<(Context, Place, Inside)>,
 }
 
@@ -58,7 +59,8 @@ impl Pinned {
         self.entered.iter().any(|(context, place, inside)| {
             context.name == entry.context.name
                 && context.is_same_way(&entry.context)
-                && (place, *inside) == (&entry.place, entry.inside)
+                && *inside == entry.inside
+                && (entry.inside == Inside::Log || *place == entry.place)
         })
     }
 }
@@ -264,7 +266,7 @@ impl Page {
         ways.refused_inside(&looks.context, inside, &places[0])
     }
 
-    /// `e` and `A`: into the open pod, or the one that is selected.
+    /// `e`, `A` and `t`: into the open pod, or the one that is selected.
     pub fn enter_chosen(&mut self, inside: Inside, window: &mut Window, cx: &mut Cx<Self>) {
         match self.target() {
             Ok(places) => self.enter_these(inside, places, window, cx),
@@ -495,6 +497,11 @@ fn question(entry: &Entry, container: Option<&str>) -> Confirmation {
         Inside::Attach => {
             ("Attach to a production pod?", "attach to", format!("Attach in {title}"))
         }
+        Inside::Log => (
+            "Follow a production pod's log in a tab?",
+            "follow the log of",
+            format!("Follow in {title}"),
+        ),
     };
     let goes = match entry.inside {
         Inside::Shell => {
@@ -503,11 +510,18 @@ fn question(entry: &Entry, container: Option<&str>) -> Confirmation {
         Inside::Attach => {
             "What you type goes to the container's own program, and an interrupt may end it."
         }
+        Inside::Log => {
+            "It only reads. Once it ends, or is interrupted, the tab is a plain shell there."
+        }
+    };
+    let once = match entry.inside {
+        Inside::Log => "This is asked once a context for as long as Overterm runs.",
+        _ => "This is asked once a pod for as long as Overterm runs.",
     };
     let mut lines = vec![
         format!("You are about to {does} pod {namespace}/{}{of}. {goes}", place.name),
         format!("The tab is pinned to {name}: a plain kubectl there goes to production."),
-        "This is asked once a pod for as long as Overterm runs.".into(),
+        once.into(),
     ];
     lines.extend(note.clone());
     Confirmation {

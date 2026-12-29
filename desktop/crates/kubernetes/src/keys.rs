@@ -5,7 +5,6 @@ use overterm_kube::inside::Inside;
 
 /// Why nothing is changed by some of them.
 pub const NO_WRITES: &str = "This version can't do this yet: nothing is changed by it.";
-const NO_TABS: &str = "This version follows no log in a tab yet: the pod's Logs do.";
 const NO_DATABASE: &str =
     "A connection isn't made from here yet: forward it, then connect on the Database page.";
 
@@ -52,7 +51,7 @@ pub const KEYS: &[Key] = &[
     key("C", "Compare with… the same object elsewhere"),
     key("⇥", "GitOps: to the objects of an app that is open, and back"),
     key("G", "GitOps: group by tool, source, owner or destination"),
-    not("t", "Follow the pod's log in a tab", NO_TABS),
+    key("t", "Follow the pod's log in a tab — on production asked first"),
     key("e", "Shell in a tab — on production asked first"),
     key("A", "Attach in a tab — on production asked first"),
     key("f", "Port-forward: a port of it on this computer — on production asked first"),
@@ -78,6 +77,7 @@ pub fn verbs(kind: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
     let is_run = matches!(kind, "pods" | "deployments.apps" | "statefulsets.apps");
     let all = [
         ("Ask an Agent Why…", "a", true),
+        ("Follow Logs in a Tab", "t", kind == "pods"),
         ("Shell in a Tab", "e", kind == "pods"),
         ("Attach in a Tab", "A", kind == "pods"),
         ("Port-Forward…", "f", is_run || kind == "services"),
@@ -113,6 +113,7 @@ pub fn inside(sign: &str) -> Option<Inside> {
     match sign {
         "e" => Some(Inside::Shell),
         "A" => Some(Inside::Attach),
+        "t" => Some(Inside::Log),
         _ => None,
     }
 }

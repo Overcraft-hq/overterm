@@ -53,7 +53,7 @@ impl Ways {
             let containers = match answer.code {
                 200..300 => {
                     let pod = serde_json::from_slice(&answer.body);
-                    enterable(&pod.map_err(|_| format!("{name} can't be read."))?)
+                    enterable(&pod.map_err(|_| format!("{name} can't be read."))?, inside)
                 }
                 404 => return Err(format!("{name} isn't there any more.")),
                 code => {

@@ -4188,6 +4188,10 @@ cluster, kind and namespaces it looks at.
   - On production, and where the mark can't be read, it is asked first: once for each pod, and
     for a shell and an attach apart, for as long as the app runs.
   - It changes no object, so a read-only context has it; `shells: false` takes it away.
+  - `t` follows a log the same way, `kubectl logs -f --tail=200 …` (`get pods/log`), of any of
+    the pod's containers, also one that ran before the others. It is no shell, so `shells:
+    false` leaves it. Once it ends the tab is a shell that goes to the context, so on
+    production it is asked too, once for each context.
   - No agent has a tool for it. On Windows it can't be reached, since the page lists no pods
     there; `kubectl exec` needs no socket and the line is quoted for PowerShell too.
 - **A port of a cluster is brought here by a `kubectl port-forward` of the app's own**
