@@ -581,11 +581,16 @@ fn a_quit_says_which_init_ends_with_it(cx: &mut TestAppContext) {
         });
         let mut inside = VisualTestContext::from_window(window.into(), cx);
         inside.update(|window, cx| window.dispatch_action(line.unwrap(), cx));
-        until("it is asked", cx, |cx| cx.has_pending_prompt());
+        until("it is asked", cx, |cx| {
+            assert!(window.update(cx, |_, _, _| ()).is_ok(), "its window is gone");
+            cx.has_pending_prompt()
+        });
         let (title, detail) = cx.pending_prompt().unwrap();
         assert_eq!(title, "Quit Overterm?");
         cx.simulate_prompt_answer("Cancel");
-        until("the app stays", cx, |cx| !cx.has_pending_prompt());
+        // It hears of that only now. While it asks, another press is none.
+        cx.run_until_parked();
+        assert!(!cx.has_pending_prompt(), "the app stays");
         detail
     };
     let detail = quits(cx);
