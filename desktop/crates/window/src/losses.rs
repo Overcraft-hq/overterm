@@ -65,12 +65,17 @@ pub enum Then {
     Stays,
     /// It goes once this is done. What there is to ask by then is asked first.
     GoesAfter(Ends),
+    /// The same, for a yes with something to tick over the window: these are the words of
+    /// each, and what is done hears which of them the person ticked.
+    GoesWith(Vec<String>, Ticked),
     /// It stays, and something is done so that it can go: once that is over the person is
     /// asked this. None where there is nothing to ask any more.
     Ends(Ends),
 }
 
 pub type Ends = Box<dyn FnOnce(&mut App) -> Task<Option<Losing>>>;
+
+pub type Ticked = Box<dyn FnOnce(Vec<usize>, &mut App) -> Task<Option<Losing>>>;
 
 /// Asked at each close, in the interface's thread: what takes its time belongs in the task.
 type Looks = Rc<dyn Fn(&Going, &mut App) -> Task<Option<Losses>>>;
@@ -205,14 +210,16 @@ pub(crate) async fn may_lose(
                 }
                 return None;
             }
-            Some(Then::Stays) | None => return None,
+            // Made into the one above with its answer.
+            Some(Then::GoesWith(..) | Then::Stays) | None => return None,
         }
     }
     Some(there)
 }
 
 async fn put(losing: Losing, cx: &mut AsyncWindowContext) -> Option<Then> {
-    if losing.is_destructive && losing.answers.len() == 2 {
+    let has_ticks = matches!(losing.answers.first(), Some((_, Then::GoesWith(..))));
+    if (losing.is_destructive || has_ticks) && losing.answers.len() == 2 {
         return put_over(losing, cx).await;
     }
     let (words, mut then): (Vec<_>, Vec<_>) = losing.answers.into_iter().unzip();
@@ -220,25 +227,35 @@ async fn put(losing: Losing, cx: &mut AsyncWindowContext) -> Option<Then> {
     (answer < then.len()).then(|| then.swap_remove(answer))
 }
 
-/// Over the window. The system's own box always gives its first button to Return.
+/// Over the window. The system's own box always gives its first button to Return, and has
+/// nothing to tick.
 async fn put_over(losing: Losing, cx: &mut AsyncWindowContext) -> Option<Then> {
     let mut answers = losing.answers.into_iter();
     let ((yes, goes), (no, stays)) = (answers.next()?, answers.next()?);
+    let (ticks, with) = match goes {
+        Then::GoesWith(ticks, with) => (ticks, Ok(with)),
+        goes => (Vec::new(), Err(goes)),
+    };
     let asks = Confirmation {
         title: losing.title.into(),
+        ticks: ticks.into_iter().map(Into::into).collect(),
         lines: losing.detail.lines().map(|it| it.to_owned().into()).collect(),
         button: yes.into(),
         refusal: Some(no.into()),
-        is_destructive: true,
+        is_destructive: losing.is_destructive,
         ..Confirmation::default()
     };
     let (says, answer) = oneshot::channel();
-    let answered = move |yes, _: &mut Window, _: &mut App| {
-        let _ = says.send(yes);
+    let answered = move |ticked, _: &mut Window, _: &mut App| {
+        let _ = says.send(ticked);
     };
     let front = cx.window_handle().downcast::<Workspace>()?;
-    front.update(cx, |it, window, cx| it.confirm(asks, answered, window, cx)).ok()?;
-    Some(if answer.await.ok()? { goes } else { stays })
+    front.update(cx, |it, window, cx| it.confirm_ticked(asks, answered, window, cx)).ok()?;
+    let Some(ticked) = answer.await.ok()? else { return Some(stays) };
+    Some(match with {
+        Ok(with) => Then::GoesAfter(Box::new(move |cx| with(ticked, cx))),
+        Err(goes) => goes,
+    })
 }
 
 /// In the window that was asked, or in another where that is gone.

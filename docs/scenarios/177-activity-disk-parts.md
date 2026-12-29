@@ -5,7 +5,7 @@ nine Swift scenarios as they word it. This one says of each part how the Rust ap
 by reading both: a line for what is asked together, and the test that holds it. How the lists
 here are read: [README](README.md).
 
-Lines: there 42 · there otherwise 4 · missing 10 · not yet 1 · left out 0 · dropped 0
+Lines: there 43 · there otherwise 4 · missing 9 · not yet 1 · left out 0 · dropped 0
 
 | Here | Means |
 |---|---|
@@ -75,7 +75,7 @@ in the window uses it.
 |  | there | Suspend and Resume, in the background, a lower priority; what is stopped here asked about at the end | `activity-page src/tests/verbs.rs::what_is_suspended_here_is_resumed_here`, `activity-page src/tests/verbs.rs::a_priority_is_lowered`, `activity-page src/tests/errands.rs::the_last_window_asks_about_what_is_stopped` |
 |  | there | Free a port: a process, a launchd job, AirPlay | `activity-page src/tests/verbs.rs::a_port_is_freed_by_its_holder`, `activity-page src/tests/errands.rs::a_launchd_service_is_stopped_by_its_command`, `activity-page src/tests/errands.rs::air_play_is_turned_off_in_the_settings` |
 |  | there otherwise | a terraform that writes | only ever interrupted, here too where it is several levels down: `activity-page src/tests/verbs.rs::a_change_of_terraforms_is_interrupted` |
-| Around a tab | missing | closing a tab, a window or the app lists what would keep running, each to be stopped or left | the core has the list: `activity src/survivors/tests.rs::what_keeps_running_is_told_from_what_the_shell_decides`; the close asks without it |
+| Around a tab | there | closing a tab, a window or the app lists what would keep running, each to be stopped or left | `activity-page src/tests/leaving.rs::what_goes_on_is_named_before_a_quit`, `activity-page src/tests/leaving.rs::what_is_ticked_is_stopped_with_it`, `activity-page src/tests/leaving.rs::what_isnt_ticked_is_kept` |
 |  | there | a worktree's removal names what works in it | `app src/tasks/tests/shown.rs::a_worktree_goes_only_with_what_was_said`, `activity src/inside.rs::what_works_in_a_folder_or_has_a_file_open_there_is_found` |
 |  | there | a port in a pane's bar: opened, copied, freed | `activity-page src/tests/pills.rs::a_port_is_freed_from_its_bar`, `activity-page src/tests/pills.rs::the_tab_in_front_is_read_while_it_is_seen` |
 |  | there | the switcher over any tab; other views lead here | `activity-page src/tests/switcher.rs::a_port_is_freed_without_the_page`, `activity-page src/tests/switcher.rs::it_goes_to_a_port_and_to_a_process`, `activity-page src/tests/links.rs::a_tab_is_all_that_is_listed`, `activity-page src/tests/links.rs::a_port_is_waited_for_until_a_key` |

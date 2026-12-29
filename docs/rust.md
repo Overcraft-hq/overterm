@@ -5748,6 +5748,11 @@ has it.
   (`quitting.rs`, over the window's `would_lose`). What the person leaves stopped
   is so for that quit alone: where the app stays after all, that word is
   forgotten.
+- **What a close leaves running is said after what would be lost** (`leaving.rs`, the
+  same `would_lose`), read then and there; where no reading comes within a second,
+  nothing is said. Each has a box, none of them ticked: what is ticked is read again
+  and stopped before the close goes on, and what isn't is kept. A close asks only
+  about what goes on for certain; Terraform's writes are named without a box.
 - **`:` is `Bar` of `overterm-resource-list`**, for every page with several
   sections: the page gives it their names and hears a section and a filter.
 - **What a closed tab left is known by what the tab was** (`Panes` in `app`): each
