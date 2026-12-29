@@ -2,7 +2,11 @@
 //! type, its expiry, its length, and its value — a string's or a JSON's
 //! text, a collection's rows a page at a time. A hash's, a set's or a sorted
 //! set's rows can be found on the server (`HSCAN`/`SSCAN`/`ZSCAN … MATCH`).
-//! Delete asks first, in the console, as any statement that destroys.
+//! Its value edited in place as Swift's `RedisSlotView` edits it: a string's
+//! or a JSON's text saved (its expiry kept), a collection's value changed,
+//! added or removed, its expiry set, the key renamed (never over another).
+//! A removal asks first; the key's Delete asks in the console, as any
+//! statement that destroys. A read-only connection offers no edit.
 
 use std::sync::Arc;
 
@@ -11,11 +15,14 @@ use gpui::{
     Window, div, prelude::*, px,
 };
 use overterm_database::redis::{self, Value};
+use overterm_database::redis_edit;
 use overterm_database::redis_keys::type_label;
 use overterm_database_drivers::Opened;
 use overterm_database_redis::RedisDriver;
 use overterm_field::{Field, FieldEvent, here};
-use overterm_window::{ChromeTheme, push};
+use overterm_window::{ChromeTheme, Confirmation, push};
+
+use crate::asker::Asker;
 
 /// Rows a page brings.
 pub const PAGE: usize = 200;
@@ -33,6 +40,8 @@ pub enum KeyEvent {
     Delete(String),
     /// Read in the console (`VIEW`).
     Console(String),
+    /// Renamed: the list calls it by its new name.
+    Renamed { from: String, to: String },
 }
 
 /// A row of a collection: a hash's field and value, a list's index and
@@ -196,6 +205,22 @@ pub struct RedisKey {
     ticket: u64,
     reading: Option<Task<()>>,
     _hears: Vec<Subscription>,
+    /// The connection's name, and whether it is production.
+    connection: (String, bool),
+    asker: Asker,
+    /// A string's or a JSON's text, as edited; what was read last.
+    pub editor: Option<Entity<Field>>,
+    saved_text: String,
+    /// A string longer than it is read: shown, not edited.
+    too_long: bool,
+    /// The fields of what is being changed now.
+    pub ttl_field: Option<Entity<Field>>,
+    pub rename_field: Option<Entity<Field>>,
+    pub selected: Option<(Row, Entity<Field>)>,
+    pub adding: Option<(Entity<Field>, Option<Entity<Field>>)>,
+    pub at_head: bool,
+    editing: Option<Task<()>>,
+    edit_hears: Vec<Subscription>,
 }
 
 impl EventEmitter<KeyEvent> for RedisKey {}
@@ -223,7 +248,7 @@ impl RedisKey {
         db: i64,
         opened: Arc<Opened>,
         read_only: bool,
-        theme: ChromeTheme,
+        (theme, connection, asker): (ChromeTheme, (String, bool), Asker),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -251,6 +276,18 @@ impl RedisKey {
             ticket: 0,
             reading: None,
             _hears: hears,
+            connection,
+            asker,
+            editor: None,
+            saved_text: String::new(),
+            too_long: false,
+            ttl_field: None,
+            rename_field: None,
+            selected: None,
+            adding: None,
+            at_head: false,
+            editing: None,
+            edit_hears: Vec::new(),
         };
         key.reload(cx);
         key
@@ -299,6 +336,7 @@ impl RedisKey {
                     Ok((head, page)) => {
                         this.take(head);
                         this.take(page);
+                        this.make_editor(cx);
                     }
                     Err(why) => this.error = Some(why),
                 }
@@ -342,8 +380,16 @@ impl RedisKey {
 
     fn take(&mut self, brought: Brought) {
         match brought {
-            Brought::Head { ttl, length } => (self.ttl, self.length) = (ttl, length),
-            Brought::Text(text) => (self.text, self.has_more) = (Some(text), false),
+            Brought::Head { ttl, length } => {
+                (self.ttl, self.length) = (ttl, length);
+                self.too_long = self.kind == "string"
+                    && length
+                        .is_some_and(|it| usize::try_from(it).unwrap_or(usize::MAX) > TEXT_LIMIT);
+            }
+            Brought::Text(text) => {
+                self.saved_text.clone_from(&text);
+                (self.text, self.has_more) = (Some(text), false);
+            }
             Brought::Rows { rows, cursor, more } => {
                 // SCAN may say a member twice.
                 for row in rows {
@@ -355,6 +401,524 @@ impl RedisKey {
             }
         }
     }
+}
+
+/// A field's box, as the page draws its fields.
+fn field_box(field: &Entity<Field>, theme: &ChromeTheme) -> gpui::Div {
+    div()
+        .flex_1()
+        .min_w(px(100.0))
+        .px(px(6.0))
+        .py(px(3.0))
+        .rounded(px(4.0))
+        .border_1()
+        .border_color(theme.border)
+        .child(field.clone())
+}
+
+/// What the add form's first field is called, by type.
+fn add_label(kind: &str) -> &'static str {
+    match kind {
+        "hash" => "Field",
+        "list" => "Element",
+        "stream" => "Entry",
+        _ => "Member",
+    }
+}
+
+impl RedisKey {
+    /// Whether it may be changed here.
+    pub fn edits(&self) -> bool {
+        !self.read_only
+    }
+
+    /// A string's or a JSON's text in a field to edit, once read.
+    fn make_editor(&mut self, cx: &mut Context<Self>) {
+        self.editor = None;
+        let Some(text) = self.text.clone() else { return };
+        if self.read_only || self.too_long {
+            return;
+        }
+        let field = cx.new(|cx| {
+            let mut field = Field::area("Its value", 6, 30, cx);
+            field.set_text(&text, cx);
+            field
+        });
+        self.edit_hears.push(cx.subscribe(
+            &field,
+            |_, field, event: &FieldEvent, cx| match event {
+                FieldEvent::Changed => cx.notify(),
+                said => crate::history::clipboard(&field, said, cx),
+            },
+        ));
+        self.editor = Some(field);
+    }
+
+    fn field(
+        &mut self,
+        placeholder: &str,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        entered: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+    ) -> Entity<Field> {
+        let field = cx.new(|cx| {
+            let mut field = Field::new(placeholder.to_owned(), cx);
+            field.set_text(text, cx);
+            field.select_all(cx);
+            field
+        });
+        self.edit_hears.push(here::subscribe(
+            &field,
+            window,
+            cx,
+            move |this, field, event, _, cx| match event {
+                FieldEvent::Entered(_) => entered(this, cx),
+                FieldEvent::Escaped => this.leave_edits(cx),
+                FieldEvent::Changed => cx.notify(),
+                said => crate::history::clipboard(field, said, cx),
+            },
+        ));
+        let focus = gpui::Focusable::focus_handle(field.read(cx), cx);
+        window.focus(&focus, cx);
+        field
+    }
+
+    /// Whatever field is open, closed.
+    pub fn leave_edits(&mut self, cx: &mut Context<Self>) {
+        (self.ttl_field, self.rename_field, self.selected, self.adding) = (None, None, None, None);
+        cx.notify();
+    }
+
+    /// Commands run in one pipeline on the key's database; the first error
+    /// is the edit's, else `then`.
+    fn run(
+        &mut self,
+        commands: Vec<Vec<String>>,
+        then: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        if self.read_only {
+            self.error = Some("This connection only reads.".into());
+            return cx.notify();
+        }
+        let (opened, db) = (self.opened.clone(), self.db);
+        let work = cx.background_spawn(async move {
+            let driver = driver(&opened)?;
+            let replies = driver.pipeline(commands, Some(db)).await.map_err(|it| it.to_string())?;
+            for reply in replies {
+                if let Value::Error(message) = reply {
+                    return Err(message);
+                }
+            }
+            Ok(())
+        });
+        self.editing = Some(cx.spawn(async move |this, cx| {
+            let answer = work.await;
+            let _ = this.update(cx, |this, cx| {
+                this.editing = None;
+                match answer {
+                    Ok(()) => {
+                        this.error = None;
+                        then(this, cx);
+                    }
+                    Err(why) => this.error = Some(why),
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    /// The text as edited, saved.
+    pub fn save_text(&mut self, cx: &mut Context<Self>) {
+        let Some(editor) = &self.editor else { return };
+        let text = editor.read(cx).text().to_owned();
+        match redis_edit::save_text(&self.kind, &self.name, &text) {
+            Err(why) => {
+                self.error = Some(why);
+                cx.notify();
+            }
+            Ok(command) => self.run(
+                vec![command],
+                move |this, _| {
+                    this.length = i64::try_from(text.len()).ok();
+                    this.saved_text.clone_from(&text);
+                    this.text = Some(text);
+                },
+                cx,
+            ),
+        }
+    }
+
+    /// The text as it was read last, back in the field.
+    pub fn revert_text(&mut self, cx: &mut Context<Self>) {
+        let saved = self.saved_text.clone();
+        if let Some(editor) = &self.editor {
+            editor.update(cx, |it, cx| it.set_text(&saved, cx));
+        }
+        cx.notify();
+    }
+
+    fn is_edited(&self, cx: &gpui::App) -> bool {
+        self.editor.as_ref().is_some_and(|it| it.read(cx).text() != self.saved_text)
+    }
+
+    pub fn begin_ttl(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave_edits(cx);
+        let now = self.ttl.filter(|it| *it >= 0).map(|it| it.to_string()).unwrap_or_default();
+        self.ttl_field = Some(self.field("Seconds", &now, window, cx, |this, cx| {
+            let typed = this.ttl_field.as_ref().map(|it| it.read(cx).text().trim().to_owned());
+            if let Some(seconds) = typed.and_then(|it| it.parse::<i64>().ok()).filter(|it| *it > 0)
+            {
+                this.set_ttl(seconds, cx);
+            }
+        }));
+        cx.notify();
+    }
+
+    /// Its expiry in `seconds`; -1 none.
+    pub fn set_ttl(&mut self, seconds: i64, cx: &mut Context<Self>) {
+        let command = redis_edit::ttl(&self.name, seconds);
+        self.run(
+            vec![command],
+            move |this, _| {
+                this.ttl = Some(if seconds < 0 { -1 } else { seconds });
+                this.ttl_field = None;
+            },
+            cx,
+        );
+    }
+
+    pub fn begin_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave_edits(cx);
+        let name = self.name.clone();
+        self.rename_field = Some(self.field("New name", &name, window, cx, |this, cx| {
+            let typed = this.rename_field.as_ref().map(|it| it.read(cx).text().to_owned());
+            if let Some(name) = typed {
+                this.rename(name, cx);
+            }
+        }));
+        cx.notify();
+    }
+
+    /// RENAMENX: never over a key that is there.
+    pub fn rename(&mut self, to: String, cx: &mut Context<Self>) {
+        if self.read_only || to.is_empty() || to == self.name {
+            return;
+        }
+        let (opened, db, from) = (self.opened.clone(), self.db, self.name.clone());
+        let asked = (from.clone(), to.clone());
+        let work = cx.background_spawn(async move {
+            let driver = driver(&opened)?;
+            let words = vec!["RENAMENX".to_owned(), asked.0, asked.1];
+            driver.command(words, Some(db)).await.map_err(|it| it.to_string())
+        });
+        self.editing = Some(cx.spawn(async move |this, cx| {
+            let answer = work.await;
+            let _ = this.update(cx, |this, cx| {
+                this.editing = None;
+                match answer {
+                    Ok(Value::Error(message)) | Err(message) => this.error = Some(message),
+                    Ok(Value::Integer(0)) => {
+                        this.error = Some(format!("There is already a key “{to}”."));
+                    }
+                    Ok(_) => {
+                        this.error = None;
+                        this.rename_field = None;
+                        this.name.clone_from(&to);
+                        cx.emit(KeyEvent::Renamed { from, to });
+                    }
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    /// A row chosen: its value in a field to change, its Delete beside it.
+    pub fn select(&mut self, row: Row, window: &mut Window, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
+        self.leave_edits(cx);
+        let value = if self.kind == "set" {
+            row.cells.first().cloned().unwrap_or_default()
+        } else {
+            row.cells.last().cloned().unwrap_or_default()
+        };
+        let field = self.field("Its value", &value, window, cx, |this, cx| this.save_row(cx));
+        self.selected = Some((row, field));
+        cx.notify();
+    }
+
+    /// The chosen row's value, as edited, saved.
+    pub fn save_row(&mut self, cx: &mut Context<Self>) {
+        let Some((row, field)) = &self.selected else { return };
+        let (row, value) = (row.clone(), field.read(cx).text().to_owned());
+        let first = row.cells.first().cloned().unwrap_or_default();
+        match redis_edit::update(&self.kind, &self.name, &first, &value) {
+            Err(why) => {
+                self.error = Some(why);
+                cx.notify();
+            }
+            Ok(commands) => self.run(
+                commands,
+                move |this, _| {
+                    if let Some(kept) = this.rows.iter_mut().find(|it| **it == row) {
+                        if this.kind == "set" {
+                            *kept = Row { id: value.clone(), cells: vec![value] };
+                        } else if let Some(last) = kept.cells.last_mut() {
+                            *last = value;
+                        }
+                    }
+                    this.selected = None;
+                },
+                cx,
+            ),
+        }
+    }
+
+    /// A row removed, asked first; on production the key's name typed.
+    pub fn remove(&mut self, row: Row, cx: &mut Context<Self>) {
+        let first = row.cells.first().cloned().unwrap_or_default();
+        let mark = format!("__overterm_removed_{}__", uuid_like());
+        let Some(commands) = redis_edit::remove(&self.kind, &self.name, &first, &mark) else {
+            return;
+        };
+        let (connection, production) = self.connection.clone();
+        let confirmation = Confirmation {
+            title: redis_edit::removal_title(&self.kind, &first).into(),
+            scope: Some(if production {
+                format!("Production · {connection}").into()
+            } else {
+                connection.clone().into()
+            }),
+            is_grave: production,
+            lines: vec![format!("From {}. This can't be undone.", self.name).into()],
+            typed: production.then(|| self.name.clone().into()),
+            button: "Delete".into(),
+            is_destructive: true,
+            ..Confirmation::default()
+        };
+        self.asker.clone().ask(
+            confirmation,
+            move |this: &mut Self, cx| {
+                let is_list = this.kind == "list";
+                this.run(
+                    commands,
+                    move |this, cx| {
+                        this.selected = None;
+                        if is_list {
+                            this.reload(cx);
+                        } else {
+                            this.rows.retain(|it| *it != row);
+                            this.length = this.length.map(|it| (it - 1).max(0));
+                        }
+                    },
+                    cx,
+                );
+            },
+            cx,
+        );
+    }
+
+    /// The add form: a field and, for a hash or a sorted set, its value or score.
+    pub fn begin_add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave_edits(cx);
+        let kind = self.kind.clone();
+        let first_label = match kind.as_str() {
+            "stream" => "field value — a pair a line",
+            other => add_label(other),
+        };
+        let first = self.field(first_label, "", window, cx, |this, cx| this.add(cx));
+        let second = match kind.as_str() {
+            "hash" => Some(self.field("Value", "", window, cx, |this, cx| this.add(cx))),
+            "zset" => Some(self.field("Score", "", window, cx, |this, cx| this.add(cx))),
+            _ => None,
+        };
+        let focus = gpui::Focusable::focus_handle(first.read(cx), cx);
+        window.focus(&focus, cx);
+        self.adding = Some((first, second));
+        cx.notify();
+    }
+
+    /// What the add form holds, added; the key read again.
+    pub fn add(&mut self, cx: &mut Context<Self>) {
+        let Some((first, second)) = &self.adding else { return };
+        let first = first.read(cx).text().to_owned();
+        let values = match (&second, self.kind.as_str()) {
+            (Some(second), _) => vec![first, second.read(cx).text().to_owned()],
+            (None, "stream") => {
+                let values = redis_edit::stream_values(&first);
+                if values.is_empty() {
+                    self.error = Some("An entry needs a `field value` line.".into());
+                    return cx.notify();
+                }
+                values
+            }
+            (None, _) => vec![first],
+        };
+        match redis_edit::add(&self.kind, &self.name, &values, self.at_head) {
+            Err(why) => {
+                self.error = Some(why);
+                cx.notify();
+            }
+            Ok(command) => self.run(
+                vec![command],
+                |this, cx| {
+                    this.adding = None;
+                    this.reload(cx);
+                },
+                cx,
+            ),
+        }
+    }
+
+    fn edits_view(&self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+        let theme = self.theme;
+        let mut out = Vec::new();
+        let row = |title: String, field: &Entity<Field>| {
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(6.0))
+                .child(div().text_color(theme.text3).child(title))
+                .child(field_box(field, &theme))
+        };
+        if let Some(field) = &self.rename_field {
+            out.push(
+                row("Rename to".into(), field)
+                    .child(
+                        push("Rename", false, &theme)
+                            .debug_selector(|| "rename the key".into())
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let typed = this
+                                    .rename_field
+                                    .as_ref()
+                                    .map(|it| it.read(cx).text().to_owned());
+                                if let Some(name) = typed {
+                                    this.rename(name, cx);
+                                }
+                            })),
+                    )
+                    .child(
+                        push("Cancel", false, &theme)
+                            .on_click(cx.listener(|this, _, _, cx| this.leave_edits(cx))),
+                    )
+                    .into_any_element(),
+            );
+        }
+        if let Some(field) = &self.ttl_field {
+            out.push(
+                row("Time to live, seconds".into(), field)
+                    .child(
+                        push("Set", false, &theme)
+                            .debug_selector(|| "set the ttl".into())
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let typed = this
+                                    .ttl_field
+                                    .as_ref()
+                                    .map(|it| it.read(cx).text().trim().to_owned());
+                                if let Some(seconds) =
+                                    typed.and_then(|it| it.parse::<i64>().ok()).filter(|it| *it > 0)
+                                {
+                                    this.set_ttl(seconds, cx);
+                                }
+                            })),
+                    )
+                    .child(
+                        push("No Expiry", false, &theme)
+                            .debug_selector(|| "no expiry".into())
+                            .on_click(cx.listener(|this, _, _, cx| this.set_ttl(-1, cx))),
+                    )
+                    .child(
+                        push("Cancel", false, &theme)
+                            .on_click(cx.listener(|this, _, _, cx| this.leave_edits(cx))),
+                    )
+                    .into_any_element(),
+            );
+        }
+        if let Some((first, second)) = &self.adding {
+            let mut line = row(format!("New {}", add_label(&self.kind).to_lowercase()), first);
+            if let Some(second) = second {
+                line = line.child(field_box(second, &theme));
+            }
+            if self.kind == "list" {
+                let at_head = self.at_head;
+                line = line
+                    .child(push("To the tail", !at_head, &theme).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            this.at_head = false;
+                            cx.notify();
+                        },
+                    )))
+                    .child(push("To the head", at_head, &theme).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            this.at_head = true;
+                            cx.notify();
+                        },
+                    )));
+            }
+            out.push(
+                line.child(
+                    push("Add", false, &theme)
+                        .debug_selector(|| "add the value".into())
+                        .on_click(cx.listener(|this, _, _, cx| this.add(cx))),
+                )
+                .child(
+                    push("Cancel", false, &theme)
+                        .on_click(cx.listener(|this, _, _, cx| this.leave_edits(cx))),
+                )
+                .into_any_element(),
+            );
+        }
+        if let Some((chosen, field)) = &self.selected {
+            let first = chosen.cells.first().cloned().unwrap_or_default();
+            let title = match self.kind.as_str() {
+                "hash" => format!("Field “{first}”"),
+                "list" => format!("Element {first}"),
+                "zset" => format!("Score of “{first}”"),
+                "stream" => format!("Entry {first}"),
+                _ => "Member".to_owned(),
+            };
+            let mut line = row(title, field);
+            if self.kind != "stream" {
+                line = line.child(
+                    push("Save", false, &theme)
+                        .debug_selector(|| "save the value".into())
+                        .on_click(cx.listener(|this, _, _, cx| this.save_row(cx))),
+                );
+            }
+            let removed = chosen.clone();
+            out.push(
+                line.child(
+                    push("Delete…", false, &theme)
+                        .debug_selector(|| "delete the value".into())
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.remove(removed.clone(), cx)),
+                        ),
+                )
+                .child(
+                    push("Cancel", false, &theme)
+                        .on_click(cx.listener(|this, _, _, cx| this.leave_edits(cx))),
+                )
+                .into_any_element(),
+            );
+        }
+        out
+    }
+}
+
+/// A mark no element holds: the time and a counter, unique in this process.
+fn uuid_like() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |it| it.as_nanos());
+    format!("{now:x}_{}", NEXT.fetch_add(1, Ordering::Relaxed))
 }
 
 /// One page of a key, as its type reads.
@@ -446,57 +1010,136 @@ impl Render for RedisKey {
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(KeyEvent::Delete(name.clone()))))
         });
         let name = self.name.clone();
-        let bar =
+        let bar = div()
+            .flex()
+            .flex_none()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                push("← Keys", false, &theme)
+                    .debug_selector(|| "back to the keys".into())
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(KeyEvent::Back))),
+            )
+            .child(
+                div()
+                    .px(px(5.0))
+                    .rounded(px(3.0))
+                    .bg(theme.row_selected)
+                    .text_color(theme.accent_text)
+                    .child(type_label(&self.kind)),
+            )
+            .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(self.name.clone()))
+            .child(div().text_color(theme.text3).child(ttl))
+            .children(length.map(|it| div().text_color(theme.text3).child(it)))
+            .child(div().flex_1())
+            .when(self.edits(), |it| {
+                it.child(
+                    push("Set TTL…", false, &theme)
+                        .debug_selector(|| "edit the ttl".into())
+                        .on_click(cx.listener(|this, _, window, cx| this.begin_ttl(window, cx))),
+                )
+                .child(
+                    push("Rename…", false, &theme)
+                        .debug_selector(|| "begin renaming the key".into())
+                        .on_click(cx.listener(|this, _, window, cx| this.begin_rename(window, cx))),
+                )
+            })
+            .child(
+                push("Refresh", false, &theme)
+                    .debug_selector(|| "read the key again".into())
+                    .on_click(cx.listener(|this, _, _, cx| this.reload(cx))),
+            )
+            .child(
+                push("Read in Console", false, &theme).on_click(
+                    cx.listener(move |_, _, _, cx| cx.emit(KeyEvent::Console(name.clone()))),
+                ),
+            )
+            .children(delete);
+        let finds = matches!(self.kind.as_str(), "hash" | "set" | "zset");
+        let adds = self.edits() && !columns(&self.kind).is_empty();
+        let filter = (finds || adds).then(|| {
             div()
                 .flex()
-                .flex_none()
-                .flex_wrap()
                 .items_center()
-                .gap(px(8.0))
-                .child(
-                    push("← Keys", false, &theme)
-                        .debug_selector(|| "back to the keys".into())
-                        .on_click(cx.listener(|_, _, _, cx| cx.emit(KeyEvent::Back))),
-                )
-                .child(
-                    div()
-                        .px(px(5.0))
-                        .rounded(px(3.0))
-                        .bg(theme.row_selected)
-                        .text_color(theme.accent_text)
-                        .child(type_label(&self.kind)),
-                )
-                .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(self.name.clone()))
-                .child(div().text_color(theme.text3).child(ttl))
-                .children(length.map(|it| div().text_color(theme.text3).child(it)))
-                .child(div().flex_1())
-                .child(
-                    push("Refresh", false, &theme)
-                        .debug_selector(|| "read the key again".into())
-                        .on_click(cx.listener(|this, _, _, cx| this.reload(cx))),
-                )
-                .child(push("Read in Console", false, &theme).on_click(
-                    cx.listener(move |_, _, _, cx| cx.emit(KeyEvent::Console(name.clone()))),
-                ))
-                .children(delete);
-        let finds = matches!(self.kind.as_str(), "hash" | "set" | "zset");
-        let filter = finds.then(|| {
-            div()
-                .w(px(260.0))
-                .px(px(6.0))
-                .py(px(3.0))
-                .rounded(px(4.0))
-                .border_1()
-                .border_color(theme.border)
-                .child(self.filter.clone())
+                .gap(px(6.0))
+                .when(finds, |it| {
+                    it.child(
+                        div()
+                            .w(px(260.0))
+                            .px(px(6.0))
+                            .py(px(3.0))
+                            .rounded(px(4.0))
+                            .border_1()
+                            .border_color(theme.border)
+                            .child(self.filter.clone()),
+                    )
+                })
+                .when(adds, |it| {
+                    it.child(
+                        push(format!("Add {}…", add_label(&self.kind)), false, &theme)
+                            .debug_selector(|| "begin adding a value".into())
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.begin_add(window, cx)),
+                            ),
+                    )
+                })
         });
+        let edits = self.edits_view(cx);
         let said = if self.is_reading() {
             Some(("Reading…".to_owned(), false))
         } else {
             self.error.clone().map(|it| (it, true))
         };
-        let body = match &self.text {
-            Some(text) => div()
+        let body = match (&self.text, &self.editor) {
+            (Some(_), Some(editor)) => {
+                let edited = self.is_edited(cx);
+                div()
+                    .id("key text")
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.0))
+                    .child(
+                        div()
+                            .id("key editor")
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .p(px(6.0))
+                            .rounded(px(4.0))
+                            .border_1()
+                            .border_color(theme.border)
+                            .font_family("monospace")
+                            .child(editor.clone()),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .gap(px(6.0))
+                            .child(div().flex_1())
+                            .when(edited, |it| {
+                                it.child(
+                                    push("Revert", false, &theme)
+                                        .debug_selector(|| "revert the value".into())
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| this.revert_text(cx)),
+                                        ),
+                                )
+                            })
+                            .child(
+                                push("Save", edited, &theme)
+                                    .debug_selector(|| "save the text".into())
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        if this.is_edited(cx) {
+                                            this.save_text(cx);
+                                        }
+                                    })),
+                            ),
+                    )
+            }
+            (Some(text), None) => div()
                 .id("key text")
                 .flex_1()
                 .min_h_0()
@@ -507,19 +1150,28 @@ impl Render for RedisKey {
                 .border_color(theme.border)
                 .font_family("monospace")
                 .child(text.clone()),
-            None => {
+            (None, _) => {
                 let heads = columns(&self.kind).iter().map(|it| {
                     div().flex_1().min_w_0().text_color(theme.text3).child(SharedString::from(*it))
                 });
                 let rows = self.rows.iter().enumerate().map(|(at, row)| {
+                    let chosen = self.selected.as_ref().is_some_and(|(it, _)| it == row);
+                    let picked = row.clone();
                     div()
                         .id(("member", at))
+                        .debug_selector(move || format!("member {at}"))
                         .flex()
                         .gap(px(8.0))
                         .px(px(6.0))
                         .py(px(2.0))
                         .rounded(px(4.0))
+                        .when(chosen, |it| it.bg(theme.row_selected))
                         .hover(|it| it.bg(theme.row_hovered))
+                        .when(self.edits(), |it| {
+                            it.cursor_pointer().on_click(cx.listener(move |this, _, window, cx| {
+                                this.select(picked.clone(), window, cx);
+                            }))
+                        })
                         .children(row.cells.iter().map(|cell| {
                             div()
                                 .flex_1()
@@ -559,6 +1211,15 @@ impl Render for RedisKey {
             .p(px(10.0))
             .child(bar)
             .children(filter)
+            // An id of their own: their Delete… and Cancel aren't the bar's.
+            .child(div().id("key edits").flex().flex_col().gap(px(6.0)).children(edits))
+            .when(self.too_long, |it| {
+                it.child(
+                    div()
+                        .text_color(theme.text3)
+                        .child("The value's first 512 KB — too long to edit here."),
+                )
+            })
             .children(said.map(|(words, failed)| {
                 div().text_color(if failed { theme.orange_text } else { theme.text3 }).child(words)
             }))

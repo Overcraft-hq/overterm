@@ -13,9 +13,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use gpui::{
-    AnyWindowHandle, AppContext as _, Context, Entity, Focusable as _, Image, ImageFormat,
-    PathPromptOptions, Render, SharedString, Subscription, Task, WeakEntity, Window, div, img,
-    prelude::*, px,
+    AppContext as _, Context, Entity, Focusable as _, Image, ImageFormat, PathPromptOptions,
+    Render, SharedString, Subscription, Task, Window, div, img, prelude::*, px,
 };
 use overterm_database::file_preview::{self, Kind as FileKind, Preview};
 use overterm_database::storage_copy;
@@ -23,7 +22,7 @@ use overterm_database_drivers::Opened;
 use overterm_database_http::storage::{Bucket, Listing, Metadata, Storage};
 use overterm_field::{Field, FieldEvent, here};
 use overterm_net::Cancel;
-use overterm_window::{ChromeTheme, Confirmation, Workspace, push};
+use overterm_window::{ChromeTheme, Confirmation, push};
 
 use crate::storage_ask;
 
@@ -49,12 +48,7 @@ pub enum Shown {
     Failed(String),
 }
 
-/// Where the view's questions are asked: its window.
-#[derive(Clone)]
-pub struct Asker {
-    pub workspace: WeakEntity<Workspace>,
-    pub handle: AnyWindowHandle,
-}
+pub use crate::asker::Asker;
 
 /// What a name is being given for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -621,19 +615,7 @@ impl StorageView {
         then: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {
-        let view = cx.weak_entity();
-        let answered = move |yes: bool, _: &mut Window, cx: &mut gpui::App| {
-            if yes {
-                let _ = view.update(cx, |it, cx| then(it, cx));
-            }
-        };
-        let Asker { workspace, handle } = self.asker.clone();
-        cx.defer(move |cx| {
-            let _ = handle.update(cx, |_, window, cx| {
-                let _ =
-                    workspace.update(cx, |it, cx| it.confirm(confirmation, answered, window, cx));
-            });
-        });
+        self.asker.clone().ask(confirmation, then, cx);
     }
 
     /// A write on the background, then what it said, the folder read again.
