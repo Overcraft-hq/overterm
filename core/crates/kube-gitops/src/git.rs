@@ -50,6 +50,11 @@ impl Commit {
     pub fn verify(&self) -> Vec<String> {
         verify(self)
     }
+
+    /// Seven digits of it, as a person reads one.
+    pub fn short(&self) -> &str {
+        &self.0[..7]
+    }
 }
 
 impl fmt::Display for Commit {
@@ -163,6 +168,35 @@ pub fn heads() -> Vec<String> {
 /// Asks git which branch is checked out: it isn't well where that is none.
 pub fn branch() -> Vec<String> {
     ["symbolic-ref", "--quiet", "--short", "HEAD"].map(Into::into).into()
+}
+
+/// Asks git which commit is checked out; [`Found::of`] reads what comes back. There is none
+/// before the first one is made.
+pub fn head() -> Vec<String> {
+    git(["rev-parse", "--verify", NO_MORE, "HEAD^{commit}"])
+}
+
+/// Asks git for its branches and tags, and where each is: what moves when somebody fetches.
+pub fn refs() -> Vec<String> {
+    let format = "--format=%(objectname) %(refname)";
+    ["for-each-ref", format, "refs/heads", "refs/remotes", "refs/tags"].map(Into::into).into()
+}
+
+/// Asks git for how many commits `from` hasn't, of those that `to` was made from.
+pub fn behind(from: &Commit, to: &Commit) -> Vec<String> {
+    git(["rev-list", "--count", NO_MORE, &format!("{from}..{to}"), "--"])
+}
+
+/// Asks git for how many commits only the one was made from, and how many only the other;
+/// [`sides`] reads what comes back.
+pub fn apart(one: &Commit, other: &Commit) -> Vec<String> {
+    git(["rev-list", "--left-right", "--count", NO_MORE, &format!("{one}...{other}"), "--"])
+}
+
+/// What [`apart`] asked for.
+pub fn sides(output: &str) -> Option<(usize, usize)> {
+    let (one, other) = output.trim().split_once('\t')?;
+    Some((one.parse().ok()?, other.parse().ok()?))
 }
 
 /// The checkout at `root`, by what [`remotes`], [`heads`] and [`branch`] came to. Of an

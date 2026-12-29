@@ -249,6 +249,7 @@ fn the_panel_of_a_checkout() {
             checkout: Checkout { root: checkout.into(), remotes: Vec::new(), branch: None },
             manifests: Manifests::default(),
             guess,
+            stands: None,
             unlisted: None,
         };
         let made = Rc::new(RefCell::new(None));

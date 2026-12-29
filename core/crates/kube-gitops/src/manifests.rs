@@ -363,6 +363,34 @@ fn documents(text: &str) -> Result<Vec<Document>, ScanError> {
     }
 }
 
+/// The `resources` and `components` of a kustomization. `None` for what is no YAML.
+pub(crate) fn named_by_kustomization(text: &str) -> Option<Vec<String>> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut events = Events(Parser::new_from_str(text));
+    loop {
+        match events.next().ok()? {
+            Event::DocumentStart(_) => break,
+            Event::StreamEnd => return Some(Vec::new()),
+            _ => {}
+        }
+    }
+    let mut names = Vec::new();
+    let root = events.next().ok()?;
+    let read = events.fields(root, |events, key, value| {
+        let is_list = matches!(value, Event::SequenceStart(..));
+        if !is_list || !matches!(key, "resources" | "components") {
+            return events.value(value).map(drop);
+        }
+        loop {
+            match events.next()? {
+                Event::SequenceEnd | Event::StreamEnd => return Ok(()),
+                name => names.extend(events.value(name)?.text(&mut false)),
+            }
+        }
+    });
+    read.ok().map(|_| names)
+}
+
 /// A value as far as it is of interest.
 enum Value {
     Text(String),

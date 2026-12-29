@@ -4230,8 +4230,26 @@ their pods in one namespace of one context, and what deploys them.
   where the marks can't be read. What a mark names is asked for all the same.
 - **A press opens it on the page** (`going`): the page goes to the context and namespace, and
   on to the object once it is known what the cluster serves.
-- **It changes nothing in a cluster.** Swift's verbs of the panel, its line on whether this
-  branch has reached the cluster, and Run Locally aren't here yet.
+- **Has this branch got there?** (`kube-gitops`' `reach`, `rail::reach`) Of an Application, a
+  Kustomization or a HelmRelease whose manifests are the repository's own, it says what is
+  *applied*, and how far that is behind the branch it follows and what is checked out. What
+  Flux tried and failed at, and what was only fetched, stand beside it as such. The changed
+  files are those under its own paths: its path, `manifest-generate-paths`, and what its
+  kustomization names, one level deep. A press opens them as a review, or all that isn't
+  deployed.
+  - *The checkout's git answers, off the main thread, by `kube-gitops`' commands alone*, which
+    take only checked commits, refs and paths. **Nothing is fetched**: a clone that has only
+    some of its objects is kept from getting the rest (`GIT_NO_LAZY_FETCH`, and no protocol
+    allowed for a git that doesn't know that).
+  - *An answer is kept by what git reads* (`Asks`, `Stands`): the revisions, the paths, HEAD and
+    where every branch and tag is. How the object is and why it failed is said anew without
+    git. Once a minute the panel looks whether HEAD or a branch moved, and only then reads the
+    checkout again. An edit of a kustomization that isn't committed waits for that.
+  - *Not as in Swift*: a branch that nobody here knows (no `origin/HEAD`) isn't taken for
+    `main`; an OCI tag isn't looked for as a branch; no more than 50 objects are held against a
+    checkout; Follow, and the commits handed to an agent, aren't here yet.
+- **It changes nothing in a cluster.** Swift's verbs of the panel, its line on the commit that
+  an image was built from, and Run Locally aren't here yet.
 
 ### What an agent may read (`overterm-kube-agents`)
 

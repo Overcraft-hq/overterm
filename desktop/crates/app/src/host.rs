@@ -310,6 +310,9 @@ impl Host for Editing {
             });
         let kubernetes = Kubernetes::new(self.clusters.clone(), types, window, cx);
         let kubernetes_rail = KubernetesRail::new(&kubernetes, &self.launch.processes, cx);
+        let reviews = review.clone();
+        kubernetes_rail
+            .on_review(move |root, source, window, cx| reviews.open(root, source, window, cx), cx);
         let home = self.launch.platform.folders().path(Folder::Home).to_owned();
         let types: overterm_docker_page::Types = Rc::new(move |workspace, typed, window, cx| {
             let folder = typed.folder.unwrap_or_else(|| home.clone());
