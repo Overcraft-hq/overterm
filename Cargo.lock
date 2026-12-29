@@ -6719,8 +6719,10 @@ version = "0.0.0"
 dependencies = [
  "ghostty-config",
  "gpui",
+ "overterm-editor",
  "overterm-field",
  "overterm-settings",
+ "overterm-syntax",
  "overterm-terminal",
  "overterm-themes",
  "overterm-window",

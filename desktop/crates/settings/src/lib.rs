@@ -16,9 +16,14 @@
 //! - **Keyboard Shortcuts** lists every command with its key on this system;
 //!   a press on a key records the next one, a key another command has asked
 //!   about first, and `keybindings.json` written as the Swift app writes it.
+//! - **The JSON view** shows the section's file — settings.json, or
+//!   keybindings.json for Keyboard Shortcuts — in the app's editor: checked as
+//!   it is typed, saved with ⌘S or Save; untouched it follows the file, edited
+//!   a change under it is said, and leaving it asks about what is unsaved.
 //! - The page reads nothing while it is not on screen.
 
 mod gallery;
+mod json;
 mod page;
 mod rows;
 mod shortcuts;
@@ -31,11 +36,12 @@ use std::rc::Rc;
 
 use gpui::{
     AnyView, App, AppContext as _, Context, Entity, FocusHandle, Focusable as _, Global,
-    Subscription, Window,
+    Subscription, Task, Window,
 };
 use overterm_settings::value::Value;
 use overterm_window::{About, ChromeTheme, Front, Icon, Panel, ShowPanel, Stands, Workspace};
 
+pub use json::Mode;
 pub use page::SettingsPage;
 
 pub static SETTINGS: About = About {
@@ -80,10 +86,11 @@ pub trait Hands: 'static {
     /// The page's own edit, written in place; None takes it back to its default.
     fn set(&self, key: &'static str, value: Option<Value>, cx: &mut App);
     fn file(&self, which: File, cx: &App) -> PathBuf;
-    /// keybindings.json's text as it was last read; None where there is none.
-    fn keys_text(&self, cx: &App) -> Option<String>;
-    /// keybindings.json written whole: a key recorded, taken away or reset.
-    fn write_keys(&self, text: String, cx: &mut App);
+    /// The file's text as it was last read, a fresh one where there is none.
+    fn text(&self, which: File, cx: &App) -> String;
+    /// The file written whole — the JSON view's Save, a key recorded —, then
+    /// read again as any change to it is; whether it was written comes back.
+    fn save(&self, which: File, text: String, cx: &mut App) -> Task<bool>;
     /// The person's folder of themes, Ghostty's.
     fn themes_folder(&self, cx: &App) -> Option<PathBuf>;
     /// `changed` whenever another value holds, or About's part changes, for as long

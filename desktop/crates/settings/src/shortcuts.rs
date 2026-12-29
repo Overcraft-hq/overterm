@@ -2,7 +2,7 @@
 //! recorded with a press (Swift's `ShortcutsSettings`, `ShortcutRow` and
 //! `KeyRecorder`). What is written is `overterm-settings`' `Keybindings`,
 //! over keybindings.json's text as the app last read it; the whole file goes
-//! back through [`Hands::write_keys`](crate::Hands::write_keys).
+//! back through [`Hands::save`](crate::Hands::save).
 //!
 //! - **A press on a key records the next one**, before any binding or menu
 //!   hears it: Esc leaves it as it was, ⌫ or ⌦ takes the key away. A key
@@ -127,13 +127,13 @@ pub(crate) struct Recording {
 
 impl SettingsPage {
     fn keys(&self, cx: &App) -> Keybindings<InMemory> {
-        bindings(self.hands.keys_text(cx))
+        bindings(Some(self.hands.text(crate::File::Keys, cx)))
     }
 
     /// What a change to them wrote, to the file.
     fn write_keys(&self, keys: Keybindings<InMemory>, cx: &mut Context<Self>) {
         if let Some(text) = keys.file().written.clone() {
-            self.hands.write_keys(text, cx);
+            self.hands.save(crate::File::Keys, text, cx).detach();
         }
         cx.notify();
     }

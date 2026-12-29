@@ -6,6 +6,7 @@
 //! by side on the same files; `Tests/Answers/settings` holds them to the same
 //! answers (docs/rust-answers.md).
 
+pub mod draft;
 pub mod edit;
 pub mod held;
 pub mod keybindings;

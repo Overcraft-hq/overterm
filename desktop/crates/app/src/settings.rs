@@ -59,6 +59,8 @@ struct Now {
     keys: Keys,
     /// keybindings.json as it was read: what the settings page records keys over.
     keys_text: Option<String>,
+    /// settings.json as it was read, a fresh one where there is none: the JSON view's.
+    text: String,
     /// What is wrong with the settings, and with the keys.
     faults: [Option<Fault>; 2],
     /// What holds is the person's word, and not what is so where nothing is known.
@@ -148,6 +150,7 @@ impl Now {
             faults: [fault, keys_fault],
             keys,
             keys_text,
+            text: store.file_text(),
             is_known: store.files().is_known(),
             is_unclear: !store.files().unclear().is_empty(),
         }
@@ -320,14 +323,34 @@ impl Settings {
         self.now.keys_text.as_deref()
     }
 
-    /// keybindings.json written whole, as the settings page records a key, then
-    /// read again as any change to it is.
-    pub fn write_keys(&mut self, text: String, cx: &mut Context<Self>) {
+    /// keybindings.json written whole, as the settings page records a key or
+    /// saves its JSON view, then read again as any change to it is. Whether it
+    /// was written comes back.
+    pub fn write_keys(&mut self, text: String, cx: &mut Context<Self>) -> oneshot::Receiver<bool> {
+        let (tells, told) = oneshot::channel();
         self.does(cx, move |store| {
-            if let Err(error) = store.files().write_keys(&text) {
+            let written = store.files().write_keys(&text);
+            if let Err(error) = &written {
                 eprintln!("overterm: {} couldn't be written: {error}", disk::KEYS);
             }
+            let _ = tells.send(written.is_ok());
         });
+        told
+    }
+
+    /// settings.json as it was read, a fresh one where there is none.
+    pub fn text(&self) -> &str {
+        &self.now.text
+    }
+
+    /// The JSON view's Save: the text as typed, written even with problems; a
+    /// security setting the person's own only where the text changes it.
+    pub fn save_text(&mut self, text: String, cx: &mut Context<Self>) -> oneshot::Receiver<bool> {
+        let (tells, told) = oneshot::channel();
+        self.does(cx, move |store| {
+            let _ = tells.send(store.save(&text));
+        });
+        told
     }
 
     /// The file's, or else its default. None: there is none, as for a font, or
@@ -790,12 +813,22 @@ impl overterm_settings_page::Hands for Page {
         self.themes.clone()
     }
 
-    fn keys_text(&self, cx: &App) -> Option<String> {
-        self.settings.read(cx).keys_text().map(str::to_owned)
+    fn text(&self, which: overterm_settings_page::File, cx: &App) -> String {
+        let settings = self.settings.read(cx);
+        match which {
+            overterm_settings_page::File::Settings => settings.text().to_owned(),
+            overterm_settings_page::File::Keys => settings
+                .keys_text()
+                .map_or_else(|| overterm_settings::keybindings::text_of(&[]), str::to_owned),
+        }
     }
 
-    fn write_keys(&self, text: String, cx: &mut App) {
-        self.settings.update(cx, |it, cx| it.write_keys(text, cx));
+    fn save(&self, which: overterm_settings_page::File, text: String, cx: &mut App) -> Task<bool> {
+        let told = self.settings.update(cx, |it, cx| match which {
+            overterm_settings_page::File::Settings => it.save_text(text, cx),
+            overterm_settings_page::File::Keys => it.write_keys(text, cx),
+        });
+        cx.background_executor().spawn(async move { told.await.unwrap_or(false) })
     }
 
     fn follow(&self, changed: Box<dyn Fn(&mut App)>, cx: &mut App) -> gpui::Subscription {
