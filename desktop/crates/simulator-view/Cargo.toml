@@ -12,11 +12,15 @@ workspace = true
 [dependencies]
 futures.workspace = true
 gpui.workspace = true
+# What a question shows of an agent's text.
+overterm-browser = { path = "../../../core/crates/browser" }
+# The agents' sim_ tools, as a feature of the bridge.
+overterm-bridge = { path = "../../../core/crates/bridge" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-simulator = { path = "../simulator" }
 overterm-simulator-kit = { path = "../simulator-kit" }
 overterm-window = { path = "../window" }
 
 [dev-dependencies]
-gpui = { workspace = true, features = ["test-support"] }
+serde_json.workspace = true
 tempfile.workspace = true
