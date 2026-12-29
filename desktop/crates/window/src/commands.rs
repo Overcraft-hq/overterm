@@ -431,7 +431,7 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
             has_terminal,
             |it, window, cx| it.host.clone().pane_commands(Blocks::Rerun, it, window, cx),
         )
-        .on("cmd-r", Some("ctrl-shift-l")),
+        .on("cmd-r", Some("ctrl-shift-x shift-l")),
         own::<PaneCommands>(
             "terminal.commands",
             "Commands Run in This Pane…",

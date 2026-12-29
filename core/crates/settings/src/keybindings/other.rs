@@ -440,8 +440,9 @@ pub static OTHER_KEYS: &[OtherKeys] = keys![
     "terminal.promptNext" => k("ctrl+shift+down"), k("ctrl+shift+down");
     // Ctrl+Shift+C is the terminal's copy.
     "terminal.copyOutput" => k("ctrl+shift+x shift+c"), k("ctrl+shift+x shift+c");
-    // Ctrl+Shift+R reopens a closed tab: L, the last command.
-    "terminal.rerun" => k("ctrl+shift+l"), k("ctrl+shift+l");
+    // Ctrl+Shift+R reopens a closed tab, and Ctrl+Shift+L is the editor's in a file, where
+    // the window's own key would never be heard: X leads to Shift+L, the last command.
+    "terminal.rerun" => k("ctrl+shift+x shift+l"), k("ctrl+shift+x shift+l");
     "terminal.commands" => k("ctrl+shift+h"), k("ctrl+shift+h");
     // Windows Terminal's mark mode; Ctrl+Shift+X leads.
     "terminal.copyMode" => k("ctrl+shift+m"), k("ctrl+shift+m");
