@@ -54,6 +54,17 @@ impl Inbox {
         this.0.update(cx, |it, _| it.left_behind = Some(Rc::new(left_behind)));
         this
     }
+
+    /// The cards of what fails in a cluster have a button that does this, in the window that
+    /// the list is in.
+    pub fn asking(
+        self,
+        why: impl Fn(TabId, &mut Window, &mut App) + 'static,
+        cx: &mut Context<Workspace>,
+    ) -> Self {
+        self.0.update(cx, |it, _| it.asks_why = Some(Rc::new(why)));
+        self
+    }
 }
 
 impl Panel for Inbox {
@@ -151,6 +162,8 @@ pub(crate) struct List {
     is_due: bool,
     /// Shows what the agents of a tab left running.
     pub left_behind: Option<Shows>,
+    /// Has an agent asked why what a tab's checkout deploys fails.
+    pub asks_why: Option<Shows>,
 }
 
 impl List {
@@ -168,6 +181,7 @@ impl List {
             reading: None,
             is_due: false,
             left_behind: None,
+            asks_why: None,
         }
     }
 

@@ -17,10 +17,12 @@ use std::time::Duration;
 
 use futures::StreamExt as _;
 use futures::channel::mpsc;
-use gpui::{App, Context as Cx, Task};
+use gpui::{App, Context as Cx, Entity, Task, Window};
 use overterm_agents::attention::{Mark, Source};
 use overterm_kube::{Client, Context, Kept, seed};
+use overterm_kube_detail::object::Link;
 use overterm_kube_gitops::binding::{Binding, Bindings};
+use overterm_kube_gitops::health::Kind as Judged;
 use overterm_kube_gitops::watching::{At, News, Trouble, Watched, used_last};
 use overterm_kube_rows::ask::Carried;
 use overterm_kube_rows::follow::Follow;
@@ -30,9 +32,14 @@ use overterm_kube_rows::rows::Limits;
 use overterm_kube_rows::scope::Scope;
 use overterm_kube_rows::selectors::Selectors;
 use overterm_kube_rows::slots::For;
+use overterm_layout::TabId;
 use overterm_platform::real_path;
+use overterm_window::Workspace;
 
 use crate::clusters::Clusters;
+use crate::going::{Going, To};
+use crate::page::Page;
+use crate::panel::KUBERNETES;
 use crate::remembered;
 
 /// Between two looks at which checkouts have a tab.
@@ -53,6 +60,15 @@ pub struct Watches {
     /// Of each checkout that would be watched why it isn't; `None`: it is.
     said: BTreeMap<String, Option<String>>,
     going: Option<Task<()>>,
+    /// What each tab was marked for, until it is over.
+    marked: HashMap<TabId, Marked>,
+}
+
+struct Marked {
+    top: PathBuf,
+    going: Going,
+    /// `pod/web-7d9`.
+    name: String,
 }
 
 struct Watch {
@@ -91,16 +107,46 @@ fn open(cx: &App) -> Vec<Open> {
     all
 }
 
-/// Marks the tabs of these checkouts, or takes their marks away.
-fn marks(tops: Vec<PathBuf>, words: Option<String>, cx: &mut App) {
+/// Where what fails is asked about.
+fn why(trouble: &Trouble, at: &At) -> Going {
+    let (kind, version, list) = match trouble.kind {
+        Judged::Deployment => ("Deployment", "apps/v1", "deployments.apps"),
+        _ => ("Pod", "v1", "pods"),
+    };
+    let link = Link::new(version, kind, Some(&at.namespace), &trouble.name);
+    let (context, namespace) = (at.context.clone(), at.namespace.clone());
+    Going { context, namespace, to: To::Why(list, link) }
+}
+
+/// Opens what the tab is marked for on this window's page, and tells an agent of it in the
+/// window's sheet.
+pub fn ask_why(clusters: &Entity<Clusters>, tab: TabId, window: &mut Window, cx: &mut App) {
+    let clusters = clusters.clone();
+    window.defer(cx, move |window, cx| {
+        let marked = clusters.read(cx).watches.marked.get(&tab);
+        let Some(going) = marked.map(|it| it.going.clone()) else { return };
+        let Some(workspace) = window.root::<Workspace>().flatten() else { return };
+        let view = workspace.update(cx, |it, cx| it.show_page(KUBERNETES.id, window, cx));
+        if let Some(page) = view.and_then(|it| it.downcast::<Page>().ok()) {
+            page.update(cx, |it, cx| it.go_to(going, cx));
+        }
+    });
+}
+
+/// Marks the tabs of these checkouts, or takes their marks away. Which they are.
+fn marks(tops: &[PathBuf], words: Option<&str>, cx: &mut App) -> Vec<(TabId, PathBuf)> {
+    let mut all = Vec::new();
     for handle in overterm_window::windows(cx) {
         let _ = handle.update(cx, |window, own, cx| {
             let its = |tab: &&overterm_layout::Tab| {
                 window.checkout(tab).is_some_and(|it| tops.contains(&it.top))
             };
-            let panes: Vec<_> = window.tabs().iter().filter(its).map(|it| it.focused).collect();
+            let its: Vec<_> = window.tabs().iter().filter(its).collect();
+            let top = |it| window.checkout(it).map(|of| of.top.clone());
+            all.extend(its.iter().filter_map(|it| Some((it.id, top(it)?))));
+            let panes: Vec<_> = its.iter().map(|it| it.focused).collect();
             for pane in panes {
-                match &words {
+                match words {
                     Some(words) => {
                         let _ = window.tell(pane, Source::Cluster, Mark::Failed, words, own, cx);
                     }
@@ -109,6 +155,7 @@ fn marks(tops: Vec<PathBuf>, words: Option<String>, cx: &mut App) {
             }
         });
     }
+    all
 }
 
 impl Clusters {
@@ -127,6 +174,11 @@ impl Clusters {
     /// `None`, nobody would.
     pub fn watches(&self, checkout: &str) -> Option<Option<&str>> {
         self.watches.said.get(checkout).map(Option::as_deref)
+    }
+
+    /// What of a cluster the tab is marked for, `pod/web-7d9`.
+    pub fn marks_for(&self, tab: TabId) -> Option<&str> {
+        self.watches.marked.get(&tab).map(|it| &*it.name)
     }
 
     fn looks_around(&mut self, cx: &mut Cx<Self>) -> Task<()> {
@@ -321,13 +373,29 @@ impl Clusters {
             let began = news.began.iter().rfind(is_its).map(|it| {
                 let more = news.began.iter().filter(is_its).count() - 1;
                 let more = if more > 0 { format!(" (and {more} more)") } else { String::new() };
-                overterm_agents::shown::line(&(it.said(context, &At::of(binding)) + &more))
+                let at = At::of(binding);
+                let words = overterm_agents::shown::line(&(it.said(context, &at) + &more));
+                let what = if it.kind == Judged::Deployment { "deploy" } else { "pod" };
+                let name = overterm_agents::shown::line(&format!("{what}/{}", it.name));
+                (words, name, why(it, &at))
             });
             let is_over = news.ended.iter().any(|it| it.is_of(binding))
                 && !standing.iter().any(|it| it.is_of(binding));
             if began.is_some() || is_over {
                 // Not while this is changed: a window's page looks at it.
-                cx.defer(move |cx| marks(tops, began, cx));
+                let this = cx.weak_entity();
+                cx.defer(move |cx| {
+                    let tabs = marks(&tops, began.as_ref().map(|it| &*it.0), cx);
+                    let _ = this.update(cx, |this, _| {
+                        let marked = &mut this.watches.marked;
+                        // Of a tab that is closed too.
+                        marked.retain(|_, it| !tops.contains(&it.top));
+                        let Some((_, name, going)) = began else { return };
+                        marked.extend(tabs.into_iter().map(|(tab, top)| {
+                            (tab, Marked { top, going: going.clone(), name: name.clone() })
+                        }));
+                    });
+                });
             }
         }
     }

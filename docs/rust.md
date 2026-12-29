@@ -4224,9 +4224,11 @@ cluster, kind and namespaces it looks at.
   followed takes one of the places. They ask as `For::Watch`: a page takes their way when it
   needs one, and nobody is signed in by a browser for them. Why one isn't watched is said in
   the checkout's panel. Which checkouts are open, and the kubeconfigs' dates, are looked at
-  every five seconds, off the interface's thread but for the windows' own tabs. *Not as in
-  Swift*: Ask Why isn't on the mark yet, and a mark is only for a workload that the binding
-  names, where it names some.
+  every five seconds, off the interface's thread but for the windows' own tabs. The tab's own
+  menu has Ask Why… for as long as it fails, and its card in the Inbox a button: the page opens
+  on the object, in the window where it was pressed, and what is read of it stands in the Ask
+  an Agent sheet before it goes (`ask_why`). *Not as in Swift*: a mark is only for a workload
+  that the binding names, where it names some.
 - **A node's last quarter of an hour is beside its number** in the list of nodes, as a strip of
   sixty cells: of what was sampled while the list showed, so nothing is asked for it, and one in
   which nobody looked is empty. **What is in a claim's volume** is a column of the list of

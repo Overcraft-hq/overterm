@@ -53,6 +53,7 @@ pub use panel::{Finds, KUBERNETES, Known, Kubernetes, Typed, Types, show_cluster
 pub use rail::{KUBERNETES_RAIL, KubernetesRail};
 pub use setting::{Becomes, Writes};
 pub use terminal::Lost;
+pub use watches::ask_why;
 
 #[cfg(test)]
 mod tests;

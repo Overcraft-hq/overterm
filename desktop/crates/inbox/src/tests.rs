@@ -27,6 +27,8 @@ pub struct Scripted {
     pub list: std::cell::RefCell<Option<Entity<List>>>,
     /// The tabs whose leftovers were to be shown.
     shown: Rc<std::cell::RefCell<Vec<TabId>>>,
+    /// Those of whose failure an agent was to be asked.
+    asked: Rc<std::cell::RefCell<Vec<TabId>>>,
 }
 
 impl Host for Scripted {
@@ -51,7 +53,9 @@ impl Host for Scripted {
 
     fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let shown = self.shown.clone();
-        let inbox = Inbox::showing(move |tab, _, _| shown.borrow_mut().push(tab), cx);
+        let asked = self.asked.clone();
+        let inbox = Inbox::showing(move |tab, _, _| shown.borrow_mut().push(tab), cx)
+            .asking(move |tab, _, _| asked.borrow_mut().push(tab), cx);
         self.list.replace(Some(inbox.0.clone()));
         vec![Rc::new(inbox)]
     }
@@ -90,6 +94,7 @@ impl Stage {
             settings: TerminalSettings { font_size: SIZE, ..TerminalSettings::default() },
             list: std::cell::RefCell::default(),
             shown: Rc::default(),
+            asked: Rc::default(),
         });
         let made = host.clone();
         let window = cx.open_window(size(px(1_300.), px(700.)), |window, cx| {
@@ -456,4 +461,20 @@ fn what_an_agent_left_is_shown(cx: &mut TestAppContext) {
     stage.click(format!("left behind {}", first.number()));
     assert_eq!(*stage.host.shown.borrow(), [first]);
     assert!(stage.cards().is_empty());
+}
+
+/// It goes by itself, when what fails is over.
+#[gpui::test]
+fn why_something_of_a_cluster_fails_is_asked(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let first = stage.ids()[0];
+    let pane = stage.update(|it, _, _| it.tabs().get(first).unwrap().focused);
+    stage.update(|it, window, cx| {
+        let words = "pod/web-7d9 CrashLoopBackOff";
+        assert!(it.tell(pane, Source::Cluster, Mark::Failed, words, window, cx));
+    });
+    stage.show();
+    stage.click(format!("ask why {}", first.number()));
+    assert_eq!(*stage.host.asked.borrow(), [first]);
+    assert_eq!(stage.cards().len(), 1);
 }

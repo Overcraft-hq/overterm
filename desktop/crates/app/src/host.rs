@@ -327,6 +327,10 @@ impl Host for Editing {
         let opens = browser.clone();
         let home = self.launch.platform.folders().path(Folder::Home).to_owned();
         let clusters = self.clusters.clone();
+        let asks_why = move |tab: TabId, window: &mut Window, cx: &mut App| {
+            overterm_kubernetes::ask_why(&clusters, tab, window, cx);
+        };
+        let clusters = self.clusters.clone();
         let types: overterm_kubernetes::Types =
             Rc::new(move |workspace, typed, window, cx| match typed {
                 Typed::Line(line) => type_in(workspace, home.clone(), line, false, window, cx),
@@ -429,7 +433,7 @@ impl Host for Editing {
             Rc::new(notes),
             Rc::new(graph),
             Rc::new(sessions),
-            Rc::new(Inbox::showing(left_behind, cx)),
+            Rc::new(Inbox::showing(left_behind, cx).asking(asks_why, cx)),
             Rc::new(changes),
             Rc::new(pull_requests),
             Rc::new(checkpoints),
@@ -592,11 +596,18 @@ impl Host for Editing {
         Some(info.into())
     }
 
-    fn tab_lines(&self, tab: TabId, _: &App) -> Vec<MenuItem> {
+    fn tab_lines(&self, tab: TabId, cx: &App) -> Vec<MenuItem> {
         let link = Link::Tab(overterm_activity::context::TabId(tab.number()));
-        vec![MenuItem::new("Show in Activity", move |window, cx| {
+        let activity = MenuItem::new("Show in Activity", move |window, cx| {
             overterm_activity_page::show(link, window, cx);
-        })]
+        });
+        let why = self.clusters.read(cx).marks_for(tab).map(|name| {
+            let clusters = self.clusters.clone();
+            MenuItem::new(format!("Ask Why {name} Fails…"), move |window, cx| {
+                overterm_kubernetes::ask_why(&clusters, tab, window, cx);
+            })
+        });
+        std::iter::once(activity).chain(why).collect()
     }
 
     fn menus(&self) -> Vec<gpui::Menu> {
