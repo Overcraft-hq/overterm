@@ -459,6 +459,7 @@ impl Settings {
             // A whole number of rows, as the schema bounds it.
             row_limit: if rows >= 1.0 { rows as usize } else { 500 },
             confirm: self.is_on("database.confirmDestructive"),
+            count: self.is_on("database.countBeforeWrite"),
         }
     }
 

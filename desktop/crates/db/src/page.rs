@@ -13,6 +13,7 @@ use gpui::{
     WeakEntity, Window, prelude::*,
 };
 use overterm_database::connection::Connection;
+use overterm_database::history::{self, SavedQuery};
 use overterm_field::{Field, FieldEvent, here};
 use overterm_resource_list::{Cell, Column, Listing, Lists, Look};
 use overterm_window::{ChromeTheme, Confirmation, Entry, MenuItem, Workspace};
@@ -47,6 +48,8 @@ pub struct DatabasePage {
     pub said: Option<String>,
     /// The form, while it is over the window.
     pub sheet: Option<(Entity<ConnectionSheet>, Subscription)>,
+    /// A saved query's new name, while it is asked: its id, the field.
+    pub renaming: Option<(String, Entity<Field>, Subscription)>,
     /// The consoles open, one a connection, and the one shown.
     pub consoles: Vec<Entity<Console>>,
     pub console: Option<usize>,
@@ -83,6 +86,7 @@ impl DatabasePage {
             folded: HashSet::new(),
             said: None,
             sheet: None,
+            renaming: None,
             consoles: Vec::new(),
             console: None,
             sessions: HashMap::new(),
@@ -142,6 +146,13 @@ impl DatabasePage {
     pub fn make(&mut self, cx: &mut Context<Self>) {
         let hub = self.hub.read(cx);
         let connections = hub.connections();
+        let mut saved: HashMap<String, Vec<SavedQuery>> = HashMap::new();
+        for connection in &connections {
+            let queries = history::saved_of(&hub.kept.saved, &connection.id);
+            if !queries.is_empty() {
+                saved.insert(connection.id.clone(), queries.into_iter().cloned().collect());
+            }
+        }
         let mut entities: Vec<(String, Entity<Session>)> = Vec::new();
         for connection in &connections {
             if let Some(session) = hub.session_of(&connection.id) {
@@ -172,7 +183,7 @@ impl DatabasePage {
                 (id.clone(), seen)
             })
             .collect();
-        let lines = tree::lines(&connections, &seen, &self.open, &self.folded, &filter);
+        let lines = tree::lines(&connections, &seen, &saved, &self.open, &self.folded, &filter);
         let nodes: HashSet<Node> = lines.iter().map(|it| it.node.clone()).collect();
         self.listing.chosen.keep(|it| nodes.contains(it));
         self.lines = lines;
@@ -223,7 +234,12 @@ impl DatabasePage {
                     session.update(cx, |it, cx| it.read_tables(schema, cx));
                 }
             }
-            Node::Table(..) | Node::Said(..) => {}
+            Node::Saved(_) => {
+                if !self.open.remove(node) {
+                    self.open.insert(node.clone());
+                }
+            }
+            Node::Table(..) | Node::Said(..) | Node::Query(..) => {}
         }
         self.make(cx);
     }
@@ -254,6 +270,7 @@ impl DatabasePage {
                     workspace: self.window.clone(),
                     wishes,
                     theme: self.theme,
+                    hub: self.hub.downgrade(),
                 };
                 let made = connection.clone();
                 let console = cx.new(|cx| Console::new(made, session, around, window, cx));
@@ -267,7 +284,7 @@ impl DatabasePage {
         if let Some(text) = text {
             console.update(cx, |it, cx| {
                 it.set_text(&text, window, cx);
-                it.run(true, cx);
+                it.run(true, window, cx);
             });
         }
         window.focus(&console.read(cx).focus_handle(cx), cx);
@@ -495,6 +512,132 @@ impl DatabasePage {
         self.make(cx);
     }
 
+    /// A saved query, as the hub keeps it.
+    pub fn query(&self, id: &str, cx: &gpui::App) -> Option<SavedQuery> {
+        self.hub.read(cx).kept.saved.iter().find(|it| it.id == id).cloned()
+    }
+
+    /// A saved query into its connection's console at the caret, not run;
+    /// `run`: run, its values asked first.
+    pub fn use_query(
+        &mut self,
+        node: &Node,
+        run: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Node::Query(id, query) = node else { return };
+        let (Some(connection), Some(query)) = (self.connection(id, cx), self.query(query, cx))
+        else {
+            return;
+        };
+        let Some(console) = self.console_of(&connection, None, window, cx) else { return };
+        console.update(cx, |it, cx| {
+            it.insert(&query.text, window, cx);
+            if run {
+                let statements = crate::statements::all(connection.kind, &query.text);
+                it.run_statements(statements, window, cx);
+            }
+        });
+    }
+
+    /// Rename…: its name asked above the list.
+    pub fn begin_rename(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(saved) = self.query(query, cx) else { return };
+        let field = cx.new(|cx| {
+            let mut field = Field::new("Name", cx);
+            field.set_text(&saved.name, cx);
+            field.select_all(cx);
+            field
+        });
+        let hears =
+            here::subscribe(&field, window, cx, |this, field, event: &FieldEvent, window, cx| {
+                match event {
+                    FieldEvent::Entered(_) => this.renamed(window, cx),
+                    FieldEvent::Escaped => {
+                        this.renaming = None;
+                        window.focus(&this.focus, cx);
+                        cx.notify();
+                    }
+                    FieldEvent::Changed => {}
+                    said => crate::history::clipboard(field, said, cx),
+                }
+            });
+        let focus = field.focus_handle(cx);
+        window.focus(&focus, cx);
+        window.defer(cx, move |window, cx| window.focus(&focus, cx));
+        self.renaming = Some((saved.id, field, hears));
+        cx.notify();
+    }
+
+    pub fn renamed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((id, field, _)) = self.renaming.take() else { return };
+        let name = field.read(cx).text().trim().to_owned();
+        window.focus(&self.focus, cx);
+        if !name.is_empty() {
+            self.hub.update(cx, |it, cx| it.rename_query(&id, &name, cx));
+        }
+        cx.notify();
+    }
+
+    pub fn ask_delete_query(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(saved) = self.query(query, cx) else { return };
+        let connection =
+            self.connection(&saved.connection, cx).map(|it| it.name).unwrap_or_default();
+        let asks = Confirmation {
+            title: format!("Delete the saved query “{}”?", saved.name).into(),
+            scope: Some(connection.into()),
+            lines: vec![saved.text.clone().into()],
+            button: "Delete".into(),
+            is_destructive: true,
+            ..Confirmation::default()
+        };
+        let id = saved.id.clone();
+        self.ask(
+            asks,
+            move |it, _, cx| {
+                it.hub.update(cx, |hub, cx| hub.remove_query(&id, cx));
+                it.said = Some(format!("Deleted “{}”.", saved.name));
+                it.make(cx);
+            },
+            window,
+            cx,
+        );
+    }
+
+    /// A saved query's verbs: into the console, run, copied, renamed, deleted.
+    fn query_verbs(&self, node: &Node, cx: &Context<Self>) -> Vec<Entry> {
+        let Node::Query(_, query) = node else { return Vec::new() };
+        let Some(saved) = self.query(query, cx) else { return Vec::new() };
+        let page = cx.weak_entity();
+        let item = |label: &str, does: Box<Does>| {
+            let page = page.clone();
+            let does: std::rc::Rc<Does> = does.into();
+            Entry::Item(MenuItem::new(label.to_owned(), move |window, cx| {
+                let does = does.clone();
+                let _ = page.update(cx, |it, cx| does(it, window, cx));
+            }))
+        };
+        let (one, two) = (node.clone(), node.clone());
+        let (text, three, four) = (saved.text.clone(), saved.id.clone(), saved.id.clone());
+        vec![
+            item(
+                "Insert into Console",
+                Box::new(move |it, window, cx| it.use_query(&one, false, window, cx)),
+            ),
+            item("Run", Box::new(move |it, window, cx| it.use_query(&two, true, window, cx))),
+            item(
+                "Copy Query",
+                Box::new(move |_, _, cx| {
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.clone()));
+                }),
+            ),
+            Entry::Line,
+            item("Rename…", Box::new(move |it, window, cx| it.begin_rename(&three, window, cx))),
+            item("Delete…", Box::new(move |it, window, cx| it.ask_delete_query(&four, window, cx))),
+        ]
+    }
+
     /// What can be done to the node, for the menu.
     pub fn verbs(&self, node: &Node, cx: &Context<Self>) -> Vec<Entry> {
         let page = cx.weak_entity();
@@ -507,6 +650,9 @@ impl DatabasePage {
             }))
         };
         let new = item("New Connection…", Box::new(|it, window, cx| it.edit(None, window, cx)));
+        if let Node::Query(..) = node {
+            return self.query_verbs(node, cx);
+        }
         let Some(id) = node.connection() else { return vec![new] };
         let Some(connection) = self.connection(id, cx) else { return vec![new] };
         let is_open = self
@@ -638,6 +784,7 @@ impl Lists for DatabasePage {
             let node = line.node.clone();
             match node {
                 Node::Table(..) => self.show_rows(&node, window, cx),
+                Node::Query(..) => self.use_query(&node, false, window, cx),
                 _ => self.toggle(&node, cx),
             }
         }

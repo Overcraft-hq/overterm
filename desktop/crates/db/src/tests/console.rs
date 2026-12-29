@@ -26,7 +26,7 @@ impl Stage {
         self.cx.update(|window, cx| {
             console.update(cx, |it, cx| {
                 it.set_text(&text, window, cx);
-                it.run(true, cx);
+                it.run(true, window, cx);
             });
         });
         self.cx.run_until_parked();

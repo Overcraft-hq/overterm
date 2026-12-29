@@ -20,6 +20,7 @@ pub mod file_preview;
 pub mod format;
 pub mod found;
 pub mod guess;
+pub mod history;
 pub mod image;
 pub mod image_env;
 mod json;
