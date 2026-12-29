@@ -453,6 +453,7 @@ impl Page {
         let Some(context) = asked.first().map(|it| it.context().name.clone()) else { return };
         let places: Vec<_> = asked.iter().map(|it| it.place().clone()).collect();
         let many = places.len();
+        let act = asked.first().map_or(Act::Delete, |it| it.change().act());
         let rolls = |it: &&Asked| {
             let resumes = Change::Hold { hold: Hold::Rollout, on: false };
             matches!(it.change(), Change::Restart | Change::Scale { .. }) || it.change() == resumes
@@ -510,7 +511,7 @@ impl Page {
                             if let Some(place) = applied.filter(|_| is_done) {
                                 let _ = this.update(cx, |it, cx| it.was_applied(&place, cx));
                             }
-                            let (mut line, others) = summed(&became, &context);
+                            let (mut line, others) = summed(act, &became, &context);
                             if let Some(place) = rolls.filter(|_| is_done) {
                                 let more = this
                                     .update(cx, |it, cx| it.follows_after(&context, &place, cx));

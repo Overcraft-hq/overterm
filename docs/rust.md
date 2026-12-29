@@ -4244,6 +4244,22 @@ cluster, kind and namespaces it looks at.
   In memory: 12 documents, 48 MB as they came, the longest unused goes first. The editor takes
   whoever knows a text's words as `Options::knower` (`editor/src/knowing.rs`); a file with a
   language server has only that.
+- **A manifest in its own tab** (`manifest`; core: `kube-detail/yaml/file`, `kube`'s
+  `ways/written`): a `.yaml` file of a checkout that is bound, once it names an object, has the
+  fields of its cluster as the YAML that is edited on the page, and a bar: the context, Diff and
+  Apply…. Opening one asks no cluster anything; the bindings and the kubeconfigs are read for it.
+  Each object of the file, a `List`'s too, goes to the binding's namespace unless it names
+  another. The server tries each by a dry run (up to 50), and the text that was tried is what is
+  applied, saved or not: after one question with every object in it, by one way for exactly those
+  requests, in the file's order, until one is refused. What stays as it is isn't sent. A Secret,
+  a ConfigMap and what deploys others are left out by name and never read; what needs a namespace
+  or a definition that the same file makes waits for another Apply; any other fault keeps all of
+  it. One that isn't there yet is made by the same server-side apply, and is looked for once more
+  just before. On production the name is typed, of several their number, and no other manager's
+  field is taken over, so what `kubectl apply` made without `--server-side` can't be changed
+  from here there. A chart's template and `generateName` are refused with why. *Not as in Swift*:
+  no kustomizations, for `kubectl kustomize` has no switch that keeps it from fetching what one
+  names from elsewhere; and Explain is the hover's, with no row under the text.
 - **The files of a container** (`detail/files`; core: `kube`'s `within`): the Files tab lists
   a folder at a time, by a `kubectl exec` of a script of ours that a plain `sh` runs. It is
   read as the tab is opened, once, and again on a press; on production a person is asked
@@ -4641,7 +4657,7 @@ test looks for that.
 | Cordon, Uncordon (`u`) | a node's `spec.unschedulable`, by a strategic merge patch | no |
 | New namespace (`N`) | a Namespace is POSTed with nothing but its name | no |
 | Trigger (`s`) | a Job is POSTed: the CronJob's `jobTemplate`, marked `cronjob.kubernetes.io/instantiate=manual`, the CronJob its owner | no |
-| Apply | server-side apply of the whole text, `force` only after a question that names whose fields | yes |
+| Apply | server-side apply of the whole text, `force` only after a question that names whose fields; a file's objects one after another | yes; of several, their number |
 | Delete | DELETE, in the background, the object's own grace period | yes; of several, their number |
 
 One key does both of a pair: how the object is now is read before the question, which says what

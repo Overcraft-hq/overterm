@@ -48,6 +48,7 @@ mod forwards;
 mod gitops;
 mod glance;
 mod helm;
+mod manifest;
 mod metrics;
 mod moved;
 #[cfg(any(target_os = "macos", target_os = "linux"))]

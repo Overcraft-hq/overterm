@@ -63,7 +63,8 @@ use crate::panel::{KUBERNETES, Kubernetes};
 
 use self::form::Form;
 use self::reach::{Reaches, Reviews};
-use self::reading::{Place, top_of};
+use self::reading::Place;
+pub use self::reading::top_of;
 use self::rows::Lines;
 
 pub static KUBERNETES_RAIL: About = About {

@@ -14,7 +14,7 @@ use crate::history::compare::{self, Line};
 use crate::object::Object;
 
 /// What the server keeps of its own beside a name, and no person writes.
-const SERVERS: [&str; 8] = [
+pub(super) const SERVERS: [&str; 8] = [
     "creationTimestamp",
     "deletionGracePeriodSeconds",
     "deletionTimestamp",
@@ -169,7 +169,10 @@ pub fn text(object: &Value) -> Result<String, String> {
 /// What is typed as the object to be applied over `live`, with what is still masked as it is
 /// there. It is that object at that version and no other.
 pub fn manifest(typed: &str, live: &Value) -> Result<Value, String> {
-    let Some(mut object) = read(typed).filter(Value::is_object) else { return Err(trouble(typed)) };
+    let Some(mut object) = read(typed).filter(Value::is_object) else {
+        return Err(trouble(typed)
+            .unwrap_or_else(|| "It has to be one object in YAML, and no more than one.".into()));
+    };
     for field in ["apiVersion", "kind"] {
         same(field, &object[field], &live[field])?;
     }
@@ -210,14 +213,14 @@ fn same(field: &str, typed: &Value, was: &Value) -> Result<(), String> {
 }
 
 /// Why it isn't read, and at which line.
-fn trouble(text: &str) -> String {
+pub(super) fn trouble(text: &str) -> Option<String> {
     let mut parser = Parser::new_from_str(text);
     while let Some(event) = parser.next_event() {
         if let Err(why) = event {
-            return format!("Line {} is no YAML: {}.", why.marker().line(), why.info());
+            return Some(format!("Line {} is no YAML: {}.", why.marker().line(), why.info()));
         }
     }
-    "It has to be one object in YAML, and no more than one.".into()
+    None
 }
 
 /// Where in an object one is: a list's items by their names, else by their place.
@@ -254,10 +257,10 @@ fn values<'a>(value: &'a Value, path: &str, found: &mut impl FnMut(&str, &str, &
     }
 }
 
-type Hidden = HashMap<String, Option<(String, String)>>;
+pub(super) type Hidden = HashMap<String, Option<(String, String)>>;
 
 /// Gives back what was masked and is still so.
-fn restore(value: &mut Value, path: &str, hidden: &Hidden) -> Result<(), String> {
+pub(super) fn restore(value: &mut Value, path: &str, hidden: &Hidden) -> Result<(), String> {
     match value {
         Value::Object(map) => {
             for (key, value) in map {

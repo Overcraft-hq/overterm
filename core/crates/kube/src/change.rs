@@ -114,6 +114,20 @@ pub struct Asked {
     /// What is made of the object, by its name.
     pub(crate) makes: Option<String>,
     pub(crate) tells: Vec<String>,
+    /// Only of what is applied.
+    pub(crate) text: Text,
+}
+
+/// Where the text that is applied is from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Text {
+    /// The object itself, as somebody edited it.
+    #[default]
+    Edited,
+    /// A file of a checkout.
+    File,
+    /// The same, and there is no such object yet.
+    New,
 }
 
 /// One yes of a person's: one request, for it can't be copied. Whoever answers for them
@@ -624,6 +638,16 @@ impl Asked {
         (is_applied || self.change.is_grave()) && self.context.is_as_production()
     }
 
+    /// Whether it isn't there yet.
+    pub fn is_new(&self) -> bool {
+        self.text == Text::New
+    }
+
+    /// That it is of a file, as others are that were asked about with it.
+    pub(crate) fn is_of_a_file(&self) -> bool {
+        self.text != Text::Edited
+    }
+
     /// The person said yes to it. **For the answer to the question and for nothing else.**
     pub fn person_said_yes(self) -> Confirmed {
         Confirmed(self)
@@ -776,7 +800,11 @@ impl Asked {
             }
             Change::Delete => format!("Deleted {object} in {context}."),
             Change::Create => format!("Made {object} in {context}."),
-            Change::Apply { .. } => format!("Applied the edits to {object} in {context}."),
+            Change::Apply { .. } => match self.text {
+                Text::Edited => format!("Applied the edits to {object} in {context}."),
+                Text::File => format!("Applied {object} to {context}."),
+                Text::New => format!("Made {object} in {context}."),
+            },
             Change::Scale { from, to } => {
                 format!("Scaled {object} from {from} to {to} in {context}.")
             }
@@ -803,6 +831,8 @@ impl Asked {
             // "uid mismatch: the provided object specified uid …, and no existing object was found"
             409 if is_applied && status.message.contains("uid mismatch") => self.replaced(),
             403 => format!("{context} refused it — you may not {word} {object}: {why}"),
+            // Where it would go isn't there, a namespace most likely.
+            404 if self.is_new() => format!("{object} can't be made in {context}: {why}"),
             404 => format!("{object} isn't there any more: nothing to {word}."),
             422 if names_the_uid() => self.replaced(),
             // "Precondition failed: UID in precondition: …, UID in object meta: …"
@@ -835,7 +865,7 @@ impl Asked {
         let (object, was) = (spoken(&self.place), self.change.past());
         let now = match now {
             Err(why) => format!("It couldn't be read again: {why}"),
-            Ok(now) if self.change == Change::Create => {
+            Ok(now) if self.change == Change::Create || self.is_new() => {
                 if now.is_some() { "It is there now." } else { "It isn't there." }.into()
             }
             Ok(now) if self.is_a_copy() => {
@@ -867,9 +897,9 @@ impl Asked {
     }
 }
 
-/// What became of all that one yes was for: in a line, and one for each that wasn't done or
-/// that nobody knows of, with why.
-pub fn summed(became: &[(Place, Outcome)], context: &str) -> (String, Vec<String>) {
+/// What became of all that one yes to `act` was for: in a line, and one for each that wasn't
+/// done or that nobody knows of, with why.
+pub fn summed(act: Act, became: &[(Place, Outcome)], context: &str) -> (String, Vec<String>) {
     if let [(_, Outcome::Done(it) | Outcome::Not(it) | Outcome::Unknown(it) | Outcome::Left(it))] =
         became
     {
@@ -878,9 +908,12 @@ pub fn summed(became: &[(Place, Outcome)], context: &str) -> (String, Vec<String
     let is_done = |it: &&(Place, Outcome)| matches!(it.1, Outcome::Done(_));
     let (many, done) = (became.len(), became.iter().filter(is_done).count());
     let what = became.first().map_or("objects", |it| &*it.0.kind.resource);
+    let is_one_kind = became.iter().all(|it| it.0.kind.resource == what);
+    let what = if is_one_kind { what } else { "objects" };
+    let past = if act == Act::Apply { "Applied" } else { "Deleted" };
     let line = match done == many {
-        true => format!("Deleted {many} {what} in {context}."),
-        false => format!("Deleted {done} of {many} {what} in {context}."),
+        true => format!("{past} {many} {what} in {context}."),
+        false => format!("{past} {done} of {many} {what} in {context}."),
     };
     let mut others = Vec::new();
     // They all have the same reason, and are the last ones.
@@ -892,7 +925,8 @@ pub fn summed(became: &[(Place, Outcome)], context: &str) -> (String, Vec<String
             Outcome::Left(why) => left.get_or_insert((why, Vec::new())).1.push(named(place)),
         }
     }
-    others.extend(left.map(|(why, names)| format!("Not deleted: {}. {why}", names.join(", "))));
+    let not = past.to_lowercase();
+    others.extend(left.map(|(why, names)| format!("Not {not}: {}. {why}", names.join(", "))));
     (line, others)
 }
 

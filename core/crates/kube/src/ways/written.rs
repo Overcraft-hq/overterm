@@ -1,0 +1,326 @@
+//! A file's objects as one change: each is tried by a dry run, shown, and applied after one
+//! yes for all of them, by the same requests as an [edited text](crate::change::Edited).
+//!
+//! What would need another's values to be read, or takes others with it, is left out and
+//! said, as it is where one object is edited. All that is read first are the lists of what
+//! each named version serves, and the objects themselves.
+
+use std::collections::HashMap;
+
+use futures::future;
+use overterm_kube_detail::docs::Named;
+use overterm_kube_detail::object::Place;
+use overterm_kube_detail::yaml::file::{Written, made, objects};
+use overterm_kube_gitops::tracking::Identity;
+use overterm_kube_rows::ask::Ask;
+use overterm_kube_rows::discovery::{Served, in_version};
+use overterm_kube_rows::kind::escaped;
+use overterm_kube_rows::slots::For;
+use overterm_kube_rows::status::Status;
+use serde_json::Value;
+
+use super::Ways;
+use super::changes::TOGETHER;
+use crate::change::{
+    Access, Act, Asked, Change, Manifest, May, Object, READ_ONLY, Text, Tried, Untried, apply,
+    managers, said, spoken,
+};
+use crate::{Context, Only};
+
+/// The longest list of what one version serves.
+const LONGEST: usize = 8 << 20;
+
+/// What became of one object of a file when it was tried.
+#[derive(Clone, Debug)]
+pub struct Trial {
+    /// `deployment shop/cart`.
+    pub object: String,
+    pub fate: Fate,
+}
+
+#[derive(Clone, Debug)]
+pub enum Fate {
+    Tried(Box<Tried>),
+    /// It isn't applied from here, and the others may be: why.
+    Left(String),
+    /// What it needs is made by another object of the file, and isn't there yet.
+    Waits(String),
+    /// Nothing of the file is applied before this is put right.
+    Failed(String),
+}
+
+impl Trial {
+    /// Whether the server would change something for it.
+    pub fn changes(&self) -> bool {
+        use overterm_kube_detail::history::compare::Change as Of;
+        let Fate::Tried(it) = &self.fate else { return false };
+        it.lines.iter().any(|it| matches!(it.change, Of::Added | Of::Removed))
+    }
+}
+
+/// One of them on its way to that.
+struct One {
+    written: Written,
+    object: String,
+    place: Option<Place>,
+    live: Option<(Value, Object)>,
+    came: Option<Fate>,
+}
+
+impl One {
+    fn is_open(&self) -> bool {
+        self.came.is_none()
+    }
+
+    fn fails(&mut self, why: String) {
+        self.came = Some(Fate::Failed(why));
+    }
+}
+
+/// What a version of a group serves, or why that isn't known; `Ok(None)`: there is none.
+type Version = Result<Option<Vec<Served>>, String>;
+
+impl Ways {
+    /// Has the server say what would become of each object that `text` has, where one without
+    /// a namespace goes to `namespace`. Nothing is changed by that. In the file's order.
+    pub fn tries_all(
+        &self,
+        context: &Context,
+        namespace: &str,
+        text: String,
+    ) -> impl Future<Output = Result<Vec<Trial>, String>> + Send + 'static {
+        let (ways, context, namespace) = (self.clone(), context.clone(), namespace.to_owned());
+        async move {
+            if !context.is_writable() {
+                return Err(READ_ONLY.into());
+            }
+            let one = |written: Written| {
+                let object = format!("{} {}", written.kind.kind, written.name);
+                One { written, object, place: None, live: None, came: None }
+            };
+            let mut all: Vec<_> = objects(&text)?.into_iter().map(one).collect();
+            ways.places(&context, &namespace, &mut all).await?;
+            // It is connected by now, and a question is of this time of it.
+            let since = ways.lock().rules.since(&context.name);
+            ways.still(&context, since)?;
+            ways.lives(&context, &mut all).await;
+            let notes = ways.may_apply(&context, &mut all).await;
+            ways.dries(&context, since, notes, &mut all).await?;
+            let trial = |it: One| {
+                let nothing = || Fate::Failed("Nobody knows what would become of it.".into());
+                Trial { object: it.object, fate: it.came.unwrap_or_else(nothing) }
+            };
+            Ok(all.into_iter().map(trial).collect())
+        }
+    }
+
+    /// Which kind each is there, and where it goes.
+    async fn places(
+        &self,
+        context: &Context,
+        namespace: &str,
+        all: &mut [One],
+    ) -> Result<(), String> {
+        let mut versions = HashMap::<(String, String), Version>::new();
+        for it in all.iter() {
+            let kind = &it.written.kind;
+            let of = (kind.group.clone(), kind.version.clone());
+            if !versions.contains_key(&of) {
+                let served = self.version(context, kind).await;
+                versions.insert(of, served);
+            }
+        }
+        let defined: Vec<(String, String)> = all
+            .iter()
+            .filter_map(|it| it.written.defines())
+            .map(|it| (it.0.to_owned(), it.1.to_owned()))
+            .collect();
+        for it in all {
+            let kind = it.written.kind.clone();
+            let version = &versions[&(kind.group.clone(), kind.version.clone())];
+            let is_it = |of: &&Served| of.name == kind.kind;
+            let served = match version {
+                // The cluster isn't reached: that is so for all of them.
+                Err(why) => return Err(why.clone()),
+                Ok(served) => served.iter().flatten().find(is_it),
+            };
+            let Some(served) = served else {
+                let of = (kind.group.clone(), kind.kind.clone());
+                it.came = Some(match defined.contains(&of) {
+                    true => Fate::Waits(format!(
+                        "{} is defined in this file, and isn't served yet: apply the rest, then \
+                         this once more.",
+                        kind.kind
+                    )),
+                    false => Fate::Failed(format!(
+                        "{} serves no {} at {}.",
+                        context.title(),
+                        kind.kind,
+                        kind.api_version()
+                    )),
+                });
+                continue;
+            };
+            let namespace = it.written.namespace.as_deref().unwrap_or(namespace);
+            let place =
+                Place::new(served.kind.clone(), &served.name, Some(namespace), &it.written.name);
+            it.object = spoken(&place);
+            it.came = Act::Apply.refused(served, context).map(Fate::Left);
+            it.place = Some(place);
+        }
+        Ok(())
+    }
+
+    async fn version(&self, context: &Context, kind: &Named) -> Version {
+        let version = escaped(&kind.version);
+        let path = match &*kind.group {
+            "" => format!("/api/{version}"),
+            group => format!("/apis/{}/{version}", escaped(group)),
+        };
+        let what = format!("What {} serves", kind.api_version());
+        let ask = Ask { path, accept: "application/json" };
+        let answer = self.get_at_most(LONGEST, context, For::Asked, ask).await;
+        let answer = answer.map_err(|why| why.said(&context.name))?;
+        match answer.code {
+            200 => match in_version(&answer.body) {
+                Ok(served) => Ok(Some(served)),
+                Err(_) => Err(format!("{what} can't be read.")),
+            },
+            404 => Ok(None),
+            code => {
+                let retry = answer.retry_after.as_deref();
+                let status = Status::of_answer(code, retry, &answer.body);
+                Err(format!("{what} couldn't be read: {}.", said(&status)))
+            }
+        }
+    }
+
+    /// Each as it is there now.
+    async fn lives(&self, context: &Context, all: &mut [One]) {
+        for some in all.chunks_mut(TOGETHER) {
+            let looks = some.iter().map(async |it| match (&it.place, it.is_open()) {
+                (Some(place), true) => self.whole_if_there(context, place).await,
+                _ => Ok(None),
+            });
+            let looked = future::join_all(looks).await;
+            for (it, looked) in some.iter_mut().zip(looked) {
+                match looked {
+                    Ok(live) => it.live = live,
+                    Err(why) => it.fails(why),
+                }
+            }
+        }
+    }
+
+    /// Whether this person may, and what they are told where nobody knows. Who applies one
+    /// that isn't there makes it.
+    async fn may_apply(&self, context: &Context, all: &mut [One]) -> Vec<Option<String>> {
+        let mut asks = Vec::<(usize, Access, Place)>::new();
+        for (at, it) in all.iter().enumerate().filter(|it| it.1.is_open()) {
+            let Some(place) = &it.place else { continue };
+            asks.push((at, Act::Apply.access(place), place.clone()));
+            if it.live.is_none() {
+                asks.push((at, Act::Create.access(place), place.clone()));
+            }
+        }
+        let pairs: Vec<_> = asks.iter().map(|it| (it.1.clone(), it.2.clone())).collect();
+        let mut notes = vec![None; all.len()];
+        for ((at, access, place), may) in asks.iter().zip(self.reviews_of(context, &pairs).await) {
+            match may {
+                May::No(why) => all[*at].fails(access.refused(place, why.as_deref())),
+                may => notes[*at] = notes[*at].take().or(may.note(access)),
+            }
+        }
+        notes
+    }
+
+    /// The trials, one after another by one way for all of them.
+    async fn dries(
+        &self,
+        context: &Context,
+        since: Option<u64>,
+        notes: Vec<Option<String>>,
+        all: &mut [One],
+    ) -> Result<(), String> {
+        let mut asked = Vec::<(usize, Asked, Option<Value>)>::new();
+        for (at, (it, note)) in all.iter_mut().zip(notes).enumerate() {
+            let Some(place) = it.place.clone().filter(|_| it.is_open()) else { continue };
+            let (live, object) = it.live.take().unzip();
+            let manifest = match it.written.manifest(place.namespace.as_deref(), live.as_ref()) {
+                Ok(manifest) => manifest,
+                Err(why) => {
+                    it.fails(why);
+                    continue;
+                }
+            };
+            let text = if live.is_some() { Text::File } else { Text::New };
+            let one = Asked {
+                context: context.clone(),
+                since,
+                place,
+                change: Change::Apply { forced: false },
+                object: object.unwrap_or_default(),
+                note,
+                manifest: Manifest(manifest.to_string().into_bytes()),
+                makes: None,
+                tells: Vec::new(),
+                text,
+            };
+            asked.push((at, one, live));
+        }
+        let new: Vec<_> = asked.iter().filter(|it| it.1.is_new()).map(|it| it.1.place()).collect();
+        let is_namespace = |it: &&&Place| it.is("", "namespaces");
+        let namespaces: Vec<_> =
+            new.iter().filter(is_namespace).map(|it| it.name.clone()).collect();
+        let dry = |it: &Asked| apply(it.place.path(), &it.manifest, false, true);
+        let mut requests = asked.iter().map(|it| dry(&it.1));
+        let Some(first) = requests.next() else { return Ok(()) };
+        let others: Vec<_> = requests.collect();
+        let way = self.alone(context, Only::of(&first, &others)).await;
+        let way = way.map_err(|problem| problem.said(&context.name))?;
+        for (at, mut asked, live) in asked {
+            self.still(context, since)?;
+            let waits = asked.place.namespace.as_ref().filter(|it| namespaces.contains(it));
+            let waits = waits.filter(|_| asked.is_new()).cloned();
+            all[at].came = Some(match self.dry(way.as_ref(), &mut asked).await {
+                Ok((then, taken)) => tried(asked, live.as_ref(), &then, &taken),
+                Err(Untried::Moved) => Fate::Failed(format!(
+                    "{} changes just now: try it again.",
+                    spoken(&asked.place)
+                )),
+                Err(Untried::NoPlace(_)) if waits.is_some() => Fate::Waits(format!(
+                    "Its namespace {} is made by this file, and isn't there yet: apply the rest, \
+                     then this once more.",
+                    waits.unwrap_or_default()
+                )),
+                Err(Untried::Why(why) | Untried::NoPlace(why)) => Fate::Failed(why),
+            });
+        }
+        way.close();
+        Ok(())
+    }
+}
+
+fn tried(mut asked: Asked, live: Option<&Value>, then: &Value, taken: &[String]) -> Fate {
+    let Some(live) = live else {
+        return Fate::Tried(Box::new(Tried { lines: made(then), asked }));
+    };
+    if then["metadata"]["uid"].as_str() != Some(&*asked.object.uid) {
+        return Fate::Failed(asked.replaced());
+    }
+    let place = &asked.place;
+    let on = Identity {
+        group: &place.kind.group,
+        kind: &place.title,
+        namespace: place.namespace.as_deref(),
+        name: &place.name,
+    };
+    let mut tells = managers(live, &on);
+    tells.extend(asked.takes(taken));
+    asked.tells = tells;
+    let lines = overterm_kube_detail::yaml::edit::difference(live, then);
+    Fate::Tried(Box::new(Tried { lines, asked }))
+}
+
+#[cfg(test)]
+mod tests;

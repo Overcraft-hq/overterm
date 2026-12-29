@@ -341,6 +341,12 @@ fn resource(group: &str, version: &str, item: &RawValue) -> Option<Served> {
     served.named(group, version)
 }
 
+/// What one version of a group serves, as `/apis/apps/v1` says it: in that version, and be
+/// another the preferred one.
+pub fn in_version(answer: &[u8]) -> Result<Vec<Served>, Malformed> {
+    resources(answer).map(|it| it.kinds)
+}
+
 /// The list of one group's version, the other way: its subresources are
 /// resources too, `pods/log`. It says itself what it is of.
 pub(crate) fn resources(answer: &[u8]) -> Result<Kinds, Malformed> {

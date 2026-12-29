@@ -11,7 +11,7 @@ use gpui::AppContext as _;
 
 const INDEX: &str = "/openapi/v3";
 
-fn says_all(stage: &Stage) {
+pub fn says_all(stage: &Stage) {
     stage.fake.says(INDEX, Some(Reply::json(200, made_up::index().to_string())));
     stage.fake.says(made_up::APPS, Some(Reply::json(200, made_up::apps().to_string())));
 }

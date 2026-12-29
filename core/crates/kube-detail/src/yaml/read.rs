@@ -13,16 +13,28 @@ const MOST: usize = 500_000;
 /// The one document of `text`. `None` where it isn't read whole: it is no YAML, has several
 /// documents, goes too deep or is too much. The caller can't tell then what is in it.
 pub fn read(text: &str) -> Option<Value> {
+    let mut documents = up_to(text, 1)?;
+    documents.pop()
+}
+
+/// Every document of `text`, or `None` as [`read`] has it.
+pub(super) fn all(text: &str) -> Option<Vec<Value>> {
+    up_to(text, usize::MAX)
+}
+
+fn up_to(text: &str, most: usize) -> Option<Vec<Value>> {
     let parser = Parser::new_from_str(text);
     let mut reader = Reader { parser, anchors: HashMap::new(), left: MOST };
-    let mut document = None;
+    let mut documents = Vec::new();
     loop {
         match reader.next()? {
-            Event::StreamEnd => return document,
-            Event::DocumentStart(_) if document.is_some() => return None,
+            Event::StreamEnd => return Some(documents),
+            Event::DocumentStart(_) if documents.len() == most => return None,
             Event::DocumentStart(_) => {
+                // A name is of the document that gives it.
+                reader.anchors.clear();
                 let first = reader.next()?;
-                document = Some(reader.value(first, 0)?.0);
+                documents.push(reader.value(first, 0)?.0);
             }
             _ => {}
         }
