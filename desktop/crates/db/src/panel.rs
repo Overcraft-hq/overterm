@@ -63,4 +63,12 @@ impl Panel for DatabasePanel {
     fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
         self.0.update(cx, |it, cx| it.apply(theme, cx));
     }
+
+    fn nodes(&self, cx: &App) -> Vec<overterm_e2e::Node> {
+        self.0.read(cx).nodes(cx)
+    }
+
+    fn press(&self, id: &str, window: &mut Window, cx: &mut App) -> Option<Result<(), String>> {
+        self.0.update(cx, |it, cx| it.press_node(id, window, cx))
+    }
 }
