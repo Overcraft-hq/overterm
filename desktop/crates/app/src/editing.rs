@@ -188,6 +188,7 @@ impl Editing {
             processes: launch.processes.clone(),
         };
         let databases = databases(ground, &settings, &docker, cx);
+        let apis = apis(&launch, &settings, cx);
         let given = Given {
             terraforms: &terraforms,
             judge,
@@ -196,6 +197,7 @@ impl Editing {
             clusters: Asker::new(&clusters, cx),
             docker: &docker,
             databases: &databases,
+            apis: &apis,
         };
         let agents = Agents::new(&launch, &settings, given, cx);
         let usage = {
@@ -213,7 +215,6 @@ impl Editing {
         let disk = agents.read(cx).disk().clone();
         let began = Began::new(&launch.platform);
         let earlier = earlier(&launch.platform);
-        let apis = apis(&launch, &settings, cx);
         let notes = notes(&launch, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
@@ -305,6 +306,7 @@ impl Editing {
             processes: launch.processes.clone(),
         };
         let databases = databases(ground, &settings, &docker, cx);
+        let apis = apis(&launch, &settings, cx);
         let given = Given {
             terraforms: &terraforms,
             judge,
@@ -313,6 +315,7 @@ impl Editing {
             clusters: Asker::new(&clusters, cx),
             docker: &docker,
             databases: &databases,
+            apis: &apis,
         };
         let agents = Agents::new(&launch, &settings, given, cx);
         let usage = {
@@ -330,7 +333,6 @@ impl Editing {
         let disk = agents.read(cx).disk().clone();
         let began = Began::new(&launch.platform);
         let earlier = earlier(&launch.platform);
-        let apis = apis(&launch, &settings, cx);
         let notes = notes(&launch, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);

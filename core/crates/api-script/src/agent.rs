@@ -484,3 +484,162 @@ pub fn summary(entries: &[Entry], title: &str) -> String {
     }
     lines.join("\n")
 }
+
+// MARK: The gate (Swift's `APIAgentGate`)
+
+/// Whether an agent's call is sent at once, asked first, or refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Decision {
+    Go,
+    /// Asked first: the tab and the agent named.
+    Ask,
+    /// Not sent; the agent reads why.
+    Refuse,
+}
+
+/// `method`: the request's (none for `api_run`, which is always asked);
+/// `production`: the environment it would go to is. A read goes; anything
+/// else is asked; production refused unless the person lets agents ask.
+pub fn decide(
+    tool: &str,
+    method: Option<&str>,
+    production: bool,
+    production_allowed: bool,
+) -> Decision {
+    if production {
+        return if production_allowed { Decision::Ask } else { Decision::Refuse };
+    }
+    if tool == "api_run" {
+        return Decision::Ask;
+    }
+    let reads =
+        method.is_some_and(|it| matches!(it.to_uppercase().as_str(), "GET" | "HEAD" | "OPTIONS"));
+    if reads { Decision::Go } else { Decision::Ask }
+}
+
+/// What the agent reads when production is closed to it.
+pub fn refusal(environment: &str) -> String {
+    format!(
+        "“{environment}” is a production environment, and agents can't send requests to it: nothing was sent. Use another environment, or ask the user — Settings ▸ API Client can let agents ask, each request then confirmed by the user."
+    )
+}
+
+/// What the agent reads when the user said no.
+pub const DECLINED: &str = "The user declined: nothing was sent.";
+
+// MARK: The collections, as an agent reads them
+
+/// A collection as `api_collections` lists it: its environments (the
+/// production ones said), the one picked, its requests by folder.
+pub fn describe(
+    collections: &[(&overterm_api::collection::Collection, Option<String>, Vec<String>)],
+) -> String {
+    if collections.is_empty() {
+        return "This checkout has no Bruno collection (a folder with bruno.json). api_request sends one-off requests; the user can import an OpenAPI document from the API panel.".into();
+    }
+    let mut lines = Vec::new();
+    for (collection, picked, production) in collections {
+        lines.push(format!("Collection “{}” at {}", collection.name, collection.root.display()));
+        let environments: Vec<String> = collection
+            .environments
+            .iter()
+            .map(|it| {
+                if production.contains(&it.name) {
+                    format!("{} (production)", it.name)
+                } else {
+                    it.name.clone()
+                }
+            })
+            .collect();
+        let listed = if environments.is_empty() { "none".into() } else { environments.join(", ") };
+        let picked = match picked {
+            Some(name) => format!(" — the user picked {name}"),
+            None => " — none picked".into(),
+        };
+        lines.push(format!("Environments: {listed}{picked}"));
+        fn walk(
+            item: &overterm_api::collection::Item,
+            root: &std::path::Path,
+            depth: usize,
+            lines: &mut Vec<String>,
+        ) {
+            for child in item.children.iter().flatten() {
+                let indent = "  ".repeat(depth);
+                if child.is_folder() {
+                    lines.push(format!("{indent}{}/", child.name));
+                    walk(child, root, depth + 1, lines);
+                } else {
+                    let path = child.path.strip_prefix(root).unwrap_or(&child.path);
+                    let method = child.method.as_deref().unwrap_or("GET");
+                    lines.push(format!("{indent}{method} {} — {}", child.name, path.display()));
+                }
+            }
+        }
+        walk(&collection.tree, &collection.root, 0, &mut lines);
+    }
+    lines.join("\n")
+}
+
+/// A request by its path in a collection or its name — never a file outside
+/// the collection: an absolute path or `..` would run another checkout's
+/// scripts in this one.
+pub fn find(
+    target: &str,
+    collections: &[overterm_api::collection::Collection],
+) -> Option<std::path::PathBuf> {
+    for collection in collections {
+        let Ok(root) = std::fs::canonicalize(&collection.root) else { continue };
+        let prefix = format!("{}/", collection.root.display());
+        let relative = target.strip_prefix(&prefix).unwrap_or(target);
+        for candidate in
+            [collection.root.join(relative), collection.root.join(format!("{relative}.bru"))]
+        {
+            if candidate.extension().is_none_or(|it| it != "bru") || !candidate.is_file() {
+                continue;
+            }
+            if std::fs::canonicalize(&candidate).is_ok_and(|it| it.starts_with(&root) && it != root)
+            {
+                return Some(candidate);
+            }
+        }
+        let named = collection
+            .tree
+            .all_requests()
+            .into_iter()
+            .find(|it| !it.is_folder() && it.name.to_lowercase() == target.to_lowercase());
+        if let Some(named) = named {
+            return Some(named.path.clone());
+        }
+    }
+    None
+}
+
+/// A folder by its path in the collection (`Users/Admin`), inside it; else
+/// by its name.
+pub fn find_folder(
+    target: &str,
+    collection: &overterm_api::collection::Collection,
+) -> Option<overterm_api::collection::Item> {
+    let root = std::fs::canonicalize(&collection.root).ok()?;
+    let candidate = collection.root.join(target);
+    let inside =
+        std::fs::canonicalize(&candidate).is_ok_and(|it| it.starts_with(&root) && it != root);
+    if inside && let Some(found) = collection.tree.find(&candidate).filter(|it| it.is_folder()) {
+        return Some(found.clone());
+    }
+    fn named(
+        item: &overterm_api::collection::Item,
+        name: &str,
+    ) -> Option<overterm_api::collection::Item> {
+        for child in item.children.iter().flatten().filter(|it| it.is_folder()) {
+            if child.name.to_lowercase() == name.to_lowercase() {
+                return Some(child.clone());
+            }
+            if let Some(found) = named(child, name) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    named(&collection.tree, target)
+}

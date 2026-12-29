@@ -58,7 +58,13 @@ pub struct Rpc {
 impl Apis {
     /// The request as Invoke would call it, read now — the secret store too.
     pub fn grpc_plan(&self, ask: &Ask) -> Result<Plan, String> {
-        let setup = self.setup(ask);
+        let environment = ask.collection.as_ref().and_then(|it| self.environment(it));
+        self.grpc_plan_in(ask, environment)
+    }
+
+    /// The same in `environment`, fixed.
+    pub fn grpc_plan_in(&self, ask: &Ask, environment: Option<String>) -> Result<Plan, String> {
+        let setup = self.setup_in(ask, environment);
         let context = crate::send::context(&setup);
         let home = self.platform.folders().path(Folder::Home);
         let mut plan = grpc::make(&ask.file, &context, ask.collection.as_ref(), Some(home))
@@ -79,7 +85,7 @@ impl Apis {
         self.rpc.schemas.get(&plan.schema_key()).cloned()
     }
 
-    fn protoc(&self) -> Option<Protoc> {
+    pub(crate) fn protoc(&self) -> Option<Protoc> {
         Some(Protoc {
             runner: self.runner.clone()?,
             environment: self.platform.environment(),
@@ -450,7 +456,7 @@ fn follow(opened: core::Opened, tell: &futures::channel::mpsc::UnboundedSender<N
 
 /// The methods `plan` names: its .proto files through protoc, else its
 /// server's reflection.
-fn registry(
+pub(crate) fn registry(
     net: &overterm_net::Net,
     plan: &Plan,
     protoc: Option<&Protoc>,
