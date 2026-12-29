@@ -3317,6 +3317,9 @@ temporary folder. No test and no measurement opens a person's vault.
 - **A base opens as what it lists** (`base.html`, in the same `Reader`), run over
   the vault from its text as the editor has it, and anew when a note changes; its
   text is a press away. Nothing here writes one. A row opens its note.
+- **A note is printed from its reading view**, which is brought first
+  (`WebView::print`): in the system's own sheet, or as a PDF where the person says. It
+  waits until the page has drawn the note as it is now.
 - **Words are found by the page's own search** (`finding.rs`), asked for from a bar
   above it, on the editor's keys for the same: it marks what it finds and goes
   round, and says whether there was anything, not how many.
@@ -3339,10 +3342,10 @@ temporary folder. No test and no measurement opens a person's vault.
 
 `tests/page.rs` runs the real page in a web view that is never shown: it draws a
 note, an embed, a diagram, a formula and a picture, runs nothing that the note
-brings, and says what is pressed.
+brings, says what is pressed, and goes on paper as a PDF.
 
 Not here yet: Live Preview, the graph, canvases, drawings (a drawing that is
-embedded too), `notes_draw` and printing.
+embedded too) and `notes_draw`.
 
 ## A cluster's lists
 

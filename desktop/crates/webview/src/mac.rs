@@ -11,7 +11,10 @@ use objc2::{
     AnyThread as _, DefinedClass as _, MainThreadMarker, MainThreadOnly, define_class, msg_send,
     sel,
 };
-use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSResponder, NSView};
+use objc2_app_kit::{
+    NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSPrintInfo, NSPrintJobSavingURL,
+    NSPrintSaveJob, NSPrintingPaginationMode, NSResponder, NSView,
+};
 use objc2_foundation::{
     NSArray, NSDate, NSDictionary, NSError, NSHTTPCookie, NSHTTPURLResponse, NSNumber,
     NSObjectNSKeyValueCoding, NSPoint, NSRect, NSSize, NSString, NSURL, NSURLRequest,
@@ -866,6 +869,50 @@ impl Page {
         });
         // SAFETY: on the main thread; the block is copied by WebKit.
         unsafe { self.view.takeSnapshotWithConfiguration_completionHandler(None, &done) };
+    }
+
+    pub fn print(&self, name: &str, to: Option<&std::path::Path>) -> bool {
+        /// Around a page, in points.
+        const MARGIN: f64 = 48.0;
+        let Some(window) = self.view.window() else { return false };
+        let file = to.map(|it| NSURL::fileURLWithPath(&NSString::from_str(&it.to_string_lossy())));
+        // SAFETY: both are constants of AppKit's.
+        let (saving, save) = unsafe { (NSPrintJobSavingURL, NSPrintSaveJob) };
+        let keys: Vec<_> = file.iter().map(|_| saving).collect();
+        let values: Vec<&AnyObject> = file.iter().map(|it| it.as_ref()).collect();
+        let attributes = NSDictionary::from_slices(&keys, &values);
+        // SAFETY: the one attribute is an address, as its key has it.
+        let info = unsafe { NSPrintInfo::initWithDictionary(NSPrintInfo::alloc(), &attributes) };
+        if file.is_some() {
+            info.setJobDisposition(save);
+        }
+        info.setHorizontalPagination(NSPrintingPaginationMode::Fit);
+        info.setVerticalPagination(NSPrintingPaginationMode::Automatic);
+        info.setHorizontallyCentered(false);
+        info.setVerticallyCentered(false);
+        info.setTopMargin(MARGIN);
+        info.setBottomMargin(MARGIN);
+        info.setLeftMargin(MARGIN);
+        info.setRightMargin(MARGIN);
+        // SAFETY: on the main thread, as the view is.
+        let job = unsafe { self.view.printOperationWithPrintInfo(&info) };
+        job.setJobTitle(Some(&NSString::from_str(name)));
+        job.setShowsPrintPanel(file.is_none());
+        job.setShowsProgressPanel(file.is_none());
+        // WebKit prints blank pages from a view without a size.
+        if let Some(view) = job.view() {
+            view.setFrame(self.view.bounds());
+        }
+        // SAFETY: nobody is told of its end, so there is no selector and no context.
+        unsafe {
+            job.runOperationModalForWindow_delegate_didRunSelector_contextInfo(
+                &window,
+                None,
+                None,
+                std::ptr::null_mut(),
+            );
+        }
+        true
     }
 }
 

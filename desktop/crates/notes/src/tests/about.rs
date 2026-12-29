@@ -28,7 +28,7 @@ impl Stage {
 
     /// All that was handed to the window for an agent since: what it is, and what would go.
     fn asked(&mut self) -> Vec<(String, String)> {
-        let briefs = std::mem::take(&mut *self.briefs.borrow_mut());
+        let briefs = std::mem::take(&mut *self.handed.briefs.borrow_mut());
         let all = briefs.into_iter();
         all.map(|it| (it.prompt("", With::default()).text, it.subject))
             .map(|it| (it.1, it.0))
@@ -59,7 +59,7 @@ fn an_agent_is_handed_the_note_as_it_is_open(cx: &mut TestAppContext) {
     assert!(asked[0].1.starts_with(&format!("{head}one\npassword: ")), "{asked:?}");
     assert!(!asked[0].1.contains("hunter22"), "{asked:?}");
 
-    *stage.selected.borrow_mut() = "one\n".into();
+    *stage.handed.selected.borrow_mut() = "one\n".into();
     stage.runs("notes.askAgent");
     assert_eq!(stage.asked(), [("1 selected line of “Plan”".into(), format!("{head}one"))]);
 }
@@ -106,7 +106,7 @@ fn a_notes_history_is_its_last_commits(cx: &mut TestAppContext) {
         stage.until("it is said", |it| it.panel(|it, _, _| it.failed.is_some()));
         let said = stage.failed().unwrap();
         assert!(said.starts_with(start), "{said}");
-        assert!(stage.reviews.borrow().is_empty());
+        assert!(stage.handed.reviews.borrow().is_empty());
     };
     says(&mut stage, "vault/Ideas/Plan.md", "“Plan” isn’t in a git repository");
     stage.git(&top, &["init", "--quiet"]);
@@ -117,8 +117,8 @@ fn a_notes_history_is_its_last_commits(cx: &mut TestAppContext) {
     let reviewed = |stage: &mut Stage| {
         stage.opens("vault/Ideas/Plan.md");
         stage.runs("notes.gitHistory");
-        stage.until("it is reviewed", |it| !it.reviews.borrow().is_empty());
-        let (root, source) = stage.reviews.borrow_mut().pop().unwrap();
+        stage.until("it is reviewed", |it| !it.handed.reviews.borrow().is_empty());
+        let (root, source) = stage.handed.reviews.borrow_mut().pop().unwrap();
         assert_eq!(real(&root), real(&top));
         let Source::Paths { base, head, paths } = source else { panic!("{source:?}") };
         assert_eq!(paths, ["vault/Ideas/Plan.md"]);
@@ -140,4 +140,31 @@ fn a_notes_history_is_its_last_commits(cx: &mut TestAppContext) {
 
 fn real(path: &Path) -> PathBuf {
     path.canonicalize().unwrap()
+}
+
+/// From its reading view, where there is one; and nothing but a note.
+#[gpui::test]
+fn the_note_in_front_is_printed(cx: &mut TestAppContext) {
+    let mut stage = stage(cx, &[("Plan.md", "one\n"), ("All.base", "views: []\n")]);
+    stage.opens("All.base");
+    stage.runs("notes.print");
+    assert!(stage.failed().unwrap().starts_with("Open a note first"));
+    stage.opens("Plan.md");
+    stage.runs("notes.print");
+    if !overterm_webview::WebView::is_supported() {
+        assert!(stage.failed().unwrap().contains("on a Mac only"));
+        return assert!(stage.handed.prints.borrow().is_empty());
+    }
+    assert_eq!(*stage.handed.prints.borrow(), [None]);
+
+    // Into a file, once the person said which.
+    let to = stage.top().join("Mine.pdf");
+    stage.runs("notes.exportPDF");
+    stage.cx.simulate_new_path_selection(|_| Some(to.clone()));
+    stage.cx.run_until_parked();
+    assert_eq!(*stage.handed.prints.borrow(), [None, Some(to)]);
+    stage.runs("notes.exportPDF");
+    stage.cx.simulate_new_path_selection(|_| None);
+    stage.cx.run_until_parked();
+    assert_eq!(stage.handed.prints.borrow().len(), 2);
 }

@@ -21,7 +21,7 @@
 //! | `sheet` | a name asked for over the window |
 //! | `quick` | the field a quick line is typed in |
 //! | `keeping` | what is put into a note from elsewhere in the window; a tab's branch note |
-//! | `about` | an agent asked about the note in front, and git for its history |
+//! | `about` | an agent asked about the note in front, git for its history, and the system to print it |
 //! | `checkout` | which branch a folder is on |
 //!
 //! **The vault is Obsidian's.** `.obsidian/` is read and never written, nothing
@@ -54,7 +54,7 @@ mod view;
 pub use agents::{AgentWishes, ForAgents, Place, agent_feature};
 pub use finding::bind_keys;
 pub use hub::{Ground, Notes, Wishes};
-pub use panel::{ChangesOpen, NOTES, NotesPanel, OpenFiles, OpensAt, ReadsFront, Written};
+pub use panel::{ChangesOpen, NOTES, NotesPanel, OpenFiles, OpensAt, Prints, ReadsFront, Written};
 pub use reader::{Reader, ReaderEvent};
 pub use render::Look as ReaderLook;
 

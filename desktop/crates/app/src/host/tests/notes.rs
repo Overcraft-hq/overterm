@@ -113,6 +113,24 @@ fn is_same(one: &Path, other: &Path) -> bool {
     one.canonicalize().ok() == other.canonicalize().ok()
 }
 
+/// From what it looks like read, which is brought for it.
+#[gpui::test]
+fn a_printed_note_is_brought_as_it_is_read(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let vault = tempfile::tempdir().unwrap();
+    let file = vault.path().join("Idea.md");
+    std::fs::write(&file, "one\n").unwrap();
+    let editing = cx.update(Editing::isolated);
+    editing.notes.update(cx, |it, cx| it.choose(vault.path(), cx));
+    let window = open_of(&editing, file, cx);
+    let document = front(window, cx);
+    until(cx, |cx| document.read_with(cx, |it, _| it.has_both() && it.editor().is_some()));
+    assert!(document.read_with(cx, |it, _| it.shows_text()));
+    window.update(cx, |_, w, cx| document.update(cx, |it, cx| it.print(None, w, cx))).unwrap();
+    assert!(!document.read_with(cx, |it, _| it.shows_text()));
+}
+
 /// What is handed to an agent is what is open, saved or not.
 #[gpui::test]
 fn the_text_in_front_is_read_as_it_is_there(cx: &mut TestAppContext) {

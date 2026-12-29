@@ -94,11 +94,18 @@ impl Item for Open {
 /// The texts of what is open with changes, by their real paths: an editor's.
 pub type Texts = Rc<RefCell<HashMap<PathBuf, String>>>;
 
-/// What was handed to the window to ask an agent.
-type Briefs = Rc<RefCell<Vec<Brief>>>;
-
-/// What was handed to the review page.
-type Reviewed = Rc<RefCell<Vec<(PathBuf, Source)>>>;
+/// What the panel handed to the window and to the app.
+#[derive(Default)]
+pub struct Handed {
+    /// What is selected in the file in front: a test's to say.
+    pub selected: RefCell<String>,
+    /// To ask an agent.
+    pub briefs: RefCell<Vec<Brief>>,
+    /// To the review page.
+    pub reviews: RefCell<Vec<(PathBuf, Source)>>,
+    /// To print what is in front.
+    pub prints: RefCell<Vec<Option<PathBuf>>>,
+}
 
 /// What the window asks of the app, with nothing of it but the panel.
 struct Scripted {
@@ -106,9 +113,7 @@ struct Scripted {
     settings: TerminalSettings,
     lines: Rc<RefCell<Vec<(PathBuf, usize)>>>,
     open: Texts,
-    selected: Rc<RefCell<String>>,
-    briefs: Briefs,
-    reviews: Reviewed,
+    handed: Rc<Handed>,
 }
 
 impl Host for Scripted {
@@ -145,18 +150,26 @@ impl Host for Scripted {
             *text = change(text);
             true
         };
-        let (open, selected) = (self.open.clone(), self.selected.clone());
+        let (open, handed) = (self.open.clone(), self.handed.clone());
         let reads = move |workspace: &Workspace, cx: &App| {
             let file = workspace.front_item()?.file(cx).canonicalize().ok()?;
             let typed = open.borrow().get(&file).cloned();
             let text = typed.or_else(|| fs::read_to_string(&file).ok())?;
-            Some(Written { text, selected: selected.borrow().clone() })
+            Some(Written { text, selected: handed.selected.borrow().clone() })
         };
-        let files =
-            OpenFiles { opens: Rc::new(opens), changes: Rc::new(changes), reads: Rc::new(reads) };
+        let printing = self.handed.clone();
+        let files = OpenFiles {
+            opens: Rc::new(opens),
+            changes: Rc::new(changes),
+            reads: Rc::new(reads),
+            prints: Rc::new(move |_, to, _, _| printing.prints.borrow_mut().push(to)),
+        };
         let panel = NotesPanel::new(self.hub.clone(), files, window, cx);
-        let reviews = self.reviews.clone();
-        panel.on_review(move |root, source, _, _| reviews.borrow_mut().push((root, source)), cx);
+        let handed = self.handed.clone();
+        panel.on_review(
+            move |root, source, _, _| handed.reviews.borrow_mut().push((root, source)),
+            cx,
+        );
         vec![Rc::new(panel)]
     }
 
@@ -173,7 +186,7 @@ impl Host for Scripted {
         _: &mut Window,
         _: &mut Context<Workspace>,
     ) {
-        self.briefs.borrow_mut().push(brief);
+        self.handed.briefs.borrow_mut().push(brief);
     }
 
     fn perform(&self, _: &Action, _: &Workspace, _: &mut App) {}
@@ -188,10 +201,7 @@ pub struct Stage {
     pub chosen: Rc<RefCell<Vec<PathBuf>>>,
     pub lines: Rc<RefCell<Vec<(PathBuf, usize)>>>,
     pub open: Texts,
-    /// What is selected in the file in front.
-    pub selected: Rc<RefCell<String>>,
-    pub briefs: Briefs,
-    pub reviews: Reviewed,
+    pub handed: Rc<Handed>,
     folder: tempfile::TempDir,
 }
 
@@ -227,15 +237,13 @@ pub fn unchosen(cx: &mut TestAppContext, files: &[(&str, &str)]) -> Stage {
         hub
     });
     let (settings, lines, open) = (TerminalSettings::default(), Rc::default(), Texts::default());
-    let (selected, briefs, reviews) = (Rc::default(), Briefs::default(), Reviewed::default());
+    let handed = Rc::<Handed>::default();
     let host = Rc::new(Scripted {
         hub: hub.clone(),
         settings: settings.clone(),
         lines: Rc::clone(&lines),
         open: open.clone(),
-        selected: Rc::clone(&selected),
-        briefs: Rc::clone(&briefs),
-        reviews: Rc::clone(&reviews),
+        handed: handed.clone(),
     });
     let mut panel = None;
     let window = cx.open_window(size(px(900.), px(700.)), |window, cx| {
@@ -246,19 +254,7 @@ pub fn unchosen(cx: &mut TestAppContext, files: &[(&str, &str)]) -> Stage {
     let root = window.root(cx).unwrap();
     let cx = VisualTestContext::from_window(*window, cx);
     let panel = panel.unwrap();
-    let mut stage = Stage {
-        cx,
-        window: root,
-        panel,
-        hub,
-        chosen,
-        lines,
-        open,
-        selected,
-        briefs,
-        reviews,
-        folder,
-    };
+    let mut stage = Stage { cx, window: root, panel, hub, chosen, lines, open, handed, folder };
     stage.cx.update(|window, _| window.activate_window());
     stage.cx.run_until_parked();
     stage

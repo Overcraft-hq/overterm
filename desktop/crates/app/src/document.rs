@@ -465,6 +465,19 @@ impl Document {
         true
     }
 
+    /// Prints its reading view, brought first where the text is what is seen.
+    pub fn print(&mut self, to: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.is_note {
+            return;
+        }
+        if self.shows_text {
+            self.show(false, window, cx);
+        }
+        if let Some(reader) = &self.reader {
+            reader.update(cx, |reader, cx| reader.print(to, cx));
+        }
+    }
+
     /// Its text as it is now, and what is selected of it where that is what is seen. None
     /// where there is none, or not yet.
     pub fn written(&self, cx: &App) -> Option<Written> {

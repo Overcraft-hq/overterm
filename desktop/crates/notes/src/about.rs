@@ -1,5 +1,5 @@
-//! What is asked about the note in front: an agent, by the window's own way to ask, and git,
-//! for its history.
+//! What is asked about the note in front: an agent, by the window's own way to ask, git, for
+//! its history, and the system, to print it.
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -8,8 +8,10 @@ use gpui::{App, Context, Window};
 use overterm_agents::brief::Brief;
 use overterm_git::program::{Git, GitError};
 use overterm_git::review::Source;
-use overterm_notes::vault::title;
+use overterm_notes::vault::{Kind, title};
+use overterm_platform::Folder;
 use overterm_platform::process::Cancel;
+use overterm_webview::WebView;
 
 use crate::panel::{Shown, Written};
 
@@ -28,6 +30,43 @@ impl Shown {
     fn front_note(&self, cx: &Context<Self>) -> Option<String> {
         let file = self.front.file.as_ref()?;
         self.hub.read(cx).book_of(file, cx)?.read(cx).path_of(file)
+    }
+
+    /// The note in front, where there is a page to print it from.
+    fn printable(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<String> {
+        let why = match self.front_note(cx).filter(|it| Kind::of(it) == Kind::Note) {
+            Some(path) if WebView::is_supported() => return Some(path),
+            Some(_) => "A note is printed from its reading view, which is on a Mac only, for now.",
+            None => NO_NOTE,
+        };
+        self.tell(why.to_owned(), window, cx);
+        None
+    }
+
+    pub fn print(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.printable(window, cx).is_some() {
+            let prints = self.files.prints.clone();
+            self.ask(window, cx, move |it, window, cx| prints(it, None, window, cx));
+        }
+    }
+
+    /// The same, as a PDF where the person says.
+    pub fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = self.printable(window, cx) else { return };
+        let name = format!("{}.pdf", title(&path));
+        let folder = self.hub.read(cx).platform.folders().path(Folder::Home).join("Downloads");
+        let asked = cx.prompt_for_new_path(&folder, Some(&name));
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(to))) = asked.await else { return };
+            let _ = this.update_in(cx, |this, window, cx| {
+                // Another may have come in front while it was asked.
+                if this.front_note(cx).as_ref() == Some(&path) {
+                    let prints = this.files.prints.clone();
+                    this.ask(window, cx, move |it, window, cx| prints(it, Some(to), window, cx));
+                }
+            });
+        })
+        .detach();
     }
 
     /// What the last commits changed in the note in front, on the review page. What isn't

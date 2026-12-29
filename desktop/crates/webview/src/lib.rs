@@ -18,6 +18,7 @@
 mod mac;
 
 use std::borrow::Cow;
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -416,6 +417,20 @@ impl WebView {
             let _ = tell.send(Err("No web view on this system.".into()));
         }
         answer
+    }
+
+    /// Prints what it shows, asked of the person in the system's own sheet; or, with a
+    /// place, writes it there as a PDF in pages, and asks nothing. It goes on after this
+    /// returns. The system may run the window's events meanwhile, so not from within GPUI's
+    /// own work. False where there is no engine or no window.
+    pub fn print(&self, name: &str, to: Option<&Path>) -> bool {
+        #[cfg(target_os = "macos")]
+        return self.inner.print(name, to);
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (name, to);
+            false
+        }
     }
 }
 

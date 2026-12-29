@@ -44,6 +44,8 @@ pub static NOTES: About = About {
         PanelCommand { id: OUTPUT, title: "Last Command’s Output to Today’s Note", key: None },
         PanelCommand { id: ASK, title: "Ask an Agent About This Note…", key: None },
         PanelCommand { id: HISTORY, title: "This Note’s Git History", key: None },
+        PanelCommand { id: PRINT, title: "Print Note…", key: None },
+        PanelCommand { id: EXPORT, title: "Export Note as PDF…", key: None },
         PanelCommand { id: REVERT, title: "Undo Overterm’s Last Note Change…", key: None },
     ],
 };
@@ -57,6 +59,8 @@ const BRANCH: &str = "notes.branchNote";
 const OUTPUT: &str = "notes.outputToDaily";
 const ASK: &str = "notes.askAgent";
 const HISTORY: &str = "notes.gitHistory";
+const PRINT: &str = "notes.print";
+const EXPORT: &str = "notes.exportPDF";
 const REVERT: &str = "notes.revertLastChange";
 
 /// Opens a file at a line, from 0, wherever it is open already.
@@ -79,12 +83,17 @@ pub struct Written {
 /// that isn't read yet.
 pub type ReadsFront = Rc<dyn Fn(&Workspace, &App) -> Option<Written>>;
 
+/// Prints the note in front, from its reading view: as the person says in the system's own
+/// sheet, or into a file as a PDF.
+pub type Prints = Rc<dyn Fn(&Workspace, Option<PathBuf>, &mut Window, &mut Context<Workspace>)>;
+
 /// What only the app can do with the files that are open.
 #[derive(Clone)]
 pub struct OpenFiles {
     pub opens: OpensAt,
     pub changes: ChangesOpen,
     pub reads: ReadsFront,
+    pub prints: Prints,
 }
 
 /// The panel as a window has it.
@@ -150,6 +159,8 @@ impl Panel for NotesPanel {
                 OUTPUT => it.keep_output(window, cx),
                 ASK => it.ask_about_note(window, cx),
                 HISTORY => it.show_history(window, cx),
+                PRINT => it.print(window, cx),
+                EXPORT => it.export(window, cx),
                 NEW => it.ask_new_note(None, None, window, cx),
                 REVERT => it.ask_to_revert(window, cx),
                 _ => {}

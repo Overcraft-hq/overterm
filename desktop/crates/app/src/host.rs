@@ -316,8 +316,16 @@ impl Host for Editing {
             // Which window has it is looked for in all of them, this one too.
             cx.defer(move |cx| go_to(&target, here, cx));
         });
-        let open =
-            OpenFiles { opens, changes: Rc::new(change_open), reads: Rc::new(written_in_front) };
+        let open = OpenFiles {
+            opens,
+            changes: Rc::new(change_open),
+            reads: Rc::new(written_in_front),
+            prints: Rc::new(|workspace, to, window, cx| {
+                if let Some(document) = workspace.front_item().and_then(document_of) {
+                    document.update(cx, |it, cx| it.print(to, window, cx));
+                }
+            }),
+        };
         let notes = NotesPanel::new(self.notes.clone(), open, window, cx);
         let reviews = review.clone();
         notes.on_review(move |root, source, window, cx| reviews.open(root, source, window, cx), cx);
