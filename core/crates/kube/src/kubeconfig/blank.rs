@@ -172,6 +172,8 @@ impl Scanner<'_> {
 
     /// A text after `|` or `>`: every line that is further in than its key.
     fn block(&mut self) {
+        // A tag before it was the text's own: what comes after begins elsewhere.
+        self.entry = None;
         self.pass_line();
         while self.byte().is_some() {
             self.advance();
