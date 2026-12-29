@@ -1,0 +1,8 @@
+{"answer":[0,15],"input":{"caret":0,"forms":["SELECT * FROM t"]}}
+{"answer":[43,15],"input":{"caret":50,"forms":["SELECT * FROM t"]}}
+{"answer":null,"input":{"caret":0,"forms":["SELECT * FROM t;"]}}
+{"answer":[17,23],"input":{"caret":0,"forms":["  SELECT * FROM u LIMIT 5\n"]}}
+{"answer":[17,23],"input":{"caret":0,"forms":["SELECT * FROM v","SELECT * FROM u LIMIT 5"]}}
+{"answer":null,"input":{"caret":0,"forms":["SELECT * FROM v"]}}
+{"answer":null,"input":{"caret":0,"forms":[]}}
+{"answer":[43,15],"input":{"caret":30,"forms":["SELECT * FROM t"]}}

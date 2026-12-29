@@ -23,6 +23,7 @@ pub mod guess;
 pub mod history;
 pub mod image;
 pub mod image_env;
+pub mod inspection;
 mod json;
 pub mod kafka_wire;
 pub mod mongo;

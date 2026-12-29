@@ -10,7 +10,7 @@ use crate::console::Console;
 use crate::grid::Grid;
 
 impl Stage {
-    fn grid(&mut self, console: &Entity<Console>) -> Entity<Grid> {
+    pub fn grid(&mut self, console: &Entity<Console>) -> Entity<Grid> {
         self.cx.update(|_, cx| console.read(cx).grid.clone()).expect("a result")
     }
 

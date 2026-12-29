@@ -1,0 +1,6 @@
+{"answer":1000,"input":{"limit":null,"step":500}}
+{"answer":1000,"input":{"limit":500,"step":500}}
+{"answer":1500,"input":{"limit":1000,"step":500}}
+{"answer":1000000,"input":{"limit":999800,"step":500}}
+{"answer":1000000,"input":{"limit":1000000,"step":500}}
+{"answer":1000000,"input":{"limit":null,"step":2000000}}

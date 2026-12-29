@@ -2,15 +2,24 @@
 //! only the rows in sight, so a hundred thousand scroll as ten do. A header
 //! sorts the fetched rows here, never asking the database again; what is
 //! chosen is copied as tab-separated text, or as any of the export's formats.
+//!
+//! - The search shows only the fetched rows holding every word; the database
+//!   isn't asked.
+//! - A result that is one table's (`TableBrowse`) is filtered and sorted on
+//!   the server: its statement written again and run in its place.
+//! - The record shows the chosen row's values one under another, JSON laid out.
 
 use gpui::{
-    ClipboardItem, Context, FocusHandle, KeyDownEvent, Pixels, Point, Render, SharedString, Window,
-    div, prelude::*,
+    AppContext as _, ClipboardItem, Context, Entity, FocusHandle, KeyDownEvent, Pixels, Point,
+    Render, SharedString, Subscription, Window, div, prelude::*, px,
 };
+use overterm_database::browse::{Direction, TableBrowse};
 use overterm_database::dialect::CellValue;
 use overterm_database::editing::{EditableResult, PendingEdits};
 use overterm_database::export::{self, Format};
+use overterm_database::inspection;
 use overterm_database::result::QueryResult;
+use overterm_field::{Field, FieldEvent};
 use overterm_resource_list::{self as resource_list, Cell, Column, Listing, Lists, Look};
 use overterm_window::{ChromeTheme, Entry, MenuItem, Workspace};
 
@@ -19,6 +28,8 @@ pub enum GridEvent {
     /// The row's values, to edit.
     EditRow(usize),
     Save,
+    /// The statement written again — filtered or sorted —, to run in its place.
+    Rewrite(String),
 }
 
 impl gpui::EventEmitter<GridEvent> for Grid {}
@@ -40,6 +51,21 @@ pub struct Grid {
     window: gpui::WeakEntity<Workspace>,
     /// What the last copy said.
     pub said: Option<String>,
+    /// The rows a run of it fetched at most; `None`: the settings' limit.
+    pub limit: Option<usize>,
+    /// The rows' order sorted, before the search.
+    sorted_order: Vec<usize>,
+    /// Words the fetched rows are searched for.
+    pub search: Entity<Field>,
+    /// The statement as one table's rows, filtered and sorted on the server.
+    pub browse: Option<TableBrowse>,
+    /// The WHERE typed in the bar.
+    pub filter: Entity<Field>,
+    /// The column a header click sorted on the server by.
+    pub header_sort: Option<String>,
+    /// The record beside the rows.
+    pub shows_record: bool,
+    _fields: Vec<Subscription>,
 }
 
 /// Each column a little wider than its title, as wide as its longest value
@@ -76,20 +102,105 @@ impl Grid {
         theme: ChromeTheme,
         cx: &mut Context<Self>,
     ) -> Self {
-        let order = (0..result.rows.len()).collect();
+        let order: Vec<usize> = (0..result.rows.len()).collect();
         let listing = Listing::new(columns(&result));
+        let search = cx.new(|cx| Field::new("Search fetched rows", cx));
+        let filter = cx.new(|cx| Field::new("WHERE …, ↩ runs it", cx));
+        let fields = vec![
+            cx.subscribe(&search, |this: &mut Self, field, event: &FieldEvent, cx| match event {
+                FieldEvent::Changed => this.searched(cx),
+                said => crate::history::clipboard(&field, said, cx),
+            }),
+            cx.subscribe(&filter, |this: &mut Self, field, event: &FieldEvent, cx| match event {
+                FieldEvent::Entered(_) => this.filter_typed(cx),
+                FieldEvent::Changed | FieldEvent::Escaped => {}
+                said => crate::history::clipboard(&field, said, cx),
+            }),
+        ];
         Self {
             result,
             statement: String::new(),
             editable: None,
             edits: PendingEdits::default(),
-            order,
+            order: order.clone(),
             listing,
             theme,
             focus: cx.focus_handle(),
             window,
             said: None,
+            limit: None,
+            sorted_order: order,
+            search,
+            browse: None,
+            filter,
+            header_sort: None,
+            shows_record: false,
+            _fields: fields,
         }
+    }
+
+    /// Read as one table's rows where `dialect` writes SQL: the bar offered,
+    /// with the statement's own WHERE in it.
+    pub fn browse_as(
+        &mut self,
+        dialect: Option<overterm_database::dialect::Dialect>,
+        cx: &mut Context<Self>,
+    ) {
+        self.browse = dialect.and_then(|it| TableBrowse::parse(&self.statement, it));
+        let filter = self.browse.as_ref().map(|it| it.filter.clone()).unwrap_or_default();
+        self.filter.update(cx, |it, cx| it.set_text(&filter, cx));
+    }
+
+    /// The search applied to the sorted rows; the choice let go.
+    pub fn searched(&mut self, cx: &mut Context<Self>) {
+        let text = self.search.read(cx).text().to_owned();
+        let kept: std::collections::HashSet<usize> =
+            inspection::matching(&self.result.rows, &text, None).into_iter().collect();
+        self.order = self.sorted_order.iter().copied().filter(|it| kept.contains(it)).collect();
+        self.listing.chosen.clear();
+        cx.notify();
+    }
+
+    /// ↩ in the bar: the expression as the statement's WHERE.
+    pub fn filter_typed(&mut self, cx: &mut Context<Self>) {
+        let Some(browse) = &self.browse else { return };
+        let expression = self.filter.read(cx).text().to_owned();
+        match browse.filtered(&expression) {
+            Ok(new) if new.statement == browse.statement => {}
+            Ok(new) => cx.emit(GridEvent::Rewrite(new.statement)),
+            Err(refusal) => {
+                self.said = Some(refusal.message());
+                cx.notify();
+            }
+        }
+    }
+
+    /// The chosen rows' words: how many, nothing more without a column.
+    pub fn selection(&self) -> Option<String> {
+        let rows: Vec<Vec<Option<String>>> = resource_list::chosen_names(self)
+            .into_iter()
+            .filter_map(|at| self.row(at).cloned())
+            .collect();
+        inspection::summary(&self.result.columns, &rows, None)
+    }
+
+    /// The chosen row's values, for the record.
+    pub fn record(&self) -> Option<Vec<(String, Option<String>)>> {
+        let at = *self.listing.chosen.lead()?;
+        let row = self.row(at)?;
+        Some(
+            self.result
+                .columns
+                .iter()
+                .enumerate()
+                .map(|(column, name)| (name.clone(), row.get(column).cloned().flatten()))
+                .collect(),
+        )
+    }
+
+    pub fn toggle_record(&mut self, cx: &mut Context<Self>) {
+        self.shows_record = !self.shows_record;
+        cx.notify();
     }
 
     /// The values of a row as shown.
@@ -164,6 +275,13 @@ impl Grid {
     }
 
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // The bar's fields have their own keys.
+        let typing = [&self.search, &self.filter]
+            .into_iter()
+            .any(|it| gpui::Focusable::focus_handle(it.read(cx), cx).is_focused(window));
+        if typing {
+            return;
+        }
         let keys = &event.keystroke;
         if keys.key == "c" && keys.modifiers.secondary(cx) && !keys.modifiers.shift {
             self.copy(Format::Tsv, cx);
@@ -259,14 +377,36 @@ impl Lists for Grid {
     }
 
     fn sorted(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.order = match &self.listing.sort {
+        // One table's rows: sorted by the server, the statement written again.
+        if let Some(browse) = &self.browse {
+            let (column, direction) = match &self.listing.sort {
+                Some(sort) => {
+                    let name = self.result.columns.get(sort.column).cloned().unwrap_or_default();
+                    let direction = if sort.is_descending {
+                        Direction::Descending
+                    } else {
+                        Direction::Ascending
+                    };
+                    (name, direction)
+                }
+                None => match &self.header_sort {
+                    Some(name) => (name.clone(), Direction::None),
+                    None => return,
+                },
+            };
+            match browse.sorted(&column, direction, self.header_sort.as_deref()) {
+                Ok(new) => cx.emit(GridEvent::Rewrite(new.statement)),
+                Err(refusal) => self.said = Some(refusal.message()),
+            }
+            return cx.notify();
+        }
+        self.sorted_order = match &self.listing.sort {
             Some(sort) => {
                 export::sorted_indexes(&self.result.rows, sort.column, !sort.is_descending)
             }
             None => (0..self.result.rows.len()).collect(),
         };
-        self.listing.chosen.clear();
-        cx.notify();
+        self.searched(cx);
     }
 
     fn opened(&mut self, at: usize, _: &mut Window, cx: &mut Context<Self>) {
@@ -325,13 +465,91 @@ impl Render for Grid {
             .child("No rows")
             .into_any_element();
         let list = resource_list::list(self, "result", Some(empty), window, cx);
+        let field_box = |field: Entity<Field>, width: f32| {
+            div()
+                .w(px(width))
+                .px(px(6.0))
+                .py(px(2.0))
+                .rounded(px(4.0))
+                .border_1()
+                .border_color(theme.border)
+                .child(field)
+        };
+        let filter = self.browse.as_ref().map(|_| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(div().text_color(theme.text3).child("WHERE"))
+                .child(field_box(self.filter.clone(), 260.0))
+        });
+        let record_words = if self.shows_record { "Rows" } else { "Record" };
+        let bar = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(8.0))
+            .px(px(10.0))
+            .py(px(4.0))
+            .children(filter)
+            .children(self.selection().map(|it| div().text_color(theme.text2).child(it)))
+            .child(div().flex_1())
+            .child(field_box(self.search.clone(), 160.0))
+            .child(
+                overterm_window::push(record_words, false, &theme)
+                    .debug_selector(|| "record".into())
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_record(cx))),
+            );
+        let record = self.shows_record.then(|| {
+            let lines = match self.record() {
+                None => vec![div().text_color(theme.text3).child("Choose a row.")],
+                Some(values) => values
+                    .into_iter()
+                    .map(|(name, value)| {
+                        let (words, dim) = match value {
+                            Some(value) => (inspection::pretty(&value), false),
+                            None => ("NULL".to_owned(), true),
+                        };
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(1.0))
+                            .child(div().text_color(theme.text3).child(name))
+                            .child(div().when(dim, |it| it.text_color(theme.text3)).child(words))
+                    })
+                    .collect(),
+            };
+            div()
+                .id("record")
+                .w(px(300.0))
+                .flex_none()
+                .h_full()
+                .overflow_y_scroll()
+                .border_l_1()
+                .border_color(theme.border)
+                .p(px(8.0))
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .children(lines)
+        });
         div()
             .id("result grid")
             .track_focus(&self.focus)
             .key_context("DatabaseResult")
             .on_key_down(cx.listener(Self::key))
             .size_full()
-            .child(list)
+            .flex()
+            .flex_col()
+            .child(bar)
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .child(div().flex_1().min_w_0().child(list))
+                    .children(record),
+            )
     }
 }
 

@@ -709,9 +709,11 @@ impl Console {
                 self.status = Some((grid::words(&result), false));
                 if result.has_rows() || !result.columns.is_empty() {
                     let (window, theme) = (self.window.clone(), self.theme);
+                    let dialect = parameters::dialect(self.connection.kind);
                     let grid = cx.new(|cx| {
                         let mut grid = Grid::new(result, window, theme, cx);
                         grid.statement = statement;
+                        grid.browse_as(dialect, cx);
                         grid
                     });
                     self._grid = Some(cx.subscribe(&grid, Self::grid_said));
@@ -755,7 +757,186 @@ impl Console {
         match event {
             GridEvent::EditRow(row) => self.edit_row(grid, *row, cx),
             GridEvent::Save => self.save(cx),
+            GridEvent::Rewrite(statement) => self.rewrite(grid, statement.clone(), cx),
         }
+    }
+
+    /// The grid's statement written again (a filter, a sort), run in its
+    /// place: a read only, never over rows edited and not saved. Its rows
+    /// come only once the server answered — the statement then goes into
+    /// the console's text where the old one stood —; refused or failed,
+    /// the rows before stay.
+    fn rewrite(&mut self, grid: Entity<Grid>, statement: String, cx: &mut Context<Self>) {
+        let kind = self.connection.kind;
+        let say = |grid: &Entity<Grid>, words: String, cx: &mut Context<Self>| {
+            grid.update(cx, |it, cx| {
+                it.said = Some(words);
+                cx.notify();
+            });
+        };
+        if self.is_running(cx) {
+            return say(&grid, "A statement is running: Stop it, or wait.".into(), cx);
+        }
+        let only_reads = overterm_database::console::kind::only_reads(kind, &statement);
+        if !only_reads || overterm_database::console::kind::danger(kind, &statement).is_some() {
+            let words = overterm_database::browse::BrowseRefusal::Writes.message();
+            return say(&grid, words, cx);
+        }
+        if !grid.read(cx).edits.is_empty() {
+            return say(
+                &grid,
+                "Rows are edited and not saved: save or discard them first.".into(),
+                cx,
+            );
+        }
+        // `:name`s keep the values the run had.
+        let Some(sent) = parameters::filled(std::slice::from_ref(&statement), &self.values, kind)
+            .and_then(|it| it.into_iter().next())
+        else {
+            return say(
+                &grid,
+                "A :name in it has no value yet: run it from the console.".into(),
+                cx,
+            );
+        };
+        let limit = grid.read(cx).limit.unwrap_or(self.wishes.row_limit);
+        let old = grid.read(cx).statement.clone();
+        let console = cx.weak_entity();
+        let ran = sent.clone();
+        let started = self.session.update(cx, |it, cx| {
+            it.run(sent, limit, cx, move |answer, cx| {
+                let _ = console.update(cx, |it, cx| {
+                    it.note(&ran, &answer, cx);
+                    match answer {
+                        Ran::Failed(error) => say(&grid, error.to_string(), cx),
+                        Ran::Answered(result) => {
+                            it.status = Some((grid::words(&result), false));
+                            it.replace_grid(&grid, statement.clone(), result, Some(limit), cx);
+                            it.put_back(&old, &statement, cx);
+                        }
+                    }
+                    cx.notify();
+                });
+            })
+        });
+        if !started {
+            self.status = Some(("The connection isn't open.".into(), true));
+        } else {
+            self.status = Some(("Running…".into(), false));
+        }
+        cx.notify();
+    }
+
+    /// A grid in the old one's place with these rows: its sort's arrow, the
+    /// header's column, the search and the record kept.
+    fn replace_grid(
+        &mut self,
+        old: &Entity<Grid>,
+        statement: String,
+        result: QueryResult,
+        limit: Option<usize>,
+        cx: &mut Context<Self>,
+    ) {
+        let (window, theme) = (self.window.clone(), self.theme);
+        let dialect = parameters::dialect(self.connection.kind);
+        let (sort, record, search) = {
+            let old = old.read(cx);
+            (old.listing.sort, old.shows_record, old.search.read(cx).text().to_owned())
+        };
+        let grid = cx.new(|cx| {
+            let mut grid = Grid::new(result, window, theme, cx);
+            grid.statement = statement;
+            grid.limit = limit;
+            grid.shows_record = record;
+            grid.browse_as(dialect, cx);
+            if grid.browse.is_some() {
+                grid.header_sort =
+                    sort.as_ref().and_then(|it| grid.result.columns.get(it.column).cloned());
+                grid.listing.sort = sort;
+            }
+            grid.search.update(cx, |it, cx| it.set_text(&search, cx));
+            grid.searched(cx);
+            grid
+        });
+        self._grid = Some(cx.subscribe(&grid, Self::grid_said));
+        self.grid = Some(grid.clone());
+        self.resolve(&grid, cx);
+    }
+
+    /// The rewritten statement into the console's text where the old one
+    /// stands, nearest the caret; changed by hand, it is left alone.
+    fn put_back(&mut self, old: &str, new: &str, cx: &mut Context<Self>) {
+        let text = self.text(cx);
+        let kind = self.connection.kind;
+        let caret = self.editor.read(cx).selections(cx).first().map_or(0, |it| it.start);
+        let caret = text.get(..caret).map_or(0, |it| it.encode_utf16().count());
+        let ranges = overterm_database::console::kind::statements(kind, &text);
+        let Some(found) =
+            overterm_database::inspection::place(&[old.to_owned()], &text, &ranges, caret)
+        else {
+            return;
+        };
+        // UTF-16 to the text's bytes.
+        let byte = |units: usize| {
+            let mut seen = 0;
+            for (at, c) in text.char_indices() {
+                if seen >= units {
+                    return at;
+                }
+                seen += c.len_utf16();
+            }
+            text.len()
+        };
+        let (start, end) = (byte(found.start), byte(found.end));
+        let replaced = format!("{}{}{}", &text[..start], new.trim(), &text[end..]);
+        let handle = self.handle;
+        let editor = self.editor.clone();
+        cx.defer(move |cx| {
+            let _ = handle.update(cx, |_, window, cx| {
+                editor.update(cx, |it, cx| it.set_text(replaced, window, cx));
+            });
+        });
+    }
+
+    /// A cut read run again for another row limit's worth — a read only,
+    /// never over rows edited and not saved.
+    pub fn load_more(&mut self, cx: &mut Context<Self>) {
+        let Some(grid) = self.grid.clone() else { return };
+        let kind = self.connection.kind;
+        let (statement, truncated, limit, edited) = {
+            let grid = grid.read(cx);
+            (grid.statement.clone(), grid.result.truncated, grid.limit, !grid.edits.is_empty())
+        };
+        if !truncated
+            || edited
+            || self.is_running(cx)
+            || !overterm_database::console::kind::only_reads(kind, &statement)
+        {
+            return;
+        }
+        let limit = overterm_database::inspection::next_limit(limit, self.wishes.row_limit);
+        let Some(sent) = parameters::filled(std::slice::from_ref(&statement), &self.values, kind)
+            .and_then(|it| it.into_iter().next())
+        else {
+            return;
+        };
+        let console = cx.weak_entity();
+        self.status = Some(("Running…".into(), false));
+        self.session.update(cx, |it, cx| {
+            it.run(sent, limit, cx, move |answer, cx| {
+                let _ = console.update(cx, |it, cx| {
+                    match answer {
+                        Ran::Failed(error) => it.status = Some((error.to_string(), true)),
+                        Ran::Answered(result) => {
+                            it.status = Some((grid::words(&result), false));
+                            it.replace_grid(&grid, statement, result, Some(limit), cx);
+                        }
+                    }
+                    cx.notify();
+                });
+            })
+        });
+        cx.notify();
     }
 
     /// The row's values in a sheet over the window.
@@ -981,9 +1162,27 @@ impl Render for Console {
                 true => this.stop(cx),
                 false => this.run(false, window, cx),
             }));
+        let more = self.grid.as_ref().and_then(|grid| {
+            let grid = grid.read(cx);
+            let reads =
+                overterm_database::console::kind::only_reads(self.connection.kind, &grid.statement);
+            (grid.result.truncated && reads && !running).then(|| {
+                let step = self.wishes.row_limit;
+                push(format!("Load {step} More"), false, &theme)
+                    .debug_selector(|| "load more".into())
+                    .on_click(cx.listener(|this, _, _, cx| this.load_more(cx)))
+            })
+        });
         let status = self.status.clone().map(|(words, failed)| {
             let color = if failed { theme.orange_text } else { theme.text3 };
-            div().flex_1().min_w_0().text_color(color).child(words)
+            div()
+                .flex()
+                .flex_1()
+                .min_w_0()
+                .items_center()
+                .gap(px(8.0))
+                .child(div().min_w_0().text_color(color).child(words))
+                .children(more)
         });
         let bar = div()
             .flex()
