@@ -1,5 +1,6 @@
 //! One object beside the list: what is asked for it, and only while it is looked at.
 
+use overterm_kube::inside::Inside;
 use overterm_kube_detail::detail::Logs;
 use overterm_kube_detail::object::Link;
 use overterm_kube_detail::tab::Tab;
@@ -517,4 +518,45 @@ fn a_snapshot_goes_into_the_note_once_a_person_says_so(cx: &mut TestAppContext) 
     // Asking why goes to an agent as ever.
     stage.types("a");
     stage.until("an agent is asked", |it| it.has_told());
+}
+
+/// Its history has every revision that it can get back, and `kubectl` does it in a tab.
+#[gpui::test]
+fn a_deployment_is_rolled_back_in_a_terminal(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    super::changing::allows(&stage.fake, true);
+    stage.deployments();
+    stage.keys("down");
+    stage.types("h");
+    stage.until("its history", |it| {
+        it.update(|it, _, _| {
+            it.opened_detail().is_some_and(|it| {
+                it.kept.read(|it| it.history().is_some_and(|it| it.revisions.len() == 2))
+            })
+        })
+    });
+    stage.until("it is drawn", |it| it.cx.debug_bounds("roll back to 6").is_some());
+    assert!(stage.cx.debug_bounds("roll back to 7").is_none(), "it is what runs");
+    stage.press("roll back to 6");
+    stage.until("it asks", |it| it.question_of().is_some());
+    let asks = stage.question_of().unwrap();
+    let at = "Roll back deployment shop/cart to revision 6?";
+    assert_eq!((&*asks.title, &*asks.button), (at, "Roll Back in a Tab"));
+    assert!(asks.lines[0].contains("git.acme.example/cart:1.3"), "{:?}", asks.lines);
+    let line = "rollout undo deployment/cart --to-revision=6 --context fake-dev -n shop";
+    assert!(asks.lines[1].ends_with(line), "{:?}", asks.lines);
+    assert!(stage.host.typed.borrow().is_empty());
+    stage.press("say yes");
+    assert_eq!(stage.enters(1), ("fake-dev".to_owned(), line.to_owned()));
+
+    // One that is paused isn't, and kubectl would say so too late.
+    let paused = json!({ "kind": "Deployment", "metadata": { "name": "cart", "namespace": "shop",
+        "uid": "d" }, "spec": { "paused": true } });
+    says(&stage.fake, CART, &paused);
+    stage.update(|it, window, cx| {
+        let place = it.opened_detail().unwrap().place.clone();
+        it.enter_these(Inside::RollBack(6), vec![place], window, cx);
+    });
+    stage.until("it is said", |it| it.says().contains("resume it first"));
+    assert_eq!(stage.host.typed.borrow().len(), 1);
 }

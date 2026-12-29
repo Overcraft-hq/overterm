@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 162 · there otherwise 22 · missing 25 · not yet 8 · left out 3 · dropped 10
+Lines: there 162 · there otherwise 23 · missing 24 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -129,7 +129,7 @@ opens a terminal is tried there only up to the line that it runs.
 | `kubernetesSwitcher` | 13 | there | ⌃⌘J over any tab, a row, a context, a namespace, a kind; nothing asked once it is gone | `switcher::it_goes_to_a_row_of_a_page_that_isnt_there`, `switcher::it_goes_to_another_context_namespace_and_kind`, `switcher::it_asks_for_nothing_once_it_is_gone` |
 | `kubernetesTabWrites` | 23 | there | Drain… a node in a tab, its name typed on production | `terminal::a_node_is_drained_in_a_terminal` |
 |  |  | there | Debug… with its image in a field, which container it looks at, the pod's name typed on production, nothing on a read-only context | the image is typed before the question, not in it: `terminal::a_debug_container_is_asked_about_with_its_image`, `terminal::on_production_a_debug_container_wants_the_pods_name`, `terminal::where_pods_take_no_debug_container_it_is_said`, `kube src/inside.rs::an_image_is_named_as_a_registry_has_it` |
-|  |  | missing | a Deployment rolled back in a tab | `k` copies no such line either |
+|  |  | there otherwise | a Deployment rolled back in a tab, its name typed on production | each revision in its History has the button, where Swift asks which in a sheet: `detail::a_deployment_is_rolled_back_in_a_terminal` |
 | `kubernetesTerminal` | 43 | there | a terminal pinned to a context by a file without a credential, 0600, in the checkout that is bound to it, production asked, the bar's word and red, a use-context there followed | `switcher::a_terminal_goes_to_a_context_by_a_file_with_no_credential`, `kube tests/pin.rs::a_plain_kubectl_goes_to_the_context_and_the_files_stay_as_they_are`, `kube tests/pin.rs::each_terminal_has_its_own_file_and_those_of_apps_that_are_gone_go`, `terminal::it_opens_in_the_checkout_that_is_bound_to_its_context`, `switcher::production_is_asked_about_before_a_terminal_opens`, `terminal::a_terminals_bar_says_where_it_goes`, `switcher::the_page_opens_one_in_the_context_it_looks_at` |
 |  |  | there otherwise | a terminal that is split is pinned in both panes | a new pane is a shell of its own, with the person's own `kubectl` |
 | `kubernetesTerminalRestored` | 13 | there | after a start: there again, or nowhere, and red where it is production now | `app src/agents/tests/pinned.rs::a_terminal_goes_where_it_went`, `app src/agents/tests/pinned.rs::it_goes_nowhere_where_its_name_leads_elsewhere`, `app src/agents/tests/pinned.rs::nothing_is_started_by_itself_on_production` |

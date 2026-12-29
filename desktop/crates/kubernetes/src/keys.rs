@@ -81,6 +81,8 @@ pub fn verbs(kind: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
         ("Restart…", "r", is_run || kind == "daemonsets.apps"),
         ("Scale…", "=", is_run && kind != "pods"),
         ("Pause or Resume…", "p", kind == "deployments.apps"),
+        // Its History has a button beside each revision.
+        ("Roll Back…", "h", kind == "deployments.apps"),
         ("Trigger Now…", "s", kind == "cronjobs.batch"),
         ("Suspend or Resume…", "p", kind == "cronjobs.batch"),
         ("Cordon or Uncordon…", "u", kind == "nodes"),
