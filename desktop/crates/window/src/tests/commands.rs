@@ -181,6 +181,7 @@ fn the_settings_have_our_commands() {
     let expected = [
         ("file.saveAll", "Save All", Some("Save All (the editor)")),
         ("tabs.close", "Close", Some("Close (the pane, or the tab)")),
+        ("search.files", "Search Terminal & Files…", Some("Search Terminal & Files")),
         ("splits.rename", "Rename Pane…", Some("Rename Pane")),
         // A file has a tab here, and is what is in front then.
         ("columns.terminal", "Focus the Tab", Some("Focus the Terminal")),

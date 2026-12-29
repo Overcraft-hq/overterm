@@ -175,9 +175,18 @@ const KEYBOARDS: [&str; 8] = [
     "English (UK)",
 ];
 
-/// The window's own keys are nothing else's in a file: the editor is nearer to
-/// the keyboard, and would have them. Of its own that are two, one after the
-/// other, several begin alike, but none is where another begins.
+/// The window's own that the editor has too, off a Mac: **in a file the editor's**. What
+/// the window does with them it does to a terminal in front, so nothing is lost there. As in
+/// the settings' list of them (`SHADOWS`).
+const SHARED: &[(&str, &str)] = if cfg!(target_os = "macos") {
+    &[]
+} else {
+    &[("window::RerunLastCommand", "editor::SelectAllMatches")]
+};
+
+/// The window's own keys are nothing else's in a file, but for those named: the
+/// editor is nearer to the keyboard, and would have them. Of its own that are two,
+/// one after the other, several begin alike, but none is where another begins.
 #[gpui::test]
 fn the_window_and_the_editor_share_no_key(cx: &mut TestAppContext) {
     // Elsewhere than on Linux GPUI finds the place itself.
@@ -208,8 +217,10 @@ fn the_window_and_the_editor_share_no_key(cx: &mut TestAppContext) {
                     let begins = its.starts_with(keys) || keys.starts_with(its);
                     begins || (!is_own(other) && its.first() == keys.first())
                 });
-                let clash: Vec<_> = clash.map(|(_, name)| name).collect();
-                assert_eq!(clash, [name], "{keyboard}: {keys:?}");
+                let clash: Vec<_> = clash.map(|(_, name)| *name).collect();
+                let shared = SHARED.iter().filter(|it| it.0 == *name).map(|it| it.1);
+                let wanted: Vec<_> = std::iter::once(*name).chain(shared).collect();
+                assert_eq!(clash, wanted, "{keyboard}: {keys:?}");
             }
         });
     }
@@ -336,6 +347,24 @@ fn a_key_of_ghosttys_that_the_editor_has_is_named() {
     } else {
         assert_eq!(here, elsewhere, "the app has keys of its own there, which are to be looked at");
     }
+}
+
+#[gpui::test]
+fn a_shared_key_is_the_editors_in_a_file(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("a.rs");
+    std::fs::write(&file, "one two one\n").unwrap();
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let editing = cx.update(Editing::isolated);
+    let window = open_of(&editing, file, cx);
+    let editor = editor(window, cx);
+    is_read(&editor, cx);
+    editor.update(cx, |it, cx| it.select(std::slice::from_ref(&(0..3)), cx));
+    let key = Command::named("editor.selectAll").unwrap().ours()[0];
+    VisualTestContext::from_window(window.into(), cx).simulate_keystrokes(key);
+    cx.run_until_parked();
+    assert_eq!(editor.read_with(cx, |it, cx| it.selections(cx)), [0..3, 8..11]);
 }
 
 /// Back is where one was, over tabs: also over windows, and when the tab has

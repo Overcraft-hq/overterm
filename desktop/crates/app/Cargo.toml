@@ -50,6 +50,7 @@ overterm-database = { path = "../../../core/crates/database" }
 overterm-database-page = { path = "../db" }
 overterm-api-page = { path = "../api" }
 overterm-browser = { path = "../../../core/crates/browser" }
+overterm-blocks-view = { path = "../blocks" }
 overterm-browser-column = { path = "../browser" }
 overterm-docker = { path = "../../../core/crates/docker" }
 overterm-docker-page = { path = "../docker" }
@@ -77,8 +78,12 @@ overterm-overgit = { path = "../overgit" }
 overterm-pullrequests = { path = "../pullrequests" }
 overterm-review = { path = "../review" }
 overterm-runnables = { path = "../../../core/crates/runnables" }
+overterm-search = { path = "../../../core/crates/search" }
+overterm-search-view = { path = "../search" }
 overterm-settings = { path = "../../../core/crates/settings" }
 overterm-settings-page = { path = "../settings" }
+overterm-snippets = { path = "../../../core/crates/snippets" }
+overterm-snippets-view = { path = "../snippets" }
 overterm-terraform = { path = "../../../core/crates/terraform" }
 overterm-terraform-agents = { path = "../../../core/crates/terraform-agents" }
 overterm-terraform-view = { path = "../terraform" }
