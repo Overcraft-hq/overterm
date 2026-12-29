@@ -4250,6 +4250,13 @@ cluster, kind and namespaces it looks at.
   checkout's panel, eight of them, followed only while the panel shows (`rail/rows`). A press
   opens the page's Overview, which has the rest. *Not as in Swift*: nothing of a checkout that
   isn't bound, for no cluster is asked anything because a sidebar is open.
+- **A checkout's forwards are a set** (`forward_sets`, `rail/forwards`): what runs from the
+  bound context is kept as the checkout's own in Overterm's folder, in the shipped app's file
+  (`Kubernetes/forward-sets.json`), and started together from its panel. One whose near end
+  another worktree or program has goes to a free one, which is said. A context that leads
+  elsewhere by its name, and production that nobody said yes to on the page yet, are left out
+  and noted. Nothing starts by itself. *Not as in Swift*: a set isn't renamed, and doesn't
+  offer its address to an API environment.
 - **What is checked out is followed until it has got there**: beside each that deploys the
   checkout's manifests and hasn't applied its commit, Follow until `<commit>` asks for that
   object alone every ten seconds, for half an hour (`lands`, `follows`). The tab it began in is

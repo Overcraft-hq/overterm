@@ -53,7 +53,7 @@ impl Rail {
         deploys.chain(objects).chain(warnings).collect()
     }
 
-    fn heading(&self, title: &'static str) -> AnyElement {
+    pub(super) fn heading(&self, title: &'static str) -> AnyElement {
         div()
             .px(px(12.0))
             .pt(px(12.0))
@@ -69,16 +69,16 @@ impl Rail {
         div().px(px(12.0)).py(px(4.0)).text_size(px(11.0)).text_color(ink).child(words.into())
     }
 
-    fn quiet(&self, words: impl Into<SharedString>) -> AnyElement {
+    pub(super) fn quiet(&self, words: impl Into<SharedString>) -> AnyElement {
         self.said(words, self.theme.text3).into_any_element()
     }
 
-    fn failed(&self, words: impl Into<SharedString>) -> AnyElement {
+    pub(super) fn failed(&self, words: impl Into<SharedString>) -> AnyElement {
         self.said(words, color(status::FAILED)).into_any_element()
     }
 
     /// A button in the column, by the name a test finds it by.
-    fn pressed(
+    pub(super) fn pressed(
         &self,
         name: &'static str,
         words: impl Into<SharedString>,
@@ -519,6 +519,7 @@ impl Rail {
         let watched = watched.map(|it| format!("Not watched while you look elsewhere. {it}"));
         drawn.extend(watched.map(|it| self.quiet(it)));
         drawn.extend(self.running(cx));
+        drawn.extend(self.forwards(&looks.binding, cx));
         drawn.push(self.heading("What deploys this"));
         let its = self.deploying(cx);
         let is_empty = its.is_empty();

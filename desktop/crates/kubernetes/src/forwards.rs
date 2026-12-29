@@ -165,9 +165,19 @@ impl Clusters {
     }
 
     pub fn start_forward(&mut self, wanted: Wanted, cx: &mut Cx<Self>) -> u64 {
+        self.start_forward_of(wanted, Map::new(), cx)
+    }
+
+    /// `others`: what is kept of it besides.
+    pub(crate) fn start_forward_of(
+        &mut self,
+        wanted: Wanted,
+        others: Map<String, Value>,
+        cx: &mut Cx<Self>,
+    ) -> u64 {
         let Wanted { context, goes } = wanted;
         let (name, way) = (context.name.clone(), Some(context.way()));
-        let kept = Kept { context: name, way, goes, others: Map::new() };
+        let kept = Kept { context: name, way, goes, others };
         let id = self.lists_forward(kept, State::Checks);
         if let Some(it) = self.forward_mut(id) {
             (it.context, it.runs) = (Some(context), Some(runs(id, cx)));
@@ -244,6 +254,23 @@ impl Clusters {
         self.forwarded.all.retain(|it| it.id != id);
         self.keep_forwards(cx);
         cx.notify();
+    }
+
+    pub(crate) fn stop_those(&mut self, is_it: impl Fn(&Forward) -> bool, cx: &mut Cx<Self>) {
+        let before = self.forwarded.all.len();
+        self.forwarded.all.retain(|it| !is_it(it));
+        if self.forwarded.all.len() != before {
+            self.keep_forwards(cx);
+            cx.notify();
+        }
+    }
+
+    /// Those are `checkout`'s from now on.
+    pub(crate) fn forwards_are_of(&mut self, ids: &[u64], checkout: &str, cx: &mut Cx<Self>) {
+        for it in self.forwarded.all.iter_mut().filter(|it| ids.contains(&it.id)) {
+            it.kept.others.insert("checkout".into(), checkout.into());
+        }
+        self.keep_forwards(cx);
     }
 
     /// The same by its process. Whether there was one.

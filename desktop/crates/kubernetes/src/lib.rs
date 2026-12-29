@@ -18,6 +18,7 @@ mod docs;
 mod editing;
 mod explain;
 mod follows;
+mod forward_sets;
 mod forwarding;
 mod forwards;
 mod gitops;

@@ -33,13 +33,13 @@ use overterm_settings::value::Value;
 
 use crate::docs::Docs;
 use crate::follows::Followed;
-use crate::forwards;
 use crate::numbers::Numbers;
 use crate::remembered::{self, Remembered};
 use crate::setting::Writes;
 use crate::terminal::Pinned;
 use crate::typed::Lines;
 use crate::watches::Watches;
+use crate::{forward_sets, forwards};
 
 /// Between two looks at the files while a page is on screen.
 const LOOKS: Duration = Duration::from_secs(3);
@@ -212,6 +212,7 @@ pub struct Clusters {
     pub(crate) lines: Lines,
     pub(crate) watches: Watches,
     pub(crate) forwarded: forwards::All,
+    pub(crate) sets: forward_sets::All,
     /// What each cluster says of its own kinds.
     pub(crate) docs: Entity<Docs>,
     reading: Option<Task<()>>,
@@ -284,6 +285,7 @@ impl Clusters {
                 lines: Lines::default(),
                 watches: Watches::default(),
                 forwarded: forwards::All::default(),
+                sets: forward_sets::All::default(),
                 docs: cx.new(|_| Docs::default()),
                 reading: None,
                 writing: None,
@@ -452,6 +454,7 @@ impl Clusters {
                 page: Remembered::read(&platform),
                 bindings: remembered::bindings(&platform),
                 forwards: remembered::forwards(&platform),
+                sets: remembered::forward_sets(&platform),
             });
             let net = is_first.then(|| Net::new().map_err(|error| error.to_string()));
             Read { by: options, environment, files, reading, remembered, net }
@@ -482,7 +485,9 @@ impl Clusters {
             reach.files.get_or_insert(files);
         }
         // Left alone while they were read elsewhere.
-        if let Some(Before { page, bindings, forwards }) = remembered.filter(|_| !self.is_read) {
+        if let Some(before) = remembered.filter(|_| !self.is_read) {
+            let Before { page, bindings, forwards, sets } = before;
+            self.forward_sets_come_back(sets);
             self.remembered = page;
             self.forwards_come_back(forwards);
             self.is_unreadable = bindings.is_err();
@@ -626,6 +631,7 @@ struct Before {
     page: Remembered,
     bindings: Result<Bindings, String>,
     forwards: Result<Vec<forwards::Kept>, String>,
+    sets: Result<forward_sets::Sets, String>,
 }
 
 /// What a look at the files came to.

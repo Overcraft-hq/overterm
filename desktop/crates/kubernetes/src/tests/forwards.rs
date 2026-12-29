@@ -637,3 +637,96 @@ fn turned_off_and_on_they_are_as_after_a_restart(cx: &mut TestAppContext) {
     stage.clusters.update(&mut stage.cx, |it, cx| it.set(options(), cx));
     stage.until("it is listed", |it| it.states() == [State::Kept]);
 }
+
+/// What a checkout needs is started together, each worktree's beside the other's.
+#[gpui::test]
+fn a_checkouts_forwards_are_a_set(cx: &mut TestAppContext) {
+    let Some((mut stage, checkout)) = Stage::railed(&[], cx) else { return };
+    serves(&stage.fake);
+    stage.binds("fake-dev", "shop", &checkout);
+    stage.toggle();
+    stage.until("its pods are there", |it| !it.names().is_empty());
+    assert!(stage.cx.debug_bounds("keep forwards").is_none());
+    stage.keys("down");
+    stage.types("F");
+    let made = stage.goes(1);
+    stage.toggle();
+    stage.until("it can be kept", |it| it.cx.debug_bounds("keep forwards").is_some());
+    stage.press("keep forwards");
+    stage.press("stop forwards");
+    assert!(!made.is_running() && stage.states().is_empty());
+
+    // Another program has its port by now.
+    let port = made.line.local;
+    let theirs = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    stage.press("start forwards");
+    let second = stage.goes(2);
+    assert_ne!(second.line.local, port);
+    assert_eq!((&*second.line.to.pod, second.line.to.port), ("cart-7f9", 8080));
+    let of = checkout.top.to_string_lossy().into_owned();
+    let notes = |it: &Stage| {
+        let of = |it: &Clusters, _: &App| it.forward_set(&of, "fake-dev").notes.to_vec();
+        it.clusters.read_with(&it.cx, of)
+    };
+    let note = format!("pod/cart-7f9:8080 is on {}, not {port}: Something", second.line.local);
+    assert!(notes(&stage)[0].starts_with(&note), "{:?}", notes(&stage));
+    drop(theirs);
+
+    // The next run knows it and starts nothing.
+    let platform = stage.clusters.read_with(&stage.cx, |it, _| it.platform().clone());
+    let file = platform.folders().path(Folder::Support).join("Kubernetes/forward-sets.json");
+    stage.until("it is kept", |_| file.exists());
+    let sets = crate::remembered::forward_sets(&platform).unwrap();
+    assert_eq!(sets[&of].entries.len(), 1);
+    assert_eq!(sets[&of].entries[0].goes.local, port, "the port it is meant to have");
+    let kept = crate::remembered::forwards(&platform).unwrap();
+    assert_eq!(kept[0].checkout(), Some(&*of));
+    stage.press("forget forwards");
+    assert!(!second.is_running() && stage.states().is_empty());
+    stage.until("the set is gone", |_| {
+        crate::remembered::forward_sets(&platform).unwrap().is_empty()
+    });
+}
+
+/// A set says why one of it isn't there, and starts the others.
+#[gpui::test]
+fn what_a_set_cant_start_is_noted(cx: &mut TestAppContext) {
+    let Some((mut stage, checkout)) = Stage::railed(&[], cx) else { return };
+    serves(&stage.fake);
+    let of = checkout.top.to_string_lossy().into_owned();
+    let entry = |context: &str, pod: &str, namespace: &str, way: Option<&str>| {
+        let mut entry = json!({ "context": context, "namespace": namespace, "remotePort": 8080,
+            "localPort": 38080, "target": { "kind": "pod", "name": pod }, "forDatabase": true });
+        entry["way"] = json!(way);
+        entry
+    };
+    let entries = [
+        entry("fake-dev", "cart-7f9", "shop", None),
+        entry("fake-prod", "till-0", "payments", None),
+        entry("fake-dev", "desk-2b1", "shop", Some("another")),
+        entry("nobody", "desk-2b1", "shop", None),
+    ];
+    let set = json!({ "checkout": of, "name": "fleet", "entries": entries });
+    let platform = stage.clusters.read_with(&stage.cx, |it, _| it.platform().clone());
+    let folder = platform.folders().make(Folder::Support).unwrap().join("Kubernetes");
+    let text = json!({ "version": 1, "sets": [set] }).to_string();
+    kept::write(&folder.join("forward-sets.json"), text.as_bytes()).unwrap();
+    let read = crate::remembered::forward_sets(&platform);
+    assert_eq!(read.as_ref().unwrap()[&of].entries[0].others["forDatabase"], true);
+    stage.clusters.update(&mut stage.cx, |it, _| it.forward_sets_come_back(read));
+    stage.binds("fake-dev", "shop", &checkout);
+    stage.until("it can be started", |it| it.cx.debug_bounds("start forwards").is_some());
+    stage.press("start forwards");
+    stage.goes(1);
+    let notes = stage.clusters.read_with(&stage.cx, |it, _| {
+        it.forward_set(&of, "fake-dev")
+            .notes
+            .iter()
+            .map(|it| it[..34].to_owned())
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(notes.len(), 3, "{notes:?}");
+    assert!(notes[0].starts_with("pod/till-0:8080: fake-prod is prod"), "{notes:?}");
+    assert!(notes[1].starts_with("pod/desk-2b1:8080: fake-dev is ano"), "{notes:?}");
+    assert!(notes[2].starts_with("pod/desk-2b1:8080: nobody is no lo"), "{notes:?}");
+}
