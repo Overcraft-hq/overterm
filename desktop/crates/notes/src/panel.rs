@@ -14,7 +14,7 @@ use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_git::review::Source;
 use overterm_platform::{Folder, checkout_of};
 use overterm_window::{
-    About, ChromeTheme, Front, Icon, Panel, PanelCommand, Selected, Stands, Workspace,
+    About, ChromeTheme, Front, Icon, Node, Panel, PanelCommand, Selected, Stands, Workspace,
 };
 
 use crate::about::Reviews;
@@ -192,6 +192,28 @@ impl Panel for NotesPanel {
         });
     }
 
+    /// A line of the tree each, `note.<its path in the vault>`.
+    fn nodes(&self, cx: &App) -> Vec<Node> {
+        let panel = self.0.read(cx);
+        let node = |line: &Line| {
+            let kind = format!("{:?}", line.kind).to_lowercase();
+            let node = Node::new("row").id(&node_id(line)).state(&kind).text(&line.title);
+            let is_current = panel.current.as_ref() == Some(&line.path);
+            if is_current { node.state("current") } else { node }
+        };
+        panel.lines.iter().map(node).collect()
+    }
+
+    fn press_node(&self, id: &str, window: &mut Window, cx: &mut App) -> bool {
+        let line = self.0.read(cx).lines.iter().find(|it| node_id(it) == id).cloned();
+        let Some(line) = line else { return false };
+        let panel = self.0.downgrade();
+        window.defer(cx, move |window, cx| {
+            let _ = panel.update(cx, |it, cx| it.press(&line, window, cx));
+        });
+        true
+    }
+
     fn takes_text(&self, cx: &App) -> Option<&'static str> {
         let hub = self.0.read(cx).hub.read(cx);
         hub.vault().map(|_| "To Note")
@@ -203,6 +225,10 @@ impl Panel for NotesPanel {
             let _ = panel.update(cx, |it, cx| it.keep(selected, window, cx));
         });
     }
+}
+
+fn node_id(line: &Line) -> String {
+    format!("note.{}", line.path)
 }
 
 /// The vault shown, and that it is listened to.

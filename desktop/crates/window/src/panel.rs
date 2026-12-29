@@ -7,6 +7,8 @@ use std::path::PathBuf;
 
 use gpui::{AnyView, App, FocusHandle, Hsla, SharedString, Task, Window};
 
+use overterm_e2e::Node;
+
 use crate::icons::Icon;
 use crate::rows::Row;
 use crate::theme::ChromeTheme;
@@ -114,5 +116,15 @@ pub trait Panel: 'static {
     /// the changes' counts. It tells the window when they change.
     fn badge(&self, _: &App) -> Option<SharedString> {
         None
+    }
+    /// What it shows, for who reads the window as text
+    /// ([`Workspace::describe`](crate::Workspace::describe)). Never a secret.
+    fn nodes(&self, _: &App) -> Vec<Node> {
+        Vec::new()
+    }
+    /// As a click on the one of its [`nodes`](Panel::nodes) with this id; false when there
+    /// is none.
+    fn press_node(&self, _id: &str, _: &mut Window, _: &mut App) -> bool {
+        false
     }
 }

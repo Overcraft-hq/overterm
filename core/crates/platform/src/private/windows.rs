@@ -17,13 +17,14 @@ use std::fs::File;
 use std::io;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::OpenOptionsExt;
+use std::os::windows::io::AsRawHandle;
 use std::path::Path;
 use std::ptr;
 
 use windows::Win32::Foundation::{GENERIC_WRITE, HLOCAL, LocalFree};
 use windows::Win32::Security::Authorization::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo, SDDL_REVISION_1,
-    SE_FILE_OBJECT,
+    SE_FILE_OBJECT, SE_OBJECT_TYPE,
 };
 use windows::Win32::Security::{
     ACCESS_ALLOWED_ACE, ACL, DACL_SECURITY_INFORMATION, GetAce, OWNER_SECURITY_INFORMATION,
@@ -108,21 +109,21 @@ pub(super) fn look(path: &Path) -> io::Result<Found> {
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0 | FILE_FLAG_OPEN_REPARSE_POINT.0)
         .open(path)?;
     let facts = file.metadata()?;
-    let is_ours_alone = !facts.is_symlink() && nobody_else_may(&file)?;
+    let is_ours_alone = !facts.is_symlink() && nobody_else_may(&file, SE_FILE_OBJECT)?;
     Ok(Found { is_folder: facts.is_dir(), is_ours_alone })
 }
 
 /// Whether what is open here is this person's, the system's or its
 /// administrators', and nobody besides them may do anything with it.
-fn nobody_else_may(file: &File) -> io::Result<bool> {
+pub(crate) fn nobody_else_may(thing: &impl AsRawHandle, kind: SE_OBJECT_TYPE) -> io::Result<bool> {
     let (mut owner, mut list) = (PSID::default(), ptr::null_mut::<ACL>());
     let mut descriptor = Descriptor(PSECURITY_DESCRIPTOR::default());
     // SAFETY: all three are there to be written to, and the first two point
     // into the third, which lives until the end of this function.
     let asked = unsafe {
         GetSecurityInfo(
-            raw(file),
-            SE_FILE_OBJECT,
+            raw(thing),
+            kind,
             OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
             Some(&raw mut owner),
             None,
@@ -167,12 +168,12 @@ fn nobody_else_may(file: &File) -> io::Result<bool> {
 
 /// Who owns a thing and who may do what with it, as the system made it from a
 /// text or read it off a file.
-struct Descriptor(PSECURITY_DESCRIPTOR);
+pub(crate) struct Descriptor(PSECURITY_DESCRIPTOR);
 
 impl Descriptor {
     /// Everything for the person, the system and its administrators, and nothing from
     /// above. `inherited` says whether what is made in it has the same.
-    fn of_the_person(inherited: &str) -> io::Result<Self> {
+    pub(crate) fn of_the_person(inherited: &str) -> io::Result<Self> {
         let entry = |who: &str| format!("(A;{inherited};FA;;;{who})");
         let person = person()?;
         let entries: String = [person.as_str(), SYSTEM, ADMINISTRATORS].map(entry).concat();
@@ -182,7 +183,7 @@ impl Descriptor {
     }
 
     /// Good for as long as this is there.
-    fn attributes(&self) -> SECURITY_ATTRIBUTES {
+    pub(crate) fn attributes(&self) -> SECURITY_ATTRIBUTES {
         SECURITY_ATTRIBUTES {
             nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
             lpSecurityDescriptor: self.0.0,
@@ -267,7 +268,11 @@ mod tests {
         let (file, inner) = (folder.join("file"), folder.join("inner"));
         fs::write(&file, "secret").unwrap();
         fs::create_dir(&inner).unwrap();
-        assert!(nobody_else_may(&File::open(&file).unwrap()).unwrap(), "{}", rights(&file));
+        assert!(
+            nobody_else_may(&File::open(&file).unwrap(), SE_FILE_OBJECT).unwrap(),
+            "{}",
+            rights(&file)
+        );
         assert!(is_ours(&inner).unwrap(), "{}", rights(&inner));
     }
 

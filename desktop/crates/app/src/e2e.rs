@@ -1,13 +1,15 @@
 //! The scenarios (`overterm-e2e`) against the whole app in GPUI's test window:
 //! no screen, a fresh isolated run for each, everything through the app's own
 //! paths. `OVERTERM_E2E=<words>` picks which (`window::tabs`, `window`, `*`);
-//! by default the areas whose window is this app's: `app` and `window`.
+//! by default the areas whose window is this app's: `app`, `window` and `notes`.
 
 use std::io::Write as _;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use gpui::{AnyWindowHandle, Keystroke, TestAppContext, WindowHandle};
+use gpui::{
+    AnyWindowHandle, Keystroke, Modifiers, TestAppContext, VisualTestContext, WindowHandle,
+};
 use overterm_e2e::{Drive, Node, System, View, areas, runner};
 use overterm_platform::Platform;
 use overterm_window::Workspace;
@@ -75,6 +77,19 @@ impl Headless {
         }
         self.known = windows;
     }
+
+    /// A click where the button is drawn: a card takes none before it has been seen for a
+    /// moment, and a yes only once all of it was.
+    fn press_card(&mut self, at: &str) -> Result<(), String> {
+        self.cx.executor().advance_clock(overterm_ask::MOMENT);
+        self.cx.run_until_parked();
+        let mut inside = VisualTestContext::from_window(self.front.into(), &self.cx);
+        let button: &'static str = Box::leak(format!("answer-{at}").into_boxed_str());
+        let place = inside.debug_bounds(button).ok_or_else(|| format!("nothing is card.{at}"))?;
+        inside.simulate_click(place.center(), Modifiers::none());
+        self.cx.run_until_parked();
+        Ok(())
+    }
 }
 
 impl Drop for Headless {
@@ -97,6 +112,22 @@ impl Drive for Headless {
                 }
             }
             roots.extend(view.roots);
+        }
+        // What an agent asks, over its pane in the tab in front.
+        let agents = self.editing.agents.clone();
+        let cards = self.front.read_with(&self.cx, |it, cx| {
+            let panes = it.tabs().selected().map(|it| it.panes.leaves()).unwrap_or_default();
+            let asked = |pane| agents.read(cx).asked_over(pane, cx);
+            panes.into_iter().filter_map(asked).collect::<Vec<_>>()
+        });
+        for (words, answers) in cards.unwrap_or_default() {
+            let mut card = Node::new("card").id("card").text(&words);
+            for (at, answer) in answers.iter().enumerate() {
+                card = card.child(Node::new("button").id(&format!("card.{at}")).text(answer));
+            }
+            if let Some(first) = roots.first_mut() {
+                first.children.push(card);
+            }
         }
         // What a window asks as the system does: a sheet over it.
         if let Some((asks, says)) = self.cx.pending_prompt() {
@@ -131,6 +162,9 @@ impl Drive for Headless {
             return Ok(());
         }
         self.follow_front();
+        if let Some(at) = id.strip_prefix("card.") {
+            return self.press_card(at);
+        }
         let done = self.front.update(&mut self.cx, |it, window, cx| it.press_node(id, window, cx));
         let done = done.map_err(|_| "no window".to_owned()).and_then(|it| it);
         self.cx.run_until_parked();
@@ -184,7 +218,7 @@ impl Drive for Headless {
 #[test]
 fn scenarios_without_a_screen() {
     let all = areas::all();
-    let words = std::env::var("OVERTERM_E2E").unwrap_or_else(|_| "app,window".to_owned());
+    let words = std::env::var("OVERTERM_E2E").unwrap_or_else(|_| "app,window,notes".to_owned());
     let picked = runner::select(&all, &words, System::here(), false).unwrap();
     let mut out = std::io::stdout();
     let report = runner::run(&picked, &mut |_| Ok(Box::new(Headless::open())), &mut out);

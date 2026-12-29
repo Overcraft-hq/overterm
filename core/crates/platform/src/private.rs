@@ -4,6 +4,9 @@
 #[cfg_attr(windows, path = "private/windows.rs")]
 mod system;
 
+#[cfg(windows)]
+pub(crate) use system::{Descriptor, nobody_else_may};
+
 use std::io;
 use std::path::Path;
 

@@ -15,6 +15,7 @@
 //! | [`awake`] | no sleep while something runs | a power assertion | nothing | the execution state |
 //! | [`Platform::reduces_motion`] | whether less is to move | Reduce Motion | not read | Animation effects |
 //! | [`wsl`] | a Linux beside Windows | nothing | nothing | text only so far |
+//! | [`handover`] | a link or a file given to a second start | nothing | a socket | a named pipe |
 //! | [`Platform`] | folders, and the switch of an isolated run | `~/Library` | XDG | `%APPDATA%` |
 //!
 //! What a system hasn't got answers with an error that says so, never a panic.
@@ -34,6 +35,7 @@ mod checkout;
 mod deleted;
 mod environment;
 mod folders;
+pub mod handover;
 pub mod kept;
 mod machine;
 mod motion;

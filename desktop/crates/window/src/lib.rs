@@ -116,6 +116,8 @@ pub use losses::{
 };
 pub use menu::{Entry, MenuItem};
 pub use moving::Takes;
+/// What a [`Panel`] says of itself in the window read as text.
+pub use overterm_e2e::Node;
 pub use pane::{Bell, Host, Item, Moment, REVEAL, Runs, Says, Shade, Wishes, Word, WordIs};
 pub use panel::{About, Front, Gauge, Panel, PanelCommand, Selected, Stands};
 pub use place::{Where, options};

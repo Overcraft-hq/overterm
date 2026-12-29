@@ -123,7 +123,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/usage` | what the agents used and what is left of their limits: the gauge at the strip's end, the view at the right, and what is told of a budget |
 | `desktop/crates/tasks` | New Task's sheet: what is asked, what is said while it is typed, the worktree made; the board of all tasks, and agents compared |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
-| `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders, Overterm's own small files |
+| `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders, Overterm's own small files, what a second start hands to the app that runs (`handover`) |
 | `core/crates/reader` | a file from anywhere, read by a program that closes itself off first: both halves of that |
 | `core/crates/model3d` | 3D files as meshes, materials and facts, read by a process of its own, `overterm-model` |
 | `core/crates/pictures` | pictures as pixels, still and moving, read by a process of its own, `overterm-picture` |
@@ -6265,13 +6265,32 @@ itself.
 - **macOS** brings links by GPUI's `on_open_urls`: to the app that runs, or to the one it starts
   for that, where they wait for the first window (`links::come_here`). Nothing comes to an isolated
   run, nor to a program that isn't in a bundle.
-- **Linux and Windows** hand a link to a new process as its argument, and it is done there, in
-  that process alone. That process is a second app, which knows none of the first one's tabs, so
-  `tab` and `attention` find nothing. Nothing claims a scheme there yet, on purpose. Missing for
-  it, in this order: a way to hand a link to the app that runs (a socket in `Folder::Runtime`, a
-  named pipe on Windows; the lock on `session` already tells a second app that there is a first),
-  then `MimeType=x-scheme-handler/overterm-preview;` with `%u` in the desktop file and
-  `Software\Classes\overterm-preview` in the installer.
+- **Linux and Windows** start a program again for each link and each file, so the second start
+  gives what it was given to the app that runs and ends with success (`overterm_platform::handover`,
+  `desktop/crates/app/src/handed.rs`). It does so before it makes anything of its own.
+  - **What goes across** is one text of 32 KiB at most, within three seconds: a link, or a file's
+    whole path. No command, no environment, no folder. The app reads it again as something a
+    stranger wrote, and a link meets the same reader and the same questions as one of the
+    system's. A file is refused while something is asked, as a link is.
+  - **Who is the app** is who holds a lock on a file in `Folder::Runtime`, so of two that start at
+    once one is it. The app says that it takes the text, the second start says that it lets go of
+    it, and only then is it done: it lands once, or the second start does it itself.
+    A socket left behind is removed under the lock. When the app ends, another that runs takes over.
+  - **Linux** has a socket in that folder, which only the person can enter, and asks the system
+    whose the other end is (`SO_PEERCRED`), on both sides. **Windows** has a named pipe by the
+    app's id, the person's SID and the session: opened as the first of its name or not at all, for
+    the person, administrators and the system alone, never from another computer; the second
+    start looks whose it is before it says a word.
+  - An isolated run has none, the preview and the final app never meet, and a start that was given
+    nothing is another app, as ever. So is one that nobody answers.
+  - **The window comes to the front** as far as the system lets it. On Windows the second start
+    passes its own right to do so on; where it has none, the taskbar shows it. On X11 the window
+    manager is asked and may refuse. On Wayland the app has no token of a press, since none goes
+    across, so GNOME and KDE only mark the window as wanting attention.
+- **No scheme is claimed on Linux or Windows yet.** What is left for it is
+  `MimeType=x-scheme-handler/overterm-preview;` with `%u` in the desktop file, and
+  `Software\Classes\overterm-preview` with `"%1"` in the installer. The system gives the program a
+  text that begins with the scheme, so no page can give it a file.
 - To try one without the system: `overterm-app 'overterm-preview://…'`.
 
 ## An agent that is isolated
@@ -7379,14 +7398,16 @@ window and over a real one, the app one fresh isolated run a scenario:
 **Without a screen it is the app's own** (`desktop/crates/app/src/e2e.rs`): each
 scenario gets a fresh `TestAppContext`, an isolated `Editing` and its first
 window, bash where there is one (its integration says the folder). `cargo test
--p overterm-app e2e::` runs `app` and `window`; `OVERTERM_E2E=window::splits`
+-p overterm-app e2e::` runs `app`, `window` and `notes`; `OVERTERM_E2E=window::splits`
 (or an area, or `*`) picks others. The window describes itself
 (`Workspace::describe`, `overterm-window`'s `described.rs`): ids are the code's
 numbers while the window lives (`tab.<n>`, `island.<n>`, `pane.<n>`), a panel's
 by its id (`panel.<id>`, `icon.<id>` its icon in the rail, `aside.<id>`,
 `page.<id>`), `menu.<label>` a line of the open menu, `answer.<n>` a button of
-what the window asks inline, and `prompt.<label>` a button of what the system
-asks (the test window's prompt). `tab.<n>.close`, `.menu` and `.mark` are its ×,
+what the window asks inline, `card.<n>` one of what an agent asks over its pane,
+and `prompt.<label>` a button of what the system asks (the test window's prompt).
+What a panel shows it says itself (`Panel::nodes`, `Panel::press_node`): the
+notes' tree is `note.<path>`. `tab.<n>.close`, `.menu` and `.mark` are its ×,
 a right press and a ⌘-press. Every window is a root, the front one `[front]`:
 the driver takes a new window as the front one, as the system does, and
 advances the app's clock with the real one while it settles, so that what
