@@ -196,6 +196,8 @@ pub struct Page {
     is_held: bool,
     /// One of its charts stands at the right of the window, and is read for that.
     pub lent: Option<Lent>,
+    /// The text that is edited stands there.
+    pub has_text_apart: bool,
     /// The context that was picked in this window.
     pub wanted: Option<String>,
     /// One that is looked for among the contexts, and what is still to say if it isn't there.
@@ -317,6 +319,7 @@ impl Page {
             is_shown: false,
             is_held: false,
             lent: None,
+            has_text_apart: false,
             wanted: None,
             sought: None,
             going: None,
@@ -397,7 +400,7 @@ impl Page {
 
     /// Each second counts while the page shows, or one of its charts does.
     fn keep_time(&mut self, cx: &mut Cx<Self>) {
-        if !self.is_shown && !self.is_lending() {
+        if !self.is_shown && !self.is_lending() && !self.is_text_apart() {
             self.ages = None;
         } else if self.ages.is_none() {
             self.ages = Some(cx.spawn(async move |this, cx| {
@@ -413,7 +416,7 @@ impl Page {
 
     /// Whether anybody looks at the cluster by this page.
     pub fn is_looked_at(&self) -> bool {
-        self.is_shown || self.is_held || self.is_lending()
+        self.is_shown || self.is_held || self.is_lending() || self.is_text_apart()
     }
 
     /// A chart that stands apart is no reason to follow a list.

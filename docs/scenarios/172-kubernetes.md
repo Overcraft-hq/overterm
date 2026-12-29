@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 162 · there otherwise 23 · missing 24 · not yet 8 · left out 3 · dropped 10
+Lines: there 162 · there otherwise 24 · missing 23 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -52,7 +52,7 @@ opens a terminal is tried there only up to the line that it runs.
 | `kubernetesApply` | 83 | there | the YAML in memory, followed until somebody types, what changed meanwhile said, the server's trial as the difference, asked, sent once; another manager's fields named and taken only by a question that says so | `editing::a_text_follows_until_somebody_types`, `editing::edits_are_tried_asked_and_applied_once`, `kube src/ways/changes/tests.rs::a_text_is_tried_and_then_applied_once`, `kube src/ways/changes/tests.rs::a_field_of_anothers_is_taken_over_only_as_the_question_says`, `kube-detail src/yaml/edit/tests.rs::what_another_keeps_is_named`, `kube-detail src/yaml/edit/tests.rs::what_would_change_is_shown_without_a_password`, `kube-detail src/yaml/edit/tests.rs::the_text_has_nothing_of_the_servers_and_no_password` |
 |  |  | there otherwise | on production the name is typed; another manager's fields are never taken there | `editing::on_production_the_name_is_typed_and_nothing_taken_over` (the owner's word: applying on production is typed) |
 |  |  | there otherwise | a Secret's text with masked values | a Secret and a ConfigMap have no text to edit, their values aren't read for it: `editing::a_secret_and_a_config_map_have_no_text_to_edit` |
-|  |  | missing | `y` as a tab of the editor's own beside the page | the text stays on the page, in the object's YAML tab |
+|  |  | there otherwise | the text beside a terminal, with the page away | Beside the Terminal puts it at the right of the window, where Swift has a tab of the editor's: `editing::the_text_stands_beside_a_terminal` |
 |  |  | there | a checkout's manifest: its bar, its difference with the cluster, Apply after one question | `manifest::a_file_is_compared_asked_about_and_applied`, `manifest::a_fault_keeps_all_of_it`, `manifest::what_isnt_a_bound_manifest_is_left_alone`, `manifest::a_context_that_is_read_only_isnt_asked`, `manifest::on_production_it_is_typed`, `kube src/ways/written/tests.rs::a_file_is_tried_as_a_whole_and_applied_after_one_yes`, `kube src/ways/written/tests.rs::what_the_file_makes_first_is_waited_for`, `kube src/ways/written/tests.rs::one_that_somebody_made_meanwhile_ends_it`, `kube src/ways/written/tests.rs::after_one_that_is_refused_none_is_sent` |
 |  |  | missing | a checkout's kustomization | `kubectl kustomize` can't be kept from fetching what one names from elsewhere; the bar says so |
 | `kubernetesAskWhy` | 30 | there | `a`, the menu, the detail's button: the whole question shown first, masked, GETs alone, production said, what is well not asked about | `detail::an_agent_is_asked_about_the_row_that_is_chosen`, `kube-agents src/tests/why.rs::a_failing_pod_is_told_with_its_log_and_without_its_passwords`, `kube-detail src/detail/tests.rs::an_agent_is_told_once_the_events_are_there`, `kube-detail src/detail/tests.rs::what_nothing_is_wrong_with_isnt_asked_about` |

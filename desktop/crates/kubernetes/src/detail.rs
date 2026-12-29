@@ -195,7 +195,9 @@ impl Page {
     /// Reads what shows now, and nothing else.
     pub fn look_again(&mut self, cx: &mut Cx<Self>) {
         let (tab, is_shown, since) = (self.tab, self.is_shown, self.log.since);
-        let is_lending = self.is_lending();
+        // With the page away nobody sees the tab that it was on.
+        let tab = if !is_shown && self.is_text_apart() { Tab::Yaml } else { tab };
+        let is_lending = self.is_lending() || self.is_text_apart();
         if let Some(opened) = self.opened_detail() {
             opened.kept.with(|detail, _| {
                 match detail.logs() {

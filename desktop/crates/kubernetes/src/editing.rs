@@ -5,6 +5,8 @@
 //! What is applied goes the way of every other change ([`crate::changing`]): it is tried by
 //! the server, shown as a difference, asked about and sent once.
 
+pub mod apart;
+
 use std::rc::Rc;
 
 use gpui::{
@@ -527,7 +529,11 @@ impl Page {
             .on_click(cx.listener(|this, _, window, cx| this.try_edit(true, window, cx)));
         let stops = button("Stop Editing", false)
             .on_click(cx.listener(|this, _, _, cx| this.stop_editing(cx)));
-        let row = bar(&theme).child(says).child(turns).child(applies).child(stops);
+        let aside = (!self.has_text_apart).then(|| {
+            button("Beside the Terminal", false)
+                .on_click(cx.listener(|this, _, _, cx| this.turn_text(true, cx)))
+        });
+        let row = bar(&theme).child(says).children(aside).child(turns).child(applies).child(stops);
         let body = match &edit.tried {
             Some(tried) => difference(tried, &edit.scroll, &theme),
             None => div().size_full().child(edit.pane.clone()).into_any_element(),

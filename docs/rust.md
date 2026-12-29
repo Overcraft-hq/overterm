@@ -4322,6 +4322,9 @@ cluster, kind and namespaces it looks at.
 - **An agent that is asked why from the panel hears the checkout too**: how far what is
   checked out got, the commits from the applied one to the one that failed or is newer (20 at
   most, their titles) and the files that this branch changes there (`Question::told`).
+- **The YAML that is edited stands beside a terminal too** (`editing/apart.rs`): the page's own
+  text, in one place at a time. With the page away its object is followed, and an Apply is
+  asked about, as on the page.
 - **A Deployment is rolled back from its History** (`Inside::RollBack`): every older revision
   has the button, and `kubectl rollout undo` does it in a tab, asked each time, its name typed
   on production. A paused one is refused before that, and Argo CD is said to undo it where the

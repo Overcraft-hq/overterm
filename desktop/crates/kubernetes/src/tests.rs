@@ -37,7 +37,10 @@ use crate::page::{Over, Page};
 use crate::panel::{Does, Typed};
 use crate::picker::Of;
 use crate::rail::Rail;
-use crate::{Clusters, KUBERNETES, Kubernetes, KubernetesChart, KubernetesRail, Options, clusters};
+use crate::{
+    Clusters, KUBERNETES, Kubernetes, KubernetesChart, KubernetesRail, KubernetesText, Options,
+    clusters,
+};
 
 mod access;
 mod agents;
@@ -354,7 +357,8 @@ impl Host for Scripted {
         let chart = KubernetesChart::new(&page, cx);
         self.chart.replace(Some(chart.0.clone()));
         let page = Noted(page, self.kept.clone());
-        let both = [Rc::new(page) as Rc<dyn Panel>, Rc::new(chart)];
+        let text = KubernetesText::new(&page.0, window, cx);
+        let both = [Rc::new(page) as Rc<dyn Panel>, Rc::new(chart), Rc::new(text)];
         both.into_iter().chain(rail).collect()
     }
 
