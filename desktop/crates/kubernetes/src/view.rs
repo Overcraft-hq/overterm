@@ -616,9 +616,11 @@ impl Page {
         let hidden = &self.layout.hidden;
         let shown = self.columns.iter().filter(|it| !hidden.contains(&it.id.to_string()));
         let shown: Vec<_> = shown.cloned().collect();
+        // Said before the list is held: it is one lock.
+        let used = self.used_words(&shown, cx);
         let text = list.follow.read(|follow| {
             let rows = follow.list().rows()?;
-            Some(Format::Commas.write(rows, &self.view, 0..self.view.len(), &shown, wall()))
+            Some(Format::Commas.write(rows, &self.view, 0..self.view.len(), &shown, wall(), &used))
         });
         let Some(text) = text else { return self.say("There is nothing to export yet.", cx) };
         let name = export::file_name(&looks.context.name, &list.kind, &looks.scope);

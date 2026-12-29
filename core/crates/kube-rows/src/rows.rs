@@ -532,6 +532,8 @@ impl<'a> Listed<'a> {
             ColumnId::Status => {
                 self.rollout().map_or("".into(), |rollout| rollout.to_string().into())
             }
+            // Not the row's to know.
+            ColumnId::Used(_) => "".into(),
             ColumnId::Cell(at) => {
                 let text = self.row.cell(at).text;
                 if Some(at) == columns.age || Some(at) == columns.created {

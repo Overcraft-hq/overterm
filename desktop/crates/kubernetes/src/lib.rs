@@ -37,6 +37,7 @@ mod remembered;
 mod setting;
 mod switcher;
 mod terminal;
+mod used;
 mod view;
 
 pub use agents::Asker;

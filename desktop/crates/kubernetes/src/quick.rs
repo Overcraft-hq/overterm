@@ -6,7 +6,8 @@ use std::time::Duration;
 use gpui::{AnyElement, Context, Div, FontWeight, Task, div, prelude::*, px};
 use overterm_kube::Kept;
 use overterm_kube_detail::quick::{Line, PAUSE, Part, Quick, short};
-use overterm_kube_rows::row::RowId;
+use overterm_kube_rows::row::{Id, RowId};
+use overterm_kube_rows::shown::ColumnId;
 use overterm_window::{ChromeTheme, color, status};
 
 use crate::clusters::wall;
@@ -25,11 +26,16 @@ pub struct Card {
 
 impl Page {
     pub fn open_quick(&mut self, at: usize, wait: Duration, cx: &mut Context<Self>) {
+        let used = |id: Id, it: ColumnId| match it {
+            ColumnId::Used(of) => Some(self.said_of(id, of, cx).words),
+            _ => None,
+        };
         let facts = self.row(at, |row, now| {
             let columns = row.list().columns();
             let all = self.columns.iter().filter(|it| Some(it.id) != Some(columns.of_name()));
             let fact = |it: &overterm_kube_rows::shown::Shown| {
-                let said = short(&row.text(it.id, now));
+                let said =
+                    short(&used(row.id(), it.id).unwrap_or_else(|| row.text(it.id, now).into()));
                 (!said.is_empty()).then(|| format!("{} {said}", it.title))
             };
             (row.id().to_owned(), all.filter_map(fact).collect())

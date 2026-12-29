@@ -210,19 +210,13 @@ impl Page {
     /// Everything of the tab, from what shows now: what is asked for, and what is drawn of
     /// what came.
     pub fn chart_again(&mut self, cx: &mut Cx<Self>) {
-        let own = cx.entity_id();
         if !self.is_charting() || self.charting.is_paused {
             if let Some(charts) = self.charts_mut() {
                 (charts._reads, charts.on_screen) = (None, Vec::new());
             }
             // The cluster as a whole says itself what it wants.
             let samples = self.pod_measured().map(Sampled::Pod).into_iter().collect();
-            if let Some(looks) = self.looks.as_ref() {
-                looks
-                    .numbers
-                    .update(cx, |it, _| it.show(own, Wanted { samples, reads: Vec::new() }));
-            }
-            return;
+            return self.show_numbers(Wanted { samples, reads: Vec::new() }, cx);
         }
         let Some(looks) = self.looks.as_mut() else { return };
         looks.numbers.update(cx, |it, cx| {
@@ -362,7 +356,6 @@ impl Page {
 
     /// Says what is on the screen to those who read it.
     fn show_charts(&mut self, cx: &mut Cx<Self>) {
-        let own = cx.entity_id();
         let Some(stand) = self.stand_of_charts(cx) else { return };
         let Some(looks) = &mut self.looks else { return };
         let Some(charts) = looks.opened.as_mut().and_then(|it| it.charts.as_mut()) else { return };
@@ -410,7 +403,7 @@ impl Page {
                 (it, kept)
             })
             .collect();
-        looks.numbers.update(cx, |it, _| it.show(own, wanted));
+        self.show_numbers(wanted, cx);
     }
 
     /// Makes the charts of what was read so far.
@@ -551,6 +544,8 @@ impl Page {
     pub fn numbers_heard(&mut self, cx: &mut Cx<Self>) {
         let Some(looks) = &self.looks else { return };
         looks.numbers.update(cx, |it, cx| it.found(&looks.client, cx));
+        self.use_numbers(cx);
+        self.refresh(cx);
         if self.is_charting() && !self.charting.is_paused {
             self.show_charts(cx);
             self.draw_charts(cx);

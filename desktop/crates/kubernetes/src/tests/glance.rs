@@ -30,16 +30,8 @@ fn objects(items: &[Value]) -> Reply {
     Reply::json(200, json!({ "metadata": {}, "items": items }).to_string())
 }
 
-/// Pods by their phase, a Deployment of an application, and events, of which one is old.
-pub fn busy(fake: &Fake) {
-    fake.serves(served(true));
-    speaks(fake);
-    // Of what it says of one pod's events this is another list.
-    fake.says(&format!("{HERE}/events"), None);
-    scaler(fake);
-    measures(fake);
-    queried(fake);
-    node(fake);
+/// A node as a row, and what it has.
+pub fn room(fake: &Fake) {
     fake.makes("/api/v1/nodes?limit=", |path| {
         // Asked for rows, and as objects for what they have.
         if path.contains("includeObject") {
@@ -51,6 +43,19 @@ pub fn busy(fake: &Fake) {
             "status": { "allocatable": has, "capacity": has } });
         Reply::json(200, json!({ "kind": "NodeList", "items": [one] }).to_string())
     });
+}
+
+/// Pods by their phase, a Deployment of an application, and events, of which one is old.
+pub fn busy(fake: &Fake) {
+    fake.serves(served(true));
+    speaks(fake);
+    // Of what it says of one pod's events this is another list.
+    fake.says(&format!("{HERE}/events"), None);
+    scaler(fake);
+    measures(fake);
+    queried(fake);
+    node(fake);
+    room(fake);
     fake.makes(&format!("{HERE}/pods?limit="), |path| {
         if !path.contains("includeObject") {
             return objects(&[json!({

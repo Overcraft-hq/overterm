@@ -4094,6 +4094,13 @@ cluster, kind and namespaces it looks at.
   the context's settings name one or say to look for it. What stands further down is asked
   once it is on the screen, and a quarter of an hour without anybody there pauses all of it.
   A workload's restarts and OOMKills are read of its first 250 pods; with more a note says so.
+- **The pods' and the nodes' lists say what each uses** (`used`): CPU and Memory before the
+  Age, as metrics-server says it, a node's with the part of what its pods may take. Among the
+  wide columns of the pods are the parts of what they request and may have, where the context's
+  settings name a Prometheus or say to look for it; they are read a namespace at a time, of at
+  most ten. All of it is read only while such a column shows or sorts the list. What isn't known
+  is a dash that says why, and is sorted last. *Not as in Swift*: without a Prometheus those
+  four columns aren't there, instead of being dashes.
 - **The Overview is made of rows** (`glance`; what they mean is `kube-rows`' `overview`): the
   pods by phase, the workloads, the nodes and the warnings, followed as a list is and only
   while it shows, all of them within the watches that one list may have. What it couldn't

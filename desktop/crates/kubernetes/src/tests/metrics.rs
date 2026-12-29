@@ -12,6 +12,7 @@ use overterm_kube_fake::Reply;
 use overterm_kube_fake::api::{Group, version};
 use overterm_kube_prometheus::reads::When;
 use overterm_kube_prometheus::span::Range;
+use overterm_kube_rows::shown::Layout;
 use serde_json::{Value, json};
 
 use super::detail::speaks;
@@ -202,6 +203,9 @@ impl Stage {
         node(&stage.fake);
         stage.toggle();
         stage.until("its pods are there", |it| it.names().len() == 2);
+        // Here it is about the tab alone.
+        let hidden = ["metrics.cpu", "metrics.memory"].map(ToOwned::to_owned).to_vec();
+        stage.update(|it, _, cx| it.set_layout(Layout { hidden, ..it.layout.clone() }, cx));
         stage
     }
 
@@ -223,7 +227,7 @@ impl Stage {
         asked.map(|it| unescaped(&it)).collect()
     }
 
-    fn passes(&mut self, seconds: u64) {
+    pub fn passes(&mut self, seconds: u64) {
         for _ in 0..seconds {
             self.cx.executor().advance_clock(Duration::from_secs(1));
             self.cx.run_until_parked();
@@ -236,10 +240,11 @@ impl Stage {
 #[gpui::test]
 fn a_pods_charts_are_sampled_only_while_they_show(cx: &mut TestAppContext) {
     let mut stage = Stage::charted(options(), true, cx);
-    assert_eq!(stage.asked(MEASURED), 0);
+    assert!(stage.asked(MEASURED) <= 1, "the list, before its columns were hidden");
     stage.keys("down");
     stage.types("m");
-    stage.until("a line", |it| it.drawn().contains(&"Pod/shop/cart-7f9/cpu".to_owned()));
+    let last = "Pod/shop/cart-7f9/container/app/cpu".to_owned();
+    stage.until("its containers' too", |it| it.drawn().contains(&last));
     let drawn = stage.drawn();
     for id in ["memory", "container/app/cpu", "container/proxy/memory"] {
         assert!(drawn.iter().any(|it| it.ends_with(id)), "{id}: {drawn:?}");
@@ -289,7 +294,7 @@ fn without_a_metrics_server_it_says_so(cx: &mut TestAppContext) {
     stage.until("a sentence", |it| {
         it.update(|it, _, cx| it.why_no_charts(cx)).contains("metrics.k8s.io")
     });
-    assert_eq!(stage.asked(MEASURED), 0);
+    assert!(stage.asked(MEASURED) <= 1, "the list, before its columns were hidden");
 }
 
 #[gpui::test]
