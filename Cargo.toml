@@ -4,6 +4,8 @@
 [workspace]
 resolver = "3"
 members = ["core/crates/*", "desktop/crates/*", "desktop/packaging/macos"]
+# Others' code, with their own rules for it.
+exclude = ["desktop/patched"]
 
 [workspace.package]
 version = "0.0.0"
@@ -26,7 +28,7 @@ getrandom = "0.4"
 # app's, goes with it.
 gpui = "=0.3.0"
 # The editor's view, and the scroll bars. Exact, like GPUI: what it draws and
-# how it takes the keyboard is built on.
+# how it takes the keyboard is built on. Our copy of it is taken, below.
 gpui-base = "=1.1.0"
 # Their text systems, for tests: GPUI's own test one draws nothing.
 gpui_platform_apple = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
@@ -88,6 +90,10 @@ unicode-segmentation = "1.12"
 zeroize = "1"
 # GPUI's own version of it.
 windows = "0.62"
+
+# The published one with a small change of ours: desktop/patched/README.md.
+[patch.crates-io]
+gpui-base = { path = "desktop/patched/gpui-base" }
 
 # Every crate says `[lints] workspace = true` (checked too).
 [workspace.lints.rust]

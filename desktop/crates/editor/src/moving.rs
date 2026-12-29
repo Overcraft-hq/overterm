@@ -73,6 +73,7 @@ impl EditorPane {
         self.set_spacers(cx);
         self.folds_enter(cx);
         self.marks_enter(cx);
+        self.live_enters(window, cx);
         self.merging_enters(cx);
         self.vim_enters(window, cx);
         self.colors.repaint();

@@ -42,6 +42,7 @@ mod history;
 mod hover;
 mod input;
 mod keys;
+mod live;
 mod look;
 mod marks;
 mod matching;
@@ -83,6 +84,7 @@ pub use keys::{
 };
 pub use look::{Look, SyntaxColors};
 pub use overterm_lsp::{Location, Servers};
+pub use overterm_notes::live::To as NoteLink;
 pub use overterm_vim::{Memory as VimMemory, Mode as VimMode};
 pub use pane::{EditorEvent, EditorPane, Options, Shape, Wraps};
 pub use places::Target;

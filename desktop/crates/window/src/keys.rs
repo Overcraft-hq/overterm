@@ -62,6 +62,8 @@ pub(crate) fn command_of(about: &About) -> String {
         _ if about.id == "changes" => "changes.toggle".into(),
         // The shipped app's: the page reviews the branch of the tab in front.
         _ if about.id == "review" => "review.branch".into(),
+        // One of the notes' own, as the shipped app names it.
+        _ if about.id == "notes-graph" => "notes.graph".into(),
         // The rail's, as the shipped app names it; the page is `docker.page`.
         _ if about.id == "docker-panel" => "docker.panel".into(),
         _ if about.id == "kubernetes-panel" => "kubernetes.panel".into(),

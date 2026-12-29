@@ -67,7 +67,7 @@ fn word_at(text: &Rope, letter: usize) -> Selection {
 
 impl EditorPane {
     /// The letter under a point of the window; None past a line's end.
-    fn letter_at(&self, at: Point<Pixels>, cx: &App) -> Option<usize> {
+    pub(crate) fn letter_at(&self, at: Point<Pixels>, cx: &App) -> Option<usize> {
         let view = self.view.read(cx);
         let hit = view.hit_test(at).filter(|hit| !hit.spacer)?;
         let InputHitArea::Text { offset, .. } = hit.area else { return None };
@@ -100,6 +100,13 @@ impl EditorPane {
         self.pointer.at = Some(event.position);
         self.pointer_is_at(Some(event.position), cx);
         self.find_link(event.modifiers, cx);
+        if event.pressed_button.is_none() {
+            // It came up where nobody told of it.
+            self.live_released(cx);
+        }
+        if self.is_live_preview() {
+            self.live_pointed(self.letter_at(event.position, cx), cx);
+        }
         if self.service.server.is_none() && self.service.problems.is_empty() {
             return;
         }
@@ -142,6 +149,7 @@ impl EditorPane {
         }
         self.pointer = Pointer::default();
         self.pointer_is_at(None, cx);
+        self.live_pointed(None, cx);
         cx.notify();
         self.leave_soon(cx);
     }
@@ -191,6 +199,11 @@ impl EditorPane {
             || self.presses_mark(event.position, window, cx)
         {
             cx.stop_propagation();
+            return;
+        }
+        if self.live_pressed(event, window, cx) {
+            cx.stop_propagation();
+            self.take_keyboard(window, cx);
             return;
         }
         if event.click_count != 1 {

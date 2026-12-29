@@ -928,3 +928,47 @@ fn vims_line_and_folds() {
     press("i", &mut stage);
     stage.picture("vim-insert");
 }
+
+const NOTE: &str = "\
+# A note, and *its* title
+Some **bold**, *slanted*, ~~gone~~ and ==marked== words, `code` and [[Plan|the plan]] #tag.
+
+## Tasks
+- [ ] an open one
+- [x] one that is done
+- a dot
+1. a number
+
+> [!note] A callout
+> what it says, over so many words that the line goes on in the next row of the window
+
+---
+
+```sh
+ls **.rs
+```
+the **line** one is on
+";
+
+/// A note in Live Preview, and a rule across it.
+#[test]
+fn a_note_as_what_it_says() {
+    for (look, name) in looks() {
+        let shown = look.clone();
+        let Some(mut stage) = Stage::new((640., 460.), |window, cx| {
+            let options = Options { language: Language::named("markdown"), ..Options::default() };
+            let mut pane = EditorPane::with_text(NOTE, options, shown, window, cx);
+            pane.set_live_preview(true, window, cx);
+            pane
+        }) else {
+            return;
+        };
+        let end = NOTE.len() - 1;
+        stage.update(|pane, _, cx| pane.select(&[end..end], cx));
+        stage.settle();
+        let picture = stage.picture(&format!("live-{name}"));
+        let rule = look.background.blend(look.dim.opacity(0.5));
+        assert!(count(&picture, rule) > 500, "no line across");
+        assert!(count(&picture, look.note) > 20, "no link");
+    }
+}

@@ -19,16 +19,17 @@ use jiff::ZonedDateTime;
 use overterm_field::edit::Find;
 use overterm_field::here;
 use overterm_notes::index::Index;
-use overterm_notes::names;
+use overterm_notes::live::To;
 use overterm_notes::parser;
 use overterm_notes::vault::{Kind, Vault, title};
 use overterm_webview::{Own, Place, WebView, quoted};
 use overterm_window::Workspace;
 use serde_json::Value;
 
-use crate::book::Book;
+use crate::book::{Book, lets_go};
 use crate::finding::{FindNext, FindPrevious, Finding, PLACE};
 use crate::hub::Notes;
+use crate::links::{self, Goes};
 use crate::render::{self, Drawing, Look};
 use crate::{remote, serve};
 
@@ -75,6 +76,10 @@ pub struct Reader {
     is_drawn: bool,
     /// What is drawn, or will be once the page is ready, and of which text.
     drawing: Option<(Arc<str>, Arc<str>)>,
+    /// The page was asked to draw and hasn't said that it did.
+    is_behind: bool,
+    /// Goes on paper once it is drawn: to where the person says there, or into this file.
+    printing: Option<Option<PathBuf>>,
     /// Gone to once it is drawn.
     anchor: Option<String>,
     pub(crate) finding: Option<Finding>,
@@ -89,6 +94,8 @@ pub struct Reader {
     /// What the page was asked to run.
     #[cfg(test)]
     pub ran: Vec<String>,
+    #[cfg(test)]
+    pub printed: Vec<Option<PathBuf>>,
 }
 
 impl EventEmitter<ReaderEvent> for Reader {}
@@ -123,6 +130,7 @@ impl Reader {
         cx: &mut Context<Self>,
     ) -> Self {
         let hears = cx.observe(&hub, |this, _, cx| this.choose_book(cx));
+        lets_go(cx, |this| this.book.as_ref().map(|it| it.0.clone()));
         let mut this = Self {
             hub,
             file,
@@ -138,6 +146,8 @@ impl Reader {
             is_ready: false,
             is_drawn: false,
             drawing: None,
+            is_behind: false,
+            printing: None,
             anchor: None,
             finding: None,
             failed: None,
@@ -149,6 +159,8 @@ impl Reader {
             _hub: hears,
             #[cfg(test)]
             ran: Vec::new(),
+            #[cfg(test)]
+            printed: Vec::new(),
         };
         this.enter_window(window, cx);
         this
@@ -161,6 +173,7 @@ impl Reader {
         (self.view, self.hearing, self.polling) = (None, None, None);
         (self.covers, self.left) = (None, None);
         (self.is_ready, self.is_drawn, self.is_covered) = (false, false, false);
+        self.printing = None;
     }
 
     pub fn enter_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -256,7 +269,7 @@ impl Reader {
         self.failed = None;
         if hidden {
             self.let_go(cx);
-            self.making = None;
+            (self.making, self.printing) = (None, None);
         } else {
             if self.view.is_none() {
                 self.make_view(window, cx);
@@ -331,8 +344,7 @@ impl Reader {
 
     /// The vault as it was last read, and what it calls the note.
     fn known(&self, cx: &App) -> Option<(Arc<Vault>, Arc<Index>, String)> {
-        let book = self.book.as_ref()?.0.read(cx);
-        Some((book.vault.clone()?, book.index.clone(), book.path_of(&self.file)?))
+        links::known(&self.book.as_ref()?.0, &self.file, cx)
     }
 
     /// Draws the note when it isn't as it is drawn, off this thread.
@@ -368,6 +380,7 @@ impl Reader {
                     this.ask_to_draw();
                 } else if this.is_drawn {
                     this.go_to_anchor(cx);
+                    this.print_drawn(cx);
                 }
             });
         }));
@@ -377,7 +390,9 @@ impl Reader {
         if self.is_ready
             && let Some((drawing, _)) = &self.drawing
         {
-            self.run(drawing.to_string());
+            let drawing = drawing.to_string();
+            self.is_behind = true;
+            self.run(drawing);
         }
     }
 
@@ -386,6 +401,34 @@ impl Reader {
         if let Some(anchor) = self.anchor.take().filter(|_| !self.is_base()) {
             self.run(format!("OT.scrollToAnchor({})", quoted(&anchor)));
         }
+    }
+
+    /// Prints the note, black on white, once it is drawn as it is now: asked in the system's
+    /// own sheet, or written to a file as a PDF. Nothing is fetched for it.
+    pub fn print(&mut self, to: Option<PathBuf>, cx: &mut Context<Self>) {
+        if self.is_hidden {
+            return;
+        }
+        self.printing = Some(to);
+        self.print_drawn(cx);
+    }
+
+    fn print_drawn(&mut self, cx: &mut Context<Self>) {
+        if !self.is_drawn || self.is_behind || self.making.is_some() {
+            return;
+        }
+        let Some(to) = self.printing.take() else { return };
+        #[cfg(test)]
+        self.printed.push(to.clone());
+        let Some(view) = self.view.clone() else { return };
+        let file = self.file.to_string_lossy().replace('\\', "/");
+        // The system runs the window's events while it prints: not within this work.
+        cx.spawn(async move |this, cx| {
+            if !view.print(title(&file), to.as_deref()) {
+                let _ = this.update(cx, |it, cx| it.say("The note couldn’t be printed.", cx));
+            }
+        })
+        .detach();
     }
 
     pub(crate) fn run(&mut self, script: String) {
@@ -411,11 +454,12 @@ impl Reader {
         if said.contains_key("rendered") {
             // The whole note; its diagrams and bases tell of themselves later.
             if said.len() == 1 || said.contains_key("baseRows") {
-                self.is_drawn = true;
+                (self.is_drawn, self.is_behind) = (true, false);
                 self.go_to_anchor(cx);
                 if !self.is_base() && self.hub.read(cx).wishes.loads {
                     self.run("OT.loadRemoteImages()".into());
                 }
+                self.print_drawn(cx);
                 cx.notify();
             }
             return;
@@ -437,10 +481,10 @@ impl Reader {
         }
         if let Some(target) = word("open") {
             let is_markdown = said.get("markdown") == Some(&Value::Bool(true));
-            return self.follow(&target, anchor, is_markdown, cx);
+            return self.follow(&To::Note { target, anchor, is_markdown }, cx);
         }
         if let Some(address) = word("external") {
-            return self.go_out(&address, cx);
+            return self.go(links::out(&address), cx);
         }
         if let Some(code) = word("code").filter(|it| it.chars().count() <= LONGEST_CODE) {
             // Only what the vault has: a checkout's file is the terminal's to open.
@@ -477,85 +521,31 @@ impl Reader {
         );
     }
 
-    /// A link out: the web, mail, Obsidian's own. Another program's scheme, in a
-    /// note that an agent or a shared vault brought, isn't opened.
-    fn go_out(&mut self, address: &str, cx: &mut Context<Self>) {
-        let scheme = address.split(':').next().unwrap_or_default().to_ascii_lowercase();
-        if ["http", "https", "mailto", "obsidian"].contains(&scheme.as_str()) {
-            cx.open_url(address);
-        } else {
-            self.say(
-                format!(
-                    "Overterm doesn't open “{scheme}” links from a note — only web, mail and Obsidian links."
-                ),
-                cx,
-            );
-        }
-    }
-
-    /// A link of the note: to a place in it, to another file, or to a note that
-    /// nobody has written yet, which is made where the link then finds it.
-    fn follow(
-        &mut self,
-        target: &str,
-        anchor: Option<String>,
-        is_markdown: bool,
-        cx: &mut Context<Self>,
-    ) {
-        let Some((vault, index, path)) = self.known(cx) else { return };
-        if target.is_empty() {
-            return anchor.iter().for_each(|it| self.go_to(it, cx));
-        }
-        let resolver = index.resolver();
-        let found = match is_markdown {
-            true => render::of_markdown(target, &path, resolver),
-            false => resolver.resolve(target, &path).cloned(),
-        };
-        if let Some(found) = found {
-            return self.open(&found, anchor, cx);
-        }
-        // A picture that isn't there is no note to write.
-        if !matches!(Kind::of(target), Kind::Note | Kind::Other) {
-            return self.say(format!("“{target}” isn’t in the vault."), cx);
-        }
-        let folder = names::folder(&path);
-        let named = if is_markdown && !folder.is_empty() {
-            names::standardized(&format!("{folder}/{target}"))
-        } else {
-            Some(target.to_owned())
-        };
-        let Some(named) = named else {
-            return self.say(format!("“{target}” isn’t in the vault."), cx);
-        };
-        let name = target.to_owned();
-        let making =
-            cx.background_executor().spawn(async move { vault.linked_note(&named, &path) });
+    /// A link of the note.
+    fn follow(&mut self, to: &To, cx: &mut Context<Self>) {
+        let Some((book, _)) = &self.book else { return };
+        let goes = links::goes(book, &self.file, to, cx);
         cx.spawn(async move |this, cx| {
-            let made = making.await;
-            let _ = this.update(cx, |this, cx| match made {
-                Ok(made) => {
-                    if let Some((book, _)) = &this.book {
-                        book.update(cx, |it, cx| it.read_again(cx));
-                    }
-                    this.open(&made.path, anchor, cx);
-                }
-                Err(why) => this.say(format!("“{name}” couldn't be made: {why}"), cx),
-            });
+            let goes = goes.await;
+            let _ = this.update(cx, |this, cx| this.go(goes, cx));
         })
         .detach();
     }
 
     fn open(&mut self, path: &str, anchor: Option<String>, cx: &mut Context<Self>) {
-        let Some((vault, _, own)) = self.known(cx) else { return };
-        if path == own {
-            return anchor.iter().for_each(|it| self.go_to(it, cx));
+        if let Some((vault, _, own)) = self.known(cx) {
+            self.go(links::to_path(&vault, &own, path, anchor), cx);
         }
-        let Ok(file) = vault.place(path) else { return };
-        match Kind::of(path) {
-            Kind::Note => cx.emit(ReaderEvent::Read { file, anchor }),
-            // Another program than the person's own may not be started by a note.
-            Kind::Folder | Kind::Other => cx.reveal_path(&file),
-            _ => cx.emit(ReaderEvent::Open(file)),
+    }
+
+    fn go(&mut self, goes: Goes, cx: &mut Context<Self>) {
+        match goes {
+            Goes::Here(anchor) => anchor.iter().for_each(|it| self.go_to(it, cx)),
+            Goes::Note { file, anchor } => cx.emit(ReaderEvent::Read { file, anchor }),
+            Goes::Open(file) => cx.emit(ReaderEvent::Open(file)),
+            Goes::Reveal(file) => cx.reveal_path(&file),
+            Goes::Out(address) => cx.open_url(&address),
+            Goes::Nowhere(why) => self.say(why, cx),
         }
     }
 

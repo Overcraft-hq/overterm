@@ -104,7 +104,10 @@ impl EditorPane {
             self.search_followed(splices, cx);
             self.marks_follow(splices, cx);
             self.conflicts_follow(splices, cx);
+            self.live_reads(cx);
             cx.emit(EditorEvent::Changed);
+        } else {
+            self.live_looks(cx);
         }
         self.tell_unsaved(cx);
         cx.notify();
@@ -206,6 +209,7 @@ impl EditorPane {
         self.seen = self.places(cx);
         self.whole_word = whole_word;
         self.vim_looks(cx);
+        self.live_looks(cx);
         self.primary_looks(cx);
         cx.notify();
     }
@@ -230,6 +234,7 @@ impl EditorPane {
             self.whole_word = false;
             self.document.buffer_mut().end_step();
             self.vim_looks(cx);
+            self.live_looks(cx);
             self.primary_looks(cx);
             self.completion_looks(cx);
             self.signature_looks(cx);

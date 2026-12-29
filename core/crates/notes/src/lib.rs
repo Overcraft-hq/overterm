@@ -16,6 +16,7 @@
 //!   about a branch, a pull request, and an agent's; [`tasks`], what is open.
 //! - [`completion`]: what typing asks for, and what there is.
 //! - [`graph`]: the notes and their links as a picture.
+//! - [`live`]: a note's text drawn as what it says, but for the line one is on.
 //! - [`undo`]: what Overterm wrote, kept so that it can be put back.
 //! - [`scope`]: which notes agents may reach.
 //! - [`mention`]: a place in the code that a note names.
@@ -36,6 +37,7 @@ pub mod drawing;
 pub mod graph;
 pub mod index;
 pub mod links;
+pub mod live;
 pub mod mention;
 pub mod names;
 pub mod obsidian;

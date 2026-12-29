@@ -2,7 +2,7 @@
 
 Issue-tracker #180 (Ali). 2 scenarios, 251 checks. How to read and change this file: [README](README.md).
 
-Sorted: kept 193 · kept (window) 0 · unit 57 · unit, to write 0 · dropped 1
+Sorted: kept 175 · kept (window) 0 · unit 75 · unit, to write 0 · dropped 1
 
 ## `notes` — 218 checks
 
@@ -14,7 +14,8 @@ Sorted: kept 193 · kept (window) 0 · unit 57 · unit, to write 0 · dropped 1
 | `notesBasesChecks` (E2ERunner+NotesBases) | 2 | unit | checks 7 and 15 (the rows in order with their formulas, a base block's own filter): `overterm-notes tests/tables.rs::a_table_is_filtered_sorted_and_filled`, `overterm-notes tests/tables.rs::formulas_see_each_other_and_not_themselves`, `overterm-notes tests/tables.rs::a_block_in_a_note_is_a_base_too` |
 | `notesBasesChecks` (E2ERunner+NotesBases) | 5 | unit | checks 1–3, 10–11 (a base opens drawn over its text, its rows, never written, a row opening its note): `overterm-app src/host/tests/notes.rs::a_base_opens_as_what_it_lists`, `overterm-notes-view src/tests/reader.rs::a_base_is_what_it_lists` |
 | `notesBasesChecks` (E2ERunner+NotesBases) | 9 | kept | the rest, its views and cards as drawn (`overterm-notes-view tests/page.rs` asks the page itself): `notes::notes` |
-| `notesGraphFilterChecks` (E2ERunner+NotesKeys) | 7 | kept | `notes::notes` |
+| `notesGraphFilterChecks` (E2ERunner+NotesKeys) | 4 | unit | checks 1–2, 6–7 (the graph at the right with its filter, Return, Esc): `overterm-notes-view src/tests/graph.rs::a_note_is_found_by_its_name` |
+| `notesGraphFilterChecks` (E2ERunner+NotesKeys) | 3 | kept | checks 3–5, what it says it found, the colours and the notes for VoiceOver: `notes::notes` |
 | `notesKeyboardChecks` (E2ERunner+NotesKeys) | 11 | kept | `notes::notes` |
 | `notesWritingChecks` (E2ERunner+NotesWriting) | 10 | unit | checks 2–8, 10, 14, 16 (lists, links, tasks, bold, /, folding a heading, a shell block): `overterm-notes tests/notes.rs::keys_write_markdown`, `overterm-notes tests/notes.rs::a_slash_offers_what_can_be_put_there`, `overterm-notes tests/notes.rs::headings_fold_what_is_under_them`, `overterm-notes tests/notes.rs::a_shell_block_is_a_command` |
 | `notesWritingChecks` (E2ERunner+NotesWriting) | 6 | kept | the note, ⌘K's rows, the slash gone, the properties key completed, the heading opened again: `notes::notes` |
@@ -24,7 +25,8 @@ Sorted: kept 193 · kept (window) 0 · unit 57 · unit, to write 0 · dropped 1
 | `quickNoteChecks` (E2ERunner+QuickNote) | 6 | unit | checks 3–6, 9–10 (the field, its choices, an empty line): `overterm-notes-view src/tests/keeping.rs::a_quick_line_goes_under_its_time_in_todays_note`, `overterm-notes-view src/tests/keeping.rs::a_quick_line_goes_into_the_branchs_note` |
 | `quickNoteChecks` (E2ERunner+QuickNote) | 2 | kept | checks 1–2, the command in the menu and in ⌘K: `notes::notes` |
 | `readingView` (E2ERunner+Notes) | 5 | unit | checks 18, 37–38, 40, 46 (a task ticked, drops into folders, a link's note written): `overterm-notes tests/notes.rs::a_task_is_ticked_where_it_is_now`, `overterm-notes tests/notes.rs::a_drop_goes_into_a_folder_or_nowhere`, `overterm-notes tests/made.rs::a_link_not_written_yet_is_made_where_it_is_then_found` |
-| `readingView` (E2ERunner+Notes) | 42 | kept | the reading view and Live Preview as drawn (the Rust notes have no Live Preview yet): `notes::notes` |
+| `readingView` (E2ERunner+Notes) | 14 | unit | checks 22–28, 31–32, 41 (what is hidden, shown on the caret's line, ticked, pressed): `overterm-editor src/tests/live.rs::markup_is_seen_where_the_caret_is`, `overterm-editor src/tests/live.rs::a_press_ticks_opens_or_places_the_caret`; checks 33–36 (the note opened, its text at the heading): `overterm-app src/host/tests/notes.rs::a_notes_text_is_in_live_preview` |
+| `readingView` (E2ERunner+Notes) | 28 | kept | the reading view and Live Preview as drawn: `notes::notes` |
 | `taskFilterChecks` (E2ERunner+Notes) | 2 | kept | `notes::notes` |
 | `readerFindChecks` (E2ERunner+NotesKeys) | 2 | unit | checks 1, 4, the bar shown and put away: `overterm-notes-view src/tests/reader.rs::words_are_found_in_it` |
 | `readerFindChecks` (E2ERunner+NotesKeys) | 2 | kept | checks 2–3, what the page finds (`overterm-notes-view tests/page.rs` asks the page itself): `notes::notes` |

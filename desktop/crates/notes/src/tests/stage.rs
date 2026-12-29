@@ -5,6 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -13,15 +14,18 @@ use gpui::{
     AnyView, App, Context, Entity, FocusHandle, Render, SharedString, Task, TestAppContext,
     VisualTestContext, Window, div, prelude::*, px, size,
 };
+use overterm_agents::brief::Brief;
 use overterm_git::program::Git;
-use overterm_platform::Platform;
+use overterm_git::review::Source;
 use overterm_platform::process::Processes;
 use overterm_platform::process::warden::Guard;
+use overterm_platform::{Folder, Platform};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
 
+use crate::graph::{GraphPanel, GraphView};
 use crate::hub::{Ground, Notes, Wishes};
-use crate::panel::{NotesPanel, Shown};
+use crate::panel::{NotesPanel, OpenFiles, Shown, Written};
 use crate::rows::Line;
 
 pub const APP: overterm_platform::App = overterm_platform::App {
@@ -91,12 +95,29 @@ impl Item for Open {
 /// The texts of what is open with changes, by their real paths: an editor's.
 pub type Texts = Rc<RefCell<HashMap<PathBuf, String>>>;
 
+/// What the panel handed to the window and to the app.
+#[derive(Default)]
+pub struct Handed {
+    /// What is selected in the file in front: a test's to say.
+    pub selected: RefCell<String>,
+    /// To ask an agent.
+    pub briefs: RefCell<Vec<Brief>>,
+    /// To the review page.
+    pub reviews: RefCell<Vec<(PathBuf, Source)>>,
+    /// To print what is in front.
+    pub prints: RefCell<Vec<Option<PathBuf>>>,
+    /// How often the note in front was turned to Live Preview, or back.
+    pub turned: Cell<usize>,
+    pub graph: RefCell<Option<Entity<GraphView>>>,
+}
+
 /// What the window asks of the app, with nothing of it but the panel.
 struct Scripted {
     hub: Entity<Notes>,
     settings: TerminalSettings,
     lines: Rc<RefCell<Vec<(PathBuf, usize)>>>,
     open: Texts,
+    handed: Rc<Handed>,
 }
 
 impl Host for Scripted {
@@ -133,8 +154,30 @@ impl Host for Scripted {
             *text = change(text);
             true
         };
-        let (opens, changes) = (Rc::new(opens), Rc::new(changes));
-        vec![Rc::new(NotesPanel::new(self.hub.clone(), opens, changes, window, cx))]
+        let (open, handed) = (self.open.clone(), self.handed.clone());
+        let reads = move |workspace: &Workspace, cx: &App| {
+            let file = workspace.front_item()?.file(cx).canonicalize().ok()?;
+            let typed = open.borrow().get(&file).cloned();
+            let text = typed.or_else(|| fs::read_to_string(&file).ok())?;
+            Some(Written { text, selected: handed.selected.borrow().clone() })
+        };
+        let (printing, turned) = (self.handed.clone(), self.handed.clone());
+        let files = OpenFiles {
+            opens: Rc::new(opens),
+            changes: Rc::new(changes),
+            reads: Rc::new(reads),
+            prints: Rc::new(move |_, to, _, _| printing.prints.borrow_mut().push(to)),
+            turns_live: Rc::new(move |_, _, _| turned.turned.set(turned.turned.get() + 1)),
+        };
+        let panel = NotesPanel::new(self.hub.clone(), files, window, cx);
+        let handed = self.handed.clone();
+        panel.on_review(
+            move |root, source, _, _| handed.reviews.borrow_mut().push((root, source)),
+            cx,
+        );
+        let graph = GraphPanel::new(&panel, window, cx);
+        *self.handed.graph.borrow_mut() = Some(graph.0.clone());
+        vec![Rc::new(panel), Rc::new(graph)]
     }
 
     fn opener(&self, _: &App) -> Option<SharedString> {
@@ -142,6 +185,16 @@ impl Host for Scripted {
     }
 
     fn open_elsewhere(&self, _: &Path, _: bool, _: &mut Window, _: &mut Context<Workspace>) {}
+
+    fn ask_agent(
+        &self,
+        brief: Brief,
+        _: &mut Workspace,
+        _: &mut Window,
+        _: &mut Context<Workspace>,
+    ) {
+        self.handed.briefs.borrow_mut().push(brief);
+    }
 
     fn perform(&self, _: &Action, _: &Workspace, _: &mut App) {}
 }
@@ -155,6 +208,7 @@ pub struct Stage {
     pub chosen: Rc<RefCell<Vec<PathBuf>>>,
     pub lines: Rc<RefCell<Vec<(PathBuf, usize)>>>,
     pub open: Texts,
+    pub handed: Rc<Handed>,
     folder: tempfile::TempDir,
 }
 
@@ -190,11 +244,13 @@ pub fn unchosen(cx: &mut TestAppContext, files: &[(&str, &str)]) -> Stage {
         hub
     });
     let (settings, lines, open) = (TerminalSettings::default(), Rc::default(), Texts::default());
+    let handed = Rc::<Handed>::default();
     let host = Rc::new(Scripted {
         hub: hub.clone(),
         settings: settings.clone(),
         lines: Rc::clone(&lines),
         open: open.clone(),
+        handed: handed.clone(),
     });
     let mut panel = None;
     let window = cx.open_window(size(px(900.), px(700.)), |window, cx| {
@@ -205,7 +261,7 @@ pub fn unchosen(cx: &mut TestAppContext, files: &[(&str, &str)]) -> Stage {
     let root = window.root(cx).unwrap();
     let cx = VisualTestContext::from_window(*window, cx);
     let panel = panel.unwrap();
-    let mut stage = Stage { cx, window: root, panel, hub, chosen, lines, open, folder };
+    let mut stage = Stage { cx, window: root, panel, hub, chosen, lines, open, handed, folder };
     stage.cx.update(|window, _| window.activate_window());
     stage.cx.run_until_parked();
     stage
@@ -231,6 +287,21 @@ pub fn put(top: &Path, path: &str, text: &str) {
 impl Stage {
     pub fn top(&self) -> &Path {
         self.folder.path()
+    }
+
+    /// Git in a folder, with nobody's settings of it.
+    pub fn git(&self, folder: &Path, arguments: &[&str]) {
+        let platform = self.hub.read_with(&self.cx, |it, _| it.platform.clone());
+        let home = platform.folders().path(Folder::Home);
+        let ended = Command::new("git")
+            .args(["-c", "user.name=Nobody", "-c", "user.email=nobody@example.invalid"])
+            .args(arguments)
+            .current_dir(folder)
+            .env("GIT_CONFIG_GLOBAL", home.join("no-config"))
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("HOME", home)
+            .status();
+        assert!(ended.unwrap().success());
     }
 
     pub fn says(&self, path: &str) -> String {

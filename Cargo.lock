@@ -2554,8 +2554,6 @@ dependencies = [
 [[package]]
 name = "gpui-base"
 version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3de2f30a2c48143ede7656e7aab45684e39734f2f9eb087f4df2c71ac520c594"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -5835,6 +5833,7 @@ dependencies = [
  "overterm-fonts",
  "overterm-git",
  "overterm-lsp",
+ "overterm-notes",
  "overterm-platform",
  "overterm-settings",
  "overterm-syntax",
@@ -6340,6 +6339,7 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
+ "overterm-agents",
  "overterm-answers",
  "overterm-bridge",
  "overterm-browser",

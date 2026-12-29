@@ -11,12 +11,14 @@ use gpui::{
 };
 use jiff::ZonedDateTime;
 use overterm_field::{Field, FieldColors, FieldEvent, here};
+use overterm_git::review::Source;
 use overterm_platform::{Folder, checkout_of};
 use overterm_window::{
     About, ChromeTheme, Front, Icon, Panel, PanelCommand, Selected, Stands, Workspace,
 };
 
-use crate::book::Book;
+use crate::about::Reviews;
+use crate::book::{Book, lets_go};
 use crate::hub::{Notes, TagAsked};
 use crate::quick::{Choice, Quick};
 use crate::rows::{self, Line};
@@ -40,6 +42,11 @@ pub static NOTES: About = About {
         PanelCommand { id: QUICK, title: "Quick Note…", key: None },
         PanelCommand { id: BRANCH, title: "Note for This Branch", key: None },
         PanelCommand { id: OUTPUT, title: "Last Command’s Output to Today’s Note", key: None },
+        PanelCommand { id: ASK, title: "Ask an Agent About This Note…", key: None },
+        PanelCommand { id: HISTORY, title: "This Note’s Git History", key: None },
+        PanelCommand { id: LIVE, title: "Live Preview", key: None },
+        PanelCommand { id: PRINT, title: "Print Note…", key: None },
+        PanelCommand { id: EXPORT, title: "Export Note as PDF…", key: None },
         PanelCommand { id: REVERT, title: "Undo Overterm’s Last Note Change…", key: None },
     ],
 };
@@ -51,6 +58,11 @@ const NEW: &str = "notes.new";
 const QUICK: &str = "notes.quickNote";
 const BRANCH: &str = "notes.branchNote";
 const OUTPUT: &str = "notes.outputToDaily";
+const ASK: &str = "notes.askAgent";
+const HISTORY: &str = "notes.gitHistory";
+const PRINT: &str = "notes.print";
+const EXPORT: &str = "notes.exportPDF";
+const LIVE: &str = "notes.livePreview";
 const REVERT: &str = "notes.revertLastChange";
 
 /// Opens a file at a line, from 0, wherever it is open already.
@@ -61,6 +73,35 @@ pub type OpensAt = Rc<dyn Fn(&Path, usize, &mut Window, &mut App)>;
 /// while no window is at work.
 pub type ChangesOpen = Rc<dyn Fn(&Path, &dyn Fn(&str) -> String, &mut App) -> bool>;
 
+/// What is open in front of a window, as it is there now.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Written {
+    pub text: String,
+    /// What is selected of it; empty where nothing is.
+    pub selected: String,
+}
+
+/// The text of the file in front, saved or not. None where it isn't one with a text, or
+/// that isn't read yet.
+pub type ReadsFront = Rc<dyn Fn(&Workspace, &App) -> Option<Written>>;
+
+/// Prints the note in front, from its reading view: as the person says in the system's own
+/// sheet, or into a file as a PDF.
+pub type Prints = Rc<dyn Fn(&Workspace, Option<PathBuf>, &mut Window, &mut Context<Workspace>)>;
+
+/// Has the text of the note in front drawn as what it says, or as it is written again.
+pub type TurnsLive = Rc<dyn Fn(&Workspace, &mut Window, &mut Context<Workspace>)>;
+
+/// What only the app can do with the files that are open.
+#[derive(Clone)]
+pub struct OpenFiles {
+    pub opens: OpensAt,
+    pub changes: ChangesOpen,
+    pub reads: ReadsFront,
+    pub prints: Prints,
+    pub turns_live: TurnsLive,
+}
+
 /// The panel as a window has it.
 #[derive(Clone)]
 pub struct NotesPanel(pub(crate) Entity<Shown>);
@@ -68,13 +109,21 @@ pub struct NotesPanel(pub(crate) Entity<Shown>);
 impl NotesPanel {
     pub fn new(
         hub: Entity<Notes>,
-        opens: OpensAt,
-        changes: ChangesOpen,
+        files: OpenFiles,
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) -> Self {
         let workspace = cx.weak_entity();
-        Self(cx.new(|cx| Shown::new(hub, (opens, changes), workspace, window, cx)))
+        Self(cx.new(|cx| Shown::new(hub, files, workspace, window, cx)))
+    }
+
+    /// Who shows what changed in a note's repository: the review page.
+    pub fn on_review(
+        &self,
+        opens: impl Fn(PathBuf, Source, &mut Window, &mut App) + 'static,
+        cx: &mut App,
+    ) {
+        self.0.update(cx, |it, _| it.reviews = Some(Rc::new(opens)));
     }
 }
 
@@ -107,16 +156,24 @@ impl Panel for NotesPanel {
         // The window is at work: what is asked of it waits until it is done.
         let panel = self.0.downgrade();
         window.defer(cx, move |window, cx| {
-            let _ = panel.update(cx, |it, cx| match command {
-                DAILY => it.open_daily(window, cx),
-                BEFORE => it.step_daily(false, window, cx),
-                AFTER => it.step_daily(true, window, cx),
-                QUICK => it.ask_quick(window, cx),
-                BRANCH => it.open_branch_note(window, cx),
-                OUTPUT => it.keep_output(window, cx),
-                NEW => it.ask_new_note(None, None, window, cx),
-                REVERT => it.ask_to_revert(window, cx),
-                _ => {}
+            let _ = panel.update(cx, |it, cx| {
+                it.look_at_window(cx);
+                match command {
+                    DAILY => it.open_daily(window, cx),
+                    BEFORE => it.step_daily(false, window, cx),
+                    AFTER => it.step_daily(true, window, cx),
+                    QUICK => it.ask_quick(window, cx),
+                    BRANCH => it.open_branch_note(window, cx),
+                    OUTPUT => it.keep_output(window, cx),
+                    ASK => it.ask_about_note(window, cx),
+                    HISTORY => it.show_history(window, cx),
+                    LIVE => it.turn_live(window, cx),
+                    PRINT => it.print(window, cx),
+                    EXPORT => it.export(window, cx),
+                    NEW => it.ask_new_note(None, None, window, cx),
+                    REVERT => it.ask_to_revert(window, cx),
+                    _ => {}
+                }
             });
         });
     }
@@ -143,8 +200,8 @@ struct Showing {
 pub(crate) struct Shown {
     pub hub: Entity<Notes>,
     pub window: WeakEntity<Workspace>,
-    pub opens: OpensAt,
-    pub changes: ChangesOpen,
+    pub files: OpenFiles,
+    pub reviews: Option<Reviews>,
     pub theme: ChromeTheme,
     pub focus: FocusHandle,
     pub scroll: UniformListScrollHandle,
@@ -182,13 +239,14 @@ pub(crate) struct Shown {
 impl Shown {
     fn new(
         hub: Entity<Notes>,
-        (opens, changes): (OpensAt, ChangesOpen),
+        files: OpenFiles,
         workspace: WeakEntity<Workspace>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let filter = cx.new(|cx| Field::new("Filter by name", cx));
         let task_filter = cx.new(|cx| Field::new("Filter tasks", cx));
+        lets_go(cx, Self::book);
         let hears = vec![
             cx.observe(&hub, |this, _, cx| this.choose_book(cx)),
             here::subscribe(&hub, window, cx, |this, _, asked: &TagAsked, window, cx| {
@@ -203,8 +261,8 @@ impl Shown {
         Self {
             hub,
             window: workspace,
-            opens,
-            changes,
+            files,
+            reviews: None,
             theme: ChromeTheme::default(),
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
@@ -309,6 +367,20 @@ impl Shown {
         self.front = front.clone();
         self.find_current(cx);
         self.lay(cx);
+    }
+
+    /// What is in front, asked of the window: it tells the panel only while that is on
+    /// screen.
+    fn look_at_window(&mut self, cx: &mut Context<Self>) {
+        let Some(window) = self.window.upgrade() else { return };
+        let window = window.read(cx);
+        let front = Front {
+            directory: window.directory().map(Path::to_owned),
+            file: window.front_item().map(|it| it.file(cx)),
+        };
+        if front != self.front {
+            self.look_at(&front, cx);
+        }
     }
 
     /// Which note of the vault is in front; a new one is shown in the tree.

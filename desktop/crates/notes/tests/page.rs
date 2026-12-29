@@ -271,6 +271,15 @@ $x^2$ #work
         let _ = ask(&page, "OT.scrollToAnchor('Last'); 0");
         assert_eq!(ask(&page, "location.href"), json!(serve::PAGE));
         assert!(Path::new(&top).exists());
+
+        // On paper: a PDF of what it shows, in pages, with nobody asked.
+        let paper = folder.path().join("One.pdf");
+        assert!(page.print("One", Some(&paper)));
+        let whole =
+            || std::fs::read(&paper).is_ok_and(|it| it.trim_ascii_end().ends_with(b"%%EOF"));
+        pump_until("the paper", whole);
+        let printed = std::fs::read(&paper).expect("a PDF");
+        assert!(printed.starts_with(b"%PDF") && printed.len() > 4000, "{} bytes", printed.len());
         drop(page);
 
         // A base's own page: its rows, its views, and a row pressed.

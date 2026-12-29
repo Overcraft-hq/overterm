@@ -111,6 +111,48 @@ fn it_draws_what_the_editor_holds(cx: &mut TestAppContext) {
     it.until_run("OT.loadRemoteImages()");
 }
 
+/// Once the page has drawn it as it is now, and not what it showed before.
+#[gpui::test]
+fn it_is_printed_as_it_is_now(cx: &mut TestAppContext) {
+    let mut it = Reading::new(cx, &[("One.md", NOTE)], "One.md");
+    let printed = |it: &mut Reading| it.with(|it, _, _| std::mem::take(&mut it.printed));
+    it.with(|it, window, cx| {
+        it.set_text(NOTE, cx);
+        it.set_hidden(false, window, cx);
+        it.print(None, cx);
+    });
+    it.hear(r#"{"ready":true}"#);
+    it.until_run("a task");
+    assert_eq!(printed(&mut it), []);
+    it.hear(r#"{"rendered":true}"#);
+    assert_eq!(printed(&mut it), [None]);
+    // Once for each time it is asked.
+    it.hear(r#"{"rendered":true}"#);
+    assert_eq!(printed(&mut it), []);
+
+    let to = Some(PathBuf::from("One.pdf"));
+    it.with(|it, _, cx| {
+        it.set_text(NOTE.replace("a task", "typed since"), cx);
+        it.print(to.clone(), cx);
+    });
+    it.until_run("typed since");
+    assert_eq!(printed(&mut it), []);
+    it.hear(r#"{"rendered":true}"#);
+    assert_eq!(printed(&mut it), [to]);
+    it.with(|it, _, cx| it.print(None, cx));
+    assert_eq!(printed(&mut it), [None]);
+    // Hidden before it was drawn: not later either.
+    it.with(|it, window, cx| {
+        it.set_text(NOTE, cx);
+        it.print(None, cx);
+        it.set_hidden(true, window, cx);
+        it.set_hidden(false, window, cx);
+    });
+    it.until_run("a task");
+    it.hear(r#"{"rendered":true}"#);
+    assert_eq!(printed(&mut it), []);
+}
+
 #[gpui::test]
 fn a_press_in_it_is_a_link_or_a_task(cx: &mut TestAppContext) {
     let files = [("One.md", NOTE), ("Other.md", "# Two\n"), ("dot.png", ""), ("run.command", "")];
@@ -200,6 +242,23 @@ fn words_are_found_in_it(cx: &mut TestAppContext) {
 }
 
 /// Its own page, which runs it over the vault anew when a note of that changes.
+/// A tab that was closed as it was: nothing says that it is hidden.
+#[gpui::test]
+fn one_that_is_closed_reads_the_vault_no_more(cx: &mut TestAppContext) {
+    let mut it = Reading::new(cx, &[("One.md", NOTE)], "One.md");
+    it.with(|it, window, cx| it.set_hidden(false, window, cx));
+    let book = it.stage.hub.read_with(&it.stage.cx, |it, _| it.vault().unwrap());
+    let shown = |it: &Stage| book.read_with(&it.cx, |it, _| it.shown.len());
+    // The panel and the note.
+    assert_eq!(shown(&it.stage), 2);
+    let Reading { mut stage, reader, mut window, .. } = it;
+    window.update(|window, _| window.remove_window());
+    drop(reader);
+    // What is held no more goes with the next work.
+    stage.cx.update(|_, _| ());
+    assert_eq!(shown(&stage), 1);
+}
+
 #[gpui::test]
 fn a_base_is_what_it_lists(cx: &mut TestAppContext) {
     const BASE: &str = "filters: file.folder == \"Work\"\nviews:\n  - type: table\n    name: All\n    order: [file.name, status]\n";

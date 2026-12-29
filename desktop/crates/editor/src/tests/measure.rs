@@ -97,6 +97,38 @@ fn opened(options: Options) -> (Stage, tempfile::TempDir) {
     (stage, copy)
 }
 
+/// A note as long as Live Preview is drawn for, with something in every line.
+#[test]
+#[ignore = "run by hand"]
+fn measure_live() {
+    let part = "## A heading\nSome **bold** words, `code` and [[A note|a link]] #tag\n- [ ] a task\n> said\n\n";
+    let note = part.repeat((crate::filling::PIECE - 1000) / part.len());
+    let markdown = overterm_syntax::Language::named("markdown");
+    for is_live in [false, true] {
+        println!("live: {is_live}, {} bytes", note.len());
+        let options = Options { language: markdown, ..Options::default() };
+        let mut stage = Stage::new((1200., 800.), |window, cx| {
+            let mut pane = EditorPane::with_text(&*note, options, Look::default(), window, cx);
+            pane.set_live_preview(is_live, window, cx);
+            pane
+        })
+        .expect("a renderer");
+        fill(&mut stage);
+        Times::of(50, || {
+            stage.update(|pane, window, cx| pane.type_text(None, "x", window, cx));
+            stage.frame_only();
+        })
+        .say("a key and its frame");
+        let mut at = 0;
+        Times::of(50, || {
+            at += part.len();
+            stage.update(|pane, _, cx| pane.select(&[at..at], cx));
+            stage.frame_only();
+        })
+        .say("the caret on another line, and its frame");
+    }
+}
+
 #[test]
 #[ignore = "run by hand, with a large file"]
 fn measure() {
