@@ -560,7 +560,7 @@ fn value_of(written: std::io::Result<Pin>) -> Result<(String, Option<PathBuf>), 
     Ok((value.map_err(|_| not("a kubeconfig's path isn't a text".into()))?, folder))
 }
 
-fn pin_to(context: &Context, namespace: Option<&str>) -> SavedPin {
+pub fn pin_to(context: &Context, namespace: Option<&str>) -> SavedPin {
     SavedPin {
         context: context.name.clone(),
         cluster: context.cluster.clone(),

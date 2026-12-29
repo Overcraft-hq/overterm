@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 152 · there otherwise 22 · missing 33 · not yet 8 · left out 3 · dropped 10
+Lines: there 153 · there otherwise 22 · missing 32 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -172,13 +172,13 @@ opens a terminal is tried there only up to the line that it runs.
 | `kubernetesCopyAndExport` | 11 | there | `k`, and the list as a file | `kubernetes src/kubectl.rs::a_line_goes_where_the_page_looks`, `switcher::a_list_is_exported_only_where_one_is`, `kube-rows tests/showing.rs::a_list_is_written_as_it_is_shown` |
 |  |  | there | Copy Rows as TSV or CSV, as they are drawn | `switcher::rows_are_copied_as_a_table` |
 |  |  | missing | the page's rows in ⌘K | ⌃⌘J finds them |
-| `kubernetesNewTaskPinned` | 11 | missing | New Task with a context | a preset's context is kept and said not to be used: `overterm-tasks tests/setup.rs` |
+| `kubernetesNewTaskPinned` | 11 | there | New Task with a context: the repository's own first, never production; the setup and the agent wait for it | `app src/tasks/tests/cluster.rs::a_tasks_terminal_goes_to_its_cluster_first`, `app src/tasks/tests/cluster.rs::a_task_that_cant_go_there_waits`, `terminal::a_task_is_offered_the_repositorys_own_context`, `tasks src/tests.rs::a_task_may_go_to_a_cluster` |
 | `kubernetesPaneWarning` | 14 | there | a pane whose `kubectl` goes to production by its own words, its files or the current context is said to; a pinned one says its own | `typed::a_line_that_names_a_marked_context_is_said`, `typed::a_plain_one_follows_the_current_context`, `typed::a_pane_of_a_context_says_only_its_own` |
 | `kubernetesSavedFilters` | 5 | there | a filter kept by a name with its list and namespaces, in the filter's menu and ⌘K; a file that can't be read is laid aside | `lists::a_filter_is_kept_and_used_again`, `kube-rows src/saved.rs::a_filter_is_kept_by_its_name`, `lists::a_list_that_cant_be_read_is_laid_aside` |
 | `kubernetesSnippets` | 9 | there | a saved command with ${pod}, ${name} … on a row's menu, filled in the words of the shell; on production after a yes | `terminal::a_saved_command_runs_on_a_row`, `kube-detail src/snippet.rs::a_command_is_filled_from_an_object`, `app src/host/tests.rs::a_saved_command_is_filled_in_the_words_of_the_shell` |
 | `kubernetesTemplate` | 8 | missing | a new Deployment from a template | New is there, greyed |
 | `kubernetesSecretTemplate` | 9 | missing | a new Secret from a template | New is there, greyed |
-| `savedLayoutChecks` | 31 | missing | a kept layout's pane pinned to its context | the layout keeps the name; it isn't used: `overterm-saved-layouts src/lib.rs` |
+| `savedLayoutChecks` | 31 | missing | a kept layout's pane pinned to its context | no window opens or keeps a saved layout yet: the crate reads and writes the file (`overterm-saved-layouts src/lib.rs`) |
 | `follow` | 17 | there otherwise | the agents' worktree | the agents' own, not this page's (see 170's list) |
 | `kubernetesAgentHealth` | 3 | there otherwise | `k8s_health` from what the Overview read | it reads for itself each time: `kube-agents src/tests/facts.rs::the_checks_say_what_they_found_and_what_they_looked_at` |
 | `kubernetesAgentTree` | 5 | there otherwise | `k8s_tree` from the open page's tree | it reads for itself each time: `kube-agents src/tests/facts.rs::a_tree_is_read_once_and_followed_by_nobody` |

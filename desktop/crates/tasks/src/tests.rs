@@ -186,6 +186,7 @@ fn what_is_typed_is_what_is_made(cx: &mut TestAppContext) {
         text: "Fix the cart".into(),
         setup,
         preset: None,
+        context: None,
         comparison: None,
     };
     assert_eq!(request, expected);
@@ -212,6 +213,7 @@ fn a_preset_fills_the_sheet(cx: &mut TestAppContext) {
         text: "Fix it on fix/cart.\nIt comes from release/2.".into(),
         setup: Setup { copy: vec![".env".into()], command: "make deps".into(), ..Setup::default() },
         preset: Some("Bug fix".into()),
+        context: None,
         comparison: None,
     };
     assert_eq!(request, expected);
@@ -358,4 +360,49 @@ fn it_goes_by_escape_and_by_its_button(cx: &mut TestAppContext) {
     assert!(matches!(stage.said.borrow()[..], [TaskEvent::Closed]));
     stage.clicks("cancel");
     assert_eq!(stage.said.borrow().len(), 2);
+}
+
+/// The repository's own is taken until the person or a preset says another.
+#[gpui::test]
+fn a_task_may_go_to_a_cluster(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    let offered = Contexts {
+        choices: vec![("dev".into(), "dev · shop".into()), ("stage".into(), "stage".into())],
+        suggested: Some("dev".into()),
+        note: None,
+    };
+    assert!(stage.cx.debug_bounds("context 0").is_none(), "nothing is read yet");
+    let pick = |stage: &mut Stage, context: Option<&str>| {
+        let mut preset = Preset::new("Ours");
+        preset.kube_context = context.map(Into::into);
+        stage.sheet.update(stage.cx, |it, cx| {
+            it.kept(Ok(vec![preset]), None, cx);
+            it.pick(Some("Ours"), cx);
+            (it.pinned.context().cloned(), it.presets.notes.len())
+        })
+    };
+    // One that a preset wants is there from the start, and looked for once they are read.
+    assert_eq!(pick(&mut stage, Some("gone")), (Some("gone".into()), 0));
+    stage.sheet.update(stage.cx, |it, cx| {
+        it.set_contexts(offered.clone(), cx);
+        assert_eq!((it.pinned.context(), it.presets.notes.len()), (None, 1));
+        // It stays in the preset all the same.
+        assert_eq!(it.as_kept("Ours", cx).kube_context.as_deref(), Some("gone"));
+    });
+    assert_eq!(pick(&mut stage, Some("stage")), (Some("stage".into()), 0));
+    assert_eq!(pick(&mut stage, None), (None, 0));
+    stage.sheet.update(stage.cx, |it, cx| {
+        it.pinned = Default::default();
+        it.set_contexts(offered, cx);
+        assert_eq!(it.pinned.context().unwrap(), "dev");
+    });
+    stage.cx.simulate_input("feat/cart");
+    stage.clicks("context 2");
+    assert_eq!(pick_of(&mut stage).as_deref(), Some("stage"));
+    stage.clicks("create");
+    assert_eq!(stage.made().1.context.as_deref(), Some("stage"));
+}
+
+fn pick_of(stage: &mut Stage) -> Option<String> {
+    stage.sheet.update(stage.cx, |it, cx| it.as_kept("Ours", cx).kube_context)
 }

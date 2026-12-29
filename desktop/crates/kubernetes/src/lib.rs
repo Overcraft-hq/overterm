@@ -47,6 +47,7 @@ mod remembered;
 mod setting;
 mod snippets;
 mod switcher;
+mod tasks;
 mod terminal;
 mod typed;
 mod used;
@@ -62,6 +63,7 @@ pub use overterm_kube_detail::snippet::Filled;
 pub use panel::{Does, Finds, KUBERNETES, Known, Kubernetes, Typed, Types, show_cluster};
 pub use rail::{KUBERNETES_RAIL, KubernetesRail};
 pub use setting::{Becomes, Writes};
+pub use tasks::TaskContexts;
 pub use terminal::Lost;
 pub use watches::ask_why;
 

@@ -531,3 +531,43 @@ fn a_saved_command_runs_on_a_row(cx: &mut TestAppContext) {
     stage.keys("enter");
     assert_eq!(stage.enters(1).1, "kubectl logs till-0 --since=5m | grep x");
 }
+
+/// A new task's terminal goes where its repository is bound, and never to production.
+#[gpui::test]
+fn a_task_is_offered_the_repositorys_own_context(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_pod("fake-dev", options(), &["web"], cx);
+    let folder = tempfile::tempdir().unwrap();
+    let repository = folder.path().canonicalize().unwrap();
+    let bind = |stage: &mut Stage, context: &str| {
+        let binding = Binding {
+            checkout: repository.to_str().unwrap().into(),
+            context: context.into(),
+            namespace: "carts".into(),
+            ..Binding::default()
+        };
+        stage.clusters.update(&mut stage.cx, |it, cx| it.bind(binding, cx));
+    };
+    let offered = |stage: &mut Stage| {
+        let clusters = stage.clusters.clone();
+        let read = clusters.update(&mut stage.cx, |it, cx| it.for_tasks(&repository, cx));
+        stage.cx.foreground_executor().clone().block_test(read).unwrap()
+    };
+    let pin = |stage: &mut Stage, context: &str| {
+        let clusters = stage.clusters.clone();
+        let read = clusters.update(&mut stage.cx, |it, cx| it.task_pin(context, &repository, cx));
+        stage.cx.foreground_executor().clone().block_test(read)
+    };
+    let none = offered(&mut stage);
+    assert_eq!((none.suggested, none.note), (None, None));
+    assert!(none.choices.iter().all(|it| it.0 != "fake-prod"));
+    bind(&mut stage, "fake-dev");
+    let own = offered(&mut stage);
+    assert_eq!(own.suggested.as_deref(), Some("fake-dev"));
+    assert!(own.choices[0].1.ends_with(" · carts"), "{:?}", own.choices);
+    assert_eq!(pin(&mut stage, "fake-dev").unwrap().namespace.as_deref(), Some("carts"));
+    bind(&mut stage, "fake-prod");
+    let own = offered(&mut stage);
+    assert!(own.suggested.is_none() && own.note.unwrap().contains("is production"));
+    assert!(pin(&mut stage, "fake-prod").unwrap_err().contains("is production"));
+    assert!(pin(&mut stage, "gone").unwrap_err().starts_with("No kubeconfig names gone"));
+}

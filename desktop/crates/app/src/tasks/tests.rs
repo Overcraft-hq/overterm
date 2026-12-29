@@ -2,6 +2,7 @@
 //! with a made-up agent.
 
 mod asked;
+mod cluster;
 mod earlier;
 mod shown;
 mod why;
