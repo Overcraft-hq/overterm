@@ -260,12 +260,9 @@ impl Ssh {
         let remote = self.remote_socket(processes, target, cancel)?;
         let local = self.local_socket(target);
         let start = ServiceStart {
-            command: self.command(arguments(
-                target,
-                &local.to_string_lossy(),
-                &remote,
-                &self.options,
-            )),
+            command: self
+                .command(arguments(target, &local.to_string_lossy(), &remote, &self.options))
+                .purpose("the way to a remote Docker engine"),
             ready: Ready::Socket(local.clone()),
             timeout: OPEN,
             removing: vec![local.clone()],

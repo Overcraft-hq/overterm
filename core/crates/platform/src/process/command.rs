@@ -159,6 +159,7 @@ pub struct Command {
     pub(crate) arguments: Vec<Word>,
     pub(crate) environment: Environment,
     pub(crate) directory: Option<PathBuf>,
+    pub(crate) purpose: Option<String>,
     pub(crate) stdin: Stream,
     pub(crate) stdout: Stream,
     pub(crate) stderr: Stream,
@@ -181,6 +182,7 @@ impl Command {
             arguments: Vec::new(),
             environment,
             directory: None,
+            purpose: None,
             stdin: Stream::Null,
             stdout: Stream::Null,
             stderr: Stream::Null,
@@ -235,6 +237,15 @@ impl Command {
     #[must_use]
     pub fn directory(mut self, directory: impl Into<PathBuf>) -> Self {
         self.directory = Some(directory.into());
+        self
+    }
+
+    /// What it is started for, for whoever lists what the app runs
+    /// ([`Processes::purposes`](super::Processes::purposes)). The program hears
+    /// nothing of it. Never with a secret, or with what only one page may show.
+    #[must_use]
+    pub fn purpose(mut self, what: impl Into<String>) -> Self {
+        self.purpose = Some(what.into());
         self
     }
 

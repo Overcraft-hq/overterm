@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use ghostty_config::Action;
 use gpui::{Context as Within, VisualTestContext, Window, WindowHandle};
+use overterm_activity::list::Fold;
 use overterm_activity::made::Done;
 use overterm_activity::process::User;
 use overterm_activity::signal::Signal;
@@ -267,8 +268,7 @@ impl Desk {
     pub fn choose(&mut self, pids: &[u32]) {
         self.page.update(&mut self.cx, |it, cx| {
             let places = it.made().unwrap().places.clone();
-            let of =
-                |pid: &u32| At::fold(overterm_activity::list::Fold::Process(it.census_id(*pid)));
+            let of = |pid: &u32| At::fold(Fold::Process(it.census_id(*pid)));
             let names: Vec<At> = pids.iter().map(of).collect();
             assert!(names.iter().all(|it| places.contains_key(it)), "{pids:?} aren't listed");
             let chosen = &mut it.part_mut().listing.chosen;
@@ -370,6 +370,33 @@ fn what_is_stopped_is_asked_about_and_watched(cx: &mut TestAppContext) {
         it.done() != begun
     });
     assert!(it.done().starts_with("Stopped"), "{}", it.done());
+}
+
+/// An app is asked as its own menu asks it, and is sent nothing.
+#[gpui::test]
+fn an_app_is_asked_to_quit(cx: &mut TestAppContext) {
+    let mut it = desk(cx);
+    const ACME: &str = "/Applications/Acme.app/Contents/MacOS/Acme";
+    it.computer.set_app(3_000, ACME);
+    let sampler = it.reads.readings.read_with(&it.cx, |it, _| it.sampler().clone());
+    let mut context = (*sampler.context()).clone();
+    context.running_apps.insert(3_000, "/Applications/Acme.app".to_owned());
+    sampler.set_context(context);
+    it.add(Program::new(3_000, 1, "Acme").path(ACME));
+    let id = it.read(|it| it.census_id(3_000));
+    // Among the apps, which are folded.
+    it.page.update(&mut it.cx, |it, cx| it.reveal(id, cx));
+    it.until(|it| {
+        it.read(|it| it.made().unwrap().places.contains_key(&At::fold(Fold::Process(id))))
+    });
+    let is_offered =
+        |title| move |it: &ActivityPage| it.offers(id).iter().any(|it| it.title == title);
+    assert!(it.read(is_offered("Quit…")) && !it.read(is_offered("Stop…")));
+    it.press(3_000, "k");
+    assert!(it.question().starts_with("Quit “Acme”"), "{}", it.question());
+    it.answer("say yes");
+    it.until(|it| !it.sent().is_empty());
+    assert_eq!(it.sent(), [Done::AskedToQuit(3_000, false)]);
 }
 
 /// The number is another program's by the time of the yes.

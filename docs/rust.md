@@ -5802,6 +5802,12 @@ has it.
   the databases' tunnels and the agents' bridge go into the `Context` at each telling, as
   the forwards do. Such a port is freed by its owner's own verb (Stop Container, Stop
   Forward, Disconnect), never by a signal, and its menu leads to the owner's page.
+- **What the app starts says what for** (`Command::purpose`, `Processes::purposes`): a
+  language server, the way to a cluster or to a remote engine. Without it a process of
+  the app's is "started by Overterm". No program hears it, and it has no secret in it.
+- **On a Mac an app is asked to quit** (`Context::running_apps`, the apps' bundles as macOS
+  lists them): its Stop is Quit…, done as its own menu does it, never a signal first. A test
+  knows no app of the person's.
 - **Containers are followed while the page shows**, what they use only on Processes
   (`Docker::follow_here`). An engine on another computer has no port here, so none is
   connected to for this; one that is read-only stops nothing, and production is said in

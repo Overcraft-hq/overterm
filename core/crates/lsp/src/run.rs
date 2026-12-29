@@ -94,6 +94,7 @@ impl Server {
         let command = Command::new(&launch.program, environment)
             .args(&launch.arguments)
             .directory(&self.root)
+            .purpose(what_for(&self.root))
             .stdin(Stream::Piped)
             .stdout(Stream::Piped)
             .stderr(Stream::Piped);
@@ -288,5 +289,12 @@ impl Server {
         Watcher::start(watch, tell)
             .map_err(|error| self.note(&format!("its files aren't watched: {error}")))
             .ok()
+    }
+}
+/// For whoever lists what the app started.
+fn what_for(root: &Path) -> String {
+    match root.file_name() {
+        Some(name) => format!("a language server for “{}”", name.display()),
+        None => "a language server".to_owned(),
     }
 }

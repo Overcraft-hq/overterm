@@ -26,7 +26,7 @@ use crate::config::Configuration;
 use crate::glance::Glance;
 use crate::kept::Kept;
 use crate::notices::Told;
-use crate::owners::Owners;
+use crate::owners::{Owners, Started};
 use crate::panes::Panes;
 use crate::records::Records;
 use crate::session::Keeper;
@@ -217,6 +217,8 @@ impl Editing {
             databases: databases.clone(),
             bridge: agents.read(cx).bridge(),
             settings: settings.clone(),
+            started: Started::new(&launch.processes),
+            apps: overterm_activity::system::running_apps,
         };
         panes.update(cx, |it, _| it.know_owners(owners));
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
@@ -337,6 +339,8 @@ impl Editing {
             databases: databases.clone(),
             bridge: agents.read(cx).bridge(),
             settings: settings.clone(),
+            started: Started::new(&launch.processes),
+            apps: std::collections::HashMap::new,
         };
         panes.update(cx, |it, _| it.know_owners(owners));
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);

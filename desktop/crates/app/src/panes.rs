@@ -265,7 +265,7 @@ impl Panes {
             let (port, target) = (goes.local, goes.target.to_string());
             context::Forward { pid: it.pid, port, target, tab: None, https: goes.is_https }
         }));
-        if let Some(owners) = &self.owners {
+        if let Some(owners) = &mut self.owners {
             owners.fill(&mut known, cx);
         }
         self.holding.read(cx).fill(&mut known);

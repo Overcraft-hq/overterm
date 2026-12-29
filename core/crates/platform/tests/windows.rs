@@ -450,6 +450,7 @@ fn a_file_a_child_keeps_open_is_nobodys_to_change() {
 fn a_child_is_talked_to_while_it_runs() {
     let processes = processes();
     let command = helper(&["cat"]).stdin(Stream::Piped).stdout(Stream::Piped);
+    let command = command.purpose("an echo");
     let mut child = processes.spawn(command).unwrap();
     let (mut stdin, stdout) = (child.take_stdin().unwrap(), child.take_stdout().unwrap());
     let mut lines = std::io::BufReader::new(stdout).lines();
@@ -459,6 +460,7 @@ fn a_child_is_talked_to_while_it_runs() {
     }
     assert!(child.is_running());
     assert_eq!(processes.running(), [child.id()]);
+    assert_eq!(processes.purposes(), [(child.id(), "an echo".to_owned())]);
     assert_eq!(child.id().program().unwrap().file_name(), Path::new(HELPER).file_name());
     drop(stdin);
     assert_eq!(child.wait(), Exit::Code(0));

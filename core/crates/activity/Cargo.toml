@@ -31,9 +31,9 @@ libc.workspace = true
 rustix = { workspace = true, features = ["param", "thread", "time"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit = { workspace = true, features = ["NSRunningApplication", "libc"] }
+objc2-app-kit = { workspace = true, features = ["NSRunningApplication", "NSWorkspace", "libc"] }
 objc2-core-foundation = { workspace = true, features = ["CFArray", "CFData", "CFDictionary", "CFError", "CFNumber", "CFPropertyList", "CFString"] }
-objc2-foundation = { workspace = true, features = ["NSProcessInfo", "NSString", "NSURL"] }
+objc2-foundation = { workspace = true, features = ["NSArray", "NSEnumerator", "NSProcessInfo", "NSString", "NSURL"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [

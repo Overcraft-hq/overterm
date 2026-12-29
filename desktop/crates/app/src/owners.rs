@@ -2,16 +2,20 @@
 //! ports of containers, of databases' tunnels and of the agents' bridge. Each is shown on
 //! its own page and ended by its own verb.
 
+use std::collections::HashMap;
 use std::sync::Weak;
 
 use gpui::{App, Entity, EntityId, Task, Window};
 use overterm_activity::context::{self, Published, Tunnel};
 use overterm_activity::ports::{Container, PortOwner};
+use overterm_activity::process::Id;
 use overterm_activity::sockets::Protocol;
+use overterm_activity::system;
 use overterm_bridge::Bridge;
 use overterm_database_page::{DATABASE, Databases};
 use overterm_docker_page::{Docker, Here};
 use overterm_kubernetes::show_forwards;
+use overterm_platform::process::{ProcessId, Processes};
 use overterm_window::Workspace;
 
 use crate::settings::Settings;
@@ -23,16 +27,45 @@ pub struct Owners {
     /// Where agents reach the app.
     pub bridge: Weak<Bridge>,
     pub settings: Entity<Settings>,
+    pub started: Started,
+    /// The apps that run, by their bundles: [`system::running_apps`], or none in a run
+    /// that is to know nothing of the person's.
+    pub apps: fn() -> HashMap<u32, String>,
+}
+
+/// What Overterm itself started and said what for.
+#[derive(Clone)]
+pub struct Started {
+    processes: Processes,
+    /// By the names that readings have for them, which take a question each.
+    known: HashMap<ProcessId, Option<Id>>,
+}
+
+impl Started {
+    pub fn new(processes: &Processes) -> Self {
+        Self { processes: processes.clone(), known: HashMap::new() }
+    }
+
+    fn purposes(&mut self) -> HashMap<Id, String> {
+        let now = self.processes.purposes();
+        self.known.retain(|known, _| now.iter().any(|(id, _)| id == known));
+        let named = now.into_iter().filter_map(|(id, what)| {
+            Some(((*self.known.entry(id).or_insert_with(|| system::id_of(id)))?, what))
+        });
+        named.collect()
+    }
 }
 
 impl Owners {
-    pub fn fill(&self, known: &mut context::Context, cx: &App) {
+    pub fn fill(&mut self, known: &mut context::Context, cx: &App) {
         let docker = self.docker.read(cx);
         known.published = docker.running_here().flat_map(|it| published(&it)).collect();
         let tunnels = self.databases.read(cx).tunnels().into_iter();
         let tunnels = tunnels.map(|it| Tunnel { pid: it.pid, port: it.port, name: it.name });
         known.tunnels = tunnels.collect();
         known.bridge_port = self.bridge.upgrade().and_then(|it| it.port());
+        known.registered = self.started.purposes();
+        known.running_apps = (self.apps)();
         known.app_services = self.settings.read(cx).is_on("activity.appServices");
     }
 
@@ -175,6 +208,29 @@ mod tests {
             // Agents have a way in, which isn't a program's like another.
             assert!(context.bridge_port.is_some());
         }
+    }
+
+    #[cfg(unix)]
+    #[gpui::test]
+    fn what_was_started_here_says_what_for(cx: &mut TestAppContext) {
+        use overterm_platform::process::{Command, Environment, Stream};
+        cx.executor().allow_parking();
+        let editing = cx.update(Editing::isolated);
+        let command = Command::new("/bin/cat", Environment::empty()).stdin(Stream::Piped);
+        let mut child = editing.launch.processes.spawn(command.purpose("an echo")).unwrap();
+        let told = |cx: &mut TestAppContext| {
+            editing.panes.update(cx, |it, cx| {
+                it.tell(cx);
+                it.readings().read(cx).sampler().context()
+            })
+        };
+        let known: Vec<_> = told(cx).registered.clone().into_iter().collect();
+        assert_eq!(known, [(system::id_of(child.id()).unwrap(), "an echo".to_owned())]);
+        // Nothing of what the person has open.
+        assert!(told(cx).running_apps.is_empty());
+        drop(child.take_stdin());
+        child.wait();
+        assert!(told(cx).registered.is_empty());
     }
 
     #[gpui::test]
