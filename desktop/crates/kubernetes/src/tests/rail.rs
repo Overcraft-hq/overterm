@@ -155,7 +155,8 @@ fn a_press_binds_it_and_shows_how_it_is(cx: &mut TestAppContext) {
         it.rail(said).is_some_and(|it| it.1.contains("owns Deployment cart"))
     });
     assert_eq!(stage.rail(said).unwrap().0, "Kustomization flux-system/shop");
-    assert_eq!(stage.rail(|it| it.deploys.lines[0].word.clone()), "Blocked");
+    // Its row says no more than that it failed; why, the object does.
+    stage.until("it is blocked", |it| it.rail(|it| it.deploys.lines[0].word == "Blocked"));
 
     // The file is Overterm's, and the repository has none of it.
     let platform = stage.clusters.read_with(&stage.cx, |it, _| it.platform().clone());
