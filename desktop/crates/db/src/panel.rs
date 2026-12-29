@@ -53,8 +53,12 @@ impl Panel for DatabasePanel {
         self.0.update(cx, |it, cx| it.set_shown(shown, cx));
     }
 
-    /// It is about the saved connections, whatever tab is in front.
-    fn look_at(&self, _: &Front, _: &mut Window, _: &mut App) {}
+    /// It is about the saved connections; the tab in front's checkout puts
+    /// its own stacks' databases first in Found Here.
+    fn look_at(&self, front: &Front, _: &mut Window, cx: &mut App) {
+        let directory = front.directory.clone();
+        self.0.update(cx, |it, cx| it.look_at_folder(directory, cx));
+    }
 
     fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
         self.0.update(cx, |it, cx| it.apply(theme, cx));

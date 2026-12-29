@@ -55,6 +55,11 @@ pub struct DatabasePage {
     pub console: Option<usize>,
     sessions: HashMap<String, Subscription>,
     _hears: Vec<Subscription>,
+    /// The folder of the tab in front, and its checkout as `checkouts::key`
+    /// spells it: Found Here lists its stacks' databases first.
+    front: Option<std::path::PathBuf>,
+    pub checkout: Option<String>,
+    looking: Option<gpui::Task<()>>,
 }
 
 impl DatabasePage {
@@ -92,9 +97,43 @@ impl DatabasePage {
             console: None,
             sessions: HashMap::new(),
             _hears,
+            front: None,
+            checkout: None,
+            looking: None,
         };
         page.make(cx);
         page
+    }
+
+    /// The tab in front is in `directory`: its checkout, found off the
+    /// interface's thread, orders Found Here.
+    pub fn look_at_folder(
+        &mut self,
+        directory: Option<std::path::PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.front == directory {
+            return;
+        }
+        self.front.clone_from(&directory);
+        let home = self.hub.read(cx).home();
+        let read = cx.background_spawn(async move {
+            let directory = directory?;
+            let checkout = overterm_platform::checkout_of(&directory, home.as_deref());
+            // A folder in no checkout is no place to look: it may be a disk.
+            checkout.join(".git").symlink_metadata().ok()?;
+            Some(overterm_database::checkouts::key(&checkout.to_string_lossy()))
+        });
+        self.looking = Some(cx.spawn(async move |this, cx| {
+            let checkout = read.await;
+            let _ = this.update(cx, |this, cx| {
+                this.looking = None;
+                if this.checkout != checkout {
+                    this.checkout = checkout;
+                    this.make(cx);
+                }
+            });
+        }));
     }
 
     pub fn set_shown(&mut self, is_shown: bool, cx: &mut Context<Self>) {
@@ -148,7 +187,8 @@ impl DatabasePage {
         let hub = self.hub.read(cx);
         let connections = hub.connections();
         let opened = std::collections::BTreeSet::new();
-        let found = overterm_database::found::listed(&hub.found, &connections, &opened, None);
+        let checkout = self.checkout.as_deref();
+        let found = overterm_database::found::listed(&hub.found, &connections, &opened, checkout);
         let mut saved: HashMap<String, Vec<SavedQuery>> = HashMap::new();
         for connection in &connections {
             let queries = history::saved_of(&hub.kept.saved, &connection.id);
@@ -182,6 +222,7 @@ impl DatabasePage {
                     tables: &it.tables,
                     gaps: &it.gaps,
                     reading: &it.reading,
+                    values: &it.values,
                 };
                 (id.clone(), seen)
             })
@@ -243,7 +284,24 @@ impl DatabasePage {
                     self.open.insert(node.clone());
                 }
             }
-            Node::Table(..) | Node::Said(..) | Node::Query(..) | Node::Found(_) => {}
+            Node::Table(id, _, name) => {
+                // An observability name opens to its labels or values.
+                let session = self.hub.read(cx).session_of(id).cloned();
+                let observes = session
+                    .as_ref()
+                    .is_some_and(|it| it.read(cx).connection.kind.is_observability());
+                if !observes {
+                    return;
+                }
+                if self.open.remove(node) {
+                    return self.make(cx);
+                }
+                self.open.insert(node.clone());
+                if let Some(session) = session {
+                    session.update(cx, |it, cx| it.read_values(name, cx));
+                }
+            }
+            Node::Said(..) | Node::Query(..) | Node::Found(_) | Node::Value(..) => {}
         }
         self.make(cx);
     }
@@ -336,6 +394,23 @@ impl DatabasePage {
                 console.update(cx, |it, cx| it.set_shown(shown, cx));
             }
         }
+    }
+
+    /// What a value's click asks: a metric summed by the label, a Loki
+    /// stream or Tempo's traces with the value.
+    fn value_query(kind: Kind, name: &str, value: &str) -> String {
+        match kind {
+            Kind::Prometheus => format!("sum by ({value}) ({name})"),
+            _ => overterm_database::observability::selector(kind, name, value),
+        }
+    }
+
+    /// A label's or a tag's value, queried in its connection's console.
+    pub fn query_value(&mut self, node: &Node, window: &mut Window, cx: &mut Context<Self>) {
+        let Node::Value(id, name, value) = node else { return };
+        let Some(connection) = self.connection(id, cx) else { return };
+        let text = Self::value_query(connection.kind, name, value);
+        self.console_of(&connection, Some(text), window, cx);
     }
 
     /// A table's rows, in its connection's console.
@@ -775,6 +850,28 @@ impl DatabasePage {
                 }),
             ));
         }
+        if let Node::Value(_, name, value) = node {
+            let words = if connection.kind == Kind::Prometheus {
+                format!("Graph by {value}")
+            } else {
+                "Query".to_owned()
+            };
+            let (made, text) =
+                (connection.clone(), Self::value_query(connection.kind, name, value));
+            entries.push(item(
+                &words,
+                Box::new(move |it, window, cx| {
+                    it.console_of(&made, Some(text.clone()), window, cx);
+                }),
+            ));
+            let value = value.clone();
+            entries.push(item(
+                "Copy",
+                Box::new(move |_, _, cx| {
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(value.clone()));
+                }),
+            ));
+        }
         if let Node::Table(_, _, name) = node {
             let name = name.clone();
             entries.push(item(
@@ -877,8 +974,14 @@ impl Lists for DatabasePage {
     fn opened(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(line) = self.lines.get(at) {
             let node = line.node.clone();
+            let kind = node.connection().and_then(|id| self.connection(id, cx)).map(|it| it.kind);
             match node {
+                // A label or a tag opens; a metric graphs.
+                Node::Table(..) if matches!(kind, Some(Kind::Loki | Kind::Tempo)) => {
+                    self.toggle(&node, cx)
+                }
                 Node::Table(..) => self.show_rows(&node, window, cx),
+                Node::Value(..) => self.query_value(&node, window, cx),
                 Node::Query(..) => self.use_query(&node, false, window, cx),
                 Node::Found(id) => self.press_found(&id, window, cx),
                 _ => self.toggle(&node, cx),
