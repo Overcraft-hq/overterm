@@ -5232,6 +5232,8 @@ dependencies = [
  "overterm-search-view",
  "overterm-settings",
  "overterm-settings-page",
+ "overterm-snippets",
+ "overterm-snippets-view",
  "overterm-tasks",
  "overterm-tasks-view",
  "overterm-terminal",
@@ -6710,6 +6712,23 @@ dependencies = [
  "serde_json",
  "tempfile",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-snippets-view"
+version = "0.0.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "ghostty-config",
+ "ghostty-vt",
+ "gpui",
+ "overterm-e2e",
+ "overterm-field",
+ "overterm-resource-list",
+ "overterm-snippets",
+ "overterm-terminal",
+ "overterm-window",
+ "tempfile",
 ]
 
 [[package]]

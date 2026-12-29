@@ -43,6 +43,7 @@ use overterm_platform::Folder;
 use overterm_pullrequests::{PULL_REQUEST, PullRequests};
 use overterm_review::{REVIEW, Review};
 use overterm_settings_page::SETTINGS;
+use overterm_snippets_view::{SNIPPETS, Snippets};
 use overterm_tasks_view::COMPARISON;
 use overterm_terminal::{Named, TerminalPane, TerminalSettings};
 use overterm_terraform_view::{EVERY, EveryRoot, PLAN, Plans, ROOTS, ReviewedRoots, Roots};
@@ -67,7 +68,7 @@ pub(crate) const PATIENCE: Duration = Duration::from_secs(20);
 pub(crate) const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 30] = [
+pub static PANELS: [&About; 31] = [
     &SETTINGS,
     &FILES,
     &OVERGIT,
@@ -75,6 +76,7 @@ pub static PANELS: [&About; 30] = [
     &NOTES,
     &GRAPH,
     &SESSIONS,
+    &SNIPPETS,
     &INBOX,
     &CHANGES,
     &PULL_REQUEST,
@@ -445,6 +447,8 @@ impl Host for Editing {
             themes: crate::config::places(&self.launch.platform).themes,
         };
         let settings = overterm_settings_page::Settings::new(page, window, cx);
+        let file = overterm_snippets::file(self.launch.platform.folders());
+        let snippets = Snippets::new(file, window, cx);
         vec![
             Rc::new(settings),
             Rc::new(files),
@@ -453,6 +457,7 @@ impl Host for Editing {
             Rc::new(notes),
             Rc::new(graph),
             Rc::new(sessions),
+            Rc::new(snippets),
             Rc::new(Inbox::showing(left_behind, cx)),
             Rc::new(changes),
             Rc::new(pull_requests),

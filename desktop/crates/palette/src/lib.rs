@@ -102,6 +102,7 @@ impl Entry {
             RowKind::Tab | RowKind::Agent => Group::Tab,
             RowKind::Task | RowKind::Checkout => Group::Worktree,
             RowKind::Port => Group::Activity,
+            RowKind::Snippet => Group::Snippet,
         };
         let done = row.clone();
         let mut entry = Self::new(group, row.id.clone(), row.title.clone(), move |window, cx| {
