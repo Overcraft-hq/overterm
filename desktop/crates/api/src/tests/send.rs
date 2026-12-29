@@ -297,3 +297,83 @@ fn a_write_to_production_is_asked_with_its_name_typed(cx: &mut TestAppContext) {
         .update(|_, cx| stage.hub.update(cx, |it, cx| it.mark(false, "Local", &collection, cx)));
     assert_eq!(stage.cx.update(|_, cx| stage.hub.read(cx).production(&collection)), None);
 }
+
+#[gpui::test]
+fn an_event_streams_events_show_as_they_come(cx: &mut TestAppContext) {
+    let server = Server::start();
+    let mut stage = stage(&server, cx);
+    pick(&mut stage, "Local");
+    let request = stage.open("api/users/list.bru");
+    let text = stage.text(&request).replace("{{baseUrl}}/users", "{{baseUrl}}/stream");
+    let editor = stage.cx.update(|_, cx| request.read(cx).editor.clone());
+    stage.cx.update(|window, cx| editor.update(cx, |it, cx| it.set_text(text, window, cx)));
+    stage.cx.run_until_parked();
+    stage.press("send");
+    let live = |stage: &mut Stage| {
+        stage.cx.update(|_, cx| {
+            let path = request.read(cx).path.clone();
+            let hub = stage.hub.read(cx);
+            hub.live_events(&path).map(|it| it.iter().map(|it| it.data.clone()).collect::<Vec<_>>())
+        })
+    };
+    // The first event shows while the server holds the second back.
+    stage.until("the first event", |it| live(it).is_some());
+    assert_eq!(live(&mut stage), Some(vec!["one".to_owned()]));
+    stage.cx.update(|window, _| window.refresh());
+    stage.cx.run_until_parked();
+    assert!(stage.cx.debug_bounds("stream live").is_some(), "the streaming line shows");
+    assert!(stage.cx.debug_bounds("stream stop").is_some(), "Stop shows");
+    assert!(stage.cx.debug_bounds("events").is_some(), "the events list shows");
+    server.release.store(true, std::sync::atomic::Ordering::SeqCst);
+    stage.until("answered", |it| status(it, &request).is_some());
+    assert_eq!(live(&mut stage), None, "the stream ended");
+    let response = stage.cx.update(|_, cx| {
+        let path = request.read(cx).path.clone();
+        stage.hub.read(cx).results.get(&path).and_then(|it| it.response.clone()).unwrap()
+    });
+    let events = response.events.expect("events");
+    assert_eq!(events.iter().map(|it| it.data.as_str()).collect::<Vec<_>>(), ["one", "two"]);
+    assert_eq!(events[0].name.as_deref(), Some("hello"));
+    stage.press("stream summary");
+    assert_eq!(stage.cx.update(|_, cx| request.read(cx).response_tab), ResponseTab::Events);
+    assert!(stage.cx.debug_bounds("events").is_some(), "the Events tab lists them");
+}
+
+#[gpui::test]
+fn stop_ends_a_stream_with_what_came(cx: &mut TestAppContext) {
+    let server = Server::start();
+    let mut stage = stage(&server, cx);
+    pick(&mut stage, "Local");
+    let request = stage.open("api/users/list.bru");
+    let text = stage.text(&request).replace("{{baseUrl}}/users", "{{baseUrl}}/stream");
+    let editor = stage.cx.update(|_, cx| request.read(cx).editor.clone());
+    stage.cx.update(|window, cx| editor.update(cx, |it, cx| it.set_text(text, window, cx)));
+    stage.cx.run_until_parked();
+    stage.press("send");
+    stage.until("the first event", |it| {
+        it.cx.update(|_, cx| {
+            let path = request.read(cx).path.clone();
+            it.hub.read(cx).live_events(&path).is_some()
+        })
+    });
+    stage.press("stream stop");
+    stage.until("ended", |it| status(it, &request).is_some());
+    let response = stage.cx.update(|_, cx| {
+        let path = request.read(cx).path.clone();
+        stage.hub.read(cx).results.get(&path).and_then(|it| it.response.clone()).unwrap()
+    });
+    assert_eq!(response.events.map(|it| it.len()), Some(1));
+    assert_eq!(response.stream_end.as_deref(), Some("Stopped"));
+    server.release.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+#[test]
+fn a_streams_line_says_its_count_first_event_and_end() {
+    use crate::response::stream_summary;
+    assert_eq!(stream_summary(0, None, None), "0 events");
+    assert_eq!(stream_summary(1, Some(12.0), None), "1 event · first after 12 ms");
+    assert_eq!(
+        stream_summary(3, Some(1500.0), Some("Stopped")),
+        "3 events · first after 1.50 s · Stopped"
+    );
+}
