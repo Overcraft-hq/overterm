@@ -24,9 +24,12 @@ use serde_json::{Value, json};
 use crate::Context;
 
 mod apply;
+mod hold;
 
 pub use apply::{Edited, Tried, Untried};
 pub(crate) use apply::{Manifest, cant_be_tried, conflicts, managers, request as apply};
+
+pub use hold::Hold;
 
 /// What can be done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -35,6 +38,10 @@ pub enum Act {
     Restart,
     /// It has so many pods from then on.
     Scale,
+    /// A workload's rollouts, or a CronJob's schedule, stand still or go on.
+    Pause,
+    /// A node takes no new pods, or takes them again.
+    Cordon,
     /// It goes, and what it owns after it.
     Delete,
     /// Its fields are what somebody typed.
@@ -46,6 +53,10 @@ pub enum Act {
 pub enum Wish {
     Restart,
     Scale(Replicas),
+    /// It stands still if it goes, and goes on if it stands still.
+    Pause,
+    /// The same of a node.
+    Cordon,
     Delete,
 }
 
@@ -64,6 +75,11 @@ pub enum Change {
     Scale {
         from: u32,
         to: u32,
+    },
+    /// `on`: it is held from then on.
+    Hold {
+        hold: Hold,
+        on: bool,
     },
     Delete,
     /// `forced`: fields that another manager owns are taken over, which the question said.
@@ -103,6 +119,8 @@ pub(crate) struct Object {
     pub is_going: bool,
     /// What its replicas were read at, and how many: only of what may be scaled.
     pub scale: Option<(String, u32)>,
+    /// Whether it is held: only of what may be, read whole.
+    pub is_held: Option<bool>,
     /// Whether Argo CD deploys it.
     pub marked: Marked,
 }
@@ -192,6 +210,9 @@ pub const HOLDS_VALUES: &str = "Its values aren't read here to be edited, so it 
 pub const DEPLOYS_OTHERS: &str = "What a change of it does to all that it deploys isn't worked \
                                   out in this version yet, so it isn't edited from here.";
 
+const NOT_SUSPENDED: &str = "Flux isn't told to stop or to go on from here in this version yet: what \
+                             it would apply then isn't worked out.";
+
 /// The longest that is said of a server's own words.
 const WORDS: usize = 400;
 
@@ -208,6 +229,10 @@ fn takes_others(kind: &Kind) -> bool {
     )
 }
 
+fn is_fluxs(kind: &Kind) -> bool {
+    kind.group.ends_with(".toolkit.fluxcd.io")
+}
+
 /// A Secret's and a ConfigMap's object is its values.
 fn holds_values(kind: &Kind) -> bool {
     kind.group.is_empty() && matches!(&*kind.resource, "secrets" | "configmaps")
@@ -218,25 +243,18 @@ fn deploys_others(kind: &Kind) -> bool {
 }
 
 impl Act {
-    pub const ALL: [Self; 4] = [Self::Restart, Self::Scale, Self::Delete, Self::Apply];
+    pub const ALL: [Self; 6] =
+        [Self::Restart, Self::Scale, Self::Pause, Self::Cordon, Self::Delete, Self::Apply];
 
     /// `restart`, as it stands in a sentence.
     pub fn word(self) -> &'static str {
         match self {
             Self::Restart => "restart",
             Self::Scale => "scale",
+            Self::Pause => "pause",
+            Self::Cordon => "cordon",
             Self::Delete => "delete",
             Self::Apply => "apply",
-        }
-    }
-
-    /// `restarted`.
-    fn past(self) -> &'static str {
-        match self {
-            Self::Restart => "restarted",
-            Self::Scale => "scaled",
-            Self::Delete => "deleted",
-            Self::Apply => "applied",
         }
     }
 
@@ -250,6 +268,9 @@ impl Act {
                     && served.verbs.has(Verb::Patch)
             }
             Self::Scale => served.subresource("scale").has(Verb::Patch),
+            Self::Pause | Self::Cordon => {
+                Hold::of(kind).is_some_and(|it| it.act() == self) && served.verbs.has(Verb::Patch)
+            }
             Self::Delete => served.verbs.has(Verb::Delete),
             Self::Apply => served.verbs.has(Verb::Patch),
         }
@@ -260,6 +281,7 @@ impl Act {
         if !self.is_offered(served) {
             return Some(match self {
                 Self::Apply => format!("A {} can't be edited: it is never patched.", served.name),
+                Self::Pause if is_fluxs(&served.kind) => NOT_SUSPENDED.into(),
                 _ => format!("A {} has no {}.", served.name, self.word()),
             });
         }
@@ -290,7 +312,7 @@ impl Act {
     pub(crate) fn access(self, place: &Place) -> Access {
         let (group, resource) = (place.kind.group.clone(), place.kind.resource.clone());
         let (verb, subresource) = match self {
-            Self::Restart => ("patch", None),
+            Self::Restart | Self::Pause | Self::Cordon => ("patch", None),
             Self::Scale => ("patch", Some("scale")),
             Self::Delete => ("delete", None),
             Self::Apply => ("patch", None),
@@ -304,6 +326,8 @@ impl Wish {
         match self {
             Self::Restart => Act::Restart,
             Self::Scale(_) => Act::Scale,
+            Self::Pause => Act::Pause,
+            Self::Cordon => Act::Cordon,
             Self::Delete => Act::Delete,
         }
     }
@@ -313,6 +337,11 @@ impl Wish {
         let replicas = match self {
             Self::Restart => return Ok(Change::Restart),
             Self::Delete => return Ok(Change::Delete),
+            Self::Pause | Self::Cordon => {
+                let held = Hold::of(&place.kind).zip(object.is_held);
+                let change = held.map(|(hold, is_held)| Change::Hold { hold, on: !is_held });
+                return change.ok_or_else(|| format!("Couldn't read how {} is.", spoken(place)));
+            }
             Self::Scale(replicas) => replicas,
         };
         let name = spoken(place);
@@ -336,15 +365,35 @@ impl Change {
         match self {
             Self::Restart => Act::Restart,
             Self::Scale { .. } => Act::Scale,
+            Self::Hold { hold, .. } => hold.act(),
             Self::Delete => Act::Delete,
             Self::Apply { .. } => Act::Apply,
+        }
+    }
+
+    /// `restart`, `resume`, as it stands in a sentence.
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Self::Hold { hold, on } => hold.word(on),
+            _ => self.act().word(),
+        }
+    }
+
+    /// `restarted`.
+    fn past(self) -> &'static str {
+        match self {
+            Self::Restart => "restarted",
+            Self::Scale { .. } => "scaled",
+            Self::Hold { hold, on } => hold.past(on),
+            Self::Delete => "deleted",
+            Self::Apply { .. } => "applied",
         }
     }
 
     /// What can't be undone, or stops what others use.
     pub fn is_grave(self) -> bool {
         match self {
-            Self::Restart | Self::Apply { .. } => false,
+            Self::Restart | Self::Hold { .. } | Self::Apply { .. } => false,
             Self::Scale { to, .. } => to == 0,
             Self::Delete => true,
         }
@@ -449,6 +498,10 @@ impl Object {
             generation: fields.get("generation").and_then(|it| json::whole(it)),
             is_going: text("deletionTimestamp").is_some(),
             marked: Marked::of_metadata(metadata, &on),
+            is_held: {
+                let spec = whole.get("spec");
+                Hold::of(&place.kind).zip(spec).and_then(|(it, spec)| it.is_on(spec))
+            },
             scale: {
                 let spec = whole.get("spec").and_then(|it| replicas(it));
                 text("resourceVersion")
@@ -509,6 +562,11 @@ impl Asked {
         matches!(self.change, Change::Scale { .. })
     }
 
+    /// Whether it is to be read whole, for what it says of itself.
+    pub(crate) fn holds(&self) -> bool {
+        matches!(self.change, Change::Hold { .. })
+    }
+
     /// The same question of what was read just now, which has to be what it was about.
     pub(crate) fn still(&mut self, now: Object) -> Result<(), String> {
         if now.uid != self.object.uid {
@@ -560,6 +618,18 @@ impl Asked {
                 .to_string()
                 .into_bytes(),
             },
+            Change::Hold { hold, on } => Request {
+                method: Method::PATCH,
+                path,
+                query: MANAGED,
+                content_type: hold.content_type(),
+                body: json!({
+                    "metadata": { "uid": self.object.uid },
+                    "spec": { hold.field(): hold.value(on) },
+                })
+                .to_string()
+                .into_bytes(),
+            },
             // By its uid and its version, which are in the text of it.
             Change::Apply { forced } => apply(path, &self.manifest, forced, false),
             // Read at that version: nobody has changed it since, or it is refused.
@@ -583,6 +653,7 @@ impl Asked {
         let (object, context) = (spoken(&self.place), &self.context.name);
         match self.change {
             Change::Restart => format!("Restarted {object}'s rollout in {context}."),
+            Change::Hold { hold, on } => hold.done(on, &object, context),
             Change::Delete => format!("Deleted {object} in {context}."),
             Change::Apply { .. } => format!("Applied the edits to {object} in {context}."),
             Change::Scale { from, to } => {
@@ -594,7 +665,7 @@ impl Asked {
     /// What the server's refusal means.
     pub(crate) fn refused(&self, status: &Status) -> String {
         let (object, context) = (spoken(&self.place), &self.context.name);
-        let (word, why) = (self.change.act().word(), said(status));
+        let (word, why) = (self.change.word(), said(status));
         let names_the_uid = || {
             let causes = status.causes.iter();
             causes.into_iter().any(|it| it.field == "metadata.uid")
@@ -624,7 +695,7 @@ impl Asked {
     }
 
     pub(crate) fn replaced(&self) -> String {
-        let (object, was) = (spoken(&self.place), self.change.act().past());
+        let (object, was) = (spoken(&self.place), self.change.past());
         format!(
             "{object} was replaced meanwhile by another of its name: nothing was {was} — look \
              again."
@@ -634,7 +705,7 @@ impl Asked {
     /// It was sent, and `why` there is no answer; how the object is `now`, or why nobody
     /// knows that either.
     pub(crate) fn unknown(&self, why: &str, now: Result<Option<&Object>, &str>) -> String {
-        let (object, was) = (spoken(&self.place), self.change.act().past());
+        let (object, was) = (spoken(&self.place), self.change.past());
         let now = match now {
             Err(why) => format!("It couldn't be read again: {why}"),
             Ok(None) => "It isn't there any more.".into(),
@@ -644,6 +715,10 @@ impl Asked {
             Ok(Some(now)) if now.is_going => "It is being deleted.".into(),
             Ok(Some(Object { scale: Some((_, many)), .. })) => {
                 format!("It is to have {many} replicas now.")
+            }
+            Ok(Some(Object { is_held: Some(on), .. })) if self.holds() => {
+                let hold = Hold::of(&self.place.kind);
+                hold.map(|it| format!("It is {} now.", it.state(*on))).unwrap_or_default()
             }
             Ok(Some(now)) => match (self.object.generation, now.generation) {
                 (Some(before), Some(now)) if now > before => {

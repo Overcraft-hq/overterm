@@ -2,7 +2,7 @@
 //! with `--context`, so that it goes where the page looks and not to the current one.
 
 use overterm_command_line::quote::quoted;
-use overterm_kube::change::Change;
+use overterm_kube::change::{Change, Hold};
 use overterm_kube_rows::discovery::{Discovery, Served};
 use overterm_kube_rows::row::Id;
 use overterm_kube_rows::scope::Scope;
@@ -133,6 +133,18 @@ pub fn change(
     let line = at(context, id.namespace);
     match change {
         Change::Restart => format!("{line} rollout restart {}", object()),
+        Change::Hold { hold: Hold::Rollout, on } => {
+            format!("{line} rollout {} {}", if on { "pause" } else { "resume" }, object())
+        }
+        // A merge patch, as it is sent: a strategic one is what kubectl sends by itself.
+        Change::Hold { hold: Hold::Schedule, on } => {
+            let what = quoted(&resource(served, discovery));
+            let patch = quoted(&format!("{{\"spec\":{{\"suspend\":{on}}}}}"));
+            format!("{line} patch {what} {} --type=merge -p {patch}", quoted(id.name))
+        }
+        Change::Hold { hold: Hold::Node, on } => {
+            format!("{line} {} {}", if on { "cordon" } else { "uncordon" }, quoted(id.name))
+        }
         Change::Scale { to, .. } => format!("{line} scale {} --replicas={to}", object()),
         Change::Apply { forced } => {
             let forced = if forced { " --force-conflicts" } else { "" };

@@ -10,8 +10,8 @@ use futures::future::FutureExt as _;
 use gpui::{Context as Cx, SharedString, Window};
 use overterm_kube::Context;
 use overterm_kube::change::{
-    Act, Asked, Change, MOST_REPLICAS, NO_NUMBER, NOT_COUNTED, Outcome, Replicas, Several, Wish,
-    named, spoken, summed,
+    Act, Asked, Change, Hold, MOST_REPLICAS, NO_NUMBER, NOT_COUNTED, Outcome, Replicas, Several,
+    Wish, named, spoken, summed,
 };
 use overterm_kube_detail::object::Place;
 use overterm_kube_rows::discovery::Served;
@@ -40,6 +40,43 @@ fn spoken_all(places: &[Place]) -> String {
         [first, ..] => format!("{} {}", places.len(), first.kind.resource),
         [] => String::new(),
     }
+}
+
+/// What is asked before one is held, or goes on, what that does, and the button.
+fn held(hold: Hold, on: bool, object: &str) -> (String, Vec<String>, &'static str) {
+    let (title, does, button) = match (hold, on) {
+        (Hold::Rollout, true) => (
+            format!("Pause {object}'s rollout?"),
+            "A change to its pod template no longer rolls out until it is resumed (spec.paused); \
+             its pods keep running.",
+            "Pause",
+        ),
+        (Hold::Rollout, false) => (
+            format!("Resume {object}'s rollout?"),
+            "A pod template that was changed while it was paused rolls out now.",
+            "Resume",
+        ),
+        (Hold::Schedule, true) => (
+            format!("Suspend {object}?"),
+            "No Job is scheduled until it is resumed; Jobs that run now go on.",
+            "Suspend",
+        ),
+        (Hold::Schedule, false) => (
+            format!("Resume {object}'s schedule?"),
+            "Its next run is scheduled again. A run that it missed meanwhile may start at once, \
+             within its startingDeadlineSeconds.",
+            "Resume",
+        ),
+        (Hold::Node, true) => (
+            format!("Cordon {object}?"),
+            "No new pod is scheduled on it (spec.unschedulable); the pods on it keep running.",
+            "Cordon",
+        ),
+        (Hold::Node, false) => {
+            (format!("Uncordon {object}?"), "Pods may be scheduled on it again.", "Uncordon")
+        }
+    };
+    (title, vec![does.into()], button)
 }
 
 /// What a question says of where it is about.
@@ -269,6 +306,7 @@ impl Page {
                 ],
                 "Restart",
             ),
+            Change::Hold { hold, on } => held(hold, on, &object),
             Change::Delete => {
                 let goes = "It is deleted in the background: what it owns goes after it.";
                 let pod =

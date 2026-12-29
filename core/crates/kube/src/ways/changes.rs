@@ -177,7 +177,11 @@ impl Ways {
                 Some(May::No(why)) => return Err(access.refused(&place, why.as_deref())),
                 may => may.and_then(|it| it.note(&access)),
             };
-            let object = match ways.look(&context, &place).await {
+            let looked = match act {
+                Act::Pause | Act::Cordon => ways.held(&context, &place).await,
+                _ => ways.look(&context, &place).await,
+            };
+            let object = match looked {
                 Ok(Some(object)) if act == Act::Scale => {
                     match ways.counted(&context, &place).await {
                         // Its marks aren't in what says how many there are.
@@ -540,6 +544,13 @@ impl Ways {
         Ok(object.map(|it| Object { scale: None, ..it }))
     }
 
+    /// The same, with whether it is held, which its metadata doesn't say.
+    async fn held(&self, context: &Context, place: &Place) -> Result<Option<Object>, String> {
+        let ask = Ask { path: place.path(), accept: "application/json" };
+        let object = self.reads(context, place, ask).await?;
+        Ok(object.map(|it| Object { scale: None, ..it }))
+    }
+
     /// The same, with how many replicas it is to have.
     async fn counted(&self, context: &Context, place: &Place) -> Result<Option<Object>, String> {
         let ask = Ask { path: place.path() + SCALE, accept: "application/json" };
@@ -717,15 +728,16 @@ impl Ways {
             Came::Success(_) => return Outcome::Done(asked.done()),
             Came::Refused(status) => return Outcome::Not(asked.refused(&status)),
             Came::NotSent(why) => {
-                let (word, object) = (asked.change.act().word(), spoken(&asked.place));
+                let (word, object) = (asked.change.word(), spoken(&asked.place));
                 return Outcome::Not(format!("Couldn't {word} {object}: {why}"));
             }
             Came::Lost(why) => why,
         };
         let looks = std::pin::pin!(async {
-            match asked.counts() {
-                true => self.counted(&asked.context, &asked.place).await,
-                false => self.look(&asked.context, &asked.place).await,
+            match () {
+                () if asked.counts() => self.counted(&asked.context, &asked.place).await,
+                () if asked.holds() => self.held(&asked.context, &asked.place).await,
+                () => self.look(&asked.context, &asked.place).await,
             }
         });
         let sleeps = self.0.clock.sleep_until(self.now() + A_WHILE);

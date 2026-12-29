@@ -270,3 +270,88 @@ fn who_else_sets_its_fields_is_said() {
     assert!(said(owned).starts_with("ReplicaSet cart-7f9 controls it"));
     assert_eq!(said(json!({})), "");
 }
+
+#[test]
+fn what_is_held_is_said_as_kubectl_says_it() {
+    let nightly = place("batch", "cronjobs", "CronJob", Some("shop"), "nightly");
+    let node = place("", "nodes", "Node", None, "one");
+    let strategic = "application/strategic-merge-patch+json";
+    let merge = "application/merge-patch+json";
+    for (place, on, content_type, spec, done) in [
+        (
+            cart(),
+            true,
+            strategic,
+            json!({ "paused": true }),
+            "Paused deployment shop/cart's rollout in shop.",
+        ),
+        (
+            cart(),
+            false,
+            strategic,
+            json!({ "paused": null }),
+            "Resumed deployment shop/cart's rollout in shop.",
+        ),
+        (
+            nightly.clone(),
+            true,
+            merge,
+            json!({ "suspend": true }),
+            "Suspended cronjob shop/nightly in shop: no Job is scheduled until it is resumed.",
+        ),
+        (
+            nightly,
+            false,
+            merge,
+            json!({ "suspend": false }),
+            "Resumed cronjob shop/nightly's schedule in shop.",
+        ),
+        (
+            node.clone(),
+            true,
+            strategic,
+            json!({ "unschedulable": true }),
+            "Cordoned node one in shop: no new pod is scheduled on it.",
+        ),
+        (node, false, strategic, json!({ "unschedulable": null }), "Uncordoned node one in shop."),
+    ] {
+        let hold = Hold::of(&place.kind).unwrap();
+        let change = Change::Hold { hold, on };
+        let path = place.path();
+        let asked = Asked { place, ..asked(change) };
+        let request = asked.request(0);
+        assert_eq!(
+            (request.method.clone(), &request.path, request.content_type),
+            (Method::PATCH, &path, content_type)
+        );
+        let body: Value = serde_json::from_slice(&request.body).unwrap();
+        assert_eq!(body, json!({ "metadata": { "uid": "u-1" }, "spec": spec }));
+        assert_eq!(asked.done(), done);
+        assert!(!change.is_grave());
+    }
+}
+
+#[test]
+fn whether_one_is_held_is_what_its_spec_says() {
+    let read = |spec: &str| {
+        let text = format!(
+            "{{\"metadata\": {{\"name\": \"cart\", \"namespace\": \"shop\", \"uid\": \"u-1\"}}{spec}}}"
+        );
+        Object::read(text.as_bytes(), &cart()).unwrap()
+    };
+    for (spec, is_held) in [
+        (", \"spec\": {\"paused\": true}", Some(true)),
+        (", \"spec\": {\"paused\": false}", Some(false)),
+        (", \"spec\": {\"replicas\": 1, \"suspend\": true}", Some(false)),
+        (", \"spec\": {\"paused\": \"yes\"}", None),
+        ("", None),
+    ] {
+        let object = read(spec);
+        assert_eq!(object.is_held, is_held, "{spec}");
+        let change = Wish::Pause.of(&cart(), &object);
+        match is_held {
+            Some(is) => assert_eq!(change, Ok(Change::Hold { hold: Hold::Rollout, on: !is })),
+            None => assert!(change.unwrap_err().contains("Couldn't read how")),
+        }
+    }
+}

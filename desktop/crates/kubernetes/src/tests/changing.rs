@@ -2,6 +2,8 @@
 
 use std::sync::mpsc;
 
+use overterm_kube::change::Wish;
+use overterm_kube_detail::object::Place;
 use overterm_kube_fake::{Asked, Reply};
 use overterm_resource_list::Lists;
 use overterm_window::Confirmation;
@@ -43,6 +45,7 @@ impl Stage {
 
     fn on_cart_with(context: &str, options: Options, cx: &mut TestAppContext) -> Self {
         let mut stage = Self::with(options, cx);
+        stage.fake.serves(overterm_kube_fake::api::acme_with_jobs());
         stage.fake.says(CART, Some(object("u-1", "")));
         allows(&stage.fake, true);
         stage.fake.takes("PATCH", CART, |_| Some(Reply::json(200, "{}")));
@@ -831,4 +834,87 @@ fn a_rows_menu_is_for_what_is_selected(cx: &mut TestAppContext) {
     assert_ne!(other.as_ref().name, opened);
     let title = last(&mut stage);
     assert_eq!(title, format!("Delete pod {other}?", other = other.as_ref()));
+}
+
+fn held(kind: &str, name: &str, namespace: &str, spec: &str) -> Reply {
+    let text = format!(
+        "{{\"kind\": \"{kind}\", \"metadata\": {{\"name\": \"{name}\"{namespace}, \"uid\": \"u-9\"}}, \
+         \"spec\": {spec}}}"
+    );
+    Reply::json(200, text)
+}
+
+#[gpui::test]
+fn a_rollout_is_paused_and_resumed_by_one_key(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-prod", cx);
+    let shop = ", \"namespace\": \"shop\"";
+    stage.fake.says(CART, Some(held("Deployment", "cart", shop, "{}")));
+    let asks = stage.question("p");
+    assert_eq!(asks.title, "Pause deployment shop/cart's rollout?");
+    assert!(asks.is_grave && asks.typed.is_none(), "asked on production, and nothing typed");
+    let last = asks.lines.last().unwrap();
+    assert_eq!(last, "Equals: kubectl --context fake-prod -n shop rollout pause deploy/cart");
+    stage.keys("enter");
+    assert_eq!(stage.ends(), "Paused deployment shop/cart's rollout in fake-prod.");
+    stage.fake.says(CART, Some(held("Deployment", "cart", shop, "{\"paused\": true}")));
+    let asks = stage.question("p");
+    assert_eq!((asks.button.as_ref(), stage.sent().len()), ("Resume", 1));
+    stage.keys("escape");
+    // A Deployment is no node.
+    stage.types("u");
+    assert_eq!(stage.says(), "A Deployment has no cordon.");
+}
+
+#[gpui::test]
+fn a_node_and_a_schedule_are_held_as_kubectl_does(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_cart("fake-dev", cx);
+    let nightly = "/apis/batch/v1/namespaces/shop/cronjobs/nightly";
+    let node = "/api/v1/nodes/one";
+    stage.fake.says(
+        nightly,
+        Some(held("CronJob", "nightly", ", \"namespace\": \"shop\"", "{\"suspend\": true}")),
+    );
+    stage.fake.says(node, Some(held("Node", "one", "", "{}")));
+    for path in [nightly, node] {
+        stage.fake.takes("PATCH", path, |_| Some(Reply::json(200, "{}")));
+    }
+    for (kind, title, namespace, name, wish, line, done) in [
+        (
+            "cronjobs.batch",
+            "CronJob",
+            Some("shop"),
+            "nightly",
+            Wish::Pause,
+            "-n shop patch cj nightly --type=merge -p '{\"spec\":{\"suspend\":false}}'",
+            "Resumed cronjob shop/nightly's schedule in fake-dev.",
+        ),
+        (
+            "nodes",
+            "Node",
+            None,
+            "one",
+            Wish::Cordon,
+            "cordon one",
+            "Cordoned node one in fake-dev: no new pod is scheduled on it.",
+        ),
+    ] {
+        let window = stage.window;
+        let page = stage.page();
+        let ask = |_: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>| {
+            window.defer(cx, move |window, cx| {
+                page.update(cx, |it, cx| {
+                    let kinds = it.looks.as_ref().unwrap().discovery.as_ref().unwrap().kinds();
+                    let kind = kinds.iter().find(|it| it.kind.to_string() == kind).unwrap();
+                    let place = Place::new(kind.kind.clone(), title, namespace, name);
+                    it.wants_of(wish, vec![place], window, cx);
+                });
+            });
+        };
+        window.update(&mut stage.cx, ask).unwrap();
+        stage.until("it asks", |it| it.asks().is_some());
+        let last = stage.asks().unwrap().lines.last().unwrap().clone();
+        assert_eq!(last, format!("Equals: kubectl --context fake-dev {line}"));
+        stage.keys("enter");
+        assert_eq!(stage.ends(), done);
+    }
 }

@@ -4302,7 +4302,8 @@ person marks a context as production meanwhile, that reading is dropped and made
 
 ### Changing something in a cluster
 
-Restart, Scale and an edited YAML, of one object at a time, and Delete, of one or of several rows
+Restart, Scale, Pause, Cordon and an edited YAML, of one object at a time, and Delete, of one or
+of several rows
 (`overterm_kube::change`, `ways/changes`; on the page `changing`). All go the same way, and
 there is no other:
 
@@ -4403,8 +4404,14 @@ test looks for that.
 |---|---|---|
 | Restart | strategic merge patch, `kubectl.kubernetes.io/restartedAt` on the template | no |
 | Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 |
+| Pause, Resume (`p`) | a Deployment's `spec.paused`, by a strategic merge patch; a CronJob's `spec.suspend`, by a merge patch | no |
+| Cordon, Uncordon (`u`) | a node's `spec.unschedulable`, by a strategic merge patch | no |
 | Apply | server-side apply of the whole text, `force` only after a question that names whose fields | yes |
 | Delete | DELETE, in the background, the object's own grace period | yes; of several, their number |
+
+One key does both of a pair: how the object is now is read before the question, which says what
+would become of it. Each has the object's `uid` in its patch, as a Restart has. Flux's
+`spec.suspend` isn't among them: what a resume would apply isn't worked out yet.
 
 `fieldManager` is `overterm`. What takes others with it isn't deleted before they are counted,
 and is greyed with that as the reason: a namespace, an Application, an ApplicationSet, a

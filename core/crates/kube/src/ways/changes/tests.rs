@@ -23,7 +23,7 @@ const CART: &str = "/apis/apps/v1/namespaces/shop/deployments/cart";
 pub(crate) fn served(resource: &str) -> Served {
     use overterm_kube_rows::cluster::Cluster;
     use overterm_kube_rows::wire::{Heard, Now, Step};
-    let (api, mut cluster) = (overterm_kube_fake::api::acme(), Cluster::new(1));
+    let (api, mut cluster) = (overterm_kube_fake::api::acme_with_jobs(), Cluster::new(1));
     let now = Now { since: Duration::ZERO, clock: 0 };
     let discovery: Discovery = loop {
         if let Some(found) = cluster.discovery() {
@@ -958,4 +958,61 @@ fn a_text_isnt_even_tried_where_nothing_may_be_changed() {
         block_on(shop.0.ways.tries(context, &served("deployments"), &cart(), shop.edited()));
     assert_eq!(tried.unwrap_err(), Untried::Why(READ_ONLY.into()));
     assert_eq!(shop.0.fake.requests().len(), before);
+}
+
+fn paused(uid: &str, is_paused: bool) -> Reply {
+    let text = format!(
+        "{{\"metadata\": {{\"name\": \"cart\", \"namespace\": \"shop\", \"uid\": \"{uid}\"}}, \
+         \"spec\": {{\"replicas\": 3, \"paused\": {is_paused}}}}}"
+    );
+    Reply::json(200, text)
+}
+
+#[test]
+fn a_rollout_stands_still_and_goes_on() {
+    let shop = Shop::new();
+    for (is_paused, says) in [(false, "Paused"), (true, "Resumed")] {
+        shop.0.fake.says(CART, Some(paused("u-1", is_paused)));
+        let asked = shop.asks_to(Wish::Pause).unwrap();
+        assert!(!asked.wants_the_name());
+        let done = format!("{says} deployment shop/cart's rollout in shop.");
+        assert_eq!(shop.change(asked), Outcome::Done(done));
+    }
+    assert_eq!(shop.sent_changes(), 2);
+    // Of another object it is never done.
+    let asked = shop.asks_to(Wish::Pause).unwrap();
+    let no = |_: &Request| Some(status(422, "metadata.uid: Invalid value", "metadata.uid"));
+    shop.0.fake.takes("PATCH", CART, no);
+    let Outcome::Not(why) = shop.change(asked) else { panic!("it was done") };
+    assert!(why.contains("replaced meanwhile") && why.contains("nothing was resumed"), "{why}");
+}
+
+#[test]
+fn nobody_knows_whether_it_stands_still_and_how_it_is_is_said() {
+    let shop = Shop::new();
+    shop.0.fake.says(CART, Some(paused("u-1", false)));
+    let asked = shop.asks_to(Wish::Pause).unwrap();
+    shop.0.fake.takes("PATCH", CART, |_| Some(Reply::json(500, "{}")));
+    shop.0.fake.says(CART, Some(paused("u-1", true)));
+    let Outcome::Unknown(why) = shop.change(asked) else { panic!("somebody knows") };
+    assert!(why.contains("whether deployment shop/cart was paused"), "{why}");
+    assert!(why.contains("It is paused now."), "{why}");
+    assert_eq!(shop.sent_changes(), 1);
+}
+
+#[test]
+fn only_what_can_stand_still_does() {
+    let shop = Shop::new();
+    let context = shop.0.context("shop");
+    let offered = |act: Act| {
+        let kinds = ["pods", "deployments", "cronjobs", "nodes", "jobs"];
+        kinds.into_iter().filter(move |it| act.is_offered(&served(it))).collect::<Vec<_>>()
+    };
+    assert_eq!(offered(Act::Pause), ["deployments", "cronjobs"]);
+    assert_eq!(offered(Act::Cordon), ["nodes"]);
+    let no = Act::Pause.refused(&served("pods"), context);
+    assert_eq!(no.as_deref(), Some("A Pod has no pause."));
+    let mut flux = served("deployments");
+    flux.kind.group = "kustomize.toolkit.fluxcd.io".into();
+    assert!(Act::Pause.refused(&flux, context).unwrap().starts_with("Flux isn't told"));
 }
