@@ -26,7 +26,7 @@ use overterm_platform::{App, Platform};
 use overterm_terminal::TerminalPane;
 use overterm_window::{ChromeTheme, Tone, Workspace};
 
-use crate::hands::Hands;
+use crate::hands::{Hands, Room};
 use crate::head::{counts, why_empty};
 use crate::holding::Holding;
 use crate::keys::KEYS;
@@ -133,6 +133,8 @@ pub struct Made {
     /// The addresses that weren't for the default browser, and those of requests.
     pub opened: Addresses,
     pub requests: Addresses,
+    pub room: Rc<RefCell<Option<Room>>>,
+    pub led_to_disk: Rc<Cell<usize>>,
 }
 
 impl Made {
@@ -146,6 +148,8 @@ impl Made {
             follows: Rc::default(),
             opened: Rc::default(),
             requests: Rc::default(),
+            room: Rc::default(),
+            led_to_disk: Rc::default(),
         }
     }
 
@@ -219,6 +223,14 @@ impl Hands for Made {
 
     fn request(&self, url: &str, tab: Option<TabId>, _: &mut gpui::App) {
         self.requests.borrow_mut().push((url.to_owned(), tab));
+    }
+
+    fn room(&self, _: &gpui::App) -> Option<Room> {
+        self.room.borrow().clone()
+    }
+
+    fn show_disk(&self, _: &mut gpui::Window, _: &mut gpui::App) {
+        self.led_to_disk.set(self.led_to_disk.get() + 1);
     }
 }
 

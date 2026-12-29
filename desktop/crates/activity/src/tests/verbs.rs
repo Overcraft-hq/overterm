@@ -620,6 +620,26 @@ fn a_priority_is_lowered(cx: &mut TestAppContext) {
     it.until(|it| it.done().ends_with("runs at nice 5"));
 }
 
+/// The disk's room is among the computer's figures, and leads to its page.
+#[gpui::test]
+fn the_room_on_the_disk_leads_to_its_page(cx: &mut TestAppContext) {
+    let mut it = desk(cx);
+    let at = |it: &mut Desk| {
+        it.cx.update(|window, _| window.refresh());
+        it.cx.run_until_parked();
+        it.cx.debug_bounds("the room on the disk")
+    };
+    assert_eq!(at(&mut it), None, "nobody looks after the disks");
+    let said = "40 GB of 994 GB".to_owned();
+    it.hands.room.replace(Some(crate::Room { said, is_low: true }));
+    let line = at(&mut it).unwrap().center();
+    it.cx.simulate_click(line, Modifiers::none());
+    it.cx.run_until_parked();
+    assert_eq!(it.hands.led_to_disk.get(), 1);
+    it.cx.simulate_keystrokes("4");
+    assert_eq!(it.hands.led_to_disk.get(), 2);
+}
+
 /// Beside its tab, in the default browser, or as a request.
 #[gpui::test]
 fn a_ports_address_is_opened(cx: &mut TestAppContext) {

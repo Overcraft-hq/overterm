@@ -25,6 +25,7 @@ use crate::verbs::{self, Offer, Wish, rests, runs_behind};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Does {
     Show(Section),
+    Disk,
     GoTo,
     Filter,
     Command,
@@ -84,7 +85,7 @@ const NAVIGATION: &str = "Navigation";
 const LIST: &str = "The list";
 const ROW: &str = "The row";
 
-pub(crate) const KEYS: [Key; 34] = [
+pub(crate) const KEYS: [Key; 35] = [
     key(SECTIONS, "1", Does::Show(Section::Processes), "Processes"),
     key(SECTIONS, "2", Does::Show(Section::Listening), "Listening"),
     key(
@@ -93,6 +94,7 @@ pub(crate) const KEYS: [Key; 34] = [
         Does::Show(Section::LeftBehind),
         "Left Behind: what outlived its tab, its agent or an earlier Overterm",
     ),
+    key(SECTIONS, "4", Does::Disk, "Disk: its own page"),
     key(NAVIGATION, "g", Does::GoTo, "Go to its tab — a port: its process’s row"),
     key(
         NAVIGATION,
@@ -272,6 +274,7 @@ impl ActivityPage {
         let section = self.section;
         match does {
             Does::Show(section) => self.go(section, cx),
+            Does::Disk => self.reads.hands.clone().show_disk(window, cx),
             Does::GoTo => self.go_to(cx),
             Does::Open => self.open_url(false, cx),
             Does::Files => self.turn_files(cx),

@@ -5817,6 +5817,9 @@ has it.
   asks for the request's name there (`overterm_api_page::request_to`). The Swift app makes
   a draft; here is none yet, and nothing is written into a collection before the name. An
   address that the picked environment has is written as its variable, never as a secret's.
+- **The disk's room is among the figures** (`Hands::room`), as Disk read it last: nothing
+  is read for the line, and it isn't there while Disk is off. It leads to Disk's page, as
+  `4` does.
 - **Containers are followed while the page shows**, what they use only on Processes
   (`Docker::follow_here`). An engine on another computer has no port here, so none is
   connected to for this; one that is read-only stops nothing, and production is said in

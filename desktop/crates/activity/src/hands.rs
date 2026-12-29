@@ -71,6 +71,21 @@ pub trait Hands: 'static {
     /// A new request to that address, in the checkout of that tab, else of the one in
     /// front.
     fn request(&self, url: &str, tab: Option<context::TabId>, cx: &mut App);
+
+    /// How much room the home's disk has, as it was read last. Nothing is read for this,
+    /// and there is none while Disk is off.
+    fn room(&self, cx: &App) -> Option<Room>;
+
+    /// The page of what takes space.
+    fn show_disk(&self, window: &mut Window, cx: &mut App);
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Room {
+    /// `40 GB of 994 GB`.
+    pub said: String,
+    /// It is under the person's line.
+    pub is_low: bool,
 }
 
 /// A pane of any window's.

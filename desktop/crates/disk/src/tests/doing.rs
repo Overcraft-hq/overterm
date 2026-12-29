@@ -272,6 +272,9 @@ fn a_disk_that_is_almost_full_leads_here(cx: &mut TestAppContext) {
         assert!(reads.guard.make_up(volumes));
     };
     full(8_000_000_000);
+    it.stage.until(|_| {
+        reads.home().is_some_and(|(home, low)| low && home.space.available == 8_000_000_000)
+    });
     it.stage.until(press);
     assert_eq!(page(&mut it), Some("disk"));
     assert_eq!(it.stage.read(|it| it.section), Section::Tools);
@@ -279,6 +282,7 @@ fn a_disk_that_is_almost_full_leads_here(cx: &mut TestAppContext) {
     it.stage.press(show);
     after(&mut it, low(None, true));
     assert!(!it.stage.cx.update(|_, cx| reads.is_looked_after(cx)));
+    assert_eq!(reads.home(), None);
 }
 
 /// A command that failed for want of room says so on its tab and in its pane, until there

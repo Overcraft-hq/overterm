@@ -217,6 +217,7 @@ impl Editing {
             databases: databases.clone(),
             bridge: agents.read(cx).bridge(),
             settings: settings.clone(),
+            disk: disk.clone(),
             started: Started::new(&launch.processes),
             apps: overterm_activity::system::running_apps,
         };
@@ -339,6 +340,7 @@ impl Editing {
             databases: databases.clone(),
             bridge: agents.read(cx).bridge(),
             settings: settings.clone(),
+            disk: disk.clone(),
             started: Started::new(&launch.processes),
             apps: std::collections::HashMap::new,
         };

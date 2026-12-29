@@ -63,7 +63,7 @@ mod typed;
 mod verbs;
 mod watching;
 
-pub use hands::Hands;
+pub use hands::{Hands, Room};
 pub use holding::Holding;
 pub use left::Minds;
 pub use links::{Link, show};

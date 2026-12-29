@@ -78,7 +78,7 @@ impl ActivityPage {
             .children(sections)
             .children(busiest)
             .child(div().flex_1().min_h(px(16.0)))
-            .child(self.figures(summary))
+            .child(self.figures(summary, cx))
     }
 
     fn section_row(
@@ -132,7 +132,7 @@ impl ActivityPage {
             }))
     }
 
-    fn figures(&self, summary: Option<&Summary>) -> impl IntoElement + use<> {
+    fn figures(&self, summary: Option<&Summary>, cx: &Context<Self>) -> impl IntoElement + use<> {
         let theme = &self.theme;
         let meters = self.shown.as_ref().and_then(|it| it.census.snapshot.meters.as_ref());
         let line = |label: &'static str, value: String, help: Option<String>, warns: bool| {
@@ -193,6 +193,16 @@ impl ActivityPage {
             );
             line("Tasks", tasks, None, false)
         });
+        let room = self.reads.hands.room(cx).map(|it| {
+            let help = "What is available on the disk of your home — Disk (4) says what takes the \
+                        space and what of it could go";
+            let hands = self.reads.hands.clone();
+            line("Disk available", it.said, Some(help.into()), it.is_low)
+                .role(Role::Button)
+                .cursor_pointer()
+                .on_click(move |_, window, cx| hands.show_disk(window, cx))
+                .debug_selector(|| "the room on the disk".into())
+        });
         // Said only while its column is there: an estimate that nobody asked for.
         let has_energy = {
             let columns = &self.part().listing.columns;
@@ -225,6 +235,7 @@ impl ActivityPage {
             .child(words)
             .children(self.computer.iter().map(|it| self.small_chart(it)))
             .children(figures)
+            .children(room)
             .children(tasks)
             .children(energy)
     }

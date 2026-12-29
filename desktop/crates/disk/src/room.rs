@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use gpui::{App, Context, Entity, Subscription, prelude::*};
 use overterm_disk::guard::Look;
-use overterm_disk::space::{Level, Line, notice};
+use overterm_disk::space::{Level, Line, Volume, notice};
 use overterm_window::{Corner, Workspace, windows};
 
 use crate::known;
@@ -84,6 +84,15 @@ impl Reads {
             let _ = room.update(cx, |it: &mut Room, _| it.hearing = vec![hears, opens, closes]);
         }
         self.look_after(cx);
+    }
+
+    /// The disk that the home is on as it was read last, and whether it is almost full.
+    /// `None` while nobody looks after the disks.
+    pub fn home(&self) -> Option<(Volume, bool)> {
+        let line = self.guard.line()?;
+        let volume = self.guard.volumes().into_iter().next()?;
+        let is_low = line.level(volume.space.available) != Level::Enough;
+        Some((volume, is_low))
     }
 
     /// While there is a window, and Disk is on.

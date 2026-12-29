@@ -27,6 +27,7 @@ pub struct Owners {
     /// Where agents reach the app.
     pub bridge: Weak<Bridge>,
     pub settings: Entity<Settings>,
+    pub disk: overterm_disk_page::Reads,
     pub started: Started,
     /// The apps that run, by their bundles: [`system::running_apps`], or none in a run
     /// that is to know nothing of the person's.

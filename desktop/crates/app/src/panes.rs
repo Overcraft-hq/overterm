@@ -21,7 +21,7 @@ use overterm_activity::signal::{Aim, Answer, Signal};
 use overterm_activity::signals::{Signals, Started};
 use overterm_activity::snapshot::{Demand, Level, Snapshot};
 use overterm_activity::system;
-use overterm_activity_page::Holding;
+use overterm_activity_page::{Holding, Room};
 use overterm_info::{Mask, Readings};
 use overterm_kubernetes::Clusters;
 use overterm_platform::Platform;
@@ -502,6 +502,17 @@ impl overterm_activity_page::Hands for Hands {
         crate::browsing::beside(tab, cx, |window, cx| {
             overterm_api_page::request_to(url, window, cx);
         });
+    }
+
+    fn room(&self, cx: &App) -> Option<Room> {
+        let (volume, is_low) = self.0.read(cx).owners.as_ref()?.disk.home()?;
+        let size = overterm_disk::text::size;
+        let said = format!("{} of {}", size(volume.space.available), size(volume.space.total));
+        Some(Room { said, is_low })
+    }
+
+    fn show_disk(&self, window: &mut Window, cx: &mut App) {
+        overterm_disk_page::show(overterm_disk_page::Link::Volume, window, cx);
     }
 }
 
