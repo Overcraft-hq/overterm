@@ -72,6 +72,11 @@ pub struct ApiPage {
     pub shows_run: bool,
     /// The mock strip's log is open.
     pub mock_log: bool,
+    /// The MCP inspector, and whether it is shown in a request's place.
+    pub mcp_view: Option<Entity<crate::mcp_view::McpView>>,
+    pub shows_mcp: bool,
+    /// An MCP server's name and its command or URL, being typed.
+    pub adding_mcp: Option<(Entity<Field>, Entity<Field>)>,
     reading: Option<Task<()>>,
     placing: Option<Task<()>>,
     /// Read again once the reading going on ends.
@@ -117,6 +122,9 @@ impl ApiPage {
             run: None,
             shows_run: false,
             mock_log: false,
+            mcp_view: None,
+            shows_mcp: false,
+            adding_mcp: None,
             reading: None,
             placing: None,
             is_due: false,
@@ -242,7 +250,11 @@ impl ApiPage {
                 this.collections = collections;
                 this.seen = Seen::Read;
                 let read = this.collections.clone();
-                this.hub.update(cx, |it, cx| it.refresh_mocks(&read, cx));
+                let top = this.top.clone();
+                this.hub.update(cx, |it, cx| {
+                    it.refresh_mocks(&read, cx);
+                    it.reload_mcp(top.as_deref(), cx);
+                });
                 this.tell_requests(cx);
                 this.make(cx);
                 if std::mem::take(&mut this.is_due) {

@@ -96,6 +96,12 @@ pub struct Apis {
     /// The collections' mock servers running, by root.
     pub(crate) mocks: HashMap<PathBuf, crate::mock::Mock>,
     pub(crate) _mocks: HashMap<PathBuf, Task<()>>,
+    /// The MCP servers, and the one inspected.
+    pub mcp: crate::mcp::Inspector,
+    /// What starts a stdio MCP server; none in a test that doesn't give one.
+    pub(crate) processes: Option<overterm_platform::process::Processes>,
+    /// The system's store of secrets: added MCP servers' values.
+    pub(crate) store: Arc<dyn SecretStore>,
 }
 
 /// What a run starts from.
@@ -138,13 +144,17 @@ impl Apis {
         let secrets = ground.platform.secrets();
         let apis = Self::over(ground.platform, secrets, cx);
         let runner = overterm_platform::process::Runner::new(&ground.processes, 1);
-        apis.update(cx, |it, _| it.runner = Some(runner));
+        apis.update(cx, |it, _| {
+            it.runner = Some(runner);
+            it.processes = Some(ground.processes.clone());
+        });
         apis
     }
 
     /// Over a store of secrets made elsewhere: a test's, in memory.
     pub fn over(platform: Platform, secrets: Arc<dyn SecretStore>, cx: &mut App) -> Entity<Self> {
         let app_id = platform.app().id;
+        let store = secrets.clone();
         let secrets = Arc::new(EnvironmentSecrets::open(secrets, app_id));
         let folder = platform.folders().path(overterm_platform::Folder::Support);
         let marks = crate::marks::Marks::new(folder.join("api-environments.json"));
@@ -172,6 +182,9 @@ impl Apis {
             _schemas: HashMap::new(),
             mocks: HashMap::new(),
             _mocks: HashMap::new(),
+            mcp: crate::mcp::Inspector::default(),
+            processes: None,
+            store,
         })
     }
 
@@ -348,7 +361,7 @@ impl Apis {
         }
     }
 
-    fn process(&self) -> std::collections::BTreeMap<String, String> {
+    pub(crate) fn process(&self) -> std::collections::BTreeMap<String, String> {
         self.platform
             .environment()
             .iter()

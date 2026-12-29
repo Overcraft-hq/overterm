@@ -26,6 +26,7 @@ mod graphql;
 mod grpc;
 mod grpc_server;
 mod manage;
+mod mcp;
 mod mock;
 mod request;
 mod send;
