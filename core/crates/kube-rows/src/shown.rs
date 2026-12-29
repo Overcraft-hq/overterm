@@ -22,6 +22,99 @@ pub enum ColumnId {
     Namespace,
     /// Deployments', read off their counts.
     Status,
+    /// What the row's object uses, which the server's rows don't say.
+    Used(Used),
+}
+
+/// What a pod or a node uses, or which part that is of what it asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Used {
+    Cpu,
+    Memory,
+    CpuOfRequests,
+    CpuOfLimits,
+    MemoryOfRequests,
+    MemoryOfLimits,
+    /// What is in a claim's volume.
+    Volume,
+}
+
+/// Which columns of what is used are offered beside the server's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Beside {
+    pub uses: bool,
+    /// The parts, among `-o wide`'s.
+    pub shares: bool,
+    /// What is in the volumes of claims.
+    pub volumes: bool,
+}
+
+impl Beside {
+    pub fn has(self, used: Used) -> bool {
+        match used {
+            Used::Volume => self.volumes,
+            used if used.is_share() => self.shares,
+            _ => self.uses,
+        }
+    }
+}
+
+impl Used {
+    pub const ALL: [Self; 7] = [
+        Self::Cpu,
+        Self::Memory,
+        Self::CpuOfRequests,
+        Self::CpuOfLimits,
+        Self::MemoryOfRequests,
+        Self::MemoryOfLimits,
+        Self::Volume,
+    ];
+
+    pub fn is_share(self) -> bool {
+        !matches!(self, Self::Cpu | Self::Memory | Self::Volume)
+    }
+
+    pub fn is_of_limits(self) -> bool {
+        matches!(self, Self::CpuOfLimits | Self::MemoryOfLimits)
+    }
+
+    /// As it is kept: the Swift app's names.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Cpu => "metrics.cpu",
+            Self::Memory => "metrics.memory",
+            Self::CpuOfRequests => "shares.cpu.request",
+            Self::CpuOfLimits => "shares.cpu.limit",
+            Self::MemoryOfRequests => "shares.memory.request",
+            Self::MemoryOfLimits => "shares.memory.limit",
+            Self::Volume => "prometheus.volume",
+        }
+    }
+
+    /// Its title, and what it means.
+    fn said(self) -> (&'static str, &'static str) {
+        const REQUESTS: &str = "from metrics-server, against what its containers request, from \
+            kube-state-metrics by Prometheus. Read a namespace at a time, every 5 min.";
+        const LIMITS: &str = "from metrics-server, against its containers' limits, from \
+            kube-state-metrics by Prometheus. Orange from 80%, red from 100%.";
+        match self {
+            Self::Cpu => ("CPU", "CPU used, as metrics-server says it. Read while it shows."),
+            Self::Memory => (
+                "Memory",
+                "Memory used (the working set), as metrics-server says it. Read while \
+                    it shows.",
+            ),
+            Self::CpuOfRequests => ("%CPU/R", REQUESTS),
+            Self::CpuOfLimits => ("%CPU/L", LIMITS),
+            Self::MemoryOfRequests => ("%MEM/R", REQUESTS),
+            Self::MemoryOfLimits => ("%MEM/L", LIMITS),
+            Self::Volume => (
+                "Used",
+                "What the volume holds against its capacity, as the kubelet says it, from \
+                    Prometheus. Read while it shows.",
+            ),
+        }
+    }
 }
 
 impl fmt::Display for ColumnId {
@@ -30,6 +123,7 @@ impl fmt::Display for ColumnId {
             Self::Cell(at) => write!(f, "c{at}"),
             Self::Namespace => f.write_str("namespace"),
             Self::Status => f.write_str("hint.status"),
+            Self::Used(used) => f.write_str(used.name()),
         }
     }
 }
@@ -41,7 +135,11 @@ impl FromStr for ColumnId {
         match text {
             "namespace" => Ok(Self::Namespace),
             "hint.status" => Ok(Self::Status),
-            _ => text.strip_prefix('c').and_then(|at| at.parse().ok()).map(Self::Cell).ok_or(()),
+            _ => {
+                let used = Used::ALL.into_iter().find(|it| it.name() == text).map(Self::Used);
+                let cell = || text.strip_prefix('c')?.parse().ok().map(Self::Cell);
+                used.or_else(cell).ok_or(())
+            }
         }
     }
 }
@@ -76,9 +174,9 @@ const ROLLOUT_HELP: &str =
 
 /// The columns of `rows` as `layout` has them: the server's own, `-o wide`'s
 /// too where that was asked for; the namespace first where rows of several are
-/// listed; a Deployment's Status before its Age.
-pub fn columns(rows: &Rows, scope: &Scope, layout: &Layout) -> Vec<Shown> {
-    let mut all = every_column(rows, scope);
+/// listed; a Deployment's Status before its Age, and so what is used.
+pub fn columns(rows: &Rows, scope: &Scope, layout: &Layout, beside: Beside) -> Vec<Shown> {
+    let mut all = every_column(rows, scope, beside);
     let place: HashMap<String, usize> = {
         let ids: Vec<String> = all.iter().map(|(column, _)| column.id.to_string()).collect();
         arranged(&ids, &layout.order)
@@ -100,7 +198,7 @@ pub fn columns(rows: &Rows, scope: &Scope, layout: &Layout) -> Vec<Shown> {
 
 /// Every column there may be, in the list's own order, and whether it is one
 /// of `-o wide`'s.
-fn every_column(rows: &Rows, scope: &Scope) -> Vec<(Shown, bool)> {
+fn every_column(rows: &Rows, scope: &Scope, beside: Beside) -> Vec<(Shown, bool)> {
     let (kind, server) = (rows.kind(), rows.columns());
     let shown = |id, column: &Column| {
         let (title, help) = (column.name.clone(), column.description.clone());
@@ -124,6 +222,15 @@ fn every_column(rows: &Rows, scope: &Scope) -> Vec<(Shown, bool)> {
             ),
         );
     }
+    let offered = |it: &Used| beside.has(*it);
+    let at = server.age.unwrap_or(all.len()).min(all.len());
+    let used = Used::ALL.into_iter().filter(offered).map(|it| {
+        let (id, (title, help)) = (ColumnId::Used(it), it.said());
+        let column =
+            Shown { id, title: title.into(), help: help.into(), numeric: true, width: None };
+        (column, it.is_share())
+    });
+    all.splice(at..at, used);
     if kind.namespaced && scope.spans() && server.namespace.is_none() {
         all.insert(0, shown(ColumnId::Namespace, &Column::new("Namespace")));
     }
@@ -185,9 +292,11 @@ impl Layout {
 
     /// The shown columns were dragged into the order `shown`: they take the
     /// places they had among all of them, and the others keep theirs.
-    pub fn drag(&mut self, rows: &Rows, scope: &Scope, shown: &[ColumnId]) {
-        let ids: Vec<String> =
-            every_column(rows, scope).iter().map(|(column, _)| column.id.to_string()).collect();
+    pub fn drag(&mut self, rows: &Rows, scope: &Scope, beside: Beside, shown: &[ColumnId]) {
+        let ids: Vec<String> = every_column(rows, scope, beside)
+            .iter()
+            .map(|(column, _)| column.id.to_string())
+            .collect();
         let shown: Vec<String> =
             shown.iter().map(ToString::to_string).filter(|id| ids.contains(id)).collect();
         let mut next = shown.iter();

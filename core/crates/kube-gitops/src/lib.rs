@@ -88,10 +88,12 @@ pub mod repository;
 pub mod revision;
 pub mod section;
 pub mod source;
+pub mod suggested;
 pub mod summary;
 pub mod time;
 pub mod tracking;
 pub mod tree;
+pub mod watching;
 mod wire;
 pub mod workload;
 

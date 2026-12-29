@@ -12,6 +12,7 @@ use overterm_kube_fake::Reply;
 use overterm_kube_fake::api::{Group, version};
 use overterm_kube_prometheus::reads::When;
 use overterm_kube_prometheus::span::Range;
+use overterm_kube_rows::shown::Layout;
 use serde_json::{Value, json};
 
 use super::detail::speaks;
@@ -134,6 +135,10 @@ pub fn queried(fake: &Fake) {
                 vec![row(json!({ "overterm_s": "cadvisor", "job": "kubelet" }), "9")]
             } else if query.starts_with("600 /") {
                 vec![row(json!({}), "30")]
+            } else if query.contains("_over_time(") {
+                let labels = json!({ "pod": "cart-7f9", "namespace": "shop", "container": "app",
+                    "workload": "cart", "workload_type": "deployment" });
+                vec![row(labels, if query.contains("memory") { "94371840" } else { "0.2" })]
             } else {
                 vec![row(json!({ "pod": "cart-7f9" }), "1")]
             };
@@ -202,6 +207,9 @@ impl Stage {
         node(&stage.fake);
         stage.toggle();
         stage.until("its pods are there", |it| it.names().len() == 2);
+        // Here it is about the tab alone.
+        let hidden = ["metrics.cpu", "metrics.memory"].map(ToOwned::to_owned).to_vec();
+        stage.update(|it, _, cx| it.set_layout(Layout { hidden, ..it.layout.clone() }, cx));
         stage
     }
 
@@ -223,7 +231,7 @@ impl Stage {
         asked.map(|it| unescaped(&it)).collect()
     }
 
-    fn passes(&mut self, seconds: u64) {
+    pub fn passes(&mut self, seconds: u64) {
         for _ in 0..seconds {
             self.cx.executor().advance_clock(Duration::from_secs(1));
             self.cx.run_until_parked();
@@ -236,10 +244,11 @@ impl Stage {
 #[gpui::test]
 fn a_pods_charts_are_sampled_only_while_they_show(cx: &mut TestAppContext) {
     let mut stage = Stage::charted(options(), true, cx);
-    assert_eq!(stage.asked(MEASURED), 0);
+    assert!(stage.asked(MEASURED) <= 1, "the list, before its columns were hidden");
     stage.keys("down");
     stage.types("m");
-    stage.until("a line", |it| it.drawn().contains(&"Pod/shop/cart-7f9/cpu".to_owned()));
+    let last = "Pod/shop/cart-7f9/container/app/cpu".to_owned();
+    stage.until("its containers' too", |it| it.drawn().contains(&last));
     let drawn = stage.drawn();
     for id in ["memory", "container/app/cpu", "container/proxy/memory"] {
         assert!(drawn.iter().any(|it| it.ends_with(id)), "{id}: {drawn:?}");
@@ -289,7 +298,7 @@ fn without_a_metrics_server_it_says_so(cx: &mut TestAppContext) {
     stage.until("a sentence", |it| {
         it.update(|it, _, cx| it.why_no_charts(cx)).contains("metrics.k8s.io")
     });
-    assert_eq!(stage.asked(MEASURED), 0);
+    assert!(stage.asked(MEASURED) <= 1, "the list, before its columns were hidden");
 }
 
 #[gpui::test]
@@ -468,4 +477,182 @@ fn what_there_is_decides_what_is_offered() {
     assert!(
         !has.offers(Range::Week) && matches!(has.source(Range::Live, None), Source::Samples(_))
     );
+}
+
+/// How often a week's usage was asked for.
+fn weeks(stage: &Stage) -> usize {
+    stage.queries().iter().filter(|it| it.contains("quantile_over_time(0.95")).count()
+}
+
+#[gpui::test]
+fn sizing_is_asked_once_on_a_press(cx: &mut TestAppContext) {
+    let mut stage = Stage::charted(with_prometheus(), false, cx);
+    stage.keys("down");
+    stage.types("m");
+    stage.until("a line", |it| it.drawn().iter().any(|it| it.ends_with("/cpu")));
+    assert_eq!(weeks(&stage), 0, "nobody pressed");
+    stage.press("Sizing");
+    stage.until("it is read", |it| it.update(|it, _, _| it.sized().is_some()));
+    let said = stage.update(|it, _, _| it.sized().unwrap());
+    assert!(said[0].starts_with("app: CPU p50 "), "{said:?}");
+    assert!(said[0].contains("suggested request ≈ p95 × 1.15 = "), "{said:?}");
+    let asked = weeks(&stage);
+    assert!(asked > 0);
+    // Not again by itself, nor with the page's other numbers.
+    stage.passes(120);
+    stage.update(|it, _, cx| it.read_charts_again(cx));
+    stage.passes(5);
+    assert_eq!(weeks(&stage), asked);
+    stage.press("Copy as YAML");
+    let copied = stage.window.read_with(&stage.cx, |it, cx| it.copied(cx)).unwrap().unwrap();
+    assert!(copied.contains("containers:\n  - name: app\n    resources:"), "{copied}");
+    // It stands while another tab is looked at, and a press asks again.
+    stage.types("o");
+    stage.types("m");
+    assert!(stage.update(|it, _, _| it.sized().is_some()));
+    assert_eq!(weeks(&stage), asked);
+    stage.press("Ask Again");
+    stage.until("it is read again", |it| {
+        weeks(it) > asked && it.update(|it, _, _| it.sized().is_some())
+    });
+    stage.press("Hide");
+    assert!(!stage.update(|it, _, _| it.is_sizing()));
+    assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
+}
+
+#[gpui::test]
+fn what_sizing_suggests_is_handed_to_an_agent_of_the_checkout(cx: &mut TestAppContext) {
+    let cart = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: cart\n";
+    let Some((mut stage, checkout)) = Stage::railed(&[("k8s/cart.yaml", cart)], cx) else {
+        return;
+    };
+    let processes = checkout.processes.clone();
+    stage.clusters.update(&mut stage.cx, |it, cx| {
+        it.processes = Some(processes);
+        it.set(with_prometheus(), cx);
+    });
+    stage.fake.serves(served(false));
+    speaks(&stage.fake);
+    queried(&stage.fake);
+    stage.toggle();
+    stage.until("its pods are there", |it| it.names().len() == 2);
+    let sizes = |stage: &mut Stage| {
+        stage.types("m");
+        stage.until("it is offered", |it| {
+            it.update(|it, _, cx| it.size_now(cx));
+            it.update(|it, _, _| it.is_sizing())
+        });
+        stage.until("it is read", |it| it.update(|it, _, _| it.sized().is_some()));
+    };
+    let is_offered = |stage: &mut Stage| {
+        stage.cx.run_until_parked();
+        stage.cx.debug_bounds("Write to Checkout…").is_some()
+    };
+    stage.kind("deploy", "cart");
+    stage.keys("down");
+    sizes(&mut stage);
+    assert!(!is_offered(&mut stage), "nobody bound it");
+    stage.binds("fake-dev", "payments", &checkout);
+    stage.update(|_, _, cx| cx.notify());
+    assert!(!is_offered(&mut stage), "it goes elsewhere");
+    stage.binds("fake-dev", "shop", &checkout);
+    stage.update(|_, _, cx| cx.notify());
+    stage.press("Write to Checkout…");
+    let told = stage.told();
+    assert_eq!(told.folder.as_ref(), Some(&checkout.top));
+    assert!(told.question.contains("Deployment shop/cart into this checkout's manifests"));
+    assert!(told.text.contains("- k8s/cart.yaml"), "{}", told.text);
+    assert!(told.parts[0].text.contains("- name: app\n    resources:"), "{:?}", told.parts);
+    // Neither the checkout nor the cluster is another.
+    assert_eq!(std::fs::read_to_string(checkout.top.join("k8s/cart.yaml")).unwrap(), cart);
+    assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
+}
+
+#[gpui::test]
+fn a_namespaces_sizing_is_a_table_of_its_workloads(cx: &mut TestAppContext) {
+    let mut stage = Stage::charted(with_prometheus(), false, cx);
+    let shop = json!({ "kind": "Namespace", "apiVersion": "v1",
+        "metadata": { "name": "shop", "uid": "s" }, "status": { "phase": "Active" } });
+    stage.fake.says("/api/v1/namespaces/shop", Some(Reply::json(200, shop.to_string())));
+    stage.types(":");
+    stage.types("namespaces");
+    stage.keys("enter");
+    stage.until("they are listed", |it| it.names().iter().any(|it| it == "shop"));
+    let at = stage.names().iter().position(|it| it == "shop").unwrap();
+    (0..=at).for_each(|_| stage.keys("down"));
+    stage.types("m");
+    stage.until("it is offered", |it| {
+        it.update(|it, _, cx| it.size_now(cx));
+        it.update(|it, _, _| it.is_sizing())
+    });
+    stage.until("it is read", |it| it.update(|it, _, _| it.sized().is_some()));
+    assert_eq!(stage.update(|it, _, _| it.sized().unwrap()), ["deployment/cart"]);
+    stage.press("Copy as CSV");
+    let copied = stage.window.read_with(&stage.cx, |it, cx| it.copied(cx)).unwrap().unwrap();
+    assert!(
+        copied.starts_with("workload,kind,container,") && copied.contains("\ncart,Deployment,app,")
+    );
+    // A row leads to its workload.
+    stage.press("sized deployment/cart");
+    stage.until("it is open", |it| {
+        it.update(|it, _, _| it.opened_detail().is_some_and(|it| &*it.place.name == "cart"))
+    });
+}
+
+#[gpui::test]
+fn sizing_that_is_left_before_it_came_is_given_up(cx: &mut TestAppContext) {
+    let mut stage = Stage::charted(with_prometheus(), false, cx);
+    stage.keys("down");
+    stage.types("m");
+    stage.until("a line", |it| it.drawn().iter().any(|it| it.ends_with("/cpu")));
+    stage.update(|it, _, cx| {
+        it.size_now(cx);
+        it.show_tab(Tab::Overview, cx);
+    });
+    stage.types("m");
+    stage.passes(10);
+    assert!(!stage.update(|it, _, _| it.is_sizing()));
+    assert_eq!(weeks(&stage), 0);
+}
+
+#[gpui::test]
+fn without_prometheus_there_is_no_sizing(cx: &mut TestAppContext) {
+    let mut stage = Stage::charted(options(), true, cx);
+    stage.keys("down");
+    stage.types("m");
+    stage.until("a line", |it| !it.drawn().is_empty());
+    stage.update(|it, _, cx| it.size_now(cx));
+    assert!(!stage.update(|it, _, _| it.is_sizing()));
+    assert!(stage.queries().is_empty());
+}
+
+#[gpui::test]
+fn a_claims_volume_is_charted_on_its_overview(cx: &mut TestAppContext) {
+    let mut stage = Stage::with(with_prometheus(), cx);
+    speaks(&stage.fake);
+    queried(&stage.fake);
+    super::used::claims(&mut stage);
+    let claim = "/api/v1/namespaces/shop/persistentvolumeclaims/cart";
+    let object = json!({ "kind": "PersistentVolumeClaim", "apiVersion": "v1",
+        "metadata": { "name": "cart", "namespace": "shop", "uid": "c", "resourceVersion": "5" },
+        "status": { "phase": "Bound" } });
+    stage.fake.says(claim, Some(Reply::json(200, object.to_string())));
+    stage.keys("down");
+    stage.keys("enter");
+    let said = |stage: &mut Stage| {
+        stage.update(|it, _, _| it.opened_detail().map(|_| it.volume_said()).unwrap_or_default())
+    };
+    let ranged = |it: &Stage| it.queries().into_iter().filter(|it| it.contains("query_range"));
+    stage.until("its chart", |it| said(it).len() == 1);
+    let used = said(&mut stage).remove(0);
+    assert!(used.starts_with("volume/shop/cart/used ") && used.contains('%'), "{used}");
+    assert!(ranged(&stage).all(|it| !it.contains("inodes")), "not before somebody asks");
+    stage.press("volume inodes");
+    stage.until("its files", |it| said(it).len() == 2);
+    assert!(ranged(&stage).any(|it| it.contains("kubelet_volume_stats_inodes_used")));
+    // Another tab: nothing more is asked of it.
+    stage.types("v");
+    let asked = ranged(&stage).count();
+    stage.passes(300);
+    assert_eq!(ranged(&stage).count(), asked);
 }

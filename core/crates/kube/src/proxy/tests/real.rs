@@ -55,7 +55,12 @@ fn ask(socket: &Path, method: &str, path: &str, host: &str) -> u16 {
     stream.write_all(request.as_bytes()).unwrap();
     let mut answer = String::new();
     // It may close before it read all that it refuses.
-    let _ = stream.read_to_string(&mut answer);
+    let since = std::time::Instant::now();
+    let ended = stream.read_to_string(&mut answer);
+    // On Windows the end of one of some fifty wasn't heard, though its answer was whole.
+    if since.elapsed() > Duration::from_secs(5) {
+        eprintln!("{method} {path} as {host}: {ended:?} after {:?}: {answer:?}", since.elapsed());
+    }
     let status = answer.split(' ').nth(1).and_then(|status| status.parse().ok());
     status.unwrap_or_else(|| panic!("{method} {path}: {answer:?}"))
 }
@@ -288,35 +293,31 @@ fn a_socket_in_a_folder_of_everybodys_is_used_only_where_it_is_ours_yet() {
     }
 }
 
-/// `overterm-net` has no unix sockets on Windows, because tokio has none. A socket
-/// is a socket there, whatever its address: if mio, which tokio waits with, takes
-/// this one for TCP's, tokio does.
-#[cfg(windows)]
+/// The app's own client of such a socket. On Windows it is one of ours too, for tokio has
+/// none there.
 #[test]
-fn such_a_socket_can_be_waited_for_as_if_it_were_tcp() {
-    use mio::{Events, Interest, Poll, Token};
-    use std::io::ErrorKind;
-    let Some((_world, _server, proxy)) = proxy() else { return };
-    let stream = connect(proxy.socket()).unwrap();
-    stream.set_nonblocking(true).unwrap();
-    let mut stream = mio::net::TcpStream::from_std(stream.into());
-    let mut poll = Poll::new().unwrap();
-    poll.registry().register(&mut stream, Token(0), Interest::READABLE).unwrap();
-    let request = b"GET /version HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
-    stream.write_all(request).unwrap();
-    let (mut events, mut answer) = (Events::with_capacity(8), Vec::new());
-    let is_whole = loop {
-        poll.poll(&mut events, Some(Duration::from_secs(20))).unwrap();
-        if events.is_empty() {
-            break false;
-        }
-        match stream.read_to_end(&mut answer) {
-            Ok(_) => break true,
-            Err(error) if error.kind() == ErrorKind::WouldBlock => {}
-            Err(error) => panic!("{error}"),
-        }
-    };
-    let answer = String::from_utf8_lossy(&answer);
-    assert!(is_whole, "nothing is heard of it in 20 s: {answer:?}");
-    assert!(answer.starts_with("HTTP/1.1 200") && answer.ends_with("{}"), "{answer:?}");
+fn the_apps_own_client_asks_by_the_socket() {
+    use futures::executor::block_on;
+    use overterm_net::{Cancel, Error, Request as Asks};
+
+    let Some((_world, server, proxy)) = proxy() else { return };
+    let net = crate::ways::tests::net();
+    let transport = net.transport(proxy.address(), "localhost");
+    let get = |path: &str| transport.send(Asks::get(path), &Cancel::new());
+    let answer = block_on(get("/version")).unwrap();
+    assert_eq!((answer.status, &answer.body[..]), (200, &b"{}"[..]));
+    let post = Asks::new(Method::POST, "/version");
+    assert_eq!(block_on(transport.send(post, &Cancel::new())).unwrap().status, 403);
+
+    // More than one read of it holds, many times at once.
+    let long = "x".repeat(3 << 20);
+    server.says(&format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{long}", long.len()));
+    let all = futures::future::join_all((0..12).map(|_| get("/apis")));
+    for answer in block_on(all) {
+        assert!(answer.unwrap().body == long.as_bytes());
+    }
+
+    drop(proxy);
+    let gone = block_on(get("/version")).unwrap_err();
+    assert!(matches!(gone, Error::Unreachable(_)), "{gone:?}");
 }

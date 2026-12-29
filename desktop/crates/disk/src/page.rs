@@ -128,6 +128,8 @@ pub(crate) struct DiskPage {
     // What is read while the page is there.
     wants: HashMap<PathBuf, Want>,
     looks_at_tools: Option<meter::Look>,
+    /// Docker's engine is asked what its own takes.
+    asks_docker: Option<Task<()>>,
     looks_at_agents: Option<meter::Look>,
     looks_at_volumes: Option<guard::Look>,
     kept: Arc<Vec<kept::Reading>>,
@@ -204,6 +206,7 @@ impl DiskPage {
             is_listed_anew: false,
             wants: HashMap::new(),
             looks_at_tools: None,
+            asks_docker: None,
             looks_at_agents: None,
             looks_at_volumes: None,
             kept: Arc::default(),
@@ -242,6 +245,7 @@ impl DiskPage {
         self.is_shown = is_shown;
         if is_shown {
             self.wished = (self.wishes)(cx);
+            self.tell_meter();
             self.read_kept(cx);
             self.gather(cx);
         } else {
@@ -281,12 +285,14 @@ impl DiskPage {
             let is_shown = self.section == own || self.section == Section::Grew;
             is_reading && is_shown && self.listed.is_some()
         };
-        if !looks(Section::Tools) {
-            self.looks_at_tools = None;
+        let (tools, agents) = (looks(Section::Tools), looks(Section::Agents));
+        if !tools {
+            (self.looks_at_tools, self.asks_docker) = (None, None);
         } else if self.looks_at_tools.is_none() {
             self.looks_at_tools = Some(self.reads.meter.look());
+            self.ask_docker(cx);
         }
-        if !looks(Section::Agents) {
+        if !agents {
             self.looks_at_agents = None;
         } else if self.looks_at_agents.is_none() {
             self.looks_at_agents = Some(self.reads.agents.look());
@@ -409,7 +415,6 @@ impl DiskPage {
             self.known = known;
             let checkouts = self.known.iter().map(|it| it.path.clone());
             self.reads.minds(self.wished.low, checkouts, cx);
-            // Docker has no page of its own yet that could clean what is its.
             self.tell_meter();
         }
         self.look(cx);
@@ -418,9 +423,21 @@ impl DiskPage {
 
     fn tell_meter(&self) {
         let (checkouts, downloads) = (self.known.to_vec(), self.downloads.clone());
-        let about = meter::About { checkouts, docker: false, downloads };
+        let about = meter::About { checkouts, docker: self.wished.docker.is_on, downloads };
         self.reads.agents.set_about(about.clone());
         self.reads.meter.set_about(about);
+    }
+
+    /// What Docker's own takes, which only its engine knows. The meter wakes the page.
+    fn ask_docker(&mut self, cx: &Context<Self>) {
+        let docker = self.wished.docker.clone();
+        if !docker.is_on || self.looks_at_tools.is_none() {
+            return;
+        }
+        let (around, meter) = (self.reads.around.clone(), self.reads.meter.clone());
+        self.asks_docker = Some(cx.background_executor().spawn(async move {
+            meter.set_docker(around.sizes(&docker));
+        }));
     }
 
     /// Only because the person asks: a Mac may ask them in turn.
@@ -772,6 +789,7 @@ impl DiskPage {
             Section::Grew => {
                 self.wants.values().for_each(Want::again);
                 self.reads.meter.again();
+                self.ask_docker(cx);
                 self.reads.agents.again();
                 return self.make(cx);
             }
@@ -781,6 +799,7 @@ impl DiskPage {
             Section::Agents => self.reads.agents.clone(),
             _ => self.reads.meter.clone(),
         };
+        self.ask_docker(cx);
         let names = resource_list::chosen_names(self);
         if names.is_empty() {
             if self.section != Section::Checkouts {

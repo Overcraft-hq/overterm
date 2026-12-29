@@ -63,7 +63,8 @@ use crate::panel::{KUBERNETES, Kubernetes};
 
 use self::form::Form;
 use self::reach::{Reaches, Reviews};
-use self::reading::{Place, top_of};
+use self::reading::Place;
+pub use self::reading::{ask, top_of};
 use self::rows::Lines;
 
 pub static KUBERNETES_RAIL: About = About {
@@ -405,7 +406,7 @@ impl Rail {
         }
         let binding = self.binding(cx);
         let clusters = self.clusters.read(cx);
-        let can = clusters.ways().is_some() && clusters.cannot.is_none();
+        let can = clusters.ways().is_some();
         let context = binding.as_ref().filter(|_| can);
         let context = context.and_then(|it| clusters.contexts.get(&it.context)).cloned();
         let Some((binding, context)) = binding.zip(context) else {

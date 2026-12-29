@@ -26,6 +26,8 @@ use overterm_window::{
 
 use crate::detail::view::{alone, bar, wrong};
 use crate::detail::{From, history, text};
+use crate::docs;
+use crate::explain::Explained;
 use crate::page::Page;
 
 const NOTHING: &str = "Nothing is changed in the text.";
@@ -51,7 +53,10 @@ pub struct Edit {
     /// Why the last trial came to nothing.
     pub why: Option<String>,
     scroll: UniformListScrollHandle,
-    _hears: Subscription,
+    /// What the cluster says of the field that the caret was in.
+    pub explained: Option<Explained>,
+    pub marks: Option<Task<()>>,
+    _hears: [Subscription; 2],
 }
 
 /// What would become of the object.
@@ -292,15 +297,19 @@ impl Page {
             name: format!("The YAML of {}", spoken(&place)).into(),
             language: Language::named("yaml"),
             tab_width: 2,
+            knower: Some(docs::knower(&self.clusters, &context)),
             ..Options::default()
         };
         let (text, look) = (buffer.base().to_owned(), look(&self.theme));
         let pane = cx.new(|cx| EditorPane::with_text(text, options, look, window, cx));
-        let _hears = cx.subscribe(&pane, |this, pane, event, cx| {
+        let docs = self.clusters.read(cx).docs.clone();
+        let reads = cx.observe(&docs, |this, _, cx| this.mark_edit(cx));
+        let hears = cx.subscribe(&pane, |this, pane, event, cx| {
             let Some(edit) = this.edit.as_mut().filter(|it| it.pane == pane) else { return };
             if matches!(event, EditorEvent::Changed) {
                 edit.changes += 1;
                 edit.weigh(cx);
+                this.mark_edit(cx);
                 cx.notify();
             }
         });
@@ -315,8 +324,11 @@ impl Page {
             tried: None,
             why: None,
             scroll: UniformListScrollHandle::new(),
-            _hears,
+            explained: None,
+            marks: None,
+            _hears: [hears, reads],
         });
+        self.mark_edit(cx);
         self.focus_edit(window, cx);
         cx.notify();
     }
@@ -460,7 +472,7 @@ impl Page {
                     self.asks_about(asked, window, cx);
                 }
             }
-            Err(Untried::Why(why)) => edit.why = Some(why),
+            Err(Untried::Why(why) | Untried::NoPlace(why)) => edit.why = Some(why),
             Err(Untried::Moved) => edit.why = Some(MOVED.into()),
         }
         if has_moved && let Some(opened) = self.opened_detail() {
@@ -538,6 +550,7 @@ impl Page {
                 it.child(above().text_color(theme.orange_text).children(tells))
             })
             .child(div().flex_1().min_h_0().child(body))
+            .children(edit.tried.is_none().then(|| self.explained_drawn(edit, cx)))
             .into_any_element()
     }
 

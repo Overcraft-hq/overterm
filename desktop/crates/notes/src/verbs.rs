@@ -368,6 +368,14 @@ impl Shown {
         }
         let Some(line) = line else { return entries };
         entries.push(Entry::Line);
+        #[cfg(target_os = "macos")]
+        {
+            let place = book.read(cx).root().join(&line.path);
+            let shows = move |it: &mut Self, w: &mut Window, cx: &mut Context<Self>| {
+                it.quick_look(place.clone(), w, cx);
+            };
+            entries.push(Self::item("Quick Look", shows, cx).key(Some("Space".into())).into());
+        }
         let book = book.read(cx);
         let (path, place) = (line.path.clone(), book.root().join(&line.path));
         if line.is_folder() {
@@ -1020,7 +1028,7 @@ impl Shown {
 }
 
 /// Where a new one comes, as its sheet says it.
-fn place_words(folder: &str, vault: &str) -> String {
+pub(crate) fn place_words(folder: &str, vault: &str) -> String {
     format!("In {}", if folder.is_empty() { vault } else { folder })
 }
 

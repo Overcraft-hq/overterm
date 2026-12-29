@@ -31,6 +31,7 @@ fn asked(change: Change) -> Asked {
         manifest: Manifest(b"{}".to_vec()),
         makes: None,
         tells: Vec::new(),
+        text: Text::default(),
     }
 }
 

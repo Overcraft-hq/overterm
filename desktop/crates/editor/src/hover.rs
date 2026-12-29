@@ -15,7 +15,7 @@ use overterm_text::{Line, Rope, Selection, position};
 
 use crate::keys;
 use crate::matching::is_name;
-use crate::pane::EditorPane;
+use crate::pane::{EditorEvent, EditorPane};
 use crate::picker::raised;
 use crate::popup::{Popup, child};
 use crate::problems;
@@ -107,7 +107,9 @@ impl EditorPane {
         if self.is_live_preview() {
             self.live_pointed(self.letter_at(event.position, cx), cx);
         }
-        if self.service.server.is_none() && self.service.problems.is_empty() {
+        let is_known =
+            self.service.server.is_some() || self.options.knower.is_some() || self.note.is_some();
+        if !is_known && self.service.problems.is_empty() {
             return;
         }
         if event.pressed_button.is_some() {
@@ -214,7 +216,10 @@ impl EditorPane {
         if let Some(link) = self.pointer.link.take() {
             cx.stop_propagation();
             self.take_keyboard(window, cx);
-            self.go_to_definition(link.start, window, cx);
+            match self.named_in_note(link.start) {
+                Some((_, to)) => cx.emit(EditorEvent::Follow(to)),
+                None => self.go_to_definition(link.start, window, cx),
+            }
         }
     }
 
@@ -229,11 +234,15 @@ impl EditorPane {
 
     /// The word under the pointer is a link while the key for it is held.
     fn find_link(&mut self, modifiers: Modifiers, cx: &mut Context<Self>) {
-        let is_held = modifiers == Modifiers::secondary_key(cx) && self.service.server.is_some();
+        let is_known = self.service.server.is_some() || self.note.is_some();
+        let is_held = modifiers == Modifiers::secondary_key(cx) && is_known;
         let at = self.pointer.at.filter(|_| is_held);
         let letter = at.and_then(|at| self.letter_at(at, cx));
         let is_a_name = |letter: &usize| is_name(self.text().char(*letter));
-        let link = letter.filter(is_a_name).map(|letter| word_at(self.text(), letter));
+        let link = match (&self.note, letter) {
+            (Some(_), Some(letter)) => self.named_in_note(letter).map(|(place, _)| place),
+            _ => letter.filter(is_a_name).map(|letter| word_at(self.text(), letter)),
+        };
         if link != self.pointer.link {
             self.pointer.link = link;
             cx.notify();
@@ -318,9 +327,19 @@ impl EditorPane {
     }
 
     fn hover_at(&mut self, letter: usize, by_key: bool, cx: &mut Context<Self>) {
-        let place = word_at(self.text(), letter);
+        let named = self.named_in_note(letter);
+        let place = named.as_ref().map(|(place, _)| place.clone());
+        let place = place.unwrap_or_else(|| word_at(self.text(), letter));
         let problems = self.problems_here(letter, by_key);
-        let asking = self.service.server.as_ref().map(|server| {
+        let glance = self.note.clone().zip(named).and_then(|(note, (_, to))| {
+            let glance = note.glance(&to, &self.document.buffer().text().clone(), cx)?;
+            Some(cx.spawn(async move |pane, cx| {
+                let about = glance.await.map(|it| prose::blocks(&it)).unwrap_or_default();
+                let _ = pane.update(cx, |pane, cx| pane.hover_came(about, cx));
+            }))
+        });
+        let server = self.service.server.as_ref().filter(|_| glance.is_none());
+        let asking = server.map(|server| {
             let answer = server.hover(letter);
             cx.spawn(async move |pane, cx| {
                 let answer = answer.await;
@@ -332,6 +351,15 @@ impl EditorPane {
                     pane.hover_came(about, cx);
                 });
             })
+        });
+        let asking = glance.or(asking);
+        let knower = self.options.knower.clone().filter(|_| asking.is_none());
+        let asking = asking.or_else(|| {
+            let says = knower?.0.says(self.text(), letter, by_key, cx);
+            Some(cx.spawn(async move |pane, cx| {
+                let about = says.await.map(|it| prose::blocks(&it.markdown)).unwrap_or_default();
+                let _ = pane.update(cx, |pane, cx| pane.hover_came(about, cx));
+            }))
         });
         let is_all = asking.is_none();
         self.hover = Some(Hover {

@@ -211,6 +211,7 @@ impl Page {
         for held in self.charts().iter().flat_map(|it| it.views.values()) {
             held.view.update(cx, |view, cx| view.apply(&self.theme, cx));
         }
+        self.color_volume(cx);
     }
 
     /// Somebody is there.
@@ -247,7 +248,7 @@ impl Page {
         cx.notify();
     }
 
-    pub(super) fn read_charts_again(&mut self, cx: &mut Cx<Self>) {
+    pub fn read_charts_again(&mut self, cx: &mut Cx<Self>) {
         if let Some(charts) = self.charts_mut() {
             charts.unread = None;
         }

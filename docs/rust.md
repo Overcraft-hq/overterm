@@ -123,7 +123,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/usage` | what the agents used and what is left of their limits: the gauge at the strip's end, the view at the right, and what is told of a budget |
 | `desktop/crates/tasks` | New Task's sheet: what is asked, what is said while it is typed, the worktree made; the board of all tasks, and agents compared |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
-| `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders, Overterm's own small files |
+| `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders, Overterm's own small files, what a second start hands to the app that runs (`handover`) |
 | `core/crates/reader` | a file from anywhere, read by a program that closes itself off first: both halves of that |
 | `core/crates/model3d` | 3D files as meshes, materials and facts, read by a process of its own, `overterm-model` |
 | `core/crates/pictures` | pictures as pixels, still and moving, read by a process of its own, `overterm-picture` |
@@ -1412,6 +1412,23 @@ what is changed in it, and how it goes to a newer version).
   - When a folder above is renamed, Linux tells nobody who watches the one
     below: the file is found gone at the next look, when its window is gone
     back to or it is saved.
+- **A vault's note is written as in Obsidian** (`note.rs`, `EditorPane::set_note`): Return goes
+  on with a list, and `[[`, `[[Note#`, `#`, a property and `/` offer what the vault has, which
+  its owner says (`NoteHelp`; `overterm-notes-view`'s `helping.rs`, which has the vault read from
+  the first of these on). There is nothing else in its lists: of prose's own words, two letters in, a
+  list would take the Return that ends the line. A picture pasted, or files that are some,
+  is kept where the vault has its attachments and shown at the caret; one that comes with
+  text, as a table's cells do, is pasted as that. Bold, Italic and Toggle Task are any
+  Markdown's, with no key of ours, as in the Swift app.
+  A heading folds what is under it, down to the next of its level, by the arrows and the keys
+  that fold any block (`folds.rs::sections`), in Live Preview too; as with any fold, what is
+  typed on its line opens it.
+  Where the pointer rests on a link, a glance says where it goes: a note's first lines or its
+  section, as it is being written where it is open, or the lines around a place in the code.
+  F12 and a press with the link key follow it. A place is a path with a folder or a line,
+  `src/a.rs:42`, and it is only ever a file of a checkout that a tab is in: the one that the
+  note's own `checkout` property says, else the first that has it, the note's own and the
+  nearest tabs first (`host::checkouts`). One that leads nowhere says why, with the caret there.
 - **A note can be in Live Preview** (`live.rs`, `EditorPane::set_live_preview`): its
   text drawn as what it says, and as it is written on the lines where a caret or a
   selection is, or on all the lines of a comment that one is in. What is drawn how is
@@ -2247,6 +2264,8 @@ searches the web.
   if the person says so. With nobody there a new one is started in that checkout. A worktree
   inside another checkout is its own. Of what belongs to no checkout, a cluster's, the first
   agent in the window is chosen.
+- **What one of another checkout is told may be less** (`Brief::elsewhere`): the sheet shows,
+  copies and sends that instead, as soon as such an agent is chosen.
 - **Each agent that Overterm knows can be started for it**, in a tab of its own, the one of New
   Task first. One whose program isn't in the shell's `PATH` says so and isn't chosen by
   itself; the person may, for it can be a function of his shell's.
@@ -3113,6 +3132,12 @@ the window with `Workspace::lay_over`, and the key again puts it away.
   had the keyboard; ⌥Return its second verb, where it has one; a row of choices
   (a setting's values) lists them in its place, and Esc goes back. Esc empties
   the field first, then closes.
+- **What is typed makes rows too** (`Typed`), asked for at every letter: the vault's notes by
+  name or alias, twenty at most, and Create Note “…” where none is called that
+  (`desktop/crates/app/src/noted.rs`). The vault is read from the first letter on, not when
+  the list opens; what it says comes in then.
+  With a note in front its vault's templates are rows as well, each put in at the caret with
+  the note's title and now's date in it.
 - At most 200 rows are drawn: whoever wants what is further down types a letter
   more.
 - **Every setting is a row**: one ⌘K may turn or choose is done in place, ⌥Return
@@ -3312,6 +3337,10 @@ temporary folder. No test and no measurement opens a person's vault.
   changes, or a note in it: a tab that follows a file reads it anew. Where a
   note couldn't be written, the panel names those that were changed and those
   that weren't, with why.
+- **The filter walks the list**: its arrows go over the lines while it is typed
+  in, and Return opens the line stood on, else the first that isn't a folder. On
+  a Mac Space has the system's preview of a line, as in the Files panel
+  (`quick_look.rs`).
 - **A note opens in the editor like any file.** One of an open vault has a
   reading view beside its text, with the key and the strip a preview has
   (`document.rs` in the app). A task ticked there is an edit of the editor's
@@ -3390,6 +3419,11 @@ temporary folder. No test and no measurement opens a person's vault.
   place for its text and its reading view (`links.rs`); pressed in the text it opens the
   other note's text, at the heading. The vault is read for that where no panel has it
   read.
+- **A block of shell in a note is run where only a shell hears it** (`noted.rs` in the app):
+  ▶ in the reading view, or ⌘K's Run Code Block in Terminal with the caret in it. It is asked
+  every time, with the whole command and where it goes: at the prompt of a terminal beside the
+  note with nothing typed at it (`Workspace::free_terminals`), looked at again after the answer,
+  or else in a new terminal in the checkout that the note is about.
 - **A note is printed from its reading view**, which is brought first
   (`WebView::print`): in the system's own sheet, or as a PDF where the person says. It
   waits until the page has drawn the note as it is now.
@@ -3426,8 +3460,7 @@ brings, says what is pressed, and goes on paper as a PDF. A base's page and a ca
 are asked the same way, and Excalidraw's is drawn on: what the plugin's file becomes, what
 isn't laid, what an agent's skeletons are made into, and how long 5,000 elements take to be there.
 
-Not here yet: a link in Live Preview to a line of the checkout's code. A picture that the plugin keeps as a file of the vault, and only
-names in the drawing, is an empty frame on the canvas, as in the Swift app; its name stays
+A picture that the plugin keeps as a file of the vault, and only names in the drawing, is an empty frame on the canvas, as in the Swift app; its name stays
 in the file.
 
 ## A cluster's lists
@@ -3613,10 +3646,17 @@ of. It reads; one change at a time, after a person's yes, goes the way that is t
   the person's kubeconfig as well. The folder's own rights decide nothing, but the
   file takes them over as it is made. `proxy/tests/rights.rs` holds Windows to that,
   as another user too, where `OVERTERM_TEST_OTHER_USERS` is set on GitHub's machines.
-  Until `overterm-net` can connect to one, only the tests start a proxy there.
+  The list itself, entry by entry, is held to by a test that runs everywhere on Windows.
+- **`overterm-net` connects to it there as well.** Neither the standard library nor tokio
+  has a unix socket on Windows. It is made with `socket2`, which tokio makes its own with,
+  and handed to tokio as one of TCP's: what waits for it asks the system of the socket and
+  never of its address. There is no port to fall back to: any program on the computer, and
+  any page in a browser, could use that. Windows has had such sockets since 10, 1803.
 - **The socket is looked at before the first request** (`is_ours_alone`), on every
   system: if others may open it, for a person or a policy opened the folder, the proxy
   is ended and it is said which folder it was (`Problem::OpenToOthers`).
+- **A socket's path has a limit**: 103 bytes on macOS, 107 on Linux and Windows. In a folder
+  with a longer one `kubectl` isn't started, and the folder is named (`Problem::PathTooLong`).
 
 ### What is asked
 
@@ -4187,6 +4227,104 @@ cluster, kind and namespaces it looks at.
   the context's settings name one or say to look for it. What stands further down is asked
   once it is on the screen, and a quarter of an hour without anybody there pauses all of it.
   A workload's restarts and OOMKills are read of its first 250 pods; with more a note says so.
+- **The pods' and the nodes' lists say what each uses** (`used`): CPU and Memory before the
+  Age, as metrics-server says it, a node's with the part of what its pods may take. Among the
+  wide columns of the pods are the parts of what they request and may have, where the context's
+  settings name a Prometheus or say to look for it; they are read a namespace at a time, of at
+  most ten. All of it is read only while such a column shows or sorts the list. What isn't known
+  is a dash that says why, and is sorted last. *Not as in Swift*: without a Prometheus those
+  four columns aren't there, instead of being dashes.
+- **A `kubectl` that somebody types is told where it goes**, if that is a context the
+  person marked as production: a word in its pane's bar (`kubernetes/src/typed.rs`). What
+  it goes to is read of the line by `overterm_kube::typed` — the context it names, the
+  kubeconfig it names, else the current context of the person's own files, which is a
+  "probably", since a shell may have a `KUBECONFIG` of its own and its environment isn't
+  read. The line is the shell's word for it; where the shell says none, and for what a
+  script or an agent starts, it is the program's words as the last reading of the computer
+  had them, and no reading is made for this. The files are looked at only while such a
+  line stands and only where a context is marked, so a `kubectx` elsewhere is followed. A
+  mark nobody understands, or settings that can't be read, is said as that. A pane opened
+  in a context says its own word, and gets this one beside it only where a line names
+  another.
+- **What a checkout deploys is watched while nobody looks** (`watches`, its rules
+  `kube-gitops`' `watching`): the one thing that is read of a cluster with no page or panel on
+  screen. Only what a person bound, only while a tab of the checkout is open, and only with
+  `kubernetes.notifyOnFailure`: the pods' rows and the Deployments with their conditions, in
+  the one namespace, by the binding's labels. A pod that begins to crash, or a rollout that is
+  stuck, marks the checkout's tabs as `Source::Cluster`, once; what failed as the watch began
+  is no news, and the mark goes when the pod does or the rollout goes on.
+  `kubernetes.backgroundWatches` says how many are watched, those used last; a rollout that is
+  followed takes one of the places. They ask as `For::Watch`: a page takes their way when it
+  needs one, and nobody is signed in by a browser for them. Why one isn't watched is said in
+  the checkout's panel. Which checkouts are open, and the kubeconfigs' dates, are looked at
+  every five seconds, off the interface's thread but for the windows' own tabs. The tab's own
+  menu has Ask Why… for as long as it fails, and its card in the Inbox a button: the page opens
+  on the object, in the window where it was pressed, and what is read of it stands in the Ask
+  an Agent sheet before it goes (`ask_why`). *Not as in Swift*: a mark is only for a workload
+  that the binding names, where it names some.
+- **A node's last quarter of an hour is beside its number** in the list of nodes, as a strip of
+  sixty cells: of what was sampled while the list showed, so nothing is asked for it, and one in
+  which nobody looked is empty. **What is in a claim's volume** is a column of the list of
+  claims (Used), and on the claim's Overview a chart against its size, with when it is full if
+  it goes on, and its files on a press (`detail/volume`). It is the kubelet's word: only where
+  the context's settings name a Prometheus, and only while it shows. *Not as in Swift*: a volume
+  that has no fixed size is sorted as an empty one, for it is never full.
+- **Sizing** (`detail/metrics/sizing`): a button in the Metrics tab of a pod, a workload or a
+  namespace, where the context has a Prometheus. It asks for seven days of usage once, on the
+  press: what came is taken out of what is read, so neither the time nor Try Again asks for it
+  again, only Ask Again does. A tab that is left before the answer came gives the question up.
+  The card is advice, in bars against the request and the limit, and is copied as YAML; a
+  namespace's rows are lines of words, since beside the list there is no room for eight
+  columns, and each leads to its workload. **Write to Checkout…** (`detail/metrics/writing`,
+  its words `kube-gitops`' `suggested`) is on a workload's card where a checkout is bound to
+  its context and namespace, the front tab's before another: an agent is told the values and
+  which of the files that git has name the workload, in the window's sheet, where all of it
+  stands before it goes. Overterm writes nothing, neither there nor in the cluster. *Not as in
+  Swift*: no Resize…; the namespace's rows are copied as CSV, not saved; and the agent is told
+  the files' names, not what stands in them nor the workload's template, for either may hold
+  what isn't to be sent. It reads the files where it is.
+- **What a cluster says of its fields** (`docs`, `explain`; core: `kube-detail/docs`): its
+  `/openapi/v3`, for the YAML that is edited: completion, hover, a mark at a field that it
+  doesn't know, and Explain under the text (`kubectl explain`, whose line it copies). Read only
+  as somebody types, points or presses: the index, and the one document of the kind. A pointer
+  that rests asks as a watch does, so nobody signs in for it, and marks go by what was read
+  already. The documents' paths are the server's words: only one under `/openapi/v3/` is asked.
+  In memory: 12 documents, 48 MB as they came, the longest unused goes first. The editor takes
+  whoever knows a text's words as `Options::knower` (`editor/src/knowing.rs`); a file with a
+  language server has only that.
+- **A manifest in its own tab** (`manifest`; core: `kube-detail/yaml/file`, `kube`'s
+  `ways/written`): a `.yaml` file of a checkout that is bound, once it names an object, has the
+  fields of its cluster as the YAML that is edited on the page, and a bar: the context, Diff and
+  Apply…. Opening one asks no cluster anything; the bindings and the kubeconfigs are read for it.
+  Each object of the file, a `List`'s too, goes to the binding's namespace unless it names
+  another. The server tries each by a dry run (up to 50), and the text that was tried is what is
+  applied, saved or not: after one question with every object in it, by one way for exactly those
+  requests, in the file's order, until one is refused. What stays as it is isn't sent. A Secret,
+  a ConfigMap and what deploys others are left out by name and never read; what needs a namespace
+  or a definition that the same file makes waits for another Apply; any other fault keeps all of
+  it. One that isn't there yet is made by the same server-side apply, and is looked for once more
+  just before. On production the name is typed, of several their number, and no other manager's
+  field is taken over, so what `kubectl apply` made without `--server-side` can't be changed
+  from here there. A chart's template and `generateName` are refused with why. *Not as in Swift*:
+  no kustomizations, for `kubectl kustomize` has no switch that keeps it from fetching what one
+  names from elsewhere; and Explain is the hover's, with no row under the text.
+- **The files of a container** (`detail/files`; core: `kube`'s `within`): the Files tab lists
+  a folder at a time, by a `kubectl exec` of a script of ours that a plain `sh` runs. It is
+  read as the tab is opened, once, and again on a press; on production a person is asked
+  first, once a pod for as long as the app runs, as for a shell. What a container answers is
+  somebody else's text: a name with a control or bidi character, or that is no UTF-8, is shown
+  with it written out and isn't asked for. 5,000 entries are listed.
+  Copy Out… writes beside the chosen place and moves it there once all of it came: a folder
+  comes as a tar, of which only files and folders are made. Links, devices and names that lead
+  elsewhere, or can't be had here, are left out and said; 512 MB and 20,000 entries are the
+  most. What is there stays unless the person says Replace; a folder is never replaced. A path
+  under what a Secret, a ConfigMap, a projected or a CSI volume put there isn't copied, nor a
+  folder that holds one, nor `/proc`, `/sys` and `/dev`: the container says itself where a
+  link leads. Copy In… is one file of at most 64 MB, a change like the others: reviewed anew,
+  asked with what it replaces, the pod's name typed on production, off where the context is
+  read-only, and never into a pod that was made anew since. *Not as in Swift*: no
+  `kubectl cp` in a tab, a folder goes in only by that in a terminal, and production is asked
+  once a pod for its listings and copies out, not each time.
 - **The Overview is made of rows** (`glance`; what they mean is `kube-rows`' `overview`): the
   pods by phase, the workloads, the nodes and the warnings, followed as a list is and only
   while it shows, all of them within the watches that one list may have. What it couldn't
@@ -4327,8 +4465,7 @@ cluster, kind and namespaces it looks at.
     kept, which has no such digest. What is removed from the list is gone from the file. A file
     that can't be read is said, and laid aside once there is something new to keep.
   - No agent can start one.
-  - `kubectl port-forward` needs no unix socket, but whom to forward to is read through the
-    proxy, so on Windows there is none until that can be reached.
+  - `kubectl port-forward` needs no unix socket; whom to forward to is read through the proxy.
 - **What it remembers** is which context and which namespaces of each, in a file of its own,
   and each kind's columns and sort and the detail's width, which the window keeps as every
   page's (`remembered`): names and no more.
@@ -4568,7 +4705,7 @@ test looks for that.
 | Cordon, Uncordon (`u`) | a node's `spec.unschedulable`, by a strategic merge patch | no |
 | New namespace (`N`) | a Namespace is POSTed with nothing but its name | no |
 | Trigger (`s`) | a Job is POSTed: the CronJob's `jobTemplate`, marked `cronjob.kubernetes.io/instantiate=manual`, the CronJob its owner | no |
-| Apply | server-side apply of the whole text, `force` only after a question that names whose fields | yes |
+| Apply | server-side apply of the whole text, `force` only after a question that names whose fields; a file's objects one after another | yes; of several, their number |
 | Delete | DELETE, in the background, the object's own grace period | yes; of several, their number |
 
 One key does both of a pair: how the object is now is read before the question, which says what
@@ -5591,6 +5728,14 @@ has it.
 - **Each section has its own** filter, scope, columns and choice.
 - **Led to a process** (`reveal`), nothing hides it: the filter goes, the scope
   widens where it must, what is above it unfolds.
+- **From a process to elsewhere** (`leading.rs`): its program and folder in the file
+  manager, a terminal there, its tab's Tab Info, `sample` and `lsof` in a new tab. They
+  only read, so nothing is asked. The list is written as CSV from what is drawn, the
+  commands masked as they are there.
+- **Ask an Agent** (`a`, `asking.rs`) is about the one process that is chosen, else about
+  the rows that are, else the list. Only agents of the process's own checkout are told its
+  command, folder and tab; a list crosses checkouts, so everybody is told its names, pids,
+  use and ports alone. The words are the core's (`brief`).
 - **Other views lead here with a `Link`** (`links::show`): a tab, a process, a
   port. The page is opened if it isn't there. What was seen elsewhere a moment
   ago may be in no whole reading yet, so only a reading newer than the link says
@@ -5786,6 +5931,9 @@ rows are grouped, filtered and worded is the core's.
 - **It reads while it shows.** Its handles live from `set_shown(true)` to
   `set_shown(false)`; turned off in the settings there are none. Only what the
   scope lets in sight is walked, so that one checkout looked at alone costs one.
+- **Docker's own is its engine's to say** (`/system/df`, once when Tools shows and
+  again with `r`), and its page's to clean: `c` on such a row opens that with its
+  Clean Up. An engine behind ssh, or Windows' pipe, isn't asked here.
 - **Which checkouts there are** is what the tabs of all windows say, and Git of
   each of their repositories (`known`): a worktree without a tab is there too.
   What isn't known, whether a branch is merged or which agent made it, is left
@@ -6265,13 +6413,32 @@ itself.
 - **macOS** brings links by GPUI's `on_open_urls`: to the app that runs, or to the one it starts
   for that, where they wait for the first window (`links::come_here`). Nothing comes to an isolated
   run, nor to a program that isn't in a bundle.
-- **Linux and Windows** hand a link to a new process as its argument, and it is done there, in
-  that process alone. That process is a second app, which knows none of the first one's tabs, so
-  `tab` and `attention` find nothing. Nothing claims a scheme there yet, on purpose. Missing for
-  it, in this order: a way to hand a link to the app that runs (a socket in `Folder::Runtime`, a
-  named pipe on Windows; the lock on `session` already tells a second app that there is a first),
-  then `MimeType=x-scheme-handler/overterm-preview;` with `%u` in the desktop file and
-  `Software\Classes\overterm-preview` in the installer.
+- **Linux and Windows** start a program again for each link and each file, so the second start
+  gives what it was given to the app that runs and ends with success (`overterm_platform::handover`,
+  `desktop/crates/app/src/handed.rs`). It does so before it makes anything of its own.
+  - **What goes across** is one text of 32 KiB at most, within three seconds: a link, or a file's
+    whole path. No command, no environment, no folder. The app reads it again as something a
+    stranger wrote, and a link meets the same reader and the same questions as one of the
+    system's. A file is refused while something is asked, as a link is.
+  - **Who is the app** is who holds a lock on a file in `Folder::Runtime`, so of two that start at
+    once one is it. The app says that it takes the text, the second start says that it lets go of
+    it, and only then is it done: it lands once, or the second start does it itself.
+    A socket left behind is removed under the lock. When the app ends, another that runs takes over.
+  - **Linux** has a socket in that folder, which only the person can enter, and asks the system
+    whose the other end is (`SO_PEERCRED`), on both sides. **Windows** has a named pipe by the
+    app's id, the person's SID and the session: opened as the first of its name or not at all, for
+    the person, administrators and the system alone, never from another computer; the second
+    start looks whose it is before it says a word.
+  - An isolated run has none, the preview and the final app never meet, and a start that was given
+    nothing is another app, as ever. So is one that nobody answers.
+  - **The window comes to the front** as far as the system lets it. On Windows the second start
+    passes its own right to do so on; where it has none, the taskbar shows it. On X11 the window
+    manager is asked and may refuse. On Wayland the app has no token of a press, since none goes
+    across, so GNOME and KDE only mark the window as wanting attention.
+- **No scheme is claimed on Linux or Windows yet.** What is left for it is
+  `MimeType=x-scheme-handler/overterm-preview;` with `%u` in the desktop file, and
+  `Software\Classes\overterm-preview` with `"%1"` in the installer. The system gives the program a
+  text that begins with the scheme, so no page can give it a file.
 - To try one without the system: `overterm-app 'overterm-preview://…'`.
 
 ## An agent that is isolated
@@ -6454,7 +6621,7 @@ set. An agent finds the bridge only if it is started with it.
   Secret and a ConfigMap there is their row, never a value, and no Helm release is opened.
   `kubectl`'s own current context is never taken: it is the one named, the checkout's, or
   the page's. While a mark can't be understood there is no `k8s_` tool at all, as there is
-  no `tf_` one. Where the page can't reach a cluster, on Windows for now, they say why.
+  no `tf_` one.
 
 **An agent is started in one place** (`agents/starts.rs`), a new one as one that goes on
 with a conversation, so that nobody who starts one can forget what it is to be refused.
@@ -7390,17 +7557,18 @@ window and over a real one, the app one fresh isolated run a scenario:
 **Without a screen it is the app's own** (`desktop/crates/app/src/e2e.rs`): each
 scenario gets a fresh `TestAppContext`, an isolated `Editing` and its first
 window, bash where there is one (its integration says the folder). `cargo test
--p overterm-app e2e::` runs `app` and `window`; `OVERTERM_E2E=window::splits`
+-p overterm-app e2e::` runs `app`, `window` and `notes`; `OVERTERM_E2E=window::splits`
 (or an area, or `*`) picks others. The window describes itself
 (`Workspace::describe`, `overterm-window`'s `described.rs`): ids are the code's
 numbers while the window lives (`tab.<n>`, `island.<n>`, `pane.<n>`), a panel's
 by its id (`panel.<id>`, `icon.<id>` its icon in the rail, `aside.<id>`,
 `page.<id>`), `menu.<label>` a line of the open menu, `answer.<n>` a button of
-what the window asks inline, and `prompt.<label>` a button of what the system
-asks (the test window's prompt). What a panel, a page or an aside draws is its
-own to say (`Panel::nodes`, under its node) and to press (`Panel::press`): the
-Docker page's engine line `docker.engine`, its sections
-`docker.section.<title>`, its rows `docker.<kind>.<id>` (`docker.container.r1`). `tab.<n>.close`, `.menu` and `.mark` are its ×,
+what the window asks inline, `card.<n>` one of what an agent asks over its pane,
+and `prompt.<label>` a button of what the system asks (the test window's prompt).
+What a panel, a page or an aside draws is its own to say (`Panel::nodes`, under its
+node) and to press (`Panel::press`): the notes' tree is `note.<path>`, the Docker
+page's engine line `docker.engine`, its sections `docker.section.<title>`, its rows
+`docker.<kind>.<id>` (`docker.container.r1`). `tab.<n>.close`, `.menu` and `.mark` are its ×,
 a right press and a ⌘-press. Every window is a root, the front one `[front]`:
 the driver takes a new window as the front one, as the system does, and
 advances the app's clock with the real one while it settles, so that what

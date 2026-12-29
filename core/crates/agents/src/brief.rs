@@ -65,6 +65,8 @@ pub struct Brief {
     pub is_made: bool,
     /// Where a new agent starts. None: in the folder of the tab in front.
     pub folder: Option<PathBuf>,
+    /// All that an agent of another checkout is told, where that is less.
+    pub elsewhere: Option<String>,
 }
 
 /// What the person left of it.
@@ -111,6 +113,12 @@ impl Brief {
             came: came.map(|it| if holds { it.masked() } else { it }),
             ..Self::default()
         }
+    }
+
+    /// As one that works in another checkout is told it.
+    pub fn told_elsewhere(&self) -> Option<Self> {
+        let text = self.elsewhere.clone()?;
+        Some(Self { text, came: None, parts: Vec::new(), ..self.clone() })
     }
 
     pub fn is_empty(&self) -> bool {
@@ -310,6 +318,16 @@ mod tests {
         assert!(prompt.is_cut && !prompt.is_too_long());
         assert!(prompt.text.starts_with("Why?\n\nline 0\nline 1\n"), "{}", prompt.text);
         assert!(!prompt.text.contains("line 1999"));
+    }
+
+    #[test]
+    fn one_of_another_checkout_is_told_less() {
+        let all = Brief { text: "all".into(), is_made: true, ..Brief::default() };
+        assert_eq!(all.told_elsewhere(), None);
+        let parts = vec![Part::new("Its children", "children")];
+        let some = Brief { elsewhere: Some("its name".into()), parts, ..all };
+        let told = some.told_elsewhere().unwrap();
+        assert_eq!(told.prompt("Why?", With::default()).text, "Why?\n\nits name");
     }
 
     #[test]

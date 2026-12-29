@@ -18,7 +18,7 @@ use overterm_activity::process::Id;
 use overterm_activity::sampler::Sampler;
 use overterm_activity::signal::{Aim, Answer, Signal};
 use overterm_activity::signals::{Signals, Started};
-use overterm_activity::snapshot::{Demand, Level};
+use overterm_activity::snapshot::{Demand, Level, Snapshot};
 use overterm_activity::system;
 use overterm_activity_page::Holding;
 use overterm_info::{Mask, Readings};
@@ -140,6 +140,7 @@ impl Panes {
                 cx.observe(&readings, |this: &mut Self, readings, cx| {
                     if let Some(read) = readings.read(cx).sampler().latest() {
                         this.holding.update(cx, |it, cx| it.reads(&read, cx));
+                        this.tell_of_lines(&read, cx);
                     }
                     this.tell(cx);
                 }),
@@ -198,6 +199,15 @@ impl Panes {
     pub fn know_forwards(&mut self, clusters: &Entity<Clusters>, cx: &mut Context<Self>) {
         self.clusters = Some(clusters.clone());
         cx.observe(clusters, |this, _, cx| this.tell(cx)).detach();
+    }
+
+    fn tell_of_lines(&self, read: &Snapshot, cx: &mut Context<Self>) {
+        let Some(clusters) = &self.clusters else { return };
+        clusters.update(cx, |it, cx| {
+            for (pane, tag) in &self.tags {
+                it.runs_there(*pane, crate::lines::running(read, tag), cx);
+            }
+        });
     }
 
     /// Tells the sampler of every window's tabs and panes. Not from inside a

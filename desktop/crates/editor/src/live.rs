@@ -23,7 +23,7 @@ use crate::look::Look;
 use crate::pane::{EditorEvent, EditorPane};
 
 /// A note longer than this is as it is written: all of it is read at every key.
-const LONGEST: usize = PIECE;
+pub(crate) const LONGEST: usize = PIECE;
 
 #[derive(Default)]
 pub(crate) struct Live {
@@ -38,6 +38,8 @@ pub(crate) struct Live {
     /// The pointer is over what a press opens or ticks.
     is_over: bool,
     styles: Option<TextDecorationCollection>,
+    /// Where a link was that was pressed last.
+    pressed: Option<usize>,
 }
 
 impl Look {
@@ -237,6 +239,7 @@ impl EditorPane {
             return false;
         };
         if let Some(to) = self.live_link(letter).cloned() {
+            self.live.pressed = Some(letter);
             cx.emit(EditorEvent::Follow(to));
         } else if let Some((status, is_done)) = self.live_box(letter)
             && self.can_edit()
@@ -249,6 +252,13 @@ impl EditorPane {
         }
         self.live.is_held = false;
         true
+    }
+
+    /// What was pressed on goes nowhere: the caret goes there, as into any text.
+    pub fn go_to_pressed(&mut self, cx: &mut Context<Self>) {
+        if let Some(at) = self.live.pressed.take().filter(|at| *at <= self.text().len()) {
+            self.select(std::slice::from_ref(&(at..at)), cx);
+        }
     }
 
     /// The button is up, wherever that was.

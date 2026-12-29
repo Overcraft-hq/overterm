@@ -22,6 +22,10 @@ serde_json.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "time", "macros", "sync"] }
 tokio-rustls = { workspace = true, features = ["ring", "tls12"] }
 
+[target.'cfg(windows)'.dependencies]
+# What tokio makes its sockets with: neither it nor the standard library has a unix one there.
+socket2.workspace = true
+
 [dev-dependencies]
 http-body-util.workspace = true
 hyper-util = { workspace = true, features = ["tokio"] }

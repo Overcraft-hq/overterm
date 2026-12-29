@@ -23,9 +23,9 @@ const CART: &str =
 const IN_SHOP: &str = "/apis/apps/v1/namespaces/shop/deployments";
 const TILL: &str = "/apis/apps/v1/namespaces/payments/deployments";
 
-struct Checkout {
-    top: PathBuf,
-    processes: Processes,
+pub struct Checkout {
+    pub top: PathBuf,
+    pub processes: Processes,
 }
 
 impl Drop for Checkout {
@@ -55,7 +55,7 @@ impl Checkout {
 
 impl Stage {
     /// A tab in a checkout, with its panel there. `None` where no git is installed.
-    fn railed(files: &[(&str, &str)], cx: &mut TestAppContext) -> Option<(Self, Checkout)> {
+    pub fn railed(files: &[(&str, &str)], cx: &mut TestAppContext) -> Option<(Self, Checkout)> {
         let processes = Processes::new(Guard::Nobody).unwrap();
         let mut stage = Self::beside(Some(processes.clone()), options(), cx);
         let platform = stage.clusters.read_with(&stage.cx, |it, _| it.platform().clone());
@@ -91,7 +91,7 @@ impl Stage {
         self.cx.update(|_, cx| read(rail.read(cx)))
     }
 
-    fn binds(&mut self, context: &str, namespace: &str, checkout: &Checkout) {
+    pub fn binds(&mut self, context: &str, namespace: &str, checkout: &Checkout) {
         let binding = Binding {
             checkout: checkout.top.to_string_lossy().into_owned(),
             context: context.into(),
@@ -293,9 +293,9 @@ fn a_list_that_is_refused_is_said_while_others_show(cx: &mut TestAppContext) {
     stage.until("its pods", |it| it.rail(|it| it.lines.pods.len() == 2));
     // The one that fails stands first.
     assert_eq!(stage.rail(|it| it.lines.pods[0].name.clone()), "desk-2b1");
-    stage.until("it is said", |it| it.rail(|it| !it.lines.problems.is_empty()));
-    let said = stage.rail(|it| it.lines.problems[0].clone());
-    assert!(said.starts_with("Deployments can't be listed: "), "{said}");
+    // Not the only one: the server knows no StatefulSets, and may say so before.
+    let is_it = |it: &String| it.starts_with("Deployments can't be listed: ");
+    stage.until("it is said", |it| it.rail(|it| it.lines.problems.iter().any(is_it)));
     assert!(stage.cx.debug_bounds("try again").is_some());
 }
 
@@ -323,20 +323,6 @@ fn a_person_types_what_it_is_bound_to(cx: &mut TestAppContext) {
     stage.clusters.update(&mut stage.cx, |it, cx| it.unbind(&of, cx));
     stage.until("it is let go", |it| it.fake.watches() == 0);
     assert_eq!(bound(&stage), None);
-}
-
-#[gpui::test]
-fn where_no_cluster_can_be_reached_it_says_so(cx: &mut TestAppContext) {
-    let Some((mut stage, checkout)) = Stage::railed(&[], cx) else { return };
-    stage.clusters.update(&mut stage.cx, |it, cx| {
-        it.cannot = Some("Not here.");
-        cx.notify();
-    });
-    stage.binds("fake-dev", "shop", &checkout);
-    stage.cx.executor().advance_clock(Duration::from_secs(30));
-    stage.cx.run_until_parked();
-    assert!(stage.all_asked().is_empty() && stage.doors.lock().unwrap().opened.is_empty());
-    assert!(stage.cx.debug_bounds("bound Deployment cart").is_none());
 }
 
 #[gpui::test]

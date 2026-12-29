@@ -870,7 +870,7 @@ fn block_cursors() {
     }) else {
         return;
     };
-    let mut widths = Vec::new();
+    let (mut widths, mut scale) = (Vec::new(), 1.);
     let height = stage.update(|pane, _, cx| pane.view.read(cx).line_height()).unwrap();
     for line in 0..6 {
         let at = position::line_start(&Rope::from_str(TEXT), line);
@@ -878,7 +878,7 @@ fn block_cursors() {
         stage.settle();
         let picture = stage.picture(&format!("vim-cursor-{line}"));
         // Along its top, where no letter is.
-        let scale = picture.width() as f32 / 420.;
+        scale = picture.width() as f32 / 420.;
         let top = ((line as f32 * f32::from(height) + 1.) * scale) as usize;
         let row = picture.rows().nth(top).unwrap();
         widths.push(row.map(is_color(look.caret)).filter(|is_it| *is_it).count());
@@ -887,7 +887,27 @@ fn block_cursors() {
     let near = |a: usize, b: usize| a.abs_diff(b) <= 2;
     assert!(narrow > 10, "{widths:?}");
     assert!(near(empty, narrow) && near(tab, 4 * narrow), "{widths:?}");
-    assert!(wide > narrow * 3 / 2 && family > narrow * 3 / 2, "{widths:?}");
+    // As wide as the letter is here: a system without a font for it has a narrow box instead.
+    let shown = |letter: &'static str, stage: &mut Stage| {
+        let run = gpui::TextRun {
+            len: letter.len(),
+            font: look.font.clone(),
+            color: look.text,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let size = gpui::px(look.font_size);
+        let shaped = stage.update(|_, window, _| {
+            window.text_system().shape_line(letter.into(), size, &[run], None).width()
+        });
+        (f32::from(shaped) * scale).round() as usize
+    };
+    for (letter, width) in [("日", wide), ("👩‍👩‍👧", family)] {
+        let shown = shown(letter, &mut stage);
+        assert!(near(width, shown), "{letter} is {shown} wide: {widths:?}");
+        assert!(cfg!(target_os = "linux") || shown > narrow * 3 / 2, "{letter} is {shown} wide");
+    }
     // The letter is seen in it, and all of them at once are one each.
     let starts: Vec<_> = [0, 7, 17].map(|at| at..at).into();
     stage.update(|pane, _, cx| pane.select(&starts, cx));

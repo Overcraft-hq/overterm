@@ -14,7 +14,9 @@ mod clusters;
 mod command;
 mod compare;
 mod detail;
+mod docs;
 mod editing;
+mod explain;
 mod follows;
 mod forwarding;
 mod forwards;
@@ -26,6 +28,7 @@ mod helm;
 mod keys;
 mod kubectl;
 mod list;
+mod manifest;
 mod numbers;
 mod over;
 mod page;
@@ -37,15 +40,20 @@ mod remembered;
 mod setting;
 mod switcher;
 mod terminal;
+mod typed;
+mod used;
 mod view;
+mod watches;
 
 pub use agents::Asker;
 pub use clusters::{Clusters, Opener, Options};
 pub use detail::metrics::zone;
+pub use manifest::{Begins, Manifest};
 pub use panel::{Finds, KUBERNETES, Known, Kubernetes, Typed, Types, show_cluster};
 pub use rail::{KUBERNETES_RAIL, KubernetesRail};
 pub use setting::{Becomes, Writes};
 pub use terminal::Lost;
+pub use watches::ask_why;
 
 #[cfg(test)]
 mod tests;

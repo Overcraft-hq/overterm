@@ -10,6 +10,8 @@
 mod checks;
 mod view;
 
+pub use self::view::strip_said;
+
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;

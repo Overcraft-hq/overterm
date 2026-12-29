@@ -8,10 +8,11 @@
 
 use std::borrow::Cow;
 use std::cmp::Ordering;
+use std::collections::HashMap;
 
 use crate::filter::{self, Filter};
 use crate::health;
-use crate::row::{CellKind, Changed, Id};
+use crate::row::{CellKind, Changed, Id, RowId};
 use crate::rows::{Listed, Rows};
 use crate::shown::ColumnId;
 use crate::table::Column;
@@ -29,6 +30,8 @@ pub struct Sort {
 pub struct View {
     filter: Filter,
     sort: Option<Sort>,
+    /// What the rows use, where they are sorted by that.
+    numbers: HashMap<RowId, f64>,
     order: Vec<u32>,
     /// Which rows, and how far their journal was read.
     seen: Option<(u64, u64)>,
@@ -98,6 +101,15 @@ impl View {
         }
     }
 
+    /// What each row uses, while that is what they are sorted by: one that isn't named is one
+    /// of which nothing is known, and comes last.
+    pub fn set_numbers(&mut self, numbers: HashMap<RowId, f64>) {
+        if self.numbers != numbers {
+            self.numbers = numbers;
+            self.seen = None;
+        }
+    }
+
     pub fn len(&self) -> usize {
         self.order.len()
     }
@@ -146,6 +158,13 @@ impl View {
         if steps == Steps::default() { Drawn::Same } else { Drawn::Some(steps) }
     }
 
+    fn key<'a>(&self, row: Listed<'a>, column: ColumnId) -> Option<Key<'a>> {
+        match column {
+            ColumnId::Used(_) => self.numbers.get(&row.id().to_owned()).copied().map(Key::Number),
+            _ => Key::of(row, column),
+        }
+    }
+
     /// The whole order from nothing.
     fn made(&self, rows: &Rows, now: i64) -> Vec<u32> {
         let held = rows.order().iter().filter_map(|slot| Some((*slot, rows.listed(*slot)?)));
@@ -153,7 +172,8 @@ impl View {
         let Some(sort) = self.sort else { return held.map(|(slot, _)| slot).collect() };
         // Keys read once, and equal ones left as they are, by namespace and
         // name.
-        let mut keyed: Vec<_> = held.map(|(slot, row)| (Key::of(row, sort.column), slot)).collect();
+        let mut keyed: Vec<_> =
+            held.map(|(slot, row)| (self.key(row, sort.column), slot)).collect();
         keyed.sort_by(|(a, _), (b, _)| sort.compare(a, b));
         keyed.into_iter().map(|(_, slot)| slot).collect()
     }
@@ -166,7 +186,7 @@ impl View {
             touched.iter().filter_map(|touched| Some((touched.slot, rows.listed(touched.slot)?)));
         let again = again.filter(|(_, row)| self.filter.holds(*row, now));
         let mut again: Vec<_> = again
-            .map(|(slot, row)| (self.sort.and_then(|sort| Key::of(row, sort.column)), row, slot))
+            .map(|(slot, row)| (self.sort.and_then(|sort| self.key(row, sort.column)), row, slot))
             .collect();
         let compare = |a: &(Option<Key>, Listed, u32), b: &(Option<Key>, Listed, u32)| {
             let by_key = self.sort.map_or(Ordering::Equal, |sort| sort.compare(&a.0, &b.0));
@@ -178,7 +198,7 @@ impl View {
         for put in &again {
             let before = |slot: &u32| {
                 let Some(row) = rows.listed(*slot) else { return true };
-                compare(&(self.sort.and_then(|sort| Key::of(row, sort.column)), row, *slot), put)
+                compare(&(self.sort.and_then(|sort| self.key(row, sort.column)), row, *slot), put)
                     .is_lt()
             };
             let end = at + kept[at..].partition_point(before);
@@ -275,6 +295,8 @@ impl<'a> Key<'a> {
             ColumnId::Status => {
                 return row.rollout().map(|rollout| Self::Text(rollout.to_string().into()));
             }
+            // The view's to know.
+            ColumnId::Used(_) => return None,
             ColumnId::Cell(at) => at,
         };
         let columns = row.list().columns();

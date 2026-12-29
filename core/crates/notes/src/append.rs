@@ -12,6 +12,7 @@ use crate::links::Resolver;
 use crate::names;
 use crate::obsidian::{LinkFormat, Settings};
 use crate::rename;
+use crate::vault::{Problem, Vault};
 
 /// `entry` after `note`, a blank line between, with the note's line endings.
 pub fn after(note: &str, entry: &str) -> String {
@@ -110,4 +111,36 @@ pub fn embed(path: &str, source: &str, resolver: &Resolver, settings: &Settings)
         LinkFormat::Shortest | LinkFormat::Absolute => path.to_owned(),
     };
     format!("![]({})", rename::escaped(&target))
+}
+
+/// A file pasted into a note.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attached {
+    /// Its name, without the extension.
+    pub name: String,
+    pub extension: String,
+    pub contents: Vec<u8>,
+}
+
+/// Keeps what was pasted into the note at `source` where the vault has its
+/// attachments, each under a name that is free there, and gives what shows them in the
+/// note, a line each. On a failure what was kept before it stays.
+pub fn attach(
+    vault: &Vault,
+    source: &str,
+    files: &[Attached],
+    resolver: &Resolver,
+) -> Result<String, Problem> {
+    let folder = vault.folder_for_attachment(source);
+    let mut resolver = resolver.clone();
+    let mut paths = Vec::new();
+    for Attached { name, extension, contents } in files {
+        let path = vault.free_name(name, extension, &folder);
+        vault.add(&path, contents)?;
+        resolver.add(path.as_str().into());
+        paths.push(path);
+    }
+    // All of them are known by now, so each has the shortest name that means it.
+    let shown = paths.iter().map(|path| embed(path, source, &resolver, vault.settings()));
+    Ok(shown.collect::<Vec<_>>().join("\n"))
 }

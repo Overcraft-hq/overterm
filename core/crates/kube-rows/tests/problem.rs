@@ -122,6 +122,8 @@ fn a_cluster_that_isnt_reached_is_asked_again() {
         "dial tcp 10.0.0.10:6443: i/o timeout",
         "dial tcp: lookup k8s.acme.example: no such host",
         "Get \"https://k8s.acme.example/api\": connect: Connection Refused",
+        "dial tcp 10.0.0.10:6443: connectex: No connection could be made because the target \
+         machine actively refused it.",
     ] {
         let found = problem(body, "", &aws(None)).unwrap();
         assert_eq!(found, Problem::Unreachable, "{body}");
@@ -222,7 +224,8 @@ fn a_sign_in_is_tried_again_only_when_a_person_asks_for_it() {
         | Problem::SigningIn
         | Problem::NoCredentials(_)
         | Problem::Refused { .. }
-        | Problem::OpenToOthers { .. } => false,
+        | Problem::OpenToOthers { .. }
+        | Problem::PathTooLong { .. } => false,
         // Whoever asks for nobody runs no program, so there is nothing to spare.
         Problem::NobodySignedIn
         | Problem::Unreachable
@@ -250,6 +253,7 @@ fn a_sign_in_is_tried_again_only_when_a_person_asks_for_it() {
         Problem::NoKubeconfig,
         Problem::NotStarted(None),
         Problem::OpenToOthers { folder: "/tmp".into() },
+        Problem::PathTooLong { folder: "/tmp".into(), most: 103 },
         Problem::Closed,
         Problem::AllInUse { most: 4 },
     ] {

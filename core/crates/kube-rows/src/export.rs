@@ -9,9 +9,10 @@ use std::borrow::Cow;
 use overterm_swift_text::inert;
 
 use crate::kind::Kind;
-use crate::rows::Rows;
+use crate::row::Id;
+use crate::rows::{Listed, Rows};
 use crate::scope::Scope;
-use crate::shown::Shown;
+use crate::shown::{ColumnId, Shown, Used};
 use crate::view::View;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,7 +25,7 @@ pub enum Format {
 
 impl Format {
     /// The titles of `columns`, then the rows of `view` at `places`, each cell
-    /// as it is drawn at `now`.
+    /// as it is drawn at `now`. `used`: what is said of what one uses, which isn't in `rows`.
     pub fn write(
         self,
         rows: &Rows,
@@ -32,11 +33,16 @@ impl Format {
         places: impl IntoIterator<Item = usize>,
         columns: &[Shown],
         now: i64,
+        used: &dyn Fn(Id, Used) -> String,
     ) -> String {
+        let text = |row: Listed<'_>, id| match id {
+            ColumnId::Used(of) => used(row.id(), of).into(),
+            _ => row.text(id, now).into_owned().into(),
+        };
         let mut out = String::new();
         self.line(columns.iter().map(|column| (&*column.title).into()), &mut out);
         for row in places.into_iter().filter_map(|place| view.row(rows, place)) {
-            self.line(columns.iter().map(|column| row.text(column.id, now)), &mut out);
+            self.line(columns.iter().map(|column| text(row, column.id)), &mut out);
         }
         if self == Self::Tabs {
             out.pop();

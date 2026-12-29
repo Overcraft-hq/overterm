@@ -184,6 +184,14 @@ fn a_press_in_it_is_a_link_or_a_task(cx: &mut TestAppContext) {
     assert_eq!(it.told(), [ReaderEvent::Open(top.join("dot.png"))]);
     it.hear(r##"{"tag":"#work"}"##);
     assert_eq!(it.told(), [ReaderEvent::Tag("work".into())]);
+    // A shell's block is asked about by who has the terminals; it is looked for again, by
+    // its line, in the text that there is now.
+    it.with(|it, _, cx| it.set_text("a\n```sh\nmake all\n```\n```js\n1\n```\n", cx));
+    it.hear(r#"{"runBlock":1}"#);
+    assert_eq!(it.told(), [ReaderEvent::Run("make all".into())]);
+    it.hear(r#"{"runBlock":4}"#);
+    assert_eq!(it.told(), []);
+    assert_eq!(it.failed().as_deref(), Some("That block has nothing to run."));
     // One that nobody wrote yet is made.
     it.hear(r#"{"open":"New","anchor":null}"#);
     let said = it.said.clone();

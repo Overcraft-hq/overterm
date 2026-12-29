@@ -1,6 +1,8 @@
 //! The list as it lies over the window: the field, its tabs, the rows and the
 //! keys at its foot.
 
+use std::ops::Range;
+
 use gpui::accesskit::Role;
 use gpui::{
     Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent,
@@ -11,7 +13,7 @@ use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_palette::rank::{self, Group};
 use overterm_window::{ChromeTheme, Workspace, over_card, over_field, over_ground, over_keys};
 
-use crate::{Does, Entry};
+use crate::{Does, Entry, Typed};
 
 const WIDE: Pixels = px(680.0);
 const HIGH: Pixels = px(460.0);
@@ -27,11 +29,24 @@ struct Choosing {
     entries: Vec<Entry>,
 }
 
+/// What it lists.
+pub(crate) struct Rows {
+    pub entries: Vec<Entry>,
+    /// Added as each comes.
+    pub reading: Vec<Task<Vec<Entry>>>,
+    pub typed: Option<Typed>,
+}
+
 pub struct Palette {
     workspace: WeakEntity<Workspace>,
     theme: ChromeTheme,
     field: Entity<Field>,
     entries: Vec<Entry>,
+    typed: Option<Typed>,
+    /// Those of `entries` that what is typed made.
+    of_typed: Range<usize>,
+    /// Until there are more of them.
+    awaited: Option<Task<()>>,
     choosing: Option<Choosing>,
     /// None: All.
     scope: Option<Group>,
@@ -54,11 +69,11 @@ impl Palette {
     pub(crate) fn new(
         workspace: WeakEntity<Workspace>,
         theme: ChromeTheme,
-        entries: Vec<Entry>,
-        reading: Vec<Task<Vec<Entry>>>,
+        rows: Rows,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let Rows { entries, reading, typed } = rows;
         let field = cx.new(|cx| Field::new("Type a command, a tab, a setting…", cx));
         let colors = FieldColors {
             text: theme.text,
@@ -69,6 +84,7 @@ impl Palette {
         let hearing =
             here::subscribe(&field, window, cx, |this, field, event, _, cx| match event {
                 FieldEvent::Changed => {
+                    this.ask_typed(cx);
                     this.at = 0;
                     this.scroll.scroll_to_item(0);
                     cx.notify();
@@ -94,7 +110,10 @@ impl Palette {
             workspace,
             theme,
             field,
+            of_typed: entries.len()..entries.len(),
             entries,
+            typed,
+            awaited: None,
             choosing: None,
             scope: None,
             at: 0,
@@ -102,6 +121,25 @@ impl Palette {
             _reading: reading,
             _hearing: hearing,
         }
+    }
+
+    /// Has the rows of what is typed made anew.
+    fn ask_typed(&mut self, cx: &mut Context<Self>) {
+        let Some(typed) = self.typed.clone().filter(|_| self.choosing.is_none()) else { return };
+        let (made, more) = typed(&self.query(cx), cx);
+        self.entries.drain(self.of_typed.clone());
+        let from = self.entries.len();
+        self.entries.extend(made);
+        self.of_typed = from..self.entries.len();
+        self.awaited = more.map(|more| {
+            cx.spawn(async move |this, cx| {
+                more.await;
+                let _ = this.update(cx, |this, cx| {
+                    this.ask_typed(cx);
+                    cx.notify();
+                });
+            })
+        });
     }
 
     /// What is listed now: the rows, or a row's choices.
@@ -174,11 +212,13 @@ impl Palette {
             "enter" => self.choose(held.alt, window, cx),
             "escape" if !self.field.read(cx).text().is_empty() => {
                 self.field.update(cx, |field, cx| field.set_text("", cx));
+                self.ask_typed(cx);
                 self.at = 0;
                 cx.notify();
             }
             "escape" if self.choosing.is_some() => {
                 self.choosing = None;
+                self.ask_typed(cx);
                 self.at = 0;
                 cx.notify();
             }

@@ -7,11 +7,12 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Context, Entity, TestAppContext, VisualTestContext, Window, WindowHandle, px, size,
+    App, Context, Entity, Task, TestAppContext, VisualTestContext, Window, WindowHandle, px, size,
 };
 use overterm_agents::brief::Brief;
 use overterm_kube::forward::{Failed, Forwards, Line};
 use overterm_kube::settings::{Class, ContextSettings};
+use overterm_kube::within::{Ended, Exec, Hears};
 use overterm_kube::{Only, Opens, Way};
 use overterm_kube_fake::Fake;
 use overterm_kube_fake::api::{Api, Resource, acme, resource};
@@ -24,7 +25,7 @@ use overterm_net::Address;
 use overterm_platform::process::{Cancel, Processes};
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::{TerminalPane, TerminalSettings};
-use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
+use overterm_window::{Checkout, Host, Item, Panel, Runs, Takes, TellCheckout, Workspace};
 
 use crate::catalog::{Catalog, Section};
 use crate::page::{Over, Page};
@@ -39,12 +40,15 @@ mod changes;
 mod changing;
 mod compare;
 mod detail;
+mod docs;
 mod editing;
+mod files;
 mod follows;
 mod forwards;
 mod gitops;
 mod glance;
 mod helm;
+mod manifest;
 mod metrics;
 mod moved;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -58,6 +62,9 @@ mod scale;
 mod setting;
 mod switcher;
 mod terminal;
+mod typed;
+mod used;
+mod watches;
 
 /// The small cluster, with what a page wants besides.
 pub fn shop() -> Api {
@@ -127,7 +134,12 @@ pub struct Doors {
     /// The forwards, and why the next one fails.
     pub forwards: Vec<forwards::Made>,
     pub no_forward: Option<Failed>,
+    /// What was run in containers, and what each says.
+    pub runs: Vec<(String, Exec)>,
+    pub answers: Option<Answers>,
 }
+
+type Answers = Arc<dyn Fn(&Exec) -> (i32, Vec<u8>) + Send + Sync>;
 
 struct Opener(std::net::SocketAddr, Arc<Mutex<Doors>>);
 struct Door(std::net::SocketAddr, Arc<Mutex<Doors>>);
@@ -170,6 +182,23 @@ impl Opens for Opener {
         let made = forwards::Made::new(&context.name, line, pid);
         doors.forwards.push(made.clone());
         Ok(Box::new(forwards::Held(made)))
+    }
+
+    fn exec(
+        &self,
+        context: &overterm_kube::Context,
+        exec: Exec,
+        mut hears: Hears<'static>,
+        _: &Cancel,
+    ) -> Result<Ended, String> {
+        let answers = {
+            let mut doors = self.1.lock().unwrap();
+            doors.runs.push((context.name.clone(), exec.clone()));
+            doors.answers.clone()
+        };
+        let (code, answer) = answers.ok_or("Nobody answers.")?(&exec);
+        hears(&answer);
+        Ok(Ended { code, said: String::new() })
     }
 }
 
@@ -240,6 +269,15 @@ impl Host for Scripted {
         TerminalPane::scripted(TerminalSettings::default(), window, cx).map_err(|it| it.to_string())
     }
 
+    /// Each folder with a `.git` in it is one.
+    fn tell_checkout(&self, folder: PathBuf, tells: TellCheckout, _: &App) -> Task<()> {
+        let is_one = folder.join(".git").exists();
+        let checkout = || Checkout { top: folder, branch: None, repository: None };
+        let _ = tells.unbounded_send(is_one.then(checkout));
+        // It is told as long as somebody has this.
+        Task::ready(())
+    }
+
     fn runs(&self, _: &Entity<TerminalPane>, _: &App) -> Runs {
         Box::new(|| false)
     }
@@ -279,6 +317,7 @@ pub fn options() -> Options {
         debug_image: "busybox:1.36".into(),
         follows: 4,
         follows_writes: false,
+        notifies: true,
     }
 }
 
@@ -323,8 +362,6 @@ fn made_in(
     let opener: crate::Opener =
         Arc::new(move |_, _| Box::new(Opener(address, theirs.clone())) as Box<dyn Opens>);
     let clusters = Clusters::opened_by(platform, opener, options, cx);
-    // The page is the same everywhere but for the way to a cluster.
-    clusters.update(cx, |it, _| it.cannot = None);
     (clusters, doors)
 }
 
@@ -683,18 +720,6 @@ fn a_sign_in_that_is_over_is_offered(cx: &mut TestAppContext) {
     stage.doors.lock().unwrap().fails = None;
     stage.update(|it, _, cx| it.try_again(cx));
     stage.until("it goes on", |it| it.names().len() == 2);
-}
-
-#[gpui::test]
-fn where_no_cluster_can_be_reached_none_is_tried(cx: &mut TestAppContext) {
-    let mut stage = Stage::new(cx);
-    stage.clusters.update(&mut stage.cx, |it, _| it.cannot = Some(clusters::NOT_ON_WINDOWS));
-    stage.toggle();
-    stage.until("the contexts are read", |it| it.clusters.read_with(&it.cx, |it, _| it.is_read));
-    stage.cx.executor().advance_clock(Duration::from_secs(60));
-    stage.cx.run_until_parked();
-    assert!(stage.doors.lock().unwrap().opened.is_empty() && stage.all_asked().is_empty());
-    assert_eq!(stage.clusters.read_with(&stage.cx, |it, _| it.contexts.iter().count()), 3);
 }
 
 /// Asks for the context whose cluster is at that address, as another page does.

@@ -6,12 +6,15 @@
 //!   the screen.
 //! - **Drawn from what is there.** What to draw is made anew when something came, not at
 //!   each frame; the drawn charts stay, so a line that was hidden stays hidden.
+//! - What its containers should ask for is asked once, on a press: [`sizing`].
 //! - What a chart is of, and where from: [`span`].
 
 mod doing;
 mod facts;
+mod sizing;
 pub mod span;
 pub mod view;
+mod writing;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -110,6 +113,7 @@ pub struct Charts {
     /// A node's largest pods are sampled until then.
     samples_until: Option<Duration>,
     dates: Option<Dates>,
+    sizing: Option<sizing::Sizing>,
     _finds: Option<Task<()>>,
     _reads: Option<(String, Task<()>)>,
 }
@@ -140,6 +144,7 @@ impl Charts {
             pods: 0,
             samples_until: None,
             dates: None,
+            sizing: None,
             _finds: None,
             _reads: None,
         }
@@ -210,19 +215,16 @@ impl Page {
     /// Everything of the tab, from what shows now: what is asked for, and what is drawn of
     /// what came.
     pub fn chart_again(&mut self, cx: &mut Cx<Self>) {
-        let own = cx.entity_id();
         if !self.is_charting() || self.charting.is_paused {
             if let Some(charts) = self.charts_mut() {
                 (charts._reads, charts.on_screen) = (None, Vec::new());
+                charts.leave_sizing();
             }
             // The cluster as a whole says itself what it wants.
             let samples = self.pod_measured().map(Sampled::Pod).into_iter().collect();
-            if let Some(looks) = self.looks.as_ref() {
-                looks
-                    .numbers
-                    .update(cx, |it, _| it.show(own, Wanted { samples, reads: Vec::new() }));
-            }
-            return;
+            let reads = self.volume_wanted();
+            self.show_numbers(Wanted { samples, reads }, cx);
+            return self.draw_volume(cx);
         }
         let Some(looks) = self.looks.as_mut() else { return };
         looks.numbers.update(cx, |it, cx| {
@@ -362,7 +364,6 @@ impl Page {
 
     /// Says what is on the screen to those who read it.
     fn show_charts(&mut self, cx: &mut Cx<Self>) {
-        let own = cx.entity_id();
         let Some(stand) = self.stand_of_charts(cx) else { return };
         let Some(looks) = &mut self.looks else { return };
         let Some(charts) = looks.opened.as_mut().and_then(|it| it.charts.as_mut()) else { return };
@@ -402,6 +403,7 @@ impl Page {
             let on_screen = on_screen.filter(|it| !(is_sampling && **it == Later::LargestPods));
             wanted.reads.extend(on_screen.map(|it| asked_later(&subject, *it, when, &saved)));
         }
+        wanted.reads.extend(charts.sizing.as_ref().and_then(sizing::Sizing::wanted));
         let mut had = std::mem::take(&mut charts.later);
         charts.later = later
             .into_iter()
@@ -410,7 +412,7 @@ impl Page {
                 (it, kept)
             })
             .collect();
-        looks.numbers.update(cx, |it, _| it.show(own, wanted));
+        self.show_numbers(wanted, cx);
     }
 
     /// Makes the charts of what was read so far.
@@ -551,11 +553,16 @@ impl Page {
     pub fn numbers_heard(&mut self, cx: &mut Cx<Self>) {
         let Some(looks) = &self.looks else { return };
         looks.numbers.update(cx, |it, cx| it.found(&looks.client, cx));
+        self.use_numbers(cx);
+        self.refresh(cx);
         if self.is_charting() && !self.charting.is_paused {
+            self.sizing_heard(cx);
             self.show_charts(cx);
             self.draw_charts(cx);
         } else if self.pod_measured().is_some() {
             cx.notify();
+        } else {
+            self.draw_volume(cx);
         }
     }
 
@@ -563,6 +570,9 @@ impl Page {
 
     /// What Prometheus is asked for a chart, a query a line.
     fn promql_of(&self, panel: &str, cx: &gpui::App) -> Option<String> {
+        if let Some(text) = self.volume_promql(panel, cx) {
+            return Some(text);
+        }
         let stand = self.stand_of_charts(cx)?;
         let ids = span::queries_of(panel);
         let looks = self.looks.as_ref()?;

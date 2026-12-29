@@ -155,3 +155,13 @@ pub fn go_to_tab(tab: TabId, cx: &mut App) {
         }
     });
 }
+
+/// To a tab, with its Tab Info open.
+pub fn show_info(tab: TabId, cx: &mut App) {
+    go_to_tab(tab, cx);
+    let has = |it: &WindowHandle<Workspace>| {
+        it.read(cx).is_ok_and(|it| it.tabs.selected_id() == Some(tab))
+    };
+    let Some(window) = windows(cx).into_iter().find(has) else { return };
+    let _ = window.update(cx, |it, window, cx| it.open_info(tab, window, cx));
+}

@@ -15,6 +15,8 @@
 //! | `drawn` | a drawing on Excalidraw's canvas there, and what is drawn on it |
 //! | `drawer` | an agent's drawing, laid out by that page out of sight |
 //! | `links` | where a link of a note goes, from there and from its text |
+//! | `helping` | what its text offers while it is written: links, tags, properties |
+//! | `offers` | its notes for ⌘K, by what is typed |
 //! | `finding` | words looked for in it |
 //! | `render` | what its page is handed for a note (pure but for the notes it reads) |
 //! | `serve` | what the page may load: the app's own files and the vault's |
@@ -23,6 +25,7 @@
 //! | `verbs` | what is done to a note: made, renamed, moved, put in the trash, ticked |
 //! | `sheet` | a name asked for over the window |
 //! | `quick` | the field a quick line is typed in |
+//! | `quick_look` | a Mac's own preview of the selected line |
 //! | `keeping` | what is put into a note from elsewhere in the window; a tab's branch note |
 //! | `graph` | the graph at the right: what of the vault is in it, what is looked for |
 //! | `graph_view` | it drawn, and the pointer in it |
@@ -43,13 +46,17 @@ mod drawn;
 mod finding;
 mod graph;
 mod graph_view;
+mod helping;
 mod hub;
 mod keeping;
 mod links;
 mod lower;
+mod offers;
 mod panel;
 mod plane;
 mod quick;
+#[cfg(target_os = "macos")]
+mod quick_look;
 mod reader;
 mod remote;
 mod render;
@@ -69,6 +76,7 @@ pub use finding::bind_keys;
 pub use graph::{GRAPH, GraphPanel};
 pub use hub::{Ground, Notes, Wishes};
 pub use links::{Goes, line_of};
+pub use offers::{Offered, Offers, Row};
 pub use panel::{
     ChangesOpen, NOTES, NotesPanel, OpenFiles, OpensAt, Pictures, Prints, ReadsFront, TurnsLive,
     Written,
@@ -79,6 +87,11 @@ pub use render::Look as ReaderLook;
 /// Whether a drawing can be laid in the window on this system.
 pub const fn can_draw() -> bool {
     overterm_webview::WebView::is_supported()
+}
+
+/// What running the shell's block that `line` is in, from 0, types into a terminal.
+pub fn command_around(text: &str, line: usize) -> Option<String> {
+    overterm_notes::code::command_around(text, line)
 }
 
 /// What ticks a note's task on `line`, or unticks it: the one nearest to it that

@@ -6,6 +6,7 @@
 //! look like passwords by their names are masked in it.
 
 pub mod edit;
+pub mod file;
 mod read;
 mod served;
 

@@ -23,12 +23,15 @@ mod editing;
 mod first;
 #[cfg(target_os = "macos")]
 mod glance;
+mod handed;
 mod helpers;
 mod host;
 mod kept;
+mod lines;
 mod links;
 mod menu_bar;
 mod named;
+mod noted;
 mod notices;
 mod openers;
 mod panes;
@@ -77,7 +80,7 @@ fn open(
     launch: Launch,
     servers: &Arc<Servers>,
     asked: Option<Asked>,
-    mut links: UnboundedReceiver<Vec<String>>,
+    mut others: UnboundedReceiver<Asked>,
     cx: &mut App,
 ) {
     let (file, link) = match asked {
@@ -212,10 +215,8 @@ fn open(
         if let Some(link) = link {
             cx.update(|cx| links::open(&link, &editing, cx));
         }
-        while let Some(all) = links.next().await {
-            if let Some(link) = links::first(all) {
-                cx.update(|cx| links::open(&link, &editing, cx));
-            }
+        while let Some(asked) = others.next().await {
+            cx.update(|cx| handed::does(&asked, &editing, cx));
         }
     })
     .detach();
@@ -277,28 +278,28 @@ fn main() {
     }
     #[cfg(feature = "diagnose")]
     diagnose::started();
+    let cant = |error: &dyn std::fmt::Display| -> ! {
+        eprintln!("overterm: {error}");
+        std::process::exit(1);
+    };
     // A scenario in a real window: its folder and its fakes before the app.
     #[cfg(feature = "e2e")]
     let scenario = e2e_window::asked();
     let platform = Platform::from_environment(APP);
     #[cfg(feature = "e2e")]
     let platform = scenario.as_ref().map_or(platform, |it| it.platform(APP));
-    let started = platform.map_err(|error| error.to_string()).and_then(|platform| {
-        let processes = Processes::new(warden::Guard::ThisProgram);
-        processes.map(|processes| (platform, processes)).map_err(|error| error.to_string())
-    });
-    let (platform, processes) = match started {
-        Ok(started) => started,
-        Err(error) => {
-            eprintln!("overterm: {error}");
-            std::process::exit(1);
-        }
-    };
-    let (came, links) = unbounded();
+    let platform = platform.unwrap_or_else(|error| cant(&error));
+    let (came, others) = unbounded();
+    // Before anything is started or opened: there may be nothing left to do.
+    let asked = editing::asked();
+    let Some(mut door) = handed::or_door(&platform, asked.as_ref(), came.clone()) else { return };
+    let processes = Processes::new(warden::Guard::ThisProgram).unwrap_or_else(|error| cant(&error));
     let app = gpui_platform::application();
     if links::come_here(&platform) {
         app.on_open_urls(move |all| {
-            let _ = came.unbounded_send(all);
+            if let Some(link) = links::first(all) {
+                let _ = came.unbounded_send(Asked::Link(link));
+            }
         });
     }
     app.run(move |cx: &mut App| {
@@ -314,6 +315,8 @@ fn main() {
         let (closing, secure) = (processes.clone(), platform.secure_input().cloned());
         let serving = servers.clone();
         cx.on_app_quit(move |cx| {
+            // What comes now is for the next one.
+            door.take();
             if let Some(secure) = &secure {
                 secure.end();
             }
@@ -334,7 +337,7 @@ fn main() {
         }
         #[cfg(feature = "e2e")]
         let platform = launch.platform.clone();
-        open(launch, &servers, editing::asked(), links, cx);
+        open(launch, &servers, asked, others, cx);
         #[cfg(feature = "e2e")]
         if let Some(scenario) = scenario {
             e2e_window::start(scenario, platform, cx);

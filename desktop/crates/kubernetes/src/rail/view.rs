@@ -406,23 +406,18 @@ impl Rail {
         let mut drawn = Vec::new();
         let failed = clusters.failed.clone().into_iter().chain(clusters.unkept.clone());
         drawn.extend(failed.map(|it| self.failed(it)));
-        let (cannot, is_read) = (clusters.cannot, clusters.is_read);
+        let is_read = clusters.is_read;
         if let Some(form) = self.form_drawn(cx) {
             drawn.push(form);
             return drawn;
         }
         let Some(binding) = self.binding(cx) else {
-            drawn.extend(cannot.map(|it| self.quiet(it)));
             drawn.extend(self.unbound(cx));
             return drawn;
         };
         let context = self.clusters.read(cx).contexts.get(&binding.context).cloned();
         let is_production = context.as_ref().is_some_and(|it| it.is_production());
         drawn.push(self.bound(binding.to_string(), is_production, cx));
-        if let Some(cannot) = cannot {
-            drawn.push(self.quiet(cannot));
-            return drawn;
-        }
         if !is_read {
             drawn.push(self.quiet("Reading the kubeconfig…"));
             return drawn;
@@ -450,6 +445,9 @@ impl Rail {
         } else if let Some(problem) = &looks.problem {
             drawn.push(self.failed(problem.message.clone()));
         }
+        let watched = self.clusters.read(cx).watches(&looks.binding.checkout).flatten();
+        let watched = watched.map(|it| format!("Not watched while you look elsewhere. {it}"));
+        drawn.extend(watched.map(|it| self.quiet(it)));
         drawn.extend(self.running(cx));
         drawn.push(self.heading("What deploys this"));
         let its = self.deploying(cx);

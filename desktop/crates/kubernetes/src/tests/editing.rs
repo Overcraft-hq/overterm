@@ -26,7 +26,7 @@ pub fn cart(version: &str, replicas: u32) -> Reply {
 
 impl Stage {
     /// The deployment `shop/cart` of `context`, with its text being edited.
-    fn editing(context: &str, options: Options, cx: &mut TestAppContext) -> Self {
+    pub fn editing(context: &str, options: Options, cx: &mut TestAppContext) -> Self {
         cx.update(overterm_editor::init);
         let mut stage = Self::with(options, cx);
         stage.serves("41", 3);
@@ -55,16 +55,16 @@ impl Stage {
         self.update(|it, _, _| it.edit_here().is_some())
     }
 
-    fn pane(&mut self) -> Entity<EditorPane> {
+    pub fn pane(&mut self) -> Entity<EditorPane> {
         self.update(|it, _, _| it.edit.as_ref().unwrap().pane.clone())
     }
 
-    fn text(&mut self) -> String {
+    pub fn text(&mut self) -> String {
         let pane = self.pane();
         self.cx.read_entity(&pane, |it, _| it.text().to_string())
     }
 
-    fn replaces(&mut self, from: &str, to: &str) {
+    pub fn replaces(&mut self, from: &str, to: &str) {
         let text = self.text();
         assert!(text.contains(from), "{text}");
         let (pane, text) = (self.pane(), text.replacen(from, to, 1));

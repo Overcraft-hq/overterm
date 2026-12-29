@@ -10,7 +10,6 @@ use overterm_kube_metrics::asked::Measured;
 use overterm_kube_metrics::objects::{self, Container};
 use overterm_kube_metrics::samples::{self, Node, Pod};
 use overterm_kube_metrics::usage::{self, Usage};
-use overterm_kube_prometheus::answer::Answer;
 use overterm_kube_prometheus::query::{Resource, Share};
 use overterm_kube_prometheus::reads::{Reading, Shown, What, When};
 use overterm_kube_prometheus::service::Service;
@@ -249,9 +248,8 @@ impl Place {
                 (_, Some(why)) => format!("{namespace}'s shares couldn't be read: {why}"),
                 (None, None) => format!("{namespace}'s shares couldn't be read."),
                 (Some(_), None) => {
-                    let series = reading.answers.get("shares").map(|it| it.to_vec());
-                    let answer = Answer { series: series.unwrap_or_default(), notes: Vec::new() };
-                    if let Some(asks) = shares::read(&answer) {
+                    let series = reading.answers.get("shares");
+                    if let Some(asks) = shares::read(series.map_or(&[], |it| it)) {
                         is_any = true;
                         let of = |(pod, asks)| (((*namespace).to_owned(), pod), Spec::Told(asks));
                         all.extend(asks.into_iter().map(of));

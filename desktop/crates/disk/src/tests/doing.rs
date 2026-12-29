@@ -1,12 +1,13 @@
 //! What goes and what stays, in a real window over a home and a trash of the
 //! test's own. Which system it may be done on is the core's to say.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use ghostty_config::Action;
 use gpui::{Context, Task, TestAppContext, Window, WindowHandle};
+use overterm_disk::caches;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{Confirmation, Host, Item, Panel, Runs, Takes, Workspace};
 
@@ -20,6 +21,8 @@ use crate::{DISK, Disk, Hands, Link, Low};
 pub struct Hand {
     typed: Rc<RefCell<Vec<String>>>,
     removed: Rc<RefCell<Vec<PathBuf>>>,
+    /// How often Docker's page was to come.
+    docker: Rc<Cell<usize>>,
 }
 
 impl Hands for Hand {
@@ -31,6 +34,10 @@ impl Hands for Hand {
         _: &mut Context<Workspace>,
     ) {
         self.typed.borrow_mut().push(line);
+    }
+
+    fn clean_docker(&self, _: &mut Workspace, _: &mut Window, _: &mut Context<Workspace>) {
+        self.docker.set(self.docker.get() + 1);
     }
 
     fn remove_worktree(
@@ -57,6 +64,11 @@ impl Around for Told {
 
     fn containers(&self, _: &Docker) -> Result<Vec<Container>, String> {
         Ok(self.0.lock().unwrap().1.clone())
+    }
+
+    fn sizes(&self, docker: &Docker) -> Option<caches::Docker> {
+        assert!(docker.is_on);
+        Some(caches::Docker { images: 3_000_000_000, volumes: 7_000_000, ..Default::default() })
     }
 
     fn terraforms(&self) -> Option<Vec<Terraform>> {
@@ -205,6 +217,28 @@ fn a_worktree_goes_by_the_apps_own_removal(cx: &mut TestAppContext) {
     it.rest();
     let said = it.stage.said().unwrap();
     assert!(said.contains("“fix/prices” is removed"), "{said}");
+}
+
+/// What Docker's own takes is its engine's to say and its page's to clean, everywhere.
+#[gpui::test]
+fn dockers_rows_lead_to_its_page(cx: &mut TestAppContext) {
+    let mut it = desk(cx);
+    it.stage.press("2");
+    it.stage.until(|it| it.names().iter().any(|it| it == "Docker images"));
+    let size = |it: &mut Stage<'_>, id: &str| {
+        it.read(|it| {
+            let rows = it.reads.meter.list();
+            rows.rows().iter().find(|it| it.cache.id == id).and_then(|it| it.size)
+        })
+    };
+    it.stage.until(|it| size(it, "docker-images").is_some());
+    assert_eq!(size(&mut it.stage, "docker-images"), Some(3_000_000_000));
+    assert_eq!(size(&mut it.stage, "docker-volumes"), Some(7_000_000));
+    it.stage.choose("Docker images");
+    it.stage.press("c");
+    it.stage.cx.run_until_parked();
+    assert_eq!(it.hand.docker.get(), 1);
+    assert!(it.asked().is_none() && it.hand.typed.borrow().is_empty());
 }
 
 /// It is said once, in the window in front, and leads to what could go.

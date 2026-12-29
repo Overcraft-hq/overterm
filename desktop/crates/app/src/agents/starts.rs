@@ -47,11 +47,10 @@ pub(super) const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 /// Before this nothing says that one is on its way.
 const LONG: Duration = Duration::from_secs(1);
-/// What a shell doesn't know it says at once.
-const AT_ONCE: Duration = Duration::from_secs(2);
 /// How often a pane that nobody has seen is asked for its shell, if it says nothing itself.
 const UNSEEN: Duration = Duration::from_secs(2);
-/// An agent that doesn't find its conversation has said so by then.
+/// An agent that doesn't find its conversation has said so by then, and a shell that doesn't
+/// find the agent: Ubuntu's looks for a package that has it, which takes seconds at times.
 const GIVES_UP: Duration = Duration::from_secs(15);
 /// What a program ends with that failed. From 126 on they are the shell's words, for one
 /// that couldn't be run, was interrupted or killed.
@@ -690,7 +689,7 @@ impl Agents {
         self.tells(id, None);
         let wanted = self.started.get(&id).map(|it| &it.wanted.conversation);
         let goes_on = wanted.is_some_and(|it| *it != Conversation::New);
-        if *exit_code == Some(NOT_FOUND) && *ran < AT_ONCE {
+        if *exit_code == Some(NOT_FOUND) && *ran < GIVES_UP {
             self.stands(&pane.downgrade(), Stands::Not(Why::NotFound), cx);
         } else if let Some(code) = exit_code.filter(|it| FAILED.contains(it) && *ran < GIVES_UP)
             && goes_on

@@ -179,6 +179,7 @@ impl Editing {
         let judge = terraform.read(cx).judge().clone();
         let docker = docker(&launch, &settings, cx);
         let clusters = clusters(&launch, &settings, cx);
+        clusters.update(cx, |it, cx| it.begin_watching(cx));
         panes.update(cx, |it, cx| it.know_forwards(&clusters, cx));
         let given = Given {
             terraforms: &terraforms,
@@ -444,6 +445,8 @@ fn notes(
         platform: launch.platform.clone(),
         chooses: Rc::new(chooses),
         git: Git::new(&launch.processes, &launch.platform.environment()),
+        checkouts: Rc::new(crate::host::checkouts),
+        open: Rc::new(crate::host::open_text),
     };
     let notes = overterm_notes_view::Notes::new(ground, cx);
     let wishes = settings.read(cx).notes();

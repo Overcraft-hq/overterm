@@ -7,18 +7,19 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding,
-    KeyBindingContextPredicate, Pixels, SharedString, Subscription, Task, Window, actions, div,
-    prelude::*,
+    KeyBindingContextPredicate, Pixels, SharedString, Subscription, Task, Window, WindowHandle,
+    actions, div, prelude::*,
 };
 use overterm_editor::{EditorEvent, EditorPane, NoteLink, Options, Target, VimMemory, Whereabouts};
 use overterm_field::edit::Save;
 use overterm_field::{chosen, here};
+use overterm_kubernetes::{Begins, Clusters, Manifest};
 use overterm_layout::FilePlace;
 use overterm_notes_view::{Goes, Notes, Picture, Reader, ReaderEvent, ReaderLook, Written};
 use overterm_platform::process::Processes;
 use overterm_preview::{Preview, PreviewPane, Readers, switch};
 use overterm_terminal::{Launch, TerminalSettings};
-use overterm_window::{Workspace, words_of_both};
+use overterm_window::{ChromeTheme, Workspace, words_of_both};
 
 use crate::editing::Editing;
 use crate::settings::{Letters, Settings};
@@ -64,6 +65,7 @@ pub struct Document {
     memory: VimMemory,
     preferred: Entity<Settings>,
     terraforms: Entity<Terraforms>,
+    clusters: Entity<Clusters>,
     settings: TerminalSettings,
     /// How it can be shown, when that isn't its text alone.
     kind: Option<Preview>,
@@ -86,6 +88,8 @@ pub struct Document {
     reads: Option<Subscription>,
     /// Once it was opened it stays, for what is written and undone in it.
     editor: Option<Entity<EditorPane>>,
+    /// Of YAML: what its checkout's cluster says of it. It draws the editor.
+    manifest: Option<Entity<Manifest>>,
     shows_text: bool,
     /// Where to go in its text, once it is known what it is.
     awaited: Option<Target>,
@@ -152,6 +156,7 @@ impl Document {
             memory: editing.memory.clone(),
             preferred: editing.settings.clone(),
             terraforms: editing.terraforms.clone(),
+            clusters: editing.clusters.clone(),
             settings: editing.configuration.read(cx).settings().clone(),
             kind: None,
             preview: None,
@@ -165,6 +170,7 @@ impl Document {
             reader: None,
             reads: None,
             editor: None,
+            manifest: None,
             shows_text: false,
             awaited: None,
             was: None,
@@ -332,28 +338,40 @@ impl Document {
             Goes::Open(file) => {
                 cx.defer(move |cx| crate::host::go_to(&Target::File(file), here, cx));
             }
+            Goes::Code { file, line, column } => go_to_code(file, line, column, here, cx),
             Goes::Reveal(file) => cx.reveal_path(&file),
             Goes::Out(address) => cx.open_url(&address),
             Goes::Nowhere(why) => {
                 if let Some(editor) = &self.editor {
-                    editor.update(cx, |it, cx| it.say(why, cx));
+                    editor.update(cx, |it, cx| {
+                        it.go_to_pressed(cx);
+                        it.say(why, cx);
+                    });
                 }
             }
         }
     }
 
+    /// A note that somebody writes, not one that is a base, a canvas or a drawing.
+    fn is_written_note(&self, cx: &App) -> bool {
+        self.is_note && !self.is_drawing && !self.notes.read(cx).is_drawn_first(&self.file, cx)
+    }
+
     /// Whether its text is drawn as what it says: a note's only.
     fn draws_live(&self, cx: &App) -> bool {
-        self.is_note
-            && !self.is_drawing
-            && !self.notes.read(cx).is_drawn_first(&self.file, cx)
+        self.is_written_note(cx)
             && self.is_live.unwrap_or_else(|| self.preferred.read(cx).is_on("notes.livePreview"))
     }
 
     fn tell_live(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let is_live = self.draws_live(cx);
+        let (is_live, is_written) = (self.draws_live(cx), self.is_written_note(cx));
         if let Some(editor) = &self.editor {
-            editor.update(cx, |it, cx| it.set_live_preview(is_live, window, cx));
+            editor.update(cx, |it, cx| {
+                it.set_live_preview(is_live, window, cx);
+                if it.is_note() != is_written {
+                    it.set_note(is_written.then(|| Notes::help(&self.notes, &self.file)), cx);
+                }
+            });
         }
     }
 
@@ -419,6 +437,9 @@ impl Document {
         if self.editor.is_none() && self.preview.is_none() || self.looking.is_some() {
             return Some("is still being read");
         }
+        if let Some(why) = self.manifest.as_ref().and_then(|it| it.read(cx).stays()) {
+            return Some(why);
+        }
         self.editor.as_ref().and_then(|editor| editor.read(cx).stays())
     }
 
@@ -471,6 +492,10 @@ impl Document {
         if let Some(editor) = &self.editor {
             let look = editor_look(&self.settings, &self.preferred.read(cx).letters());
             editor.update(cx, |editor, cx| editor.set_look(look, cx));
+        }
+        if let Some(manifest) = &self.manifest {
+            let theme = ChromeTheme::of_terminal(&self.settings);
+            manifest.update(cx, |it, cx| it.set_theme(theme, cx));
         }
         if let Some(preview) = &self.preview {
             preview.update(cx, |preview, cx| preview.set_look(preview_look(&self.settings), cx));
@@ -578,6 +603,10 @@ impl Document {
                 let target = Target::File(file.clone());
                 cx.defer(move |cx| crate::host::go_to(&target, here, cx));
             }
+            ReaderEvent::Code { file, line, column } => {
+                go_to_code(file.clone(), *line, *column, here, cx);
+            }
+            ReaderEvent::Run(command) => self.ask_to_run(command.clone(), window, cx),
             ReaderEvent::Tag(tag) => {
                 let (tag, notes) = (tag.clone(), self.notes.clone());
                 let id = window.window_handle().window_id();
@@ -594,6 +623,51 @@ impl Document {
                 });
             }
         }
+    }
+
+    /// Its vaults and its file, where it is a note that is written.
+    pub fn note(&self, cx: &App) -> Option<(Entity<Notes>, PathBuf)> {
+        self.is_written_note(cx).then(|| (self.notes.clone(), self.file.clone()))
+    }
+
+    /// Puts a template of the note's vault in at the caret, in the text.
+    pub fn insert_template(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.shows_text {
+            self.show(true, window, cx);
+        }
+        let filled = self.notes.update(cx, |it, cx| it.filled(&self.file, path.to_owned(), cx));
+        cx.spawn_in(window, async move |document, cx| {
+            let filled = filled.await;
+            here::update(&document, cx, |document, window, cx| {
+                let Some(editor) = &document.editor else { return };
+                editor.update(cx, |it, cx| match filled {
+                    Ok(text) => it.insert(&text, window, cx),
+                    Err(why) => it.say(why, cx),
+                });
+            });
+        })
+        .detach();
+    }
+
+    /// The command of the shell's block that the caret is in, in a note.
+    pub fn block_at_caret(&self, cx: &App) -> Option<String> {
+        let editor = self.editor.as_ref().filter(|_| self.is_written_note(cx))?.read(cx);
+        let (text, caret) = (editor.text().to_string(), editor.selections(cx).first()?.end);
+        let line = text.get(..caret)?.matches('\n').count();
+        overterm_notes_view::command_around(&text, line)
+    }
+
+    /// Has the window ask about it and run it in a terminal.
+    pub fn ask_to_run(&self, command: String, window: &mut Window, cx: &mut Context<Self>) {
+        let (notes, file) = (self.notes.clone(), self.file.clone());
+        window.defer(cx, move |window, cx| {
+            if let Some(workspace) = window.root::<Workspace>().flatten() {
+                let run = |_: &mut Workspace, cx: &mut Context<Workspace>| {
+                    crate::noted::ask_to_run(&notes, &file, command, window, cx);
+                };
+                workspace.update(cx, run);
+            }
+        });
     }
 
     /// An edit of the text like any other: undone, and saved when the person
@@ -742,7 +816,9 @@ impl Document {
     fn open_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let preferred = self.preferred.read(cx);
         let look = editor_look(&self.settings, &preferred.letters());
-        let options = preferred.editor(&self.options, &self.memory);
+        let mut options = preferred.editor(&self.options, &self.memory);
+        let begins = Begins::of(&self.file, &self.clusters);
+        options.knower = begins.as_ref().map(|it| it.knower.clone());
         let editor = cx.new(|cx| {
             EditorPane::open(self.file.clone(), &self.launch.platform, options, look, window, cx)
         });
@@ -770,6 +846,8 @@ impl Document {
                 }
             }));
         Terraforms::follow(&self.terraforms, &editor, cx);
+        let theme = ChromeTheme::of_terminal(&self.settings);
+        self.manifest = begins.map(|it| it.with(&editor, theme, cx));
         self.editor = Some(editor);
         self.tell_live(window, cx);
     }
@@ -784,6 +862,12 @@ impl Document {
     /// text that is open.
     pub fn is_elsewhere(&mut self, file: &Path, window: &mut Window, cx: &mut Context<Self>) {
         self.file = file.to_owned();
+        if let Some(editor) = &self.editor {
+            editor.update(cx, |it, cx| it.set_note(None, cx));
+        }
+        if let Some(manifest) = &self.manifest {
+            manifest.update(cx, |it, cx| it.is_elsewhere(file, cx));
+        }
         let kind = kind_of(file, cx);
         self.looking = Some(cx.spawn_in(window, async move |document, cx| {
             let kind = kind.await.filter(|kind| kind.is_text);
@@ -816,11 +900,29 @@ impl Document {
 
     fn shown(&self) -> Option<AnyElement> {
         match self.shows_text {
-            true => Some(self.editor.clone()?.into_any_element()),
+            true => Some(match &self.manifest {
+                Some(it) => it.clone().into_any_element(),
+                None => self.editor.clone()?.into_any_element(),
+            }),
             false if self.preview.is_none() => Some(self.reader.clone()?.into_any_element()),
             false => Some(self.preview.clone()?.into_any_element()),
         }
     }
+}
+
+/// To a place in a checkout's code that a note names, or to the file where it names none.
+fn go_to_code(
+    file: PathBuf,
+    line: Option<usize>,
+    column: Option<usize>,
+    here: Option<WindowHandle<Workspace>>,
+    cx: &mut App,
+) {
+    let target = match line {
+        Some(line) => Target::Line { file, line, column: Some(column.unwrap_or(1)) },
+        None => Target::File(file),
+    };
+    cx.defer(move |cx| crate::host::go_to(&target, here, cx));
 }
 
 fn kind_of(file: &Path, cx: &App) -> Task<Option<Preview>> {

@@ -6,9 +6,10 @@ use common::*;
 use overterm_kube_rows::export::{Format, file_name};
 use overterm_kube_rows::kind::Kind;
 use overterm_kube_rows::label;
+use overterm_kube_rows::row::RowId;
 use overterm_kube_rows::rows::Rows;
 use overterm_kube_rows::scope::Scope;
-use overterm_kube_rows::shown::{ColumnId, Layout, Layouts, columns};
+use overterm_kube_rows::shown::{Beside, ColumnId, Layout, Layouts, Used, columns};
 use overterm_kube_rows::view::{Sort, View};
 use serde_json::{Value, json};
 
@@ -21,7 +22,7 @@ fn list(kind: &Kind, columns: Value, cells: &[Value]) -> Rows {
 }
 
 fn titles(rows: &Rows, scope: &Scope, layout: &Layout) -> Vec<String> {
-    columns(rows, scope, layout).into_iter().map(|column| column.title).collect()
+    columns(rows, scope, layout, Beside::default()).into_iter().map(|column| column.title).collect()
 }
 
 fn ids(texts: &[&str]) -> Vec<String> {
@@ -52,7 +53,7 @@ fn a_list_shows_kubectls_columns() {
     );
     assert!(titles(&Rows::new(Kind::pods()), &all, &wide).is_empty(), "nothing listed yet");
 
-    let shown = columns(&its_own, &one, &Layout::default());
+    let shown = columns(&its_own, &one, &Layout::default(), Beside::default());
     assert_eq!(
         shown.iter().map(|column| column.numeric).collect::<Vec<_>>(),
         [false, false, true, false, true, false]
@@ -79,20 +80,20 @@ fn columns_stay_where_they_were_dragged() {
         ["Name", "Ready", "Status", "Restarts", "Age", "Node"],
         "a list keeps its names"
     );
-    layout.drag(&pods, &one, &[0, 4, 1, 2, 3, 6].map(ColumnId::Cell));
+    layout.drag(&pods, &one, Beside::default(), &[0, 4, 1, 2, 3, 6].map(ColumnId::Cell));
     assert_eq!(layout.order, ["c0", "c4", "c1", "c2", "c3", "c5", "c6"]);
     assert_eq!(
         titles(&pods, &one, &layout),
         ["Name", "Age", "Ready", "Status", "Restarts", "Node"]
     );
-    assert_eq!(columns(&pods, &one, &layout)[1].width, Some(80.0));
+    assert_eq!(columns(&pods, &one, &layout, Beside::default())[1].width, Some(80.0));
     // A column that comes later stands behind the one it follows.
     assert_eq!(titles(&pods, &Scope::all(), &layout)[..3], ["Namespace", "Name", "Age"]);
     let without = Layout { order: ids(&["c6", "gone", "c0"]), ..Layout::default() };
     assert_eq!(titles(&pods, &one, &without), ["Name", "Ready", "Status", "Restarts", "Age"]);
     // Dragged while -o wide's are not shown: they keep their places.
     let mut narrow = Layout::default();
-    narrow.drag(&pods, &one, &[0, 2, 1, 3, 4].map(ColumnId::Cell));
+    narrow.drag(&pods, &one, Beside::default(), &[0, 2, 1, 3, 4].map(ColumnId::Cell));
     assert_eq!(narrow.order, ["c0", "c2", "c1", "c3", "c4", "c5", "c6"]);
 }
 
@@ -214,8 +215,8 @@ fn a_list_is_written_as_it_is_shown() {
     let mut view =
         View::new(Default::default(), Some(Sort { column: ColumnId::Cell(0), descending: false }));
     view.refresh(&rows, NOW);
-    let shown = columns(&rows, &Scope::of(["shop"]), &Layout::default());
-    let csv = Format::Commas.write(&rows, &view, 0..view.len(), &shown, NOW);
+    let shown = columns(&rows, &Scope::of(["shop"]), &Layout::default(), Beside::default());
+    let csv = Format::Commas.write(&rows, &view, 0..view.len(), &shown, NOW, &|_, _| String::new());
     let wanted = [
         "Name,'=Message,Third",
         r#""'=HYPERLINK(""x"")",'+1,-2"#,
@@ -229,7 +230,7 @@ fn a_list_is_written_as_it_is_shown() {
         "web,plain,5m\n",
     ];
     assert_eq!(csv, wanted.join("\n"));
-    let tabs = Format::Tabs.write(&rows, &view, [3, 4, 99], &shown, NOW);
+    let tabs = Format::Tabs.write(&rows, &view, [3, 4, 99], &shown, NOW, &|_, _| String::new());
     assert_eq!(tabs, "Name\t'=Message\tThird\ninf\t-inf\t =1\nmulti\tone two\ta  b");
     // Ages and a pod's failure as they are drawn, not as they were sent.
     let pods = list(
@@ -239,8 +240,9 @@ fn a_list_is_written_as_it_is_shown() {
     );
     let mut view = View::default();
     view.refresh(&pods, NOW);
-    let shown = columns(&pods, &Scope::all(), &Layout::default());
-    let csv = Format::Commas.write(&pods, &view, 0..1, &shown, NOW + 3_600_000);
+    let shown = columns(&pods, &Scope::all(), &Layout::default(), Beside::default());
+    let csv =
+        Format::Commas.write(&pods, &view, 0..1, &shown, NOW + 3_600_000, &|_, _| String::new());
     assert_eq!(csv.lines().nth(1), Some("shop,a,0/1,Error (init container),0,65m"));
 }
 
@@ -264,4 +266,46 @@ fn a_file_says_what_list_it_is() {
     );
     assert_eq!(file_name("../../etc", &pods, &Scope::all()), "_.._etc-all-pods.csv");
     assert!(file_name(&"ç".repeat(500), &pods, &Scope::all()).len() <= 204);
+}
+
+#[test]
+fn what_is_used_stands_before_the_age_and_sorts_by_what_is_known() {
+    let cells = ["b", "c", "a"].map(|name| json!([name, "1/1", "Running", "0", "5m"]));
+    let heads = definitions(&["Name", "Ready", "Status", "Restarts", "Age"]);
+    let pods = list(&Kind::pods(), heads, &cells);
+    let one = Scope::of(["shop"]);
+    let titles = |layout: &Layout, beside| {
+        let all = columns(&pods, &one, layout, beside).into_iter();
+        all.map(|it| it.title).collect::<Vec<_>>()
+    };
+    let (uses, wide) = (
+        Beside { uses: true, shares: true, volumes: false },
+        Layout { wide: true, ..Layout::default() },
+    );
+    let usual = ["Name", "Ready", "Status", "Restarts", "CPU", "Memory", "Age"];
+    assert_eq!(titles(&Layout::default(), uses), usual);
+    assert_eq!(titles(&wide, uses)[6..], ["%CPU/R", "%CPU/L", "%MEM/R", "%MEM/L", "Age"]);
+    assert_eq!(titles(&wide, Beside::default()).len(), 5);
+    for used in Used::ALL.map(ColumnId::Used) {
+        assert_eq!(used.to_string().parse(), Ok(used));
+    }
+    // The one of which nothing is known is last either way.
+    let by = |descending| Some(Sort { column: ColumnId::Used(Used::Cpu), descending });
+    let mut view = View::new(Default::default(), by(true));
+    let numbers = [("a", 0.1), ("c", 0.4)];
+    view.set_numbers(numbers.map(|(name, it)| (RowId::new(Some("shop"), name), it)).into());
+    let names = |view: &mut View| {
+        view.refresh(&pods, NOW);
+        let names = (0..view.len()).map(|at| view.row(&pods, at).unwrap().id().name.to_owned());
+        names.collect::<Vec<_>>()
+    };
+    assert_eq!(names(&mut view), ["c", "a", "b"]);
+    view.set_sort(by(false));
+    assert_eq!(names(&mut view), ["a", "c", "b"]);
+    view.set_numbers([(RowId::new(Some("shop"), "b"), 0.0)].into());
+    assert_eq!(names(&mut view), ["b", "a", "c"]);
+    let shown = columns(&pods, &one, &Layout::default(), uses);
+    let says = |id: overterm_kube_rows::row::Id, it: Used| format!("{} {it:?}", id.name);
+    let csv = Format::Commas.write(&pods, &view, 0..1, &shown, NOW, &says);
+    assert!(csv.lines().nth(1).unwrap().contains("b Cpu,b Memory"), "{csv}");
 }

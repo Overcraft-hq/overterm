@@ -46,6 +46,8 @@ pub enum Untried {
     /// The object isn't what the text was made of any more.
     Moved,
     Why(String),
+    /// Where it would be made isn't there: its namespace.
+    NoPlace(String),
 }
 
 impl From<String> for Untried {
@@ -172,6 +174,17 @@ impl Asked {
     /// What a person is told of it before they answer.
     pub fn tells(&self) -> &[String] {
         &self.tells
+    }
+
+    /// That it takes these over, where it does.
+    pub(crate) fn takes(&self, taken: &[String]) -> Option<String> {
+        (!taken.is_empty()).then(|| {
+            format!(
+                "Other managers own what this changes: {}. It takes these over from them, and \
+                 they may set them back or refuse to go on.",
+                taken.join(", ")
+            )
+        })
     }
 
     /// Why it isn't applied, where the fields are another's.

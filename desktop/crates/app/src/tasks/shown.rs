@@ -501,6 +501,10 @@ impl overterm_disk_page::Hands for Shown {
         crate::host::type_in(workspace, home, line, false, window, cx);
     }
 
+    fn clean_docker(&self, _: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+        window.dispatch_action(Box::new(overterm_window::AskPanel("docker.cleanUp")), cx);
+    }
+
     fn remove_worktree(
         &self,
         worktree: PathBuf,

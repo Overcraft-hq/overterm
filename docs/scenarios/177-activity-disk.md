@@ -1,6 +1,6 @@
 # Activity and Disk — the Swift scenarios' checks
 
-Issue-tracker #177 (Ali). 9 scenarios, 820 checks. How to read and change this file: [README](README.md).
+Issue-tracker #177 (Ali). 9 scenarios, 820 checks. What of the Swift app is here, part by part: [177-activity-disk-parts.md](177-activity-disk-parts.md). How to read and change this file: [README](README.md).
 
 Sorted: kept 620 · kept (window) 0 · unit 182 · unit, to write 0 · dropped 18
 

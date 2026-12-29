@@ -53,9 +53,7 @@ impl InputHandler for Typing {
     }
 
     fn paste(&mut self, item: ClipboardItem, window: &mut Window, cx: &mut App) {
-        if let Some(text) = item.text() {
-            self.pane.update(cx, |pane, cx| pane.put(&text, window, cx));
-        }
+        self.pane.update(cx, |pane, cx| pane.paste_item(&item, window, cx));
     }
 
     fn selected_text_range(

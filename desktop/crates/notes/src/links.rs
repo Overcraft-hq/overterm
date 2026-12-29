@@ -25,6 +25,8 @@ pub enum Goes {
     /// Shown in its folder: a note may start no other program than the person's
     /// own.
     Reveal(PathBuf),
+    /// To a place in a checkout's code, counted from 1.
+    Code { file: PathBuf, line: Option<usize>, column: Option<usize> },
     /// The web, mail, Obsidian's own.
     Out(String),
     /// Nowhere, and why.
@@ -53,6 +55,14 @@ pub(crate) fn known(
     Some((book.vault.clone()?, book.index.clone(), book.path_of(file)?))
 }
 
+/// The file of the vault that a link of the note `own` means.
+pub(crate) fn meant(index: &Index, own: &str, target: &str, is_markdown: bool) -> Option<Arc<str>> {
+    match is_markdown {
+        true => render::of_markdown(target, own, index.resolver()),
+        false => index.resolver().resolve(target, own).cloned(),
+    }
+}
+
 /// To a file of the vault, from the note `own`.
 pub(crate) fn to_path(vault: &Vault, own: &str, path: &str, anchor: Option<String>) -> Goes {
     if path == own {
@@ -72,6 +82,10 @@ pub(crate) fn goes(book: &Entity<Book>, file: &Path, to: &To, cx: &mut App) -> T
     let (target, anchor, is_markdown) = match to {
         To::Address(address) => return Task::ready(out(address)),
         To::Note { target, anchor, is_markdown } => (target, anchor.clone(), *is_markdown),
+        // Of no vault: the hub's to find.
+        To::Code(mention) => {
+            return Task::ready(Goes::Nowhere(format!("“{mention}” is a checkout’s.")));
+        }
     };
     let Some((vault, index, path)) = known(book, file, cx) else {
         let why = book.read(cx).problem.clone();
@@ -81,12 +95,7 @@ pub(crate) fn goes(book: &Entity<Book>, file: &Path, to: &To, cx: &mut App) -> T
     if target.is_empty() {
         return Task::ready(Goes::Here(anchor));
     }
-    let resolver = index.resolver();
-    let found = match is_markdown {
-        true => render::of_markdown(target, &path, resolver),
-        false => resolver.resolve(target, &path).cloned(),
-    };
-    if let Some(found) = found {
+    if let Some(found) = meant(&index, &path, target, is_markdown) {
         return Task::ready(to_path(&vault, &path, &found, anchor));
     }
     let folder = names::folder(&path);

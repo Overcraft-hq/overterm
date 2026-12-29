@@ -32,7 +32,7 @@ fn went(context: &str) -> SavedPin {
 
 impl Stage {
     /// On the first pod of `context`, which has those containers.
-    fn on_pod(
+    pub fn on_pod(
         context: &str,
         options: Options,
         containers: &[&str],

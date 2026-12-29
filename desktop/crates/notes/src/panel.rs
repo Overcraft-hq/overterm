@@ -14,7 +14,7 @@ use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_git::review::Source;
 use overterm_platform::{Folder, checkout_of};
 use overterm_window::{
-    About, ChromeTheme, Front, Icon, Panel, PanelCommand, Selected, Stands, Workspace,
+    About, ChromeTheme, Front, Icon, Node, Panel, PanelCommand, Selected, Stands, Workspace,
 };
 
 use crate::about::Reviews;
@@ -192,6 +192,27 @@ impl Panel for NotesPanel {
         });
     }
 
+    /// A line of the tree each, `note.<its path in the vault>`.
+    fn nodes(&self, cx: &App) -> Vec<Node> {
+        let panel = self.0.read(cx);
+        let node = |line: &Line| {
+            let kind = format!("{:?}", line.kind).to_lowercase();
+            let node = Node::new("row").id(&node_id(line)).state(&kind).text(&line.title);
+            let is_current = panel.current.as_ref() == Some(&line.path);
+            if is_current { node.state("current") } else { node }
+        };
+        panel.lines.iter().map(node).collect()
+    }
+
+    fn press(&self, id: &str, window: &mut Window, cx: &mut App) -> Option<Result<(), String>> {
+        let line = self.0.read(cx).lines.iter().find(|it| node_id(it) == id).cloned()?;
+        let panel = self.0.downgrade();
+        window.defer(cx, move |window, cx| {
+            let _ = panel.update(cx, |it, cx| it.press(&line, window, cx));
+        });
+        Some(Ok(()))
+    }
+
     fn takes_text(&self, cx: &App) -> Option<&'static str> {
         let hub = self.0.read(cx).hub.read(cx);
         hub.vault().map(|_| "To Note")
@@ -203,6 +224,10 @@ impl Panel for NotesPanel {
             let _ = panel.update(cx, |it, cx| it.keep(selected, window, cx));
         });
     }
+}
+
+fn node_id(line: &Line) -> String {
+    format!("note.{}", line.path)
 }
 
 /// The vault shown, and that it is listened to.
@@ -247,6 +272,8 @@ pub(crate) struct Shown {
     /// The field of a quick line, and what was chosen for the last one.
     pub quick: Option<(Entity<Quick>, Subscription)>,
     pub quick_choice: Choice,
+    #[cfg(target_os = "macos")]
+    pub quick_look: Option<crate::quick_look::QuickLook>,
     _hears: Vec<Subscription>,
 }
 
@@ -301,6 +328,8 @@ impl Shown {
             sheet: None,
             quick: None,
             quick_choice: Choice::default(),
+            #[cfg(target_os = "macos")]
+            quick_look: None,
             _hears: hears,
         }
     }
@@ -326,6 +355,8 @@ impl Shown {
             self.find_current(cx);
         } else {
             self.failed = None;
+            #[cfg(target_os = "macos")]
+            self.close_quick_look(cx);
             if let Some(book) = self.book() {
                 book.update(cx, |it, cx| it.show(id, false, cx));
             }
@@ -492,10 +523,17 @@ impl Shown {
         cx: &mut Context<Self>,
     ) {
         match event {
-            FieldEvent::Changed => self.lay(cx),
-            // The line stood on, else the first.
+            FieldEvent::Changed => {
+                // Another list: nobody stands on a line of it yet.
+                let is_free = self.query(cx).is_empty();
+                self.selected = self.current.clone().filter(|_| is_free);
+                self.lay(cx);
+            }
+            // The line stood on, else the first that isn't a folder: a match has those
+            // it is in above it.
             FieldEvent::Entered(_) => {
-                let at = self.at().or((!self.lines.is_empty()).then_some(0));
+                let first = || self.lines.iter().position(|it| !it.is_folder());
+                let at = self.at().or_else(first).or((!self.lines.is_empty()).then_some(0));
                 if let Some(line) = at.and_then(|at| self.lines.get(at)).cloned() {
                     self.selected = Some(line.path.clone());
                     self.press(&line, window, cx);

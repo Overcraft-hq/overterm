@@ -90,6 +90,12 @@ pub enum Problem {
     OpenToOthers {
         folder: String,
     },
+    /// The folder's own path is too long for a socket in it.
+    PathTooLong {
+        folder: String,
+        /// How many bytes this system lets a socket's path have.
+        most: usize,
+    },
     /// The way was closed while somebody waited for it to open.
     Closed,
     /// As many ways are open at once as may be, and none of them can be closed for this
@@ -150,6 +156,13 @@ const KNOWN: &[(&str, Why)] = &[
     ("network is unreachable", Why::NotReached),
     ("no route to host", Why::NotReached),
     ("could not connect to the endpoint", Why::NotReached),
+    // The same on Windows, which Go has in English where the system does, and else only
+    // its own name for the call.
+    ("actively refused", Why::NotReached),
+    ("unreachable host", Why::NotReached),
+    ("unreachable network", Why::NotReached),
+    ("did not properly respond", Why::TookTooLong),
+    ("connectex:", Why::NotReached),
     ("deadline exceeded", Why::TookTooLong),
     ("timed out", Why::TookTooLong),
     ("timeout", Why::TookTooLong),
@@ -173,11 +186,15 @@ const KNOWN: &[(&str, Why)] = &[
     ("not logged in", Why::NobodySignedIn),
     ("login required", Why::NobodySignedIn),
     ("permission denied", Why::NotAllowed),
+    ("access is denied", Why::NotAllowed),
     ("error: context \"", Why::NoContext),
     // The rest of a connection.
     ("x509:", Why::NoTls),
     ("tls:", Why::NoTls),
     ("connection reset", Why::Broke),
+    ("forcibly closed", Why::Broke),
+    ("wsarecv:", Why::Broke),
+    ("wsasend:", Why::Broke),
     ("broken pipe", Why::Broke),
     ("unexpected eof", Why::Broke),
     (": eof", Why::Broke),
@@ -186,6 +203,7 @@ const KNOWN: &[(&str, Why)] = &[
 /// How Go says that there was no way, of a request of the proxy's own.
 const NO_WAY: &[&str] = &[
     "dial tcp",
+    "connectex:",
     "no such host",
     "i/o timeout",
     "connection refused",
@@ -314,7 +332,8 @@ impl Problem {
             | Self::SigningIn
             | Self::NoCredentials(_)
             | Self::Refused { .. }
-            | Self::OpenToOthers { .. } => true,
+            | Self::OpenToOthers { .. }
+            | Self::PathTooLong { .. } => true,
             Self::NobodySignedIn
             | Self::Unreachable
             | Self::Broken(_)
@@ -408,6 +427,11 @@ impl Problem {
             Self::OpenToOthers { folder } => format!(
                 "Other users of this computer could use the connection to the cluster, so it was \
                  closed. Take their rights on {folder} away, then try again."
+            ),
+            Self::PathTooLong { folder, most } => format!(
+                "kubectl proxy wasn't started: {folder}, where its connection would be, has too \
+                 long a path. With the connection's own name it may have {most} bytes here. Start \
+                 Overterm with a shorter folder for temporary files, then try again."
             ),
             Self::Closed => {
                 "The connection to the cluster was closed while it opened. Try again.".into()

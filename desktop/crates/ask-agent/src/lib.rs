@@ -12,6 +12,8 @@ mod drawing;
 #[cfg(test)]
 mod tests;
 
+use std::borrow::Cow;
+
 use gpui::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent,
     ScrollHandle, Subscription, Window,
@@ -145,7 +147,14 @@ impl AskAgent {
 
     /// What is sent, as it is now.
     pub fn prompt(&self, cx: &App) -> Prompt {
-        self.brief.prompt(self.question.read(cx).text(), self.with)
+        self.told().prompt(self.question.read(cx).text(), self.with)
+    }
+
+    /// What the one it goes to may be told of it.
+    fn told(&self) -> Cow<'_, Brief> {
+        let is_it = |it: &&Target| Goes::To(it.pane) == self.goes && it.is_elsewhere;
+        let less = self.targets.iter().find(is_it).and_then(|_| self.brief.told_elsewhere());
+        less.map_or(Cow::Borrowed(&self.brief), Cow::Owned)
     }
 
     /// Why it can't be sent.

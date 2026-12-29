@@ -81,6 +81,33 @@ impl Shown {
         self.selected = self.lines.get(to).map(|it| it.path.clone());
     }
 
+    /// Opens a folder, or goes to the first in an open one.
+    fn step_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let line = self.at().and_then(|at| self.lines.get(at)).cloned();
+        let Some(line) = line.filter(Line::is_folder) else { return };
+        if !line.is_open {
+            return self.press(&line, window, cx);
+        }
+        let next = self.at().and_then(|at| self.lines.get(at + 1));
+        if next.is_some_and(|it| it.depth > line.depth) {
+            self.step(1);
+        }
+    }
+
+    /// Closes an open folder, or goes to the one that the line is in.
+    fn step_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(line) = self.at().and_then(|at| self.lines.get(at)).cloned() else { return };
+        // While something is looked for, every folder that has it is open.
+        let is_free = self.query(cx).is_empty();
+        if line.is_folder() && line.is_open && is_free {
+            return self.press(&line, window, cx);
+        }
+        let above = names::folder(&line.path);
+        if !above.is_empty() && line.folder.is_none() {
+            self.selected = Some(above.to_owned());
+        }
+    }
+
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if !self.focus.is_focused(window) {
             return;
@@ -96,8 +123,6 @@ impl Shown {
         } else {
             key == "delete" && !held.modified()
         };
-        // While something is looked for, every folder that has it is open.
-        let is_free = self.query(cx).is_empty();
         match (key, line) {
             (_, Some(line)) if is_trash => self.ask_to_trash(&line, window, cx),
             ("enter", Some(line)) if held == gpui::Modifiers::alt() => {
@@ -113,24 +138,10 @@ impl Shown {
             ("pageup", _) => self.step(-page),
             ("home", _) => self.step(isize::MIN / 2),
             ("end", _) => self.step(isize::MAX / 2),
-            ("right" | "l", Some(line)) if line.is_folder() => match line.is_open {
-                false => self.press(&line, window, cx),
-                true => {
-                    let next = self.at().and_then(|at| self.lines.get(at + 1));
-                    if next.is_some_and(|it| it.depth > line.depth) {
-                        self.step(1);
-                    }
-                }
-            },
-            ("left" | "h", Some(line)) if line.is_folder() && line.is_open && is_free => {
-                self.press(&line, window, cx);
-            }
-            ("left" | "h", Some(line)) => {
-                let above = names::folder(&line.path);
-                if !above.is_empty() && line.folder.is_none() {
-                    self.selected = Some(above.to_owned());
-                }
-            }
+            ("right" | "l", _) => self.step_in(window, cx),
+            ("left" | "h", _) => self.step_out(window, cx),
+            #[cfg(target_os = "macos")]
+            ("space", _) => self.toggle_quick_look(window, cx),
             ("enter", Some(line)) => self.press(&line, window, cx),
             ("f2", Some(line)) => self.ask_rename(&line.path, window, cx),
             ("m", line) => {
@@ -149,8 +160,52 @@ impl Shown {
             _ => return,
         }
         cx.stop_propagation();
+        self.is_moved(cx);
+    }
+
+    fn is_moved(&mut self, cx: &mut Context<Self>) {
         self.show_selection();
+        #[cfg(target_os = "macos")]
+        self.follow_with_quick_look(cx);
         cx.notify();
+    }
+
+    /// By an arrow that was pressed in the system's preview.
+    #[cfg(target_os = "macos")]
+    pub fn move_by(
+        &mut self,
+        arrow: overterm_quick_look::Arrow,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use overterm_quick_look::Arrow;
+        match arrow {
+            Arrow::Up => self.step(-1),
+            Arrow::Down => self.step(1),
+            Arrow::Left => self.step_out(window, cx),
+            Arrow::Right => self.step_in(window, cx),
+        }
+        self.is_moved(cx);
+    }
+
+    /// The arrows walk the list while the filter is typed in, before the field takes them
+    /// for its line's ends.
+    fn filter_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let is_typed_in = gpui::Focusable::focus_handle(&self.filter, cx).is_focused(window);
+        if !is_typed_in
+            || self.filter.read(cx).is_composing()
+            || event.keystroke.modifiers.modified()
+        {
+            return;
+        }
+        match event.keystroke.key.as_str() {
+            "down" => self.step(1),
+            "up" => self.step(-1),
+            _ => return,
+        }
+        window.prevent_default();
+        cx.stop_propagation();
+        self.is_moved(cx);
     }
 
     // Drawing.
@@ -518,6 +573,7 @@ impl Render for Shown {
             .track_focus(&self.focus)
             .key_context("Notes")
             .on_key_down(cx.listener(Self::key))
+            .capture_key_down(cx.listener(Self::filter_key))
             .child(self.header(cx))
             .when(has_tree, |it| it.child(self.search(cx)))
             .children(self.picked_tag(cx))

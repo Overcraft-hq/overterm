@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use crate::answer::{Answer, SERIES};
+use crate::answer::{SERIES, Series};
 use crate::profile::Profile;
 use crate::query::{PART, Resource, Share, all, is, union};
 
@@ -76,12 +76,12 @@ impl Profile {
 
 /// Reads the answer, by pod. `None` for one that was cut: it isn't known of whom it says
 /// nothing.
-pub fn read(answer: &Answer) -> Option<HashMap<String, Asks>> {
-    if answer.series.len() >= SERIES {
+pub fn read(answer: &[Series]) -> Option<HashMap<String, Asks>> {
+    if answer.len() >= SERIES {
         return None;
     }
     let mut pods: HashMap<String, Asks> = HashMap::new();
-    for series in &answer.series {
+    for series in answer {
         let (pod, Some(value)) = (series.label("pod"), series.last()) else { continue };
         if pod.is_empty() {
             continue;
@@ -150,16 +150,15 @@ impl Asks {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::answer::Series;
 
-    fn answer(rows: &[(&str, &str, &str, f64)]) -> Answer {
+    fn answer(rows: &[(&str, &str, &str, f64)]) -> Vec<Series> {
         let series = |(pod, part, resource, value): &(&str, &str, &str, f64)| Series {
             labels: [("pod", *pod), (PART, *part), ("resource", *resource)]
                 .map(|(name, it)| (name.to_owned(), it.to_owned()))
                 .into(),
             points: vec![(0, *value)],
         };
-        Answer { series: rows.iter().map(series).collect(), notes: Vec::new() }
+        rows.iter().map(series).collect()
     }
 
     #[test]

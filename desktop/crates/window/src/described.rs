@@ -8,7 +8,8 @@
 //! the strip and the panes go by while the window lives, `panel.<id>`,
 //! `aside.<id>` and `page.<id>` by the panel's (`icon.<id>` its icon in the
 //! rail), `menu.<label>` a line of the
-//! menu that is open, `answer.<n>` a button of what the window asks.
+//! menu that is open, `answer.<n>` a button of what the window asks. What a panel
+//! says of itself has the ids it gives ([`Panel::nodes`](crate::Panel::nodes)).
 
 use gpui::{Context, Focusable as _, Window};
 use overterm_e2e::{Node, View};
@@ -38,9 +39,7 @@ impl Workspace {
             if let Some(folder) = self.told.get(about.id).and_then(|it| it.directory.as_ref()) {
                 node = node.child(Node::new("folder").text(&folder.to_string_lossy()));
             }
-            for child in panel.nodes(cx) {
-                node = node.child(child);
-            }
+            node.children.extend(panel.nodes(cx));
             root = root.child(focused(node, panel.focus_handle(cx).contains_focused(window, cx)));
         }
         match self.shown_page() {

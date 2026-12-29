@@ -2,7 +2,7 @@
 //! it the `docs/` of a checkout for whoever opens that. Nothing is read before
 //! a panel shows one, and a vault that nobody chose isn't looked for.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Task, WeakEntity, WindowId};
@@ -10,9 +10,11 @@ use overterm_git::program::Git;
 use overterm_net::Net;
 use overterm_notes::drawing;
 use overterm_notes::live::To;
+use overterm_notes::mention::{self, Mention};
 use overterm_notes::obsidian;
 use overterm_notes::undo::Kept;
 use overterm_notes::vault::Kind;
+use overterm_notes::yaml::Value;
 use overterm_platform::{Folder, Platform};
 use overterm_webview::WebView;
 
@@ -25,6 +27,10 @@ const CHANGES: &str = "NoteChanges";
 /// The folder the person chose becomes the setting's.
 pub type Chooses = Rc<dyn Fn(&Path, &mut App)>;
 
+/// The folders of the checkouts that tabs are in.
+pub type Checkouts = Rc<dyn Fn(&App) -> Vec<PathBuf>>;
+pub type Open = Rc<dyn Fn(&Path, &App) -> Option<String>>;
+
 /// What the app's notes are made from.
 #[derive(Clone)]
 pub struct Ground {
@@ -32,6 +38,10 @@ pub struct Ground {
     pub chooses: Chooses,
     /// Asked which branch a tab is on; none where there is no git.
     pub git: Option<Git>,
+    /// The checkouts that are open, the nearest to what is in front first.
+    pub checkouts: Checkouts,
+    /// A file's text where it is open, saved or not.
+    pub open: Open,
 }
 
 /// What Settings ▸ Notes says.
@@ -61,6 +71,8 @@ pub struct Notes {
     pub(crate) platform: Platform,
     chooses: Chooses,
     pub(crate) git: Option<Git>,
+    checkouts: Checkouts,
+    pub(crate) open: Open,
     pub(crate) wishes: Wishes,
     vault: Option<Entity<Book>>,
     /// Gone with the last panel that shows them.
@@ -71,9 +83,10 @@ pub struct Notes {
 
 impl Notes {
     pub fn new(ground: Ground, cx: &mut App) -> Entity<Self> {
-        let Ground { platform, chooses, git } = ground;
+        let Ground { platform, chooses, git, checkouts, open } = ground;
         let (wishes, vault, docs) = (Wishes::default(), None, Vec::new());
-        cx.new(|_| Self { platform, chooses, git, wishes, vault, docs, net: None })
+        let net = None;
+        cx.new(|_| Self { platform, chooses, git, checkouts, open, wishes, vault, docs, net })
     }
 
     pub fn set(&mut self, wishes: Wishes, cx: &mut Context<Self>) {
@@ -164,6 +177,7 @@ impl Notes {
     pub fn follow(&mut self, file: &Path, to: &To, cx: &mut Context<Self>) -> Task<Goes> {
         let book = match (to, self.book_of(file, cx)) {
             (To::Address(address), _) => return Task::ready(links::out(address)),
+            (To::Code(mention), _) => return self.go_to_code(file, mention, cx),
             (_, None) => return Task::ready(Goes::Nowhere("Its vault is closed.".into())),
             (_, Some(book)) => book,
         };
@@ -176,6 +190,98 @@ impl Notes {
             let goes = cx.update(|cx| links::goes(&book, &file, &to, cx)).await;
             drop(looking);
             goes
+        })
+    }
+
+    fn go_to_code(&self, file: &Path, mention: &Mention, cx: &mut Context<Self>) -> Task<Goes> {
+        let (found, mention) = (self.code(file, mention, cx), mention.clone());
+        cx.spawn(async move |_, _| match found.await {
+            Ok(file) => Goes::Code { file, line: mention.line, column: mention.column },
+            Err(why) => Goes::Nowhere(why),
+        })
+    }
+
+    /// The file of a checkout that the note at `file` names: of the one its own `checkout`
+    /// property says where that is open, or else of those that are, the one the note itself
+    /// is in first. Why there is none, where none has it.
+    pub(crate) fn code(
+        &self,
+        file: &Path,
+        mention: &Mention,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<PathBuf, String>> {
+        let mention = mention.clone();
+        let home = self.platform.folders().path(Folder::Home).to_owned();
+        let checkouts = self.checkouts_of(file, cx);
+        cx.spawn(async move |_, cx| {
+            let open = checkouts.await;
+            let found = cx.background_executor().spawn(async move {
+                let found = open.iter().find_map(|it| mention.file(it));
+                found.ok_or_else(|| match &open[..] {
+                    [] => format!(
+                        "“{mention}” names a file of a checkout, and no tab is in one: open a \
+                         tab in it first."
+                    ),
+                    [one] => {
+                        let one = match one.strip_prefix(&home) {
+                            Ok(below) => Path::new("~").join(below),
+                            Err(_) => one.to_path_buf(),
+                        };
+                        format!("There is no file “{}” in {}.", mention.path, one.display())
+                    }
+                    _ => {
+                        format!(
+                            "There is no file “{}” in the checkouts that are open.",
+                            mention.path
+                        )
+                    }
+                })
+            });
+            found.await
+        })
+    }
+
+    /// The checkout that the note at `file` is about, where one is open.
+    pub fn checkout_of(&self, file: &Path, cx: &mut Context<Self>) -> Task<Option<PathBuf>> {
+        let checkouts = self.checkouts_of(file, cx);
+        cx.background_executor().spawn(async move { checkouts.await.into_iter().next() })
+    }
+
+    /// The one that the note's `checkout` property says, where that is open, or else those
+    /// that are, the one the note itself is in first.
+    fn checkouts_of(&self, file: &Path, cx: &mut Context<Self>) -> Task<Vec<PathBuf>> {
+        let file = file.to_owned();
+        // Its property is known once its vault is read.
+        let reading = self.book_of(&file, cx).map(|book| {
+            let looking = Looking::new(book.clone(), cx);
+            let known = book.update(cx, |it, cx| it.is_known(looking.entity_id(), cx));
+            (book, looking, known)
+        });
+        let home = self.platform.folders().path(Folder::Home).to_owned();
+        cx.spawn(async move |this, cx| {
+            let mut said = None;
+            if let Some((book, looking, known)) = reading {
+                let _ = known.await;
+                said = cx.update(|cx| {
+                    let (_, index, path) = links::known(&book, &file, cx)?;
+                    match index.note(&path)?.property("checkout")? {
+                        Value::Text(said) => Some(said.clone()),
+                        _ => None,
+                    }
+                });
+                drop(looking);
+            }
+            // Not while a window is being told of a press: it couldn't be read.
+            let open = this.read_with(cx, |it, cx| (it.checkouts)(cx)).unwrap_or_default();
+            let sorted = cx.background_executor().spawn(async move {
+                if let Some(own) = said.and_then(|it| mention::checkout(&it, &home, &open)) {
+                    return vec![own.to_owned()];
+                }
+                let mut open = open;
+                open.sort_by_key(|it| !file.starts_with(it));
+                open
+            });
+            sorted.await
         })
     }
 

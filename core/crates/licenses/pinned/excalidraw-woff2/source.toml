@@ -1,0 +1,11 @@
+# LICENSE: https://github.com/google/woff2, LICENSE, default branch on 2026-12-29,
+# sha256 d42a3e363d99da22b860ab760faa37dfa9781d74c9f3ed634d05109081616513
+name = "WOFF2"
+version = "unknown, in Excalidraw 0.18.1"
+license = "MIT"
+url = "https://github.com/google/woff2"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-6i5Gt7IDTOH//qa0Z315Ly5iVRhjWpu2whrlQFqkuwrkKUWgRsMk0P5qdE7bpyDpai7jeLeWYkyj1eVAfni1lw=="
+note = "What fonteditor-core's reader of WOFF2 fonts is compiled from. Nothing says which version: this is the text in the project's repository, on its default branch on 2026-12-29."

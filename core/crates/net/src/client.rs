@@ -583,24 +583,33 @@ fn header_list(headers: &http::HeaderMap) -> Vec<(String, String)> {
         .collect()
 }
 
-#[cfg(unix)]
 async fn unix(path: &std::path::Path, upgrades: bool, protocol: Protocol) -> Result<Sender, Error> {
-    let stream = tokio::net::UnixStream::connect(path)
+    let stream = local(path)
         .await
         .map_err(|error| Error::Unreachable(format!("no server at {}: {error}", path.display())))?;
     handshake(stream, upgrades, protocol).await
 }
 
-#[cfg(not(unix))]
-async fn unix(
-    path: &std::path::Path,
-    _upgrades: bool,
-    _protocol: Protocol,
-) -> Result<Sender, Error> {
-    Err(Error::Unreachable(format!(
-        "{} is a unix socket, which this system's servers aren't reached by",
-        path.display()
-    )))
+#[cfg(unix)]
+async fn local(path: &std::path::Path) -> io::Result<tokio::net::UnixStream> {
+    tokio::net::UnixStream::connect(path).await
+}
+
+/// Windows has such sockets, and tokio no name for them. Once it is connected it is one like
+/// TCP's: what waits for those asks the system of the socket, and never of its address.
+#[cfg(windows)]
+async fn local(path: &std::path::Path) -> io::Result<tokio::net::TcpStream> {
+    use socket2::{Domain, SockAddr, Socket, Type};
+    let address = SockAddr::unix(path)?;
+    let connects = move || {
+        let socket = Socket::new(Domain::UNIX, Type::STREAM, None)?;
+        socket.connect(&address)?;
+        socket.set_nonblocking(true)?;
+        Ok::<_, io::Error>(socket)
+    };
+    // It is there or it isn't, but the runtime's own threads wait for nothing.
+    let socket = tokio::task::spawn_blocking(connects).await.map_err(io::Error::other)??;
+    tokio::net::TcpStream::from_std(socket.into())
 }
 
 async fn handshake<T>(io: T, upgrades: bool, protocol: Protocol) -> Result<Sender, Error>

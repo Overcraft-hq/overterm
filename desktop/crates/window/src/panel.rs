@@ -7,6 +7,8 @@ use std::path::PathBuf;
 
 use gpui::{AnyView, App, FocusHandle, Hsla, SharedString, Task, Window};
 
+use overterm_e2e::Node;
+
 use crate::icons::Icon;
 use crate::rows::Row;
 use crate::theme::ChromeTheme;
@@ -115,9 +117,10 @@ pub trait Panel: 'static {
     fn badge(&self, _: &App) -> Option<SharedString> {
         None
     }
-    /// What it shows, as a scenario reads it under the panel's own node
-    /// ([`Workspace::describe`](crate::Workspace::describe)). Read only while it is shown.
-    fn nodes(&self, _: &App) -> Vec<overterm_e2e::Node> {
+    /// What it shows, for who reads the window as text
+    /// ([`Workspace::describe`](crate::Workspace::describe)). Never a secret. Read
+    /// only while it is shown.
+    fn nodes(&self, _: &App) -> Vec<Node> {
         Vec::new()
     }
     /// One of its [`Panel::nodes`] pressed by a scenario, as a click on it would:

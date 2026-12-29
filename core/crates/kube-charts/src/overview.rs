@@ -226,16 +226,17 @@ pub fn nodes(reading: &Reading, rooms: &HashMap<String, Room>) -> Nodes {
     Nodes::of(names.into_iter().map(row))
 }
 
+/// One node's last quarter of an hour, as it was sampled while somebody looked.
+pub fn node_sampled(ring: &Ring, name: &str, room: &Room) -> Node {
+    let runs = ring.row(&Key::Node(name.into()));
+    let of = |of: fn(Usage) -> f64| {
+        let points = runs.iter().map(|run| run.iter().map(|it| (it.at, of(it.usage))).collect());
+        Strip::sampled(&points.collect::<Vec<_>>(), room.allocatable.map(of))
+    };
+    Node { name: name.into(), cpu: of(|it| it.cpu), memory: of(|it| it.memory) }
+}
+
 /// The nodes of the last quarter of an hour, as they were sampled while somebody looked.
 pub fn nodes_sampled(ring: &Ring, rooms: &HashMap<String, Room>) -> Nodes {
-    let row = |(name, room): (&String, &Room)| {
-        let runs = ring.row(&Key::Node(name.as_str().into()));
-        let of = |of: fn(Usage) -> f64| {
-            let points =
-                runs.iter().map(|run| run.iter().map(|it| (it.at, of(it.usage))).collect());
-            Strip::sampled(&points.collect::<Vec<_>>(), room.allocatable.map(of))
-        };
-        Node { name: name.clone(), cpu: of(|it| it.cpu), memory: of(|it| it.memory) }
-    };
-    Nodes::of(rooms.iter().map(row))
+    Nodes::of(rooms.iter().map(|(name, room)| node_sampled(ring, name, room)))
 }

@@ -38,6 +38,9 @@ actions!(
         InsertLineBelow,
         InsertLineAbove,
         ToggleComment,
+        Bold,
+        Italic,
+        ToggleTask,
         MoveLinesUp,
         MoveLinesDown,
         CopyLinesUp,
@@ -265,6 +268,9 @@ const ALL: &[Command] = commands![
     "editor.acceptBoth", "Accept Both", Text, AcceptBoth, [], [], [];
     "editor.markResolved", "Mark Resolved", Editor, MarkResolved, [], [], [];
     "editor.toggleComment", "Toggle Line Comment", Text, ToggleComment, ["cmd-/"], ["ctrl-/"], ["ctrl-/"];
+    "editor.markdownBold", "Bold (Markdown)", Text, Bold, [], [], [];
+    "editor.markdownItalic", "Italic (Markdown)", Text, Italic, [], [], [];
+    "editor.markdownToggleTask", "Toggle Task (Markdown)", Text, ToggleTask, [], [], [];
     "editor.moveLineUp", "Move Line Up", Text, MoveLinesUp, ["alt-up"], ["alt-up"], ["alt-up"];
     "editor.moveLineDown", "Move Line Down", Text, MoveLinesDown, ["alt-down"], ["alt-down"], ["alt-down"];
     "editor.duplicateLineUp", "Duplicate Line Up", Text, CopyLinesUp, ["shift-alt-up"], ["shift-alt-up"], [];

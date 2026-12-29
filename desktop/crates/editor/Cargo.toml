@@ -25,6 +25,7 @@ tempfile.workspace = true
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
 image = { workspace = true, features = ["png"] }
+jiff.workspace = true
 overterm-settings = { path = "../../../core/crates/settings" }
 proptest.workspace = true
 
