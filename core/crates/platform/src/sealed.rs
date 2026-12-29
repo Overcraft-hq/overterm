@@ -114,13 +114,13 @@ impl fmt::Debug for Sealed {
     }
 }
 
-/// The number of what is in `file`, and how much that is.
 /// A digest of some text, in letters: what tells later whether it is still the same, where
 /// the text itself isn't to be kept.
 pub fn digest(text: &str) -> String {
     Sha256::digest(text).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+/// The number of what is in `file`, and how much that is.
 fn sum(file: &File) -> io::Result<([u8; 32], u64)> {
     let mut buffer = Zeroizing::new(vec![0; 64 << 10]);
     let (mut sum, mut size) = (Sha256::new(), 0);
