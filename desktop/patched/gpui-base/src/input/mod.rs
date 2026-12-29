@@ -19,6 +19,10 @@ pub(crate) mod blink_cursor;
 mod change;
 #[path = "base/cursor.rs"]
 mod cursor;
+// Overterm: our own.
+#[path = "editor/conceal.rs"]
+mod conceal;
+pub use conceal::Conceal;
 #[path = "editor/decorations.rs"]
 mod decorations;
 #[path = "editor/diagnostics.rs"]

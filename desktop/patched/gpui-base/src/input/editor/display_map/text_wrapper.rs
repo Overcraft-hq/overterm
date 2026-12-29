@@ -1150,8 +1150,9 @@ impl TextWrapper {
                 {
                     continue;
                 }
-                if range.is_empty() {
-                    inlays.push((range.start, *width));
+                // Overterm: a range without a width is concealed (conceal.rs).
+                if range.is_empty() || *width == px(0.) {
+                    inlays.push((range.start, range.len(), *width));
                 } else {
                     has_elements = true;
                 }
@@ -1181,8 +1182,10 @@ impl TextWrapper {
                             // row.
                             let mut width = px(0.);
                             let mut start = range.start;
-                            for &(at, inlay_width) in &inlays {
+                            // Overterm: `concealed` bytes after it aren't drawn.
+                            for &(at, concealed, inlay_width) in &inlays {
                                 if at < range.start {
+                                    start = start.max(at + concealed);
                                     continue;
                                 }
                                 if at > range.end || (at == range.end && at < line_str.len()) {
@@ -1196,6 +1199,7 @@ impl TextWrapper {
                                     );
                                     start = at;
                                 }
+                                start = start.max(at + concealed);
                                 width += inlay_width;
                             }
                             if start < range.end {

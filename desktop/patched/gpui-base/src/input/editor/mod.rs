@@ -135,6 +135,7 @@ impl InputModeKind for EditorMode {
         state.extras.range_decorations.clear();
         state.extras.gutter_decorations.clear();
         state.extras.overview_ruler_decorations.clear();
+        state.extras.conceals.clear(); // Overterm: conceal.rs
     }
 
     fn editing_syntax_context(state: &InputBaseState<Self>, offset: usize) -> super::SyntaxContext {
@@ -160,6 +161,8 @@ impl InputModeKind for EditorMode {
             .overview_ruler_decorations
             .adjust_for_edit(range, new_len);
         state.extras.lsp.inlay_hints.adjust(range, new_len);
+        // Overterm: conceal.rs
+        state.extras.conceals.adjust(&[(range.clone(), new_len)]);
     }
 
     fn adjust_annotations_batch(
@@ -174,6 +177,7 @@ impl InputModeKind for EditorMode {
             .overview_ruler_decorations
             .adjust_for_edits(edits);
         state.extras.lsp.inlay_hints.adjust_batch(edits);
+        state.extras.conceals.adjust(edits); // Overterm: conceal.rs
     }
 
     fn refresh_language_features(
@@ -318,7 +322,9 @@ impl InputModeKind for EditorMode {
 
 impl crate::input::kind::sealed::Sealed for EditorMode {
     fn inlay_hints(state: &InputBaseState<Self>) -> &[super::lsp::Inlay] {
-        &state.extras.lsp.inlay_hints.inlays
+        // Overterm: conceal.rs
+        let hints = &state.extras.lsp.inlay_hints.inlays;
+        state.extras.conceals.inlays(hints)
     }
 
     fn sync_inlay_hint_widths(

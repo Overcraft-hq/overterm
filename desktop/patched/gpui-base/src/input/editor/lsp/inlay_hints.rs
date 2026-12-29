@@ -54,6 +54,8 @@ pub struct Inlay {
     /// Whether the caret at `offset`, and text typed there, goes before the
     /// hint rather than after it.
     pub(crate) caret_before: bool,
+    /// Overterm: how much of the text after `offset` isn't drawn (conceal.rs).
+    pub(crate) conceals: usize,
 }
 
 /// The inlay hints of the text, and what soft wrap was last told about them.
@@ -164,6 +166,7 @@ fn inlays_from_response(text: &Rope, hints: Vec<InlayHint>) -> Vec<Inlay> {
                 // A label is drawn as a single line.
                 label: label.replace(['\n', '\r'], " ").into(),
                 caret_before: hint.kind != Some(InlayHintKind::PARAMETER),
+                conceals: 0, // Overterm
             }
         })
         .collect();
@@ -222,7 +225,9 @@ impl InputBaseState<EditorMode> {
         let style = window.text_style();
         let font_size = style.font_size.to_pixels(window.rem_size());
         let hints = &mut self.extras.lsp.inlay_hints;
-        let key = (hints.version, self.soft_wrap, style.font(), font_size);
+        // Overterm: both only grow (conceal.rs).
+        let version = hints.version + self.extras.conceals.version;
+        let key = (version, self.soft_wrap, style.font(), font_size);
         if hints.synced.as_ref() == Some(&key) {
             return;
         }
@@ -234,14 +239,18 @@ impl InputBaseState<EditorMode> {
             hints.widths.clear();
         }
         hints.synced = Some(key);
+        self.extras.conceals.draw(&hints.inlays); // Overterm: conceal.rs
 
         // Without soft wrap, the widths change no row.
         let metrics: Rc<[(Range<usize>, Pixels)]> = if self.soft_wrap {
             let mut widths = HashMap::new();
-            let metrics = hints
-                .inlays
+            // Overterm: with what is concealed, below as a range without a width.
+            let metrics = self
+                .extras
+                .conceals
+                .inlays(&hints.inlays)
                 .iter()
-                .map(|inlay| {
+                .flat_map(|inlay| {
                     let width = *widths.entry(inlay.label.clone()).or_insert_with(|| {
                         hints.widths.get(&inlay.label).copied().unwrap_or_else(|| {
                             window
@@ -255,7 +264,10 @@ impl InputBaseState<EditorMode> {
                                 .width
                         })
                     });
-                    (inlay.offset..inlay.offset, width)
+                    let label = (inlay.offset..inlay.offset, width);
+                    let concealed = inlay.offset..inlay.offset + inlay.conceals;
+                    let concealed = (!concealed.is_empty()).then_some((concealed, gpui::px(0.)));
+                    [Some(label), concealed].into_iter().flatten()
                 })
                 .collect();
             hints.widths = widths;
@@ -290,6 +302,7 @@ mod tests {
             offset,
             label: label.to_string().into(),
             caret_before,
+            conceals: 0, // Overterm
         }
     }
 

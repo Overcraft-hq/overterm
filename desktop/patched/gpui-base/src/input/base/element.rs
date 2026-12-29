@@ -3624,7 +3624,11 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                 // An inlay at a soft wrap boundary starts the next row.
                 let is_last = row + 1 == line_item.wrapped_lines.len();
                 let row_end = line_start + range.end + usize::from(is_last);
-                let from = inlays.partition_point(|inlay| inlay.offset < line_start + range.start);
+                // Overterm: what is concealed can go on from the row before (conceal.rs).
+                let row_start = line_start + range.start;
+                let from = inlays.partition_point(|inlay| {
+                    inlay.offset < row_start && inlay.offset + inlay.conceals <= row_start
+                });
                 let to = inlays.partition_point(|inlay| inlay.offset < row_end);
                 if from == to {
                     wrapped_lines.push(InputLine::from(shape(range, window)));
@@ -3657,6 +3661,13 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                     let Some(inlay) = inlay else {
                         continue;
                     };
+                    // Overterm: no glyph, and no caret, for what is concealed.
+                    let concealed = start..(at + inlay.conceals).min(range.end);
+                    if inlay.conceals > 0 && (inlay.label.is_empty() || at < range.start) {
+                        start = concealed.end;
+                        fragments.push(InlineFragment::concealed(concealed, range.start, x));
+                        continue;
+                    }
                     let run = TextRun {
                         color: inlay_color,
                         ..inlay_style.to_run(inlay.label.len())
@@ -3677,6 +3688,11 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                         cells: None,
                     });
                     x += width;
+                    // Overterm: conceal.rs.
+                    if !concealed.is_empty() {
+                        start = concealed.end;
+                        fragments.push(InlineFragment::concealed(concealed, range.start, x));
+                    }
                 }
                 let row_text: SharedString = line_text[range.clone()].to_string().into();
                 wrapped_lines.push(InputLine::inline(row_text, fragments));

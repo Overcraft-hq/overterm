@@ -499,6 +499,7 @@ impl InputExtras for TextareaExtras {
 /// What a code editor adds on top of multi-line text: language features.
 pub struct EditorExtras {
     pub(crate) lsp: Lsp,
+    pub(crate) conceals: crate::input::conceal::Conceals, // Overterm: conceal.rs
     pub(crate) decorations: DecorationCollections,
     pub(crate) range_decorations: DecorationCollections<RangeDecoration>,
     pub(crate) gutter_decorations: DecorationCollections<GutterDecoration>,
@@ -517,6 +518,7 @@ impl Default for EditorExtras {
     fn default() -> Self {
         Self {
             lsp: Lsp::default(),
+            conceals: Default::default(), // Overterm: conceal.rs
             decorations: DecorationCollections::default(),
             range_decorations: DecorationCollections::default(),
             gutter_decorations: DecorationCollections::default(),
