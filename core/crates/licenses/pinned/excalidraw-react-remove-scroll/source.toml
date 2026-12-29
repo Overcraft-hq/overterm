@@ -1,0 +1,9 @@
+name = "react-remove-scroll"
+version = "2.7.2"
+license = "MIT"
+url = "https://github.com/theKashey/react-remove-scroll"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-Iqb9NjCCTt6Hf+vOdNIZGdTiH1QSqr27H/Ek9sv/a97gfueI/5h1s3yRi1nngzMUaOOToin5dI1dXKdXiF+u0Q=="
+packages = ["react-remove-scroll@2.7.2"]

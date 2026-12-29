@@ -1,0 +1,9 @@
+name = "webworkify"
+version = "1.5.0"
+license = "MIT"
+url = "https://github.com/substack/webworkify"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-AMcUeyXAhbACL8S2hqqdqOLqvJ8ylmIbNwUIqQujRSouf4+eUFaXbG6F1Rbu+srlJMmxQWsiU7mOJi0nMBfM1g=="
+packages = ["webworkify@1.5.0"]

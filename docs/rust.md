@@ -7160,7 +7160,13 @@ and CI fails (`make rust-licenses CHECK=1`) when one is missing or out of date:
 - `pinned/<part>`: what isn't a crate. `pin` is a line that has to stand in
   `pin_file`: a new Ghostty, Zig, Rust or DuckDB asks for its texts to be
   looked at. `group` names its group ("Database" for DuckDB), else it is
-  "Terminal and runtime".
+  "Terminal and runtime". `pinned/excalidraw*` is what `Resources/notes/excalidraw`
+  holds: every npm package in the bundle, its fonts, and the two libraries in it
+  as WebAssembly. Packages of one project under one text are one part, which
+  names them in `packages`; a test compares those names with Excalidraw's lock
+  file, so a package that comes or goes is seen. Radix's packages and
+  `react-remove-scroll-bar` are published without a text: theirs are from the
+  default branch of their repositories, as their `note` says.
 
 cargo-about was tried in its place (0.9.3). For a crate without a text it fills
 in a blank one ("Copyright (c) <year> <copyright holders>"), it shows one

@@ -1,0 +1,9 @@
+name = "react-style-singleton"
+version = "2.2.3"
+license = "MIT"
+url = "https://github.com/theKashey/react-style-singleton"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-b6jSvxvVnyptAiLjbkWLE/lOnR4lfTtDAl+eUC7RZy+QQWc6wRzIV2CE6xBuMmDxc2qIihtDCZD5NPOFl7fRBQ=="
+packages = ["react-style-singleton@2.2.3"]

@@ -1,0 +1,12 @@
+name = "Lodash"
+version = "in Excalidraw 0.18.1"
+license = "MIT"
+url = "https://github.com/lodash/lodash"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-FT1yDzDYEoYWhnSGnpE/4Kj1fLZkDFyqRb7fNt6FdYOSxlUWAtp42Eh6Wb0rGIv/m9Bgo7x4GhQbm5Ys4SG5ow=="
+packages = [
+  "lodash.debounce@4.0.8",
+  "lodash.throttle@4.1.1",
+]
