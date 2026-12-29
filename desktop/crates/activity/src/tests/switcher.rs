@@ -54,8 +54,9 @@ fn it_goes_to_a_port_and_to_a_process(cx: &mut TestAppContext) {
     assert!(it.page_shows() && it.switcher().is_none());
     // Over the page as well; and what it lists is there once there are rates.
     it.cx.simulate_keystrokes(KEY);
-    it.computer.work(1_102, Duration::from_millis(100));
     it.until(|it| {
+        // All the time: any two readings are to see it at work.
+        it.computer.work(1_102, Duration::from_millis(4));
         it.computer.advance(Duration::from_millis(5));
         it.lines().iter().any(|it| it == "node")
     });
