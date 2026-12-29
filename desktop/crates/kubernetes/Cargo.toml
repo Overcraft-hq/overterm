@@ -1,6 +1,6 @@
 [package]
 name = "overterm-kubernetes"
-description = "The Kubernetes page: contexts, every kind of a cluster as a list, and what one object is; it only reads"
+description = "The Kubernetes page: contexts, every kind of a cluster as a list, what one object is, and what a person changes of it"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

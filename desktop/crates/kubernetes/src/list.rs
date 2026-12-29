@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use gpui::{Context, FocusHandle, FontWeight, Pixels, Point, Window, div, prelude::*, px};
+use overterm_kube::change::{Act, Wish};
 use overterm_kube_detail::tab::Tab;
 use overterm_kube_rows::health::Tone;
 use overterm_kube_rows::label;
@@ -12,6 +13,7 @@ use overterm_kube_rows::view as rows;
 use overterm_resource_list::{Cell, Column, Kept, Listing, Lists, Look, Sort};
 use overterm_window::{ChromeTheme, Entry, MenuItem, color, status};
 
+use crate::changing::ONE;
 use crate::clusters::wall;
 use crate::detail::From;
 use crate::keys;
@@ -223,6 +225,7 @@ impl Lists for Page {
             copies("Copy List as kubectl", self.list_as_kubectl(), "Copied as kubectl.").into(),
             Entry::Line,
         ];
+        let page = this.clone();
         if chosen.len() == 1 {
             let compare = MenuItem::new("Compare with…", move |window, cx| {
                 let _ = this.update(cx, |it, cx| {
@@ -232,19 +235,32 @@ impl Lists for Page {
             entries.extend([compare.key(Some("C".into())).into(), Entry::Line]);
         }
         // What isn't there yet is there to be read, and why.
-        let this_too = cx.weak_entity();
+        let places: Vec<_> = chosen.iter().filter_map(|it| self.place_of_row(it)).collect();
         entries.extend(keys::verbs(&self.kind).map(|(label, sign)| {
-            let Some(why) = keys::find(sign).and_then(|key| key.why) else {
-                let this = this_too.clone();
-                let item = MenuItem::new(label, move |window, cx| {
-                    let _ = this.update(cx, |it, cx| {
-                        it.press(sign, window, cx);
-                    });
-                });
-                return item.key(Some(sign.into())).enabled(chosen.len() == 1).into();
+            let why = keys::find(sign).and_then(|key| key.why).map(ToOwned::to_owned);
+            let act = keys::act(sign);
+            let why = why.or_else(|| match act {
+                Some(act) => self.why_not(act, &places, cx),
+                None => (chosen.len() != 1).then(|| ONE.into()),
+            });
+            let label = match act {
+                Some(Act::Delete) if chosen.len() > 1 => format!("Delete {}…", chosen.len()),
+                _ => label.to_owned(),
             };
-            let item = MenuItem::new(label, |_, _| {}).enabled(false).key(Some(sign.into()));
-            <Entry as std::convert::From<_>>::from(item.detail(Some(why.into())))
+            let (page, targets) = (page.clone(), places.clone());
+            // To these rows, whatever is open beside them.
+            let item = MenuItem::new(label, move |window, cx| {
+                let _ = page.update(cx, |it, cx| match act {
+                    Some(Act::Restart) => it.wants_of(Wish::Restart, targets.clone(), window, cx),
+                    Some(Act::Scale) => it.open_scale_of(targets.clone(), window, cx),
+                    Some(Act::Delete) => it.wants_of(Wish::Delete, targets.clone(), window, cx),
+                    None => drop(it.press(sign, window, cx)),
+                });
+            });
+            // The key is the open object's, if there is one.
+            let is_it = act.is_none() || self.target().is_ok_and(|it| it == places);
+            let item = item.enabled(why.is_none()).key(Some(sign.into())).key_if(is_it);
+            <Entry as std::convert::From<_>>::from(item.detail(why.map(Into::into)))
         }));
         entries
     }

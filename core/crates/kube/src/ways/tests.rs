@@ -13,10 +13,16 @@ use overterm_platform::{App, Folder};
 use super::*;
 use crate::Kubeconfigs;
 use crate::proxy::tests::server::Server;
+use crate::settings::ContextSettings;
 
 /// What a kubeconfig of the test's own says.
 /// Always in the same file for a test, so that what is in it is what differs.
 pub(crate) fn contexts(text: &str) -> Contexts {
+    contexts_set(text, &BTreeMap::new())
+}
+
+/// The same, where a person has set something for some of them.
+pub(crate) fn contexts_set(text: &str, set: &BTreeMap<String, ContextSettings>) -> Contexts {
     thread_local! {
         static OWN: Platform = Platform::isolated(App::OVERTERM).unwrap();
     }
@@ -25,7 +31,7 @@ pub(crate) fn contexts(text: &str) -> Contexts {
     std::fs::write(&file, text).unwrap();
     let environment = platform.environment().with("KUBECONFIG", &file);
     let mut files = Kubeconfigs::of(&platform, &environment, &[]);
-    files.read(&BTreeMap::new(), SystemTime::now()).contexts
+    files.read(set, SystemTime::now()).contexts
 }
 
 /// Time that goes on when it is told to.
@@ -97,6 +103,8 @@ pub(crate) struct Doors {
     pub problems: HashMap<String, Problem>,
     /// Each that was opened, by its name.
     pub opened: Vec<(String, Arc<Door>)>,
+    /// The same, of those that let one request through.
+    pub only: Vec<(String, Arc<Door>)>,
     /// Held: whoever opens waits, but for the first so many.
     pub is_held: bool,
     pub let_go: usize,
@@ -111,7 +119,7 @@ pub(crate) struct Doors {
 #[derive(Default)]
 pub(crate) struct Door {
     is_dead: Mutex<bool>,
-    is_closed: Mutex<bool>,
+    pub is_closed: Mutex<bool>,
     printed: Mutex<String>,
     prints: Mutex<String>,
 }
@@ -155,6 +163,29 @@ impl Opens for Opener {
             std::thread::sleep(Duration::from_millis(1));
         }
     }
+
+    fn open_only(
+        &self,
+        context: &Context,
+        only: &Only,
+        _: &Cancel,
+    ) -> Result<Box<dyn Way>, Problem> {
+        self.only(context, only)
+    }
+}
+
+impl Opener {
+    /// Those for one request are kept apart: `opened` is of the others.
+    fn only(&self, context: &Context, only: &Only) -> Result<Box<dyn Way>, Problem> {
+        let mut doors = self.0.lock().unwrap();
+        let name = format!("{} {}", context.name, only.said());
+        if let Some(problem) = doors.problems.get(&name) {
+            return Err(problem.clone());
+        }
+        let door = Arc::new(Door::default());
+        doors.only.push((name, door.clone()));
+        Ok(Box::new(Open(doors.to[&context.name], door)))
+    }
 }
 
 impl Way for Open {
@@ -197,7 +228,7 @@ pub(crate) struct World {
     told: Arc<AtomicUsize>,
 }
 
-const ALL: &str = "contexts:
+pub(crate) const ALL: &str = "contexts:
 - {name: shop, context: {cluster: shop, user: nobody}}
 - {name: payments, context: {cluster: payments, user: nobody}}
 - {name: aws, context: {cluster: shop, user: aws}}

@@ -1,4 +1,4 @@
-//! The way to a cluster, or to its Prometheus: a `kubectl proxy`, which signs in, and
+//! The way to a cluster, to its Prometheus, or for one request: a `kubectl proxy`, which signs in, and
 //! which is asked at a socket.
 
 use std::io::ErrorKind;
@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-use overterm_kube_prometheus::service::Service as Prometheus;
 use overterm_kube_rows::problem::{Problem, Why};
 use overterm_net::Address;
 use overterm_platform::process::{
@@ -14,6 +13,7 @@ use overterm_platform::process::{
 };
 use overterm_platform::{Folder, Platform, is_ours_alone};
 
+use crate::told::Lets;
 use crate::{Context, Kubectl, Way, told};
 
 /// How long `kubectl` may take to listen. It asks the cluster nothing for that.
@@ -28,14 +28,14 @@ pub struct Proxy {
 }
 
 impl Proxy {
-    /// Starts one for `context`, or for that `prometheus` in it alone, unless it is known
-    /// beforehand that it can't sign in. Blocks until it listens.
+    /// Starts one for `context` that lets that through, unless it is known beforehand that it
+    /// can't sign in. Blocks until it listens.
     pub fn open(
         platform: &Platform,
         processes: &Processes,
         kubectl: &Kubectl,
         context: &Context,
-        prometheus: Option<&Prometheus>,
+        lets: Lets,
         cancel: &Cancel,
     ) -> Result<Self, Problem> {
         // Not there yet: `overterm-net` can't connect to a unix socket on Windows.
@@ -47,7 +47,7 @@ impl Proxy {
             ErrorKind::PermissionDenied => open_to_others(folder.path(Folder::Runtime)),
             _ => Problem::NotStarted(Some(Why::NotAllowed)),
         })?;
-        Self::open_in(&made, processes, kubectl, context, prometheus, cancel)
+        Self::open_in(&made, processes, kubectl, context, lets, cancel)
     }
 
     fn open_in(
@@ -55,12 +55,12 @@ impl Proxy {
         processes: &Processes,
         kubectl: &Kubectl,
         context: &Context,
-        prometheus: Option<&Prometheus>,
+        lets: Lets,
         cancel: &Cancel,
     ) -> Result<Self, Problem> {
         let socket = socket(folder);
         let start = ServiceStart {
-            command: kubectl.command(context, told::proxy(&socket, prometheus))?,
+            command: kubectl.command(context, told::proxy(&socket, lets))?,
             ready: Ready::line(told::is_ready),
             timeout: START,
             removing: vec![socket.clone()],

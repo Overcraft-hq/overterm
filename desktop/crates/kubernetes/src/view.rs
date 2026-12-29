@@ -67,13 +67,14 @@ pub fn chip(
 pub fn greyed(
     id: &'static str,
     words: &'static str,
-    why: &'static str,
+    why: impl Into<SharedString>,
     theme: &ChromeTheme,
 ) -> Stateful<Div> {
+    let why = why.into();
     chip(id, words, theme)
         .opacity(0.45)
         .cursor_default()
-        .tooltip(tip(why, theme))
+        .tooltip(tip(why.clone(), theme))
         .aria_description(why)
 }
 

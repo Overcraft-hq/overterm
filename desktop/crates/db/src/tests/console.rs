@@ -152,10 +152,25 @@ fn a_run_can_be_stopped(cx: &mut TestAppContext) {
     assert!(words.starts_with("Stopped"), "{words}");
     assert!(!failed);
     assert!(!stage.cx.update(|_, cx| console.read(cx).is_running(cx)));
-    // The connection is there for the next.
+    // The connection is there for the next, begun once: at every look anew, a slow
+    // computer would never see its answer. What stood last is said if none comes.
     stage.run(&console, "SELECT 7;");
-    let (words, failed) = stage.ran(&console);
-    assert!(!failed && words.starts_with("1 row"), "stopped on the server too: {words}");
+    let start = std::time::Instant::now();
+    loop {
+        stage.cx.executor().advance_clock(std::time::Duration::from_millis(100));
+        stage.cx.run_until_parked();
+        let status = stage.status(&console);
+        if status.as_ref().is_some_and(|(words, failed)| !failed && words.starts_with("1 row")) {
+            break;
+        }
+        let running = stage.cx.update(|_, cx| console.read(cx).is_running(cx));
+        let state = stage.state("1");
+        assert!(
+            start.elapsed() < std::time::Duration::from_secs(20),
+            "never so: stopped on the server too ({status:?}, running {running}, {state:?})"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
 }
 
 #[gpui::test]

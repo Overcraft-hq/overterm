@@ -4,13 +4,13 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
-use overterm_kube_prometheus::service::Service;
 use overterm_kube_rows::problem::{Problem, Why};
 use overterm_platform::process::warden::Guard;
 use overterm_platform::process::{Cancel, Environment, Processes};
 use overterm_platform::{App, Folder, Platform};
 
 use super::Proxy;
+use crate::told::Lets;
 use crate::{Context, Contexts, Kubeconfigs, Kubectl, told};
 
 mod real;
@@ -65,18 +65,13 @@ impl World {
     }
 
     fn open(&self, kubectl: &Kubectl, context: &str) -> Result<Proxy, Problem> {
-        self.open_to(kubectl, context, None)
+        self.open_to(kubectl, context, Lets::Cluster)
     }
 
-    fn open_to(
-        &self,
-        kubectl: &Kubectl,
-        context: &str,
-        prometheus: Option<&Service>,
-    ) -> Result<Proxy, Problem> {
+    fn open_to(&self, kubectl: &Kubectl, context: &str, lets: Lets) -> Result<Proxy, Problem> {
         let context = self.context(context);
         let cancel = Cancel::new();
-        Proxy::open(&self.platform, &self.processes, kubectl, &context, prometheus, &cancel)
+        Proxy::open(&self.platform, &self.processes, kubectl, &context, lets, &cancel)
     }
 
     /// A program that says something and ends.

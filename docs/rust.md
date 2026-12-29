@@ -91,8 +91,10 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/logs` | a log tab, whoever writes the log (Docker's container, later a pod's): the filter (words, a regular expression, marking), levels, a merged feed's sources, the errors strip and pins, Copy and Save As; the lines `overterm-logs`' |
 | `desktop/crates/resource-list` | the list of any page that shows many of one kind: columns, sort, choice and keys, its rows the page's |
 | `desktop/crates/chart-view` | a chart over time, drawn: one for every page that has any |
-| `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list, one object beside it; it only reads |
+| `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list, one object beside it, and what a person changes of it |
 | `desktop/crates/terraform` | Terraform in the window: a checkout's roots in the sidebar, a plan and its apply at the right |
+| `desktop/crates/changes` | what changed in the checkout of the tab in front, at the right of the window (⌥⌘D): Uncommitted or since the branch left its base, each file's diff, a file, a hunk or picked lines staged, taken back or thrown away, a commit; read only while it shows |
+| `desktop/crates/review` | a review over the tabs (⇧⌘R): a branch with what isn't committed, some commits, a range or a pull request (`gh pr diff`), its files at the left, the one picked side by side, `j` `k` `n` `p` `v` and `/` |
 | `desktop/crates/checkpoints-view` | an agent's checkpoints of a checkout: what changed since one, why, and the way back |
 | `desktop/crates/inbox` | all that waits for the person in one list, and answered there |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
@@ -2592,10 +2594,13 @@ and Windows the one that follows the whole checkout for everybody, on Linux one
 of the open folders only. Of a person's own folder only the open folders are
 followed everywhere.
 
-Git's marks aren't there yet. The panel reads no repository; it draws what it is given
-(`Files::set_marks`): of each file or folder a colour, whether it is faint, and
-the words for who can't see it. Whoever reads a checkout's changes says what they
-mean.
+The panel reads no repository; it draws what it is given (`Files::set_marks`): of
+each file or folder a colour, whether it is faint, and the words for who can't see
+it; what is in a faint folder is faint too. Who says them is told the folder shown,
+and none while the panel isn't on screen (`Files::ask_marks_of`): the changes
+(`overterm-changes`, below) say git's — each changed file modified, added,
+untracked or conflicted, each folder above one the worst under it (Swift's
+`FileTreeMarks`, held to its answers), what git ignores faint.
 
 What is renamed, moved or copied takes nothing's place: the system is asked to do
 it only where there is nothing (`overterm_platform::transfer`), not asked first
@@ -2618,6 +2623,91 @@ keyboard what to show, so there is one responder for all windows, set behind eac
 that asks. The framework is loaded at the first Space, not with the app. The panel
 calls the window back at once, so it is only spoken to between two updates of
 GPUI's.
+
+### The changes beside it (`overterm-changes`)
+
+What changed in the checkout of the tab in front is a view at the right (`CHANGES`,
+⌥⌘D, `changes.toggle` as the shipped app names it; Ctrl+Shift+X, D elsewhere). Its
+parts are Swift's `DiffModel` and its pane.
+
+- **Two lists**: Uncommitted — staged, unstaged and untracked against HEAD (the empty
+  tree before the first commit) — and Branch, everything since the branch left its
+  base, committed or not, against their merge base: origin/HEAD, else the main
+  worktree's branch, else the first of origin/main, origin/master, main, master that
+  isn't the branch itself. On the base, or with nothing to compare with, it says why.
+- **Read only while it shows**, and every git run is the git runner's
+  (`overterm_platform::process::Runner`, 8 wide): awaited, never a thread of an
+  executor's blocked. What changes is heard by the platform's watcher — the whole
+  checkout on macOS and Windows, shared with whoever follows it, and a worktree's git
+  folders outside it; on Linux, where that is a watch for every folder, only git's own
+  folders, and the files read every 5 s. A burst is read once 0.4 s after it stops,
+  2 s after it began at most.
+- **The list is rows of one height** (a file's head, its lines, a word of why there
+  are none), so only those in sight are drawn: a file of 10,000 lines rewritten scrolls
+  as one of ten. A card holds 20,000 lines at most and 400 letters of a line; its
+  patches keep all of them. More than 8 files and the cards start folded.
+- **Staged there**: a file (its button, or `s`), Stage All and Unstage All, a hunk, or
+  the lines picked in it — a press on a changed line's numbers, ⇧ for a range in the
+  same hunk, ⌘C copies them. A hunk's patch goes to `git apply` on its input, never
+  through a file. Discard is asked first and done only in the checkout it was asked in;
+  what HEAD doesn't have goes to the Trash.
+- **The files' marks and the button's counts** come from the same status: while the
+  pane shows the checkout the files' panel shows, its reading has
+  `--ignored=matching` in it (an ignored folder as itself, never its files), and no
+  other status runs; while only the files' panel shows, a status of its own with the
+  uncommitted counts, followed as the pane's is. The button says `+12 −4`: what is
+  uncommitted, else (while the pane shows) the branch's; with neither on screen,
+  nothing is read and it says nothing.
+- **The commit**: Commit… opens the message (a checkout's own, kept while the app
+  runs); Return commits what is staged, or with nothing staged and no Amend everything;
+  Amend starts from the last message.
+
+Still to come: why each file changed (the agents' reasons, By Reason and Draft, which
+`overterm-git`'s `reasons` and `draft` already read), the commits of the branch listed,
+Push, conflicts, syntax colours in a diff, Changed Only in the files' panel.
+
+### A review (`overterm-review`)
+
+A review is a page over the tabs (`REVIEW`, ⇧⌘R, `review.branch` as the shipped app
+names it; Ctrl+Shift+X, Shift+R elsewhere), one review at a time: the window has no
+tab that isn't a terminal or a file, so the Swift app's review tabs are this page,
+and asking for another review replaces the one there. What a review is, its patch cut
+into files, its rows side by side, its file list and filter are `overterm-git`'s
+`review`, held to Swift's answers.
+
+- **Of what**: ⇧⌘R, or the changes pane's Review button, the branch of the tab in
+  front since it left its base, with what isn't committed (untracked files too); on
+  the base, what isn't committed. `Review::open` takes any other `Source` — a commit
+  or several, a range (`base...head`), paths, a pull request (`gh pr diff`, the whole
+  patch at once, so nothing of the branch is needed here). A branch's review follows
+  the tab in front when the page comes back; another stays until replaced, and is
+  read again.
+- **Read**: the file list at once (`--name-status` with `--numstat`), a file's diff
+  when it is picked and the next one ahead of it, every run the runner's. 20,000
+  lines of a file and 400 letters of a line are drawn; the rows are of one height, so
+  a long diff scrolls as a short one.
+- **Keys**: `j`/`k` the next and previous file shown, `n`/`p` the next and previous
+  change (past the last, the next file), `v` viewed or not — marking one moves on to
+  the next not viewed —, `/` the filter (words of the path, `is:viewed`,
+  `is:unviewed`; Return or Esc give the keyboard back).
+
+- **Lines picked**: a press on a line's number, ⇧ to stretch it; ⌘C copies them, Esc
+  lets go. What is typed under them is a note (Add Note, or Return), every file's
+  kept in order and handed as one brief to an agent of the checkout through Ask an
+  Agent's sheet (`Workspace::ask_agent`; `overterm_github::review::brief`: the
+  lines fenced and scrubbed as data, the person's words the instructions).
+- **A pull request's threads** (`gh api …/pulls/N/comments --paginate`) are drawn
+  under their lines, a row a comment, the whole of it over the row; Address This
+  Thread hands one to an agent, their words said to be data. Add Comment keeps a
+  comment on the picked lines where GitHub would anchor it (or says why not: one
+  hunk); Comment, Approve or Request Changes asks first (who, what, which pull
+  request) and posts them all at once as the person, by their gh (`gh api
+  …/pulls/N/reviews --method POST --input -`, the body Swift's to the byte), then
+  reads the threads again. The tests' gh is a stand-in that records what is posted.
+
+Still to come: the pull request's header (title, author, checks), replies to a
+thread, unified layout, the dividers dragged and kept, `?`'s sheet, agents'
+`ui_open_review`.
 
 ### What it costs
 
@@ -3184,7 +3274,8 @@ a minute. The clusters in the tests are made up, and no test looks for a real on
 ## The way to a cluster
 
 `core/crates/kube` (`overterm-kube`) has the connection the crate above has none
-of. It only reads: nothing in it can change anything in a cluster.
+of. It reads; one change at a time, after a person's yes, goes the way that is told in
+"Changing something in a cluster".
 
 ### Contexts
 
@@ -3870,8 +3961,9 @@ cluster, kind and namespaces it looks at.
   deploys and an app of marks are told as `kube-gitops` puts them. On production it says that
   nothing may be changed there. No environment is in it, no ConfigMap and no Secret, and of
   what nothing is wrong with nothing is asked. A chart isn't handed over yet.
-- **It only reads.** No write, no shell, no port forward. Each of their keys, and each line
-  of a row's menu, is there, greyed, and says why (`keys`). So does what isn't built yet.
+- **It reads, and changes an object only after a yes** (`changing`; "Changing something in a
+  cluster"). No shell and no port forward yet. Each of their keys, and each line of a row's
+  menu, is there, greyed, and says why (`keys`). So does what isn't built yet.
 - **Production is what the person marked** in `kubernetes.contexts`, and nothing else is
   called so. Without a mark a context is local by its name (kind, minikube…), or remote.
 - **A command is copied, never run.** `k` copies what `kubectl` would be asked, always with
@@ -3894,25 +3986,41 @@ cluster, kind and namespaces it looks at.
 
 The tests go to the stand-in server (`overterm-kube-fake`) through a kubeconfig of their own.
 
-### Changing something in a cluster (a design, not built)
+### Changing something in a cluster
 
-Restart, Scale and Delete come first, of one object at a time. All go the same way, and
+Restart and Scale, of one object at a time, and Delete, of one or of several rows
+(`overterm_kube::change`, `ways/changes`; on the page `changing`). All go the same way, and
 there is no other:
 
 1. **May it be at all?** The kind has the verb, and the context isn't `writable: false`.
    Otherwise the key and the menu say why, and nothing is asked.
-2. **An access review**: whether this person may `patch deployments.apps/scale` there. A no,
-   or no answer, ends it. A review is a POST, though it changes nothing, so it can't go by
-   the proxy that everything is read by. It is made when somebody wants the change, not for
-   every row they pass; what was answered greys the verb for the next minutes.
-3. **What the question has to say** is read as everything is, by GET: how many replicas
-   there are now. Scaling to as many as there are is said to be so, and ends.
+2. **An access review**: whether this person may `patch deployments.apps/scale` there. It is a
+   POST, though it changes nothing, so it can't go by the proxy that everything is read by. It
+   is made when somebody wants the change, not for every row they pass. A no ends it, and greys
+   the verb for that object for a minute. A review that can't be answered (refused, timed out) is
+   said in the question, which is asked all the same: the server decides, as with `kubectl`.
+3. **What the question is about** is read as everything is, by GET: which object it is (its
+   `uid`), and how many replicas there are now. Scaling to as many as there are is said to be
+   so, and ends.
 4. **The question** (`Workspace::confirm`): the object, the context and the namespace, what
-   will happen, and the `kubectl` that would do the same. Production is in red, only where a
-   person marked it. The name has to be typed for what can't be undone.
+   will happen, and the `kubectl` that would do the same. Production is in red. For what
+   can't be undone there the name has to be typed.
 5. **Looked at once more**: the same cluster, user, class and `writable` as were reviewed,
-   and the kubeconfig read anew. If any of it is another now, nothing is sent.
+   and the kubeconfig read anew. If any of it is another now, or was at any time since the
+   question began, nothing is sent and the person asks again.
 6. **One request**, and what became of it, in words. The list hears of it by its watch.
+
+**Production is what a person marked**, here as everywhere. A mark that can't be understood
+(`"class": "prod"`) counts as production for a change, and the question says so: whoever
+wrote it meant something by it.
+
+**It hits the object that was asked about, or none.** Another one may have its name by the
+time of the yes. A Delete has the `uid` as its precondition; a Restart has it in its patch,
+where another one's is refused; a Scale has the `resourceVersion` that its replicas were read
+at, just before it is sent, after a look whether it still is that object with as many replicas
+as the question said. When the server refuses for that (a 409, or a 422 that names the `uid`),
+the page says that the object was replaced or changed meanwhile and that nothing was done: the
+person looks again.
 
 **A write has a proxy of its own**, started after the yes, never before, and closed when the
 answer is there or after thirty seconds. Its flags let through one path to the letter
@@ -3924,31 +4032,56 @@ lives, for about a second, another program of this person could send the same me
 same object; it could start `kubectl` as well.
 
 They don't count toward `kubernetes.maxProxies`: a page that follows its lists has all the
-places, and a write must not wait for it. There is one write at a time in the app. A
-context that isn't connected, or whose sign-in is under way, takes none.
+places, and a write must not wait for it. There is one write at a time in the app; a second
+one waits, says so, and is looked at once more when its turn comes. A context that isn't
+connected, or whose sign-in is under way, takes none.
 
-**It is sent once.** No answer is no reason to send it again: after a connection that broke
-the page says that nobody knows whether it was done, and reads the object anew.
+**It is sent once.** No answer is no reason to send it again: after a connection that broke, or
+an answer that says that the server failed, the page says that it isn't known whether it was
+done, reads the object again and says how it is now. A page that is closed before a change was
+sent sends none; what was sent goes on to its end.
 
 **What comes back isn't kept.** A PATCH is answered with the whole object and a DELETE may
-be, a Secret's values with it. Only its metadata is asked for (`PartialObjectMetadata`), and
+be, a Secret's values with it. Only its metadata is asked for (`PartialObjectMetadata`; of a
+Secret and a ConfigMap nothing else is taken, before the question either), and
 of a success nothing is read but its code; of a refusal the `Status` message, its secrets
 masked.
 
-**Only a person can.** `Ways::write` takes a `Confirmed`, which holds the request and the
+**Several rows are deleted after one question** that names each of them, 50 at most and of
+one kind. The rules are those of one:
+
+- Each has a review and a look of its own before the question, eight at a time, the reviews by
+  one proxy that lets nothing else through. A no to one ends it for all; one that is gone by
+  then is left out, and the question says so.
+- On production their number is typed, since no name is that of all of them.
+- The requests go one after another, each with its object's own `uid`, by one proxy that lets
+  `DELETE` through to those paths and to no other. Before each it is looked whether the context
+  is still what it was.
+- One that the cluster refuses keeps no other. After one that isn't answered, or doesn't get to
+  the cluster, or is told that the cluster is busy, no more are sent; nor once the page is
+  closed.
+- What wasn't deleted is said, each with why: beside the list, or in a card where it is more
+  than three.
+
+A row's menu is for what is selected in the list; a key is for the object that is open beside
+it, if one is.
+
+**Only a person can.** `Ways::change` takes a `Confirmed` for each object, which holds the change and the
 context that was reviewed. It is made in one place, by the answer to the question, and can't
-be copied: one yes is one request. Nothing that serves agents has a way to make one, and a
+be copied: a yes is one request for each object that the question named. Nothing that serves agents has a way to make one, and a
 test looks for that.
 
-| | Request, as `kubectl` makes it | Name typed |
+| | Request, as `kubectl` makes it | Name typed on production |
 |---|---|---|
 | Restart | strategic merge patch, `kubectl.kubernetes.io/restartedAt` on the template | no |
-| Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 on production |
-| Delete | DELETE, in the background, the object's own grace period | on production; a namespace; what deletes others with it: an Application, a Kustomization, a HelmRelease |
+| Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 |
+| Delete | DELETE, in the background, the object's own grace period | yes; of several, their number |
 
-`fieldManager` is `overterm`. What a namespace or a GitOps object takes with it is said for
-the worst case: it isn't counted in this version. An object that Argo CD deploys by its marks
-says that Argo CD may undo the change.
+`fieldManager` is `overterm`. What takes others with it isn't deleted before they are counted,
+and is greyed with that as the reason: a namespace, an Application, an ApplicationSet, a
+Kustomization, a HelmRelease, and a CustomResourceDefinition, which has every object of its
+kind go. An object that Argo CD deploys by its marks says that Argo CD may
+undo the change.
 
 The tests' server records each request with its method and body and refuses whatever a test
 didn't expect. The flags are tried with the `kubectl` that is installed against that server
