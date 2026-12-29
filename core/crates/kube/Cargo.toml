@@ -11,6 +11,8 @@ workspace = true
 
 [dependencies]
 futures.workspace = true
+# What a typed line runs.
+overterm-command-line = { path = "../command-line" }
 # One object, as somebody looks at it.
 overterm-kube-detail = { path = "../kube-detail" }
 # What Argo CD and Flux deploy, and which objects tell of it.

@@ -37,6 +37,7 @@ mod remembered;
 mod setting;
 mod switcher;
 mod terminal;
+mod typed;
 mod used;
 mod view;
 

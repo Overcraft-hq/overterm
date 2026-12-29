@@ -4101,6 +4101,18 @@ cluster, kind and namespaces it looks at.
   most ten. All of it is read only while such a column shows or sorts the list. What isn't known
   is a dash that says why, and is sorted last. *Not as in Swift*: without a Prometheus those
   four columns aren't there, instead of being dashes.
+- **A `kubectl` that somebody types is told where it goes**, if that is a context the
+  person marked as production: a word in its pane's bar (`kubernetes/src/typed.rs`). What
+  it goes to is read of the line by `overterm_kube::typed` — the context it names, the
+  kubeconfig it names, else the current context of the person's own files, which is a
+  "probably", since a shell may have a `KUBECONFIG` of its own and its environment isn't
+  read. The line is the shell's word for it; where the shell says none, and for what a
+  script or an agent starts, it is the program's words as the last reading of the computer
+  had them, and no reading is made for this. The files are looked at only while such a
+  line stands and only where a context is marked, so a `kubectx` elsewhere is followed. A
+  mark nobody understands, or settings that can't be read, is said as that. A pane opened
+  in a context says its own word, and gets this one beside it only where a line names
+  another.
 - **The Overview is made of rows** (`glance`; what they mean is `kube-rows`' `overview`): the
   pods by phase, the workloads, the nodes and the warnings, followed as a list is and only
   while it shows, all of them within the watches that one list may have. What it couldn't

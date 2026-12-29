@@ -36,6 +36,7 @@ use crate::numbers::Numbers;
 use crate::remembered::{self, Remembered};
 use crate::setting::Writes;
 use crate::terminal::Pinned;
+use crate::typed::Lines;
 
 /// `kubectl proxy` listens on a socket that only the person's own programs can open. The
 /// other way it has is a port, which any program on the computer could use, and any page in
@@ -198,6 +199,7 @@ pub struct Clusters {
     /// The contexts marked as production where a person said yes to reading Helm's records.
     pub reads_releases: HashSet<String>,
     pub terminals: Pinned,
+    pub(crate) lines: Lines,
     pub(crate) forwarded: forwards::All,
     reading: Option<Task<()>>,
     writing: Option<Task<()>>,
@@ -263,6 +265,7 @@ impl Clusters {
                 shown: HashSet::new(),
                 reads_releases: HashSet::new(),
                 terminals: Pinned::default(),
+                lines: Lines::default(),
                 forwarded: forwards::All::default(),
                 reading: None,
                 writing: None,
@@ -309,6 +312,7 @@ impl Clusters {
         }
         self.reading = None;
         self.read(cx);
+        self.looks_at_lines(cx);
         cx.notify();
     }
 

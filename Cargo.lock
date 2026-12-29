@@ -5212,6 +5212,7 @@ dependencies = [
  "overterm-import",
  "overterm-inbox",
  "overterm-info",
+ "overterm-kube",
  "overterm-kube-agents",
  "overterm-kubernetes",
  "overterm-layout",
@@ -6004,6 +6005,7 @@ version = "0.0.0"
 dependencies = [
  "futures",
  "mio",
+ "overterm-command-line",
  "overterm-kube-detail",
  "overterm-kube-fake",
  "overterm-kube-gitops",

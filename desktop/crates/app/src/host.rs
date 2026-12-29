@@ -59,7 +59,7 @@ use crate::editing::Editing;
 use crate::notices::Told;
 use crate::panes::Panes;
 use crate::session::Keeper;
-use crate::settings::{Changed, Settings};
+use crate::settings::{Changed, Marks, Settings};
 use crate::terraform::Pressed;
 
 /// How long a new shell is waited for: a home whose files take longer is slow every day.
@@ -129,7 +129,9 @@ impl Editing {
             }
         };
         let writes = self.terraforms.read(cx).writes().clone();
+        let folder = began.clone().or_else(|| self.home());
         writes.update(cx, |it, cx| it.follows(&pane, began, cx));
+        crate::lines::follow(&self.clusters, &pane, folder.unwrap_or_default(), cx);
         if let Some(tag) = tag {
             self.agents.update(cx, |it, cx| it.runs(&pane, tag.clone(), cx));
             self.panes.update(cx, |it, cx| it.enter(&pane, tag.clone(), cx));
@@ -457,6 +459,12 @@ impl Host for Editing {
         if let Some(it) = pinned {
             // Before all others: where there is no room, those give way.
             says.card = says.card.or_else(|| Some(it.word.clone()));
+            says.bar.insert(0, it);
+        }
+        let are_marks_read = self.settings.read(cx).marks() != Marks::NotRead;
+        let warns = self.clusters.read(cx).warns_of(terminal.entity_id(), are_marks_read);
+        if let Some(it) = warns {
+            says.card = says.card.filter(|_| it.is != WordIs::Warns).or(Some(it.word.clone()));
             says.bar.insert(0, it);
         }
         // The ports last, beside what the tab's mark says.

@@ -24,6 +24,7 @@ mod glance;
 mod helpers;
 mod host;
 mod kept;
+mod lines;
 mod links;
 mod menu_bar;
 mod named;

@@ -58,6 +58,7 @@ mod scale;
 mod setting;
 mod switcher;
 mod terminal;
+mod typed;
 mod used;
 
 /// The small cluster, with what a page wants besides.

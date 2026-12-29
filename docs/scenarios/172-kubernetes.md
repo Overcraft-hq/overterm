@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 118 · there otherwise 18 · missing 58 · not yet 8 · left out 3 · dropped 10
+Lines: there 119 · there otherwise 18 · missing 57 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -36,7 +36,7 @@ all three.
 | An app of marks isn't Healthy when nothing is known of its only workload | the same: `kube-gitops tests/apps.rs::what_is_unknown_is_said_and_what_failed_comes_first` |
 | A file of Overterm's own that can't be read is laid aside, never written over | the same: `kubernetes src/remembered.rs::bindings_that_cant_be_read_are_laid_aside`, `forwards::a_file_that_cant_be_read_is_said_and_laid_aside` |
 | An agent gets no leave to write where the entry isn't understood | no agent writes at all |
-| The warning on a pane's `kubectl` follows a `kubectx` | there is no such warning yet (`kubernetesPaneWarning`) |
+| The warning on a pane's `kubectl` follows a `kubectx` | the same: `kubernetes src/tests/typed.rs::a_plain_one_follows_the_current_context` |
 
 ## `kubernetes` — 2016 checks
 
@@ -163,7 +163,7 @@ all three.
 | `kubernetesCopyAndExport` | 11 | there | `k`, and the list as a file | `kubernetes src/kubectl.rs::a_line_goes_where_the_page_looks`, `switcher::a_list_is_exported_only_where_one_is`, `kube-rows tests/showing.rs::a_list_is_written_as_it_is_shown` |
 |  |  | missing | Copy Rows as TSV or CSV; the page's rows and commands in ⌘K | names and `kubectl`'s lines can be copied; ⌃⌘J finds the rows |
 | `kubernetesNewTaskPinned` | 11 | missing | New Task with a context | a preset's context is kept and said not to be used: `overterm-tasks tests/setup.rs` |
-| `kubernetesPaneWarning` | 14 | missing | a pane whose `kubectl` goes to production by its own words is said to | a pinned terminal's bar says where it goes; another's doesn't |
+| `kubernetesPaneWarning` | 14 | there | a pane whose `kubectl` goes to production by its own words, its files or the current context is said to; a pinned one says its own | `typed::a_line_that_names_a_marked_context_is_said`, `typed::a_plain_one_follows_the_current_context`, `typed::a_pane_of_a_context_says_only_its_own` |
 | `kubernetesSavedFilters` | 5 | missing | a filter kept by a name | a list keeps its filter while it shows |
 | `kubernetesSnippets` | 9 | missing | snippets filled from a row | snippets know nothing of a cluster |
 | `kubernetesTemplate` | 8 | missing | a new Deployment from a template | New is there, greyed |

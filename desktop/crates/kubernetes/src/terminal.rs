@@ -159,6 +159,10 @@ impl Clusters {
         self.terminals.of.get(&terminal).map(|it| it.pin.clone())
     }
 
+    pub(crate) fn is_pinned(&self, terminal: EntityId) -> bool {
+        self.terminals.of.contains_key(&terminal)
+    }
+
     /// The context that a terminal goes to, if that is marked as production now.
     pub fn production_of(&self, terminal: EntityId) -> Option<String> {
         let held = self.terminals.of.get(&terminal).filter(|it| it.stands == Stands::Goes)?;
