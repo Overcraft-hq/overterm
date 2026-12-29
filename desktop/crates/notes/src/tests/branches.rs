@@ -92,3 +92,17 @@ fn the_first_note_of_a_branch_is_known_as_it_is_made(cx: &mut TestAppContext) {
     stage.window(|it, window, cx| it.open_file(&file, window, cx));
     stage.until("it is said", |it| says(it).as_deref() == Some("Branch note — open it"));
 }
+
+/// For an agent that begins on the branch: from the text that is there now.
+#[gpui::test]
+fn a_branchs_note_has_a_brief(cx: &mut TestAppContext) {
+    let note = "---\nrepo: shop\n---\n# fix/tax\n\nWhy.\n\n## Brief\n\nRound half up.\n\n## Log\n";
+    let stage = stage(cx, &[(NOTE, note), ("Branches/shop/empty.md", "# empty\n")]);
+    let brief = |branch: &str| {
+        let brief = stage.hub.read_with(&stage.cx, |it, cx| it.brief("shop", branch, cx));
+        stage.cx.foreground_executor().block_test(brief)
+    };
+    assert_eq!(brief("fix/tax").as_deref(), Some("Round half up."));
+    assert_eq!(brief("empty"), None);
+    assert_eq!(brief("other"), None);
+}

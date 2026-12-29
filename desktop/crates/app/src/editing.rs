@@ -468,7 +468,9 @@ fn notes(
     notes.update(cx, |it, cx| it.set(wishes, cx));
     let told = notes.clone();
     cx.subscribe(settings, move |settings, Changed(keys), cx| {
-        if keys.iter().any(|key| key.starts_with("notes.")) {
+        let is_theirs =
+            |key: &str| key.starts_with("notes.") || key == "appearance.stripBranchNote";
+        if keys.iter().any(|key| is_theirs(key)) {
             let wishes = settings.read(cx).notes();
             told.update(cx, |it, cx| it.set(wishes, cx));
         }

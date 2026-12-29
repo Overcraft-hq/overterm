@@ -18,6 +18,7 @@ mod trying;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::Duration;
 
 use futures::StreamExt as _;
@@ -45,6 +46,9 @@ pub use known::{Does, Known, Measured, Read, Source, changed, show_comparison};
 
 /// Git isn't asked for each letter.
 const PAUSE: Duration = Duration::from_millis(200);
+
+/// What the note of a branch says to begin with, where there is one.
+pub type Briefs = Rc<dyn Fn(&str, &App) -> Task<Option<String>>>;
 
 /// What the sheet begins with.
 pub struct Offer {
@@ -134,6 +138,10 @@ pub struct NewTask {
     is_made: bool,
     scroll: ScrollHandle,
     looking: Task<()>,
+    briefs: Option<Briefs>,
+    /// What the typed branch's note says.
+    brief: Option<String>,
+    reading_brief: Task<()>,
     _listening: Vec<Subscription>,
 }
 
@@ -201,6 +209,9 @@ impl NewTask {
             is_made: false,
             scroll: ScrollHandle::new(),
             looking: Task::ready(()),
+            briefs: None,
+            brief: None,
+            reading_brief: Task::ready(()),
             _listening: listening,
         };
         this.apply(&theme, cx);
@@ -240,6 +251,9 @@ impl NewTask {
                 if field == self.base {
                     self.look_at_base(PAUSE, cx);
                 }
+                if field == self.branch {
+                    self.look_for_brief(cx);
+                }
                 cx.notify();
             }
             FieldEvent::Entered(_) if field == self.presets.name => self.keep_preset(cx),
@@ -261,6 +275,38 @@ impl NewTask {
 
     fn typed(&self, field: &Entity<Field>, cx: &App) -> String {
         field.read(cx).text().trim().to_owned()
+    }
+
+    pub fn set_briefs(&mut self, briefs: Briefs, cx: &mut Context<Self>) {
+        self.briefs = Some(briefs);
+        self.look_for_brief(cx);
+    }
+
+    /// Whether the branch has a note that says what to do.
+    fn look_for_brief(&mut self, cx: &mut Context<Self>) {
+        self.brief = None;
+        let (Some(briefs), branch) = (self.briefs.clone(), self.typed(&self.branch, cx)) else {
+            return;
+        };
+        self.reading_brief = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(PAUSE).await;
+            if branch.is_empty() {
+                return;
+            }
+            let brief = cx.update(|cx| briefs(&branch, cx)).await;
+            let _ = this.update(cx, |this, cx| {
+                this.brief = brief;
+                cx.notify();
+            });
+        });
+    }
+
+    /// The brief in the text's place, to be edited before it is sent.
+    fn take_brief(&mut self, cx: &mut Context<Self>) {
+        if let Some(brief) = self.brief.clone() {
+            self.text.update(cx, |it, cx| it.set_text(&brief, cx));
+            cx.notify();
+        }
     }
 
     /// Whether git knows it, and how far it is behind what it follows.

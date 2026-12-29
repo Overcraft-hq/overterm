@@ -11,6 +11,7 @@
 mod shown;
 
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -226,7 +227,14 @@ fn show(
     cx: &mut Context<Workspace>,
 ) {
     let theme = *workspace.theme();
+    let repository = offer.repository.file_name().unwrap_or_default().to_string_lossy();
+    // As a branch's note is named by it (`Checkouts`).
+    let repository = repository.strip_suffix(".git").unwrap_or(&repository).to_owned();
+    let notes = editing.notes.clone();
+    let briefs =
+        Rc::new(move |branch: &str, cx: &App| notes.read(cx).brief(&repository, branch, cx));
     let sheet = cx.new(|cx| NewTask::new(offer, theme, cx));
+    sheet.update(cx, |it, cx| it.set_briefs(briefs, cx));
     if preset.is_some() {
         sheet.update(cx, |it, cx| it.pick(preset.as_deref(), cx));
     }

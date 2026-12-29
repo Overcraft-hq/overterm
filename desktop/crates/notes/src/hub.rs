@@ -15,7 +15,7 @@ use overterm_notes::live::To;
 use overterm_notes::mention::{self, Mention};
 use overterm_notes::obsidian;
 use overterm_notes::undo::Kept;
-use overterm_notes::vault::Kind;
+use overterm_notes::vault::{Kind, Vault};
 use overterm_notes::work;
 use overterm_notes::yaml::Value;
 use overterm_platform::{Folder, Platform};
@@ -166,6 +166,18 @@ impl Notes {
             says: work::branch_mark(open.len()).into(),
             open,
             in_strip: self.wishes.in_strip,
+        })
+    }
+
+    /// What a branch's note says to an agent that begins on it: what is under its heading
+    /// "Brief", else all of it. As it is open, or on the disk; none where there is no note.
+    pub fn brief(&self, repository: &str, branch: &str, cx: &App) -> Task<Option<String>> {
+        let Some(book) = self.vault() else { return Task::ready(None) };
+        let (root, path) = (book.read(cx).root().to_owned(), work::branch_path(repository, branch));
+        let open = (self.open)(&root.join(&path), cx);
+        cx.background_executor().spawn(async move {
+            let text = open.or_else(|| Vault::new(root).read(&path).ok())?;
+            Some(work::brief(&text).to_owned()).filter(|it| !it.is_empty())
         })
     }
 

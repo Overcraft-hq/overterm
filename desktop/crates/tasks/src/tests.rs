@@ -359,3 +359,26 @@ fn it_goes_by_escape_and_by_its_button(cx: &mut TestAppContext) {
     stage.clicks("cancel");
     assert_eq!(stage.said.borrow().len(), 2);
 }
+
+/// What the branch's note says is offered while it isn't what is written already, and only
+/// for the branch that is typed.
+#[gpui::test]
+fn the_branchs_note_is_offered_as_what_to_do(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    let briefs = Rc::new(|branch: &str, _: &gpui::App| {
+        Task::ready((branch == "fix/tax").then(|| "Round half up".to_owned()))
+    });
+    stage.sheet.update(stage.cx, |it, cx| it.set_briefs(briefs, cx));
+    stage.cx.simulate_input("fix/tax");
+    stage.until("it is known", |it| it.brief.is_some());
+    let button = stage.cx.debug_bounds("from the note").expect("offered").center();
+    stage.cx.simulate_click(button, Modifiers::none());
+    stage.cx.run_until_parked();
+    let text = stage.sheet.read_with(stage.cx, |it, cx| it.text.read(cx).text().to_owned());
+    assert_eq!(text, "Round half up");
+    assert!(stage.cx.debug_bounds("from the note").is_none(), "it is there already");
+    let branch = stage.cx.debug_bounds("branch").expect("a field").center();
+    stage.cx.simulate_click(branch, Modifiers::none());
+    stage.cx.simulate_input("es");
+    stage.until("another branch has none", |it| it.brief.is_none());
+}

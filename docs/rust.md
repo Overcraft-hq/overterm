@@ -3373,6 +3373,9 @@ temporary folder. No test and no measurement opens a person's vault.
   (`Panel::branch_note`), so none of these knows a vault. For that the vault's `Branches`
   folder alone is read and followed (`Notes::branches`), as long as a tab in a checkout is in
   front, whatever panel is shown.
+- **New Task offers what the branch's note says** (`Notes::brief`): what is under its heading
+  “Brief”, or all of it without its title, once a branch is typed that has a note. It is put
+  into the text only as the person presses for it, to be edited before it is sent.
 - **An agent is asked about the note in front** (`about.rs`) as about anything else, by
   `Workspace::ask_agent`: its text as it is open, or what is selected of it, under the
   vault's path of it. The sheet shows all that would go before it does, what looks like a
