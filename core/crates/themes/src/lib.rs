@@ -15,6 +15,7 @@ pub mod file;
 pub mod gallery;
 pub mod import;
 pub mod theme;
+pub mod yours;
 
 pub use catalog::{Entry, POPULAR, Showing, Source};
 pub use color::ThemeColor;

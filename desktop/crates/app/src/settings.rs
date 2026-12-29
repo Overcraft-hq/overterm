@@ -789,6 +789,8 @@ pub struct Page {
     pub themes: Option<PathBuf>,
     /// Settings ▸ About's version and update.
     pub updates: Entity<crate::updates::Updates>,
+    /// Where a theme of the person's goes when deleted; an isolated run's own.
+    pub trash: overterm_platform::trash::Trash,
 }
 
 impl overterm_settings_page::Hands for Page {
@@ -814,6 +816,10 @@ impl overterm_settings_page::Hands for Page {
 
     fn themes_folder(&self, _: &App) -> Option<PathBuf> {
         self.themes.clone()
+    }
+
+    fn trash(&self, path: &Path, _: &App) -> Result<(), String> {
+        self.trash.put(path).map(drop).map_err(|it| it.to_string())
     }
 
     fn text(&self, which: overterm_settings_page::File, cx: &App) -> String {

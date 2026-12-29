@@ -3201,7 +3201,15 @@ and a follow of changes kept only while the page is on screen.
   the catalogue read beside the interface once the section is shown; filtered by
   name and Popular / Dark / Light / All; a press uses it, writing the dark or the
   light half while the terminal follows macOS; Back to the one before, this
-  session only (`ThemeHistory`).
+  session only (`ThemeHistory`). **Import…** (any number, the system's chooser)
+  writes an iTerm2 `.itermcolors` or a VS Code theme into the person's folder as a
+  Ghostty theme file under a free name and uses the last (`overterm_themes::yours`);
+  a card's ⋯ offers Duplicate and Edit… for any theme, Edit… and Delete… for one of
+  theirs. The editor, in the gallery's place: the name of a copy, the four wells
+  and the sixteen, each a colour typed as `#rrggbb`, the preview following; Save
+  writes only the colours' lines into the file as it stands (a copy of Ghostty's
+  starts from all its file says) and uses it. Delete… asks, then the file goes to
+  the Trash (`Hands::trash`; an isolated run's own).
 - **Keyboard Shortcuts** lists every command with its key now, on this system
   (`Ctrl+Shift+T` on Linux and Windows). A press on a key records the next press,
   taken before any binding or menu hears it (`intercept_keystrokes`): Esc leaves
@@ -3225,8 +3233,9 @@ and a follow of changes kept only while the page is on screen.
   the setting.
 - Not yet: Reset Section
   and Reset All, the held settings' history list, the agents' table, Accessibility's
-  follow-macOS rows, the font list's search, `overterm://settings/<key>` links, the
-  theme editor and import, and the `look::settings` scenario.
+  follow-macOS rows, the font list's search, `overterm://settings/<key>` links, a
+  theme dropped on the gallery, a colour picker beside the typed colour, and the
+  `look::settings` scenario.
 
 - **It asks as it opens, before it takes the keyboard**: which commands can be done
   is up to what has that. Until then nobody reads anything for it, and nothing

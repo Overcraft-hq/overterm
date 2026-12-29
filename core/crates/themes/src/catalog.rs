@@ -109,7 +109,7 @@ fn read_folder(folder: &Path) -> Vec<Entry> {
 }
 
 /// A file's text, if it is one, is text, and isn't larger than a theme is.
-fn read_bounded(path: &Path) -> Option<String> {
+pub(crate) fn read_bounded(path: &Path) -> Option<String> {
     let file = fs::File::open(path).ok()?;
     let meta = file.metadata().ok()?;
     if !meta.is_file() || meta.len() > MOST_BYTES {

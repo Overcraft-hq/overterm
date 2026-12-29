@@ -17,7 +17,8 @@ overterm-settings = { path = "../settings" }
 serde_json.workspace = true
 # iTerm2's `.itermcolors` is a property list: XML, binary or OpenStep's text.
 plist = { version = "1.10", default-features = false }
+# A theme written beside its place and moved over it: never half a file.
+tempfile.workspace = true
 
 [dev-dependencies]
 overterm-answers = { path = "../answers" }
-tempfile.workspace = true
