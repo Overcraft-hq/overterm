@@ -4,6 +4,7 @@
 use std::cell::Cell;
 
 use overterm_activity::beside::Sources;
+use overterm_activity::context::Forward;
 use overterm_activity::made::Done;
 use overterm_activity::policy::Verb;
 use overterm_activity::signal::Signal;
@@ -249,6 +250,31 @@ fn a_service_that_launchd_doesnt_know_is_a_program(cx: &mut TestAppContext) {
     it.rest();
     assert_eq!(it.sent(), terminated(&[1_500]));
     assert!(it.hands.typed.borrow().is_empty());
+}
+
+/// It would be started again, were its process stopped: whoever keeps it stops it.
+#[gpui::test]
+fn a_forward_is_stopped_by_who_started_it(cx: &mut TestAppContext) {
+    let mut it = desk(cx);
+    it.reads.readings.read_with(&it.cx, |it, _| {
+        let mut context = it.sampler().context().as_ref().clone();
+        let target = "svc/web".to_owned();
+        let forward = Forward { pid: Some(1_500), port: 8_181, target, tab: None, https: false };
+        context.forwards.push(forward);
+        it.sampler().set_context(context);
+    });
+    let kubectl = Program::new(1_500, 1, "kubectl").listens("127.0.0.1", 8_181);
+    assert_eq!(frees(&mut it, kubectl, "8181"), "Stop the forward to svc/web?");
+    it.answer("say no");
+    it.rest();
+    assert!(it.hands.stopped.borrow().is_empty());
+    it.cx.simulate_keystrokes("f");
+    it.question();
+    it.answer("say yes");
+    it.until(|it| !it.hands.stopped.borrow().is_empty());
+    it.rest();
+    assert_eq!(*it.hands.stopped.borrow(), [1_500]);
+    assert_eq!(it.sent(), []);
 }
 
 /// Its switch is in the system's settings, which open; nothing is changed.

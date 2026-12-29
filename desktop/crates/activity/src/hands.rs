@@ -33,6 +33,10 @@ pub trait Hands: 'static {
         window: &mut Window,
         cx: &mut Context<Workspace>,
     );
+
+    /// Stops the port forward of Overterm's own whose process that is, and doesn't start it
+    /// again. Whether there is one.
+    fn stop_forward(&self, pid: u32, cx: &mut App) -> bool;
 }
 
 /// A pane of any window's.

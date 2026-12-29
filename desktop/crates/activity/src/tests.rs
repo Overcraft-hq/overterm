@@ -118,11 +118,18 @@ pub struct Made {
     /// Of a terminal, by its entity.
     pub tags: Rc<RefCell<HashMap<EntityId, Arc<str>>>>,
     pub typed: Rc<RefCell<Vec<(String, bool)>>>,
+    /// The forwards, by their processes.
+    pub stopped: Rc<RefCell<Vec<u32>>>,
 }
 
 impl Made {
     pub fn of(signals: Signals) -> Self {
-        Self { signals: Arc::new(signals), tags: Rc::default(), typed: Rc::default() }
+        Self {
+            signals: Arc::new(signals),
+            tags: Rc::default(),
+            typed: Rc::default(),
+            stopped: Rc::default(),
+        }
     }
 
     pub fn over(computer: &Computer, context: &Context) -> Self {
@@ -150,6 +157,11 @@ impl Hands for Made {
         _: &mut gpui::Context<Workspace>,
     ) {
         self.typed.borrow_mut().push((line, is_run));
+    }
+
+    fn stop_forward(&self, pid: u32, _: &mut gpui::App) -> bool {
+        self.stopped.borrow_mut().push(pid);
+        true
     }
 }
 

@@ -4110,6 +4110,8 @@ cluster, kind and namespaces it looks at.
   - It changes no object, so a read-only context has it. The cluster is asked first whether the
     person may (`create pods/portforward`), and on production the person is, once a target.
   - It stops for good when the kubeconfig's context leads to another cluster or user.
+  - Activity names it as the port's owner, and Free there asks and stops the forward itself:
+    were only its process ended, it would be started again.
   - None is kept over a restart of the app. No agent can start one.
   - `kubectl port-forward` needs no unix socket, but whom to forward to is read through the
     proxy, so on Windows there is none until that can be reached.
