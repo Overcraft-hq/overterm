@@ -49,8 +49,10 @@ use crate::clusters::{Clusters, wall};
 use crate::command::{Command, Does, Named};
 use crate::detail::metrics::Charts;
 use crate::detail::{ChartLook, From, LogLook, Opened, WantedLog};
+use crate::editing::{self, Edit};
 use crate::gitops::{self, GitOps};
 use crate::glance::Glance;
+use crate::going::Going;
 use crate::helm::Helm;
 use crate::keys;
 use crate::kubectl;
@@ -155,9 +157,11 @@ pub struct Page {
     /// The switcher lies over the window and looks at the cluster by this page.
     is_held: bool,
     /// The context that was picked in this window.
-    wanted: Option<String>,
+    pub wanted: Option<String>,
     /// One that is looked for among the contexts, and what is still to say if it isn't there.
     sought: Option<(Finds, Option<String>)>,
+    /// Where somebody asked it to go, until it is known what the cluster serves.
+    pub going: Option<Going>,
     pub looks: Option<Looks>,
     /// What the page looks at, or looked at until its name came to lead elsewhere.
     followed: Option<Context>,
@@ -201,6 +205,10 @@ pub struct Page {
     /// What is checked for a question, or done after a yes. Whoever closes the page before
     /// that is sent has stopped it.
     pub changing: Option<Task<()>>,
+    /// The object whose text somebody edits. It outlives what the page looks at.
+    pub edit: Option<Edit>,
+    /// The one whose text is to be edited once it is read.
+    pub begins: Option<Place>,
 }
 
 impl Page {
@@ -224,6 +232,7 @@ impl Page {
         let finds = cx.new(|cx| Field::new("Find a kind", cx));
         let filters = cx.new(|cx| Field::new("Filter", cx));
         let log_filters = cx.new(|cx| Field::new("Filter the log", cx));
+        editing::known(cx.weak_entity(), cx);
         let own = cx.entity_id();
         // A window that is closed asks for nothing more.
         cx.on_release(move |this, cx| {
@@ -250,6 +259,7 @@ impl Page {
             is_held: false,
             wanted: None,
             sought: None,
+            going: None,
             looks: None,
             followed: None,
             kind: FIRST.into(),
@@ -279,6 +289,8 @@ impl Page {
             _hears,
             ages: None,
             changing: None,
+            edit: None,
+            begins: None,
         }
     }
 
@@ -291,6 +303,7 @@ impl Page {
         self.looked_at(was_looked_at, cx);
         if !is_shown {
             (self.over, self.ages, self.sought) = (None, None, None);
+            self.going = None;
             if let Some(looks) = &mut self.looks {
                 if !self.is_held {
                     looks.names = None;
@@ -562,6 +575,7 @@ impl Page {
             } else if kind.is_some() && kind.as_ref() != has {
                 self.follows(cx);
             }
+            self.arrive(cx);
             cx.notify();
         }
         if self.is_held {
@@ -643,6 +657,10 @@ impl Page {
         use overterm_kube_gitops::section::Of;
         match event {
             gitops::Event::Open(of) => {
+                let again = gitops::Event::Open(of.clone());
+                if self.holds(None, move |it, cx| it.gitops_said(&again, cx), cx) {
+                    return;
+                }
                 self.leave_detail(cx);
                 let Some(gitops) = self.gitops().cloned() else { return };
                 if let Of::App(key) = of {
@@ -683,7 +701,7 @@ impl Page {
 
     /// Shows something that is no list of a kind.
     fn show_apart(&mut self, shows: Shows, cx: &mut Cx<Self>) {
-        if self.shows == shows {
+        if self.shows == shows || self.holds(None, move |it, cx| it.show_apart(shows, cx), cx) {
             return;
         }
         self.shows = shows;
@@ -857,7 +875,12 @@ impl Page {
             self.say(format!("There is no context “{name}”."), cx);
             return;
         }
-        self.sought = None;
+        let is_another = self.looks.as_ref().is_none_or(|it| it.context.name != name);
+        let again = name.to_owned();
+        if is_another && self.holds(None, move |it, cx| it.pick_context(&again, cx), cx) {
+            return;
+        }
+        (self.sought, self.going) = (None, None);
         self.wanted = Some(name.to_owned());
         self.followed = None;
         self.clusters.update(cx, |it, cx| it.remember(|kept| kept.set_context(name), cx));
@@ -1128,6 +1151,7 @@ impl Page {
             self.color(field, cx);
         }
         self.color_charts(cx);
+        self.color_edit(cx);
         if let Some(glance) = self.looks.as_ref().and_then(|it| it.glance.as_ref()) {
             glance.update(cx, |it, cx| it.apply(theme, cx));
         }
@@ -1461,6 +1485,7 @@ impl Page {
             "+" => self.wants(Wish::Scale(Replicas::By(1)), window, cx),
             "-" => self.wants(Wish::Scale(Replicas::By(-1)), window, cx),
             "=" => self.open_scale(window, cx),
+            "y" => self.edit_chosen(cx),
             "⌫" => self.wants(Wish::Delete, window, cx),
             _ => match keys::find(sign).and_then(|key| key.why) {
                 Some(why) => self.say(why, cx),
@@ -1509,7 +1534,10 @@ impl Page {
         let dates = opened.and_then(|it| it.charts.as_ref()).into_iter().flat_map(Charts::fields);
         let fields = [&self.finds, &self.filters, &self.log.filters].into_iter();
         let mut fields = fields.chain(form).chain(dates);
-        let mut is_typing = || fields.any(|it| it.focus_handle(cx).is_focused(window));
+        let edit = self.edit.as_ref().map(|it| it.pane.focus_handle(cx));
+        let is_editing = edit.is_some_and(|it| it.contains_focused(window, cx));
+        let mut is_typing =
+            || is_editing || fields.any(|it| it.focus_handle(cx).is_focused(window));
         self.focus.is_focused(window)
             || (self.over.is_none()
                 && !matches!(key, "enter" | "space" | "tab")

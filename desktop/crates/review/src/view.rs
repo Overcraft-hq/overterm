@@ -12,6 +12,7 @@ use overterm_git::review::{ListRow, SplitRow};
 use overterm_git::status::{self, ChangedFile};
 use overterm_window::{ChromeTheme, Icon, button, color, icon, plain, push, status as tones, tip};
 
+use overterm_github::pull_request::Overall;
 use overterm_github::review::Event;
 
 use crate::page::{Laid, Phase, ReviewPage};
@@ -83,8 +84,83 @@ impl ReviewPage {
                     .child(self.title()),
             )
             .child(self.small().flex_1().min_w_0().truncate().child(self.subtitle()))
+            .children(self.pull_line())
             .child(self.small().child(format!("{count}  +{added} −{removed}")))
             .child(reload)
+    }
+
+    /// A pull request's head: who opened it, its state, where its checks stand.
+    fn pull_line(&self) -> Option<Div> {
+        let pull = self.pull.as_ref()?;
+        let theme = &self.theme;
+        let checks = &pull.summary.checks;
+        let (words, ink) = match checks.overall() {
+            Overall::None => ("no checks".to_owned(), theme.text3),
+            Overall::Passing => ("checks passing".to_owned(), theme.green_text),
+            Overall::Pending => (format!("{} checks pending", checks.pending), theme.orange_text),
+            Overall::Failing => (format!("{} checks failing", checks.failed), color(tones::FAILED)),
+        };
+        Some(
+            div()
+                .debug_selector(|| "the pull request's head".into())
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(6.0))
+                .text_size(px(11.0))
+                .child(div().text_color(theme.text2).child(format!(
+                    "{} · by {} · {}",
+                    pull.summary.title,
+                    pull.author,
+                    pull.summary.state.name()
+                )))
+                .child(icon(Icon::DISC, px(7.0), ink))
+                .child(div().text_color(ink).child(words)),
+        )
+    }
+
+    /// Under the diff while a reply is written: which thread, the words, Post.
+    fn replying(&self, cx: &Context<Self>) -> Option<Div> {
+        let thread = self.threads.get(self.replying?)?;
+        let theme = &self.theme;
+        let place = match thread.line {
+            Some(line) => format!("Reply on {}, line {line}", thread.path),
+            None => format!("Reply on {}", thread.path),
+        };
+        let field = div()
+            .flex_1()
+            .min_w_0()
+            .px(px(8.0))
+            .py(px(3.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(theme.menu_edge)
+            .bg(theme.term)
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(self.reply.clone());
+        let cancel = push("Cancel", false, theme).on_click(cx.listener(|this, _, window, cx| {
+            this.replying = None;
+            window.focus(&this.focus, cx);
+            cx.notify();
+        }));
+        let post = push(if self.is_posting() { "Posting…" } else { "Post Reply" }, true, theme)
+            .debug_selector(|| "Post Reply".into())
+            .on_click(cx.listener(|this, _, _, cx| this.post_reply(cx)));
+        Some(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(6.0))
+                .px(px(10.0))
+                .py(px(6.0))
+                .border_t_1()
+                .border_color(theme.divider)
+                .child(self.small().flex_none().child(place))
+                .child(field)
+                .child(cancel)
+                .child(post),
+        )
     }
 
     fn file_rows(
@@ -263,6 +339,25 @@ impl ReviewPage {
                 .child("Address This Thread")
                 .on_click(cx.listener(move |this, _, window, cx| this.address(thread, window, cx)))
         });
+        let reply = is_last.then(|| {
+            let selector = format!("reply {}", it.id);
+            div()
+                .id(("reply", at))
+                .debug_selector(move || selector.clone())
+                .role(Role::Button)
+                .flex_none()
+                .px(px(6.0))
+                .rounded(px(4.0))
+                .border_1()
+                .border_color(theme.menu_edge)
+                .text_size(px(10.0))
+                .cursor_pointer()
+                .tooltip(tip("Reply in the thread, as you, by your gh", theme))
+                .child("Reply")
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.start_reply(thread, window, cx);
+                }))
+        });
         div()
             .id(("comment", at))
             .h(px(HIGH))
@@ -278,6 +373,7 @@ impl ReviewPage {
             .child(
                 div().flex_1().min_w_0().truncate().text_color(theme.text2).child(first.to_owned()),
             )
+            .children(reply)
             .children(address)
             .into_any_element()
     }
@@ -548,6 +644,7 @@ impl Render for ReviewPage {
                     .min_h_0(),
             )
             .children(cut)
+            .children(self.replying(cx))
             .children(self.picking(cx))
             .children(self.kept(cx));
         div()
@@ -570,6 +667,7 @@ impl Render for ReviewPage {
             .text_color(theme.text)
             .text_size(px(12.0))
             .child(self.header(cx))
+            .children(self.section.as_ref().map(|it| it.view()))
             .child(div().flex().flex_1().min_h_0().child(list).child(diff))
     }
 }

@@ -108,25 +108,28 @@ impl Drawn {
     }
 
     fn keep(mut self, name: &str) {
-        for _ in 0..8 {
-            self.cx
-                .update_window(self.window, |_, window, cx| {
-                    window.refresh();
-                    window.draw(cx).clear(cx);
-                })
-                .unwrap();
-            self.cx.run_until_parked();
-            std::thread::sleep(Duration::from_millis(20));
-            self.cx.background_executor().advance_clock(Duration::from_millis(100));
-        }
-        let picture = self.cx.capture_screenshot(self.window).unwrap();
-        if let Some(folder) = std::env::var_os("OVERTERM_PICTURES") {
-            std::fs::create_dir_all(&folder).unwrap();
-            picture.save(Path::new(&folder).join(format!("{name}.png"))).unwrap();
-        }
-        let points: std::collections::HashSet<_> = picture.pixels().map(|it| it.0).collect();
-        assert!(points.len() > 20, "{name} is empty");
+        keep(&mut self.cx, self.window, name);
     }
+}
+
+fn keep(cx: &mut HeadlessAppContext, window: gpui::AnyWindowHandle, name: &str) {
+    for _ in 0..8 {
+        cx.update_window(window, |_, window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(20));
+        cx.background_executor().advance_clock(Duration::from_millis(100));
+    }
+    let picture = cx.capture_screenshot(window).unwrap();
+    if let Some(folder) = std::env::var_os("OVERTERM_PICTURES") {
+        std::fs::create_dir_all(&folder).unwrap();
+        picture.save(Path::new(&folder).join(format!("{name}.png"))).unwrap();
+    }
+    let points: std::collections::HashSet<_> = picture.pixels().map(|it| it.0).collect();
+    assert!(points.len() > 20, "{name} is empty");
 }
 
 #[test]
@@ -202,6 +205,83 @@ fn an_object() {
             });
         }
         drawn.keep(name);
+    }
+}
+
+/// The checkout's panel, as narrow as a sidebar.
+#[test]
+fn the_panel_of_a_checkout() {
+    use crate::rail::Rail;
+    use crate::rail::reading::Place;
+    use overterm_kube_gitops::binding::Binding;
+    use overterm_kube_gitops::checkout::Checkout;
+    use overterm_kube_gitops::manifests::{Guess, Manifests};
+
+    for (name, bound) in [
+        ("panel-unbound", None),
+        ("panel-bound", Some("fake-dev")),
+        ("panel-production", Some("fake-prod")),
+    ] {
+        let Some(mut cx) = headless() else { return };
+        cx.background_executor().allow_parking();
+        cx.update(|cx| {
+            overterm_fonts::register(|fonts| cx.text_system().add_fonts(fonts)).unwrap();
+        });
+        let fake = server();
+        super::rail::deployed(&fake);
+        let (clusters, _) = cx.update(|cx| made(&fake, options(), cx));
+        let checkout = "/work/fleet";
+        let binding = bound.map(|context| Binding {
+            checkout: checkout.into(),
+            context: context.into(),
+            namespace: if context == "fake-prod" { "payments" } else { "shop" }.into(),
+            release: None,
+            selector: None,
+            workloads: Vec::new(),
+        });
+        let guess = Guess {
+            namespaces: vec!["shop".into()],
+            from: "1 manifest".into(),
+            ..Guess::default()
+        };
+        let place = Place {
+            name: checkout.into(),
+            checkout: Checkout { root: checkout.into(), remotes: Vec::new(), branch: None },
+            manifests: Manifests::default(),
+            guess,
+            unlisted: None,
+        };
+        let made = Rc::new(RefCell::new(None));
+        let theirs = made.clone();
+        let processes = Processes::new(overterm_platform::process::warden::Guard::Nobody).unwrap();
+        let window = cx.open_window(size(px(300.), px(560.)), move |window, cx| {
+            let types: crate::Types = Rc::new(|_, _, _, _| {});
+            let nowhere = gpui::WeakEntity::new_invalid;
+            let page = cx.new(|cx| Page::new(clusters.clone(), nowhere(), types, window, cx));
+            let rail = cx.new(|cx| Rail::new(page, processes, nowhere(), cx));
+            rail.update(cx, |it, cx| it.stands_in(place, &theme(true), cx));
+            if let Some(binding) = binding {
+                clusters.update(cx, |it, cx| it.bindings_are(binding, cx));
+            }
+            theirs.replace(Some(rail.clone()));
+            rail
+        });
+        let (window, rail) = (window.unwrap().into(), made.borrow().clone().unwrap());
+        let start = Instant::now();
+        loop {
+            cx.background_executor().advance_clock(Duration::from_millis(50));
+            cx.run_until_parked();
+            let is_there = |it: &Rail, cx: &App| match bound {
+                Some(_) => !it.lines.workloads.is_empty() && !it.deploys.lines.is_empty(),
+                None => it.clusters.read(cx).is_read,
+            };
+            if cx.update(|cx| is_there(rail.read(cx), cx)) {
+                break;
+            }
+            assert!(start.elapsed() < Duration::from_secs(20), "it never came");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        keep(&mut cx, window, name);
     }
 }
 
@@ -483,4 +563,45 @@ fn those_that_werent_deleted() {
         cx.notify();
     });
     drawn.keep("left-dark");
+}
+
+/// Its text, then under it what somebody else changed, then what the server makes of it.
+#[test]
+fn a_text_that_is_edited() {
+    use overterm_kube_detail::yaml::edit::Now;
+
+    const CART: &str = "/apis/apps/v1/namespaces/shop/deployments/cart";
+    let serves = |fake: &Fake| {
+        fake.says(CART, Some(super::editing::cart("41", 3)));
+        super::changing::allows(fake, true);
+        fake.takes("PATCH", CART, |_| Some(super::editing::cart("41", 5)));
+    };
+    let Some(mut drawn) = Drawn::over(true, "fake-dev", options(), serves) else { return };
+    drawn.cx.update(overterm_editor::init);
+    drawn.update(|it, _, cx| {
+        let kind = overterm_kube_rows::kind::Kind::new("apps", "v1", "deployments", true);
+        let id = overterm_kube_rows::row::Id { namespace: Some("shop"), name: "cart" }.to_owned();
+        it.open_kind(&kind, &id, None, cx);
+        it.edit_chosen(cx);
+    });
+    drawn.until(|it, _| it.edit.is_some());
+    keep(&mut drawn.cx, drawn.window, "edit-text");
+    drawn.update(|it, window, cx| {
+        let pane = it.edit.as_ref().unwrap().pane.clone();
+        pane.update(cx, |it, cx| {
+            let text = it.text().to_string().replace("replicas: 3", "replicas: 5");
+            it.set_text(text, window, cx);
+        });
+    });
+    drawn.update(|it, _, cx| {
+        it.edit.as_mut().unwrap().buffer.now = Now::Moved("replicas: 4".into());
+        cx.notify();
+    });
+    keep(&mut drawn.cx, drawn.window, "edit-moved");
+    drawn.update(|it, window, cx| {
+        it.edit.as_mut().unwrap().buffer.now = Now::Same;
+        it.try_edit(false, window, cx);
+    });
+    drawn.until(|it, _| it.edit.as_ref().unwrap().tried.is_some());
+    keep(&mut drawn.cx, drawn.window, "edit-tried");
 }

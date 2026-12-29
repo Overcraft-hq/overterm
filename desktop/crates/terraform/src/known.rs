@@ -20,6 +20,8 @@ use overterm_terraform_run::session::Session;
 use overterm_terraform_run::{Asked, Finding, Runs, Terraform as Program};
 use serde::{Deserialize, Serialize};
 
+use crate::reviewing::Stamp;
+
 const STATES: &str = "terraform-states.json";
 
 /// Looks which terraforms run on this computer. `None` where nobody can tell. It may take a
@@ -56,6 +58,9 @@ pub(crate) struct Shared {
     pub judge: Judge,
     versions: Arc<Mutex<HashMap<PathBuf, Version>>>,
     pub looks: Looks,
+    /// What the checkout had in it as each plan was begun, by the plans' names. Not of those
+    /// that agents began.
+    stamps: Arc<Mutex<HashMap<String, Stamp>>>,
 }
 
 /// Which roots are production, for the panel, the questions and the tools of agents alike:
@@ -118,6 +123,7 @@ impl Terraform {
             },
             versions: Arc::default(),
             looks,
+            stamps: Arc::default(),
         };
         shared.say(known.marked, known.program);
         let runs = shared.runs.clone();
@@ -182,6 +188,10 @@ impl Shared {
     pub fn variable(&self, name: &str) -> Option<String> {
         let value = self.environment.get(name)?.to_string_lossy().into_owned();
         (!value.is_empty()).then_some(value)
+    }
+
+    pub fn stamps(&self) -> MutexGuard<'_, HashMap<String, Stamp>> {
+        lock(&self.stamps)
     }
 
     /// `None` without git, and where that has no answer.

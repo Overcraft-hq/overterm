@@ -5,6 +5,7 @@
 //! What the detail shows of an object goes through [`shown`]: an environment's values that
 //! look like passwords by their names are masked in it.
 
+pub mod edit;
 mod read;
 mod served;
 

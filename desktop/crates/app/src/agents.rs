@@ -8,6 +8,7 @@
 //!
 //! How one is started is in [`starts`].
 
+mod aside;
 mod clusters;
 mod computer;
 mod looking;

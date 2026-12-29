@@ -195,6 +195,8 @@ pub(crate) struct Scripted {
     pub opened: RefCell<Vec<Option<PathBuf>>>,
     /// The agents that were asked for, and where.
     pub agents: RefCell<Vec<(Agent, Option<PathBuf>)>>,
+    /// Which of those were to be isolated.
+    pub isolated: RefCell<Vec<bool>>,
     /// The words in panes' bars that were pressed.
     pub pressed: RefCell<Vec<(EntityId, Word)>>,
     /// The moments of the agents, and where they were.
@@ -236,6 +238,7 @@ impl Scripted {
             busy: RefCell::default(),
             opened: RefCell::default(),
             agents: RefCell::default(),
+            isolated: RefCell::default(),
             pressed: RefCell::default(),
             moments: RefCell::default(),
             fails: Cell::new(false),
@@ -280,11 +283,13 @@ impl Host for Scripted {
     fn new_agent(
         &self,
         agent: Agent,
+        is_isolated: bool,
         directory: Option<PathBuf>,
         window: &mut Window,
         cx: &mut App,
     ) -> Result<Entity<TerminalPane>, String> {
         self.agents.borrow_mut().push((agent, directory.clone()));
+        self.isolated.borrow_mut().push(is_isolated);
         self.terminal(directory, window, cx)
     }
 

@@ -132,6 +132,10 @@ impl Page {
 
     /// Opens one, and remembers where from.
     pub fn open_place(&mut self, place: Place, from: From, cx: &mut Cx<Self>) {
+        let again = place.clone();
+        if self.holds(Some(&place), move |it, cx| it.open_place(again, from, cx), cx) {
+            return;
+        }
         let Some(looks) = &mut self.looks else { return };
         match from {
             // One list's rows, one after the other, are one visit.
@@ -251,6 +255,7 @@ impl Page {
                 }
             }
         }
+        self.follow_edit(cx);
         self.pick_log(cx);
         if self.tab == Tab::Metrics {
             self.chart_again(cx);
@@ -333,6 +338,9 @@ impl Page {
             self.leave_detail(cx);
             return;
         }
+        if self.holds(None, Self::go_back, cx) {
+            return;
+        }
         let Some(looks) = &mut self.looks else { return };
         if let Some(place) = looks.visits.go_back().cloned() {
             self.show_place(place, cx);
@@ -347,6 +355,9 @@ impl Page {
     }
 
     pub fn go_forward(&mut self, cx: &mut Cx<Self>) {
+        if self.holds(None, Self::go_forward, cx) {
+            return;
+        }
         let Some(looks) = &mut self.looks else { return };
         if let Some(place) = looks.visits.go_forward().cloned() {
             self.show_place(place, cx);
@@ -364,6 +375,17 @@ impl Page {
 
     /// The same without a word to the keyboard.
     pub fn leave_detail(&mut self, cx: &mut Cx<Self>) -> bool {
+        if self.opened_detail().is_some()
+            && self.holds(
+                None,
+                |it, cx| {
+                    it.leave_detail(cx);
+                },
+                cx,
+            )
+        {
+            return true;
+        }
         let Some(looks) = self.looks.as_mut().filter(|it| it.opened.is_some()) else {
             return false;
         };

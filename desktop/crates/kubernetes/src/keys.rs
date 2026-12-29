@@ -67,7 +67,7 @@ pub const KEYS: &[Key] = &[
     not("D", "Drain a node", NO_WRITES),
     not("N", "New namespace", NO_WRITES),
     not("E", "Debug container", NO_WRITES),
-    not("y", "Edit the YAML", NO_WRITES),
+    key("y", "Edit the YAML — tried by the server, then asked"),
     key("⌫", "Delete what is selected — asked first"),
 ];
 
@@ -92,6 +92,7 @@ pub fn act(sign: &str) -> Option<Act> {
     match sign {
         "r" => Some(Act::Restart),
         "+" | "-" | "=" => Some(Act::Scale),
+        "y" => Some(Act::Apply),
         "⌫" => Some(Act::Delete),
         _ => None,
     }

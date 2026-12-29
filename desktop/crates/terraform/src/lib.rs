@@ -29,6 +29,8 @@
 //! | `every`, `every_page` | the roots of all checkouts that a tab is in, and the page that lists them |
 //! | `switcher` | the same over any tab, for the keys |
 //! | `hands` | what is done with one of those |
+//! | `reviewed`, `reviewed_page` | the roots that a review touches, over its files, and what is posted of their plans |
+//! | `reviewing` | what a review's plan is asked about by |
 //! | `asking` | its questions as the window asks them |
 
 mod around;
@@ -47,6 +49,9 @@ mod panel;
 mod plan;
 mod reading;
 mod results;
+mod reviewed;
+mod reviewed_page;
+mod reviewing;
 mod runs;
 mod state;
 mod switcher;
@@ -61,4 +66,5 @@ pub use every_page::{EVERY, EveryRoot};
 pub use known::{Judge, Known, Looks, Terraform};
 pub use panel::{ROOTS, Roots, TypeIn};
 pub use plan::{PLAN, Plans};
+pub use reviewed::{Reviewed, ReviewedRoots};
 pub use worktree::Preparing;

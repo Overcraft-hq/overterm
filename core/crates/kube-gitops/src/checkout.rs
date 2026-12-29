@@ -10,8 +10,10 @@
 //!   against the checkout's remotes, and the path looked up in it.
 //!
 //! Where no Application can be read, and only marks tell of Argo CD's apps:
-//! [`marked`].
+//! [`marked`]. All of it as lines: [`deploys`].
 
+pub mod bound;
+pub mod deploys;
 pub mod marked;
 
 use std::collections::HashSet;

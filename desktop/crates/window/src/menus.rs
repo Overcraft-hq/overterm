@@ -4,6 +4,7 @@
 use ghostty_config::{Action, CopyFormat};
 use gpui::{App, Context, Pixels, Point, Window, point, px};
 use overterm_agents::card::Agent;
+use overterm_agents::isolation;
 use overterm_field::edit;
 use overterm_layout::{Goes, Mark, Tab, TabId, grace_words};
 
@@ -243,6 +244,14 @@ impl Workspace {
             self.agent_line::<NewPiTab>(Agent::Pi, cx),
             self.agent_line::<NewGeminiTab>(Agent::Gemini, cx),
         ]);
+        // The others have no sandbox that one could be held by.
+        let held = Agent::ALL.into_iter().filter(|it| isolation::offered(*it).is_ok());
+        entries.push(Entry::Line);
+        entries.extend(held.map(|agent| {
+            let label = format!("New {} Tab, Isolated", agent.name());
+            Self::line(label, cx, move |it, window, cx| it.agent_tab(agent, true, window, cx))
+                .into()
+        }));
         let task = self.line_for::<NewTask>(false, cx, |it, window, cx| {
             it.host.clone().new_task(it, window, cx);
         });

@@ -16,6 +16,12 @@ pub trait Control: System {
 
     fn session(&self, pid: u32) -> Option<u32>;
 
+    /// This process: nothing is ever sent to it. A made-up computer has a number of
+    /// its own for it, or one of its programs could have the number of the test itself.
+    fn own(&self) -> u32 {
+        std::process::id()
+    }
+
     /// The group this process is in.
     fn own_group(&self) -> Option<u32>;
 

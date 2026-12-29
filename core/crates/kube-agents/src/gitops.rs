@@ -157,9 +157,9 @@ impl Agents {
         let wanted = Wanted { most, only_problems: call.flag("failing_only"), every };
         if call.flag("checkout") {
             return Err(ToolError::refused(
-                "checkout: true answers for the calling pane's checkout, and it isn't bound to a \
-                 context (bind it in the Kubernetes rail). Without checkout, k8s_gitops reads a \
-                 context's objects.",
+                "checkout: true answers for the calling pane's checkout, and what that is bound \
+                 to isn't given to agents yet. Without checkout, k8s_gitops reads a context's \
+                 objects.",
             ));
         }
 

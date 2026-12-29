@@ -68,6 +68,16 @@ impl Listing {
         listing.finish()
     }
 
+    /// With `paths` of Terraform's that aren't here, as another commit has them: a root that it
+    /// adds is one, of which nothing can be read.
+    #[must_use]
+    pub fn with<'p>(mut self, paths: impl IntoIterator<Item = &'p str>) -> Self {
+        let name = |path: &'p str| path.rsplit('/').next().unwrap_or(path);
+        let ours = paths.into_iter().filter(|path| is_terraforms(name(path)));
+        ours.for_each(|path| self.add(path));
+        self.finish()
+    }
+
     fn add(&mut self, path: &str) {
         let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
         if !is_passed(folder) {

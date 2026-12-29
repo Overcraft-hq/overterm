@@ -5221,9 +5221,11 @@ dependencies = [
  "overterm-menu-bar",
  "overterm-notes-view",
  "overterm-notify",
+ "overterm-overgit",
  "overterm-palette-view",
  "overterm-platform",
  "overterm-preview",
+ "overterm-pullrequests",
  "overterm-review",
  "overterm-runnables",
  "overterm-settings",
@@ -5362,6 +5364,7 @@ dependencies = [
  "gpui",
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
+ "overterm-agents",
  "overterm-answers",
  "overterm-field",
  "overterm-files",
@@ -6154,8 +6157,10 @@ dependencies = [
  "overterm-chart",
  "overterm-chart-view",
  "overterm-command-line",
+ "overterm-editor",
  "overterm-field",
  "overterm-fonts",
+ "overterm-git",
  "overterm-kube",
  "overterm-kube-agents",
  "overterm-kube-charts",
@@ -6165,12 +6170,14 @@ dependencies = [
  "overterm-kube-metrics",
  "overterm-kube-prometheus",
  "overterm-kube-rows",
+ "overterm-layout",
  "overterm-logs",
  "overterm-net",
  "overterm-platform",
  "overterm-resource-list",
  "overterm-search",
  "overterm-settings",
+ "overterm-syntax",
  "overterm-terminal",
  "overterm-window",
  "regex",
@@ -6381,6 +6388,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-overgit"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "overterm-field",
+ "overterm-git",
+ "overterm-github",
+ "overterm-layout",
+ "overterm-platform",
+ "overterm-window",
+]
+
+[[package]]
 name = "overterm-pages"
 version = "0.0.0"
 dependencies = [
@@ -6490,6 +6513,21 @@ dependencies = [
  "rayon",
  "tempfile",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-pullrequests"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "overterm-field",
+ "overterm-git",
+ "overterm-github",
+ "overterm-platform",
+ "overterm-window",
 ]
 
 [[package]]
@@ -6790,6 +6828,7 @@ dependencies = [
  "overterm-field",
  "overterm-fonts",
  "overterm-git",
+ "overterm-github",
  "overterm-layout",
  "overterm-platform",
  "overterm-resource-list",

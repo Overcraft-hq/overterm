@@ -30,7 +30,7 @@ pub fn has(fake: &Fake, uid: &str, version: &str, replicas: u32) {
     fake.says(SCALED, Some(Reply::json(200, text)));
 }
 
-fn allows(fake: &Fake, is_allowed: bool) {
+pub fn allows(fake: &Fake, is_allowed: bool) {
     let body = format!("{{\"status\": {{\"allowed\": {is_allowed}, \"reason\": \"ask acme\"}}}}");
     fake.takes("POST", REVIEWS, move |_| Some(Reply::json(201, body.clone())));
 }

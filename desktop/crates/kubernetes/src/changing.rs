@@ -10,8 +10,8 @@ use futures::future::FutureExt as _;
 use gpui::{Context as Cx, SharedString, Window};
 use overterm_kube::Context;
 use overterm_kube::change::{
-    Act, Asked, Change, MOST_REPLICAS, NO_NUMBER, NOT_COUNTED, Replicas, Several, Wish, named,
-    spoken, summed,
+    Act, Asked, Change, MOST_REPLICAS, NO_NUMBER, NOT_COUNTED, Outcome, Replicas, Several, Wish,
+    named, spoken, summed,
 };
 use overterm_kube_detail::object::Place;
 use overterm_kube_rows::discovery::Served;
@@ -57,7 +57,7 @@ fn in_context(context: &Context, at: &str) -> Confirmation {
 }
 
 impl Page {
-    fn served(&self, place: &Place) -> Option<&Served> {
+    pub fn served(&self, place: &Place) -> Option<&Served> {
         let discovery = self.looks.as_ref()?.discovery.as_ref()?;
         discovery.kinds().iter().find(|it| it.kind == place.kind)
     }
@@ -94,7 +94,7 @@ impl Page {
     }
 
     /// Whether `act` may be done to them, as far as it is known; it is said why not.
-    fn may(&mut self, act: Act, places: &[Place], cx: &mut Cx<Self>) -> bool {
+    pub fn may(&mut self, act: Act, places: &[Place], cx: &mut Cx<Self>) -> bool {
         let why = match self.changing {
             Some(_) => Some(BUSY.to_owned()),
             None => self.why_not(act, places, cx),
@@ -107,7 +107,7 @@ impl Page {
     }
 
     /// The same as [`Self::target`]; it is said why there is none.
-    fn meant(&mut self, act: Act, cx: &mut Cx<Self>) -> Option<Vec<Place>> {
+    pub fn meant(&mut self, act: Act, cx: &mut Cx<Self>) -> Option<Vec<Place>> {
         let why = match self.target() {
             Ok(places) => return Some(places),
             // Nothing else is listed there.
@@ -225,7 +225,7 @@ impl Page {
         }));
     }
 
-    fn asks_about(&mut self, several: Several, window: &mut Window, cx: &mut Cx<Self>) {
+    pub fn asks_about(&mut self, several: Several, window: &mut Window, cx: &mut Cx<Self>) {
         let Some(first) = several.asked.first() else { return };
         let is_there = self.is_shown
             && self.looks.as_ref().is_some_and(|it| it.context.name == first.context().name);
@@ -274,6 +274,18 @@ impl Page {
                     if place.is_pod() { " The pod stops after its grace period." } else { "" };
                 (format!("Delete {object}?"), vec![format!("{goes}{pod}")], "Delete")
             }
+            Change::Apply { forced } => {
+                let shown = self.edit.as_ref().and_then(|it| it.tried.as_ref());
+                let summed = shown.map(|it| it.summed()).unwrap_or_default();
+                (
+                    format!("Apply the edits to {object}?"),
+                    vec![format!(
+                        "Its lines change by {summed}, as its YAML tab shows. The server tried it \
+                         just now; if the object has changed since, nothing is done."
+                    )],
+                    if forced { "Take Over and Apply" } else { "Apply" },
+                )
+            }
             Change::Scale { from, to } => {
                 let goes = match to {
                     0 => "Every one of its pods stops.",
@@ -286,7 +298,9 @@ impl Page {
                 )
             }
         };
-        if asked.marked().is_argos() {
+        lines.extend(asked.tells().iter().cloned());
+        let is_applied = asked.change().act() == Act::Apply;
+        if asked.marked().is_argos() && !is_applied {
             lines.push(format!("Argo CD deploys it and may undo this: {APP}."));
         }
         lines.extend(asked.note().map(ToOwned::to_owned));
@@ -300,7 +314,8 @@ impl Page {
             lines: lines.into_iter().map(SharedString::from).collect(),
             typed: asked.wants_the_name().then(|| place.name.clone().into()),
             button: button.into(),
-            is_destructive: asked.change().is_grave(),
+            is_destructive: asked.change().is_grave()
+                || asked.change() == (Change::Apply { forced: true }),
             ..in_context(context, &at)
         }
     }
@@ -369,6 +384,8 @@ impl Page {
         let Some(context) = asked.first().map(|it| it.context().name.clone()) else { return };
         let places: Vec<_> = asked.iter().map(|it| it.place().clone()).collect();
         let many = places.len();
+        let applied = asked.first().filter(|it| it.change().act() == Act::Apply);
+        let applied = applied.map(|it| it.place().clone());
         self.say(format!("On its way: {}…", spoken_all(&places)), cx);
         let confirmed = asked.into_iter().map(|it| it.person_said_yes()).collect();
         // Somebody may have written another context meanwhile.
@@ -414,7 +431,13 @@ impl Page {
                         }
                     }
                     match told.await {
-                        Ok(became) => summed(&became, &context),
+                        Ok(became) => {
+                            let is_done = matches!(&became[..], [(_, Outcome::Done(_))]);
+                            if let Some(place) = applied.filter(|_| is_done) {
+                                let _ = this.update(cx, |it, cx| it.was_applied(&place, cx));
+                            }
+                            summed(&became, &context)
+                        }
                         Err(_) => (NOT_SAID.into(), Vec::new()),
                     }
                 }

@@ -12,6 +12,8 @@ use futures::channel::oneshot;
 use futures::future::{self, Either};
 use futures::lock::OwnedMutexGuard;
 use overterm_kube_detail::object::Place;
+use overterm_kube_detail::yaml::edit as yaml;
+use overterm_kube_gitops::tracking::Identity;
 use overterm_kube_rows::ask::Ask;
 use overterm_kube_rows::discovery::Served;
 use overterm_kube_rows::problem::{Answer as Whole, Problem, SignIn};
@@ -19,11 +21,13 @@ use overterm_kube_rows::slots::For;
 use overterm_kube_rows::status::Status;
 use overterm_net::{Error, Limits, Response};
 use overterm_platform::process::Cancel;
+use serde_json::Value;
 
 use super::{GivesUp, Stand, Way, Ways};
 use crate::change::{
-    Access, Act, Asked, CHANGED_CONTEXT, Change, Confirmed, GONE_CONTEXT, METADATA, May,
-    ONLY_METADATA, Object, Outcome, Request, SCALE, Several, Wish, said, spoken,
+    Access, Act, Asked, CHANGED_CONTEXT, Change, Confirmed, Edited, GONE_CONTEXT, METADATA,
+    Manifest, May, ONLY_METADATA, Object, Outcome, Request, SCALE, Several, Tried, Untried, Wish,
+    apply, cant_be_tried, conflicts, managers, said, spoken,
 };
 use crate::{Context, Only, told};
 
@@ -192,7 +196,8 @@ impl Ways {
                 Err(why) => return Err(format!("Couldn't read {}: {why}", spoken(&place))),
             };
             let change = wish.of(&place, &object)?;
-            Ok(Asked { context, since, place, change, object, note })
+            let (manifest, tells) = (Manifest::default(), Vec::new());
+            Ok(Asked { context, since, place, change, object, note, manifest, tells })
         }
     }
 
@@ -238,6 +243,8 @@ impl Ways {
                             change: Change::Delete,
                             object,
                             note: may.note(&access),
+                            manifest: Manifest::default(),
+                            tells: Vec::new(),
                         }),
                         Ok(None) => gone.push((*place).clone()),
                         Err(why) => return Err(format!("Couldn't read {}: {why}", spoken(place))),
@@ -249,6 +256,155 @@ impl Ways {
                 false => Ok(Several { asked, gone }),
             }
         }
+    }
+
+    /// Everything before the question whether a text is applied: whether it may be, whether the
+    /// object is still what the text was taken from, and what the server says would become of
+    /// it. Nothing is changed by that.
+    pub fn tries(
+        &self,
+        context: &Context,
+        served: &Served,
+        place: &Place,
+        edited: Edited,
+    ) -> impl Future<Output = Result<Tried, Untried>> + Send + 'static {
+        let (ways, context, place) = (self.clone(), context.clone(), place.clone());
+        let refused = Act::Apply.refused(served, &context);
+        let refused = refused.or_else(|| {
+            (served.kind != place.kind).then(|| "It isn't served any more.".to_owned())
+        });
+        let since = self.lock().rules.since(&context.name);
+        async move {
+            if let Some(why) = refused {
+                return Err(why.into());
+            }
+            ways.still(&context, since)?;
+            let access = Act::Apply.access(&place);
+            let may = ways.reviews(&context, &access, std::slice::from_ref(&place)).await.pop();
+            let note = match may {
+                Some(May::No(why)) => return Err(access.refused(&place, why.as_deref()).into()),
+                may => may.and_then(|it| it.note(&access)),
+            };
+            let (live, object) = ways.whole(&context, &place).await?;
+            if object.uid != edited.uid || yaml::text(&live)? != edited.base {
+                return Err(Untried::Moved);
+            }
+            let typed = yaml::manifest(&edited.typed, &live)?;
+            let mut asked = Asked {
+                context,
+                since,
+                place,
+                change: Change::Apply { forced: false },
+                object,
+                note,
+                manifest: Manifest(typed.to_string().into_bytes()),
+                tells: Vec::new(),
+            };
+            let (then, taken) = ways.dry(&mut asked).await?;
+            // Somebody took its name between the two.
+            if then["metadata"]["uid"].as_str() != Some(&*asked.object.uid) {
+                return Err(asked.replaced().into());
+            }
+            let place = &asked.place;
+            let on = Identity {
+                group: &place.kind.group,
+                kind: &place.title,
+                namespace: place.namespace.as_deref(),
+                name: &place.name,
+            };
+            let mut tells = managers(&live, &on);
+            if !taken.is_empty() {
+                tells.push(format!(
+                    "Other managers own what this changes: {}. It takes these over from them, and \
+                     they may set them back or refuse to go on.",
+                    taken.join(", ")
+                ));
+            }
+            let stays = yaml::stays(&live, &typed, &then);
+            if !stays.is_empty() {
+                tells.push(format!(
+                    "Taken out of the text, and there all the same, for another manager has it \
+                     too: {}.",
+                    stays.join(", ")
+                ));
+            }
+            asked.tells = tells;
+            Ok(Tried { lines: yaml::difference(&live, &then), asked })
+        }
+    }
+
+    /// What the server makes of it without doing it, by a way for that alone, and whose fields
+    /// it would take over: only then is the change a forced one.
+    async fn dry(&self, asked: &mut Asked) -> Result<(Value, Vec<String>), Untried> {
+        let context = asked.context.clone();
+        let path = asked.place.path();
+        let request = |asked: &Asked, forced| apply(path.clone(), &asked.manifest, forced, true);
+        let first = request(asked, false);
+        let way = self.alone(&context, Only::of(&first, &[])).await;
+        let way = way.map_err(|problem| problem.said(&context.name))?;
+        self.still(&context, asked.since)?;
+        let mut came = self.sends(way.as_ref(), &context, first, LONGEST_OBJECT).await;
+        let mut taken = Vec::new();
+        if let Came::Refused(status) = &came
+            && status.code == 409
+        {
+            taken = conflicts(status);
+            if !taken.is_empty() {
+                if context.is_as_production() {
+                    return Err(asked.conflicted(&taken).into());
+                }
+                asked.change = Change::Apply { forced: true };
+                self.still(&context, asked.since)?;
+                let forced = request(asked, true);
+                came = self.sends(way.as_ref(), &context, forced, LONGEST_OBJECT).await;
+            }
+        }
+        way.close();
+        let object = spoken(&asked.place);
+        let not = |why: String| Untried::Why(format!("Nothing was changed. {why}"));
+        match came {
+            Came::Success(body) => match serde_json::from_slice(&body) {
+                Ok(then) => Ok((then, taken)),
+                Err(_) => Err(not(format!("What would become of {object} can't be read."))),
+            },
+            Came::Refused(status) if cant_be_tried(&status) => Err(not(format!(
+                "Something that checks {object} can't be asked without doing it, so what the \
+                 edits would do can't be shown: {}.",
+                said(&status)
+            ))),
+            Came::Refused(status) if status.code == 409 && conflicts(&status).is_empty() => {
+                match status.message.contains("uid mismatch") {
+                    true => Err(asked.replaced().into()),
+                    false => Err(Untried::Moved),
+                }
+            }
+            Came::Refused(status) => Err(Untried::Why(asked.refused(&status))),
+            Came::NotSent(why) | Came::Lost(why) => {
+                Err(not(format!("The trial of the edits to {object} wasn't answered: {why}.")))
+            }
+        }
+    }
+
+    /// The object as it is, whole. Never one whose object is its values: whoever asks has
+    /// looked at that.
+    async fn whole(&self, context: &Context, place: &Place) -> Result<(Value, Object), String> {
+        let name = spoken(place);
+        let ask = Ask { path: place.path(), accept: "application/json" };
+        let answer = self.get_at_most(LONGEST_OBJECT, context, For::Asked, ask).await;
+        let answer =
+            answer.map_err(|why| format!("Couldn't read {name}: {}", why.said(&context.name)))?;
+        match answer.code {
+            200..300 => {}
+            404 => return Err(format!("{name} isn't there any more: nothing to apply.")),
+            code => {
+                let retry = answer.retry_after.as_deref();
+                let status = Status::of_answer(code, retry, &answer.body);
+                return Err(format!("Couldn't read {name}: {}.", said(&status)));
+            }
+        }
+        let object = Object::read(&answer.body, place).map(|it| Object { scale: None, ..it });
+        let live = serde_json::from_slice::<Value>(&answer.body).ok();
+        live.zip(object).ok_or_else(|| format!("The answer doesn't say which object {name} is."))
     }
 
     /// Waits for its turn and opens the way for what a person said yes to, one object or
@@ -333,7 +489,8 @@ impl Ways {
             // Who doesn't answer isn't asked fifty times.
             let (Ok(way), None) = (&way, &unsaid) else { break };
             let asks = some.iter().map(async |at| {
-                match self.sends(way.as_ref(), context, access.review(&places[*at]), true).await {
+                match self.sends(way.as_ref(), context, access.review(&places[*at]), LONGEST).await
+                {
                     Came::Success(body) => May::read(&body),
                     Came::Refused(status) => May::Unsaid(said(&status)),
                     Came::NotSent(why) | Came::Lost(why) => May::Unsaid(why),
@@ -417,11 +574,12 @@ impl Ways {
         opened
     }
 
-    /// Sends it, once. Of a success the body is read only where somebody wants it: it may be
-    /// a Secret.
-    async fn sends(&self, way: &dyn Way, context: &Context, request: Request, reads: bool) -> Came {
+    /// Sends it, once. Of a success the body is read only where somebody wants it, and at most
+    /// so much of it: it may be a Secret.
+    async fn sends(&self, way: &dyn Way, context: &Context, request: Request, most: usize) -> Came {
+        let reads = most > 0;
         let given_up = GivesUp(overterm_net::Cancel::new());
-        let limits = Limits { body: LONGEST, timeout: UNANSWERED };
+        let limits = Limits { body: LONGEST.max(most), timeout: UNANSWERED };
         let transport = self.0.net.transport(way.address(), told::HOST).limits(limits);
         let path = match request.query {
             "" => request.path,
@@ -440,9 +598,10 @@ impl Ways {
         let is_success = (200..300).contains(&status);
         let mut body = Vec::new();
         if reads || !is_success {
+            let longest = if is_success { most } else { LONGEST };
             let until = self.now() + A_WHILE;
             let rest = async {
-                while body.len() < LONGEST
+                while body.len() < longest
                     && let Some(Ok(bytes)) = stream.next().await
                 {
                     body.extend_from_slice(&bytes);
@@ -520,7 +679,7 @@ impl Changing {
                 became.push((asked.place, Outcome::Left(ends.clone())));
                 continue;
             };
-            let came = ways.sends(way.as_ref(), &asked.context, request, false).await;
+            let came = ways.sends(way.as_ref(), &asked.context, request, 0).await;
             let ended = match &came {
                 Came::Success(_) => None,
                 Came::Refused(status) if status.code == 429 => Some("The cluster is busy."),
@@ -566,4 +725,4 @@ impl Ways {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

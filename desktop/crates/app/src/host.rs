@@ -33,15 +33,17 @@ use overterm_field::here;
 use overterm_files::{FILES, Files};
 use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, Shown, TabInfo};
-use overterm_kubernetes::{KUBERNETES, Kubernetes, Typed};
+use overterm_kubernetes::{KUBERNETES, KUBERNETES_RAIL, Kubernetes, KubernetesRail, Typed};
 use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
 use overterm_notes_view::{NOTES, NotesPanel};
+use overterm_overgit::{OVERGIT, Overgit};
 use overterm_platform::Folder;
+use overterm_pullrequests::{PULL_REQUEST, PullRequests};
 use overterm_review::{REVIEW, Review};
 use overterm_settings_page::SETTINGS;
 use overterm_tasks_view::COMPARISON;
 use overterm_terminal::{Named, TerminalPane, TerminalSettings};
-use overterm_terraform_view::{EVERY, EveryRoot, PLAN, Plans, ROOTS, Roots};
+use overterm_terraform_view::{EVERY, EveryRoot, PLAN, Plans, ROOTS, ReviewedRoots, Roots};
 use overterm_usage_view::{Page as UsagePage, USAGE};
 use overterm_window::{
     About, Corner, Entry, Front, Host, Item, Left, MenuItem, Moment, Panel, Recalled, Row, Says,
@@ -63,14 +65,16 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 26] = [
+pub static PANELS: [&About; 29] = [
     &SETTINGS,
     &FILES,
+    &OVERGIT,
     &TAB_LIST,
     &NOTES,
     &SESSIONS,
     &INBOX,
     &CHANGES,
+    &PULL_REQUEST,
     &CHECKPOINTS,
     &REVIEW,
     &AGENTS,
@@ -78,6 +82,7 @@ pub static PANELS: [&About; 26] = [
     &ACTIVITY,
     &DISK,
     &KUBERNETES,
+    &KUBERNETES_RAIL,
     &DOCKER,
     &DOCKER_RAIL,
     &DOCKER_SLOT,
@@ -132,12 +137,13 @@ impl Host for Editing {
     fn new_agent(
         &self,
         agent: Agent,
+        is_isolated: bool,
         directory: Option<PathBuf>,
         window: &mut Window,
         cx: &mut App,
     ) -> Result<Entity<TerminalPane>, String> {
         let pane = self.terminal(directory, window, cx)?;
-        self.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, false, cx));
+        self.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, is_isolated, cx));
         Ok(pane)
     }
 
@@ -233,6 +239,26 @@ impl Host for Editing {
         let changes = Changes::new(&self.launch.platform, &self.launch.processes, window, cx);
         changes.mark(&files, cx);
         let review = Review::new(&self.launch.platform, &self.launch.processes, window, cx);
+        let pull_requests =
+            PullRequests::new(&self.launch.platform, &self.launch.processes, window, cx);
+        let reviews = review.clone();
+        pull_requests.on_review(
+            move |root, number, window, cx| {
+                reviews.open(root, overterm_git::review::Source::PullRequest(number), window, cx);
+            },
+            cx,
+        );
+        let overgit = Overgit::new(&self.launch.platform, &self.launch.processes, window, cx);
+        let pulls = pull_requests.clone();
+        overgit.on_pull_request(move |number, window, cx| pulls.show(number, window, cx), cx);
+        let reviews = review.clone();
+        overgit.on_review(
+            move |root, sha, window, cx| {
+                let source = overterm_git::review::Source::Commits { from: sha.clone(), to: sha };
+                reviews.open(root, source, window, cx);
+            },
+            cx,
+        );
         let records = Rc::new(crate::records::Shown(self.records.clone()));
         let checkpoints = Checkpoints::new(records, cx);
         let shown = Rc::new(crate::tasks::Shown(self.clone()));
@@ -260,6 +286,7 @@ impl Host for Editing {
                 }
             });
         let kubernetes = Kubernetes::new(self.clusters.clone(), types, window, cx);
+        let kubernetes_rail = KubernetesRail::new(&kubernetes, &self.launch.processes, cx);
         let home = self.launch.platform.folders().path(Folder::Home).to_owned();
         let types: overterm_docker_page::Types = Rc::new(move |workspace, typed, window, cx| {
             let folder = typed.folder.unwrap_or_else(|| home.clone());
@@ -303,6 +330,9 @@ impl Host for Editing {
         );
         let roots = Roots::new(&self.terraform, &plans, &self.launch.platform, types, cx);
         let every = EveryRoot::new(&self.terraform, &roots, window, cx);
+        let (platform, processes) = (&self.launch.platform, &self.launch.processes);
+        let touched = ReviewedRoots::new(&self.terraform, &roots, platform, processes, cx);
+        let review = review.with_section(Rc::new(crate::terraform::InReview(touched)), cx);
         let settings = self.settings.clone();
         let wishes = move |cx: &App| settings.read(cx).browser();
         // An isolated run keeps its pages' data in memory: never the person's.
@@ -318,11 +348,13 @@ impl Host for Editing {
         vec![
             Rc::new(settings),
             Rc::new(files),
+            Rc::new(overgit),
             Rc::new(TabList::new(cx)),
             Rc::new(notes),
             Rc::new(sessions),
             Rc::new(Inbox::showing(left_behind, cx)),
             Rc::new(changes),
+            Rc::new(pull_requests),
             Rc::new(checkpoints),
             Rc::new(review),
             Rc::new(agents),
@@ -330,6 +362,7 @@ impl Host for Editing {
             Rc::new(activity),
             Rc::new(disk),
             Rc::new(kubernetes),
+            Rc::new(kubernetes_rail),
             Rc::new(docker),
             Rc::new(docker_rail),
             Rc::new(docker_slot),
