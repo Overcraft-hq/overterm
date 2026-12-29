@@ -11,6 +11,7 @@ use overterm_git::program::{Git, answer};
 use overterm_git::review::{self, Source};
 use overterm_git::status::{self, ChangedFile, Kind};
 use overterm_github::program::{self as gh, Gh};
+use overterm_github::pull_request::ReviewThread;
 use overterm_platform::process::{Environment, Exit, Processes, Runner};
 
 /// git's empty tree: what is compared with before a first commit.
@@ -47,6 +48,37 @@ impl Loader {
         Some(Self { git, gh, runner: Runner::new(processes, 4), changes })
     }
 
+    /// With this gh in place of the one found: a test's stand-in.
+    pub fn with_gh(mut self, gh: Gh) -> Self {
+        self.gh = Some(gh);
+        self
+    }
+
+    fn gh(&self) -> Result<&Gh, String> {
+        self.gh.as_ref().ok_or_else(|| "GitHub's gh isn't installed.".into())
+    }
+
+    /// A pull request's review threads, by file then line; none where gh
+    /// can't say — not worth failing the review for.
+    pub async fn threads(&self, root: &Path, number: i64) -> Vec<ReviewThread> {
+        let Ok(gh) = self.gh() else { return Vec::new() };
+        let path = format!("repos/{{owner}}/{{repo}}/pulls/{number}/comments");
+        let arguments = ["api".into(), path, "--paginate".into()];
+        let said = gh::answer(gh.start(&self.runner, root, &arguments).await);
+        said.ok().and_then(|it| ReviewThread::parse(it.as_bytes()).ok()).unwrap_or_default()
+    }
+
+    /// The comments and the decision posted as one review: `body` is
+    /// `overterm_github::review::request`'s. Posted as the person, by their gh.
+    pub async fn post(&self, root: &Path, number: i64, body: String) -> Result<(), String> {
+        let gh = self.gh()?;
+        let path = format!("repos/{{owner}}/{{repo}}/pulls/{number}/reviews");
+        let arguments =
+            ["api".into(), path, "--method".into(), "POST".into(), "--input".into(), "-".into()];
+        let run = gh.read(root, &arguments).input(body.into_bytes());
+        gh::answer(self.runner.run(run).await).map(|_| ()).map_err(|error| error.to_string())
+    }
+
     async fn run(&self, root: &Path, arguments: &[&str]) -> Result<String, String> {
         let ended = self.runner.run(self.git.read(root, arguments)).await;
         answer(arguments, ended).map(|it| it.text).map_err(|error| first_line(&error.to_string()))
@@ -68,7 +100,7 @@ impl Loader {
         let mut loaded = Loaded::default();
         let files = match source {
             Source::PullRequest(number) => {
-                let gh = self.gh.as_ref().ok_or("GitHub's gh isn't installed.")?;
+                let gh = self.gh()?;
                 let arguments =
                     ["pr".into(), "diff".into(), number.to_string(), "--color=never".into()];
                 let said = gh::answer(gh.start(&self.runner, root, &arguments).await);

@@ -2691,9 +2691,23 @@ into files, its rows side by side, its file list and filter are `overterm-git`'s
   the next not viewed —, `/` the filter (words of the path, `is:viewed`,
   `is:unviewed`; Return or Esc give the keyboard back).
 
-Still to come: the pull request's header and its review threads, comments posted as
-one review, lines picked and notes to the checkout's agent, unified layout, the
-dividers dragged and kept, `?`'s sheet, agents' `ui_open_review`.
+- **Lines picked**: a press on a line's number, ⇧ to stretch it; ⌘C copies them, Esc
+  lets go. What is typed under them is a note (Add Note, or Return), every file's
+  kept in order and handed as one brief to an agent of the checkout through Ask an
+  Agent's sheet (`Workspace::ask_agent`; `overterm_github::review::brief`: the
+  lines fenced and scrubbed as data, the person's words the instructions).
+- **A pull request's threads** (`gh api …/pulls/N/comments --paginate`) are drawn
+  under their lines, a row a comment, the whole of it over the row; Address This
+  Thread hands one to an agent, their words said to be data. Add Comment keeps a
+  comment on the picked lines where GitHub would anchor it (or says why not: one
+  hunk); Comment, Approve or Request Changes asks first (who, what, which pull
+  request) and posts them all at once as the person, by their gh (`gh api
+  …/pulls/N/reviews --method POST --input -`, the body Swift's to the byte), then
+  reads the threads again. The tests' gh is a stand-in that records what is posted.
+
+Still to come: the pull request's header (title, author, checks), replies to a
+thread, unified layout, the dividers dragged and kept, `?`'s sheet, agents'
+`ui_open_review`.
 
 ### What it costs
 

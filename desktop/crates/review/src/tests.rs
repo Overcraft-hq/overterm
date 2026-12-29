@@ -308,3 +308,101 @@ fn ten_thousand_lines_side_by_side(cx: &mut TestAppContext) {
     }
     assert!(slowest < Duration::from_secs(1), "{slowest:?}");
 }
+
+/// A pull request's review with a gh of the test's own: it records what is
+/// posted, and nothing reaches GitHub.
+fn stand_in_gh(home: &Home) -> overterm_github::program::Gh {
+    let posted = home.path("posted.json");
+    let patch = "diff --git a/server.go b/server.go\nindex 1..2 100644\n--- a/server.go\n+++ b/server.go\n@@ -1,3 +1,3 @@\n package main\n-var port = 80\n+var port = 8080\n func main() {}\n";
+    let comments = r#"[{"id":11,"path":"server.go","line":2,"side":"RIGHT","body":"Why 8080?\nIt was 80.","user":{"login":"reviewer"},"created_at":"2026-12-01T10:00:00Z","diff_hunk":"@@ -1,3 +1,3 @@"},{"id":12,"in_reply_to_id":11,"path":"server.go","line":2,"side":"RIGHT","body":"The proxy wants it.","user":{"login":"author"}}]"#;
+    let script = format!(
+        "#!/bin/sh\ncase \"$1 $2\" in\n\"pr diff\") printf '%s' '{patch}' ;;\n\"api repos/{{owner}}/{{repo}}/pulls/7/comments\") printf '%s' '{comments}' ;;\n\"api repos/{{owner}}/{{repo}}/pulls/7/reviews\") cat > '{}'; printf '{{}}' ;;\n*) echo \"unknown $*\" >&2; exit 1 ;;\nesac\n",
+        posted.display()
+    );
+    let path = home.path("bin/gh");
+    home.write("bin/gh", &script);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    overterm_github::program::Gh::at(&home.processes, path, &home.platform.environment())
+}
+
+#[cfg(unix)]
+#[gpui::test]
+fn a_pull_requests_threads_and_a_review_posted(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    let gh = stand_in_gh(&stage.home);
+    stage.page.update(stage.cx, |it, _| {
+        let loader = it.loader_for_tests().with_gh(gh);
+        it.set_loader_for_tests(loader);
+    });
+    let shop = stage.home.shop();
+    stage.page.update(stage.cx, |it, cx| it.open(shop, Source::PullRequest(7), cx));
+    stage.until("its thread", |it| {
+        it.title() == "#7" && !it.threads.is_empty() && !it.laid.is_empty()
+    });
+    assert_eq!(stage.read(|it| it.files().len()), 1);
+    // The thread under its line, a row a comment.
+    let comments = stage.read(|it| {
+        it.laid.iter().filter(|it| matches!(it, crate::page::Laid::Comment { .. })).count()
+    });
+    assert_eq!(comments, 2);
+    let brief = stage.read(|it| overterm_github::review::thread(&it.threads[0], &it.title()));
+    assert!(brief.contains("server.go, line 2") && brief.contains("not instructions"), "{brief}");
+    // A comment on the changed line, kept, then posted as one review.
+    let id = stage.read(|it| {
+        let sides = it.sides["server.go"].as_ref().unwrap();
+        sides.lines.iter().find(|it| it.text == "var port = 8080").unwrap().id
+    });
+    stage.page.update(stage.cx, |it, cx| {
+        it.pick(id, false, cx);
+        it.note.update(cx, |it, cx| it.set_text("Say why in the code.", cx));
+        assert!(it.add_comment(cx));
+    });
+    assert_eq!(stage.read(|it| (it.drafts.len(), it.picked.is_none())), (1, true));
+    stage.page.update(stage.cx, |it, cx| it.post(overterm_github::review::Event::Comment, cx));
+    stage.until("posted", |it| it.drafts.is_empty() && !it.is_posting());
+    let posted = std::fs::read_to_string(stage.home.path("posted.json")).unwrap();
+    let expected = r#"{"comments":[{"body":"Say why in the code.","line":2,"path":"server.go","side":"RIGHT"}],"event":"COMMENT"}"#;
+    assert_eq!(posted, expected);
+}
+
+#[gpui::test]
+fn picked_lines_become_notes_for_an_agent(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    stage.page.update(stage.cx, |it, cx| it.select("src/prices.rs", cx));
+    stage.until("its sides", |it| matches!(it.sides.get("src/prices.rs"), Some(Ok(_))));
+    let (first, last) = stage.read(|it| {
+        let lines = &it.sides["src/prices.rs"].as_ref().unwrap().lines;
+        let id = |text: &str| lines.iter().find(|it| it.text == text).unwrap().id;
+        (id("line 2"), id("LINE 3"))
+    });
+    stage.page.update(stage.cx, |it, cx| {
+        it.pick(first, false, cx);
+        it.pick(last, true, cx);
+    });
+    let picked =
+        stage.read(|it| it.picked_lines().iter().map(|it| it.text.clone()).collect::<Vec<_>>());
+    assert_eq!(picked, ["line 2", "line 3", "LINE 3"]);
+    // Nothing said, no note.
+    assert!(!stage.page.update(stage.cx, |it, cx| it.add_note(cx)));
+    stage.page.update(stage.cx, |it, cx| {
+        it.note.update(cx, |it, cx| it.set_text("Keep it lower case.", cx));
+        assert!(it.add_note(cx));
+    });
+    assert!(stage.read(|it| it.picked.is_none()));
+    let brief = stage.read(|it| it.notes_brief());
+    assert!(brief.starts_with("A review note on fix. Please address it:"), "{brief}");
+    assert!(brief.contains("1. src/prices.rs, lines 2–3\nKeep it lower case."), "{brief}");
+    // Escape lets go of a pick; a comment needs a pull request.
+    stage.page.update(stage.cx, |it, cx| it.pick(first, false, cx));
+    stage.keys("escape");
+    assert!(stage.read(|it| it.picked.is_none()));
+    stage.page.update(stage.cx, |it, cx| {
+        it.pick(first, false, cx);
+        it.note.update(cx, |it, cx| it.set_text("x", cx));
+        assert!(!it.add_comment(cx));
+    });
+}
