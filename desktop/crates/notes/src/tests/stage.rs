@@ -243,11 +243,12 @@ impl Stage {
     }
 
     /// What is in front, by the vault's path.
+    /// By its path in the vault, which has a `/` on every system.
     pub fn front(&mut self) -> Option<String> {
         let top = self.top().canonicalize().unwrap();
         let file = self.window(|it, _, cx| it.front_item().map(|it| it.file(cx)))?;
         let file = file.canonicalize().unwrap_or(file);
-        Some(file.strip_prefix(top).ok()?.to_string_lossy().into_owned())
+        Some(file.strip_prefix(top).ok()?.to_string_lossy().replace('\\', "/"))
     }
 
     /// The file in front has something in it that isn't on the disk.
