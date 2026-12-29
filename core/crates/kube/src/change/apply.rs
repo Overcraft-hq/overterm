@@ -10,7 +10,7 @@ use std::fmt;
 
 use overterm_kube_detail::history::compare::Line;
 use overterm_kube_gitops::object::Role;
-use overterm_kube_gitops::owner::Marks;
+use overterm_kube_gitops::owner::{Marks, Owner};
 use overterm_kube_gitops::tracking::Identity;
 use overterm_kube_rows::status::Status;
 use overterm_masking as masking;
@@ -118,6 +118,21 @@ pub(crate) fn cant_be_tried(status: &Status) -> bool {
 /// Who else sets this object's fields, and what becomes of a change to it.
 pub(crate) fn managers(live: &Value, on: &Identity) -> Vec<String> {
     let metadata = &live["metadata"];
+    let mut said = deployers(metadata, on);
+    let owners = metadata["ownerReferences"].as_array().into_iter().flatten();
+    for owner in owners.filter(|it| it["controller"] == true) {
+        let of = |field: &str| masking::excerpt(owner[field].as_str().unwrap_or("?"), 253);
+        said.push(format!(
+            "{} {} controls it, and may set this back or replace it.",
+            of("kind"),
+            of("name")
+        ));
+    }
+    said
+}
+
+/// By whom an object of that `metadata` is deployed, and the Helm release that it is of.
+fn owners(metadata: &Value, on: &Identity) -> (Vec<Owner>, Option<String>) {
     let label = |key: &str| metadata["labels"][key].as_str();
     let annotation = |key: &str| metadata["annotations"][key].as_str();
     let release = annotation("meta.helm.sh/release-name");
@@ -133,6 +148,23 @@ pub(crate) fn managers(live: &Value, on: &Identity) -> Vec<String> {
     };
     let owners = marks.owners(on);
     let is_flux_helm = owners.iter().any(|it| it.role == Role::HelmRelease);
+    let release = release.filter(|_| !is_flux_helm).map(|it| masking::excerpt(it, 100));
+    (owners, release)
+}
+
+/// The one that deploys it, for sure: `Argo CD (application argocd/cart)`.
+pub(super) fn deployed_by(metadata: &Value, on: &Identity) -> Option<String> {
+    let (owners, release) = owners(metadata, on);
+    let owner = owners.iter().find(|it| it.is_certain()).map(|owner| match owner.role {
+        Role::Application => format!("Argo CD ({owner})"),
+        _ => format!("Flux ({owner})"),
+    });
+    owner.or_else(|| release.map(|it| format!("Helm (release {it})")))
+}
+
+/// Who else deploys it, and what becomes of a change to it.
+pub(super) fn deployers(metadata: &Value, on: &Identity) -> Vec<String> {
+    let (owners, release) = owners(metadata, on);
     let mut said: Vec<_> = owners
         .iter()
         .map(|owner| match owner.role {
@@ -152,21 +184,9 @@ pub(crate) fn managers(live: &Value, on: &Identity) -> Vec<String> {
             ),
         })
         .collect();
-    if let Some(release) = release.filter(|_| !is_flux_helm) {
-        let release = masking::excerpt(release, 100);
-        said.push(format!(
-            "Helm installed it (release {release}): its next upgrade may set this back."
-        ));
-    }
-    let owners = metadata["ownerReferences"].as_array().into_iter().flatten();
-    for owner in owners.filter(|it| it["controller"] == true) {
-        let of = |field: &str| masking::excerpt(owner[field].as_str().unwrap_or("?"), 253);
-        said.push(format!(
-            "{} {} controls it, and may set this back or replace it.",
-            of("kind"),
-            of("name")
-        ));
-    }
+    said.extend(release.map(|release| {
+        format!("Helm installed it (release {release}): its next upgrade may set this back.")
+    }));
     said
 }
 

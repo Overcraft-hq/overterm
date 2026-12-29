@@ -9,6 +9,7 @@ pub mod apart;
 
 use std::rc::Rc;
 
+use futures::future::FutureExt as _;
 use gpui::{
     AnyElement, App, Context as Cx, Entity, Focusable, Global, Hsla, SharedString, Subscription,
     Task, UniformListScrollHandle, WeakEntity, Window, WindowId, div, prelude::*, px, uniform_list,
@@ -30,7 +31,7 @@ use crate::detail::view::{alone, bar, wrong};
 use crate::detail::{From, history, text};
 use crate::docs;
 use crate::explain::Explained;
-use crate::page::Page;
+use crate::page::{Page, Shows};
 
 const NOTHING: &str = "Nothing is changed in the text.";
 const UNDER: &str = "The object changed on the server under your edits.";
@@ -38,10 +39,13 @@ const FIRST: &str = "The object changed on the server under your edits: say firs
                      go on with.";
 const MOVED: &str = "The object changed on the server meanwhile, and nothing was changed. How it \
                      is now is being read.";
+const MADE: &str = "It is made as it was applied. What was typed since isn't in it: edit the object \
+                    itself for that.";
 const LOST: &str = "They are in this window's memory only: no file has them, and no cluster.";
 
 pub struct Edit {
     pub context: Context,
+    /// One that is to be made has no name but in its text.
     pub place: Place,
     pub pane: Entity<EditorPane>,
     pub buffer: Buffer,
@@ -97,6 +101,19 @@ impl Edit {
             && self.context.is_same_way(context)
     }
 
+    /// Whether it is the text of an object that isn't there yet.
+    pub fn is_new(&self) -> bool {
+        self.place.name.is_empty()
+    }
+
+    /// What closing it would lose.
+    fn is_lost(&self) -> String {
+        match self.is_new() {
+            true => format!("the text of a new {}", self.place.title),
+            false => format!("the edits to {}", spoken(&self.place)),
+        }
+    }
+
     fn typed(&self, cx: &App) -> String {
         self.pane.read(cx).text().to_string()
     }
@@ -131,7 +148,7 @@ fn losses(going: &Going, cx: &App) -> Option<Losses> {
     let edits = pages.filter_map(|page| {
         let it = page.read(cx);
         let edit = it.edit.as_ref().filter(|edit| edit.is_changed && goes(it.own.window_id()))?;
-        let of = format!("{} in {}", spoken(&edit.place), edit.context.name);
+        let of = format!("{} in {}", edit.is_lost(), edit.context.name);
         Some((format!("kubernetes-edit:{}", page.entity_id()), edit.changes, of))
     });
     let edits: Vec<_> = edits.collect();
@@ -140,7 +157,7 @@ fn losses(going: &Going, cx: &App) -> Option<Losses> {
         let of: Vec<_> =
             edits.into_iter().filter(|it| new.contains(&it.0)).map(|it| it.2).collect();
         (!of.is_empty()).then(|| Losing {
-            title: format!("Discard the edits to {}?", of.join(", ")),
+            title: format!("Discard {}?", of.join(", ")),
             detail: LOST.into(),
             answers: vec![("Discard".into(), Then::Goes), ("Keep Editing".into(), Then::Stays)],
             is_destructive: true,
@@ -175,6 +192,14 @@ impl Page {
         self.edit.as_ref().filter(|it| it.is_of(context, place))
     }
 
+    /// The text of an object that is to be made, where it shows: in the detail's place.
+    pub fn new_here(&self) -> Option<&Edit> {
+        let context = &self.looks.as_ref()?.context;
+        let is_here = self.shows == Shows::List && self.opened_detail().is_none();
+        let edit = self.edit.as_ref().filter(|it| is_here && it.is_new())?;
+        edit.is_of(context, &edit.place).then_some(edit)
+    }
+
     /// Whether `then`, which leaves the object that is edited for `to`, waits: a person is
     /// asked first, and it is done once they let go of what they typed.
     pub fn holds(
@@ -193,7 +218,7 @@ impl Page {
             return false;
         }
         let asks = Confirmation {
-            title: format!("Discard the edits to {}?", spoken(&edit.place)).into(),
+            title: format!("Discard {}?", edit.is_lost()).into(),
             scope: Some(edit.context.name.clone().into()),
             lines: vec![LOST.into()],
             button: "Discard".into(),
@@ -222,7 +247,7 @@ impl Page {
     }
 
     /// Done once what goes on now is over, for that may have the window.
-    fn in_window(
+    pub fn in_window(
         &self,
         does: impl FnOnce(&mut Self, &mut Window, &mut Cx<Self>) + 'static,
         cx: &mut Cx<Self>,
@@ -296,7 +321,10 @@ impl Page {
     fn begin(&mut self, buffer: Buffer, place: Place, window: &mut Window, cx: &mut Cx<Self>) {
         let Some(context) = self.looks.as_ref().map(|it| it.context.clone()) else { return };
         let options = Options {
-            name: format!("The YAML of {}", spoken(&place)).into(),
+            name: match &*place.name {
+                "" => format!("The YAML of a new {}", place.title).into(),
+                _ => format!("The YAML of {}", spoken(&place)).into(),
+            },
             language: Language::named("yaml"),
             tab_width: 2,
             knower: Some(docs::knower(&self.clusters, &context)),
@@ -333,6 +361,14 @@ impl Page {
         self.mark_edit(cx);
         self.focus_edit(window, cx);
         cx.notify();
+    }
+
+    /// A new object's text, to be typed in: nothing is sent before it is tried.
+    pub fn edit_new(&mut self, place: Place, text: String, window: &mut Window, cx: &mut Cx<Self>) {
+        self.begin(Buffer::of_new(text), place, window, cx);
+        if let Some(edit) = self.new_here() {
+            window.focus(&edit.pane.focus_handle(cx), cx);
+        }
     }
 
     fn focus_edit(&mut self, window: &mut Window, cx: &mut Cx<Self>) {
@@ -410,11 +446,11 @@ impl Page {
     /// Has the server say what would become of the object, and shows that; with `asks`, the
     /// person is asked then whether it is to be done.
     pub fn try_edit(&mut self, asks: bool, window: &mut Window, cx: &mut Cx<Self>) {
-        let Some(edit) = self.edit_here() else { return };
+        let Some(edit) = self.edit_here().or_else(|| self.new_here()) else { return };
         let (place, typed) = (edit.place.clone(), edit.typed(cx));
         let why = match &edit.buffer.now {
             _ if edit.buffer.awaits() => Some("What was applied is being read again."),
-            Now::Same if typed == edit.buffer.base() => Some(NOTHING),
+            Now::Same if typed == edit.buffer.base() && !edit.is_new() => Some(NOTHING),
             Now::Same => None,
             Now::Moved(_) => Some(FIRST),
             Now::Replaced => Some("Another object has its name by now: these edits aren't its."),
@@ -434,9 +470,16 @@ impl Page {
         let ways = self.clusters.read(cx).ways().cloned();
         let (Some(looks), Some(ways)) = (&self.looks, ways) else { return };
         let Some(served) = self.served(&place) else { return };
-        let tries = ways.tries(&looks.context, served, &place, edited);
+        let (tries, what) = if place.name.is_empty() {
+            let namespace = place.namespace.as_deref().unwrap_or_default();
+            let tries = ways.tries_new(&looks.context, served, namespace, edited.typed);
+            (tries.boxed(), format!("the new {}", place.title))
+        } else {
+            let tries = ways.tries(&looks.context, served, &place, edited);
+            (tries.boxed(), format!("the edits to {}", spoken(&place)))
+        };
         let tries = cx.background_executor().spawn(tries);
-        self.say(format!("Trying the edits to {}: nothing is changed by it…", spoken(&place)), cx);
+        self.say(format!("Trying {what}: nothing is changed by it…"), cx);
         if let Some(edit) = &mut self.edit {
             (edit.sent, edit.tried, edit.why) = (typed, None, None);
         }
@@ -458,7 +501,7 @@ impl Page {
     ) {
         cx.notify();
         let has_moved = matches!(tried, Err(Untried::Moved));
-        let is_here = self.edit_here().is_some();
+        let is_here = self.edit_here().or_else(|| self.new_here()).is_some();
         let Some(edit) = self.edit.as_mut().filter(|_| is_here) else { return };
         if edit.typed(cx) != edit.sent {
             return self.say("The text changed while it was tried: try it again.", cx);
@@ -484,12 +527,33 @@ impl Page {
 
     /// The cluster took what was sent.
     pub fn was_applied(&mut self, place: &Place, cx: &mut Cx<Self>) {
+        if self.edit.as_ref().is_some_and(Edit::is_new) {
+            return self.was_made(place, cx);
+        }
         let Some(edit) = self.edit.as_mut().filter(|it| it.place == *place) else { return };
         let typed = edit.typed(cx);
         let text = edit.buffer.applied(&edit.sent, &typed);
         (edit.tried, edit.why) = (None, None);
         edit.weigh(cx);
         self.goes_on_with(text, cx);
+    }
+
+    /// The new object is there: its text goes, and it is shown itself.
+    fn was_made(&mut self, place: &Place, cx: &mut Cx<Self>) {
+        let is_here = self.new_here().is_some();
+        let Some(edit) = self.edit.as_mut().filter(|it| it.place.kind == place.kind) else {
+            return;
+        };
+        if edit.typed(cx) != edit.sent {
+            (edit.tried, edit.why) = (None, Some(MADE.into()));
+            return cx.notify();
+        }
+        self.edit = None;
+        if is_here && self.is_shown {
+            self.open_place(place.clone(), From::List, cx);
+            let focus = self.focus.clone();
+            self.in_window(move |_, window, cx| window.focus(&focus, cx), cx);
+        }
     }
 
     // How it looks.
@@ -509,6 +573,7 @@ impl Page {
         let says = match &edit.tried {
             Some(it) if it.is_none() => "The server would change nothing".to_owned(),
             Some(it) => format!("{} · not applied yet", it.summed()),
+            None if edit.is_new() => "In memory only · nothing is made yet".to_owned(),
             None => "In memory only · secrets masked".to_owned(),
         };
         let says = div().flex_1().min_w_0().truncate().child(says);
@@ -519,17 +584,20 @@ impl Page {
                         edit.tried = None;
                     }
                     this.focus_edit(window, cx);
+                    if let Some(edit) = this.new_here() {
+                        window.focus(&edit.pane.focus_handle(cx), cx);
+                    }
                     cx.notify();
                 }))
             }
             None => button("Diff", false)
                 .on_click(cx.listener(|this, _, window, cx| this.try_edit(false, window, cx))),
         };
-        let applies = button("Apply…", edit.is_changed)
+        let applies = button("Apply…", edit.is_changed || edit.is_new())
             .on_click(cx.listener(|this, _, window, cx| this.try_edit(true, window, cx)));
         let stops = button("Stop Editing", false)
             .on_click(cx.listener(|this, _, _, cx| this.stop_editing(cx)));
-        let aside = (!self.has_text_apart).then(|| {
+        let aside = (!self.has_text_apart && !edit.is_new()).then(|| {
             button("Beside the Terminal", false)
                 .on_click(cx.listener(|this, _, _, cx| this.turn_text(true, cx)))
         });

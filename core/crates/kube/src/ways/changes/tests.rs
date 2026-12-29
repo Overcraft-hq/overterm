@@ -21,9 +21,13 @@ const CART: &str = "/apis/apps/v1/namespaces/shop/deployments/cart";
 
 /// What the server says of itself, with nobody between.
 pub(crate) fn served(resource: &str) -> Served {
+    served_by(overterm_kube_fake::api::acme_with_jobs(), resource)
+}
+
+pub(crate) fn served_by(api: overterm_kube_fake::api::Api, resource: &str) -> Served {
     use overterm_kube_rows::cluster::Cluster;
     use overterm_kube_rows::wire::{Heard, Now, Step};
-    let (api, mut cluster) = (overterm_kube_fake::api::acme_with_jobs(), Cluster::new(1));
+    let mut cluster = Cluster::new(1);
     let now = Now { since: Duration::ZERO, clock: 0 };
     let discovery: Discovery = loop {
         if let Some(found) = cluster.discovery() {
@@ -128,7 +132,8 @@ impl Shop {
             self.0.fake.takes("DELETE", &pod(name).path(), |_| Some(Reply::json(200, "{}")));
         }
         let places = names.iter().map(|it| pod(it)).collect();
-        block_on(self.0.ways.asks_of_several(self.0.context("shop"), &served("pods"), places))
+        let (context, pods) = (self.0.context("shop"), served("pods"));
+        block_on(self.0.ways.asks_of_several(context, Wish::Delete, &pods, places))
     }
 
     fn changing(&self, several: Several) -> Result<Changing, String> {
@@ -671,6 +676,53 @@ fn one_that_is_refused_doesnt_keep_the_others() {
     assert_eq!(shop.deleted(), ["a", "b", "c"]);
 }
 
+/// Each by its own uid, and one that is another by now keeps nobody else.
+#[test]
+fn several_are_restarted_each_by_its_own_uid() {
+    let shop = Shop::new();
+    let of = |name: &str| Place { name: name.into(), ..cart() };
+    for name in ["cart", "desk", "till"] {
+        let text = format!(
+            "{{\"metadata\": {{\"name\": \"{name}\", \"namespace\": \"shop\", \"uid\": \
+             \"u-{name}\"}}}}"
+        );
+        shop.0.fake.says(&of(name).path(), Some(Reply::json(200, text)));
+        let another = "metadata.uid: Invalid value: field is immutable";
+        shop.0.fake.takes("PATCH", &of(name).path(), move |_| {
+            Some(match name {
+                "desk" => status(422, another, "metadata.uid"),
+                _ => Reply::json(200, "{}"),
+            })
+        });
+    }
+    let places = ["cart", "desk", "gone", "till"].map(of).to_vec();
+    let (context, served) = (shop.0.context("shop"), served("deployments"));
+    let asks = shop.0.ways.asks_of_several(context, Wish::Restart, &served, places.clone());
+    let several = block_on(asks).unwrap();
+    assert_eq!((several.asked.len(), &several.gone[..]), (3, &places[2..3]));
+    assert!(!several.wants_the_number());
+    assert_eq!(shop.sent_changes(), 0, "nobody has said yes");
+    let became = block_on(shop.changing(several).unwrap().goes(|_| true));
+    let (line, others) = summed(Act::Restart, &became, "shop");
+    assert_eq!(line, "Restarted 2 of 3 deployments in shop.");
+    let [why] = &others[..] else { panic!("{others:?}") };
+    assert!(why.starts_with("deployment shop/desk was replaced meanwhile"), "{why}");
+    let sent: Vec<_> = shop.sent().into_iter().filter(|it| it.method == "PATCH").collect();
+    assert_eq!(sent.len(), 3);
+    for (sent, name) in sent.iter().zip(["cart", "desk", "till"]) {
+        let body = String::from_utf8_lossy(&sent.body);
+        assert!(sent.path.starts_with(&of(name).path()), "{}", sent.path);
+        assert!(body.contains(&format!("\"uid\":\"u-{name}\"")), "{body}");
+    }
+    // Nothing else is done to several.
+    for wish in [to(2), Wish::Pause] {
+        let asks = shop.0.ways.asks_of_several(context, wish, &served, places.clone());
+        let word = wish.act().word();
+        let no = format!("Several are selected: {word} is for one at a time.");
+        assert_eq!(block_on(asks).unwrap_err(), no);
+    }
+}
+
 /// Nobody knows what the one that wasn't answered did, or why: the others stay.
 #[test]
 fn after_one_that_isnt_answered_no_other_is_sent() {
@@ -757,7 +809,10 @@ fn what_wasnt_asked_together_isnt_done_together() {
     let shop = Shop::new();
     let restarts = [shop.asks().unwrap(), shop.asks().unwrap()];
     let several = Several { asked: restarts.into(), gone: Vec::new() };
-    assert!(shop.changing(several).is_err());
+    assert_eq!(
+        shop.changing(several).err().unwrap(),
+        "The same object is among them twice: nothing was changed."
+    );
     let restart = shop.asks().unwrap();
     let mut several = shop.asks_of(&["a"], &["a"]).unwrap();
     several.asked.push(restart);

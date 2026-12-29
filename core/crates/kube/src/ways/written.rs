@@ -115,6 +115,56 @@ impl Ways {
         }
     }
 
+    /// The same of a text that makes one object of the kind that is `served`, where there is
+    /// none of its name: one that is there is left as it is, and said.
+    pub fn tries_new(
+        &self,
+        context: &Context,
+        served: &Served,
+        namespace: &str,
+        text: String,
+    ) -> impl Future<Output = Result<Tried, Untried>> + Send + 'static {
+        let (ways, context, namespace) = (self.clone(), context.clone(), namespace.to_owned());
+        let refused = Act::Apply.refused(served, &context);
+        let (kind, title) = (served.kind.clone(), served.name.clone());
+        async move {
+            if let Some(why) = refused {
+                return Err(why.into());
+            }
+            let all = objects(&text)?;
+            let is_one = |it: &Written| it.kind.group == kind.group && it.kind.kind == title;
+            let [one] = &all[..] else {
+                return Err(format!("The text has to be one {title}, and no more than one.").into());
+            };
+            if !is_one(one) {
+                let is = &one.kind.kind;
+                return Err(format!("The text is a {is}: only a {title} is made here.").into());
+            }
+            let namespace = one.namespace.as_deref().unwrap_or(&namespace).to_owned();
+            let place = Place::new(kind, &title, Some(&namespace), &one.name);
+            let object = spoken(&place);
+            let is_there = || {
+                let why = "is there already, and isn't touched: give this one another name.";
+                Untried::Why(format!("{object} {why}"))
+            };
+            match ways.look(&context, &place).await {
+                Ok(None) => {}
+                Ok(Some(_)) => return Err(is_there()),
+                Err(why) => {
+                    let why = format!("Whether {object} is there already couldn't be read: {why}");
+                    return Err(why.into());
+                }
+            }
+            let trial = ways.tries_all(&context, &namespace, text).await?.pop();
+            match trial.map(|it| it.fate) {
+                Some(Fate::Tried(it)) if it.asked.is_new() => Ok(*it),
+                Some(Fate::Tried(_)) => Err(is_there()),
+                Some(Fate::Failed(why) | Fate::Left(why) | Fate::Waits(why)) => Err(why.into()),
+                None => Err("Nobody knows what would become of it.".to_owned().into()),
+            }
+        }
+    }
+
     /// Which kind each is there, and where it goes.
     async fn places(
         &self,
@@ -265,6 +315,7 @@ impl Ways {
                 makes: None,
                 tells: Vec::new(),
                 text,
+                resized: Vec::new(),
             };
             asked.push((at, one, live));
         }

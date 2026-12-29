@@ -8,6 +8,7 @@ use serde_json::json;
 use super::*;
 use crate::change::{Outcome, REVIEWS, summed};
 use crate::settings::{Class, ContextSettings};
+use crate::ways::changes::tests::served;
 use crate::ways::tests::{ALL, World, contexts_set};
 
 const CART: &str = "/apis/apps/v1/namespaces/shop/deployments/cart";
@@ -196,6 +197,61 @@ fn one_that_somebody_made_meanwhile_ends_it() {
     let why = shop.applies(trials).unwrap_err();
     assert!(why.starts_with("deployment shop/desk was made meanwhile"), "{why}");
     assert_eq!(shop.patches().len(), 2, "only the trials");
+}
+
+#[test]
+fn a_new_one_is_made_where_none_of_its_name_is() {
+    let shop = Shop::new();
+    let served = served("deployments");
+    let tries = |context: &str, text: &str| {
+        let context = shop.0.context(context);
+        block_on(shop.0.ways.tries_new(context, &served, "shop", text.into()))
+    };
+    let why = |text: &str| match tries("shop", text) {
+        Err(Untried::Why(why)) => why,
+        other => panic!("{other:?}"),
+    };
+    let of = |name: &str| {
+        format!("# new\napiVersion: apps/v1\nkind: Deployment\nmetadata: {{name: {name}}}\n")
+    };
+    // One that is there isn't even tried.
+    let there = "deployment shop/cart is there already, and isn't touched";
+    assert!(why(&of("cart")).starts_with(there));
+    let two = format!("{}---\n{}", of("desk"), of("till"));
+    assert_eq!(why(&two), "The text has to be one Deployment, and no more than one.");
+    let secret = "apiVersion: v1\nkind: Secret\nmetadata: {name: desk}\n";
+    assert_eq!(why(secret), "The text is a Secret: only a Deployment is made here.");
+    assert!(shop.patches().is_empty());
+
+    let tried = tries("shop", &of("desk")).unwrap();
+    assert!(tried.asked.is_new() && !tried.lines.is_empty());
+    assert_eq!(shop.patches().len(), 1);
+    assert!(shop.patches()[0].path.contains("dryRun=All"));
+    // One of its name came between the question and the yes: nothing is sent.
+    shop.0.fake.says(DESK, Some(Reply::json(200, live("desk", "u-7", 9).to_string())));
+    let changes = shop.0.ways.change(vec![tried.asked.clone().person_said_yes()]);
+    let Err(why) = block_on(changes) else { panic!("it is there") };
+    assert!(why.starts_with("deployment shop/desk was made meanwhile"), "{why}");
+    assert_eq!(shop.patches().len(), 1);
+
+    shop.0.fake.says(DESK, Some(Reply::json(404, "{}")));
+    let changes = shop.0.ways.change(vec![tried.asked.person_said_yes()]);
+    let became = block_on(block_on(changes).unwrap().goes(|_| true));
+    assert_eq!(became[0].1, Outcome::Done("Made deployment shop/desk in shop.".into()));
+    let sent = shop.patches();
+    assert_eq!((sent.len(), &*sent[1].path), (2, &*format!("{DESK}?fieldManager=overterm")));
+}
+
+#[test]
+fn nothing_new_is_made_where_nothing_may_change() {
+    let shop = Shop::new();
+    let set = ContextSettings { writable: Some(false), ..Default::default() };
+    let contexts = contexts_set(ALL, &[("shop".to_owned(), set)].into());
+    shop.0.ways.tell(&contexts);
+    let (locked, served) = (contexts.get("shop").unwrap(), served("deployments"));
+    let tries = shop.0.ways.tries_new(locked, &served, "shop", FILE.into());
+    assert_eq!(block_on(tries).unwrap_err(), Untried::Why(READ_ONLY.into()));
+    assert!(shop.patches().is_empty());
 }
 
 #[test]

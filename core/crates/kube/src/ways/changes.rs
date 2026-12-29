@@ -232,23 +232,37 @@ impl Ways {
                 }
                 _ => (Manifest::default(), None),
             };
-            let (tells, text) = (Vec::new(), Text::default());
-            Ok(Asked { context, since, place, change, object, note, manifest, makes, tells, text })
+            let (tells, resized, text) = (Vec::new(), Vec::new(), Text::default());
+            Ok(Asked {
+                context,
+                since,
+                place,
+                change,
+                object,
+                note,
+                manifest,
+                makes,
+                tells,
+                text,
+                resized,
+            })
         }
     }
 
-    /// The same for several of one kind that are to be deleted after one yes. Those that are
-    /// gone by now are left out; one that may not be deleted ends it for all.
+    /// The same for several of one kind that `wish` is for after one yes. Those that are gone
+    /// by now are left out; one that it may not be done to ends it for all.
     pub fn asks_of_several(
         &self,
         context: &Context,
+        wish: Wish,
         served: &Served,
         places: Vec<Place>,
     ) -> impl Future<Output = Result<Several, String>> + Send + 'static {
         let (ways, context) = (self.clone(), context.clone());
         let is_one_kind = places.iter().all(|it| it.kind == served.kind);
-        let refused = Act::Delete.refused(served, &context);
-        let refused = refused.or_else(|| Act::Delete.refused_of(places.len()));
+        let act = wish.act();
+        let refused = act.refused(served, &context);
+        let refused = refused.or_else(|| act.refused_of(places.len()));
         let since = self.lock().rules.since(&context.name);
         async move {
             if let Some(why) = refused {
@@ -258,7 +272,7 @@ impl Ways {
                 return Err("Nothing of one kind is selected.".into());
             };
             ways.still(&context, since)?;
-            let access = Act::Delete.access(first);
+            let access = act.access(first);
             let reviews = ways.reviews(&context, &access, &places).await;
             for (place, may) in places.iter().zip(&reviews) {
                 if let May::No(why) = may {
@@ -276,13 +290,14 @@ impl Ways {
                             context: context.clone(),
                             since,
                             place: (*place).clone(),
-                            change: Change::Delete,
+                            change: wish.of(place, &object)?,
                             object,
                             note: may.note(&access),
                             manifest: Manifest::default(),
                             makes: None,
                             tells: Vec::new(),
                             text: Text::default(),
+                            resized: Vec::new(),
                         }),
                         Ok(None) => gone.push((*place).clone()),
                         Err(why) => return Err(format!("Couldn't read {}: {why}", spoken(place))),
@@ -290,7 +305,10 @@ impl Ways {
                 }
             }
             match asked.is_empty() {
-                true => Err("None of them is there any more: nothing to delete.".into()),
+                true => {
+                    let word = act.word();
+                    Err(format!("None of them is there any more: nothing to {word}."))
+                }
                 false => Ok(Several { asked, gone }),
             }
         }
@@ -339,6 +357,7 @@ impl Ways {
                 makes: None,
                 tells: Vec::new(),
                 text: Text::Edited,
+                resized: Vec::new(),
             };
             let first = apply(asked.place.path(), &asked.manifest, false, true);
             let way = ways.alone(&asked.context, Only::of(&first, &[])).await;
@@ -476,6 +495,12 @@ impl Ways {
             if asked.iter().any(|it| of(it) != of(first)) {
                 return Err(CHANGED_CONTEXT.into());
             }
+            // One yes is one request to an object, however often it is among them.
+            let mut places: Vec<_> = asked.iter().map(|it| it.place.path()).collect();
+            places.sort_unstable();
+            if places.windows(2).any(|it| it[0] == it[1]) {
+                return Err("The same object is among them twice: nothing was changed.".into());
+            }
             // A file's objects were tried together, and each of them is in the question.
             let is_a_file = asked.iter().all(Asked::is_of_a_file) && asked.len() <= MOST;
             if let Some(why) = act.refused_of(asked.len()).filter(|_| !is_a_file) {
@@ -489,9 +514,14 @@ impl Ways {
                 format!("Nothing was changed. {}", problem.said(&context.name))
             })?;
             let mut all: Vec<_> = asked.into_iter().zip(requests).collect();
-            for (asked, request) in all.iter_mut().filter(|it| it.0.counts()) {
-                // As late as can be: its version is another with every pod that comes.
-                match ways.counted(&context, &asked.place).await {
+            for (asked, request) in all.iter_mut().filter(|it| it.0.counts() || it.0.resizes()) {
+                // As late as can be: its version is another with every pod that comes, and a
+                // pod's with every word that the kubelet says of it.
+                let read = match asked.counts() {
+                    true => ways.counted(&context, &asked.place).await,
+                    false => ways.held(&context, &asked.place).await,
+                };
+                match read {
                     Ok(Some(now)) => asked.still(now)?,
                     Ok(None) => return Err(asked.replaced()),
                     Err(why) => {
@@ -635,7 +665,11 @@ impl Ways {
     }
 
     /// Which object is there now, if there is one.
-    async fn look(&self, context: &Context, place: &Place) -> Result<Option<Object>, String> {
+    pub(super) async fn look(
+        &self,
+        context: &Context,
+        place: &Place,
+    ) -> Result<Option<Object>, String> {
         let holds_values = place.is_secret() || place.is("", "configmaps");
         let accept = if holds_values { ONLY_METADATA } else { METADATA };
         let object = self.reads(context, place, Ask { path: place.path(), accept }).await?;
@@ -846,7 +880,9 @@ impl Ways {
         let looks = std::pin::pin!(async {
             match () {
                 () if asked.counts() => self.counted(&asked.context, &asked.place).await,
-                () if asked.holds() => self.held(&asked.context, &asked.place).await,
+                () if asked.holds() || asked.resizes() => {
+                    self.held(&asked.context, &asked.place).await
+                }
                 () => self.look(&asked.context, &asked.looked_at()).await,
             }
         });

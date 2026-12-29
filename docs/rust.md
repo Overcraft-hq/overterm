@@ -4753,8 +4753,8 @@ person for. Its other side reads the bindings, once somebody looks: each role wi
 
 ### Changing something in a cluster
 
-Restart, Scale, Pause, Cordon, Trigger and an edited YAML, of one object at a time, and Delete, of one or
-of several rows
+Restart and Delete, of one or of several rows, and Scale, Resize, Pause, Cordon, Trigger and an
+edited YAML, of one object at a time
 (`overterm_kube::change`, `ways/changes`; on the page `changing`). All go the same way, and
 there is no other:
 
@@ -4813,20 +4813,22 @@ Secret and a ConfigMap nothing else is taken, before the question either), and
 of a success nothing is read but its code; of a refusal the `Status` message, its secrets
 masked.
 
-**Several rows are deleted after one question** that names each of them, 50 at most and of
+**Several rows are deleted, or restarted, after one question** that names each of them, 50 at most and of
 one kind. The rules are those of one:
 
 - Each has a review and a look of its own before the question, eight at a time, the reviews by
   one proxy that lets nothing else through. A no to one ends it for all; one that is gone by
   then is left out, and the question says so.
-- On production their number is typed, since no name is that of all of them.
+- On production their number is typed, since no name is that of all of them. A Restart of one
+  asks for nothing to be typed there; of several it does.
 - The requests go one after another, each with its object's own `uid`, by one proxy that lets
-  `DELETE` through to those paths and to no other. Before each it is looked whether the context
+  their one method through to those paths and to no other. An object that is among them twice
+  ends it: one yes is one request to each. Before each it is looked whether the context
   is still what it was.
 - One that the cluster refuses keeps no other. After one that isn't answered, or doesn't get to
   the cluster, or is told that the cluster is busy, no more are sent; nor once the page is
   closed.
-- What wasn't deleted is said, each with why: beside the list, or in a card where it is more
+- What wasn't done is said, each with why: beside the list, or in a card where it is more
   than three.
 
 A row's menu is for what is selected in the list; a key is for the object that is open beside
@@ -4853,14 +4855,48 @@ test looks for that.
 
 | | Request, as `kubectl` makes it | Name typed on production |
 |---|---|---|
-| Restart | strategic merge patch, `kubectl.kubernetes.io/restartedAt` on the template | no |
+| Restart | strategic merge patch, `kubectl.kubernetes.io/restartedAt` on the template | no; of several, their number |
 | Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 |
+| Resize in Place (`R`) | strategic merge patch of a pod's `…/resize`, only the values that change | yes |
 | Pause, Resume (`p`) | a Deployment's `spec.paused`, by a strategic merge patch; a CronJob's `spec.suspend`, by a merge patch | no |
 | Cordon, Uncordon (`u`) | a node's `spec.unschedulable`, by a strategic merge patch | no |
 | New namespace (`N`) | a Namespace is POSTed with nothing but its name | no |
 | Trigger (`s`) | a Job is POSTed: the CronJob's `jobTemplate`, marked `cronjob.kubernetes.io/instantiate=manual`, the CronJob its owner | no |
 | Apply | server-side apply of the whole text, `force` only after a question that names whose fields; a file's objects one after another | yes; of several, their number |
 | Delete | DELETE, in the background, the object's own grace period | yes; of several, their number |
+
+**Resize in Place… gives a running pod another CPU and memory** (`change/resize`,
+`ways/resizing`; on the page `resizing`). A card has what each container asks for and may have,
+to be typed over; Sizing's Resize… opens the same card with what it suggests typed in.
+
+- What can't be is said at the card, before the cluster is asked: no quantity, the unit of
+  something else (`1Gi` of CPU, `512m` of memory), a request over its limit, a value taken
+  away, another QoS class. The class is worked out as Kubernetes does it, init containers too.
+- The question has each value, old → new, and says which container restarts for it (its
+  `resizePolicy`), that a lowered memory limit is refused by 1.33, and what becomes of the
+  change: what makes the pod leaves it as it is, but makes the next one with the old values. It
+  is named, up to the Deployment of a ReplicaSet, with Argo CD, Flux or Helm where one of them
+  deploys that. A pod that is deployed by itself is set back by them, and it says so.
+- The pod is read again just before it is sent. The patch has its `uid` and the
+  `resourceVersion` of that reading, and other values than the question said end it.
+- A cluster that doesn't serve `pods/resize` (before 1.33) says so, and the verb is greyed.
+- Done means that the pod's spec has the values. When the kubelet does it, or why it can't yet,
+  is in the pod's `PodResizePending` and `PodResizeInProgress` conditions.
+
+**A new Deployment begins as a template** (`template`, `ways.tries_new`): `T`, or New over the
+list of Deployments, opens `Resources/kubernetes/templates/deployment.yaml` with the namespace
+that shows, in the detail's place. It is a text in memory, in the same editor and by the same
+Apply as an object that is edited: tried by the server, shown, asked about, sent once. No other
+kind is made so, and no Secret: its values would be typed.
+
+- The text has to be one Deployment. One of its name that is there is said and left alone, and
+  not even tried; it is looked for again after the yes, just before the request.
+- Between that look and the request somebody may still make one: server-side apply has no word
+  for "only if there is none". It is sent without `force`, so the server refuses it wherever a
+  value is another manager's and differs. A `POST` would close that gap, but its fields would
+  belong to an update by `overterm`, not to its apply, and the next edit of the same Deployment
+  would be refused on production as a take-over.
+- Once it is made the text goes, and the Deployment shows itself.
 
 One key does both of a pair: how the object is now is read before the question, which says what
 would become of it. Each has the object's `uid` in its patch, as a Restart has. Flux's

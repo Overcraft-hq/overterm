@@ -14,6 +14,7 @@ mod access;
 pub(crate) mod changes;
 mod forward;
 mod inside;
+mod resizing;
 mod rules;
 mod within;
 mod written;

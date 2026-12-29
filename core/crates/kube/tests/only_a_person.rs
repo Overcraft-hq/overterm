@@ -41,6 +41,16 @@ fn a_yes_is_made_in_one_place() {
     // Where it is said what it is, and where a person answers.
     let page = "desktop/crates/kubernetes/src/changing.rs: 1";
     assert_eq!(uses("person_said_yes("), ["core/crates/kube/src/change.rs: 1", page]);
+    // Asked for by the page alone, and not by what serves agents.
+    let asks = |ways: &str, page: &str| {
+        [
+            format!("core/crates/kube/src/ways/{ways}"),
+            format!("desktop/crates/kubernetes/src/{page}"),
+        ]
+    };
+    assert_eq!(uses("asks_of_several("), asks("changes.rs: 1", "changing.rs: 1"));
+    assert_eq!(uses("asks_to_resize("), asks("resizing.rs: 1", "resizing.rs: 1"));
+    assert_eq!(uses("tries_new("), asks("written.rs: 1", "editing.rs: 1"));
     // Made nowhere but there.
     assert_eq!(uses("Confirmed("), ["core/crates/kube/src/change.rs: 2"]);
 }

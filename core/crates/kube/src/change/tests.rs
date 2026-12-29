@@ -32,6 +32,7 @@ fn asked(change: Change) -> Asked {
         makes: None,
         tells: Vec::new(),
         text: Text::default(),
+        resized: Vec::new(),
     }
 }
 

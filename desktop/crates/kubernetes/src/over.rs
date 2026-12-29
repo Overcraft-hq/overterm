@@ -106,6 +106,7 @@ impl Page {
             Over::Namespaces(it) => (720.0, self.namespaces_drawn(it, cx)),
             Over::Access(it) => (780.0, self.access_drawn(it, cx)),
             Over::Setting(it) => (620.0, self.setting_drawn(it, cx)),
+            Over::Resize(it) => (640.0, self.resize_drawn(it, cx)),
             Over::Quick(card) => (640.0, self.quick_drawn(card)),
         };
         let shadow = gpui::BoxShadow::new(px(0.), px(8.), gpui::black().opacity(0.3));
