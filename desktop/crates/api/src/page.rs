@@ -72,6 +72,8 @@ pub struct ApiPage {
     pub shows_run: bool,
     /// The mock strip's log is open.
     pub mock_log: bool,
+    /// What the checkout offers to import, as the hub last found.
+    pub found: Vec<overterm_api::discovery::Source>,
     /// The MCP inspector, and whether it is shown in a request's place.
     pub mcp_view: Option<Entity<crate::mcp_view::McpView>>,
     pub shows_mcp: bool,
@@ -122,6 +124,7 @@ impl ApiPage {
             run: None,
             shows_run: false,
             mock_log: false,
+            found: Vec::new(),
             mcp_view: None,
             shows_mcp: false,
             adding_mcp: None,
@@ -164,6 +167,8 @@ impl ApiPage {
     }
 
     fn hub_changed(&mut self, cx: &mut Context<Self>) {
+        let found = self.top.as_ref().map(|top| self.hub.read(cx).discovered(top).to_vec());
+        self.found = found.unwrap_or_default();
         for request in &self.requests {
             request.update(cx, |_, cx| cx.notify());
         }
@@ -198,9 +203,11 @@ impl ApiPage {
     /// Finds the checkout of the tab in front, and reads it.
     fn place(&mut self, cx: &mut Context<Self>) {
         let Some(directory) = self.front.directory.clone() else {
-            // No tab says where it is: what was read stays.
+            // No tab says where it is: what was read stays — My Requests
+            // where nothing was.
             if self.top.is_none() {
                 self.seen = Seen::NoCheckout;
+                self.read(cx);
             }
             return cx.notify();
         };
@@ -227,33 +234,48 @@ impl ApiPage {
         if self.top.is_none() {
             self.seen = Seen::NoCheckout;
             self.make(cx);
-            return;
         }
         self.read(cx);
     }
 
     /// The checkout's collections read again, off this thread.
+    /// A tab in no checkout shows My Requests: the person's own, in
+    /// Overterm's folder.
     pub fn read(&mut self, cx: &mut Context<Self>) {
-        let Some(top) = self.top.clone().filter(|_| self.is_shown) else { return };
+        if !self.is_shown {
+            return;
+        }
+        let top = self.top.clone();
+        let personal = self.hub.read(cx).personal_root();
         if self.reading.is_some() {
             self.is_due = true;
             return;
         }
-        if self.collections.is_empty() {
+        if self.collections.is_empty() && top.is_some() {
             self.seen = Seen::Reading;
         }
-        let read = cx.background_executor().spawn(async move { read_collections(&top) });
+        let read = cx.background_executor().spawn(async move {
+            match top {
+                Some(top) => read_collections(&top),
+                None => Collection::personal_all(&personal),
+            }
+        });
         self.reading = Some(cx.spawn(async move |this, cx| {
             let collections = read.await;
             let _ = this.update(cx, |this, cx| {
                 this.reading = None;
                 this.collections = collections;
-                this.seen = Seen::Read;
+                if this.top.is_some() {
+                    this.seen = Seen::Read;
+                }
                 let read = this.collections.clone();
                 let top = this.top.clone();
                 this.hub.update(cx, |it, cx| {
                     it.refresh_mocks(&read, cx);
                     it.reload_mcp(top.as_deref(), cx);
+                    if let Some(top) = &top {
+                        it.discover(top, cx);
+                    }
                 });
                 this.tell_requests(cx);
                 this.make(cx);

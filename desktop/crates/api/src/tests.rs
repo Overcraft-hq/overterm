@@ -22,6 +22,7 @@ use crate::request::RequestView;
 use crate::tree::Node;
 use crate::{API, ApiPanel, Apis};
 
+mod discover;
 mod graphql;
 mod grpc;
 mod grpc_server;

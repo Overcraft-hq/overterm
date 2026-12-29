@@ -473,11 +473,13 @@ impl ApiPage {
     /// `path` imported as a collection of its own in the checkout; what
     /// couldn't come across is said under the tree, not in an alert.
     pub fn import(&mut self, path: &Path, cx: &mut Context<Self>) -> Option<PathBuf> {
-        let Some(top) = self.top.clone() else {
+        let into = self.collection().map(|it| it.root.clone());
+        let top = self.top.clone();
+        if top.is_none() && into.is_none() {
             self.said = Some("The tab in front is in no checkout to import into.".into());
             cx.notify();
             return None;
-        };
+        }
         let import = match files::read_import(path) {
             Ok(import) => import,
             Err(why) => {
@@ -486,19 +488,64 @@ impl ApiPage {
                 return None;
             }
         };
+        self.write_import(import, into, top, cx)
+    }
+
+    /// What a checkout offers, imported: a file read, a server's document
+    /// fetched first.
+    pub fn import_found(
+        &mut self,
+        source: &overterm_api::discovery::Source,
+        cx: &mut Context<Self>,
+    ) {
+        match source {
+            overterm_api::discovery::Source::File { path, .. } => {
+                self.import(path, cx);
+            }
+            overterm_api::discovery::Source::Server { base, spec, .. } => {
+                let fetches = self.hub.update(cx, |it, cx| it.fetch_spec(spec, cx));
+                let base = base.clone();
+                cx.spawn(async move |this, cx| {
+                    let fetched = fetches.await;
+                    let _ = this.update(cx, |this, cx| match fetched {
+                        Ok(document) => {
+                            let import = overterm_api::openapi::make(&document, Some(&base));
+                            let into = this.collection().map(|it| it.root.clone());
+                            let top = this.top.clone();
+                            if into.is_some() || top.is_some() {
+                                this.write_import(import, into, top, cx);
+                            }
+                        }
+                        Err(why) => {
+                            this.said = Some(why);
+                            cx.notify();
+                        }
+                    });
+                })
+                .detach();
+            }
+        }
+    }
+
+    /// `import` written into the collection picked as a folder, else as a
+    /// collection of its own in the checkout.
+    fn write_import(
+        &mut self,
+        import: overterm_api::import::ApiImport,
+        into: Option<PathBuf>,
+        top: Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) -> Option<PathBuf> {
         // Into the collection picked, as a folder of its own; a collection
         // of its own where the checkout has none.
-        let into = self.collection().map(|it| it.root.clone());
         let mut notes = import.notes.clone();
-        let written = match &into {
-            Some(root) => {
-                notes.extend(files::environment_conflicts(&import, root));
-                files::write_folder(&import, root)
-            }
-            None => {
-                let place = files::new_collection_place(&top, &import.name);
-                files::write_collection(&import, &place)
-            }
+        let written = if let Some(root) = &into {
+            notes.extend(files::environment_conflicts(&import, root));
+            files::write_folder(&import, root)
+        } else {
+            let top = top.unwrap_or_default();
+            let place = files::new_collection_place(&top, &import.name);
+            files::write_collection(&import, &place)
         };
         let made = match written {
             Ok(folder) => {
@@ -550,6 +597,10 @@ impl ApiPage {
             }
             Node::Collection(root) => {
                 verbs.push(("Run Collection".into(), Verb::Run(node.clone())));
+                for source in &self.found {
+                    verbs
+                        .push((format!("Import {}", source.title()), Verb::Import(source.clone())));
+                }
                 let collection = self.collections.iter().find(|it| it.root == *root);
                 for environment in
                     collection.map(|it| it.environments.as_slice()).unwrap_or_default()
@@ -581,6 +632,7 @@ impl ApiPage {
                 self.open(&path, window, cx);
             }
             Verb::Order(path, index) => self.reorder(&path, index, cx),
+            Verb::Import(source) => self.import_found(&source, cx),
             Verb::Draft(folder, graphql) => self.open_draft(&folder, graphql, window, cx),
             Verb::Move(path, folder) => self.move_into(&path, &folder, window, cx),
         }
@@ -597,6 +649,8 @@ pub enum Verb {
     Run(Node),
     /// A file of the collection's opened: an environment.
     Open(PathBuf),
+    /// What the checkout offers, imported.
+    Import(overterm_api::discovery::Source),
     /// A new request opened unnamed, a GraphQL one or not.
     Draft(PathBuf, bool),
     /// A request put at a place among those beside it.

@@ -253,6 +253,47 @@ impl Collection {
         })
     }
 
+    /// My Requests at `root` (Swift's `personalCollection`): the person's
+    /// own, in Overterm's folder — made the first time it is asked for,
+    /// with a Local environment.
+    pub fn personal(root: &Path) -> Option<Collection> {
+        let config = root.join(CONFIG_NAME);
+        if !config.exists() {
+            let environments = root.join("environments");
+            fs::create_dir_all(&environments).ok()?;
+            let json = "{\n  \"ignore\" : [\n    \"node_modules\",\n    \".git\"\n  ],\n  \"name\" : \"My Requests\",\n  \"type\" : \"collection\",\n  \"version\" : \"1\"\n}";
+            fs::write(&config, json).ok()?;
+            let mut local = BruFile::new();
+            local.set_pairs(
+                "vars",
+                vec![crate::bru::Pair::new("baseUrl", "http://localhost:3000")],
+                false,
+            );
+            fs::write(environments.join("Local.bru"), local.text()).ok()?;
+        }
+        let mut collection = Collection::load(root)?;
+        collection.is_personal = true;
+        Some(collection)
+    }
+
+    /// My Requests and the person's other collections beside it — the
+    /// folders there with a bruno.json, by name.
+    pub fn personal_all(my_requests: &Path) -> Vec<Collection> {
+        let mut out: Vec<Collection> = Collection::personal(my_requests).into_iter().collect();
+        let Some(parent) = my_requests.parent() else { return out };
+        let mut others: Vec<PathBuf> = entries(parent, false)
+            .into_iter()
+            .map(|(path, _)| path)
+            .filter(|path| path != my_requests && path.join(CONFIG_NAME).exists())
+            .collect();
+        others.sort_by(|a, b| key_order(&file_name(a), &file_name(b)));
+        out.extend(others.iter().filter_map(|it| Collection::load(it)).map(|mut it| {
+            it.is_personal = true;
+            it
+        }));
+        out
+    }
+
     /// The collections under `checkout`: bruno.json at most `depth` folders
     /// down, never inside another collection, node_modules or a dot folder.
     /// Six down: a monorepo's docs app keeps one at frontend/apps/docs/api/bruno.

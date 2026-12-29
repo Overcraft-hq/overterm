@@ -1,7 +1,7 @@
 //! The page as a window has it.
 
-use gpui::{AnyView, App, Context, Entity, FocusHandle, Window, prelude::*};
-use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
+use gpui::{AnyView, App, Context, Entity, FocusHandle, Task, Window, prelude::*};
+use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Row, RowKind, Stands, Workspace};
 
 use crate::hub::Apis;
 use crate::page::ApiPage;
@@ -49,4 +49,73 @@ impl Panel for ApiPanel {
     fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
         self.0.update(cx, |it, cx| it.apply(theme, cx));
     }
+
+    /// ⌘K's rows (Swift's `apiPaletteItems`): the requests of the
+    /// collection already read — nothing is read for it —, and its
+    /// environments to switch to.
+    fn rows(&self, _: &Front, cx: &mut App) -> Option<Task<Vec<Row>>> {
+        let page = self.0.read(cx);
+        if !page.hub.read(cx).wishes.is_on {
+            return None;
+        }
+        let collection = page.collection()?.clone();
+        let current = page.hub.read(cx).environment(&collection);
+        let mut rows = Vec::new();
+        for item in collection.tree.all_requests() {
+            if item.is_folder() {
+                continue;
+            }
+            let folder = item
+                .path
+                .parent()
+                .and_then(|it| it.strip_prefix(&collection.root).ok())
+                .map(|it| it.to_string_lossy().into_owned())
+                .filter(|it| !it.is_empty());
+            let detail = std::iter::once(collection.name.clone()).chain(folder).collect::<Vec<_>>();
+            let method = item.method.clone().unwrap_or_default();
+            let title = format!("{method} {}", item.name).trim().to_owned();
+            let path = item.path.clone();
+            let id = format!("api.request.{}", item.path.display());
+            let row = Row::new(RowKind::Command, id, title, move |window, cx| {
+                let path = path.clone();
+                on_page(window, cx, move |page, window, cx| {
+                    page.open(&path, window, cx);
+                });
+            });
+            rows.push(row.detail(detail.join(" / ")));
+        }
+        let names: Vec<Option<String>> = collection
+            .environments
+            .iter()
+            .map(|it| Some(it.name.clone()))
+            .chain(current.is_some().then_some(None))
+            .filter(|it| *it != current)
+            .collect();
+        for name in names {
+            let title = format!("Switch Environment to {}", name.as_deref().unwrap_or("None"));
+            let id = format!("api.environment.{}", name.as_deref().unwrap_or("none"));
+            let (hub, root) = (page.hub.clone(), collection.root.clone());
+            let row = Row::new(RowKind::Command, id, title, move |_, cx| {
+                let name = name.clone();
+                hub.update(cx, |it, cx| it.pick(&root, name, cx));
+            });
+            rows.push(row.detail(format!("API client — {}", collection.name)));
+        }
+        Some(Task::ready(rows))
+    }
+}
+
+/// The page shown, then `does` on it.
+fn on_page(
+    window: &mut Window,
+    cx: &mut App,
+    does: impl FnOnce(&mut ApiPage, &mut Window, &mut Context<ApiPage>) + 'static,
+) {
+    window.defer(cx, move |window, cx| {
+        let Some(workspace) = window.root::<Workspace>().flatten() else { return };
+        let view = workspace.update(cx, |it, cx| it.show_page(API.id, window, cx));
+        if let Some(page) = view.and_then(|it| it.downcast::<ApiPage>().ok()) {
+            page.update(cx, |page, cx| does(page, window, cx));
+        }
+    });
 }

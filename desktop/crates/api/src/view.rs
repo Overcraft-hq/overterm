@@ -129,6 +129,21 @@ impl ApiPage {
             (Seen::Nothing, _) => "",
             (Seen::Read, _) => "No Bruno collection in this checkout (a bruno.json).",
         };
+        let found = (self.seen == Seen::Read && is_on && !self.found.is_empty()).then(|| {
+            let rows = self.found.iter().enumerate().map(|(at, source)| {
+                let source = source.clone();
+                push(source.title(), false, theme)
+                    .debug_selector(move || format!("import found {at}"))
+                    .on_click(cx.listener(move |this, _, _, cx| this.import_found(&source, cx)))
+            });
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(4.0))
+                .child(div().text_color(theme.text2).child("Found here, to import:"))
+                .children(rows)
+        });
         let offers = (self.seen == Seen::Read && is_on && self.top.is_some()).then(|| {
             div()
                 .flex()
@@ -156,6 +171,7 @@ impl ApiPage {
             .px(px(16.0))
             .text_color(theme.text2)
             .child(words)
+            .children(found)
             .children(offers)
             .into_any_element()
     }

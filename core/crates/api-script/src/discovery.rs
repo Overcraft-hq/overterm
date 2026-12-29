@@ -107,3 +107,38 @@ pub fn probe_servers(net: &Net, host: &str, ports: &[u16]) -> Vec<Source> {
     found.sort_by_key(Source::id);
     found
 }
+
+/// The OpenAPI document a found server serves at `spec`
+/// (`http://host:port/path`), read for its import; why not, said.
+pub fn fetch(net: &Net, spec: &str) -> Result<Json, String> {
+    let unreadable = || format!("Couldn't read the document at {spec}.");
+    let parts = overterm_api::url::components(spec).ok_or_else(unreadable)?;
+    if parts.scheme.as_deref().map(str::to_lowercase).as_deref() != Some("http") {
+        return Err(unreadable());
+    }
+    let host = parts.bare_host().ok_or_else(unreadable)?.to_owned();
+    let port = match parts.port.as_deref() {
+        Some(digits) => digits.parse().map_err(|_| unreadable())?,
+        None => 80,
+    };
+    let header = match &parts.port {
+        Some(port) => format!("{}:{port}", parts.host.clone().unwrap_or_default()),
+        None => parts.host.clone().unwrap_or_default(),
+    };
+    let mut path = if parts.path.is_empty() { "/".to_owned() } else { parts.path.clone() };
+    if let Some(query) = &parts.query {
+        path = format!("{path}?{query}");
+    }
+    let transport = net
+        .transport(Address::Tcp { host, port }, header)
+        .limits(Limits { body: LARGEST, timeout: ALL });
+    let response = transport
+        .send_blocking(Request::get(path), &Cancel::new())
+        .map_err(|why| format!("Couldn't read the document at {spec}: {why}."))?;
+    if response.status != 200 {
+        return Err(format!("The server answered {} for {spec}.", response.status));
+    }
+    parse_document(&String::from_utf8_lossy(&response.body))
+        .filter(is_openapi)
+        .ok_or_else(|| format!("{spec} isn't an OpenAPI document."))
+}

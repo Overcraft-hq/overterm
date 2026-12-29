@@ -31,6 +31,7 @@
 
 #[cfg(test)]
 mod answers;
+mod discovery;
 mod drafts;
 mod files;
 mod form;

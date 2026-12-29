@@ -36,6 +36,8 @@ pub struct Ground {
 pub struct Wishes {
     /// `api.enabled`.
     pub is_on: bool,
+    /// `api.discoverServers`: a tab's ports asked for an OpenAPI document.
+    pub discover_servers: bool,
     /// `api.timeout`, in seconds.
     pub timeout: f64,
     /// `api.followRedirects`.
@@ -46,7 +48,13 @@ pub struct Wishes {
 
 impl Default for Wishes {
     fn default() -> Self {
-        Self { is_on: true, timeout: 30.0, follow_redirects: true, verify_tls: true }
+        Self {
+            is_on: true,
+            discover_servers: true,
+            timeout: 30.0,
+            follow_redirects: true,
+            verify_tls: true,
+        }
     }
 }
 
@@ -105,6 +113,11 @@ pub struct Apis {
     /// New requests not saved yet: each draft's file, and the folder it
     /// lands in.
     pub(crate) drafts: HashMap<PathBuf, PathBuf>,
+    /// What a checkout offers to import, and which checkout.
+    pub(crate) discovered: Option<(PathBuf, Vec<overterm_api::discovery::Source>)>,
+    pub(crate) _discovering: Option<Task<()>>,
+    /// Who says the ports a checkout's tabs listen on.
+    pub(crate) ports: Option<crate::discovery::Ports>,
 }
 
 /// What a run starts from.
@@ -192,6 +205,9 @@ impl Apis {
             processes: None,
             store,
             drafts: HashMap::new(),
+            discovered: None,
+            _discovering: None,
+            ports: None,
         })
     }
 
