@@ -1,0 +1,11 @@
+# LICENSE: https://github.com/google/brotli, LICENSE, default branch on 2026-12-29,
+# sha256 3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94
+name = "Brotli"
+version = "unknown, in Excalidraw 0.18.1"
+license = "MIT"
+url = "https://github.com/google/brotli"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-6i5Gt7IDTOH//qa0Z315Ly5iVRhjWpu2whrlQFqkuwrkKUWgRsMk0P5qdE7bpyDpai7jeLeWYkyj1eVAfni1lw=="
+note = "What WOFF2 is packed with, compiled into fonteditor-core's reader. Nothing says which version: this is the text in the project's repository, on its default branch on 2026-12-29."

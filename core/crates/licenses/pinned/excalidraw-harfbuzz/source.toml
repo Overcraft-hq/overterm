@@ -1,0 +1,13 @@
+# LICENSE: https://github.com/harfbuzz/harfbuzz, COPYING, default branch on 2026-12-29,
+# sha256 4bd8beed1fd1783d8ca8c3bdd2272d26b6edd28b2c5091bfbe41c77af513f540
+# LICENSE-UNICODE: https://github.com/harfbuzz/harfbuzz, COPYING.unicode, default branch on 2026-12-29,
+# sha256 e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96
+name = "HarfBuzz"
+version = "unknown, in Excalidraw 0.18.1"
+license = "MIT-Modern-Variant AND Unicode-3.0"
+url = "https://github.com/harfbuzz/harfbuzz"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-6i5Gt7IDTOH//qa0Z315Ly5iVRhjWpu2whrlQFqkuwrkKUWgRsMk0P5qdE7bpyDpai7jeLeWYkyj1eVAfni1lw=="
+note = "What harfbuzzjs is compiled from. Nothing says which version: this is the text in the project's repository, on its default branch on 2026-12-29."
