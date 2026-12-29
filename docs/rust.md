@@ -4127,6 +4127,14 @@ cluster, kind and namespaces it looks at.
   every five seconds, off the interface's thread but for the windows' own tabs. *Not as in
   Swift*: Ask Why isn't on the mark yet, and a mark is only for a workload that the binding
   names, where it names some.
+- **Sizing** (`detail/metrics/sizing`): a button in the Metrics tab of a pod, a workload or a
+  namespace, where the context has a Prometheus. It asks for seven days of usage once, on the
+  press: what came is taken out of what is read, so neither the time nor Try Again asks for it
+  again, only Ask Again does. A tab that is left before the answer came gives the question up.
+  The card is advice, in bars against the request and the limit, and is copied as YAML; a
+  namespace's rows are lines of words, since beside the list there is no room for eight
+  columns, and each leads to its workload. *Not as in Swift*: no Resize… and no Write to
+  Checkout…, and the namespace's rows are copied as CSV, not saved.
 - **The Overview is made of rows** (`glance`; what they mean is `kube-rows`' `overview`): the
   pods by phase, the workloads, the nodes and the warnings, followed as a list is and only
   while it shows, all of them within the watches that one list may have. What it couldn't

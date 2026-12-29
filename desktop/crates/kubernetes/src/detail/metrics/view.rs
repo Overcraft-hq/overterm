@@ -86,6 +86,7 @@ impl Page {
             .on_mouse_move(cx.listener(|this, _, _, cx| this.touched(cx)))
             .children(bar)
             .children(dates)
+            .children(self.sizing_drawn(cx))
             .child(div().flex_1().min_h_0().child(body))
             .into_any_element()
     }
@@ -170,6 +171,7 @@ impl Page {
         });
         let views = self.views_of(cx);
         let largest = self.largest_button(cx);
+        let sizing = self.sizing_button(cx);
         let ranges = div().flex().gap(px(2.0)).children(ranges).child(custom);
         let line = div().flex().flex_wrap().items_center().gap(px(8.0));
         let line = line.child(ranges).children(window).children(paused);
@@ -186,7 +188,7 @@ impl Page {
             .flex_col()
             .items_start()
             .gap(px(4.0))
-            .child(line.children(views).children(largest))
+            .child(line.children(views).children(largest).children(sizing))
             .child(div().child(caption))
     }
 
@@ -461,10 +463,13 @@ impl Page {
     }
 }
 
-fn column() -> Div {
+pub(super) fn column() -> Div {
     div().flex().flex_col().gap(px(8.0))
 }
 
-fn note(words: impl Into<gpui::SharedString>, theme: &overterm_window::ChromeTheme) -> Div {
+pub(super) fn note(
+    words: impl Into<gpui::SharedString>,
+    theme: &overterm_window::ChromeTheme,
+) -> Div {
     div().text_size(px(11.0)).text_color(theme.text3).child(words.into())
 }

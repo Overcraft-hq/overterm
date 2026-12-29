@@ -135,6 +135,10 @@ pub fn queried(fake: &Fake) {
                 vec![row(json!({ "overterm_s": "cadvisor", "job": "kubelet" }), "9")]
             } else if query.starts_with("600 /") {
                 vec![row(json!({}), "30")]
+            } else if query.contains("_over_time(") {
+                let labels = json!({ "pod": "cart-7f9", "namespace": "shop", "container": "app",
+                    "workload": "cart", "workload_type": "deployment" });
+                vec![row(labels, if query.contains("memory") { "94371840" } else { "0.2" })]
             } else {
                 vec![row(json!({ "pod": "cart-7f9" }), "1")]
             };
@@ -473,4 +477,103 @@ fn what_there_is_decides_what_is_offered() {
     assert!(
         !has.offers(Range::Week) && matches!(has.source(Range::Live, None), Source::Samples(_))
     );
+}
+
+/// How often a week's usage was asked for.
+fn weeks(stage: &Stage) -> usize {
+    stage.queries().iter().filter(|it| it.contains("quantile_over_time(0.95")).count()
+}
+
+#[gpui::test]
+fn sizing_is_asked_once_on_a_press(cx: &mut TestAppContext) {
+    let mut stage = Stage::charted(with_prometheus(), false, cx);
+    stage.keys("down");
+    stage.types("m");
+    stage.until("a line", |it| it.drawn().iter().any(|it| it.ends_with("/cpu")));
+    assert_eq!(weeks(&stage), 0, "nobody pressed");
+    stage.press("Sizing");
+    stage.until("it is read", |it| it.update(|it, _, _| it.sized().is_some()));
+    let said = stage.update(|it, _, _| it.sized().unwrap());
+    assert!(said[0].starts_with("app: CPU p50 "), "{said:?}");
+    assert!(said[0].contains("suggested request ≈ p95 × 1.15 = "), "{said:?}");
+    let asked = weeks(&stage);
+    assert!(asked > 0);
+    // Not again by itself, nor with the page's other numbers.
+    stage.passes(120);
+    stage.update(|it, _, cx| it.read_charts_again(cx));
+    stage.passes(5);
+    assert_eq!(weeks(&stage), asked);
+    stage.press("Copy as YAML");
+    let copied = stage.window.read_with(&stage.cx, |it, cx| it.copied(cx)).unwrap().unwrap();
+    assert!(copied.contains("containers:\n  - name: app\n    resources:"), "{copied}");
+    // It stands while another tab is looked at, and a press asks again.
+    stage.types("o");
+    stage.types("m");
+    assert!(stage.update(|it, _, _| it.sized().is_some()));
+    assert_eq!(weeks(&stage), asked);
+    stage.press("Ask Again");
+    stage.until("it is read again", |it| {
+        weeks(it) > asked && it.update(|it, _, _| it.sized().is_some())
+    });
+    stage.press("Hide");
+    assert!(!stage.update(|it, _, _| it.is_sizing()));
+    assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
+}
+
+#[gpui::test]
+fn a_namespaces_sizing_is_a_table_of_its_workloads(cx: &mut TestAppContext) {
+    let mut stage = Stage::charted(with_prometheus(), false, cx);
+    let shop = json!({ "kind": "Namespace", "apiVersion": "v1",
+        "metadata": { "name": "shop", "uid": "s" }, "status": { "phase": "Active" } });
+    stage.fake.says("/api/v1/namespaces/shop", Some(Reply::json(200, shop.to_string())));
+    stage.types(":");
+    stage.types("namespaces");
+    stage.keys("enter");
+    stage.until("they are listed", |it| it.names().iter().any(|it| it == "shop"));
+    let at = stage.names().iter().position(|it| it == "shop").unwrap();
+    (0..=at).for_each(|_| stage.keys("down"));
+    stage.types("m");
+    stage.until("it is offered", |it| {
+        it.update(|it, _, cx| it.size_now(cx));
+        it.update(|it, _, _| it.is_sizing())
+    });
+    stage.until("it is read", |it| it.update(|it, _, _| it.sized().is_some()));
+    assert_eq!(stage.update(|it, _, _| it.sized().unwrap()), ["deployment/cart"]);
+    stage.press("Copy as CSV");
+    let copied = stage.window.read_with(&stage.cx, |it, cx| it.copied(cx)).unwrap().unwrap();
+    assert!(
+        copied.starts_with("workload,kind,container,") && copied.contains("\ncart,Deployment,app,")
+    );
+    // A row leads to its workload.
+    stage.press("sized deployment/cart");
+    stage.until("it is open", |it| {
+        it.update(|it, _, _| it.opened_detail().is_some_and(|it| &*it.place.name == "cart"))
+    });
+}
+
+#[gpui::test]
+fn sizing_that_is_left_before_it_came_is_given_up(cx: &mut TestAppContext) {
+    let mut stage = Stage::charted(with_prometheus(), false, cx);
+    stage.keys("down");
+    stage.types("m");
+    stage.until("a line", |it| it.drawn().iter().any(|it| it.ends_with("/cpu")));
+    stage.update(|it, _, cx| {
+        it.size_now(cx);
+        it.show_tab(Tab::Overview, cx);
+    });
+    stage.types("m");
+    stage.passes(10);
+    assert!(!stage.update(|it, _, _| it.is_sizing()));
+    assert_eq!(weeks(&stage), 0);
+}
+
+#[gpui::test]
+fn without_prometheus_there_is_no_sizing(cx: &mut TestAppContext) {
+    let mut stage = Stage::charted(options(), true, cx);
+    stage.keys("down");
+    stage.types("m");
+    stage.until("a line", |it| !it.drawn().is_empty());
+    stage.update(|it, _, cx| it.size_now(cx));
+    assert!(!stage.update(|it, _, _| it.is_sizing()));
+    assert!(stage.queries().is_empty());
 }

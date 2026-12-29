@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 120 · there otherwise 19 · missing 56 · not yet 8 · left out 3 · dropped 10
+Lines: there 121 · there otherwise 19 · missing 56 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -209,7 +209,8 @@ all three.
 | `gpuPart` | 43 | there | a node's and a pod's GPUs, who holds them, one that is held and idle, a part of one | `kube-charts src/page/tests.rs::a_gpu_that_is_held_and_idle_is_said`, `kube-prometheus src/page/tests.rs::a_gpu_is_whose_dcgm_says_it_is`, `kube-prometheus src/profile/tests.rs::whose_gpu_it_is_is_said_in_two_ways`, `kube-charts src/page/tests.rs::a_part_of_a_gpu_is_named_and_the_busiest_are_drawn` |
 | `nodeExporterPart` | 7 | there | a node's disks and network, read once they are on the screen | `kube-charts src/page/tests.rs::a_nodes_largest_pods_and_its_disks_are_read_by_themselves`, `metrics::what_is_further_down_waits_until_it_is_on_the_screen`, `kube-prometheus src/page/tests.rs::a_node_that_nothing_names_has_no_use` |
 | `savedQueriesPart` | 10 | there | the entry's own queries, held to the object, refused where they read more | `kube-charts src/page/tests.rs::a_saved_query_is_drawn_or_says_why_not`, `kube-prometheus src/saved/tests.rs::what_reads_more_than_one_workload_is_refused`, `kube-prometheus src/page/tests.rs::a_persons_own_queries_are_asked_beside` |
-| `sizingPart` | 35 | missing | Sizing: seven days of a workload or a namespace, and what to ask for | made and tested, no page draws it: `kube-charts src/tests.rs::what_to_ask_for_stands_beside_what_is_asked_for`, `kube-prometheus src/reads/tests.rs::seven_days_are_read_once_and_only_of_the_pods_that_were_found` |
+| `sizingPart` | 35 | there | Sizing: a week of a pod's, a workload's or a namespace's usage, asked once on a press and given up if its tab is left before it came; the suggestion copied as YAML, a namespace's table as CSV | `metrics::sizing_is_asked_once_on_a_press`, `metrics::sizing_that_is_left_before_it_came_is_given_up`, `metrics::a_namespaces_sizing_is_a_table_of_its_workloads`, `kube-charts src/tests.rs::what_to_ask_for_stands_beside_what_is_asked_for` |
+|  |  | missing | Resize… with the suggestion typed in, and Write to Checkout… | there is no resize sheet here yet, and no agent is handed a manifest's edit; the YAML is copied instead |
 | `type` | 1 | dropped | the Swift harness's own key-code guard | no such keys here |
 
 ## `kubernetesPerf` — 182 checks

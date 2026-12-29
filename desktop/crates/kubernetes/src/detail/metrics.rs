@@ -6,10 +6,12 @@
 //!   the screen.
 //! - **Drawn from what is there.** What to draw is made anew when something came, not at
 //!   each frame; the drawn charts stay, so a line that was hidden stays hidden.
+//! - What its containers should ask for is asked once, on a press: [`sizing`].
 //! - What a chart is of, and where from: [`span`].
 
 mod doing;
 mod facts;
+mod sizing;
 pub mod span;
 pub mod view;
 
@@ -110,6 +112,7 @@ pub struct Charts {
     /// A node's largest pods are sampled until then.
     samples_until: Option<Duration>,
     dates: Option<Dates>,
+    sizing: Option<sizing::Sizing>,
     _finds: Option<Task<()>>,
     _reads: Option<(String, Task<()>)>,
 }
@@ -140,6 +143,7 @@ impl Charts {
             pods: 0,
             samples_until: None,
             dates: None,
+            sizing: None,
             _finds: None,
             _reads: None,
         }
@@ -213,6 +217,7 @@ impl Page {
         if !self.is_charting() || self.charting.is_paused {
             if let Some(charts) = self.charts_mut() {
                 (charts._reads, charts.on_screen) = (None, Vec::new());
+                charts.leave_sizing();
             }
             // The cluster as a whole says itself what it wants.
             let samples = self.pod_measured().map(Sampled::Pod).into_iter().collect();
@@ -395,6 +400,7 @@ impl Page {
             let on_screen = on_screen.filter(|it| !(is_sampling && **it == Later::LargestPods));
             wanted.reads.extend(on_screen.map(|it| asked_later(&subject, *it, when, &saved)));
         }
+        wanted.reads.extend(charts.sizing.as_ref().and_then(sizing::Sizing::wanted));
         let mut had = std::mem::take(&mut charts.later);
         charts.later = later
             .into_iter()
@@ -547,6 +553,7 @@ impl Page {
         self.use_numbers(cx);
         self.refresh(cx);
         if self.is_charting() && !self.charting.is_paused {
+            self.sizing_heard(cx);
             self.show_charts(cx);
             self.draw_charts(cx);
         } else if self.pod_measured().is_some() {
