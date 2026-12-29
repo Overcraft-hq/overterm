@@ -1,14 +1,23 @@
-//! What a link says, read by `overterm_links`, whose rules hold. Beside them stand two forms
-//! that only this app has, and a folder of Windows, which that knows none of.
+//! What a link to Overterm asks this app for. Any page, message or document can hold one, so
+//! it is untrusted text: read whole or not at all, by [`overterm_links`], whose rules hold.
+//! Beside its forms stand two that only this app has, and a folder of Windows, which that
+//! knows none of. Nothing here looks at the disk or does anything.
 //!
 //! ```text
 //! overterm://new-task          New Task's sheet
 //! overterm://attention         the tab that needs you
 //! ```
+//!
+//! A preview's links have a scheme of its own, `overterm-preview`, so that it takes none from
+//! the app that people have. They are the same links: either is read by either app.
 
 use std::borrow::Cow;
 
-use overterm_links::{Link, Problem, is_showable, parse};
+use overterm_links::{LONGEST, SCHEME, parse};
+pub use overterm_links::{Link, Problem, is_showable, reviewed};
+
+/// The app that people have, and a preview beside it.
+pub const SCHEMES: [&str; 2] = [SCHEME, "overterm-preview"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Asked {
@@ -17,11 +26,25 @@ pub enum Asked {
     Attention,
 }
 
+/// `text` after its scheme's colon, where that is one of ours.
+fn rest(text: &str) -> Option<&str> {
+    let (scheme, rest) = text.split_once(':')?;
+    SCHEMES.iter().any(|it| scheme.eq_ignore_ascii_case(it)).then_some(rest)
+}
+
+/// Whether an address is of one of our schemes, whatever it asks.
+pub fn is_one(address: &str) -> bool {
+    rest(address).is_some()
+}
+
 pub fn read(text: &str) -> Result<Asked, Problem> {
     read_on(text, cfg!(windows))
 }
 
 fn read_on(text: &str, is_windows: bool) -> Result<Asked, Problem> {
+    // As it came, before anything is made of it.
+    let rest = rest(text).filter(|_| text.len() <= LONGEST).ok_or(Problem::Malformed)?;
+    let text = &*format!("{SCHEME}:{rest}");
     let read = match is_windows {
         // A slash before the drive makes it a path that is read with every rule but Windows'
         // own. So none without a drive comes through, nor another computer's.
@@ -51,6 +74,12 @@ fn own(text: &str) -> Result<Asked, Problem> {
     };
     // Neither takes anything.
     matches!(more, "" | "/").then_some(asked).ok_or(Problem::Malformed)
+}
+
+/// The link to a tab in `scheme`: its id while the app runs, its name after.
+pub fn to_tab(scheme: &str, id: &str, name: &str) -> String {
+    let link = overterm_links::to_tab(id, name);
+    format!("{scheme}{}", link.strip_prefix(SCHEME).unwrap_or_default())
 }
 
 /// A folder as a link may name one, on this computer: for what one turned out to be.

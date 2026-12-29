@@ -14,6 +14,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/*` | the app, over the core. `app` is the program (`overterm-app`) |
 | `core/crates/workspace-rules` | the rules below, as tests |
 | `core/crates/links` | an `overterm://` link read as untrusted text: the four forms it may be (a tab, a folder, a setting, a review) or why it is none, a tab's link written, the repository a review's number is in |
+| `core/crates/incoming` | what a link to Overterm asks this app for: those four forms, `new-task` and `attention`, a folder of Windows, the preview's own scheme |
 | `core/crates/licenses` | what the app ships and under which licences, for its Acknowledgements |
 | `core/crates/ghostty-vt-sys` | Ghostty's terminal core, built from its pinned source and linked |
 | `core/crates/ghostty-vt` | a terminal over that core: output, frames, events, input, scrollback, images |
@@ -438,7 +439,8 @@ server; what it can't see is a person's to try:
 - a window on X11 and on Wayland (GNOME, KDE), on a clean Ubuntu 22.04 and 24.04;
 - the menu entry, its icon, and the dock's icon matching it — GPUI is given no
   `app_id` yet, so Wayland can't tie the window to the desktop file;
-- `overterm://` links: the app has no handler, so the desktop file claims none;
+- links: the desktop file claims no scheme before a link can be handed to the app
+  that runs (Links);
 - Turkish and Japanese input (IBus, Fcitx), Orca, and Claude Code in a pane.
 
 **Windows** (`desktop/packaging/windows`, #168): `package.ps1` puts the four
@@ -6039,31 +6041,49 @@ and nothing is asked in its tab.
 
 ## Links
 
-`overterm://` links are read by `overterm_links` (`core/crates/links`), whole or not at all, as
-Swift reads them (`Tests/Answers/links`), and done by `desktop/crates/app/src/links.rs`. What only
-this app has is in `links/read.rs` beside it: `attention`, `new-task` and a folder of Windows. Any page can hold one, so a link goes to a place or
-opens a sheet: it starts nothing, types nothing and changes nothing by itself.
+`overterm://` links are read by `overterm_incoming` (`core/crates/incoming`), whole or not at
+all, over `overterm_links`, which reads Swift's forms as Swift does (`Tests/Answers/links`). What
+only this app has is the former's: `attention`, `new-task`, a folder of Windows and the preview's
+scheme. `desktop/crates/app/src/links.rs` does them. Any page can hold one, so a link goes to a
+place or opens a sheet or a question: it starts nothing, types nothing and changes nothing by
+itself.
 
 | Link | What it does |
 |---|---|
 | `overterm://tab?id=…&name=…` | goes to that tab: by its id in this run (a UUID made of the run and the tab), else by a name that only one open tab has |
 | `overterm://attention` | goes to the tab that needs you first |
-| `overterm://new-task` | opens New Task's sheet |
+| `overterm://new-task` | opens New Task's sheet; nothing starts before Start is pressed there |
 | `overterm://open?path=/a/folder` | asks, then opens a tab there. The question shows where the path really leads |
-| `overterm://settings`, `overterm://settings/<key>` | read, and refused: there is no settings page yet |
-| `overterm://review?repo=owner/name&number=12` | read, and refused: there are no reviews yet |
+| `overterm://settings`, `overterm://settings/<key or section>` | opens Settings as it was, at the section, or at the setting |
+| `overterm://review?repo=owner/name&number=12` | asks, then opens the review in the open checkout whose pull requests gh takes from there. The question names both |
 
 - `attention` and `new-task` aren't Swift's: with `open` they stand in for its three Shortcuts
-  actions, which only Swift can have. A shortcut opens the link in their place.
-- **A link that comes while something is asked is refused**, never put behind the question. A
-  refusal says why in the window's corner and never repeats the link's own words.
+  actions, which only Swift can have. In Shortcuts, "Open URLs" with the link takes the place of
+  New Task, Open Checkout and Go to the Tab That Needs You.
+- **Two schemes, one language**: `overterm-preview://` is the preview's (`App::scheme`), and the
+  only one its bundle claims, so it takes no link from the app that people have. Either app reads
+  both. Nobody claims `overterm://` for this app before the last release, whose bundle is
+  `App::OVERTERM`'s. Copy Link to Tab writes the running app's own.
+- **A link that comes while something is asked is refused**, never put behind the question; so is
+  one whose turn comes after a look at the disk, when something else is asked by then. Of what the
+  system brings at once, one is done. A refusal says why in the window's corner and never repeats
+  the link's own words.
 - **Folders are this computer's**: `/net`, `/network` and Windows' `\\host\share` are refused
   before anything looks there, and again for what a path turns out to be.
-- **Links come only to the shipped app** (`links::come_here`): the bundle of `App::OVERTERM` claims
-  the scheme, the preview's doesn't, and a preview or an isolated run asks the system for none.
-  Copy Link to Tab is there under the same condition. To try one: `overterm-app 'overterm://…'`.
-- **Linux and Windows** hand a link to a new process as its argument, and it is done there. Nothing
-  registers the scheme on them yet, and nothing hands a link to an Overterm that already runs.
+- **Before a review is asked about, git's settings are read** in the checkouts that the tabs are
+  in, as Swift does (`git config --get-regexp ^remote\.`, 5 s at most): the question has to name
+  the one it is about. gh starts after the yes.
+- **macOS** brings links by GPUI's `on_open_urls`: to the app that runs, or to the one it starts
+  for that, where they wait for the first window (`links::come_here`). Nothing comes to an isolated
+  run, nor to a program that isn't in a bundle.
+- **Linux and Windows** hand a link to a new process as its argument, and it is done there, in
+  that process alone. That process is a second app, which knows none of the first one's tabs, so
+  `tab` and `attention` find nothing. Nothing claims a scheme there yet, on purpose. Missing for
+  it, in this order: a way to hand a link to the app that runs (a socket in `Folder::Runtime`, a
+  named pipe on Windows; the lock on `session` already tells a second app that there is a first),
+  then `MimeType=x-scheme-handler/overterm-preview;` with `%u` in the desktop file and
+  `Software\Classes\overterm-preview` in the installer.
+- To try one without the system: `overterm-app 'overterm-preview://…'`.
 
 ## An agent that is isolated
 
@@ -6967,10 +6987,11 @@ elsewhere, beside one that somebody is trying. `overterm-bundle`
 - **It touches nothing of the shipped app's.** Its names are `App::PREVIEW` in
   `overterm-platform`, the one place for them: another name in the menus, folders,
   sockets, a cache and keychain items of its own. Both run beside each other.
-- **It claims nothing.** macOS gives a kind of file, a link or a service to any
-  bundle it has seen that asks for it, so the preview asks for none: no Open
-  With, no `overterm://`, no line in the Finder's menu, no login item. It isn't
-  installed, and nothing tells the system about it.
+- **It claims links of its own and nothing else.** macOS gives a kind of file, a
+  link or a service to any bundle it has seen that asks for it, so the preview
+  asks for `overterm-preview://` alone (Links): no Open With, no `overterm://`,
+  no line in the Finder's menu, no login item. It isn't installed, and nothing
+  that builds or tests it tells the system about it.
 - **What is in it**: the app and the three programs that read files in
   `Contents/MacOS`, which is where the app looks for them; the `overterm` command
   in `Contents/Helpers`, a folder that can be on a `PATH` without the others, and is

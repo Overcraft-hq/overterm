@@ -45,6 +45,12 @@ impl App {
         name: "Overterm Preview",
         folder: "overterm-preview",
     };
+
+    /// The scheme of the links that are its own, so that a preview is never
+    /// brought the ones of the app people have.
+    pub const fn scheme(&self) -> &'static str {
+        self.folder
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
