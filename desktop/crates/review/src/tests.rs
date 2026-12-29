@@ -314,11 +314,13 @@ fn ten_thousand_lines_side_by_side(cx: &mut TestAppContext) {
 #[cfg(unix)]
 fn stand_in_gh(home: &Home) -> overterm_github::program::Gh {
     let posted = home.path("posted.json");
+    let detail = r#"{"number":7,"title":"Port","headRefName":"port","headRefOid":"abc","isCrossRepository":false,"baseRefName":"main","state":"OPEN","isDraft":false,"url":"https://github.com/acme/shop/pull/7","statusCheckRollup":[{"name":"Lint","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":"https://github.com/acme/shop/actions/runs/7/job/71"}],"body":"","author":{"login":"ayla"},"additions":1,"deletions":1,"changedFiles":1,"comments":[],"reviews":[]}"#;
     let patch = "diff --git a/server.go b/server.go\nindex 1..2 100644\n--- a/server.go\n+++ b/server.go\n@@ -1,3 +1,3 @@\n package main\n-var port = 80\n+var port = 8080\n func main() {}\n";
     let comments = r#"[{"id":11,"path":"server.go","line":2,"side":"RIGHT","body":"Why 8080?\nIt was 80.","user":{"login":"reviewer"},"created_at":"2026-12-01T10:00:00Z","diff_hunk":"@@ -1,3 +1,3 @@"},{"id":12,"in_reply_to_id":11,"path":"server.go","line":2,"side":"RIGHT","body":"The proxy wants it.","user":{"login":"author"}}]"#;
     let script = format!(
-        "#!/bin/sh\ncase \"$1 $2\" in\n\"pr diff\") printf '%s' '{patch}' ;;\n\"api repos/{{owner}}/{{repo}}/pulls/7/comments\") printf '%s' '{comments}' ;;\n\"api repos/{{owner}}/{{repo}}/pulls/7/reviews\") cat > '{}'; printf '{{}}' ;;\n*) echo \"unknown $*\" >&2; exit 1 ;;\nesac\n",
-        posted.display()
+        "#!/bin/sh\ncase \"$1 $2\" in\n\"pr diff\") printf '%s' '{patch}' ;;\n\"api repos/{{owner}}/{{repo}}/pulls/7/comments\") printf '%s' '{comments}' ;;\n\"api repos/{{owner}}/{{repo}}/pulls/7/reviews\") cat > '{}'; printf '{{}}' ;;\n\"pr view\") printf '%s' '{detail}' ;;\n\"api repos/{{owner}}/{{repo}}/pulls/7/comments/11/replies\") echo \"$*\" >> '{}'; printf '{{}}' ;;\n*) echo \"unknown $*\" >&2; exit 1 ;;\nesac\n",
+        posted.display(),
+        home.path("replies.txt").display()
     );
     let path = home.path("bin/gh");
     home.write("bin/gh", &script);
@@ -365,6 +367,21 @@ fn a_pull_requests_threads_and_a_review_posted(cx: &mut TestAppContext) {
     let posted = std::fs::read_to_string(stage.home.path("posted.json")).unwrap();
     let expected = r#"{"comments":[{"body":"Say why in the code.","line":2,"path":"server.go","side":"RIGHT"}],"event":"COMMENT"}"#;
     assert_eq!(posted, expected);
+    // Its head: who opened it, where its checks stand.
+    let pull = stage.read(|it| it.pull.clone()).expect("the pull request's head");
+    assert_eq!((pull.author.as_str(), pull.summary.checks.failed), ("ayla", 1));
+    // A reply goes to the thread's root comment.
+    stage.page.update_in(stage.cx, |it, window, cx| {
+        it.start_reply(0, window, cx);
+        it.reply.update(cx, |it, cx| it.set_text("The proxy, yes.", cx));
+        it.post_reply(cx);
+    });
+    stage.until("replied", |it| it.replying.is_none() && !it.is_posting());
+    let replies = std::fs::read_to_string(stage.home.path("replies.txt")).unwrap();
+    assert_eq!(
+        replies,
+        "api repos/{owner}/{repo}/pulls/7/comments/11/replies -f body=The proxy, yes.\n"
+    );
 }
 
 #[gpui::test]

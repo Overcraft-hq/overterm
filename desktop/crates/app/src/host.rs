@@ -35,7 +35,9 @@ use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, Shown, TabInfo};
 use overterm_kubernetes::{KUBERNETES, Kubernetes, Typed};
 use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
+use overterm_overgit::{OVERGIT, Overgit};
 use overterm_platform::Folder;
+use overterm_pullrequests::{PULL_REQUEST, PullRequests};
 use overterm_review::{REVIEW, Review};
 use overterm_settings_page::SETTINGS;
 use overterm_tasks_view::COMPARISON;
@@ -62,13 +64,15 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 25] = [
+pub static PANELS: [&About; 27] = [
     &SETTINGS,
     &FILES,
+    &OVERGIT,
     &TAB_LIST,
     &SESSIONS,
     &INBOX,
     &CHANGES,
+    &PULL_REQUEST,
     &CHECKPOINTS,
     &REVIEW,
     &AGENTS,
@@ -231,6 +235,27 @@ impl Host for Editing {
             Disk::new(self.disk.clone(), crate::tasks::Shown(self.clone()), wishes, window, cx);
         let changes = Changes::new(&self.launch.platform, &self.launch.processes, window, cx);
         changes.mark(&files, cx);
+        let review = Review::new(&self.launch.platform, &self.launch.processes, window, cx);
+        let pull_requests =
+            PullRequests::new(&self.launch.platform, &self.launch.processes, window, cx);
+        let reviews = review.clone();
+        pull_requests.on_review(
+            move |root, number, window, cx| {
+                reviews.open(root, overterm_git::review::Source::PullRequest(number), window, cx);
+            },
+            cx,
+        );
+        let overgit = Overgit::new(&self.launch.platform, &self.launch.processes, window, cx);
+        let pulls = pull_requests.clone();
+        overgit.on_pull_request(move |number, window, cx| pulls.show(number, window, cx), cx);
+        let reviews = review.clone();
+        overgit.on_review(
+            move |root, sha, window, cx| {
+                let source = overterm_git::review::Source::Commits { from: sha.clone(), to: sha };
+                reviews.open(root, source, window, cx);
+            },
+            cx,
+        );
         let records = Rc::new(crate::records::Shown(self.records.clone()));
         let checkpoints = Checkpoints::new(records, cx);
         let shown = Rc::new(crate::tasks::Shown(self.clone()));
@@ -296,8 +321,7 @@ impl Host for Editing {
         let every = EveryRoot::new(&self.terraform, &roots, window, cx);
         let (platform, processes) = (&self.launch.platform, &self.launch.processes);
         let touched = ReviewedRoots::new(&self.terraform, &roots, platform, processes, cx);
-        let review = Review::new(platform, processes, window, cx)
-            .with_section(Rc::new(crate::terraform::InReview(touched)), cx);
+        let review = review.with_section(Rc::new(crate::terraform::InReview(touched)), cx);
         let settings = self.settings.clone();
         let wishes = move |cx: &App| settings.read(cx).browser();
         // An isolated run keeps its pages' data in memory: never the person's.
@@ -313,10 +337,12 @@ impl Host for Editing {
         vec![
             Rc::new(settings),
             Rc::new(files),
+            Rc::new(overgit),
             Rc::new(TabList::new(cx)),
             Rc::new(sessions),
             Rc::new(Inbox::showing(left_behind, cx)),
             Rc::new(changes),
+            Rc::new(pull_requests),
             Rc::new(checkpoints),
             Rc::new(review),
             Rc::new(agents),

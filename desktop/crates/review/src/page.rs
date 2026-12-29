@@ -15,7 +15,7 @@ use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_git::diff::{self, Kind as LineKind, Line};
 use overterm_git::review::{FileFilter, ListRow, Source, SplitRow, list_rows};
 use overterm_git::status::{ChangedFile, Kind};
-use overterm_github::pull_request::ReviewThread;
+use overterm_github::pull_request::{Detail, ReviewThread};
 use overterm_github::review::{self, DraftComment, Event, LineSelection, Note};
 use overterm_platform::{Folder, Platform, checkout_of};
 use overterm_window::{ChromeTheme, Confirmation, Workspace};
@@ -114,6 +114,11 @@ pub(crate) struct ReviewPage {
     generation: u64,
     /// A pull request's review threads, drawn under their lines.
     pub threads: Vec<ReviewThread>,
+    /// A pull request's head: who opened it, its state, its checks.
+    pub pull: Option<Detail>,
+    /// The thread a reply is written to, by its place in `threads`.
+    pub replying: Option<usize>,
+    pub reply: Entity<Field>,
     /// The shown file's rows: its sides, a thread's comments under their line.
     pub laid: Vec<Laid>,
     /// Lines picked in the file shown.
@@ -132,6 +137,7 @@ pub(crate) struct ReviewPage {
     pub section: Option<Rc<dyn Section>>,
     _filter: Subscription,
     _note: Subscription,
+    _reply: Subscription,
 }
 
 /// A row of the shown file.
@@ -177,6 +183,21 @@ impl ReviewPage {
                     _ => cx.notify(),
                 },
             );
+        let reply = cx.new(|cx| Field::new("Reply to the thread", cx));
+        let replying = here::subscribe(
+            &reply,
+            window,
+            cx,
+            |this: &mut Self, _, event, window, cx| match event {
+                FieldEvent::Entered(_) => this.post_reply(cx),
+                FieldEvent::Escaped => {
+                    this.replying = None;
+                    window.focus(&this.focus, cx);
+                    cx.notify();
+                }
+                _ => {}
+            },
+        );
         Self {
             loader,
             platform,
@@ -200,6 +221,9 @@ impl ReviewPage {
             reading: HashMap::new(),
             generation: 0,
             threads: Vec::new(),
+            pull: None,
+            replying: None,
+            reply,
             laid: Vec::new(),
             picked: None,
             notes: Vec::new(),
@@ -210,6 +234,7 @@ impl ReviewPage {
             section: None,
             _filter: listening,
             _note: noting,
+            _reply: replying,
         }
     }
 
@@ -220,7 +245,7 @@ impl ReviewPage {
         }
         let selection = theme.accent.opacity(0.3);
         let colors = FieldColors { text: theme.text, dim: theme.text3, selection };
-        for field in [&self.filter, &self.note] {
+        for field in [&self.filter, &self.note, &self.reply] {
             field.update(cx, |it, cx| {
                 it.colors = colors;
                 cx.notify();
@@ -279,6 +304,7 @@ impl ReviewPage {
             self.selected = None;
             (self.threads, self.drafts) = (Vec::new(), Vec::new());
             self.tell_section(false, cx);
+            (self.pull, self.replying) = (None, None);
         }
         self.review = Some((root, source));
         self.load(cx);
@@ -549,12 +575,15 @@ impl ReviewPage {
             return;
         };
         let generation = self.generation;
-        let read = cx.background_spawn(async move { loader.threads(&root, number).await });
+        let read = cx.background_spawn(async move {
+            let pull = loader.detail(&root, number).await;
+            (loader.threads(&root, number).await, pull)
+        });
         cx.spawn(async move |this, cx| {
-            let threads = read.await;
+            let (threads, pull) = read.await;
             let _ = this.update(cx, |this, cx| {
                 if this.generation == generation {
-                    this.threads = threads;
+                    (this.threads, this.pull) = (threads, pull);
                     this.relay();
                     cx.notify();
                 }
@@ -722,6 +751,55 @@ impl ReviewPage {
                     Ok(()) => {
                         this.drafts.clear();
                         this.problem = None;
+                        this.read_threads(cx);
+                    }
+                    Err(why) => this.problem = Some(why),
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    /// A reply to a thread: written under the diff, posted to its root comment.
+    pub fn start_reply(&mut self, thread: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.pull_request().is_none() || thread >= self.threads.len() {
+            return;
+        }
+        self.replying = Some(thread);
+        self.reply.update(cx, |it, cx| it.set_text("", cx));
+        let focus = self.reply.focus_handle(cx);
+        window.focus(&focus, cx);
+        cx.notify();
+    }
+
+    /// Posts the reply, as the person, by their gh; then the threads are read again.
+    pub fn post_reply(&mut self, cx: &mut Context<Self>) {
+        let text = self.reply.read(cx).text().trim().to_owned();
+        let thread = self.replying.and_then(|it| self.threads.get(it)).map(|it| it.id);
+        let (Some(number), Some(thread), Some((root, _)), Some(loader)) =
+            (self.pull_request(), thread, self.review.clone(), self.loader.clone())
+        else {
+            return;
+        };
+        if text.is_empty() || self.posting.is_some() {
+            return;
+        }
+        let generation = self.generation;
+        let posted =
+            cx.background_spawn(async move { loader.reply(&root, number, thread, &text).await });
+        self.posting = Some(cx.spawn(async move |this, cx| {
+            let posted = posted.await;
+            let _ = this.update(cx, |this, cx| {
+                this.posting = None;
+                if this.generation != generation {
+                    return;
+                }
+                match posted {
+                    Ok(()) => {
+                        this.replying = None;
+                        this.problem = None;
+                        this.reply.update(cx, |it, cx| it.set_text("", cx));
                         this.read_threads(cx);
                     }
                     Err(why) => this.problem = Some(why),

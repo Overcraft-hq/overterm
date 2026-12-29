@@ -11,7 +11,7 @@ use overterm_git::program::{Git, answer};
 use overterm_git::review::{self, Source};
 use overterm_git::status::{self, ChangedFile, Kind};
 use overterm_github::program::{self as gh, Gh};
-use overterm_github::pull_request::ReviewThread;
+use overterm_github::pull_request::{Detail, ReviewThread, VIEW_FIELDS};
 use overterm_platform::process::{Environment, Exit, Processes, Runner};
 
 /// git's empty tree: what is compared with before a first commit.
@@ -66,6 +66,31 @@ impl Loader {
         let arguments = ["api".into(), path, "--paginate".into()];
         let said = gh::answer(gh.start(&self.runner, root, &arguments).await);
         said.ok().and_then(|it| ReviewThread::parse(it.as_bytes()).ok()).unwrap_or_default()
+    }
+
+    /// The pull request's head: its title, author, state and checks; none
+    /// where gh can't say — the review goes on without it.
+    pub async fn detail(&self, root: &Path, number: i64) -> Option<Detail> {
+        let gh = self.gh().ok()?;
+        let arguments =
+            ["pr".into(), "view".into(), number.to_string(), "--json".into(), VIEW_FIELDS.into()];
+        let said = gh::answer(gh.start(&self.runner, root, &arguments).await).ok()?;
+        Detail::parse(said.as_bytes()).ok()
+    }
+
+    /// A reply in a review thread, to its root comment; as the person, by their gh.
+    pub async fn reply(
+        &self,
+        root: &Path,
+        number: i64,
+        thread: i64,
+        text: &str,
+    ) -> Result<(), String> {
+        let gh = self.gh()?;
+        let path = format!("repos/{{owner}}/{{repo}}/pulls/{number}/comments/{thread}/replies");
+        let arguments = ["api".into(), path, "-f".into(), format!("body={text}")];
+        let said = gh::answer(gh.start(&self.runner, root, &arguments).await);
+        said.map(|_| ()).map_err(|error| error.to_string())
     }
 
     /// The comments and the decision posted as one review: `body` is
