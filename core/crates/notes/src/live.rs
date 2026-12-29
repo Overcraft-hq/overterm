@@ -9,6 +9,7 @@
 use std::ops::Range;
 
 use crate::code::{Fences, Line as Fence, unquoted};
+use crate::mention::Mention;
 use crate::parser;
 
 const BLANK: [char; 2] = [' ', '\t'];
@@ -68,6 +69,8 @@ pub enum To {
         is_markdown: bool,
     },
     Address(String),
+    /// A place in a checkout's code, by its name.
+    Code(Mention),
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -304,7 +307,13 @@ impl Reading<'_> {
             let ticks = self.line[span.clone()].bytes().take_while(|it| *it == b'`').count();
             self.markup(span.start..span.start + ticks, Shows::Nothing);
             self.markup(span.end - ticks..span.end, Shows::Nothing);
-            self.style(span.start + ticks..span.end - ticks, Style::Code);
+            let words = span.start + ticks..span.end - ticks;
+            self.style(words.clone(), Style::Code);
+            if let Some(mention) = Mention::parse(&self.line[words.clone()]) {
+                // Seen as code all the same.
+                let place = self.start + words.start..self.start + words.end;
+                self.read.links.push((place, To::Code(mention)));
+            }
             self.taken.push(span);
         }
     }
@@ -661,6 +670,24 @@ fn callout(line: &str) -> Option<usize> {
     Some(line.len() - after.len())
 }
 
+/// What a line of a note names at `at`, written out or not: a link, with its brackets, an
+/// address, or a place in a checkout's code, in backticks or in the text.
+pub fn at(line: &str, at: usize) -> Option<(Range<usize>, To)> {
+    let note = parser::parse(line);
+    if let Some(link) = note.link_at(at) {
+        let anchor = link.block.as_ref().map(|it| format!("^{it}")).or(link.heading.clone());
+        let to = To::Note { target: link.target.clone(), anchor, is_markdown: link.is_markdown };
+        return Some((link.range.clone(), to));
+    }
+    let shown = read(line);
+    let mut links = shown.iter().flat_map(|it| &it.links);
+    if let Some((range, to)) = links.find(|(range, _)| range.contains(&at)) {
+        return Some((range.clone(), to.clone()));
+    }
+    let (range, mention) = Mention::found_at(line, at)?;
+    Some((range, To::Code(mention)))
+}
+
 #[cfg(test)]
 mod tests {
     use std::slice;
@@ -785,6 +812,30 @@ mod tests {
         assert_eq!(seen("| [[Plan\\|it]] |", &[]), "| it |");
         assert_eq!(seen("[**b** x](a.md)", &[]), "b x");
         assert_eq!(seen("[https://a.dev](https://a.dev)", &[]), "https://a.dev");
+    }
+
+    #[test]
+    fn a_place_in_the_code_is_known() {
+        let mention = |path: &str, line| Mention {
+            path: path.into(),
+            line: Some(line),
+            ..Mention::default()
+        };
+        let text = "- in `src/a.rs:42`, not `let a = 1`, [[Plan#^b|it]] or lib/b.rs:7.";
+        let shown = read(text).remove(0);
+        let place = 6..17;
+        assert_eq!(shown.links[0], (place.clone(), To::Code(mention("src/a.rs", 42))));
+        assert_eq!(shown.links.len(), 2);
+        // Wherever it stands, for who asks about a letter.
+        let found = |before: &str| {
+            let (range, to) = at(text, text.find(before).unwrap())?;
+            Some((&text[range], to))
+        };
+        assert_eq!(found("a.rs"), Some((&text[place], To::Code(mention("src/a.rs", 42)))));
+        assert_eq!(found("b.rs"), Some(("lib/b.rs:7.", To::Code(mention("lib/b.rs", 7)))));
+        let to = To::Note { target: "Plan".into(), anchor: Some("^b".into()), is_markdown: false };
+        assert_eq!(found("lan#"), Some(("[[Plan#^b|it]]", to)));
+        assert_eq!((found("let"), found("or ")), (None, None));
     }
 
     #[test]

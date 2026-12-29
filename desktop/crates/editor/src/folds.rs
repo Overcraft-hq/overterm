@@ -3,6 +3,7 @@
 //! Beside the lines that can be folded there are arrows while the pointer is
 //! over there, and always beside those that are.
 
+use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -11,12 +12,14 @@ use gpui::{
     Window, canvas, div, prelude::*, px,
 };
 use gpui_base::input::{EditorState, FoldRange, GutterColumn, InputHitArea};
+use overterm_notes::{parser, sections};
 use overterm_text::{Line, Rope, Selection, Splice, position};
 use overterm_vim::Fold;
 
 use crate::bridge::{self, Place};
-use crate::folding::{self, Lines};
+use crate::folding::{self, Lines, Sections};
 use crate::keys;
+use crate::live::LONGEST;
 use crate::pane::EditorPane;
 use crate::signs::Signs;
 
@@ -34,6 +37,8 @@ pub(crate) struct Folds {
     is_beside: bool,
     /// The lines there are arrows for, and in which version of the text.
     arrows: Option<(u64, Range<usize>)>,
+    /// A note's, and in which version of the text.
+    sections: RefCell<Option<(u64, Sections)>>,
     /// The view is another one, which forgets with its first frame what it was
     /// told before.
     is_untold: bool,
@@ -189,9 +194,32 @@ impl EditorPane {
         lines
     }
 
+    /// The lines of a note's headings, each with where what is under it ends.
+    fn sections(&self) -> Sections {
+        let text = self.text();
+        if !self.is_note() || text.len() > LONGEST {
+            return Rc::default();
+        }
+        let version = self.document.buffer().version();
+        let mut known = self.folds.sections.borrow_mut();
+        if known.as_ref().is_none_or(|it| it.0 != version) {
+            let said = text.to_string();
+            let sections = sections::sections(&parser::parse(&said), said.len());
+            let lines = sections.iter().map(|it| {
+                // Its last line may have no ending.
+                let is_at_end = it.body.end == said.len() && !said.ends_with('\n');
+                let end = position::line(text, it.body.end) + usize::from(is_at_end);
+                (position::line(text, it.heading.start), end)
+            });
+            *known = Some((version, lines.collect()));
+        }
+        known.as_ref().map(|it| it.1.clone()).unwrap_or_default()
+    }
+
     fn foldable(&self) -> Lines<'_> {
         let signs = Signs::of(self.language());
-        Lines { text: self.text(), tab_width: self.options.tab_width, signs }
+        let sections = self.sections();
+        Lines { text: self.text(), tab_width: self.options.tab_width, signs, sections }
     }
 
     /// Folds and opens what is at the carets, or all there is; or says why

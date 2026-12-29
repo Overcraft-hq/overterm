@@ -101,6 +101,8 @@ pub type Texts = Rc<RefCell<HashMap<PathBuf, String>>>;
 pub struct Handed {
     /// What is selected in the file in front: a test's to say.
     pub selected: RefCell<String>,
+    /// The app's: those that are open.
+    pub checkouts: RefCell<Vec<PathBuf>>,
     /// To ask an agent.
     pub briefs: RefCell<Vec<Brief>>,
     /// To the review page.
@@ -238,18 +240,21 @@ pub fn unchosen(cx: &mut TestAppContext, files: &[(&str, &str)]) -> Stage {
     let platform = Platform::isolated(APP).unwrap();
     let processes = Processes::new(Guard::Nobody).unwrap();
     let chosen = Rc::new(RefCell::new(Vec::new()));
+    let handed = Rc::<Handed>::default();
+    let of_app = handed.clone();
     let hub = cx.update(|cx| {
         let chosen = chosen.clone();
         let chooses = Rc::new(move |root: &Path, _: &mut App| {
             chosen.borrow_mut().push(root.to_owned());
         });
         let git = Git::new(&processes, &platform.environment());
-        let hub = Notes::new(Ground { platform, chooses, git }, cx);
+        let checkouts = Rc::new(move |_: &App| of_app.checkouts.borrow().clone());
+        let open = Rc::new(|_: &Path, _: &App| None);
+        let hub = Notes::new(Ground { platform, chooses, git, checkouts, open }, cx);
         hub.update(cx, |it, cx| it.set(Wishes { is_on: true, ..Wishes::default() }, cx));
         hub
     });
     let (settings, lines, open) = (TerminalSettings::default(), Rc::default(), Texts::default());
-    let handed = Rc::<Handed>::default();
     let host = Rc::new(Scripted {
         hub: hub.clone(),
         settings: settings.clone(),

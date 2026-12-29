@@ -1412,6 +1412,23 @@ what is changed in it, and how it goes to a newer version).
   - When a folder above is renamed, Linux tells nobody who watches the one
     below: the file is found gone at the next look, when its window is gone
     back to or it is saved.
+- **A vault's note is written as in Obsidian** (`note.rs`, `EditorPane::set_note`): Return goes
+  on with a list, and `[[`, `[[Note#`, `#`, a property and `/` offer what the vault has, which
+  its owner says (`NoteHelp`; `overterm-notes-view`'s `helping.rs`, which has the vault read from
+  the first of these on). There is nothing else in its lists: of prose's own words, two letters in, a
+  list would take the Return that ends the line. A picture pasted, or files that are some,
+  is kept where the vault has its attachments and shown at the caret; one that comes with
+  text, as a table's cells do, is pasted as that. Bold, Italic and Toggle Task are any
+  Markdown's, with no key of ours, as in the Swift app.
+  A heading folds what is under it, down to the next of its level, by the arrows and the keys
+  that fold any block (`folds.rs::sections`), in Live Preview too; as with any fold, what is
+  typed on its line opens it.
+  Where the pointer rests on a link, a glance says where it goes: a note's first lines or its
+  section, as it is being written where it is open, or the lines around a place in the code.
+  F12 and a press with the link key follow it. A place is a path with a folder or a line,
+  `src/a.rs:42`, and it is only ever a file of a checkout that a tab is in: the one that the
+  note's own `checkout` property says, else the first that has it, the note's own and the
+  nearest tabs first (`host::checkouts`). One that leads nowhere says why, with the caret there.
 - **A note can be in Live Preview** (`live.rs`, `EditorPane::set_live_preview`): its
   text drawn as what it says, and as it is written on the lines where a caret or a
   selection is, or on all the lines of a comment that one is in. What is drawn how is
@@ -2247,6 +2264,8 @@ searches the web.
   if the person says so. With nobody there a new one is started in that checkout. A worktree
   inside another checkout is its own. Of what belongs to no checkout, a cluster's, the first
   agent in the window is chosen.
+- **What one of another checkout is told may be less** (`Brief::elsewhere`): the sheet shows,
+  copies and sends that instead, as soon as such an agent is chosen.
 - **Each agent that Overterm knows can be started for it**, in a tab of its own, the one of New
   Task first. One whose program isn't in the shell's `PATH` says so and isn't chosen by
   itself; the person may, for it can be a function of his shell's.
@@ -3113,6 +3132,12 @@ the window with `Workspace::lay_over`, and the key again puts it away.
   had the keyboard; ⌥Return its second verb, where it has one; a row of choices
   (a setting's values) lists them in its place, and Esc goes back. Esc empties
   the field first, then closes.
+- **What is typed makes rows too** (`Typed`), asked for at every letter: the vault's notes by
+  name or alias, twenty at most, and Create Note “…” where none is called that
+  (`desktop/crates/app/src/noted.rs`). The vault is read from the first letter on, not when
+  the list opens; what it says comes in then.
+  With a note in front its vault's templates are rows as well, each put in at the caret with
+  the note's title and now's date in it.
 - At most 200 rows are drawn: whoever wants what is further down types a letter
   more.
 - **Every setting is a row**: one ⌘K may turn or choose is done in place, ⌥Return
@@ -3312,6 +3337,10 @@ temporary folder. No test and no measurement opens a person's vault.
   changes, or a note in it: a tab that follows a file reads it anew. Where a
   note couldn't be written, the panel names those that were changed and those
   that weren't, with why.
+- **The filter walks the list**: its arrows go over the lines while it is typed
+  in, and Return opens the line stood on, else the first that isn't a folder. On
+  a Mac Space has the system's preview of a line, as in the Files panel
+  (`quick_look.rs`).
 - **A note opens in the editor like any file.** One of an open vault has a
   reading view beside its text, with the key and the strip a preview has
   (`document.rs` in the app). A task ticked there is an edit of the editor's
@@ -3390,6 +3419,11 @@ temporary folder. No test and no measurement opens a person's vault.
   place for its text and its reading view (`links.rs`); pressed in the text it opens the
   other note's text, at the heading. The vault is read for that where no panel has it
   read.
+- **A block of shell in a note is run where only a shell hears it** (`noted.rs` in the app):
+  ▶ in the reading view, or ⌘K's Run Code Block in Terminal with the caret in it. It is asked
+  every time, with the whole command and where it goes: at the prompt of a terminal beside the
+  note with nothing typed at it (`Workspace::free_terminals`), looked at again after the answer,
+  or else in a new terminal in the checkout that the note is about.
 - **A note is printed from its reading view**, which is brought first
   (`WebView::print`): in the system's own sheet, or as a PDF where the person says. It
   waits until the page has drawn the note as it is now.
@@ -3426,8 +3460,7 @@ brings, says what is pressed, and goes on paper as a PDF. A base's page and a ca
 are asked the same way, and Excalidraw's is drawn on: what the plugin's file becomes, what
 isn't laid, what an agent's skeletons are made into, and how long 5,000 elements take to be there.
 
-Not here yet: a link in Live Preview to a line of the checkout's code. A picture that the plugin keeps as a file of the vault, and only
-names in the drawing, is an empty frame on the canvas, as in the Swift app; its name stays
+A picture that the plugin keeps as a file of the vault, and only names in the drawing, is an empty frame on the canvas, as in the Swift app; its name stays
 in the file.
 
 ## A cluster's lists
@@ -5662,6 +5695,14 @@ has it.
 - **Each section has its own** filter, scope, columns and choice.
 - **Led to a process** (`reveal`), nothing hides it: the filter goes, the scope
   widens where it must, what is above it unfolds.
+- **From a process to elsewhere** (`leading.rs`): its program and folder in the file
+  manager, a terminal there, its tab's Tab Info, `sample` and `lsof` in a new tab. They
+  only read, so nothing is asked. The list is written as CSV from what is drawn, the
+  commands masked as they are there.
+- **Ask an Agent** (`a`, `asking.rs`) is about the one process that is chosen, else about
+  the rows that are, else the list. Only agents of the process's own checkout are told its
+  command, folder and tab; a list crosses checkouts, so everybody is told its names, pids,
+  use and ports alone. The words are the core's (`brief`).
 - **Other views lead here with a `Link`** (`links::show`): a tab, a process, a
   port. The page is opened if it isn't there. What was seen elsewhere a moment
   ago may be in no whole reading yet, so only a reading newer than the link says
@@ -5857,6 +5898,9 @@ rows are grouped, filtered and worded is the core's.
 - **It reads while it shows.** Its handles live from `set_shown(true)` to
   `set_shown(false)`; turned off in the settings there are none. Only what the
   scope lets in sight is walked, so that one checkout looked at alone costs one.
+- **Docker's own is its engine's to say** (`/system/df`, once when Tools shows and
+  again with `r`), and its page's to clean: `c` on such a row opens that with its
+  Clean Up. An engine behind ssh, or Windows' pipe, isn't asked here.
 - **Which checkouts there are** is what the tabs of all windows say, and Git of
   each of their repositories (`known`): a worktree without a tab is there too.
   What isn't known, whether a branch is merged or which agent made it, is left

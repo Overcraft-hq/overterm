@@ -18,6 +18,7 @@ use overterm_text::{Change, Edit, Kind, Rope, Splice};
 use crate::bridge::{Since, moved};
 use crate::keys;
 use crate::matching::{self, LONGEST_QUERY, Matcher, is_name};
+use crate::note::Listed;
 use crate::pane::EditorPane;
 use crate::picker::{marked, raised};
 use crate::popup::{Popup, child};
@@ -45,6 +46,8 @@ pub(crate) struct Completing {
     since: Since,
     /// There are more than these for a longer word.
     is_incomplete: bool,
+    /// The vault's, for a note: there is nothing else in the list then.
+    listed: Option<Listed>,
     /// The text's own.
     words: Vec<Completion>,
     asking: Option<(Since, Task<()>)>,
@@ -122,6 +125,41 @@ fn kind_name(kind: Option<u8>) -> &'static str {
 }
 
 impl Completing {
+    /// Of a word that begins at `anchor`, with nothing for it yet.
+    fn new(anchor: usize) -> Self {
+        Self {
+            anchor,
+            served: Vec::new(),
+            since: Since::default(),
+            is_incomplete: false,
+            listed: None,
+            words: Vec::new(),
+            asking: None,
+            _reading: None,
+            is_open: false,
+            is_ranked: false,
+            shown: Vec::new(),
+            chosen: 0,
+            has_chosen: false,
+            scroll: UniformListScrollHandle::new(),
+            reading: ScrollHandle::new(),
+        }
+    }
+
+    /// All that the vault has, as it has them in order.
+    fn list(&mut self, all: Vec<Completion>, listed: Listed) {
+        let kept = self.shown.get(self.chosen).filter(|_| self.has_chosen);
+        let kept = kept.map(|shown| self.item(shown).label.clone());
+        (self.served, self.listed) = (all, Some(listed));
+        let shown = |index| Shown { is_served: true, index, letters: Vec::new() };
+        self.shown = (0..self.served.len()).map(shown).collect();
+        let same = kept.and_then(|label| self.served.iter().position(|it| it.label == label));
+        self.chosen = same.unwrap_or(0);
+        self.has_chosen = same.is_some();
+        self.is_ranked = true;
+        self.show_chosen();
+    }
+
     fn item(&self, shown: &Shown) -> &Completion {
         if shown.is_served { &self.served[shown.index] } else { &self.words[shown.index] }
     }
@@ -202,7 +240,11 @@ impl Completing {
     pub fn texts(&self) -> Vec<String> {
         let row = |(index, shown): (usize, &Shown)| {
             let item = self.item(shown);
-            let badge = if shown.is_served { badge(item.kind).0 } else { "abc" };
+            let badge = match &self.listed {
+                Some(listed) => listed.badge,
+                None if shown.is_served => badge(item.kind).0,
+                None => "abc",
+            };
             let mark = if index == self.chosen { ">" } else { "" };
             format!("{mark}{badge}|{}|{}", item.label, item.detail.as_deref().unwrap_or_default())
         };
@@ -231,6 +273,9 @@ impl EditorPane {
     /// `text` was typed, and is in the text.
     pub(crate) fn completion_hears(&mut self, text: &str, cx: &mut Context<Self>) {
         let Some(caret) = self.typed_at(cx) else { return self.dismiss_completion(cx) };
+        if self.note.is_some() {
+            return self.complete_note(cx);
+        }
         if self.completed_word(cx).is_some() {
             // What an incomplete list has is for the shorter word.
             if self.completing.as_ref().is_some_and(|completing| completing.is_incomplete) {
@@ -267,6 +312,9 @@ impl EditorPane {
     /// Asks what the word at the caret may become. What is there for it
     /// already stays until the answer comes.
     fn complete(&mut self, by_hand: bool, typed: Option<char>, cx: &mut Context<Self>) {
+        if self.note.is_some() {
+            return self.complete_note(cx);
+        }
         let start = |caret| Some((name_start(self.text(), caret)?, caret));
         let Some((anchor, caret)) = self.typed_at(cx).and_then(start) else { return };
         let kept = self.completing.take().filter(|completing| completing.anchor == anchor);
@@ -291,22 +339,7 @@ impl EditorPane {
                     }
                 });
             });
-            Completing {
-                anchor,
-                served: Vec::new(),
-                since: Since::default(),
-                is_incomplete: false,
-                words: Vec::new(),
-                asking: None,
-                _reading: Some(reading),
-                is_open: false,
-                is_ranked: false,
-                shown: Vec::new(),
-                chosen: 0,
-                has_chosen: false,
-                scroll: UniformListScrollHandle::new(),
-                reading: ScrollHandle::new(),
-            }
+            Completing { _reading: Some(reading), ..Completing::new(anchor) }
         });
         self.hover = None;
         completing.is_open |= by_hand;
@@ -330,6 +363,21 @@ impl EditorPane {
             });
             completing.asking = Some((Since::default(), task));
         }
+        self.completing = Some(completing);
+        cx.notify();
+    }
+
+    /// What the vault has for what is typed in a note: a link, a heading, a tag, a
+    /// property, a command. Never the text's words: two letters into each word of
+    /// prose, a list would take the Return that ends the line.
+    fn complete_note(&mut self, cx: &mut Context<Self>) {
+        let Some((anchor, all, listed)) = self.note_offers(cx) else {
+            return self.dismiss_completion(cx);
+        };
+        let kept = self.completing.take().filter(|it| it.anchor == anchor);
+        let mut completing = kept.unwrap_or_else(|| Completing::new(anchor));
+        completing.list(all, listed);
+        self.hover = None;
         self.completing = Some(completing);
         cx.notify();
     }
@@ -394,7 +442,10 @@ impl EditorPane {
     }
 
     /// Whether a list is shown, for the word as it is now.
-    pub(crate) fn completes(&mut self, cx: &App) -> bool {
+    pub(crate) fn completes(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.completing.as_ref().is_some_and(|it| !it.is_ranked && it.listed.is_some()) {
+            self.relist(cx);
+        }
         let Some(completing) = &self.completing else { return false };
         if completing.is_ranked {
             return !completing.shown.is_empty();
@@ -406,6 +457,28 @@ impl EditorPane {
         !completing.shown.is_empty()
     }
 
+    /// What is offered at the caret now, by name.
+    pub fn offered(&mut self, cx: &mut Context<Self>) -> Vec<String> {
+        let is_shown = self.completes(cx);
+        let Some(completing) = self.completing.as_ref().filter(|_| is_shown) else {
+            return Vec::new();
+        };
+        completing.shown.iter().map(|it| completing.item(it).label.clone()).collect()
+    }
+
+    /// The text or the caret is another under the vault's list, which goes once the
+    /// caret has left what it was for.
+    fn relist(&mut self, cx: &mut Context<Self>) {
+        let found = self.note_offers(cx);
+        let mut kept = self.completing.take();
+        if let (Some(completing), Some((anchor, all, listed))) = (&mut kept, found)
+            && completing.anchor == anchor
+        {
+            completing.list(all, listed);
+            self.completing = kept;
+        }
+    }
+
     /// Puts in what is chosen.
     fn accept_completion(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(completing) = self.completing.take() else { return };
@@ -413,6 +486,12 @@ impl EditorPane {
         let Some(shown) = completing.shown.get(completing.chosen) else { return };
         let Some(caret) = self.typed_at(cx) else { return };
         let item = completing.item(shown);
+        if let Some(listed) = &completing.listed {
+            if let Some(edit) = listed.edit(self, shown.index, &item.text) {
+                self.edit(edit, Kind::Command, window, cx);
+            }
+            return;
+        }
         let place = match &item.replaces {
             // The server's, of the text it was asked about: what was typed
             // since is at its end.
@@ -598,7 +677,11 @@ impl EditorPane {
         let (completing, look) = (self.completing.as_ref()?, &self.look);
         let shown = completing.shown.get(index)?;
         let item = completing.item(shown);
-        let (badge, style) = if shown.is_served { badge(item.kind) } else { ("abc", "") };
+        let (badge, style) = match &completing.listed {
+            Some(listed) => (listed.badge, "markup.link"),
+            None if shown.is_served => badge(item.kind),
+            None => ("abc", ""),
+        };
         let color = look.syntax.get(style).and_then(|style| style.color).unwrap_or(look.dim);
         let is_chosen = index == completing.chosen;
         let detail = on_a_line(item.detail.as_deref().unwrap_or_default());

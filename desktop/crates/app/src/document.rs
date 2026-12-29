@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding,
-    KeyBindingContextPredicate, Pixels, SharedString, Subscription, Task, Window, actions, div,
-    prelude::*,
+    KeyBindingContextPredicate, Pixels, SharedString, Subscription, Task, Window, WindowHandle,
+    actions, div, prelude::*,
 };
 use overterm_editor::{EditorEvent, EditorPane, NoteLink, Options, Target, VimMemory, Whereabouts};
 use overterm_field::edit::Save;
@@ -332,28 +332,40 @@ impl Document {
             Goes::Open(file) => {
                 cx.defer(move |cx| crate::host::go_to(&Target::File(file), here, cx));
             }
+            Goes::Code { file, line, column } => go_to_code(file, line, column, here, cx),
             Goes::Reveal(file) => cx.reveal_path(&file),
             Goes::Out(address) => cx.open_url(&address),
             Goes::Nowhere(why) => {
                 if let Some(editor) = &self.editor {
-                    editor.update(cx, |it, cx| it.say(why, cx));
+                    editor.update(cx, |it, cx| {
+                        it.go_to_pressed(cx);
+                        it.say(why, cx);
+                    });
                 }
             }
         }
     }
 
+    /// A note that somebody writes, not one that is a base, a canvas or a drawing.
+    fn is_written_note(&self, cx: &App) -> bool {
+        self.is_note && !self.is_drawing && !self.notes.read(cx).is_drawn_first(&self.file, cx)
+    }
+
     /// Whether its text is drawn as what it says: a note's only.
     fn draws_live(&self, cx: &App) -> bool {
-        self.is_note
-            && !self.is_drawing
-            && !self.notes.read(cx).is_drawn_first(&self.file, cx)
+        self.is_written_note(cx)
             && self.is_live.unwrap_or_else(|| self.preferred.read(cx).is_on("notes.livePreview"))
     }
 
     fn tell_live(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let is_live = self.draws_live(cx);
+        let (is_live, is_written) = (self.draws_live(cx), self.is_written_note(cx));
         if let Some(editor) = &self.editor {
-            editor.update(cx, |it, cx| it.set_live_preview(is_live, window, cx));
+            editor.update(cx, |it, cx| {
+                it.set_live_preview(is_live, window, cx);
+                if it.is_note() != is_written {
+                    it.set_note(is_written.then(|| Notes::help(&self.notes, &self.file)), cx);
+                }
+            });
         }
     }
 
@@ -578,6 +590,10 @@ impl Document {
                 let target = Target::File(file.clone());
                 cx.defer(move |cx| crate::host::go_to(&target, here, cx));
             }
+            ReaderEvent::Code { file, line, column } => {
+                go_to_code(file.clone(), *line, *column, here, cx);
+            }
+            ReaderEvent::Run(command) => self.ask_to_run(command.clone(), window, cx),
             ReaderEvent::Tag(tag) => {
                 let (tag, notes) = (tag.clone(), self.notes.clone());
                 let id = window.window_handle().window_id();
@@ -594,6 +610,51 @@ impl Document {
                 });
             }
         }
+    }
+
+    /// Its vaults and its file, where it is a note that is written.
+    pub fn note(&self, cx: &App) -> Option<(Entity<Notes>, PathBuf)> {
+        self.is_written_note(cx).then(|| (self.notes.clone(), self.file.clone()))
+    }
+
+    /// Puts a template of the note's vault in at the caret, in the text.
+    pub fn insert_template(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.shows_text {
+            self.show(true, window, cx);
+        }
+        let filled = self.notes.update(cx, |it, cx| it.filled(&self.file, path.to_owned(), cx));
+        cx.spawn_in(window, async move |document, cx| {
+            let filled = filled.await;
+            here::update(&document, cx, |document, window, cx| {
+                let Some(editor) = &document.editor else { return };
+                editor.update(cx, |it, cx| match filled {
+                    Ok(text) => it.insert(&text, window, cx),
+                    Err(why) => it.say(why, cx),
+                });
+            });
+        })
+        .detach();
+    }
+
+    /// The command of the shell's block that the caret is in, in a note.
+    pub fn block_at_caret(&self, cx: &App) -> Option<String> {
+        let editor = self.editor.as_ref().filter(|_| self.is_written_note(cx))?.read(cx);
+        let (text, caret) = (editor.text().to_string(), editor.selections(cx).first()?.end);
+        let line = text.get(..caret)?.matches('\n').count();
+        overterm_notes_view::command_around(&text, line)
+    }
+
+    /// Has the window ask about it and run it in a terminal.
+    pub fn ask_to_run(&self, command: String, window: &mut Window, cx: &mut Context<Self>) {
+        let (notes, file) = (self.notes.clone(), self.file.clone());
+        window.defer(cx, move |window, cx| {
+            if let Some(workspace) = window.root::<Workspace>().flatten() {
+                let run = |_: &mut Workspace, cx: &mut Context<Workspace>| {
+                    crate::noted::ask_to_run(&notes, &file, command, window, cx);
+                };
+                workspace.update(cx, run);
+            }
+        });
     }
 
     /// An edit of the text like any other: undone, and saved when the person
@@ -784,6 +845,9 @@ impl Document {
     /// text that is open.
     pub fn is_elsewhere(&mut self, file: &Path, window: &mut Window, cx: &mut Context<Self>) {
         self.file = file.to_owned();
+        if let Some(editor) = &self.editor {
+            editor.update(cx, |it, cx| it.set_note(None, cx));
+        }
         let kind = kind_of(file, cx);
         self.looking = Some(cx.spawn_in(window, async move |document, cx| {
             let kind = kind.await.filter(|kind| kind.is_text);
@@ -821,6 +885,21 @@ impl Document {
             false => Some(self.preview.clone()?.into_any_element()),
         }
     }
+}
+
+/// To a place in a checkout's code that a note names, or to the file where it names none.
+fn go_to_code(
+    file: PathBuf,
+    line: Option<usize>,
+    column: Option<usize>,
+    here: Option<WindowHandle<Workspace>>,
+    cx: &mut App,
+) {
+    let target = match line {
+        Some(line) => Target::Line { file, line, column: Some(column.unwrap_or(1)) },
+        None => Target::File(file),
+    };
+    cx.defer(move |cx| crate::host::go_to(&target, here, cx));
 }
 
 fn kind_of(file: &Path, cx: &App) -> Task<Option<Preview>> {

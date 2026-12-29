@@ -1,8 +1,10 @@
 //! What can be folded: a line with deeper ones under it folds them, the first of
-//! some lines of comments the others, and `#region` all until its end. What is
+//! some lines of comments the others, `#region` all until its end, and a note's
+//! heading what is under it. What is
 //! folded is the pane's to know (`folds.rs`).
 
 use std::ops::{ControlFlow, Range};
+use std::rc::Rc;
 
 use gpui_base::input::FoldRange;
 use overterm_text::{Rope, position};
@@ -53,14 +55,31 @@ fn ends_region(other: &Head, columns: usize) -> bool {
     other.columns < columns && other.kind != Kind::Comment
 }
 
+/// Of a note, in its order: a heading's line, and the one after the last under
+/// it.
+pub(crate) type Sections = Rc<[(usize, usize)]>;
+
 /// A text's lines, for whoever looks for what can be folded.
 pub(crate) struct Lines<'a> {
     pub text: &'a Rope,
     pub tab_width: usize,
     pub signs: Signs,
+    pub sections: Sections,
 }
 
 impl Lines<'_> {
+    fn section(&self, header: usize) -> Option<Block> {
+        let at = self.sections.binary_search_by_key(&header, |it| it.0).ok()?;
+        Block::new(header, self.sections[at].1 - 1, false)
+    }
+
+    /// The nearest open one that `line` is under.
+    fn section_over(&self, line: usize, is_open: &impl Fn(usize) -> bool) -> Option<FoldRange> {
+        let before = self.sections.partition_point(|it| it.0 < line);
+        let mut over = self.sections[..before].iter().rev().filter(|it| line < it.1);
+        over.find_map(|it| self.section(it.0).filter(|_| is_open(it.0))).map(|it| it.range)
+    }
+
     fn head(&self, line: usize) -> Option<Head> {
         self.signs.head(self.text, line, self.tab_width)
     }
@@ -85,6 +104,9 @@ impl Lines<'_> {
     }
 
     fn is_first(&self, line: usize, left: &mut usize) -> bool {
+        if self.section(line).is_some() {
+            return true;
+        }
         let Some(own) = self.head(line) else { return false };
         match own.kind {
             Kind::RegionEnd => false,
@@ -107,6 +129,9 @@ impl Lines<'_> {
     }
 
     fn begun_by(&self, header: usize) -> Option<Block> {
+        if let Some(section) = self.section(header) {
+            return Some(section);
+        }
         let own = self.head(header)?;
         let by_mark = |last| Block::new(header, last, false);
         match own.kind {
@@ -195,12 +220,15 @@ impl Lines<'_> {
                 return Some(range);
             }
         }
+        let section = self.section_over(line, &is_open);
+        // Where the search ends: what is around it begins before.
+        let first = section.as_ref().map_or(0, |it| it.start_line + 1);
         // How far in the last code is that was seen. None of a comment nor of a
         // line with nothing on it: they are in what is around them.
         let mut inner = own.filter(|own| own.kind == Kind::Code);
         // How far in the regions are that have no end: those over them have none.
         let mut without_end = Vec::new();
-        for header in (line.saturating_sub(FAR)..line).rev() {
+        for header in (line.saturating_sub(FAR).max(first)..line).rev() {
             let Some(own) = self.head(header) else { continue };
             let may_be = match own.kind {
                 Kind::Comment | Kind::RegionEnd => false,
@@ -222,7 +250,7 @@ impl Lines<'_> {
                 _ => {}
             }
         }
-        None
+        section
     }
 
     /// All of the text's, in its order, no two with one first line. It goes
@@ -306,6 +334,9 @@ impl Lines<'_> {
                 around.last = around.last.max(one.last);
             }
         }
+        let sections = self.sections.iter().filter_map(|it| self.section(it.0));
+        found.retain(|(one, _)| self.section(one.start_line).is_none());
+        found.extend(sections.map(|it| (it.range, true)));
         found.sort_by_key(|(one, by_mark)| (one.start_line, !by_mark));
         found.dedup_by_key(|(one, _)| one.start_line);
         found.into_iter().map(|(one, _)| one).collect()
@@ -365,7 +396,7 @@ i:
 
     fn of<'a>(text: &'a Rope, language: Option<&str>) -> Lines<'a> {
         let language = language.map(|id| Language::named(id).unwrap());
-        Lines { text, tab_width: 4, signs: Signs::of(language) }
+        Lines { text, tab_width: 4, signs: Signs::of(language), sections: Rc::default() }
     }
 
     fn pair(one: FoldRange) -> (usize, usize) {
@@ -382,6 +413,23 @@ i:
         let text = Rope::from_str(text);
         let lines = of(&text, language);
         (0..position::lines(&text)).map(|line| lines.around(line, |_| true).map(pair)).collect()
+    }
+
+    #[test]
+    fn a_heading_has_what_is_under_it() {
+        let text = Rope::from_str("so\n# A\na\n- b\n  c\n## B\nd\n\n# C\n# D\ne");
+        let mut lines = of(&text, None);
+        lines.sections = [(1, 8), (5, 8), (8, 9), (9, 11)].into();
+        let all: Vec<_> = lines.all().into_iter().map(pair).collect();
+        assert_eq!(all, [(1, 8), (3, 5), (5, 8), (9, 11)]);
+        assert_eq!(depths(&lines.all()), [1, 2, 2, 1]);
+        assert_eq!(lines.first_ones(&(0..11).collect::<Vec<_>>()), [1, 3, 5, 9]);
+        let around = |line| lines.around(line, |_| true).map(pair);
+        let found: Vec<_> = (0..11).map(around).collect();
+        let [a, b, c, d] = [(1, 8), (3, 5), (5, 8), (9, 11)].map(Some);
+        assert_eq!(found, [None, a, a, b, b, c, c, c, None, d, d]);
+        // Of a folded one what is around it is next.
+        assert_eq!(lines.around(6, |line| line != 5).map(pair), a);
     }
 
     #[test]

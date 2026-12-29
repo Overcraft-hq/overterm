@@ -197,11 +197,18 @@ impl Host for Editing {
             Rc::new(move |key, value, cx| own.update(cx, |it, cx| it.set(key, value, cx)));
         let settings = self.settings.read(cx);
         let open: rows::Open = Rc::new(overterm_settings_page::open_at);
-        let extra = rows::setting_entries(&|key| settings.value(key), &set, &open);
+        let mut extra = rows::setting_entries(&|key| settings.value(key), &set, &open);
         let now = settings.value(rows::THEME).and_then(|it| it.as_str().map(str::to_owned));
         let user = crate::config::places(&self.launch.platform).themes;
         let themes = rows::theme_entries(user, now, set, cx);
-        overterm_palette_view::toggle(workspace, extra, vec![themes], window, cx);
+        let front = workspace.front_item().cloned();
+        let document = front.as_ref().and_then(document_of);
+        extra.extend(document.as_ref().and_then(|it| crate::noted::run_row(it, cx)));
+        let templates = document.and_then(|it| crate::noted::template_rows(&it, cx));
+        let reading = std::iter::once(themes).chain(templates).collect();
+        let front = front.map(|it| it.file(cx));
+        let notes = crate::noted::palette_rows(&self.notes, front);
+        overterm_palette_view::toggle(workspace, extra, reading, Some(notes), window, cx);
     }
 
     fn search(&self, workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
@@ -1244,6 +1251,39 @@ pub fn write_at(
 /// The text in front of a window, saved or not, and what is selected of it.
 fn written_in_front(workspace: &Workspace, cx: &App) -> Option<Written> {
     document_of(workspace.front_item()?)?.read(cx).written(cx)
+}
+
+/// The text of a file where it is open, saved or not.
+pub fn open_text(file: &Path, cx: &App) -> Option<String> {
+    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    let file = real(file);
+    overterm_window::windows(cx).into_iter().find_map(|window| {
+        let workspace = window.read(cx).ok()?;
+        let mut items = workspace.items().filter(|(_, it)| real(&it.file(cx)) == file);
+        items.find_map(|(_, it)| Some(document_of(it)?.read(cx).written(cx)?.text))
+    })
+}
+
+/// The checkouts that tabs are in: of the window in front first, and there of the tabs
+/// nearest to the one in front, for a tab opens beside the one it comes from.
+pub fn checkouts(cx: &App) -> Vec<PathBuf> {
+    let front = cx.active_window().and_then(|it| it.downcast::<Workspace>());
+    let mut windows = overterm_window::windows(cx);
+    windows.sort_by_key(|it| Some(*it) != front);
+    let mut found = Vec::new();
+    for window in windows {
+        let Ok(workspace) = window.read(cx) else { continue };
+        let selected = workspace.tabs().selected_id();
+        let at = workspace.tabs().iter().position(|it| Some(it.id) == selected).unwrap_or(0);
+        let mut tabs: Vec<_> = workspace.tabs().iter().enumerate().collect();
+        // Of two as near the one before it.
+        tabs.sort_by_key(|(tab, _)| (tab.abs_diff(at), *tab));
+        for (_, tab) in tabs {
+            let top = workspace.checkout(tab).map(|it| it.top.clone());
+            found.extend(top.filter(|it| !found.contains(it)));
+        }
+    }
+    found
 }
 
 /// Changes the text of a file as an edit of it where it is open, in whatever window:

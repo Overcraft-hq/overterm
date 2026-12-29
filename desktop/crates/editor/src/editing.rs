@@ -157,6 +157,9 @@ impl EditorPane {
         if self.paste_command(text, cx) {
             return;
         }
+        if let Some(edit) = self.note_link(text, cx) {
+            return self.edit(edit, Kind::Command, window, cx);
+        }
         let text = self.fitting(text);
         let selections = sorted(&self.standing(cx));
         let lines: Vec<&str> = text.lines().collect();
@@ -284,8 +287,8 @@ impl EditorPane {
     }
 
     pub(crate) fn paste(&mut self, _: &view::Paste, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-            self.put(&text, window, cx);
+        if let Some(item) = cx.read_from_clipboard() {
+            self.paste_item(&item, window, cx);
         }
     }
 
@@ -295,7 +298,8 @@ impl EditorPane {
             return;
         }
         self.command(Kind::Command, window, cx, |pane, text, at| {
-            Some(commands::newline(text, at, pane.indent, pane.language_id()))
+            let plain = || commands::newline(text, at, pane.indent, pane.language_id());
+            Some(pane.note_newline(text, at).unwrap_or_else(plain))
         });
     }
 

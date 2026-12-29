@@ -5011,6 +5011,7 @@ dependencies = [
  "overterm-terminal",
  "overterm-window",
  "serde",
+ "tempfile",
 ]
 
 [[package]]
@@ -5850,6 +5851,7 @@ dependencies = [
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
  "image",
+ "jiff 1.1.1",
  "overterm-field",
  "overterm-fonts",
  "overterm-git",
@@ -6368,6 +6370,7 @@ dependencies = [
  "ghostty-config",
  "gpui",
  "gpui-base",
+ "image",
  "jiff 1.1.1",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -6376,6 +6379,7 @@ dependencies = [
  "overterm-answers",
  "overterm-bridge",
  "overterm-browser",
+ "overterm-editor",
  "overterm-field",
  "overterm-git",
  "overterm-layout",
@@ -6383,6 +6387,7 @@ dependencies = [
  "overterm-net",
  "overterm-notes",
  "overterm-platform",
+ "overterm-quick-look",
  "overterm-terminal",
  "overterm-text",
  "overterm-webview",

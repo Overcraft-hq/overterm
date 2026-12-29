@@ -112,7 +112,8 @@ impl AskAgent {
     fn parts(&self, cx: &Context<Self>) -> Div {
         const IDS: [&str; 8] =
             ["part 1", "part 2", "part 3", "part 4", "part 5", "part 6", "part 7", "part 8"];
-        let came = self.brief.came.as_ref();
+        let told = self.told();
+        let came = told.came.as_ref();
         let command = came.map(|_| {
             self.part("command", "The command", self.with.command, cx, |it| {
                 it.with.command = !it.with.command;
@@ -124,7 +125,7 @@ impl AskAgent {
                 it.with.exit = !it.with.exit;
             })
         });
-        let parts = self.brief.parts.iter().zip(IDS).enumerate().map(|(at, (part, id))| {
+        let parts = told.parts.iter().zip(IDS).enumerate().map(|(at, (part, id))| {
             self.part(id, part.title.clone(), part.is_on, cx, move |it| {
                 it.brief.parts[at].is_on = !it.brief.parts[at].is_on;
             })

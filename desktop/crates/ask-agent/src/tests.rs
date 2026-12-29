@@ -147,8 +147,15 @@ fn a_question_that_is_too_long_stays(cx: &mut TestAppContext) {
 fn one_elsewhere_is_asked_only_by_the_persons_word(cx: &mut TestAppContext) {
     let there = Target { is_elsewhere: true, ..target(false) };
     let pane = there.pane;
-    let made = Brief { text: "x".into(), is_made: true, ..Brief::default() };
+    let made = Brief {
+        text: "x".into(),
+        parts: vec![Part::new("Its log", "the log")],
+        elsewhere: Some("less".into()),
+        is_made: true,
+        ..Brief::default()
+    };
     let (sheet, said, cx) = open(made, vec![there], cx);
+    assert!(cx.debug_bounds("part 1").is_some());
     let goes = |cx: &VisualTestContext| sheet.read_with(cx, |it, _| it.goes());
     assert_eq!(goes(cx), Goes::New(Agent::Claude));
     // Its program isn't found: the next one is started, but the person may say otherwise.
@@ -159,9 +166,13 @@ fn one_elsewhere_is_asked_only_by_the_persons_word(cx: &mut TestAppContext) {
     assert_eq!(goes(cx), Goes::New(Agent::Claude));
     press("to 1", cx);
     assert_eq!(goes(cx), Goes::To(pane));
+    assert!(cx.debug_bounds("part 1").is_none());
     // What the person chose stays.
     sheet.update(cx, |it, cx| it.is_missing(Agent::Codex, cx));
     assert_eq!(goes(cx), Goes::To(pane));
     press("copy what is sent", cx);
-    assert_eq!(said.take().pop().unwrap().unwrap().0, "x");
+    assert_eq!(said.take().pop().unwrap().unwrap().0, "less");
+    press("to a new one", cx);
+    press("copy what is sent", cx);
+    assert_eq!(said.take().pop().unwrap().unwrap().0, "x\n\nthe log");
 }

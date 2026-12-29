@@ -11,10 +11,12 @@ base64.workspace = true
 futures.workspace = true
 gpui.workspace = true
 gpui-base.workspace = true
+image = { workspace = true, features = ["png", "tiff"] }
 jiff.workspace = true
 overterm-agents = { path = "../../../core/crates/agents" }
 overterm-browser = { path = "../../../core/crates/browser" }
 overterm-bridge = { path = "../../../core/crates/bridge" }
+overterm-editor = { path = "../editor" }
 overterm-field = { path = "../field" }
 overterm-git = { path = "../../../core/crates/git" }
 overterm-layout = { path = "../../../core/crates/layout" }
@@ -26,6 +28,9 @@ overterm-text = { path = "../../../core/crates/text" }
 overterm-webview = { path = "../webview" }
 overterm-window = { path = "../window" }
 serde_json.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+overterm-quick-look = { path = "../quick-look" }
 
 [dev-dependencies]
 overterm-answers = { path = "../../../core/crates/answers" }

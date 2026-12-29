@@ -445,6 +445,8 @@ fn notes(
         platform: launch.platform.clone(),
         chooses: Rc::new(chooses),
         git: Git::new(&launch.processes, &launch.platform.environment()),
+        checkouts: Rc::new(crate::host::checkouts),
+        open: Rc::new(crate::host::open_text),
     };
     let notes = overterm_notes_view::Notes::new(ground, cx);
     let wishes = settings.read(cx).notes();

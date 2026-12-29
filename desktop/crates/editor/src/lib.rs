@@ -51,6 +51,7 @@ mod menu;
 mod merging;
 mod missing;
 mod moving;
+mod note;
 mod pane;
 mod picker;
 mod places;
@@ -85,6 +86,7 @@ pub use keys::{
 };
 pub use knowing::{Knower, Knows};
 pub use look::{Look, SyntaxColors};
+pub use note::{NoteHelp, Offer};
 pub use overterm_lsp::{Completion, Hover, Location, Servers};
 pub use overterm_notes::live::To as NoteLink;
 pub use overterm_text::Rope;

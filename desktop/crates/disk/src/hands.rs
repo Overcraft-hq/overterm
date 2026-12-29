@@ -16,6 +16,14 @@ pub trait Hands: 'static {
         cx: &mut Context<Workspace>,
     );
 
+    /// Docker's page over the tabs, with what it would clean up listed there first.
+    fn clean_docker(
+        &self,
+        workspace: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    );
+
     /// Asks about a worktree, what is lost with it first, and takes it away after a yes.
     /// Whether it is gone; why not is said over the window.
     fn remove_worktree(

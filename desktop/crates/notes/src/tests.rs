@@ -9,5 +9,7 @@ mod lines;
 mod links;
 mod page;
 mod panel;
+#[cfg(target_os = "macos")]
+pub mod quick_look;
 mod reader;
 mod stage;

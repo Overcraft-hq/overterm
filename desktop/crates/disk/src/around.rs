@@ -16,11 +16,13 @@ use overterm_activity::page::Census;
 use overterm_activity::sampler::Sampler;
 use overterm_activity::system::{self, System};
 use overterm_activity::terraform;
+use overterm_disk::caches;
 use overterm_disk::place::reaches;
 use overterm_disk::reclaim::Live;
 use overterm_disk::system::{Computer, Files as _};
 use overterm_docker::endpoint::{Address, Endpoint};
 use overterm_docker::engine::Engine;
+use overterm_docker::models::DiskUsage;
 use overterm_net::{Address as At, Limits, Net};
 use overterm_platform::process::Environment;
 
@@ -57,6 +59,9 @@ pub(crate) trait Around: Send + Sync + 'static {
     /// `Err`: why they aren't known.
     fn containers(&self, docker: &Docker) -> Result<Vec<Container>, String>;
 
+    /// What Docker's engine says that its own takes. `None`: it doesn't answer.
+    fn sizes(&self, docker: &Docker) -> Option<caches::Docker>;
+
     /// Those that may write to a state. `None`: it couldn't be read.
     fn terraforms(&self) -> Option<Vec<Terraform>>;
 }
@@ -73,6 +78,8 @@ pub(crate) struct Here {
 /// The files of every process are looked through for as long as this.
 const LONGEST: Duration = Duration::from_secs(4);
 const ENGINE: Duration = Duration::from_secs(3);
+/// An engine looks through all of its own to say what it takes.
+const COUNTING: Duration = Duration::from_secs(60);
 
 impl Around for Here {
     fn inside(&self, folders: &[&Path], within: Duration) -> Option<Vec<String>> {
@@ -101,6 +108,18 @@ impl Around for Here {
             return Ok(Vec::new());
         }
         mounts(&docker.engine(&self.environment, &self.home), docker.is_on)
+    }
+
+    fn sizes(&self, docker: &Docker) -> Option<caches::Docker> {
+        if self.is_isolated || !docker.is_on {
+            return None;
+        }
+        let engine = reach(&docker.engine(&self.environment, &self.home), COUNTING).ok()??;
+        let usage = futures::executor::block_on(async {
+            engine.ping().await?;
+            engine.disk_usage().await
+        });
+        Some(taken(&usage.ok()?))
     }
 
     fn terraforms(&self) -> Option<Vec<Terraform>> {
@@ -148,14 +167,15 @@ fn is_silent(_: &str) -> bool {
     false
 }
 
-fn mounts(engine: &Endpoint, is_on: bool) -> Result<Vec<Container>, String> {
+/// `Ok(None)`: there is no engine there. `Err`: why it can't be asked.
+fn reach(engine: &Endpoint, longest: Duration) -> Result<Option<Engine>, String> {
     let address = match &engine.address {
-        Address::Unix(socket) if is_silent(socket) => return Ok(Vec::new()),
+        Address::Unix(socket) if is_silent(socket) => return Ok(None),
         Address::Unix(socket) => At::Unix(socket.into()),
         Address::Tcp { host, port } => {
             At::Tcp { host: host.clone(), port: u16::try_from(*port).unwrap_or(2375) }
         }
-        Address::Unsupported(_) => return Ok(Vec::new()),
+        Address::Unsupported(_) => return Ok(None),
         Address::Ssh(_) | Address::Pipe(_) => {
             return Err(format!(
                 "Docker’s engine ({}) isn’t one Overterm asks here yet",
@@ -163,18 +183,38 @@ fn mounts(engine: &Endpoint, is_on: bool) -> Result<Vec<Container>, String> {
             ));
         }
     };
+    let net = Net::new().map_err(|error| error.to_string())?;
+    let limits = Limits { timeout: longest, ..Limits::default() };
+    let transport = net.transport(address, "docker").limits(limits);
+    Ok(Some(Engine::with_transport(engine.clone(), transport)))
+}
+
+fn taken(usage: &DiskUsage) -> caches::Docker {
+    fn sum(sizes: impl Iterator<Item = i64>) -> u64 {
+        sizes.filter_map(|it| u64::try_from(it).ok()).sum()
+    }
+    let images = || sum(usage.images.iter().flatten().map(|it| it.size));
+    let layers = usage.layers_size.and_then(|it| u64::try_from(it).ok());
+    let volumes = usage.volumes.iter().flatten().filter_map(|it| it.usage_data.as_ref());
+    caches::Docker {
+        // Images have layers in common: what these take is less than the sum.
+        images: layers.unwrap_or_else(images),
+        build_cache: sum(usage.build_cache.iter().flatten().map(|it| it.size)),
+        containers: sum(usage.containers.iter().flatten().filter_map(|it| it.size_rw)),
+        volumes: sum(volumes.map(|it| it.size)),
+    }
+}
+
+fn mounts(endpoint: &Endpoint, is_on: bool) -> Result<Vec<Container>, String> {
+    let Some(engine) = reach(endpoint, ENGINE)? else { return Ok(Vec::new()) };
     if !is_on {
         return Err(format!(
             "Docker is off in Settings and an engine may answer ({}): turn it on in Settings ▸ \
              Docker so Overterm can see what mounts it",
-            engine.source
+            endpoint.source
         ));
     }
     let late = "Docker didn’t list its containers: try again";
-    let net = Net::new().map_err(|error| error.to_string())?;
-    let limits = Limits { timeout: ENGINE, ..Limits::default() };
-    let engine =
-        Engine::with_transport(engine.clone(), net.transport(address, "docker").limits(limits));
     let all = futures::executor::block_on(async {
         engine.ping().await?;
         engine.containers(true).await
@@ -294,6 +334,10 @@ mod tests {
     }
 
     impl Around for Told {
+        fn sizes(&self, _: &Docker) -> Option<caches::Docker> {
+            None
+        }
+
         fn inside(&self, folders: &[&Path], _: Duration) -> Option<Vec<String>> {
             self.inside.lock().unwrap().push(folders.iter().map(|it| it.to_path_buf()).collect());
             let is_busy = folders.iter().any(|it| Some(*it) == self.busy.as_deref());
@@ -381,7 +425,7 @@ mod tests {
     }
 
     #[test]
-    fn an_engine_lists_what_its_containers_mount() {
+    fn an_engine_says_what_its_containers_mount_and_its_own_takes() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         std::thread::spawn(move || {
@@ -392,6 +436,12 @@ mod tests {
                 while lines.next().is_some_and(|it| it.is_ok_and(|it| !it.is_empty())) {}
                 let body = if first.contains("_ping") {
                     "OK"
+                } else if first.contains("system/df") {
+                    r#"{"LayersSize":900,"Images":[{"Id":"i","Size":700,"Created":1}],
+                        "Containers":[{"Id":"a","SizeRw":5},{"Id":"b"}],
+                        "Volumes":[{"Name":"v","Driver":"local","Mountpoint":"/x","UsageData":{"Size":40,"RefCount":1}},
+                            {"Name":"w","Driver":"local","Mountpoint":"/x","UsageData":{"Size":-1,"RefCount":-1}}],
+                        "BuildCache":[{"ID":"c","Size":8}]}"#
                 } else {
                     r#"[{"Id":"a","Names":["/web-1"],"Image":"web","State":"running","Status":"Up","Created":1,"Mounts":[
                         {"Type":"bind","Source":"/work/shop","Destination":"/app"},
@@ -409,6 +459,10 @@ mod tests {
         };
         let web = Container { name: "web-1".to_owned(), mounts: vec!["/work/shop".into()] };
         assert_eq!(mounts(&engine, true), Ok(vec![web]));
+        let engine_there = reach(&engine, ENGINE).unwrap().unwrap();
+        let usage = futures::executor::block_on(engine_there.disk_usage()).unwrap();
+        let wanted = caches::Docker { images: 900, build_cache: 8, containers: 5, volumes: 40 };
+        assert_eq!(taken(&usage), wanted);
         // Off, it isn't asked.
         assert!(mounts(&engine, false).unwrap_err().contains("turn it on"));
     }
