@@ -67,7 +67,7 @@ fn save_now(editing: &Editing, tab: TabId, cx: &mut App) {
     });
     let (began, logs, notes) = (editing.began.clone(), editing.logs.clone(), editing.notes.clone());
     let told = cx.background_executor().spawn(async move {
-        let real = folder.canonicalize().unwrap_or_else(|_| folder.clone());
+        let real = overterm_platform::real_path(&folder).unwrap_or_else(|_| folder.clone());
         let task = began.around(&real);
         let (agent, conversation) = match (runs, &task) {
             // The task may know the conversation of the same agent.
