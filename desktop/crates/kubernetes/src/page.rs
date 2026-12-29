@@ -61,7 +61,7 @@ use crate::numbers::{Numbers, Wanted};
 use crate::panel::{self, Finds, Types};
 use crate::picker::{Choice, Known, Of, Picker};
 use crate::remembered;
-use crate::used::Shares;
+use crate::used::{Shares, Volumes};
 
 /// What the page begins with.
 const FIRST: &str = "pods";
@@ -211,6 +211,7 @@ pub struct Page {
     pub view: View,
     pub listing: Listing<RowId, ColumnId>,
     pub shares: Shares,
+    pub volumes: Volumes,
     /// What the last key came to, until the next.
     pub says: Option<String>,
     pub over: Option<Over>,
@@ -310,6 +311,7 @@ impl Page {
             columns: Vec::new(),
             view: View::default(),
             shares: Shares::default(),
+            volumes: Volumes::default(),
             listing: Listing::new(Vec::new()),
             says: None,
             over: None,
@@ -830,7 +832,8 @@ impl Page {
         });
         let Some((columns, name)) = columns else { return };
         if self.columns != columns || self.listing.columns.is_empty() {
-            self.listing.set_columns(crate::list::columns(&columns, name));
+            let has_strips = self.kind == "nodes";
+            self.listing.set_columns(crate::list::columns(&columns, name, has_strips));
             self.columns = columns;
         }
         let kept = crate::list::kept(&self.layout);

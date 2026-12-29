@@ -472,7 +472,7 @@ impl Page {
                     self.asks_about(asked, window, cx);
                 }
             }
-            Err(Untried::Why(why)) => edit.why = Some(why),
+            Err(Untried::Why(why) | Untried::NoPlace(why)) => edit.why = Some(why),
             Err(Untried::Moved) => edit.why = Some(MOVED.into()),
         }
         if has_moved && let Some(opened) = self.opened_detail() {

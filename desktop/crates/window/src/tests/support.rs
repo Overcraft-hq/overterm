@@ -152,6 +152,17 @@ impl Panel for Board {
         let command = given.command.unwrap_or_default();
         self.told.borrow_mut().push(format!("{} keeps {} of {command}", self.about.id, given.text));
     }
+
+    fn nodes(&self, _: &App) -> Vec<overterm_e2e::Node> {
+        vec![overterm_e2e::Node::new("button").id(&format!("{}.knob", self.about.id))]
+    }
+
+    fn press(&self, id: &str, _: &mut Window, _: &mut App) -> Option<Result<(), String>> {
+        (id == format!("{}.knob", self.about.id)).then(|| {
+            self.told.borrow_mut().push(format!("{} pressed", self.about.id));
+            Ok(())
+        })
+    }
 }
 
 const LOOKS: PanelCommand =

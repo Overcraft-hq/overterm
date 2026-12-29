@@ -3685,6 +3685,8 @@ of. It reads; one change at a time, after a person's yes, goes the way that is t
 - **The socket is looked at before the first request** (`is_ours_alone`), on every
   system: if others may open it, for a person or a policy opened the folder, the proxy
   is ended and it is said which folder it was (`Problem::OpenToOthers`).
+- **A socket's path has a limit**: 103 bytes on macOS, 107 on Linux and Windows. In a folder
+  with a longer one `kubectl` isn't started, and the folder is named (`Problem::PathTooLong`).
 
 ### What is asked
 
@@ -4285,17 +4287,32 @@ cluster, kind and namespaces it looks at.
   followed takes one of the places. They ask as `For::Watch`: a page takes their way when it
   needs one, and nobody is signed in by a browser for them. Why one isn't watched is said in
   the checkout's panel. Which checkouts are open, and the kubeconfigs' dates, are looked at
-  every five seconds, off the interface's thread but for the windows' own tabs. *Not as in
-  Swift*: Ask Why isn't on the mark yet, and a mark is only for a workload that the binding
-  names, where it names some.
+  every five seconds, off the interface's thread but for the windows' own tabs. The tab's own
+  menu has Ask Why… for as long as it fails, and its card in the Inbox a button: the page opens
+  on the object, in the window where it was pressed, and what is read of it stands in the Ask
+  an Agent sheet before it goes (`ask_why`). *Not as in Swift*: a mark is only for a workload
+  that the binding names, where it names some.
+- **A node's last quarter of an hour is beside its number** in the list of nodes, as a strip of
+  sixty cells: of what was sampled while the list showed, so nothing is asked for it, and one in
+  which nobody looked is empty. **What is in a claim's volume** is a column of the list of
+  claims (Used), and on the claim's Overview a chart against its size, with when it is full if
+  it goes on, and its files on a press (`detail/volume`). It is the kubelet's word: only where
+  the context's settings name a Prometheus, and only while it shows. *Not as in Swift*: a volume
+  that has no fixed size is sorted as an empty one, for it is never full.
 - **Sizing** (`detail/metrics/sizing`): a button in the Metrics tab of a pod, a workload or a
   namespace, where the context has a Prometheus. It asks for seven days of usage once, on the
   press: what came is taken out of what is read, so neither the time nor Try Again asks for it
   again, only Ask Again does. A tab that is left before the answer came gives the question up.
   The card is advice, in bars against the request and the limit, and is copied as YAML; a
   namespace's rows are lines of words, since beside the list there is no room for eight
-  columns, and each leads to its workload. *Not as in Swift*: no Resize… and no Write to
-  Checkout…, and the namespace's rows are copied as CSV, not saved.
+  columns, and each leads to its workload. **Write to Checkout…** (`detail/metrics/writing`,
+  its words `kube-gitops`' `suggested`) is on a workload's card where a checkout is bound to
+  its context and namespace, the front tab's before another: an agent is told the values and
+  which of the files that git has name the workload, in the window's sheet, where all of it
+  stands before it goes. Overterm writes nothing, neither there nor in the cluster. *Not as in
+  Swift*: no Resize…; the namespace's rows are copied as CSV, not saved; and the agent is told
+  the files' names, not what stands in them nor the workload's template, for either may hold
+  what isn't to be sent. It reads the files where it is.
 - **What a cluster says of its fields** (`docs`, `explain`; core: `kube-detail/docs`): its
   `/openapi/v3`, for the YAML that is edited: completion, hover, a mark at a field that it
   doesn't know, and Explain under the text (`kubectl explain`, whose line it copies). Read only
@@ -4305,6 +4322,22 @@ cluster, kind and namespaces it looks at.
   In memory: 12 documents, 48 MB as they came, the longest unused goes first. The editor takes
   whoever knows a text's words as `Options::knower` (`editor/src/knowing.rs`); a file with a
   language server has only that.
+- **A manifest in its own tab** (`manifest`; core: `kube-detail/yaml/file`, `kube`'s
+  `ways/written`): a `.yaml` file of a checkout that is bound, once it names an object, has the
+  fields of its cluster as the YAML that is edited on the page, and a bar: the context, Diff and
+  Apply…. Opening one asks no cluster anything; the bindings and the kubeconfigs are read for it.
+  Each object of the file, a `List`'s too, goes to the binding's namespace unless it names
+  another. The server tries each by a dry run (up to 50), and the text that was tried is what is
+  applied, saved or not: after one question with every object in it, by one way for exactly those
+  requests, in the file's order, until one is refused. What stays as it is isn't sent. A Secret,
+  a ConfigMap and what deploys others are left out by name and never read; what needs a namespace
+  or a definition that the same file makes waits for another Apply; any other fault keeps all of
+  it. One that isn't there yet is made by the same server-side apply, and is looked for once more
+  just before. On production the name is typed, of several their number, and no other manager's
+  field is taken over, so what `kubectl apply` made without `--server-side` can't be changed
+  from here there. A chart's template and `generateName` are refused with why. *Not as in Swift*:
+  no kustomizations, for `kubectl kustomize` has no switch that keeps it from fetching what one
+  names from elsewhere; and Explain is the hover's, with no row under the text.
 - **The files of a container** (`detail/files`; core: `kube`'s `within`): the Files tab lists
   a folder at a time, by a `kubectl exec` of a script of ours that a plain `sh` runs. It is
   read as the tab is opened, once, and again on a press; on production a person is asked
@@ -4702,7 +4735,7 @@ test looks for that.
 | Cordon, Uncordon (`u`) | a node's `spec.unschedulable`, by a strategic merge patch | no |
 | New namespace (`N`) | a Namespace is POSTed with nothing but its name | no |
 | Trigger (`s`) | a Job is POSTed: the CronJob's `jobTemplate`, marked `cronjob.kubernetes.io/instantiate=manual`, the CronJob its owner | no |
-| Apply | server-side apply of the whole text, `force` only after a question that names whose fields | yes |
+| Apply | server-side apply of the whole text, `force` only after a question that names whose fields; a file's objects one after another | yes; of several, their number |
 | Delete | DELETE, in the background, the object's own grace period | yes; of several, their number |
 
 One key does both of a pair: how the object is now is read before the question, which says what
@@ -7548,8 +7581,17 @@ in `docs/scenarios/`, a file an area.
   scenario that panics, checks nothing, or names a command `keybindings.json`
   doesn't have fails; the others still run. `runner::select` takes
   `area::name`, `area` or `*`, and a word that names nothing is an error.
-- **A server it needs is a fake** (`overterm-fakes`); its files are the isolated
-  run's (`Drive::platform`). Nothing of the person's is reached.
+- **A server it needs is a fake** (`overterm-fakes`), started before the app by
+  the scenario's `.given(…)`: the runner makes the isolated run's folder first
+  (`Given`), the scenario starts its fakes there (a socket in its runtime
+  folder, else the loopback) and writes what the app finds at its start, then
+  hands the app where they are by a name of `overterm_platform::HANDED`
+  (`given.hand("OVERTERM_DOCKER_HOST", engine.host())`) and keeps them
+  (`given.keep(engine)`); only then is the app opened in that folder with those.
+  The steps read a kept fake back, `run.fake::<FakeEngine>()`, to see what it
+  was asked. An isolated run is handed only those names: from the program's own
+  environment when it is started isolated, or `Platform::isolated_handed` in a
+  test; without them it reaches no engine. Nothing of the person's is reached.
 
 **What the window has to give** (issue-tracker#160) is `Drive`, over GPUI's test
 window and over a real one, the app one fresh isolated run a scenario:
@@ -7564,6 +7606,8 @@ window and over a real one, the app one fresh isolated run a scenario:
   key would do it, or why it couldn't.
 - `press(id)`: the node with that id pressed, as a click on it.
 - `type_text(text)`: to what has the keyboard, through the app's own input.
+- `key(name)`: one key by the keymap's name (`down`, `escape`, `secondary-k`,
+  which is ⌘K on the Mac and Ctrl-K elsewhere), the same way.
 - `settle(most)`: the app run until it has nothing left to do.
 - `platform()`: the isolated run it is.
 
@@ -7578,8 +7622,10 @@ by its id (`panel.<id>`, `icon.<id>` its icon in the rail, `aside.<id>`,
 `page.<id>`), `menu.<label>` a line of the open menu, `answer.<n>` a button of
 what the window asks inline, `card.<n>` one of what an agent asks over its pane,
 and `prompt.<label>` a button of what the system asks (the test window's prompt).
-What a panel shows it says itself (`Panel::nodes`, `Panel::press_node`): the
-notes' tree is `note.<path>`. `tab.<n>.close`, `.menu` and `.mark` are its ×,
+What a panel, a page or an aside draws is its own to say (`Panel::nodes`, under its
+node) and to press (`Panel::press`): the notes' tree is `note.<path>`, the Docker
+page's engine line `docker.engine`, its sections `docker.section.<title>`, its rows
+`docker.<kind>.<id>` (`docker.container.r1`). `tab.<n>.close`, `.menu` and `.mark` are its ×,
 a right press and a ⌘-press. Every window is a root, the front one `[front]`:
 the driver takes a new window as the front one, as the system does, and
 advances the app's clock with the real one while it settles, so that what

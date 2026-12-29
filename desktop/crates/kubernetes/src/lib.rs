@@ -28,6 +28,7 @@ mod helm;
 mod keys;
 mod kubectl;
 mod list;
+mod manifest;
 mod numbers;
 mod over;
 mod page;
@@ -47,10 +48,12 @@ mod watches;
 pub use agents::Asker;
 pub use clusters::{Clusters, Opener, Options};
 pub use detail::metrics::zone;
+pub use manifest::{Begins, Manifest};
 pub use panel::{Finds, KUBERNETES, Known, Kubernetes, Typed, Types, show_cluster, show_forwards};
 pub use rail::{KUBERNETES_RAIL, KubernetesRail};
 pub use setting::{Becomes, Writes};
 pub use terminal::Lost;
+pub use watches::ask_why;
 
 #[cfg(test)]
 mod tests;

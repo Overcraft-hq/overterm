@@ -211,6 +211,7 @@ impl Page {
         for held in self.charts().iter().flat_map(|it| it.views.values()) {
             held.view.update(cx, |view, cx| view.apply(&self.theme, cx));
         }
+        self.color_volume(cx);
     }
 
     /// Somebody is there.

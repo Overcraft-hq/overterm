@@ -88,6 +88,7 @@ pub mod repository;
 pub mod revision;
 pub mod section;
 pub mod source;
+pub mod suggested;
 pub mod summary;
 pub mod time;
 pub mod tracking;

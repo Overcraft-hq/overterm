@@ -13,13 +13,14 @@ use gpui::{
 use overterm_editor::{EditorEvent, EditorPane, NoteLink, Options, Target, VimMemory, Whereabouts};
 use overterm_field::edit::{Redo, Save, Undo};
 use overterm_field::{chosen, here};
+use overterm_kubernetes::{Begins, Clusters, Manifest};
 use overterm_layout::FilePlace;
 use overterm_notes_view::{Goes, Inside, Notes, Picture, Reader, ReaderEvent, ReaderLook, Written};
 use overterm_platform::process::Processes;
 use overterm_platform::{Folder, checkout_of};
 use overterm_preview::{Preview, PreviewPane, Readers, switch};
 use overterm_terminal::{Launch, TerminalSettings};
-use overterm_window::{Workspace, words_of_both};
+use overterm_window::{ChromeTheme, Workspace, words_of_both};
 
 use crate::editing::Editing;
 use crate::settings::{Letters, Settings};
@@ -65,6 +66,7 @@ pub struct Document {
     memory: VimMemory,
     preferred: Entity<Settings>,
     terraforms: Entity<Terraforms>,
+    clusters: Entity<Clusters>,
     settings: TerminalSettings,
     /// How it can be shown, when that isn't its text alone.
     kind: Option<Preview>,
@@ -87,6 +89,8 @@ pub struct Document {
     reads: Option<Subscription>,
     /// Once it was opened it stays, for what is written and undone in it.
     editor: Option<Entity<EditorPane>>,
+    /// Of YAML: what its checkout's cluster says of it. It draws the editor.
+    manifest: Option<Entity<Manifest>>,
     shows_text: bool,
     /// Where to go in its text, once it is known what it is.
     awaited: Option<Target>,
@@ -153,6 +157,7 @@ impl Document {
             memory: editing.memory.clone(),
             preferred: editing.settings.clone(),
             terraforms: editing.terraforms.clone(),
+            clusters: editing.clusters.clone(),
             settings: editing.configuration.read(cx).settings().clone(),
             kind: None,
             preview: None,
@@ -166,6 +171,7 @@ impl Document {
             reader: None,
             reads: None,
             editor: None,
+            manifest: None,
             shows_text: false,
             awaited: None,
             was: None,
@@ -440,6 +446,9 @@ impl Document {
         if self.editor.is_none() && self.preview.is_none() || self.looking.is_some() {
             return Some("is still being read");
         }
+        if let Some(why) = self.manifest.as_ref().and_then(|it| it.read(cx).stays()) {
+            return Some(why);
+        }
         self.editor.as_ref().and_then(|editor| editor.read(cx).stays())
     }
 
@@ -492,6 +501,10 @@ impl Document {
         if let Some(editor) = &self.editor {
             let look = editor_look(&self.settings, &self.preferred.read(cx).letters());
             editor.update(cx, |editor, cx| editor.set_look(look, cx));
+        }
+        if let Some(manifest) = &self.manifest {
+            let theme = ChromeTheme::of_terminal(&self.settings);
+            manifest.update(cx, |it, cx| it.set_theme(theme, cx));
         }
         if let Some(preview) = &self.preview {
             preview.update(cx, |preview, cx| preview.set_look(preview_look(&self.settings), cx));
@@ -850,7 +863,9 @@ impl Document {
     fn open_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let preferred = self.preferred.read(cx);
         let look = editor_look(&self.settings, &preferred.letters());
-        let options = preferred.editor(&self.options, &self.memory);
+        let mut options = preferred.editor(&self.options, &self.memory);
+        let begins = Begins::of(&self.file, &self.clusters);
+        options.knower = begins.as_ref().map(|it| it.knower.clone());
         let editor = cx.new(|cx| {
             EditorPane::open(self.file.clone(), &self.launch.platform, options, look, window, cx)
         });
@@ -878,6 +893,8 @@ impl Document {
                 }
             }));
         Terraforms::follow(&self.terraforms, &editor, cx);
+        let theme = ChromeTheme::of_terminal(&self.settings);
+        self.manifest = begins.map(|it| it.with(&editor, theme, cx));
         self.editor = Some(editor);
         self.tell_live(window, cx);
     }
@@ -894,6 +911,9 @@ impl Document {
         self.file = file.to_owned();
         if let Some(editor) = &self.editor {
             editor.update(cx, |it, cx| it.set_note(None, cx));
+        }
+        if let Some(manifest) = &self.manifest {
+            manifest.update(cx, |it, cx| it.is_elsewhere(file, cx));
         }
         let kind = kind_of(file, cx);
         self.looking = Some(cx.spawn_in(window, async move |document, cx| {
@@ -927,7 +947,10 @@ impl Document {
 
     fn shown(&self) -> Option<AnyElement> {
         match self.shows_text {
-            true => Some(self.editor.clone()?.into_any_element()),
+            true => Some(match &self.manifest {
+                Some(it) => it.clone().into_any_element(),
+                None => self.editor.clone()?.into_any_element(),
+            }),
             false if self.preview.is_none() => Some(self.reader.clone()?.into_any_element()),
             false => Some(self.preview.clone()?.into_any_element()),
         }

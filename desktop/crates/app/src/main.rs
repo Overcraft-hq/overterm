@@ -339,8 +339,14 @@ fn main() {
 /// Where a test starts from: nothing of the person's.
 #[cfg(test)]
 fn isolated() -> Launch {
+    isolated_on(Platform::isolated(APP).unwrap())
+}
+
+/// The same on a run a harness made.
+#[cfg(test)]
+fn isolated_on(platform: Platform) -> Launch {
     Launch {
-        platform: Platform::isolated(APP).unwrap(),
+        platform,
         processes: Processes::new(warden::Guard::Nobody).unwrap(),
         directory: None,
         shell: None,

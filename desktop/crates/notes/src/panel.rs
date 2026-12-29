@@ -223,14 +223,13 @@ impl Panel for NotesPanel {
         panel.lines.iter().map(node).collect()
     }
 
-    fn press_node(&self, id: &str, window: &mut Window, cx: &mut App) -> bool {
-        let line = self.0.read(cx).lines.iter().find(|it| node_id(it) == id).cloned();
-        let Some(line) = line else { return false };
+    fn press(&self, id: &str, window: &mut Window, cx: &mut App) -> Option<Result<(), String>> {
+        let line = self.0.read(cx).lines.iter().find(|it| node_id(it) == id).cloned()?;
         let panel = self.0.downgrade();
         window.defer(cx, move |window, cx| {
             let _ = panel.update(cx, |it, cx| it.press(&line, window, cx));
         });
-        true
+        Some(Ok(()))
     }
 
     fn branch_note(&self, repository: &str, branch: &str, cx: &App) -> Option<BranchNote> {

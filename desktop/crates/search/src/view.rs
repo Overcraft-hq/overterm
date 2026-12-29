@@ -640,7 +640,7 @@ impl Spotlight {
     }
 
     /// The rows as lines, the marked one with `> `.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn lines(&self, cx: &App) -> Vec<String> {
         let query = self.query(cx);
         let sign = |at| if at == self.at { "> " } else { "" };
@@ -652,12 +652,12 @@ impl Spotlight {
         self.rows.iter().enumerate().map(line).collect()
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn status_line(&self) -> Option<&str> {
         self.status.as_deref()
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn set_options_for_test(&mut self, options: Options, cx: &mut Context<Self>) {
         self.set_options(options, cx);
     }

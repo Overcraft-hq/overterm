@@ -218,6 +218,33 @@ fn a_folder_that_others_get_into_gets_no_proxy() {
     assert!(why.said("shop").contains(folder.to_str().unwrap()));
 }
 
+#[test]
+fn a_folder_with_too_long_a_path_is_said_before_anything_is_started() {
+    let world = World::new(PLAIN);
+    world.program("bin/kubectl", "error: context \"shop\" does not exist");
+    let kubectl = world.found(None, "bin").unwrap();
+    let context = world.context("shop");
+    let open = |folder: &std::path::Path| {
+        let (processes, cancel) = (&world.processes, Cancel::new());
+        Proxy::open_in(folder, processes, &kubectl, &context, Lets::Cluster, &cancel).unwrap_err()
+    };
+    // Letters that are two bytes each: it is bytes that count, on every system.
+    let long = world.home.join("ö".repeat(super::LONGEST_PATH / 2));
+    let why = open(&long);
+    let folder = long.display().to_string();
+    assert_eq!(why, Problem::PathTooLong { folder: folder.clone(), most: super::LONGEST_PATH });
+    assert!(why.said("shop").contains(&folder), "{}", why.said("shop"));
+    // The longest that may be, and one byte more. Neither is there: only the first is tried.
+    let root = if cfg!(windows) { "C:\\" } else { "/" };
+    let name = super::socket(std::path::Path::new("")).as_os_str().len();
+    let left = super::LONGEST_PATH - name - 1 - root.len();
+    // The numbers go on, so the name may get one longer meanwhile.
+    let longest = open(std::path::Path::new(&format!("{root}{}", "k".repeat(left - 1))));
+    assert_eq!(longest, Problem::NotStarted(Some(Why::NoContext)));
+    let more = open(std::path::Path::new(&format!("{root}{}", "k".repeat(left + 1))));
+    assert!(matches!(more, Problem::PathTooLong { .. }), "{more:?}");
+}
+
 /// A `kubectl` that leaves its socket open to others: the installed one doesn't, on
 /// these systems.
 #[cfg(unix)]

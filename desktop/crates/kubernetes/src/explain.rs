@@ -1,12 +1,13 @@
 //! `kubectl explain` under the YAML that is edited: what the cluster says of the field that
 //! the caret is in, and of those that it holds; and the marks at fields it doesn't know.
 
-use gpui::{AnyElement, Context as Cx, Task, div, prelude::*, px};
-use overterm_editor::Found;
+use gpui::{AnyElement, App, Context as Cx, Entity, Task, div, prelude::*, px};
+use overterm_editor::{EditorPane, Found};
+use overterm_kube::Context;
 use overterm_kube_detail::docs::{Doc, Looked, Named, fields};
 use overterm_window::{push, tip};
 
-use crate::docs::{self, Wants};
+use crate::docs::{self, Docs, Wants};
 use crate::editing::Edit;
 use crate::kubectl;
 use crate::page::Page;
@@ -27,48 +28,55 @@ pub enum What {
     Not(String),
 }
 
+/// Marks in a text what the cluster of `context` doesn't know, by what was read of it already.
+pub fn marks(
+    pane: &Entity<EditorPane>,
+    docs: &Entity<Docs>,
+    context: &Context,
+    cx: &mut App,
+) -> Task<()> {
+    let (pane, docs, context) = (pane.clone(), docs.clone(), context.clone());
+    let (text, executor) = (pane.read(cx).text().clone(), cx.background_executor().clone());
+    cx.spawn(async move |cx| {
+        let of = text.clone();
+        let kinds = executor.spawn(async move {
+            let text = of.to_string();
+            let kinds: Vec<_> =
+                fields::parts(&text).iter().filter_map(fields::Part::named).collect();
+            (text, kinds)
+        });
+        let (whole, kinds) = kinds.await;
+        let known = |kind: Named, cx: &App| {
+            let document = docs.read(cx).known(&context, &kind, cx)?;
+            Some((kind, document))
+        };
+        let known: Vec<_> =
+            cx.update(|cx| kinds.into_iter().filter_map(|it| known(it, cx)).collect());
+        let source = docs::source(&context);
+        let marks = executor.spawn(async move {
+            fields::marks(&whole, &source, |kind| Some(&*known.iter().find(|it| it.0 == *kind)?.1))
+        });
+        let found = marks.await.into_iter().map(|it| Found {
+            place: it.place,
+            is_error: false,
+            words: it.words,
+            program: "kubernetes",
+        });
+        let found = found.collect();
+        pane.update(cx, |it, cx| {
+            if *it.text() == text {
+                it.set_found(found, cx);
+            }
+        });
+    })
+}
+
 impl Page {
     /// Marks what the cluster doesn't know, by what was read of it already.
     pub fn mark_edit(&mut self, cx: &mut Cx<Self>) {
         let docs = self.clusters.read(cx).docs.clone();
         let Some(edit) = &mut self.edit else { return };
-        let (text, context) = (edit.pane.read(cx).text().clone(), edit.context.clone());
-        let pane = edit.pane.clone();
-        let executor = cx.background_executor().clone();
-        edit.marks = Some(cx.spawn(async move |_, cx| {
-            let of = text.clone();
-            let kinds = executor.spawn(async move {
-                let text = of.to_string();
-                let kinds: Vec<_> =
-                    fields::parts(&text).iter().filter_map(fields::Part::named).collect();
-                (text, kinds)
-            });
-            let (whole, kinds) = kinds.await;
-            let known = |kind: Named, cx: &gpui::App| {
-                let document = docs.read(cx).known(&context, &kind, cx)?;
-                Some((kind, document))
-            };
-            let known: Vec<_> =
-                cx.update(|cx| kinds.into_iter().filter_map(|it| known(it, cx)).collect());
-            let source = docs::source(&context);
-            let marks = executor.spawn(async move {
-                fields::marks(&whole, &source, |kind| {
-                    Some(&*known.iter().find(|it| it.0 == *kind)?.1)
-                })
-            });
-            let found = marks.await.into_iter().map(|it| Found {
-                place: it.place,
-                is_error: false,
-                words: it.words,
-                program: "kubernetes",
-            });
-            let found = found.collect();
-            pane.update(cx, |it, cx| {
-                if *it.text() == text {
-                    it.set_found(found, cx);
-                }
-            });
-        }));
+        edit.marks = Some(marks(&edit.pane, &docs, &edit.context, cx));
     }
 
     /// Of the field at the caret.

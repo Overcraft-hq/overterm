@@ -396,7 +396,7 @@ impl Page {
             all.child(caption("Health checks", theme)).children(lines)
         });
         let tree = has_tree.then(|| self.tree(tree.as_ref(), cx));
-        let usage = self.usage_drawn(cx);
+        let usage = self.usage_drawn(cx).or_else(|| self.volume_drawn(cx));
         let pods = self.pods_drawn(cx);
         let sections: Vec<_> = overview.sections.iter().map(|it| self.part(it, cx)).collect();
         // The parts in their order: the tree comes after the facts and the health.

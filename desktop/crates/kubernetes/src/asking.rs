@@ -3,6 +3,8 @@
 //! and `overterm-kube-gitops`'; which agent it goes to is said in the window's own sheet
 //! (`Workspace::ask_agent`), where all that is sent stands before it goes.
 
+use std::path::PathBuf;
+
 use gpui::Context as Cx;
 use overterm_agents::brief::{Brief, Part};
 use overterm_kube_detail::object::Place;
@@ -95,6 +97,11 @@ impl Page {
     }
 
     pub fn hand_over(&mut self, told: Told, cx: &mut Cx<Self>) {
+        self.hand_over_in(told, None, cx);
+    }
+
+    /// `folder`: where an agent begins that is started for it.
+    pub fn hand_over_in(&mut self, told: Told, folder: Option<PathBuf>, cx: &mut Cx<Self>) {
         let parts = told.parts.into_iter().map(|it| Part::new(capitalized(it.title), it.text));
         let brief = Brief {
             subject: told.subject,
@@ -102,6 +109,7 @@ impl Page {
             parts: parts.collect(),
             question: told.question,
             is_made: true,
+            folder,
             ..Brief::default()
         };
         let (window, workspace) = (self.own, self.window.clone());

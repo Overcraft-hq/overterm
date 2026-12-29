@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use gpui::{App, Context, FocusHandle, FontWeight, Pixels, Point, Window, div, prelude::*, px};
+use overterm_chart_view::cells;
 use overterm_kube::change::{Act, Wish};
 use overterm_kube_detail::follow::has_rollout;
 use overterm_kube_detail::object::Place;
@@ -10,7 +11,7 @@ use overterm_kube_detail::tab::Tab;
 use overterm_kube_rows::health::Tone;
 use overterm_kube_rows::label;
 use overterm_kube_rows::row::RowId;
-use overterm_kube_rows::shown::{ColumnId, Layout, Shown};
+use overterm_kube_rows::shown::{ColumnId, Layout, Shown, Used};
 use overterm_kube_rows::view as rows;
 use overterm_resource_list::{Cell, Column, Kept, Listing, Lists, Look, Sort};
 use overterm_window::{ChromeTheme, Entry, MenuItem, color, status};
@@ -19,11 +20,22 @@ use crate::changing::ONE;
 use crate::clusters::wall;
 use crate::detail::From;
 use crate::follows;
+use crate::glance::strip_said;
 use crate::keys;
 use crate::page::Page;
 
+/// A node's strip of the last quarter of an hour.
+const CELLS: (f32, f32) = (75.0, 14.0);
+const STRIP: &str = " — each bar is 15 s of the last 15 min, of what its pods may take, sampled \
+    while it shows";
+
 /// How wide a column is that nobody made wider or narrower.
-fn width(column: &Shown) -> f32 {
+fn width(column: &Shown, has_strips: bool) -> f32 {
+    match column.id {
+        ColumnId::Used(Used::Volume) => return 180.0,
+        ColumnId::Used(_) if has_strips => return 190.0,
+        _ => {}
+    }
     match &*column.title.to_lowercase() {
         "namespace" => 140.0,
         "status" | "reason" | "type" => 150.0,
@@ -36,12 +48,14 @@ fn width(column: &Shown) -> f32 {
 }
 
 /// The list's columns: the name first, which stays while the others go sideways.
-pub fn columns(shown: &[Shown], name: ColumnId) -> Vec<Column<ColumnId>> {
+/// `has_strips`: what is used has a strip of cells beside it.
+pub fn columns(shown: &[Shown], name: ColumnId, has_strips: bool) -> Vec<Column<ColumnId>> {
     let named = shown.iter().filter(|it| it.id == name);
     let others = shown.iter().filter(|it| it.id != name);
     let made = named.chain(others).map(|it| {
         let is_name = it.id == name;
-        let made = Column::new(it.id, it.title.clone(), if is_name { 320.0 } else { width(it) });
+        let wide = if is_name { 320.0 } else { width(it, has_strips) };
+        let made = Column::new(it.id, it.title.clone(), wide);
         let made = if it.help.is_empty() { made } else { made.help(it.help.clone()) };
         let made = if is_name { made.least(160.0) } else { made };
         if it.numeric { made.number() } else { made }
@@ -135,6 +149,17 @@ impl Lists for Page {
                 Some(_) => theme.text2,
                 None => theme.text3,
             };
+            if said.of.is_some()
+                && let Some(strip) = self.strip_of(id.as_ref(), used, cx)
+            {
+                let what = if used == Used::Cpu { "CPU" } else { "Memory" };
+                let help = format!("{}{STRIP}", strip_said(id.as_ref().name, what, &strip));
+                let bars = cells(strip.cells.into(), Some(1.0), theme);
+                let words = div().min_w_0().truncate().text_color(ink).child(said.words);
+                let drawn = div().flex().min_w_0().items_center().justify_end().gap(px(6.0));
+                let bars = div().flex_none().child(bars.w(px(CELLS.0)).h(px(CELLS.1)));
+                return Cell::drawn(drawn.child(bars).child(words)).help(help);
+            }
             let cell = Cell::words(said.words).color(ink);
             return match said.why {
                 Some(why) => cell.help(why),

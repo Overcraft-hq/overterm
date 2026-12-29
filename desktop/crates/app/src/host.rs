@@ -370,6 +370,10 @@ impl Host for Editing {
         let opens = browser.clone();
         let home = self.launch.platform.folders().path(Folder::Home).to_owned();
         let clusters = self.clusters.clone();
+        let asks_why = move |tab: TabId, window: &mut Window, cx: &mut App| {
+            overterm_kubernetes::ask_why(&clusters, tab, window, cx);
+        };
+        let clusters = self.clusters.clone();
         let types: overterm_kubernetes::Types =
             Rc::new(move |workspace, typed, window, cx| match typed {
                 Typed::Line(line) => type_in(workspace, home.clone(), line, false, window, cx),
@@ -490,7 +494,7 @@ impl Host for Editing {
             Rc::new(graph),
             Rc::new(sessions),
             Rc::new(snippets),
-            Rc::new(Inbox::showing(left_behind, cx)),
+            Rc::new(Inbox::showing(left_behind, cx).asking(asks_why, cx)),
             Rc::new(changes),
             Rc::new(pull_requests),
             Rc::new(checkpoints),
@@ -667,6 +671,12 @@ impl Host for Editing {
         let mut lines = vec![MenuItem::new("Show in Activity", move |window, cx| {
             overterm_activity_page::show(link, window, cx);
         })];
+        if let Some(name) = self.clusters.read(cx).marks_for(tab) {
+            let clusters = self.clusters.clone();
+            lines.push(MenuItem::new(format!("Ask Why {name} Fails…"), move |window, cx| {
+                overterm_kubernetes::ask_why(&clusters, tab, window, cx);
+            }));
+        }
         let agents = self.agents.read(cx);
         let has_agent = terminals.iter().any(|it| agents.saved(it).is_some());
         if has_agent && self.notes.read(cx).is_on() {

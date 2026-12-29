@@ -664,7 +664,7 @@ fn one_that_is_refused_doesnt_keep_the_others() {
     let no = "Precondition failed: UID in precondition: u-b, UID in object meta: u-9";
     shop.0.fake.takes("DELETE", &pod("b").path(), move |_| Some(status(409, no, "")));
     let became = block_on(shop.changing(several).unwrap().goes(|_| true));
-    let says = summed(&became, "shop");
+    let says = summed(Act::Delete, &became, "shop");
     assert_eq!(says.0, "Deleted 2 of 3 pods in shop.");
     let [why] = &says.1[..] else { panic!("{says:?}") };
     assert!(why.starts_with("pod shop/b was replaced meanwhile"), "{why}");
@@ -684,7 +684,7 @@ fn after_one_that_isnt_answered_no_other_is_sent() {
         let answer = move |_: &Request| if is_lost { None } else { busy() };
         shop.0.fake.takes("DELETE", &pod("b").path(), answer);
         let became = block_on(shop.changing(several).unwrap().goes(|_| true));
-        let (line, others) = summed(&became, "shop");
+        let (line, others) = summed(Act::Delete, &became, "shop");
         assert_eq!((&*line, others.len()), ("Deleted 1 of 4 pods in shop.", 2));
         assert!(others[0].starts_with(says), "{others:?}");
         assert!(others[1].starts_with("Not deleted: shop/c, shop/d. "), "{others:?}");
@@ -927,7 +927,7 @@ fn on_production(contexts: crate::Contexts) {
 fn a_trial_that_fails_changes_nothing_and_is_said() {
     let shop = Shop::editable();
     let why = |shop: &Shop| match shop.tries("shop", shop.edited()).unwrap_err() {
-        Untried::Why(why) => why,
+        Untried::Why(why) | Untried::NoPlace(why) => why,
         Untried::Moved => panic!("it moved"),
     };
     let webhook = "admission webhook \\\"acme\\\" does not support dry run";

@@ -18,7 +18,8 @@ mod notes;
 mod read;
 mod view;
 
-#[cfg(test)]
+// The tab's folder is said by an OSC 7 URL of a Unix path.
+#[cfg(all(test, unix))]
 mod tests;
 
 use std::path::PathBuf;
