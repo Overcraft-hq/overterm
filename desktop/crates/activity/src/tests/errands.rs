@@ -348,6 +348,39 @@ fn a_tunnel_is_closed_with_its_connection(cx: &mut TestAppContext) {
     assert_eq!(it.sent(), []);
 }
 
+/// Hundreds on a busy computer: only for who wants them.
+#[gpui::test]
+fn a_socket_that_is_a_file_is_listed_for_who_wants_it(cx: &mut TestAppContext) {
+    use overterm_activity::ports::PortKind;
+    use overterm_activity::sockets::{Kind, Socket, TcpState};
+    let mut it = desk(cx);
+    let path = "/tmp/.s.ACME.5432";
+    let state = Some(TcpState::Listen);
+    let socket = Socket { handle: 50, path: Some(path.into()), state, ..Socket::new(Kind::Unix) };
+    let database = Program::new(1_500, 1, "acme-db").listens("127.0.0.1", 5_432);
+    it.add(database.socket(socket));
+    it.cx.simulate_keystrokes("2");
+    let ports = |it: &mut Desk| {
+        let of = |it: &ActivityPage| {
+            let ports = it.made().map(|it| it.page.ports.clone()).unwrap_or_default();
+            ports
+                .iter()
+                .map(|it| (it.kind == PortKind::Unix, it.address.to_string()))
+                .collect::<Vec<_>>()
+        };
+        it.read(of)
+    };
+    let has = |all: &Vec<(bool, String)>| all.contains(&(true, path.to_owned()));
+    it.until(|it| ports(it).len() >= 3);
+    assert!(!has(&ports(&mut it)));
+    it.page.update(&mut it.cx, |it, cx| {
+        it.wishes = Rc::new(|_| Wishes { unix: true, ..Wishes::default() });
+        it.set_shown(false, cx);
+        it.set_shown(true, cx);
+    });
+    it.until(|it| has(&ports(it)));
+}
+
 /// They are followed only while the page shows, and what they use only on the list that
 /// says it; and each leads to its own page.
 #[gpui::test]

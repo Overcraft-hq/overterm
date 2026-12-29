@@ -468,6 +468,7 @@ impl Settings {
             is_on: self.is_on("activity.enabled"),
             everyone: self.is_on("activity.everyone"),
             others: self.is_on("activity.otherListeners"),
+            unix: self.is_on("activity.unixSockets"),
             every: Duration::from_secs(every),
         }
     }

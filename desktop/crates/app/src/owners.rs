@@ -14,12 +14,15 @@ use overterm_docker_page::{Docker, Here};
 use overterm_kubernetes::show_forwards;
 use overterm_window::Workspace;
 
+use crate::settings::Settings;
+
 #[derive(Clone)]
 pub struct Owners {
     pub docker: Entity<Docker>,
     pub databases: Entity<Databases>,
     /// Where agents reach the app.
     pub bridge: Weak<Bridge>,
+    pub settings: Entity<Settings>,
 }
 
 impl Owners {
@@ -30,6 +33,7 @@ impl Owners {
         let tunnels = tunnels.map(|it| Tunnel { pid: it.pid, port: it.port, name: it.name });
         known.tunnels = tunnels.collect();
         known.bridge_port = self.bridge.upgrade().and_then(|it| it.port());
+        known.app_services = self.settings.read(cx).is_on("activity.appServices");
     }
 
     pub fn containers(&self, cx: &App) -> Vec<Container> {
@@ -156,6 +160,21 @@ mod tests {
         assert_eq!(said, all.map(|(ip, port, protocol)| (ip.to_owned(), port, protocol)));
         let listed = container(&here);
         assert_eq!((listed.name.as_str(), listed.project.as_deref()), ("shop-web-1", Some("shop")));
+    }
+
+    #[gpui::test]
+    fn a_reading_goes_by_what_the_person_set(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        for (settings, is_asked) in [("{}", true), (r#"{"activity.appServices": false}"#, false)] {
+            let editing = cx.update(|cx| Editing::isolated_with(Some(settings), cx));
+            let context = editing.panes.update(cx, |it, cx| {
+                it.tell(cx);
+                it.readings().read(cx).sampler().context()
+            });
+            assert_eq!(context.app_services, is_asked, "{settings}");
+            // Agents have a way in, which isn't a program's like another.
+            assert!(context.bridge_port.is_some());
+        }
     }
 
     #[gpui::test]

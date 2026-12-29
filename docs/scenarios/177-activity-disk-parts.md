@@ -5,7 +5,7 @@ nine Swift scenarios as they word it. This one says of each part how the Rust ap
 by reading both: a line for what is asked together, and the test that holds it. How the lists
 here are read: [README](README.md).
 
-Lines: there 40 · there otherwise 4 · missing 12 · not yet 1 · left out 0 · dropped 0
+Lines: there 42 · there otherwise 4 · missing 10 · not yet 1 · left out 0 · dropped 0
 
 | Here | Means |
 |---|---|
@@ -41,11 +41,11 @@ in the window uses it.
 |  | there | words beside a name: a core held, an idle agent that burns, a server that moved to another port | `activity src/page/tests.rs::what_is_said_beside_a_name` |
 |  | there | the filter's words, with units and `|`; one saved by a name | `activity src/filter/tests.rs::a_filter_finds_what_its_words_say`, `activity src/filter/tests.rs::numbers_are_read_with_their_units`, `activity-page src/tests/filters.rs::one_is_saved_by_a_name_shown_and_removed` |
 |  | there | the order held while one works the list; follow and pause | `activity-page src/tests.rs::the_order_is_held_while_it_is_worked`, `activity src/page/tests.rs::a_page_is_held_in_its_order` |
-|  | missing | `activity.appServices`: an app's helpers counted under it, by who answers for them | the core reads it; the setting isn't handed to it, so it is as if on |
+|  | there | `activity.appServices`: an app's helpers counted under it, by who answers for them | `app src/owners.rs::a_reading_goes_by_what_the_person_set` |
 | Listening | there | a row a holder and port, both families as one; connections paired; a port taken twice said; what a typed forward reaches | `activity src/ports/tests.rs::both_families_of_a_holder_are_one_row`, `activity src/ports/tests.rs::a_connection_is_one_line_with_both_its_ends`, `activity src/ports/tests.rs::a_forward_typed_in_a_pane_says_where_it_leads`, `activity src/ports/collisions.rs::a_port_may_be_split_between_the_families` |
 |  | there | other users' listeners, launchd's jobs, known programs by name | `activity src/ports/tests.rs::what_others_listen_on_is_shown_once_it_is_checked`, `activity src/ports/tests.rs::a_known_program_and_a_job_are_named` |
 |  | there | a port of a container, a forward, a tunnel and the bridge named as such, and freed by its owner | `activity-page src/tests/errands.rs::a_containers_port_is_freed_by_its_engine`, `activity-page src/tests/errands.rs::a_tunnel_is_closed_with_its_connection`, `activity-page src/tests/errands.rs::a_forward_is_stopped_by_who_started_it`, `app src/owners.rs::a_container_publishes_each_port_once` |
-|  | missing | `activity.unixSockets`: who holds a socket file | the core has it: `activity src/ports/tests.rs::a_socket_of_the_file_system_is_listed_when_asked_for` |
+|  | there | `activity.unixSockets`: who holds a socket file | `activity-page src/tests/errands.rs::a_socket_that_is_a_file_is_listed_for_who_wants_it` |
 |  | missing | the blocks of ports that New Task reserved, under the list | New Task reserves none here |
 | Left Behind | there | what outlived its tab, its agent or an earlier Overterm, and why; Keep; Stop All Certain; asked about at the next start | `activity src/left_behind/tests.rs::a_closed_panes_tag_says_who_left_it`, `activity src/left_behind/tests.rs::what_an_agent_left_when_it_ended_is_told_with_its_ports`, `activity src/left_behind/tests.rs::what_goes_on_by_design_is_never_left_behind`, `activity-page src/tests/left_behind.rs::all_that_is_certain_goes_with_one_question`, `activity-page src/tests/left_behind.rs::what_the_person_keeps_isnt_left_behind`, `activity-page src/tests/earlier.rs::what_it_left_is_stopped_after_two_yeses_and_never_asked_again` |
 |  | there | said on the agent's tab and in the Inbox | `activity-page src/tests/left.rs::what_an_agent_left_is_said_until_it_ends` |

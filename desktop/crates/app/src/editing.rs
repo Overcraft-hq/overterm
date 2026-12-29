@@ -216,6 +216,7 @@ impl Editing {
             docker: docker.clone(),
             databases: databases.clone(),
             bridge: agents.read(cx).bridge(),
+            settings: settings.clone(),
         };
         panes.update(cx, |it, _| it.know_owners(owners));
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
@@ -335,6 +336,7 @@ impl Editing {
             docker: docker.clone(),
             databases: databases.clone(),
             bridge: agents.read(cx).bridge(),
+            settings: settings.clone(),
         };
         panes.update(cx, |it, _| it.know_owners(owners));
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);

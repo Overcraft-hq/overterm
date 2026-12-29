@@ -43,13 +43,16 @@ pub struct Wishes {
     pub everyone: bool,
     /// What others listen on too, where the system has to be asked for it.
     pub others: bool,
+    /// Who listens on a socket that is a file, too.
+    pub unix: bool,
     /// Between two readings while the page shows.
     pub every: Duration,
 }
 
 impl Default for Wishes {
     fn default() -> Self {
-        Self { is_on: true, everyone: true, others: true, every: Duration::from_secs(2) }
+        let every = Duration::from_secs(2);
+        Self { is_on: true, everyone: true, others: true, unix: false, every }
     }
 }
 
@@ -90,6 +93,7 @@ pub(crate) struct ActivityPage {
     has_said_everyone: bool,
     pub connections: bool,
     asks_others: bool,
+    lists_unix: bool,
     pub folds: Folds,
     /// The chosen row stays in sight wherever it moves.
     pub follows: bool,
@@ -173,7 +177,7 @@ impl ActivityPage {
             scope: Scope::default(),
             filter: String::new(),
         };
-        let Wishes { is_on, everyone, others, every } = Wishes::default();
+        let Wishes { is_on, everyone, others, unix, every } = Wishes::default();
         let mut page = Self {
             reads,
             window: workspace,
@@ -195,6 +199,7 @@ impl ActivityPage {
             has_said_everyone: false,
             connections: false,
             asks_others: others,
+            lists_unix: unix,
             folds: Folds::new(),
             follows: false,
             said: None,
@@ -257,7 +262,7 @@ impl ActivityPage {
         if is_shown {
             let wishes = (self.wishes)(cx);
             (self.is_on, self.every) = (wishes.is_on, wishes.every);
-            self.asks_others = wishes.others;
+            (self.asks_others, self.lists_unix) = (wishes.others, wishes.unix);
             if !self.has_said_everyone {
                 self.everyone = wishes.everyone;
             }
@@ -375,6 +380,7 @@ impl ActivityPage {
             folds: self.folds.clone(),
             everyone: self.everyone,
             connections: self.connections,
+            unix: self.lists_unix,
             reveal: self.reveal,
             ..View::default()
         };
