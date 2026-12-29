@@ -4160,7 +4160,9 @@ cluster, kind and namespaces it looks at.
 - **A terminal goes to a context by a file with names in it** (`overterm_kube::pin`): context,
   cluster, user, namespace. It comes first in that terminal's `KUBECONFIG`, before the
   person's own files, where the server and the credentials stay. The variable is set in the
-  words of the shell after it has read its own files, which may set one too. For production
+  words of the shell after it has read its own files, which may set one too. It opens in the
+  context's `terminalDirectory`, else in the checkout that is bound to the context (that of the
+  tab in front before others), else at home. For production
   it asks first. The pane's bar says which context it is, and PRODUCTION in red, by the marks
   as they are now (`Clusters::word_of`).
 - **One that comes back after a start, or as a closed tab, goes there again or nowhere**

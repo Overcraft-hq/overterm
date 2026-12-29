@@ -3,7 +3,7 @@
 //! theirs: nothing here reaches into it.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use gpui::{App, Context as Cx, Entity, EntityId, Task, Window};
 use overterm_kube::inside::{Entry, Inside};
@@ -382,6 +382,8 @@ impl Page {
         let read = self.clusters.update(cx, |it, cx| it.read_now(cx));
         let clusters = self.clusters.clone();
         let platform = clusters.read(cx).platform().clone();
+        let front = self.window.read_with(cx, |it, _| it.directory().map(Path::to_owned));
+        let front = front.ok().flatten();
         let written = cx.spawn(async move |_, cx| {
             if !read.await {
                 return Err(WRITTEN.into());
@@ -395,9 +397,13 @@ impl Page {
                 return Err(why.into());
             }
             let to = Box::new(pin_to(&context, namespace.as_deref()));
-            let written = cx
-                .background_executor()
-                .spawn(async move { pin::write(&platform, &context, namespace.as_deref()) });
+            let bound: Vec<PathBuf> = clusters
+                .read_with(cx, |it, _| it.bindings.on(&context.name).map(PathBuf::from).collect());
+            let written = cx.background_executor().spawn(async move {
+                let pin = pin::write(&platform, &context, namespace.as_deref())?;
+                let folder = pin.folder.or_else(|| checkout_of(bound, front.as_deref()));
+                Ok(Pin { folder, ..pin })
+            });
             let (value, folder) = value_of(written.await)?;
             let kubectl = goes.map(|it| it.1);
             Ok::<_, String>(Typed::Kubeconfig { value, folder, pin: to, kubectl })
@@ -425,7 +431,17 @@ impl Page {
     }
 }
 
-/// The `KUBECONFIG` that was written, as a text, and the folder that the person set.
+/// The checkout that a terminal of its context opens in: that of the tab in front, else the
+/// first that is there. Blocks.
+fn checkout_of(bound: Vec<PathBuf>, front: Option<&Path>) -> Option<PathBuf> {
+    // A binding has its real path.
+    let front = front.and_then(|it| it.canonicalize().ok());
+    let is_around = |it: &&PathBuf| front.as_ref().is_some_and(|front| front.starts_with(it));
+    let own = bound.iter().filter(is_around).max_by_key(|it| it.components().count()).cloned();
+    own.into_iter().chain(bound).find(|it| it.is_dir())
+}
+
+/// The `KUBECONFIG` that was written, as a text, and the folder that it opens in.
 fn value_of(written: std::io::Result<Pin>) -> Result<(String, Option<PathBuf>), String> {
     let not = |why: String| format!("Its kubeconfig wasn’t written: {why}");
     let Pin { kubeconfig, folder } = written.map_err(|it| not(it.to_string()))?;

@@ -151,6 +151,12 @@ impl Bindings {
         self.0.get(checkout)
     }
 
+    /// The checkouts that are bound to a context, whatever the namespace.
+    pub fn on<'a>(&'a self, context: &'a str) -> impl Iterator<Item = &'a str> {
+        let all = self.0.values().filter(move |it| it.context == context);
+        all.map(|it| it.checkout.as_str())
+    }
+
     /// Each of these says whether anything is another.
     pub fn bind(&mut self, binding: Binding) -> bool {
         self.0.insert(binding.checkout.clone(), binding.clone()).as_ref() != Some(&binding)
