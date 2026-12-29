@@ -44,12 +44,50 @@ pub struct Config {
     pub inspectable: bool,
     /// What it says it is, where not the engine's own.
     pub user_agent: Option<String>,
+    /// What it adds to the engine's own agent: Safari's version, so sites
+    /// that refuse a web view in an app see the browser they know.
+    pub application_name: Option<String>,
+    /// A profile's store, by its UUID, where `store` is [`Store::Kept`]: its
+    /// own cookies and storage. None is the app's.
+    pub profile: Option<String>,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { store: Store::Memory, inspectable: true, user_agent: None }
+        Self {
+            store: Store::Memory,
+            inspectable: true,
+            user_agent: None,
+            application_name: None,
+            profile: None,
+        }
     }
+}
+
+/// Light or dark for the page's `prefers-color-scheme`; none, the window's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Appearance {
+    Light,
+    Dark,
+}
+
+/// What Device Mode does to a page beyond its size, which is its place's.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Emulation {
+    /// The page drawn at this scale, to fit: 1 lays it out at its place's size.
+    pub scale: f64,
+    /// The device's pixel ratio the page reads; none, the screen's.
+    pub pixel_ratio: Option<f64>,
+    /// CSS print media.
+    pub print_media: bool,
+}
+
+/// What this system's engine can do of Device Mode: each of its private
+/// calls asked for first.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CanEmulate {
+    pub scale: bool,
+    pub pixel_ratio: bool,
 }
 
 /// A place in the window, in points from its top left corner: GPUI's.
@@ -441,6 +479,41 @@ impl WebView {
         }
     }
 
+    /// Device Mode's scale, pixel ratio and media; none, the engine's own again.
+    pub fn emulate(&self, emulation: Option<Emulation>) {
+        #[cfg(target_os = "macos")]
+        self.inner.emulate(emulation);
+        #[cfg(not(target_os = "macos"))]
+        let _ = emulation;
+    }
+
+    pub fn can_emulate(&self) -> CanEmulate {
+        #[cfg(target_os = "macos")]
+        return self.inner.can_emulate();
+        #[cfg(not(target_os = "macos"))]
+        CanEmulate::default()
+    }
+
+    /// The page's `prefers-color-scheme`, at once and without a load.
+    pub fn set_appearance(&self, appearance: Option<Appearance>) {
+        #[cfg(target_os = "macos")]
+        self.inner.set_appearance(appearance);
+        #[cfg(not(target_os = "macos"))]
+        let _ = appearance;
+    }
+
+    /// What it says it is from now on (none: the engine's own); true when that
+    /// changed, so the page is loaded again for its server to hear it.
+    pub fn set_user_agent(&self, agent: Option<&str>) -> bool {
+        #[cfg(target_os = "macos")]
+        return self.inner.set_user_agent(agent);
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = agent;
+            false
+        }
+    }
+
     /// Every cookie of its store.
     pub fn cookies(&self) -> oneshot::Receiver<Vec<Cookie>> {
         let (tell, answer) = oneshot::channel();
@@ -478,6 +551,15 @@ impl WebView {
             false
         }
     }
+}
+
+/// The installed Safari's version ("26.2"), read once; where there is none,
+/// the browser crate's own.
+pub fn safari_version() -> String {
+    #[cfg(target_os = "macos")]
+    return mac::safari_version();
+    #[cfg(not(target_os = "macos"))]
+    overterm_browser::device::FALLBACK_SAFARI_VERSION.to_owned()
 }
 
 /// The expression run so that its answer is always text: JSON of its value.

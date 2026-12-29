@@ -16,9 +16,9 @@ use objc2_app_kit::{
     NSPrintSaveJob, NSPrintingPaginationMode, NSResponder, NSView,
 };
 use objc2_foundation::{
-    NSArray, NSDate, NSDictionary, NSError, NSHTTPCookie, NSHTTPURLResponse, NSNumber,
+    NSArray, NSBundle, NSDate, NSDictionary, NSError, NSHTTPCookie, NSHTTPURLResponse, NSNumber,
     NSObjectNSKeyValueCoding, NSPoint, NSRect, NSSize, NSString, NSURL, NSURLRequest,
-    NSURLResponse,
+    NSURLResponse, NSUUID,
 };
 use objc2_web_kit::{
     WKContentWorld, WKDownload, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction,
@@ -610,6 +610,79 @@ impl Delegate {
     }
 }
 
+/// A profile's own store (macOS 14 and later), by its UUID. Where there is
+/// no such call, or the UUID can't be read, one in memory: never the app's,
+/// which would mix the profile's data with Default's.
+///
+/// # Safety
+/// On the main thread.
+unsafe fn profile_store(profile: &str, main: MainThreadMarker) -> Retained<WKWebsiteDataStore> {
+    let class = <WKWebsiteDataStore as objc2::ClassType>::class();
+    // SAFETY: only asked whether the class answers it.
+    let can: bool = unsafe { msg_send![class, respondsToSelector: sel!(dataStoreForIdentifier:)] };
+    // SAFETY: NSUUID's initialiser, which answers nil for text that isn't one.
+    let uuid: Option<Retained<NSUUID>> =
+        unsafe { msg_send![NSUUID::alloc(), initWithUUIDString: &*NSString::from_str(profile)] };
+    match uuid {
+        // SAFETY: asked for above; the UUID is not zero, as WebKit wants.
+        Some(uuid) if can => unsafe { WKWebsiteDataStore::dataStoreForIdentifier(&uuid, main) },
+        // SAFETY: on the main thread, as the caller promises.
+        _ => unsafe { WKWebsiteDataStore::nonPersistentDataStore(main) },
+    }
+}
+
+/// The installed Safari's version, read from its bundle once.
+pub fn safari_version() -> String {
+    use std::sync::OnceLock;
+    static READ: OnceLock<String> = OnceLock::new();
+    READ.get_or_init(|| {
+        let bundle = NSBundle::bundleWithPath(&NSString::from_str("/Applications/Safari.app"));
+        let version = bundle
+            .and_then(|it| {
+                it.objectForInfoDictionaryKey(&NSString::from_str("CFBundleShortVersionString"))
+            })
+            .and_then(|it| it.downcast::<NSString>().ok())
+            .map(|it| it.to_string())
+            .filter(|it| !it.is_empty());
+        version.unwrap_or_else(|| overterm_browser::device::FALLBACK_SAFARI_VERSION.to_owned())
+    })
+    .clone()
+}
+
+/// WebKit's private Device Mode calls, each asked for first: the page drawn
+/// at a scale, and the pixel ratio it reads. A view scale multiplies the
+/// ratio the page reads, so the override is the ratio over the scale.
+fn can_emulate(view: &WKWebView) -> crate::CanEmulate {
+    // SAFETY: only asked whether the view answers them.
+    unsafe {
+        crate::CanEmulate {
+            scale: msg_send![view, respondsToSelector: sel!(_setViewScale:)],
+            pixel_ratio: msg_send![view, respondsToSelector: sel!(_setOverrideDeviceScaleFactor:)],
+        }
+    }
+}
+
+/// Set only when it differs: each set lays the page out again.
+fn emulate(view: &WKWebView, scale: f64, ratio: f64) {
+    let can = can_emulate(view);
+    // SAFETY: each asked for above; the getters answer and the setters take
+    // one CGFloat, as WebKit's private header says.
+    unsafe {
+        if can.scale {
+            let now: f64 = msg_send![view, _viewScale];
+            if (now - scale).abs() > 0.0001 {
+                let _: () = msg_send![view, _setViewScale: scale];
+            }
+        }
+        if can.pixel_ratio {
+            let now: f64 = msg_send![view, _overrideDeviceScaleFactor];
+            if (now - ratio).abs() > 0.0001 {
+                let _: () = msg_send![view, _setOverrideDeviceScaleFactor: ratio];
+            }
+        }
+    }
+}
+
 fn address_of(view: &WKWebView) -> String {
     // SAFETY: a property, read on the main thread.
     unsafe { view.URL() }
@@ -668,11 +741,15 @@ impl Page {
         // SAFETY: WebKit's classes, made and set up on the main thread.
         let view = unsafe {
             let configuration = WKWebViewConfiguration::new(main);
-            let store = match config.store {
-                Store::Kept => WKWebsiteDataStore::defaultDataStore(main),
-                Store::Memory => WKWebsiteDataStore::nonPersistentDataStore(main),
+            let store = match (config.store, config.profile.as_deref()) {
+                (Store::Kept, None) => WKWebsiteDataStore::defaultDataStore(main),
+                (Store::Kept, Some(profile)) => profile_store(profile, main),
+                (Store::Memory, _) => WKWebsiteDataStore::nonPersistentDataStore(main),
             };
             configuration.setWebsiteDataStore(&store);
+            if let Some(name) = &config.application_name {
+                configuration.setApplicationNameForUserAgent(Some(&NSString::from_str(name)));
+            }
             configuration.setUserContentController(&scripts);
             let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0));
             WKWebView::initWithFrame_configuration(WKWebView::alloc(main), frame, &configuration)
@@ -720,6 +797,55 @@ impl Page {
         let request = NSURLRequest::requestWithURL(&url);
         // SAFETY: on the main thread.
         let _ = unsafe { self.view.loadRequest(&request) };
+    }
+
+    pub fn emulate(&self, emulation: Option<crate::Emulation>) {
+        let (scale, ratio, print) = match emulation {
+            Some(it) => {
+                let scale = if it.scale > 0.0 { it.scale } else { 1.0 };
+                (scale, it.pixel_ratio.map_or(0.0, |ratio| ratio / scale), it.print_media)
+            }
+            None => (1.0, 0.0, false),
+        };
+        emulate(&self.view, scale, ratio);
+        let media = print.then(|| NSString::from_str("print"));
+        // SAFETY: on the main thread.
+        unsafe { self.view.setMediaType(media.as_deref()) };
+    }
+
+    pub fn can_emulate(&self) -> crate::CanEmulate {
+        can_emulate(&self.view)
+    }
+
+    pub fn set_appearance(&self, appearance: Option<crate::Appearance>) {
+        use objc2_app_kit::{NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua};
+        // SAFETY: AppKit's names, read on the main thread.
+        let named = unsafe {
+            match appearance {
+                None => None,
+                Some(crate::Appearance::Light) => {
+                    NSAppearance::appearanceNamed(NSAppearanceNameAqua)
+                }
+                Some(crate::Appearance::Dark) => {
+                    NSAppearance::appearanceNamed(NSAppearanceNameDarkAqua)
+                }
+            }
+        };
+        use objc2_app_kit::NSAppearanceCustomization as _;
+        self.view.setAppearance(named.as_deref());
+    }
+
+    pub fn set_user_agent(&self, agent: Option<&str>) -> bool {
+        // SAFETY: on the main thread.
+        let now =
+            unsafe { self.view.customUserAgent() }.map(|it| it.to_string()).unwrap_or_default();
+        if now == agent.unwrap_or_default() {
+            return false;
+        }
+        let agent = agent.map(NSString::from_str);
+        // SAFETY: on the main thread.
+        unsafe { self.view.setCustomUserAgent(agent.as_deref()) };
+        true
     }
 
     /// A download's place, or none to cancel it.

@@ -194,7 +194,11 @@ impl Column {
         let Some(address) = history::visitable(url.as_ref()) else { return };
         let title = title.to_owned();
         let at = crate::column::now();
-        history.write(move |store| store.record(&address, &title, DEFAULT_PROFILE, false, at));
+        let profile = self
+            .pages()
+            .and_then(|it| it.list().iter().find(|page| page.id == id))
+            .map_or_else(|| DEFAULT_PROFILE.to_owned(), |it| it.profile.clone());
+        history.write(move |store| store.record(&address, &title, &profile, false, at));
     }
 
     fn forget(&mut self, id: i64, cx: &mut Context<Self>) {

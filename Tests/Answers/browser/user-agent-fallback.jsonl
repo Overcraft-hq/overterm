@@ -1,0 +1,9 @@
+{"answer":{"application":"Version/26.2 Safari/605.1.15","fallback":null},"input":{"choice":"safari","custom":""}}
+{"answer":{"application":"Version/26.2 Safari/605.1.15","fallback":null},"input":{"choice":"safari","custom":"My Agent/1.0"}}
+{"answer":{"application":"Version/26.2 Safari/605.1.15","fallback":null},"input":{"choice":"safari","custom":"bad\nagent"}}
+{"answer":{"application":null,"fallback":null},"input":{"choice":"overterm","custom":""}}
+{"answer":{"application":null,"fallback":null},"input":{"choice":"overterm","custom":"My Agent/1.0"}}
+{"answer":{"application":null,"fallback":null},"input":{"choice":"overterm","custom":"bad\nagent"}}
+{"answer":{"application":null,"fallback":null},"input":{"choice":"custom","custom":""}}
+{"answer":{"application":null,"fallback":"My Agent/1.0"},"input":{"choice":"custom","custom":"My Agent/1.0"}}
+{"answer":{"application":null,"fallback":null},"input":{"choice":"custom","custom":"bad\nagent"}}

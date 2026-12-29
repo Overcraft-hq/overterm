@@ -15,7 +15,7 @@ pub const NAME_LIMIT: usize = 200;
 pub const KEPT: usize = 5;
 
 /// Foundation's `controlCharacters`: Unicode's Cc and Cf.
-fn is_control(it: char) -> bool {
+pub(crate) fn is_control(it: char) -> bool {
     let code = it as u32;
     it.is_control()
         || matches!(

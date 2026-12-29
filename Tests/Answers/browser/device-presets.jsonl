@@ -1,0 +1,7 @@
+{"answer":{"height":667,"ratio":2,"title":"iPhone SE","userAgent":"safariIPhone","width":375},"input":"iPhoneSE"}
+{"answer":{"height":852,"ratio":3,"title":"iPhone","userAgent":"safariIPhone","width":393},"input":"iPhone"}
+{"answer":{"height":932,"ratio":3,"title":"iPhone Pro Max","userAgent":"safariIPhone","width":430},"input":"iPhoneProMax"}
+{"answer":{"height":1133,"ratio":2,"title":"iPad mini","userAgent":"safariIPad","width":744},"input":"iPadMini"}
+{"answer":{"height":1180,"ratio":2,"title":"iPad","userAgent":"safariIPad","width":820},"input":"iPad"}
+{"answer":{"height":800,"ratio":2,"title":"Laptop","userAgent":"safariMac","width":1280},"input":"laptop"}
+{"answer":{"height":1080,"ratio":1,"title":"Desktop","userAgent":"safariMac","width":1920},"input":"desktop"}

@@ -1,0 +1,13 @@
+{"answer":{"height":852,"landscape":false,"preset":"iPhone","ratio":3,"set":[],"title":"iPhone — 393 × 852","userAgent":"safariIPhone","viewport":[393,852],"width":393},"input":[]}
+{"answer":{"height":852,"landscape":true,"preset":"iPhone","ratio":3,"set":[],"title":"iPhone — 852 × 393","userAgent":"safariIPhone","viewport":[852,393],"width":393},"input":["rotate"]}
+{"answer":{"height":1180,"landscape":false,"preset":"iPad","ratio":2,"set":[],"title":"iPad — 820 × 1180","userAgent":"safariIPad","viewport":[820,1180],"width":820},"input":["choose iPad"]}
+{"answer":{"height":667,"landscape":true,"preset":"iPhoneSE","ratio":2,"set":[],"title":"iPhone SE — 667 × 375","userAgent":"safariIPhone","viewport":[667,375],"width":375},"input":["choose iPad","rotate","choose iPhoneSE"]}
+{"answer":{"height":700,"landscape":false,"preset":"custom","ratio":3,"set":[true],"title":"Custom — 500 × 700","userAgent":"safariIPhone","viewport":[500,700],"width":500},"input":["custom 500 700"]}
+{"answer":{"height":852,"landscape":true,"preset":"iPhone","ratio":3,"set":[true],"title":"iPhone — 852 × 393","userAgent":"safariIPhone","viewport":[852,393],"width":393},"input":["rotate","custom 852 393"]}
+{"answer":{"height":852,"landscape":false,"preset":"iPhone","ratio":3,"set":[false],"title":"iPhone — 393 × 852","userAgent":"safariIPhone","viewport":[393,852],"width":393},"input":["custom 50 700"]}
+{"answer":{"height":852,"landscape":false,"preset":"iPhone","ratio":3,"set":[false],"title":"iPhone — 393 × 852","userAgent":"safariIPhone","viewport":[393,852],"width":393},"input":["custom 500 9000"]}
+{"answer":{"height":700,"landscape":false,"preset":"custom","ratio":3,"set":[true],"title":"Custom — 1000 × 700","userAgent":"safariIPad","viewport":[1000,700],"width":1000},"input":["custom 1000 700"]}
+{"answer":{"height":900,"landscape":false,"preset":"custom","ratio":3,"set":[true],"title":"Custom — 599 × 900","userAgent":"safariIPhone","viewport":[599,900],"width":599},"input":["custom 599 900"]}
+{"answer":{"height":900,"landscape":false,"preset":"custom","ratio":3,"set":[true],"title":"Custom — 600 × 900","userAgent":"safariIPad","viewport":[600,900],"width":600},"input":["custom 600 900"]}
+{"answer":{"height":1000,"landscape":false,"preset":"custom","ratio":3,"set":[true],"title":"Custom — 900 × 1000","userAgent":"safariIPad","viewport":[900,1000],"width":900},"input":["rotate","custom 900 1000"]}
+{"answer":{"height":1080,"landscape":true,"preset":"desktop","ratio":1,"set":[],"title":"Desktop — 1080 × 1920","userAgent":"safariMac","viewport":[1080,1920],"width":1920},"input":["choose desktop","rotate"]}

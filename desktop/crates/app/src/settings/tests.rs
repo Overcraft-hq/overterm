@@ -957,3 +957,24 @@ fn a_picture_behind_the_text_is_as_the_settings_say(cx: &mut TestAppContext) {
         [format!("{of} = /sea.png"), format!("{of}-opacity = 0.6"), format!("{of}-fit = none")];
     assert_eq!(lines(own, cx), wanted);
 }
+
+#[gpui::test]
+fn the_browser_reads_its_profiles_and_user_agent(cx: &mut TestAppContext) {
+    let bench = Bench::new(
+        r#"{
+            "browser.profiles": { "5f0c9b0e-2d3a-4b1c-9e8f-0a1b2c3d4e5f": { "name": "Work", "color": "green" } },
+            "browser.userAgent": "custom",
+            "browser.userAgentCustom": " Mine/1.0 ",
+            "browser.historyDays": 7,
+        }"#,
+        cx,
+    );
+    bench.settings.read_with(cx, |it, _| {
+        let names: Vec<String> = it.browser_profiles().into_iter().map(|it| it.name).collect();
+        assert_eq!(names, ["Default", "Work"]);
+        let wishes = it.browser();
+        assert_eq!(wishes.user_agent, overterm_browser_column::UserAgentChoice::Custom);
+        assert_eq!(wishes.user_agent_custom, " Mine/1.0 ");
+        assert_eq!((wishes.history, wishes.history_days, wishes.downloads_ask), (true, 7, false));
+    });
+}
