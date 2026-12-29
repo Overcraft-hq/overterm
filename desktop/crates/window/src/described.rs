@@ -126,6 +126,14 @@ impl Workspace {
             let node = Node::new("island").id(&island_id(group.id)).text(&group.name);
             strip = strip.child(node.state("stashed"));
         }
+        if let Some(notice) = crate::notice(cx) {
+            let id = format!("notice.{}", notice.id);
+            let mut node = Node::new("button").id(&id).text(&notice.words);
+            if notice.dismiss.is_some() {
+                node = node.child(Node::new("button").id(&format!("{id}.dismiss")));
+            }
+            strip = strip.child(node);
+        }
         strip
     }
 
@@ -210,6 +218,17 @@ impl Workspace {
                 return Err(nothing());
             }
             menu.update(cx, |menu, cx| menu.press(label, window, cx));
+            return Ok(());
+        }
+        if let Some(rest) = id.strip_prefix("notice.") {
+            let notice = crate::notice(cx).cloned().ok_or_else(nothing)?;
+            let press = match rest.strip_suffix(".dismiss") {
+                Some(own) if own == notice.id => notice.dismiss.ok_or_else(nothing)?,
+                None if rest == notice.id => notice.press,
+                _ => return Err(nothing()),
+            };
+            // What it does may read the window, which is busy now.
+            window.defer(cx, move |window, cx| press(window, cx));
             return Ok(());
         }
         if let Some(at) = id.strip_prefix("answer.") {

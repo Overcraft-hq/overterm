@@ -443,7 +443,7 @@ impl Updates {
             let _ = this.update(cx, |it, cx| it.dismiss_whats_new(cx));
         });
         Some(Notice {
-            id: "whats new",
+            id: "whats-new",
             words: format!("What’s new in {version}").into(),
             says: format!(
                 "What’s new in {} {version}: Settings ▸ About",

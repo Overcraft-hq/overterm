@@ -29,3 +29,4 @@ pub mod databases;
 pub mod docker;
 pub mod kubernetes;
 pub mod terraform;
+pub mod updates;
