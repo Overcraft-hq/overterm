@@ -12,7 +12,7 @@ use gpui::{
     AppContext as _, Context, Entity, FocusHandle, Focusable as _, Pixels, Point, Subscription,
     WeakEntity, Window, prelude::*,
 };
-use overterm_database::connection::Connection;
+use overterm_database::connection::{Connection, Kind};
 use overterm_database::history::{self, SavedQuery};
 use overterm_field::{Field, FieldEvent, here};
 use overterm_resource_list::{Cell, Column, Listing, Lists, Look};
@@ -274,6 +274,11 @@ impl DatabasePage {
                 };
                 let made = connection.clone();
                 let console = cx.new(|cx| Console::new(made, session, around, window, cx));
+                here::subscribe(&console, window, cx, |this, from, event, window, cx| {
+                    let crate::console::ConsoleEvent::OpenTrace(id) = event;
+                    this.open_trace(id, from, window, cx);
+                })
+                .detach();
                 self.consoles.push(console);
                 self.consoles.len() - 1
             }
@@ -290,6 +295,33 @@ impl DatabasePage {
         window.focus(&console.read(cx).focus_handle(cx), cx);
         cx.notify();
         Some(console)
+    }
+
+    /// A trace a log line names, in the first Tempo connection's console.
+    pub fn open_trace(
+        &mut self,
+        id: &str,
+        from: &Entity<Console>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let tempo = {
+            let store = self.hub.read(cx).store();
+            store.connections().iter().find(|it| it.kind == Kind::Tempo).cloned()
+        };
+        match tempo {
+            Some(tempo) => {
+                self.console_of(&tempo, Some(id.to_owned()), window, cx);
+            }
+            None => {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(id.to_owned()));
+                let said = "No Tempo connection here to open it in — the trace's id is copied.";
+                from.update(cx, |it, cx| {
+                    it.status = Some((said.into(), false));
+                    cx.notify();
+                });
+            }
+        }
     }
 
     /// Which console is on screen: the shown one, while the page is.
@@ -689,6 +721,37 @@ impl DatabasePage {
                 it.console_of(&five, None, window, cx);
             }),
         ));
+        // What Swift's `ObservabilityTree` lists above the names.
+        let asked: &[(&str, String)] = match (&connection.kind, node) {
+            (Kind::Prometheus, Node::Table(_, _, name)) => {
+                &[("Graph", name.clone()), ("Graph rate(…[5m])", format!("rate({name}[5m])"))]
+            }
+            (Kind::Prometheus, _) => &[
+                ("Targets", ".targets".into()),
+                ("Alerts", ".alerts".into()),
+                ("Rules", ".rules".into()),
+            ],
+            (Kind::Tempo, _) => &[("Recent Traces", "{}".into())],
+            _ => &[],
+        };
+        for (words, text) in asked {
+            let (made, text) = (connection.clone(), text.clone());
+            entries.push(item(
+                words,
+                Box::new(move |it, window, cx| {
+                    it.console_of(&made, Some(text.clone()), window, cx);
+                }),
+            ));
+        }
+        if let Node::Table(_, _, name) = node {
+            let name = name.clone();
+            entries.push(item(
+                "Copy Name",
+                Box::new(move |_, _, cx| {
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(name.clone()));
+                }),
+            ));
+        }
         entries.push(Entry::Line);
         entries.push(item(
             "Edit Connection…",

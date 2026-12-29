@@ -75,6 +75,8 @@ pub fn rows(table: &CatalogTable, connection: &Connection) -> Option<String> {
         Kind::KafkaConnect => (table.schema == console::connect::CONNECTORS_SCHEMA)
             .then(|| console::connect::browse(table))
             .flatten(),
+        // A metric's click graphs it (Swift's `ObservabilityTree`).
+        Kind::Prometheus => Some(table.name.clone()),
         kind if kind.is_redis() || kind.is_observability() || kind.is_storage() => None,
         _ => Some(select(table, 100, connection)),
     }

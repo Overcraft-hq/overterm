@@ -10,6 +10,9 @@ publish.workspace = true
 futures.workspace = true
 getrandom.workspace = true
 gpui.workspace = true
+jiff.workspace = true
+overterm-chart = { path = "../../../core/crates/chart" }
+overterm-chart-view = { path = "../chart-view" }
 overterm-database = { path = "../../../core/crates/database" }
 overterm-database-drivers = { path = "../../../core/crates/database-drivers" }
 overterm-database-http = { path = "../../../core/crates/database-http" }

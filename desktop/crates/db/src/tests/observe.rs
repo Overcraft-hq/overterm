@@ -1,0 +1,139 @@
+//! Prometheus's graph and Loki's lines over a stand-in HTTP API in the test,
+//! on 127.0.0.1, each path answered as the test says. No real server.
+
+use std::sync::{Arc, Mutex};
+
+use gpui::TestAppContext;
+use overterm_database::connection::{Connection, Kind, SslMode};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+
+use super::Stage;
+
+/// What the stand-in heard: each request's path and query.
+type Heard = Arc<Mutex<Vec<String>>>;
+
+fn answer(path: &str) -> (u16, String) {
+    let route = path.split('?').next().unwrap_or_default();
+    let body = match route {
+        "/api/v1/status/buildinfo" => r#"{"status":"success","data":{"version":"3.0.0"}}"#,
+        "/api/v1/label/__name__/values" => r#"{"status":"success","data":["up"]}"#,
+        "/api/v1/query_range" => {
+            r#"{"status":"success","data":{"resultType":"matrix","result":[{"metric":{"__name__":"up","job":"api"},"values":[[1699996400,"1"],[1699996412,"0"]]},{"metric":{"__name__":"up","job":"db"},"values":[[1699996400,"1"]]}]}}"#
+        }
+        "/loki/api/v1/labels" => r#"{"status":"success","data":["app"]}"#,
+        // Backward: the first read; forward: what Live asks for after it.
+        "/loki/api/v1/query_range" if path.contains("direction=forward") => {
+            r#"{"status":"success","data":{"resultType":"streams","result":[{"stream":{"app":"api"},"values":[["1700000003000000000","level=error came later traceID=4bf92f3577b34da6a3ce929d0e0e4736"]]}]}}"#
+        }
+        "/loki/api/v1/query_range" => {
+            r#"{"status":"success","data":{"resultType":"streams","result":[{"stream":{"app":"api"},"values":[["1700000002000000000","level=info started"],["1700000001000000000","level=warn slow disk"]]}]}}"#
+        }
+        _ => return (404, r#"{"status":"error","error":"not found"}"#.into()),
+    };
+    (200, body.into())
+}
+
+fn standin(runtime: &tokio::runtime::Runtime) -> (u16, Heard) {
+    let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).expect("a port");
+    let port = listener.local_addr().unwrap().port();
+    let heard: Heard = Arc::default();
+    let seen = heard.clone();
+    runtime.spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let seen = seen.clone();
+            tokio::spawn(async move {
+                let mut buffer = Vec::new();
+                let mut chunk = [0u8; 4096];
+                loop {
+                    if let Some(end) = buffer.windows(4).position(|it| it == b"\r\n\r\n") {
+                        let head = String::from_utf8_lossy(&buffer[..end]).into_owned();
+                        buffer.drain(..end + 4);
+                        let path = head.split(' ').nth(1).unwrap_or_default().to_owned();
+                        seen.lock().unwrap().push(path.clone());
+                        let (status, body) = answer(&path);
+                        let reply = format!(
+                            "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                            body.len()
+                        );
+                        if socket.write_all(reply.as_bytes()).await.is_err() {
+                            return;
+                        }
+                        continue;
+                    }
+                    match socket.read(&mut chunk).await {
+                        Ok(0) | Err(_) => return,
+                        Ok(read) => buffer.extend_from_slice(&chunk[..read]),
+                    }
+                }
+            });
+        }
+    });
+    (port, heard)
+}
+
+fn connection(id: &str, kind: Kind, port: u16) -> Connection {
+    let mut connection = Connection::new(id, kind.title(), kind);
+    connection.host = "127.0.0.1".into();
+    connection.port = Some(i64::from(port));
+    connection.ssl_mode = SslMode::Disable;
+    connection
+}
+
+#[gpui::test]
+fn a_promql_query_is_a_graph_over_the_window_picked(cx: &mut TestAppContext) {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let (port, heard) = standin(&runtime);
+    let mut stage = Stage::new(vec![connection("1", Kind::Prometheus, port)], cx);
+    let console = stage.console("1");
+    stage.run(&console, "up");
+    let (words, failed) = stage.ran(&console);
+    assert!(!failed, "{words}");
+    stage.until("drawn", |it| it.cx.update(|_, cx| console.read(cx).observed.is_some()));
+    let observed = stage.cx.update(|_, cx| console.read(cx).observed.as_ref().unwrap().0.clone());
+    assert!(stage.cx.update(|_, cx| observed.read(cx).is_series()));
+    stage.press("series Table");
+    assert_eq!(stage.rows(&console).len(), 2, "a row a series in the table");
+    // Another window: asked again over the last 6 hours.
+    stage.cx.update(|_, cx| {
+        console.update(cx, |it, cx| {
+            it.set_range(overterm_database::observability::TimeRange::H6, cx);
+        });
+    });
+    stage.until("asked again", |_| {
+        heard.lock().unwrap().iter().filter(|it| it.starts_with("/api/v1/query_range")).count() == 2
+    });
+    let asked = heard.lock().unwrap().clone();
+    let ranges: Vec<&String> =
+        asked.iter().filter(|it| it.starts_with("/api/v1/query_range")).collect();
+    assert!(ranges[1].contains("step=72"), "six hours in about 300 steps: {}", ranges[1]);
+}
+
+#[gpui::test]
+fn loki_lines_are_filtered_by_level_and_followed_live(cx: &mut TestAppContext) {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let (port, heard) = standin(&runtime);
+    let mut stage = Stage::new(vec![connection("1", Kind::Loki, port)], cx);
+    let console = stage.console("1");
+    stage.run(&console, r#"{app="api"}"#);
+    let (words, failed) = stage.ran(&console);
+    assert!(!failed, "{words}");
+    stage.until("shown", |it| it.cx.update(|_, cx| console.read(cx).observed.is_some()));
+    let observed = stage.cx.update(|_, cx| console.read(cx).observed.as_ref().unwrap().0.clone());
+    let lines = |stage: &mut Stage| {
+        stage.cx.update(|_, cx| {
+            observed.read(cx).lines().iter().map(|it| it.line.clone()).collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(lines(&mut stage), ["level=info started", "level=warn slow disk"]);
+    stage.press("level warn");
+    stage.press("live");
+    assert!(stage.cx.update(|_, cx| observed.read(cx).is_live()));
+    stage.until("a line came", |it| lines(it).len() == 3);
+    assert!(lines(&mut stage)[0].starts_with("level=error came later"), "the newest on top");
+    let forward = heard.lock().unwrap().iter().find(|it| it.contains("direction=forward")).cloned();
+    let forward = forward.expect("Live asked for what came after");
+    assert!(forward.contains("start=1700000002000000001"), "after the newest: {forward}");
+    stage.press("stop live");
+    assert!(!stage.cx.update(|_, cx| observed.read(cx).is_live()));
+}

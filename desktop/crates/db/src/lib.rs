@@ -35,6 +35,7 @@ mod form;
 mod grid;
 mod history;
 mod hub;
+mod observe;
 mod page;
 mod panel;
 mod redis;
