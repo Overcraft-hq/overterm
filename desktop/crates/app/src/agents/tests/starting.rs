@@ -65,7 +65,26 @@ impl Rig {
     /// The words that one was started with, once it was.
     pub fn words(&self, agent: &str, cx: &mut TestAppContext) -> Vec<String> {
         let file = self.home.join(format!("{agent}.words"));
-        until(cx, "the agent runs", |_| file.exists());
+        let (mut printed, mut since) = (0, Instant::now());
+        // A long line is read letter by letter, on a busy computer for longer than any limit
+        // here. While the shell still shows more of it, it is on its way.
+        while !file.exists() {
+            let front = self.front(cx);
+            let prints = front.read_with(cx, |it, _| it.prints());
+            if prints != std::mem::replace(&mut printed, prints) {
+                since = Instant::now();
+            }
+            let bar = self.bar(cx);
+            if since.elapsed() > Duration::from_secs(30)
+                || bar.first().is_some_and(|it| it.is == WordIs::Pressed)
+            {
+                let text = front.read_with(cx, |it, _| it.text());
+                panic!("{agent} doesn't run: {bar:?}, in {:?}", text.trim_end());
+            }
+            std::thread::sleep(Duration::from_millis(5));
+            cx.executor().advance_clock(Duration::from_millis(20));
+            cx.run_until_parked();
+        }
         let words = std::fs::read_to_string(&file).unwrap();
         std::fs::remove_file(&file).unwrap();
         words.split_terminator('\0').map(str::to_owned).collect()
