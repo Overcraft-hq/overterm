@@ -100,6 +100,23 @@ pub enum Event {
     /// The page asks for the camera, the microphone or both: answered with
     /// [`WebView::answer_permission`] by its number.
     Permission(Permission),
+    /// One of its navigations is a file to keep: an attachment, what it can't
+    /// show, `<a download>`.
+    Download(Download),
+}
+
+/// What a page's download says of itself, by its number.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Download {
+    /// It began: where from. Its place is asked next.
+    Began { id: u64, source: Option<String> },
+    /// Where does it go? Answered with [`WebView::place_download`]: nothing is
+    /// written till then. The server's name for it, and the response's address.
+    Named { id: u64, suggested: String, address: Option<String> },
+    /// It is all there, marked as from the internet.
+    Finished { id: u64 },
+    /// It failed — the engine's words — or, with none, was cancelled.
+    Failed { id: u64, error: Option<String> },
 }
 
 /// A page's request to use a device.
@@ -395,6 +412,33 @@ impl WebView {
         self.inner.answer_permission(id, grant);
         #[cfg(not(target_os = "macos"))]
         let _ = (id, grant);
+    }
+
+    /// Where a download goes ([`Download::Named`]): a file that isn't there yet,
+    /// in a folder that is; none cancels it.
+    pub fn place_download(&self, id: u64, to: Option<&Path>) {
+        #[cfg(target_os = "macos")]
+        self.inner.place_download(id, to);
+        #[cfg(not(target_os = "macos"))]
+        let _ = (id, to);
+    }
+
+    pub fn cancel_download(&self, id: u64) {
+        #[cfg(target_os = "macos")]
+        self.inner.cancel_download(id);
+        #[cfg(not(target_os = "macos"))]
+        let _ = id;
+    }
+
+    /// How far a download is, 0 to 1, while it runs.
+    pub fn download_progress(&self, id: u64) -> Option<f64> {
+        #[cfg(target_os = "macos")]
+        return self.inner.download_progress(id);
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = id;
+            None
+        }
     }
 
     /// Every cookie of its store.

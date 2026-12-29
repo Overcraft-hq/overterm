@@ -369,6 +369,12 @@ impl Url {
         percent_decode(last).unwrap_or_else(|| last.to_owned())
     }
 
+    /// The address with no user or password, as `URLComponents` writes it
+    /// once those are taken out.
+    pub fn without_credentials(&self) -> String {
+        Url { user_info: None, ..self.clone() }.written()
+    }
+
     /// The address with no user, password, query or fragment, as
     /// `URLComponents` writes it once those are taken out.
     pub fn without_credentials_query_fragment(&self) -> String {

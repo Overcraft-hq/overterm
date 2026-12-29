@@ -484,6 +484,9 @@ impl Settings {
         overterm_browser_column::Wishes {
             engine: engine.unwrap_or_default(),
             new_page: new_page.unwrap_or_default(),
+            history: self.is_on("browser.enabled") && self.is_on("browser.history"),
+            history_days: self.number("browser.historyDays").max(1.0) as i64,
+            downloads_ask: self.is_on("browser.downloadsAsk"),
         }
     }
 

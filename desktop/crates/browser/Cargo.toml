@@ -21,12 +21,15 @@ overterm-browser = { path = "../../../core/crates/browser" }
 overterm-field = { path = "../field" }
 overterm-layout = { path = "../../../core/crates/layout" }
 overterm-masking = { path = "../../../core/crates/masking" }
+# Show in Finder, as the system has it.
+overterm-platform = { path = "../../../core/crates/platform" }
 overterm-settings = { path = "../../../core/crates/settings" }
 overterm-webview = { path = "../webview" }
 overterm-window = { path = "../window" }
 serde_json.workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
 image = { workspace = true, features = ["png"] }
 ghostty-config = { path = "../../../core/crates/ghostty-config" }
 gpui = { workspace = true, features = ["test-support"] }

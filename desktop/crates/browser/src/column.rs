@@ -45,7 +45,7 @@ pub(crate) const ELSEWHERE: &str =
 /// The profile decisions are kept in: one, until profiles come.
 const PROFILE: &str = "default";
 
-fn now() -> f64 {
+pub(crate) fn now() -> f64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0.0, |it| it.as_secs_f64())
@@ -58,13 +58,13 @@ fn now_of(shown: &Shown, page: &crate::pages::Page) -> String {
 }
 
 /// One page's view and what it last said.
-struct Shown {
-    view: Option<Rc<WebView>>,
+pub(crate) struct Shown {
+    pub(crate) view: Option<Rc<WebView>>,
     state: State,
     /// Why its last load failed, until the next.
     failed: Option<String>,
     /// What its page logged, and the requests it made: memory only.
-    console: Console,
+    pub(crate) console: Console,
     network: NetworkLog,
     /// What agents did on it: the Agent tab's rows.
     actions: AgentActions,
@@ -124,7 +124,7 @@ pub(crate) struct Column {
     listed: Vec<crate::Server>,
     /// The page's storage as the drawer last read it.
     storage: Option<Result<Vec<overterm_browser::agent_data::Storage>, String>>,
-    views: HashMap<u64, Shown>,
+    pub(crate) views: HashMap<u64, Shown>,
     next: u64,
     pub(crate) is_shown: bool,
     /// Where it shows: beside the terminal, full size over the tabs. One
@@ -132,6 +132,19 @@ pub(crate) struct Column {
     aside: bool,
     full: bool,
     store: Store,
+    /// Where its files go: none until the app says (tests, mostly).
+    pub(crate) files: Option<crate::downloads::Files>,
+    /// The app's history, and the History view while it shows.
+    pub(crate) history: Option<crate::history::History>,
+    pub(crate) history_view: Option<crate::history::HistoryView>,
+    /// What each page was last recorded as: its address and title.
+    pub(crate) visited: HashMap<u64, String>,
+    /// This run's downloads; those going, by the column's number; the one an
+    /// agent started, waiting on the person.
+    pub(crate) downloads: overterm_browser::downloads::Downloads,
+    pub(crate) running_downloads: HashMap<u64, crate::downloads::Running>,
+    pub(crate) next_download: u64,
+    pub(crate) asking_download: Option<u64>,
     reading: Option<Task<()>>,
     _heard: Vec<Subscription>,
 }
@@ -192,6 +205,14 @@ impl Column {
             aside: false,
             full: false,
             store,
+            files: None,
+            history: None,
+            history_view: None,
+            visited: HashMap::new(),
+            downloads: Default::default(),
+            running_downloads: HashMap::new(),
+            next_download: 0,
+            asking_download: None,
             reading: None,
             _heard: vec![field, left],
         }
@@ -267,7 +288,7 @@ impl Column {
         cx.notify();
     }
 
-    fn hide_all(&self) {
+    pub(crate) fn hide_all(&self) {
         for view in self.views.values().filter_map(|it| it.view.as_ref()) {
             view.place(None);
         }
@@ -289,7 +310,11 @@ impl Column {
         for tab in gone {
             self.guards.remove(&tab);
             if let Some(pages) = self.tabs.remove(&tab) {
-                pages.ids().for_each(|id| drop(self.views.remove(&id)));
+                for id in pages.ids() {
+                    self.views.remove(&id);
+                    self.visited.remove(&id);
+                    self.downloads_gone(id);
+                }
             }
         }
         if front != self.front {
@@ -393,6 +418,13 @@ impl Column {
         }
     }
 
+    /// Whether an agent drives the page's tab now: its calls run, or its band shows.
+    pub(crate) fn driven(&self, id: u64) -> bool {
+        self.tab_of(id)
+            .and_then(|tab| self.drives.get(&tab))
+            .is_some_and(|it| it.calls > 0 || it.state.is_some())
+    }
+
     /// The tab whose pages have this one.
     fn tab_of(&self, id: u64) -> Option<TabId> {
         self.tabs.iter().find(|(_, it)| it.ids().any(|it| it == id)).map(|it| *it.0)
@@ -439,6 +471,7 @@ impl Column {
                 cx.notify();
             }
             Event::Permission(asked) => self.requested(id, asked, cx),
+            Event::Download(event) => self.downloaded(id, event, window, cx),
             Event::Dialog(_) => {
                 let said = "The page opened a dialog: its script waits on it.";
                 for end in self.ends.remove(&id).unwrap_or_default() {
@@ -506,6 +539,9 @@ impl Column {
     /// The page in sight, read again; the keyboard follows a press in it.
     fn read(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.read_servers(cx);
+        if self.read_downloads() {
+            cx.notify();
+        }
         let Some(id) = self.pages().and_then(|it| it.active()).map(|it| it.id) else { return };
         let Some(shown) = self.views.get_mut(&id) else { return };
         let Some(view) = &shown.view else { return };
@@ -516,7 +552,11 @@ impl Column {
         if state != shown.state {
             let address = (state.address != shown.state.address).then(|| state.address.clone());
             let title = state.title.clone();
+            let settled = (!state.is_loading).then(|| (state.address.clone(), state.title.clone()));
             shown.state = state;
+            if let Some((address, title)) = settled {
+                self.record_visit(id, &address, &title, cx);
+            }
             if let Some(page) = self.pages_mut().and_then(|it| it.get_mut(id)) {
                 if let Some(address) = address {
                     page.address = address;
@@ -1288,6 +1328,12 @@ impl Column {
         (addresses.unwrap_or_default(), pages.map_or(0, Pages::active_index))
     }
 
+    /// The page in sight's number.
+    #[cfg(test)]
+    pub(crate) fn active_page(&self) -> Option<u64> {
+        self.pages().and_then(|it| it.active()).map(|it| it.id)
+    }
+
     /// What the driving band of the tab in front says, if it shows.
     #[cfg(test)]
     pub(crate) fn band(&self) -> Option<String> {
@@ -1348,6 +1394,8 @@ impl Column {
     fn close(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(gone) = self.pages_mut().and_then(|it| it.close(id)) {
             self.views.remove(&gone);
+            self.visited.remove(&gone);
+            self.downloads_gone(gone);
             if let Some(guarding) = self.front.and_then(|it| self.guards.get_mut(&it)) {
                 guarding.state.forget(gone);
             }
@@ -1488,6 +1536,9 @@ impl Column {
                 .child(if locked { "🔒" } else { "✦" })
                 .on_click(cx.listener(|this, _, _, cx| this.toggle_lock(cx)))
         });
+        let history = button("history", Icon::BACK_IN_TIME, size, "History", theme)
+            .when(self.shows_history(), |it| it.bg(theme.row_hovered))
+            .on_click(cx.listener(|this, _, window, cx| this.toggle_history(window, cx)));
         let new = button("new page", Icon::PLUS, size, "New Page", theme)
             .on_click(cx.listener(|this, _, window, cx| this.new_page(&NewPage, window, cx)));
         let close = button("close the browser", Icon::CLOSE, size, "Close", theme)
@@ -1506,6 +1557,7 @@ impl Column {
             .child(again)
             .child(address)
             .children(access)
+            .child(history)
             .child(new)
             .child(close)
     }
@@ -1653,7 +1705,7 @@ impl Column {
     }
 
     /// An address opened in the page in sight.
-    fn open_here(&mut self, address: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_here(&mut self, address: &str, window: &mut Window, cx: &mut Context<Self>) {
         let id = self.next_id();
         let Some(pages) = self.pages_mut() else { return };
         let then = pages.load(id, address);
@@ -1967,6 +2019,16 @@ impl Render for Column {
         let state = shown.map(|it| it.state.clone()).unwrap_or_default();
         let status = self.status(shown, cx);
         let drawer = self.drawer_view(cx);
+        // History in the page's place: the page is put away while it shows.
+        let page = match self.history_page(cx) {
+            Some(history) => {
+                if let Some(view) = shown.and_then(|it| it.view.as_ref()) {
+                    view.place(None);
+                }
+                history
+            }
+            None => self.page(cx),
+        };
         let theme = &self.theme;
         div()
             .id("browser")
@@ -1983,6 +2045,9 @@ impl Render for Column {
             .on_action(cx.listener(Self::stop))
             .on_action(cx.listener(Self::next_page))
             .on_action(cx.listener(Self::previous_page))
+            .on_action(cx.listener(|this, _: &crate::keys::History, window, cx| {
+                this.toggle_history(window, cx);
+            }))
             .size_full()
             .flex()
             .flex_col()
@@ -1993,7 +2058,9 @@ impl Render for Column {
             .children(self.driving_band(cx))
             .children(self.dialog_band(cx))
             .children(self.permission_band(cx))
-            .child(div().flex_1().min_h_0().child(self.page(cx)))
+            .children(self.download_band(cx))
+            .child(div().flex_1().min_h_0().child(page))
+            .children(self.download_bar(cx))
             .children(drawer)
             .children(status)
     }

@@ -1,0 +1,7 @@
+{"answer":"example.com/a","input":"https://www.Example.com/a"}
+{"answer":"x.test","input":"http://x.test"}
+{"answer":"/tmp/a","input":"file:///tmp/a"}
+{"answer":"","input":"HTTPS://WWW."}
+{"answer":"ftp://www.a","input":"ftp://www.a"}
+{"answer":"b.c","input":"www.b.c"}
+{"answer":"httpsx://a","input":"httpsx://a"}
