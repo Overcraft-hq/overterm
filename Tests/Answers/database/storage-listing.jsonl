@@ -1,0 +1,3 @@
+{"answer":"logs/\n(empty)","input":{"bucket":"logs","listing":{"folders":[],"objects":[]},"prefix":""}}
+{"answer":"logs/\n- 2026/\n- 2027/\n- readme.txt  1 KB","input":{"bucket":"logs","listing":{"folders":["2026/","2027/"],"objects":[{"key":"readme.txt","size":1234}]},"prefix":""}}
+{"answer":"logs/2026/\n- 2026/a.json  Zero KB\n- 2026/b.bin  5 GB\nMore: storage_list with after = token==","input":{"bucket":"logs","listing":{"folders":[],"next":"token==","objects":[{"key":"2026/a.json","size":0},{"key":"2026/b.bin","size":5000000000}]},"prefix":"2026/"}}
