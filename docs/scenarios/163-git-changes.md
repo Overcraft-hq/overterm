@@ -2,15 +2,15 @@
 
 Issue-tracker #163 (Bahattin). 8 scenarios, 398 checks. How to read and change this file: [README](README.md).
 
-Sorted: kept 332 · kept (window) 0 · unit 54 · unit, to write 4 · dropped 8
+Sorted: kept 332 · kept (window) 0 · unit 58 · unit, to write 0 · dropped 8
 
 ## `review` — 97 checks
 
 | Part (Swift) | Checks | Sorted | Where, or why |
 |---|---|---|---|
-| `reviewScenario` (E2ERunner+Review) | 3 | unit, to write | side by side: the changed line faces its old self, a removed line faces nothing, an added line nothing on the left — `overterm-git`: a file's diff laid out side by side (Swift's `SplitDiff`), pure |
-| `reviewScenario` (E2ERunner+Review) | 1 | unit, to write | a file's diff is its part of the patch — `overterm-git`: a pull request's patch cut into its files (Swift's `ReviewPatch`), pure |
-| `reviewScenario` (E2ERunner+Review) | 26 | kept | Review Branch's tab with the keyboard, its files, j and n and v, the sides' divider kept, a commit's and a pull request's review, ⇧⌘R on main, ⌘W; the Rust app has no review tab yet: `changes::review` |
+| `reviewScenario` (E2ERunner+Review) | 3 | unit | side by side: the changed line faces its old self, a removed line faces nothing, an added line nothing on the left: `overterm-git tests/review.rs::rows` (Swift's `SplitDiff`, its answers) |
+| `reviewScenario` (E2ERunner+Review) | 1 | unit | a file's diff is its part of the patch: `overterm-git tests/review.rs::patch` (Swift's `ReviewPatch`, its answers) |
+| `reviewScenario` (E2ERunner+Review) | 26 | kept | Review Branch's tab with the keyboard, its files, j and n and v, the sides' divider kept, a commit's and a pull request's review, ⇧⌘R on main, ⌘W: `changes::review` (it opens with the keyboard and goes so far; the rest is `overterm-review`'s tests until the scenario asks it) |
 | `agentShowChecks` (E2ERunner+AgentShow) | 3 | unit | not in front it is offered, a newer offer takes the older's place, the newer is the review: `overterm-bridge src/tests/asking.rs::an_offer_waits_for_nobody_and_a_newer_one_takes_its_place` |
 | `agentShowChecks` (E2ERunner+AgentShow) | 22 | kept | ui_open_file and ui_open_review: paths out of the checkout refused, in front the file opens beside the terminal and the review joins the strip unshown, the card and its tab's mark, Open, the seventh in a minute refused, switched off: `changes::review` |
 | `reviewCommentsChecks` (E2ERunner+ReviewComments) | 1 | unit | the pull request's threads are read with it: `overterm-github tests/answers.rs::review_threads` |
