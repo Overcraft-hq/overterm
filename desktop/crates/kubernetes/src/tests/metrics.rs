@@ -521,6 +521,54 @@ fn sizing_is_asked_once_on_a_press(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn what_sizing_suggests_is_handed_to_an_agent_of_the_checkout(cx: &mut TestAppContext) {
+    let cart = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: cart\n";
+    let Some((mut stage, checkout)) = Stage::railed(&[("k8s/cart.yaml", cart)], cx) else {
+        return;
+    };
+    let processes = checkout.processes.clone();
+    stage.clusters.update(&mut stage.cx, |it, cx| {
+        it.processes = Some(processes);
+        it.set(with_prometheus(), cx);
+    });
+    stage.fake.serves(served(false));
+    speaks(&stage.fake);
+    queried(&stage.fake);
+    stage.toggle();
+    stage.until("its pods are there", |it| it.names().len() == 2);
+    let sizes = |stage: &mut Stage| {
+        stage.types("m");
+        stage.until("it is offered", |it| {
+            it.update(|it, _, cx| it.size_now(cx));
+            it.update(|it, _, _| it.is_sizing())
+        });
+        stage.until("it is read", |it| it.update(|it, _, _| it.sized().is_some()));
+    };
+    let is_offered = |stage: &mut Stage| {
+        stage.cx.run_until_parked();
+        stage.cx.debug_bounds("Write to Checkout…").is_some()
+    };
+    stage.kind("deploy", "cart");
+    stage.keys("down");
+    sizes(&mut stage);
+    assert!(!is_offered(&mut stage), "nobody bound it");
+    stage.binds("fake-dev", "payments", &checkout);
+    stage.update(|_, _, cx| cx.notify());
+    assert!(!is_offered(&mut stage), "it goes elsewhere");
+    stage.binds("fake-dev", "shop", &checkout);
+    stage.update(|_, _, cx| cx.notify());
+    stage.press("Write to Checkout…");
+    let told = stage.told();
+    assert_eq!(told.folder.as_ref(), Some(&checkout.top));
+    assert!(told.question.contains("Deployment shop/cart into this checkout's manifests"));
+    assert!(told.text.contains("- k8s/cart.yaml"), "{}", told.text);
+    assert!(told.parts[0].text.contains("- name: app\n    resources:"), "{:?}", told.parts);
+    // Neither the checkout nor the cluster is another.
+    assert_eq!(std::fs::read_to_string(checkout.top.join("k8s/cart.yaml")).unwrap(), cart);
+    assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
+}
+
+#[gpui::test]
 fn a_namespaces_sizing_is_a_table_of_its_workloads(cx: &mut TestAppContext) {
     let mut stage = Stage::charted(with_prometheus(), false, cx);
     let shop = json!({ "kind": "Namespace", "apiVersion": "v1",

@@ -9,7 +9,8 @@
 use std::collections::BTreeMap;
 
 use gpui::{
-    AnyElement, App, Context as Cx, Div, FontWeight, Hsla, Stateful, div, prelude::*, px, relative,
+    AnyElement, App, Context as Cx, Div, FontWeight, Hsla, Stateful, Task, div, prelude::*, px,
+    relative,
 };
 use overterm_agents::shown::line;
 use overterm_kube_charts::sizing::{
@@ -35,11 +36,16 @@ const ROWS: usize = 200;
 const HELP: &str = "What its containers should ask for, by seven days of usage: read from \
      Prometheus once, now";
 
+const WRITES: &str = "An agent is told to write them into the manifests that name it, after \
+     you have seen what it is told. Nothing goes to the cluster. In";
+
 /// What was pressed, and what came of it.
 pub(super) struct Sizing {
     shown: Shown,
     reading: Option<Box<Reading>>,
     order: Order,
+    /// Somebody wants it written down, and the files are looked for.
+    pub(super) writes: Option<Task<()>>,
 }
 
 impl Sizing {
@@ -106,7 +112,7 @@ impl Page {
         let order = charts.sizing.as_ref().map(|it| it.order).unwrap_or_default();
         let shown =
             Shown { what: What::Sizing(subject), when: When::Between { start: now, end: now } };
-        charts.sizing = Some(Sizing { shown, reading: None, order });
+        charts.sizing = Some(Sizing { shown, reading: None, order, writes: None });
         self.chart_again(cx);
         cx.notify();
     }
@@ -204,16 +210,30 @@ impl Page {
         let title = card.as_ref().map_or("Sizing".to_owned(), |it| it.title.clone());
         let all = suggestions(reading, containers);
         let text = reading.span.filter(|_| !all.is_empty() && !is_namespace);
+        let values = text.map(|span| manifest(&all, containers, &span));
+        let is_workload = matches!(charts.facts(), Some(Facts::Workload { .. }));
+        let writes = values.clone().filter(|_| is_workload).zip(self.checkout_of_shown(cx));
+        let writes = writes.map(|(values, top)| {
+            let reasons = card.iter().flat_map(|it| &it.containers).map(ToString::to_string);
+            let reasons = reasons.collect::<Vec<_>>().join("\n");
+            let help = format!("{WRITES} {}", line(&top.to_string_lossy()));
+            press("Write to Checkout…", false, theme).tooltip(tip(help, theme)).on_click(
+                cx.listener(move |this, _, _, cx| {
+                    this.write_to_checkout(values.clone(), reasons.clone(), cx);
+                }),
+            )
+        });
         let yaml = copies(
             "Copy as YAML",
             "The requests and limits as each container's resources, to merge into the \
              workload's template",
-            text.map(|span| manifest(&all, containers, &span)),
+            values,
         );
         let head = head
             .child(caption(title, theme))
             .child(div().flex_1())
             .children(yaml)
+            .children(writes)
             .children(queries)
             .child(again)
             .child(hide);

@@ -4240,8 +4240,14 @@ cluster, kind and namespaces it looks at.
   again, only Ask Again does. A tab that is left before the answer came gives the question up.
   The card is advice, in bars against the request and the limit, and is copied as YAML; a
   namespace's rows are lines of words, since beside the list there is no room for eight
-  columns, and each leads to its workload. *Not as in Swift*: no Resize… and no Write to
-  Checkout…, and the namespace's rows are copied as CSV, not saved.
+  columns, and each leads to its workload. **Write to Checkout…** (`detail/metrics/writing`,
+  its words `kube-gitops`' `suggested`) is on a workload's card where a checkout is bound to
+  its context and namespace, the front tab's before another: an agent is told the values and
+  which of the files that git has name the workload, in the window's sheet, where all of it
+  stands before it goes. Overterm writes nothing, neither there nor in the cluster. *Not as in
+  Swift*: no Resize…; the namespace's rows are copied as CSV, not saved; and the agent is told
+  the files' names, not what stands in them nor the workload's template, for either may hold
+  what isn't to be sent. It reads the files where it is.
 - **What a cluster says of its fields** (`docs`, `explain`; core: `kube-detail/docs`): its
   `/openapi/v3`, for the YAML that is edited: completion, hover, a mark at a field that it
   doesn't know, and Explain under the text (`kubectl explain`, whose line it copies). Read only

@@ -14,6 +14,7 @@ mod facts;
 mod sizing;
 pub mod span;
 pub mod view;
+mod writing;
 
 use std::collections::HashMap;
 use std::sync::Arc;
