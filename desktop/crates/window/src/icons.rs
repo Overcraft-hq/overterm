@@ -103,6 +103,10 @@ impl Icon {
     pub const SETTINGS: Self = Self(line!(
         "<path d='M4 6.5h9M17 6.5h3M4 12h3M11 12h9M4 17.5h11M19 17.5h1'/><circle cx='15' cy='6.5' r='2'/><circle cx='9' cy='12' r='2'/><circle cx='17' cy='17.5' r='2'/>"
     ));
+    /// Things joined by lines.
+    pub const GRAPH: Self = Self(line!(
+        "<circle cx='6' cy='17' r='2.5'/><circle cx='11.5' cy='6' r='2.5'/><circle cx='18.5' cy='15.5' r='2.5'/><path d='M7.1 14.8l3.3-6.6M12.9 8.1l4.1 5.4M8.5 16.7l7.5-.8'/>"
+    ));
     pub const SEARCH: Self =
         Self(line!("<circle cx='10.5' cy='10.5' r='6.5'/><path d='M15.5 15.5l5 5'/>"));
 

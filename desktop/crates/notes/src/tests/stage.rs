@@ -23,6 +23,7 @@ use overterm_platform::{Folder, Platform};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
 
+use crate::graph::{GraphPanel, GraphView};
 use crate::hub::{Ground, Notes, Wishes};
 use crate::panel::{NotesPanel, OpenFiles, Shown, Written};
 use crate::rows::Line;
@@ -105,6 +106,7 @@ pub struct Handed {
     pub reviews: RefCell<Vec<(PathBuf, Source)>>,
     /// To print what is in front.
     pub prints: RefCell<Vec<Option<PathBuf>>>,
+    pub graph: RefCell<Option<Entity<GraphView>>>,
 }
 
 /// What the window asks of the app, with nothing of it but the panel.
@@ -170,7 +172,9 @@ impl Host for Scripted {
             move |root, source, _, _| handed.reviews.borrow_mut().push((root, source)),
             cx,
         );
-        vec![Rc::new(panel)]
+        let graph = GraphPanel::new(&panel, window, cx);
+        *self.handed.graph.borrow_mut() = Some(graph.0.clone());
+        vec![Rc::new(panel), Rc::new(graph)]
     }
 
     fn opener(&self, _: &App) -> Option<SharedString> {

@@ -3317,6 +3317,12 @@ temporary folder. No test and no measurement opens a person's vault.
 - **A base opens as what it lists** (`base.html`, in the same `Reader`), run over
   the vault from its text as the editor has it, and anew when a note changes; its
   text is a press away. Nothing here writes one. A row opens its note.
+- **The graph is a view of its own at the right** (`graph.rs`, `graph_view.rs`), of the
+  vault that the panel shows: the note in front and what is up to three links away, or
+  the whole vault. The core lays it out off the interface's thread, and anew only when a
+  link is another; one that is wanted no more is stopped. What is typed finds a note by
+  its name, ↑↓ go through what was found and Return opens it. It reads the vault only
+  while it is on screen, as the panel does.
 - **A note is printed from its reading view**, which is brought first
   (`WebView::print`): in the system's own sheet, or as a PDF where the person says. It
   waits until the page has drawn the note as it is now.
@@ -3344,7 +3350,7 @@ temporary folder. No test and no measurement opens a person's vault.
 note, an embed, a diagram, a formula and a picture, runs nothing that the note
 brings, says what is pressed, and goes on paper as a PDF.
 
-Not here yet: Live Preview, the graph, canvases, drawings (a drawing that is
+Not here yet: Live Preview, canvases, drawings (a drawing that is
 embedded too) and `notes_draw`.
 
 ## A cluster's lists

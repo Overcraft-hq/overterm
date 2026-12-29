@@ -21,6 +21,8 @@
 //! | `sheet` | a name asked for over the window |
 //! | `quick` | the field a quick line is typed in |
 //! | `keeping` | what is put into a note from elsewhere in the window; a tab's branch note |
+//! | `graph` | the graph at the right: what of the vault is in it, what is looked for |
+//! | `graph_view` | it drawn, and the pointer in it |
 //! | `about` | an agent asked about the note in front, git for its history, and the system to print it |
 //! | `checkout` | which branch a folder is on |
 //!
@@ -34,6 +36,8 @@ mod agents;
 mod book;
 mod checkout;
 mod finding;
+mod graph;
+mod graph_view;
 mod hub;
 mod keeping;
 mod lower;
@@ -53,6 +57,7 @@ mod view;
 
 pub use agents::{AgentWishes, ForAgents, Place, agent_feature};
 pub use finding::bind_keys;
+pub use graph::{GRAPH, GraphPanel};
 pub use hub::{Ground, Notes, Wishes};
 pub use panel::{ChangesOpen, NOTES, NotesPanel, OpenFiles, OpensAt, Prints, ReadsFront, Written};
 pub use reader::{Reader, ReaderEvent};

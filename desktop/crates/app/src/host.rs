@@ -35,7 +35,7 @@ use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, Shown, TabInfo};
 use overterm_kubernetes::{KUBERNETES, KUBERNETES_RAIL, Kubernetes, KubernetesRail, Typed};
 use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
-use overterm_notes_view::{NOTES, NotesPanel, OpenFiles, Written};
+use overterm_notes_view::{GRAPH, GraphPanel, NOTES, NotesPanel, OpenFiles, Written};
 use overterm_overgit::{OVERGIT, Overgit};
 use overterm_platform::Folder;
 use overterm_pullrequests::{PULL_REQUEST, PullRequests};
@@ -65,12 +65,13 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 29] = [
+pub static PANELS: [&About; 30] = [
     &SETTINGS,
     &FILES,
     &OVERGIT,
     &TAB_LIST,
     &NOTES,
+    &GRAPH,
     &SESSIONS,
     &INBOX,
     &CHANGES,
@@ -329,6 +330,7 @@ impl Host for Editing {
         let notes = NotesPanel::new(self.notes.clone(), open, window, cx);
         let reviews = review.clone();
         notes.on_review(move |root, source, window, cx| reviews.open(root, source, window, cx), cx);
+        let graph = GraphPanel::new(&notes, window, cx);
         let around = Rc::new(crate::terraform::Beside(self.settings.clone()));
         let plans = Plans::new(&self.terraform, around, cx);
         let types = Rc::new(
@@ -363,6 +365,7 @@ impl Host for Editing {
             Rc::new(overgit),
             Rc::new(TabList::new(cx)),
             Rc::new(notes),
+            Rc::new(graph),
             Rc::new(sessions),
             Rc::new(Inbox::showing(left_behind, cx)),
             Rc::new(changes),

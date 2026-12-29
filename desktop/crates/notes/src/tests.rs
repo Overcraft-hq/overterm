@@ -3,6 +3,7 @@
 
 mod about;
 mod agents;
+mod graph;
 mod keeping;
 mod lines;
 mod page;

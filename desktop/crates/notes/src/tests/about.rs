@@ -11,7 +11,7 @@ use super::stage::{Stage, put, stage, unchosen, wishes};
 use crate::panel::NotesPanel;
 
 impl Stage {
-    fn opens(&mut self, path: &str) {
+    pub fn opens(&mut self, path: &str) {
         let file = self.top().join(path);
         self.window(|it, window, cx| it.open_file(&file, window, cx));
     }
