@@ -242,8 +242,11 @@ fn what_waits_first_and_answered_by_its_keys(cx: &mut TestAppContext) {
     stage.cx.simulate_keystrokes("a");
     stage.pass(500);
     assert_eq!(stage.keys(ids[1]), "2");
-    assert!(!stage.has_keyboard());
+    // Its mark hasn't moved: the agent may not have read the key yet.
+    assert!(stage.has_keyboard());
     stage.feed(ids[1], "\x1b[2J\x1b[H\x1b]9;4;3;0\x07");
+    stage.pass(500);
+    assert!(!stage.has_keyboard());
     // What is over is let go of.
     stage.show();
     assert_eq!(stage.cards(), ["tab 3 — Failed"]);
