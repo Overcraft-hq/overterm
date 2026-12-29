@@ -3335,6 +3335,10 @@ temporary folder. No test and no measurement opens a person's vault.
   changes, or a note in it: a tab that follows a file reads it anew. Where a
   note couldn't be written, the panel names those that were changed and those
   that weren't, with why.
+- **The filter walks the list**: its arrows go over the lines while it is typed
+  in, and Return opens the line stood on, else the first that isn't a folder. On
+  a Mac Space has the system's preview of a line, as in the Files panel
+  (`quick_look.rs`).
 - **A note opens in the editor like any file.** One of an open vault has a
   reading view beside its text, with the key and the strip a preview has
   (`document.rs` in the app). A task ticked there is an edit of the editor's

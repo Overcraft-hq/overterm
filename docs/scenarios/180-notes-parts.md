@@ -5,7 +5,7 @@ scenarios as they word it. This one says of each part how the Rust app stands to
 reading both: a line for what is asked together, and the test that holds it. How the lists here
 are read: [README](README.md).
 
-Lines: there 44 · there otherwise 5 · missing 13 · not yet 0 · left out 0 · dropped 0
+Lines: there 46 · there otherwise 5 · missing 11 · not yet 0 · left out 0 · dropped 0
 
 | Here | Means |
 |---|---|
@@ -39,10 +39,10 @@ that the rule is written and tested in `overterm-notes`, and that nothing in the
 |  | there | read only while it shows, followed by a watcher then; a note that is only in the cloud named and not fetched | `notes-view src/tests/panel.rs::it_reads_only_while_it_is_shown`, `notes tests/vault.rs::an_index_reads_only_what_changed`, `notes tests/vault.rs::a_note_that_is_away_is_said_to_be` |
 | The tree | there | folders first, Obsidian's order, only open ones with what is in them; the note in front shown where it is | `notes-view src/tests/lines.rs::folders_come_first_and_only_open_ones_have_their_notes_under_them`, `notes-view src/tests/panel.rs::a_note_is_found_and_opened_and_the_tree_shows_where_it_is`, `notes tests/vault.rs::the_tree_is_in_obsidians_order_with_placeholders_by_their_names` |
 |  | there | the filter by name, a tag's notes | `notes tests/vault.rs::a_tree_is_filtered_by_name`, `notes-view src/tests/lines.rs::a_tags_notes_stand_without_their_folders` |
-|  | missing | from the filter: ↑↓ walk the tree, Return opens the first note even where a folder stands above it | ↑↓ stay in the field; Return opens the first line, a folder too |
+|  | there | from the filter: ↑↓ walk the tree, Return opens the first note even where a folder stands above it | `notes-view src/tests/panel.rs::the_filter_walks_the_list` |
 |  | missing | the filter's “Search Contents for …” | there is no search over a window yet, see ⌘F below |
 |  | there | a row's menu and keys: new note, drawing and folder, open, copy the link, a terminal there, insert the path, reveal, copy the path, rename, trash | `notes-view src/tests/panel.rs::a_new_note_is_asked_a_name`, `notes-view src/tests/panel.rs::a_new_name_is_written_into_the_links`, `notes-view src/tests/panel.rs::the_trash_is_asked_first`; the menu itself has no test |
-|  | missing | Space shows the file in Quick Look, and goes on with the arrows | the Files panel has it (`overterm-files`) |
+|  | there | Space shows the file in Quick Look, and goes on with the arrows | `notes-view src/tests/quick_look.rs::space_shows_the_selected_note`; on a Mac, as no other system has such a thing |
 |  | there | a drop into a folder moves it, with the links that would break | `notes-view src/tests/panel.rs::a_drop_moves_it_into_the_folder`, `notes tests/notes.rs::a_drop_goes_into_a_folder_or_nowhere`, `notes tests/notes.rs::a_rename_writes_only_the_links_it_would_break` |
 |  | there otherwise | New Folder | asks its name first; the Swift app makes “Untitled” and renames it |
 | Under the tree | there | Backlinks, Outline, Tags and Tasks of the note in front; what it links to, and Create for what isn't written | `notes-view src/tests/lines.rs::what_stands_beside_a_note`, `notes tests/notes.rs::the_index_answers`, `notes tests/made.rs::a_link_not_written_yet_is_made_where_it_is_then_found` |

@@ -29,6 +29,9 @@ overterm-webview = { path = "../webview" }
 overterm-window = { path = "../window" }
 serde_json.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+overterm-quick-look = { path = "../quick-look" }
+
 [dev-dependencies]
 overterm-answers = { path = "../../../core/crates/answers" }
 gpui = { workspace = true, features = ["test-support"] }

@@ -99,6 +99,39 @@ fn obsidians_own_files_are_no_news(cx: &mut TestAppContext) {
     assert_eq!(reads(&mut stage), before);
 }
 
+/// The arrows walk the list while the field has the keyboard, and Return opens a note, not
+/// the folder that stands over it.
+#[gpui::test]
+fn the_filter_walks_the_list(cx: &mut TestAppContext) {
+    let files = [("Work/Idea one.md", ""), ("Work/Idea two.md", ""), ("Plan.md", "")];
+    let mut stage = stage(cx, &files);
+    let filters = |stage: &mut Stage, text: &str| {
+        stage.panel(|it, window, cx| {
+            it.filter.update(cx, |it, cx| it.set_text("", cx));
+            window.focus(&gpui::Focusable::focus_handle(&it.filter, cx), cx);
+        });
+        stage.cx.run_until_parked();
+        stage.cx.simulate_input(text);
+        stage.cx.run_until_parked();
+    };
+    let selected = |stage: &mut Stage| stage.panel(|it, _, _| it.selected.clone());
+    filters(&mut stage, "idea");
+    assert_eq!(stage.rows(), ["Work", " Idea one", " Idea two"]);
+    assert_eq!(selected(&mut stage), None);
+    stage.cx.simulate_keystrokes("enter");
+    assert_eq!(stage.front().as_deref(), Some("Work/Idea one.md"));
+    filters(&mut stage, "idea");
+    stage.cx.simulate_keystrokes("down down down");
+    assert_eq!(selected(&mut stage).as_deref(), Some("Work/Idea two.md"));
+    stage.cx.simulate_input("s");
+    stage.cx.run_until_parked();
+    assert_eq!(selected(&mut stage), None, "another list");
+    stage.cx.simulate_keystrokes("backspace up");
+    assert_eq!(selected(&mut stage).as_deref(), Some("Work/Idea two.md"), "the last of them");
+    stage.cx.simulate_keystrokes("enter");
+    assert_eq!(stage.front().as_deref(), Some("Work/Idea two.md"));
+}
+
 #[gpui::test]
 fn a_note_is_found_and_opened_and_the_tree_shows_where_it_is(cx: &mut TestAppContext) {
     let mut stage = stage(cx, &[("Plan.md", ""), ("Work/Deep/Idea.md", "[[Plan]]")]);

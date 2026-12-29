@@ -273,6 +273,8 @@ pub(crate) struct Shown {
     /// The field of a quick line, and what was chosen for the last one.
     pub quick: Option<(Entity<Quick>, Subscription)>,
     pub quick_choice: Choice,
+    #[cfg(target_os = "macos")]
+    pub quick_look: Option<crate::quick_look::QuickLook>,
     _hears: Vec<Subscription>,
 }
 
@@ -327,6 +329,8 @@ impl Shown {
             sheet: None,
             quick: None,
             quick_choice: Choice::default(),
+            #[cfg(target_os = "macos")]
+            quick_look: None,
             _hears: hears,
         }
     }
@@ -352,6 +356,8 @@ impl Shown {
             self.find_current(cx);
         } else {
             self.failed = None;
+            #[cfg(target_os = "macos")]
+            self.close_quick_look(cx);
             if let Some(book) = self.book() {
                 book.update(cx, |it, cx| it.show(id, false, cx));
             }
@@ -518,10 +524,17 @@ impl Shown {
         cx: &mut Context<Self>,
     ) {
         match event {
-            FieldEvent::Changed => self.lay(cx),
-            // The line stood on, else the first.
+            FieldEvent::Changed => {
+                // Another list: nobody stands on a line of it yet.
+                let is_free = self.query(cx).is_empty();
+                self.selected = self.current.clone().filter(|_| is_free);
+                self.lay(cx);
+            }
+            // The line stood on, else the first that isn't a folder: a match has those
+            // it is in above it.
             FieldEvent::Entered(_) => {
-                let at = self.at().or((!self.lines.is_empty()).then_some(0));
+                let first = || self.lines.iter().position(|it| !it.is_folder());
+                let at = self.at().or_else(first).or((!self.lines.is_empty()).then_some(0));
                 if let Some(line) = at.and_then(|at| self.lines.get(at)).cloned() {
                     self.selected = Some(line.path.clone());
                     self.press(&line, window, cx);

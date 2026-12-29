@@ -25,6 +25,7 @@
 //! | `verbs` | what is done to a note: made, renamed, moved, put in the trash, ticked |
 //! | `sheet` | a name asked for over the window |
 //! | `quick` | the field a quick line is typed in |
+//! | `quick_look` | a Mac's own preview of the selected line |
 //! | `keeping` | what is put into a note from elsewhere in the window; a tab's branch note |
 //! | `graph` | the graph at the right: what of the vault is in it, what is looked for |
 //! | `graph_view` | it drawn, and the pointer in it |
@@ -54,6 +55,8 @@ mod offers;
 mod panel;
 mod plane;
 mod quick;
+#[cfg(target_os = "macos")]
+mod quick_look;
 mod reader;
 mod remote;
 mod render;

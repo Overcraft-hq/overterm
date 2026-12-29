@@ -6360,6 +6360,7 @@ dependencies = [
  "overterm-net",
  "overterm-notes",
  "overterm-platform",
+ "overterm-quick-look",
  "overterm-terminal",
  "overterm-text",
  "overterm-webview",
