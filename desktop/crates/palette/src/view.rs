@@ -259,6 +259,38 @@ impl Palette {
         shown.map(|(at, it)| format!("{}{}", sign(at), self.list()[it].title)).collect()
     }
 
+    /// What a scenario reads: the field, its tab, and the rows shown, each with
+    /// its group, where it is and its key; the one Return does selected.
+    pub(crate) fn describe(&self, window: &Window, cx: &gpui::App) -> overterm_window::Node {
+        use overterm_window::Node;
+        let mut field = Node::new("field").id("palette.field").text(self.field.read(cx).text());
+        if self.field.focus_handle(cx).contains_focused(window, cx) {
+            field = field.state("focused");
+        }
+        let scope = self.scope.map_or("All", Group::title);
+        let mut node = Node::new("palette").id("palette").child(field);
+        node = node.child(Node::new("tab").id("palette.scope").text(scope));
+        for (at, index) in self.shown(cx).into_iter().enumerate() {
+            let entry = &self.list()[index];
+            let mut words = format!("{} · {}", entry.title, entry.group.title());
+            if let Some(subtitle) = &entry.subtitle {
+                words.push_str(&format!(" · {subtitle}"));
+            }
+            if let Some(key) = &entry.key {
+                words.push_str(&format!(" · {key}"));
+            }
+            let mut row = Node::new("row").id(&format!("palette.row.{}", entry.id)).text(&words);
+            if at == self.at {
+                row = row.state("selected");
+            }
+            if entry.is_failed {
+                row = row.state("failed");
+            }
+            node = node.child(row);
+        }
+        node
+    }
+
     #[cfg(test)]
     pub(crate) fn scope_titles(&self) -> (Option<&'static str>, Vec<&'static str>) {
         (self.scope.map(Group::title), self.scopes().into_iter().map(Group::title).collect())

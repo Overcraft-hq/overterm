@@ -25,6 +25,7 @@
 //!   a change under it is said, and leaving it asks about what is unsaved.
 //! - The page reads nothing while it is not on screen.
 
+mod described;
 mod gallery;
 mod json;
 mod page;
@@ -202,6 +203,10 @@ impl Panel for Settings {
             };
             self.0.update(cx, |it, cx| it.go(section, cx));
             return Some(Ok(()));
+        }
+        let pressed = self.0.update(cx, |it, cx| it.press_described(id, window, cx));
+        if pressed.is_some() {
+            return pressed;
         }
         let words = id.strip_prefix("about.")?;
         let hands = self.0.read(cx).hands.clone();

@@ -97,8 +97,7 @@ impl SettingsPage {
     }
 
     /// Where Back goes for the slot a pick writes now.
-    #[cfg(test)]
-    pub(crate) fn back(&self, cx: &gpui::App) -> Option<String> {
+    pub(crate) fn back_to(&self, cx: &gpui::App) -> Option<String> {
         let slot = if self.slot_key(cx) == ThemeSlot::Light.key() {
             ThemeSlot::Light
         } else {
