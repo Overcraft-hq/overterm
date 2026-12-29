@@ -13,9 +13,9 @@ use tempfile::{NamedTempFile, TempDir};
 
 use super::{MOST_COPIED, MOST_OUT, shown};
 
-const DEEPEST: usize = 64;
+pub(super) const DEEPEST: usize = 64;
 /// So many of those that were left out are named.
-const NAMED: usize = 5;
+pub(super) const NAMED: usize = 5;
 /// The longest first line.
 const HEAD: usize = 64;
 

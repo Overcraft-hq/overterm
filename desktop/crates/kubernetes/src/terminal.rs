@@ -19,10 +19,11 @@ use overterm_window::{Confirmation, Corner, Word, WordIs};
 use crate::changing::{BUSY, OFF, ONE, WRITTEN, in_context, namespace};
 use crate::clusters::Clusters;
 use crate::page::{Over, Page, Prompt};
-use crate::panel::Typed;
+use crate::panel::{Does, Typed};
 use crate::picker::Picker;
 
 const NO_POD: &str = "Only a pod has a terminal of its own: open one of its pods.";
+const NO_DEPLOYMENT: &str = "Only a Deployment is rolled back.";
 const NO_NODE: &str = "Only a node is drained: choose one under Nodes.";
 const NO_DEBUG: &str = "This cluster's pods take no debug container.";
 const NO_IMAGE: &str = "That names no image: name[:tag][@digest].";
@@ -237,10 +238,7 @@ impl Page {
         };
         // Where one looks at one namespace of it, that is the one that is meant.
         let shown = self.looks.as_ref().filter(|it| it.context.name == context);
-        let alone = shown.and_then(|it| {
-            let mut names = it.scope.names();
-            names.next().filter(|_| names.next().is_none()).map(ToOwned::to_owned)
-        });
+        let alone = shown.and_then(|_| self.namespace_alone());
         let namespace = alone.or_else(|| found.opens_in().map(ToOwned::to_owned));
         if !found.is_as_production() {
             return self.open_terminal(found, namespace, None, window, cx);
@@ -277,6 +275,10 @@ impl Page {
             [one] if inside == Inside::Drain => match one.is("", "nodes") {
                 true => {}
                 false => return Some(NO_NODE.into()),
+            },
+            [one] if matches!(inside, Inside::RollBack(_)) => match one.is("apps", "deployments") {
+                true => {}
+                false => return Some(NO_DEPLOYMENT.into()),
             },
             [one] if one.is_pod() => {}
             [_] => return Some(NO_POD.into()),
@@ -394,6 +396,21 @@ impl Page {
                     cx.notify();
                 }
             }
+            Prompt::Filter(filter) => {
+                let filter = std::mem::take(filter);
+                if self.save_filter(&typed, &filter, cx) {
+                    self.close_over(window, cx);
+                } else if let Some(Over::Asks { asks, why, .. }) = &mut self.over {
+                    (*asks, *why) = (Prompt::Filter(filter), Some("It needs a name.".into()));
+                    cx.notify();
+                }
+            }
+            Prompt::Snippet(fills) => {
+                let mut fills = (**fills).clone();
+                fills.takes(typed);
+                self.close_over(window, cx);
+                self.fills(fills, window, cx);
+            }
             Prompt::Namespace => match is_namespace(&typed) {
                 true => {
                     self.close_over(window, cx);
@@ -417,13 +434,16 @@ impl Page {
     /// something, everywhere and each time.
     pub fn enter_container(
         &mut self,
-        entry: Entry,
+        mut entry: Entry,
         container: Option<String>,
         window: &mut Window,
         cx: &mut Cx<Self>,
     ) {
         if entry.inside == Inside::Debug && entry.image.is_none() {
             return self.asks_image(entry, container, window, cx);
+        }
+        if let Inside::RollBack(to) = entry.inside {
+            entry.image = self.images_of(&entry.place, to);
         }
         let is_free = !entry.context.is_as_production()
             || self.clusters.read(cx).terminals.has_entered(&entry);
@@ -459,16 +479,22 @@ impl Page {
     ) {
         let words = entry.words(container.as_deref());
         let Entry { context, place, inside, .. } = entry;
-        self.open_terminal(context, place.namespace, Some((inside, words)), window, cx);
+        self.open_terminal(
+            context,
+            place.namespace,
+            Some((Some(inside), Does::Kubectl(words))),
+            window,
+            cx,
+        );
     }
 
     /// `asked`: the context as it was when the person wanted it. Another that has its name by
-    /// now isn't what they said yes to. `goes`: what `kubectl` does in it at once.
-    fn open_terminal(
+    /// now isn't what they said yes to. `goes`: what runs in it at once.
+    pub fn open_terminal(
         &mut self,
         asked: Context,
         namespace: Option<String>,
-        goes: Option<(Inside, Vec<String>)>,
+        goes: Option<(Option<Inside>, Does)>,
         window: &mut Window,
         cx: &mut Cx<Self>,
     ) {
@@ -486,7 +512,7 @@ impl Page {
                 format!("{} Or it is marked as another. Pick it again.", asked.moved())
             })?;
             // The setting may have come meanwhile.
-            if let Some(why) = goes.as_ref().and_then(|it| it.0.refused(&context)) {
+            if let Some(why) = goes.as_ref().and_then(|it| it.0?.refused(&context)) {
                 return Err(why.into());
             }
             let to = Box::new(pin_to(&context, namespace.as_deref()));
@@ -498,8 +524,8 @@ impl Page {
                 Ok(Pin { folder, ..pin })
             });
             let (value, folder) = value_of(written.await)?;
-            let kubectl = goes.map(|it| it.1);
-            Ok::<_, String>(Typed::Kubeconfig { value, folder, pin: to, kubectl })
+            let does = goes.map(|it| it.1);
+            Ok::<_, String>(Typed::Kubeconfig { value, folder, pin: to, does })
         });
         let (types, workspace) = (self.types.clone(), self.window.clone());
         cx.spawn_in(window, async move |this, cx| {
@@ -542,7 +568,7 @@ fn value_of(written: std::io::Result<Pin>) -> Result<(String, Option<PathBuf>), 
     Ok((value.map_err(|_| not("a kubeconfig's path isn't a text".into()))?, folder))
 }
 
-fn pin_to(context: &Context, namespace: Option<&str>) -> SavedPin {
+pub fn pin_to(context: &Context, namespace: Option<&str>) -> SavedPin {
     SavedPin {
         context: context.name.clone(),
         cluster: context.cluster.clone(),
@@ -580,6 +606,8 @@ impl Prompt {
             Self::Image(entry, _) => format!("Debug {}", spoken(&entry.place)),
             Self::Namespace => "New Namespace".into(),
             Self::Folder => "Go to Folder".into(),
+            Self::Filter(_) => "Save This Filter".into(),
+            Self::Snippet(fills) => format!("Run “{}”", fills.name),
         }
     }
 
@@ -591,6 +619,8 @@ impl Prompt {
             Self::Image(_, None) => "The image of a container that joins the pod".into(),
             Self::Namespace => "Its name".into(),
             Self::Folder => "A path in the container".into(),
+            Self::Snippet(fills) => format!("Its {}, as it is typed", fills.wanted()),
+            Self::Filter(filter) => format!("A name for {filter}, with its list and namespaces"),
         }
     }
 }
@@ -615,6 +645,15 @@ fn question_of_change(entry: &Entry, container: Option<&str>) -> Confirmation {
                     its PodDisruptionBudgets allow: the tab shows what is evicted and what blocks \
                     it. Uncordon it after.";
         return asks(format!("Drain {}?", spoken(place)), does.into(), "Drain in a Tab");
+    }
+    if let Inside::RollBack(to) = entry.inside {
+        let has = image.as_ref().map(|it| format!(" ({it})")).unwrap_or_default();
+        let does = format!(
+            "Its pods are replaced by those of revision {to}{has}, as its strategy has it. What \
+             it is now stays in its history."
+        );
+        let title = format!("Roll back {} to revision {to}?", spoken(place));
+        return asks(title, does, "Roll Back in a Tab");
     }
     let sees = container.map(|it| format!(", seeing container {it}'s processes"));
     let does = format!(
@@ -643,7 +682,7 @@ fn question(entry: &Entry, container: Option<&str>) -> Confirmation {
         Inside::Attach => {
             ("Attach to a production pod?", "attach to", format!("Attach in {title}"))
         }
-        Inside::Log | Inside::Debug | Inside::Drain | Inside::Files => (
+        _ => (
             "Follow a production pod's log in a tab?",
             "follow the log of",
             format!("Follow in {title}"),
@@ -656,9 +695,7 @@ fn question(entry: &Entry, container: Option<&str>) -> Confirmation {
         Inside::Attach => {
             "What you type goes to the container's own program, and an interrupt may end it."
         }
-        Inside::Log | Inside::Debug | Inside::Drain | Inside::Files => {
-            "It only reads. Once it ends, or is interrupted, the tab is a plain shell there."
-        }
+        _ => "It only reads. Once it ends, or is interrupted, the tab is a plain shell there.",
     };
     let once = match entry.inside {
         Inside::Log => "This is asked once a context for as long as Overterm runs.",

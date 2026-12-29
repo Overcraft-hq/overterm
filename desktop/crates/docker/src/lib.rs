@@ -39,6 +39,7 @@ mod database;
 mod described;
 mod engine;
 mod files;
+mod here;
 mod hub;
 mod inspect;
 mod keys;
@@ -63,7 +64,9 @@ mod view;
 
 pub use agents::{AgentWishes, Ask, Checkout, ForAgents, TypesInFront, feature as agent_feature};
 pub use database::{OpensDatabase, database_of};
+pub use here::{Here, show_container};
 pub use hub::{Docker, Place, SshPlace, Wishes};
 pub use panel::{DOCKER, DockerPanel, Shells, Typed, Types, panels};
 pub use rail::{DockerRail, RAIL};
+pub use scout::show_image;
 pub use slot::{DockerSlot, SLOT};

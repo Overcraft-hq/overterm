@@ -11,8 +11,10 @@
 //!   panes' text once, on the first such query.
 //! - **↩ opens** a file or a line in the editor, a pane in its tab with its find bar; ⌥↩ types a
 //!   file's path into the terminal and ⌘↩ opens it in the app files are opened with.
-//! - The notes vault has no scope here yet: its search is the Notes page's to give.
+//! - **The notes are the app's to look in** ([`InNotes`]): their names at once, what they say
+//!   after typing settles. Without a vault there is no such scope.
 
+mod notes;
 mod read;
 mod view;
 
@@ -27,6 +29,8 @@ use overterm_layout::PaneId;
 use overterm_terminal::TerminalPane;
 use overterm_window::Workspace;
 
+pub use notes::{InNotes, Lines, Names};
+pub use overterm_search::spotlight::Scope;
 pub use read::{Listing, Reader, count_in};
 pub use view::Spotlight;
 
@@ -52,15 +56,25 @@ pub(crate) struct Opening {
     pub folder: Option<PathBuf>,
     pub terminal: Option<Entity<TerminalPane>>,
     pub others: Vec<Other>,
-    pub needle: Option<String>,
+    pub asked: Asked,
 }
 
-/// Lays the search over the window, the query `needle` where there is one; again, while it
-/// lies there, it goes.
+/// What a search is laid over the window with.
+#[derive(Default)]
+pub struct Asked {
+    /// None where there is no git.
+    pub reader: Option<Reader>,
+    pub notes: Option<InNotes>,
+    /// What is typed in it as it opens.
+    pub needle: Option<String>,
+    /// Where it looks first: everywhere where nothing is said.
+    pub scope: Option<Scope>,
+}
+
+/// Lays the search over the window; again, while it lies there, it goes.
 pub fn toggle(
     workspace: &mut Workspace,
-    reader: Option<Reader>,
-    needle: Option<String>,
+    asked: Asked,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
@@ -68,10 +82,10 @@ pub fn toggle(
     if before.is_some() {
         return workspace.end_over(window, cx);
     }
-    let opening = opening(workspace, needle);
+    let opening = opening(workspace, asked);
     let theme = *workspace.theme();
     let this = cx.weak_entity();
-    let view = cx.new(|cx| Spotlight::new(this, theme, reader, opening, window, cx));
+    let view = cx.new(|cx| Spotlight::new(this, theme, opening, window, cx));
     workspace.lay_over(&view, window, cx);
     let described = view.downgrade();
     workspace.describe_over(move |window, cx| {
@@ -82,7 +96,7 @@ pub fn toggle(
     });
 }
 
-fn opening(workspace: &Workspace, needle: Option<String>) -> Opening {
+fn opening(workspace: &Workspace, asked: Asked) -> Opening {
     let tab = workspace.tabs().selected();
     let folder = tab.and_then(|it| it.directory.clone());
     let root =
@@ -109,5 +123,5 @@ fn opening(workspace: &Workspace, needle: Option<String>) -> Opening {
             });
         }
     }
-    Opening { root, folder, terminal, others, needle }
+    Opening { root, folder, terminal, others, asked }
 }

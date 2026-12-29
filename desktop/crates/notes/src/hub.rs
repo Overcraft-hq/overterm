@@ -5,7 +5,9 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Task, WeakEntity, WindowId};
+use gpui::{
+    App, AppContext as _, Context, Entity, EventEmitter, SharedString, Task, WeakEntity, WindowId,
+};
 use overterm_git::program::Git;
 use overterm_net::Net;
 use overterm_notes::drawing;
@@ -13,13 +15,16 @@ use overterm_notes::live::To;
 use overterm_notes::mention::{self, Mention};
 use overterm_notes::obsidian;
 use overterm_notes::undo::Kept;
-use overterm_notes::vault::Kind;
+use overterm_notes::vault::{Kind, Vault};
+use overterm_notes::work;
 use overterm_notes::yaml::Value;
 use overterm_platform::{Folder, Platform};
 use overterm_webview::WebView;
+use overterm_window::BranchNote;
 
 use crate::book::Book;
 use crate::links::{self, Goes, Looking};
+use crate::reviewed::Asks;
 
 /// Where the texts from before a change are kept, in Overterm's own folder.
 const CHANGES: &str = "NoteChanges";
@@ -38,6 +43,8 @@ pub struct Ground {
     pub chooses: Chooses,
     /// Asked which branch a tab is on; none where there is no git.
     pub git: Option<Git>,
+    /// GitHub, for a pull request's review note; none where there is no `gh`.
+    pub asks: Option<Asks>,
     /// The checkouts that are open, the nearest to what is in front first.
     pub checkouts: Checkouts,
     /// A file's text where it is open, saved or not.
@@ -57,6 +64,8 @@ pub struct Wishes {
     pub loads: bool,
     /// `notes.branchTemplate`.
     pub branch_template: String,
+    /// `appearance.stripBranchNote`.
+    pub in_strip: bool,
 }
 
 /// A window's panel is to show a tag's notes.
@@ -71,10 +80,13 @@ pub struct Notes {
     pub(crate) platform: Platform,
     chooses: Chooses,
     pub(crate) git: Option<Git>,
+    pub(crate) asks: Option<Asks>,
     checkouts: Checkouts,
     pub(crate) open: Open,
     pub(crate) wishes: Wishes,
     vault: Option<Entity<Book>>,
+    /// The notes of its branches, which are read also while no panel shows the vault.
+    branches: Option<Entity<Book>>,
     /// Gone with the last panel that shows them.
     docs: Vec<WeakEntity<Book>>,
     /// Made with the first remote image.
@@ -83,10 +95,22 @@ pub struct Notes {
 
 impl Notes {
     pub fn new(ground: Ground, cx: &mut App) -> Entity<Self> {
-        let Ground { platform, chooses, git, checkouts, open } = ground;
+        let Ground { platform, chooses, git, asks, checkouts, open } = ground;
         let (wishes, vault, docs) = (Wishes::default(), None, Vec::new());
-        let net = None;
-        cx.new(|_| Self { platform, chooses, git, checkouts, open, wishes, vault, docs, net })
+        let (branches, net) = (None, None);
+        cx.new(|_| Self {
+            platform,
+            chooses,
+            git,
+            asks,
+            checkouts,
+            open,
+            wishes,
+            vault,
+            branches,
+            docs,
+            net,
+        })
     }
 
     pub fn set(&mut self, wishes: Wishes, cx: &mut Context<Self>) {
@@ -94,10 +118,13 @@ impl Notes {
             return;
         }
         if wishes.vault != self.wishes.vault {
-            self.vault = obsidian::root(&self.platform, &wishes.vault).map(|root| {
+            let root = obsidian::root(&self.platform, &wishes.vault);
+            let mut book = |root| {
                 let platform = self.platform.clone();
                 cx.new(|_| Book::new(root, None, platform))
-            });
+            };
+            self.branches = root.as_ref().map(|it| book(it.join(work::BRANCHES)));
+            self.vault = root.map(book);
         }
         if self.wishes.keeps && !wishes.keeps {
             // None is left outside the vault once the person wants none.
@@ -111,6 +138,16 @@ impl Notes {
         cx.notify();
     }
 
+    /// Whether the person has notes on, a vault or none yet.
+    pub fn is_on(&self) -> bool {
+        self.wishes.is_on
+    }
+
+    /// Whether they are on and a vault is chosen.
+    pub fn has_vault(&self) -> bool {
+        self.vault().is_some()
+    }
+
     pub(crate) fn kept(&self) -> Kept {
         Kept::new(&self.platform.folders().path(Folder::Support).join(CHANGES))
     }
@@ -118,6 +155,40 @@ impl Notes {
     /// The person's vault; none until one is chosen.
     pub(crate) fn vault(&self) -> Option<Entity<Book>> {
         self.vault.clone().filter(|_| self.wishes.is_on)
+    }
+
+    /// Its folder of the branches' notes: a small part of it, for what a window says of the
+    /// branch in front.
+    pub(crate) fn branches(&self) -> Option<Entity<Book>> {
+        self.branches.clone().filter(|_| self.wishes.is_on)
+    }
+
+    /// The note of a repository's branch, as it was last read, while a window has it read.
+    pub fn branch_note(&self, repository: &str, branch: &str, cx: &App) -> Option<BranchNote> {
+        let book = self.branches()?;
+        let book = book.read(cx);
+        let path = work::branch_path(repository, branch);
+        let path = path.strip_prefix(work::BRANCHES)?.trim_start_matches('/');
+        let open = work::open_tasks(book.index.note(path)?);
+        let open: Vec<_> = open.map(|it| SharedString::from(it.to_owned())).collect();
+        Some(BranchNote {
+            file: book.root().join(path),
+            says: work::branch_mark(open.len()).into(),
+            open,
+            in_strip: self.wishes.in_strip,
+        })
+    }
+
+    /// What a branch's note says to an agent that begins on it: what is under its heading
+    /// "Brief", else all of it. As it is open, or on the disk; none where there is no note.
+    pub fn brief(&self, repository: &str, branch: &str, cx: &App) -> Task<Option<String>> {
+        let Some(book) = self.vault() else { return Task::ready(None) };
+        let (root, path) = (book.read(cx).root().to_owned(), work::branch_path(repository, branch));
+        let open = (self.open)(&root.join(&path), cx);
+        cx.background_executor().spawn(async move {
+            let text = open.or_else(|| Vault::new(root).read(&path).ok())?;
+            Some(work::brief(&text).to_owned()).filter(|it| !it.is_empty())
+        })
     }
 
     /// The `docs/` of a checkout, the same one in every window.

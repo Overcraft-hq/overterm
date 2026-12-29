@@ -22,16 +22,17 @@ use overterm_search::spotlight::{
 use overterm_terminal::TerminalPane;
 use overterm_window::{ChromeTheme, Workspace, over_card, over_field, over_ground, over_keys};
 
+use crate::notes::{InNotes, most};
 use crate::read::{Listing, Reader, count_in, limits_for};
-use crate::{LINES, Opening, Other};
+use crate::{Asked, LINES, Opening, Other};
 
 const WIDE: Pixels = px(680.0);
 const HIGH: Pixels = px(460.0);
 const ROW: Pixels = px(40.0);
 /// Typing settles before git is asked.
 const SETTLE: Duration = Duration::from_millis(150);
-/// The scopes shown, in ⇥'s order: Notes is the Notes page's to give.
-const SCOPES: [Scope; 4] = [Scope::All, Scope::Files, Scope::Terminal, Scope::Tabs];
+/// The scopes in ⇥'s order, where there are no notes to look in.
+const WITHOUT_NOTES: [Scope; 4] = [Scope::All, Scope::Files, Scope::Terminal, Scope::Tabs];
 
 pub(crate) const LISTING_FAILED: &str = "Couldn't list the files (git failed)";
 pub(crate) const SEARCH_FAILED: &str = "Couldn't search the files (git failed)";
@@ -65,6 +66,7 @@ pub struct Spotlight {
     workspace: WeakEntity<Workspace>,
     theme: ChromeTheme,
     reader: Option<Reader>,
+    notes: Option<InNotes>,
     field: Entity<Field>,
     root: Option<PathBuf>,
     folder: Option<PathBuf>,
@@ -83,6 +85,9 @@ pub struct Spotlight {
     contents_cut: bool,
     contents_failed: bool,
     contents_refused: Option<String>,
+    notes_cut: bool,
+    /// Notes that only the cloud has.
+    notes_away: usize,
     /// The scopes still looked in for this query.
     searching: Vec<Scope>,
     rows: Vec<Row>,
@@ -90,6 +95,7 @@ pub struct Spotlight {
     status: Option<String>,
     scroll: ScrollHandle,
     pending: Option<Task<()>>,
+    in_notes: Option<Task<()>>,
     _reading: Vec<Task<()>>,
     _hearing: Subscription,
 }
@@ -106,12 +112,12 @@ impl Spotlight {
     pub(crate) fn new(
         workspace: WeakEntity<Workspace>,
         theme: ChromeTheme,
-        reader: Option<Reader>,
         opening: Opening,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let Opening { root, folder, terminal, others, needle } = opening;
+        let Opening { root, folder, terminal, others, asked } = opening;
+        let Asked { reader, notes, needle, scope } = asked;
         let placeholder = match root.as_deref().and_then(Path::file_name) {
             Some(name) => format!("Search the terminal and {}…", name.to_string_lossy()),
             None => "Search the terminal…".to_owned(),
@@ -164,12 +170,13 @@ impl Spotlight {
             workspace,
             theme,
             reader,
+            notes,
             field,
             root,
             folder,
             terminal,
             others,
-            scope: Scope::All,
+            scope: scope.unwrap_or(Scope::All),
             options: Options::default(),
             listing,
             files: Arc::default(),
@@ -180,12 +187,15 @@ impl Spotlight {
             contents_cut: false,
             contents_failed: false,
             contents_refused: None,
+            notes_cut: false,
+            notes_away: 0,
             searching: Vec::new(),
             rows: Vec::new(),
             at: 0,
             status: None,
             scroll: ScrollHandle::new(),
             pending: None,
+            in_notes: None,
             _reading: reading,
             _hearing: hearing,
         };
@@ -217,6 +227,7 @@ impl Spotlight {
         if self.root.is_some() && !query.is_empty() {
             self.searching.push(Scope::Files);
         }
+        self.search_notes(&query, cx);
         let limits = limits_for(self.scope.reads_wide());
         let (files, options, root, reader) =
             (self.files.clone(), self.options, self.root.clone(), self.reader.clone());
@@ -276,9 +287,55 @@ impl Spotlight {
         }));
     }
 
+    /// The same of the notes: whose name it could be, then what they say. The names that were
+    /// found stay until there are others.
+    fn search_notes(&mut self, query: &str, cx: &mut Context<Self>) {
+        self.in_notes = None;
+        let notes = self.notes.clone().filter(|_| !query.is_empty());
+        let Some(notes) = notes else {
+            self.results.notes.clear();
+            (self.notes_cut, self.notes_away) = (false, 0);
+            return;
+        };
+        self.searching.push(Scope::Notes);
+        let (most_names, most_lines) = most(self.scope == Scope::Notes);
+        let names = (notes.names)(query, most_names, cx);
+        let query = query.to_owned();
+        self.in_notes = Some(cx.spawn(async move |this, cx| {
+            let names = names.await;
+            let is_long = query.chars().count() >= 2;
+            let still = this.update(cx, |this, cx| {
+                let name = |path| ContentMatch { path, line: 0, text: String::new() };
+                this.results.notes = names.items.into_iter().map(name).collect();
+                (this.notes_cut, this.notes_away) = (names.cut, 0);
+                if !is_long {
+                    this.searching.retain(|it| *it != Scope::Notes);
+                }
+                this.rebuild(cx);
+            });
+            if still.is_err() || !is_long {
+                return;
+            }
+            cx.background_executor().timer(SETTLE).await;
+            let (found, away) = cx.update(|cx| (notes.lines)(&query, most_lines, cx)).await;
+            let _ = this.update(cx, |this, cx| {
+                this.results.notes.extend(found.items);
+                this.notes_cut |= found.cut;
+                this.notes_away = away;
+                this.searching.retain(|it| *it != Scope::Notes);
+                this.rebuild(cx);
+            });
+        }));
+    }
+
+    fn scopes(&self) -> &'static [Scope] {
+        if self.notes.is_some() { &Scope::ALL } else { &WITHOUT_NOTES }
+    }
+
     fn cut(&self) -> Vec<Scope> {
-        let files = self.names_cut || self.contents_cut;
-        files.then_some(Scope::Files).into_iter().collect()
+        let kinds =
+            [(Scope::Files, self.names_cut || self.contents_cut), (Scope::Notes, self.notes_cut)];
+        kinds.into_iter().filter(|it| it.1).map(|it| it.0).collect()
     }
 
     fn rebuild(&mut self, cx: &mut Context<Self>) {
@@ -315,7 +372,7 @@ impl Spotlight {
             unavailable,
             failure,
             self.contents_refused.as_deref(),
-            0,
+            self.notes_away,
         );
         cx.notify();
     }
@@ -323,7 +380,10 @@ impl Spotlight {
     /// Each scope's count, for its chip: none while it is not known.
     fn count(&self, scope: Scope, query: &str) -> Option<usize> {
         match scope {
-            Scope::All | Scope::Notes => None,
+            Scope::All => None,
+            Scope::Notes => {
+                (self.notes.is_some() && !query.is_empty()).then_some(self.results.notes.len())
+            }
             Scope::Files => {
                 self.root.as_ref().map(|_| self.results.names.len() + self.results.contents.len())
             }
@@ -353,10 +413,11 @@ impl Spotlight {
     }
 
     fn step_scope(&mut self, by: isize, cx: &mut Context<Self>) {
-        let now = SCOPES.iter().position(|it| *it == self.scope).unwrap_or(0);
-        let count = SCOPES.len().cast_signed();
+        let scopes = self.scopes();
+        let now = scopes.iter().position(|it| *it == self.scope).unwrap_or(0);
+        let count = scopes.len().cast_signed();
         let next = (now.cast_signed() + by).rem_euclid(count);
-        self.set_scope(SCOPES[next.cast_unsigned()], cx);
+        self.set_scope(scopes[next.cast_unsigned()], cx);
     }
 
     fn set_options(&mut self, options: Options, cx: &mut Context<Self>) {
@@ -420,7 +481,18 @@ impl Spotlight {
         let choice = if row.file_target().is_some() { choice } else { Choice::Open };
         let run: Done = match row {
             Row::More { scope, .. } => return self.set_scope(scope, cx),
-            Row::Refine(_) | Row::Note(_) => return,
+            Row::Refine(_) => return,
+            Row::Note(ContentMatch { path, line, .. }) => {
+                let file = self.notes.as_ref().and_then(|it| (it.file)(&path, cx));
+                let Some(file) = file else { return };
+                Box::new(move |window, cx| match line {
+                    0 => {
+                        let _ =
+                            workspace.update(cx, |it, cx| drop(it.open_file(&file, window, cx)));
+                    }
+                    line => open_at(&workspace, &file, line, window, cx),
+                })
+            }
             Row::File(_) | Row::Content(_) if choice != Choice::Open => {
                 let Some((path, line)) = row.file_target() else { return };
                 let Some(root) = root else { return };
@@ -490,8 +562,16 @@ impl Spotlight {
                 let (folder, name) = path.rsplit_once('/').unwrap_or(("", path.as_str()));
                 (name.to_owned(), folder.to_owned(), "File".into())
             }
-            Row::Content(found) | Row::Note(found) => {
+            Row::Content(found) => {
                 (format!("{}:{}", found.path, found.line), found.text.clone(), "In file".into())
+            }
+            Row::Note(found) => {
+                let path = found.path.strip_suffix(".md").unwrap_or(&found.path);
+                let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+                match found.line {
+                    0 => (name.to_owned(), folder.to_owned(), "Note".into()),
+                    line => (format!("{path}:{line}"), found.text.clone(), "In note".into()),
+                }
             }
             Row::Pane(found) => {
                 let lines = if found.lines == 1 {
@@ -521,7 +601,7 @@ impl Spotlight {
             field = field.state("focused");
         }
         let mut node = Node::new("spotlight").id("spotlight").child(field);
-        for scope in SCOPES {
+        for &scope in self.scopes() {
             let count = count_label(self.count(scope, &query), self.cut().contains(&scope));
             let words = count
                 .map_or_else(|| scope.title().to_owned(), |it| format!("{} {it}", scope.title()));
@@ -621,10 +701,10 @@ impl Spotlight {
             }))
     }
 
-    fn scopes(&self, cx: &Context<Self>) -> Stateful<gpui::Div> {
+    fn chips(&self, cx: &Context<Self>) -> Stateful<gpui::Div> {
         let theme = self.theme;
         let query = self.query(cx);
-        let chips = SCOPES.into_iter().map(|scope| {
+        let chips = self.scopes().iter().map(|&scope| {
             let is_it = scope == self.scope;
             let count = count_label(self.count(scope, &query), self.cut().contains(&scope));
             let says = count
@@ -775,7 +855,7 @@ impl Render for Spotlight {
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
             .children(rows);
-        let scopes = (!query.is_empty()).then(|| self.scopes(cx));
+        let scopes = (!query.is_empty()).then(|| self.chips(cx));
         let card = over_card("Search Terminal & Files", (WIDE, HIGH), window, &theme)
             .text_size(px(12.5))
             .child(over_field(&self.field, &theme))

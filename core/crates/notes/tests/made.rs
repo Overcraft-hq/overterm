@@ -9,6 +9,7 @@ use overterm_notes::index::{Index, Update};
 use overterm_notes::links::Resolver;
 use overterm_notes::mention::{self, Mention};
 use overterm_notes::obsidian::{LinkFormat, Settings};
+use overterm_notes::session::{self, Change, Cost, File, Session, Work};
 use overterm_notes::tasks::{self, Dates};
 use overterm_notes::vault::{Facts, Made, Problem, Vault};
 use overterm_notes::work::{self, Addition, Author, Branch, PullRequest};
@@ -738,4 +739,110 @@ fn a_mentions_code_is_shown_when_it_is_a_small_text() {
     assert_eq!(mention::excerpt("a\nb", &mention("a", 0, 0, 0), 3, 14), "1  a\n2  b");
     let long = mention::excerpt(&"ş".repeat(300), &Mention::default(), 3, 14);
     assert_eq!(long.chars().count(), 3 + 200 + 1);
+}
+
+#[test]
+fn a_session_is_a_note_of_what_was_asked_and_done() {
+    let mut session = Session {
+        repository: "shop".into(),
+        branch: "fix/tax".into(),
+        checkout: "~/shop".into(),
+        task: "\nFix the tax\nin the cart\n".into(),
+        agent: Some("Claude Code".into()),
+        conversation: Some("0b1c".into()),
+        pull_request: Some("#12 (open)".into()),
+        work: Work {
+            base: Some("origin/main".into()),
+            commits: vec![("a1b2c3d".into(), "Round half up".into())],
+            count: 3,
+            files: Some(vec![
+                File { path: "a.rs".into(), change: Change::Lines(12, 4) },
+                File { path: "a.png".into(), change: Change::Binary },
+                File { path: "b`.rs".into(), change: Change::New },
+            ]),
+        },
+        cost: Cost::Read {
+            dollars: Some(1.2),
+            is_partly: false,
+            tokens: "340k".into(),
+            models: vec!["one".into()],
+        },
+    };
+    let settings = Settings::default();
+    let place = session.place(&march());
+    assert_eq!(place, ("Sessions/shop".into(), "fix-tax 2026-03-07 0905".into()));
+    let text = "---
+repo: shop
+branch: fix/tax
+checkout: ~/shop
+agent: Claude Code
+session: 0b1c
+saved: \"2026-03-07 09:05\"
+tags: [session]
+---
+# Fix the tax
+
+Branch [[Branches/shop/fix-tax|fix/tax]] from `origin/main` · pull request #12 (open)
+
+## Task
+
+> Fix the tax
+> in the cart
+
+## Commits
+
+- `a1b2c3d` Round half up
+- … and 2 more
+
+## Changed files
+
+3 files · +12 −4 against `origin/main`, uncommitted changes included
+
+- `a.rs` +12 −4
+- `a.png` (binary)
+- `b'.rs` (new, not committed)
+
+## Cost
+
+≈ $1.20 at list prices · 340k tokens · `one`
+
+_An estimate from the agent’s own log, not your bill._
+";
+    let said = session.text(&march(), &settings);
+    assert_eq!(said, text.replace("\"2026-03-07 09:05\"", "2026-03-07 09:05"));
+    let line = session.line("Sessions/shop/fix-tax 1.md", &march(), &settings);
+    let link = "[[Sessions/shop/fix-tax 1|2026-03-07 09:05]]";
+    assert_eq!(line, format!("- {link} — Claude Code · 3 commits · 3 files"));
+
+    // What isn't known is said, and never as nothing.
+    (session.task, session.cost) = (String::new(), Cost::NoAgent);
+    (session.branch, session.agent) = ("fix/#12".into(), None);
+    session.work = Work::default();
+    let said = session.text(&march(), &settings);
+    for line in [
+        "# fix/#12",
+        "Branch [fix/#12](Branches/shop/fix-%2312.md) · pull request #12 (open)",
+        "_No task text was kept for this worktree._",
+        "_No base to count commits against._",
+        "_Git didn’t say which._",
+        "_No agent was found in this tab._",
+    ] {
+        assert!(said.lines().any(|it| it == line), "{line}\n{said}");
+    }
+}
+
+#[test]
+fn a_branchs_note_lists_its_sessions() {
+    for (note, linked) in [
+        ("", "## Sessions\n\n- new\n"),
+        ("# A\n\ntext", "# A\n\ntext\n\n## Sessions\n\n- new\n"),
+        ("## Sessions\n", "## Sessions\n\n- new\n"),
+        ("## sessions\n\n- old\n", "## sessions\n\n- old\n- new\n"),
+        ("## Sessions\n- old\n\n\n## Log\nx", "## Sessions\n- old\n- new\n\n## Log\nx"),
+        ("## Sessions\n### May\n- old\n# B\n", "## Sessions\n### May\n- old\n- new\n\n# B\n"),
+        ("```\n## Sessions\n```\n", "```\n## Sessions\n```\n\n## Sessions\n\n- new\n"),
+        ("## Sessions\r\n\r\n- old\r\n", "## Sessions\r\n\r\n- old\r\n- new\r\n"),
+    ] {
+        assert_eq!(session::linked(note, "- new"), linked, "{note:?}");
+    }
 }

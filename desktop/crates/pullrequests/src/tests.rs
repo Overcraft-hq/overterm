@@ -299,3 +299,24 @@ fn create_pull_request_starts_from_the_branchs_commit(cx: &mut TestAppContext) {
     assert!(said.starts_with("Push the branch first"), "{said}");
     assert_eq!(stage.home.posted(), "");
 }
+
+/// What the branch's note still has to be done stands over its pull request, and not over
+/// one that was picked.
+#[gpui::test]
+fn the_branchs_note_stands_over_its_pull_request(cx: &mut TestAppContext) {
+    let stage = open(cx);
+    stage.pane.update(stage.cx, |it, cx| {
+        it.note = Some(overterm_window::BranchNote {
+            file: "fix.md".into(),
+            open: vec!["round".into()],
+            says: "Branch note — 1 open task".into(),
+            in_strip: false,
+        });
+        cx.notify();
+    });
+    stage.cx.run_until_parked();
+    assert!(stage.cx.debug_bounds("open the branch's note").is_some());
+    stage.pane.update(stage.cx, |it, cx| it.pick(12, Some("acme/web".into()), cx));
+    stage.cx.run_until_parked();
+    assert!(stage.cx.debug_bounds("open the branch's note").is_none());
+}

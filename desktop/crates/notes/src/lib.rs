@@ -18,6 +18,7 @@
 //! | `helping` | what its text offers while it is written: links, tags, properties |
 //! | `offers` | its notes for ⌘K, by what is typed |
 //! | `finding` | words looked for in it |
+//! | `inside` | what the notes say, for the window's search |
 //! | `render` | what its page is handed for a note (pure but for the notes it reads) |
 //! | `serve` | what the page may load: the app's own files and the vault's |
 //! | `remote` | a remote image, fetched when asked for |
@@ -27,6 +28,8 @@
 //! | `quick` | the field a quick line is typed in |
 //! | `quick_look` | a Mac's own preview of the selected line |
 //! | `keeping` | what is put into a note from elsewhere in the window; a tab's branch note |
+//! | `session` | what an agent's session came to, as a note |
+//! | `reviewed` | a pull request's review note, and it sent there as a comment |
 //! | `graph` | the graph at the right: what of the vault is in it, what is looked for |
 //! | `graph_view` | it drawn, and the pointer in it |
 //! | `about` | an agent asked about the note in front, git for its history, and the system to print it |
@@ -48,6 +51,7 @@ mod graph;
 mod graph_view;
 mod helping;
 mod hub;
+mod inside;
 mod keeping;
 mod links;
 mod lower;
@@ -60,8 +64,10 @@ mod quick_look;
 mod reader;
 mod remote;
 mod render;
+mod reviewed;
 mod rows;
 mod serve;
+mod session;
 mod sheet;
 mod sides;
 #[cfg(test)]
@@ -75,14 +81,18 @@ pub use drawn::Picture;
 pub use finding::bind_keys;
 pub use graph::{GRAPH, GraphPanel};
 pub use hub::{Ground, Notes, Wishes};
+pub use inside::{Inside, Line, Listed};
 pub use links::{Goes, line_of};
 pub use offers::{Offered, Offers, Row};
+pub use overterm_notes::session::{Cost, Session};
 pub use panel::{
     ChangesOpen, NOTES, NotesPanel, OpenFiles, OpensAt, Pictures, Prints, ReadsFront, TurnsLive,
     Written,
 };
 pub use reader::{Reader, ReaderEvent};
 pub use render::Look as ReaderLook;
+pub use reviewed::{Asks, Pull, Pulls};
+pub use session::Told;
 
 /// Whether a drawing can be laid in the window on this system.
 pub const fn can_draw() -> bool {
@@ -92,6 +102,16 @@ pub const fn can_draw() -> bool {
 /// What running the shell's block that `line` is in, from 0, types into a terminal.
 pub fn command_around(text: &str, line: usize) -> Option<String> {
     overterm_notes::code::command_around(text, line)
+}
+
+/// How a note names these lines of a file, from 1, for it to be copied; none for a file out
+/// of the checkout at `root`.
+pub fn code_link(
+    file: &std::path::Path,
+    root: &std::path::Path,
+    lines: std::ops::RangeInclusive<usize>,
+) -> Option<String> {
+    overterm_notes::mention::Mention::link(file, root, Some(lines))
 }
 
 /// What ticks a note's task on `line`, or unticks it: the one nearest to it that

@@ -70,6 +70,18 @@ pub struct Gauge {
     pub says: SharedString,
 }
 
+/// The note that the person keeps for a branch.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BranchNote {
+    pub file: PathBuf,
+    /// What is still to be done, as it is written there.
+    pub open: Vec<SharedString>,
+    /// `Branch note — 3 open tasks`.
+    pub says: SharedString,
+    /// The person wants it at the strip's end.
+    pub in_strip: bool,
+}
+
 /// What was selected in a terminal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Selected {
@@ -115,6 +127,16 @@ pub trait Panel: 'static {
     /// A few words on its button at the strip's end, for one that [`Stands::Right`]:
     /// the changes' counts. It tells the window when they change.
     fn badge(&self, _: &App) -> Option<SharedString> {
+        None
+    }
+    /// Whether its button stands at the strip's end now, for one that [`Stands::Right`].
+    /// One that has nothing to show until something is put into it has none before.
+    fn is_offered(&self, _: &App) -> bool {
+        true
+    }
+    /// The note there is for a branch of a repository, by its name: what was read of it
+    /// before, on screen or not. The window is told when that is another.
+    fn branch_note(&self, _repository: &str, _branch: &str, _: &App) -> Option<BranchNote> {
         None
     }
     /// What it shows, for who reads the window as text

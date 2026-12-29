@@ -22,9 +22,11 @@ use overterm_kube::within::{Ended, Exec, Hears};
 use overterm_kube::{
     Client, Clock, Contexts, Kubeconfigs, Kubectls, Limits, Only, Opens, Reading, Unread, Way, Ways,
 };
+use overterm_kube_detail::health::ignored::Ignored;
 use overterm_kube_gitops::binding::{Binding, Bindings};
 use overterm_kube_prometheus::service::Service;
 use overterm_kube_rows::problem::Problem;
+use overterm_kube_rows::saved::Saved;
 use overterm_kube_rows::wire::{Now, Occasion};
 use overterm_net::Net;
 use overterm_platform::Platform;
@@ -33,13 +35,14 @@ use overterm_settings::value::Value;
 
 use crate::docs::Docs;
 use crate::follows::Followed;
-use crate::forwards;
+use crate::lists::{List, THE_FILTERS, THE_IGNORED};
 use crate::numbers::Numbers;
 use crate::remembered::{self, Remembered};
 use crate::setting::Writes;
 use crate::terminal::Pinned;
 use crate::typed::Lines;
 use crate::watches::Watches;
+use crate::{forward_sets, forwards};
 
 /// Between two looks at the files while a page is on screen.
 const LOOKS: Duration = Duration::from_secs(3);
@@ -69,6 +72,9 @@ pub struct Options {
     pub follows_writes: bool,
     /// What bound checkouts deploy is watched while nobody looks.
     pub notifies: bool,
+    /// `database.enabled` and `docker.enabled`: their pages are there to be led to.
+    pub has_databases: bool,
+    pub has_docker: bool,
 }
 
 impl Options {
@@ -96,6 +102,8 @@ impl Options {
                 != Some(false),
             notifies: value("kubernetes.notifyOnFailure").and_then(|it| it.as_bool())
                 != Some(false),
+            has_databases: value("database.enabled").and_then(|it| it.as_bool()) == Some(true),
+            has_docker: value("docker.enabled").and_then(|it| it.as_bool()) == Some(true),
             debug_image: debug_image.unwrap_or_else(|| "busybox:1.36".into()),
         }
     }
@@ -212,6 +220,10 @@ pub struct Clusters {
     pub(crate) lines: Lines,
     pub(crate) watches: Watches,
     pub(crate) forwarded: forwards::All,
+    pub(crate) sets: forward_sets::All,
+    /// Filters with a name, and the findings that were accepted.
+    pub filters: List<Saved>,
+    pub ignored: List<Ignored>,
     /// What each cluster says of its own kinds.
     pub(crate) docs: Entity<Docs>,
     reading: Option<Task<()>>,
@@ -284,6 +296,9 @@ impl Clusters {
                 lines: Lines::default(),
                 watches: Watches::default(),
                 forwarded: forwards::All::default(),
+                sets: forward_sets::All::default(),
+                filters: List::default(),
+                ignored: List::default(),
                 docs: cx.new(|_| Docs::default()),
                 reading: None,
                 writing: None,
@@ -452,6 +467,9 @@ impl Clusters {
                 page: Remembered::read(&platform),
                 bindings: remembered::bindings(&platform),
                 forwards: remembered::forwards(&platform),
+                sets: remembered::forward_sets(&platform),
+                filters: remembered::list(&platform, remembered::FILTERS),
+                ignored: remembered::list(&platform, remembered::IGNORED),
             });
             let net = is_first.then(|| Net::new().map_err(|error| error.to_string()));
             Read { by: options, environment, files, reading, remembered, net }
@@ -482,7 +500,11 @@ impl Clusters {
             reach.files.get_or_insert(files);
         }
         // Left alone while they were read elsewhere.
-        if let Some(Before { page, bindings, forwards }) = remembered.filter(|_| !self.is_read) {
+        if let Some(before) = remembered.filter(|_| !self.is_read) {
+            let Before { page, bindings, forwards, sets, filters, ignored } = before;
+            self.filters.comes_back(filters, THE_FILTERS);
+            self.ignored.comes_back(ignored, THE_IGNORED);
+            self.forward_sets_come_back(sets);
             self.remembered = page;
             self.forwards_come_back(forwards);
             self.is_unreadable = bindings.is_err();
@@ -626,6 +648,9 @@ struct Before {
     page: Remembered,
     bindings: Result<Bindings, String>,
     forwards: Result<Vec<forwards::Kept>, String>,
+    sets: Result<forward_sets::Sets, String>,
+    filters: Result<Vec<Saved>, String>,
+    ignored: Result<Vec<Ignored>, String>,
 }
 
 /// What a look at the files came to.

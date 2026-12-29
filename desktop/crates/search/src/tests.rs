@@ -8,23 +8,24 @@ use std::time::{Duration, Instant};
 
 use ghostty_config::Action;
 use gpui::{
-    App, Context, Entity, TestAppContext, VisualTestContext, Window, WindowHandle, px, size,
+    App, Context, Entity, Task, TestAppContext, VisualTestContext, Window, WindowHandle, px, size,
 };
 use overterm_platform::process::Processes;
 use overterm_platform::process::warden::Guard;
 use overterm_platform::{Folder, Platform};
-use overterm_search::checkout::Options;
+use overterm_search::checkout::{ContentMatch, Found, Options};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::commands::SearchTerminalAndFiles;
 use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
 
-use crate::{Reader, Spotlight};
+use crate::{Asked, InNotes, Reader, Spotlight};
 
 const APP: overterm_platform::App =
     overterm_platform::App { id: "overterm.test.search", name: "Test", folder: "test-search" };
 
 struct Scripted {
     reader: Option<Reader>,
+    notes: Option<InNotes>,
 }
 
 impl Host for Scripted {
@@ -54,7 +55,9 @@ impl Host for Scripted {
     fn perform(&self, _: &Action, _: &Workspace, _: &mut App) {}
 
     fn search(&self, it: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
-        crate::toggle(it, self.reader.clone(), None, window, cx);
+        let asked =
+            Asked { reader: self.reader.clone(), notes: self.notes.clone(), ..<_>::default() };
+        crate::toggle(it, asked, window, cx);
     }
 }
 
@@ -67,12 +70,16 @@ struct Stage {
 
 impl Stage {
     fn new(cx: &mut TestAppContext) -> Self {
+        Self::with(None, cx)
+    }
+
+    fn with(notes: Option<InNotes>, cx: &mut TestAppContext) -> Self {
         cx.executor().allow_parking();
         let platform = Platform::isolated(APP).unwrap();
         let processes = Processes::new(Guard::Nobody).unwrap();
         let reader = Reader::new(&processes, &platform.environment());
         assert!(reader.is_some(), "git is there");
-        let host = Rc::new(Scripted { reader });
+        let host = Rc::new(Scripted { reader, notes });
         let window = cx.open_window(size(px(1_200.), px(700.)), |window, cx| {
             Workspace::new(host, TerminalSettings::default(), true, window, cx)
         });
@@ -294,4 +301,45 @@ fn return_on_the_terminal_row_opens_its_find_bar(cx: &mut TestAppContext) {
     assert!(stage.spotlight().is_none(), "gone");
     let matches = stage.cx.update(|_, cx| terminal.read(cx).matches());
     assert!(matches.is_some(), "the find bar is open");
+}
+
+/// Two notes in a vault, one of them called so and one that says it, and one in the cloud.
+fn a_vault() -> InNotes {
+    let line = |line, text: &str| ContentMatch {
+        path: "Work/Plan.md".to_owned(),
+        line,
+        text: text.to_owned(),
+    };
+    InNotes {
+        names: Rc::new(|_, _, _| Task::ready(Found::new(vec!["Needlework.md".to_owned()], false))),
+        lines: Rc::new(move |_, most, _| {
+            let is_wide = most > 12;
+            let lines = if is_wide {
+                vec![line(3, "a needle"), line(9, "one more needle")]
+            } else {
+                vec![line(3, "a needle")]
+            };
+            Task::ready((Found::new(lines, !is_wide), 2))
+        }),
+        file: Rc::new(|_, _| None),
+    }
+}
+
+#[gpui::test]
+fn the_notes_have_a_scope_where_there_is_a_vault(cx: &mut TestAppContext) {
+    let mut stage = Stage::with(Some(a_vault()), cx);
+    stage.tab("elsewhere", "");
+    stage.open();
+    stage.typed("needle");
+    stage.until("a name and a line", |lines, _| {
+        lines.contains(&"Needlework".to_owned())
+            && lines.contains(&"Work/Plan:3 — a needle".to_owned())
+    });
+    assert!(stage.lines().contains(&"2+ in Notes".to_owned()), "{:?}", stage.lines());
+    // Its own scope is the third, and reads further.
+    stage.keys("tab tab");
+    let away = "2 notes in iCloud aren't downloaded on this Mac, so they weren't searched";
+    stage.until("their own", |lines, status| lines.len() == 3 && status == Some(away));
+    let lines = ["> Needlework", "Work/Plan:3 — a needle", "Work/Plan:9 — one more needle"];
+    assert_eq!(stage.lines(), lines);
 }

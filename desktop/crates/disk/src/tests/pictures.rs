@@ -104,12 +104,7 @@ fn draw(
         if is_read {
             break;
         }
-        // Where no tool's caches are known yet, the list stays empty.
-        if begun.elapsed() > Duration::from_secs(20) {
-            let is_tools = cx.update(|cx| page.read(cx).section == Section::Tools);
-            assert!(is_tools && !cfg!(target_os = "macos"), "not read");
-            break;
-        }
+        assert!(begun.elapsed() < Duration::from_secs(20), "not read");
     }
     for _ in 0..3 {
         cx.update_window(window.into(), |_, window, cx| {

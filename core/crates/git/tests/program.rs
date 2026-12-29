@@ -3,8 +3,9 @@
 
 use std::path::PathBuf;
 
+use overterm_git::merged::{Reason, find};
 use overterm_git::program::{Git, GitError, environment_for_git};
-use overterm_git::{log, refs, status};
+use overterm_git::{log, refs, status, worktree};
 use overterm_platform::process::warden::Guard;
 use overterm_platform::process::{Cancel, Environment, Processes};
 use overterm_platform::{App, Folder, Platform};
@@ -141,4 +142,54 @@ fn a_cancelled_read_answers_nothing() {
     let cancel = Cancel::new();
     cancel.cancel();
     assert!(repository.git.run(&repository.path, &["status"], &cancel).is_err());
+}
+
+/// Pushed and in the main branch, or pushed and gone there with nothing more here: those are
+/// done with. A new branch without a commit is in the main one too, and isn't.
+#[test]
+fn a_worktree_is_merged_once_its_branch_is_done_with() {
+    let repository = Repository::new();
+    let git = |arguments: &[&str]| drop(repository.ok(arguments));
+    let commit = |name: &str| {
+        repository.write(name, name);
+        git(&["add", "--all"]);
+        git(&["commit", "--quiet", "--message", name]);
+    };
+    commit("one");
+    let server = repository.path.with_file_name("server.git");
+    git(&["init", "--quiet", "--bare", "--initial-branch=main", server.to_str().unwrap()]);
+    git(&["remote", "add", "origin", server.to_str().unwrap()]);
+    for name in ["into", "squashed", "gone-on", "open", "local"] {
+        git(&["switch", "--quiet", "--create", name, "main"]);
+        commit(name);
+        if name != "local" {
+            git(&["push", "--quiet", "--set-upstream", "origin", name]);
+        }
+        git(&["switch", "--quiet", "main"]);
+    }
+    git(&["merge", "--quiet", "--no-ff", "--message", "Merge", "into"]);
+    git(&["merge", "--quiet", "--no-ff", "--message", "Merge", "local"]);
+    // Both are gone from the server, which has the commits of one of them elsewhere.
+    git(&["switch", "--quiet", "gone-on"]);
+    commit("more");
+    git(&["switch", "--quiet", "main"]);
+    git(&["push", "--quiet", "origin", "main", "squashed:kept", "gone-on~1:refs/heads/kept-too"]);
+    git(&["push", "--quiet", "origin", "--delete", "squashed", "gone-on"]);
+    git(&["fetch", "--quiet", "--prune", "origin"]);
+    git(&["remote", "set-head", "origin", "main"]);
+    let merged = |repository: &Repository| {
+        let all = worktree::parse(&repository.ok(&["worktree", "list", "--porcelain"]));
+        find(&repository.git, &repository.path, &all, &Cancel::new())
+    };
+    assert!(merged(&repository).is_empty(), "no worktree is linked");
+    for name in ["into", "squashed", "gone-on", "open", "local"] {
+        let folder = repository.path.with_file_name(name);
+        git(&["worktree", "add", "--quiet", folder.to_str().unwrap(), name]);
+    }
+    let fresh = repository.path.with_file_name("fresh");
+    git(&["worktree", "add", "--quiet", "-b", "fresh", fresh.to_str().unwrap()]);
+    let found: Vec<_> = merged(&repository).into_iter().collect();
+    let into = Reason::Into("origin/main".to_owned());
+    assert_eq!(found, [("into".to_owned(), into), ("squashed".to_owned(), Reason::Gone)]);
+    assert_eq!(found[0].1.to_string(), "merged into origin/main");
 }

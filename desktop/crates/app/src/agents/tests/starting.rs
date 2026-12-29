@@ -65,7 +65,26 @@ impl Rig {
     /// The words that one was started with, once it was.
     pub fn words(&self, agent: &str, cx: &mut TestAppContext) -> Vec<String> {
         let file = self.home.join(format!("{agent}.words"));
-        until(cx, "the agent runs", |_| file.exists());
+        let (mut printed, mut since) = (0, Instant::now());
+        // A long line is read letter by letter, on a busy computer for longer than any limit
+        // here. While the shell still shows more of it, it is on its way.
+        while !file.exists() {
+            let front = self.front(cx);
+            let prints = front.read_with(cx, |it, _| it.prints());
+            if prints != std::mem::replace(&mut printed, prints) {
+                since = Instant::now();
+            }
+            let bar = self.bar(cx);
+            if since.elapsed() > Duration::from_secs(30)
+                || bar.first().is_some_and(|it| it.is == WordIs::Pressed)
+            {
+                let text = front.read_with(cx, |it, _| it.text());
+                panic!("{agent} doesn't run: {bar:?}, in {:?}", text.trim_end());
+            }
+            std::thread::sleep(Duration::from_millis(5));
+            cx.executor().advance_clock(Duration::from_millis(20));
+            cx.run_until_parked();
+        }
         let words = std::fs::read_to_string(&file).unwrap();
         std::fs::remove_file(&file).unwrap();
         words.split_terminator('\0').map(str::to_owned).collect()
@@ -130,7 +149,11 @@ pub(super) fn zsh() -> &'static str {
 }
 
 /// Reads its files until somebody says so.
-const SLOW: &str = "while [ ! -e ~/go ]; do sleep 0.02; done\n";
+pub(super) const SLOW: &str = "while [ ! -e ~/go ]; do sleep 0.02; done\n";
+/// Zsh's: what was typed before its prompt comes behind it only once somebody says so.
+pub(super) const LATE: &str = "zmodload zsh/zselect\n\
+    zle-line-init() { while [[ ! -e ~/on ]]; do zselect -t 2; done }\n\
+    zle -N zle-line-init\n";
 /// What makes a checkout one that Terraform's writes are refused in.
 const MARKED: &str = r#""terraform.productionPattern": "prod""#;
 
@@ -215,6 +238,28 @@ fn it_never_goes_behind_what_the_person_typed(cx: &mut TestAppContext) {
     let words = rig.words("claude", cx);
     assert!(refuses(&words, "kill"), "{words:?}");
     until(cx, "nothing is said any more", |cx| rig.bar(cx).is_empty());
+}
+
+/// Pressed again at an empty prompt that what he typed comes behind a while later.
+#[gpui::test]
+fn it_never_goes_behind_what_is_still_to_come(cx: &mut TestAppContext) {
+    if !zsh().ends_with("zsh") {
+        return;
+    }
+    let rig = Rig::new(zsh(), "{}", &format!("{LATE}{SLOW}"), cx);
+    rig.does(NewClaudeTab, cx);
+    rig.inside(cx).simulate_input("printf %s > ~/theirs ");
+    rig.refused(cx);
+    std::fs::write(rig.home.join("go"), "").unwrap();
+    let front = rig.front(cx);
+    until(cx, "an empty prompt", |cx| front.read_with(cx, |it, _| it.is_free()));
+    rig.presses_the_word(cx);
+    let begun = Instant::now();
+    until(cx, "a while", |_| begun.elapsed() > Duration::from_millis(500));
+    std::fs::write(rig.home.join("on"), "").unwrap();
+    let words = rig.words("claude", cx);
+    assert!(refuses(&words, "kill"), "{words:?}");
+    assert!(!rig.home.join("theirs").exists(), "his line isn't run with it");
 }
 
 #[gpui::test]

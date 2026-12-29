@@ -11,12 +11,13 @@ use gpui::{
     actions, div, prelude::*,
 };
 use overterm_editor::{EditorEvent, EditorPane, NoteLink, Options, Target, VimMemory, Whereabouts};
-use overterm_field::edit::Save;
+use overterm_field::edit::{Redo, Save, Undo};
 use overterm_field::{chosen, here};
 use overterm_kubernetes::{Begins, Clusters, Manifest};
 use overterm_layout::FilePlace;
-use overterm_notes_view::{Goes, Notes, Picture, Reader, ReaderEvent, ReaderLook, Written};
+use overterm_notes_view::{Goes, Inside, Notes, Picture, Reader, ReaderEvent, ReaderLook, Written};
 use overterm_platform::process::Processes;
+use overterm_platform::{Folder, checkout_of};
 use overterm_preview::{Preview, PreviewPane, Readers, switch};
 use overterm_terminal::{Launch, TerminalSettings};
 use overterm_window::{ChromeTheme, Workspace, words_of_both};
@@ -365,9 +366,11 @@ impl Document {
 
     fn tell_live(&self, window: &mut Window, cx: &mut Context<Self>) {
         let (is_live, is_written) = (self.draws_live(cx), self.is_written_note(cx));
+        let has_notes = self.notes.read(cx).is_on();
         if let Some(editor) = &self.editor {
             editor.update(cx, |it, cx| {
                 it.set_live_preview(is_live, window, cx);
+                it.set_has_notes(has_notes);
                 if it.is_note() != is_written {
                     it.set_note(is_written.then(|| Notes::help(&self.notes, &self.file)), cx);
                 }
@@ -386,7 +389,13 @@ impl Document {
 
     /// Another vault may have been opened, or this one closed.
     fn look_for_vault(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let is_note = self.notes.read(cx).is_note(&self.file, cx);
+        let (is_note, has_notes) = {
+            let notes = self.notes.read(cx);
+            (notes.is_note(&self.file, cx), notes.is_on())
+        };
+        if let Some(editor) = &self.editor {
+            editor.update(cx, |it, _| it.set_has_notes(has_notes));
+        }
         if self.is_note == is_note || self.editor.is_none() {
             return;
         }
@@ -630,6 +639,31 @@ impl Document {
         self.is_written_note(cx).then(|| (self.notes.clone(), self.file.clone()))
     }
 
+    /// The checkout it is in, or its folder.
+    fn root(&self) -> PathBuf {
+        let home = self.launch.platform.folders().path(Folder::Home);
+        checkout_of(self.file.parent().unwrap_or(&self.file), Some(home))
+    }
+
+    /// The lines that are selected, or the caret's, as a note names them. A selection that
+    /// ends where a line begins hasn't that line.
+    pub fn code_link(&self, cx: &App) -> Option<String> {
+        let editor = self.editor.as_ref()?.read(cx);
+        let (text, at) = (editor.text(), editor.selections(cx).into_iter().next()?);
+        let line = |byte| text.slice(0..byte).to_string().matches('\n').count() + 1;
+        let first = line(at.start.min(at.end));
+        let last = if at.is_empty() { first } else { line(at.end.max(at.start) - 1).max(first) };
+        overterm_notes_view::code_link(&self.file, &self.root(), first..=last)
+    }
+
+    /// What the notes are looked through for that name this file, and what it is done with.
+    pub fn named_in_notes(&self, cx: &App) -> (Option<Inside>, String, Launch) {
+        let root = self.root();
+        let path = self.file.strip_prefix(&root).unwrap_or(&self.file);
+        let path = path.to_string_lossy().replace('\\', "/");
+        (self.notes.read(cx).inside(), path, self.launch.clone())
+    }
+
     /// Puts a template of the note's vault in at the caret, in the text.
     pub fn insert_template(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
         if !self.shows_text {
@@ -687,6 +721,19 @@ impl Document {
                 }
             }
         }
+    }
+
+    /// Undo and Redo over a note that is read are its text's: a tick is an edit of that.
+    fn take_back(&mut self, redo: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(editor) = &self.editor {
+            editor.update(cx, |it, cx| it.take_back(redo, window, cx));
+            self.tell_reader(cx);
+        }
+    }
+
+    fn takes_back(&self, redo: bool, cx: &App) -> bool {
+        let is_page = !self.shows_text && self.reader.is_some() && !self.is_drawing;
+        is_page && self.editor.as_ref().is_some_and(|it| it.read(cx).takes_back(redo))
     }
 
     /// What was drawn is an edit of the text like any other, and saved by itself. Where it was
@@ -1009,6 +1056,16 @@ impl Render for Document {
             .on_action(cx.listener(|document, _: &SwitchView, window, cx| {
                 document.switch(window, cx);
             }))
+            .when(self.takes_back(false, cx), |document| {
+                document.on_action(cx.listener(|it, _: &Undo, window, cx| {
+                    it.take_back(false, window, cx);
+                }))
+            })
+            .when(self.takes_back(true, cx), |document| {
+                document.on_action(cx.listener(|it, _: &Redo, window, cx| {
+                    it.take_back(true, window, cx);
+                }))
+            })
             .when(self.is_drawing && !self.shows_text, |document| {
                 document.on_action(cx.listener(|document, _: &Save, window, cx| {
                     document.save_drawing(window, cx);
@@ -1045,6 +1102,7 @@ mod tests {
         cx.update(|cx| {
             overterm_editor::init(cx);
             overterm_preview::bind_keys(cx);
+            overterm_notes_view::bind_keys(cx);
             bind_keys(cx);
         });
         let window = cx.add_window(|window, cx| {
@@ -1141,11 +1199,23 @@ mod tests {
         assert_eq!(tick(2, "one", cx), ("# A\n\n- [x] one\n".to_owned(), true));
         assert_eq!(tick(2, "gone", cx).0, "# A\n\n- [x] one\n");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "# A\n\n- [ ] one\n");
-        cx.simulate_keystrokes(SWITCH);
-        let undo = if cfg!(target_os = "macos") { "cmd-z" } else { "ctrl-z" };
-        cx.simulate_keystrokes(undo);
+        // It is taken back where it was ticked, and again in the text.
         let editor = document.read_with(cx, |it, _| it.editor.clone().unwrap());
-        assert!(!editor.read_with(cx, |it, _| it.is_unsaved()));
+        let is_ticked = |cx: &mut VisualTestContext| {
+            editor.read_with(cx, |it, _| (it.text().to_string().contains("[x]"), it.is_unsaved()))
+        };
+        let [undo, redo] = match cfg!(target_os = "macos") {
+            true => ["cmd-z", "cmd-shift-z"],
+            false => ["ctrl-z", "ctrl-y"],
+        };
+        cx.run_until_parked();
+        cx.simulate_keystrokes(undo);
+        assert_eq!((is_ticked(cx), is_read(cx)), ((false, false), (false, true)));
+        cx.simulate_keystrokes(redo);
+        assert_eq!((is_ticked(cx), is_read(cx)), ((true, true), (false, true)));
+        cx.simulate_keystrokes(SWITCH);
+        cx.simulate_keystrokes(undo);
+        assert_eq!(is_ticked(cx), (false, false));
 
         // A link in another note's reading view: read, not written.
         document.update_in(cx, |it, window, cx| it.read_at(Some("A".into()), window, cx));

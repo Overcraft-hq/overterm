@@ -89,9 +89,6 @@ impl Agents {
     ) -> Result<Asked, Answer> {
         let refused = |why: &str| Err(self.out.refused(why));
         let Some(checkout) = caller.checkout else { return Err(self.out.not_in_a_checkout()) };
-        if let Some(why) = self.cleaner.is_off() {
-            return refused(&why);
-        }
         if self.state().barred.contains(caller.pane) {
             return refused(
                 "A folder changed while an earlier disk_trash of yours moved it — a folder above \

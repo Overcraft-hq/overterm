@@ -1,8 +1,10 @@
 //! What became of the object: its revisions, restarts and warnings, newest first.
 
-use gpui::{AnyElement, Context, Div, div, prelude::*, px};
+use gpui::{AnyElement, Context, Div, SharedString, Window, div, prelude::*, px};
+use overterm_kube::inside::Inside;
 use overterm_kube_detail::history::compare::{Change, Line, compare};
 use overterm_kube_detail::history::{Entry, Kind, Source};
+use overterm_kube_detail::object::Place;
 use overterm_window::{ChromeTheme, Icon, color, push, status};
 
 use super::events::{ago, counted, entry};
@@ -45,6 +47,23 @@ fn lines(lines: &[Line], theme: &ChromeTheme) -> Div {
 }
 
 impl Page {
+    /// Asks whether the open Deployment gets that revision's template again.
+    fn roll_back(&mut self, to: i64, window: &mut Window, cx: &mut Context<Self>) {
+        let place = self.opened_detail().map(|it| it.place.clone());
+        self.enter_these(Inside::RollBack(to), place.into_iter().collect(), window, cx);
+    }
+
+    /// The images of a revision of what is open.
+    pub fn images_of(&self, place: &Place, revision: i64) -> Option<String> {
+        let opened = self.opened_detail().filter(|it| it.place == *place)?;
+        opened.kept.read(|it| {
+            let mut all = it.history()?.revisions.iter();
+            let images = &all.find(|it| it.number == revision)?.images;
+            let images: Vec<_> = images.iter().map(|it| &*it.image).collect();
+            (!images.is_empty()).then(|| images.join(", "))
+        })
+    }
+
     /// Lays a change open, or folds it.
     pub fn turn_change(&mut self, id: &str, cx: &mut Context<Self>) {
         let Some(opened) = self.opened_detail_mut() else { return };
@@ -61,7 +80,8 @@ impl Page {
         cx.notify();
     }
 
-    fn change(&self, it: &Entry, now: i64, cx: &mut Context<Self>) -> Div {
+    /// `older`: the revisions that it can get back.
+    fn change(&self, it: &Entry, older: &[i64], now: i64, cx: &mut Context<Self>) -> Div {
         let theme = &self.theme;
         let laid = self.opened_detail().and_then(|it| it.change.as_ref());
         let laid = laid.filter(|laid| laid.0 == it.id);
@@ -76,7 +96,16 @@ impl Page {
                 push(words, false, theme).id(gpui::SharedString::from(format!("diff {id}")));
             press.h(px(20.0)).on_click(cx.listener(move |this, _, _, cx| this.turn_change(&id, cx)))
         });
-        let beside = div().flex().items_center().gap(px(6.0)).children(when).children(diff);
+        let back = it.revision.filter(|it| older.contains(it)).map(|to| {
+            let press = push("Roll Back…", false, theme)
+                .id(SharedString::from(format!("roll back to {to}")))
+                .debug_selector(move || format!("roll back to {to}"));
+            press
+                .h(px(20.0))
+                .on_click(cx.listener(move |this, _, window, cx| this.roll_back(to, window, cx)))
+        });
+        let beside = div().flex().items_center().gap(px(6.0));
+        let beside = beside.children(when).children(diff).children(back);
         let is_warning = it.kind == Kind::Warning;
         let line = entry(sign(it.kind), is_warning, it.title.clone(), it.count, beside, theme);
         let more = it
@@ -115,7 +144,14 @@ impl Page {
             .notes
             .iter()
             .map(|it| div().text_size(px(11.0)).text_color(theme.orange_text).child(it.clone()));
-        let rows: Vec<_> = history.entries.iter().map(|it| self.change(it, now, cx)).collect();
+        let mut older: Vec<_> = history.revisions.iter().map(|it| it.number).collect();
+        older.sort_unstable();
+        older.pop();
+        if !opened.place.is("apps", "deployments") {
+            older.clear();
+        }
+        let rows = history.entries.iter().map(|it| self.change(it, &older, now, cx));
+        let rows: Vec<_> = rows.collect();
         let body = div()
             .id("history")
             .flex_1()

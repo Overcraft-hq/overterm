@@ -1,5 +1,6 @@
 //! What a person changes in a cluster from the page: one object, one question, one request.
-//! Several rows can be deleted after one question that names each, by a request for each.
+//! Several rows can be deleted, or restarted, after one question that names each, by a
+//! request for each.
 //!
 //! What may be, what is sent and what an answer means is [`overterm_kube::change`]'s. Here is
 //! which object is meant, the question, and the one place where a yes is one.
@@ -25,7 +26,7 @@ use crate::page::{Over, Page, Prompt, Shows};
 
 pub const BUSY: &str = "One change at a time: the one before isn't over.";
 pub const ONE: &str = "Several are selected: this is done to one object at a time.";
-const NOT_ASKED: &str = "Nothing was changed: the page went elsewhere while it was checked.";
+pub const NOT_ASKED: &str = "Nothing was changed: the page went elsewhere while it was checked.";
 pub const OFF: &str = "The clusters are off now: nothing was changed.";
 pub const WRITTEN: &str =
     "A kubeconfig is being written just now: nothing was changed. Try it again.";
@@ -287,8 +288,19 @@ impl Page {
             let asks = ways.asks(&looks.context, wish, served, first);
             asks.map(|it| it.map(|it| Several { asked: vec![it], gone: Vec::new() })).boxed()
         } else {
-            ways.asks_of_several(&looks.context, served, places).boxed()
+            ways.asks_of_several(&looks.context, wish, served, places).boxed()
         };
+        self.asks_after(checks, asks, window, cx);
+    }
+
+    /// Asks the person once it is known what about, or says why nobody is asked.
+    pub fn asks_after(
+        &mut self,
+        checks: String,
+        asks: impl Future<Output = Result<Several, String>> + Send + 'static,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) {
         let asks = cx.background_executor().spawn(asks);
         self.say(checks, cx);
         self.changing = Some(cx.spawn_in(window, async move |this, cx| {
@@ -305,7 +317,8 @@ impl Page {
 
     pub fn asks_about(&mut self, several: Several, window: &mut Window, cx: &mut Cx<Self>) {
         let Some(first) = several.asked.first() else { return };
-        let is_there = self.is_shown
+        let is_texts = matches!(first.change(), Change::Apply { .. }) && self.is_text_apart();
+        let is_there = (self.is_shown || is_texts)
             && self.looks.as_ref().is_some_and(|it| it.context.name == first.context().name);
         let stands = self.window.read_with(cx, |it, cx| it.confirmation(cx).is_some());
         if !is_there || stands.unwrap_or(true) {
@@ -315,7 +328,7 @@ impl Page {
         cx.notify();
         let mut asks = match &several.asked[..] {
             [one] => self.question(one),
-            all => self.question_of_several(all),
+            _ => self.question_of_several(&several),
         };
         if !several.gone.is_empty() {
             let names: Vec<_> = several.gone.iter().map(named).collect();
@@ -369,6 +382,15 @@ impl Page {
                     if place.is_pod() { " The pod stops after its grace period." } else { "" };
                 (format!("Delete {object}?"), vec![format!("{goes}{pod}")], "Delete")
             }
+            Change::Apply { .. } if asked.is_new() => (
+                format!("Make {object}?"),
+                vec![
+                    "None of its name is there. The server tried the text just now; if one has \
+                     come since, nothing is done."
+                        .into(),
+                ],
+                "Make",
+            ),
             Change::Apply { forced } => {
                 let shown = self.edit.as_ref().and_then(|it| it.tried.as_ref());
                 let summed = shown.map(|it| it.summed()).unwrap_or_default();
@@ -381,6 +403,14 @@ impl Page {
                     if forced { "Take Over and Apply" } else { "Apply" },
                 )
             }
+            Change::Resize => (
+                format!("Resize {object} in place?"),
+                vec![
+                    "Its containers' CPU and memory change without the pod being made again:"
+                        .into(),
+                ],
+                "Resize",
+            ),
             Change::Scale { from, to } => {
                 let goes = match to {
                     0 => "Every one of its pods stops.",
@@ -394,8 +424,10 @@ impl Page {
             }
         };
         lines.extend(asked.tells().iter().cloned());
-        // A Job that is made is nothing that Argo CD has an opinion of.
-        let is_undone = !matches!(asked.change(), Change::Apply { .. } | Change::Trigger);
+        // A Job that is made is nothing that Argo CD has an opinion of, and the others say
+        // more of it themselves.
+        let is_said = |it| matches!(it, Change::Apply { .. } | Change::Resize | Change::Trigger);
+        let is_undone = !is_said(asked.change());
         if asked.marked().is_argos() && is_undone {
             lines.push(format!("Argo CD deploys it and may undo this: {APP}."));
         }
@@ -416,10 +448,12 @@ impl Page {
         }
     }
 
-    /// The one question for all that are to be deleted: each is named in it. On production
+    /// The one question for all that it is to be done to: each is named in it. On production
     /// their number is typed, for no name is that of all of them.
-    fn question_of_several(&self, all: &[Asked]) -> Confirmation {
+    fn question_of_several(&self, several: &Several) -> Confirmation {
+        let all = &several.asked[..];
         let (first, many) = (&all[0], all.len());
+        let what = &first.place().kind.resource;
         let mut namespaces: Vec<_> = all.iter().map(|it| it.place().namespace.as_deref()).collect();
         namespaces.sort_unstable();
         namespaces.dedup();
@@ -428,8 +462,23 @@ impl Page {
             [Some(one)] => format!("namespace {one}"),
             _ => format!("{} namespaces", namespaces.len()),
         };
-        let pods = if first.place().is_pod() { " A pod stops after its grace period." } else { "" };
-        let goes = "Each is deleted in the background: what it owns goes after it.";
+        let is_restart = first.change() == Change::Restart;
+        let (title, goes, button) = match is_restart {
+            true => (
+                format!("Restart the rollouts of {many} {what}?"),
+                "Each one's pods are replaced as a rollout replaces them (the template's \
+                 kubectl.kubernetes.io/restartedAt annotation), all of them at the same time: \
+                 none waits until the one before it is ready.",
+                "Restart",
+            ),
+            false => (
+                format!("Delete {many} {what}?"),
+                "Each is deleted in the background: what it owns goes after it.",
+                "Delete",
+            ),
+        };
+        let is_pods = first.place().is_pod() && !is_restart;
+        let pods = if is_pods { " A pod stops after its grace period." } else { "" };
         let mut lines = vec![format!("{goes}{pods}")];
         lines.extend(all.iter().map(|it| format!("  {}", named(it.place()))));
         let argos = all.iter().filter(|it| it.marked().is_argos()).count();
@@ -441,23 +490,26 @@ impl Page {
         lines.extend(notes.into_iter().map(ToOwned::to_owned));
         lines.extend(self.equals_all(all, &namespaces));
         Confirmation {
-            title: format!("Delete {many} {}?", first.place().kind.resource).into(),
+            title: title.into(),
             lines: lines.into_iter().map(SharedString::from).collect(),
-            typed: first.wants_the_name().then(|| many.to_string().into()),
-            button: format!("Delete {many}").into(),
-            is_destructive: true,
+            typed: several.wants_the_number().then(|| many.to_string().into()),
+            button: format!("{button} {many}").into(),
+            is_destructive: first.change().is_grave(),
             ..in_context(first.context(), &at)
         }
     }
 
-    /// `kubectl` deletes in one namespace at a time.
+    /// `kubectl` does it in one namespace at a time.
     fn equals_all(&self, all: &[Asked], namespaces: &[Option<&str>]) -> Option<String> {
         let (first, namespace) = (&all[0], *namespaces.first()?);
         let discovery = self.looks.as_ref()?.discovery.as_ref()?;
         let of = all.iter().map(Asked::place).filter(|it| it.namespace.as_deref() == namespace);
         let names: Vec<_> = of.map(|it| &*it.name).collect();
         let (context, served) = (&first.context().name, self.served(first.place())?);
-        let line = kubectl::delete(context, served, discovery, namespace, &names);
+        let line = match first.change() {
+            Change::Restart => kubectl::restart(context, served, discovery, namespace, &names),
+            _ => kubectl::delete(context, served, discovery, namespace, &names),
+        };
         Some(match namespaces.len() {
             1 => format!("Equals: {line}"),
             _ => format!("Equals one kubectl for each namespace: {line} …"),
@@ -470,7 +522,9 @@ impl Page {
         let discovery = self.looks.as_ref()?.discovery.as_ref()?;
         let id = Id { namespace: place.namespace.as_deref(), name: &place.name };
         let (served, change) = (self.served(place)?, asked.change());
-        Some(kubectl::change(context, served, discovery, id, change, asked.makes()))
+        let patch = (change == Change::Resize).then(|| asked.as_patch());
+        let with = patch.as_deref().or(asked.makes());
+        Some(kubectl::change(context, served, discovery, id, change, with))
     }
 
     /// A person has said yes to it.
@@ -528,7 +582,8 @@ impl Page {
                         if many == 1 {
                             continue;
                         }
-                        let says = format!("Deleting {} of {many}…", at + 1);
+                        let doing = if act == Act::Restart { "Restarting" } else { "Deleting" };
+                        let says = format!("{doing} {} of {many}…", at + 1);
                         if this.update_in(cx, |this, _, cx| this.say(says, cx)).is_err() {
                             return;
                         }

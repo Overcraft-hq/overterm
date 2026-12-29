@@ -492,6 +492,7 @@ impl Settings {
             keeps: self.is_on("notes.keepChanges"),
             loads: self.is_on("notes.remoteImages"),
             branch_template: self.word("notes.branchTemplate"),
+            in_strip: self.is_on("appearance.stripBranchNote"),
         }
     }
 
@@ -512,6 +513,7 @@ impl Settings {
             is_on: self.is_on("activity.enabled"),
             everyone: self.is_on("activity.everyone"),
             others: self.is_on("activity.otherListeners"),
+            unix: self.is_on("activity.unixSockets"),
             every: Duration::from_secs(every),
         }
     }
@@ -541,6 +543,14 @@ impl Settings {
             shields_off: self.list("browser.shieldsOff"),
             agent_hosts: self.list("browser.agentHosts"),
         }
+    }
+
+    /// Which links the browser here takes; none while it is off.
+    pub fn links(&self) -> overterm_browser::links::Policy {
+        use overterm_browser::links::Policy;
+        let word = self.word("browser.openLinks");
+        let set = Policy::ALL.into_iter().find(|it| it.name() == word);
+        if self.is_on("browser.enabled") { set.unwrap_or(Policy::Local) } else { Policy::None }
     }
 
     fn list(&self, key: &str) -> Vec<String> {

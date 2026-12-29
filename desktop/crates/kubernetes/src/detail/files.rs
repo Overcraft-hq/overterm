@@ -19,7 +19,9 @@ use gpui::{
 };
 use overterm_kube::change::{READ_ONLY, spoken};
 use overterm_kube::inside::{Entry, Inside};
-use overterm_kube::within::{self, Copied, Home, Is, Listing, MOST_IN, To, fits_here, shown};
+use overterm_kube::within::{
+    self, Copied, Home, Is, Listing, MOST_IN, Packed, Puts, To, fits_here, shown,
+};
 use overterm_kube_detail::tab::Tab;
 use overterm_platform::Folder;
 use overterm_window::{Confirmation, Icon, icon, push, tip};
@@ -97,14 +99,15 @@ fn told(copied: &Copied, name: &str, to: &std::path::Path) -> String {
     let files = if copied.files == 1 { "1 file".into() } else { format!("{} files", copied.files) };
     let mut said = format!("Copied {name}: {files}, {}, to {}.", size(copied.bytes), to.display());
     if copied.left_out > 0 {
-        let more = if copied.left_out > copied.named.len() { "…" } else { "" };
-        said += &format!(
-            " {} left out — links, devices, names that can't be had here: {}{more}",
-            copied.left_out,
-            copied.named.join(", ")
-        );
+        said += &format!(" {}", left(copied.left_out, &copied.named));
     }
     said
+}
+
+fn left(count: usize, named: &[String]) -> String {
+    let more = if count > named.len() { "…" } else { "" };
+    let named = named.join(", ");
+    format!("{count} left out — links, devices, names that can't be had there: {named}{more}")
 }
 
 impl Page {
@@ -398,8 +401,9 @@ impl Page {
 
     // Into it.
 
-    /// One file, which the person picks; then all is looked at anew, and they are asked.
-    fn copy_in(&mut self, window: &mut Window, cx: &mut Cx<Self>) {
+    /// One file or folder, which the person picks; then all is looked at anew, and they are
+    /// asked. Not every system's panel can pick either, so each has its button.
+    fn copy_in(&mut self, is_folder: bool, window: &mut Window, cx: &mut Cx<Self>) {
         let is_busy = self.changing.is_some();
         let writable = self.looks.as_ref().is_some_and(|it| it.context.is_writable());
         let Some(files) = self.files() else { return };
@@ -414,8 +418,8 @@ impl Page {
             return;
         };
         let options = PathPromptOptions {
-            files: true,
-            directories: false,
+            files: !is_folder,
+            directories: is_folder,
             multiple: false,
             prompt: Some("Copy In".into()),
         };
@@ -428,8 +432,9 @@ impl Page {
             };
             let checks = async {
                 let Some(path) = picked else { return Ok(None) };
-                let (name, file) =
-                    cx.background_executor().spawn(async move { read(&path) }).await?;
+                let reads = async move { if is_folder { pack(&path) } else { read(&path) } };
+                let goes = cx.background_executor().spawn(reads).await?;
+                let name = &goes.name;
                 // Its rights, and which pod it is, as they are now.
                 let enters = ways.enters(&entry.context, Inside::Files, &entry.place);
                 let now = cx.background_executor().spawn(enters).await?;
@@ -437,11 +442,19 @@ impl Page {
                 let home = home.ok_or("The pod has no such container any more.")?;
                 let lists = ways.lists(&now, &home, &folder);
                 let there = cx.background_executor().spawn(lists).await?;
-                let there = there.entries.into_iter().find(|it| it.name == name);
+                let there = there.entries.into_iter().find(|it| it.name == *name);
+                if is_folder && there.is_some() {
+                    return Err(format!("{name} is there already, so nothing was copied."));
+                }
                 if there.as_ref().is_some_and(|it| it.is == Is::Folder) {
                     return Err(format!("{name} is a folder there, so nothing was copied."));
                 }
-                Ok(Some(In { entry: now, home, folder, name, file, there: there.is_some() }))
+                let what = match there {
+                    _ if is_folder => Puts::Folder,
+                    Some(_) => Puts::Replaces,
+                    None => Puts::New,
+                };
+                Ok(Some(In { entry: now, home, folder, goes, what }))
             };
             let checked: Result<Option<In>, String> = checks.await;
             let _ = this.update_in(cx, |this, window, cx| {
@@ -478,9 +491,9 @@ impl Page {
             return self.say(BUSY, cx);
         }
         let Some(ways) = self.clusters.read(cx).ways().cloned() else { return };
-        let In { entry, home, folder, name, file, there } = what;
+        let In { entry, home, folder, goes: Goes { name, data, .. }, what } = what;
         let said = format!("{name} into {} at {folder}", spoken(&entry.place));
-        let copies = ways.copies_in(&entry, &home, &folder, &name, file, there);
+        let copies = ways.copies_in(&entry, &home, &folder, &name, data, what);
         let copies = cx.background_executor().spawn(copies);
         self.say(format!("Copying {said}…"), cx);
         self.changing = Some(cx.spawn(async move |this, cx| {
@@ -539,16 +552,21 @@ impl Page {
             .on_click(cx.listener(|this, _, window, cx| this.asks_folder(window, cx)));
         let again = button("List Again", "Reads this folder once more")
             .on_click(cx.listener(|this, _, _, cx| this.list_files(true, cx)));
-        let copies = match is_writable {
-            true => button("Copy In…", "A file of this computer into this folder; asked first")
-                .on_click(cx.listener(|this, _, window, cx| this.copy_in(window, cx)))
+        let copies = [
+            ("Copy In…", "A file of this computer into this folder; asked first"),
+            ("Copy Folder In…", "A folder of this computer into this one; asked first"),
+        ];
+        let copies = copies.into_iter().enumerate().map(|(at, (words, about))| match is_writable {
+            true => button(words, about)
+                .on_click(cx.listener(move |this, _, window, cx| this.copy_in(at == 1, window, cx)))
                 .into_any_element(),
-            false => crate::view::greyed("copy in", "Copy In…", READ_ONLY, &theme)
-                .debug_selector(|| "files Copy In…".into())
+            false => crate::view::greyed(words, words, READ_ONLY, &theme)
+                .debug_selector(move || format!("files {words}"))
                 .into_any_element(),
-        };
+        });
+        let copies: Vec<_> = copies.collect();
         let buttons = (stands == Stands::There)
-            .then(|| row().children(above).child(goes).child(again).child(copies));
+            .then(|| row().children(above).child(goes).child(again).children(copies));
         let is_somewhere = !folder.is_empty();
         let path = row().text_color(theme.text2).child(SharedString::from(shown(&folder)));
         let says = says.map(|it| match it {
@@ -661,41 +679,50 @@ struct In {
     entry: Entry,
     home: Home,
     folder: String,
+    goes: Goes,
+    what: Puts,
+}
+
+/// A file as it is, or a folder as a tar.
+struct Goes {
     name: String,
-    file: Vec<u8>,
-    /// Something has its name.
-    there: bool,
+    data: Vec<u8>,
+    /// What it comes to, and what stays here.
+    comes_to: String,
+    leaves: Option<String>,
 }
 
 impl In {
     fn question(&self) -> Confirmation {
-        let Self { entry, home, folder, name, file, there } = self;
+        let Self { entry, home, folder, goes: Goes { name, comes_to, leaves, .. }, what } = self;
+        let is_there = *what == Puts::Replaces;
         let (context, place) = (&entry.context, &entry.place);
         let namespace = place.namespace.as_deref().unwrap_or_default();
         let to = within::join(folder, name);
         let goes = format!(
             "{} of this computer go to {} in container {}, by a kubectl exec with your own \
              credentials.",
-            size(file.len() as u64),
+            comes_to,
             shown(&to),
             home.container
         );
         let stays = "It changes the container's files and not the pod: a restart loses them.";
-        let replaced = there.then(|| "What is there is replaced, its rights with it.".to_owned());
-        let lines = [Some(goes), replaced, Some(stays.into()), entry.note.clone()];
+        let replaced =
+            is_there.then(|| "What is there is replaced, its rights with it.".to_owned());
+        let lines = [Some(goes), leaves.clone(), replaced, Some(stays.into()), entry.note.clone()];
         Confirmation {
             title: format!("Copy {name} into {}?", spoken(place)).into(),
             lines: lines.into_iter().flatten().map(Into::into).collect(),
             typed: context.is_as_production().then(|| place.name.clone().into()),
             button: "Copy In".into(),
-            is_destructive: *there,
+            is_destructive: is_there,
             ..in_context(context, &format!("namespace {namespace}"))
         }
     }
 }
 
 /// A file of this computer, whole.
-fn read(path: &std::path::Path) -> Result<(String, Vec<u8>), String> {
+fn read(path: &std::path::Path) -> Result<Goes, String> {
     let name = path.file_name().and_then(|it| it.to_str()).filter(|it| fits_here(it));
     let name = name.ok_or("A file with that name can't be copied into a container from here.")?;
     let couldnt = |why: std::io::Error| format!("{name} couldn't be read: {why}.");
@@ -712,5 +739,17 @@ fn read(path: &std::path::Path) -> Result<(String, Vec<u8>), String> {
             MOST_IN >> 20
         ));
     }
-    Ok((name.to_owned(), bytes))
+    let comes_to = size(bytes.len() as u64);
+    Ok(Goes { name: name.to_owned(), data: bytes, comes_to, leaves: None })
+}
+
+/// A folder of this computer, with all that is in it.
+fn pack(path: &std::path::Path) -> Result<Goes, String> {
+    let name = path.file_name().and_then(|it| it.to_str()).filter(|it| fits_here(it));
+    let name = name.ok_or("A folder with that name can't be copied into a container from here.")?;
+    let Packed { tar, files, bytes, left_out, named } = Packed::of(path)?;
+    let count = if files == 1 { "1 file".to_owned() } else { format!("{files} files") };
+    let leaves = (left_out > 0).then(|| left(left_out, &named));
+    let comes_to = format!("{count}, {},", size(bytes));
+    Ok(Goes { name: name.to_owned(), data: tar, comes_to, leaves })
 }

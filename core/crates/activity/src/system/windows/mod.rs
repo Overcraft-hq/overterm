@@ -15,6 +15,8 @@
 mod calls;
 #[cfg(windows)]
 mod control;
+#[cfg(windows)]
+mod files;
 #[cfg_attr(not(windows), allow(dead_code, reason = "tested on every system"))]
 mod record;
 
@@ -30,6 +32,7 @@ mod here {
     use jiff::Timestamp;
 
     use super::calls::{self, Handle, Rights};
+    use super::files;
     use super::record::{self, Entry, Table};
     use crate::command::RawArguments;
     use crate::meters::{Counters, Transfer};
@@ -37,7 +40,7 @@ mod here {
     use crate::process::{Id, Os, Process, Status, User};
     use crate::snapshot::Now;
     use crate::sockets::{Foreign, Protocol, Socket, SocketReader, Sockets};
-    use crate::system::{Arguments, Identity, Listed, System, Wants};
+    use crate::system::{Arguments, Identity, Listed, Open, System, Wants};
     use crate::terraform::selects_wide;
     use crate::text::file_name;
     use crate::usage::Usage;
@@ -192,6 +195,20 @@ mod here {
 
         fn tells_folders(&self) -> bool {
             false
+        }
+
+        /// The folder that a process works in is one that it has open.
+        fn tells_who_is_inside(&self) -> bool {
+            true
+        }
+
+        fn open(&self, id: Id, _ends: bool) -> Option<Vec<Open>> {
+            files::open(&Self::of(id, Rights::Files)?)
+        }
+
+        fn open_path(&self, id: Id, number: i32) -> Option<String> {
+            let process = Self::of(id, Rights::Files)?;
+            calls::place(&calls::held(&process, u32::try_from(number).ok()?)?)
         }
 
         fn sockets(&self) -> Box<dyn SocketReader> {

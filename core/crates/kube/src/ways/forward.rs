@@ -219,6 +219,25 @@ impl Ways {
         })
     }
 
+    /// An object that says where it leads: never one that holds what is secret.
+    pub fn leads_from(
+        &self,
+        context: &Context,
+        place: &Place,
+    ) -> impl Future<Output = Result<Value, String>> + Send + 'static {
+        let (ways, context, place) = (self.clone(), context.clone(), place.clone());
+        async move {
+            let is_plain = place.is_pod()
+                || matches!(&*place.kind.group, "apps" | "batch" | "networking.k8s.io");
+            if !is_plain {
+                return Err("It isn't read for this.".into());
+            }
+            ways.is_asked(&context)?;
+            let object = ways.object(&context, &place).await.map_err(|it| it.why)?;
+            object.ok_or_else(|| format!("{} isn't there any more.", spoken(&place)))
+        }
+    }
+
     /// `None`: it isn't there.
     pub(super) async fn object(
         &self,

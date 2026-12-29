@@ -21,11 +21,12 @@ use overterm_platform::process::Processes;
 use overterm_platform::process::warden::Guard;
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::{TerminalPane, TerminalSettings};
-use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
+use overterm_window::{Checkout, Host, Item, Panel, Runs, Takes, TellCheckout, Workspace};
 
 use crate::drawn::Picture;
 use crate::graph::{GraphPanel, GraphView};
 use crate::hub::{Ground, Notes, Wishes};
+use crate::inside::Inside;
 use crate::panel::{NotesPanel, OpenFiles, Shown, Written};
 use crate::rows::Line;
 
@@ -114,6 +115,11 @@ pub struct Handed {
     /// How often the note in front was turned to Live Preview, or back.
     pub turned: Cell<usize>,
     pub graph: RefCell<Option<Entity<GraphView>>>,
+    /// To look for words in a vault.
+    pub searches: RefCell<Vec<(Inside, String)>>,
+    /// The checkout that every folder is said to be in: a test's to say.
+    pub on: RefCell<Option<Checkout>>,
+    pub tells: RefCell<Vec<TellCheckout>>,
 }
 
 /// What the window asks of the app, with nothing of it but the panel.
@@ -167,7 +173,7 @@ impl Host for Scripted {
             Some(Written { text, selected: handed.selected.borrow().clone() })
         };
         let (printing, turned) = (self.handed.clone(), self.handed.clone());
-        let pictured = self.handed.clone();
+        let (pictured, searched) = (self.handed.clone(), self.handed.clone());
         let files = OpenFiles {
             opens: Rc::new(opens),
             changes: Rc::new(changes),
@@ -175,6 +181,9 @@ impl Host for Scripted {
             prints: Rc::new(move |_, to, _, _| printing.prints.borrow_mut().push(to)),
             pictures: Rc::new(move |_, to, _, _| pictured.pictures.borrow_mut().push(to)),
             turns_live: Rc::new(move |_, _, _| turned.turned.set(turned.turned.get() + 1)),
+            searches: Rc::new(move |_, inside, words, _, _| {
+                searched.searches.borrow_mut().push((inside, words));
+            }),
         };
         let panel = NotesPanel::new(self.hub.clone(), files, window, cx);
         let handed = self.handed.clone();
@@ -189,6 +198,13 @@ impl Host for Scripted {
 
     fn opener(&self, _: &App) -> Option<SharedString> {
         None
+    }
+
+    fn tell_checkout(&self, _: PathBuf, tell: TellCheckout, _: &App) -> Task<()> {
+        let _ = tell.unbounded_send(self.handed.on.borrow().clone());
+        // Another is told of as long as somebody has this.
+        self.handed.tells.borrow_mut().push(tell);
+        Task::ready(())
     }
 
     fn open_elsewhere(&self, _: &Path, _: bool, _: &mut Window, _: &mut Context<Workspace>) {}
@@ -224,6 +240,7 @@ pub fn wishes(vault: &Path) -> Wishes {
         is_on: true,
         vault: vault.to_string_lossy().into_owned(),
         keeps: true,
+        in_strip: true,
         ..Wishes::default()
     }
 }
@@ -250,7 +267,7 @@ pub fn unchosen(cx: &mut TestAppContext, files: &[(&str, &str)]) -> Stage {
         let git = Git::new(&processes, &platform.environment());
         let checkouts = Rc::new(move |_: &App| of_app.checkouts.borrow().clone());
         let open = Rc::new(|_: &Path, _: &App| None);
-        let hub = Notes::new(Ground { platform, chooses, git, checkouts, open }, cx);
+        let hub = Notes::new(Ground { platform, chooses, git, asks: None, checkouts, open }, cx);
         hub.update(cx, |it, cx| it.set(Wishes { is_on: true, ..Wishes::default() }, cx));
         hub
     });

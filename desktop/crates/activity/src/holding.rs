@@ -168,7 +168,7 @@ impl Holding {
         changed
     }
 
-    fn record(&self) -> Record {
+    pub(crate) fn record(&self) -> Record {
         let kept = self.ledger.kept().iter().copied().collect();
         let stopped = self.held.stopped().into_iter().collect();
         Record { kept, stopped, answered: self.answered.clone() }

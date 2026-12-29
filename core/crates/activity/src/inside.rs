@@ -3,6 +3,7 @@
 //! with its data there. They would go on in a folder that isn't there any
 //! more.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::mpsc::channel;
@@ -13,7 +14,7 @@ use crate::command::is_terraform;
 use crate::left_behind::is_kept;
 use crate::owner::Place;
 use crate::page::Census;
-use crate::process::Id;
+use crate::process::{Id, Os};
 use crate::row::Row;
 use crate::system::{Holds, System};
 use crate::text::is_inside;
@@ -88,9 +89,14 @@ pub fn read(
         .collect();
     let (send, found) = channel();
     let (system, folders) = (system.clone(), wanted.folders.clone());
-    let knows = system.tells_folders();
+    let knows = system.tells_who_is_inside();
     let read = move || {
-        let is_in = |path: &str| folders.iter().any(|folder| is_inside(path, folder));
+        let is_windows = system.os() == Os::Windows;
+        let folders: Vec<_> = folders.iter().map(|it| spelled(it, is_windows)).collect();
+        let is_in = |path: &str| {
+            let path = spelled(path, is_windows);
+            folders.iter().any(|folder| is_inside(&path, folder))
+        };
         for id in candidates {
             let Some(how) = how(&*system, id, is_in) else { continue };
             // Its number may be another's by now.
@@ -133,8 +139,23 @@ fn is_asked(row: &Row, census: &Census, wanted: &Wanted) -> bool {
         && (wanted.with_tabs || !is_apps())
 }
 
+/// As a path is compared: on Windows one folder has a name in small and in large letters,
+/// with either stroke, and with a mark before it that says it is taken to the letter.
+fn spelled(path: &str, is_windows: bool) -> Cow<'_, str> {
+    if !is_windows {
+        return path.into();
+    }
+    let path = path.replace('\\', "/").to_lowercase();
+    let share = path.strip_prefix("//?/unc/").map(|it| format!("//{it}"));
+    share.unwrap_or_else(|| path.strip_prefix("//?/").unwrap_or(&path).to_owned()).into()
+}
+
 fn how(system: &dyn System, id: Id, is_in: impl Fn(&str) -> bool) -> Option<How> {
     if system.folder(id).is_some_and(|folder| is_in(&folder)) {
+        return Some(How::Works);
+    }
+    // A program that was built there is in use, wherever it works.
+    if system.identity(id).path.is_some_and(|program| is_in(&program)) {
         return Some(How::Works);
     }
     let files = system.open(id, false)?.into_iter().filter(|open| open.holds == Holds::File);
@@ -174,7 +195,6 @@ mod tests {
     use super::*;
     use crate::made::{Computer, Program, one_pane};
     use crate::page::tests::Shown;
-    use crate::process::Os;
 
     const WORKTREE: &str = "/work/acme-shop/.worktrees/feature-x";
     const REAL: &str = "/private/work/acme-shop/.worktrees/feature-x";
@@ -234,6 +254,24 @@ mod tests {
         assert_eq!(all.inside.last().unwrap().stays, Some("in a terminal"));
         let own = |wanted: &mut Wanted| (wanted.with_tabs, wanted.is_isolated) = (true, true);
         assert_eq!(pids(&found(&mut shown, own, second)), [1_760]);
+    }
+
+    #[test]
+    fn a_folder_has_many_spellings_on_windows() {
+        let same = |a: &str, b: &str, is_windows| spelled(a, is_windows) == spelled(b, is_windows);
+        assert!(same(r"\\?\C:\Work\Shop", "c:/work/shop", true));
+        assert!(same(r"\\?\UNC\nas\Work", r"\\NAS\work", true));
+        assert!(!same(r"C:\work\shop", r"D:\work\shop", true));
+        assert!(!same("/work/Shop", "/work/shop", false));
+    }
+
+    #[test]
+    fn a_program_that_was_built_there_is_in_use() {
+        let mut shown = Shown::new(one_pane(Os::Mac));
+        let program = format!("{REAL}/target/debug/shop");
+        shown.computer.add(Program::new(1_700, 1, "shop").folder("/work").path(&program));
+        shown.computer.add(Program::new(1_710, 1, "other").folder("/work").path("/work/shop"));
+        assert_eq!(pids(&found(&mut shown, |_| {}, Duration::from_secs(10))), [1_700]);
     }
 
     #[test]

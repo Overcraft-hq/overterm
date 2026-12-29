@@ -1,8 +1,8 @@
-//! Where each tool keeps its cache, as it does when nobody told it otherwise.
-//!
-//! The lists for Linux and Windows are a proposal: [`super::catalog`] doesn't
-//! use them until they are agreed to.
+//! Where each tool keeps its cache, as it does when nobody told it otherwise
+//! ([`Places`](super::Places) has the rest). What is here is cleaned: the lists
+//! are agreed to with the owner, and so is each tool that is added.
 
+use super::places::TERRAFORM;
 use crate::system::Os;
 
 /// How a tool's cache is cleaned.
@@ -14,6 +14,9 @@ pub enum How {
     Whole,
     /// These folders in it go.
     Parts(&'static [&'static str]),
+    /// The same, and only the browsers in it where the person chose the folder: other
+    /// things may lie there too.
+    Browsers,
     /// All that is in it goes, and it stays.
     Inside,
     /// Not here: why.
@@ -35,6 +38,11 @@ pub struct Tool {
 }
 
 impl Tool {
+    /// It has no place that is its own.
+    pub fn is_only_named(&self) -> bool {
+        self.mac.is_none() && self.linux.is_none() && self.windows.is_none()
+    }
+
     pub fn path(&self, os: Os) -> Option<&'static str> {
         match os {
             Os::Mac => self.mac,
@@ -63,6 +71,9 @@ impl Tool {
     }
 }
 
+const MODELS: &str = ".cache/huggingface/hub";
+pub(super) const YARN: &str = "yarn";
+
 const AGAIN: &str = "dependencies download again on the next build";
 
 pub const TOOLS: &[Tool] = &[
@@ -73,11 +84,21 @@ pub const TOOLS: &[Tool] = &[
         "npm heals its cache itself: clearing it only costs downloads",
     )
     .at(".npm/_cacache", ".npm/_cacache", "AppData/Local/npm-cache/_cacache"),
-    tool("yarn", "Yarn cache", How::Types("yarn cache clean", None), "").at(
-        "Library/Caches/Yarn",
-        ".cache/yarn",
-        "AppData/Local/Yarn/Cache",
-    ),
+    Tool {
+        mac: Some("Library/Caches/Yarn"),
+        ..tool(YARN, "Yarn cache", How::Types("yarn cache clean", None), "")
+    },
+    // From Yarn 2 on the same command is the project's that it is typed in.
+    Tool {
+        linux: Some(".cache/yarn"),
+        windows: Some("AppData/Local/Yarn/Cache"),
+        ..tool(
+            YARN,
+            "Yarn 1 cache",
+            How::Types("yarn cache clean", None),
+            "Yarn 1’s alone: a later Yarn cleans the project’s that it runs in",
+        )
+    },
     tool("uv", "uv cache", How::Types("uv cache clean", None), "").at(
         ".cache/uv",
         ".cache/uv",
@@ -109,6 +130,7 @@ pub const TOOLS: &[Tool] = &[
     .strong(),
     Tool {
         mac: Some("Library/Caches/Homebrew"),
+        linux: Some(".cache/Homebrew"),
         takes_all: false,
         ..tool(
             "brew",
@@ -130,23 +152,42 @@ pub const TOOLS: &[Tool] = &[
     tool(
         "puppeteer",
         "Puppeteer browsers",
-        How::Whole,
+        How::Browsers,
         "Chrome downloads again on the next install",
     )
     .everywhere(".cache/puppeteer"),
-    tool("playwright", "Playwright browsers", How::Whole, "again with npx playwright install").at(
-        "Library/Caches/ms-playwright",
-        ".cache/ms-playwright",
-        "AppData/Local/ms-playwright",
-    ),
+    tool("playwright", "Playwright browsers", How::Browsers, "again with npx playwright install")
+        .at("Library/Caches/ms-playwright", ".cache/ms-playwright", "AppData/Local/ms-playwright"),
+    Tool {
+        mac: Some(MODELS),
+        ..tool(
+            "huggingface",
+            "Hugging Face models",
+            How::Whole,
+            "models download again on their next use",
+        )
+        .strong()
+    },
+    // Its own command knows what nothing names any more.
+    Tool {
+        linux: Some(MODELS),
+        windows: Some(MODELS),
+        takes_all: false,
+        ..tool(
+            "huggingface",
+            "Hugging Face models",
+            How::Types("hf cache prune", Some("hf cache prune --dry-run")),
+            "only revisions that no branch or tag names go; a whole model goes by hf cache rm",
+        )
+        .strong()
+    },
+    // Listed where the person's environment names one: there is no other to know of.
     tool(
-        "huggingface",
-        "Hugging Face models",
-        How::Whole,
-        "models download again on their next use",
-    )
-    .everywhere(".cache/huggingface/hub")
-    .strong(),
+        TERRAFORM,
+        "Terraform providers",
+        How::Not("roots link to it: delete it yourself, then init each root again"),
+        "the plugin cache that TF_PLUGIN_CACHE_DIR names",
+    ),
     Tool {
         mac: Some("Library/Developer/Xcode/DerivedData"),
         ..tool(

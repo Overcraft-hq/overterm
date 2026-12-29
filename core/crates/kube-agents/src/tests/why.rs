@@ -114,7 +114,11 @@ fn application(name: &str, sync: &str, health: &str) -> Value {
 }
 
 fn argo() -> World {
-    let world = World::new();
+    argo_with(Given { selected: Some("dev"), ..Given::default() })
+}
+
+fn argo_with(given: Given) -> World {
+    let world = World::with(given);
     let mut api = api();
     let applications = resource("applications", "Application", &["app", "apps"]);
     let versions = vec![version("v1alpha1", vec![applications])];
@@ -155,13 +159,101 @@ fn a_cluster_without_either_is_said() {
     assert_eq!(why, "dev serves no Application.");
 }
 
-/// An agent isn't told that nothing deploys its checkout when nobody looked.
+/// Whose head is two commits past what is applied.
+fn worktree(top: &str) -> Worktree {
+    use overterm_kube_gitops::git;
+    let git = |words: Vec<String>| {
+        let of = |it: &str| it.repeat(40);
+        let has = |it: &str| words.iter().any(|word| word.contains(it));
+        Ok(match () {
+            () if words == git::refs() => "refs".into(),
+            () if words == git::branch() => "work\n".into(),
+            () if words == git::head() => of("b") + "\n",
+            () if has("--left-right") => "0\t2\n".into(),
+            () if has("0123456") => "0123456789abcdef".repeat(3)[..40].to_owned() + "\n",
+            () => return Err(format!("fatal: nothing of {words:?}")),
+        })
+    };
+    let remotes = "origin\thttps://git.acme.example/deploy.git (fetch)\n";
+    let stands = Stands::read(&git);
+    Worktree {
+        checkout: git::checkout(std::path::Path::new(top), remotes, "", Some("work")),
+        manifests: Manifests::default(),
+        stands,
+        unlisted: None,
+        git: Box::new(git),
+    }
+}
+
+/// `web`, which Argo CD says is its Application's.
+fn tracked() -> Value {
+    let metadata = json!({"name": "web", "namespace": "shop", "uid": "web",
+        "creationTimestamp": "2026-09-20T14:03:20Z",
+        "annotations": {"argocd.argoproj.io/tracking-id": "web:apps/Deployment:shop/web"}});
+    let columns = ["Name", "Ready", "Up-to-date", "Available", "Age"];
+    json!({"kind": "Table", "metadata": {"resourceVersion": "42"},
+        "columnDefinitions": overterm_kube_fake::table::definitions(&columns),
+        "rows": [{"cells": ["web", "1/1", "1", "1", "24h"],
+            "object": {"kind": "PartialObjectMetadata", "metadata": metadata}}]})
+}
+
 #[test]
-fn of_a_checkout_no_tool_knows_the_binding() {
+fn what_deploys_the_agents_own_checkout_is_told_with_how_far_it_got() {
+    let given = Given {
+        binding: Some(binding("dev", "shop")),
+        worktree: Some(worktree),
+        ..Given::default()
+    };
+    let world = argo_with(given);
+    world.says("/apis/apps/v1/namespaces/shop/deployments", tracked());
+    world.says("/apis/apps/v1/namespaces/shop/statefulsets", rows::table(&["Name"], &[]));
+    let mut its = application("web", "OutOfSync", "Healthy");
+    its["status"]["operationState"] = json!({"phase": "Succeeded",
+        "syncResult": {"revision": "0123456789abcdef".repeat(3)[..40]}});
+    let mut other = application("other", "Synced", "Healthy");
+    other["spec"]["source"]["repoURL"] = json!("https://git.acme.example/other.git");
+    let list = json!({"kind": "ApplicationList", "metadata": {}, "items": [its, other]});
+    world.says("/apis/argoproj.io/v1alpha1/applications", list);
+    let said = world.call("k8s_gitops", json!({"checkout": true}));
+    assert!(said.contains("What deploys this checkout (shop), bound to dev · shop:"), "{said}");
+    assert!(said.contains("\nApplication shop/web  Drift"), "{said}");
+    assert!(said.contains("this branch is 2 commits ahead"), "{said}");
+    assert!(!said.contains("other") && !said.contains("hunter2"), "{said}");
+    let said = world.call("k8s_gitops", json!({"checkout": true, "kind": "kustomization"}));
+    assert!(said.contains("Nothing was found that deploys this checkout."), "{said}");
+    let why = world.fails("k8s_gitops", json!({"checkout": true, "context": "prod"}));
+    assert!(why.contains("only on the checkout's own context, dev — not “prod”"), "{why}");
+}
+
+/// Of production nothing is listed across the cluster: that is a person's to press for.
+#[test]
+fn of_a_checkout_on_production_only_the_owners_are_asked_for() {
+    let given = Given {
+        binding: Some(binding("prod", "shop")),
+        worktree: Some(worktree),
+        ..Given::default()
+    };
+    let world = argo_with(given);
+    world.says("/apis/apps/v1/namespaces/shop/deployments", tracked());
+    world.says("/apis/apps/v1/namespaces/shop/statefulsets", rows::table(&["Name"], &[]));
+    let path = "/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/web";
+    let mut its = application("web", "Synced", "Healthy");
+    its["metadata"]["namespace"] = json!("argocd");
+    world.says(path, its);
+    let said = world.call("k8s_gitops", json!({"checkout": true}));
+    assert!(said.starts_with("PRODUCTION context prod"), "{said}");
+    assert!(said.contains("\nApplication argocd/web  Ready"), "{said}");
+    assert!(said.contains("Find What Deploys This"), "{said}");
+    let asked = world.asked();
+    let gitops: Vec<_> = asked.iter().filter(|it| it.contains("argoproj.io/v1")).collect();
+    assert!(gitops.iter().all(|it| it.contains("/applications/web")), "{asked:?}");
+}
+
+#[test]
+fn a_checkout_that_is_bound_to_nothing_is_said_to_be() {
     let world = World::new();
-    let said = world.trial.call("k8s_gitops", json!({"checkout": true}));
-    let said = said.unwrap_or_else(|why| why);
-    assert!(said.contains("isn't given to agents yet"), "{said}");
+    let why = world.fails("k8s_gitops", json!({"checkout": true}));
+    assert!(why.contains("it isn't bound to a context"), "{why}");
     assert_eq!(world.asked(), [""; 0]);
 }
 

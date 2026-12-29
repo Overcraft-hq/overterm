@@ -53,7 +53,7 @@ impl Overview {
             if let Some(node) = whole(&port["nodePort"]) {
                 let _ = write!(words, " · node port {node}");
             }
-            Item::new(text(&port["name"]).unwrap_or("port"), words).mono()
+            Item::new(text(&port["name"]).unwrap_or("port"), words).mono().port(port)
         };
         self.section_of("Ports", each(&spec["ports"]).map(port).collect());
         match selector(&spec["selector"]) {

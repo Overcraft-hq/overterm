@@ -1,5 +1,6 @@
 //! The switcher, over any tab.
 
+use overterm_kube_rows::export::Format;
 use overterm_window::About;
 
 use super::*;
@@ -107,7 +108,7 @@ fn a_terminal_goes_to_a_context_by_a_file_with_no_credential(cx: &mut TestAppCon
     stage.keys("enter");
     stage.until("it is opened", |it| it.host.typed.borrow().len() == 1);
     let typed = stage.host.typed.borrow()[0].clone();
-    let Typed::Kubeconfig { value, folder: None, kubectl: None, .. } = typed else {
+    let Typed::Kubeconfig { value, folder: None, does: None, .. } = typed else {
         panic!("{typed:?}")
     };
     let first = std::env::split_paths(&value).next().unwrap();
@@ -162,4 +163,61 @@ fn a_list_is_exported_only_where_one_is(cx: &mut TestAppContext) {
     run(&mut stage, "kubernetes.exportCSV");
     assert!(is_shown(&mut stage));
     assert_eq!(stage.says(), "There is nothing to export yet.");
+}
+
+#[gpui::test]
+fn rows_are_copied_as_a_table(cx: &mut TestAppContext) {
+    let mut stage = Stage::shown(cx);
+    stage.until("its pods are there", |it| !it.names().is_empty());
+    let copied = |stage: &mut Stage, format| {
+        stage.update(|it, _, cx| {
+            let id = it.row(0, |row, _| row.id().to_owned()).unwrap();
+            (id.as_ref().name.to_owned(), it.rows_as(format, &[id], cx).unwrap())
+        })
+    };
+    for (format, between) in [(Format::Tabs, '\t'), (Format::Commas, ',')] {
+        let (name, text) = copied(&mut stage, format);
+        let lines: Vec<_> = text.lines().collect();
+        assert_eq!(lines.len(), 2, "the titles and the one: {text}");
+        assert!(lines[1].split(between).any(|it| it == name), "{text}");
+    }
+}
+
+/// `⌘K` has what the row's menu has, of what is selected and only while the page shows.
+#[gpui::test]
+fn the_selected_rows_verbs_are_at_hand(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_pods("fake-dev", 2, cx);
+    let verbs = |stage: &mut Stage| stage.update(|it, _, cx| it.verbs_at_hand(cx));
+    let all = verbs(&mut stage);
+    let delete = all.iter().find(|it| &*it.title == "Delete…").expect("it is there");
+    assert_eq!(delete.detail.as_ref().unwrap(), "3 pods");
+    stage.cx.update(|window, cx| delete.run(window, cx));
+    stage.until("it asks", |it| it.question_of().is_some());
+    stage.update(|it, _, cx| it.set_shown(false, cx));
+    assert!(verbs(&mut stage).is_empty());
+    let mut stage = Stage::shown(cx);
+    stage.until("its pods are there", |it| !it.names().is_empty());
+    assert!(verbs(&mut stage).is_empty(), "nothing is selected");
+}
+
+#[gpui::test]
+fn its_places_are_in_the_list_of_everything_while_it_shows(cx: &mut TestAppContext) {
+    let mut stage = Stage::shown(cx);
+    stage.until("its pods", |it| it.names().len() == 2);
+    let places = |stage: &mut Stage| stage.update(|it, _, cx| it.places_at_hand(cx));
+    let all = places(&mut stage);
+    let of = |name: &str| all.iter().find(|it| &*it.title == name);
+    let pod = of("cart-7f9").expect("a row of its list");
+    assert!(pod.detail.as_ref().unwrap().contains("shop"));
+    assert!(of("fake-prod").unwrap().detail.as_ref().unwrap().contains("production"));
+    assert!(!all.iter().any(|it| it.title.starts_with("Terminal in")));
+    let kind = of("Go to Deployments").unwrap();
+    stage.cx.update(|window, cx| kind.run(window, cx));
+    stage.until("the kind", |it| it.names() == ["cart"]);
+    stage.cx.update(|window, cx| of("cart-7f9").unwrap().run(window, cx));
+    stage.until("the pod is chosen", |it| {
+        it.update(|it, _, _| it.target()).is_ok_and(|it| it[0].name == "cart-7f9")
+    });
+    stage.toggle();
+    assert!(places(&mut stage).is_empty(), "elsewhere they are in the way");
 }

@@ -37,5 +37,6 @@ pub(crate) fn confirmation(question: &Question, note: Option<&'static str>) -> C
         button: question.button.into(),
         is_destructive: question.is_destructive,
         refusal: None,
+        ticks: Vec::new(),
     }
 }

@@ -6,7 +6,7 @@ use std::convert::Infallible;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gpui::{App, AsyncWindowContext, Context, Entity, Focusable as _, Task, Window, prelude::*};
+use gpui::{App, AsyncApp, Context, Entity, Focusable as _, Task, Window, prelude::*};
 use jiff::{Timestamp, ZonedDateTime};
 use overterm_field::here;
 use overterm_masking::tokens::mask_tokens;
@@ -18,6 +18,7 @@ use overterm_window::{Corner, Selected, Workspace};
 
 use crate::book::Book;
 use crate::checkout::Checkout;
+use crate::hub::Notes;
 use crate::panel::{ChangesOpen, Shown};
 use crate::quick::{Choice, Quick, QuickEvent, To};
 
@@ -25,10 +26,12 @@ const NO_CHECKOUT: &str =
     "This tab isn’t in a git checkout: a branch’s note is for the branch a checkout is on.";
 
 /// The vault that something is put into.
-struct Place {
-    vault: Arc<Vault>,
+pub(crate) struct Place {
+    pub vault: Arc<Vault>,
     book: Entity<Book>,
     changes: ChangesOpen,
+    /// Where the branches' notes are read for the windows.
+    branches: Option<Entity<Book>>,
     /// None where the person wants no text from before kept.
     kept: Option<Kept>,
 }
@@ -36,14 +39,14 @@ struct Place {
 impl Place {
     /// In the text of a note that is open, for the person to save or undo; else in the
     /// file. The note isn't opened for it.
-    async fn put(
+    pub async fn put(
         &self,
         path: String,
         change: impl Fn(&str) -> String + Send + 'static,
-        cx: &mut AsyncWindowContext,
+        cx: &mut AsyncApp,
     ) -> Result<(), String> {
         let file = self.vault.root().join(&path);
-        if cx.update(|_, cx| (self.changes)(&file, &change, cx)).unwrap_or(false) {
+        if cx.update(|cx| (self.changes)(&file, &change, cx)) {
             return Ok(());
         }
         let (vault, kept) = (self.vault.clone(), self.kept.clone());
@@ -60,12 +63,19 @@ impl Place {
             Ok::<_, Problem>(())
         });
         let written = written.await.map_err(|why| why.to_string());
-        self.book.update(cx, |it, cx| it.read_again(cx));
+        self.read_again(cx);
         written
+    }
+
+    /// Something of it was written: what was done here is seen at once.
+    pub fn read_again(&self, cx: &mut AsyncApp) {
+        for book in std::iter::once(&self.book).chain(&self.branches) {
+            book.update(cx, |it, cx| it.read_again(cx));
+        }
     }
 }
 
-fn no_branch(top: &Path) -> String {
+pub(crate) fn no_branch(top: &Path) -> String {
     let name = top.file_name().unwrap_or_default().to_string_lossy();
     format!(
         "“{name}” isn’t on a branch — its HEAD is detached — so there is no branch to keep a note for."
@@ -74,7 +84,7 @@ fn no_branch(top: &Path) -> String {
 
 /// The branch's note, made the first time it is asked for. `shown`: its checkout as
 /// people write it. `template`: the vault's note that the settings name.
-fn branch_note(
+pub(crate) fn branch_note(
     vault: &Vault,
     on: &Checkout,
     shown: &str,
@@ -94,6 +104,24 @@ fn branch_note(
     vault.ensure(&path, text).map(|it| it.path).map_err(|why| why.to_string())
 }
 
+impl Notes {
+    /// The person's vault, to put something into; none until one is chosen.
+    pub(crate) fn place(
+        &self,
+        changes: ChangesOpen,
+        cx: &App,
+    ) -> Option<impl FnOnce() -> Place + use<>> {
+        let (book, branches) = (self.vault()?, self.branches());
+        let kept = self.wishes.keeps.then(|| self.kept());
+        let read = book.read(cx);
+        let (known, root) = (read.vault.clone(), read.root().to_owned());
+        Some(move || {
+            let vault = known.unwrap_or_else(|| Arc::new(Vault::new(root)));
+            Place { vault, book, branches, changes, kept }
+        })
+    }
+}
+
 impl Shown {
     /// Said where it is seen: in the panel, else in the window's corner.
     pub(crate) fn tell(&mut self, why: String, window: &Window, cx: &mut Context<Self>) {
@@ -107,24 +135,18 @@ impl Shown {
     }
 
     /// The person's vault; without one the panel says so, and offers one.
-    fn place(
+    pub(crate) fn place(
         &mut self,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<impl FnOnce() -> Place + use<>> {
-        let Some(book) = self.hub.read(cx).vault() else {
+        if self.hub.read(cx).vault().is_none() {
             if !self.is_shown() {
                 self.ask(window, cx, |it, window, cx| it.show_panel("notes", window, cx));
             }
             return None;
-        };
-        let (changes, kept) = (self.files.changes.clone(), self.kept(cx));
-        let read = book.read(cx);
-        let (known, root) = (read.vault.clone(), read.root().to_owned());
-        Some(move || {
-            let vault = known.unwrap_or_else(|| Arc::new(Vault::new(root)));
-            Place { vault, book, changes, kept }
-        })
+        }
+        self.hub.read(cx).place(self.files.changes.clone(), cx)
     }
 
     /// The checkout of the tab in front, which git is asked for, and how people write
@@ -248,7 +270,7 @@ impl Shown {
                 Ok::<PathBuf, String>(vault.root().join(path))
             });
             let made = made.await;
-            place.book.update(cx, |it, cx| it.read_again(cx));
+            place.read_again(cx);
             here::update(&this, cx, |this, window, cx| match made {
                 Ok(file) => this.open_file(file, window, cx),
                 Err(why) => this.tell(why, window, cx),

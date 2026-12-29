@@ -13,6 +13,7 @@ use overterm_notes::names;
 use overterm_notes::vault::Kind;
 use overterm_window::{ChromeTheme, Icon, button, icon, panel_header, push, tip};
 
+use crate::inside::Inside;
 use crate::panel::Shown;
 use crate::rows::Line;
 use crate::verbs::IN_ICLOUD;
@@ -438,6 +439,12 @@ impl Shown {
             .into_any_element()
     }
 
+    fn search_inside(&mut self, words: String, window: &Window, cx: &mut Context<Self>) {
+        let Some(inside) = self.book().map(Inside::of) else { return };
+        let searches = self.files.searches.clone();
+        self.ask(window, cx, move |it, window, cx| searches(it, inside, words, window, cx));
+    }
+
     fn no_vault(&self, cx: &mut Context<Self>) -> AnyElement {
         if !self.hub.read(cx).wishes.is_on {
             let words = "Notes are off in Settings ▸ Notes.".to_owned();
@@ -491,7 +498,16 @@ impl Shown {
         }
         let query = self.query(cx);
         if self.lines.is_empty() && !query.is_empty() {
-            return self.says(vec![(format!("No note is named “{query}”"), true)], None);
+            // The filter names notes; what they say is the window's search's.
+            let words = format!("Search Contents for “{}”", overterm_masking::excerpt(&query, 40));
+            let search = push(&words, false, &self.theme)
+                .debug_selector(|| "search contents".into())
+                .text_size(px(12.0))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.search_inside(query.clone(), window, cx);
+                }));
+            let words = vec![(format!("No note is named “{}”", self.query(cx)), true)];
+            return self.says(words, Some(search.into_any_element()));
         }
         let thumb = self.theme.idle;
         div()

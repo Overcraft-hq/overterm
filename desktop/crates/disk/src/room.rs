@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use gpui::{App, Context, Entity, Subscription, prelude::*};
 use overterm_disk::guard::Look;
-use overterm_disk::space::{Level, Line, notice};
+use overterm_disk::space::{Level, Line, Volume, notice};
 use overterm_window::{Corner, Workspace, windows};
 
 use crate::known;
@@ -31,7 +31,7 @@ pub(crate) struct Room {
     /// Whose disks count, by any window.
     checkouts: BTreeSet<PathBuf>,
     /// `None` until the app has it looked after.
-    low: Option<Low>,
+    pub(crate) low: Option<Low>,
     look: Option<Look>,
     hearing: Vec<Subscription>,
 }
@@ -61,7 +61,10 @@ impl Reads {
         self.room.update(cx, |it, _| it.low = Some(low));
         if is_first {
             let (reads, room) = (self.clone(), self.room.downgrade());
-            let hears = cx.observe(&self.news, move |_, cx| reads.say_low(cx));
+            let hears = cx.observe(&self.news, move |_, cx| {
+                reads.unmark(cx);
+                reads.say_low(cx);
+            });
             let reads = self.clone();
             let opens = cx.observe_new::<Workspace>(move |_, window, cx| {
                 let Some(window) = window else { return };
@@ -83,6 +86,15 @@ impl Reads {
         self.look_after(cx);
     }
 
+    /// The disk that the home is on as it was read last, and whether it is almost full.
+    /// `None` while nobody looks after the disks.
+    pub fn home(&self) -> Option<(Volume, bool)> {
+        let line = self.guard.line()?;
+        let volume = self.guard.volumes().into_iter().next()?;
+        let is_low = line.level(volume.space.available) != Level::Enough;
+        Some((volume, is_low))
+    }
+
     /// While there is a window, and Disk is on.
     fn look_after(&self, cx: &mut App) {
         let line = self.room.read(cx).low.and_then(|it| it.line);
@@ -90,10 +102,11 @@ impl Reads {
             let look = self.room.update(cx, |it, _| it.look.take());
             if self.room.read(cx).low.is_some_and(|it| it.line.is_none()) {
                 self.guard.set(None, Vec::new());
+                self.unmark(cx);
             }
             return drop(look);
         };
-        let tops = known::tabs(cx).all.into_iter().map(|it| it.top);
+        let tops = known::tabs(&self.sampler.context(), cx).all.into_iter().map(|it| it.top);
         self.minds(line, tops, cx);
         let guard = self.guard.clone();
         self.room.update(cx, |it, _| {

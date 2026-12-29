@@ -112,6 +112,7 @@ impl Entry {
             RowKind::Tab | RowKind::Agent => Group::Tab,
             RowKind::Task | RowKind::Checkout => Group::Worktree,
             RowKind::Port => Group::Activity,
+            RowKind::Cluster => Group::Kubernetes,
             RowKind::Snippet => Group::Snippet,
         };
         let done = row.clone();

@@ -65,7 +65,7 @@ impl Stage {
         stage
     }
 
-    fn asks(&mut self) -> Option<Confirmation> {
+    pub fn asks(&mut self) -> Option<Confirmation> {
         let window = self.window;
         window.update(&mut self.cx, |it, _, cx| it.confirmation(cx).cloned()).unwrap()
     }
@@ -78,19 +78,19 @@ impl Stage {
     }
 
     /// Everything that wasn't a GET, but for the reviews.
-    fn sent(&self) -> Vec<Asked> {
+    pub fn sent(&self) -> Vec<Asked> {
         let all = self.fake.requests();
         all.into_iter().filter(|it| it.method != "GET" && it.method != "POST").collect()
     }
 
     /// Waits until nothing is under way, and gives what is said of it.
-    fn ends(&mut self) -> String {
+    pub fn ends(&mut self) -> String {
         self.until("it is over", |it| it.update(|it, _, _| it.changing.is_none()));
         self.says()
     }
 
     /// Time goes on, and nothing comes.
-    fn rests(&mut self) {
+    pub fn rests(&mut self) {
         for _ in 0..20 {
             self.cx.executor().advance_clock(Duration::from_millis(100));
             self.cx.run_until_parked();
@@ -361,8 +361,8 @@ fn it_is_done_to_one_object_that_has_it(cx: &mut TestAppContext) {
     stage.fake.list(DEPLOYMENTS, |it| it.put("shop", "till", "Running"));
     stage.until("another", |it| it.names().len() == 2);
     stage.keys("shift-down");
-    stage.types("r");
-    assert_eq!(stage.says(), "Several are selected: restart is for one at a time.");
+    stage.types("p");
+    assert_eq!(stage.says(), "Several are selected: pause is for one at a time.");
     stage.update(|it, _, cx| it.show_kind("pods", cx));
     stage.until("its pods", |it| it.names().len() == 2);
     stage.types("r");
@@ -664,7 +664,7 @@ pub fn is_there(fake: &Fake, path: &str, namespace: &str, name: &str, more: &str
 impl Stage {
     /// On `context`, with every pod there is selected: `many` of `shop`, and one of
     /// `payments`.
-    fn on_pods(context: &str, many: usize, cx: &mut TestAppContext) -> Self {
+    pub fn on_pods(context: &str, many: usize, cx: &mut TestAppContext) -> Self {
         let mut stage = Self::on_cart(context, cx);
         for at in 2..many {
             let name = format!("p{at}");
@@ -786,6 +786,62 @@ fn those_that_werent_deleted_are_said_with_why(cx: &mut TestAppContext) {
     assert_eq!(left(&mut stage), 4);
     stage.keys("escape");
     assert_eq!(left(&mut stage), 0);
+}
+
+/// On `context`, with the deployments `shop/cart` and `shop/till` selected.
+fn on_two(context: &str, cx: &mut TestAppContext) -> Stage {
+    let mut stage = Stage::on_cart(context, cx);
+    stage.fake.list(DEPLOYMENTS, |it| it.put("shop", "till", "Running"));
+    is_there(&stage.fake, TILL, "shop", "till", "");
+    stage.fake.takes("PATCH", TILL, |_| Some(Reply::json(200, "{}")));
+    stage.until("another", |it| it.names().len() == 2);
+    stage.keys("shift-down");
+    stage
+}
+
+const TILL: &str = "/apis/apps/v1/namespaces/shop/deployments/till";
+
+#[gpui::test]
+fn several_are_restarted_after_one_question_that_names_each(cx: &mut TestAppContext) {
+    let mut stage = on_two("fake-dev", cx);
+    let asks = stage.question("r");
+    let title = "Restart the rollouts of 2 deployments?";
+    assert_eq!((&*asks.title, &*asks.button), (title, "Restart 2"));
+    assert!(!asks.is_grave && !asks.is_destructive && asks.typed.is_none());
+    assert_eq!(asks.lines[1..3], ["  shop/cart", "  shop/till"]);
+    let equals =
+        "Equals: kubectl --context fake-dev -n shop rollout restart deploy/cart deploy/till";
+    assert_eq!(asks.lines.last().unwrap(), equals);
+    stage.keys("escape");
+    assert!(stage.sent().is_empty());
+    let no = "{\"kind\": \"Status\", \"message\": \"no such role\"}";
+    stage.fake.takes("PATCH", TILL, move |_| Some(Reply::json(403, no)));
+    stage.question("r");
+    stage.keys("enter");
+    let why = "fake-dev refused it — you may not restart deployment shop/till: no such role";
+    assert_eq!(stage.ends(), format!("Restarted 1 of 2 deployments in fake-dev.\n{why}"));
+    let sent = stage.sent();
+    assert_eq!(sent.len(), 2);
+    for (sent, uid) in sent.iter().zip(["u-1", "u-till"]) {
+        assert!(String::from_utf8_lossy(&sent.body).contains(&format!("\"uid\":\"{uid}\"")));
+    }
+}
+
+/// One alone asks for no name there; their number shows that all of them were meant.
+#[gpui::test]
+fn several_restarted_on_production_want_their_number(cx: &mut TestAppContext) {
+    let mut stage = on_two("fake-prod", cx);
+    let asks = stage.question("r");
+    assert_eq!((asks.is_grave, asks.typed.as_deref()), (true, Some("2")));
+    stage.types("1");
+    stage.keys("enter");
+    stage.rests();
+    assert!(stage.asks().is_some() && stage.sent().is_empty());
+    stage.keys("backspace");
+    stage.types("2");
+    stage.keys("enter");
+    assert_eq!(stage.ends(), "Restarted 2 deployments in fake-prod.");
+    assert_eq!(stage.sent().len(), 2);
 }
 
 /// The one under way is heard of by nobody; those behind it stay.

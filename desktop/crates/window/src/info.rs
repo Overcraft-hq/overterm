@@ -8,7 +8,7 @@ use gpui::{
     AnyElement, AnyView, App, Context, Entity, FocusHandle, IntoElement as _, KeyDownEvent,
     MouseDownEvent, Subscription, Window, prelude::*, px,
 };
-use overterm_layout::{PaneId, TabId};
+use overterm_layout::{PaneId, Tab, TabId};
 use overterm_terminal::TerminalPane;
 
 use crate::popover::{below, panel};
@@ -57,6 +57,13 @@ impl Workspace {
         let tabs = self.tabs.iter().chain(self.tabs.closing().iter().map(|it| &it.tab));
         let panes = tabs.flat_map(|tab| tab.panes.leaves().into_iter().map(|pane| (tab.id, pane)));
         panes.filter_map(|(tab, pane)| Some((tab, self.panes.get(&pane)?.terminal()?)))
+    }
+
+    /// Those of one tab, the focused one first.
+    pub fn terminals_in(&self, tab: &Tab) -> Vec<&Entity<TerminalPane>> {
+        let others = tab.panes.leaves().into_iter().filter(|it| *it != tab.focused);
+        let panes = std::iter::once(tab.focused).chain(others);
+        panes.filter_map(|it| self.panes.get(&it)?.terminal()).collect()
     }
 
     /// The folder that a terminal of this window is in, as its shell said last.

@@ -2,7 +2,10 @@
 //! with a made-up agent.
 
 mod asked;
+mod cluster;
 mod earlier;
+mod ports;
+mod saved;
 mod shown;
 mod why;
 
@@ -288,6 +291,25 @@ fn from_the_sheet_to_the_agents_first_line(cx: &mut TestAppContext) {
     // repository's.
     let kept = rig.editing.began.files(|it| it.setups.of(&task.repository));
     assert_eq!(kept.command, setup);
+}
+
+/// The vault's note of the branch, by the repository the sheet is for.
+#[gpui::test]
+fn the_sheet_offers_what_the_branchs_note_says(cx: &mut TestAppContext) {
+    let rig = Rig::new(cx);
+    let vault = rig.home.join("vault");
+    std::fs::create_dir_all(vault.join("Branches/shop")).unwrap();
+    std::fs::write(vault.join("Branches/shop/fix-tax.md"), "# fix/tax\n\nRound half up.\n")
+        .unwrap();
+    rig.editing.notes.update(cx, |it, cx| it.choose(&vault, cx));
+    cx.run_until_parked();
+    rig.inside(cx).dispatch_action(NewTaskCommand);
+    until(cx, "the sheet", |cx| rig.reads(cx, Workspace::has_sheet));
+    rig.inside(cx).simulate_input("fix/tax");
+    until(cx, "it is offered", |cx| {
+        cx.executor().advance_clock(Duration::from_millis(100));
+        rig.inside(cx).debug_bounds("from the note").is_some()
+    });
 }
 
 /// A setup that failed starts nothing by itself.

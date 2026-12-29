@@ -136,9 +136,8 @@ fn from_top(path: &str) -> Option<String> {
     Some(names.join("/"))
 }
 
-/// What the server lists. `may_move`: this system's
-/// [`Cleaner`](crate::cleaner::Cleaner) isn't off.
-pub fn list(may_move: bool) -> Vec<Value> {
+/// What the server lists.
+pub fn list() -> Vec<Value> {
     let trash = Os::HERE.trash();
     let tool = |name: &str, description: String, properties: Value, required: &[&str]| {
         json!({
@@ -147,7 +146,7 @@ pub fn list(may_move: bool) -> Vec<Value> {
             "inputSchema": {"type": "object", "properties": properties, "required": required},
         })
     };
-    let mut tools = vec![
+    vec![
         tool(
             "disk_free",
             "How much room the volume your checkout is on has: available, total, about how much is \
@@ -186,9 +185,7 @@ pub fn list(may_move: bool) -> Vec<Value> {
             json!({}),
             &[],
         ),
-    ];
-    if may_move {
-        tools.push(tool(
+        tool(
             "disk_trash",
             format!(
                 "Ask the person to move folders of your own checkout to the {trash} — Build output \
@@ -210,28 +207,19 @@ pub fn list(may_move: bool) -> Vec<Value> {
                 },
             }),
             &["paths"],
-        ));
-    }
-    tools
+        ),
+    ]
 }
 
 /// What the server tells every agent of them.
-pub fn instructions(may_move: bool) -> String {
-    let asked = if may_move {
-        format!(
-            "disk_trash asks the person to move your checkout’s build output to the {}, through \
-             Disk’s checks; or ",
-            Os::HERE.trash()
-        )
-    } else {
-        String::new()
-    };
+pub fn instructions() -> String {
+    let trash = Os::HERE.trash();
     format!(
         "Disk use (Overterm’s Disk): when a build, an install or a write fails with \"No space \
          left on device\" (ENOSPC, errno 28), ask disk_free for the room left on your checkout’s \
          volume, then disk_checkout for what in your own checkout takes it — by class, each folder \
          with what brings it back (a build, an install) — and disk_worktrees for your repository’s \
-         worktrees by size. Never delete to make room on your own: {asked}tell the person what is \
+         worktrees by size. Never delete to make room on your own: disk_trash asks the person to move your checkout’s build output to the {trash}, through Disk’s checks; or tell the person what is \
          big and how it comes back, and they free it on the Disk page. Don’t retry a failing build \
          in a loop while the disk is full."
     )

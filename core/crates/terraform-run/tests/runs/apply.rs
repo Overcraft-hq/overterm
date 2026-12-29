@@ -192,11 +192,15 @@ impl Office {
         launcher.unwrap()
     }
 
-    /// Which process terraform is, as its launcher has written it down.
+    /// Which process terraform is, once its launcher has written it down: that may be a
+    /// moment after terraform runs.
     fn began(&self) -> ProcessId {
-        let mut names = self.names().into_iter();
-        let began = names.find(|name| name.ends_with(".began")).unwrap();
-        fs::read_to_string(self.kept().join(began)).unwrap().trim().parse().unwrap()
+        let read = || {
+            let began = self.names().into_iter().find(|name| name.ends_with(".began"))?;
+            fs::read_to_string(self.kept().join(began)).ok()?.trim().parse().ok()
+        };
+        eventually("it is written down which process terraform is", || read().is_some());
+        read().unwrap()
     }
 
     /// Its launcher alone, and not terraform.
@@ -1940,6 +1944,16 @@ mod unix {
     /// The launcher is held up as it looks who is left: nobody hears a stop then.
     #[test]
     fn a_stop_after_the_end_is_no_stop() {
+        stops_after_the_end(false);
+    }
+
+    /// The same when it has written the end down, and is about to go.
+    #[test]
+    fn a_stop_after_the_outcome_is_no_stop() {
+        stops_after_the_end(true);
+    }
+
+    fn stops_after_the_end(is_written_down: bool) {
         let office = Office::new();
         office.waits(&halted(), "1");
         let run = office.applied();
@@ -1955,6 +1969,12 @@ mod unix {
         signal("-STOP");
         office.go();
         eventually("terraform has ended", || !terraform.is_running());
+        if is_written_down {
+            let began = office.names().into_iter().find(|name| name.ends_with(".began")).unwrap();
+            let outcome = office.kept().join(began.strip_suffix(".began").unwrap());
+            fs::write(outcome, "code 1\n").unwrap();
+            fs::remove_file(office.kept().join(began)).unwrap();
+        }
         std::thread::scope(|scope| {
             let stops = scope.spawn(|| run.stop());
             std::thread::sleep(Duration::from_millis(300));

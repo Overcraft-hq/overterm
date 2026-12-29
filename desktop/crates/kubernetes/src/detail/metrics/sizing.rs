@@ -13,8 +13,10 @@ use gpui::{
     relative,
 };
 use overterm_agents::shown::line;
+use overterm_kube::change::{Act, Suggested};
 use overterm_kube_charts::sizing::{
-    ADVICE, Card, Measure, Order, Sized, csv, manifest, name, suggestions, too_much,
+    ADVICE, Card, Measure, Order, Sized, Suggestion, cpu_quantity, csv, manifest, memory_quantity,
+    name, suggestions, too_much,
 };
 use overterm_kube_detail::object::Link;
 use overterm_kube_metrics::objects::Container;
@@ -35,6 +37,10 @@ use crate::page::Page;
 const ROWS: usize = 200;
 const HELP: &str = "What its containers should ask for, by seven days of usage: read from \
      Prometheus once, now";
+
+const RESIZES: &str = "Resize in Place… with the suggestion typed in: checked, then asked about";
+const ONE_POD: &str = "In place resizes one pod: open one of its pods' Metrics for that, and \
+     write what is suggested into the template for the rest";
 
 const WRITES: &str = "An agent is told to write them into the manifests that name it, after \
      you have seen what it is told. Nothing goes to the cluster. In";
@@ -185,6 +191,11 @@ impl Page {
             let head = head.child(caption("Sizing", theme)).child(div().flex_1()).child(hide);
             return Some(place.child(head).child(words).into_any_element());
         };
+        let resizes = {
+            let is_any = !matches!(charts.facts(), Some(Facts::Namespace(_)));
+            let all = suggestions(reading, charts.containers());
+            (is_any && !all.is_empty()).then(|| self.resizes_to(&all, cx))
+        };
         let copies = |words: &'static str, help: &'static str, text: Option<String>| {
             let text = text.filter(|it| !it.is_empty())?;
             let button = press(words, false, theme).tooltip(tip(help, theme));
@@ -233,6 +244,7 @@ impl Page {
             .child(caption(title, theme))
             .child(div().flex_1())
             .children(yaml)
+            .children(resizes.flatten())
             .children(writes)
             .children(queries)
             .child(again)
@@ -269,6 +281,32 @@ impl Page {
             place = place.child(note(ADVICE, theme));
         }
         Some(place.into_any_element())
+    }
+
+    /// Resize…: the pod's own card with what is suggested typed in, which asks as ever.
+    fn resizes_to(&self, all: &[Suggestion], cx: &mut Cx<Self>) -> Option<AnyElement> {
+        let place = self.opened_detail()?.place.clone();
+        let why = match place.is_pod() {
+            true => self.why_not(Act::Resize, std::slice::from_ref(&place), cx),
+            false => Some(ONE_POD.to_owned()),
+        };
+        let is_offered = why.is_none();
+        let suggested = all.iter().map(|it| Suggested {
+            container: it.container.clone(),
+            cpu: it.cpu.map(cpu_quantity),
+            memory: it.memory.map(memory_quantity),
+        });
+        let suggested: Vec<_> = suggested.collect();
+        let button = press("Resize…", false, &self.theme)
+            .tooltip(tip(why.unwrap_or_else(|| RESIZES.into()), &self.theme))
+            .when(!is_offered, |it| it.opacity(0.45).cursor_default())
+            .when(is_offered, |it| {
+                it.on_click(cx.listener(move |this, _, window, cx| {
+                    let (places, suggested) = (vec![place.clone()], suggested.clone());
+                    this.open_resize_of(places, suggested, window, cx);
+                }))
+            });
+        Some(button.into_any_element())
     }
 
     fn sized_drawn(&self, of: &Sized) -> Div {

@@ -12,12 +12,14 @@
 //! - **Into a container** is a change of it: its context has to be writable, and a person says
 //!   yes to each.
 
+mod packs;
 mod writes;
 
 use std::time::Duration;
 
 use serde_json::Value;
 
+pub use packs::Packed;
 pub use writes::{Copied, To, fits_here};
 pub(crate) use writes::{Folder, OneFile};
 
@@ -41,6 +43,7 @@ const HELD: i32 = 43;
 const IS_THERE: i32 = 44;
 const CUT_SHORT: i32 = 45;
 const IS_FOLDER: i32 = 46;
+const NO_TAR: i32 = 47;
 
 /// Its kind, its size and its name, each entry with a NUL behind it: a name may have any
 /// other character. `more` where there are others.
@@ -97,6 +100,24 @@ s=$(wc -c < "$t")
 [ "$((s))" -eq "$3" ] || { rm -f -- "$t"; exit 45; }
 if [ "$4" != replaces ] && { [ -e "./$2" ] || [ -L "./$2" ]; }; then rm -f -- "$t"; exit 44; fi
 mv -f -- "$t" "./$2" || { rm -f -- "$t"; exit 1; }"#;
+/// The same of a folder that comes as a tar: whole, counted, and unpacked beside its place.
+/// Never into one that is there.
+const PUT_FOLDER: &str = r#"cd -- "$1" 2>/dev/null || exit 41
+if [ -e "./$2" ] || [ -L "./$2" ]; then exit 44; fi
+command -v tar >/dev/null 2>&1 || exit 47
+t="./.overterm-$$"
+set -C
+exec 3> "$t" || exit 1
+set +C
+cat >&3 || { rm -f -- "$t"; exit 1; }
+exec 3>&-
+s=$(wc -c < "$t")
+[ "$((s))" -eq "$3" ] || { rm -f -- "$t"; exit 45; }
+mkdir "$t.d" || { rm -f -- "$t"; exit 1; }
+tar -xf "$t" -C "$t.d" || { rm -rf -- "$t" "$t.d"; exit 1; }
+rm -f -- "$t"
+if [ -e "./$2" ] || [ -L "./$2" ]; then rm -rf -- "$t.d"; exit 44; fi
+mv -- "$t.d" "./$2" || { rm -rf -- "$t.d"; exit 1; }"#;
 
 /// A container, as its pod says it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -174,8 +195,22 @@ pub(crate) fn lists() -> &'static str {
     LIST
 }
 
-pub(crate) fn puts() -> &'static str {
-    PUT
+/// What goes into a container under a name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Puts {
+    New,
+    /// The person was told that a file has the name.
+    Replaces,
+    /// A folder, as a tar of what is in it. None of its name may be there.
+    Folder,
+}
+
+pub(crate) fn puts(what: Puts) -> (&'static str, &'static str) {
+    match what {
+        Puts::New => (PUT, "new"),
+        Puts::Replaces => (PUT, "replaces"),
+        Puts::Folder => (PUT_FOLDER, "folder"),
+    }
 }
 
 pub(crate) fn takes(is_folder: bool) -> String {
@@ -202,6 +237,7 @@ pub(crate) fn why(ended: &Ended, what: &str) -> Option<String> {
         ),
         IS_THERE => format!("There is a {what} by now, and it wasn't replaced."),
         CUT_SHORT => format!("Not all of {what} arrived, so nothing was changed."),
+        NO_TAR => "This image has no tar, so only single files can be copied into it.".into(),
         IS_FOLDER => format!("{what} is a folder."),
         _ if no_shell.iter().any(|it| lower.contains(it)) => {
             "This image has no shell (sh), so nobody can look into its folders from here.".into()

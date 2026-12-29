@@ -9,11 +9,11 @@ use crate::{Agents, Clusters};
 
 impl Agents {
     pub(crate) fn contexts(&self, call: &Call) -> Result<String, ToolError> {
-        let (clusters, binding) = self.clusters(call)?;
+        let clusters = self.clusters(call)?;
         if clusters.contexts.is_empty() {
             return Ok(finished(&clusters.none()));
         }
-        let usual = clusters.usual(binding.as_ref());
+        let usual = clusters.usual();
         let first = match usual {
             Some(_) => {
                 "The kubeconfig's contexts (* the one the tools use unless told another). Agents \
@@ -27,7 +27,7 @@ impl Agents {
         let mut lines = vec![first.to_owned()];
         for context in &clusters.contexts {
             let is_usual = usual == Some(&*context.name);
-            let scope = clusters.scope_of(context, binding.as_ref());
+            let scope = clusters.scope_of(context);
             let names: Vec<_> = scope.names().collect();
             let names = if scope.is_all() { "all namespaces".into() } else { names.join(", ") };
             lines.push(line(&clusters, context, is_usual, &names));

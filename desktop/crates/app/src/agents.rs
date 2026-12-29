@@ -19,7 +19,7 @@ mod walls;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use futures::StreamExt as _;
@@ -244,6 +244,7 @@ pub struct Given<'a> {
     pub activity: &'a overterm_activity_page::Reads,
     pub clusters: Asker,
     pub docker: &'a Entity<overterm_docker_page::Docker>,
+    pub reserved: &'a crate::tasks::Reserved,
     pub databases: &'a Entity<overterm_database_page::Databases>,
     pub apis: &'a Entity<overterm_api_page::Apis>,
 }
@@ -286,11 +287,11 @@ fn features(
             .feature(move || set.set().has_terraform),
         overterm_browser_column::feature(asks.browsing, move || browser.set().browser.clone()),
         overterm_docker_page::agent_feature(asks.docker, move || docking.set().docker, checkout),
+        clusters::feature(known, launch, given.clusters.clone()),
         overterm_database_page::agent_feature(asks.databases, move || databasing.set().databases),
         overterm_api_page::agent_feature(asks.api, move || apiing.set().api, api_checkout),
-        clusters::feature(known, given.clusters.clone()),
         notes(known, launch, asks.drawer),
-        computer::activity(known, given.activity, platform, cx),
+        computer::activity(known, given.activity, given.reserved, platform, cx),
         computer::disk(known, disk, given.activity.sampler(cx), platform),
     ];
     features.extend(simulator);
@@ -353,7 +354,7 @@ struct Shown {
 /// One for the app.
 pub struct Agents {
     /// None: it couldn't be started, or the app has ended.
-    bridge: Option<Bridge>,
+    bridge: Option<Arc<Bridge>>,
     folder: Option<PathBuf>,
     known: Arc<Known>,
     /// The panes by their terminals.
@@ -456,7 +457,7 @@ impl Agents {
         let panes = given.panes.clone();
         let prompts = Prompts::new(cx);
         cx.new(|cx| Self {
-            bridge: bridge.ok(),
+            bridge: bridge.ok().map(Arc::new),
             folder,
             known,
             names: HashMap::new(),
@@ -514,6 +515,11 @@ impl Agents {
         }
     }
 
+    /// Where agents reach the app. It ends with this, whoever else knows it.
+    pub fn bridge(&self) -> Weak<Bridge> {
+        self.bridge.as_ref().map(Arc::downgrade).unwrap_or_default()
+    }
+
     pub fn prompts(&self) -> &Entity<Prompts> {
         &self.prompts
     }
@@ -524,7 +530,7 @@ impl Agents {
         if before == set {
             return;
         }
-        if let Some(Err(error)) = self.bridge.as_ref().map(Bridge::update) {
+        if let Some(Err(error)) = self.bridge.as_ref().map(|it| it.update()) {
             eprintln!("overterm: no tools for agents: {error}");
         }
     }
@@ -682,7 +688,7 @@ impl Agents {
 
     fn show(&mut self, places: &HashMap<Arc<str>, (PaneId, ChromeTheme)>, cx: &mut Context<Self>) {
         let mut waiting: HashMap<Arc<str>, (Request, usize)> = HashMap::new();
-        for request in self.bridge.as_ref().map(Bridge::questions).unwrap_or_default() {
+        for request in self.bridge.as_ref().map(|it| it.questions()).unwrap_or_default() {
             let first = waiting.entry(request.pane.as_str().into());
             first.and_modify(|(_, behind)| *behind += 1).or_insert((request, 0));
         }

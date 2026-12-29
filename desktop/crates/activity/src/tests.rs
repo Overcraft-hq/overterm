@@ -1,20 +1,21 @@
 //! The page over a made-up computer.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AppContext as _, Entity, EntityId, Modifiers, MouseButton, TestAppContext, VisualTestContext,
-    WeakEntity, point, px, size,
+    AppContext as _, Entity, EntityId, Modifiers, MouseButton, Task, TestAppContext,
+    VisualTestContext, WeakEntity, point, px, size,
 };
 use overterm_activity::context::{Context, Pane, Tab, TabId, Title};
 use overterm_activity::list::{Grouping, Item, Scope};
 use overterm_activity::made::{Bullets, Computer, Program};
 use overterm_activity::meters::{Core, Counters};
 use overterm_activity::page::{Section, Summary, thousands};
+use overterm_activity::ports::{Container, PortOwner};
 use overterm_activity::process::{Id, Os};
 use overterm_activity::sampler::Sampler;
 use overterm_activity::signals::{Signals, Started};
@@ -25,7 +26,7 @@ use overterm_platform::{App, Platform};
 use overterm_terminal::TerminalPane;
 use overterm_window::{ChromeTheme, Tone, Workspace};
 
-use crate::hands::Hands;
+use crate::hands::{Hands, Room};
 use crate::head::{counts, why_empty};
 use crate::holding::Holding;
 use crate::keys::KEYS;
@@ -45,6 +46,7 @@ mod ended;
 mod errands;
 mod filters;
 mod leading;
+mod leaving;
 mod left;
 mod left_behind;
 mod links;
@@ -113,6 +115,9 @@ pub fn computer() -> (Computer, Context) {
     (computer, context)
 }
 
+/// Each with the tab it is of.
+type Addresses = Rc<RefCell<Vec<(String, Option<TabId>)>>>;
+
 /// The app's side of a verb: a made-up computer's signals, and what was typed.
 #[derive(Clone)]
 pub struct Made {
@@ -122,6 +127,15 @@ pub struct Made {
     pub typed: Rc<RefCell<Vec<(String, bool)>>>,
     /// The forwards, by their processes.
     pub stopped: Rc<RefCell<Vec<u32>>>,
+    pub containers: Rc<RefCell<Vec<Container>>>,
+    /// Whether they are followed, and their use.
+    pub follows: Rc<Cell<(bool, bool)>>,
+    /// The addresses that weren't for the default browser, and those of requests.
+    pub opened: Addresses,
+    pub requests: Addresses,
+    pub room: Rc<RefCell<Option<Room>>>,
+    pub led_to_disk: Rc<Cell<usize>>,
+    pub reserved: Rc<RefCell<Option<String>>>,
 }
 
 impl Made {
@@ -131,6 +145,13 @@ impl Made {
             tags: Rc::default(),
             typed: Rc::default(),
             stopped: Rc::default(),
+            containers: Rc::default(),
+            follows: Rc::default(),
+            opened: Rc::default(),
+            requests: Rc::default(),
+            room: Rc::default(),
+            led_to_disk: Rc::default(),
+            reserved: Rc::default(),
         }
     }
 
@@ -164,6 +185,58 @@ impl Hands for Made {
     fn stop_forward(&self, pid: u32, _: &mut gpui::App) -> bool {
         self.stopped.borrow_mut().push(pid);
         true
+    }
+
+    fn containers(&self, _: &gpui::App) -> Vec<Container> {
+        self.containers.borrow().clone()
+    }
+
+    fn follow_containers(&self, _: EntityId, is_shown: bool, reads_use: bool, _: &mut gpui::App) {
+        self.follows.set((is_shown, reads_use));
+    }
+
+    fn may_stop_container(&self, name: &str, _: &gpui::App) -> Result<Option<String>, String> {
+        match name {
+            "kept" => Err("prod is read-only".to_owned()),
+            _ => Ok(Some("PRODUCTION prod".to_owned())),
+        }
+    }
+
+    fn stop_container(&self, name: &str, _: &mut gpui::App) -> Task<Result<(), String>> {
+        self.containers.borrow_mut().retain(|it| it.name != name);
+        Task::ready(Ok(()))
+    }
+
+    fn disconnect(&self, pid: u32, _: &mut gpui::App) -> Result<(), String> {
+        self.stopped.borrow_mut().push(pid);
+        Ok(())
+    }
+
+    fn show_owner(&self, _: &PortOwner, _: &mut gpui::Window, _: &mut gpui::App) {}
+
+    fn open(&self, url: &str, tab: Option<TabId>, cx: &mut gpui::App) {
+        self.opened.borrow_mut().push((url.to_owned(), tab));
+        cx.open_url(url);
+    }
+
+    fn has_requests(&self, _: &gpui::App) -> bool {
+        true
+    }
+
+    fn request(&self, url: &str, tab: Option<TabId>, _: &mut gpui::App) {
+        self.requests.borrow_mut().push((url.to_owned(), tab));
+    }
+
+    fn room(&self, _: &gpui::App) -> Option<Room> {
+        self.room.borrow().clone()
+    }
+
+    fn reserved_ports(&self, _: &gpui::App) -> Option<String> {
+        self.reserved.borrow().clone()
+    }
+
+    fn show_disk(&self, _: &mut gpui::Window, _: &mut gpui::App) {
+        self.led_to_disk.set(self.led_to_disk.get() + 1);
     }
 }
 

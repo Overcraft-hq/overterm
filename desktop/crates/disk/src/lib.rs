@@ -17,6 +17,7 @@
 //! | `doing` | what goes, from the key to the end: looked at, asked, looked at again |
 //! | `links` | from another view to what it is about here |
 //! | `room` | how full the disks are, looked after while there is a window |
+//! | `full` | a command that failed for want of room, said on its tab and in its pane |
 //! | `agents` | the same disk for agents that ask about it |
 //! | `hands` | what the page needs of the app to do something |
 //! | `making` | what was read made into rows, away from the interface |
@@ -31,6 +32,7 @@ mod around;
 mod compared;
 mod doing;
 mod folders;
+mod full;
 mod grown;
 mod hands;
 mod head;
@@ -52,6 +54,7 @@ mod tests;
 mod volume;
 
 pub use around::Docker;
+pub use full::Full;
 pub use hands::Hands;
 pub use links::{Link, show};
 pub use page::Wishes;

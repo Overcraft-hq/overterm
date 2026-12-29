@@ -2,7 +2,7 @@
 //! test's own. Which system it may be done on is the core's to say.
 
 use std::cell::{Cell, RefCell};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use ghostty_config::Action;
@@ -114,11 +114,17 @@ impl Host for Scripted {
     fn perform(&self, _: &Action, _: &Workspace, _: &mut gpui::App) {}
 }
 
+/// A file in npm's cache, which on Windows is where `LOCALAPPDATA` says.
+fn in_npms(home: &Home) -> PathBuf {
+    let local = home.platform.environment().get("LOCALAPPDATA").map(PathBuf::from);
+    let cache = local.map_or_else(|| home.path(".npm"), |it| it.join("npm-cache"));
+    cache.join("_cacache").join("one")
+}
+
 struct Desk<'a> {
     stage: Stage<'a>,
     window: WindowHandle<Workspace>,
     hand: Hand,
-    #[cfg(target_os = "macos")]
     told: Told,
 }
 
@@ -129,7 +135,9 @@ fn desk(cx: &mut TestAppContext) -> Desk<'_> {
 
 fn desk_where(is_production: Production, cx: &mut TestAppContext) -> Desk<'_> {
     let home = Home::new();
-    home.write(".npm/_cacache/content/one", &[3; 400_000]);
+    let npm = in_npms(&home);
+    std::fs::create_dir_all(npm.parent().unwrap()).unwrap();
+    std::fs::write(npm, [3; 400_000]).unwrap();
     home.write(".gradle/caches/one", &[3; 700_000]);
     let tabs = Tabs { all: vec![home.tab("web", "code/shop", "main")], is_waiting: false };
     let tabs = (tabs, Some(home.path("code/shop")));
@@ -152,13 +160,7 @@ fn desk_where(is_production: Production, cx: &mut TestAppContext) -> Desk<'_> {
     let mut stage = Stage { page, home, cx };
     stage.press(if cfg!(target_os = "macos") { "alt-cmd-v" } else { "ctrl-shift-x v" });
     stage.until_read();
-    Desk {
-        stage,
-        window,
-        hand,
-        #[cfg(target_os = "macos")]
-        told,
-    }
+    Desk { stage, window, hand, told }
 }
 
 impl Desk<'_> {
@@ -176,29 +178,11 @@ impl Desk<'_> {
         self.stage.until(|it| !it.names().is_empty());
     }
 
-    #[cfg(target_os = "macos")]
     fn tools(&mut self) {
         self.stage.press("2");
         let is_there = |it: &mut Stage<'_>| it.names().iter().any(|it| it == "npm cache");
         self.stage.until(|it| is_there(it) && it.read(|it| !it.reads.meter.is_measuring()));
     }
-}
-
-/// Where it isn't approved yet, nothing is asked and nothing goes.
-#[cfg(not(target_os = "macos"))]
-#[gpui::test]
-fn it_says_that_nothing_is_cleaned_up_here(cx: &mut TestAppContext) {
-    let mut it = desk(cx);
-    it.folders();
-    it.stage.choose("target");
-    it.stage.press("backspace");
-    assert!(it.stage.said().is_some_and(|it| it.contains("yet")));
-    // No tool's cache is listed either, so none is there to be cleaned.
-    it.stage.press("2");
-    it.stage.until(|it| it.read(|it| it.made().is_some() && !it.reads.meter.is_measuring()));
-    assert!(!it.stage.names().iter().any(|it| it == "npm cache"), "{:?}", it.stage.names());
-    assert!(it.asked().is_none() && it.hand.typed.borrow().is_empty());
-    assert!(it.stage.home.path("code/shop/target/debug/shop").exists());
 }
 
 #[gpui::test]
@@ -272,6 +256,9 @@ fn a_disk_that_is_almost_full_leads_here(cx: &mut TestAppContext) {
         assert!(reads.guard.make_up(volumes));
     };
     full(8_000_000_000);
+    it.stage.until(|_| {
+        reads.home().is_some_and(|(home, low)| low && home.space.available == 8_000_000_000)
+    });
     it.stage.until(press);
     assert_eq!(page(&mut it), Some("disk"));
     assert_eq!(it.stage.read(|it| it.section), Section::Tools);
@@ -279,6 +266,76 @@ fn a_disk_that_is_almost_full_leads_here(cx: &mut TestAppContext) {
     it.stage.press(show);
     after(&mut it, low(None, true));
     assert!(!it.stage.cx.update(|_, cx| reads.is_looked_after(cx)));
+    assert_eq!(reads.home(), None);
+}
+
+/// A command that failed for want of room says so on its tab and in its pane, until there
+/// is room again. One that failed for another reason isn't the disk's.
+#[gpui::test]
+fn a_command_that_the_full_disk_failed_is_marked(cx: &mut TestAppContext) {
+    let mut it = desk(cx);
+    let window = it.window;
+    let reads = it.stage.read(|it| it.reads.clone());
+    let low = |line| Low { line, says: false };
+    it.stage.cx.update(|_, cx| reads.looks_after_the_disks(low(Some(10.0)), cx));
+    let news: Rc<RefCell<Vec<TabId>>> = Rc::default();
+    // Two tabs, of which the first isn't looked at.
+    let new = |it: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>| {
+        let tab = it.new_tab(window, cx);
+        (tab, it.terminals().find(|it| it.0 == tab).unwrap().1.clone())
+    };
+    let (tab, terminal) = window.update(it.stage.cx, new).unwrap();
+    window.update(it.stage.cx, new).unwrap();
+    let told = news.clone();
+    let told = move |tab, _: &mut gpui::App| told.borrow_mut().push(tab);
+    it.stage.cx.update(|_, cx| reads.minds_failures(&terminal, "pane-a".into(), told, cx));
+    let ends = |it: &mut Stage<'_>, says: &str, exit: i32| {
+        let line = format!("\x1b]133;A\x07$ \x1b]133;C\x07{says}\r\n\x1b]133;D;{exit}\x07");
+        terminal.update_in(it.cx, |it, window, cx| it.feed(line.as_bytes(), window, cx));
+        for _ in 0..40 {
+            std::thread::sleep(Duration::from_millis(5));
+            it.cx.run_until_parked();
+        }
+    };
+    let mark = |it: &mut Stage<'_>| {
+        let of = |it: &mut Workspace, _: &mut Window, _: &mut Context<Workspace>| {
+            it.attention(tab).and_then(|it| it.words().map(str::to_owned))
+        };
+        window.update(it.cx, of).unwrap()
+    };
+    let word = || reads.full_word(terminal.entity_id()).map(|it| it.word.to_string());
+    ends(&mut it.stage, "error: a test failed", 1);
+    ends(&mut it.stage, "No space left on device", 0);
+    assert_eq!((word(), mark(&mut it.stage)), (None, None));
+    assert_eq!(reads.full().said_of(["pane-a"]), None);
+    let room = |available| {
+        let mut volumes = reads.guard.volumes();
+        volumes[0].space.available = available;
+        assert!(reads.guard.make_up(volumes));
+    };
+    room(180_000_000);
+    ends(&mut it.stage, "error: a test failed", 1);
+    assert_eq!(word().as_deref(), Some("disk full — 180 MB"));
+    assert_eq!(mark(&mut it.stage).as_deref(), Some("disk full — 180 MB available"));
+    let said = reads.full().said_of(["pane-b", "pane-a"]);
+    assert_eq!(said.as_deref(), Some("disk full — 180 MB available"));
+    room(5_000_000_000);
+    it.stage.cx.run_until_parked();
+    assert!(word().is_some(), "it is low still");
+    room(60_000_000_000);
+    it.stage.until(|_| word().is_none());
+    it.stage.until(|it| mark(it).is_none());
+    // A quota: there is room, and its screen says there is none.
+    ends(&mut it.stage, "write: Disk quota exceeded", 1);
+    assert_eq!(word().as_deref(), Some("disk full — 60 GB"));
+    it.stage.cx.update(|_, cx| reads.show_what_could_go(&terminal, cx));
+    it.stage.cx.run_until_parked();
+    assert_eq!(it.stage.read(|it| it.section), Section::Tools);
+    // Disk is turned off.
+    it.stage.cx.update(|_, cx| reads.looks_after_the_disks(low(None), cx));
+    it.stage.until(|it| word().is_none() && mark(it).is_none());
+    ends(&mut it.stage, "No space left on device", 1);
+    assert_eq!(word(), None);
 }
 
 #[gpui::test]
@@ -295,14 +352,13 @@ fn a_link_opens_the_checkout_from_the_inside(cx: &mut TestAppContext) {
     assert!(checkout.is_some());
 }
 
-#[cfg(target_os = "macos")]
 mod going {
     use gpui::Modifiers;
 
     use super::*;
 
     impl Desk<'_> {
-        fn question(&mut self) -> Confirmation {
+        pub fn question(&mut self) -> Confirmation {
             let window = self.window;
             self.stage.until(|it| {
                 window.update(it.cx, |it, _, cx| it.confirmation(cx).is_some()).unwrap()
@@ -310,7 +366,7 @@ mod going {
             self.asked().unwrap()
         }
 
-        fn answer(&mut self, answer: &'static str) {
+        pub fn answer(&mut self, answer: &'static str) {
             let cx = &mut *self.stage.cx;
             cx.update(|window, _| window.refresh());
             cx.run_until_parked();
@@ -319,17 +375,17 @@ mod going {
             cx.run_until_parked();
         }
 
-        fn told(&mut self) -> (String, String) {
+        pub fn told(&mut self) -> (String, String) {
             self.stage.until(|it| it.cx.has_pending_prompt());
             self.stage.cx.pending_prompt().unwrap()
         }
 
-        fn has(&self, path: &str) -> bool {
+        pub fn has(&self, path: &str) -> bool {
             self.stage.home.path(path).exists()
         }
 
         /// The names in the test's own trash.
-        fn trash(&self) -> Vec<String> {
+        pub fn trash(&self) -> Vec<String> {
             let home = self.stage.home.platform.folders().path(Folder::Home);
             let all = std::fs::read_dir(home.parent().unwrap().join("trash"));
             let names = all.into_iter().flatten().map(|it| it.unwrap().file_name());
@@ -340,6 +396,49 @@ mod going {
         }
     }
 
+    #[gpui::test]
+    fn a_tools_command_is_typed_and_its_folder_moved(cx: &mut TestAppContext) {
+        let mut it = desk(cx);
+        it.tools();
+        it.stage.choose("npm cache");
+        it.stage.press("c");
+        let asked = it.question();
+        assert!(asked.lines.iter().any(|it| it == "npm cache clean --force"), "{asked:?}");
+        it.answer("say yes");
+        it.rest();
+        assert_eq!(*it.hand.typed.borrow(), ["npm cache clean --force"]);
+        assert!(in_npms(&it.stage.home).exists() && it.trash().is_empty());
+        it.stage.choose("Gradle caches");
+        it.stage.press("c");
+        assert!(it.question().title.contains("Gradle caches"));
+        it.answer("say yes");
+        it.rest();
+        assert!(!it.has(".gradle/caches") && it.trash().len() == 1);
+        assert!(it.stage.said().unwrap().starts_with("Gradle caches: 1 item moved"));
+    }
+
+    #[gpui::test]
+    fn several_tools_are_asked_about_once(cx: &mut TestAppContext) {
+        let mut it = desk(cx);
+        it.tools();
+        it.stage.choose("npm cache");
+        it.stage.page.update(it.stage.cx, |it, cx| {
+            it.part_mut().listing.chosen.toggle(At::Tool("gradle".into()));
+            cx.notify();
+        });
+        it.stage.press("c");
+        it.question();
+        it.answer("say yes");
+        it.rest();
+        assert_eq!(it.hand.typed.borrow().len(), 1);
+        assert!(!it.has(".gradle/caches") && it.trash().len() == 1);
+    }
+}
+
+mod folders_going {
+    use super::*;
+
+    const BIN: &str = if cfg!(windows) { "Recycle Bin" } else { "Trash" };
     const TARGET: &str = "code/shop/target/debug/shop";
 
     #[gpui::test]
@@ -367,7 +466,7 @@ mod going {
         assert!(!it.has("code/shop/target") && it.has("code/shop/src/main.rs"));
         assert_eq!(it.trash().len(), 1);
         let said = it.stage.said().unwrap();
-        assert!(said.starts_with("“target” moved to the Trash — 2.4 MB"), "{said}");
+        assert!(said.starts_with(&format!("“target” moved to the {BIN} — 2.4 MB")), "{said}");
         it.stage.until(|it| !it.names().contains(&"target".to_owned()));
     }
 
@@ -381,7 +480,7 @@ mod going {
         it.told.0.lock().unwrap().0 = vec!["shop (pid 7)".into()];
         it.answer("say yes");
         let (title, why) = it.told();
-        assert_eq!(title, "Not moved to the Trash");
+        assert_eq!(title, format!("Not moved to the {BIN}"));
         assert!(why.contains("shop (pid 7)"), "{why}");
         it.rest();
         assert!(it.has(TARGET) && it.trash().is_empty());
@@ -434,7 +533,8 @@ mod going {
         it.rest();
         assert!(!it.has("code/shop/target") && !it.has("code/shop/node_modules"));
         assert_eq!(it.trash().len(), 2);
-        assert!(it.stage.said().unwrap().starts_with("2 folders moved to the Trash"));
+        let said = it.stage.said().unwrap();
+        assert!(said.starts_with(&format!("2 folders moved to the {BIN}")), "{said}");
         assert!(it.stage.read(|it| it.ticked.rows.is_empty()));
     }
 
@@ -497,43 +597,5 @@ mod going {
         it.answer("say yes");
         it.rest();
         assert!(!it.has("code/shop/target"));
-    }
-
-    #[gpui::test]
-    fn a_tools_command_is_typed_and_its_folder_moved(cx: &mut TestAppContext) {
-        let mut it = desk(cx);
-        it.tools();
-        it.stage.choose("npm cache");
-        it.stage.press("c");
-        let asked = it.question();
-        assert!(asked.lines.iter().any(|it| it == "npm cache clean --force"), "{asked:?}");
-        it.answer("say yes");
-        it.rest();
-        assert_eq!(*it.hand.typed.borrow(), ["npm cache clean --force"]);
-        assert!(it.has(".npm/_cacache/content/one") && it.trash().is_empty());
-        it.stage.choose("Gradle caches");
-        it.stage.press("c");
-        assert!(it.question().title.contains("Gradle caches"));
-        it.answer("say yes");
-        it.rest();
-        assert!(!it.has(".gradle/caches") && it.trash().len() == 1);
-        assert!(it.stage.said().unwrap().starts_with("Gradle caches: 1 item moved"));
-    }
-
-    #[gpui::test]
-    fn several_tools_are_asked_about_once(cx: &mut TestAppContext) {
-        let mut it = desk(cx);
-        it.tools();
-        it.stage.choose("npm cache");
-        it.stage.page.update(it.stage.cx, |it, cx| {
-            it.part_mut().listing.chosen.toggle(At::Tool("gradle".into()));
-            cx.notify();
-        });
-        it.stage.press("c");
-        it.question();
-        it.answer("say yes");
-        it.rest();
-        assert_eq!(it.hand.typed.borrow().len(), 1);
-        assert!(!it.has(".gradle/caches") && it.trash().len() == 1);
     }
 }

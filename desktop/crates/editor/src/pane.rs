@@ -187,6 +187,10 @@ pub enum EditorEvent {
     },
     /// What the file's checkout has to run is to be offered.
     OfferRunnables,
+    /// The lines the caret or the selection is in are to be copied as a note names them.
+    CopyNoteLink,
+    /// The notes that name the file are to be looked for.
+    NotesMentioning,
     /// A page to show, by its address.
     Link(SharedString),
     /// A link of a note in Live Preview was pressed on.
@@ -252,6 +256,8 @@ pub struct EditorPane {
     pub(crate) live: Live,
     /// What its vault has for it, when it is a note of one.
     pub(crate) note: Option<Rc<dyn NoteHelp>>,
+    /// The app has notes, which can name this file.
+    pub(crate) has_notes: bool,
     pub(crate) folds: Folds,
     pub(crate) room: Room,
     pub(crate) looked_for: Query,
@@ -417,6 +423,7 @@ impl EditorPane {
             blamed: Blamed::default(),
             live: Live::default(),
             note: None,
+            has_notes: false,
             folds: Folds::default(),
             room: Room::default(),
             looked_for: Query::default(),
@@ -1076,6 +1083,14 @@ impl Render for EditorPane {
                 }))
                 .on_action(cx.listener(|_, _: &keys::Run, _, cx| {
                     cx.emit(EditorEvent::OfferRunnables);
+                }))
+            })
+            .when(self.is_named_in_notes(), |pane| {
+                pane.on_action(cx.listener(|_, _: &keys::CopyNoteLink, _, cx| {
+                    cx.emit(EditorEvent::CopyNoteLink);
+                }))
+                .on_action(cx.listener(|_, _: &keys::NotesMentioning, _, cx| {
+                    cx.emit(EditorEvent::NotesMentioning);
                 }))
             })
             .when(self.can_make_file(), |pane| {

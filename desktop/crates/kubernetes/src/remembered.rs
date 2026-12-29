@@ -16,10 +16,12 @@ use overterm_kube_rows::shown::{Layout, Layouts};
 use overterm_platform::{Folder, Platform, kept};
 use overterm_resource_list::Detail;
 use overterm_window::{forget_look, keep_look, look};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::clusters::wall;
+use crate::forward_sets::{Set, Sets};
 use crate::forwards::{Goes, Kept};
 
 const PAGE: &str = "kubernetes";
@@ -241,6 +243,92 @@ pub fn keep_forwards(platform: &Platform, all: &[Kept], sets_aside: bool) -> std
     let forwards = all.iter().take(MOST_FORWARDS).map(Spec::of).collect();
     let all = Forwards { version: FORWARDS_VERSION, forwards };
     kept::write(&file, &serde_json::to_vec_pretty(&all)?)
+}
+
+/// The checkouts' sets of them, as the shipped app has it.
+fn sets_file(folder: &Path) -> PathBuf {
+    folder.join("Kubernetes").join("forward-sets.json")
+}
+
+#[derive(Deserialize, Serialize)]
+struct KeptSets {
+    version: u32,
+    sets: Vec<KeptSet>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct KeptSet {
+    checkout: String,
+    name: String,
+    entries: Vec<Spec>,
+    #[serde(flatten)]
+    others: Map<String, Value>,
+}
+
+/// Blocks. One that is there and can't be read isn't as none.
+pub fn forward_sets(platform: &Platform) -> Result<Sets, String> {
+    let file = sets_file(platform.folders().path(Folder::Support));
+    let Some(bytes) = kept::read(&file, LONGEST).map_err(|it| it.to_string())? else {
+        return Ok(Sets::new());
+    };
+    let read: KeptSets = serde_json::from_slice(&bytes).map_err(|it| it.to_string())?;
+    if read.version > FORWARDS_VERSION {
+        return Err(format!("it is of a newer Overterm (version {})", read.version));
+    }
+    let of = |KeptSet { checkout, name, entries, others }: KeptSet| {
+        let entries = entries.into_iter().take(MOST_FORWARDS).map(Spec::kept);
+        let entries: Option<Vec<Kept>> = entries.collect();
+        Some((checkout, Set { name, entries: entries?, others }))
+    };
+    let all: Option<Sets> = read.sets.into_iter().take(MOST).map(of).collect();
+    all.ok_or_else(|| "one of them has no such target or port".into())
+}
+
+/// Blocks. `sets_aside`: as for [`keep_bindings`].
+pub fn keep_forward_sets(platform: &Platform, all: &Sets, sets_aside: bool) -> std::io::Result<()> {
+    let file = sets_file(&platform.folders().make(Folder::Support)?);
+    if sets_aside {
+        kept::set_aside(&file, wall() / 1_000)?;
+    }
+    let sets = all.iter().map(|(checkout, set)| KeptSet {
+        checkout: checkout.clone(),
+        name: set.name.clone(),
+        entries: set.entries.iter().map(Spec::of).collect(),
+        others: set.others.clone(),
+    });
+    let all = KeptSets { version: FORWARDS_VERSION, sets: sets.collect() };
+    kept::write(&file, &serde_json::to_vec_pretty(&all)?)
+}
+
+/// A list of what a person keeps, by its file's name in the same folder.
+pub const FILTERS: &str = "filters.json";
+pub const IGNORED: &str = "health-ignores.json";
+
+fn list_file(folder: &Path, name: &str) -> PathBuf {
+    folder.join("Kubernetes").join(name)
+}
+
+/// Blocks. One that is there and can't be read isn't as none.
+pub fn list<T: DeserializeOwned>(platform: &Platform, name: &str) -> Result<Vec<T>, String> {
+    let file = list_file(platform.folders().path(Folder::Support), name);
+    match kept::read(&file, LONGEST).map_err(|it| it.to_string())? {
+        Some(bytes) => serde_json::from_slice(&bytes).map_err(|it| it.to_string()),
+        None => Ok(Vec::new()),
+    }
+}
+
+/// Blocks. `sets_aside`: as for [`keep_bindings`].
+pub fn keep_list<T: Serialize>(
+    platform: &Platform,
+    name: &str,
+    all: &[T],
+    sets_aside: bool,
+) -> std::io::Result<()> {
+    let file = list_file(&platform.folders().make(Folder::Support)?, name);
+    if sets_aside {
+        kept::set_aside(&file, wall() / 1_000)?;
+    }
+    kept::write(&file, &serde_json::to_vec_pretty(all)?)
 }
 
 #[cfg(test)]

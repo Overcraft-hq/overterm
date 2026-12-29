@@ -366,3 +366,25 @@ fn the_pull_requests_are_asked_of_gh_once_a_minute_at_most(cx: &mut TestAppConte
     stage.panel.update(stage.cx, |it, cx| it.refresh(cx));
     stage.until("refreshed", |_| asked() == 2);
 }
+
+/// A worktree whose branch has a note says so; the note is the window's to know.
+#[gpui::test]
+fn a_worktree_says_that_its_branch_has_a_note(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    stage.show();
+    stage.until("the worktrees", |it| it.sections.worktrees.is_some());
+    assert!(stage.cx.debug_bounds("note of main").is_none());
+    stage.panel.update(stage.cx, |it, cx| {
+        let path = it.sections.worktrees.as_ref().unwrap().as_ref().unwrap()[0].path.clone();
+        let note = overterm_window::BranchNote {
+            file: "main.md".into(),
+            open: vec!["round".into()],
+            says: "Branch note — 1 open task".into(),
+            in_strip: true,
+        };
+        it.notes.insert(path, note);
+        cx.notify();
+    });
+    stage.cx.run_until_parked();
+    assert!(stage.cx.debug_bounds("note of main").is_some());
+}

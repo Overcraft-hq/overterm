@@ -4,12 +4,14 @@
 use std::cell::RefCell;
 use std::fs;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gpui::{Modifiers, TestAppContext, VisualTestContext, px, size};
 use overterm_platform::process::warden::Guard;
 use overterm_platform::process::{Cancel, Processes};
 use overterm_platform::{App, Folder, Platform};
+use overterm_tasks::ports::Ports;
 use overterm_window::Tone;
 
 use super::*;
@@ -27,6 +29,9 @@ fn theme(is_dark: bool) -> ChromeTheme {
 
 /// A repository with one commit, and what the sheet is offered of it.
 struct Shop {
+    /// As if it reserved what it is asked for.
+    reserves: Reserves,
+    reserved: Arc<Mutex<Vec<(PathBuf, Ports)>>>,
     _platform: Platform,
     top: PathBuf,
     git: Git,
@@ -48,7 +53,17 @@ impl Shop {
         }
         let processes = Processes::new(Guard::Nobody).unwrap();
         let git = Git::new(&processes, &environment).unwrap();
-        let shop = Self { _platform: platform, top, git };
+        let reserved: Arc<Mutex<Vec<(PathBuf, Ports)>>> = Arc::default();
+        let told = reserved.clone();
+        let reserves = move |made: &Made, request: &Request| {
+            assert!(made.worktree.is_dir());
+            let ports = request.setup.ports.clone();
+            let is_on = ports.is_on;
+            told.lock().unwrap().push((made.worktree.clone(), ports));
+            is_on.then(|| "none are left".to_owned())
+        };
+        let reserves = Arc::new(reserves);
+        let shop = Self { _platform: platform, top, git, reserves, reserved };
         shop.run(&["init", "-q", "-b", "main"]);
         shop.run(&["commit", "-q", "--allow-empty", "-m", "first"]);
         shop.run(&["branch", "release/2"]);
@@ -72,6 +87,7 @@ impl Shop {
             agent: Some(Agent::Claude),
             git: self.git.clone(),
             disk: None,
+            reserves: self.reserves.clone(),
         }
     }
 }
@@ -186,9 +202,42 @@ fn what_is_typed_is_what_is_made(cx: &mut TestAppContext) {
         text: "Fix the cart".into(),
         setup,
         preset: None,
+        context: None,
         comparison: None,
+        unported: None,
     };
     assert_eq!(request, expected);
+}
+
+/// How many and what they are called is asked once it is wanted. They are reserved before
+/// anybody hears that the worktree is there.
+#[gpui::test]
+fn a_worktree_gets_ports_of_its_own(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    // In a lower one they are scrolled to.
+    stage.cx.simulate_resize(size(px(700.0), px(1200.0)));
+    stage.cx.simulate_input("feat/cart");
+    assert!(stage.cx.debug_bounds("port count").is_none());
+    stage.clicks("ports");
+    stage.clicks("port count");
+    stage.cx.simulate_keystrokes("backspace backspace 1");
+    stage.cx.run_until_parked();
+    assert_eq!(stage.lacks().as_deref(), Some("A port block holds 2 to 100 ports."));
+    stage.cx.simulate_input("2");
+    stage.clicks("port variables");
+    stage.cx.simulate_input("VITE_PORT, 2nd");
+    assert!(stage.lacks().unwrap().starts_with("“2nd” isn’t a variable name"));
+    stage.cx.simulate_keystrokes("backspace backspace backspace");
+    stage.cx.simulate_input("API_PORT PORT");
+    stage.until("git knows it", |it| it.resolves == Some(true));
+    assert_eq!(stage.lacks(), None);
+    stage.clicks("create");
+    let (made, request) = stage.made();
+    let variables = vec!["VITE_PORT".into(), "API_PORT".into()];
+    let ports = Ports { is_on: true, size: 12, variables };
+    assert_eq!(request.setup.ports, ports);
+    assert_eq!(*stage.shop.reserved.lock().unwrap(), [(made.worktree, ports)]);
+    assert_eq!(request.unported.as_deref(), Some("none are left"));
 }
 
 /// Its fields are the preset's, the branch isn't, and what isn't here is said.
@@ -212,7 +261,9 @@ fn a_preset_fills_the_sheet(cx: &mut TestAppContext) {
         text: "Fix it on fix/cart.\nIt comes from release/2.".into(),
         setup: Setup { copy: vec![".env".into()], command: "make deps".into(), ..Setup::default() },
         preset: Some("Bug fix".into()),
+        context: None,
         comparison: None,
+        unported: None,
     };
     assert_eq!(request, expected);
 }
@@ -358,4 +409,72 @@ fn it_goes_by_escape_and_by_its_button(cx: &mut TestAppContext) {
     assert!(matches!(stage.said.borrow()[..], [TaskEvent::Closed]));
     stage.clicks("cancel");
     assert_eq!(stage.said.borrow().len(), 2);
+}
+
+/// What the branch's note says is offered while it isn't what is written already, and only
+/// for the branch that is typed.
+#[gpui::test]
+fn the_branchs_note_is_offered_as_what_to_do(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    let briefs = Rc::new(|branch: &str, _: &gpui::App| {
+        Task::ready((branch == "fix/tax").then(|| "Round half up".to_owned()))
+    });
+    stage.sheet.update(stage.cx, |it, cx| it.set_briefs(briefs, cx));
+    stage.cx.simulate_input("fix/tax");
+    stage.until("it is known", |it| it.brief.is_some());
+    let button = stage.cx.debug_bounds("from the note").expect("offered").center();
+    stage.cx.simulate_click(button, Modifiers::none());
+    stage.cx.run_until_parked();
+    let text = stage.sheet.read_with(stage.cx, |it, cx| it.text.read(cx).text().to_owned());
+    assert_eq!(text, "Round half up");
+    assert!(stage.cx.debug_bounds("from the note").is_none(), "it is there already");
+    let branch = stage.cx.debug_bounds("branch").expect("a field").center();
+    stage.cx.simulate_click(branch, Modifiers::none());
+    stage.cx.simulate_input("es");
+    stage.until("another branch has none", |it| it.brief.is_none());
+}
+
+/// The repository's own is taken until the person or a preset says another.
+#[gpui::test]
+fn a_task_may_go_to_a_cluster(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    let offered = Contexts {
+        choices: vec![("dev".into(), "dev · shop".into()), ("stage".into(), "stage".into())],
+        suggested: Some("dev".into()),
+        note: None,
+    };
+    assert!(stage.cx.debug_bounds("context 0").is_none(), "nothing is read yet");
+    let pick = |stage: &mut Stage, context: Option<&str>| {
+        let mut preset = Preset::new("Ours");
+        preset.kube_context = context.map(Into::into);
+        stage.sheet.update(stage.cx, |it, cx| {
+            it.kept(Ok(vec![preset]), None, cx);
+            it.pick(Some("Ours"), cx);
+            (it.pinned.context().cloned(), it.presets.notes.len())
+        })
+    };
+    // One that a preset wants is there from the start, and looked for once they are read.
+    assert_eq!(pick(&mut stage, Some("gone")), (Some("gone".into()), 0));
+    stage.sheet.update(stage.cx, |it, cx| {
+        it.set_contexts(offered.clone(), cx);
+        assert_eq!((it.pinned.context(), it.presets.notes.len()), (None, 1));
+        // It stays in the preset all the same.
+        assert_eq!(it.as_kept("Ours", cx).kube_context.as_deref(), Some("gone"));
+    });
+    assert_eq!(pick(&mut stage, Some("stage")), (Some("stage".into()), 0));
+    assert_eq!(pick(&mut stage, None), (None, 0));
+    stage.sheet.update(stage.cx, |it, cx| {
+        it.pinned = Default::default();
+        it.set_contexts(offered, cx);
+        assert_eq!(it.pinned.context().unwrap(), "dev");
+    });
+    stage.cx.simulate_input("feat/cart");
+    stage.clicks("context 2");
+    assert_eq!(pick_of(&mut stage).as_deref(), Some("stage"));
+    stage.clicks("create");
+    assert_eq!(stage.made().1.context.as_deref(), Some("stage"));
+}
+
+fn pick_of(stage: &mut Stage) -> Option<String> {
+    stage.sheet.update(stage.cx, |it, cx| it.as_kept("Ours", cx).kube_context)
 }

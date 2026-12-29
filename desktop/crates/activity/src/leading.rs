@@ -7,7 +7,10 @@ use std::path::PathBuf;
 use gpui::{App, Context, Window};
 use overterm_activity::context::TabId;
 use overterm_activity::export::{self, Text};
+use overterm_activity::list::Item;
+use overterm_activity::ports::PortOwner;
 use overterm_layout::Opening;
+use overterm_resource_list::Lists as _;
 use overterm_window::{Entry, MenuItem};
 
 use crate::keys::{self, NO_PROCESS, NO_TAB, NOTHING_CHOSEN, SEVERAL_CHOSEN};
@@ -153,6 +156,39 @@ impl ActivityPage {
             item.key(lead.key().map(str::to_owned)).into()
         };
         Lead::ALL.into_iter().filter(|it| it.is_here()).map(line).collect()
+    }
+
+    /// Whose the one chosen row's port is, or the container that it is.
+    fn owner_chosen(&self) -> Option<PortOwner> {
+        let one = self.part().listing.chosen.single()?;
+        if let Some(port) = self.port(one) {
+            return Some(port.owner.clone());
+        }
+        match self.is_at(self.place(one)?)? {
+            Is::Item(Item::Container(it)) => {
+                Some(PortOwner::Container { name: it.name.clone(), project: it.project.clone() })
+            }
+            _ => None,
+        }
+    }
+
+    /// The page that the owner is on, where it has one, as the menu calls it.
+    pub(crate) fn way_to_owner(&self) -> Option<(&'static str, PortOwner)> {
+        let owner = self.owner_chosen()?;
+        let title = match owner {
+            PortOwner::Container { .. } => "Show on the Docker Page",
+            PortOwner::Forward(_) => "Show in Kubernetes ▸ Forwards",
+            PortOwner::Tunnel(_) => "Show in Database",
+            _ => return None,
+        };
+        Some((title, owner))
+    }
+
+    pub(crate) fn line_of_owner(&self) -> Option<Entry> {
+        let (title, owner) = self.way_to_owner()?;
+        let hands = self.reads.hands.clone();
+        let does = move |window: &mut Window, cx: &mut App| hands.show_owner(&owner, window, cx);
+        Some(MenuItem::new(title, does).into())
     }
 
     /// The list as it is drawn: what is folded away isn't in it.

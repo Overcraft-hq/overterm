@@ -8,9 +8,11 @@
 //! a question of its or to a shell. Where a step can't be done the window asks or says so,
 //! and what there is by then stays.
 
+mod ports;
 mod shown;
 
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -25,6 +27,7 @@ use overterm_agents::screen::Screen;
 use overterm_disk::git::Program;
 use overterm_field::here;
 use overterm_git::program::Git;
+use overterm_kubernetes::{Clusters, TaskContexts};
 use overterm_layout::{Opening, TabId};
 use overterm_platform::{Folder, Platform};
 use overterm_settings::value::Value;
@@ -32,10 +35,10 @@ use overterm_tasks::compare::stem;
 use overterm_tasks::fields::Location;
 use overterm_tasks::making::{Made, main_checkout};
 use overterm_tasks::presets::{Preset, Presets};
-use overterm_tasks::setup::Setups;
+use overterm_tasks::setup::{Setup, Setups};
 use overterm_tasks::words::{EVERY, Look, Step, Waits, typed};
 use overterm_tasks::{Task, Tasks};
-use overterm_tasks_view::{NewTask, Offer, Request, TaskEvent, changed, show_comparison};
+use overterm_tasks_view::{Contexts, NewTask, Offer, Request, TaskEvent, changed, show_comparison};
 use overterm_terminal::{PaneEvent, TerminalPane};
 use overterm_terraform_view::{Preparing, Terraform};
 use overterm_window::{Answered, Corner, Front, Question, Row, RowKind, Workspace, windows};
@@ -43,7 +46,9 @@ use overterm_window::{Answered, Corner, Front, Question, Row, RowKind, Workspace
 use crate::agents::Agents;
 use crate::editing::Editing;
 use crate::host::types;
+use crate::pinned::pins;
 
+pub use ports::Reserved;
 pub use shown::{Shown, opens};
 
 /// So long do the setup and the agent wait for Terraform's providers. An init goes on behind
@@ -56,6 +61,7 @@ const PATIENCE: Duration = Duration::from_secs(3 * 60);
 pub struct Began {
     platform: Platform,
     files: Arc<OnceLock<Mutex<Files>>>,
+    pub reserved: Reserved,
 }
 
 struct Files {
@@ -66,7 +72,8 @@ struct Files {
 
 impl Began {
     pub fn new(platform: &Platform) -> Self {
-        Self { platform: platform.clone(), files: Arc::default() }
+        let reserved = Reserved::open(platform);
+        Self { platform: platform.clone(), files: Arc::default(), reserved }
     }
 
     /// The worktrees of the tasks whose agents run behind their program's sandbox.
@@ -90,6 +97,11 @@ impl Began {
         with(&mut files)
     }
 
+    /// The task whose worktree a folder is in.
+    pub fn around(&self, folder: &Path) -> Option<Task> {
+        self.files(|it| it.tasks.around(folder).cloned())
+    }
+
     /// Changes a repository's presets. Those there are then, or why it isn't written.
     fn presets(
         &self,
@@ -111,13 +123,15 @@ impl Began {
             return Some(said("The task", error));
         }
         self.files(|Files { tasks, setups, .. }| {
-            // One that came with a preset is the preset's.
-            let is_same =
-                request.preset.is_some() || setups.of(&request.repository) == request.setup;
-            let kept = match is_same {
-                true => Ok(()),
-                false => setups.set(&request.repository, &request.setup),
+            let before = setups.of(&request.repository);
+            // One that came with a preset is the preset's, but for the ports: no preset has
+            // them.
+            let setup = match request.preset {
+                Some(_) => Setup { ports: request.setup.ports.clone(), ..before.clone() },
+                None => request.setup.clone(),
             };
+            let kept =
+                if setup == before { Ok(()) } else { setups.set(&request.repository, &setup) };
             let began = tasks.begin(task).map_err(|it| said("The task", it));
             began.and(kept.map_err(|it| said("The setup", it))).err()
         })
@@ -174,6 +188,7 @@ pub fn ask(
     let clones = settings.value("agents.cloneDependencies").and_then(|it| it.as_bool());
     let agents = editing.agents.read(cx).isolations(cx);
     let (launch, began) = (editing.launch.clone(), editing.began.clone());
+    let sampler = editing.panes.read(cx).readings().read(cx).sampler().clone();
     let read = cx.background_executor().spawn(async move {
         let environment = launch.platform.environment();
         let git = Git::new(&launch.processes, &environment);
@@ -186,6 +201,12 @@ pub fn ask(
             let note = setups.note().or(presets.note()).or(tasks.note()).map(str::to_owned);
             (setups.of(&repository), presets.of(&repository), note)
         });
+        let note = note.or_else(|| began.reserved.note());
+        let reserves = move |made: &Made, request: &Request| {
+            let ports = &request.setup.ports;
+            let (worktree, repository) = (&made.worktree, &request.repository);
+            began.reserved.reserve(worktree, repository, &made.branch, ports, &sampler)
+        };
         let offer = Offer {
             base: branch.unwrap_or_else(|| "HEAD".into()),
             repository,
@@ -194,6 +215,7 @@ pub fn ask(
             presets,
             clones: clones != Some(false),
             agents: agents(),
+            reserves: Arc::new(reserves),
             agent: Agent::ALL.into_iter().find(|it| it.command() == agent),
             git,
             disk: Program::new(&launch.processes, &environment),
@@ -226,7 +248,14 @@ fn show(
     cx: &mut Context<Workspace>,
 ) {
     let theme = *workspace.theme();
+    let repository = offer.repository.file_name().unwrap_or_default().to_string_lossy();
+    // As a branch's note is named by it (`Checkouts`).
+    let repository = repository.strip_suffix(".git").unwrap_or(&repository).to_owned();
+    let notes = editing.notes.clone();
+    let briefs =
+        Rc::new(move |branch: &str, cx: &App| notes.read(cx).brief(&repository, branch, cx));
     let sheet = cx.new(|cx| NewTask::new(offer, theme, cx));
+    sheet.update(cx, |it, cx| it.set_briefs(briefs, cx));
     if preset.is_some() {
         sheet.update(cx, |it, cx| it.pick(preset.as_deref(), cx));
     }
@@ -242,6 +271,15 @@ fn show(
         })
         .detach();
     }
+    let repository = sheet.read(cx).repository().to_owned();
+    let contexts = editing.clusters.update(cx, |it, cx| it.for_tasks(&repository, cx));
+    let read = sheet.downgrade();
+    cx.spawn(async move |_, cx| {
+        let Some(TaskContexts { choices, suggested, note }) = contexts.await else { return };
+        let contexts = Contexts { choices, suggested, note };
+        let _ = read.update(cx, |it, cx| it.set_contexts(contexts, cx));
+    })
+    .detach();
     let editing = editing.clone();
     let hears =
         here::subscribe(&sheet, window, cx, move |it, sheet, event, window, cx| match event {
@@ -342,14 +380,14 @@ fn begin(
     (task.is_isolated, task.comparison) = (request.is_isolated, request.comparison.clone());
     let (began, noted) = (editing.began.clone(), request.clone());
     let kept = cx.background_executor().spawn(async move { began.note(task, &noted) });
-    let lacks = made.lacks();
+    let (lacks, unported) = (made.lacks(), request.unported.clone());
     let is_wanted = editing.settings.read(cx).is_on("terraform.newWorktreeInit");
     let prepares = |it: &Terraform| it.prepare(made.worktree.clone(), request.repository.clone());
     let preparing = is_wanted.then(|| prepares(editing.terraform.read(cx)));
     let (over, is_over) = oneshot::channel::<()>();
     cx.spawn_in(window, async move |this, cx| {
         // What is said takes the place of what was: so all of it, each time.
-        let words: Vec<String> = lacks.into_iter().chain(kept.await).collect();
+        let words: Vec<String> = lacks.into_iter().chain(unported).chain(kept.await).collect();
         let _ = cx.update(|_, cx| changed(cx));
         if !words.is_empty() {
             here::update(&this, cx, |it, window, cx| say(it, words.join("\n"), window, cx));
@@ -374,17 +412,41 @@ fn begin(
     })
     .detach();
     let Some(terminal) = terminal else { return tab };
-    let agents = editing.agents.clone();
+    let (agents, clusters) = (editing.agents.clone(), editing.clusters.clone());
     // The app's: the tab may be another window's before the end of it.
     let app: &mut App = cx;
     app.spawn(async move |cx| {
         // The setup's command and the agent may go by it.
         let late = cx.background_executor().timer(PATIENCE);
         select(is_over, late).await;
+        goes_there(&clusters, &terminal, &request, cx).await?;
         goes_on(&agents, &terminal, &request, cx).await
     })
     .detach();
     tab
+}
+
+/// Its `kubectl` goes to the context that was chosen, before anything runs there. Where it
+/// can't, nothing runs by itself: it would be on another cluster than the person said.
+async fn goes_there(
+    clusters: &Entity<Clusters>,
+    terminal: &WeakEntity<TerminalPane>,
+    request: &Request,
+    cx: &mut AsyncApp,
+) -> Option<()> {
+    let Some(context) = &request.context else { return Some(()) };
+    let pinned = pins(clusters, terminal, context, &request.repository, cx).await?;
+    let Err(why) = pinned else { return Some(()) };
+    let question = Question {
+        title: format!("This terminal doesn’t go to {context}.").into(),
+        words: format!(
+            "{why} The setup and the agent wait: a kubectl of theirs would go to your current \
+             context."
+        )
+        .into(),
+        answers: vec!["Go On All the Same".into(), "Not Now".into()],
+    };
+    (asks(terminal, &question, cx).await? == Some(0)).then_some(())
 }
 
 /// So many are named.

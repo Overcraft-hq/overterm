@@ -314,9 +314,14 @@ fn a_child_is_talked_to_while_it_runs() {
         .spawn(
             shell("while read line; do echo \"got $line\"; done")
                 .stdin(Stream::Piped)
-                .stdout(Stream::Piped),
+                .stdout(Stream::Piped)
+                .purpose("an echo"),
         )
         .unwrap();
+    // One that nothing was said of isn't named.
+    let other = processes.spawn(shell("exit 0")).unwrap();
+    assert_eq!(processes.purposes(), [(child.id(), "an echo".to_owned())]);
+    other.wait();
     let (mut stdin, stdout) = (child.take_stdin().unwrap(), child.take_stdout().unwrap());
     let mut lines = std::io::BufRead::lines(std::io::BufReader::new(stdout));
     for word in ["one", "two"] {
@@ -328,6 +333,7 @@ fn a_child_is_talked_to_while_it_runs() {
     drop(stdin);
     assert_eq!(child.wait(), Exit::Code(0));
     assert!(lines.next().is_none());
+    assert_eq!(processes.purposes(), []);
 }
 
 /// An exec plugin a proxy started: its parent gone, no walk finds it; one

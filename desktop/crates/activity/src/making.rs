@@ -10,9 +10,9 @@ use jiff::tz::TimeZone;
 use overterm_activity::beside::Sources;
 use overterm_activity::context::Context;
 use overterm_activity::ended::Ended;
-use overterm_activity::list::{Fold, Item, Name};
+use overterm_activity::list::{Fold, Item, Name, respell};
 use overterm_activity::page::{Beside, Census, Page, Section, View};
-use overterm_activity::ports::{Others, PortFold, expected};
+use overterm_activity::ports::{Container, Others, PortFold, expected};
 use overterm_activity::snapshot::Snapshot;
 use overterm_activity::subject::Known;
 
@@ -72,13 +72,15 @@ pub(crate) struct Job {
     pub sources: Arc<Sources>,
     /// The person wants to see what others listen on.
     pub others: bool,
+    /// What runs on this computer's own engine.
+    pub containers: Vec<Container>,
     pub chosen: Option<At>,
 }
 
 impl Job {
     pub fn make(self) -> Fresh {
         let Self { snapshot, context, known, before, ended, endings, .. } = self;
-        let Self { view, section, sources, others, chosen, .. } = self;
+        let Self { view, section, sources, others, mut containers, chosen, .. } = self;
         // The person sorted, folded or filtered: the rows are the same.
         let is_same = |it: &Arc<Census>| {
             Arc::ptr_eq(&it.snapshot, &snapshot)
@@ -102,8 +104,13 @@ impl Job {
             }
         };
         let snapshot = &census.snapshot;
+        let real = |folder: &str| {
+            let real = std::fs::canonicalize(folder).ok();
+            real.map_or_else(|| folder.to_owned(), |it| it.to_string_lossy().into_owned())
+        };
+        respell(&mut containers, &census.context.checkouts, real);
         let beside = Beside {
-            containers: Vec::new(),
+            containers,
             launchd: sources.launchd(),
             others: sources.others(others, &expected(snapshot, None)),
         };

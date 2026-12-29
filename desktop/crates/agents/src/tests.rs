@@ -109,6 +109,10 @@ impl Source for Told {
         true
     }
 
+    fn has_notes(&self, _: &App) -> bool {
+        true
+    }
+
     fn shows(&self, what: Shows, _: &mut Window, _: &mut App) {
         self.0.shown.borrow_mut().push(what);
     }

@@ -5,7 +5,7 @@
 //! read, which may set another, it is told the new one as a new terminal is. That is all that
 //! is typed there: neither the `kubectl` that ran in it, nor on production an agent.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use futures::StreamExt as _;
@@ -13,7 +13,7 @@ use futures::channel::mpsc::{Receiver, channel};
 use futures::channel::oneshot;
 use futures::future::select;
 use gpui::{App, AsyncApp, Entity, WeakEntity, Window};
-use overterm_kubernetes::Lost;
+use overterm_kubernetes::{Clusters, Lost};
 use overterm_layout::SavedPin;
 use overterm_terminal::TerminalPane;
 
@@ -95,6 +95,52 @@ pub fn opens(
     Ok(pane)
 }
 
+/// A terminal that is open goes to `context` from now on, in the namespace that `repository`
+/// is bound to there: what is typed is the one line. Never to production. An error says why
+/// it goes where it went before. None: the pane is gone.
+pub async fn pins(
+    clusters: &Entity<Clusters>,
+    terminal: &WeakEntity<TerminalPane>,
+    context: &str,
+    repository: &Path,
+    cx: &mut AsyncApp,
+) -> Option<Result<(), String>> {
+    let pin = clusters.update(cx, |it, cx| it.task_pin(context, repository, cx));
+    let pin = match pin.await {
+        Ok(pin) => pin,
+        Err(why) => return Some(Err(why)),
+    };
+    let shell = shell_of(terminal, channel(1).1, cx).await?;
+    let pane = terminal.upgrade()?;
+    let (id, typed) = (pane.entity_id(), pane.read_with(cx, |it, _| it.typed_into()));
+    clusters.update(cx, |it, cx| it.comes_back(&pane, pin, cx));
+    drop(pane);
+    let goes = clusters.update(cx, |it, cx| it.pins_again(id, cx)).await;
+    let line = goes.and_then(|value| {
+        let line = variable(&shell, KUBECONFIG, &value);
+        line.ok_or_else(|| format!("Overterm doesn’t know how {shell} is told."))
+    });
+    let told = match line {
+        Ok(line) => {
+            let printed = terminal.read_with(cx, |it, _| it.prints()).ok()?;
+            let told = tells(terminal, &line, typed, cx).await?;
+            is_done(terminal, printed, cx).await;
+            told
+        }
+        Err(why) => Err(why),
+    };
+    let production = clusters.update(cx, |it, cx| {
+        let end = told.clone().map_err(|why| Lost { why, is_nowhere: false });
+        it.settles(id, end, cx);
+        it.production_of(id)
+    });
+    redraw(cx);
+    Some(match production {
+        Some(context) => Err(format!("{context} was marked as production meanwhile.")),
+        None => told,
+    })
+}
+
 /// The name of its shell, however long nobody looks at its tab. None: the pane is gone.
 async fn shell_of(
     terminal: &WeakEntity<TerminalPane>,
@@ -121,9 +167,13 @@ async fn tells(
     cx: &mut AsyncApp,
 ) -> Option<Result<(), String>> {
     let begun = Instant::now();
+    let mut before = None;
     loop {
-        let look = terminal.read_with(cx, |it, _| (it.typed_into(), it.is_free())).ok()?;
-        if look.0 == typed || look.1 {
+        let look = |it: &TerminalPane| (it.typed_into(), it.is_surely_free(), it.prints());
+        let look = terminal.read_with(cx, |it, _| look(it)).ok()?;
+        // Between two looks a shell says all there is to its prompt.
+        let is_quiet = before.replace(look) == Some(look);
+        if look.0 == typed || (look.1 && is_quiet) {
             let Err(why) = types(terminal, line, true, cx).await? else { return Some(Ok(())) };
             let now = terminal.read_with(cx, |it, _| it.typed_into()).ok()?;
             if now == look.0 || begun.elapsed() > PATIENCE {

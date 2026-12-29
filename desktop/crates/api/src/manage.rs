@@ -46,6 +46,34 @@ impl ApiPage {
         }
     }
 
+    /// A new request to what listens at `url`, in the collection that is chosen: a draft,
+    /// once the checkout of the tab in front is read, so nothing is written there yet.
+    pub fn request_to(&mut self, url: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.said = None;
+        self.wanted = Some((url, window.window_handle()));
+        self.place(cx);
+    }
+
+    /// The checkout in front was read, or there is none.
+    pub(crate) fn takes_wanted(&mut self, cx: &mut Context<Self>) {
+        let Some((url, window)) = self.wanted.take() else { return };
+        let Some(collection) = self.collection() else {
+            let why = "No collection to open it in: make one here, or import one, first.";
+            self.said = Some(why.to_owned());
+            return cx.notify();
+        };
+        let environment = self.hub.read(cx).environment(collection);
+        let variables = crate::send::open_values(collection, environment.as_deref());
+        let url = files::templated(&format!("{}/", url.trim_end_matches('/')), &variables);
+        let folder = collection.root.clone();
+        let page = cx.weak_entity();
+        cx.defer(move |cx| {
+            let _ = window.update(cx, |_, window, cx| {
+                page.update(cx, |it, cx| it.start_draft(&folder, &url, false, window, cx))
+            });
+        });
+    }
+
     /// A field over the tree's foot for a name; Return does it, Escape doesn't.
     pub fn ask_name(&mut self, naming: Naming, window: &mut Window, cx: &mut Context<Self>) {
         let field = cx.new(|cx| Field::new(naming.title(), cx));
@@ -198,6 +226,17 @@ impl ApiPage {
         let personal = tree::collection_of(&self.collections, &folder.join("x"))
             .is_some_and(|it| it.is_personal);
         let url = if personal { "" } else { "{{baseUrl}}/" };
+        self.start_draft(folder, url, graphql, window, cx);
+    }
+
+    fn start_draft(
+        &mut self,
+        folder: &Path,
+        url: &str,
+        graphql: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match self.hub.update(cx, |it, _| it.new_draft(folder, url, graphql)) {
             Ok(path) => {
                 self.said = None;

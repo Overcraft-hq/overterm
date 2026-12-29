@@ -223,8 +223,18 @@ fn app(root: &TempDir, cx: &mut TestAppContext) -> Editing {
             ..
         } = &editing;
         let clusters = overterm_kubernetes::Asker::new(clusters, cx);
-        let given =
-            Given { terraforms, judge, panes, activity: reads, clusters, docker, databases, apis };
+        let reserved = &crate::tasks::Reserved::open(&launch.platform);
+        let given = Given {
+            terraforms,
+            judge,
+            panes,
+            activity: reads,
+            clusters,
+            docker,
+            databases,
+            apis,
+            reserved,
+        };
         Agents::new(launch, settings, given, cx)
     });
     editing.session = cx.update(|cx| {

@@ -538,10 +538,39 @@ async fn tcp(host: &str, port: u16) -> Result<tokio::net::TcpStream, Error> {
     let said = |error: io::Error| format!("couldn't reach {host}:{port}: {error}");
     let found = tokio::net::lookup_host((host, port)).await;
     let addresses: Vec<_> = found.map_err(|error| Error::NoHost(said(error)))?.collect();
-    tokio::net::TcpStream::connect(&*addresses).await.map_err(|error| match error.kind() {
+    let reached = first_of(addresses, tokio::net::TcpStream::connect).await;
+    reached.map_err(|error| match error.kind() {
         io::ErrorKind::ConnectionRefused => Error::Refused(said(error)),
         _ => Error::Unreachable(said(error)),
     })
+}
+
+/// How long an address is tried alone before the next one is tried beside it.
+const ALONE: Duration = Duration::from_millis(250);
+
+/// The first of a host's addresses that is reached. Windows takes two seconds to say that
+/// nobody listens on one of its own, and `localhost` is `::1` before it is `127.0.0.1`:
+/// one after the other, a server there was given up before it was asked.
+async fn first_of<T, F: Future<Output = io::Result<T>>>(
+    addresses: Vec<std::net::SocketAddr>,
+    connect: impl Fn(std::net::SocketAddr) -> F,
+) -> io::Result<T> {
+    let mut left = addresses.into_iter();
+    let mut tried = futures::stream::FuturesUnordered::new();
+    let mut error = io::Error::new(io::ErrorKind::NotFound, "it has no address");
+    loop {
+        let next = left.next();
+        let is_last = next.is_none();
+        tried.extend(next.map(&connect));
+        tokio::select! {
+            answer = tried.next() => match answer {
+                Some(Ok(reached)) => return Ok(reached),
+                Some(Err(why)) => error = why,
+                None => return Err(error),
+            },
+            () = tokio::time::sleep(ALONE), if !is_last => {}
+        }
+    }
 }
 
 /// Over TLS, HTTP/2 only where the server agreed to it by ALPN.
@@ -896,5 +925,32 @@ mod tests {
         drop(net);
         goes.send(()).unwrap();
         assert!(futures::executor::block_on(said).is_ok(), "it panicked");
+    }
+
+    #[test]
+    fn an_address_that_says_nothing_keeps_no_other_waiting() {
+        let net = Net::new().unwrap();
+        let at = |ports: &[u16]| ports.iter().map(|it| ([127, 0, 0, 1], *it).into()).collect();
+        // 1 never answers, 2 refuses, anything else is reached.
+        let connect = |address: std::net::SocketAddr| async move {
+            match address.port() {
+                1 => std::future::pending().await,
+                2 => Err(io::ErrorKind::ConnectionRefused.into()),
+                port => Ok(port),
+            }
+        };
+        let (says, said) = oneshot::channel();
+        let asked: [Vec<std::net::SocketAddr>; 5] =
+            [at(&[1, 3]), at(&[2, 4, 5]), at(&[1, 2, 6]), at(&[2, 2]), at(&[])];
+        net.spawn(async move {
+            let mut answers = Vec::new();
+            for addresses in asked {
+                answers.push(first_of(addresses, connect).await.map_err(|it| it.kind()));
+            }
+            let _ = says.send(answers);
+        });
+        let refused = Err(io::ErrorKind::ConnectionRefused);
+        let expected = vec![Ok(3), Ok(4), Ok(6), refused, Err(io::ErrorKind::NotFound)];
+        assert_eq!(futures::executor::block_on(said).unwrap(), expected);
     }
 }

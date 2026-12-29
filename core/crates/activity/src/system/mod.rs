@@ -56,7 +56,16 @@ pub fn id_of(process: ProcessId) -> Option<Id> {
     (ProcessId::of(process.pid()) == Some(process)).then_some(id)
 }
 
-/// The same, to change what runs on it: for [`Signals`](crate::signals::Signals)
+/// The bundles of the apps that run, by pid. macOS only: what an app is elsewhere, its
+/// process alone doesn't say. For the app's main thread, on which macOS keeps the list.
+pub fn running_apps() -> HashMap<u32, String> {
+    #[cfg(target_os = "macos")]
+    return mac::running_apps();
+    #[cfg(not(target_os = "macos"))]
+    HashMap::new()
+}
+
+/// The same as [`here`], to change what runs on it: for [`Signals`](crate::signals::Signals)
 /// alone.
 #[cfg(target_os = "macos")]
 pub(crate) fn control() -> Arc<dyn control::Control> {
@@ -104,9 +113,19 @@ pub trait System: Send + Sync {
     /// it is called on a thread of its own.
     fn folder(&self, id: Id) -> Option<String>;
 
+    /// Which computer it is: a made-up one has processes of the same numbers as another.
+    fn computer(&self) -> usize {
+        0
+    }
+
     /// Whether [`folder`](Self::folder) can be known here at all.
     fn tells_folders(&self) -> bool {
         true
+    }
+
+    /// Whether what works in a folder, or has a file open there, can be found.
+    fn tells_who_is_inside(&self) -> bool {
+        self.tells_folders()
     }
 
     /// Everything it has open, in the order of the numbers. `None` where that

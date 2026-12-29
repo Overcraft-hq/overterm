@@ -303,8 +303,8 @@ pub trait Host: 'static {
         window.play_system_bell();
     }
 
-    /// What a tab's menu has besides, after Tab Info.
-    fn tab_lines(&self, _: TabId, _: &App) -> Vec<crate::MenuItem> {
+    /// What a tab's menu has besides, after Tab Info. Its terminals, the focused one first.
+    fn tab_lines(&self, _: TabId, _: &[&Entity<TerminalPane>], _: &App) -> Vec<crate::MenuItem> {
         Vec::new()
     }
 

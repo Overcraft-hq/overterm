@@ -17,6 +17,15 @@ fn main() {
             }
             return read(path);
         }
+        // Whatever becomes of the test, it isn't left for good.
+        ["read-and-stay", path, go] => {
+            read(path);
+            let begun = std::time::Instant::now();
+            while !std::path::Path::new(go).exists() && begun.elapsed().as_secs() < 120 {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            return;
+        }
         _ => {}
     }
     #[cfg(unix)]

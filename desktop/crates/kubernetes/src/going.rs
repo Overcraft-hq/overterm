@@ -2,10 +2,14 @@
 //! context, a namespace and an object, and the page may not have read any of it yet.
 
 use gpui::{App, Context as Cx};
-use overterm_kube_detail::object::Link;
+use overterm_kube_detail::object::{Link, Place};
+use overterm_kube_detail::tab::Tab;
 use overterm_kube_gitops::binding::{From as Points, Point};
+use overterm_kube_gitops::brief::Part;
 use overterm_kube_gitops::checkout::deploys::Goes;
 use overterm_kube_gitops::section::Of;
+use overterm_kube_rows::row::RowId;
+use overterm_kube_rows::saved::Saved;
 use overterm_kube_rows::scope::Scope;
 
 use crate::catalog::Section;
@@ -22,14 +26,23 @@ pub struct Going {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum To {
+    Overview,
     /// A kind's list, by its full name.
     List(&'static str),
     /// An object, beside its kind's list.
     Object(&'static str, Link),
     /// The same, and an agent is asked why it isn't well.
     Why(&'static str, Link),
+    /// An object with its charts.
+    Charts(Place),
+    /// An object by its row, of a kind that goes by its full name.
+    Row(String, RowId),
+    /// A filter that was kept, over its own list and namespaces.
+    Filter(Box<Saved>),
     /// One that deploys, in the GitOps section.
     Deploys(Goes),
+    /// The same, and an agent is asked why it isn't well.
+    WhyDeploys(Goes, Vec<Part>),
 }
 
 impl Page {
@@ -50,8 +63,15 @@ impl Page {
         let Some(looks) = self.looks.as_ref().filter(|it| it.discovery.is_some()) else { return };
         let context = looks.context.name.clone();
         let Some(going) = self.going.take_if(|it| it.context == context) else { return };
-        self.show_namespaces(Scope::of([&going.namespace]), cx);
+        // What is in none is seen from any.
+        if !going.namespace.is_empty() {
+            self.show_namespaces(Scope::of([&going.namespace]), cx);
+        }
         match going.to {
+            To::Overview => {
+                self.leave_detail(cx);
+                self.show_section(Section::Overview, cx);
+            }
             To::List(kind) => {
                 self.leave_detail(cx);
                 self.show_kind(kind, cx);
@@ -59,6 +79,27 @@ impl Page {
             To::Object(kind, link) => {
                 self.show_kind(kind, cx);
                 self.follow_link(&link, cx);
+            }
+            To::Charts(place) => {
+                self.show_kind(&place.kind.to_string(), cx);
+                self.leave_detail(cx);
+                self.tab = Tab::Metrics;
+                self.open_place(place, From::Link, cx);
+            }
+            To::Row(kind, id) => {
+                self.show_kind(&kind, cx);
+                let kind = self.offered().map(|it| it.kind().clone());
+                if let Some(kind) = kind.filter(|it| it.to_string() == self.kind) {
+                    self.open_kind(&kind, &id, None, cx);
+                }
+            }
+            To::Filter(saved) => {
+                self.leave_detail(cx);
+                if let Some(scope) = saved.scope() {
+                    self.show_namespaces(scope, cx);
+                }
+                self.show_kind(&saved.kind().to_string(), cx);
+                self.set_filter(&saved.filter, cx);
             }
             To::Why(kind, link) => {
                 self.show_kind(kind, cx);
@@ -69,21 +110,32 @@ impl Page {
                     self.ask_about_shown(cx);
                 }
             }
-            To::Deploys(goes) => {
-                self.show_section(Section::GitOps, cx);
-                self.leave_detail(cx);
-                match goes {
-                    Goes::Object(key) => {
-                        if let Some(place) = self.place_of_gitops(&Of::Object(key)) {
-                            self.open_place(place, From::Link, cx);
-                        }
-                    }
-                    Goes::App(key) => {
-                        if let Some(gitops) = self.gitops().cloned() {
-                            gitops.update(cx, |it, cx| it.open_app(key, cx));
-                        }
-                    }
+            To::Deploys(goes) => self.arrive_at(goes, None, cx),
+            To::WhyDeploys(goes, besides) => self.arrive_at(goes, Some(besides), cx),
+        }
+    }
+
+    /// `asks_why`: an agent is asked, with this beside.
+    fn arrive_at(&mut self, goes: Goes, asks_why: Option<Vec<Part>>, cx: &mut Cx<Self>) {
+        self.show_section(Section::GitOps, cx);
+        self.leave_detail(cx);
+        match goes {
+            Goes::Object(key) => {
+                if let Some(place) = self.place_of_gitops(&Of::Object(key)) {
+                    self.open_place(place, From::Link, cx);
                 }
+                if let Some(besides) = asks_why.filter(|_| self.opened_detail().is_some()) {
+                    self.ask_with(besides, cx);
+                }
+            }
+            Goes::App(key) => {
+                let Some(gitops) = self.gitops().cloned() else { return };
+                gitops.update(cx, |it, cx| {
+                    it.open_app(key, cx);
+                    if asks_why.is_some() {
+                        it.ask_app(cx);
+                    }
+                });
             }
         }
     }

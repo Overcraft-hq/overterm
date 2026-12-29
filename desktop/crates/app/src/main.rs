@@ -34,12 +34,14 @@ mod named;
 mod noted;
 mod notices;
 mod openers;
+mod owners;
 mod panes;
 mod pinned;
 mod prompts;
 mod records;
 mod runnables;
 mod session;
+mod sessions;
 mod settings;
 mod simulator;
 mod taking;
@@ -137,6 +139,9 @@ fn open(
     let editing = Editing::new(launch, settings, configuration, servers, cx);
     terraform::asks_before_a_close(&editing.terraforms, &editing.panes, cx);
     editing.reads.asks_before_a_quit(cx);
+    let settings = editing.settings.clone();
+    // After what would be lost: by then the person knows whether it goes at all.
+    editing.reads.asks_what_goes_on(move |cx| settings.read(cx).minds().looks, cx);
     editing.says_what_happens(cx);
     let shell = editing.launch.own_shell(editing.configuration.read(cx).settings());
     if let Some(shell) = shell.filter(|_| !editing.launch.platform.is_isolated()) {

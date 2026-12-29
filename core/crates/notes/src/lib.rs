@@ -13,7 +13,8 @@
 //!   [`base`]: Obsidian's bases, run over the index.
 //! - [`template`]: what a new note starts with, and the daily notes;
 //!   [`append`], what is put into a note from elsewhere; [`work`], the notes
-//!   about a branch, a pull request, and an agent's; [`tasks`], what is open.
+//!   about a branch, a pull request, and an agent's; [`session`], what an
+//!   agent's session came to; [`tasks`], what is open.
 //! - [`completion`]: what typing asks for, and what there is.
 //! - [`graph`]: the notes and their links as a picture.
 //! - [`live`]: a note's text drawn as what it says, but for the line one is on.
@@ -47,6 +48,7 @@ pub mod rename;
 pub mod scope;
 pub mod search;
 pub mod sections;
+pub mod session;
 pub mod slash;
 mod sort;
 pub mod tasks;

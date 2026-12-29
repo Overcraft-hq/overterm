@@ -23,3 +23,10 @@ fn what_only_a_mac_has_is_told() {
     let counters = mac.counters().unwrap();
     assert!(counters.wired.is_some() && counters.pressure.is_some() && counters.thermal.is_some());
 }
+
+/// Whatever runs here: a computer that builds may have none with a bundle.
+#[test]
+fn an_app_that_runs_is_known_by_its_bundle() {
+    let apps = running_apps();
+    assert!(apps.iter().all(|(pid, bundle)| *pid > 0 && bundle.starts_with('/')), "{apps:?}");
+}

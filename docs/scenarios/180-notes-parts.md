@@ -5,7 +5,7 @@ scenarios as they word it. This one says of each part how the Rust app stands to
 reading both: a line for what is asked together, and the test that holds it. How the lists here
 are read: [README](README.md).
 
-Lines: there 46 · there otherwise 5 · missing 11 · not yet 0 · left out 0 · dropped 0
+Lines: there 54 · there otherwise 6 · missing 2 · not yet 0 · left out 0 · dropped 0
 
 | Here | Means |
 |---|---|
@@ -40,7 +40,7 @@ that the rule is written and tested in `overterm-notes`, and that nothing in the
 | The tree | there | folders first, Obsidian's order, only open ones with what is in them; the note in front shown where it is | `notes-view src/tests/lines.rs::folders_come_first_and_only_open_ones_have_their_notes_under_them`, `notes-view src/tests/panel.rs::a_note_is_found_and_opened_and_the_tree_shows_where_it_is`, `notes tests/vault.rs::the_tree_is_in_obsidians_order_with_placeholders_by_their_names` |
 |  | there | the filter by name, a tag's notes | `notes tests/vault.rs::a_tree_is_filtered_by_name`, `notes-view src/tests/lines.rs::a_tags_notes_stand_without_their_folders` |
 |  | there | from the filter: ↑↓ walk the tree, Return opens the first note even where a folder stands above it | `notes-view src/tests/panel.rs::the_filter_walks_the_list` |
-|  | missing | the filter's “Search Contents for …” | there is no search over a window yet, see ⌘F below |
+|  | there | the filter’s “Search Contents for …” | `notes-view src/tests/panel.rs::what_no_note_is_called_is_looked_for_in_them`; as a button under “No note is named …” |
 |  | there | a row's menu and keys: new note, drawing and folder, open, copy the link, a terminal there, insert the path, reveal, copy the path, rename, trash | `notes-view src/tests/panel.rs::a_new_note_is_asked_a_name`, `notes-view src/tests/panel.rs::a_new_name_is_written_into_the_links`, `notes-view src/tests/panel.rs::the_trash_is_asked_first`; the menu itself has no test |
 |  | there | Space shows the file in Quick Look, and goes on with the arrows | `notes-view src/tests/quick_look.rs::space_shows_the_selected_note`; on a Mac, as no other system has such a thing |
 |  | there | a drop into a folder moves it, with the links that would break | `notes-view src/tests/panel.rs::a_drop_moves_it_into_the_folder`, `notes tests/notes.rs::a_drop_goes_into_a_folder_or_nowhere`, `notes tests/notes.rs::a_rename_writes_only_the_links_it_would_break` |
@@ -67,8 +67,8 @@ that the rule is written and tested in `overterm-notes`, and that nothing in the
 |  | there otherwise | a template put into the note that is open | by ⌘K’s Insert Template rows; a note’s right-click menu has no list of them, as the Swift app’s has: `app src/host/tests/notes.rs::a_template_is_put_into_the_note`, `notes tests/made.rs::a_template_is_filled_in` |
 |  | there | a heading folds what is under it | `editor src/tests/note.rs::a_heading_folds_what_is_under_it`, `editor src/folding.rs::a_heading_has_what_is_under_it`, `notes tests/notes.rs::headings_fold_what_is_under_them` |
 | A block of shell | there otherwise | ▶ in the reading view and Run Code Block in Terminal (⌘K, with the caret in the block): asked with all of it and where it goes, then typed and run | a note is a tab of its own here, so there is no selected terminal behind it: at a free prompt beside it, or else in a new terminal in the note's checkout; never where a program could hear it: `app src/host/tests/notes.rs::a_block_is_asked_about_and_run`, `notes-view src/tests/reader.rs::a_press_in_it_is_a_link_or_a_task`, `notes tests/notes.rs::a_shell_block_is_a_command` |
-| Code and notes | missing | Copy Link for Notes on a line of code | no such command in the editor |
-|  | missing | Notes Mentioning This File | no such command in the editor; it opens a search, see ⌘F below |
+| Code and notes | there | Copy Link for Notes on a line of code or the lines selected | `app src/host/tests/notes.rs::code_is_named_for_a_note_and_the_notes_that_name_it_are_found`, in the menu too: `editor src/tests/menu.rs` |
+|  | there | Notes Mentioning This File, which opens the search at the notes with its path | `app src/host/tests/notes.rs::code_is_named_for_a_note_and_the_notes_that_name_it_are_found` |
 
 ## The reading view
 
@@ -79,7 +79,7 @@ that the rule is written and tested in `overterm-notes`, and that nothing in the
 |  | there | words found in it | `notes-view src/tests/reader.rs::words_are_found_in_it` |
 |  | there | a picture of elsewhere is fetched by the app, at a press or by the setting, with nothing of the person's sent | `notes-view src/remote.rs::only_an_image_is_taken_and_nothing_of_the_person_is_sent`, `notes-view src/remote.rs::where_a_request_goes` |
 |  | there | printed, and as a PDF | `notes-view src/tests/reader.rs::it_is_printed_as_it_is_now`, `app src/host/tests/notes.rs::a_printed_note_is_brought_as_it_is_read` |
-|  | missing | ⌘Z in the page takes a tick back | the edit is the editor's; its undo is asked there, not from the page |
+|  | there | ⌘Z in the page takes a tick back, and ⇧⌘Z puts it again | `app src/document.rs::a_note_is_read_and_a_task_in_it_is_ticked` |
 | Bases and queries | there | Dataview's tables and lists, Obsidian's bases with their views, filters, formulas, groups and sums | `notes tests/tables.rs::a_query_makes_a_table_of_the_notes`, `notes tests/tables.rs::an_expression_gives_what_obsidian_gives`, `notes tests/tables.rs::every_view_and_its_options_are_read`, `notes tests/tables.rs::what_cant_be_run_is_said_and_never_guessed`, `notes-view src/tests/reader.rs::a_base_is_what_it_lists` |
 | Canvas | there | a `.canvas` as its cards, never written | `notes-view src/tests/reader.rs::a_canvas_is_its_cards`, `notes tests/drawings.rs::every_kind_of_card_and_edge_is_read` |
 | On Windows and Linux | missing | the reading view, bases, canvases and drawings as pages | there is no web view for them there yet: each opens as its text and says so |
@@ -108,12 +108,12 @@ that the rule is written and tested in `overterm-notes`, and that nothing in the
 | Quick Note | there | a line or a task into today's note or the branch's | `notes-view src/tests/keeping.rs::a_quick_line_goes_under_its_time_in_todays_note`, `notes-view src/tests/keeping.rs::a_quick_line_goes_into_the_branchs_note`, `notes-view src/tests/keeping.rs::it_goes_into_the_open_text` |
 | A terminal's output | there | the last command's, or what is selected, into today's note, masked; none where Terraform printed a secret | `notes-view src/tests/keeping.rs::what_a_terminal_printed_goes_to_todays_note`, `notes tests/made.rs::terminal_text_is_fenced_under_its_command` |
 | ⌘K | there | the vault's notes among the rows, and Create Note “…” | `app src/host/tests/notes.rs::the_palette_opens_a_note_and_makes_one`, `palette src/tests.rs::what_is_typed_makes_rows`, `notes tests/made.rs::a_palette_offers_notes_once_something_is_typed` |
-| ⌘F | missing | the notes' contents beside the terminal and the files | the Rust app has no such search over a window yet; the core has the notes' part: `notes tests/tables.rs::a_search_finds_the_lines_that_have_every_word` |
+| ⌘F | there | the notes’ names and contents beside the terminal and the files, in a scope of their own and among All | `search src/tests.rs::the_notes_have_a_scope_where_there_is_a_vault`, `notes tests/tables.rs::a_search_finds_the_lines_that_have_every_word` |
 | A branch's note | there | Note for This Branch, by its template | `notes-view src/tests/keeping.rs::a_branchs_note_is_made_once_and_opened` |
-|  | missing | its mark with the open tasks on a worktree's row, on the strip and in the pull request's pane | the core counts them: `notes tests/made.rs::a_branchs_open_tasks_are_known` |
-|  | missing | New Task offers it as the brief | the core cuts it: `notes tests/made.rs::a_brief_is_its_section_or_the_note_without_its_title` |
-| A pull request's note | missing | Review Note for This Pull Request, and Post Review Note as a Comment…, asked with its text | the core has both: `notes tests/made.rs::a_pull_request_has_a_note`, `notes tests/made.rs::a_post_is_the_note_without_its_properties`, `notes tests/made.rs::a_pull_requests_link_says_where_a_post_goes` |
-| A session's note | missing | Save Session to Note: the task, commits, files and cost, linked from the branch's note | neither the text nor the command is here |
+|  | there | its mark with the open tasks on a worktree’s row, on the strip and in the pull request’s pane | `notes-view src/tests/branches.rs::the_strip_says_that_the_branch_has_a_note`, `notes-view src/tests/branches.rs::the_first_note_of_a_branch_is_known_as_it_is_made`, `overgit src/tests.rs::a_worktree_says_that_its_branch_has_a_note`, `pullrequests src/tests.rs::the_branchs_note_stands_over_its_pull_request`; a right click on the strip’s button doesn’t offer to hide it yet, as on none there |
+|  | there | New Task offers it as the brief | `notes-view src/tests/branches.rs::a_branchs_note_has_a_brief`, `tasks src/tests.rs::the_branchs_note_is_offered_as_what_to_do`, `app src/tasks/tests.rs::the_sheet_offers_what_the_branchs_note_says` |
+| A pull request's note | there | Review Note for This Pull Request, and Post Review Note as a Comment…, asked with its text | `notes-view src/tests/reviewed.rs::a_pull_requests_note_is_made_once`, `notes-view src/tests/reviewed.rs::a_note_is_posted_as_it_was_shown_or_not_at_all`, `notes-view src/reviewed.rs::a_note_is_sent_only_where_it_says` |
+| A session's note | there otherwise | Save Session to Note: the task, commits, files and cost, linked from the branch's note | `notes tests/made.rs::a_session_is_a_note_of_what_was_asked_and_done`, `notes tests/made.rs::a_branchs_note_lists_its_sessions`, `notes-view src/tests/branches.rs::a_session_is_saved_beside_its_branchs_note`, `app src/tasks/tests/saved.rs::a_tasks_session_is_saved_as_a_note`; how long the session took isn't said, and the pull request only where the task has it |
 | A note's history | there | its last commits as a review, where the vault is in git | `notes-view src/tests/about.rs::a_notes_history_is_its_last_commits` |
 
 ## Agents

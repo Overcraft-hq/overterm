@@ -18,7 +18,9 @@ keys=$1
 stty raw -echo
 wide=$(stty size | cut -d' ' -f2)
 printf '\033]133;C;cmdline_url=claude\007'
-ask() {
+# As an agent does, a screen in one piece: half of one is no question.
+ask() { screen=$(draw "$@"; printf .); printf '%s' "${screen%.}"; }
+draw() {
     printf '\033[2J\033[H'
     i=0; while [ $i -lt $wide ]; do printf '─'; i=$((i + 1)); done
     printf '\r\n Bash command\r\n\r\n   %s\r\n\r\n Do you want to proceed?\r\n' "$1"
@@ -100,7 +102,16 @@ impl Bench {
         let told = std::rc::Rc::new(std::cell::Cell::new(None));
         let tell = told.clone();
         cx.spawn(async move |_| tell.set(Some(task.await))).detach();
-        until(cx, "something came of it", |_| told.get().is_some());
+        // By the time that really passes: the agent has no other.
+        let begun = std::time::Instant::now();
+        let mut last = begun;
+        while told.get().is_none() {
+            assert!(begun.elapsed().as_secs() < 30, "never: something came of it");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            cx.executor().advance_clock(last.elapsed());
+            last = std::time::Instant::now();
+            cx.run_until_parked();
+        }
         told.get().unwrap()
     }
 

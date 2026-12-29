@@ -65,7 +65,9 @@ impl Proxy {
             return Err(Problem::PathTooLong { folder, most: LONGEST_PATH });
         }
         let start = ServiceStart {
-            command: kubectl.command(context, told::proxy(&socket, lets))?,
+            command: kubectl
+                .command(context, told::proxy(&socket, lets))?
+                .purpose(format!("the way to the cluster of “{}”", context.name)),
             ready: Ready::line(told::is_ready),
             timeout: START,
             removing: vec![socket.clone()],

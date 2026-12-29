@@ -18,7 +18,7 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
 use crate::agents::{self, Kept};
-use crate::caches::{self, Cache, Clean, Docker, List, Pins, Row, SOURCE, Wants};
+use crate::caches::{self, Cache, Clean, Docker, List, Pins, Places, Row, SOURCE, Wants};
 use crate::checkout::Checkout;
 use crate::sources::{self, Source, source_of};
 use crate::system::{self, Computer, Files, Os};
@@ -87,11 +87,13 @@ impl Meter {
     /// So many are measured at once.
     pub const WIDTH: usize = 4;
 
-    /// The tools' caches of this computer, and the rows of `sources`. `wake` is
+    /// The tools' caches of this computer, in `places` where they were told to keep them
+    /// elsewhere, and the rows of `sources`. `wake` is
     /// called when something is new, on whichever thread has it, and is to say
     /// no more than that.
     pub fn of_tools(
         home: &Path,
+        places: Places,
         sources: Vec<Box<dyn Source>>,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> Self {
@@ -101,7 +103,11 @@ impl Meter {
                 about.checkouts.iter().map(|checkout| checkout.path.clone()).collect();
             let pins = Pins::read(&home, &checkouts);
             let (docker, downloads) = (about.docker, about.downloads.clone());
-            caches::catalog(files, &home, &Wants { docker, downloads, pins, now: Timestamp::now() })
+            caches::catalog(
+                files,
+                &home,
+                &Wants { docker, downloads, pins, places: places.clone(), now: Timestamp::now() },
+            )
         };
         Self::over(Arc::new(Computer), Box::new(catalog), sources, wake)
     }

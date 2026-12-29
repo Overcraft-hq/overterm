@@ -33,11 +33,14 @@ use overterm_field::here;
 use overterm_files::{FILES, Files};
 use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, Shown, TabInfo};
-use overterm_kubernetes::{KUBERNETES, KUBERNETES_RAIL, Kubernetes, KubernetesRail, Typed};
+use overterm_kubernetes::{
+    Does, KUBERNETES, KUBERNETES_CHART, KUBERNETES_RAIL, KUBERNETES_TEXT, Kubernetes,
+    KubernetesChart, KubernetesRail, KubernetesText, Typed,
+};
 use overterm_layout::{
     Aside, FilePlace, Opening, PaneId, SavedAgent, SavedPin, Session, Sidebar, TabId,
 };
-use overterm_notes_view::{GRAPH, GraphPanel, NOTES, NotesPanel, OpenFiles, Written};
+use overterm_notes_view::{GRAPH, GraphPanel, NOTES, NotesPanel, OpenFiles, Pull, Pulls, Written};
 use overterm_overgit::{OVERGIT, Overgit};
 use overterm_platform::Folder;
 use overterm_pullrequests::{PULL_REQUEST, PullRequests};
@@ -68,7 +71,7 @@ pub(crate) const PATIENCE: Duration = Duration::from_secs(20);
 pub(crate) const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 31] = [
+pub static PANELS: [&About; 33] = [
     &SETTINGS,
     &FILES,
     &OVERGIT,
@@ -88,6 +91,8 @@ pub static PANELS: [&About; 31] = [
     &DISK,
     &KUBERNETES,
     &KUBERNETES_RAIL,
+    &KUBERNETES_CHART,
+    &KUBERNETES_TEXT,
     &DOCKER,
     &DOCKER_RAIL,
     &DOCKER_SLOT,
@@ -113,8 +118,11 @@ impl Editing {
     ) -> Result<Entity<TerminalPane>, String> {
         let settings = self.configuration.read(cx).settings().clone();
         let tag = self.panes.update(cx, |it, _| it.name());
-        let variables = tag.as_deref().map(|tag| self.panes.read(cx).variables(tag));
-        let mut variables = variables.unwrap_or_default();
+        // First: whatever else has one of its names is what counts.
+        let mut variables = self.began.reserved.environment(directory.as_deref());
+        if let Some(tag) = &tag {
+            variables.extend(self.panes.read(cx).variables(tag));
+        }
         if let Some(tag) = &tag {
             variables.extend(self.agents.update(cx, |it, _| it.enter(tag)));
         }
@@ -139,6 +147,9 @@ impl Editing {
         if let Some(tag) = tag {
             self.agents.update(cx, |it, cx| it.runs(&pane, tag.clone(), cx));
             self.panes.update(cx, |it, cx| it.enter(&pane, tag.clone(), cx));
+            let news = self.told.clone();
+            let told = move |tab, cx: &mut App| news.update(cx, |it, cx| it.more(tab, cx));
+            self.disk.minds_failures(&pane, tag.clone(), told, cx);
             let settings = self.settings.clone();
             self.reads.follows(&pane, tag, move |cx| settings.read(cx).minds(), cx);
         }
@@ -204,6 +215,7 @@ impl Host for Editing {
         let front = workspace.front_item().cloned();
         let document = front.as_ref().and_then(document_of);
         extra.extend(document.as_ref().and_then(|it| crate::noted::run_row(it, cx)));
+        extra.extend(crate::sessions::row(self, workspace, cx));
         let templates = document.and_then(|it| crate::noted::template_rows(&it, cx));
         let reading = std::iter::once(themes).chain(templates).collect();
         let front = front.map(|it| it.file(cx));
@@ -212,8 +224,6 @@ impl Host for Editing {
     }
 
     fn search(&self, workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
-        let environment = self.launch.platform.environment();
-        let reader = overterm_search_view::Reader::new(&self.launch.processes, &environment);
         // From the editor, what is selected there is the query.
         let open = workspace.front_item().and_then(|it| it.as_any().downcast_ref::<OpenFile>());
         let editor = open.and_then(|it| it.document.read(cx).editor().cloned());
@@ -223,7 +233,13 @@ impl Host for Editing {
             let text = editor.text().slice(first).to_string();
             overterm_search::spotlight::needle(&text).map(str::to_owned)
         });
-        overterm_search_view::toggle(workspace, reader, needle, window, cx);
+        let inside = self.notes.read(cx).inside();
+        let asked = overterm_search_view::Asked {
+            needle,
+            notes: inside.map(crate::noted::looked_in),
+            ..<_>::default()
+        };
+        looks(&self.launch, asked, workspace, window, cx);
     }
 
     fn pane_commands(
@@ -387,6 +403,15 @@ impl Host for Editing {
         let types: overterm_kubernetes::Types =
             Rc::new(move |workspace, typed, window, cx| match typed {
                 Typed::Line(line) => type_in(workspace, home.clone(), line, false, window, cx),
+                Typed::Program { program, words } => {
+                    let line = move |shell: &str| Shell::named(shell)?.line(&[], program, &words);
+                    let not = format!("The line of {program} wasn’t typed");
+                    told_in(workspace, home.clone(), (not, line, false), window, cx);
+                }
+                Typed::Database(found) => overterm_database_page::open_found(*found, window, cx),
+                Typed::Image { name, digest } => {
+                    overterm_docker_page::show_image(name, digest, window, cx);
+                }
                 Typed::Address(address) => {
                     // Elsewhere it goes to the system's own browser.
                     if overterm_browser_column::can_lay_pages() {
@@ -396,17 +421,18 @@ impl Host for Editing {
                     let opens = opens.clone();
                     window.defer(cx, move |window, cx| opens.open(&address, window, cx));
                 }
-                Typed::Kubeconfig { value, folder, pin, kubectl } => {
+                Typed::Kubeconfig { value, folder, pin, does } => {
                     let folder = folder.unwrap_or_else(|| home.clone());
-                    let then = kubectl.map(|it| ("kubectl", it));
                     let set = ("KUBECONFIG", value);
-                    if let Some(terminal) = set_in(workspace, folder, set, then, window, cx) {
+                    if let Some(terminal) = set_in(workspace, folder, set, does, window, cx) {
                         clusters.update(cx, |it, cx| it.pins(&terminal, *pin, cx));
                     }
                 }
             });
         let kubernetes = Kubernetes::new(self.clusters.clone(), types, window, cx);
         let kubernetes_rail = KubernetesRail::new(&kubernetes, &self.launch.processes, cx);
+        let kubernetes_chart = KubernetesChart::new(&kubernetes, cx);
+        let kubernetes_text = KubernetesText::new(&kubernetes, window, cx);
         let reviews = review.clone();
         kubernetes_rail
             .on_review(move |root, source, window, cx| reviews.open(root, source, window, cx), cx);
@@ -452,10 +478,25 @@ impl Host for Editing {
                     document.update(cx, |it, cx| it.turn_live(window, cx));
                 }
             }),
+            searches: {
+                let launch = self.launch.clone();
+                Rc::new(move |workspace, inside, words, window, cx| {
+                    crate::noted::look_in(inside, words, &launch, workspace, window, cx);
+                })
+            },
         };
         let notes = NotesPanel::new(self.notes.clone(), open, window, cx);
         let reviews = review.clone();
         notes.on_review(move |root, source, window, cx| reviews.open(root, source, window, cx), cx);
+        let (pulls, sent) = (pull_requests.clone(), pull_requests.clone());
+        let pulls = Pulls {
+            shown: Rc::new(move |cx| {
+                let (checkout, number) = pulls.shown(cx)?;
+                Some(Pull { checkout, number })
+            }),
+            sent: Rc::new(move |cx| sent.read_again(cx)),
+        };
+        notes.on_pull_request(pulls, cx);
         let graph = GraphPanel::new(&notes, window, cx);
         let around = Rc::new(crate::terraform::Beside(self.settings.clone()));
         let plans = Plans::new(&self.terraform, around, cx);
@@ -508,6 +549,8 @@ impl Host for Editing {
             Rc::new(disk),
             Rc::new(kubernetes),
             Rc::new(kubernetes_rail),
+            Rc::new(kubernetes_chart),
+            Rc::new(kubernetes_text),
             Rc::new(docker),
             Rc::new(docker_rail),
             Rc::new(docker_slot),
@@ -556,12 +599,22 @@ impl Host for Editing {
             says.card = says.card.filter(|_| it.is != WordIs::Warns).or(Some(it.word.clone()));
             says.bar.insert(0, it);
         }
+        says.bar.extend(self.disk.full_word(terminal.entity_id()));
         // The ports last, beside what the tab's mark says.
+        says.bar.extend(self.clusters.read(cx).forward_words(terminal.entity_id()));
         says.bar.extend(self.reads.port_words(terminal, cx));
         says
     }
 
     fn word_pressed(&self, terminal: &Entity<TerminalPane>, word: &Word, cx: &mut App) {
+        if self.disk.full_word(terminal.entity_id()).as_ref() == Some(word) {
+            return self.disk.show_what_could_go(terminal, cx);
+        }
+        let clusters = self.clusters.read(cx);
+        if let Some(id) = clusters.forward_of_word(terminal.entity_id(), word) {
+            let url = clusters.forward(id).map(|it| it.kept.goes.url());
+            return url.into_iter().for_each(|it| cx.open_url(&it));
+        }
         match word.is {
             WordIs::Pill(_) => self.reads.open_port(terminal, word, cx),
             WordIs::Opens => {
@@ -573,6 +626,10 @@ impl Host for Editing {
     }
 
     fn word_lines(&self, terminal: &Entity<TerminalPane>, word: &Word, cx: &App) -> Vec<Entry> {
+        let forward = self.clusters.read(cx).forward_of_word(terminal.entity_id(), word);
+        if let Some(id) = forward {
+            return overterm_kubernetes::forward_menu(&self.clusters, id, cx);
+        }
         let has_page = self.settings.read(cx).activity().is_on;
         self.reads.port_lines(terminal, word, has_page, cx)
     }
@@ -608,6 +665,8 @@ impl Host for Editing {
         let panes = self.panes.clone();
         let home = self.home().map(|it| it.display().to_string().into());
         let settings = self.settings.clone();
+        let clusters = self.clusters.clone();
+        let reserved = self.began.reserved.clone();
         let seen = move |cx: &App| {
             let Some(window) = window.upgrade() else { return Seen::default() };
             let it = window.read(cx);
@@ -618,8 +677,17 @@ impl Host for Editing {
                 title: about.title().to_owned().into(),
                 folder: about.directory.as_deref().map(|folder| it.tilde(folder).into()),
                 branch: it.branch(about).map(|it| it.to_owned().into()),
+                ports: about
+                    .directory
+                    .as_deref()
+                    .and_then(|it| Some(reserved.around(it)?.said().into())),
                 panes: called
                     .filter_map(|(it, name)| Some((known.tag(&it)?, name.into())))
+                    .collect(),
+                forwards: it
+                    .called(tab, cx)
+                    .iter()
+                    .flat_map(|(it, _)| clusters.read(cx).forward_lines(it.entity_id()))
                     .collect(),
                 has_disk: it.checkout(about).is_some() && settings.read(cx).disk().is_on,
                 home: home.clone(),
@@ -662,18 +730,31 @@ impl Host for Editing {
         Some(info.into())
     }
 
-    fn tab_lines(&self, tab: TabId, cx: &App) -> Vec<MenuItem> {
+    fn tab_lines(
+        &self,
+        tab: TabId,
+        terminals: &[&Entity<TerminalPane>],
+        cx: &App,
+    ) -> Vec<MenuItem> {
         let link = Link::Tab(overterm_activity::context::TabId(tab.number()));
-        let activity = MenuItem::new("Show in Activity", move |window, cx| {
+        let mut lines = vec![MenuItem::new("Show in Activity", move |window, cx| {
             overterm_activity_page::show(link, window, cx);
-        });
-        let why = self.clusters.read(cx).marks_for(tab).map(|name| {
+        })];
+        if let Some(name) = self.clusters.read(cx).marks_for(tab) {
             let clusters = self.clusters.clone();
-            MenuItem::new(format!("Ask Why {name} Fails…"), move |window, cx| {
+            lines.push(MenuItem::new(format!("Ask Why {name} Fails…"), move |window, cx| {
                 overterm_kubernetes::ask_why(&clusters, tab, window, cx);
-            })
-        });
-        std::iter::once(activity).chain(why).collect()
+            }));
+        }
+        let agents = self.agents.read(cx);
+        let has_agent = terminals.iter().any(|it| agents.saved(it).is_some());
+        if has_agent && self.notes.read(cx).is_on() {
+            let editing = self.clone();
+            lines.push(MenuItem::new(crate::sessions::NAME, move |_, cx| {
+                crate::sessions::save(&editing, tab, cx);
+            }));
+        }
+        lines
     }
 
     fn menus(&self) -> Vec<gpui::Menu> {
@@ -757,9 +838,14 @@ impl overterm_agents_view::Source for Glance {
         self.0.settings.read(cx).activity().is_on
     }
 
+    fn has_notes(&self, cx: &App) -> bool {
+        self.0.notes.read(cx).is_on()
+    }
+
     fn shows(&self, what: Shows, window: &mut Window, cx: &mut App) {
         let id = |tab: TabId| overterm_activity::context::TabId(tab.number());
         let link = match what {
+            Shows::Session(tab) => return crate::sessions::save(&self.0, tab, cx),
             Shows::Activity(tab) => Link::Tab(id(tab)),
             Shows::LeftBehind(tab) => Link::LeftBehind(id(tab)),
         };
@@ -801,6 +887,21 @@ fn listen(
         EditorEvent::OfferRunnables => {
             let file = document.read(cx).file().to_owned();
             workspace.offer_runnables(&file, window, cx);
+        }
+        EditorEvent::CopyNoteLink => {
+            if let Some(link) = document.read(cx).code_link(cx) {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(link));
+            }
+        }
+        EditorEvent::NotesMentioning => {
+            let (inside, path, launch) = document.read(cx).named_in_notes(cx);
+            match inside {
+                Some(inside) => {
+                    crate::noted::look_in(inside, path, &launch, workspace, window, cx);
+                }
+                // It says how to choose a vault.
+                None => workspace.show_panel(overterm_notes_view::NOTES.id, window, cx),
+            }
         }
         EditorEvent::Follow(to) => document.update(cx, |it, cx| it.follow(to, window, cx)),
         EditorEvent::Link(address) => cx.open_url(address),
@@ -861,13 +962,26 @@ pub fn type_in(
 }
 
 /// A new terminal with a variable set in it, in the words of its own shell and once that has
-/// read the person's files, which may set the same one. `then` runs there at once: a program
-/// and its words.
+/// read the person's files, which may set the same one. `then` runs there at once.
 fn set_in(
     workspace: &mut Workspace,
     folder: PathBuf,
     (name, value): (&'static str, String),
-    then: Option<(&'static str, Vec<String>)>,
+    then: Option<Does>,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) -> Option<Entity<TerminalPane>> {
+    let line = move |shell: &str| set_and_run(shell, name, &value, then.as_ref());
+    let not = format!("{name} wasn’t set in the new terminal");
+    told_in(workspace, folder, (not, line, true), window, cx)
+}
+
+/// A new terminal, told a line in the words of its own shell once that waits for one: what is
+/// said where it can't be, the line, and whether it runs there at once.
+fn told_in(
+    workspace: &mut Workspace,
+    folder: PathBuf,
+    (not, line, is_run): (String, impl Fn(&str) -> Option<String> + 'static, bool),
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) -> Option<Entity<TerminalPane>> {
@@ -888,17 +1002,18 @@ fn set_in(
             }
         };
         let line = match &shell {
-            Some(shell) => set_and_run(shell, name, &value, then.as_ref())
-                .ok_or_else(|| format!("Overterm doesn’t know how {shell} is told")),
+            Some(shell) => {
+                line(shell).ok_or_else(|| format!("Overterm doesn’t know how {shell} is told"))
+            }
             None => Err("no shell started in it".to_owned()),
         };
         let set = match line {
-            Ok(line) => types(&terminal, &line, true, cx).await,
+            Ok(line) => types(&terminal, &line, is_run, cx).await,
             Err(why) => Some(Err(why)),
         };
         let Some(Err(why)) = set else { return };
         here::update(&this, cx, |workspace, window, cx| {
-            let words = format!("{name} wasn’t set in the new terminal: {why}");
+            let words = format!("{not}: {why}");
             let corner = Corner { title: "Terminal".into(), words: words.into(), open: None };
             workspace.show_corner(corner, |_, _, _| (), window, cx);
         });
@@ -908,15 +1023,15 @@ fn set_in(
 }
 
 /// One line for both: what comes after the program ends has the variable too.
-fn set_and_run(
-    shell: &str,
-    name: &str,
-    value: &str,
-    then: Option<&(&str, Vec<String>)>,
-) -> Option<String> {
+fn set_and_run(shell: &str, name: &str, value: &str, then: Option<&Does>) -> Option<String> {
     let set = variable(shell, name, value)?;
-    let Some((program, words)) = then else { return Some(set) };
-    Some(format!("{set}; {}", Shell::named(shell)?.line(&[], program, words)?))
+    let shell = Shell::named(shell)?;
+    let line = match then {
+        None => return Some(set),
+        Some(Does::Kubectl(words)) => shell.line(&[], "kubectl", words)?,
+        Some(Does::Line(filled)) => filled.line(|it| shell.word(it))?,
+    };
+    Some(format!("{set}; {line}"))
 }
 
 /// The line that sets a variable for all that `shell` starts after it. None: nobody here
@@ -1061,6 +1176,20 @@ impl Item for OpenFile {
     fn as_any(&self) -> &dyn Any {
         self
     }
+}
+
+/// Lays the window's search over it.
+pub fn looks(
+    launch: &overterm_terminal::Launch,
+    asked: overterm_search_view::Asked,
+    workspace: &mut Workspace,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let environment = launch.platform.environment();
+    let reader = overterm_search_view::Reader::new(&launch.processes, &environment);
+    let asked = overterm_search_view::Asked { reader, ..asked };
+    overterm_search_view::toggle(workspace, asked, window, cx);
 }
 
 pub fn document_of(item: &Rc<dyn Item>) -> Option<Entity<Document>> {
@@ -1327,7 +1456,7 @@ pub fn checkouts(cx: &App) -> Vec<PathBuf> {
 
 /// Changes the text of a file as an edit of it where it is open, in whatever window:
 /// each that has changes not saved, or else one. False when it is open in none.
-fn change_open(file: &Path, change: &dyn Fn(&str) -> String, cx: &mut App) -> bool {
+pub fn change_open(file: &Path, change: &dyn Fn(&str) -> String, cx: &mut App) -> bool {
     let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
     let file = real(file);
     let mut open = Vec::new();

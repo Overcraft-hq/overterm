@@ -26,7 +26,7 @@ impl Stage {
         self.cx.run_until_parked();
     }
 
-    fn sent(&self, method: &str, path: &str) -> usize {
+    pub(super) fn sent(&self, method: &str, path: &str) -> usize {
         let requests = self.fake.engine.requests();
         requests.iter().filter(|it| it.method == method && it.path.contains(path)).count()
     }
@@ -452,7 +452,7 @@ fn the_pages_commands_show_it_and_do_their_work(cx: &mut TestAppContext) {
 
 impl Stage {
     /// The tests' engine's own entry in `docker.engines`.
-    fn set_engine(&mut self, fields: serde_json::Value) {
+    pub(super) fn set_engine(&mut self, fields: serde_json::Value) {
         let endpoint = overterm_docker::endpoint::Endpoint {
             address: overterm_docker::endpoint::Endpoint::address_of(&self.fake.engine.host()),
             context: None,

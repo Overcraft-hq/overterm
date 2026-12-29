@@ -230,7 +230,7 @@ impl ActivityPage {
                 .on_click(free)
         });
         let url = port.url.clone().map(|url| {
-            let open = cx.listener(|this, _: &ClickEvent, _, cx| this.open_url(cx));
+            let open = cx.listener(|this, _: &ClickEvent, _, cx| this.open_url(false, cx));
             let open = self.press("open the port", "Open").on_click(open);
             let help = format!("{url} in the browser  o");
             open.tooltip(tip(help, theme))
@@ -413,8 +413,9 @@ impl ActivityPage {
             let reach = div().flex_1().min_w_0().truncate().text_color(shade);
             let open = port.url.clone().map(|url| {
                 let help = format!("{url} in the browser");
+                let (hands, tab) = (self.reads.hands.clone(), port.tab);
                 let open = move |_: &ClickEvent, _: &mut gpui::Window, cx: &mut gpui::App| {
-                    cx.open_url(&url);
+                    hands.open(&url, tab, cx);
                 };
                 self.press(("open", at), "Open").tooltip(tip(help, theme)).on_click(open)
             });

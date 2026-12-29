@@ -86,6 +86,7 @@ impl Plan {
             arguments,
             environment,
             directory,
+            purpose: _,
             stdin,
             stdout,
             stderr,

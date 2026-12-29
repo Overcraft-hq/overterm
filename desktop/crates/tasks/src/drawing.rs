@@ -196,6 +196,7 @@ impl NewTask {
             .into_iter()
             .chain(clones)
             .chain([self.row("Then run", runs).into_any_element()])
+            .chain([self.port_rows(cx)])
             .collect()
     }
 
@@ -264,7 +265,21 @@ impl Render for NewTask {
         let branch = branch.into_iter().chain(self.note(self.branch_note(cx))).collect();
         let text = self.whom().map(|whom| {
             let label = format!("What {whom} should do");
-            self.row(label, vec![self.boxed("text", &self.text).into_any_element()])
+            let is_offered =
+                self.brief.as_deref().is_some_and(|it| it != self.text.read(cx).text());
+            let brief = is_offered.then(|| {
+                let says = "What is under the note’s heading “Brief”, or all of it, to be edited \
+                            before it is sent";
+                let take = push("Start from the Branch Note", false, &theme)
+                    .debug_selector(|| "from the note".into())
+                    .tooltip(tip(says, &theme))
+                    .on_click(cx.listener(|this, _, _, cx| this.take_brief(cx)));
+                let line = div().flex().items_center().gap(px(8.0));
+                line.child(self.line("This branch has a note.", false)).child(take)
+            });
+            let text = self.boxed("text", &self.text).into_any_element();
+            let brief = brief.map(IntoElement::into_any_element);
+            self.row(label, std::iter::once(text).chain(brief).collect())
         });
         let arguments = self.agent.filter(|_| !self.trying.is_on).map(|agent| {
             let words =
@@ -290,6 +305,7 @@ impl Render for NewTask {
             .children(text)
             .children(self.isolation(cx))
             .children(arguments)
+            .children(self.context_row(cx))
             .children(self.setup_rows(cx))
             .children(self.setup_problem(cx).map(|it| self.line(it, true)))
             .child(self.keeping_row(cx));

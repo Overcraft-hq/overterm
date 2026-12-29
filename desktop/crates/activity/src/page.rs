@@ -43,13 +43,16 @@ pub struct Wishes {
     pub everyone: bool,
     /// What others listen on too, where the system has to be asked for it.
     pub others: bool,
+    /// Who listens on a socket that is a file, too.
+    pub unix: bool,
     /// Between two readings while the page shows.
     pub every: Duration,
 }
 
 impl Default for Wishes {
     fn default() -> Self {
-        Self { is_on: true, everyone: true, others: true, every: Duration::from_secs(2) }
+        let every = Duration::from_secs(2);
+        Self { is_on: true, everyone: true, others: true, unix: false, every }
     }
 }
 
@@ -90,6 +93,7 @@ pub(crate) struct ActivityPage {
     has_said_everyone: bool,
     pub connections: bool,
     asks_others: bool,
+    lists_unix: bool,
     pub folds: Folds,
     /// The chosen row stays in sight wherever it moves.
     pub follows: bool,
@@ -162,12 +166,18 @@ impl ActivityPage {
             cx.observe_self(Self::remember),
             cx.observe(&reads.watching, |_, _, cx| cx.notify()),
         ];
+        // A window that is closed asks for nothing more.
+        let own = cx.entity_id();
+        cx.on_release(move |this, cx| {
+            this.reads.hands.clone().follow_containers(own, false, false, cx);
+        })
+        .detach();
         let part = |section| Part {
             listing: columns(section),
             scope: Scope::default(),
             filter: String::new(),
         };
-        let Wishes { is_on, everyone, others, every } = Wishes::default();
+        let Wishes { is_on, everyone, others, unix, every } = Wishes::default();
         let mut page = Self {
             reads,
             window: workspace,
@@ -189,6 +199,7 @@ impl ActivityPage {
             has_said_everyone: false,
             connections: false,
             asks_others: others,
+            lists_unix: unix,
             folds: Folds::new(),
             follows: false,
             said: None,
@@ -251,7 +262,7 @@ impl ActivityPage {
         if is_shown {
             let wishes = (self.wishes)(cx);
             (self.is_on, self.every) = (wishes.is_on, wishes.every);
-            self.asks_others = wishes.others;
+            (self.asks_others, self.lists_unix) = (wishes.others, wishes.unix);
             if !self.has_said_everyone {
                 self.everyone = wishes.everyone;
             }
@@ -319,7 +330,10 @@ impl ActivityPage {
 
     /// Wants readings, or no more.
     fn look(&mut self, cx: &mut Context<Self>) {
-        if !self.is_shown || self.is_paused || !self.is_on {
+        let is_followed = self.is_shown && !self.is_paused && self.is_on;
+        let reads_use = is_followed && self.section == Section::Processes;
+        self.reads.hands.clone().follow_containers(cx.entity_id(), is_followed, reads_use, cx);
+        if !is_followed {
             (self.want, self.asking) = (None, None);
             return;
         }
@@ -366,6 +380,7 @@ impl ActivityPage {
             folds: self.folds.clone(),
             everyone: self.everyone,
             connections: self.connections,
+            unix: self.lists_unix,
             reveal: self.reveal,
             ..View::default()
         };
@@ -404,6 +419,7 @@ impl ActivityPage {
             section: self.section,
             sources: self.reads.sources.clone(),
             others: self.asks_others,
+            containers: self.reads.hands.containers(cx),
             chosen: self.part().listing.chosen.single().cloned(),
         };
         let made = cx.background_executor().spawn(async move { job.make() });
@@ -571,9 +587,14 @@ impl ActivityPage {
         }));
     }
 
-    pub fn open_url(&mut self, cx: &mut Context<Self>) {
-        match self.closer.as_ref().and_then(Closer::url) {
-            Some(url) => cx.open_url(url),
+    /// `is_elsewhere`: in the default browser, whatever the settings say.
+    pub fn open_url(&mut self, is_elsewhere: bool, cx: &mut Context<Self>) {
+        match self.closer.as_ref().and_then(|it| {
+            let port = it.site()?;
+            Some((port.url.clone()?, port.tab))
+        }) {
+            Some((url, _)) if is_elsewhere => cx.open_url(&url),
+            Some((url, tab)) => self.reads.hands.clone().open(&url, tab, cx),
             None if self.part().listing.chosen.is_empty() => self.refuse(NOTHING_CHOSEN, cx),
             None => self.refuse("It has no one address to open in a browser", cx),
         }
@@ -892,6 +913,7 @@ impl Render for ActivityPage {
         let beside = self.beside(cx);
         let list = resource_list::with_detail(self, detail, list, beside, &theme, cx);
         let (ended, status) = (self.ended_list(cx), self.status(cx));
+        let reserved = self.reserved(cx);
         let body = resource_list::beside_side(div())
             .flex()
             .flex_col()
@@ -904,7 +926,8 @@ impl Render for ActivityPage {
             )
             .children(status.map(|it| {
                 div().flex_none().w_full().border_t_1().border_color(theme.border).child(it)
-            }));
+            }))
+            .children(reserved);
         div()
             .id("activity page")
             .track_focus(&self.focus)

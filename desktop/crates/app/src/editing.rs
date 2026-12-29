@@ -26,6 +26,7 @@ use crate::config::Configuration;
 use crate::glance::Glance;
 use crate::kept::Kept;
 use crate::notices::Told;
+use crate::owners::{Owners, Started};
 use crate::panes::Panes;
 use crate::records::Records;
 use crate::session::Keeper;
@@ -129,6 +130,10 @@ impl Editing {
         let minds = move |cx: &App| settings.read(cx).minds();
         let settings = self.settings.clone();
         let is_on = move |cx: &App| settings.read(cx).minds().looks;
+        let reserved = self.began.reserved.clone();
+        // Nobody waits for it: what can't be written now is tried with the next one.
+        let forgets = async move { drop(reserved.forget_deleted()) };
+        cx.background_executor().spawn(forgets).detach();
         self.reads.tells_what_agents_left(minds, tells.clone(), cx);
         self.reads.tells_what_came_true(is_on.clone(), tells, cx);
         // One that runs apart from the person's app isn't the next run of his.
@@ -183,6 +188,7 @@ impl Editing {
         let clusters = clusters(&launch, &settings, cx);
         clusters.update(cx, |it, cx| it.begin_watching(cx));
         panes.update(cx, |it, cx| it.know_forwards(&clusters, cx));
+        let began = Began::new(&launch.platform);
         let ground = overterm_database_page::Ground {
             platform: launch.platform.clone(),
             processes: launch.processes.clone(),
@@ -196,6 +202,7 @@ impl Editing {
             activity: &reads,
             clusters: Asker::new(&clusters, cx),
             docker: &docker,
+            reserved: &began.reserved,
             databases: &databases,
             apis: &apis,
         };
@@ -213,10 +220,20 @@ impl Editing {
         let updates =
             crate::updates::Updates::new(&launch.platform, &launch.processes, &settings, cx);
         let disk = agents.read(cx).disk().clone();
-        let began = Began::new(&launch.platform);
         let earlier = earlier(&launch.platform);
         let notes = notes(&launch, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
+        let owners = Owners {
+            docker: docker.clone(),
+            databases: databases.clone(),
+            bridge: agents.read(cx).bridge(),
+            settings: settings.clone(),
+            disk: disk.clone(),
+            reserved: began.reserved.clone(),
+            started: Started::new(&launch.processes),
+            apps: overterm_activity::system::running_apps,
+        };
+        panes.update(cx, |it, _| it.know_owners(owners));
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
         Self {
@@ -301,6 +318,7 @@ impl Editing {
         let docker = docker(&launch, &settings, cx);
         let clusters = clusters(&launch, &settings, cx);
         panes.update(cx, |it, cx| it.know_forwards(&clusters, cx));
+        let began = Began::new(&launch.platform);
         let ground = overterm_database_page::Ground {
             platform: launch.platform.clone(),
             processes: launch.processes.clone(),
@@ -314,6 +332,7 @@ impl Editing {
             activity: &reads,
             clusters: Asker::new(&clusters, cx),
             docker: &docker,
+            reserved: &began.reserved,
             databases: &databases,
             apis: &apis,
         };
@@ -331,10 +350,20 @@ impl Editing {
         let updates =
             crate::updates::Updates::new(&launch.platform, &launch.processes, &settings, cx);
         let disk = agents.read(cx).disk().clone();
-        let began = Began::new(&launch.platform);
         let earlier = earlier(&launch.platform);
         let notes = notes(&launch, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
+        let owners = Owners {
+            docker: docker.clone(),
+            databases: databases.clone(),
+            bridge: agents.read(cx).bridge(),
+            settings: settings.clone(),
+            disk: disk.clone(),
+            reserved: began.reserved.clone(),
+            started: Started::new(&launch.processes),
+            apps: std::collections::HashMap::new,
+        };
+        panes.update(cx, |it, _| it.know_owners(owners));
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let checkouts = None;
         Self {
@@ -491,6 +520,7 @@ fn notes(
         platform: launch.platform.clone(),
         chooses: Rc::new(chooses),
         git: Git::new(&launch.processes, &launch.platform.environment()),
+        asks: overterm_notes_view::Asks::find(&launch.processes, &launch.platform.environment()),
         checkouts: Rc::new(crate::host::checkouts),
         open: Rc::new(crate::host::open_text),
     };
@@ -499,7 +529,9 @@ fn notes(
     notes.update(cx, |it, cx| it.set(wishes, cx));
     let told = notes.clone();
     cx.subscribe(settings, move |settings, Changed(keys), cx| {
-        if keys.iter().any(|key| key.starts_with("notes.")) {
+        let is_theirs =
+            |key: &str| key.starts_with("notes.") || key == "appearance.stripBranchNote";
+        if keys.iter().any(|key| is_theirs(key)) {
             let wishes = settings.read(cx).notes();
             told.update(cx, |it, cx| it.set(wishes, cx));
         }

@@ -29,6 +29,8 @@ pub struct Confirmation {
     pub note: Option<SharedString>,
     /// One that begins with two spaces belongs to the one above it.
     pub lines: Vec<SharedString>,
+    /// Boxes that may be ticked with the yes, one of each line.
+    pub ticks: Vec<SharedString>,
     /// A box to tick before there can be a yes.
     pub agreement: Option<SharedString>,
     /// What has to be typed, to the letter, before there can be a yes.
@@ -43,12 +45,15 @@ pub struct Confirmation {
 }
 
 type Say = Rc<dyn Fn(bool, &mut Window, &mut App)>;
-type Answered = Box<dyn FnOnce(bool, &mut Window, &mut App)>;
+/// None for a no, else which of the ticks were made.
+type Answered = Box<dyn FnOnce(Option<Vec<usize>>, &mut Window, &mut App)>;
 
 pub(crate) struct Confirming {
     asks: Confirmation,
     field: Option<Entity<Field>>,
     agrees: bool,
+    /// Whether each of the ticks is made.
+    ticked: Vec<bool>,
     theme: ChromeTheme,
     focus: FocusHandle,
     say: Say,
@@ -70,6 +75,20 @@ impl Workspace {
         &mut self,
         asks: Confirmation,
         answered: impl FnOnce(bool, &mut Window, &mut App) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let answered = |ticked: Option<_>, window: &mut Window, cx: &mut App| {
+            answered(ticked.is_some(), window, cx);
+        };
+        self.confirm_ticked(asks, answered, window, cx);
+    }
+
+    /// The same where there is something to tick: a yes says which were, by their places.
+    pub fn confirm_ticked(
+        &mut self,
+        asks: Confirmation,
+        answered: impl FnOnce(Option<Vec<usize>>, &mut Window, &mut App) + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -97,8 +116,15 @@ impl Workspace {
         if let Some(before) = &stood.before {
             window.focus(before, cx);
         }
-        let answered = stood.answered;
-        window.defer(cx, move |window, cx| answered(yes, window, cx));
+        let Stands { view, answered, .. } = stood;
+        // Only then can the view be read: it may be the one that says it.
+        window.defer(cx, move |window, cx| {
+            let yes = yes.then(|| {
+                let ticked = view.read(cx).ticked.iter().enumerate();
+                ticked.filter(|it| *it.1).map(|it| it.0).collect()
+            });
+            answered(yes, window, cx);
+        });
         cx.notify();
     }
 }
@@ -125,8 +151,9 @@ impl Confirming {
                 }
             })
         });
+        let (agrees, ticked) = (false, vec![false; asks.ticks.len()]);
         let mut this =
-            Self { asks, field, agrees: false, theme, focus, say: Rc::new(say), _listening };
+            Self { asks, field, agrees, ticked, theme, focus, say: Rc::new(say), _listening };
         this.apply(&theme, cx);
         this.take_keyboard(window, cx);
         this
@@ -195,9 +222,17 @@ impl Confirming {
         cx.stop_propagation();
     }
 
-    fn agreement(&self, words: &SharedString, cx: &Context<Self>) -> AnyElement {
+    /// A box with its words beside it. `flip` changes what it says.
+    fn tick(
+        &self,
+        id: SharedString,
+        words: &SharedString,
+        is_on: bool,
+        flip: impl Fn(&mut Self) + 'static,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let theme = &self.theme;
-        let ground = if self.agrees { theme.accent } else { theme.icon };
+        let ground = if is_on { theme.accent } else { theme.icon };
         let square = div()
             .flex_none()
             .mt(px(2.0))
@@ -207,19 +242,19 @@ impl Confirming {
             .border_color(theme.menu_edge)
             .bg(ground);
         div()
-            .id("agree")
-            .debug_selector(|| "agree".into())
+            .id(id.clone())
+            .debug_selector(move || id.to_string())
             .role(Role::CheckBox)
             .aria_label(words.clone())
-            .aria_toggled(if self.agrees { Toggled::True } else { Toggled::False })
+            .aria_toggled(if is_on { Toggled::True } else { Toggled::False })
             .tab_index(0)
             .flex()
             .flex_none()
             .gap(px(8.0))
             .child(square)
             .child(div().flex_1().min_w_0().child(words.clone()))
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.agrees = !this.agrees;
+            .on_click(cx.listener(move |this, _, _, cx| {
+                flip(this);
                 cx.notify();
             }))
             .into_any_element()
@@ -261,6 +296,19 @@ impl Render for Confirming {
                 .flex_none()
                 .when(is_under, |it| it.pl(px(14.0)).text_color(theme.text2))
                 .child(words.to_owned())
+        });
+        let ticks: Vec<AnyElement> = asks
+            .ticks
+            .iter()
+            .enumerate()
+            .map(|(at, words)| {
+                let flip = move |it: &mut Self| it.ticked[at] = !it.ticked[at];
+                self.tick(format!("tick {at}").into(), words, self.ticked[at], flip, cx)
+            })
+            .collect();
+        let agreement = asks.agreement.as_ref().map(|words| {
+            let flip = |it: &mut Self| it.agrees = !it.agrees;
+            self.tick("agree".into(), words, self.agrees, flip, cx)
         });
         let head = if asks.is_grave { red } else { theme.text2 };
         let refusal = asks.refusal.clone().unwrap_or_else(|| "Cancel".into());
@@ -313,9 +361,10 @@ impl Render for Confirming {
                     .min_h_0()
                     .gap(px(3.0))
                     .overflow_y_scroll()
-                    .children(lines),
+                    .children(lines)
+                    .children(ticks),
             )
-            .children(asks.agreement.as_ref().map(|it| self.agreement(it, cx)))
+            .children(agreement)
             .children(self.name())
             .child(div().flex().flex_none().justify_end().gap(px(8.0)).child(no).child(yes));
         let over = div()

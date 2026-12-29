@@ -33,7 +33,7 @@ impl Desk {
         let home = shop.platform.folders().path(Folder::Home).to_owned();
         let known = Known::new(&Computer, &home, [shop.path().to_owned()]);
         let source = Source::Folders { root: home, volume: None, is_partial: false };
-        let cleaner = Cleaner::switched_on(&shop.platform);
+        let cleaner = Cleaner::new(&shop.platform);
         Self { shop, cleaner, known, source }
     }
 
@@ -148,16 +148,17 @@ fn a_row_says_at_once_why_it_isnt_offered() {
     assert!(nested.contains("inside “lib”, a git repository"), "{nested}");
 }
 
+/// By the list of the caches no folder of a checkout goes.
 #[test]
-fn nothing_goes_where_nobody_agreed_to_it_yet() {
-    for (os, is_on) in [(Os::Mac, true), (Os::Linux, false), (Os::Windows, false)] {
-        assert_eq!(is_approved(os), is_on);
-    }
+fn a_cache_goes_and_a_folder_isnt_one() {
     let desk = Desk::new(shop());
-    let off =
-        Desk { cleaner: Cleaner { is_on: false, ..Cleaner::new(&desk.shop.platform) }, ..desk };
-    let why = off.why(off.listed("dist", Class::Build), &quiet);
-    assert!(why.contains("doesn’t clean up on"), "{why}");
+    let home = desk.known.home.clone();
+    std::fs::create_dir_all(home.join(".gradle/caches/8")).unwrap();
+    let caches = desk.item(&home.join(".gradle/caches"), None);
+    let desk = Desk { source: Source::Caches, ..desk };
+    let outcome = desk.go(vec![caches], &quiet);
+    assert_eq!(outcome.gone, [home.join(".gradle/caches")], "{outcome:?}");
+    desk.why(desk.listed("dist", Class::Build), &quiet);
 }
 
 #[test]
@@ -256,11 +257,8 @@ fn swapped(at: Step) -> (Desk, PathBuf, Outcome) {
             std::os::unix::fs::symlink(from.join("b"), from.join("a")).unwrap();
         }
     };
-    let cleaner = Cleaner {
-        is_on: true,
-        meanwhile: Some(Box::new(meanwhile)),
-        ..Cleaner::new(&desk.shop.platform)
-    };
+    let cleaner =
+        Cleaner { meanwhile: Some(Box::new(meanwhile)), ..Cleaner::new(&desk.shop.platform) };
     let desk = Desk { cleaner, ..desk };
     let outcome = desk.go(items, &quiet);
     (desk, work, outcome)

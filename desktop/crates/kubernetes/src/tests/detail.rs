@@ -1,5 +1,6 @@
 //! One object beside the list: what is asked for it, and only while it is looked at.
 
+use overterm_kube::inside::Inside;
 use overterm_kube_detail::detail::Logs;
 use overterm_kube_detail::object::Link;
 use overterm_kube_detail::tab::Tab;
@@ -456,4 +457,106 @@ fn an_agent_is_asked_about_the_row_that_is_chosen(cx: &mut TestAppContext) {
     stage.press("Ask an Agent Why…");
     assert_eq!(stage.told().subject, told.subject);
     assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
+}
+
+#[gpui::test]
+fn picked_lines_go_to_an_agent(cx: &mut TestAppContext) {
+    use overterm_window::commands::AskSelection;
+    let mut stage = Stage::spoken(cx);
+    stage.cx.dispatch_action(AskSelection);
+    assert_eq!(stage.says(), "Nothing is selected.");
+    stage.keys("down enter");
+    stage.until("its log", |it| it.log().lines().count() == 4);
+    stage.cx.run_until_parked();
+    // With no line picked it is about the object, as `a` is.
+    stage.cx.dispatch_action(AskSelection);
+    assert!(stage.told().question.starts_with("What is wrong with pod shop/cart-7f9"));
+    let pick = |stage: &mut Stage, at: usize, is_as_far| {
+        stage.update(|it, _, cx| {
+            let id = it.opened_detail().unwrap().picked.rows[at].id;
+            it.pick_line(id, is_as_far, cx);
+        });
+    };
+    pick(&mut stage, 2, false);
+    pick(&mut stage, 1, true);
+    let lines = stage.update(|it, _, _| it.picked_lines());
+    let whole = stage.log();
+    assert_eq!(lines, whole.lines().skip(1).take(2).collect::<Vec<_>>());
+    stage.cx.dispatch_action(AskSelection);
+    let told = stage.told();
+    assert_eq!(told.subject, "2 log lines of cart-7f9");
+    assert!(told.text.starts_with("2 lines of the log of pod/cart-7f9, container app in context"));
+    assert!(told.text.contains(&lines.join("\n")) && told.is_made);
+    // The only one pressed again is let go of.
+    pick(&mut stage, 0, false);
+    pick(&mut stage, 0, false);
+    assert!(stage.update(|it, _, _| it.picked_lines()).is_empty());
+}
+
+#[gpui::test]
+fn a_snapshot_goes_into_the_note_once_a_person_says_so(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    let snapshot = |stage: &mut Stage| {
+        stage.update(|it, _, cx| {
+            let id = it.row(0, |row, _| row.id().to_owned()).unwrap();
+            let place = it.place_of_row(&id).unwrap();
+            it.ask_for_snapshot(place, cx);
+        });
+        stage.until("it asks", |it| it.question_of().is_some());
+    };
+    snapshot(&mut stage);
+    let title = stage.question_of().unwrap().title.to_string();
+    assert!(title.contains("into today's note?"), "{title}");
+    stage.keys("escape");
+    assert!(stage.host.kept.borrow().is_empty());
+    snapshot(&mut stage);
+    stage.keys("enter");
+    stage.cx.run_until_parked();
+    let kept = stage.host.kept.borrow().clone();
+    assert_eq!(kept.len(), 1);
+    assert!(kept[0].text.contains("cart-7f9") && !stage.has_told(), "{:?}", kept[0]);
+    // Asking why goes to an agent as ever.
+    stage.types("a");
+    stage.until("an agent is asked", |it| it.has_told());
+}
+
+/// Its history has every revision that it can get back, and `kubectl` does it in a tab.
+#[gpui::test]
+fn a_deployment_is_rolled_back_in_a_terminal(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    super::changing::allows(&stage.fake, true);
+    stage.deployments();
+    stage.keys("down");
+    stage.types("h");
+    stage.until("its history", |it| {
+        it.update(|it, _, _| {
+            it.opened_detail().is_some_and(|it| {
+                it.kept.read(|it| it.history().is_some_and(|it| it.revisions.len() == 2))
+            })
+        })
+    });
+    stage.until("it is drawn", |it| it.cx.debug_bounds("roll back to 6").is_some());
+    assert!(stage.cx.debug_bounds("roll back to 7").is_none(), "it is what runs");
+    stage.press("roll back to 6");
+    stage.until("it asks", |it| it.question_of().is_some());
+    let asks = stage.question_of().unwrap();
+    let at = "Roll back deployment shop/cart to revision 6?";
+    assert_eq!((&*asks.title, &*asks.button), (at, "Roll Back in a Tab"));
+    assert!(asks.lines[0].contains("git.acme.example/cart:1.3"), "{:?}", asks.lines);
+    let line = "rollout undo deployment/cart --to-revision=6 --context fake-dev -n shop";
+    assert!(asks.lines[1].ends_with(line), "{:?}", asks.lines);
+    assert!(stage.host.typed.borrow().is_empty());
+    stage.press("say yes");
+    assert_eq!(stage.enters(1), ("fake-dev".to_owned(), line.to_owned()));
+
+    // One that is paused isn't, and kubectl would say so too late.
+    let paused = json!({ "kind": "Deployment", "metadata": { "name": "cart", "namespace": "shop",
+        "uid": "d" }, "spec": { "paused": true } });
+    says(&stage.fake, CART, &paused);
+    stage.update(|it, window, cx| {
+        let place = it.opened_detail().unwrap().place.clone();
+        it.enter_these(Inside::RollBack(6), vec![place], window, cx);
+    });
+    stage.until("it is said", |it| it.says().contains("resume it first"));
+    assert_eq!(stage.host.typed.borrow().len(), 1);
 }

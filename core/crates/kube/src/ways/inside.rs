@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use super::Ways;
 use crate::Context;
-use crate::change::{May, said, spoken};
+use crate::change::{May, Object, said, spoken};
 use crate::inside::{Entry, Inside, enterable};
 use crate::within;
 
@@ -58,6 +58,20 @@ impl Ways {
             let (mut uid, mut homes) = (None, Vec::new());
             let containers = match answer.code {
                 200..300 if inside == Inside::Drain => Vec::new(),
+                200..300 if matches!(inside, Inside::RollBack(_)) => {
+                    let object = Object::read(&answer.body, &place)
+                        .ok_or_else(|| format!("{name} can't be read."))?;
+                    if object.is_held == Some(true) {
+                        // kubectl refuses it, in a tab that was opened for nothing.
+                        return Err(format!("{name} is paused: resume it first."));
+                    }
+                    if object.marked.is_argos() {
+                        let undone = "Argo CD deploys it and may undo this: whether selfHeal is \
+                                      on is in its Application.";
+                        note = Some(note.map_or(undone.into(), |it| format!("{undone} {it}")));
+                    }
+                    Vec::new()
+                }
                 200..300 => {
                     let pod: Value = serde_json::from_slice(&answer.body)
                         .map_err(|_| format!("{name} can't be read."))?;

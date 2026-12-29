@@ -69,6 +69,7 @@ pub mod health;
 pub mod hover;
 mod image;
 pub mod ladder;
+pub mod lands;
 pub mod lists;
 pub mod manifests;
 pub mod marked;

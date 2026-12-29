@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use ghostty_config::Action;
 use gpui::{Context as Within, VisualTestContext, Window, WindowHandle};
+use overterm_activity::list::Fold;
 use overterm_activity::made::Done;
 use overterm_activity::process::User;
 use overterm_activity::signal::Signal;
@@ -267,8 +268,7 @@ impl Desk {
     pub fn choose(&mut self, pids: &[u32]) {
         self.page.update(&mut self.cx, |it, cx| {
             let places = it.made().unwrap().places.clone();
-            let of =
-                |pid: &u32| At::fold(overterm_activity::list::Fold::Process(it.census_id(*pid)));
+            let of = |pid: &u32| At::fold(Fold::Process(it.census_id(*pid)));
             let names: Vec<At> = pids.iter().map(of).collect();
             assert!(names.iter().all(|it| places.contains_key(it)), "{pids:?} aren't listed");
             let chosen = &mut it.part_mut().listing.chosen;
@@ -370,6 +370,33 @@ fn what_is_stopped_is_asked_about_and_watched(cx: &mut TestAppContext) {
         it.done() != begun
     });
     assert!(it.done().starts_with("Stopped"), "{}", it.done());
+}
+
+/// An app is asked as its own menu asks it, and is sent nothing.
+#[gpui::test]
+fn an_app_is_asked_to_quit(cx: &mut TestAppContext) {
+    let mut it = desk(cx);
+    const ACME: &str = "/Applications/Acme.app/Contents/MacOS/Acme";
+    it.computer.set_app(3_000, ACME);
+    let sampler = it.reads.readings.read_with(&it.cx, |it, _| it.sampler().clone());
+    let mut context = (*sampler.context()).clone();
+    context.running_apps.insert(3_000, "/Applications/Acme.app".to_owned());
+    sampler.set_context(context);
+    it.add(Program::new(3_000, 1, "Acme").path(ACME));
+    let id = it.read(|it| it.census_id(3_000));
+    // Among the apps, which are folded.
+    it.page.update(&mut it.cx, |it, cx| it.reveal(id, cx));
+    it.until(|it| {
+        it.read(|it| it.made().unwrap().places.contains_key(&At::fold(Fold::Process(id))))
+    });
+    let is_offered =
+        |title| move |it: &ActivityPage| it.offers(id).iter().any(|it| it.title == title);
+    assert!(it.read(is_offered("Quit…")) && !it.read(is_offered("Stop…")));
+    it.press(3_000, "k");
+    assert!(it.question().starts_with("Quit “Acme”"), "{}", it.question());
+    it.answer("say yes");
+    it.until(|it| !it.sent().is_empty());
+    assert_eq!(it.sent(), [Done::AskedToQuit(3_000, false)]);
 }
 
 /// The number is another program's by the time of the yes.
@@ -591,6 +618,76 @@ fn a_priority_is_lowered(cx: &mut TestAppContext) {
     let nice = overterm_activity::signal::Priority::Nice(5);
     assert_eq!(it.sent(), [Done::Prioritized(1_300, nice)]);
     it.until(|it| it.done().ends_with("runs at nice 5"));
+}
+
+/// Under what listens, whether anything listens in them or not.
+#[gpui::test]
+fn reserved_ports_are_named_under_what_listens(cx: &mut TestAppContext) {
+    let mut it = desk(cx);
+    let at = |it: &mut Desk| {
+        it.cx.update(|window, _| window.refresh());
+        it.cx.run_until_parked();
+        it.cx.debug_bounds("the port blocks").is_some()
+    };
+    it.cx.simulate_keystrokes("2");
+    assert!(!at(&mut it), "New Task reserved none");
+    let said = "Port blocks reserved by New Task: 42000–42009 feat/cart.";
+    it.hands.reserved.replace(Some(said.into()));
+    assert!(at(&mut it));
+    it.cx.simulate_keystrokes("1");
+    assert!(!at(&mut it));
+}
+
+/// The disk's room is among the computer's figures, and leads to its page.
+#[gpui::test]
+fn the_room_on_the_disk_leads_to_its_page(cx: &mut TestAppContext) {
+    let mut it = desk(cx);
+    let at = |it: &mut Desk| {
+        it.cx.update(|window, _| window.refresh());
+        it.cx.run_until_parked();
+        it.cx.debug_bounds("the room on the disk")
+    };
+    assert_eq!(at(&mut it), None, "nobody looks after the disks");
+    let said = "40 GB of 994 GB".to_owned();
+    it.hands.room.replace(Some(crate::Room { said, is_low: true }));
+    let line = at(&mut it).unwrap().center();
+    it.cx.simulate_click(line, Modifiers::none());
+    it.cx.run_until_parked();
+    assert_eq!(it.hands.led_to_disk.get(), 1);
+    it.cx.simulate_keystrokes("4");
+    assert_eq!(it.hands.led_to_disk.get(), 2);
+}
+
+/// Beside its tab, in the default browser, or as a request.
+#[gpui::test]
+fn a_ports_address_is_opened(cx: &mut TestAppContext) {
+    let mut it = desk(cx);
+    it.cx.simulate_keystrokes("2");
+    it.until(|it| it.read(|it| it.made().is_some()));
+    // The worker's, whose tab is known by what is read.
+    it.cx.simulate_keystrokes("down down");
+    let (url, tab) = it.read(|it| {
+        let port = it.closer.as_ref().unwrap().site().unwrap();
+        (port.url.clone().unwrap(), port.tab)
+    });
+    assert!(url.ends_with(":8080") && tab.is_some(), "{url} {tab:?}");
+    let opened = it.hands.opened.clone();
+    it.cx.simulate_keystrokes("alt-o");
+    assert_eq!(it.cx.opened_url().as_deref(), Some(&*url));
+    assert_eq!(*opened.borrow(), [], "whatever is set");
+    it.cx.simulate_keystrokes("o");
+    assert_eq!(*opened.borrow(), [(url.clone(), tab)]);
+    it.cx.simulate_keystrokes("m");
+    let menu = it.window.update(&mut it.cx, |it, _, cx| it.menu_labels(cx)).unwrap().unwrap();
+    assert!(menu.iter().any(|it| it.starts_with("Open in Browser")), "{menu:?}");
+    assert!(menu.iter().any(|it| it.starts_with("Open in Default Browser")), "{menu:?}");
+    let is_one = |it: &&String| *it != "-" && !it.starts_with('(');
+    let request = |it: &String| it == "New API Request to :8080";
+    let at = menu.iter().filter(is_one).position(request).unwrap_or_else(|| panic!("{menu:?}"));
+    (0..=at).for_each(|_| it.cx.simulate_keystrokes("down"));
+    it.cx.simulate_keystrokes("enter");
+    it.cx.run_until_parked();
+    assert_eq!(*it.hands.requests.borrow(), [(url, tab)]);
 }
 
 #[gpui::test]

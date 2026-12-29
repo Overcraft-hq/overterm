@@ -237,6 +237,10 @@ fn each_worktree_has_its_block() {
     let named = [first, first + 2, first + 3, first + 5].map(|port| one.variable(port));
     assert_eq!(named, [Some("PORT"), Some("DB_PORT"), None, None]);
 
+    let said =
+        format!("{}: PORT {first}, API_PORT {}, DB_PORT {}", one.span(), first + 1, first + 2);
+    assert_eq!(one.said(), said);
+
     let mut blocks = Blocks::open(&file);
     assert_eq!(blocks.all(), [one.clone(), two.clone()]);
     assert_eq!(blocks.around(&a.join("src")), Some(&one));
@@ -313,7 +317,7 @@ fn a_preset_keeps_what_isnt_here_yet() {
     let all = presets.of(shop).remove(0);
     let notes = all.not_here();
     let says = |word: &str| notes.iter().filter(|it| it.contains(word)).count();
-    assert_eq!(["container", "dev", "compose", "wide"].map(says), [1; 4], "{notes:?}");
+    assert_eq!(["container", "dev", "compose", "wide"].map(says), [1, 0, 1, 1], "{notes:?}");
     let mut fields = Preset::new("All");
     (fields.agent, fields.base) = (Some(Agent::Codex), text("next"));
     presets.save(shop, &fields.clone().over(&all)).unwrap();

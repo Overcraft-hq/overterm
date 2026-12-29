@@ -11,6 +11,7 @@
 //!   repository.
 
 mod form;
+mod forwards;
 mod reach;
 pub mod reading;
 mod rows;
@@ -46,6 +47,7 @@ use overterm_kube_rows::discovery::Discovery;
 use overterm_kube_rows::follow::Follow;
 use overterm_kube_rows::kind::{Kind as Listed, escaped};
 use overterm_kube_rows::list::List;
+use overterm_kube_rows::overview::Part;
 use overterm_kube_rows::rows::Limits;
 use overterm_kube_rows::scope::Scope;
 use overterm_kube_rows::selectors::Selectors;
@@ -63,8 +65,7 @@ use crate::panel::{KUBERNETES, Kubernetes};
 
 use self::form::Form;
 use self::reach::{Reaches, Reviews};
-use self::reading::Place;
-pub use self::reading::{ask, top_of};
+pub use self::reading::{Place, ask, top_of};
 use self::rows::Lines;
 
 pub static KUBERNETES_RAIL: About = About {
@@ -158,6 +159,7 @@ struct Looks {
     _runs: Task<()>,
     workloads: Vec<Followed>,
     pods: Option<Followed>,
+    warnings: Option<Followed>,
     discovery: Option<Discovery>,
     problem: Option<Status>,
     /// What was read of the whole cluster, once it may be.
@@ -185,7 +187,10 @@ pub struct Rail {
     pub deploys: Deploys,
     pub reaches: Reaches,
     reviews: Option<Reviews>,
+    /// Why what was pressed isn't done.
+    says: Option<String>,
     pub form: Option<Form>,
+    renames: Option<forwards::Renames>,
     /// The line that the keyboard stands on.
     keyed: Option<view::Name>,
     /// Another of these since a making began makes that worth nothing.
@@ -247,7 +252,9 @@ impl Rail {
             deploys: Deploys::default(),
             reaches: Reaches::default(),
             reviews: None,
+            says: None,
             form: None,
+            renames: None,
             keyed: None,
             round: 0,
             making: None,
@@ -283,6 +290,8 @@ impl Rail {
                     let again = this.update(cx, |this, cx| {
                         this.ask_again(cx);
                         this.look_again(cx);
+                        // A warning is of the last hour only.
+                        this.heard(cx);
                     });
                     if again.is_err() {
                         return;
@@ -302,6 +311,7 @@ impl Rail {
         self.reaches.rest();
         let Some(looks) = &mut self.looks else { return };
         (looks.workloads, looks.pods, looks.asking) = (Vec::new(), None, None);
+        looks.warnings = None;
         looks.owners.clear();
         looks.client.cluster().with(|it, now| it.look(false, now));
         if let Some((gitops, _)) = &looks.gitops {
@@ -360,7 +370,7 @@ impl Rail {
         }
         self.here = if top.is_some() { Here::Unread } else { Here::Nowhere };
         self.reaches = Reaches::default();
-        (self.form, self.keyed) = (None, None);
+        (self.form, self.keyed, self.renames) = (None, None, None);
         self.sync(cx);
     }
 
@@ -447,6 +457,7 @@ impl Rail {
             _runs: cx.background_executor().spawn(runs),
             workloads: Vec::new(),
             pods: None,
+            warnings: None,
             discovery: None,
             problem: None,
             gitops: None,
@@ -487,7 +498,20 @@ impl Rail {
         });
         let workloads = workloads.collect();
         let pods = follow(Kind::of("", "Pod"), Listed::pods(), false);
+        // Of the whole namespace: what goes wrong beside it may be why.
+        let list = List::within(
+            Listed::new("", "v1", "events", true),
+            Scope::of([&binding.namespace]),
+            Limits::default(),
+        );
+        let warns = Follow::new(list, seed()).of(&Part::Warnings.selectors());
+        let tell = tells.clone();
+        let (warns, runs) = client.follow(warns, move || tell());
+        warns.with(|it, now| it.look(true, now));
+        let runs = cx.background_executor().spawn(runs);
+        let warns = Followed { of: Kind::of("", "Event"), follow: warns, _runs: runs };
         (looks.workloads, looks.pods) = (workloads, Some(pods));
+        looks.warnings = Some(warns);
     }
 
     /// Something came.
@@ -505,6 +529,9 @@ impl Rail {
         }
         if let Some(pods) = &looks.pods {
             pods.follow.read(|it| lines.pods(it, &looks.binding));
+        }
+        if let Some(warnings) = &looks.warnings {
+            warnings.follow.read(|it| lines.warnings(it, wall()));
         }
         self.lines = lines;
         self.ask_what_runs(cx);
@@ -722,7 +749,7 @@ impl Rail {
         let Some(looks) = &mut self.looks else { return };
         let name = looks.context.name.clone();
         looks.client.cluster().with(|it, now| it.retry(Occasion::Press, now));
-        for list in looks.workloads.iter().chain(&looks.pods) {
+        for list in looks.workloads.iter().chain(&looks.pods).chain(&looks.warnings) {
             list.follow.with(|it, _| it.retry(Occasion::Press));
         }
         if let Some((gitops, _)) = &looks.gitops {
@@ -761,10 +788,21 @@ impl Rail {
                 };
                 Some(To::Object(list, Link::new(version, kind, namespace, name)))
             }
+            view::Name::Warning(_) => Some(To::Overview),
             view::Name::Deploys(name) => {
                 let line = self.deploys.lines.iter().find(|it: &&lines::Line| it.name == *name)?;
                 line.goes.clone().map(To::Deploys)
             }
+        }
+    }
+
+    /// The same place, where an agent is asked why it isn't well. A warning is about what
+    /// may be gone, and leads to none.
+    fn asks_of(&self, name: &view::Name) -> Option<To> {
+        match self.leads_to(name)? {
+            To::Object(kind, link) => Some(To::Why(kind, link)),
+            To::Deploys(goes) => Some(To::WhyDeploys(goes, Vec::new())),
+            _ => None,
         }
     }
 
@@ -776,7 +814,8 @@ impl Rail {
 
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Cx<Self>) {
         let keystroke = &event.keystroke;
-        if self.form.is_some() || keystroke.modifiers.modified() {
+        let is_typing = self.form.is_some() || self.renames.is_some();
+        if is_typing || keystroke.modifiers.modified() {
             return;
         }
         match keystroke.key.as_str() {
@@ -796,6 +835,12 @@ impl Rail {
             "enter" => {
                 let Some(to) = self.keyed.as_ref().and_then(|it| self.leads_to(it)) else { return };
                 self.open(Some(to), window, cx);
+            }
+            "a" => {
+                let Some(name) = self.keyed.clone().filter(|it| self.asks_of(it).is_some()) else {
+                    return;
+                };
+                self.ask_agent(&name, window, cx);
             }
             _ => return,
         }

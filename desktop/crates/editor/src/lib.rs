@@ -77,12 +77,12 @@ pub use files::Files;
 pub use helping::{Found, Helper, Helps, Stands, Wants};
 pub use history::History;
 pub use keys::{
-    Command, Complete, CopyLinesDown, CopyLinesUp, DeleteLines, Find, FindNext, FindPrevious,
-    FindReferences, FormatDocument, GoBack, GoForward, GoToDefinition, GoToFile, GoToLine,
-    GoToSymbol, InsertLineAbove, InsertLineBelow, JoinLines, ListProblems, MoveLinesDown,
-    MoveLinesUp, NextProblem, Place, PreviousProblem, RenameSymbol, RestartServer, Save, SaveAs,
-    SelectAllMatches, SelectNextMatch, ShowHover, ShowSignature, ToggleComment, ToggleWrap,
-    bind_keys,
+    Command, Complete, CopyLinesDown, CopyLinesUp, CopyNoteLink, DeleteLines, Find, FindNext,
+    FindPrevious, FindReferences, FormatDocument, GoBack, GoForward, GoToDefinition, GoToFile,
+    GoToLine, GoToSymbol, InsertLineAbove, InsertLineBelow, JoinLines, ListProblems, MoveLinesDown,
+    MoveLinesUp, NextProblem, NotesMentioning, Place, PreviousProblem, RenameSymbol, RestartServer,
+    Save, SaveAs, SelectAllMatches, SelectNextMatch, ShowHover, ShowSignature, ToggleComment,
+    ToggleWrap, bind_keys,
 };
 pub use knowing::{Knower, Knows};
 pub use look::{Look, SyntaxColors};

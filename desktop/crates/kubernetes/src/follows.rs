@@ -1,22 +1,28 @@
-//! The rollouts that somebody follows, for the whole app: they go on while the page is put
-//! away, and the tab that each began in is marked at its end, whichever window has it by then.
+//! The rollouts and the commits on their way that somebody follows, for the whole app: they
+//! go on while the page is put away, and the tab that each began in is marked at its end, whichever window has it by then.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{App, Context as Cx, Task};
 use overterm_agents::attention::{Mark, Source};
+use overterm_git::program::Git;
 use overterm_kube::{Context, Ways};
-use overterm_kube_detail::follow::{EVERY, End, FAILS, Follow, has_rollout};
+use overterm_kube_detail::follow::{End, FAILS, Follow, Until, has_rollout};
 use overterm_kube_detail::object::Place;
+use overterm_kube_gitops::git::Commit;
+use overterm_kube_gitops::lands::Lands;
+use overterm_kube_gitops::reach::Run;
 use overterm_kube_rows::ask::Ask;
 use overterm_kube_rows::slots::For;
 use overterm_kube_rows::status::Status;
 use overterm_layout::PaneId;
 use overterm_window::window_of;
 
-use crate::clusters::Clusters;
+use crate::clusters::{Clusters, wall};
 use crate::page::Page;
+use crate::rail::ask;
 
 /// An object longer than this isn't read.
 const LONGEST: usize = 4 << 20;
@@ -35,13 +41,30 @@ enum Read {
     Failed(String),
 }
 
-async fn read(ways: Ways, context: Context, follow: Arc<Follow>, now: Duration) -> Read {
-    let ask = Ask { path: follow.place.path(), accept: "application/json" };
-    match ways.get_at_most(LONGEST, &context, For::Asked, ask).await {
-        Ok(it) if (200..300).contains(&it.code) => match serde_json::from_slice(&it.body) {
-            Ok(object) => follow.read(&object, now).map_or(Read::Goes, Read::Ends),
-            Err(_) => Read::Failed("its answer can't be read".into()),
-        },
+/// The checkout whose git says which commit was made from which.
+#[derive(Clone)]
+struct Asked {
+    git: Git,
+    root: PathBuf,
+}
+
+async fn read(
+    ways: Ways,
+    context: Context,
+    follow: Arc<Follow>,
+    git: Option<Asked>,
+    now: Duration,
+) -> Read {
+    let object = Ask { path: follow.place.path(), accept: "application/json" };
+    match ways.get_at_most(LONGEST, &context, For::Asked, object).await {
+        Ok(it) if (200..300).contains(&it.code) => {
+            let run = git.map(|it| move |words| ask(&it.git, &it.root, words));
+            let run = run.as_ref().map(|it| it as &Run);
+            match follow.read(&it.body, now, wall(), run) {
+                Ok(end) => end.map_or(Read::Goes, Read::Ends),
+                Err(why) => Read::Failed(why),
+            }
+        }
         Ok(it) if it.code == 404 => Read::Ends(follow.gone()),
         Ok(it) => {
             let status = Status::of_answer(it.code, it.retry_after.as_deref(), &it.body);
@@ -81,12 +104,50 @@ impl Clusters {
             let only = "Only a Deployment, a StatefulSet or a DaemonSet has a rollout to follow.";
             return Err(only.into());
         }
+        self.follow(context, place, Until::RolledOut, None, from, cx)
+    }
+
+    /// Until it has applied what is checked out at `root`.
+    pub fn follow_commit(
+        &mut self,
+        context: &Context,
+        place: &Place,
+        (lands, root): (Lands, PathBuf),
+        from: Option<PaneId>,
+        cx: &mut Cx<Self>,
+    ) -> Result<(), String> {
+        let git = self.processes.as_ref().and_then(|it| {
+            let git = Git::new(it, &self.platform().environment())?;
+            Some(Asked { git, root })
+        });
+        let git = git.ok_or("There is no git to ask which commit is in which.")?;
+        self.follow(context, place, Until::Lands(lands), Some(git), from, cx)
+    }
+
+    /// The commit that is waited for.
+    pub fn awaited(&self, context: &Context, place: &Place) -> Option<&Commit> {
+        let one = self.follows.iter().find(|it| it.is(context, place))?;
+        match &one.follow.until {
+            Until::Lands(it) => Some(&it.commit),
+            Until::RolledOut => None,
+        }
+    }
+
+    fn follow(
+        &mut self,
+        context: &Context,
+        place: &Place,
+        until: Until,
+        git: Option<Asked>,
+        from: Option<PaneId>,
+        cx: &mut Cx<Self>,
+    ) -> Result<(), String> {
         if self.is_followed(context, place) {
             return Ok(());
         }
         let most = self.options().follows;
         if self.follows.len() >= most {
-            let many = if most == 1 { "1 rollout is" } else { &*format!("{most} rollouts are") };
+            let many = if most == 1 { "1 is" } else { &*format!("{most} are") };
             return Err(format!(
                 "{many} followed already, as many as kubernetes.backgroundWatches allows."
             ));
@@ -94,7 +155,8 @@ impl Clusters {
         let executor = cx.background_executor().clone();
         let began = executor.now();
         let title = context.title().to_owned();
-        let follow = Follow { place: place.clone(), context: title, since: Duration::ZERO };
+        let place = place.clone();
+        let follow = Follow { place, context: title, since: Duration::ZERO, until };
         let follow = Arc::new(follow);
         let (of, asked) = (follow.clone(), context.clone());
         let _reads = cx.spawn(async move |this, cx| {
@@ -111,7 +173,7 @@ impl Clusters {
                     Ok(Err(why)) => break of.unread(&why),
                     Ok(Ok((None, _))) => Read::Failed("Kubernetes is off".into()),
                     Ok(Ok((Some(ways), at))) => {
-                        executor.spawn(read(ways, at, of.clone(), now)).await
+                        executor.spawn(read(ways, at, of.clone(), git.clone(), now)).await
                     }
                 };
                 match is {
@@ -124,7 +186,7 @@ impl Clusters {
                         }
                     }
                 }
-                executor.timer(EVERY).await;
+                executor.timer(of.every()).await;
             };
             let _ = this.update(cx, |it, cx| it.ends_follow(&asked, &of.place, end, cx));
         });

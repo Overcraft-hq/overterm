@@ -17,6 +17,7 @@ use super::*;
 use crate::page::Shows;
 use crate::rail::KUBERNETES_RAIL;
 use crate::rail::reading::ask;
+use overterm_agents::attention::Mark;
 
 const CART: &str =
     "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: cart\n  namespace: shop\n";
@@ -89,6 +90,13 @@ impl Stage {
     fn rail<R>(&mut self, read: impl FnOnce(&Rail) -> R) -> R {
         let rail = self.host.rail.borrow().clone().unwrap();
         self.cx.update(|_, cx| read(rail.read(cx)))
+    }
+
+    /// `a` on a line of the panel.
+    fn asks_on(&mut self, line: &str) {
+        let rail = self.host.rail.borrow().clone().unwrap();
+        self.cx.update(|window, cx| rail.update(cx, |it, cx| it.stand_on(line, window, cx)));
+        self.keys("a");
     }
 
     pub fn binds(&mut self, context: &str, namespace: &str, checkout: &Checkout) {
@@ -220,6 +228,30 @@ fn a_press_binds_it_and_shows_how_it_is(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn what_warned_in_the_namespace_is_under_what_is_bound(cx: &mut TestAppContext) {
+    let Some((mut stage, checkout)) = Stage::railed(&[], cx) else { return };
+    super::glance::busy(&stage.fake);
+    stage.cx.run_until_parked();
+    assert_eq!(stage.asked("/events?"), 0, "nobody bound it");
+    stage.binds("fake-dev", "shop", &checkout);
+    stage.until("they are known", |it| it.rail(|it| !it.lines.warnings.is_empty()));
+    let known = stage.rail(|it| {
+        let all = it.lines.warnings.iter();
+        all.map(|it| (it.reason.clone(), it.object.clone())).collect::<Vec<_>>()
+    });
+    assert_eq!(known, [("BackOff".to_owned(), "pod/desk-2b1".to_owned())]);
+    // Of the one namespace, and only what warns.
+    let asked = stage.all_asked().into_iter().filter(|it| it.contains("/events?"));
+    for path in asked {
+        assert!(path.starts_with("/api/v1/namespaces/shop/events?"), "{path}");
+        assert!(path.contains("fieldSelector=type%3DWarning"), "{path}");
+    }
+    stage.press("warning BackOff pod/desk-2b1");
+    stage.until("the page is there", |it| it.update(|it, _, _| it.shows == Shows::Overview));
+    assert!(stage.rail(|it| it.lines.unwarned.is_none()));
+}
+
+#[gpui::test]
 fn it_reads_only_while_it_is_on_screen(cx: &mut TestAppContext) {
     let Some((mut stage, checkout)) = Stage::railed(&[], cx) else { return };
     stage.binds("fake-dev", "shop", &checkout);
@@ -274,6 +306,35 @@ fn what_is_pressed_opens_on_the_page(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn an_agent_is_asked_why_from_the_panel(cx: &mut TestAppContext) {
+    let Some((mut stage, checkout)) = Stage::railed(&[], cx) else { return };
+    applies(&stage.fake, &"a".repeat(40), &"b".repeat(40), "kustomize build failed");
+    cart(&stage.fake);
+    stage.binds("fake-dev", "shop", &checkout);
+    stage.until("its workloads", |it| it.bound_names() == ["cart"]);
+    let object = json!({ "apiVersion": "apps/v1", "kind": "Deployment",
+        "metadata": { "name": "cart", "namespace": "shop", "uid": "cart" },
+        "spec": { "replicas": 2 }, "status": { "replicas": 2, "readyReplicas": 1,
+            "conditions": [{ "type": "Progressing", "status": "False",
+                "reason": "ProgressDeadlineExceeded", "message": "ReplicaSet has timed out." }] } });
+    stage.fake.says(&format!("{IN_SHOP}/cart"), Some(Reply::json(200, object.to_string())));
+    stage.asks_on("cart");
+    stage.until("it is asked of the workload", |it| it.has_told());
+    let told = stage.told();
+    assert!(told.text.contains("ReplicaSet has timed out."), "{}", told.text);
+    assert!(told.text.contains("shop/cart") && told.text.contains("fake-dev"), "{}", told.text);
+    let shop = "Kustomization flux-system/shop";
+    stage.until("who deploys it", |it| {
+        it.rail(|it| it.deploys.lines.iter().any(|it| it.name == shop && it.goes.is_some()))
+    });
+    stage.asks_on(shop);
+    stage.until("it is asked", |it| it.has_told());
+    let told = stage.told();
+    assert!(told.text.contains("flux-system/shop"), "{}", told.text);
+    assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
+}
+
+#[gpui::test]
 fn argo_cds_marks_say_it_where_it_is_elsewhere(cx: &mut TestAppContext) {
     let Some((mut stage, checkout)) = Stage::railed(&[], cx) else { return };
     marked(&stage.fake);
@@ -283,6 +344,9 @@ fn argo_cds_marks_say_it_where_it_is_elsewhere(cx: &mut TestAppContext) {
     });
     stage.press("deploys Argo CD app acme-shop");
     stage.until("it is open", |it| it.gitops(|it| it.has_app()) == Some(true));
+    stage.asks_on("Argo CD app acme-shop");
+    stage.until("an agent is asked of the app", |it| it.has_told());
+    assert!(stage.told().subject.contains("acme-shop"));
 }
 
 #[gpui::test]
@@ -371,6 +435,18 @@ fn whether_this_branch_has_got_there_is_asked_of_git_alone(cx: &mut TestAppConte
         "{said:?}"
     );
     assert_eq!(said.last().unwrap(), "as of the last fetch");
+    // An agent that is asked why hears it, and which commits lie between.
+    stage.asks_on("Kustomization flux-system/shop");
+    stage.until("it is asked", |it| it.has_told());
+    let told = stage.told();
+    let part = |name: &str| {
+        let part = told.parts.iter().find(|it| it.title == name);
+        part.unwrap_or_else(|| panic!("no {name}")).text.clone()
+    };
+    assert!(part("Checkout").contains("this branch is 1 commit ahead"), "{}", part("Checkout"));
+    let commits = part("Commits");
+    assert!(commits.starts_with(&format!("From {short}, which is applied, to {tried}")));
+    assert_eq!(commits.lines().skip(1).collect::<Vec<_>>(), [format!("{tried} more")]);
     // While nothing that git reads is another, it isn't asked again.
     let answered = stage.rail(|it| it.reaches.answered);
     for _ in 0..20 {
@@ -389,6 +465,49 @@ fn whether_this_branch_has_got_there_is_asked_of_git_alone(cx: &mut TestAppConte
             Source::Range { base: first, head: "HEAD".into() },
         ]
     );
+}
+
+/// Whoever pushed is told when it is there, and whoever looks at something else sees the tab.
+#[gpui::test]
+fn what_is_checked_out_is_followed_until_it_is_applied(cx: &mut TestAppContext) {
+    let Some((mut stage, checkout)) = Stage::railed(&[("k8s/cart.yaml", CART)], cx) else { return };
+    checkout.git(&stage, &["checkout", "-q", "-B", "main"]);
+    let first = checkout.commits(&stage, "k8s/one.yaml");
+    let own = checkout.commits(&stage, "k8s/two.yaml");
+    let processes = checkout.processes.clone();
+    stage.clusters.update(&mut stage.cx, |it, _| it.processes = Some(processes));
+    applies(&stage.fake, &first, &first, "");
+    cart(&stage.fake);
+    stage.binds("fake-dev", "shop", &checkout);
+    stage.until("it can be waited for", |it| {
+        it.cx.executor().advance_clock(Duration::from_secs(10));
+        it.cx.debug_bounds("await commit").is_some()
+    });
+    let follows = |it: &Stage| it.clusters.read_with(&it.cx, |it, _| it.is_following());
+    stage.press("await commit");
+    assert!(follows(&stage));
+    // Pressed again, nobody asks any more.
+    stage.press("await commit");
+    assert!(!follows(&stage));
+    stage.press("await commit");
+    let asked = stage.asked(SHOP);
+    // It goes on while the panel is put away, and somebody looks at something else.
+    stage.turns_sidebar();
+    stage.toggle();
+    stage.until("it is asked again", |it| {
+        it.cx.executor().advance_clock(Duration::from_secs(10));
+        it.asked(SHOP) >= asked + 2
+    });
+    assert!(follows(&stage) && stage.marked().is_none());
+    applies(&stage.fake, &own, &own, "");
+    stage.until("it is there", |it| {
+        it.cx.executor().advance_clock(Duration::from_secs(10));
+        it.marked().is_some()
+    });
+    let words = format!("Kustomization shop has applied {} — fake-dev · flux-system", &own[..7]);
+    assert_eq!(stage.marked().unwrap(), (Mark::Done, words));
+    assert!(!follows(&stage));
+    assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
 }
 
 /// What a clone hasn't got is missing: the server isn't asked for it.

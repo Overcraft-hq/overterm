@@ -122,6 +122,11 @@ impl Asked {
         self.sight.borrow().count()
     }
 
+    /// Whether what came of a choice isn't known yet: until then it is held on to.
+    pub fn is_answering(&self) -> bool {
+        self.answering.is_some()
+    }
+
     pub fn says(&self) -> Option<&'static str> {
         self.says
     }

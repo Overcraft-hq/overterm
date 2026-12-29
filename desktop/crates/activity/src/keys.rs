@@ -25,6 +25,7 @@ use crate::verbs::{self, Offer, Wish, rests, runs_behind};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Does {
     Show(Section),
+    Disk,
     GoTo,
     Filter,
     Command,
@@ -84,7 +85,7 @@ const NAVIGATION: &str = "Navigation";
 const LIST: &str = "The list";
 const ROW: &str = "The row";
 
-pub(crate) const KEYS: [Key; 34] = [
+pub(crate) const KEYS: [Key; 35] = [
     key(SECTIONS, "1", Does::Show(Section::Processes), "Processes"),
     key(SECTIONS, "2", Does::Show(Section::Listening), "Listening"),
     key(
@@ -93,6 +94,7 @@ pub(crate) const KEYS: [Key; 34] = [
         Does::Show(Section::LeftBehind),
         "Left Behind: what outlived its tab, its agent or an earlier Overterm",
     ),
+    key(SECTIONS, "4", Does::Disk, "Disk: its own page"),
     key(NAVIGATION, "g", Does::GoTo, "Go to its tab — a port: its process’s row"),
     key(
         NAVIGATION,
@@ -107,7 +109,7 @@ pub(crate) const KEYS: [Key; 34] = [
         "A section by name, then a filter — :listening port:3000, :left, :/node the section shown",
     ),
     key(NAVIGATION, "?", Does::Keys, "These keys"),
-    key(ROW, "o", Does::Open, "Open its address in the browser"),
+    key(ROW, "o", Does::Open, "Open its address in the browser — ⌥o your default one"),
     key(ROW, "l", Does::Files, "What it has open: files and sockets, in its detail"),
     key(ROW, "k", Does::Act(Wish::End), "Stop: whatever ends it with the least harm (⌫ too)"),
     key(ROW, "K", Does::Act(Wish::Verb(Verb::ForceQuit)), "Force Quit"),
@@ -223,6 +225,12 @@ impl ActivityPage {
         let own = sign.and_then(|sign| KEYS.iter().find(|it| it.sign == sign)).map(|it| it.does);
         // Before the letter: a Mac writes another one with ⌥ held.
         let is_folder = key.modifiers == gpui::Modifiers::alt() && key.key == "r";
+        if key.modifiers == gpui::Modifiers::alt() && key.key == "o" {
+            self.said = None;
+            self.open_url(true, cx);
+            cx.stop_propagation();
+            return cx.notify();
+        }
         let own = if is_folder { Some(Does::Lead(Lead::Folder)) } else { own };
         if let Some(does) = own {
             self.said = None;
@@ -266,8 +274,9 @@ impl ActivityPage {
         let section = self.section;
         match does {
             Does::Show(section) => self.go(section, cx),
+            Does::Disk => self.reads.hands.clone().show_disk(window, cx),
             Does::GoTo => self.go_to(cx),
-            Does::Open => self.open_url(cx),
+            Does::Open => self.open_url(false, cx),
             Does::Files => self.turn_files(cx),
             Does::Act(wish) => self.wish(wish, window, cx),
             Does::Rest | Does::Behind => {

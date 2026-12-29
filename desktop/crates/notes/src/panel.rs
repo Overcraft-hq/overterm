@@ -14,14 +14,17 @@ use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_git::review::Source;
 use overterm_platform::{Folder, checkout_of};
 use overterm_window::{
-    About, ChromeTheme, Front, Icon, Node, Panel, PanelCommand, Selected, Stands, Workspace,
+    About, BranchNote, ChromeTheme, Front, Icon, Node, Panel, PanelCommand, Selected, Stands,
+    Workspace,
 };
 
 use crate::about::Reviews;
 use crate::book::{Book, lets_go};
 use crate::drawn::{Format, Picture};
 use crate::hub::{Notes, TagAsked};
+use crate::inside::Inside;
 use crate::quick::{Choice, Quick};
+use crate::reviewed::Pulls;
 use crate::rows::{self, Line};
 use crate::sides::{self, Asked, Side, SideLine};
 
@@ -42,6 +45,8 @@ pub static NOTES: About = About {
         PanelCommand { id: NEW, title: "New Note…", key: None },
         PanelCommand { id: QUICK, title: "Quick Note…", key: None },
         PanelCommand { id: BRANCH, title: "Note for This Branch", key: None },
+        PanelCommand { id: REVIEW, title: "Review Note for This Pull Request", key: None },
+        PanelCommand { id: POST, title: "Post Review Note as a Comment…", key: None },
         PanelCommand { id: OUTPUT, title: "Last Command’s Output to Today’s Note", key: None },
         PanelCommand { id: ASK, title: "Ask an Agent About This Note…", key: None },
         PanelCommand { id: HISTORY, title: "This Note’s Git History", key: None },
@@ -61,6 +66,8 @@ const AFTER: &str = "notes.nextDaily";
 const NEW: &str = "notes.new";
 const QUICK: &str = "notes.quickNote";
 const BRANCH: &str = "notes.branchNote";
+const REVIEW: &str = "notes.reviewNote";
+const POST: &str = "notes.postReviewNote";
 const OUTPUT: &str = "notes.outputToDaily";
 const ASK: &str = "notes.askAgent";
 const HISTORY: &str = "notes.gitHistory";
@@ -102,7 +109,11 @@ pub type Pictures = Rc<dyn Fn(&Workspace, Picture, &mut Window, &mut Context<Wor
 /// Has the text of the note in front drawn as what it says, or as it is written again.
 pub type TurnsLive = Rc<dyn Fn(&Workspace, &mut Window, &mut Context<Workspace>)>;
 
-/// What only the app can do with the files that are open.
+/// Lays the window's search over it, for what the notes of a vault say of some words.
+pub type Searches =
+    Rc<dyn Fn(&mut Workspace, Inside, String, &mut Window, &mut Context<Workspace>)>;
+
+/// What only the app can do with the files that are open, and with its window.
 #[derive(Clone)]
 pub struct OpenFiles {
     pub opens: OpensAt,
@@ -111,6 +122,7 @@ pub struct OpenFiles {
     pub prints: Prints,
     pub pictures: Pictures,
     pub turns_live: TurnsLive,
+    pub searches: Searches,
 }
 
 /// The panel as a window has it.
@@ -135,6 +147,11 @@ impl NotesPanel {
         cx: &mut App,
     ) {
         self.0.update(cx, |it, _| it.reviews = Some(Rc::new(opens)));
+    }
+
+    /// The window's pane of a pull request, for the review notes.
+    pub fn on_pull_request(&self, pulls: Pulls, cx: &mut App) {
+        self.0.update(cx, |it, _| it.pulls = Some(pulls));
     }
 }
 
@@ -175,6 +192,8 @@ impl Panel for NotesPanel {
                     AFTER => it.step_daily(true, window, cx),
                     QUICK => it.ask_quick(window, cx),
                     BRANCH => it.open_branch_note(window, cx),
+                    REVIEW => it.open_review_note(window, cx),
+                    POST => it.post_review_note(window, cx),
                     OUTPUT => it.keep_output(window, cx),
                     ASK => it.ask_about_note(window, cx),
                     HISTORY => it.show_history(window, cx),
@@ -213,6 +232,10 @@ impl Panel for NotesPanel {
         Some(Ok(()))
     }
 
+    fn branch_note(&self, repository: &str, branch: &str, cx: &App) -> Option<BranchNote> {
+        self.0.read(cx).hub.read(cx).branch_note(repository, branch, cx)
+    }
+
     fn takes_text(&self, cx: &App) -> Option<&'static str> {
         let hub = self.0.read(cx).hub.read(cx);
         hub.vault().map(|_| "To Note")
@@ -241,6 +264,7 @@ pub(crate) struct Shown {
     pub window: WeakEntity<Workspace>,
     pub files: OpenFiles,
     pub reviews: Option<Reviews>,
+    pub pulls: Option<Pulls>,
     pub theme: ChromeTheme,
     pub focus: FocusHandle,
     pub scroll: UniformListScrollHandle,
@@ -249,6 +273,9 @@ pub(crate) struct Shown {
     /// A checkout's `docs/` in the vault's place.
     pub docs: Option<PathBuf>,
     showing: Option<Showing>,
+    /// The notes of the branches, and which one is in front.
+    branches: Option<Showing>,
+    branch: Option<(String, String)>,
     /// The tree as it is drawn.
     pub lines: Vec<Line>,
     pub open: HashSet<String>,
@@ -288,8 +315,16 @@ impl Shown {
         let filter = cx.new(|cx| Field::new("Filter by name", cx));
         let task_filter = cx.new(|cx| Field::new("Filter tasks", cx));
         lets_go(cx, Self::book);
-        let hears = vec![
-            cx.observe(&hub, |this, _, cx| this.choose_book(cx)),
+        lets_go(cx, |it| it.branches.as_ref().map(|it| it.book.clone()));
+        let of_window = workspace.upgrade().map(|it| {
+            // Of the vault too: what its settings say has come by then.
+            cx.observe(&it, |this, _, cx| this.follow_branch(cx))
+        });
+        let mut hears = vec![
+            cx.observe(&hub, |this, _, cx| {
+                this.choose_book(cx);
+                this.follow_branch(cx);
+            }),
             here::subscribe(&hub, window, cx, |this, _, asked: &TagAsked, window, cx| {
                 if asked.window == window.window_handle().window_id() {
                     this.tag = Some(asked.tag.clone());
@@ -299,11 +334,13 @@ impl Shown {
             here::subscribe(&filter, window, cx, Self::filter_said),
             here::subscribe(&task_filter, window, cx, Self::task_filter_said),
         ];
+        hears.extend(of_window);
         Self {
             hub,
             window: workspace,
             files,
             reviews: None,
+            pulls: None,
             theme: ChromeTheme::default(),
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
@@ -311,6 +348,8 @@ impl Shown {
             front: Front::default(),
             docs: None,
             showing: None,
+            branches: None,
+            branch: None,
             lines: Vec::new(),
             open: HashSet::new(),
             selected: None,
@@ -412,6 +451,37 @@ impl Shown {
         self.front = front.clone();
         self.find_current(cx);
         self.lay(cx);
+    }
+
+    /// The branches' notes are read as long as the tab in front is on a branch: the strip
+    /// says that it has one, whichever panel is shown.
+    fn follow_branch(&mut self, cx: &mut Context<Self>) {
+        let Some(window) = self.window.upgrade() else { return };
+        let front = window.read(cx).front_branch();
+        let front = front.map(|(it, branch)| (it.to_owned(), branch.to_owned()));
+        let wanted = self.hub.read(cx).branches().filter(|_| front.is_some());
+        let is_other = std::mem::replace(&mut self.branch, front) != self.branch;
+        let id = cx.entity_id();
+        if self.branches.as_ref().map(|it| &it.book) == wanted.as_ref() {
+            // Its folder wasn't there to be followed: it may be by now.
+            if let Some(book) = wanted.filter(|it| is_other && it.read(cx).problem.is_some()) {
+                book.update(cx, |it, cx| it.read(cx));
+            }
+            return;
+        }
+        if let Some(before) = self.branches.take() {
+            before.book.update(cx, |it, cx| it.show(id, false, cx));
+        }
+        self.branches = wanted.map(|book| {
+            let hears = cx.observe(&book, |this, _, cx| this.tell_branch(cx));
+            book.update(cx, |it, cx| it.show(id, true, cx));
+            Showing { book, _hears: hears }
+        });
+        self.tell_branch(cx);
+    }
+
+    fn tell_branch(&self, cx: &mut Context<Self>) {
+        let _ = self.window.update(cx, |_, cx| cx.notify());
     }
 
     /// What is in front, asked of the window: it tells the panel only while that is on

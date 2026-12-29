@@ -298,6 +298,51 @@ fn return_and_escape_stay_where_nothing_is_undone(cx: &mut TestAppContext) {
     }
 }
 
+/// What goes on may be stopped with it: a box for each, and the yes says which.
+#[gpui::test]
+fn a_yes_says_what_was_ticked(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let ended = listens(&mut stage);
+    let heard: std::rc::Rc<std::cell::RefCell<Vec<Vec<usize>>>> = std::rc::Rc::default();
+    let hears = heard.clone();
+    let looks = move |_: &crate::Going, _: &mut gpui::App| {
+        let hears = hears.clone();
+        let goes = move |ticked, _: &mut gpui::App| {
+            hears.borrow_mut().push(ticked);
+            gpui::Task::ready(None)
+        };
+        let words = ["one", "two", "three"].map(str::to_owned).to_vec();
+        let goes = Then::GoesWith(words, Box::new(goes));
+        let answers = vec![("Quit".into(), goes), ("Cancel".into(), Then::Stays)];
+        let (title, detail) = ("They go on".into(), "Three".into());
+        let losing = Losing { title, detail, answers, is_destructive: false };
+        let there = std::iter::once(("a".to_owned(), 0)).collect();
+        gpui::Task::ready(Some(crate::Losses { there, asks: Box::new(|_| Some(losing)) }))
+    };
+    stage.cx.update(|_, cx| crate::would_lose(looks, cx));
+    let presses = |stage: &mut Stage, what: &'static str| {
+        stage.cx.update(|window, _| window.refresh());
+        stage.cx.run_until_parked();
+        let at = stage.cx.debug_bounds(what).unwrap().center();
+        stage.cx.simulate_click(at, gpui::Modifiers::none());
+        stage.cx.run_until_parked();
+    };
+    quits(&mut stage);
+    stage.answer("Quit");
+    stage.cx.run_until_parked();
+    presses(&mut stage, "tick 0");
+    presses(&mut stage, "say no");
+    assert_eq!((heard.borrow().len(), ended.get()), (0, 0));
+    quits(&mut stage);
+    stage.answer("Quit");
+    stage.cx.run_until_parked();
+    // Nothing is ticked at first, and a second press takes one back.
+    for what in ["tick 0", "tick 1", "tick 2", "tick 0", "say yes"] {
+        presses(&mut stage, what);
+    }
+    assert_eq!((heard.borrow().as_slice(), ended.get()), ([vec![1, 2]].as_slice(), 1));
+}
+
 #[gpui::test]
 fn a_tab_a_pane_and_a_window_ask_too(cx: &mut TestAppContext) {
     let mut stage = Stage::new(cx, 2);

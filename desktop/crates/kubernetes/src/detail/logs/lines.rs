@@ -1,7 +1,8 @@
 //! The lines of a log as they are drawn: which are let through, where the words are that
 //! somebody looks for, and where the list of them stands.
 
-use std::ops::Range;
+use std::collections::HashSet;
+use std::ops::{Range, RangeInclusive};
 use std::rc::Rc;
 
 use gpui::{
@@ -179,6 +180,8 @@ pub struct Picked {
     /// are as high as each other can be counted instead of measured.
     sideways: UniformListScrollHandle,
     wrapped: ListState,
+    /// The lines that the person picked, by the first press and the last.
+    chosen: Option<(u64, u64)>,
 }
 
 impl Default for Picked {
@@ -193,6 +196,7 @@ impl Default for Picked {
             widest: 0,
             sideways: UniformListScrollHandle::default(),
             wrapped,
+            chosen: None,
         }
     }
 }
@@ -330,6 +334,27 @@ impl Picked {
         }
     }
 
+    /// A press on a line: with ⇧ as far as there, on the only one again none.
+    pub fn choose(&mut self, id: u64, is_as_far: bool) {
+        self.chosen = match self.chosen {
+            Some((first, _)) if is_as_far => Some((first, id)),
+            Some((first, last)) if first == last && first == id => None,
+            _ => Some((id, id)),
+        };
+    }
+
+    /// Where they are among what shows. None once one of the ends has gone.
+    pub fn chosen(&self) -> Option<RangeInclusive<usize>> {
+        let (first, last) = self.chosen?;
+        let at = |id| self.rows.iter().position(|it| it.id == id);
+        let (first, last) = (at(first)?, at(last)?);
+        Some(first.min(last)..=first.max(last))
+    }
+
+    pub fn chosen_ids(&self) -> HashSet<u64> {
+        self.chosen().map(|it| self.rows[it].iter().map(|it| it.id).collect()).unwrap_or_default()
+    }
+
     #[cfg(test)]
     pub fn texts(&self) -> Vec<String> {
         self.rows.iter().map(|it| it.text.to_string()).collect()
@@ -347,6 +372,9 @@ fn source_color(source: &str, is_dark: bool) -> Hsla {
 /// What opens the menu of a line, by its number.
 pub type Asks = Rc<dyn Fn(u64, Point<Pixels>, &mut gpui::App)>;
 
+/// What picks a line, by its number, or with ⇧ all as far as there.
+pub type Picks = Rc<dyn Fn(u64, bool, &mut gpui::App)>;
+
 /// How each line is drawn.
 #[derive(Clone)]
 struct Drawn {
@@ -356,6 +384,8 @@ struct Drawn {
     has_times: bool,
     wraps: bool,
     asks: Asks,
+    picks: Picks,
+    chosen: Option<RangeInclusive<usize>>,
 }
 
 impl Drawn {
@@ -384,8 +414,13 @@ impl Drawn {
             true => div().flex_1().min_w_0().whitespace_normal(),
             false => small(),
         };
-        let (id, asks) = (it.id, self.asks.clone());
+        let (id, asks, picks) = (it.id, self.asks.clone(), self.picks.clone());
+        let is_chosen = self.chosen.as_ref().is_some_and(|it| it.contains(&at));
         text::row()
+            .when(is_chosen, |row| row.bg(theme.accent.opacity(0.2)))
+            .on_mouse_down(MouseButton::Left, move |event, _, cx| {
+                picks(id, event.modifiers.shift, cx);
+            })
             .when(self.wraps, |row| row.h_auto().w_full().items_start())
             .flex()
             .gap(px(8.0))
@@ -409,11 +444,12 @@ pub fn drawn(
     picked: &Picked,
     has_times: bool,
     wraps: bool,
-    asks: Asks,
+    (asks, picks): (Asks, Picks),
     theme: &ChromeTheme,
 ) -> AnyElement {
     let (rows, takes) = (picked.rows.clone(), picked.takes.clone());
-    let drawn = Drawn { rows, takes, theme: *theme, has_times, wraps, asks };
+    let chosen = picked.chosen();
+    let drawn = Drawn { rows, takes, theme: *theme, has_times, wraps, asks, picks, chosen };
     if wraps {
         let draw = move |at: usize, _: &mut Window, _: &mut gpui::App| drawn.row(at);
         return list(picked.wrapped.clone(), draw).size_full().into_any_element();
@@ -568,7 +604,8 @@ mod tests {
         fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             self.0.turn(&self.1, 0, &Shown::default());
             let theme = ChromeTheme::default();
-            let lines = drawn(&self.0, false, false, Rc::new(|_, _, _| {}), &theme);
+            let does: (Asks, Picks) = (Rc::new(|_, _, _| {}), Rc::new(|_, _, _| {}));
+            let lines = drawn(&self.0, false, false, does, &theme);
             div().size(window.viewport_size().width).child(lines)
         }
     }

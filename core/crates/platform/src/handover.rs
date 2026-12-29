@@ -13,7 +13,8 @@
 //!
 //! **It lands once.** The first says that it takes it, the second that it leaves it to the
 //! first, and only then is it done. One that gives up before has said nothing, and is the
-//! app itself.
+//! app itself. So the first waits for that word for as long as the second may say it: one
+//! that has said it is gone, and nobody else would do it.
 
 #[cfg_attr(unix, path = "handover/unix.rs")]
 #[cfg_attr(windows, path = "handover/windows.rs")]
@@ -192,9 +193,10 @@ fn hear<T>(
         return Ok(None);
     }
     line.write(&[if it.is_some() { TAKEN } else { REFUSED }], deadline)?;
-    // Its answer; or its going, so that it isn't cut off before it has read ours.
+    // Its answer; or its going, so that it isn't cut off before it has read ours. A computer
+    // that is busy may have used up the turn by now, and the answer still counts.
     let mut answer = [REFUSED];
-    line.read(&mut answer, deadline)?;
+    line.read(&mut answer, Instant::now() + PATIENCE)?;
     Ok(it.filter(|_| answer == [YOURS]))
 }
 

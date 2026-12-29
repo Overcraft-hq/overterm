@@ -4,7 +4,7 @@
 //! since checks and comments move meanwhile.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -17,7 +17,7 @@ use overterm_github::inbox::{Answer, Scope};
 use overterm_github::pull_request::{Check, Detail, ReviewThread, State};
 use overterm_github::write::{MergeMethod, Write};
 use overterm_platform::{Folder, Platform, checkout_of};
-use overterm_window::{ChromeTheme, Confirmation, Question, Workspace};
+use overterm_window::{BranchNote, ChromeTheme, Confirmation, Question, Workspace};
 
 use crate::PULL_REQUEST;
 use crate::load::{Facts, Loader, Selector, Target};
@@ -67,6 +67,10 @@ pub(crate) struct PullRequestPane {
     pub mode: Mode,
     /// The checkout's branch, as read last.
     pub branch: Option<String>,
+    /// The note of the branch in front.
+    pub note: Option<BranchNote>,
+    /// The window, which is told of the note; as long as this is on screen.
+    following: Option<Subscription>,
     /// One picked — in Overgit, the inbox — rather than the branch's own.
     pub picked: Option<(i64, Option<String>)>,
     pub phase: Phase,
@@ -143,6 +147,8 @@ impl PullRequestPane {
             is_shown: false,
             mode: Mode::Branch,
             branch: None,
+            note: None,
+            following: None,
             picked: None,
             phase: Phase::Idle,
             detail: None,
@@ -196,10 +202,33 @@ impl PullRequestPane {
         self.is_shown = shown;
         if !shown {
             (self.loading, self.inbox_loading, self.again) = (None, None, None);
+            self.following = None;
             return;
         }
+        let window = self.workspace.upgrade();
+        self.following = window.map(|it| cx.observe(&it, |this, _, cx| this.find_note(cx)));
         self.refresh(cx);
         self.again = Some(self.keep_asking(cx));
+    }
+
+    fn find_note(&mut self, cx: &mut Context<Self>) {
+        let Some(window) = self.workspace.upgrade() else { return };
+        let window = window.read(cx);
+        let front = window.front_branch();
+        let note = front.and_then(|(it, branch)| window.branch_note(it, branch, cx));
+        if self.note != note {
+            self.note = note;
+            cx.notify();
+        }
+    }
+
+    pub fn open_file(&self, file: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        let (workspace, file) = (self.workspace.clone(), file.to_owned());
+        window.defer(cx, move |window, cx| {
+            let _ = workspace.update(cx, |it, cx| {
+                it.open_file(&file, window, cx);
+            });
+        });
     }
 
     fn keep_asking(&self, cx: &mut Context<Self>) -> Task<()> {
@@ -492,6 +521,14 @@ impl PullRequestPane {
 
     pub fn number(&self) -> Option<i64> {
         self.detail.as_ref().map(|it| it.summary.number)
+    }
+
+    /// What is shown of the checkout's own repository. A pane out of sight may have an old one.
+    pub fn shown_own(&self) -> Option<(PathBuf, u64)> {
+        let is_own = self.picked.as_ref().is_none_or(|it| it.1.is_none());
+        let is_seen = self.is_shown && self.mode == Mode::Branch && is_own;
+        let number = self.number().filter(|_| is_seen)?;
+        Some((self.front.clone()?, u64::try_from(number).ok()?))
     }
 
     /// A write, asked first over the window; sent as the person.

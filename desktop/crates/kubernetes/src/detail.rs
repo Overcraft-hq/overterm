@@ -12,6 +12,7 @@ mod runs;
 pub mod served;
 pub mod text;
 pub mod usage;
+pub mod versions;
 pub mod view;
 mod volume;
 
@@ -35,6 +36,7 @@ use overterm_kube_rows::selectors::Selectors;
 
 pub use logs::{LogLook, WantedLog};
 pub use metrics::ChartLook;
+pub use metrics::apart::Lent;
 
 use crate::kubectl;
 use crate::page::{Followed, Looks, NO_OBJECT, Page};
@@ -63,6 +65,8 @@ pub struct Opened {
     pub charts: Option<metrics::Charts>,
     /// What is in the volume, of a claim.
     pub volume: volume::Filled,
+    /// What runs in the other contexts.
+    pub versions: versions::Versions,
     pub files: Option<files::Files>,
     pub scroll: ScrollHandle,
     pub lines: UniformListScrollHandle,
@@ -179,6 +183,7 @@ impl Page {
             run: None,
             charts: None,
             volume: volume::Filled::default(),
+            versions: versions::Versions::default(),
             files: None,
             scroll: ScrollHandle::new(),
             lines: UniformListScrollHandle::new(),
@@ -190,6 +195,9 @@ impl Page {
     /// Reads what shows now, and nothing else.
     pub fn look_again(&mut self, cx: &mut Cx<Self>) {
         let (tab, is_shown, since) = (self.tab, self.is_shown, self.log.since);
+        // With the page away nobody sees the tab that it was on.
+        let tab = if !is_shown && self.is_text_apart() { Tab::Yaml } else { tab };
+        let is_lending = self.is_lending() || self.is_text_apart();
         if let Some(opened) = self.opened_detail() {
             opened.kept.with(|detail, _| {
                 match detail.logs() {
@@ -197,7 +205,7 @@ impl Page {
                     Logs::One(log) => log.since(since),
                     Logs::Many(merged) => merged.since(since),
                 }
-                detail.look(tab, is_shown);
+                detail.look(tab, is_shown || is_lending);
             });
         }
         if let Some(opened) = self.opened_detail_mut().filter(|_| !is_shown || tab != Tab::Yaml) {
@@ -206,6 +214,7 @@ impl Page {
         self.follow_pods(cx);
         self.chart_again(cx);
         self.look_at_files(cx);
+        self.look_at_versions(cx);
         cx.notify();
     }
 
@@ -374,6 +383,10 @@ impl Page {
 
     /// Whether there was one.
     pub fn close_detail(&mut self, window: &mut Window, cx: &mut Cx<Self>) -> bool {
+        if self.new_here().is_some() {
+            self.stop_editing(cx);
+            return true;
+        }
         let was_open = self.leave_detail(cx);
         if was_open {
             window.focus(&self.focus, cx);

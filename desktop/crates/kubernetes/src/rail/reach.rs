@@ -10,12 +10,18 @@ use std::sync::{Arc, Mutex};
 use gpui::{App, AppContext as _, Context as Cx, Task, Window};
 use overterm_git::program::Git;
 use overterm_git::review::Source;
-use overterm_kube_gitops::checkout::deploys::Line;
+use overterm_kube::Context;
+use overterm_kube_detail::object::Place as At;
+use overterm_kube_gitops::checkout::deploys::{Goes, Line};
 use overterm_kube_gitops::reach::{Answer, Asks, Stands, answer};
+use overterm_kube_gitops::summary::served;
 
 use super::Rail;
 use super::reading::{Place, ask};
 use super::runs::Runs;
+use super::view::Name;
+use crate::detail::place_of;
+use crate::going::To;
 
 /// So many are held against the checkout, those that own what is bound first: each is some
 /// runs of git, and a repository may be a thousand Applications'.
@@ -48,6 +54,7 @@ pub struct Reaches {
     pub runs: Runs,
     asking: Option<Task<()>>,
     looking: Option<Task<()>>,
+    telling: Option<Task<()>>,
     /// How often git was asked.
     #[cfg(test)]
     pub answered: usize,
@@ -169,6 +176,38 @@ impl Rail {
         }));
     }
 
+    /// Asks an agent why a line isn't well: of what deploys the checkout with what its git
+    /// says, where that was asked.
+    pub(super) fn ask_agent(&mut self, name: &Name, window: &mut Window, cx: &mut Cx<Self>) {
+        let Some(to) = self.asks_of(name) else { return };
+        let To::WhyDeploys(goes, _) = &to else { return self.open(Some(to), window, cx) };
+        let goes = goes.clone();
+        let line = self.deploys.lines.iter().find(|it| it.goes.as_ref() == Some(&goes));
+        let known = line.and_then(|it| it.reach.clone().zip(self.reaches.of(&it.name).cloned()));
+        let stands = self.reaches.stands.clone().zip(self.checkout().cloned());
+        let Some(((question, answer), (stands, place))) = known.zip(stands) else {
+            return self.open(Some(to), window, cx);
+        };
+        let platform = self.clusters.read(cx).platform().clone();
+        let processes = self.processes.clone();
+        let told = cx.background_spawn(async move {
+            let git = Git::new(&processes, &platform.environment());
+            let root = &place.checkout.root;
+            let run = |words| match &git {
+                Some(git) => ask(git, root, words),
+                None => Err("git isn't installed.".into()),
+            };
+            let name = root.file_name().map(|it| it.to_string_lossy()).unwrap_or_default();
+            question.told(&answer, &stands, &name, &run)
+        });
+        self.reaches.telling = Some(cx.spawn_in(window, async move |this, cx| {
+            let besides = told.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.open(Some(To::WhyDeploys(goes, besides)), window, cx);
+            });
+        }));
+    }
+
     /// Whether there are more than are held against the checkout.
     pub(super) fn passes_over(&self) -> Option<String> {
         let count = self.deploys.lines.iter().filter(|it| it.reach.is_some()).count();
@@ -196,6 +235,46 @@ impl Rail {
             said.push(("as of the last fetch".into(), Says::Besides));
         }
         said
+    }
+
+    /// Where a line's object is, to ask for it alone.
+    fn place_of(&self, line: &Line) -> Option<(Context, At)> {
+        let Some(Goes::Object(key)) = &line.goes else { return None };
+        let looks = self.looks.as_ref()?;
+        let served = served(looks.discovery.as_ref()?).find(|it| it.0 == key.role)?.1;
+        let at = place_of(served, key.namespace.as_deref(), &key.name);
+        Some((looks.context.clone(), at))
+    }
+
+    /// What the button for waiting is called, and whether it is waited for. `None` where what
+    /// is checked out is there, or nobody could tell once it is.
+    pub(super) fn awaits(&self, line: &Line, answer: &Answer, cx: &App) -> Option<(String, bool)> {
+        let (context, at) = self.place_of(line)?;
+        if let Some(commit) = self.clusters.read(cx).awaited(&context, &at) {
+            return Some((format!("Stop Waiting for {}", commit.short()), true));
+        }
+        let head = self.reaches.stands.as_ref()?.head.as_ref().filter(|_| answer.is_ahead)?;
+        line.reach.as_ref()?.lands(head)?;
+        Some((format!("Follow until {}", head.short()), false))
+    }
+
+    pub(super) fn toggle_await(&mut self, line: &Line, cx: &mut Cx<Self>) {
+        let Some((context, at)) = self.place_of(line) else { return };
+        let head = self.reaches.stands.as_ref().and_then(|it| it.head.clone());
+        let lands = head.zip(line.reach.as_ref()).and_then(|(head, it)| it.lands(&head));
+        let root = self.checkout().map(|it| it.checkout.root.clone());
+        let window = self.page.read(cx).window.clone();
+        let from = window.read_with(cx, |it, _| it.front()).ok().flatten();
+        let said = self.clusters.update(cx, |it, cx| {
+            if it.awaited(&context, &at).is_some() {
+                it.stop_follow(&context, &at, cx);
+                return Ok(());
+            }
+            let Some(what) = lands.zip(root) else { return Ok(()) };
+            it.follow_commit(&context, &at, what, from, cx)
+        });
+        self.says = said.err();
+        cx.notify();
     }
 
     pub(super) fn review(&self, source: Source, window: &mut Window, cx: &mut Cx<Self>) {

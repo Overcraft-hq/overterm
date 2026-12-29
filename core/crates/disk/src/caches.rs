@@ -11,16 +11,17 @@ use std::path::{Path, PathBuf};
 
 use jiff::{SignedDuration, Timestamp};
 
-use crate::cleaner::is_approved;
 use crate::reclaim::Item;
 use crate::system::{Entry, Files, Kind, Os, Trouble};
 use crate::text;
 use crate::walk::{Going, Limits, Stopped, Total, total};
 
 mod mise;
+mod places;
 mod tools;
 
 pub use mise::Pins;
+pub use places::Places;
 
 /// What cleaning one does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -192,6 +193,8 @@ pub struct Wants {
     pub downloads: Option<PathBuf>,
     /// The versions that their checkouts need.
     pub pins: Pins,
+    /// Where they were told to keep what.
+    pub places: Places,
     pub now: Timestamp,
 }
 
@@ -201,13 +204,10 @@ const DOWNLOADS: &str = "downloads-installers";
 /// The folder that the systems keep caches in, others of the rows among them.
 const SEVERAL: &str = "lib-caches";
 
-/// The caches that are there. On a system where cleaning isn't agreed to yet
-/// only Docker's, which have a way of their own.
+/// The caches that are there.
 pub fn catalog(files: &dyn Files, home: &Path, wants: &Wants) -> Vec<Cache> {
     let mut caches = if wants.docker { docker() } else { Vec::new() };
-    if is_approved(Os::HERE) {
-        caches.append(&mut on(Os::HERE, files, home, wants));
-    }
+    caches.append(&mut on(Os::HERE, files, home, wants));
     caches
 }
 
@@ -239,17 +239,21 @@ pub(crate) fn entries(files: &dyn Files, folder: &Path) -> Vec<Entry> {
     all
 }
 
-/// Every tool's of one system, whether it is switched on there or not.
+/// Every tool's of one system.
 fn on(os: Os, files: &dyn Files, home: &Path, wants: &Wants) -> Vec<Cache> {
     let is_there = |path: &Path| files.look_through(path).is_ok();
     let mut caches = Vec::new();
-    let store = under(home, tools::pnpm_store(os));
-    if is_there(&store) {
+    let places = &wants.places;
+    let store = places.path("pnpm", home, Some(tools::pnpm_store(os)));
+    if let Some(store) = store.filter(|it| is_there(it)) {
         caches.append(&mut pnpm(files, &store));
     }
     for tool in tools::TOOLS {
-        let Some(path) = tool.path(os).map(|path| under(home, path)) else { continue };
-        if !is_there(&path) {
+        let Some(path) = tool.path(os).or(tool.is_only_named().then_some("")) else { continue };
+        let path = (!path.is_empty()).then_some(path);
+        let path = places.path(tool.id, home, path).filter(|it| is_there(it));
+        let Some(path) = path else { continue };
+        if os != Os::Mac && tool.id == tools::YARN && !has_yarn_1(files, &path) {
             continue;
         }
         let clean = match tool.how {
@@ -257,6 +261,11 @@ fn on(os: Os, files: &dyn Files, home: &Path, wants: &Wants) -> Vec<Cache> {
                 Clean::Command { line: line.to_owned(), dry_run: dry_run.map(str::to_owned) }
             }
             tools::How::Whole => Clean::Trash(vec![path.clone()]),
+            tools::How::Browsers if !places.is_own(tool.id) => Clean::Trash(vec![path.clone()]),
+            tools::How::Browsers => {
+                let inside = entries(files, &path).into_iter().filter(is_browser);
+                trash_or_nothing(inside.map(|entry| path.join(entry.name)).collect())
+            }
             tools::How::Parts(parts) => {
                 let parts = parts.iter().map(|part| path.join(part)).filter(|part| is_there(part));
                 trash_or_nothing(parts.collect())
@@ -274,12 +283,37 @@ fn on(os: Os, files: &dyn Files, home: &Path, wants: &Wants) -> Vec<Cache> {
             ..Cache::new(tool.id, tool.name, vec![path], clean, tool.note)
         });
     }
-    let installs = under(home, tools::mise_installs(os));
-    if is_there(&installs) {
+    let installs = places.path("mise", home, Some(tools::mise_installs(os)));
+    if let Some(installs) = installs.filter(|it| is_there(it)) {
         caches.push(mise::old_versions(files, &installs, &wants.pins));
     }
     caches.push(downloads(os, files, wants));
     caches
+}
+
+/// Yarn 1 keeps its own in a folder for its layout: `v6`.
+fn has_yarn_1(files: &dyn Files, folder: &Path) -> bool {
+    entries(files, folder).iter().any(|entry| {
+        let layout = entry.name.to_str().and_then(|it| it.strip_prefix('v'));
+        layout.is_some_and(|it| !it.is_empty() && it.chars().all(|c| c.is_ascii_digit()))
+    })
+}
+
+/// As Playwright and Puppeteer name what they download: `chromium_headless_shell-1187`,
+/// `chrome`.
+fn is_browser(entry: &Entry) -> bool {
+    const PUPPETEERS: [&str; 5] =
+        ["chrome", "chrome-headless-shell", "chromedriver", "chromium", "firefox"];
+    const PLAYWRIGHTS: [&str; 5] = ["chromium", "firefox", "webkit", "ffmpeg", "winldd"];
+    let Some(name) = entry.name.to_str().filter(|_| entry.look.kind == Kind::Folder) else {
+        return false;
+    };
+    let is_playwrights = || {
+        let Some((kind, build)) = name.rsplit_once('-') else { return false };
+        let is_build = !build.is_empty() && build.chars().all(|c| c.is_ascii_digit());
+        is_build && PLAYWRIGHTS.iter().any(|it| kind.split(['_', '-']).next() == Some(it))
+    };
+    PUPPETEERS.contains(&name) || is_playwrights()
 }
 
 fn trash_or_nothing(paths: Vec<PathBuf>) -> Clean {

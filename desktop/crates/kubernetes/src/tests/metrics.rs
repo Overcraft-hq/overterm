@@ -167,7 +167,7 @@ pub fn served(is_measured: bool) -> Api {
     let versions = vec![version("v2", vec![scalers])];
     api.groups.push(Group { name: "autoscaling", versions });
     api.groups.retain(|it| is_measured || it.name != "metrics.k8s.io");
-    api
+    api.that_resizes()
 }
 
 /// Who scales the Deployment there is.
@@ -197,7 +197,7 @@ pub fn with_prometheus() -> Options {
 }
 
 impl Stage {
-    fn charted(options: Options, is_measured: bool, cx: &mut TestAppContext) -> Self {
+    pub fn charted(options: Options, is_measured: bool, cx: &mut TestAppContext) -> Self {
         let mut stage = Self::with(options, cx);
         stage.fake.serves(served(is_measured));
         scaler(&stage.fake);
@@ -221,7 +221,7 @@ impl Stage {
     }
 
     /// The charts that have a line.
-    fn drawn(&mut self) -> Vec<String> {
+    pub fn drawn(&mut self) -> Vec<String> {
         self.update(|it, _, _| it.opened_detail().map(|it| it.drawn_panels()).unwrap_or_default())
     }
 
@@ -342,8 +342,11 @@ fn prometheus_is_asked_for_what_shows(cx: &mut TestAppContext) {
     let when = stage.update(|it, _, cx| it.source_of_charts(cx)).when();
     assert_eq!(when, Some(When::Last(Range::SixHours)));
     assert!(stage.update(|it, _, _| it.opened_detail().is_some()));
-    let text = stage.update(|it, _, cx| it.queries_of("Pod/shop/cart-7f9/cpu", cx));
-    assert!(text.is_some_and(|it| it.contains("container_cpu_usage_seconds_total")));
+    // The six hours were left before they were all read, so they may be read again first.
+    stage.until("what it asks", |it| {
+        let text = it.update(|it, _, cx| it.queries_of("Pod/shop/cart-7f9/cpu", cx));
+        text.is_some_and(|it| it.contains("container_cpu_usage_seconds_total"))
+    });
     assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
 }
 
@@ -451,6 +454,73 @@ fn a_chart_leads_to_what_was_logged_then(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_chart_stands_apart_and_goes_on_without_its_page(cx: &mut TestAppContext) {
+    let mut stage = Stage::charted(options(), true, cx);
+    let button = |it: &mut Stage| it.cx.debug_bounds("aside kubernetes-chart").is_some();
+    assert!(!button(&mut stage), "there is none to show");
+    stage.keys("down");
+    stage.types("m");
+    let id = "Pod/shop/cart-7f9/container/app/cpu";
+    stage.until("its chart", |it| it.drawn().iter().any(|it| it == id));
+    stage.update(|it, _, cx| it.expand(id, cx));
+    let apart = |it: &mut Stage| {
+        let chart = it.host.chart.borrow().clone().unwrap();
+        chart.read_with(&it.cx, |it, _| it.says())
+    };
+    stage.until("it stands there", |it| apart(it) == Some((id.to_owned(), true)));
+    assert!(button(&mut stage));
+    // The page goes: its chart is read on, and no list for it.
+    stage.toggle();
+    assert!(!stage.update(|it, _, _| it.is_shown) && stage.update(|it, _, _| it.is_lending()));
+    let asked = stage.all_asked().len();
+    stage.passes(40);
+    let more = stage.all_asked().split_off(asked);
+    assert!(more.iter().any(|it| it.starts_with(MEASURED)), "{more:?}");
+    assert!(!more.iter().any(|it| it.starts_with("/api/v1/pods")), "{more:?}");
+    // Nobody is there for a quarter of an hour: it stops as the tab does.
+    stage.passes(15 * 60);
+    assert!(stage.update(|it, _, _| it.charting.is_paused));
+    stage.update(|it, _, cx| it.resume(cx));
+    // The page is on something else: it stays as it was, and says of when.
+    stage.toggle();
+    stage.keys("escape");
+    stage.until("no longer", |it| apart(it) == Some((id.to_owned(), false)));
+    stage.press("Show in Kubernetes");
+    stage.until("it is followed again", |it| apart(it) == Some((id.to_owned(), true)));
+    assert!(stage.update(|it, _, _| it.tab == Tab::Metrics && it.is_lending()));
+    // Given back, nothing is read for it.
+    stage.press("close the chart");
+    assert_eq!(apart(&mut stage), None);
+    assert!(!stage.update(|it, _, _| it.is_lending()) && !button(&mut stage));
+    stage.toggle();
+    let asked = stage.asked(MEASURED);
+    stage.passes(60);
+    assert_eq!(stage.asked(MEASURED), asked);
+}
+
+#[gpui::test]
+fn an_agent_is_asked_about_a_chart(cx: &mut TestAppContext) {
+    let mut stage = Stage::charted(options(), true, cx);
+    stage.keys("down");
+    stage.types("m");
+    let id = "Pod/shop/cart-7f9/container/app/cpu";
+    stage.until("its chart", |it| it.drawn().iter().any(|it| it == id));
+    let asked = stage.all_asked().len();
+    stage.update(|it, _, cx| it.ask_about_chart(id, cx));
+    let told = stage.told();
+    assert!(told.subject.ends_with(" of Pod shop/cart-7f9"), "{}", told.subject);
+    let text = &told.text;
+    assert!(text.starts_with("A chart of Pod shop/cart-7f9, in context fake-dev: "), "{text}");
+    assert!(text.contains("\napp · ") && text.contains("last ") && told.is_made, "{text}");
+    assert!(!text.contains("proxy · "), "the others are left out: {text}");
+    let more = stage.all_asked().split_off(asked);
+    assert!(more.iter().all(|it| it.starts_with(MEASURED)), "nothing is read for it: {more:?}");
+    // One that went meanwhile is none.
+    stage.update(|it, _, cx| it.ask_about_chart("Pod/shop/gone/cpu", cx));
+    assert!(!stage.has_told());
+}
+
+#[gpui::test]
 fn a_workload_that_wont_show_its_pods_is_said_and_left(cx: &mut TestAppContext) {
     let mut stage = Stage::charted(options(), true, cx);
     let refusal = json!({ "kind": "Status", "code": 403, "reason": "Forbidden",
@@ -506,6 +576,14 @@ fn sizing_is_asked_once_on_a_press(cx: &mut TestAppContext) {
     stage.press("Copy as YAML");
     let copied = stage.window.read_with(&stage.cx, |it, cx| it.copied(cx)).unwrap().unwrap();
     assert!(copied.contains("containers:\n  - name: app\n    resources:"), "{copied}");
+    // What it suggests is typed into the pod's own card, which asks as ever.
+    stage.press("Resize…");
+    stage.until("the card is there", |it| it.update(|it, _, cx| it.resizes(cx).is_some()));
+    let (typed, _) = stage.update(|it, _, cx| it.resizes(cx)).unwrap();
+    assert!(typed[0][0].ends_with('m') && typed[0][0] != "100m", "{typed:?}");
+    assert!(typed[0][1].is_empty() && typed[0][2] == typed[0][3], "{typed:?}");
+    assert_eq!(typed[1], <[String; 4]>::default(), "nothing is suggested for it");
+    stage.keys("escape");
     // It stands while another tab is looked at, and a press asks again.
     stage.types("o");
     stage.types("m");
@@ -565,6 +643,44 @@ fn what_sizing_suggests_is_handed_to_an_agent_of_the_checkout(cx: &mut TestAppCo
     assert!(told.parts[0].text.contains("- name: app\n    resources:"), "{:?}", told.parts);
     // Neither the checkout nor the cluster is another.
     assert_eq!(std::fs::read_to_string(checkout.top.join("k8s/cart.yaml")).unwrap(), cart);
+    assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
+}
+
+#[gpui::test]
+fn a_finding_is_handed_to_an_agent_of_the_checkout(cx: &mut TestAppContext) {
+    let cart = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: cart\n";
+    let Some((mut stage, checkout)) = Stage::railed(&[("k8s/cart.yaml", cart)], cx) else {
+        return;
+    };
+    let processes = checkout.processes.clone();
+    stage.clusters.update(&mut stage.cx, |it, _| it.processes = Some(processes));
+    super::glance::busy(&stage.fake);
+    stage.toggle();
+    stage.until("its pods are there", |it| !it.names().is_empty());
+    stage.types("1");
+    stage.until("the checks", |it| it.glance(|it| it.checked().is_some()) == Some(true));
+    stage.press("check K101");
+    let is_offered = |stage: &mut Stage| {
+        stage.update(|_, _, cx| cx.notify());
+        stage.cx.run_until_parked();
+        stage.cx.debug_bounds("fix K101 0").is_some()
+    };
+    assert!(!is_offered(&mut stage), "nobody bound it");
+    stage.binds("fake-dev", "shop", &checkout);
+    assert!(is_offered(&mut stage));
+    // What isn't to be mended in a file has none.
+    assert!(stage.cx.debug_bounds("fix K501 0").is_none());
+    let name = stage.glance(|it| {
+        let all = it.checked().unwrap().findings.iter();
+        all.clone().find(|it| it.check.code() == "K101").unwrap().about.name.clone()
+    });
+    assert_eq!(name.as_deref(), Some("cart"));
+    stage.brings("fix K101 0");
+    stage.press("fix K101 0");
+    let told = stage.told();
+    assert_eq!(told.folder.as_ref(), Some(&checkout.top));
+    assert!(told.question.starts_with("Fix K101 of Deployment shop/cart in this checkout"));
+    assert!(told.text.contains("- k8s/cart.yaml"), "{}", told.text);
     assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
 }
 

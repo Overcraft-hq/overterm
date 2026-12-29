@@ -9,7 +9,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use overterm_kube_fake::Reply;
 use overterm_kube_fake::table::{definitions, table};
-use overterm_kube_rows::shown::ColumnId;
+use overterm_kube_rows::row::RowId;
+use overterm_kube_rows::shown::{ColumnId, Used};
 use overterm_kube_rows::view::Sort;
 use serde_json::{Value, json};
 
@@ -559,4 +560,148 @@ fn scale_of_a_thousand_applications(cx: &mut TestAppContext) {
         held.push(holds().round());
     }
     println!("left open, read anew 12 times: {held:?} MB");
+}
+
+/// Every pod's usage beside it, and the list sorted by it while it goes on being read.
+#[gpui::test]
+#[ignore = "measures, in release"]
+fn scale_of_ten_thousand_pods_and_what_they_use(cx: &mut TestAppContext) {
+    let mut stage = Stage::with(options(), cx);
+    large(&stage.fake);
+    let polls = AtomicU64::new(0);
+    stage.fake.makes("/apis/metrics.k8s.io/v1beta1/pods", move |_| {
+        let (poll, now) = (polls.fetch_add(1, Ordering::Relaxed), stamp(clusters::wall() / 1_000));
+        let pod = |at: usize| {
+            let uses = |name: &str, more: u64| {
+                let cpu = (at as u64 * 7 + poll * 13 + more) % 900;
+                json!({ "name": name, "usage": { "cpu": format!("{cpu}m"), "memory": "120Mi" } })
+            };
+            json!({ "metadata": { "name": format!("cart-{at}-7f9c4d"),
+                    "namespace": format!("team-{}", at % 40) },
+                "timestamp": now, "window": "15s",
+                "containers": [uses("app", 0), uses("proxy", 5)] })
+        };
+        let pods: Vec<_> = (0..PODS_OF_IT).map(pod).collect();
+        Reply::json(200, json!({ "kind": "PodMetricsList", "items": pods }).to_string())
+    });
+    stage.toggle();
+    stage.timed("the cluster", |it| {
+        it.update(|it, _, _| it.looks.as_ref().is_some_and(|it| it.discovery.is_some()))
+    });
+    stage.update(|it, _, cx| it.show_namespaces(Scope::all(), cx));
+    stage.timed("the list", |it| it.update(|it, _, _| it.view.len()) >= PODS_OF_IT);
+    let uses = |it: &mut Stage| {
+        it.update(|it, _, cx| {
+            let id = RowId::new(Some("team-7"), "cart-7-7f9c4d");
+            it.said_of(id.as_ref(), Used::Cpu, cx).of
+        })
+    };
+    stage.timed("what they use", |it| uses(it).is_some());
+    let before = holds();
+    let one = Instant::now();
+    let column = ColumnId::Used(Used::Cpu);
+    stage.update(|it, _, cx| it.sort_by(Some(Sort { column, descending: true }), cx));
+    println!("sorted by it: {:.1?}", one.elapsed());
+    stage.draws("the list, sorted by it");
+    for round in 0..3 {
+        let was = uses(&mut stage);
+        stage.cx.executor().advance_clock(Duration::from_secs(16));
+        stage.timed("another reading, and sorted again", |it| uses(it) != was);
+        println!("after {round}: {:+.0} MB", holds() - before);
+    }
+    let busy = stage.goes_on("150 changes a second, sorted by it", changes);
+    assert!(busy.share < 60.0 && busy.longest < Duration::from_secs(1));
+}
+
+/// A pod's and a Deployment's Metrics tab, and the pointer over a chart.
+#[gpui::test]
+#[ignore = "measures, in release"]
+fn scale_of_the_charts(cx: &mut TestAppContext) {
+    for (kind, name, is_prometheus) in
+        [("pods", "a pod's", false), ("deploy", "a Deployment's", true)]
+    {
+        let options = if is_prometheus { metrics::with_prometheus() } else { options() };
+        let mut stage = Stage::charted(options, true, cx);
+        if kind == "deploy" {
+            stage.types(":deploy");
+            stage.keys("enter");
+            stage.until("the deployments", |it| it.names() == ["cart"]);
+        }
+        stage.keys("down");
+        stage.types("m");
+        stage.timed(&format!("{name} charts"), |it| !it.drawn().is_empty());
+        stage.passes(120);
+        let many = stage.drawn().len();
+        stage.draws(&format!("{name} {many} charts"));
+        let mut moves: Vec<_> = (0..100)
+            .map(|at| {
+                // Over all that is on the screen of them.
+                let (x, y) = (900. + (at % 50) as f32 * 6., 200. + at as f32 * 5.5);
+                let to = gpui::point(gpui::px(x), gpui::px(y));
+                let one = Instant::now();
+                stage.cx.simulate_mouse_move(to, None, gpui::Modifiers::default());
+                stage.cx.run_until_parked();
+                one.elapsed()
+            })
+            .collect();
+        moves.retain(|it| *it > Duration::from_micros(50));
+        moves.sort_unstable();
+        let middle = moves[moves.len() / 2];
+        let (many, longest) = (moves.len(), moves[moves.len() - 1]);
+        println!("{name}: {many} moves of 100 drew: {middle:.1?}, the longest {longest:.1?}");
+        assert!(middle < Duration::from_millis(100));
+    }
+}
+
+/// The Overview with a quarter of an hour of 200 nodes behind it.
+#[gpui::test]
+#[ignore = "measures, in release"]
+fn scale_of_the_overviews_charts(cx: &mut TestAppContext) {
+    let mut stage = Stage::with(options(), cx);
+    large(&stage.fake);
+    stage.toggle();
+    stage.until("the cluster", |it| {
+        it.update(|it, _, _| it.looks.as_ref().is_some_and(|it| it.discovery.is_some()))
+    });
+    stage.update(|it, _, cx| it.show_namespaces(Scope::all(), cx));
+    stage.types("1");
+    stage.timed("the Overview", |it| it.glance(|it| it.is_whole) == Some(true));
+    let nodes = "/apis/metrics.k8s.io/v1beta1/nodes";
+    let (start, before) = (Instant::now(), stage.asked(nodes));
+    for _ in 0..60 {
+        stage.cx.executor().advance_clock(Duration::from_secs(16));
+        stage.cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let polls = stage.asked(nodes) - before;
+    println!("{polls} readings of {NODES} nodes: {:.0?} in all", start.elapsed());
+    assert!(polls > 20);
+    stage.draws("the Overview with its charts");
+}
+
+/// The largest answer that a Prometheus is let give.
+#[test]
+#[ignore = "measures, in release"]
+fn scale_of_an_answer() {
+    let mut rows = String::new();
+    let mut series = 0;
+    while rows.len() < (8 << 20) - 20_000 {
+        let values: Vec<_> = (0..240)
+            .map(|at| format!("[{},\"{}.25\"]", 1_793_700_000 + at * 60, at % 97))
+            .collect();
+        rows += if series > 0 { "," } else { "" };
+        rows += &format!(
+            "{{\"metric\":{{\"pod\":\"cart-{series}\",\"part\":\"cpu\"}},\"values\":[{}]}}",
+            values.join(",")
+        );
+        series += 1;
+    }
+    let body = format!(
+        "{{\"status\":\"success\",\"data\":{{\"resultType\":\"matrix\",\"result\":[{rows}]}}}}"
+    );
+    let one = Instant::now();
+    let answer = overterm_kube_prometheus::answer::Answer::read(200, None, body.as_bytes());
+    let took = one.elapsed();
+    println!("{} MB, {series} series: {took:.1?}", body.len() >> 20);
+    assert_eq!(answer.unwrap().series.len(), series);
 }

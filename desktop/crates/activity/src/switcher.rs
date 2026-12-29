@@ -162,6 +162,7 @@ impl Switcher {
             section: Section::Listening,
             sources: self.reads.sources.clone(),
             others: self.others,
+            containers: self.reads.hands.containers(cx),
             chosen: None,
         };
         let (is_first, os) = (self.entries.is_none(), snapshot.os);
@@ -274,15 +275,15 @@ impl Switcher {
     fn open(&mut self, cx: &mut Context<Self>) {
         let Some(entry) = self.marked(cx) else { return };
         let (tab, url) = match &entry.target {
-            Target::Port(row) => (None, row.url.clone()),
+            Target::Port(row) => (row.tab, row.url.clone()),
             Target::Process(_) => (entry.tab, None),
         };
         let why = match (&entry.target, &tab, &url) {
-            (_, None, Some(url)) => {
-                cx.open_url(url);
+            (_, tab, Some(url)) => {
+                self.reads.hands.clone().open(url, *tab, cx);
                 return cx.emit(DismissEvent);
             }
-            (_, Some(tab), _) => {
+            (Target::Process(_), Some(tab), _) => {
                 let (tab, page) = (*tab, self.page.clone());
                 cx.emit(DismissEvent);
                 return cx.defer(move |cx| {

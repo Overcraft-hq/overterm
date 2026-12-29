@@ -30,7 +30,11 @@ fn open(file: PathBuf, cx: &mut TestAppContext) -> WindowHandle<Workspace> {
 }
 
 /// One of an app that has others.
-fn open_of(editing: &Editing, file: PathBuf, cx: &mut TestAppContext) -> WindowHandle<Workspace> {
+pub(crate) fn open_of(
+    editing: &Editing,
+    file: PathBuf,
+    cx: &mut TestAppContext,
+) -> WindowHandle<Workspace> {
     let window = cx.add_window(|window, cx| workspace(editing, First::File(file), window, cx));
     cx.run_until_parked();
     window
@@ -275,7 +279,8 @@ fn a_variable_is_set_in_each_shells_words() {
 #[test]
 fn a_program_runs_behind_its_variable() {
     let words: Vec<String> = ["exec", "a b", "it's && $HOME"].map(Into::into).into();
-    let line = |shell| set_and_run(shell, "KUBECONFIG", "/a b", Some(&("kubectl", words.clone())));
+    let line =
+        |shell| set_and_run(shell, "KUBECONFIG", "/a b", Some(&Does::Kubectl(words.clone())));
     let posix = r"export 'KUBECONFIG=/a b'; kubectl exec 'a b' 'it'\''s && $HOME'";
     assert_eq!(line("zsh").unwrap(), posix);
     let fish = r"set -gx KUBECONFIG '/a b'; kubectl exec 'a b' 'it\'s && $HOME'";
@@ -299,7 +304,7 @@ fn kubectl_is_told_each_word_as_it_is() {
     let shell = "command -v bash >/dev/null && exec bash || exec sh";
     let words = ["exec", "-it", "cart-0", "--context", "it's dev; rm", "--", "sh", "-c", shell];
     let words: Vec<String> = words.map(Into::into).into();
-    let line = set_and_run("bash", "KUBECONFIG", "/a b:/c", Some(&("kubectl", words.clone())));
+    let line = set_and_run("bash", "KUBECONFIG", "/a b:/c", Some(&Does::Kubectl(words.clone())));
     let ran = std::process::Command::new("/bin/bash")
         .args(["-c", &line.unwrap()])
         .env("PATH", format!("{}:/usr/bin:/bin", folder.path().display()))
@@ -709,4 +714,18 @@ fn a_panes_programs_are_marked(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update(|_| {});
     assert_eq!(count(cx), 1);
+}
+
+/// Each shell has its own words for what a saved command is filled with.
+#[test]
+fn a_saved_command_is_filled_in_the_words_of_the_shell() {
+    let filled = overterm_kubernetes::Filled {
+        command: "echo ${context} ${name}".into(),
+        values: vec![("context", "it's".into()), ("name", "cart-0".into())],
+    };
+    let line = |shell| set_and_run(shell, "KUBECONFIG", "/a", Some(&Does::Line(filled.clone())));
+    assert_eq!(line("zsh").unwrap(), r"export KUBECONFIG=/a; echo 'it'\''s' cart-0");
+    assert_eq!(line("fish").unwrap(), r"set -gx KUBECONFIG /a; echo 'it\'s' cart-0");
+    assert_eq!(line("pwsh").unwrap(), "$env:KUBECONFIG = '/a'; echo 'it''s' 'cart-0'");
+    assert_eq!(line("cmd"), None);
 }

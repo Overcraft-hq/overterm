@@ -15,6 +15,7 @@ use crate::change::{NO_NAMESPACE, is_namespace};
 
 pub const CONTEXTS: &str = "kubernetes.contexts";
 pub const PINNED: &str = "kubernetes.pinnedContexts";
+pub const FAVOURITES: &str = "kubernetes.favoriteKinds";
 
 /// A field that is text, by its name in the file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -213,12 +214,21 @@ pub fn hidden(contexts: Option<&Value>, context: &str, is_hidden: bool) -> Resul
 
 /// A context stands first in the list, after those that did before, or doesn't any more.
 pub fn pinned(names: Option<&Value>, context: &str, is_pinned: bool) -> Result<Value, String> {
+    listed(PINNED, names, context, is_pinned)
+}
+
+/// The kinds on top of the others, with one of them there or gone.
+pub fn favourite(names: Option<&Value>, kind: &str, is_one: bool) -> Result<Value, String> {
+    listed(FAVOURITES, names, kind, is_one)
+}
+
+fn listed(key: &str, names: Option<&Value>, name: &str, is_there: bool) -> Result<Value, String> {
     let mut names = names.and_then(Value::as_list).map(<[_]>::to_vec).unwrap_or_default();
-    names.retain(|it| it != context || is_pinned);
-    if is_pinned && !names.iter().any(|it| it == context) {
-        names.push(context.to_owned());
+    names.retain(|it| it != name || is_there);
+    if is_there && !names.iter().any(|it| it == name) {
+        names.push(name.to_owned());
     }
-    held_to(PINNED, Value::List(names))
+    held_to(key, Value::List(names))
 }
 
 /// As the settings themselves would take it.

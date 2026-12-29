@@ -48,9 +48,9 @@ use crate::catalog::{Catalog, Offered, Section};
 use crate::clusters::{Clusters, wall};
 use crate::command::{Command, Does, Named};
 use crate::detail::metrics::Charts;
-use crate::detail::{ChartLook, From, LogLook, Opened, WantedLog};
+use crate::detail::{ChartLook, From, Lent, LogLook, Opened, WantedLog};
 use crate::editing::{self, Edit};
-use crate::forwarding::Asks;
+use crate::forwarding::{Asks, Then};
 use crate::gitops::{self, GitOps};
 use crate::glance::Glance;
 use crate::going::Going;
@@ -60,6 +60,7 @@ use crate::kubectl;
 use crate::numbers::{Numbers, Wanted};
 use crate::panel::{self, Finds, Types};
 use crate::picker::{Choice, Known, Of, Picker};
+use crate::pinned::Everywhere;
 use crate::remembered;
 use crate::used::{Shares, Volumes};
 
@@ -88,8 +89,11 @@ pub enum Over {
     Keys,
     Quick(crate::quick::Card),
     Compared(crate::compare::Compared),
+    Namespaces(Box<crate::namespaces::Compared>),
     Access(Box<crate::access::Access>),
     Setting(Box<crate::setting::Setting>),
+    /// Another CPU and memory for a pod's containers.
+    Resize(Box<crate::resizing::Resize>),
     /// Those of several that weren't changed, and why.
     Left {
         title: String,
@@ -127,6 +131,10 @@ pub enum Prompt {
     Namespace,
     /// A folder of the container whose files show.
     Folder,
+    /// What a filter is to be called.
+    Filter(String),
+    /// The next value that a saved command wants.
+    Snippet(Box<crate::snippets::Fills>),
 }
 
 /// A list that is followed.
@@ -175,6 +183,8 @@ pub enum Shows {
     GitOps,
     /// The port forwards, of all contexts.
     Forwards,
+    /// A kind's objects in all pinned contexts.
+    Pinned,
 }
 
 pub struct Page {
@@ -186,6 +196,10 @@ pub struct Page {
     pub is_shown: bool,
     /// The switcher lies over the window and looks at the cluster by this page.
     is_held: bool,
+    /// One of its charts stands at the right of the window, and is read for that.
+    pub lent: Option<Lent>,
+    /// The text that is edited stands there.
+    pub has_text_apart: bool,
     /// The context that was picked in this window.
     pub wanted: Option<String>,
     /// One that is looked for among the contexts, and what is still to say if it isn't there.
@@ -212,8 +226,18 @@ pub struct Page {
     pub listing: Listing<RowId, ColumnId>,
     pub shares: Shares,
     pub volumes: Volumes,
+    /// The person's saved commands, one list for the app.
+    pub snippets: Entity<overterm_snippets_view::Kept>,
+    /// What is read for an agent goes into a note instead.
+    pub told_is_kept: bool,
+    /// What the checkout says of it.
+    pub told_besides: Vec<overterm_kube_gitops::brief::Part>,
+    /// One kind of all pinned contexts, while that shows.
+    pub everywhere: Option<Everywhere>,
     /// What the last key came to, until the next.
     pub says: Option<String>,
+    /// A checkout's files are looked for, for an agent.
+    pub mending: Option<Task<()>>,
     pub over: Option<Over>,
     /// Kept from one object to the next.
     pub tab: Tab,
@@ -245,7 +269,7 @@ pub struct Page {
     pub forward: Option<u64>,
     /// The one that was started last, until it is known what became of it, and whether it is
     /// opened then.
-    pub started: Option<(u64, bool)>,
+    pub started: Option<(u64, Then)>,
 }
 
 impl Page {
@@ -270,6 +294,8 @@ impl Page {
         let filters = cx.new(|cx| Field::new("Filter", cx));
         let log_filters = cx.new(|cx| Field::new("Filter the log", cx));
         editing::known(cx.weak_entity(), cx);
+        let snippets = overterm_snippets::file(clusters.read(cx).platform().folders());
+        let snippets = overterm_snippets_view::kept(snippets, cx);
         let own = cx.entity_id();
         // A window that is closed asks for nothing more.
         cx.on_release(move |this, cx| {
@@ -294,6 +320,8 @@ impl Page {
             focus: cx.focus_handle(),
             is_shown: false,
             is_held: false,
+            lent: None,
+            has_text_apart: false,
             wanted: None,
             sought: None,
             going: None,
@@ -312,8 +340,13 @@ impl Page {
             view: View::default(),
             shares: Shares::default(),
             volumes: Volumes::default(),
+            snippets,
+            told_is_kept: false,
+            told_besides: Vec::new(),
+            everywhere: None,
             listing: Listing::new(Vec::new()),
             says: None,
+            mending: None,
             over: None,
             tab: Tab::Overview,
             unfolded: HashSet::new(),
@@ -342,9 +375,12 @@ impl Page {
         let was_looked_at = self.is_looked_at();
         self.is_shown = is_shown;
         self.looked_at(was_looked_at, cx);
+        self.look_at_lists();
         if !is_shown {
-            (self.over, self.ages, self.sought) = (None, None, None);
+            (self.over, self.sought) = (None, None);
+            self.keep_time(cx);
             self.going = None;
+            self.rest_all_pinned();
             if let Some(looks) = &mut self.looks {
                 if !self.is_held {
                     looks.names = None;
@@ -361,19 +397,44 @@ impl Page {
         self.shown_apart(cx);
         self.look_again(cx);
         self.heard(cx);
-        self.ages = Some(cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor().timer(Duration::from_secs(1)).await;
-                if this.update(cx, |this, cx| this.ages(cx)).is_err() {
-                    return;
+        self.keep_time(cx);
+    }
+
+    /// Each second counts while the page shows, or one of its charts does.
+    fn keep_time(&mut self, cx: &mut Cx<Self>) {
+        if !self.is_shown && !self.is_lending() && !self.is_text_apart() {
+            self.ages = None;
+        } else if self.ages.is_none() {
+            self.ages = Some(cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(Duration::from_secs(1)).await;
+                    if this.update(cx, |this, cx| this.ages(cx)).is_err() {
+                        return;
+                    }
                 }
-            }
-        }));
+            }));
+        }
     }
 
     /// Whether anybody looks at the cluster by this page.
-    fn is_looked_at(&self) -> bool {
-        self.is_shown || self.is_held
+    pub fn is_looked_at(&self) -> bool {
+        self.is_shown || self.is_held || self.is_lending() || self.is_text_apart()
+    }
+
+    /// A chart that stands apart is no reason to follow a list.
+    fn look_at_lists(&self) {
+        let is_looked_at = self.is_shown || self.is_held;
+        for list in self.looks.iter().flat_map(|it| it.list.iter().chain(&it.names)) {
+            list.follow.with(|it, now| it.look(is_looked_at, now));
+        }
+    }
+
+    /// Another chart stands apart, or none does any more.
+    pub fn lent_another(&mut self, was_looked_at: bool, cx: &mut Cx<Self>) {
+        self.looked_at(was_looked_at, cx);
+        self.look_at_lists();
+        self.keep_time(cx);
+        self.look_again(cx);
     }
 
     /// Begins to follow what it is on, or leaves off, where that is another than before.
@@ -398,6 +459,7 @@ impl Page {
         let was_looked_at = self.is_looked_at();
         self.is_held = is_held;
         self.looked_at(was_looked_at, cx);
+        self.look_at_lists();
         if is_held {
             self.want_names(cx);
             self.heard(cx);
@@ -643,7 +705,12 @@ impl Page {
         let glance = looks.glance.get_or_insert_with(|| {
             let (client, numbers) = (looks.client.clone(), looks.numbers.clone());
             let (settings, scope) = (looks.context.settings.clone(), looks.scope.clone());
-            cx.new(|cx| Glance::new(page, client, settings, numbers, scope, theme, cx))
+            let (clusters, own) = (self.clusters.clone(), looks.context.name.clone());
+            cx.new(|cx| {
+                let mut it = Glance::new(page, client, settings, numbers, scope, theme, cx);
+                it.is_of(&clusters, own, cx);
+                it
+            })
         });
         let discovery = looks.discovery.as_ref();
         glance.update(cx, |it, cx| {
@@ -657,6 +724,7 @@ impl Page {
         match self.shows {
             _ if !self.is_shown => {}
             Shows::List | Shows::Forwards => {}
+            Shows::Pinned => self.look_at_all_pinned(cx),
             Shows::Overview => self.glance(cx),
             Shows::Helm => self.read_helm(cx),
             Shows::GitOps => self.show_gitops(cx),
@@ -742,12 +810,12 @@ impl Page {
     }
 
     /// Shows something that is no list of a kind.
-    fn show_apart(&mut self, shows: Shows, cx: &mut Cx<Self>) {
+    pub fn show_apart(&mut self, shows: Shows, cx: &mut Cx<Self>) {
         if self.shows == shows || self.holds(None, move |it, cx| it.show_apart(shows, cx), cx) {
             return;
         }
         self.shows = shows;
-        self.says = None;
+        (self.says, self.everywhere) = (None, None);
         self.forget_filter(cx);
         if let Some(looks) = &mut self.looks {
             looks.rest_gitops(cx);
@@ -943,6 +1011,7 @@ impl Page {
         let section = self.looks.as_ref().and_then(|it| it.catalog.by_full_name(name));
         self.open.extend(section.map(|it| it.section));
         let was_apart = std::mem::take(&mut self.shows) != Shows::List;
+        self.everywhere = None;
         if self.kind != name || was_apart {
             self.kind = name.to_owned();
             if let Some(looks) = &mut self.looks {
@@ -1004,6 +1073,9 @@ impl Page {
     pub fn set_filter(&mut self, text: &str, cx: &mut Cx<Self>) {
         if self.filters.read(cx).text() != text {
             self.filters.update(cx, |it, cx| it.set_text(text, cx));
+        }
+        if self.shows == Shows::Pinned {
+            return self.merge_pinned(cx);
         }
         if let Some(gitops) = self.gitops() {
             return gitops.update(cx, |it, cx| it.set_filter(text, cx));
@@ -1208,6 +1280,9 @@ impl Page {
         if let Some(Over::Setting(it)) = &self.over {
             it.all_fields().for_each(|it| self.color(it, cx));
         }
+        if let Some(Over::Resize(it)) = &self.over {
+            it.fields().for_each(|it| self.color(it, cx));
+        }
         self.color_charts(cx);
         self.color_edit(cx);
         if let Some(glance) = self.looks.as_ref().and_then(|it| it.glance.as_ref()) {
@@ -1315,6 +1390,11 @@ impl Page {
                 cx.notify();
             }
             (FieldEvent::Entered(_), Some(Over::Setting(_))) => self.save_setting(window, cx),
+            (FieldEvent::Changed, Some(Over::Resize(it))) => {
+                it.why = None;
+                cx.notify();
+            }
+            (FieldEvent::Entered(_), Some(Over::Resize(_))) => self.resize_typed(window, cx),
             (FieldEvent::Changed, Some(Over::Scale { why, .. } | Over::Asks { why, .. })) => {
                 *why = None;
                 cx.notify();
@@ -1336,7 +1416,11 @@ impl Page {
         match choice {
             Choice::Scope(scope) => self.show_namespaces(scope, cx),
             Choice::Context(name) => self.pick_context(&name, cx),
-            Choice::Elsewhere { context, namespace } => self.compare(context, namespace, cx),
+            Choice::Elsewhere { context, namespace } => {
+                self.compare(context, namespace, window, cx)
+            }
+            Choice::Fills(fills, name) => self.fills_container(*fills, name, window, cx),
+            Choice::Here(what, it) => self.container_here(what, *it, window, cx),
             Choice::Container(entry, name) => {
                 self.enter_container(*entry, Some(name), window, cx);
             }
@@ -1513,7 +1597,7 @@ impl Page {
             self.show_section(section, cx);
             return true;
         }
-        if self.forwards_press(sign, window, cx) {
+        if self.forwards_press(sign, window, cx) || self.pinned_press(sign, cx) {
             return true;
         }
         match sign {
@@ -1559,6 +1643,7 @@ impl Page {
                 }
             }
             "?" => self.over = Some(Over::Keys),
+            "P" => self.show_all_pinned(cx),
             "C" => self.open_picker(Of::Elsewhere { is_namespaced: true }, window, cx),
             "l" => self.open_tab(Tab::Logs, cx),
             "i" => self.open_tab(Tab::Yaml, cx),
@@ -1577,11 +1662,13 @@ impl Page {
             "+" => self.wants(Wish::Scale(Replicas::By(1)), window, cx),
             "-" => self.wants(Wish::Scale(Replicas::By(-1)), window, cx),
             "=" => self.open_scale(window, cx),
+            "R" => self.open_resize(window, cx),
             "p" => self.wants(Wish::Pause, window, cx),
             "s" => self.wants(Wish::Trigger, window, cx),
             "u" => self.wants(Wish::Cordon, window, cx),
             "y" => self.edit_chosen(cx),
             "N" => self.open_new(window, cx),
+            "T" => self.new_deployment(cx),
             "e" | "A" | "t" | "E" | "D" => {
                 if let Some(inside) = keys::inside(sign) {
                     self.enter_chosen(inside, window, cx);
@@ -1589,12 +1676,13 @@ impl Page {
             }
             "f" => self.forward_chosen(false, window, cx),
             "F" => self.forward_chosen(true, window, cx),
-            "o" => self.open_forward(cx),
-            "⌫" => self.wants(Wish::Delete, window, cx),
-            _ => match keys::find(sign).and_then(|key| key.why) {
-                Some(why) => self.say(why, cx),
-                None => return false,
+            "o" => self.open_forward(window, cx),
+            "d" => match self.target() {
+                Ok(places) => self.connects(places, window, cx),
+                Err(why) => self.say(why, cx),
             },
+            "⌫" => self.wants(Wish::Delete, window, cx),
+            _ => return false,
         }
         true
     }
@@ -1608,10 +1696,16 @@ impl Page {
         cx: &mut Cx<Self>,
     ) {
         let key = &event.keystroke;
-        let is_done = match &self.over {
+        let is_done = match &mut self.over {
             None => false,
-            Some(Over::Keys | Over::Compared(_)) => {
+            Some(Over::Keys) => {
                 self.over = None;
+                cx.notify();
+                true
+            }
+            Some(Over::Namespaces(_)) => self.namespaces_key(&key.key, cx),
+            Some(Over::Compared(it)) => {
+                self.over = it.under.take().map(|it| *it);
                 cx.notify();
                 true
             }
@@ -1625,12 +1719,16 @@ impl Page {
             }
             Some(Over::Quick(_)) => self.quick_key(&key.key, cx),
             // A button in it may have the keyboard.
-            Some(Over::Access(_) | Over::Setting(_)) if key.key == "escape" => {
+            Some(Over::Access(_) | Over::Setting(_) | Over::Resize(_)) if key.key == "escape" => {
                 self.close_over(window, cx);
                 true
             }
             Some(Over::Setting(_)) if key.key == "tab" => {
                 self.next_setting(key.modifiers.shift, window, cx);
+                true
+            }
+            Some(Over::Resize(_)) if key.key == "tab" => {
+                self.next_size(key.modifiers.shift, window, cx);
                 true
             }
             Some(Over::Access(it)) if key.key == "tab" => {
@@ -1682,7 +1780,8 @@ impl Page {
         if !key.modifiers.modified()
             && (self.runs_key(&key.key, cx)
                 || self.helm_key(&key.key, cx)
-                || self.forwards_key(&key.key, cx))
+                || self.pinned_key(&key.key, cx)
+                || self.forwards_key(&key.key, window, cx))
         {
             return stops(cx);
         }

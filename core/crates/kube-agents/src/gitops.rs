@@ -3,6 +3,7 @@
 //! It is read once for the answer, a few objects a page, and never followed. Of an object
 //! only what [`overterm_kube_gitops`] keeps of it is ever held: no value, patch or manifest.
 
+mod checkout;
 mod marks;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -156,11 +157,7 @@ impl Agents {
         let most = number(call, "limit", USUAL, (1, MOST));
         let wanted = Wanted { most, only_problems: call.flag("failing_only"), every };
         if call.flag("checkout") {
-            return Err(ToolError::refused(
-                "checkout: true answers for the calling pane's checkout, and what that is bound \
-                 to isn't given to agents yet. Without checkout, k8s_gitops reads a context's \
-                 objects.",
-            ));
+            return self.deploys_checkout(call, filter, &wanted);
         }
 
         let discovery = self.discovery(call, &place)?;

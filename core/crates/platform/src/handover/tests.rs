@@ -113,6 +113,23 @@ fn what_the_other_didnt_leave_isnt_done() {
     assert_eq!(came.recv_timeout(LONG).unwrap(), "a word");
 }
 
+/// The second has gone by then and won't do it: its word counts, though it comes late.
+#[test]
+fn what_is_left_to_the_first_late_is_done() {
+    let (place, _folder) = place();
+    let (first, came) = start(&place, LONG, None);
+    let _door = app(first);
+    let mut line = system::connect(&place.address).unwrap();
+    let deadline = Instant::now() + LONG;
+    line.write(&[&3_u32.to_le_bytes()[..], b"abc"].concat(), deadline).unwrap();
+    let mut answer = [REFUSED];
+    line.read(&mut answer, deadline).unwrap();
+    assert_eq!(answer, [TAKEN]);
+    std::thread::sleep(TURN + Duration::from_millis(200));
+    line.write(&[YOURS], deadline).unwrap();
+    assert_eq!(came.recv_timeout(LONG).unwrap(), "abc");
+}
+
 /// The first is there and says nothing: it hangs, or is suspended.
 #[test]
 fn where_nobody_answers_a_start_is_an_app() {

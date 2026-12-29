@@ -16,7 +16,8 @@ use overterm_kube_rows::row::RowId;
 use overterm_kube_rows::scope::Scope;
 use overterm_search::fuzzy_score;
 use overterm_window::{
-    ChromeTheme, Workspace, color, over_card, over_field, over_ground, over_keys, status,
+    ChromeTheme, Row, RowKind, Workspace, color, over_card, over_field, over_ground, over_keys,
+    status,
 };
 
 use crate::page::{Page, Shows};
@@ -28,6 +29,8 @@ const HIGH: Pixels = px(420.0);
 const ROW: Pixels = px(30.0);
 /// Whoever wants what is further down types a letter more.
 const MOST: usize = 200;
+/// So many go to the list of everything, which ranks all it has at each letter.
+const PLACES: usize = 2_000;
 
 const MAC: bool = cfg!(target_os = "macos");
 
@@ -439,6 +442,27 @@ impl Page {
         }
         entries.extend(terminals);
         entries
+    }
+
+    /// The same places for the list of everything, while the page shows: elsewhere they would
+    /// be in the way of a person's own. Its terminals are left to the switcher.
+    pub fn places_at_hand(&self, cx: &gpui::App) -> Vec<Row> {
+        if !self.is_shown {
+            return Vec::new();
+        }
+        let entries = self.entries(false, cx).into_iter();
+        let entries = entries.filter(|it| !matches!(it.to, To::Terminal(_)));
+        let row = |it: Entry| {
+            let to = it.to.clone();
+            let does = move |window: &mut Window, cx: &mut gpui::App| {
+                let to = to.clone();
+                on_page(window, cx, move |page, _, cx| page.go(to, cx));
+            };
+            let id = format!("kubernetes.go.{:?}", it.to);
+            let asks = if it.is_production { " · production" } else { "" };
+            Row::new(RowKind::Cluster, id, it.title, does).detail(format!("{}{asks}", it.about))
+        };
+        entries.take(PLACES).map(row).collect()
     }
 
     /// The rows of the kind that the page is on, as its filter lets them through.

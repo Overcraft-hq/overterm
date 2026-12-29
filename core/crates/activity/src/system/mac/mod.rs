@@ -32,6 +32,16 @@ const SOCKET_ENDS: c_int = 3;
 const A_FILE: u32 = 1;
 const A_SOCKET: u32 = 2;
 
+pub fn running_apps() -> HashMap<u32, String> {
+    let running = objc2_app_kit::NSWorkspace::sharedWorkspace().runningApplications();
+    let bundle = |app: &objc2_app_kit::NSRunningApplication| {
+        // One that ended as it was asked has -1.
+        let pid = u32::try_from(app.processIdentifier()).ok()?;
+        Some((pid, app.bundleURL()?.path()?.to_string()))
+    };
+    running.iter().filter_map(|app| bundle(&app)).collect()
+}
+
 pub struct Mac {
     user: User,
 }

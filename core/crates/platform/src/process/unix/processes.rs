@@ -63,6 +63,7 @@ impl Ending {
 pub(super) struct Member {
     pub(super) leader: Arc<Leader>,
     pub(super) kind: Kind,
+    purpose: Option<String>,
     ending: Ending,
     /// Once it was let go.
     pub(super) is_let_go: Cancel,
@@ -174,6 +175,14 @@ impl Processes {
             .map(|member| member.leader.id)
             .collect()
     }
+
+    /// Those of them that were started with a
+    /// [purpose](Command::purpose), and it.
+    pub fn purposes(&self) -> Vec<(ProcessId, String)> {
+        let members = self.0.live().children.clone();
+        let running = members.iter().filter(|member| member.leader.exit().is_none());
+        running.filter_map(|it| Some((it.leader.id, it.purpose.clone()?))).collect()
+    }
 }
 
 impl fmt::Debug for Processes {
@@ -195,6 +204,7 @@ impl Inner {
         ending: Ending,
     ) -> Result<Arc<Member>, ProcessError> {
         let (program, folder) = (command.program.clone(), command.directory.clone());
+        let purpose = command.purpose.clone();
         let mut plan = Plan::new(command)?;
         let kind = if terminal.is_some() {
             plan = plan.on_a_terminal();
@@ -231,6 +241,7 @@ impl Inner {
         let member = Arc::new(Member {
             leader: Arc::new(Leader::new(pid)),
             kind,
+            purpose,
             ending,
             is_let_go: Cancel::new(),
             terminal,

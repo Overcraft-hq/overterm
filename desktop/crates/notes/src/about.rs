@@ -29,7 +29,7 @@ pub type Reviews = Rc<dyn Fn(PathBuf, Source, &mut Window, &mut App)>;
 impl Shown {
     /// The note in front, by its vault's path: of the person's vault, or of a checkout's
     /// docs that are open as one. A file outside them isn't a note.
-    fn front_note(&self, cx: &Context<Self>) -> Option<String> {
+    pub(crate) fn front_note(&self, cx: &Context<Self>) -> Option<String> {
         let file = self.front.file.as_ref()?;
         self.hub.read(cx).book_of(file, cx)?.read(cx).path_of(file)
     }

@@ -66,6 +66,7 @@ impl Ending {
 /// A child that ends with the app.
 pub(super) struct Member {
     pub(super) leader: Leader,
+    purpose: Option<String>,
     pub(super) ending: Ending,
     /// Once it was let go.
     pub(super) is_let_go: Cancel,
@@ -194,6 +195,14 @@ impl Processes {
             .map(|member| member.leader.id)
             .collect()
     }
+
+    /// Those of them that were started with a
+    /// [purpose](Command::purpose), and it.
+    pub fn purposes(&self) -> Vec<(ProcessId, String)> {
+        let members = self.0.live().children.clone();
+        let running = members.iter().filter(|member| member.leader.exit().is_none());
+        running.filter_map(|it| Some((it.leader.id, it.purpose.clone()?))).collect()
+    }
 }
 
 impl fmt::Debug for Processes {
@@ -215,6 +224,7 @@ impl Inner {
         ending: Ending,
     ) -> Result<Arc<Member>, ProcessError> {
         let (program, folder) = (command.program.clone(), command.directory.clone());
+        let purpose = command.purpose.clone();
         let failed = |error| start_error(&program, folder.as_deref(), error);
         let confined = command.confined;
         if confined.is_some() && console.is_some() {
@@ -247,7 +257,8 @@ impl Inner {
         let job = job.map_err(ProcessError::io("make a job for a program"))?;
         let (started, _) = plan.start(how, &job).map_err(failed)?;
         let leader = Leader::new(started, job);
-        let member = Arc::new(Member { leader, ending, is_let_go: Cancel::new(), console });
+        let member =
+            Arc::new(Member { leader, purpose, ending, is_let_go: Cancel::new(), console });
         live.children.push(member.clone());
         Ok(member)
     }

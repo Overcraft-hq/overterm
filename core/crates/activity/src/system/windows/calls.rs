@@ -6,8 +6,9 @@ use std::fmt;
 use windows::Wdk::System::SystemInformation::{NtQuerySystemInformation, SYSTEM_INFORMATION_CLASS};
 use windows::Wdk::System::Threading::{NtQueryInformationProcess, PROCESSINFOCLASS};
 use windows::Win32::Foundation::{
-    CloseHandle, ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS, FILETIME, GetLastError, HANDLE,
-    NTSTATUS, STATUS_INFO_LENGTH_MISMATCH, WAIT_OBJECT_0,
+    CloseHandle, DUPLICATE_HANDLE_OPTIONS, DuplicateHandle, ERROR_INSUFFICIENT_BUFFER,
+    ERROR_SUCCESS, FILETIME, GetLastError, HANDLE, NTSTATUS, STATUS_INFO_LENGTH_MISMATCH,
+    WAIT_OBJECT_0,
 };
 use windows::Win32::NetworkManagement::IpHelper::{
     FreeMibTable, GetExtendedTcpTable, GetExtendedUdpTable, GetIfTable2, MIB_IF_TABLE2,
@@ -15,15 +16,19 @@ use windows::Win32::NetworkManagement::IpHelper::{
 };
 use windows::Win32::Networking::WinSock::{AF_INET, AF_INET6};
 use windows::Win32::Security::{GetTokenInformation, TOKEN_QUERY, TokenUser};
+use windows::Win32::Storage::FileSystem::{
+    FILE_NAME_NORMALIZED, FILE_TYPE_DISK, GetFileType, GetFinalPathNameByHandleW,
+};
 use windows::Win32::System::Diagnostics::Debug::ReadProcessMemory;
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::System::ProcessStatus::{K32GetPerformanceInfo, PERFORMANCE_INFORMATION};
 use windows::Win32::System::Threading::{
     GetActiveProcessorCount, GetActiveProcessorGroupCount, GetCurrentProcess, GetProcessTimes,
     OpenProcess, OpenProcessToken, PROCESS_ACCESS_RIGHTS, PROCESS_CREATION_FLAGS,
-    PROCESS_NAME_WIN32, PROCESS_QUERY_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION,
-    PROCESS_SET_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, PROCESS_VM_READ,
-    QueryFullProcessImageNameW, SetPriorityClass, TerminateProcess, WaitForSingleObject,
+    PROCESS_DUP_HANDLE, PROCESS_NAME_WIN32, PROCESS_QUERY_INFORMATION,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_INFORMATION, PROCESS_SYNCHRONIZE,
+    PROCESS_TERMINATE, PROCESS_VM_READ, QueryFullProcessImageNameW, SetPriorityClass,
+    TerminateProcess, WaitForSingleObject,
 };
 use windows::Win32::System::WindowsProgramming::{
     GetUserNameW, QueryInterruptTime, QueryUnbiasedInterruptTime,
@@ -71,6 +76,9 @@ fn check(status: NTSTATUS, call: &'static str, room: usize) -> Result<(), Failur
 /// Of a process or a token, and closed when it is dropped.
 pub struct Handle(HANDLE);
 
+// SAFETY: a handle is a number that every thread of the process may use, and close.
+unsafe impl Send for Handle {}
+
 impl Drop for Handle {
     fn drop(&mut self) {
         // SAFETY: it was opened here, and nobody else has it. That it can't be
@@ -86,6 +94,8 @@ pub enum Rights {
     Ask,
     /// Where its environment lies, and that.
     Read,
+    /// What it has open.
+    Files,
     End,
     SetPriority,
 }
@@ -96,6 +106,7 @@ impl Rights {
         match self {
             Self::Ask => ask,
             Self::Read => ask | PROCESS_QUERY_INFORMATION | PROCESS_VM_READ,
+            Self::Files => ask | PROCESS_QUERY_INFORMATION | PROCESS_DUP_HANDLE,
             Self::End => ask | PROCESS_TERMINATE,
             Self::SetPriority => ask | PROCESS_SET_INFORMATION,
         }
@@ -333,6 +344,64 @@ pub fn environment(process: &Handle) -> Result<Zeroizing<Vec<u16>>, Failure> {
     let mut found = Zeroizing::new(vec![0_u16; (length as usize).min(LONGEST)]);
     read(process, at, &mut found)?;
     Ok(found)
+}
+
+/// `PROCESS_HANDLE_SNAPSHOT_INFORMATION`: everything it has open.
+pub fn handles(process: &Handle) -> Result<Filled, Failure> {
+    const HANDLES: PROCESSINFOCLASS = PROCESSINFOCLASS(51);
+    let small = STATUS_INFO_LENGTH_MISMATCH.0.cast_unsigned();
+    grown("NtQueryInformationProcess of handles", 64 << 10, small, |found, length| {
+        let room = *length;
+        // SAFETY: room as long as is said, and a number to be set.
+        let status =
+            unsafe { NtQueryInformationProcess(process.0, HANDLES, found.start(), room, length) };
+        if status.is_ok() { 0 } else { status.0.cast_unsigned() }
+    })
+}
+
+/// What another process has under `number`, held by this one too, with no right to do
+/// anything with it but ask what it is.
+pub fn held(process: &Handle, number: u32) -> Option<Handle> {
+    let theirs = HANDLE(number as usize as *mut c_void);
+    let mut own = HANDLE::default();
+    let options = DUPLICATE_HANDLE_OPTIONS(0);
+    // SAFETY: the process is open with the right to this, and the new handle is nobody
+    // else's. A number that is none by now is an error.
+    unsafe {
+        let here = GetCurrentProcess();
+        DuplicateHandle(process.0, theirs, here, &raw mut own, 0, false, options)
+    }
+    .ok()?;
+    Some(Handle(own))
+}
+
+/// Whether it is a file or a folder of a disk. Of a pipe that somebody reads from just now
+/// this may wait for as long as they do.
+pub fn is_of_a_disk(file: &Handle) -> bool {
+    // SAFETY: the handle is open.
+    unsafe { GetFileType(file.0) == FILE_TYPE_DISK }
+}
+
+/// Where a file or a folder is now. This asks the disk.
+pub fn place(file: &Handle) -> Option<String> {
+    let mut name = vec![0; 32 << 10];
+    // SAFETY: the handle is open; it fills no more than there is.
+    let length = unsafe { GetFinalPathNameByHandleW(file.0, &mut name, FILE_NAME_NORMALIZED) };
+    let name = String::from_utf16_lossy(name.get(..length as usize).filter(|it| !it.is_empty())?);
+    Some(match name.strip_prefix(r"\\?\UNC\") {
+        Some(share) => format!(r"\\{share}"),
+        None => name.strip_prefix(r"\\?\").unwrap_or(&name).to_owned(),
+    })
+}
+
+/// The number that Windows has for things that are files, by one of this process's own.
+pub fn files_kind() -> Option<u32> {
+    use std::os::windows::io::AsRawHandle;
+    let file = std::fs::File::open(std::env::current_exe().ok()?).ok()?;
+    let number = file.as_raw_handle() as usize as u32;
+    let own = open(std::process::id(), Rights::Files).ok()?;
+    let all = super::record::handles(handles(&own).ok()?.block().bytes);
+    all.into_iter().find(|it| it.number == number).map(|it| it.kind)
 }
 
 /// Fills `into` from another process's memory, whole or not at all.

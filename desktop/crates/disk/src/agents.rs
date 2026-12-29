@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use overterm_activity::agent::Agent;
 use overterm_activity::context::{Context, Tab};
 use overterm_activity::sampler::Sampler;
 use overterm_disk::checkout::Checkout;
@@ -53,7 +54,8 @@ impl Reads {
 fn in_it(tab: &Tab) -> Option<InIt<'_>> {
     let top = Path::new(tab.checkout.as_deref()?);
     let branch = tab.branch.as_deref();
-    Some(InIt { title: tab.title.as_str(), group: None, top, branch, is_running: false })
+    let (title, agent) = (tab.title.as_str(), tab.agent.map(Agent::name));
+    Some(InIt { title, group: None, top, branch, agent, is_running: false })
 }
 
 impl Seen {

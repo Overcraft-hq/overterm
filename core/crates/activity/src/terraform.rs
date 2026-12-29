@@ -3,11 +3,10 @@
 //! may not have the one that matters.
 
 use std::collections::HashMap;
-use std::sync::Arc;
-use std::sync::mpsc::{self, RecvTimeoutError};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 
+use overterm_platform::Unanswered;
 use overterm_terraform::command::{Command, may_be, of_process};
 use overterm_terraform::running::{Process, Running, Selects};
 
@@ -98,26 +97,21 @@ fn command(system: &dyn System, id: Id, name: &str) -> Option<(Id, Command, Opti
     Some((id, command, read.terraform.filter(|_| !is_hidden)))
 }
 
+/// The folders that are being asked for: whoever looks every few seconds, at a disk that
+/// doesn't answer, would leave a thread behind each time.
+static ASKED: LazyLock<Unanswered<(usize, Id), Option<String>>> =
+    LazyLock::new(Unanswered::default);
+
 /// Where they work, as far as that was told in time. Each is asked on a thread of its own.
 fn folders(system: &Arc<dyn System>, ids: Vec<Id>) -> HashMap<Id, String> {
-    let (tell, told) = mpsc::channel();
-    if system.tells_folders() {
-        for id in ids {
-            let (system, tell) = (system.clone(), tell.clone());
-            let thread = thread::Builder::new().name("terraform folder".to_owned());
-            // Without a thread it isn't known.
-            let _ = thread.spawn(move || tell.send(system.folder(id).map(|folder| (id, folder))));
-        }
+    if !system.tells_folders() {
+        return HashMap::new();
     }
-    drop(tell);
-    let until = Instant::now() + DEADLINE;
-    let mut found = HashMap::new();
-    loop {
-        match told.recv_timeout(until.saturating_duration_since(Instant::now())) {
-            Ok(folder) => found.extend(folder),
-            Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => return found,
-        }
-    }
+    let computer = system.computer();
+    let asked = system.clone();
+    let reads = move |(_, id): &(usize, Id)| asked.folder(*id);
+    let told = ASKED.ask(ids.into_iter().map(|id| (computer, id)), DEADLINE, reads);
+    told.into_iter().filter_map(|((_, id), folder)| Some((id, folder?))).collect()
 }
 
 #[cfg(test)]
@@ -218,8 +212,13 @@ mod tests {
         let (computer, system) = computer(Os::Linux);
         computer.add(Program::new(10, 1, "terraform").words("terraform apply").folder("/work"));
         computer.hold_folders(true);
-        let running = running(&system).unwrap();
+        assert_eq!(running(&system).unwrap().own[0].folder, None);
+        // Nor is it left to more than one thread, however often somebody looks.
+        assert_eq!(running(&system).unwrap().own[0].folder, None);
+        assert_eq!(computer.asked("asked for a folder"), 1);
         computer.hold_folders(false);
-        assert_eq!(running.own[0].folder, None);
+        let is_told =
+            || running(&system).unwrap().own[0].folder.as_deref() == Some("/work".as_ref());
+        while !is_told() {}
     }
 }

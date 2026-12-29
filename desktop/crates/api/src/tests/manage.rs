@@ -244,3 +244,53 @@ fn a_folder_runs_its_requests(cx: &mut TestAppContext) {
     assert_eq!(history, 2);
     assert!(stage.update(|it, _, _| it.shows_run));
 }
+
+/// Of a port in Activity: nothing is written in the checkout before it is saved.
+#[gpui::test]
+fn a_request_to_a_port_is_a_draft(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.toggle();
+    let front = overterm_window::Front { directory: Some(stage.path("api")), file: None };
+    // Its checkout isn't read yet.
+    stage.update(|it, window, cx| {
+        it.look_at(&front, cx);
+        it.request_to("http://127.0.0.1:3000".to_owned(), window, cx);
+        assert!(it.requests.is_empty());
+    });
+    let opened = |stage: &mut Stage, many: usize| {
+        stage.until("a draft opens", |it| it.update(|it, _, _| it.requests.len() == many));
+        let request = stage.update(|it, _, _| it.requests.last().cloned().unwrap());
+        stage.until("read", |it| it.cx.update(|_, cx| request.read(cx).is_read(cx)));
+        let path = stage.cx.update(|_, cx| request.read(cx).path.clone());
+        assert!(!path.starts_with(stage.path("")), "{path:?}");
+        (request.clone(), stage.text(&request))
+    };
+    let (request, text) = opened(&mut stage, 1);
+    assert!(text.contains("url: http://127.0.0.1:3000/"), "{text}");
+    stage.request(&request, |it, window, cx| it.save(window, cx));
+    stage.secondary("a");
+    stage.types("Orders");
+    stage.keys("enter");
+    assert_eq!(read(&stage, "api/Orders.bru").url(), "http://127.0.0.1:3000/");
+    // Where the environment that is picked has it, by its variable.
+    let root = stage.path("api");
+    let root = stage.update(|it, _, _| it.collection().map(|it| it.root.clone()).unwrap_or(root));
+    stage.hub.clone().update(&mut stage.cx, |it, cx| it.pick(&root, Some("Local".into()), cx));
+    stage.until("Orders is open", |it| it.update(|it, _, _| it.requests.len() == 1));
+    stage.update(|it, window, cx| it.request_to("http://127.0.0.1:9".to_owned(), window, cx));
+    let (_, text) = opened(&mut stage, 2);
+    assert!(text.contains("url: {{baseUrl}}/"), "{text}");
+}
+
+#[gpui::test]
+fn a_request_to_a_port_needs_a_collection(cx: &mut TestAppContext) {
+    let mut stage = Stage::with(&[(".git/HEAD", "ref: refs/heads/main\n")], cx);
+    stage.toggle();
+    let front = overterm_window::Front { directory: Some(stage.path("")), file: None };
+    stage.update(|it, window, cx| {
+        it.look_at(&front, cx);
+        it.request_to("http://127.0.0.1:3000".to_owned(), window, cx);
+    });
+    stage.until("said", |it| it.update(|it, _, _| it.said.is_some()));
+    assert!(stage.update(|it, _, _| it.requests.is_empty()));
+}

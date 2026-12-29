@@ -167,6 +167,21 @@ fn is_silent(_: &str) -> bool {
     false
 }
 
+/// Whether nobody has made a pipe of this name: then no engine is there. Windows' pipes are
+/// listed, not opened: whoever opens one takes a place at it.
+#[cfg(windows)]
+fn has_no_pipe(pipe: &str) -> bool {
+    let name = pipe.strip_prefix(r"\\.\pipe\").filter(|it| !it.is_empty());
+    let (Some(name), Ok(pipes)) = (name, std::fs::read_dir(r"\\.\pipe\")) else { return false };
+    // One that can't be read may be it.
+    pipes.into_iter().all(|it| it.is_ok_and(|it| !it.file_name().eq_ignore_ascii_case(name)))
+}
+
+#[cfg(not(windows))]
+fn has_no_pipe(_: &str) -> bool {
+    false
+}
+
 /// `Ok(None)`: there is no engine there. `Err`: why it can't be asked.
 fn reach(engine: &Endpoint, longest: Duration) -> Result<Option<Engine>, String> {
     let address = match &engine.address {
@@ -176,9 +191,14 @@ fn reach(engine: &Endpoint, longest: Duration) -> Result<Option<Engine>, String>
             At::Tcp { host: host.clone(), port: u16::try_from(*port).unwrap_or(2375) }
         }
         Address::Unsupported(_) => return Ok(None),
+        Address::Pipe(pipe) if has_no_pipe(pipe) => return Ok(None),
         Address::Ssh(_) | Address::Pipe(_) => {
+            let quit = match &engine.address {
+                Address::Pipe(_) => ": quit Docker, and it may go",
+                _ => "",
+            };
             return Err(format!(
-                "Docker’s engine ({}) isn’t one Overterm asks here yet",
+                "Docker’s engine ({}) isn’t one Overterm asks here yet{quit}",
                 engine.source
             ));
         }
@@ -480,5 +500,55 @@ mod tests {
         assert_eq!(mounts(&engine, false), Ok(Vec::new()));
         let _listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
         assert!(mounts(&engine, true).unwrap_err().contains("didn’t list"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn no_pipe_is_no_engine_and_one_that_is_there_isnt_known() {
+        let pipe = |name: &str| Endpoint {
+            address: Address::Pipe(format!(r"\\.\pipe\{name}")),
+            context: None,
+            source: "a test".to_owned(),
+        };
+        assert_eq!(mounts(&pipe("overterm-test-nobody-made-it"), true), Ok(Vec::new()));
+        // Windows has this one, always.
+        let why = mounts(&pipe("LSASS"), true).unwrap_err();
+        assert!(why.contains("quit Docker"), "{why}");
+        assert!(!has_no_pipe(r"\\elsewhere\pipe\docker_engine"));
+    }
+
+    /// By what this computer really says of a program that works in a folder.
+    #[test]
+    fn who_works_in_a_folder_is_found_on_this_computer() {
+        let folder = tempfile::tempdir().unwrap();
+        let (busy, quiet) = (folder.path().join("busy"), folder.path().join("quiet"));
+        for it in [&busy, &quiet] {
+            std::fs::create_dir(it).unwrap();
+        }
+        let here = Here {
+            sampler: Sampler::new(Arc::new(overterm_activity::made::Bullets), || {}),
+            environment: Environment::empty(),
+            home: folder.path().to_owned(),
+            is_isolated: false,
+        };
+        let mut waits = std::process::Command::new(if cfg!(windows) { "cmd.exe" } else { "sh" });
+        let words = if cfg!(windows) { ["/c", "set /p line="] } else { ["-c", "read line; :"] };
+        let mut child = waits
+            .args(words)
+            .current_dir(&busy)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let found = here.inside(&[&busy], Duration::ZERO);
+        let none = here.inside(&[&quiet], Duration::ZERO);
+        drop(child.stdin.take());
+        child.wait().unwrap();
+        let mark = format!("(pid {})", child.id());
+        assert!(
+            found.as_ref().is_some_and(|it| it.iter().any(|it| it.ends_with(&mark))),
+            "{found:?}"
+        );
+        assert_eq!(none, Some(Vec::new()));
     }
 }

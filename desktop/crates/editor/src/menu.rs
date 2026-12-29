@@ -87,6 +87,10 @@ const ALL: &[&[Item]] = &[
         Item::Does("editor.openWith", |pane, _| pane.is_of_a_file()),
         Item::Does("editor.run", |pane, _| pane.is_of_a_file()),
     ],
+    &[
+        Item::Does("editor.copyNoteLink", |pane, _| pane.is_named_in_notes()),
+        Item::Does("editor.notesMentioning", |pane, _| pane.is_named_in_notes()),
+    ],
     TEXTS,
 ];
 

@@ -5,18 +5,20 @@ use gpui::{
     AnyElement, Context, Div, FontWeight, Hsla, MouseButton, MouseDownEvent, SharedString, div,
     prelude::*, px,
 };
+use overterm_kube::forward::Target;
 use overterm_kube_detail::gitops::Header;
 use overterm_kube_detail::object::Link;
 use overterm_kube_detail::overview::{Item, Overview, Section, Tone};
 use overterm_kube_detail::rollout::{Rollout, State};
 use overterm_kube_detail::tree::{Health, Node, Relation, Tree};
 use overterm_kube_rows::health;
-use overterm_window::{ChromeTheme, Entry, Icon, MenuItem, button, color, status};
+use overterm_window::{ChromeTheme, Entry, Icon, MenuItem, button, color, push, status, tip};
 
 use super::Tab;
 use super::view::caption;
 use crate::clusters::wall;
 use crate::page::Page;
+use crate::view::chip;
 
 /// So many pods are drawn; the list has them all.
 const PODS: usize = 50;
@@ -125,6 +127,7 @@ impl Page {
                 div().text_color(ink(it.tone, theme)).child(it.value.clone()).into_any_element()
             }
         };
+        let forwards = it.port.and_then(|port| self.forwards_port(port, cx));
         let bar = it.fraction.map(|part| {
             let part = part.clamp(0.0, 1.0) as f32;
             let full = if part > 0.9 { color(status::FAILED) } else { theme.accent };
@@ -160,6 +163,22 @@ impl Page {
             )
             .child(label.child(it.label.clone()))
             .child(mono(what, it.is_mono).child(value).children(detail).children(bar))
+            .children(forwards)
+    }
+
+    /// The button of a port of the object that is open.
+    fn forwards_port(&self, port: u16, cx: &mut Context<Self>) -> Option<gpui::Stateful<Div>> {
+        let place = self.opened_detail()?.place.clone();
+        Target::of(&place)?;
+        let press = push("Forward…", false, &self.theme)
+            .debug_selector(move || format!("forward port {port}"))
+            .flex_none()
+            .tooltip(tip("To a port of this computer", &self.theme));
+        let press = press.on_click(cx.listener(move |this, _, window, cx| {
+            this.forward_port(place.clone(), port, window, cx);
+        }));
+        // They all say the same, and a button is told from the others by its words.
+        Some(div().id(("forward to", usize::from(port))).child(press))
     }
 
     fn part(&self, of: &Section, cx: &mut Context<Self>) -> Div {
@@ -388,16 +407,39 @@ impl Page {
         let facts: Vec<_> = facts.map(|(at, it)| self.item(format!("fact {at}"), it, cx)).collect();
         let facts = (!facts.is_empty())
             .then(|| div().flex_none().flex().flex_col().gap(px(5.0)).children(facts));
-        let health = (!findings.is_empty()).then(|| {
+        let (findings, hidden) = self.findings_shown(findings, cx);
+        let ignored = (!hidden.is_empty()).then(|| {
+            let words = format!("{} ignored", hidden.len());
+            let ignored = chip("ignored", words, theme).debug_selector(|| "ignored".into());
+            ignored.on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
+                let entries = this.ignored_menu(&hidden, cx);
+                this.open_menu(entries, event.position(), cx);
+            }))
+        });
+        let health = (!findings.is_empty() || ignored.is_some()).then(|| {
             let lines = findings.iter().enumerate();
-            let lines =
-                lines.map(|(at, it)| crate::health::finding(at.to_string(), it, None, theme));
+            let lines = lines.map(|(at, it)| {
+                let (id, fixed) = (at.to_string(), it.clone());
+                let fixes = self.mended_in(it, cx).map(|top| {
+                    let does = cx.listener(move |this, _, _, cx| this.fix_in_checkout(&fixed, cx));
+                    crate::mending::fixes(&id, &top, theme, does)
+                });
+                let finding = it.clone();
+                let ignores = cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
+                    let entries = this.ignore_menu(&finding);
+                    this.open_menu(entries, event.position(), cx);
+                });
+                crate::health::finding(id, it, None, fixes, Box::new(ignores), theme)
+            });
             let all = div().flex_none().flex().flex_col().gap(px(5.0));
-            all.child(caption("Health checks", theme)).children(lines)
+            let title = div().flex().items_center().gap(px(8.0));
+            let title = title.child(caption("Health checks", theme)).children(ignored);
+            all.child(title).children(lines)
         });
         let tree = has_tree.then(|| self.tree(tree.as_ref(), cx));
         let usage = self.usage_drawn(cx).or_else(|| self.volume_drawn(cx));
         let pods = self.pods_drawn(cx);
+        let versions = self.versions_drawn(cx);
         let sections: Vec<_> = overview.sections.iter().map(|it| self.part(it, cx)).collect();
         // The parts in their order: the tree comes after the facts and the health.
         let at_tree = usize::from(header.is_some())
@@ -425,6 +467,7 @@ impl Page {
             .children(health)
             .children(tree.map(|it| it.flex_none()))
             .children(usage)
+            .children(versions)
             .children(pods.map(|it| it.flex_none()))
             .children(sections.into_iter().map(|it| it.flex_none()))
             .into_any_element()

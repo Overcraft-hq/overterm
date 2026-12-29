@@ -185,3 +185,19 @@ fn what_one_of_gits_programs_starts_of_its_own_kind_doesnt_say() {
     assert_eq!(Markers::read_wide(&[0, 0]), None);
     assert_eq!(Markers::read_wide(&[]), None);
 }
+
+#[test]
+fn what_is_open_is_a_number_and_a_kind() {
+    let mut bytes = vec![0; 16 + 3 * 40];
+    let mut put = |at: usize, value: u64| bytes[at..at + 8].copy_from_slice(&value.to_ne_bytes());
+    put(0, 2);
+    for (at, (number, kind)) in [(0x54, 37), (0x1_0004, 5), (0x58, 1)].into_iter().enumerate() {
+        put(16 + at * 40, number);
+        put(16 + at * 40 + 24, kind << 32 | 0x12_0089);
+    }
+    let held = |number, kind| Held { number, kind };
+    assert_eq!(handles(&bytes), [held(0x54, 37), held(0x1_0004, 5)]);
+    // It says there are more than there are.
+    assert_eq!(handles(&bytes[..16 + 40]).len(), 1);
+    assert!(handles(&[]).is_empty());
+}

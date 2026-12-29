@@ -6,6 +6,7 @@ use overterm_kube_gitops::checkout::bound::Seen;
 use overterm_kube_gitops::health::Kind;
 use overterm_kube_rows::follow::Follow;
 use overterm_kube_rows::health::Tone;
+use overterm_kube_rows::overview::{Overview, Part, Warning};
 use overterm_kube_rows::rows::Listed;
 
 /// So many pods are shown; the page has them all.
@@ -33,6 +34,10 @@ pub struct Lines {
     pub problems: Vec<String>,
     /// The first lists are still to come.
     pub is_reading: bool,
+    /// What warned in the namespace in the last hour, the newest first.
+    pub warnings: Vec<Warning>,
+    /// Why nobody knows of any.
+    pub unwarned: Option<String>,
     /// The bound workloads that aren't there.
     pub missing: Vec<String>,
 }
@@ -141,6 +146,18 @@ impl Lines {
         self.more = all.len().saturating_sub(PODS);
         all.truncate(PODS);
         self.pods = all;
+    }
+}
+
+impl Lines {
+    pub fn warnings(&mut self, follow: &Follow, now: i64) {
+        self.unwarned = problem("Warnings", follow);
+        let Some(rows) = follow.list().rows() else {
+            let reads = || "Reading…".to_owned();
+            self.unwarned.get_or_insert_with(reads);
+            return;
+        };
+        self.warnings = Overview::of([(Part::Warnings, rows)], now).warnings;
     }
 }
 

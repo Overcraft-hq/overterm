@@ -24,7 +24,7 @@ pub fn after(note: &str, entry: &str) -> String {
     format!("{note}{}{}", ending.repeat(between), entry.replace('\n', ending))
 }
 
-fn ending(note: &str) -> &'static str {
+pub(crate) fn ending(note: &str) -> &'static str {
     if note.contains("\r\n") { "\r\n" } else { "\n" }
 }
 

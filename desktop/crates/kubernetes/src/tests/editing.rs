@@ -89,7 +89,7 @@ impl Stage {
         self.update(|it, _, _| it.edit.as_ref().unwrap().why.clone().unwrap_or_default())
     }
 
-    fn asks_it(&mut self) -> Option<Confirmation> {
+    pub fn asks_it(&mut self) -> Option<Confirmation> {
         let window = self.window;
         window.update(&mut self.cx, |it, _, cx| it.confirmation(cx).cloned()).unwrap()
     }
@@ -314,4 +314,36 @@ fn a_secret_and_a_config_map_have_no_text_to_edit(cx: &mut TestAppContext) {
         assert_eq!(stage.asked(&path), 0, "{plural}");
     }
     assert!(stage.patches().is_empty());
+}
+
+/// The page away, its text goes on beside a terminal: followed, asked about and applied.
+#[gpui::test]
+fn the_text_stands_beside_a_terminal(cx: &mut TestAppContext) {
+    let mut stage = Stage::editing("fake-dev", options(), cx);
+    let button = |it: &mut Stage| it.cx.debug_bounds("aside kubernetes-yaml").is_some();
+    stage.press("Beside the Terminal");
+    stage.until("it stands there", |it| it.cx.debug_bounds("close the text").is_some());
+    assert!(button(&mut stage) && stage.cx.debug_bounds("edit it here").is_some());
+    stage.toggle();
+    assert!(!stage.update(|it, _, _| it.is_shown) && stage.update(|it, _, _| it.is_text_apart()));
+    stage.serves("42", 4);
+    stage.read_anew();
+    stage.until("it follows", |it| it.text().contains("replicas: 4"));
+    stage.replaces("replicas: 4", "replicas: 5");
+    stage.press("Apply…");
+    stage.until("it asks with the page away", |it| it.asks_it().is_some());
+    stage.press("say yes");
+    stage.until("it is applied", |it| it.patches().len() > 1);
+
+    // Back on the page it is the same text; and what isn't edited any more gives the place up.
+    stage.press("text in kubernetes");
+    stage.until("it is on the page", |it| it.update(|it, _, _| it.is_shown && !it.is_text_apart()));
+    assert!(stage.edits() && stage.cx.debug_bounds("close the text").is_none());
+    stage.press("Beside the Terminal");
+    stage.until("it stands there again", |it| it.update(|it, _, _| it.is_text_apart()));
+    stage.serves("43", 5);
+    stage.read_anew();
+    stage.until("it is as the server has it", |it| !it.is_changed());
+    stage.press("Stop Editing");
+    stage.until("the place is given back", |it| !button(it) && !it.edits());
 }

@@ -5,7 +5,9 @@ use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{App, Context, Entity, Task, Window, WindowHandle};
+use gpui::{App, Context, Entity, EntityId, Task, Window, WindowHandle};
+use overterm_activity::context;
+use overterm_activity::ports::{Container, PortOwner};
 use overterm_activity::process::{Id, Os};
 use overterm_activity::question::Questions;
 use overterm_activity::signal::{Aim, Signal};
@@ -37,6 +39,56 @@ pub trait Hands: 'static {
     /// Stops the port forward of Overterm's own whose process that is, and doesn't start it
     /// again. Whether there is one.
     fn stop_forward(&self, pid: u32, cx: &mut App) -> bool;
+
+    /// The containers that run on this computer's own engine, while
+    /// [`follow_containers`](Self::follow_containers) asks for them.
+    fn containers(&self, cx: &App) -> Vec<Container>;
+
+    /// That page shows, and its containers with what they use. The engine is asked
+    /// nothing for a page that doesn't.
+    fn follow_containers(&self, page: EntityId, is_shown: bool, reads_use: bool, cx: &mut App);
+
+    /// Why that container isn't stopped from here, or what the question says of where
+    /// it runs, for an engine that is said to be production.
+    fn may_stop_container(&self, name: &str, cx: &App) -> Result<Option<String>, String>;
+
+    /// Stops it as its own page does; an error says why it wasn't.
+    fn stop_container(&self, name: &str, cx: &mut App) -> Task<Result<(), String>>;
+
+    /// Closes the database connection whose ssh that process is.
+    fn disconnect(&self, pid: u32, cx: &mut App) -> Result<(), String>;
+
+    /// The page that a port's owner is on, for one that has a page: nothing is changed.
+    fn show_owner(&self, owner: &PortOwner, window: &mut Window, cx: &mut App);
+
+    /// Opens a port's address where the person has such links open: beside its tab, or
+    /// beside what is in front for one that is in none, else in the default browser.
+    fn open(&self, url: &str, tab: Option<context::TabId>, cx: &mut App);
+
+    /// Whether there is an API client to write a request in.
+    fn has_requests(&self, cx: &App) -> bool;
+
+    /// A new request to that address, in the checkout of that tab, else of the one in
+    /// front.
+    fn request(&self, url: &str, tab: Option<context::TabId>, cx: &mut App);
+
+    /// How much room the home's disk has, as it was read last. Nothing is read for this,
+    /// and there is none while Disk is off.
+    fn room(&self, cx: &App) -> Option<Room>;
+
+    /// The ports that New Task reserved for its worktrees, in one line. `None` of none.
+    fn reserved_ports(&self, cx: &App) -> Option<String>;
+
+    /// The page of what takes space.
+    fn show_disk(&self, window: &mut Window, cx: &mut App);
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Room {
+    /// `40 GB of 994 GB`.
+    pub said: String,
+    /// It is under the person's line.
+    pub is_low: bool,
 }
 
 /// A pane of any window's.

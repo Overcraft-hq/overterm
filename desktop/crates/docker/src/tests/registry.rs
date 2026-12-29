@@ -71,6 +71,26 @@ fn stage(cx: &mut TestAppContext) -> (Stage, Stand) {
     (stage, Stand { folder })
 }
 
+/// What the Kubernetes page asks for: the image by what the cluster ran, else by its name.
+#[gpui::test]
+fn another_page_shows_an_image_and_scans_nothing(cx: &mut TestAppContext) {
+    let (mut stage, stand) = stage(cx);
+    let mut shows = |name: &str, digest: Option<String>| {
+        let name = name.to_owned();
+        stage.cx.update(|window, cx| crate::show_image(name, digest, window, cx));
+        stage.cx.run_until_parked();
+        let page = stage.page();
+        page.read_with(&stage.cx, |it, _| (it.opened.clone(), it.tab, it.said.clone()))
+    };
+    let (opened, tab, _) = shows("docker.io/library/nginx:1.27", None);
+    assert_eq!((opened, tab), (Some(Name::Image(digest('1'))), Tab::Vulnerabilities));
+    let (opened, ..) = shows("elsewhere:1", Some(digest('c')));
+    assert_eq!(opened, Some(Name::Image(digest('2'))));
+    let (_, _, said) = shows("cart:1", None);
+    assert!(said.unwrap().contains("isn't on this engine"));
+    assert!(stand.asked().is_empty(), "nothing is scanned by itself");
+}
+
 #[gpui::test]
 fn a_scan_runs_only_when_asked_and_says_what_scout_found(cx: &mut TestAppContext) {
     let (mut stage, stand) = stage(cx);

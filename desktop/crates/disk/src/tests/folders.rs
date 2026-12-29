@@ -70,8 +70,6 @@ fn a_folder_that_went_is_left_for_the_one_above(cx: &mut TestAppContext) {
     assert_eq!(open.shown, open.root);
 }
 
-/// Where nothing is cleaned up, no row can be ticked either.
-#[cfg(target_os = "macos")]
 #[gpui::test]
 fn what_is_ticked_is_counted_once(cx: &mut TestAppContext) {
     let mut it = shop(cx);

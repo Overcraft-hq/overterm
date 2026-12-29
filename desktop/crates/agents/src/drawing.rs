@@ -340,6 +340,12 @@ impl Cards {
             };
             entries.push(does("Show in Activity".into(), shows).into());
         }
+        if it.card.agent.is_some() && self.has_notes(cx) {
+            let saves = |it: &Self, tab: TabId, window: &mut Window, cx: &mut Context<Self>| {
+                it.shows(Shows::Session(tab), window, cx);
+            };
+            entries.push(does("Save Session to Note".into(), saves).into());
+        }
         if it.card.left_behind > 0 {
             let name = format!("Show the {} It Left Behind", it.card.left_behind);
             let shows = |it: &Self, tab: TabId, window: &mut Window, cx: &mut Context<Self>| {

@@ -3413,6 +3413,15 @@ temporary folder. No test and no measurement opens a person's vault.
   in, and Return opens the line stood on, else the first that isn't a folder. On
   a Mac Space has the system's preview of a line, as in the Files panel
   (`quick_look.rs`).
+- **What notes say is the window's search's** (⌥⌘F, `overterm-search-view`): with a vault it
+  has a Notes scope, for names and for lines, and a few of both stand among All. The app
+  gives it the way in (`inside.rs`, `InNotes`), so the search knows no vault; a query that
+  is typed over stops the reading for the one before. Notes that only the cloud has aren't
+  read, and are counted. Where no note is named what is in the filter, a button opens the
+  search with it, in the vault the panel shows.
+- **Code and notes name each other**: Copy Link for Notes copies `` `src/a.rs:10-20` ``, the
+  file from its checkout and the lines that are selected, and Notes Mentioning This File opens
+  the search with that path. Neither is there in a note, nor while notes are off.
 - **A note opens in the editor like any file.** One of an open vault has a
   reading view beside its text, with the key and the strip a preview has
   (`document.rs` in the app). A task ticked there is an edit of the editor's
@@ -3430,6 +3439,25 @@ temporary folder. No test and no measurement opens a person's vault.
   (`Panel::takes_text`), and names no command where an agent is what runs. Which
   branch it is, git is asked at the press (`checkout.rs`), as for the
   agents' tool, so both name the same note.
+- **A branch says that it has a note**, with the tasks open in it: at the strip's end for the
+  tab in front (`appearance.stripBranchNote`), on a worktree's row in Overgit, and over the
+  branch's pull request, where the tasks themselves stand. The window asks its panels for it
+  (`Panel::branch_note`), so none of these knows a vault. For that the vault's `Branches`
+  folder alone is read and followed (`Notes::branches`), as long as a tab in a checkout is in
+  front, whatever panel is shown.
+- **New Task offers what the branch's note says** (`Notes::brief`): what is under its heading
+  “Brief”, or all of it without its title, once a branch is typed that has a note. It is put
+  into the text only as the person presses for it, to be edited before it is sent.
+- **Save Session to Note** (`overterm_notes::session`, the view's `session`, the app's
+  `sessions`): a tab's menu, its agent's card and ⌘K write what was asked, the branch's commits
+  and changed files, and the agent's own log's cost to a new note under `Sessions`, with a line
+  in the branch's note. Nothing a terminal printed is in it, and tokens are masked. What git or
+  the log doesn't say is said to be unknown, never nothing.
+- **A pull request's review note** (`reviewed`): made from what the person's own `gh` says of
+  the one that the window's pane shows, else of the branch's, and never written again once it
+  is there. **Post Review Note as a Comment…** is asked every time with all that is sent. It is
+  sent by the link in the note, once the checkout's repository has that number at that link; what
+  is typed while the question stands isn't sent, and tokens are masked before it is shown.
 - **An agent is asked about the note in front** (`about.rs`) as about anything else, by
   `Workspace::ask_agent`: its text as it is open, or what is selected of it, under the
   vault's path of it. The sheet shows all that would go before it does, what looks like a
@@ -3444,7 +3472,9 @@ temporary folder. No test and no measurement opens a person's vault.
   program, and the vault's, no path or link leading out of it. It goes nowhere:
   a link is a message to the app. A note's HTML reaches the page through
   DOMPurify alone. What the page is handed is made in `render.rs`: the text, what
-  each link means, the notes embedded in it, its queries' and bases' tables.
+  each link means, the notes embedded in it, its queries' and bases' tables. A
+  tick there is an edit of the text behind the page: Undo and Redo pressed over the page
+  are the text's, and it is saved as any.
 - **A base opens as what it lists** (`base.html`, in the same `Reader`), run over
   the vault from its text as the editor has it, and anew when a note changes; its
   text is a press away. Nothing here writes one. A row opens its note.
@@ -4318,6 +4348,81 @@ cluster, kind and namespaces it looks at.
   mark nobody understands, or settings that can't be read, is said as that. A pane opened
   in a context says its own word, and gets this one beside it only where a line names
   another.
+- **What warned in the bound namespace in the last hour** stands under the pods in the
+  checkout's panel, eight of them, followed only while the panel shows (`rail/rows`). A press
+  opens the page's Overview, which has the rest. *Not as in Swift*: nothing of a checkout that
+  isn't bound, for no cluster is asked anything because a sidebar is open.
+- **A checkout's forwards are a set** (`forward_sets`, `rail/forwards`): what runs from the
+  bound context is kept as the checkout's own in Overterm's folder, in the shipped app's file
+  (`Kubernetes/forward-sets.json`), and started together from its panel. One whose near end
+  another worktree or program has goes to a free one, which is said. A context that leads
+  elsewhere by its name, and production that nobody said yes to on the page yet, are left out
+  and noted. Nothing starts by itself. The panel says its name, and renames it. *Not as
+  in Swift*: a set doesn't offer its address to an API environment.
+- **A forward is said where it was begun**: a pill in the bar of the terminal that was in
+  front, with a menu, and a line in its tab's info (`forwards_said`). It isn't that terminal's:
+  closing it ends no forward. ⌘K has each, to be opened and to be stopped. In the list `e`
+  changes its port, there or here, and a port on a pod's or a Service's own page is pressed to
+  forward to it.
+- **What leads out of the cluster** (`leading`, `kube-detail`'s `outside`): `d` forwards to the
+  database that a pod runs and fills in the Database page's form, with the user and database
+  that its settings name. Its Secret is named and never read: the password is typed there. `o`
+  on an Ingress opens its first host. Run Locally writes a `docker run` line in a new tab, after
+  saying what wasn't copied (what looks like a password, what a Secret or a ConfigMap holds,
+  mounts), and the person runs it; Scan shows the image on Docker's page, where Scan is pressed.
+- **`C` on a namespace compares all of it** with another one, beside it or in another context:
+  one page of seven lists a side, workloads, Services and autoscalers kept as a number each,
+  ConfigMaps and Secrets by their rows alone (a name, how many keys), so no value is read. Where
+  either side is production it is asked first. ↩ sets one of them side by side.
+- **A workload's Overview says which version runs where**: its images in each pinned context and
+  since when, one GET each, once, by a way nothing else needs. Production is read when it is
+  pressed. Pressed again, a context is gone to.
+- **The pinned contexts stand beside each other**: a card for each on the Overview, and `P` for
+  the list of a kind over all of them. Read one after the other every 30 s, the first 500 of each
+  list, only while they show and by ways nothing else needs: none is closed for them and nobody
+  is asked to sign in. Nothing is done from there; a row opens in its own context.
+- **A filter is kept by a name, and a finding is ignored**: the filter with its list, namespaces
+  and context, a finding of the health checks on its object or in its whole namespace. Both are
+  in Overterm's folder in the shipped app's files (`filters.json`, `health-ignores.json`), one
+  that can't be read is laid aside, and how many findings are ignored is always said.
+- **What was read is handed on**: lines of a log that were picked (a click, ⇧ click for all as
+  far as there) go to an agent by ⌘L, which asks why with none picked, and what an agent would
+  be told of an object goes into today's note from its row's menu, asked first and masked as it
+  is for an agent. In the checkout's panel `a`, or a line's menu, asks why of that line: the
+  page opens it and reads what an agent is told. A chart's menu hands on what the chart holds
+  in words: its lowest, middle, highest and newest, and what is marked on it.
+- **An agent that is asked why from the panel hears the checkout too**: how far what is
+  checked out got, the commits from the applied one to the one that failed or is newer (20 at
+  most, their titles) and the files that this branch changes there (`Question::told`).
+- **The YAML that is edited stands beside a terminal too** (`editing/apart.rs`): the page's own
+  text, in one place at a time. With the page away its object is followed, and an Apply is
+  asked about, as on the page.
+- **A Deployment is rolled back from its History** (`Inside::RollBack`): every older revision
+  has the button, and `kubectl rollout undo` does it in a tab, asked each time, its name typed
+  on production. A paused one is refused before that, and Argo CD is said to undo it where the
+  marks say it deploys it.
+- **⌘K has the page's places while the page shows**: its contexts, namespaces, kinds and the
+  first 2,000 of what is listed, under Kubernetes. Terminals in a context stay with ⌃⌘J.
+- **A chart stands by itself beside the terminal**: Expand in its menu puts it at the right of
+  the window (`detail/metrics/apart.rs`). Its tab is read on for it with the page away, and no
+  list is; once the page is on something else it stays as it was and says of when. Its button
+  at the strip's end is there only while it holds one (`Panel::is_offered`).
+- **A saved command runs on a row**: one of the Snippets that names `${pod}`, `${container}`,
+  `${namespace}`, `${context}`, `${name}` or `${kind}` is in the menu of the rows it fits, filled
+  from the row and quoted as the terminal's own shell has it (`overterm-kube-detail`'s
+  `snippet`), and runs in a tab pinned to that context. On production its line is asked first,
+  each time.
+- **A new task's terminal goes to a cluster**: the sheet offers the contexts that aren't marked as
+  production, the one that the repository is bound to first and chosen; a preset keeps its own. The
+  terminal is pinned before the setup and the agent begin. Where it can't be, they wait for the
+  person: a `kubectl` of theirs would go to the current context.
+- **What is checked out is followed until it has got there**: beside each that deploys the
+  checkout's manifests and hasn't applied its commit, Follow until `<commit>` asks for that
+  object alone every ten seconds, for half an hour (`lands`, `follows`). The tab it began in is
+  marked once what is applied is the commit or was made from it, or once it was tried and
+  failed. The checkout's git says which is in which, and nothing is fetched. It takes one of
+  the places that rollouts are followed in (`kubernetes.backgroundWatches`). Not offered where
+  the object doesn't name a commit itself: a chart, or an OCI artifact.
 - **What a checkout deploys is watched while nobody looks** (`watches`, its rules
   `kube-gitops`' `watching`): the one thing that is read of a cluster with no page or panel on
   screen. Only what a person bound, only while a tab of the checkout is open, and only with
@@ -4355,6 +4460,12 @@ cluster, kind and namespaces it looks at.
   Swift*: no Resize…; the namespace's rows are copied as CSV, not saved; and the agent is told
   the files' names, not what stands in them nor the workload's template, for either may hold
   what isn't to be sent. It reads the files where it is.
+- **A finding has Fix in Checkout…** where a manifest's edit mends it (`Check::mended_by`: the
+  probes, the requests and limits, `:latest`, an Ingress's backend) and a checkout is bound to
+  its namespace: on the Overview's checks and on the object's own (`mending`). An agent is told
+  the finding, what would mend it, and the names of the files that name the object, as with
+  Write to Checkout…. *Not as in Swift*: neither the object as the cluster has it nor the
+  files' text goes along.
 - **What a cluster says of its fields** (`docs`, `explain`; core: `kube-detail/docs`): its
   `/openapi/v3`, for the YAML that is edited: completion, hover, a mark at a field that it
   doesn't know, and Explain under the text (`kubectl explain`, whose line it copies). Read only
@@ -4392,11 +4503,13 @@ cluster, kind and namespaces it looks at.
   most. What is there stays unless the person says Replace; a folder is never replaced. A path
   under what a Secret, a ConfigMap, a projected or a CSI volume put there isn't copied, nor a
   folder that holds one, nor `/proc`, `/sys` and `/dev`: the container says itself where a
-  link leads. Copy In… is one file of at most 64 MB, a change like the others: reviewed anew,
-  asked with what it replaces, the pod's name typed on production, off where the context is
-  read-only, and never into a pod that was made anew since. *Not as in Swift*: no
-  `kubectl cp` in a tab, a folder goes in only by that in a terminal, and production is asked
-  once a pod for its listings and copies out, not each time.
+  link leads. Copy In… is one file, Copy Folder In… a folder, each of at most 64 MB: a change
+  like the others, reviewed anew, asked with what it replaces, the pod's name typed on
+  production, off where the context is read-only, and never into a pod that was made anew
+  since. A folder goes as a tar that is unpacked beside its place once all of it came; links
+  stay behind and are named, and it never goes into one that is there. *Not as in Swift*: no
+  `kubectl cp` in a tab, and production is asked once a pod for its listings and copies out,
+  not each time.
 - **The Overview is made of rows** (`glance`; what they mean is `kube-rows`' `overview`): the
   pods by phase, the workloads, the nodes and the warnings, followed as a list is and only
   while it shows, all of them within the watches that one list may have. What it couldn't
@@ -4475,7 +4588,12 @@ cluster, kind and namespaces it looks at.
   now. Where the context is gone, or is another cluster, user or file, the bar says "pin lost"
   and why, and `kubectl` goes on reaching nothing there. The session keeps such a pin, so that
   the next start tries again.
-  - What the person types first is theirs: it waits for the next empty prompt.
+  - What the person types first is theirs: it waits for the next empty prompt. What they typed
+    before there was one comes behind it only once the shell has read it, and an empty prompt
+    alone doesn't say that this has happened (`TerminalPane::is_surely_free`): what they typed
+    was seen there and is gone, or its line has ended. Where neither comes within twenty
+    seconds, as after a lone key that a program took, the bar says so and `kubectl` reaches
+    nothing. An agent that is started again by its word in the bar goes by the same.
   - Neither `kubectl exec` nor `attach` is run again. An agent that ran there goes on once the
     terminal is told, but on production only when the person presses its word in the bar.
   - The file has the context that the terminal was opened for, and not another one that
@@ -4613,8 +4731,11 @@ behind the page (`Asker::Agent`), else metrics-server's as they are now.
 
 *Not as in Swift*, for now:
 
-- What a checkout is bound to in the panel isn't given to the tools yet, so `checkout: true`
-  of `k8s_gitops` says so, and a brief doesn't tell which commit runs.
+- **A tool goes by what the agent's own checkout is bound to** in the panel, before what is
+  picked on the page. `checkout: true` of `k8s_gitops` says what deploys it and how far what
+  is checked out has got, by the panel's own rules and the checkout's git, which fetches
+  nothing. On production only the owners are asked for that the bound workloads name. A
+  brief doesn't tell which commit runs.
 - The samples and lists that a page keeps aren't used: each call reads for itself.
 - A tree doesn't begin at an Application or a Kustomization.
 - None changes anything in a cluster. A context's line says "not for agents". A test holds
@@ -4671,8 +4792,8 @@ person for. Its other side reads the bindings, once somebody looks: each role wi
 
 ### Changing something in a cluster
 
-Restart, Scale, Pause, Cordon, Trigger and an edited YAML, of one object at a time, and Delete, of one or
-of several rows
+Restart and Delete, of one or of several rows, and Scale, Resize, Pause, Cordon, Trigger and an
+edited YAML, of one object at a time
 (`overterm_kube::change`, `ways/changes`; on the page `changing`). All go the same way, and
 there is no other:
 
@@ -4731,20 +4852,22 @@ Secret and a ConfigMap nothing else is taken, before the question either), and
 of a success nothing is read but its code; of a refusal the `Status` message, its secrets
 masked.
 
-**Several rows are deleted after one question** that names each of them, 50 at most and of
+**Several rows are deleted, or restarted, after one question** that names each of them, 50 at most and of
 one kind. The rules are those of one:
 
 - Each has a review and a look of its own before the question, eight at a time, the reviews by
   one proxy that lets nothing else through. A no to one ends it for all; one that is gone by
   then is left out, and the question says so.
-- On production their number is typed, since no name is that of all of them.
+- On production their number is typed, since no name is that of all of them. A Restart of one
+  asks for nothing to be typed there; of several it does.
 - The requests go one after another, each with its object's own `uid`, by one proxy that lets
-  `DELETE` through to those paths and to no other. Before each it is looked whether the context
+  their one method through to those paths and to no other. An object that is among them twice
+  ends it: one yes is one request to each. Before each it is looked whether the context
   is still what it was.
 - One that the cluster refuses keeps no other. After one that isn't answered, or doesn't get to
   the cluster, or is told that the cluster is busy, no more are sent; nor once the page is
   closed.
-- What wasn't deleted is said, each with why: beside the list, or in a card where it is more
+- What wasn't done is said, each with why: beside the list, or in a card where it is more
   than three.
 
 A row's menu is for what is selected in the list; a key is for the object that is open beside
@@ -4771,14 +4894,48 @@ test looks for that.
 
 | | Request, as `kubectl` makes it | Name typed on production |
 |---|---|---|
-| Restart | strategic merge patch, `kubectl.kubernetes.io/restartedAt` on the template | no |
+| Restart | strategic merge patch, `kubectl.kubernetes.io/restartedAt` on the template | no; of several, their number |
 | Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 |
+| Resize in Place (`R`) | strategic merge patch of a pod's `…/resize`, only the values that change | yes |
 | Pause, Resume (`p`) | a Deployment's `spec.paused`, by a strategic merge patch; a CronJob's `spec.suspend`, by a merge patch | no |
 | Cordon, Uncordon (`u`) | a node's `spec.unschedulable`, by a strategic merge patch | no |
 | New namespace (`N`) | a Namespace is POSTed with nothing but its name | no |
 | Trigger (`s`) | a Job is POSTed: the CronJob's `jobTemplate`, marked `cronjob.kubernetes.io/instantiate=manual`, the CronJob its owner | no |
 | Apply | server-side apply of the whole text, `force` only after a question that names whose fields; a file's objects one after another | yes; of several, their number |
 | Delete | DELETE, in the background, the object's own grace period | yes; of several, their number |
+
+**Resize in Place… gives a running pod another CPU and memory** (`change/resize`,
+`ways/resizing`; on the page `resizing`). A card has what each container asks for and may have,
+to be typed over; Sizing's Resize… opens the same card with what it suggests typed in.
+
+- What can't be is said at the card, before the cluster is asked: no quantity, the unit of
+  something else (`1Gi` of CPU, `512m` of memory), a request over its limit, a value taken
+  away, another QoS class. The class is worked out as Kubernetes does it, init containers too.
+- The question has each value, old → new, and says which container restarts for it (its
+  `resizePolicy`), that a lowered memory limit is refused by 1.33, and what becomes of the
+  change: what makes the pod leaves it as it is, but makes the next one with the old values. It
+  is named, up to the Deployment of a ReplicaSet, with Argo CD, Flux or Helm where one of them
+  deploys that. A pod that is deployed by itself is set back by them, and it says so.
+- The pod is read again just before it is sent. The patch has its `uid` and the
+  `resourceVersion` of that reading, and other values than the question said end it.
+- A cluster that doesn't serve `pods/resize` (before 1.33) says so, and the verb is greyed.
+- Done means that the pod's spec has the values. When the kubelet does it, or why it can't yet,
+  is in the pod's `PodResizePending` and `PodResizeInProgress` conditions.
+
+**A new Deployment begins as a template** (`template`, `ways.tries_new`): `T`, or New over the
+list of Deployments, opens `Resources/kubernetes/templates/deployment.yaml` with the namespace
+that shows, in the detail's place. It is a text in memory, in the same editor and by the same
+Apply as an object that is edited: tried by the server, shown, asked about, sent once. No other
+kind is made so, and no Secret: its values would be typed.
+
+- The text has to be one Deployment. One of its name that is there is said and left alone, and
+  not even tried; it is looked for again after the yes, just before the request.
+- Between that look and the request somebody may still make one: server-side apply has no word
+  for "only if there is none". It is sent without `force`, so the server refuses it wherever a
+  value is another manager's and differs. A `POST` would close that gap, but its fields would
+  belong to an update by `overterm`, not to its apply, and the next edit of the same Deployment
+  would be refused on production as a take-over.
+- Once it is made the text goes, and the Deployment shows itself.
 
 One key does both of a pair: how the object is now is read before the question, which says what
 would become of it. Each has the object's `uid` in its patch, as a Restart has. Flux's
@@ -5840,11 +5997,42 @@ has it.
 - **What the page needs of the app is `Hands`**: the signals, the name that a
   terminal's programs carry, a line in a new tab. What Suspend Tab stopped is in
   the reading's `Context`.
+- **A port's owner is told by who has it** (`owners.rs` in `app`): the containers' ports,
+  the databases' tunnels and the agents' bridge go into the `Context` at each telling, as
+  the forwards do. Such a port is freed by its owner's own verb (Stop Container, Stop
+  Forward, Disconnect), never by a signal, and its menu leads to the owner's page.
+- **What the app starts says what for** (`Command::purpose`, `Processes::purposes`): a
+  language server, the way to a cluster or to a remote engine. Without it a process of
+  the app's is "started by Overterm". No program hears it, and it has no secret in it.
+- **On a Mac an app is asked to quit** (`Context::running_apps`, the apps' bundles as macOS
+  lists them): its Stop is Quit…, done as its own menu does it, never a signal first. A test
+  knows no app of the person's.
+- **A port's address opens where links do** (`Hands::open`, `browsing.rs` in `app`): by
+  `browser.openLinks`, so one of this computer beside its tab, which comes to the front
+  for it; `⌥o` and Open in Default Browser go to the system's own whatever is set. What is
+  waited for ("Open a Port When It Listens…") goes there too: it comes while the person
+  does something else, and brings no tab to the front.
+- **New API Request to :N** leads to the API client in the checkout of the port's tab, and
+  opens a draft there (`overterm_api_page::request_to`), as any new request: nothing is
+  written into a collection before it is saved. An
+  address that the picked environment has is written as its variable, never as a secret's.
+- **The disk's room is among the figures** (`Hands::room`), as Disk read it last: nothing
+  is read for the line, and it isn't there while Disk is off. It leads to Disk's page, as
+  `4` does.
+- **Containers are followed while the page shows**, what they use only on Processes
+  (`Docker::follow_here`). An engine on another computer has no port here, so none is
+  connected to for this; one that is read-only stops nothing, and production is said in
+  the question.
 - **What was suspended here is known once for the app** (`Holding`), and goes on
   before the app ends. Quitting and closing the last window ask about it
   (`quitting.rs`, over the window's `would_lose`). What the person leaves stopped
   is so for that quit alone: where the app stays after all, that word is
   forgotten.
+- **What a close leaves running is said after what would be lost** (`leaving.rs`, the
+  same `would_lose`), read then and there; where no reading comes within a second,
+  nothing is said. Each has a box, none of them ticked: what is ticked is read again
+  and stopped before the close goes on, and what isn't is kept. A close asks only
+  about what goes on for certain; Terraform's writes are named without a box.
 - **`:` is `Bar` of `overterm-resource-list`**, for every page with several
   sections: the page gives it their names and hears a section and a filter.
 - **What a closed tab left is known by what the tab was** (`Panes` in `app`): each
@@ -5965,11 +6153,37 @@ cleaned.
 | in the cloud | not opened, counted apart | nothing says so | not opened, counted apart |
 | room | with what macOS would clear, said "available" | what this user may have | the same |
 | told when a disk gets full | yes | no | no |
-| cleaning | the Swift app's list | off | off |
+| cleaning | the tools' caches, a checkout's folders | the same | the same, but no folder while Docker runs |
 
-**Cleaning is switched off on Linux and Windows** (`cleaner::is_approved`): their
-lists of tools' folders (`caches/tools.rs`) are a proposal. Folders are read and
-measured there, and each says why nothing of it goes.
+**The tools' caches are cleaned on all three systems** (`caches/tools.rs`), each
+by its own command or into the trash, and always asked about first. The lists are
+agreed to with the owner: one more tool on a list is asked about too. Hugging
+Face's models, Go's modules and the installers in Downloads have the stronger
+question everywhere; Downloads are only read once somebody presses for it.
+
+**Folders of a checkout go on all three systems**: build output and dependencies, by the
+same checks everywhere, and an agent may ask for them with `disk_trash`, each time anew.
+Who works in a folder is told in another way on each system:
+
+- macOS and Linux say where a process works and what it has open.
+- Windows says what a process has open, and its folder is among that
+  (`activity/src/system/windows/files.rs`). Each thing is held for a moment with no right to read or change it.
+  One that doesn't say within 250 ms whether it is on a disk is taken for a pipe that
+  somebody waits at. A few processes of Windows' own say nothing, and are passed over.
+- A program that was built in the folder counts as running in it, wherever it works.
+- What another user or an administrator runs isn't seen on any of them.
+- Docker's engine behind Windows' pipe isn't asked yet. While it runs, nobody knows what
+  its containers mount, so folders stay there, and the reason says to quit Docker. Without
+  the pipe there is no engine.
+
+A tool that was told to keep its cache elsewhere is found there (`caches/places.rs`):
+by `XDG_CACHE_HOME`, `XDG_DATA_HOME` and each tool's own variable, `CARGO_HOME` for
+one, as the login shell has them. Of a folder that the person named for browsers only
+the browsers go, by their names. Yarn's cache is offered only where it is Yarn 1's:
+from Yarn 2 on `yarn cache clean` is about the project that it is typed in. The
+downloads are where the system says. On macOS the places stay those that were agreed
+to; the one new row there, as everywhere, is Terraform's plugin cache where
+`TF_PLUGIN_CACHE_DIR` names one: it is measured and never cleaned, for the roots link to it.
 
 **Where it says more than Swift, or less.** Cargo and uv tag their own `target`
 and `.venv` as caches; a folder's own rule goes first here, so that they are Build
@@ -6008,8 +6222,9 @@ rows are grouped, filtered and worded is the core's.
   Clean Up. An engine behind ssh, or Windows' pipe, isn't asked here.
 - **Which checkouts there are** is what the tabs of all windows say, and Git of
   each of their repositories (`known`): a worktree without a tab is there too.
-  What isn't known, whether a branch is merged or which agent made it, is left
-  out and not guessed.
+  Which of them are merged Git says too (`overterm_git::merged`): pushed, and in
+  the main branch or gone from the remote. Nothing is fetched for it, and one that
+  only its pull request says is merged isn't said to be.
 - **A figure has its age.** The line below says when the oldest one in sight was
   read. What was read is kept in the app's own folder, sizes and times only
   (`disk.keptReadings`), and is there the next time with that age; it is read
@@ -6038,6 +6253,10 @@ rows are grouped, filtered and worded is the core's.
   in front, with the way to Tools; who isn't there is told as they come back
   (`disk.lowSpaceNotifies`). The disks are asked once a minute while there is a
   window, and not at all in an isolated run.
+- **A command that failed because the disk is full is said on its tab and in its
+  pane's bar** (`full`), until there is room again. The disk is asked as the command
+  ends; its screen is read for the words of it only where there is room. A press on
+  the word leads to Tools. `disk_free` tells the tab's agent the same.
 - **Other views lead here by `overterm_disk_page::show(Link, …)`**: Tab Info to the
   tab's checkout.
 - **Ticks (`x`)** hold what may go, once: what lies in a ticked folder isn't
@@ -6319,7 +6538,22 @@ its worktree, a tab in it and an agent at work there. The sheet is `desktop/crat
   and the window says which didn't. Dependencies aren't cloned for several, and no arguments
   are asked. Their tabs are a group named after the branch, and all begin, not only the one
   in front (`TerminalPane::starts_unseen`): a pane starts its shell when it is first drawn.
-- **Not there yet**: ports, a Compose stack or a cluster of its own, a preset's layout.
+- **Ports of its own** (`tasks/ports.rs` in `app`, off until the repository wants them): how
+  many, and what they are called besides `PORT`. The block is reserved on the thread that
+  made the worktree, before its first pane is opened (`Offer::reserves`), past every other
+  block and whatever the person's processes listen on then. Where none is left the window
+  says so and the task goes on without.
+  - Every pane that starts in the worktree has the variables (`Editing::terminal_with`), in
+    a later run of the app too. A pane may not wait for a disk, so the file is read once as
+    the app starts and kept in memory (`Reserved::now`). Whatever else sets one of those
+    names for a pane wins.
+  - A block is given back when its worktree is removed or archived. One that somebody
+    deleted elsewhere loses its block as the app starts, as the board is read, and before
+    the next is reserved. A restored task gets a block again, maybe another.
+  - No preset has them: what is set in the sheet is the repository's, with a preset too.
+  - Tab Info says which ports are the worktree's, Activity names all blocks under what
+    listens, and `port_list` tells an agent of them.
+- **Not there yet**: a Compose stack or a cluster of its own, a preset's layout.
 
 ### The board
 
@@ -6795,6 +7029,11 @@ whatever the person has set about closing: of a pane, a tab, a window and the ap
   processes at that moment, and with the app its own applies, which go on without it, and
   the tests that make real things. Interrupt sends to the terraform in the pane what
   Ctrl-C does.
+- **A disk that doesn't answer keeps nobody from being asked.** Which checkout a write is in
+  is asked of the disk, for a second at most; then its folder's own name stands in the
+  question. A look at a close that reads the disk asks through `overterm_platform::Unanswered`:
+  a read that hangs is left on its thread, and who quits again waits for that one's answer
+  and starts no other.
 - *Not yet:* the pane doesn't say that its terraform was interrupted and is ending, beyond
   what terraform prints.
 
