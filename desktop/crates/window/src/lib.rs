@@ -71,6 +71,7 @@ mod losses;
 mod menu;
 mod menus;
 mod moving;
+mod notice;
 mod over;
 mod pane;
 mod panel;
@@ -116,6 +117,7 @@ pub use losses::{
 };
 pub use menu::{Entry, MenuItem};
 pub use moving::Takes;
+pub use notice::{Notice, Press, notice, set_notice};
 /// What a [`Panel`] says of itself in the window read as text.
 pub use overterm_e2e::Node;
 pub use pane::{Bell, Host, Item, Moment, REVEAL, Runs, Says, Shade, Wishes, Word, WordIs};
