@@ -715,12 +715,12 @@ impl ReviewPage {
         self.posting.is_some()
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub fn loader_for_tests(&self) -> Loader {
         self.loader.clone().expect("git")
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub fn set_loader_for_tests(&mut self, loader: Loader) {
         self.loader = Some(loader);
     }

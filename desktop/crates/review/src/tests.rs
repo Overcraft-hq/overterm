@@ -310,7 +310,8 @@ fn ten_thousand_lines_side_by_side(cx: &mut TestAppContext) {
 }
 
 /// A pull request's review with a gh of the test's own: it records what is
-/// posted, and nothing reaches GitHub.
+/// posted, and nothing reaches GitHub. A shell script: Unix's alone.
+#[cfg(unix)]
 fn stand_in_gh(home: &Home) -> overterm_github::program::Gh {
     let posted = home.path("posted.json");
     let patch = "diff --git a/server.go b/server.go\nindex 1..2 100644\n--- a/server.go\n+++ b/server.go\n@@ -1,3 +1,3 @@\n package main\n-var port = 80\n+var port = 8080\n func main() {}\n";
@@ -321,11 +322,8 @@ fn stand_in_gh(home: &Home) -> overterm_github::program::Gh {
     );
     let path = home.path("bin/gh");
     home.write("bin/gh", &script);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     overterm_github::program::Gh::at(&home.processes, path, &home.platform.environment())
 }
 
