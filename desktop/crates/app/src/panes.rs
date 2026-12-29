@@ -239,8 +239,9 @@ impl Panes {
         }
         let clusters = self.clusters.iter().flat_map(|it| it.read(cx).forwards());
         known.forwards.extend(clusters.filter(|it| !it.state.is_stopped()).map(|it| {
-            let (port, target) = (it.wanted.local, it.wanted.target.to_string());
-            context::Forward { pid: it.pid, port, target, tab: None, https: it.wanted.is_https }
+            let goes = &it.kept.goes;
+            let (port, target) = (goes.local, goes.target.to_string());
+            context::Forward { pid: it.pid, port, target, tab: None, https: goes.is_https }
         }));
         self.holding.read(cx).fill(&mut known);
         let sampler = self.readings.read(cx).sampler();

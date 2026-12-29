@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::TestAppContext;
 use overterm_kube_fake::Reply;
+use overterm_platform::kept;
 use serde_json::json;
 
 use super::changing::allows;
@@ -81,7 +82,16 @@ pub fn serves(fake: &Fake) {
 
 impl Stage {
     fn on_one(context: &str, options: Options, cx: &mut TestAppContext) -> Self {
-        let mut stage = Self::with(options, cx);
+        Self::on_one_of(&platform(), context, options, cx)
+    }
+
+    fn on_one_of(
+        platform: &Platform,
+        context: &str,
+        options: Options,
+        cx: &mut TestAppContext,
+    ) -> Self {
+        let mut stage = Self::of(platform, None, options, cx);
         serves(&stage.fake);
         stage.toggle();
         stage.until("its pods are there", |it| !it.names().is_empty());
@@ -378,7 +388,8 @@ fn one_that_is_productions_by_now_is_asked_about_again(cx: &mut TestAppContext) 
     let marked = Options { contexts: [("fake-dev".to_owned(), production)].into(), ..options() };
     stage.clusters.update(&mut stage.cx, |it, cx| it.set(marked, cx));
     stage.until("it is marked", |it| {
-        it.clusters.read_with(&it.cx, |it, _| it.forwards()[0].wanted.context.is_production())
+        it.clusters
+            .read_with(&it.cx, |it, _| it.forwards()[0].context.as_ref().unwrap().is_production())
     });
     stage.types("9");
     stage.types("r");
@@ -386,4 +397,239 @@ fn one_that_is_productions_by_now_is_asked_about_again(cx: &mut TestAppContext) 
     assert!(stage.states()[0].is_stopped());
     stage.keys("enter");
     stage.goes(2);
+}
+
+// After a restart.
+
+fn file(platform: &Platform) -> PathBuf {
+    platform.folders().path(Folder::Support).join("Kubernetes/forwards.json")
+}
+
+fn written(platform: &Platform) -> serde_json::Value {
+    serde_json::from_slice(&std::fs::read(file(platform)).unwrap()).unwrap()
+}
+
+/// One was forwarded in `context`, and the app has ended since.
+fn left(platform: &Platform, context: &str, cx: &mut TestAppContext) -> u16 {
+    let mut stage = Stage::on_one_of(platform, context, options(), cx);
+    stage.types("F");
+    if context == "fake-prod" {
+        stage.until("it asks", |it| it.question_of().is_some());
+        stage.keys("enter");
+    }
+    let made = stage.goes(1);
+    stage.until("it is kept", |_| file(platform).exists());
+    stage.clusters.update(&mut stage.cx, |it, _| it.stop_forwards());
+    stage.cx.run_until_parked();
+    assert!(!made.is_running());
+    made.line.local
+}
+
+/// The next one, with its list of them on screen and the first selected.
+fn next(platform: &Platform, options: Options, cx: &mut TestAppContext) -> Stage {
+    let mut stage = Stage::of(platform, None, options, cx);
+    serves(&stage.fake);
+    stage.toggle();
+    stage.until("its pods are there", |it| !it.names().is_empty());
+    stage.types("9");
+    stage.keys("down");
+    stage
+}
+
+#[gpui::test]
+fn after_a_restart_they_are_listed_and_not_started(cx: &mut TestAppContext) {
+    let platform = platform();
+    let port = left(&platform, "fake-dev", cx);
+    let mut stage = next(&platform, options(), cx);
+    assert_eq!(stage.states(), [State::Kept]);
+    stage.passes_by(20);
+    assert_eq!(stage.states(), [State::Kept]);
+    assert_eq!((stage.asked(CART), stage.made().len()), (0, 0));
+    assert!(!stage.all_asked().iter().any(|it| it.contains("accessreviews")));
+    // As a new one, but for the ports.
+    stage.types("r");
+    let made = stage.goes(1);
+    assert_eq!(
+        (made.context.as_str(), made.line.local, made.line.to.port),
+        ("fake-dev", port, 8080)
+    );
+    let sent = stage.fake.requests();
+    assert_eq!(sent.iter().filter(|it| it.path.ends_with("accessreviews")).count(), 1);
+}
+
+#[gpui::test]
+fn who_may_no_more_after_a_restart_is_told_so(cx: &mut TestAppContext) {
+    let platform = platform();
+    left(&platform, "fake-dev", cx);
+    let mut stage = next(&platform, options(), cx);
+    allows(&stage.fake, false);
+    stage.types("r");
+    stage.until("it stopped", |it| matches!(it.states()[..], [State::Stopped(_)]));
+    assert!(stage.states()[0].said().contains("you may not create pods/portforward"));
+    assert!(stage.made().is_empty());
+}
+
+#[gpui::test]
+fn a_yes_from_before_a_restart_doesnt_count(cx: &mut TestAppContext) {
+    let platform = platform();
+    left(&platform, "fake-prod", cx);
+    let mut stage = next(&platform, options(), cx);
+    stage.types("r");
+    stage.until("it asks", |it| it.question_of().is_some());
+    assert!(stage.question_of().unwrap().is_grave);
+    stage.keys("escape");
+    assert_eq!(stage.states(), [State::Kept]);
+    assert!(stage.made().is_empty());
+    stage.types("r");
+    stage.until("it asks again", |it| it.question_of().is_some());
+    stage.keys("enter");
+    stage.goes(1);
+}
+
+#[gpui::test]
+fn a_port_that_somebody_took_meanwhile_is_theirs(cx: &mut TestAppContext) {
+    let platform = platform();
+    let port = left(&platform, "fake-dev", cx);
+    let mut stage = next(&platform, options(), cx);
+    let theirs = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    stage.types("r");
+    stage.until("it is looked at", |it| it.update(|it, _, _| it.changing.is_none()));
+    assert!(stage.says().contains(&format!("listens on {port} already")), "{}", stage.says());
+    assert_eq!(stage.states(), [State::Kept]);
+    drop(theirs);
+    stage.types("r");
+    assert_eq!(stage.goes(1).line.local, port);
+}
+
+#[gpui::test]
+fn after_a_restart_none_goes_where_its_name_leads_now(cx: &mut TestAppContext) {
+    let platform = platform();
+    left(&platform, "fake-dev", cx);
+    let config = platform.folders().path(Folder::Home).join(".kube/config");
+    let gone = CONFIG.replace("name: fake-dev, context", "name: fake-new, context");
+    for (now, says) in [
+        (CONFIG.replace("shop.acme.example", "other.acme.example"), "fake-dev is another cluster"),
+        (CONFIG.replace("nobody", "somebody"), "fake-dev is another cluster or user"),
+        (gone, "fake-dev is no longer in the kubeconfig"),
+    ] {
+        std::fs::write(&config, now).unwrap();
+        let mut stage = next(&platform, options(), cx);
+        assert!(stage.states()[0].said().contains(says), "{}", stage.states()[0].said());
+        stage.types("r");
+        stage.passes_by(2);
+        assert!(stage.states()[0].is_stopped() && stage.made().is_empty());
+        assert!(stage.says().contains(says), "{}", stage.says());
+        assert!(stage.cx.debug_bounds("Start Again 1").is_none());
+    }
+    // It is where it was again: a file may have been away for a while.
+    std::fs::write(&config, CONFIG).unwrap();
+    assert_eq!(next(&platform, options(), cx).states(), [State::Kept]);
+}
+
+#[gpui::test]
+fn what_is_kept_has_no_address_and_no_credential(cx: &mut TestAppContext) {
+    let platform = platform();
+    let config = platform.folders().path(Folder::Home).join(".kube/config");
+    let with = CONFIG.replace("https://shop", "https://jane:hunter2@shop");
+    std::fs::write(config, with).unwrap();
+    let port = left(&platform, "fake-dev", cx);
+    let text = std::fs::read_to_string(file(&platform)).unwrap();
+    for secret in ["hunter2", "jane", "ghp_fake", "acme.example", "nobody", "://"] {
+        assert!(!text.contains(secret), "{secret} in {text}");
+    }
+    let mut kept = written(&platform);
+    let way = kept["forwards"][0].as_object_mut().unwrap().remove("way").unwrap();
+    assert_eq!(way.as_str().unwrap().len(), 64);
+    // The rest is as the shipped app has it.
+    assert_eq!(
+        kept,
+        json!({"version": 1, "forwards": [{
+            "context": "fake-dev", "namespace": "shop", "remotePort": 8080, "localPort": port,
+            "target": {"kind": "pod", "name": "cart-7f9"}, "https": false,
+        }]})
+    );
+}
+
+#[gpui::test]
+fn one_that_was_removed_isnt_there_again(cx: &mut TestAppContext) {
+    let platform = platform();
+    left(&platform, "fake-dev", cx);
+    let mut stage = next(&platform, options(), cx);
+    stage.keys("backspace");
+    assert!(stage.states().is_empty());
+    stage.until("it is written", |_| written(&platform)["forwards"] == json!([]));
+    drop(stage);
+    assert!(next(&platform, options(), cx).states().is_empty());
+}
+
+#[gpui::test]
+fn a_file_that_cant_be_read_is_said_and_laid_aside(cx: &mut TestAppContext) {
+    let spec = |name: &str, port: u32| {
+        json!({"version": 1, "forwards": [{
+            "context": "fake-dev", "namespace": "shop", "remotePort": 80, "localPort": port,
+            "target": {"kind": "pod", "name": name},
+        }]})
+    };
+    for text in [
+        "{\"version\": 1, \"forw".to_owned(),
+        json!({"version": 9, "forwards": []}).to_string(),
+        spec("../secrets/x", 8080).to_string(),
+        spec("cart", 0).to_string(),
+        spec("cart", 70_000).to_string(),
+    ] {
+        let platform = platform();
+        kept::write(&file(&platform), text.as_bytes()).unwrap();
+        let mut stage = Stage::on_one_of(&platform, "fake-dev", options(), cx);
+        assert!(stage.states().is_empty());
+        let said = |stage: &Stage| {
+            let of = |it: &Clusters, _: &App| it.unkept_forwards().map(ToOwned::to_owned);
+            stage.clusters.read_with(&stage.cx, of)
+        };
+        assert!(said(&stage).unwrap().contains("couldn't be read"), "{text}");
+        assert_eq!(std::fs::read_to_string(file(&platform)).unwrap(), text, "left alone");
+        stage.types("F");
+        stage.goes(1);
+        stage.until("a new one is written", |_| kept::is_any_aside(&file(&platform)));
+        assert_eq!(said(&stage), None);
+    }
+}
+
+#[gpui::test]
+fn one_of_the_shipped_app_doesnt_say_where_it_led(cx: &mut TestAppContext) {
+    let platform = platform();
+    let spec = json!({
+        "id": "0E1B7F6C-0000-4000-8000-000000000001", "context": "fake-dev", "namespace": "shop",
+        "target": {"kind": "svc", "name": "web"}, "remotePort": 443, "localPort": 8443,
+        "address": "127.0.0.1", "https": true, "forDatabase": false,
+    });
+    let all = json!({"version": 1, "forwards": [spec]});
+    kept::write(&file(&platform), all.to_string().as_bytes()).unwrap();
+    let mut stage = next(&platform, options(), cx);
+    let said = stage.states()[0].said();
+    assert!(said.contains("nobody kept which cluster fake-dev was"), "{said}");
+    stage.types("r");
+    stage.passes_by(2);
+    assert!(stage.made().is_empty());
+    // Another one is kept beside it, as it was.
+    stage.update(|it, _, cx| it.show_kind("pods", cx));
+    stage.until("its pods", |it| !it.names().is_empty());
+    stage.keys("down");
+    stage.types("F");
+    stage.goes(1);
+    stage.until("both", |_| written(&platform)["forwards"].as_array().unwrap().len() == 2);
+    assert_eq!(written(&platform)["forwards"][0], spec);
+}
+
+#[gpui::test]
+fn turned_off_and_on_they_are_as_after_a_restart(cx: &mut TestAppContext) {
+    let platform = platform();
+    let mut stage = Stage::on_one_of(&platform, "fake-dev", options(), cx);
+    stage.types("F");
+    stage.goes(1);
+    stage.until("it is kept", |_| file(&platform).exists());
+    let off = Options { is_on: false, ..options() };
+    stage.clusters.update(&mut stage.cx, |it, cx| it.set(off, cx));
+    assert!(stage.states().is_empty());
+    stage.clusters.update(&mut stage.cx, |it, cx| it.set(options(), cx));
+    stage.until("it is listed", |it| it.states() == [State::Kept]);
 }

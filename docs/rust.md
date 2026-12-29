@@ -4195,7 +4195,15 @@ cluster, kind and namespaces it looks at.
   - It stops for good when the kubeconfig's context leads to another cluster or user.
   - Activity names it as the port's owner, and Free there asks and stops the forward itself:
     were only its process ended, it would be started again.
-  - None is kept over a restart of the app. No agent can start one.
+  - After a restart each is listed again, stopped: `Kubernetes/forwards.json` in the support
+    folder has the names, the ports, and a digest of where the context led
+    (`overterm_kube::Context::way`), no address and no credential. Nothing is asked of a cluster
+    for one until Start Again. Then its near end has to be free, on production the person is
+    asked anew, and so is the cluster whether they may. One whose context is gone, or is another
+    cluster, user or file by then, says so and can only be removed; so can one that the Swift app
+    kept, which has no such digest. What is removed from the list is gone from the file. A file
+    that can't be read is said, and laid aside once there is something new to keep.
+  - No agent can start one.
   - `kubectl port-forward` needs no unix socket, but whom to forward to is read through the
     proxy, so on Windows there is none until that can be reached.
 - **What it remembers** is which context and which namespaces of each, in a file of its own,

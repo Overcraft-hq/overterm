@@ -6,6 +6,8 @@
 //!   at every few seconds, for `kubectl` says that it went only at the next connection.
 //! - **It never goes where nobody sent it**: when its context leads elsewhere by its name, or
 //!   is gone, it stops and can't be started again.
+//! - **It is listed again after a restart, stopped** ([`Kept`]). Nothing is asked of a cluster
+//!   for it until the person starts it, and then all that is asked for a new one.
 
 use std::collections::HashSet;
 use std::time::Duration;
@@ -14,8 +16,10 @@ use futures::channel::oneshot;
 use gpui::{AsyncApp, BackgroundExecutor, Context as Cx, Task, WeakEntity};
 use overterm_kube::forward::{Backoff, Forwards, Line, Points, Target};
 use overterm_kube::{Context, Ways};
+use serde_json::{Map, Value};
 
 use crate::clusters::Clusters;
+use crate::remembered;
 
 /// Between two looks at whether `kubectl` still runs.
 const LOOKS: Duration = Duration::from_secs(1);
@@ -26,13 +30,19 @@ const ASKS: u32 = 5;
 #[derive(Clone, Debug)]
 pub struct Wanted {
     pub context: Context,
+    pub goes: Goes,
+}
+
+/// From where to where.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Goes {
     pub target: Target,
     pub remote: u16,
     pub local: u16,
     pub is_https: bool,
 }
 
-impl Wanted {
+impl Goes {
     pub fn url(&self) -> String {
         let scheme = if self.is_https { "https" } else { "http" };
         format!("{scheme}://127.0.0.1:{}", self.local)
@@ -44,8 +54,22 @@ impl Wanted {
     }
 }
 
+/// One as its file has it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Kept {
+    /// The context's name, and where that led ([`Context::way`]). Without the second nobody
+    /// can tell whether it still leads there.
+    pub context: String,
+    pub way: Option<String>,
+    pub goes: Goes,
+    /// What the Swift app says of it besides.
+    pub others: Map<String, Value>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
+    /// It was there before the app was started again.
+    Kept,
     Checks,
     Finds,
     Starts(String),
@@ -58,11 +82,12 @@ pub enum State {
 
 impl State {
     pub fn is_stopped(&self) -> bool {
-        matches!(self, Self::Stopped(_))
+        matches!(self, Self::Kept | Self::Stopped(_))
     }
 
     pub fn said(&self) -> String {
         match self {
+            Self::Kept => "From your last session — Start Again forwards it again".into(),
             Self::Checks => "Checking…".into(),
             Self::Finds => "Finding a ready pod…".into(),
             Self::Starts(pod) => format!("Starting on {pod}…"),
@@ -75,17 +100,25 @@ impl State {
 
 pub struct Forward {
     pub id: u64,
-    pub wanted: Wanted,
+    pub kept: Kept,
+    /// `None`: it isn't what it was, and this one can't be started again.
+    pub context: Option<Context>,
+    /// It wasn't started since the app was.
+    came_back: bool,
     pub state: State,
     pub pid: Option<u32>,
     /// The one it led to last.
     pod: Option<String>,
-    /// Its context isn't what it was.
-    pub is_lost: bool,
     /// It waits for a page to show.
     wakes: Option<oneshot::Sender<()>>,
     /// Its `kubectl` ends with this.
     runs: Option<Task<()>>,
+}
+
+impl Forward {
+    pub fn wanted(&self) -> Option<Wanted> {
+        Some(Wanted { context: self.context.clone()?, goes: self.kept.goes.clone() })
+    }
 }
 
 /// All of them, and what a person said yes to on production, for as long as the app runs.
@@ -94,6 +127,10 @@ pub struct All {
     all: Vec<Forward>,
     last: u64,
     agreed: Vec<(Context, Target)>,
+    /// Why their file couldn't be read, or be written.
+    pub unkept: Option<String>,
+    /// It is laid aside before a new one takes its place.
+    is_unreadable: bool,
 }
 
 impl Clusters {
@@ -112,7 +149,7 @@ impl Clusters {
     /// The near ends that the others have.
     pub fn taken_ports(&self) -> HashSet<u16> {
         let going = self.forwards().iter().filter(|it| !it.state.is_stopped());
-        going.map(|it| it.wanted.local).collect()
+        going.map(|it| it.kept.goes.local).collect()
     }
 
     /// Whether a person said yes to this one on production since the app began.
@@ -128,35 +165,84 @@ impl Clusters {
     }
 
     pub fn start_forward(&mut self, wanted: Wanted, cx: &mut Cx<Self>) -> u64 {
+        let Wanted { context, goes } = wanted;
+        let (name, way) = (context.name.clone(), Some(context.way()));
+        let kept = Kept { context: name, way, goes, others: Map::new() };
+        let id = self.lists_forward(kept, State::Checks);
+        if let Some(it) = self.forward_mut(id) {
+            (it.context, it.runs) = (Some(context), Some(runs(id, cx)));
+        }
+        self.keep_forwards(cx);
+        cx.notify();
+        id
+    }
+
+    fn lists_forward(&mut self, kept: Kept, state: State) -> u64 {
         self.forwarded.last += 1;
         let id = self.forwarded.last;
         self.forwarded.all.push(Forward {
             id,
-            wanted,
-            state: State::Checks,
+            kept,
+            context: None,
+            came_back: state == State::Kept,
+            state,
             pid: None,
             pod: None,
-            is_lost: false,
             wakes: None,
-            runs: Some(runs(id, cx)),
+            runs: None,
         });
-        cx.notify();
         id
+    }
+
+    /// What their file has, before the contexts are known. Nothing is started.
+    pub(crate) fn forwards_come_back(&mut self, read: Result<Vec<Kept>, String>) {
+        self.forwarded.is_unreadable = read.is_err();
+        match read {
+            Ok(all) => {
+                self.forwarded.unkept = None;
+                for kept in all {
+                    self.lists_forward(kept, State::Kept);
+                }
+            }
+            Err(why) => {
+                self.forwarded.unkept = Some(format!(
+                    "The forwards of your last session couldn't be read: {why}. Their file is \
+                     laid aside once you start a new one."
+                ));
+            }
+        }
+    }
+
+    /// Why the forwards' file couldn't be read, or be written.
+    pub fn unkept_forwards(&self) -> Option<&str> {
+        self.forwarded.unkept.as_deref()
+    }
+
+    fn keep_forwards(&mut self, cx: &mut Cx<Self>) {
+        let all: Vec<Kept> = self.forwards().iter().map(|it| it.kept.clone()).collect();
+        let sets_aside = std::mem::take(&mut self.forwarded.is_unreadable);
+        self.forwarded.unkept = None;
+        let failed = move |this: &mut Self, why| {
+            this.forwarded.unkept = Some(format!("The forwards couldn't be kept: {why}"));
+            this.forwarded.is_unreadable = sets_aside;
+        };
+        self.writes(move |it| remembered::keep_forwards(it, &all, sets_aside), failed, cx);
     }
 
     /// One that stopped by itself.
     pub fn start_forward_again(&mut self, id: u64, cx: &mut Cx<Self>) {
         let Some(it) = self.forward_mut(id) else { return };
-        if it.state.is_stopped() && !it.is_lost {
-            it.state = State::Checks;
+        if it.state.is_stopped() && it.context.is_some() {
+            (it.state, it.came_back) = (State::Checks, false);
             it.runs = Some(runs(id, cx));
             cx.notify();
         }
     }
 
-    /// Ends it, and it is listed no more.
+    /// Ends it, and it is listed no more: nor after a restart.
     pub fn stop_forward(&mut self, id: u64, cx: &mut Cx<Self>) {
         self.forwarded.all.retain(|it| it.id != id);
+        self.keep_forwards(cx);
         cx.notify();
     }
 
@@ -169,25 +255,39 @@ impl Clusters {
         id.is_some()
     }
 
+    /// All of them, which their file goes on having: nobody took one from the list.
     pub(crate) fn stop_forwards(&mut self) {
         self.forwarded.all.clear();
     }
 
-    /// The contexts were read: those that lead elsewhere now stop.
+    /// The contexts were read: those that lead elsewhere now stop. One that came back and
+    /// wasn't started may have its context back, too: a file may have been away for a moment.
     pub(crate) fn forwards_follow_contexts(&mut self) {
         for it in &mut self.forwarded.all {
-            let name = &it.wanted.context.name;
-            let why = match self.contexts.get(name) {
-                Some(now) if now.is_same_way(&it.wanted.context) => {
-                    // Its class may be another.
-                    it.wanted.context = now.clone();
-                    continue;
+            let name = &it.kept.context;
+            let is_same = |now: &&Context| match &it.context {
+                _ if it.came_back => Some(now.way()) == it.kept.way,
+                Some(then) => now.is_same_way(then),
+                None => false,
+            };
+            let now = self.contexts.get(name);
+            if let Some(now) = now.filter(is_same) {
+                // Its class may be another.
+                it.context = Some(now.clone());
+                if it.came_back {
+                    it.state = State::Kept;
+                }
+                continue;
+            }
+            let why = match now {
+                Some(_) if it.kept.way.is_none() => {
+                    format!("nobody kept which cluster {name} was. Remove it and start a new one")
                 }
                 Some(_) => format!("{name} is another cluster or user in the kubeconfig now"),
                 None => format!("{name} is no longer in the kubeconfig"),
             };
-            if !it.is_lost {
-                (it.is_lost, it.runs, it.wakes, it.pid) = (true, None, None, None);
+            if it.came_back || it.context.is_some() {
+                (it.context, it.runs, it.wakes, it.pid) = (None, None, None, None);
                 it.state = State::Stopped(why);
             }
         }
@@ -244,7 +344,7 @@ impl Run {
     fn wanted(&self, cx: &mut AsyncApp) -> Option<(Ways, Wanted, Option<String>)> {
         let of = |this: &Clusters| {
             let it = this.forward(self.id)?;
-            Some((this.ways()?.clone(), it.wanted.clone(), it.pod.clone()))
+            Some((this.ways()?.clone(), it.wanted()?, it.pod.clone()))
         };
         self.this.read_with(cx, |this, _| of(this)).ok().flatten()
     }
@@ -252,7 +352,7 @@ impl Run {
     /// Why it is over. `None`: nobody is to be told.
     async fn goes(&self, cx: &mut AsyncApp) -> Option<String> {
         let (ways, wanted, _) = self.wanted(cx)?;
-        let may = ways.may_forward(&wanted.context, &wanted.target);
+        let may = ways.may_forward(&wanted.context, &wanted.goes.target);
         if let Err(why) = self.executor.spawn(may).await {
             return Some(why);
         }
@@ -285,7 +385,7 @@ impl Run {
         before: Option<&str>,
         cx: &mut AsyncApp,
     ) -> Result<(String, Duration), String> {
-        let Wanted { context, target, remote, local, .. } = wanted;
+        let Wanted { context, goes: Goes { target, remote, local, .. } } = wanted;
         let points = ways.points(context, target, *remote, before);
         let to = match self.executor.spawn(points).await {
             Ok(Points::At(to)) => to,
@@ -333,7 +433,7 @@ impl Run {
                 continue;
             }
             unasked = 0;
-            let looks = ways.leads_nowhere(&wanted.context, &wanted.target, line);
+            let looks = ways.leads_nowhere(&wanted.context, &wanted.goes.target, line);
             if let Some(why) = self.executor.spawn(looks).await {
                 return why;
             }
