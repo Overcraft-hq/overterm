@@ -359,6 +359,7 @@ impl Host for Editing {
         let folders = self.launch.platform.folders();
         let browser_files = overterm_browser_column::Files {
             history: folders.path(Folder::Support).join("BrowserHistory.sqlite"),
+            permissions: folders.path(Folder::Support).join("browser-site-permissions.json"),
             downloads: folders.path(Folder::Downloads).to_owned(),
             openers: self.launch.platform.openers().clone(),
         };
@@ -470,6 +471,10 @@ impl Host for Editing {
             themes: crate::config::places(&self.launch.platform).themes,
             updates: self.updates.clone(),
             trash: self.launch.platform.trash(),
+            parts: vec![(
+                overterm_settings::schema::Section::Browser,
+                browser.site_permissions(cx),
+            )],
         };
         let settings = overterm_settings_page::Settings::new(page, window, cx);
         let file = overterm_snippets::file(self.launch.platform.folders());

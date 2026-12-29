@@ -560,6 +560,7 @@ fn a_download_goes_to_the_downloads_folder(cx: &mut TestAppContext) {
     let platform = overterm_platform::Platform::isolated(app).expect("an isolated run");
     let files = crate::Files {
         history: folder.path().join("history.sqlite"),
+        permissions: folder.path().join("permissions.json"),
         downloads: folder.path().to_owned(),
         openers: platform.openers().clone(),
     };
@@ -644,4 +645,82 @@ fn device_mode_and_profiles_are_each_pages_own(cx: &mut TestAppContext) {
     stage.keys(&key("cmd-w", "ctrl-w"));
     stage.cx.update(|_, cx| column.update(cx, |it, cx| it.toggle_device(cx)));
     assert_eq!(stage.cx.update(|_, cx| column.read(cx).device()), None);
+}
+
+#[gpui::test]
+fn what_sites_may_use_is_kept_for_every_window(cx: &mut TestAppContext) {
+    use overterm_browser::permissions::{Book, Decision, Kind};
+    let folder = tempfile::tempdir().expect("a folder");
+    let file = folder.path().join("support").join("browser-site-permissions.json");
+    // Swift's file, as its encoder writes it.
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let swift = r#"{
+  "profiles" : {
+    "default" : [
+      {
+        "decision" : "allow",
+        "kind" : "camera",
+        "site" : "https://meet.test"
+      }
+    ]
+  }
+}"#;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        let mut options = std::fs::File::options();
+        options.write(true).create(true).mode(0o600);
+        std::io::Write::write_all(&mut options.open(&file).unwrap(), swift.as_bytes()).unwrap();
+    }
+    #[cfg(not(unix))]
+    std::fs::write(&file, swift).unwrap();
+    let mut stage = Stage::new(cx);
+    stage.cx.update(|_, cx| crate::permissions::open(file.clone(), cx));
+    let column = stage.column();
+    for _ in 0..100 {
+        stage.cx.run_until_parked();
+        let read = stage.cx.update(|_, cx| {
+            crate::permissions::decision(Kind::Camera, "https://meet.test", "default", cx)
+        });
+        if read == Decision::Allow {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let read = stage.cx.update(|_, cx| {
+        crate::permissions::decision(Kind::Camera, "https://meet.test", "default", cx)
+    });
+    assert_eq!(read, Decision::Allow, "Swift's file read");
+    stage.cx.update(|_, cx| {
+        crate::permissions::set(
+            Decision::Block,
+            Kind::Microphone,
+            "https://meet.test",
+            "default",
+            cx,
+        );
+        // The settings' list draws it.
+        let _ = column.read(cx).profile_list(cx);
+        let view = crate::SitePermissions::view(None, cx);
+        drop(view);
+    });
+    let mut written = None;
+    for _ in 0..100 {
+        stage.cx.run_until_parked();
+        written = std::fs::read_to_string(&file).ok().and_then(|it| Book::from_json(&it));
+        if written.as_ref().is_some_and(|it| it.entries("default").len() == 2) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let written = written.expect("written");
+    assert_eq!(written.decision(Kind::Microphone, "https://meet.test", "default"), Decision::Block);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+    stage.cx.update(|_, cx| crate::permissions::forget("https://meet.test", "default", cx));
+    let left = stage.cx.update(|_, cx| crate::permissions::book(cx));
+    assert!(left.entries("default").is_empty());
 }

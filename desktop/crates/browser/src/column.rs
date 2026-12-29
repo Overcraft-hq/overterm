@@ -19,7 +19,7 @@ use overterm_browser::device;
 use overterm_browser::driving;
 use overterm_browser::links::url_from_typed;
 use overterm_browser::network::{Console, NetworkLog};
-use overterm_browser::permissions::{self, Book, Decision, Outcome as Granted};
+use overterm_browser::permissions::{self, Decision, Outcome as Granted};
 use overterm_browser::status_line::{self, Facts, Mode, Tab};
 use overterm_field::{Field, FieldColors, FieldEvent};
 use overterm_layout::TabId;
@@ -43,7 +43,7 @@ const EVERY: Duration = Duration::from_millis(200);
 pub(crate) const ELSEWHERE: &str =
     "Pages can’t be shown inside the window on this system yet: they open in your browser.";
 
-/// The profile decisions are kept in: one, until profiles come.
+/// The profile of a page no tab has any more.
 const PROFILE: &str = "default";
 
 pub(crate) fn now() -> f64 {
@@ -112,8 +112,6 @@ pub(crate) struct Column {
     ends: HashMap<u64, Vec<oneshot::Sender<String>>>,
     /// Each tab's agents driving its browser.
     drives: HashMap<TabId, Drive>,
-    /// What sites may use, decided this run (Swift keeps them; not yet here).
-    book: Book,
     /// The pages' requests for a device the person is asked about, by page.
     asking: Vec<(u64, overterm_webview::Permission)>,
     /// A prompt's answer, typed by the person.
@@ -202,7 +200,6 @@ impl Column {
             guards: HashMap::new(),
             ends: HashMap::new(),
             drives: HashMap::new(),
-            book: Book::default(),
             asking: Vec::new(),
             prompt: cx.new(|cx| Field::new("Answer", cx)),
             drawer: None,
@@ -1152,10 +1149,11 @@ impl Column {
             .tab_of(id)
             .and_then(|tab| self.drives.get(&tab))
             .is_some_and(|it| it.state.is_some());
+        let profile = self.profile_of(id);
         let decisions: Vec<Decision> = asked
             .kinds
             .iter()
-            .map(|kind| self.book.decision(*kind, &asked.site, PROFILE))
+            .map(|kind| crate::permissions::decision(*kind, &asked.site, &profile, cx))
             .collect();
         let view = self.views.get(&id).and_then(|it| it.view.clone());
         match permissions::outcome(&decisions, driving) {
@@ -1173,14 +1171,24 @@ impl Column {
         cx.notify();
     }
 
-    /// The person answers the page's request: kept for its site, this run.
+    /// The profile a page is in.
+    pub(crate) fn profile_of(&self, id: u64) -> String {
+        let page = self
+            .tab_of(id)
+            .and_then(|tab| self.tabs.get(&tab))
+            .and_then(|it| it.list().iter().find(|it| it.id == id));
+        page.map_or_else(|| PROFILE.to_owned(), |it| it.profile.clone())
+    }
+
+    /// The person answers the page's request: kept for its site.
     pub(crate) fn answer_permission(&mut self, grant: bool, cx: &mut Context<Self>) {
         let Some(id) = self.pages().and_then(|it| it.active()).map(|it| it.id) else { return };
         let Some(at) = self.asking.iter().position(|it| it.0 == id) else { return };
         let (_, asked) = self.asking.remove(at);
         let decision = if grant { Decision::Allow } else { Decision::Block };
+        let profile = self.profile_of(id);
         for kind in &asked.kinds {
-            self.book.set(decision, *kind, &asked.site, PROFILE);
+            crate::permissions::set(decision, *kind, &asked.site, &profile, cx);
         }
         if let Some(view) = self.views.get(&id).and_then(|it| it.view.clone()) {
             view.answer_permission(asked.id, grant);

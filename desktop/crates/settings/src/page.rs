@@ -737,6 +737,9 @@ impl SettingsPage {
             for group in &results.section(*section).groups {
                 parts.push(self.group(group, cx).into_any_element());
             }
+            if !results.searching() {
+                parts.extend(self.hands.part(*section, cx).map(IntoElement::into_any_element));
+            }
             if *section == Section::Shortcuts {
                 let all: Vec<&'static Command> = if results.searching() {
                     results.commands.clone()

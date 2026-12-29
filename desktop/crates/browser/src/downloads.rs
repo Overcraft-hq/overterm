@@ -21,6 +21,8 @@ use crate::column::{Column, now};
 pub struct Files {
     /// History's file: the app's support folder's, an isolated run's own.
     pub history: PathBuf,
+    /// What sites may use, every profile's: the same folder's.
+    pub permissions: PathBuf,
     /// Where downloads go.
     pub downloads: PathBuf,
     /// What shows a file in its folder.

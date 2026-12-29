@@ -808,9 +808,15 @@ pub struct Page {
     pub updates: Entity<crate::updates::Updates>,
     /// Where a theme of the person's goes when deleted; an isolated run's own.
     pub trash: overterm_platform::trash::Trash,
+    /// Features' own parts of a section: the browser's Site Permissions.
+    pub parts: Vec<(overterm_settings::schema::Section, gpui::AnyView)>,
 }
 
 impl overterm_settings_page::Hands for Page {
+    fn part(&self, section: overterm_settings::schema::Section, _: &App) -> Option<gpui::AnyView> {
+        self.parts.iter().find(|it| it.0 == section).map(|it| it.1.clone())
+    }
+
     fn value(&self, key: &str, cx: &App) -> Option<Value> {
         self.settings.read(cx).value(key)
     }
