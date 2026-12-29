@@ -10,8 +10,9 @@ use std::sync::Arc;
 use gpui::{App, AppContext as _, Context, Entity, EntityId, Task};
 use overterm_api::bru::BruFile;
 use overterm_api::collection::Collection;
+use overterm_api::response::StreamEvent;
 use overterm_api::secrets::EnvironmentSecrets;
-use overterm_api_script::client::Client;
+use overterm_api_script::client::{Client, Telling};
 use overterm_api_script::execution::{RunResult, run_request};
 use overterm_api_script::history::{self, Entry};
 use overterm_net::Net;
@@ -65,8 +66,13 @@ pub struct Apis {
     /// for the session.
     pub results: HashMap<PathBuf, RunResult>,
     pub history: HashMap<PathBuf, Vec<Entry>>,
-    /// The sends going on, by file: which one, and its work.
-    sending: HashMap<PathBuf, (u64, Task<()>)>,
+    /// The sends going on, by file: which one, its work, and what hears its
+    /// event stream.
+    sending: HashMap<PathBuf, (u64, Task<()>, Task<()>)>,
+    /// The events of an event stream going on, as they came, by file: the
+    /// response half shows them before the stream ends (Swift's
+    /// `liveEvents`); gone when its result comes.
+    streaming: HashMap<PathBuf, Vec<StreamEvent>>,
     sends: u64,
     /// Why the network couldn't be had.
     pub cannot: Option<String>,
@@ -136,6 +142,7 @@ impl Apis {
             results: HashMap::new(),
             history: HashMap::new(),
             sending: HashMap::new(),
+            streaming: HashMap::new(),
             sends: 0,
             cannot: None,
             marks: std::cell::RefCell::new(marks),
@@ -202,6 +209,11 @@ impl Apis {
 
     pub fn is_sending(&self, path: &Path) -> bool {
         self.sending.contains_key(path)
+    }
+
+    /// The events of `path`'s stream going on; `None` when none is.
+    pub fn live_events(&self, path: &Path) -> Option<&[StreamEvent]> {
+        self.streaming.get(path).map(Vec::as_slice)
     }
 
     /// What a send of `ask` would be given now.
@@ -354,17 +366,59 @@ impl Apis {
         let token = self.sends;
         let path = ask.path.clone();
         let run = setup.clone();
-        let work = cx.background_executor().spawn(async move { run_request(&run, &*client) });
+        let (tell, mut heard) = futures::channel::mpsc::unbounded::<StreamEvent>();
+        // A thread of its own: an event stream may go on for as long as the
+        // server keeps it open, and a pool's worker mustn't be held that long.
+        let (answer, work) = futures::channel::oneshot::channel();
+        let sends = move || {
+            let telling = Telling {
+                client: &client,
+                on_event: Box::new(move |event| {
+                    let _ = tell.unbounded_send(event.clone());
+                }),
+            };
+            let _ = answer.send(run_request(&run, &telling));
+        };
+        if let Err(why) = std::thread::Builder::new().name("api send".into()).spawn(sends) {
+            self.cannot = Some(format!("Couldn't send: {why}"));
+            return cx.notify();
+        }
+        let listened = path.clone();
+        // What came while the last batch was shown is shown together: a fast
+        // stream repaints once a turn, not once an event.
+        let listen = cx.spawn(async move |this, cx| {
+            use futures::StreamExt as _;
+            while let Some(first) = heard.next().await {
+                let mut batch = vec![first];
+                while let Ok(more) = heard.try_recv() {
+                    batch.push(more);
+                }
+                let shown = this.update(cx, |this, cx| {
+                    if this.sending.get(&listened).is_some_and(|(it, ..)| *it == token) {
+                        this.streaming.entry(listened.clone()).or_default().extend(batch);
+                        cx.notify();
+                    }
+                });
+                if shown.is_err() {
+                    break;
+                }
+            }
+        });
         let task = cx.spawn(async move |this, cx| {
-            let result = work.await;
+            let result = work.await.unwrap_or_else(|_| RunResult {
+                error: Some("The send ended before it was answered.".into()),
+                ..RunResult::default()
+            });
             let _ = this.update(cx, |this, cx| {
-                if this.sending.get(&path).is_some_and(|(it, _)| *it == token) {
+                if this.sending.get(&path).is_some_and(|(it, ..)| *it == token) {
                     this.sending.remove(&path);
+                    this.streaming.remove(&path);
                     this.record(&path, &root, &setup, result, cx);
                 }
             });
         });
-        self.sending.insert(ask.path, (token, task));
+        self.streaming.remove(&ask.path);
+        self.sending.insert(ask.path, (token, task, listen));
         cx.notify();
     }
 
