@@ -211,7 +211,7 @@ impl Editing {
             platform: launch.platform.clone(),
             processes: launch.processes.clone(),
         };
-        let databases = databases(ground, &settings, cx);
+        let databases = databases(ground, &settings, &docker, cx);
         let apis = apis(&launch, &settings, cx);
         let notes = notes(&launch, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
@@ -327,7 +327,7 @@ impl Editing {
             platform: launch.platform.clone(),
             processes: launch.processes.clone(),
         };
-        let databases = databases(ground, &settings, cx);
+        let databases = databases(ground, &settings, &docker, cx);
         let apis = apis(&launch, &settings, cx);
         let notes = notes(&launch, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
@@ -401,6 +401,7 @@ fn earlier(platform: &Platform) -> Reader {
 fn databases(
     ground: overterm_database_page::Ground,
     settings: &Entity<Settings>,
+    docker: &Entity<overterm_docker_page::Docker>,
     cx: &mut App,
 ) -> Entity<overterm_database_page::Databases> {
     let databases = overterm_database_page::Databases::new(ground, cx);
@@ -414,7 +415,37 @@ fn databases(
         }
     })
     .detach();
+    finds(&databases, docker, cx);
     databases
+}
+
+/// Found Here: Docker's list read while a Database page shows, its database
+/// containers told to the page at each change, a row's connection from its
+/// container's inspect.
+fn finds(
+    databases: &Entity<overterm_database_page::Databases>,
+    docker: &Entity<overterm_docker_page::Docker>,
+    cx: &mut App,
+) {
+    let key = databases.entity_id();
+    let (shown, opened) = (docker.clone(), docker.clone());
+    let finds = overterm_database_page::Finds {
+        shows: Rc::new(move |is_shown, cx| {
+            shown.update(cx, |it, cx| it.show(key, is_shown, cx));
+        }),
+        opens: Rc::new(move |id, cx| overterm_docker_page::database_of(&opened, &id, cx)),
+    };
+    databases.update(cx, |it, cx| it.set_finds(finds, cx));
+    let told = databases.downgrade();
+    cx.observe(docker, move |docker, cx| {
+        let snapshot = &docker.read(cx).snapshot;
+        let found = overterm_docker::database::discovery::found(
+            &snapshot.containers,
+            snapshot.endpoint.as_ref(),
+        );
+        let _ = told.update(cx, |it, cx| it.set_found(found, cx));
+    })
+    .detach();
 }
 
 /// The app's API client, by the settings as they are and as they will be.

@@ -54,5 +54,5 @@ mod users;
 mod view;
 
 pub use console::Wishes;
-pub use hub::{Databases, Ground};
+pub use hub::{Databases, Finds, Ground};
 pub use panel::{DATABASE, DatabasePanel, open_found};

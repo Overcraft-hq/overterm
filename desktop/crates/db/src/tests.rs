@@ -34,6 +34,7 @@ use crate::{DATABASE, DatabasePanel, Databases};
 
 mod console;
 mod editing;
+mod found;
 mod grid;
 mod kept;
 mod observe;

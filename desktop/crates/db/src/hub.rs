@@ -5,10 +5,13 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use gpui::{App, AppContext as _, Context, Entity, EntityId};
+use gpui::{App, AppContext as _, Context, Entity, EntityId, Task};
 use overterm_database::connection::Connection;
+use overterm_database::found::FoundDatabase;
+use overterm_database::guess::Guess;
 use overterm_database::history::{Kept, Recorded};
 use overterm_database::store::{SecretKind, Store, StoreError};
 use overterm_database::tunnel::{Ssh, Tunnels};
@@ -101,7 +104,27 @@ pub struct Databases {
     pub kept: Kept,
     /// Where `kept` is read from when a page first shows.
     kept_from: Option<PathBuf>,
+    /// Who finds the databases running beside the saved ones: the app's
+    /// Docker, while a page shows and `database.discover` is on.
+    finds: Option<Finds>,
+    finding: bool,
+    /// What was found, as its finder listed it last (Found Here).
+    pub found: Vec<FoundDatabase>,
 }
+
+/// Who finds databases (Swift's `DatabaseModel.discovery`), set by the app:
+/// told when a page wants the list read and when none does; asked for a
+/// found one's connection, filled in from its inspect, or why there is none.
+#[derive(Clone)]
+pub struct Finds {
+    pub shows: Shows,
+    pub opens: Opens,
+}
+
+/// Whether a page wants the list read now.
+pub type Shows = Rc<dyn Fn(bool, &mut App)>;
+/// A found one's connection by its id, or why there is none.
+pub type Opens = Rc<dyn Fn(String, &mut App) -> Task<Result<Guess, String>>>;
 
 /// A secret typed in the form, for Save; `None` keeps what is saved.
 pub type Typed = Vec<(SecretKind, Option<Zeroizing<String>>)>;
@@ -138,6 +161,9 @@ impl Databases {
             wishes: crate::console::Wishes::default(),
             kept: Kept::in_memory(),
             kept_from: None,
+            finds: None,
+            finding: false,
+            found: Vec::new(),
         }
     }
 
@@ -177,7 +203,7 @@ impl Databases {
 
     /// A page shows or hides. The sessions stay open either way: a console
     /// may be running.
-    pub fn show(&mut self, page: EntityId, shown: bool) {
+    pub fn show(&mut self, page: EntityId, shown: bool, cx: &mut Context<Self>) {
         if shown {
             // The history and saved queries are read when a page first shows.
             if let Some(folder) = self.kept_from.take() {
@@ -187,12 +213,53 @@ impl Databases {
         } else {
             self.shown.remove(&page);
         }
+        self.discover(cx);
     }
 
     /// What the settings say now.
     pub fn set(&mut self, wishes: crate::console::Wishes, cx: &mut Context<Self>) {
         self.wishes = wishes;
+        self.discover(cx);
         cx.notify();
+    }
+
+    /// Who finds databases, from the app.
+    pub fn set_finds(&mut self, finds: Finds, cx: &mut Context<Self>) {
+        self.finds = Some(finds);
+        self.discover(cx);
+    }
+
+    /// What the finder lists now; nothing while nobody wants it.
+    pub fn set_found(&mut self, found: Vec<FoundDatabase>, cx: &mut Context<Self>) {
+        if self.finding && self.found != found {
+            self.found = found;
+            cx.notify();
+        }
+    }
+
+    /// Finding goes on only while a page shows and the setting is on:
+    /// hidden or off, nothing is asked for and nothing is listed.
+    fn discover(&mut self, cx: &mut Context<Self>) {
+        let wanted = self.is_shown() && self.wishes.discover && self.finds.is_some();
+        if wanted == self.finding {
+            return;
+        }
+        self.finding = wanted;
+        if !wanted {
+            self.found.clear();
+        }
+        if let Some(finds) = self.finds.clone() {
+            (finds.shows)(wanted, cx);
+        }
+        cx.notify();
+    }
+
+    /// A found one's connection, filled in: its finder's.
+    pub fn open_found(&self, id: &str, cx: &mut App) -> Task<Result<Guess, String>> {
+        match self.finds.clone() {
+            Some(finds) => (finds.opens)(id.to_owned(), cx),
+            None => Task::ready(Err("Nothing finds databases here.".into())),
+        }
     }
 
     pub fn is_shown(&self) -> bool {
