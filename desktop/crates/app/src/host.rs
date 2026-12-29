@@ -245,6 +245,8 @@ impl Host for Editing {
             cx,
         );
         let overgit = Overgit::new(&self.launch.platform, &self.launch.processes, window, cx);
+        let pulls = pull_requests.clone();
+        overgit.on_pull_request(move |number, window, cx| pulls.show(number, window, cx), cx);
         let reviews = review.clone();
         overgit.on_review(
             move |root, sha, window, cx| {

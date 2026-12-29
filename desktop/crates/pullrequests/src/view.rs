@@ -210,6 +210,9 @@ impl PullRequestPane {
                     .into_any_element(),
             );
             if self.detail.is_none() {
+                if self.phase == Phase::None && self.branch.is_some() {
+                    drawn.extend(self.create_form(cx));
+                }
                 return drawn;
             }
         }
@@ -394,6 +397,69 @@ impl PullRequestPane {
         drawn.push(self.field_box().child(self.comment.clone()).into_any_element());
         drawn.push(div().flex().child(div().flex_1()).child(comment).into_any_element());
         drawn
+    }
+
+    /// Create Pull Request: a button, then its form.
+    fn create_form(&self, cx: &Context<Self>) -> Vec<AnyElement> {
+        let theme = self.theme;
+        let Some(facts) = &self.creating else {
+            let start = push("Create Pull Request…", true, &theme)
+                .debug_selector(|| "Create Pull Request".into())
+                .on_click(cx.listener(|this, _, _, cx| this.start_create(cx)));
+            return vec![div().flex().child(start).into_any_element()];
+        };
+        let label = |words: &'static str| self.small().pt(px(4.0)).child(words);
+        let draft = self.draft;
+        let ticked = div()
+            .id("draft")
+            .debug_selector(|| "Draft".into())
+            .role(Role::CheckBox)
+            .aria_toggled(if draft { Toggled::True } else { Toggled::False })
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .cursor_pointer()
+            .child(icon(if draft { Icon::CHECK } else { Icon::PLUS }, px(11.0), theme.text2))
+            .child("Draft")
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.draft = !draft;
+                cx.notify();
+            }));
+        let cancel = push("Cancel", false, &theme).on_click(cx.listener(|this, _, _, cx| {
+            this.creating = None;
+            cx.notify();
+        }));
+        let create = push(if self.posting { "Opening…" } else { "Create…" }, true, &theme)
+            .debug_selector(|| "Create".into())
+            .on_click(cx.listener(|this, _, window, cx| this.create(window, cx)));
+        let pushed = (!facts.pushed).then(|| {
+            self.small()
+                .text_color(theme.orange_text)
+                .child("The branch isn't pushed yet: push it first, in Changes or Overgit.")
+        });
+        let commits = match facts.commits.len() {
+            1 => "1 commit".to_owned(),
+            many => format!("{many} commits"),
+        };
+        vec![
+            self.section_title(format!("CREATE PULL REQUEST · {commits}")).into_any_element(),
+            label("Title").into_any_element(),
+            self.field_box().child(self.title.clone()).into_any_element(),
+            label("Description").into_any_element(),
+            self.field_box().child(self.body.clone()).into_any_element(),
+            label("Into").into_any_element(),
+            self.field_box().child(self.base.clone()).into_any_element(),
+            div().children(pushed).into_any_element(),
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .pt(px(4.0))
+                .child(div().flex_1().child(ticked))
+                .child(cancel)
+                .child(create)
+                .into_any_element(),
+        ]
     }
 
     fn thread(&self, at: usize, thread: &ReviewThread, cx: &Context<Self>) -> Div {

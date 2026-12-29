@@ -11,12 +11,14 @@ use overterm_git::log::Commit;
 use overterm_git::refs::{Branch, Remote, Tag};
 use overterm_git::stash::Stash;
 use overterm_git::worktree::Worktree;
+use overterm_github::pull_request::Summary;
 
 /// The collapsible parts, in the order they are drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Section {
     Commits,
     Branches,
+    PullRequests,
     Worktrees,
     Stashes,
     Tags,
@@ -25,9 +27,10 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Section; 7] = [
+    pub const ALL: [Section; 8] = [
         Section::Commits,
         Section::Branches,
+        Section::PullRequests,
         Section::Worktrees,
         Section::Stashes,
         Section::Tags,
@@ -42,6 +45,7 @@ impl Section {
         match self {
             Section::Commits => "Commits",
             Section::Branches => "Branches",
+            Section::PullRequests => "Pull Requests",
             Section::Worktrees => "Worktrees",
             Section::Stashes => "Stashes",
             Section::Tags => "Tags",
@@ -55,6 +59,7 @@ impl Section {
         match self {
             Section::Commits => "commits",
             Section::Branches => "branches",
+            Section::PullRequests => "pullrequests",
             Section::Worktrees => "worktrees",
             Section::Stashes => "stashes",
             Section::Tags => "tags",
@@ -74,6 +79,8 @@ impl Section {
 pub struct Sections {
     pub commits: Option<Result<History, String>>,
     pub branches: Option<Result<Vec<Branch>, String>>,
+    /// The repository's open pull requests, by gh.
+    pub pulls: Option<Result<Vec<Summary>, String>>,
     pub worktrees: Option<Result<Vec<Worktree>, String>>,
     pub stashes: Option<Result<Vec<Stash>, String>>,
     pub tags: Option<Result<Vec<Tag>, String>>,
@@ -111,6 +118,7 @@ pub enum Row {
     /// "Older commits…", under the last.
     Older,
     Branch(BranchNode),
+    Pull(usize),
     Worktree(usize),
     Stash(usize),
     Tag(usize),
@@ -134,6 +142,7 @@ impl Sections {
                 .as_ref()
                 .ok()
                 .map(|it| it.iter().filter(|b| !b.remote).count()),
+            Section::PullRequests => len(&self.pulls),
             Section::Worktrees => len(&self.worktrees),
             Section::Stashes => len(&self.stashes),
             Section::Tags => len(&self.tags),
@@ -184,6 +193,7 @@ impl Sections {
                     Some(Err(error)) => rows.push(failed(error)),
                     None => {}
                 },
+                Section::PullRequests => indices(&self.pulls, Row::Pull, &mut rows, section),
                 Section::Worktrees => indices(&self.worktrees, Row::Worktree, &mut rows, section),
                 Section::Stashes => indices(&self.stashes, Row::Stash, &mut rows, section),
                 Section::Tags => indices(&self.tags, Row::Tag, &mut rows, section),

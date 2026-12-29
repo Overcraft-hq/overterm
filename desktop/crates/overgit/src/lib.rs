@@ -1,6 +1,6 @@
 //! Overgit, the git panel in the sidebar (⌥⌘G): the history of the tab's
 //! checkout as a graph, its branches, worktrees, stashes, tags, remotes and
-//! reflog; Fetch, Pull and Push; an operation that stopped, continued or
+//! reflog, the repository's open pull requests; Fetch, Pull and Push; an operation that stopped, continued or
 //! aborted; a commit opened below the list, and reviewed side by side.
 //!
 //! | Module | What |
@@ -76,6 +76,17 @@ impl Overgit {
         cx: &mut App,
     ) {
         self.0.update(cx, |it, _| it.set_opens(Rc::new(opens)));
+    }
+}
+
+impl Overgit {
+    /// Who shows one of the repository's pull requests: the pull request pane.
+    pub fn on_pull_request(
+        &self,
+        opens: impl Fn(i64, &mut Window, &mut App) + 'static,
+        cx: &mut App,
+    ) {
+        self.0.update(cx, |it, _| it.set_opens_pull(Rc::new(opens)));
     }
 }
 

@@ -13,6 +13,8 @@ use overterm_git::show::{self, CommitDetail};
 use overterm_git::stash::{self, Stash};
 use overterm_git::state::{InProgress, Tracking};
 use overterm_git::worktree::{self, Worktree};
+use overterm_github::program::{self as gh, Gh};
+use overterm_github::pull_request::{LIST_FIELDS, Summary};
 use overterm_platform::process::{Processes, Runner};
 
 /// Commits a page lists.
@@ -26,8 +28,12 @@ pub const REFLOG: usize = 100;
 #[derive(Clone)]
 pub struct Reader {
     git: Git,
+    gh: Option<Gh>,
     runner: Runner,
 }
+
+/// Open pull requests listed at most.
+pub const PULLS: usize = 50;
 
 /// What stands above the sections, read every time: the branch, its
 /// upstream, and an operation that stopped half way.
@@ -58,7 +64,26 @@ impl Reader {
         environment: &overterm_platform::process::Environment,
     ) -> Option<Self> {
         let git = Git::new(processes, environment)?;
-        Some(Self { git, runner: Runner::new(processes, 4) })
+        let gh = Gh::find(processes, environment);
+        Some(Self { git, gh, runner: Runner::new(processes, 4) })
+    }
+
+    /// With this gh in place of the one found: a test's stand-in.
+    pub fn with_gh(mut self, gh: Gh) -> Self {
+        self.gh = Some(gh);
+        self
+    }
+
+    /// The repository's open pull requests, newest first: one `gh pr list`.
+    pub async fn pulls(&self, root: &Path) -> Result<Vec<Summary>, String> {
+        let gh = self.gh.as_ref().ok_or("GitHub's gh isn't installed.")?;
+        let arguments: Vec<String> =
+            ["pr", "list", "--state", "open", "--limit", &PULLS.to_string(), "--json", LIST_FIELDS]
+                .map(str::to_owned)
+                .to_vec();
+        let said = gh::answer(gh.start(&self.runner, root, &arguments).await)
+            .map_err(|it| it.to_string())?;
+        Summary::parse_list(said.as_bytes()).map_err(|it| it.to_string())
     }
 
     async fn run(&self, root: &Path, arguments: &[&str]) -> Result<String, GitError> {
