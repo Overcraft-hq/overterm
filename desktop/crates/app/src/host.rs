@@ -316,7 +316,7 @@ impl Host for Editing {
             // Which window has it is looked for in all of them, this one too.
             cx.defer(move |cx| go_to(&target, here, cx));
         });
-        let notes = NotesPanel::new(self.notes.clone(), opens, window, cx);
+        let notes = NotesPanel::new(self.notes.clone(), opens, Rc::new(change_open), window, cx);
         let around = Rc::new(crate::terraform::Beside(self.settings.clone()));
         let plans = Plans::new(&self.terraform, around, cx);
         let types = Rc::new(
@@ -1077,6 +1077,34 @@ pub fn read_at(
     go_to_and(&Target::File(file.to_owned()), here, cx, |document, window, cx| {
         document.read_at(anchor, window, cx);
     });
+}
+
+/// Changes the text of a file as an edit of it where it is open, in whatever window:
+/// each that has changes not saved, or else one. False when it is open in none.
+fn change_open(file: &Path, change: &dyn Fn(&str) -> String, cx: &mut App) -> bool {
+    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    let file = real(file);
+    let mut open = Vec::new();
+    for window in overterm_window::windows(cx) {
+        let _ = window.read_with(cx, |workspace, cx| {
+            let own = workspace.items().filter(|(_, it)| real(&it.file(cx)) == file);
+            let own = own.filter_map(|(_, it)| Some((document_of(it)?, it.is_unsaved(cx))));
+            open.extend(own.map(|(document, is_unsaved)| (window, document, is_unsaved)));
+        });
+    }
+    if open.iter().any(|it| it.2) {
+        open.retain(|it| it.2);
+    } else {
+        open.truncate(1);
+    }
+    let mut is_done = false;
+    for (window, document, _) in open {
+        let changed = window.update(cx, |_, window, cx| {
+            document.update(cx, |it, cx| it.change(change, window, cx))
+        });
+        is_done |= changed.unwrap_or(false);
+    }
+    is_done
 }
 
 /// Whether a file is open in another editor than the one that asks, in

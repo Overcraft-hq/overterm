@@ -43,7 +43,7 @@ mod view;
 
 pub use agents::{AgentWishes, ForAgents, Place, agent_feature};
 pub use hub::{Ground, Notes, Wishes};
-pub use panel::{NOTES, NotesPanel, OpensAt};
+pub use panel::{ChangesOpen, NOTES, NotesPanel, OpensAt};
 pub use reader::{Reader, ReaderEvent};
 pub use render::Look as ReaderLook;
 

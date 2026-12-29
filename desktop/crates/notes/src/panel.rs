@@ -47,6 +47,11 @@ const REVERT: &str = "notes.revertLastChange";
 /// Opens a file at a line, from 0, wherever it is open already.
 pub type OpensAt = Rc<dyn Fn(&Path, usize, &mut Window, &mut App)>;
 
+/// Changes the text of a file as an edit of it where it is open, in whatever window:
+/// each that has changes not saved, or else one. False when it is open in none. Asked
+/// while no window is at work.
+pub type ChangesOpen = Rc<dyn Fn(&Path, &dyn Fn(&str) -> String, &mut App) -> bool>;
+
 /// The panel as a window has it.
 #[derive(Clone)]
 pub struct NotesPanel(pub(crate) Entity<Shown>);
@@ -55,11 +60,12 @@ impl NotesPanel {
     pub fn new(
         hub: Entity<Notes>,
         opens: OpensAt,
+        changes: ChangesOpen,
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) -> Self {
         let workspace = cx.weak_entity();
-        Self(cx.new(|cx| Shown::new(hub, opens, workspace, window, cx)))
+        Self(cx.new(|cx| Shown::new(hub, (opens, changes), workspace, window, cx)))
     }
 }
 
@@ -114,6 +120,7 @@ pub(crate) struct Shown {
     pub hub: Entity<Notes>,
     pub window: WeakEntity<Workspace>,
     pub opens: OpensAt,
+    pub changes: ChangesOpen,
     pub theme: ChromeTheme,
     pub focus: FocusHandle,
     pub scroll: UniformListScrollHandle,
@@ -148,7 +155,7 @@ pub(crate) struct Shown {
 impl Shown {
     fn new(
         hub: Entity<Notes>,
-        opens: OpensAt,
+        (opens, changes): (OpensAt, ChangesOpen),
         workspace: WeakEntity<Workspace>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -170,6 +177,7 @@ impl Shown {
             hub,
             window: workspace,
             opens,
+            changes,
             theme: ChromeTheme::default(),
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),

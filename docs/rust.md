@@ -3270,11 +3270,18 @@ temporary folder. No test and no measurement opens a person's vault.
 - **A vault is read while a panel shows it**, off the interface's thread, and
   followed by a watcher then. A hidden panel reads nothing.
 - **What is done to a note is the core's**: a name asked for in a sheet, a
-  rename or a move with the links it would break (refused while one of the notes
-  to write is open with unsaved changes), a move to the trash asked about with
+  rename or a move with the links it would break, a move to the trash asked about with
   the notes that link there, a task ticked. Before a closed note is written its
   text is kept in Overterm's own folder (`notes.keepChanges`), and Undo
   Overterm's Last Note Change puts it back.
+- **A note open with unsaved changes is edited in its editor** when something it
+  links to is renamed or moved: one step to undo, and still unsaved. Its links
+  are looked for in that text as it is then, not where the index had them, and
+  in every unsaved note of the vault. Such an edit isn't in what Undo Overterm's
+  Last Note Change puts back. What moves is refused itself while it has unsaved
+  changes, or a note in it: a tab that follows a file reads it anew. Where a
+  note couldn't be written, the panel names those that were changed and those
+  that weren't, with why.
 - **A note opens in the editor like any file.** One of an open vault has a
   reading view beside its text, with the key and the strip a preview has
   (`document.rs` in the app). A task ticked there is an edit of the editor's

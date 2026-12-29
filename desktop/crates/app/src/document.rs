@@ -441,6 +441,26 @@ impl Document {
         }
     }
 
+    /// Something is put into its text from elsewhere, as an edit like any other. False
+    /// where there is no text to edit yet: it is the file's to be changed.
+    pub fn change(
+        &mut self,
+        change: &dyn Fn(&str) -> String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(editor) = self.editor.clone().filter(|it| !it.read(cx).is_reading()) else {
+            return false;
+        };
+        let before = editor.read(cx).text().to_string();
+        let after = change(&before);
+        if after != before {
+            editor.update(cx, |editor, cx| editor.set_text(after, window, cx));
+            self.tell_reader(cx);
+        }
+        true
+    }
+
     fn open_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let preferred = self.preferred.read(cx);
         let look = editor_look(&self.settings, &preferred.letters());
