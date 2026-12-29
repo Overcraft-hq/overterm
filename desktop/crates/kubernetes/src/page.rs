@@ -22,6 +22,7 @@ use gpui::{
 };
 use overterm_field::{Field, FieldEvent, here};
 use overterm_kube::change::{Replicas, Wish};
+use overterm_kube::inside::Inside;
 use overterm_kube::{Client, Context, Kept, Stand, seed};
 use overterm_kube_detail::object::Place;
 use overterm_kube_detail::tab::Tab;
@@ -50,6 +51,7 @@ use crate::command::{Command, Does, Named};
 use crate::detail::metrics::Charts;
 use crate::detail::{ChartLook, From, LogLook, Opened, WantedLog};
 use crate::editing::{self, Edit};
+use crate::forwarding::Asks;
 use crate::gitops::{self, GitOps};
 use crate::glance::Glance;
 use crate::going::Going;
@@ -95,6 +97,13 @@ pub enum Over {
     Scale {
         place: Place,
         has: u32,
+        field: Entity<Field>,
+        why: Option<String>,
+        _hears: Subscription,
+    },
+    /// Which port of an object, and which one here.
+    Forward {
+        asks: Box<Asks>,
         field: Entity<Field>,
         why: Option<String>,
         _hears: Subscription,
@@ -145,6 +154,8 @@ pub enum Shows {
     Overview,
     Helm,
     GitOps,
+    /// The port forwards, of all contexts.
+    Forwards,
 }
 
 pub struct Page {
@@ -209,6 +220,11 @@ pub struct Page {
     pub edit: Option<Edit>,
     /// The one whose text is to be edited once it is read.
     pub begins: Option<Place>,
+    /// The forward that is selected in their list.
+    pub forward: Option<u64>,
+    /// The one that was started last, until it is known what became of it, and whether it is
+    /// opened then.
+    pub started: Option<(u64, bool)>,
 }
 
 impl Page {
@@ -291,6 +307,8 @@ impl Page {
             changing: None,
             edit: None,
             begins: None,
+            forward: None,
+            started: None,
         }
     }
 
@@ -418,6 +436,7 @@ impl Page {
             return;
         }
         cx.notify();
+        self.hear_forward(cx);
         if let Some(why) = self.moved(cx).map(Context::moved) {
             // Under a name that is another's now, or in a context nobody picked, it would show
             // another cluster for the same.
@@ -614,7 +633,7 @@ impl Page {
     fn shown_apart(&mut self, cx: &mut Cx<Self>) {
         match self.shows {
             _ if !self.is_shown => {}
-            Shows::List => {}
+            Shows::List | Shows::Forwards => {}
             Shows::Overview => self.glance(cx),
             Shows::Helm => self.read_helm(cx),
             Shows::GitOps => self.show_gitops(cx),
@@ -909,13 +928,11 @@ impl Page {
     }
 
     pub fn show_section(&mut self, section: Section, cx: &mut Cx<Self>) {
-        if let Some(why) = section.missing() {
-            return self.say(why, cx);
-        }
         match section {
             Section::Overview => return self.show_apart(Shows::Overview, cx),
             Section::Helm => return self.show_apart(Shows::Helm, cx),
             Section::GitOps => return self.show_apart(Shows::GitOps, cx),
+            Section::Forwards => return self.show_apart(Shows::Forwards, cx),
             _ => {}
         }
         let looks = self.looks.as_ref();
@@ -1092,12 +1109,15 @@ impl Page {
                 Some(Picker::contexts(&self.clusters.read(cx).contexts, shown))
             }
             Of::Elsewhere { .. } => self.picks_elsewhere(cx),
+            // Of a pod that was looked at: `Page::enter_these`.
+            Of::Containers => None,
         };
         let Some(picker) = picker else { return };
         let asks = match of {
             Of::Namespaces => "Namespaces — find one, type its name, or a,b",
             Of::Contexts => "Contexts",
             Of::Elsewhere { .. } => "Compare with… a context, or another namespace",
+            Of::Containers => return,
         };
         let (field, _hears) = self.asks(asks, window, cx);
         self.over = Some(Over::Picker { picker, field, _hears });
@@ -1142,7 +1162,8 @@ impl Page {
             Some(
                 Over::Picker { field, .. }
                 | Over::Command { field, .. }
-                | Over::Scale { field, .. },
+                | Over::Scale { field, .. }
+                | Over::Forward { field, .. },
             ) => Some(field.clone()),
             _ => None,
         };
@@ -1255,6 +1276,11 @@ impl Page {
                 *why = None;
                 cx.notify();
             }
+            (FieldEvent::Changed, Some(Over::Forward { why, .. })) => {
+                *why = None;
+                cx.notify();
+            }
+            (FieldEvent::Entered(_), Some(Over::Forward { .. })) => self.forward_typed(window, cx),
             (FieldEvent::Entered(_), Some(Over::Scale { .. })) => self.scale_typed(window, cx),
             (FieldEvent::Escaped, _) => self.close_over(window, cx),
             _ => self.clipboard(field, event, cx),
@@ -1267,6 +1293,9 @@ impl Page {
             Choice::Scope(scope) => self.show_namespaces(scope, cx),
             Choice::Context(name) => self.pick_context(&name, cx),
             Choice::Elsewhere { context, namespace } => self.compare(context, namespace, cx),
+            Choice::Container(entry, name) => {
+                self.enter_container(*entry, Some(name), window, cx);
+            }
         }
     }
 
@@ -1290,6 +1319,10 @@ impl Page {
             }
             _ => return false,
         };
+        if matches!(self.over, Some(Over::Forward { .. })) {
+            self.step_port(by, cx);
+            return true;
+        }
         let count = self.completions(cx).len();
         match &mut self.over {
             Some(Over::Picker { picker, .. }) => picker.step(by),
@@ -1300,6 +1333,18 @@ impl Page {
         }
         cx.notify();
         true
+    }
+
+    /// Another of the ports the card offers: the field says it.
+    pub fn step_port(&mut self, by: isize, cx: &mut Cx<Self>) {
+        let Some(Over::Forward { asks, field, .. }) = &mut self.over else { return };
+        if let Some(text) = asks.step(by) {
+            field.update(cx, |it, cx| {
+                it.set_text(&text, cx);
+                it.select_all(cx);
+            });
+        }
+        cx.notify();
     }
 
     /// What the command bar offers for what is typed.
@@ -1424,6 +1469,9 @@ impl Page {
             self.show_section(section, cx);
             return true;
         }
+        if self.forwards_press(sign, window, cx) {
+            return true;
+        }
         match sign {
             ":" => self.open_command(window, cx),
             "n" => self.open_picker(Of::Namespaces, window, cx),
@@ -1486,6 +1534,11 @@ impl Page {
             "-" => self.wants(Wish::Scale(Replicas::By(-1)), window, cx),
             "=" => self.open_scale(window, cx),
             "y" => self.edit_chosen(cx),
+            "e" => self.enter_chosen(Inside::Shell, window, cx),
+            "A" => self.enter_chosen(Inside::Attach, window, cx),
+            "f" => self.forward_chosen(false, window, cx),
+            "F" => self.forward_chosen(true, window, cx),
+            "o" => self.open_forward(cx),
             "⌫" => self.wants(Wish::Delete, window, cx),
             _ => match keys::find(sign).and_then(|key| key.why) {
                 Some(why) => self.say(why, cx),
@@ -1556,7 +1609,10 @@ impl Page {
             "backspace" | "delete" => Some("⌫"),
             _ => typed(event),
         };
-        if !key.modifiers.modified() && (self.runs_key(&key.key, cx) || self.helm_key(&key.key, cx))
+        if !key.modifiers.modified()
+            && (self.runs_key(&key.key, cx)
+                || self.helm_key(&key.key, cx)
+                || self.forwards_key(&key.key, cx))
         {
             return stops(cx);
         }

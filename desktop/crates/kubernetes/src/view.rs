@@ -302,12 +302,15 @@ impl Page {
             Section::Overview => self.shows == Shows::Overview,
             Section::Helm => self.shows == Shows::Helm,
             Section::GitOps => self.shows == Shows::GitOps,
+            Section::Forwards => self.shows == Shows::Forwards,
             _ => false,
         };
-        let why = section.missing().map(ToOwned::to_owned).or_else(|| {
-            (count == 0 && !is_apart)
-                .then(|| format!("This cluster serves nothing under {}.", section.title()))
-        });
+        let why = (count == 0 && !is_apart)
+            .then(|| format!("This cluster serves nothing under {}.", section.title()));
+        let count = match section {
+            Section::Forwards => self.clusters.read(cx).forwards().len(),
+            _ => count,
+        };
         let small = || div().flex_none().text_size(px(10.5)).text_color(theme.text3);
         let fold = if is_open { Icon::DOWN } else { Icon::MORE };
         let line =
@@ -852,6 +855,7 @@ impl Render for Page {
                     Shows::Overview => (self.glance_header(cx), self.glance_drawn(cx)),
                     Shows::Helm => (self.helm_header(cx), self.helm_drawn(cx)),
                     Shows::GitOps => (self.gitops_header(cx), self.gitops_drawn(cx)),
+                    Shows::Forwards => (self.forwards_header(cx), self.forwards_drawn(cx)),
                     Shows::List => {
                         let empty = (self.view.is_empty()).then(|| self.nothing(cx));
                         let rows = list(self, "objects", empty, window, cx).into_any_element();

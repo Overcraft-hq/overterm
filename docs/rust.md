@@ -4131,7 +4131,7 @@ cluster, kind and namespaces it looks at.
   - Whatever would lose what was typed asks: another object, context or section, Escape, a jump
     from elsewhere, the window, the app. Another tab of the object, or the page put away, keep it.
   - Diff is what the server says the object would become. Apply… (⌘S, Ctrl+S) does the same and
-    then asks.
+    then asks; on production with the object's name typed.
 - **Who may reach a pod** (`reach`) is told by the standard NetworkPolicies and says so above
   each answer. A rule that can't be read allows nothing; what isn't known is undecided.
 - **Space is a glance** (`quick`): each part asked for once, and not for a row that somebody
@@ -4145,7 +4145,7 @@ cluster, kind and namespaces it looks at.
   nothing may be changed there. No environment is in it, no ConfigMap and no Secret, and of
   what nothing is wrong with nothing is asked. A chart isn't handed over yet.
 - **It reads, and changes an object only after a yes** (`changing`; "Changing something in a
-  cluster"). No shell and no port forward yet. Each of their keys, and each line of a row's
+  cluster"). Each of its keys, and each line of a row's
   menu, is there, greyed, and says why (`keys`). So does what isn't built yet.
 - **Production is what the person marked** in `kubernetes.contexts`, and nothing else is
   called so. Without a mark a context is local by its name (kind, minikube…), or remote.
@@ -4161,8 +4161,43 @@ cluster, kind and namespaces it looks at.
   cluster, user, namespace. It comes first in that terminal's `KUBECONFIG`, before the
   person's own files, where the server and the credentials stay. The variable is set in the
   words of the shell after it has read its own files, which may set one too. For production
-  it asks first. Nothing says of the tab that it is pinned, so one that is opened again after
-  a start is a plain one.
+  it asks first. The pane's bar says which context it is, and PRODUCTION in red, by the marks
+  as they are now (`Clusters::word_of`). One that is opened again after a start is a plain one,
+  and its bar says nothing.
+- **A pod is entered in such a terminal** (`terminal`; `overterm_kube::inside`): `e` runs
+  `kubectl exec -it … -- sh -c '…'`, which takes bash where the container has it, and `A`
+  `kubectl attach -it …`, both with `--context` and `-n` though the terminal is pinned. The
+  terminal stays pinned after they end.
+  - Before that the cluster is asked whether the person may (`create pods/exec`,
+    `pods/attach`), and the pod for its containers. Of several the person picks one, the one
+    that `kubectl` would take first; those that ran before it and debug containers aren't
+    offered.
+  - On production, and where the mark can't be read, it is asked first: once for each pod, and
+    for a shell and an attach apart, for as long as the app runs.
+  - It changes no object, so a read-only context has it; `shells: false` takes it away.
+  - No agent has a tool for it. On Windows it can't be reached, since the page lists no pods
+    there; `kubectl exec` needs no socket and the line is quoted for PowerShell too.
+- **A port of a cluster is brought here by a `kubectl port-forward` of the app's own**
+  (`forwards`; `overterm_kube::forward`), which is a `Service` of `overterm-platform`: it ends
+  with the app, and after a crash as its other children do. `f` lists the ports that a pod, a
+  Service, a Deployment or a StatefulSet names and offers a free one here; `F` takes the first
+  and opens it in the browser column; `9` lists them all, whatever context the page is on.
+  - `kubectl` is told one pod, and to listen at 127.0.0.1 alone. Whom a Service or a workload
+    means is asked of the cluster at each start, by EndpointSlices or by the selector, and the
+    pod it had is kept while it is still among them. So a forward goes on after a rollout.
+  - One that ended is started again after 1, 2, 4, 8, 15 and then 30 seconds, for as long as a
+    page shows, and given up after eight tries in a row; at once where the cluster refuses, where
+    signing in failed or where the target is gone. The list says why in each case.
+  - The pod of each is looked at every five seconds while a page shows. While none does, nothing
+    is read, and one that ended waits for a page.
+  - It changes no object, so a read-only context has it. The cluster is asked first whether the
+    person may (`create pods/portforward`), and on production the person is, once a target.
+  - It stops for good when the kubeconfig's context leads to another cluster or user.
+  - Activity names it as the port's owner, and Free there asks and stops the forward itself:
+    were only its process ended, it would be started again.
+  - None is kept over a restart of the app. No agent can start one.
+  - `kubectl port-forward` needs no unix socket, but whom to forward to is read through the
+    proxy, so on Windows there is none until that can be reached.
 - **What it remembers** is which context and which namespaces of each, in a file of its own,
   and each kind's columns and sort and the detail's width, which the window keeps as every
   page's (`remembered`): names and no more.
@@ -4329,7 +4364,7 @@ test looks for that.
 |---|---|---|
 | Restart | strategic merge patch, `kubectl.kubernetes.io/restartedAt` on the template | no |
 | Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 |
-| Apply | server-side apply of the whole text, `force` only after a question that names whose fields | no |
+| Apply | server-side apply of the whole text, `force` only after a question that names whose fields | yes |
 | Delete | DELETE, in the background, the object's own grace period | yes; of several, their number |
 
 `fieldManager` is `overterm`. What takes others with it isn't deleted before they are counted,

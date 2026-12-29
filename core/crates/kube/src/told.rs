@@ -29,6 +29,7 @@ use overterm_platform::process::Environment;
 
 use crate::Context;
 use crate::change::Request;
+use crate::forward::Line;
 
 /// What goes into what runs there. `kubectl`'s own list is replaced by this one, so it is
 /// in it.
@@ -177,6 +178,23 @@ fn bare(text: &str) -> String {
         }
     }
     bare
+}
+
+/// For a forward: one pod, and this computer alone may connect.
+pub(crate) fn forward(line: &Line) -> Vec<OsString> {
+    let Line { namespace, to, local } = line;
+    vec![
+        "port-forward".into(),
+        format!("--namespace={namespace}").into(),
+        "--address=127.0.0.1".into(),
+        format!("pod/{}", to.pod).into(),
+        format!("{local}:{}", to.port).into(),
+    ]
+}
+
+/// Whether this line of a forward's output says that one can connect.
+pub(crate) fn is_forwarding(line: &str) -> bool {
+    line.starts_with("Forwarding from ")
 }
 
 /// Whether this line of a proxy's output says that it can be asked.

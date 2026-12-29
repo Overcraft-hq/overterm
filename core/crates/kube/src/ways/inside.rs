@@ -1,0 +1,68 @@
+//! Whether a person may go into a pod, asked before they do.
+
+use overterm_kube_detail::object::Place;
+use overterm_kube_rows::ask::Ask;
+use overterm_kube_rows::slots::For;
+use overterm_kube_rows::status::Status;
+
+use super::Ways;
+use crate::Context;
+use crate::change::{May, said, spoken};
+use crate::inside::{Entry, Inside, enterable};
+
+/// The longest pod that is read.
+const LONGEST: usize = 8 << 20;
+
+impl Ways {
+    /// Why a review said lately that this person may not.
+    pub fn refused_inside(
+        &self,
+        context: &Context,
+        inside: Inside,
+        place: &Place,
+    ) -> Option<String> {
+        self.refused_access(context, &inside.access(), place)
+    }
+
+    /// Everything before the question: whether it may be done, by the settings and by the
+    /// cluster, and which containers there are now. Or why not.
+    pub fn enters(
+        &self,
+        context: &Context,
+        inside: Inside,
+        place: &Place,
+    ) -> impl Future<Output = Result<Entry, String>> + Send + 'static {
+        let (ways, context, place) = (self.clone(), context.clone(), place.clone());
+        let since = self.lock().rules.since(&context.name);
+        async move {
+            if let Some(why) = inside.refused(&context) {
+                return Err(why.into());
+            }
+            ways.still(&context, since)?;
+            let access = inside.access();
+            let may = ways.reviews(&context, &access, std::slice::from_ref(&place)).await.pop();
+            let note = match may {
+                Some(May::No(why)) => return Err(access.refused(&place, why.as_deref())),
+                may => may.and_then(|it| it.note(&access)),
+            };
+            let name = spoken(&place);
+            let ask = Ask { path: place.path(), accept: "application/json" };
+            let answer = ways.get_at_most(LONGEST, &context, For::Asked, ask).await;
+            let answer = answer
+                .map_err(|why| format!("Couldn't read {name}: {}", why.said(&context.name)))?;
+            let containers = match answer.code {
+                200..300 => {
+                    let pod = serde_json::from_slice(&answer.body);
+                    enterable(&pod.map_err(|_| format!("{name} can't be read."))?)
+                }
+                404 => return Err(format!("{name} isn't there any more.")),
+                code => {
+                    let retry = answer.retry_after.as_deref();
+                    let status = Status::of_answer(code, retry, &answer.body);
+                    return Err(format!("Couldn't read {name}: {}.", said(&status)));
+                }
+            };
+            Ok(Entry { context, place, inside, containers, note })
+        }
+    }
+}

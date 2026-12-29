@@ -22,6 +22,7 @@ use overterm_activity::snapshot::{Demand, Level};
 use overterm_activity::system;
 use overterm_activity_page::Holding;
 use overterm_info::{Mask, Readings};
+use overterm_kubernetes::Clusters;
 use overterm_platform::Platform;
 use overterm_platform::process::ProcessId;
 use overterm_terminal::TerminalPane;
@@ -102,6 +103,8 @@ pub struct Panes {
     last: HashMap<EntityId, (context::Pane, Tab)>,
     /// What outlives a pane.
     holding: Entity<Holding>,
+    /// Who has the port forwards.
+    clusters: Option<Entity<Clusters>>,
     /// A reading may be the first after a pane was opened: what is known of
     /// them is told again after each. While nobody looks there is none. And it
     /// is told when the person keeps what was left behind.
@@ -132,6 +135,7 @@ impl Panes {
             stopped: HashMap::new(),
             waits: HashMap::new(),
             last: HashMap::new(),
+            clusters: None,
             _telling: [
                 cx.observe(&readings, |this: &mut Self, readings, cx| {
                     if let Some(read) = readings.read(cx).sampler().latest() {
@@ -190,6 +194,12 @@ impl Panes {
         &self.holding
     }
 
+    /// The forwards of these are no program left behind, and end by their own verb.
+    pub fn know_forwards(&mut self, clusters: &Entity<Clusters>, cx: &mut Context<Self>) {
+        self.clusters = Some(clusters.clone());
+        cx.observe(clusters, |this, _, cx| this.tell(cx)).detach();
+    }
+
     /// Tells the sampler of every window's tabs and panes. Not from inside a
     /// window's own work, which can't be read then.
     pub fn tell(&mut self, cx: &mut Context<Self>) {
@@ -227,6 +237,11 @@ impl Panes {
             }
             known.panes.push(told);
         }
+        let clusters = self.clusters.iter().flat_map(|it| it.read(cx).forwards());
+        known.forwards.extend(clusters.filter(|it| !it.state.is_stopped()).map(|it| {
+            let (port, target) = (it.wanted.local, it.wanted.target.to_string());
+            context::Forward { pid: it.pid, port, target, tab: None, https: it.wanted.is_https }
+        }));
         self.holding.read(cx).fill(&mut known);
         let sampler = self.readings.read(cx).sampler();
         if *sampler.context() != known {
@@ -406,6 +421,11 @@ impl overterm_activity_page::Hands for Hands {
     ) {
         let folder = std::env::home_dir().unwrap_or_else(|| "/".into());
         crate::host::type_in(workspace, folder, line, is_run, window, cx);
+    }
+
+    fn stop_forward(&self, pid: u32, cx: &mut App) -> bool {
+        let clusters = self.0.read(cx).clusters.clone();
+        clusters.is_some_and(|it| it.update(cx, |it, cx| it.stop_forward_of(pid, cx)))
     }
 }
 

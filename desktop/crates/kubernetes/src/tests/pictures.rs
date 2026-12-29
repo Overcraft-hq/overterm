@@ -605,3 +605,45 @@ fn a_text_that_is_edited() {
     drawn.until(|it, _| it.edit.as_ref().unwrap().tried.is_some());
     keep(&mut drawn.cx, drawn.window, "edit-tried");
 }
+
+#[test]
+fn a_port_and_those_that_are_forwarded() {
+    let Some(mut drawn) = Drawn::over(true, "fake-dev", options(), super::forwards::serves) else {
+        return;
+    };
+    drawn.until(|it, _| it.view.len() == 2);
+    drawn.update(|it, window, cx| {
+        let first = overterm_resource_list::Lists::name(it, 0).unwrap();
+        it.listing.chosen.one(first);
+        it.press("f", window, cx);
+    });
+    drawn.until(|it, _| matches!(it.over, Some(Over::Forward { .. })));
+    drawn.keep("forward-card-dark");
+    for is_dark in [true, false] {
+        let Some(mut drawn) = Drawn::over(is_dark, "fake-dev", options(), super::forwards::serves)
+        else {
+            return;
+        };
+        drawn.until(|it, _| it.view.len() == 2);
+        drawn.update(|it, window, cx| {
+            let first = overterm_resource_list::Lists::name(it, 0).unwrap();
+            it.listing.chosen.one(first);
+            it.press("F", window, cx);
+        });
+        drawn.until(|it, cx| it.clusters.read(cx).forwards().iter().any(|it| it.pid.is_some()));
+        drawn.update(|it, _, cx| {
+            let (first, prod) = {
+                let clusters = it.clusters.read(cx);
+                let first = clusters.forwards()[0].wanted.clone();
+                (first, clusters.contexts.get("fake-prod").unwrap().clone())
+            };
+            let mut gone = first.clone();
+            gone.context = prod;
+            gone.target.name = "gone".into();
+            it.clusters.update(cx, |it, cx| it.start_forward(gone, cx));
+            it.show_section(crate::catalog::Section::Forwards, cx);
+        });
+        drawn.until(|it, cx| it.clusters.read(cx).forwards()[1].state.is_stopped());
+        drawn.keep(if is_dark { "forwards-dark" } else { "forwards-light" });
+    }
+}

@@ -576,6 +576,10 @@ impl Workspace {
                 .tooltip(tip(word.says.clone(), &theme));
             let words = match word.is {
                 WordIs::Quiet => return words.text_color(theme.text3).into_any_element(),
+                WordIs::Warns => {
+                    let words = words.text_color(theme.legible(status::FAILED));
+                    return words.font_weight(gpui::FontWeight::SEMIBOLD).into_any_element();
+                }
                 WordIs::Told(shade) => return pill(words, shade, &theme).into_any_element(),
                 WordIs::Pill(shade) => {
                     let ink = shaded(shade, &theme);

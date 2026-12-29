@@ -16,6 +16,7 @@ use futures::StreamExt as _;
 use futures::channel::{mpsc, oneshot};
 use futures::future::{BoxFuture, FutureExt as _};
 use gpui::{App, BackgroundExecutor, Context, Entity, EntityId, Task, WeakEntity, prelude::*};
+use overterm_kube::forward::{Failed, Forwards, Line};
 use overterm_kube::settings::{ContextSettings, of_contexts};
 use overterm_kube::{
     Client, Clock, Contexts, Kubeconfigs, Kubectls, Limits, Only, Opens, Reading, Unread, Way, Ways,
@@ -29,8 +30,10 @@ use overterm_platform::Platform;
 use overterm_platform::process::{Cancel, Environment, Processes};
 use overterm_settings::value::Value;
 
+use crate::forwards;
 use crate::numbers::Numbers;
 use crate::remembered::{self, Remembered};
+use crate::terminal::Pinned;
 
 /// `kubectl proxy` listens on a socket that only the person's own programs can open. The
 /// other way it has is a port, which any program on the computer could use, and any page in
@@ -129,6 +132,15 @@ impl Opens for Boxed {
     ) -> Result<Box<dyn Way>, Problem> {
         self.0.open_only(context, only, cancel)
     }
+
+    fn forward(
+        &self,
+        context: &overterm_kube::Context,
+        line: &Line,
+        cancel: &Cancel,
+    ) -> Result<Box<dyn Forwards>, Failed> {
+        self.0.forward(context, line, cancel)
+    }
 }
 
 /// What it takes to ask a cluster.
@@ -167,6 +179,8 @@ pub struct Clusters {
     shown: HashSet<EntityId>,
     /// The contexts marked as production where a person said yes to reading Helm's records.
     pub reads_releases: HashSet<String>,
+    pub terminals: Pinned,
+    pub(crate) forwarded: forwards::All,
     reading: Option<Task<()>>,
     writing: Option<Task<()>>,
     tells: mpsc::UnboundedSender<()>,
@@ -228,6 +242,8 @@ impl Clusters {
                 numbers: Vec::new(),
                 shown: HashSet::new(),
                 reads_releases: HashSet::new(),
+                terminals: Pinned::default(),
+                forwarded: forwards::All::default(),
                 reading: None,
                 writing: None,
                 tells,
@@ -260,6 +276,7 @@ impl Clusters {
             // Off is off: no contexts, no ways, and nothing remembered of them.
             (self.reach, self.is_read) = (None, false);
             (self.contexts, self.unread) = Default::default();
+            self.stop_forwards();
             self.generation += 1;
         } else if of(&before) != of(&self.options) {
             self.renew(cx);
@@ -304,9 +321,17 @@ impl Clusters {
         }
         if self.shown.is_empty() {
             self.reading = None;
-        } else if self.reading.is_none() {
+            return;
+        }
+        self.forwards_are_looked_at();
+        if self.reading.is_none() {
             self.read(cx);
         }
+    }
+
+    /// Whether a page is on screen, in any window.
+    pub(crate) fn is_looked_at(&self) -> bool {
+        !self.shown.is_empty()
     }
 
     /// Reads the files now, and every few seconds for as long as a page is on screen.
@@ -421,6 +446,7 @@ impl Clusters {
         let Reading { contexts, unread, again } = reading;
         if !self.is_read || (&self.contexts, &self.unread) != (&contexts, &unread) {
             (self.contexts, self.unread, self.is_read) = (contexts, unread, true);
+            self.forwards_follow_contexts();
             // Before anybody asks for one of them.
             if let Some(ways) = self.ways() {
                 ways.tell(&self.contexts);

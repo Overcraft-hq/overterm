@@ -903,17 +903,20 @@ fn a_field_of_anothers_is_taken_over_only_as_the_question_says() {
 }
 
 #[test]
-fn nothing_is_taken_over_on_production() {
-    let shop = Shop::editable();
+fn on_production_the_name_is_typed_and_nothing_taken_over() {
     let production = ContextSettings { class: Some(Class::Production), ..Default::default() };
-    let contexts = set(production);
+    on_production(set(production));
+    on_production(set(ContextSettings { is_class_unclear: true, ..Default::default() }));
+}
+
+fn on_production(contexts: crate::Contexts) {
+    let shop = Shop::editable();
     shop.0.ways.tell(&contexts);
     let context = contexts.get("shop").unwrap();
     block_on(shop.0.ways.get(context, For::Page, version())).unwrap();
     let tries =
         |edited| block_on(shop.0.ways.tries(context, &served("deployments"), &cart(), edited));
-    // It is asked and named there, and no more is typed.
-    assert!(!tries(shop.edited()).unwrap().asked.wants_the_name());
+    assert!(tries(shop.edited()).unwrap().asked.wants_the_name());
     shop.0.fake.takes("PATCH", CART, |_| Some(Reply::json(409, CONFLICT)));
     let Untried::Why(why) = tries(shop.edited()).unwrap_err() else { panic!("it moved") };
     assert!(why.contains("(helm)") && why.contains("never taken over on production"), "{why}");

@@ -36,12 +36,19 @@ const EXPORT: &str = "kubernetes.exportCSV";
 pub enum Typed {
     /// A line, for the person to run.
     Line(String),
+    /// Nothing: this address is shown in the browser beside the terminal.
+    Address(String),
     /// A plain `kubectl` in it goes where this `KUBECONFIG` says. It is set there in the
     /// words of its shell, once that has read the person's own files: they may set one too.
     Kubeconfig {
         value: String,
         /// Where it opens, if not at home.
         folder: Option<PathBuf>,
+        /// The context that is, for the terminal's bar: [`Clusters::pins`].
+        context: String,
+        /// What `kubectl` is told there at once, each word as it is. It goes on being pinned
+        /// after that.
+        kubectl: Option<Vec<String>>,
     },
 }
 
