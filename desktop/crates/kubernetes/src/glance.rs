@@ -8,8 +8,10 @@
 //!   of its own there: an object's charts beside it want something else.
 
 mod checks;
+mod pinned;
 mod view;
 
+pub use self::pinned::Cards;
 pub use self::view::strip_said;
 
 use std::collections::HashMap;
@@ -98,6 +100,8 @@ pub struct Glance {
     range: Option<Range>,
     usage: Usage,
     checks: checks::Checks,
+    /// How the other contexts do that are pinned.
+    pub pinned: Cards,
     pointer: Entity<Pointer>,
     drawn: HashMap<String, Entity<ChartView>>,
     /// How far down it was scrolled.
@@ -150,6 +154,7 @@ impl Glance {
             range: None,
             usage: Usage::default(),
             checks: checks::Checks::default(),
+            pinned: Cards::default(),
             pointer: cx.new(|_| Pointer::default()),
             drawn: HashMap::new(),
             scroll: ScrollHandle::new(),
@@ -202,6 +207,7 @@ impl Glance {
         }
         self.show_numbers(cx);
         self.check(checks::When::Missing, cx);
+        self.look_at_pinned(is_shown, cx);
         if is_shown {
             self.make(cx);
             self.draw(cx);
@@ -222,6 +228,7 @@ impl Glance {
         }
         self.check(checks::When::Anew, cx);
         self.numbers.update(cx, |it, cx| it.retry(cx));
+        self.look_at_pinned(self.is_shown, cx);
     }
 
     /// Each second.

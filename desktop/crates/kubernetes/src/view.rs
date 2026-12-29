@@ -576,7 +576,17 @@ impl Page {
         let help = self.help_chip(cx);
         let left = div().min_w_0().flex().items_center().gap(px(10.0));
         let left = left.child(title).child(small.child(format!("{count} · {place}")));
+        let has_pinned = offered.is_some() && !self.clusters.read(cx).options().pinned.is_empty();
+        let pinned = has_pinned.then(|| {
+            let words = "The same list of all pinned contexts  P";
+            let pinned = chip("all pinned", "All Pinned", &theme).tooltip(tip(words, &theme));
+            pinned.on_click(cx.listener(|this, _, window, cx| {
+                this.show_all_pinned(cx);
+                window.focus(&this.focus, cx);
+            }))
+        });
         let mut controls = vec![wide.into_any_element()];
+        controls.extend(pinned.map(IntoElement::into_any_element));
         controls.extend(scope.map(IntoElement::into_any_element));
         // Nothing else is made here yet.
         if self.kind == "namespaces" {
@@ -877,6 +887,7 @@ impl Render for Page {
                     Shows::Overview => (self.glance_header(cx), self.glance_drawn(cx)),
                     Shows::Helm => (self.helm_header(cx), self.helm_drawn(cx)),
                     Shows::GitOps => (self.gitops_header(cx), self.gitops_drawn(cx)),
+                    Shows::Pinned => (self.pinned_header(cx), self.all_pinned_drawn(cx)),
                     Shows::Forwards => (self.forwards_header(cx), self.forwards_drawn(cx)),
                     Shows::List => {
                         let empty = (self.view.is_empty()).then(|| self.nothing(cx));

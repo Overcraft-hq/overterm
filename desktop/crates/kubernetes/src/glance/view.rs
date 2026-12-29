@@ -620,6 +620,7 @@ impl Render for Glance {
                 .child(self.facts(cx))
                 .child(self.counts())
                 .child(paired)
+                .children(self.pinned_drawn())
                 .children(self.deploys())
                 .children(self.health(cx))
                 .children(self.charts(cx))

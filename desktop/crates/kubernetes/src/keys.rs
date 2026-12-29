@@ -41,6 +41,7 @@ pub const KEYS: &[Key] = &[
     key("Esc", "Close the detail"),
     key("a", "Ask an agent why an object isn't well — shown first, and to which"),
     key("C", "Compare with… the same object elsewhere; of a namespace, all of it"),
+    key("P", "The same list of all pinned contexts, and back"),
     key("⇥", "GitOps: to the objects of an app that is open, and back"),
     key("G", "GitOps: group by tool, source, owner or destination"),
     key("t", "Follow the pod's log in a tab — on production asked first"),

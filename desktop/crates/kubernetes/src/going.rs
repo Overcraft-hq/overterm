@@ -6,6 +6,7 @@ use overterm_kube_detail::object::Link;
 use overterm_kube_gitops::binding::{From as Points, Point};
 use overterm_kube_gitops::checkout::deploys::Goes;
 use overterm_kube_gitops::section::Of;
+use overterm_kube_rows::row::RowId;
 use overterm_kube_rows::scope::Scope;
 
 use crate::catalog::Section;
@@ -29,6 +30,8 @@ pub enum To {
     Object(&'static str, Link),
     /// The same, and an agent is asked why it isn't well.
     Why(&'static str, Link),
+    /// The same by its row, of a kind that goes by its full name.
+    Row(String, RowId),
     /// One that deploys, in the GitOps section.
     Deploys(Goes),
 }
@@ -51,7 +54,10 @@ impl Page {
         let Some(looks) = self.looks.as_ref().filter(|it| it.discovery.is_some()) else { return };
         let context = looks.context.name.clone();
         let Some(going) = self.going.take_if(|it| it.context == context) else { return };
-        self.show_namespaces(Scope::of([&going.namespace]), cx);
+        // What is in none is seen from any.
+        if !going.namespace.is_empty() {
+            self.show_namespaces(Scope::of([&going.namespace]), cx);
+        }
         match going.to {
             To::Overview => {
                 self.leave_detail(cx);
@@ -64,6 +70,13 @@ impl Page {
             To::Object(kind, link) => {
                 self.show_kind(kind, cx);
                 self.follow_link(&link, cx);
+            }
+            To::Row(kind, id) => {
+                self.show_kind(&kind, cx);
+                let kind = self.offered().map(|it| it.kind().clone());
+                if let Some(kind) = kind.filter(|it| it.to_string() == self.kind) {
+                    self.open_kind(&kind, &id, None, cx);
+                }
             }
             To::Why(kind, link) => {
                 self.show_kind(kind, cx);

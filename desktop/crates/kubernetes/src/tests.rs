@@ -54,6 +54,7 @@ mod metrics;
 mod moved;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
+mod pinned;
 mod quick;
 mod rail;
 mod reach;

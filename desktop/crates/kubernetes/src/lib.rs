@@ -39,6 +39,7 @@ mod over;
 mod page;
 mod panel;
 mod picker;
+mod pinned;
 mod quick;
 mod rail;
 mod remembered;

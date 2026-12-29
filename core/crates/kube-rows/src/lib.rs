@@ -49,6 +49,7 @@ pub mod label;
 pub mod list;
 pub mod manifest;
 pub mod overview;
+pub mod pinned;
 pub mod problem;
 pub mod row;
 pub mod rows;

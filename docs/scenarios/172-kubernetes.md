@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 141 · there otherwise 22 · missing 43 · not yet 8 · left out 3 · dropped 10
+Lines: there 143 · there otherwise 22 · missing 41 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -162,8 +162,8 @@ opens a terminal is tried there only up to the line that it runs.
 |  |  | there | `o` on an Ingress opens its host | `leading::an_ingress_opens_its_host`, `kube-detail src/outside.rs::an_ingress_is_reached_by_its_hosts` |
 | `kubernetesPaletteVerbChecks` | 4 | missing | the selected row's verbs in ⌘K | the row's menu and the keys have them |
 | `kubernetesPressChecks` | 4 | there | a press selects | `detail::a_row_opens_beside_the_list_and_only_what_shows_is_read` |
-| `kubernetesAllPinned` | 14 | missing | one list of a kind over all pinned contexts | the pinned ones stand first in the list of contexts |
-| `kubernetesPinnedHealth` | 13 | missing | a card for each pinned context on the Overview | the Overview is the shown context's |
+| `kubernetesAllPinned` | 14 | there | one list of a kind over all pinned contexts (`P`): filter, columns side by side, a row opens in its own context, nothing done from there | `pinned::one_kind_of_all_pinned_contexts`, `kube-rows src/pinned.rs::several_lists_are_one` |
+| `kubernetesPinnedHealth` | 13 | there | a card for each other pinned context on the Overview, read only while it shows | `pinned::a_card_for_each_other_pinned_context`, `kube-rows src/pinned.rs::a_card_says_how_a_context_does` |
 | `kubernetesVersionMap` | 11 | there | which version of a workload runs in the pinned contexts, on its Overview; production read when pressed; a press goes there | `compare::which_version_runs_in_the_pinned_contexts`, `kube-detail src/versions.rs::what_runs_and_since_when` |
 | `kubernetesCompare` | 18 | there | the same object in another context or namespace, without what differs wherever one is, masked | `compare::the_same_object_in_another_namespace_and_context`, `kube-detail src/history/tests.rs::the_same_object_elsewhere_differs_in_what_is_meant_only`, `kubernetes src/picker.rs::an_object_is_compared_with_one_that_isnt_itself` |
 |  |  | left out | two Secrets by their keys and hashes | no value of a Secret is read here |
