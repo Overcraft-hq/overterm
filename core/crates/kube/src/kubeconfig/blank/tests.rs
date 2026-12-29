@@ -314,6 +314,9 @@ fn a_credential_is_found_however_it_is_written() {
         "a: 'b''\n  c'\ntoken: hunter22",
         "a: [b, {c: d}]\ntoken: hunter22",
         "a: {b: |, token: hunter22}",
+        // The tag's column isn't that of the key after its text.
+        "a: !!str >\n  b\ntoken: hunter22",
+        "a:\n  password:     !!str |\n    hunter22\n  \"token\": hunter22",
         "a\n---\ntoken: hunter22",
         "|\n  a\n---\ntoken: hunter22",
     ];
