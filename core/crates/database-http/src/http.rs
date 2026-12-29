@@ -61,6 +61,21 @@ impl AwsCredentials {
         region: &str,
         service: &str,
     ) -> Request {
+        let payload = s3::sha256(&request.body);
+        self.signed_over(request, &payload, host_header, tls, region, service)
+    }
+
+    /// [`signed`](Self::signed) for a body sent as it is read: its hash
+    /// worked out beforehand, a piece at a time.
+    pub fn signed_over(
+        &self,
+        request: Request,
+        payload: &str,
+        host_header: &str,
+        tls: bool,
+        region: &str,
+        service: &str,
+    ) -> Request {
         let mut signer = Signer::new(self.access_key.clone(), self.secret_key.as_str(), region);
         signer.service = service.to_owned();
         signer.session_token = self.session_token.as_ref().map(|it| it.as_str().to_owned());
@@ -85,8 +100,7 @@ impl AwsCredentials {
             }
         }
         let method = request.method.as_str().to_owned();
-        let payload = s3::sha256(&request.body);
-        let signed = signer.sign(&method, &url, &headers, &payload, jiff::Timestamp::now());
+        let signed = signer.sign(&method, &url, &headers, payload, jiff::Timestamp::now());
         let mut request = request;
         request.headers.retain(|(name, _)| !headers.contains_key(&name.to_lowercase()));
         for (name, value) in signed {
@@ -210,6 +224,12 @@ impl Http {
         self.transport.stream(request, cancel).await.map_err(|error| self.unreachable(&error))
     }
 
+    /// A request whose body is written as it goes (an upload), until
+    /// `cancel`; its answer's status any.
+    pub fn duplex(&self, request: Request, cancel: &Cancel) -> overterm_net::Duplex {
+        self.transport.duplex(request, cancel)
+    }
+
     /// What the requests' `Host` says.
     pub fn host_header(&self) -> &str {
         &self.host_header
@@ -264,7 +284,7 @@ impl Http {
 }
 
 /// A `Host` header's name and port: `db:9200`, `[::1]:9200`, `db`.
-fn split_host(header: &str) -> (String, Option<u16>) {
+pub(crate) fn split_host(header: &str) -> (String, Option<u16>) {
     if let Some(rest) = header.strip_prefix('[') {
         let (host, port) = rest.split_once(']').unwrap_or((rest, ""));
         return (host.to_owned(), port.strip_prefix(':').and_then(|it| it.parse().ok()));
