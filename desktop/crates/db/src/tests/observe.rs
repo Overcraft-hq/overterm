@@ -22,6 +22,7 @@ fn answer(path: &str) -> (u16, String) {
             r#"{"status":"success","data":{"resultType":"matrix","result":[{"metric":{"__name__":"up","job":"api"},"values":[[1699996400,"1"],[1699996412,"0"]]},{"metric":{"__name__":"up","job":"db"},"values":[[1699996400,"1"]]}]}}"#
         }
         "/loki/api/v1/labels" => r#"{"status":"success","data":["app"]}"#,
+        "/loki/api/v1/label/app/values" => r#"{"status":"success","data":["api","web"]}"#,
         // Backward: the first read; forward: what Live asks for after it.
         "/loki/api/v1/query_range" if path.contains("direction=forward") => {
             r#"{"status":"success","data":{"resultType":"streams","result":[{"stream":{"app":"api"},"values":[["1700000003000000000","level=error came later traceID=4bf92f3577b34da6a3ce929d0e0e4736"]]}]}}"#
@@ -136,4 +137,31 @@ fn loki_lines_are_filtered_by_level_and_followed_live(cx: &mut TestAppContext) {
     assert!(forward.contains("start=1700000002000000001"), "after the newest: {forward}");
     stage.press("stop live");
     assert!(!stage.cx.update(|_, cx| observed.read(cx).is_live()));
+}
+
+#[gpui::test]
+fn a_loki_label_opens_to_its_values_and_one_is_queried(cx: &mut TestAppContext) {
+    use crate::tree::Node;
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let (port, heard) = standin(&runtime);
+    let mut stage = Stage::new(vec![connection("1", Kind::Loki, port)], cx);
+    stage.toggle();
+    stage.update(|it, _, cx| it.toggle(&Node::Connection("1".into()), cx));
+    stage.until("open", |it| it.state("1") == Some(crate::session::State::Open));
+    let session = stage.cx.update(|_, cx| stage.hub.read(cx).session_of("1").cloned().unwrap());
+    stage.until("its folders", |it| it.cx.update(|_, cx| !session.read(cx).schemas.is_empty()));
+    let schema = stage.cx.update(|_, cx| session.read(cx).schemas[0].clone());
+    stage.update(|it, _, cx| it.toggle(&Node::Schema("1".into(), schema.clone()), cx));
+    stage.until("its labels", |it| {
+        it.cx.update(|_, cx| session.read(cx).tables.get(&schema).is_some_and(|it| !it.is_empty()))
+    });
+    let label = Node::Table("1".into(), schema.clone(), "app".into());
+    stage.update(|it, _, cx| it.toggle(&label, cx));
+    stage.until("its values", |it| it.words().iter().any(|it| it == "web"));
+    assert!(heard.lock().unwrap().iter().any(|it| it.starts_with("/loki/api/v1/label/app/values")));
+    let value = Node::Value("1".into(), "app".into(), "api".into());
+    stage.update(|it, window, cx| it.query_value(&value, window, cx));
+    let console = stage.update(|it, _, _| it.consoles[0].clone());
+    let text = stage.cx.update(|_, cx| console.read(cx).statement(cx));
+    assert_eq!(text, r#"{app="api"}"#);
 }
