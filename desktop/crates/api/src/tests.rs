@@ -27,6 +27,7 @@ mod manage;
 mod request;
 mod send;
 mod server;
+mod websocket;
 
 struct Scripted {
     hub: Entity<Apis>,

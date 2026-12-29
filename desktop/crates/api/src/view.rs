@@ -345,8 +345,11 @@ impl RequestView {
             .gap(px(6.0))
             .px(px(10.0))
             .py(px(6.0))
-            .when(self.kind == Kind::Request, |it| {
+            .when(self.kind == Kind::Request && !self.is_websocket(), |it| {
                 it.child(method_button).child(boxed(&self.url, &theme).flex_1().min_w_0())
+            })
+            .when(self.is_websocket(), |it| {
+                it.child(self.websocket_label()).child(boxed(&self.url, &theme).flex_1().min_w_0())
             })
             .when(self.kind != Kind::Request, |it| {
                 it.child(div().flex_1().font_weight(FontWeight::SEMIBOLD).child(self.name()))
@@ -366,6 +369,9 @@ impl RequestView {
     fn send_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.kind != Kind::Request {
             return None;
+        }
+        if self.is_websocket() {
+            return Some(self.connect_button(cx));
         }
         let theme = self.theme;
         let button = if self.is_sending(cx) {
@@ -673,13 +679,18 @@ impl Render for RequestView {
             return root.child(div().p(px(12.0)).text_color(theme.text3).child("Reading…"));
         }
         let root = root.child(self.address_bar(cx)).children(self.undefined_line());
-        let response = self.response_half(cx);
+        let response = if self.is_websocket() {
+            Some(self.transcript_half(cx))
+        } else {
+            self.response_half(cx)
+        };
         if self.shows_source {
             return root
                 .child(div().flex_1().min_h_0().child(self.editor.clone()))
                 .children(response);
         }
-        let mode = self.mode_bar(cx);
+        let mode =
+            if self.tab == Tab::Message { Some(self.message_bar(cx)) } else { self.mode_bar(cx) };
         root.child(self.tabs(cx)).children(mode).child(self.parts(cx)).children(response)
     }
 }

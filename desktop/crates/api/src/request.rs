@@ -20,7 +20,7 @@ use crate::form::{self, Kind, Part, Tab};
 use crate::hub::Apis;
 
 /// What a menu's line does to the request.
-type Does = dyn Fn(&mut RequestView, &mut Window, &mut Context<RequestView>);
+pub(crate) type Does = dyn Fn(&mut RequestView, &mut Window, &mut Context<RequestView>);
 
 /// A menu's line: its words, whether it is the one now, what it does.
 type Line = (String, bool, Box<Does>);
@@ -323,9 +323,9 @@ impl RequestView {
                     self.shown.push(Shown::Rows { block, rows });
                 }
                 Part::Text(block) => {
-                    let text = self.file.text_block(&block).unwrap_or_default().to_owned();
-                    let language =
-                        form::language_of(&block).and_then(overterm_syntax::Language::named);
+                    let text = form::text_of(&self.file, &block);
+                    let language = form::language_in(&self.file, &block)
+                        .and_then(overterm_syntax::Language::named);
                     let options = Options {
                         name: block.clone().into(),
                         language,
@@ -395,10 +395,18 @@ impl RequestView {
                     }
                 }
                 Shown::Text { block, editor } => {
-                    let text = self.file.text_block(block).unwrap_or_default().to_owned();
-                    if *editor.read(cx).text() != *text.as_str() {
-                        editor.update(cx, |it, cx| it.set_text(text, window, cx));
-                    }
+                    let text = form::text_of(&self.file, block);
+                    let language = form::language_in(&self.file, block)
+                        .and_then(overterm_syntax::Language::named);
+                    let same = *editor.read(cx).text() == *text.as_str();
+                    editor.update(cx, |it, cx| {
+                        if !same {
+                            it.set_text(text, window, cx);
+                        }
+                        if block == form::MESSAGE {
+                            it.set_language(language, cx);
+                        }
+                    });
                 }
             }
         }
@@ -441,7 +449,7 @@ impl RequestView {
         let Some(Shown::Text { block, .. }) = self.shown.get(at) else { return };
         let block = block.clone();
         let text = editor.read(cx).text().to_string();
-        if self.file.text_block(&block).unwrap_or_default() != text {
+        if form::text_of(&self.file, &block) != text {
             self.edit(|file| form::set_text(file, &block, &text), window, cx);
         }
     }
@@ -566,7 +574,7 @@ impl RequestView {
 
     // Menus.
 
-    fn menu(&self, items: Vec<Line>, cx: &Context<Self>) -> Vec<Entry> {
+    pub(crate) fn menu(&self, items: Vec<Line>, cx: &Context<Self>) -> Vec<Entry> {
         let view = cx.weak_entity();
         items
             .into_iter()

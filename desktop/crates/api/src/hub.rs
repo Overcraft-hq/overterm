@@ -12,9 +12,11 @@ use overterm_api::bru::BruFile;
 use overterm_api::collection::Collection;
 use overterm_api::response::StreamEvent;
 use overterm_api::secrets::EnvironmentSecrets;
+use overterm_api::websocket::WebSocketPlan;
 use overterm_api_script::client::{Client, Telling};
 use overterm_api_script::execution::{RunResult, run_request};
 use overterm_api_script::history::{self, Entry};
+use overterm_api_script::websocket;
 use overterm_net::Net;
 use overterm_platform::Platform;
 use overterm_platform::secrets::SecretStore;
@@ -78,6 +80,10 @@ pub struct Apis {
     pub cannot: Option<String>,
     /// The environments marked production, in Overterm's own folder.
     pub marks: std::cell::RefCell<crate::marks::Marks>,
+    /// WebSocket requests' sockets and transcripts, by file: while the
+    /// request is open.
+    pub sockets: HashMap<PathBuf, crate::socket::Session>,
+    _sockets: HashMap<PathBuf, Task<()>>,
     /// GraphQL servers' schemas, by the URL they were read from.
     pub schemas: HashMap<String, crate::graphql::Known>,
     _schemas: HashMap<String, Task<()>>,
@@ -143,6 +149,8 @@ impl Apis {
             history: HashMap::new(),
             sending: HashMap::new(),
             streaming: HashMap::new(),
+            sockets: HashMap::new(),
+            _sockets: HashMap::new(),
             sends: 0,
             cannot: None,
             marks: std::cell::RefCell::new(marks),
@@ -332,19 +340,20 @@ impl Apis {
         cx.notify();
     }
 
+    fn net(&mut self) -> Result<Net, String> {
+        if let Some(net) = &self.net {
+            return Ok(net.clone());
+        }
+        let net = Net::new().map_err(|it| format!("No network: {it}"))?;
+        self.net = Some(net.clone());
+        Ok(net)
+    }
+
     pub(crate) fn client(&mut self, root: &Path) -> Result<Arc<Client>, String> {
         if let Some(client) = self.clients.get(root) {
             return Ok(client.clone());
         }
-        let net = match &self.net {
-            Some(net) => net.clone(),
-            None => {
-                let net = Net::new().map_err(|it| format!("No network: {it}"))?;
-                self.net = Some(net.clone());
-                net
-            }
-        };
-        let client = Arc::new(Client::new(net));
+        let client = Arc::new(Client::new(self.net()?));
         self.clients.insert(root.to_owned(), client.clone());
         Ok(client)
     }
@@ -448,6 +457,129 @@ impl Apis {
         self.results.insert(path.to_owned(), result);
         cx.notify();
     }
+}
+
+// MARK: WebSocket requests
+
+impl Apis {
+    /// The request as Connect would open it, read now — the secret store too:
+    /// the collection's cookies as an HTTP request to its host gets them.
+    pub fn websocket_plan(&mut self, ask: &Ask) -> Result<WebSocketPlan, String> {
+        let setup = self.setup(ask);
+        let mut plan = WebSocketPlan::make(&ask.file, &send::context(&setup))?;
+        if plan.header("Cookie").is_none() {
+            let root = ask.collection.as_ref().map(|it| it.root.clone()).unwrap_or_default();
+            let http = plan.url.replacen("wss:", "https:", 1).replacen("ws:", "http:", 1);
+            if let Some(cookie) = self.client(&root).ok().and_then(|it| it.cookie_header(&http)) {
+                plan.headers.push(("Cookie".into(), cookie));
+            }
+        }
+        Ok(plan)
+    }
+
+    /// Opens the request's socket, off this thread; what it tells comes into
+    /// the request's transcript. Production is the caller's to have asked.
+    pub fn connect(&mut self, ask: &Ask, cx: &mut Context<Self>) {
+        let options = send::options(&ask.file, &self.wishes);
+        let root = ask.collection.as_ref().map(|it| it.root.clone()).unwrap_or_default();
+        let agent = self.client(&root).map(|it| it.user_agent.clone()).unwrap_or_default();
+        let plan = self.websocket_plan(ask);
+        let net = self.net();
+        let session = self.sockets.entry(ask.path.clone()).or_default();
+        let (plan, net) = match (plan, net) {
+            (Ok(plan), Ok(net)) => (plan, net),
+            (Err(why), _) | (_, Err(why)) => {
+                session.fail(why);
+                return cx.notify();
+            }
+        };
+        let generation = session.connecting(&plan.url);
+        let (tell, mut heard) = futures::channel::mpsc::unbounded::<SocketNews>();
+        let told = tell.clone();
+        let opens = move || {
+            let hears = move |event| {
+                let _ = told.unbounded_send(SocketNews::Event(event));
+            };
+            let news = match websocket::connect(&net, &plan, &options, &agent, hears) {
+                Ok(socket) => SocketNews::Opened(Arc::new(socket)),
+                Err(why) => SocketNews::Event(websocket::Event::Failed(why)),
+            };
+            let _ = tell.unbounded_send(news);
+        };
+        if let Err(why) = std::thread::Builder::new().name("api websocket".into()).spawn(opens) {
+            session.fail(format!("Couldn't connect: {why}"));
+            return cx.notify();
+        }
+        let path = ask.path.clone();
+        let task = cx.spawn(async move |this, cx| {
+            use futures::StreamExt as _;
+            while let Some(first) = heard.next().await {
+                let mut batch = vec![first];
+                while let Ok(more) = heard.try_recv() {
+                    batch.push(more);
+                }
+                let kept = this.update(cx, |this, cx| {
+                    let Some(session) = this.sockets.get_mut(&path) else { return false };
+                    for news in batch {
+                        match news {
+                            SocketNews::Opened(socket) => session.opened(generation, socket),
+                            SocketNews::Event(event) => session.took(generation, event),
+                        }
+                    }
+                    cx.notify();
+                    session.generation == generation
+                });
+                if !matches!(kept, Ok(true)) {
+                    break;
+                }
+            }
+        });
+        self._sockets.insert(ask.path.clone(), task);
+        cx.notify();
+    }
+
+    /// Sends `text` as one text frame; what went wrong said in the transcript.
+    pub fn send_message(&mut self, path: &Path, text: &str, cx: &mut Context<Self>) {
+        let Some(session) = self.sockets.get_mut(path) else { return };
+        let Some((socket, generation)) = session.sending(text) else { return };
+        cx.notify();
+        let text = text.to_owned();
+        let work = cx.background_executor().spawn(async move { socket.send(&text) });
+        let path = path.to_owned();
+        cx.spawn(async move |this, cx| {
+            if let Err(why) = work.await {
+                let _ = this.update(cx, |this, cx| {
+                    if let Some(session) = this.sockets.get_mut(&path)
+                        && session.generation == generation
+                    {
+                        session.note(format!("Not sent: {why}"));
+                        cx.notify();
+                    }
+                });
+            }
+        })
+        .detach();
+    }
+
+    pub fn disconnect(&mut self, path: &Path, cx: &mut Context<Self>) {
+        let socket = self.sockets.get_mut(path).and_then(|it| it.disconnect());
+        if let Some(socket) = socket {
+            cx.background_executor().spawn(async move { socket.close() }).detach();
+        }
+        cx.notify();
+    }
+
+    /// Its request closed: the socket closed and the transcript let go.
+    pub fn close_socket(&mut self, path: &Path) {
+        self._sockets.remove(path);
+        self.sockets.remove(path);
+    }
+}
+
+/// What a socket's threads tell the page.
+enum SocketNews {
+    Opened(Arc<websocket::Socket>),
+    Event(websocket::Event),
 }
 
 /// A multipart body's boundary: random, as a browser's.

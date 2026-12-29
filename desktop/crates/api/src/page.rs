@@ -364,8 +364,11 @@ impl ApiPage {
         if at >= self.requests.len() {
             return;
         }
-        self.requests.remove(at);
+        let gone = self.requests.remove(at);
         drop(self._requests.remove(at));
+        // A WebSocket request's socket goes with it.
+        let path = gone.read(cx).path.clone();
+        self.hub.update(cx, |it, _| it.close_socket(&path));
         self.request = match self.requests.len() {
             0 => None,
             count => Some(at.min(count - 1)),
