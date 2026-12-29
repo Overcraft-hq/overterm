@@ -31,7 +31,7 @@ use overterm_kube_detail::history::compare::{Change as Of, Line};
 use overterm_kube_gitops::binding::Binding;
 use overterm_window::{ChromeTheme, Confirmation, Workspace, push};
 
-use crate::changing::{BUSY, OFF, WRITTEN, in_context};
+use crate::changing::{BUSY, OFF, WRITTEN, Yes, asks_a_person, in_context};
 use crate::clusters::Clusters;
 use crate::detail::view::{alone, bar, failed, wrong};
 use crate::detail::{history, text};
@@ -458,13 +458,15 @@ impl Manifest {
         let asks = self.question(shown, &asked, cx);
         let asked: Vec<_> = asked.into_iter().map(|it| it.0).collect();
         let this = cx.weak_entity();
-        let answered = move |yes: bool, window: &mut Window, cx: &mut App| {
+        let answered = move |yes: Option<Yes>, window: &mut Window, cx: &mut App| {
             let _ = this.update(cx, |it, cx| match yes {
-                true => it.does(asked, window, cx),
-                false => it.say("Nothing was changed.", cx),
+                Some(yes) => it.does(yes, window, cx),
+                None => it.say("Nothing was changed.", cx),
             });
         };
-        workspace.update(cx, |it, cx| it.confirm(asks, answered, window, cx));
+        workspace.update(cx, |it, cx| {
+            asks_a_person(it, asks, asked, answered, window, cx);
+        });
     }
 
     /// Each object is in it, with how much of it changes. On production the one's name is
@@ -520,15 +522,14 @@ impl Manifest {
         }
     }
 
-    /// **The one place where a yes is one** for a file: the answer to the question, by a
-    /// person.
-    fn does(&mut self, asked: Vec<Asked>, window: &mut Window, cx: &mut Cx<Self>) {
+    /// A person has said yes to it.
+    fn does(&mut self, yes: Yes, window: &mut Window, cx: &mut Cx<Self>) {
         if self.changing.is_some() {
             return self.say(BUSY, cx);
         }
+        let Yes { asked, confirmed } = yes;
         let Some(context) = asked.first().map(|it| it.context().name.clone()) else { return };
         let names: Vec<_> = asked.iter().map(|it| named(it.place())).collect();
-        let confirmed = asked.into_iter().map(|it| it.person_said_yes()).collect();
         self.say(format!("On its way to {context}…"), cx);
         // Somebody may have written another context meanwhile.
         let read = self.clusters.update(cx, |it, cx| it.read_now(cx));
