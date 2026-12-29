@@ -74,6 +74,7 @@ impl Ground {
             aws: Arc::new(AwsProfiles::new(home, cli)),
             gcloud,
             bigquery_api: BIGQUERY_API.into(),
+            gcs_api: overterm_database_http::storage::GCS_API.into(),
             dns: overterm_database_mongo::dns::system(),
         };
         Ok((drivers, runtime))
