@@ -41,13 +41,18 @@ exec -a codex /usr/bin/awk 'BEGIN { system("mv ~/codex.making ~/codex.words"); g
 
 /// The app as it is started in the home below `root`, with what was left there.
 pub(super) fn opened(root: &TempDir, cx: &mut TestAppContext) -> Rig {
+    opened_with(root, "", cx)
+}
+
+/// `files` are what his shell reads as it starts, besides where the agents are.
+pub(super) fn opened_with(root: &TempDir, files: &str, cx: &mut TestAppContext) -> Rig {
     cx.executor().allow_parking();
     cx.update(overterm_editor::init);
     let mut launch = crate::isolated();
     launch.platform = Platform::isolated_in(APP, root.path()).unwrap();
     launch.shell = Some(zsh().into());
     let editing = cx.update(|cx| Editing::isolated_in(launch, cx));
-    let home = furnished(&editing, zsh(), "");
+    let home = furnished(&editing, zsh(), files);
     for (name, text) in [("claude", claude()), ("codex", CODEX.to_owned())] {
         fs::write(home.join("bin").join(name), text).unwrap();
     }

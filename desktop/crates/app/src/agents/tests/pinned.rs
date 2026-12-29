@@ -9,8 +9,8 @@ use overterm_platform::Platform;
 use overterm_window::commands::NewClaudeTab;
 use tempfile::TempDir;
 
-use super::again::{opened, quits, runs};
-use super::starting::Rig;
+use super::again::{opened, opened_with, quits, runs};
+use super::starting::{LATE, Rig, SLOW, zsh};
 use super::*;
 use crate::APP;
 
@@ -199,14 +199,46 @@ fn what_the_person_types_first_stays_theirs(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().unwrap();
     writes(&root, CONFIG);
     left(&root, "dev", false, cx);
-    let rig = opened(&root, cx);
-    rig.front(cx).update(cx, |it, cx| it.paste_text("touch ~/mine", cx));
+    // They are first: a shell that waits already is told at once.
+    let rig = opened_with(&root, SLOW, cx);
+    let front = rig.front(cx);
+    front.update(cx, |it, cx| it.paste_text("touch ~/mine", cx));
+    fs::write(rig.home.join("go"), "").unwrap();
+    until(cx, "a prompt", |cx| front.read_with(cx, |it, _| it.marks_prompts()));
     let begun = Instant::now();
     until(cx, "a while", |_| begun.elapsed() > Duration::from_secs(1));
     assert_eq!(word(&rig, cx).word, "dev · not yet", "a line of theirs stands there");
     rig.inside(cx).simulate_keystrokes("enter");
     settles(&rig, cx);
     assert_eq!(word(&rig, cx).word, "dev");
-    assert!(rig.home.join("mine").exists());
+    // A slow shell has the two lines behind each other, and theirs first.
+    until(cx, "theirs is run", |_| rig.home.join("mine").exists());
+    assert!(kubeconfig(&rig, cx).contains("Kubernetes/Contexts"));
+}
+
+/// Its prompt is there and empty, and what was typed before comes behind it a while later.
+#[gpui::test]
+fn what_the_person_types_before_the_prompt_stays_theirs(cx: &mut TestAppContext) {
+    if !zsh().ends_with("zsh") {
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    writes(&root, CONFIG);
+    left(&root, "dev", false, cx);
+    let rig = opened_with(&root, &format!("{LATE}{SLOW}"), cx);
+    let front = rig.front(cx);
+    front.update(cx, |it, cx| it.paste_text("touch ~/mine", cx));
+    fs::write(rig.home.join("go"), "").unwrap();
+    until(cx, "an empty prompt", |cx| front.read_with(cx, |it, _| it.is_free()));
+    let begun = Instant::now();
+    until(cx, "a while", |_| begun.elapsed() > Duration::from_secs(2));
+    assert_eq!(word(&rig, cx).word, "dev · not yet", "a line of theirs is on its way");
+    assert_eq!(front.read_with(cx, |it, _| it.written()), b"touch ~/mine", "and nothing with it");
+    fs::write(rig.home.join("on"), "").unwrap();
+    until(cx, "theirs is there", |cx| front.read_with(cx, |it, _| it.text().contains("mine")));
+    assert_eq!(word(&rig, cx).word, "dev · not yet", "and stands there");
+    rig.inside(cx).simulate_keystrokes("enter");
+    settles(&rig, cx);
+    until(cx, "theirs is run", |_| rig.home.join("mine").exists());
     assert!(kubeconfig(&rig, cx).contains("Kubernetes/Contexts"));
 }

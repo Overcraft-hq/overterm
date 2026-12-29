@@ -35,6 +35,7 @@ use gpui::{
 use overterm_field::{edit, here};
 use overterm_platform::Platform;
 use overterm_platform::process::{ProcessId, Processes};
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::PathBuf;
@@ -216,6 +217,7 @@ pub struct TerminalPane {
     asking: bool,
     /// How often something was typed into it.
     typed: u64,
+    last: Option<Last>,
     ended: bool,
     guard: secure_input::Guard,
     can: Option<Can>,
@@ -340,6 +342,7 @@ impl TerminalPane {
             pictures: HashMap::new(),
             asking: false,
             typed: 0,
+            last: None,
             ended: false,
             guard: secure_input::Guard::new(secure),
             can: None,
@@ -449,6 +452,30 @@ impl TerminalPane {
     /// made no mark does is known to [`is_shells`](Self::is_shells) alone.
     pub fn is_free(&self) -> bool {
         !self.asking && self.terminal.with(ghostty_vt::Terminal::is_at_empty_prompt)
+    }
+
+    /// [`is_free`](Self::is_free), and nothing of what was typed is still to come. What was
+    /// typed before there was a prompt stands behind it only once the shell has read it, and
+    /// until then the prompt is an empty one, as it is for a moment after each key. What was
+    /// typed has to have stood there, and stand there no more, or its line has to have ended.
+    /// This is for whoever types a line where the person may have been first: behind what
+    /// stands there it would be the rest of theirs.
+    pub fn is_surely_free(&self) -> bool {
+        // Before the look at the prompt, which then has what was printed by now.
+        let printed = self.prints();
+        self.heed();
+        let is_read = self.last.as_ref().is_none_or(|last| {
+            let is_answered = !last.at_a_prompt || printed != last.printed;
+            last.stood.get() || (last.ends && is_answered)
+        });
+        is_read && self.is_free()
+    }
+
+    /// Notes whether what was typed last has come to stand at the prompt.
+    fn heed(&self) {
+        if let Some(last) = self.last.as_ref().filter(|it| !it.stood.get()) {
+            last.stood.set(self.terminal.with(ghostty_vt::Terminal::has_typed_line) == Some(true));
+        }
     }
 
     /// Whether the shell has the terminal itself, no where that can't be told. As
@@ -670,6 +697,7 @@ impl TerminalPane {
 
     /// The session has news, or something new to draw.
     fn woken(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.heed();
         if let Some(session) = &self.session {
             let news = session.news();
             for event in news.events {
@@ -884,6 +912,15 @@ impl TerminalPane {
             return;
         }
         self.typed += 1;
+        // Before it is written: the answer may be here at once.
+        self.last = Some(Last {
+            at_a_prompt: self.marks_prompts(),
+            printed: self.prints(),
+            ends: ends_a_line(&bytes),
+            stood: Cell::new(false),
+        });
+        // Something may stand there already, and this take it back.
+        self.heed();
         self.write(bytes);
         self.link = None;
         self.rest();
@@ -2153,6 +2190,30 @@ impl Render for TerminalPane {
             .child(terminal)
             .children(self.strip(cx))
             .children(self.find_bar(cx))
+    }
+}
+
+/// What was typed last, by the person or from inside the app.
+struct Last {
+    /// It was typed at the shell's prompt, which shows it.
+    at_a_prompt: bool,
+    /// How much was printed until then.
+    printed: u64,
+    ends: bool,
+    /// Something was seen to stand at the prompt since.
+    stood: Cell<bool>,
+}
+
+/// Whether nothing stands in the line after it: Return, Ctrl-C and Ctrl-D, as bytes or as
+/// a console's record.
+fn ends_a_line(typed: &[u8]) -> bool {
+    let record = typed.strip_prefix(b"\x1b[").and_then(|it| it.strip_suffix(b"_"));
+    match record {
+        Some(record) => record
+            .split(|it| *it == b';')
+            .nth(2)
+            .is_some_and(|char| matches!(char, b"3" | b"4" | b"10" | b"13")),
+        None => matches!(typed.last(), Some(3 | 4 | b'\n' | b'\r')),
     }
 }
 

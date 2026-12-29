@@ -4495,7 +4495,12 @@ cluster, kind and namespaces it looks at.
   now. Where the context is gone, or is another cluster, user or file, the bar says "pin lost"
   and why, and `kubectl` goes on reaching nothing there. The session keeps such a pin, so that
   the next start tries again.
-  - What the person types first is theirs: it waits for the next empty prompt.
+  - What the person types first is theirs: it waits for the next empty prompt. What they typed
+    before there was one comes behind it only once the shell has read it, and an empty prompt
+    alone doesn't say that this has happened (`TerminalPane::is_surely_free`): what they typed
+    was seen there and is gone, or its line has ended. Where neither comes within twenty
+    seconds, as after a lone key that a program took, the bar says so and `kubectl` reaches
+    nothing. An agent that is started again by its word in the bar goes by the same.
   - Neither `kubectl exec` nor `attach` is run again. An agent that ran there goes on once the
     terminal is told, but on production only when the person presses its word in the bar.
   - The file has the context that the terminal was opened for, and not another one that
