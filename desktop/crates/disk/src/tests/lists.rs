@@ -146,12 +146,10 @@ fn tools_say_what_their_caches_take(cx: &mut TestAppContext) {
     let mut it = open(cx);
     it.press("2");
     it.until(|it| it.read(|it| it.made().is_some() && !it.reads.meter.is_measuring()));
-    it.home.write(".npm/_cacache/content/one", &[3; 400_000]);
+    it.home.write(".gradle/caches/one", &[3; 400_000]);
     it.press("r");
-    if cfg!(target_os = "macos") {
-        it.until(|it| it.names().iter().any(|it| it.contains("npm")));
-        it.until(|it| it.read(|it| it.reads.meter.list().could_go().is_some()));
-    }
+    it.until(|it| it.names().iter().any(|it| it.contains("Gradle")));
+    it.until(|it| it.read(|it| it.reads.meter.list().could_go().is_some()));
     assert!(it.said().is_none(), "{:?}", it.said());
 }
 

@@ -11,7 +11,6 @@ use std::path::{Path, PathBuf};
 
 use jiff::{SignedDuration, Timestamp};
 
-use crate::cleaner::is_approved;
 use crate::reclaim::Item;
 use crate::system::{Entry, Files, Kind, Os, Trouble};
 use crate::text;
@@ -205,13 +204,10 @@ const DOWNLOADS: &str = "downloads-installers";
 /// The folder that the systems keep caches in, others of the rows among them.
 const SEVERAL: &str = "lib-caches";
 
-/// The caches that are there. On a system where cleaning isn't agreed to yet
-/// only Docker's, which have a way of their own.
+/// The caches that are there.
 pub fn catalog(files: &dyn Files, home: &Path, wants: &Wants) -> Vec<Cache> {
     let mut caches = if wants.docker { docker() } else { Vec::new() };
-    if is_approved(Os::HERE) {
-        caches.append(&mut on(Os::HERE, files, home, wants));
-    }
+    caches.append(&mut on(Os::HERE, files, home, wants));
     caches
 }
 
@@ -243,7 +239,7 @@ pub(crate) fn entries(files: &dyn Files, folder: &Path) -> Vec<Entry> {
     all
 }
 
-/// Every tool's of one system, whether it is switched on there or not.
+/// Every tool's of one system.
 fn on(os: Os, files: &dyn Files, home: &Path, wants: &Wants) -> Vec<Cache> {
     let is_there = |path: &Path| files.look_through(path).is_ok();
     let mut caches = Vec::new();

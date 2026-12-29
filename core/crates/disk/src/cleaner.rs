@@ -29,9 +29,9 @@ use crate::system::held::{self, Held, Limits};
 use crate::system::{Computer, Files, Os};
 use crate::text;
 
-/// The systems where this is switched on. Which folders may be cleaned on the
-/// others is a proposal that nobody has agreed to yet.
-pub fn is_approved(os: Os) -> bool {
+/// Whether a folder that a scan listed goes on a system, a checkout's build output
+/// too. The tools' caches go on all of them.
+pub fn moves_folders(os: Os) -> bool {
     os == Os::Mac
 }
 
@@ -141,7 +141,8 @@ pub struct Cleaner {
     trash: Trash,
     /// The only folders that a run of its own reaches; `None`: the person's.
     own: Option<Vec<PathBuf>>,
-    is_on: bool,
+    /// Whether what a scan listed goes.
+    moves_folders: bool,
     #[cfg(test)]
     meanwhile: Option<Meanwhile>,
 }
@@ -163,7 +164,7 @@ impl Cleaner {
             os: Os::HERE,
             trash: platform.trash(),
             own: platform.is_isolated().then(own),
-            is_on: is_approved(Os::HERE),
+            moves_folders: moves_folders(Os::HERE),
             #[cfg(test)]
             meanwhile: None,
         }
@@ -173,12 +174,24 @@ impl Cleaner {
     #[cfg(test)]
     pub(crate) fn switched_on(platform: &Platform) -> Self {
         assert!(platform.is_isolated());
-        Self { is_on: true, ..Self::new(platform) }
+        Self { moves_folders: true, ..Self::new(platform) }
     }
 
-    /// Why nothing goes on this system; `None`: it does.
-    pub fn is_off(&self) -> Option<String> {
-        (!self.is_on).then(|| format!("Overterm doesn’t clean up on {} yet.", self.os.name()))
+    /// Why a folder that a scan listed stays, whatever it is; `None`: it may go.
+    pub fn folders_stay(&self) -> Option<String> {
+        (!self.moves_folders).then(|| {
+            format!(
+                "On {} Overterm cleans only the tools’ caches so far: folders stay.",
+                self.os.name()
+            )
+        })
+    }
+
+    fn is_off(&self, source: &Source) -> Option<String> {
+        match source {
+            Source::Caches => None,
+            Source::Folders { .. } => self.folders_stay(),
+        }
     }
 
     /// Why a row isn't offered to be moved, or deleted for good: what doesn't
@@ -194,7 +207,7 @@ impl Cleaner {
         let policy = Policy { os: self.os, known, source };
         let facts = Facts::read(&Computer, &item.path, &known.home);
         let refusal = if is_forever { Policy::delete_refusal } else { Policy::refusal };
-        self.is_off().or_else(|| refusal(&policy, item, &facts))
+        self.is_off(source).or_else(|| refusal(&policy, item, &facts))
     }
 
     /// Looks at each again and puts the question about those that may go, in
@@ -297,7 +310,7 @@ impl Cleaner {
         Around { known, git, watch }: Around<'_>,
         is_forever: bool,
     ) -> Result<Facts, String> {
-        if let Some(why) = self.is_off() {
+        if let Some(why) = self.is_off(source) {
             return Err(why);
         }
         if !is_fresh(item.listed, Timestamp::now(), LISTED_FOR) {

@@ -94,12 +94,12 @@ fn every_systems_list_holds_against_the_rules() {
 }
 
 #[test]
-fn a_system_that_nobody_agreed_to_has_only_dockers() {
+fn dockers_are_beside_the_tools_on_every_system() {
     let disk = Disk::default();
     disk.file("/h/.gradle/caches/x", 1);
     let caches = catalog(&disk, Path::new("/h"), &Wants { docker: true, ..wants(None) });
     assert_eq!(caches.iter().filter(|cache| cache.clean == Clean::Docker).count(), 4);
-    assert_eq!(caches.len() > 4, is_approved(Os::HERE));
+    assert!(caches.iter().any(|cache| matches!(cache.clean, Clean::Trash(_))));
 }
 
 #[test]

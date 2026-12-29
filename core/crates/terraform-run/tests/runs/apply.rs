@@ -192,11 +192,15 @@ impl Office {
         launcher.unwrap()
     }
 
-    /// Which process terraform is, as its launcher has written it down.
+    /// Which process terraform is, once its launcher has written it down: that may be a
+    /// moment after terraform runs.
     fn began(&self) -> ProcessId {
-        let mut names = self.names().into_iter();
-        let began = names.find(|name| name.ends_with(".began")).unwrap();
-        fs::read_to_string(self.kept().join(began)).unwrap().trim().parse().unwrap()
+        let read = || {
+            let began = self.names().into_iter().find(|name| name.ends_with(".began"))?;
+            fs::read_to_string(self.kept().join(began)).ok()?.trim().parse().ok()
+        };
+        eventually("it is written down which process terraform is", || read().is_some());
+        read().unwrap()
     }
 
     /// Its launcher alone, and not terraform.

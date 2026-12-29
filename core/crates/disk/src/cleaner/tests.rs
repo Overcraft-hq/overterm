@@ -149,15 +149,27 @@ fn a_row_says_at_once_why_it_isnt_offered() {
 }
 
 #[test]
-fn nothing_goes_where_nobody_agreed_to_it_yet() {
+fn folders_go_on_a_mac_alone_and_caches_everywhere() {
     for (os, is_on) in [(Os::Mac, true), (Os::Linux, false), (Os::Windows, false)] {
-        assert_eq!(is_approved(os), is_on);
+        assert_eq!(moves_folders(os), is_on);
     }
     let desk = Desk::new(shop());
-    let off =
-        Desk { cleaner: Cleaner { is_on: false, ..Cleaner::new(&desk.shop.platform) }, ..desk };
-    let why = off.why(off.listed("dist", Class::Build), &quiet);
-    assert!(why.contains("doesn’t clean up on"), "{why}");
+    let home = desk.known.home.clone();
+    std::fs::create_dir_all(home.join(".gradle/caches/8")).unwrap();
+    let cleaner = Cleaner { moves_folders: false, ..Cleaner::new(&desk.shop.platform) };
+    let desk = Desk { cleaner, ..desk };
+    let dist = || desk.listed("dist", Class::Build);
+    let why = desk.why(dist(), &quiet);
+    assert!(why.contains("folders stay"), "{why}");
+    let is_refused =
+        |is_forever| desk.cleaner.refusal(&dist(), &desk.source, &desk.known, is_forever).is_some();
+    assert!(is_refused(false) && is_refused(true));
+    let caches = desk.item(&home.join(".gradle/caches"), None);
+    let desk = Desk { source: Source::Caches, ..desk };
+    let outcome = desk.go(vec![caches], &quiet);
+    assert_eq!(outcome.gone, [home.join(".gradle/caches")], "{outcome:?}");
+    // By the list of the caches no folder of a checkout goes.
+    desk.why(desk.listed("dist", Class::Build), &quiet);
 }
 
 #[test]
@@ -257,7 +269,7 @@ fn swapped(at: Step) -> (Desk, PathBuf, Outcome) {
         }
     };
     let cleaner = Cleaner {
-        is_on: true,
+        moves_folders: true,
         meanwhile: Some(Box::new(meanwhile)),
         ..Cleaner::new(&desk.shop.platform)
     };

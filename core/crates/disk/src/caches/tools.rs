@@ -1,8 +1,6 @@
 //! Where each tool keeps its cache, as it does when nobody told it otherwise
-//! ([`Places`](super::Places) has the rest).
-//!
-//! The lists for Linux and Windows are a proposal: [`super::catalog`] doesn't
-//! use them until they are agreed to.
+//! ([`Places`](super::Places) has the rest). What is here is cleaned: the lists
+//! are agreed to with the owner, and so is each tool that is added.
 
 use super::places::TERRAFORM;
 use crate::system::Os;
