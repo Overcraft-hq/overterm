@@ -69,6 +69,11 @@ impl Column {
         }
         let home = Node::new("button").id("simulator.home").text("Home");
         nodes.push(if self.has_home() { home } else { home.state("disabled") });
+        for (at, file) in self.apns.iter().enumerate() {
+            let name =
+                file.file_name().map(|it| it.to_string_lossy().into_owned()).unwrap_or_default();
+            nodes.push(Node::new("row").id(&format!("simulator.push.{at}")).text(&name));
+        }
         if let Some(asking) = &self.asking {
             let mut node = Node::new("field").id("simulator.asking").text(asking.ask.title());
             if let Some(why) = &asking.why {
@@ -99,6 +104,11 @@ impl Column {
         if let Some(name) = id.strip_prefix("simulator.ask.") {
             let ask = crate::asks::Ask::ALL.into_iter().find(|it| it.name() == name)?;
             self.ask(ask, window, cx);
+            return Some(Ok(()));
+        }
+        if let Some(at) = id.strip_prefix("simulator.push.") {
+            let file = at.parse::<usize>().ok().and_then(|it| self.apns.get(it).cloned())?;
+            self.push(file, window, cx);
             return Some(Ok(()));
         }
         if let Some(name) = id.strip_prefix("simulator.setting.") {

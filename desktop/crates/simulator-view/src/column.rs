@@ -18,7 +18,7 @@ use overterm_simulator::geometry::{self, Layout, Point, Rect, Size};
 use overterm_simulator::hid::{self, Button, Direction, Touch};
 use overterm_simulator::list::{self, Device};
 use overterm_simulator::mirror::{self, Reached, Status};
-use overterm_simulator::setting::{self, ContentSize, Setting};
+use overterm_simulator::setting::{self, ContentSize, PrivacyAction, PrivacyService, Setting};
 use overterm_simulator::simctl;
 use overterm_simulator::verbs::Picture;
 use overterm_simulator_kit::{Frameworks, Input, Place, Screen, ScreenView};
@@ -63,6 +63,11 @@ pub(crate) struct Column {
     pub(crate) asking: Option<crate::asks::Asking>,
     /// The app launched or installed last: what Terminate offers.
     pub(crate) launched: Option<String>,
+    /// What waits on a bundle identifier typed: a push, a privacy change.
+    pub(crate) pending: Option<crate::asks::Pending>,
+    /// Where the tab in front is, and its checkout's `.apns` files.
+    front: Option<PathBuf>,
+    pub(crate) apns: Vec<PathBuf>,
     wishes: Rc<dyn Fn(&App) -> Wishes>,
     pub theme: ChromeTheme,
     pub focus: FocusHandle,
@@ -132,6 +137,9 @@ impl Column {
             reach,
             asking: None,
             launched: None,
+            pending: None,
+            front: None,
+            apns: Vec::new(),
             wishes,
             theme: ChromeTheme::default(),
             focus: cx.focus_handle(),
@@ -184,6 +192,7 @@ impl Column {
                     cx.background_executor().timer(LIST_EVERY).await;
                 }
             }));
+            self.find_apns(window, cx);
         } else {
             // Nothing read, nothing followed, while it isn't seen.
             self.reading = None;
@@ -191,6 +200,40 @@ impl Column {
             self.listed = false;
         }
         cx.notify();
+    }
+
+    /// Another tab came to the front: its checkout's `.apns` files, for Push.
+    pub(crate) fn look_at(
+        &mut self,
+        folder: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if folder != self.front {
+            self.front = folder;
+            self.apns.clear();
+            if self.is_shown {
+                self.find_apns(window, cx);
+            }
+        }
+    }
+
+    fn find_apns(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(folder) = self.front.clone() else { return };
+        let home = self.reach.home.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let found = cx
+                .background_spawn(async move {
+                    overterm_simulator::push::files(
+                        &folder,
+                        &home,
+                        overterm_simulator::push::Limits::default(),
+                    )
+                })
+                .await;
+            let _ = this.update(cx, |it, _| it.apns = found);
+        })
+        .detach();
     }
 
     fn listed(&mut self, devices: Vec<Device>, window: &mut Window, cx: &mut Context<Self>) {
@@ -640,6 +683,8 @@ impl Column {
                 .into()
             })
             .collect();
+        entries.push(self.push_entry(booted, cx));
+        entries.push(self.privacy_entry(booted, cx));
         entries.push(Entry::Line);
         entries.extend([
             item("Light Appearance", Setting::Appearance { dark: false }, booted),
@@ -657,6 +702,57 @@ impl Column {
             item("Erase…", Setting::Erase, !booted && self.shown_device().is_some()),
         ]);
         entries
+    }
+
+    /// Push ▸ the checkout's `.apns` files.
+    fn push_entry(&self, booted: bool, cx: &Context<Self>) -> Entry {
+        if self.apns.is_empty() {
+            return MenuItem::new("Push (no .apns file in this checkout)", |_, _| {})
+                .enabled(false)
+                .into();
+        }
+        let files = self
+            .apns
+            .iter()
+            .map(|file| {
+                let shown = self
+                    .front
+                    .as_ref()
+                    .and_then(|front| file.strip_prefix(front).ok())
+                    .unwrap_or(file)
+                    .to_string_lossy()
+                    .into_owned();
+                let (this, file) = (cx.weak_entity(), file.clone());
+                MenuItem::new(shown, move |window, cx| {
+                    let file = file.clone();
+                    let _ = this.update(cx, |it, cx| it.push(file, window, cx));
+                })
+                .into()
+            })
+            .collect();
+        MenuItem::open("Push", files).enabled(booted).into()
+    }
+
+    /// Privacy ▸ grant, revoke or reset ▸ a service.
+    fn privacy_entry(&self, booted: bool, cx: &Context<Self>) -> Entry {
+        let actions = PrivacyAction::ALL
+            .into_iter()
+            .map(|action| {
+                let services = PrivacyService::ALL
+                    .into_iter()
+                    .map(|service| {
+                        let this = cx.weak_entity();
+                        MenuItem::new(service.raw(), move |window, cx| {
+                            let _ =
+                                this.update(cx, |it, cx| it.privacy(action, service, window, cx));
+                        })
+                        .into()
+                    })
+                    .collect();
+                MenuItem::open(action.title(), services).into()
+            })
+            .collect();
+        MenuItem::open("Privacy", actions).enabled(booted).into()
     }
 
     fn open_menu(

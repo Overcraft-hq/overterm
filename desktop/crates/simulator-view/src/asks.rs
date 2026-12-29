@@ -12,7 +12,8 @@ use gpui::{
 use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_platform::process::Cancel;
 use overterm_simulator::list::Device;
-use overterm_simulator::setting::{self, Setting};
+use overterm_simulator::push;
+use overterm_simulator::setting::{self, PrivacyAction, PrivacyService, Setting};
 use overterm_simulator::simctl::{self, Failure};
 use overterm_simulator::verbs::{self, Verb};
 
@@ -26,6 +27,15 @@ pub(crate) enum Ask {
     Launch,
     Terminate,
     Location,
+    /// The app a push or a privacy change is for, where it names none.
+    Bundle,
+}
+
+/// What waits on a bundle identifier typed.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Pending {
+    Push(PathBuf),
+    Privacy(PrivacyAction, PrivacyService),
 }
 
 impl Ask {
@@ -39,6 +49,7 @@ impl Ask {
             Ask::Launch => "Launch App…",
             Ask::Terminate => "Terminate App…",
             Ask::Location => "Set Location…",
+            Ask::Bundle => "For which app?",
         }
     }
 
@@ -50,6 +61,7 @@ impl Ask {
             Ask::Launch => "launch",
             Ask::Terminate => "terminate",
             Ask::Location => "location",
+            Ask::Bundle => "bundle",
         }
     }
 
@@ -59,14 +71,30 @@ impl Ask {
                 "An address or a deep link: https://…, localhost:3000, myapp://orders/1"
             }
             Ask::Install => "An app built for the simulator: /path/to/Shop.app",
-            Ask::Launch | Ask::Terminate => "A bundle identifier: com.example.shop",
+            Ask::Launch | Ask::Terminate | Ask::Bundle => "A bundle identifier: com.example.shop",
             Ask::Location => "Latitude, longitude: 41.0082, 28.9784",
         }
     }
 
     /// What was typed, as what it runs; why not, where it can't be.
-    fn read(self, typed: &str) -> Result<Run, String> {
+    fn read(self, typed: &str, pending: Option<&Pending>) -> Result<Run, String> {
         match self {
+            Ask::Bundle => {
+                let bundle = setting::bundle_identifier(typed)
+                    .ok_or_else(|| "A bundle identifier looks like com.example.shop.".to_owned())?;
+                Ok(Run::Setting(match pending {
+                    Some(Pending::Push(file)) => Setting::Push {
+                        file: file.to_string_lossy().into_owned(),
+                        bundle: Some(bundle),
+                    },
+                    Some(Pending::Privacy(action, service)) => Setting::Privacy {
+                        action: *action,
+                        service: *service,
+                        bundle: Some(bundle),
+                    },
+                    None => return Err("Nothing waits on an app any more.".to_owned()),
+                }))
+            }
             Ask::OpenUrl => verbs::openable_url(typed)
                 .map(|url| Run::Verb(Verb::OpenUrl(url)))
                 .ok_or_else(|| "That isn't an address simctl can open.".to_owned()),
@@ -151,7 +179,7 @@ impl Column {
         let device = self.shown_device().filter(|it| it.is_booted).cloned();
         let Some(asking) = &mut self.asking else { return };
         let typed = asking.field.read(cx).text().to_owned();
-        let run = match asking.ask.read(&typed) {
+        let run = match asking.ask.read(&typed, self.pending.as_ref()) {
             Ok(run) => run,
             Err(why) => {
                 asking.why = Some(why);
@@ -165,6 +193,7 @@ impl Column {
             return;
         };
         self.asking = None;
+        self.pending = None;
         window.focus(&self.focus, cx);
         self.run_asked(run, device, window, cx);
         cx.notify();
@@ -214,6 +243,43 @@ impl Column {
             });
         })
         .detach();
+    }
+
+    /// A `.apns` file of the checkout pushed: read first, its own app or the
+    /// one asked for.
+    pub(crate) fn push(&mut self, file: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let read = std::fs::read(&file).map_err(|error| error.to_string());
+        let name = file.file_name().map(|it| it.to_string_lossy().into_owned()).unwrap_or_default();
+        match read.map(|data| push::target_bundle(&data)) {
+            Err(error) => self.note = Some(format!("Couldn't read {name}: {error}")),
+            Ok(Err(problem)) => self.note = Some(format!("{name} {}", problem.said())),
+            Ok(Ok(Some(_))) => {
+                let setting =
+                    Setting::Push { file: file.to_string_lossy().into_owned(), bundle: None };
+                self.apply(setting, window, cx);
+            }
+            Ok(Ok(None)) => {
+                self.pending = Some(Pending::Push(file));
+                self.ask(Ask::Bundle, window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// A privacy change: for one app, asked for where the action needs one.
+    pub(crate) fn privacy(
+        &mut self,
+        action: PrivacyAction,
+        service: PrivacyService,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if action.needs_bundle() {
+            self.pending = Some(Pending::Privacy(action, service));
+            self.ask(Ask::Bundle, window, cx);
+        } else {
+            self.apply(Setting::Privacy { action, service, bundle: None }, window, cx);
+        }
     }
 
     pub(crate) fn asking_row(&self) -> Option<impl IntoElement + use<>> {
@@ -283,20 +349,24 @@ mod tests {
 
     #[test]
     fn what_is_typed_is_checked_before_it_is_an_argument() {
-        let open = Ask::OpenUrl.read("localhost:3000").ok();
+        let push = Pending::Push(PathBuf::from("/w/order.apns"));
+        let bundled = Ask::Bundle.read("com.example.shop", Some(&push)).ok();
+        assert!(matches!(bundled, Some(Run::Setting(Setting::Push { bundle: Some(_), .. }))));
+        assert!(Ask::Bundle.read("com.example.shop", None).is_err());
+        let open = Ask::OpenUrl.read("localhost:3000", None).ok();
         assert!(
             matches!(open, Some(Run::Verb(Verb::OpenUrl(url))) if url == "http://localhost:3000")
         );
-        assert!(Ask::OpenUrl.read("not an address").is_err());
-        assert!(Ask::Launch.read("-rf /").is_err());
+        assert!(Ask::OpenUrl.read("not an address", None).is_err());
+        assert!(Ask::Launch.read("-rf /", None).is_err());
         assert!(matches!(
-            Ask::Terminate.read(" com.example.shop "),
+            Ask::Terminate.read(" com.example.shop ", None),
             Ok(Run::Verb(Verb::Terminate(_)))
         ));
-        assert!(Ask::Install.read("Shop.app").is_err(), "a whole path");
-        assert!(Ask::Location.read("91, 0").is_err());
+        assert!(Ask::Install.read("Shop.app", None).is_err(), "a whole path");
+        assert!(Ask::Location.read("91, 0", None).is_err());
         assert!(matches!(
-            Ask::Location.read("41.0082, 28.9784"),
+            Ask::Location.read("41.0082, 28.9784", None),
             Ok(Run::Setting(Setting::Location { .. }))
         ));
     }
