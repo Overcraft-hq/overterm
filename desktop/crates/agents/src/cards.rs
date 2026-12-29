@@ -45,6 +45,8 @@ pub enum Shows {
     Activity(TabId),
     /// What the tab's agents left running.
     LeftBehind(TabId),
+    /// What came of its agent's session, saved as a note.
+    Session(TabId),
 }
 
 /// The app's part: what it alone knows of its terminals.
@@ -56,6 +58,8 @@ pub trait Source: 'static {
     fn left_behind(&self, tab: TabId, cx: &App) -> usize;
     /// Whether there is a page that shows what runs.
     fn has_activity(&self, cx: &App) -> bool;
+    /// Whether there are notes to save a session to.
+    fn has_notes(&self, cx: &App) -> bool;
     fn shows(&self, what: Shows, window: &mut Window, cx: &mut App);
 }
 
@@ -485,6 +489,10 @@ impl Cards {
     /// Of this repository's: they are on the page's other view.
     pub fn tasks_without_tab(&self, cx: &App) -> usize {
         self.known.read(cx).without_tab()
+    }
+
+    pub fn has_notes(&self, cx: &App) -> bool {
+        self.source.has_notes(cx)
     }
 
     pub fn has_activity(&self, cx: &App) -> bool {

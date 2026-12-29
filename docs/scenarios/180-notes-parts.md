@@ -5,7 +5,7 @@ scenarios as they word it. This one says of each part how the Rust app stands to
 reading both: a line for what is asked together, and the test that holds it. How the lists here
 are read: [README](README.md).
 
-Lines: there 53 · there otherwise 5 · missing 4 · not yet 0 · left out 0 · dropped 0
+Lines: there 53 · there otherwise 6 · missing 3 · not yet 0 · left out 0 · dropped 0
 
 | Here | Means |
 |---|---|
@@ -113,7 +113,7 @@ that the rule is written and tested in `overterm-notes`, and that nothing in the
 |  | there | its mark with the open tasks on a worktree’s row, on the strip and in the pull request’s pane | `notes-view src/tests/branches.rs::the_strip_says_that_the_branch_has_a_note`, `notes-view src/tests/branches.rs::the_first_note_of_a_branch_is_known_as_it_is_made`, `overgit src/tests.rs::a_worktree_says_that_its_branch_has_a_note`, `pullrequests src/tests.rs::the_branchs_note_stands_over_its_pull_request`; a right click on the strip’s button doesn’t offer to hide it yet, as on none there |
 |  | there | New Task offers it as the brief | `notes-view src/tests/branches.rs::a_branchs_note_has_a_brief`, `tasks src/tests.rs::the_branchs_note_is_offered_as_what_to_do`, `app src/tasks/tests.rs::the_sheet_offers_what_the_branchs_note_says` |
 | A pull request's note | missing | Review Note for This Pull Request, and Post Review Note as a Comment…, asked with its text | the core has both: `notes tests/made.rs::a_pull_request_has_a_note`, `notes tests/made.rs::a_post_is_the_note_without_its_properties`, `notes tests/made.rs::a_pull_requests_link_says_where_a_post_goes` |
-| A session's note | missing | Save Session to Note: the task, commits, files and cost, linked from the branch's note | neither the text nor the command is here |
+| A session's note | there otherwise | Save Session to Note: the task, commits, files and cost, linked from the branch's note | `notes tests/made.rs::a_session_is_a_note_of_what_was_asked_and_done`, `notes tests/made.rs::a_branchs_note_lists_its_sessions`, `notes-view src/tests/branches.rs::a_session_is_saved_beside_its_branchs_note`, `app src/tasks/tests/saved.rs::a_tasks_session_is_saved_as_a_note`; how long the session took isn't said, and the pull request only where the task has it |
 | A note's history | there | its last commits as a review, where the vault is in git | `notes-view src/tests/about.rs::a_notes_history_is_its_last_commits` |
 
 ## Agents

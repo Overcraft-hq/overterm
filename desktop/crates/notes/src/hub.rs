@@ -138,6 +138,11 @@ impl Notes {
         self.wishes.is_on
     }
 
+    /// Whether they are on and a vault is chosen.
+    pub fn has_vault(&self) -> bool {
+        self.vault().is_some()
+    }
+
     pub(crate) fn kept(&self) -> Kept {
         Kept::new(&self.platform.folders().path(Folder::Support).join(CHANGES))
     }

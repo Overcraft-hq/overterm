@@ -28,6 +28,7 @@
 //! | `quick` | the field a quick line is typed in |
 //! | `quick_look` | a Mac's own preview of the selected line |
 //! | `keeping` | what is put into a note from elsewhere in the window; a tab's branch note |
+//! | `session` | what an agent's session came to, as a note |
 //! | `graph` | the graph at the right: what of the vault is in it, what is looked for |
 //! | `graph_view` | it drawn, and the pointer in it |
 //! | `about` | an agent asked about the note in front, git for its history, and the system to print it |
@@ -64,6 +65,7 @@ mod remote;
 mod render;
 mod rows;
 mod serve;
+mod session;
 mod sheet;
 mod sides;
 #[cfg(test)]
@@ -80,12 +82,14 @@ pub use hub::{Ground, Notes, Wishes};
 pub use inside::{Inside, Line, Listed};
 pub use links::{Goes, line_of};
 pub use offers::{Offered, Offers, Row};
+pub use overterm_notes::session::{Cost, Session};
 pub use panel::{
     ChangesOpen, NOTES, NotesPanel, OpenFiles, OpensAt, Pictures, Prints, ReadsFront, TurnsLive,
     Written,
 };
 pub use reader::{Reader, ReaderEvent};
 pub use render::Look as ReaderLook;
+pub use session::Told;
 
 /// Whether a drawing can be laid in the window on this system.
 pub const fn can_draw() -> bool {

@@ -72,7 +72,9 @@ impl Workspace {
             it.open_info(id, window, cx);
         });
         entries.push(info.into());
-        entries.extend(self.host.tab_lines(id, cx).into_iter().map(Entry::from));
+        entries.extend(
+            self.host.tab_lines(id, &self.terminals_in(tab), cx).into_iter().map(Entry::from),
+        );
         let is_suspended = self.is_suspended(tab);
         let suspend = self.line_for::<SuspendTab>(is_suspended, cx, move |it, window, cx| {
             if is_suspended { it.resume(id, window, cx) } else { it.suspend(id, window, cx) }

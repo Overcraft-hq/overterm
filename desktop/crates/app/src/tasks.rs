@@ -91,6 +91,11 @@ impl Began {
         with(&mut files)
     }
 
+    /// The task whose worktree a folder is in.
+    pub fn around(&self, folder: &Path) -> Option<Task> {
+        self.files(|it| it.tasks.around(folder).cloned())
+    }
+
     /// Changes a repository's presets. Those there are then, or why it isn't written.
     fn presets(
         &self,

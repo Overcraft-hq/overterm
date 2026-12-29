@@ -1,10 +1,15 @@
 //! The note of the branch in front, said by the window whichever panel it shows.
 
-use gpui::{Modifiers, TestAppContext};
+use std::path::Path;
+use std::rc::Rc;
+
+use gpui::{App, Modifiers, TestAppContext};
+use overterm_notes::session::{Cost, Session};
 use overterm_window::Checkout;
 
 use super::stage::{Stage, put, stage, unchosen, wishes};
-use crate::hub::Wishes;
+use crate::hub::{Notes, Wishes};
+use crate::session::Told;
 
 const NOTE: &str = "Branches/shop/fix-tax.md";
 
@@ -105,4 +110,72 @@ fn a_branchs_note_has_a_brief(cx: &mut TestAppContext) {
     assert_eq!(brief("fix/tax").as_deref(), Some("Round half up."));
     assert_eq!(brief("empty"), None);
     assert_eq!(brief("other"), None);
+}
+
+/// Always a note of its own, with a line in the branch's note: in its file, or in its text
+/// where it is open.
+#[gpui::test]
+fn a_session_is_saved_beside_its_branchs_note(cx: &mut TestAppContext) {
+    let mut stage = stage(cx, &[(NOTE, "# fix/tax\n\n## Log\n")]);
+    let shop = tempfile::tempdir().unwrap();
+    put(shop.path(), "shop/a.rs", "one\n");
+    let top = shop.path().join("shop");
+    stage.git(&top, &["init", "--quiet", "--initial-branch=main"]);
+    stage.git(&top, &["add", "."]);
+    stage.git(&top, &["commit", "--quiet", "-m", "First"]);
+    stage.git(&top, &["switch", "--quiet", "-c", "fix/tax"]);
+    put(&top, "a.rs", "one\ntwo\n");
+    stage.git(&top, &["commit", "--quiet", "-am", "Round half up"]);
+    put(&top, "new.rs", "");
+    let token = format!("ghp_{}", "a1B2".repeat(9));
+    let saves = |stage: &mut Stage| {
+        let session = Session {
+            task: format!("Fix the tax\nwith {token}"),
+            agent: Some("Claude Code".into()),
+            cost: Cost::NotFound,
+            ..Session::default()
+        };
+        let told = Told { folder: top.clone(), base: None, session };
+        let (hub, open) = (stage.hub.clone(), stage.open.clone());
+        let changes = Rc::new(move |file: &Path, change: &dyn Fn(&str) -> String, _: &mut App| {
+            let mut open = open.borrow_mut();
+            let Some(text) = open.get_mut(file) else { return false };
+            *text = change(text);
+            true
+        });
+        let saved = stage.cx.update(|_, cx| Notes::save_session(&hub, told, changes, cx));
+        stage.cx.foreground_executor().block_test(saved).unwrap()
+    };
+    let file = saves(&mut stage);
+    let path = file.strip_prefix(
+        stage.hub.read_with(&stage.cx, |it, cx| it.vault().unwrap().read(cx).root().to_owned()),
+    );
+    let path = path.unwrap().to_string_lossy().replace('\\', "/");
+    assert!(path.starts_with("Sessions/shop/fix-tax "), "{path}");
+    let text = stage.says(&path);
+    for line in [
+        "# Fix the tax",
+        "Branch [[Branches/shop/fix-tax|fix/tax]] from `main`",
+        "2 files · +1 −0 against `main`, uncommitted changes included",
+        "- `new.rs` (new, not committed)",
+    ] {
+        assert!(text.lines().any(|it| it == line), "{line}\n{text}");
+    }
+    assert!(text.contains(" Round half up\n") && !text.contains(&token), "{text}");
+    let note = stage.says(NOTE);
+    assert!(
+        note.starts_with("# fix/tax\n\n## Log\n\n## Sessions\n\n- [[Sessions/shop/fix-tax "),
+        "{note}"
+    );
+    assert!(note.ends_with("]] — Claude Code · 1 commit · 2 files\n"), "{note}");
+
+    // Open, with something that isn't saved.
+    let root = file.ancestors().nth(3).unwrap();
+    stage.open.borrow_mut().insert(root.join(NOTE), "mine\n".into());
+    let other = saves(&mut stage);
+    assert_ne!(other, file);
+    assert!(file.exists() && other.exists());
+    assert_eq!(stage.says(NOTE), note);
+    let open = stage.open.borrow()[&root.join(NOTE)].clone();
+    assert!(open.starts_with("mine\n\n## Sessions\n\n- [["), "{open}");
 }

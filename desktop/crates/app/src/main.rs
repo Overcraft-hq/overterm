@@ -39,6 +39,7 @@ mod prompts;
 mod records;
 mod runnables;
 mod session;
+mod sessions;
 mod settings;
 mod taking;
 mod tasks;

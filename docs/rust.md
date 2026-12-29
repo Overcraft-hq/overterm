@@ -3376,6 +3376,11 @@ temporary folder. No test and no measurement opens a person's vault.
 - **New Task offers what the branch's note says** (`Notes::brief`): what is under its heading
   “Brief”, or all of it without its title, once a branch is typed that has a note. It is put
   into the text only as the person presses for it, to be edited before it is sent.
+- **Save Session to Note** (`overterm_notes::session`, the view's `session`, the app's
+  `sessions`): a tab's menu, its agent's card and ⌘K write what was asked, the branch's commits
+  and changed files, and the agent's own log's cost to a new note under `Sessions`, with a line
+  in the branch's note. Nothing a terminal printed is in it, and tokens are masked. What git or
+  the log doesn't say is said to be unknown, never nothing.
 - **An agent is asked about the note in front** (`about.rs`) as about anything else, by
   `Workspace::ask_agent`: its text as it is open, or what is selected of it, under the
   vault's path of it. The sheet shows all that would go before it does, what looks like a

@@ -207,6 +207,7 @@ impl Host for Editing {
         let front = workspace.front_item().cloned();
         let document = front.as_ref().and_then(document_of);
         extra.extend(document.as_ref().and_then(|it| crate::noted::run_row(it, cx)));
+        extra.extend(crate::sessions::row(self, workspace, cx));
         let templates = document.and_then(|it| crate::noted::template_rows(&it, cx));
         let reading = std::iter::once(themes).chain(templates).collect();
         let front = front.map(|it| it.file(cx));
@@ -647,11 +648,25 @@ impl Host for Editing {
         Some(info.into())
     }
 
-    fn tab_lines(&self, tab: TabId, _: &App) -> Vec<MenuItem> {
+    fn tab_lines(
+        &self,
+        tab: TabId,
+        terminals: &[&Entity<TerminalPane>],
+        cx: &App,
+    ) -> Vec<MenuItem> {
         let link = Link::Tab(overterm_activity::context::TabId(tab.number()));
-        vec![MenuItem::new("Show in Activity", move |window, cx| {
+        let mut lines = vec![MenuItem::new("Show in Activity", move |window, cx| {
             overterm_activity_page::show(link, window, cx);
-        })]
+        })];
+        let agents = self.agents.read(cx);
+        let has_agent = terminals.iter().any(|it| agents.saved(it).is_some());
+        if has_agent && self.notes.read(cx).is_on() {
+            let editing = self.clone();
+            lines.push(MenuItem::new(crate::sessions::NAME, move |_, cx| {
+                crate::sessions::save(&editing, tab, cx);
+            }));
+        }
+        lines
     }
 
     fn menus(&self) -> Vec<gpui::Menu> {
@@ -735,9 +750,14 @@ impl overterm_agents_view::Source for Glance {
         self.0.settings.read(cx).activity().is_on
     }
 
+    fn has_notes(&self, cx: &App) -> bool {
+        self.0.notes.read(cx).is_on()
+    }
+
     fn shows(&self, what: Shows, window: &mut Window, cx: &mut App) {
         let id = |tab: TabId| overterm_activity::context::TabId(tab.number());
         let link = match what {
+            Shows::Session(tab) => return crate::sessions::save(&self.0, tab, cx),
             Shows::Activity(tab) => Link::Tab(id(tab)),
             Shows::LeftBehind(tab) => Link::LeftBehind(id(tab)),
         };
@@ -1334,7 +1354,7 @@ pub fn checkouts(cx: &App) -> Vec<PathBuf> {
 
 /// Changes the text of a file as an edit of it where it is open, in whatever window:
 /// each that has changes not saved, or else one. False when it is open in none.
-fn change_open(file: &Path, change: &dyn Fn(&str) -> String, cx: &mut App) -> bool {
+pub fn change_open(file: &Path, change: &dyn Fn(&str) -> String, cx: &mut App) -> bool {
     let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
     let file = real(file);
     let mut open = Vec::new();

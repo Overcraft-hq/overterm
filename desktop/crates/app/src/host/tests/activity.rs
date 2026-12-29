@@ -54,7 +54,7 @@ fn it_is_led_to(cx: &mut TestAppContext) {
     let editing = cx.update(Editing::isolated);
     let window = open_of(&editing, file, cx);
     let tab = window.update(cx, |it, _, _| it.tabs().selected_id().unwrap()).unwrap();
-    assert_eq!(cx.update(|cx| editing.tab_lines(tab, cx).len()), 1);
+    assert_eq!(cx.update(|cx| editing.tab_lines(tab, &[], cx).len()), 1);
     let is_there = |cx: &mut TestAppContext| {
         let shown = |it: &mut Workspace, _: &mut Window, _: &mut Context<Workspace>| {
             it.shown_page().map(|it| it.about().id)
