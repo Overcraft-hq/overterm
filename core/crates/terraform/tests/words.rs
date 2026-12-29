@@ -6,7 +6,7 @@ use std::fs;
 
 use common::*;
 use jiff::ZonedDateTime;
-use overterm_terraform::agent::{Doing, Failure, Titled, failure, summary};
+use overterm_terraform::agent::{Doing, Failure, Fate, Titled, failure, summary};
 use overterm_terraform::cause::Chains;
 use overterm_terraform::diagnostic::{Diagnostic, Validation};
 use overterm_terraform::disk::Checkout;
@@ -53,6 +53,16 @@ fn a_summary_has_what_goes_and_the_counts_of_the_rest() {
 
 /// Of a root with a lock file, in a checkout of its own.
 fn told(diagnostics: &[Diagnostic], log: &[String], judged: &Judged) -> String {
+    told_of(Doing::Init, diagnostics, &[], log, judged)
+}
+
+fn told_of(
+    doing: Doing,
+    diagnostics: &[Diagnostic],
+    facts: &[String],
+    log: &[String],
+    judged: &Judged,
+) -> String {
     let desk = tempfile::tempdir().unwrap();
     let root = desk.path().join("acme/live");
     fs::create_dir_all(&root).unwrap();
@@ -64,7 +74,7 @@ fn told(diagnostics: &[Diagnostic], log: &[String], judged: &Judged) -> String {
     fs::write(root.join(".terraform.lock.hcl"), (0..22).map(provider).collect::<String>()).unwrap();
     let checkout = Checkout::open(&desk.path().join("acme"), &desk.path().join("home")).unwrap();
     let told = failure(&Failure {
-        doing: Doing::Init,
+        doing,
         path: "live",
         root: &checkout.root("live").unwrap(),
         judged,
@@ -73,6 +83,7 @@ fn told(diagnostics: &[Diagnostic], log: &[String], judged: &Judged) -> String {
         why: None,
         diagnostics,
         lock: None,
+        facts,
         log,
         now: now(),
     });
@@ -109,4 +120,38 @@ fn an_agent_is_told_why_masked_and_with_an_end() {
     assert!(said.lines().all(|it| it.chars().count() < 1_600), "{said}");
     assert!(!said.contains('\u{1b}'));
     assert_kept_back(&said, &SECRETS);
+}
+
+#[test]
+fn of_an_apply_only_an_explanation_is_asked_for() {
+    let wrong = json!({ "format_version": "1.0", "valid": false, "diagnostics": [{
+        "severity": "error", "summary": "creating the disk",
+        "detail": "password = \"acme-hunter2-SECRET\"", "address": "acme_disk.a" }] });
+    let mut wrong = Validation::read(wrong.to_string().as_bytes()).unwrap().diagnostics;
+    wrong[0].address = Some("acme_disk.a".to_owned());
+    let facts = ["Failed: acme_disk.a.\u{1b}[31m".to_owned()];
+    let of = |fate| {
+        let log = ["token: acme-hunter2-SECRET".to_owned()];
+        let said = told_of(Doing::Apply(fate), &wrong, &facts, &log, &Judged::not_read());
+        for word in ["Only explain it to me.", "don't apply anything again", "Failed: acme_disk.a."]
+        {
+            assert!(said.contains(word), "{word}: {said}");
+        }
+        assert!(said.contains("Error: creating the disk [acme_disk.a]"), "{said}");
+        assert!(!said.contains("You may edit") && !said.contains('\u{1b}'), "{said}");
+        assert_kept_back(&said, &SECRETS);
+        said
+    };
+    assert!(of(Fate::Failed).contains("A part of it may have been applied."));
+    assert!(of(Fate::NeverBegan).contains("it has applied nothing"));
+    let not_known = of(Fate::NotKnown);
+    assert!(
+        not_known.starts_with("How a terraform apply in live ended isn't known"),
+        "{not_known}"
+    );
+    assert!(!not_known.contains("failed in"), "nobody knows that: {not_known}");
+
+    let test = told_of(Doing::Test, &wrong, &[], &[], &Judged::not_read());
+    assert!(test.starts_with("terraform test fails in live."), "{test}");
+    assert!(test.contains("Don't run init, plan, test or apply"));
 }

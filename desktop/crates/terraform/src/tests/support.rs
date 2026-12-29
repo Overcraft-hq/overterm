@@ -17,14 +17,16 @@ use overterm_platform::process::warden::Guard;
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_terraform::marked::{Marked, Set};
+use overterm_terraform::opens::Opens;
 use overterm_terraform::running::Running;
 use overterm_terraform_run::Runs;
 use overterm_terraform_run::session::Session;
 use overterm_window::{Host, Item, Panel, Takes, Workspace};
 
+use crate::every_page::EveryPage;
 use crate::panel::RootsPanel;
 use crate::plan::PlanView;
-use crate::{Around, Known, Plans, ROOTS, Roots, Terraform};
+use crate::{Around, EveryRoot, Known, Plans, ROOTS, Roots, Terraform};
 
 const STAND_IN: &str = "overterm-terraform-stand-in";
 pub const SECRET: &str = "acme-hunter2";
@@ -98,6 +100,7 @@ pub type Typed = Rc<RefCell<Vec<(PathBuf, String)>>>;
 pub struct Asked {
     pub opened: Rc<RefCell<Vec<(PathBuf, usize)>>>,
     pub told: Rc<RefCell<Vec<Brief>>>,
+    pub led: Rc<RefCell<Vec<Opens>>>,
 }
 
 impl Around for Asked {
@@ -111,6 +114,14 @@ impl Around for Asked {
     ) {
         self.opened.borrow_mut().push((file.to_owned(), line));
     }
+
+    fn has(&self, _: &Opens, _: &App) -> bool {
+        true
+    }
+
+    fn go_to(&self, _: &mut Workspace, opens: &Opens, _: &mut Window, _: &mut Context<Workspace>) {
+        self.led.borrow_mut().push(opens.clone());
+    }
 }
 
 pub struct Scripted {
@@ -123,7 +134,7 @@ pub struct Scripted {
 }
 
 /// Those of the window, once it is made.
-pub type Views = Rc<RefCell<Option<(Entity<RootsPanel>, Entity<PlanView>)>>>;
+pub type Views = Rc<RefCell<Option<(Entity<RootsPanel>, Entity<PlanView>, Entity<EveryPage>)>>>;
 
 impl Host for Scripted {
     fn open_with(&self, _: Takes, _: &Workspace, _: &mut App) {}
@@ -151,7 +162,7 @@ impl Host for Scripted {
         unreachable!("no file is opened here")
     }
 
-    fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
+    fn panels(&self, window: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let plans = Plans::new(&self.app, Rc::new(self.asked.clone()), cx);
         let typed = self.typed.clone();
         let type_in = Rc::new(
@@ -160,9 +171,9 @@ impl Host for Scripted {
             },
         );
         let roots = Roots::new(&self.app, &plans, &self.platform, type_in, cx);
-        let of = roots.view().downcast().ok().zip(plans.view().downcast().ok());
-        *self.views.borrow_mut() = of;
-        vec![Rc::new(roots), Rc::new(plans)]
+        let every = EveryRoot::new(&self.app, &roots, window, cx);
+        *self.views.borrow_mut() = Some((roots.0.clone(), plans.0.clone(), every.0.clone()));
+        vec![Rc::new(roots), Rc::new(plans), Rc::new(every)]
     }
 
     fn perform(&self, _: &Action, _: &Workspace, _: &mut App) {}
@@ -269,6 +280,7 @@ pub struct Stage {
     pub window: Entity<Workspace>,
     pub roots: Entity<RootsPanel>,
     pub plans: Entity<PlanView>,
+    pub every: Entity<EveryPage>,
     pub typed: Typed,
     pub asked: Asked,
 }
@@ -307,8 +319,8 @@ pub fn stage(cx: &mut TestAppContext, desk: Desk, marked: Option<Marked>) -> Sta
         });
     });
     cx.run_until_parked();
-    let (roots, plans) = views.take().unwrap();
-    Stage { cx, desk, app, window, roots, plans, typed, asked }
+    let (roots, plans, every) = views.take().unwrap();
+    Stage { cx, desk, app, window, roots, plans, every, typed, asked }
 }
 
 impl Stage {

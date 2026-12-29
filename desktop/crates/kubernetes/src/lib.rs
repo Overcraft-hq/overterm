@@ -28,7 +28,7 @@ mod terminal;
 mod view;
 
 pub use clusters::{Clusters, Opener, Options};
-pub use panel::{KUBERNETES, Kubernetes, Typed, Types};
+pub use panel::{Finds, KUBERNETES, Known, Kubernetes, Typed, Types, show_cluster};
 
 #[cfg(test)]
 mod tests;

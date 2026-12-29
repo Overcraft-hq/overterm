@@ -12,8 +12,6 @@ use overterm_activity::process::Id;
 use overterm_activity::signal::{Aim, Answer, Signal};
 use overterm_activity::signals::Signals;
 use overterm_activity::system::{self, System};
-use overterm_activity::table::Table;
-use overterm_activity::terraform::running;
 use overterm_platform::checkout_of;
 use overterm_platform::process::ProcessId;
 use overterm_terraform::closing::{
@@ -22,6 +20,7 @@ use overterm_terraform::closing::{
 use overterm_window::{Closes, Going, Losing, Losses, Then, ends_with_the_app, would_lose};
 
 use super::Terraforms;
+use super::writes::below;
 use crate::panes::Panes;
 
 /// How often one that was interrupted is looked at.
@@ -152,25 +151,14 @@ fn writes(system: &Arc<dyn System>, roots: &[(ProcessId, String)], home: &Path) 
     if roots.is_empty() {
         return Vec::new();
     }
-    let own = running(system).map(|it| it.own).unwrap_or_default();
-    let own: Vec<_> = own.into_iter().filter(|it| it.command.is_write()).collect();
-    if own.is_empty() {
-        return Vec::new();
-    }
-    let table = system.processes().unwrap_or_default().into_iter().map(|it| it.process);
-    let table = Table::new(table.collect());
-    let write = |it: overterm_terraform::running::Process| {
-        let id = table.with_pid(it.number)?.id;
-        let is_below = |root: &ProcessId| {
-            root.pid() == id.pid
-                || table.with_pid(root.pid()).is_some_and(|root| table.descends(id, root.id))
-        };
-        let (_, title) = roots.iter().find(|(root, _)| is_below(root))?;
+    let shells: Vec<_> = roots.iter().map(|it| it.0).collect();
+    let write = |(id, it, root): (Id, overterm_terraform::running::Process, Option<usize>)| {
+        let (_, title) = &roots[root?];
         let root = it.folder.map(|folder| called(&folder, home));
         let says = InPane { command: it.command, root, place: title.clone() };
         Some(Write { aim: Aim::new(id, system.identity(id).path), says })
     };
-    own.into_iter().filter_map(write).collect()
+    below(system, &shells).0.into_iter().filter_map(write).collect()
 }
 
 /// `envs/prod`, or the checkout's own name at its top.
@@ -233,4 +221,4 @@ fn lives(id: Id) -> bool {
 }
 
 #[cfg(all(test, unix))]
-mod tests;
+pub(super) mod tests;

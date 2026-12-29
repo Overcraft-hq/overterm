@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use gpui::{App, AppContext as _, Context, Entity, MenuItem, Subscription, Task};
+use jiff::Timestamp;
 use overterm_activity::meters::Pressure;
 use overterm_activity::sampler::Want;
 use overterm_activity::snapshot::{Demand, Level};
@@ -25,6 +26,7 @@ use overterm_layout::{
 };
 use overterm_menu_bar::{Heard, Item};
 use overterm_platform::{Folder, Platform};
+use overterm_usage_view::Usage;
 use overterm_window::commands::NewWindow;
 use overterm_window::{ShowPanel, Workspace, go_to_tab, wanted, windows};
 
@@ -106,6 +108,7 @@ impl Glance {
         platform: &Platform,
         settings: &Entity<Settings>,
         readings: &Entity<Readings>,
+        usage: &Entity<Usage>,
         cx: &mut App,
     ) -> Entity<Self> {
         let is_isolated = platform.is_isolated();
@@ -116,7 +119,9 @@ impl Glance {
                 Some(Box::new(item) as Box<dyn Bar>)
             })
         };
-        Self::with(make, settings, home, readings.clone(), cx)
+        let this = Self::with(make, settings, home, readings.clone(), cx);
+        this.update(cx, |this, cx| this.follows(usage, cx));
+        this
     }
 
     fn with(
@@ -185,6 +190,18 @@ impl Glance {
         cx.defer(move |cx| {
             let _ = this.update(cx, |this, cx| this.look(cx));
         });
+    }
+
+    /// What is left of the agents' limits, each time that it is read.
+    fn follows(&mut self, usage: &Entity<Usage>, cx: &mut Context<Self>) {
+        let following = cx.observe(usage, |this, usage, cx| {
+            let limits = crate::usage::limits(usage.read(cx), Timestamp::now());
+            if this.known.limits != limits {
+                this.known.limits = limits;
+                this.show(cx);
+            }
+        });
+        following.detach();
     }
 
     fn look(&mut self, cx: &mut Context<Self>) {

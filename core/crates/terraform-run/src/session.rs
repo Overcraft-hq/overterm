@@ -4,7 +4,7 @@
 use std::collections::{BTreeSet, HashSet, VecDeque};
 use std::ffi::OsString;
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
@@ -28,6 +28,7 @@ use overterm_terraform::testing::Reach;
 use crate::apply::{ApplyRun, Old, OnFound};
 use crate::ask::{Ask, Patience, Scope};
 use crate::basis::{Basis, Ground};
+use crate::elsewhere::{Write, Written};
 use crate::ending::{Holds, Stopper};
 use crate::environment::Purpose;
 use crate::heard::Told;
@@ -85,20 +86,6 @@ pub(crate) struct All {
     inits: Vec<InitRun>,
     tests: Vec<TestRun>,
     states: Vec<(Place, Instant, Arc<Contents>)>,
-}
-
-/// A state that was written: the last time.
-struct Write {
-    place: Place,
-    state: Option<Shared>,
-    at: usize,
-}
-
-impl Write {
-    /// The same root and workspace, or the same state by whichever root.
-    fn is_of(&self, plan: &PlanRun) -> bool {
-        self.place == *plan.place() || self.state.as_ref() == Some(&plan.0.before.state)
-    }
 }
 
 /// What a person has read of a state.
@@ -348,7 +335,7 @@ impl Session {
 
     /// Whether the state at `place` was written since that.
     pub fn was_written(&self, place: &Place, since: usize) -> bool {
-        self.all().writes.iter().any(|it| it.place == *place && it.at > since)
+        self.all().writes.iter().any(|it| it.at > since && it.what.is_of(place, None))
     }
 
     /// What a person has just read of the state at `place`, begun at `since` of the
@@ -380,23 +367,35 @@ impl Session {
         self.wrote(place, identity.cloned().map(Shared::State));
     }
 
+    /// The same of a state that nobody can name, in the checkout at `top`: every plan there is
+    /// old, whichever root it is of.
+    pub fn checkout_was_written(&self, top: &Path) {
+        self.has(Written::Some(top.to_owned()));
+    }
+
     pub(crate) fn wrote(&self, place: &Place, state: Option<Shared>) {
+        self.has(Written::One(place.clone(), state));
+    }
+
+    fn has(&self, what: Written) {
         let mut all = self.all();
-        all.states.retain(|(one, ..)| one != place);
+        all.states.retain(|(one, ..)| !what.is_of(one, None));
         all.clock += 1;
-        let write = Write { place: place.clone(), state, at: all.clock };
+        let write = Write { what, at: all.clock };
         // Whoever still waits is told before its turn comes.
         let waits = |plan: &&PlanRun| matches!(*plan.0.now.lock(), PlanNow::Waiting(_));
-        for plan in all.plans.iter().filter(|plan| write.is_of(plan)).filter(waits) {
+        let is_of = |plan: &&PlanRun| write.what.is_of(plan.place(), Some(&plan.0.before.state));
+        for plan in all.plans.iter().filter(is_of).filter(waits) {
             plan.0.was_overtaken.store(true, Ordering::Release);
         }
-        all.writes.retain(|one| (&one.place, &one.state) != (&write.place, &write.state));
+        all.writes.retain(|one| one.what != write.what);
         all.writes.push(write);
     }
 
     /// Whether its state was written since it was begun.
     pub(crate) fn is_behind(&self, plan: &PlanRun, shown: &Shown) -> bool {
-        self.all().writes.iter().any(|write| write.at > shown.made.at && write.is_of(plan))
+        let is_of = |write: &Write| write.what.is_of(plan.place(), Some(&plan.0.before.state));
+        self.all().writes.iter().any(|write| write.at > shown.made.at && is_of(write))
     }
 
     /// What something is asked for by.

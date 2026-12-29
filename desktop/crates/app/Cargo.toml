@@ -33,6 +33,7 @@ overterm-activity = { path = "../../../core/crates/activity" }
 overterm-activity-page = { path = "../activity" }
 overterm-agent-tools = { path = "../../../core/crates/agent-tools" }
 overterm-agents = { path = "../../../core/crates/agents" }
+overterm-agents-view = { path = "../agents" }
 overterm-ask = { path = "../ask" }
 overterm-ask-agent = { path = "../ask-agent" }
 overterm-bridge = { path = "../../../core/crates/bridge" }
@@ -45,6 +46,7 @@ overterm-disk = { path = "../../../core/crates/disk" }
 overterm-disk-page = { path = "../disk" }
 # Not used in code: its build script says where it put DuckDB's library (build.rs).
 overterm-database-duckdb = { path = "../../../core/crates/database-duckdb" }
+overterm-database = { path = "../../../core/crates/database" }
 overterm-database-page = { path = "../db" }
 overterm-api-page = { path = "../api" }
 overterm-browser = { path = "../../../core/crates/browser" }
@@ -80,6 +82,7 @@ overterm-tasks-view = { path = "../tasks" }
 overterm-text = { path = "../../../core/crates/text" }
 overterm-terminal = { path = "../terminal" }
 overterm-usage = { path = "../../../core/crates/usage" }
+overterm-usage-view = { path = "../usage" }
 overterm-window = { path = "../window" }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true

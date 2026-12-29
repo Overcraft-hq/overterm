@@ -239,7 +239,7 @@ fn configs(folder: &Path) -> Option<Vec<String>> {
 
 /// The checkout that `folder` is in, or the folder alone where it is in none; and where the
 /// folder really is.
-fn checkout_at(folder: &Path, home: &Path) -> Option<(Checkout, PathBuf)> {
+pub fn checkout_at(folder: &Path, home: &Path) -> Option<(Checkout, PathBuf)> {
     let folder = folder.canonicalize().ok()?;
     let top = folder.ancestors().find(|one| one.join(".git").exists());
     // A home may be a repository too, and none that is opened.

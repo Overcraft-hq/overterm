@@ -1,0 +1,36 @@
+[package]
+name = "overterm-usage-view"
+description = "What the agents used and what is left of their limits, at the strip's end and at the right of the window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+jiff.workspace = true
+overterm-activity = { path = "../../../core/crates/activity" }
+overterm-agents = { path = "../../../core/crates/agents" }
+overterm-platform = { path = "../../../core/crates/platform" }
+overterm-resource-list = { path = "../resource-list" }
+overterm-usage = { path = "../../../core/crates/usage" }
+overterm-window = { path = "../window" }
+
+[dev-dependencies]
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
+gpui = { workspace = true, features = ["test-support"] }
+image = { workspace = true, features = ["png"] }
+overterm-fonts = { path = "../fonts" }
+overterm-terminal = { path = "../terminal", features = ["test-support"] }
+serde_json.workspace = true
+tempfile.workspace = true
+
+# What draws a picture where there is no screen.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_platform_apple = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gpui_renderer_wgpu = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

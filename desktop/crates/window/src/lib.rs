@@ -117,7 +117,7 @@ pub use losses::{
 pub use menu::{Entry, MenuItem};
 pub use moving::Takes;
 pub use pane::{Bell, Host, Item, Moment, REVEAL, Runs, Says, Shade, Wishes, Word, WordIs};
-pub use panel::{About, Front, Panel, PanelCommand, Stands};
+pub use panel::{About, Front, Gauge, Panel, PanelCommand, Stands};
 pub use place::{Where, options};
 pub use popover::{push, tick};
 pub use quitting::{quit, quit_when_done, quits_when_done};
@@ -126,5 +126,5 @@ pub use session::{LINES, Left, Recalled};
 pub use sidebar::panel_header;
 pub use tab_list::{TAB_LIST, TabList};
 pub use theme::{ChromeTheme, Tone, color, status};
-pub use wanted::{Agents, Waits, go_to_tab, waits, wanted};
+pub use wanted::{Agents, Waits, every_tab, go_to_tab, waits, wanted};
 pub use workspace::{Workspace, performs};

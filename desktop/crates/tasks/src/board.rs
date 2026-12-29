@@ -49,6 +49,13 @@ impl Board {
     }
 }
 
+impl Board {
+    /// What it shows, for whoever stands beside it.
+    pub fn known(&self, cx: &App) -> Entity<Known> {
+        self.0.read(cx).known.clone()
+    }
+}
+
 impl Panel for Board {
     fn about(&self) -> &'static About {
         &BOARD
@@ -427,9 +434,8 @@ impl Render for List {
                 .child(div().flex().items_start().gap(px(12.0)).pb(px(12.0)).children(columns))
                 .into_any_element(),
         };
-        let title = div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child(BOARD.name);
-        let head = div().flex().flex_none().items_center().gap(px(10.0)).child(title);
-        let head = head.when(!is_empty, |it| it.child(dim().child(summary(&rows))));
+        // Its name is over it, on the page that it is a view of.
+        let head = (!is_empty).then(|| dim().flex_none().child(summary(&rows)));
         let note = known.read.as_ref().and_then(|it| it.note.clone());
         let note = note.map(|it| dim().flex_none().text_color(theme.orange_text).child(it));
         div()
@@ -444,7 +450,7 @@ impl Render for List {
             .p(px(16.0))
             .text_size(px(12.5))
             .text_color(theme.text)
-            .child(head)
+            .children(head)
             .children(note)
             .child(body)
     }

@@ -8,6 +8,7 @@ use std::sync::Arc;
 use crate::context::TabId;
 use crate::ports::{Listening, listening};
 use crate::process::Id;
+use crate::ring::Key;
 use crate::snapshot::{Folder, PaneSlice, Snapshot};
 use crate::usage::Usage;
 
@@ -118,6 +119,39 @@ impl PaneRuns {
     }
 }
 
+/// What an agent and all that it started use together, for a list of all agents.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct AgentUses {
+    /// 100 is one core. `None` while nothing has a rate.
+    pub cpu: Option<f64>,
+    /// `None` where the system says nothing of any of them.
+    pub memory: Option<u64>,
+    /// What they serve: TCP alone.
+    pub ports: Vec<Listening>,
+    /// The last 15 minutes, a cell for each 15 seconds; empty before there is any.
+    pub cpu_cells: Vec<Option<f64>>,
+    pub memory_cells: Vec<Option<f64>>,
+}
+
+impl AgentUses {
+    /// Of a reading with the agent's pane in it.
+    pub fn of(agent: Id, snapshot: &Snapshot) -> Self {
+        /// As many as its history counts.
+        const MOST: usize = 2_000;
+        let below = snapshot.table.descendants(agent, MOST);
+        let ids: Vec<Id> = std::iter::once(agent).chain(below.iter().map(|it| it.id)).collect();
+        let facts = || ids.iter().filter_map(|id| snapshot.facts.get(id));
+        let (key, now) = (Key::Agent(agent), snapshot.now.continuous);
+        Self {
+            cpu: facts().filter_map(|it| it.rates).map(|it| it.cpu).reduce(|a, b| a + b),
+            memory: facts().filter_map(|it| it.usage).map(|it| it.memory).reduce(|a, b| a + b),
+            ports: listening(&ids, false, snapshot),
+            cpu_cells: snapshot.history.cpu(key, now).unwrap_or_default(),
+            memory_cells: snapshot.history.memory(key, now).unwrap_or_default(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,6 +196,28 @@ mod tests {
         computer.remove(1_102);
         let last = readings.next(&demand(1, HashSet::new()), &context);
         assert_eq!(said(&TabRuns::of(TabId(1), &last).unwrap().panes[0]), ["worker left"]);
+    }
+
+    #[test]
+    fn an_agent_uses_what_it_started_uses() {
+        let (computer, context) = one_pane(Os::Mac);
+        let agent = computer.add(Program::new(1_102, 1_101, "claude").on(3));
+        let server = Program::new(1_103, 1_102, "node").on(3);
+        computer.add(server.listens("127.0.0.1", 5_173).socket(udp("0.0.0.0", 5_353)));
+        // The shell's own, and none of the agent's.
+        computer.add(Program::new(1_104, 1_101, "watch").on(3).listens("127.0.0.1", 9_000));
+        let mut readings = Readings::of(&computer);
+        readings.next(&demand(1, HashSet::new()), &context);
+        computer.advance(std::time::Duration::from_secs(2));
+        let read = readings.next(&demand(1, HashSet::new()), &context);
+        let uses = AgentUses::of(agent, &read);
+        assert_eq!(uses.ports.iter().map(|it| it.port).collect::<Vec<_>>(), [5_173]);
+        // Four each.
+        assert_eq!((uses.memory, uses.cpu.is_some()), (Some(8 << 20), true));
+        assert!(uses.cpu_cells.iter().any(Option::is_some));
+        // One that is gone: nothing is known of it, which isn't zero.
+        let gone = AgentUses::of(Id::new(9_999, 1), &read);
+        assert_eq!(gone, AgentUses::default());
     }
 
     #[test]

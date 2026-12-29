@@ -9,6 +9,7 @@ use overterm_activity::made::{Bullets, Computer, Program};
 use overterm_activity::process::{Id, Os};
 use overterm_activity::sampler::Sampler;
 use overterm_activity::sockets::Protocol;
+use overterm_usage::notices::Budget;
 use overterm_window::{ChromeTheme, Tone};
 use serde_json::json;
 
@@ -62,6 +63,7 @@ pub fn seen(dark: bool) -> Seen {
         panes: vec![("pane-a".into(), "npm".into()), ("pane-b".into(), "Shell".into())],
         home: Some(HOME.into()),
         theme: Some(theme(dark)),
+        budget: Budget::new(None, Some(1.0)),
     }
 }
 
@@ -287,6 +289,9 @@ fn what_each_agent_has_used(cx: &mut TestAppContext) {
         "pane-opencode Unread",
     ];
     assert_eq!(said(cx).unwrap(), wanted);
+    // What it may cost stands where there is a price.
+    let has = |cx: &mut VisualTestContext, name| cx.debug_bounds(name).is_some();
+    assert!(has(cx, "budget pane-a") && !has(cx, "budget pane-opencode"));
     // It goes on while this is open.
     home.write(&format!("{project}/b2.jsonl"), &reply("d", 500));
     wanted[1] = "pane-b claude-opus-5-5 2 550";

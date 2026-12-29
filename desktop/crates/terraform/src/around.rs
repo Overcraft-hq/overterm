@@ -2,7 +2,8 @@
 
 use std::path::Path;
 
-use gpui::{Context, Window};
+use gpui::{App, Context, Window};
+use overterm_terraform::opens::Opens;
 use overterm_window::Workspace;
 
 pub trait Around {
@@ -12,6 +13,18 @@ pub trait Around {
         workspace: &mut Workspace,
         file: &Path,
         line: usize,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    );
+
+    /// Whether there is a place for it: a feature may be turned off.
+    fn has(&self, opens: &Opens, cx: &App) -> bool;
+
+    /// To what an output of a state leads.
+    fn go_to(
+        &self,
+        workspace: &mut Workspace,
+        opens: &Opens,
         window: &mut Window,
         cx: &mut Context<Workspace>,
     );

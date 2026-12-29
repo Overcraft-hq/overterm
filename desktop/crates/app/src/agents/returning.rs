@@ -79,7 +79,7 @@ impl Agents {
     /// Reads which conversation each of those has, on a thread that may wait.
     pub fn conversations(
         &self,
-    ) -> impl FnOnce(Vec<(EntityId, Option<Running>)>) -> Found + Send + use<> {
+    ) -> impl Fn(Vec<(EntityId, Option<Running>)>) -> Found + Send + use<> {
         let starts = self.starts.clone();
         move |running| starts.conversations(running)
     }

@@ -10,18 +10,20 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use overterm_agents::brief::{Brief, Part};
 use overterm_field::here;
-use overterm_terraform::agent::{self, Doing, Titled};
+use overterm_terraform::agent::{self, Doing, Fate, Titled};
 use overterm_terraform::diagnostic::Diagnostic;
 use overterm_terraform::lock::Lock;
+use overterm_terraform::opens::Opens;
 use overterm_terraform::plan::Action;
 use overterm_terraform::rows::{Id, Row, Section, rows};
-use overterm_terraform_run::session::{How, InitRun, Place, PlanNow, PlanRun};
-use overterm_terraform_run::{Patience, Scope};
+use overterm_terraform::stream::Status;
+use overterm_terraform_run::session::{How, InitRun, Place, PlanNow, PlanRun, TestRun};
+use overterm_terraform_run::{ApplyHow, ApplyRun, Patience, Scope, State};
 use overterm_window::{Entry, MenuItem, push};
 
 use crate::known::Shared;
 use crate::page::wide;
-use crate::plan::{Of, Page, PlanView, Shows, Want};
+use crate::plan::{Of, PLAN, Page, PlanView, Shows, Want};
 use crate::reading::{Overview, name};
 use crate::unlocking::Unlocking;
 
@@ -32,7 +34,19 @@ struct Failed {
     why: Option<String>,
     diagnostics: Vec<Diagnostic>,
     lock: Option<Lock>,
+    facts: Vec<String>,
     log: Vec<String>,
+}
+
+/// So many addresses are named of each kind.
+const NAMED: usize = 20;
+
+/// `Failed: a, b and 3 more.`
+fn fact(what: &str, all: &[&str]) -> Option<String> {
+    let named = all[..all.len().min(NAMED)].join(", ");
+    let more = all.len().saturating_sub(NAMED);
+    let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+    (!all.is_empty()).then(|| format!("{what}: {named}{more}."))
 }
 
 impl PlanView {
@@ -202,6 +216,13 @@ impl PlanView {
         });
     }
 
+    pub fn go_to(&self, opens: &Opens, window: &mut Window, cx: &mut Context<Self>) {
+        let (workspace, around, opens) = (self.window.clone(), self.around.clone(), opens.clone());
+        window.defer(cx, move |window, cx| {
+            let _ = workspace.update(cx, |it, cx| around.go_to(it, &opens, window, cx));
+        });
+    }
+
     fn copy(
         &mut self,
         text: String,
@@ -233,6 +254,21 @@ impl PlanView {
         self.copy(text, "The summary is copied, with what is secret masked.", window, cx);
     }
 
+    /// The command, wherever the keyboard is: it says in the place what became of it.
+    pub fn summary_asked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match &self.shows {
+            Shows::Plan(_, Some(_)) => self.copy_summary(window, cx),
+            _ => {
+                self.says = Some("No plan is shown here to copy the summary of.".into());
+                cx.notify();
+            }
+        }
+        let workspace = self.window.clone();
+        window.defer(cx, move |window, cx| {
+            let _ = workspace.update(cx, |it, cx| it.show_aside(PLAN.id, window, cx));
+        });
+    }
+
     // An agent that is asked.
 
     /// What is shown, where it has failed and an agent may know why.
@@ -247,12 +283,15 @@ impl PlanView {
                     why: diagnostics.is_empty().then(|| failure.why.clone()),
                     diagnostics,
                     lock: failure.told.lock.clone(),
+                    facts: Vec::new(),
                     log: Vec::new(),
                 })
             }
             Shows::Init(run, wanted) => {
                 self.failed_init(run, Of::wanted(run.place().clone(), wanted))
             }
+            Shows::Apply(run) => self.failed_apply(run),
+            Shows::Test(run, wanted) => failed_test(run, Of::wanted(run.place().clone(), wanted)),
             Shows::Checked(validation, wanted) if !validation.is_valid => Some(Failed {
                 doing: Doing::Validate,
                 of: Of::wanted(
@@ -267,6 +306,7 @@ impl PlanView {
                 why: None,
                 diagnostics: validation.diagnostics.clone(),
                 lock: None,
+                facts: Vec::new(),
                 log: Vec::new(),
             }),
             _ => None,
@@ -283,7 +323,57 @@ impl PlanView {
             why: diagnostics.is_empty().then(|| why.clone()),
             diagnostics,
             lock: None,
+            facts: Vec::new(),
             log: now.log.iter().cloned().collect(),
+        })
+    }
+
+    /// By its own words alone, which went through the plan's mask; of one whose plan is gone
+    /// what may have a secret in it was held back.
+    fn failed_apply(&self, run: &ApplyRun) -> Option<Failed> {
+        let now = run.now();
+        let end = now.end.as_ref()?;
+        let fate = match &end.how {
+            ApplyHow::Failed(_) => Fate::Failed,
+            ApplyHow::NeverBegan(_) => Fate::NeverBegan,
+            ApplyHow::NotKnown(_) => Fate::NotKnown,
+            ApplyHow::Applied | ApplyHow::StillLocked | ApplyHow::Stopped => return None,
+        };
+        let progress = &now.progress;
+        let rows = &progress.rows;
+        let mut diagnostics: Vec<_> = rows.iter().filter_map(|it| it.error.clone()).collect();
+        diagnostics.extend(progress.diagnostics.iter().cloned());
+        let of = |state: State| -> Vec<&str> {
+            let its = rows.iter().filter(|it| it.state == state && it.action.is_some());
+            its.map(|it| &*it.address).collect()
+        };
+        let mut facts: Vec<String> = [
+            ("Failed", State::Failed),
+            ("Done", State::Done),
+            ("Begun, and nothing more was heard of", State::Running),
+            ("Not begun", State::Waiting),
+        ]
+        .into_iter()
+        .filter_map(|(what, state)| fact(what, &of(state)))
+        .collect();
+        if end.unsaved.is_some() {
+            facts.push("The state after it isn't saved where it belongs.".to_owned());
+        }
+        if run.is_production() {
+            facts.push("It was production when it was applied.".to_owned());
+        }
+        if progress.held_back > 0 {
+            let words = "lines that may have a secret in them aren't here.";
+            facts.push(format!("{} {words}", progress.held_back));
+        }
+        Some(Failed {
+            doing: Doing::Apply(fate),
+            of: Of::at(run.place().clone()),
+            why: diagnostics.is_empty().then(|| end.how.to_string()),
+            diagnostics,
+            lock: end.lock.clone(),
+            facts,
+            log: progress.log.iter().cloned().collect(),
         })
     }
 
@@ -320,6 +410,33 @@ impl PlanView {
     }
 }
 
+fn named(all: &[String]) -> Vec<&str> {
+    all.iter().map(String::as_str).collect()
+}
+
+fn failed_test(run: &TestRun, of: Of) -> Option<Failed> {
+    let now = run.now();
+    let How::Failed(why) = &now.end.as_ref()?.how else { return None };
+    let report = &now.report;
+    let failed =
+        report.runs.iter().filter(|it| matches!(it.status, Some(Status::Fail | Status::Error)));
+    let failed: Vec<_> = failed.map(|it| format!("{} in {}", it.name, it.file)).collect();
+    let diagnostics: Vec<_> = report.diagnostics.iter().map(|it| it.diagnostic.clone()).collect();
+    let facts = [
+        fact("Runs that failed", &named(&failed)),
+        fact("Made by the tests and still there", &named(&report.left)),
+    ];
+    Some(Failed {
+        doing: Doing::Test,
+        of,
+        why: diagnostics.is_empty().then(|| why.clone()),
+        diagnostics,
+        lock: None,
+        facts: facts.into_iter().flatten().collect(),
+        log: Vec::new(),
+    })
+}
+
 impl Failed {
     /// With what the root says by now, or why it can't be read.
     async fn brief(&self, shared: &Shared) -> Result<Brief, String> {
@@ -348,6 +465,7 @@ impl Failed {
             why: self.why.as_deref(),
             diagnostics: &self.diagnostics,
             lock: self.lock.as_ref(),
+            facts: &self.facts,
             log: &self.log,
             now: Timestamp::now().to_zoned_datetime(TimeZone::system()),
         });
@@ -355,9 +473,16 @@ impl Failed {
             Doing::Plan => "plan",
             Doing::Init => "init",
             Doing::Validate => "validate",
+            Doing::Test => "test",
+            Doing::Apply(_) => "apply",
+        };
+        let how = match self.doing {
+            Doing::Apply(Fate::NotKnown) => "whose end isn’t known",
+            Doing::Apply(Fate::NeverBegan) => "which never began",
+            _ => "which failed",
         };
         Ok(Brief {
-            subject: format!("terraform {doing} in {}, which failed", name(&place.root)),
+            subject: format!("terraform {doing} in {}, {how}", name(&place.root)),
             text: told.text,
             parts: told.log.map(|it| Part::new("Its last lines", it)).into_iter().collect(),
             question: told.question,

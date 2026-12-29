@@ -12,14 +12,14 @@ impl Rig {
     }
 
     /// A worktree beside the repository, as somebody makes one in a terminal.
-    fn beside(&self, name: &str) -> PathBuf {
+    pub(super) fn beside(&self, name: &str) -> PathBuf {
         let worktree = self.home.join(format!("shop-{name}"));
         let branch = format!("feat/{name}");
         git(&self.shop, &["worktree", "add", "-q", "-b", &branch, worktree.to_str().unwrap()]);
         worktree
     }
 
-    fn begun(&self, name: &str) -> PathBuf {
+    pub(super) fn begun(&self, name: &str) -> PathBuf {
         let worktree = self.beside(name);
         let mut task = Task::new(&worktree, &self.shop, format!("feat/{name}"), Timestamp::now());
         (task.text, task.agent) = ("Fix the cart".into(), Some(Agent::Claude));
