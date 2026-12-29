@@ -5,7 +5,7 @@ scenarios as they word it. This one says of each part how the Rust app stands to
 reading both: a line for what is asked together, and the test that holds it. How the lists here
 are read: [README](README.md).
 
-Lines: there 34 · there otherwise 3 · missing 25 · not yet 0 · left out 0 · dropped 0
+Lines: there 39 · there otherwise 3 · missing 20 · not yet 0 · left out 0 · dropped 0
 
 | Here | Means |
 |---|---|
@@ -58,11 +58,11 @@ that the rule is written and tested in `overterm-notes`, and that nothing in the
 |  | there | a link followed: another note, a heading, a block, a file, an address | `notes-view src/tests/links.rs::a_link_is_followed_with_the_panel_away`, `notes tests/notes.rs::a_link_means_what_obsidian_says_it_does` |
 |  | missing | the pointer resting on a link shows the first lines of its note, or the section | the core has it: `notes tests/made.rs::a_link_is_found_where_the_pointer_is`, `notes tests/made.rs::a_glance_is_the_first_lines_or_the_section` |
 |  | missing | code named in a note (`src/a.swift:42`) opens at its line, and is shown when the pointer rests on it; in the reading view too | the core has it: `notes tests/made.rs::a_mention_is_a_path_with_a_folder_or_a_line`, `notes tests/made.rs::a_mention_names_a_file_of_its_checkout_only`, `notes tests/made.rs::a_mentions_code_is_shown_when_it_is_a_small_text` |
-| Writing | missing | Return goes on with a list, a task or a quote, and ends an empty one | the core has it: `notes tests/notes.rs::keys_write_markdown` |
-|  | missing | `[[`, `[[Note#`, `#tag` and a property's name completed | the core has it: `notes tests/graph.rs::candidates_come_from_the_vault` |
-|  | missing | `/` at a line's start: headings, a list, a task, a table, a callout, the date, a template | the core has it: `notes tests/notes.rs::a_slash_offers_what_can_be_put_there` |
-|  | missing | Bold, Italic and Toggle Task (Markdown) | the core has it: `notes tests/notes.rs::keys_write_markdown` |
-|  | missing | an address pasted over words makes them a link | the core has it: `notes tests/notes.rs::keys_write_markdown` |
+| Writing | there | Return goes on with a list, a task or a quote, and ends an empty one | `editor src/tests/note.rs::return_goes_on_with_a_list`, `notes tests/notes.rs::keys_write_markdown` |
+|  | there | `[[`, `[[Note#`, `#tag` and a property's name completed; never the text's own words | `editor src/tests/note.rs::a_link_is_offered_and_closed`, `editor src/tests/note.rs::tags_properties_and_commands_are_offered`, `editor src/tests/note.rs::a_notes_words_are_not_offered`, `app src/host/tests/notes.rs::a_note_is_written_with_what_its_vault_has`, `notes tests/graph.rs::candidates_come_from_the_vault` |
+|  | there | `/` at a line's start: headings, a list, a task, a table, a callout, the date | `editor src/tests/note.rs::tags_properties_and_commands_are_offered`, `notes tests/notes.rs::a_slash_offers_what_can_be_put_there` |
+|  | there | Bold, Italic and Toggle Task (Markdown) | `editor src/tests/note.rs::markdowns_keys`, `notes tests/notes.rs::keys_write_markdown` |
+|  | there | an address pasted over words makes them a link | `editor src/tests/note.rs::an_address_over_words_is_a_link`, `notes tests/notes.rs::keys_write_markdown` |
 |  | missing | a picture or a file pasted is kept as an attachment and embedded | the core has it: `notes tests/made.rs::a_pasted_picture_is_named_and_shown_as_obsidian_does` |
 |  | missing | a template put into the note that is open | the core has it: `notes tests/made.rs::a_template_is_filled_in` |
 |  | missing | a heading folds what is under it | the editor folds by indentation; the core has it: `notes tests/notes.rs::headings_fold_what_is_under_them` |

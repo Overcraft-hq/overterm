@@ -1412,6 +1412,12 @@ what is changed in it, and how it goes to a newer version).
   - When a folder above is renamed, Linux tells nobody who watches the one
     below: the file is found gone at the next look, when its window is gone
     back to or it is saved.
+- **A vault's note is written as in Obsidian** (`note.rs`, `EditorPane::set_note`): Return goes
+  on with a list, and `[[`, `[[Note#`, `#`, a property and `/` offer what the vault has, which
+  its owner says (`NoteHelp`; `overterm-notes-view`'s `helping.rs`, which has the vault read from
+  the first of these on). There is nothing else in its lists: of prose's own words, two letters in, a
+  list would take the Return that ends the line. Bold, Italic and Toggle Task are any
+  Markdown's, with no key of ours, as in the Swift app.
 - **A note can be in Live Preview** (`live.rs`, `EditorPane::set_live_preview`): its
   text drawn as what it says, and as it is written on the lines where a caret or a
   selection is, or on all the lines of a comment that one is in. What is drawn how is

@@ -50,6 +50,7 @@ mod menu;
 mod merging;
 mod missing;
 mod moving;
+mod note;
 mod pane;
 mod picker;
 mod places;
@@ -83,6 +84,7 @@ pub use keys::{
     bind_keys,
 };
 pub use look::{Look, SyntaxColors};
+pub use note::{NoteHelp, Offer};
 pub use overterm_lsp::{Location, Servers};
 pub use overterm_notes::live::To as NoteLink;
 pub use overterm_vim::{Memory as VimMemory, Mode as VimMode};

@@ -28,6 +28,7 @@ mod merging;
 mod missing;
 mod moving;
 mod navigating;
+mod note;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
 mod preferring;

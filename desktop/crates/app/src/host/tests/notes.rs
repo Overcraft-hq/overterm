@@ -256,6 +256,42 @@ fn a_notes_text_is_in_live_preview(cx: &mut TestAppContext) {
     assert!(shown.read_with(cx, |it, _| it.shows_text()), "to be written in");
 }
 
+/// The vault offers its notes to `[[` in one of them, and reads them for that; to a file
+/// outside it nothing is offered.
+#[gpui::test]
+fn a_note_is_written_with_what_its_vault_has(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let vault = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    std::fs::create_dir(vault.path().join("Work")).unwrap();
+    std::fs::write(vault.path().join("Work/Plan.md"), "# Goals\n").unwrap();
+    let editing = cx.update(Editing::isolated);
+    editing.notes.update(cx, |it, cx| it.choose(vault.path(), cx));
+    for (folder, is_note) in [(&vault, true), (&elsewhere, false)] {
+        let file = folder.path().join("Idea.md");
+        std::fs::write(&file, "- one\n").unwrap();
+        let window = open_of(&editing, file, cx);
+        let document = front(window, cx);
+        until(cx, |cx| document.read_with(cx, |it, _| it.editor().is_some()));
+        let editor = super::editor(window, cx);
+        is_read(&editor, cx);
+        until(cx, |cx| editor.read_with(cx, |it, _| it.is_note() == is_note));
+        editor.update(cx, |it, cx| it.select(std::slice::from_ref(&(5..5)), cx));
+        let inside = &mut VisualTestContext::from_window(window.into(), cx);
+        inside.simulate_input(" [[Pla");
+        until(inside, |cx| {
+            let offered = editor.update(cx, |it, cx| it.offered(cx));
+            offered == if is_note { vec!["Plan".to_owned()] } else { Vec::new() }
+        });
+        inside.simulate_keystrokes("enter");
+        inside.run_until_parked();
+        let text = editor.read_with(inside, |it, _| it.text().to_string());
+        let wanted = if is_note { "- one [[Plan]]\n" } else { "- one [[Pla\n]]\n" };
+        assert_eq!(text, wanted);
+    }
+}
+
 /// What is handed to an agent is what is open, saved or not.
 #[gpui::test]
 fn the_text_in_front_is_read_as_it_is_there(cx: &mut TestAppContext) {

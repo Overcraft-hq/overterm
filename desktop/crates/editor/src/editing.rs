@@ -157,6 +157,9 @@ impl EditorPane {
         if self.paste_command(text, cx) {
             return;
         }
+        if let Some(edit) = self.note_link(text, cx) {
+            return self.edit(edit, Kind::Command, window, cx);
+        }
         let text = self.fitting(text);
         let selections = sorted(&self.standing(cx));
         let lines: Vec<&str> = text.lines().collect();
@@ -295,7 +298,8 @@ impl EditorPane {
             return;
         }
         self.command(Kind::Command, window, cx, |pane, text, at| {
-            Some(commands::newline(text, at, pane.indent, pane.language_id()))
+            let plain = || commands::newline(text, at, pane.indent, pane.language_id());
+            Some(pane.note_newline(text, at).unwrap_or_else(plain))
         });
     }
 

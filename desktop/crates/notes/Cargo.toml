@@ -15,6 +15,7 @@ jiff.workspace = true
 overterm-agents = { path = "../../../core/crates/agents" }
 overterm-browser = { path = "../../../core/crates/browser" }
 overterm-bridge = { path = "../../../core/crates/bridge" }
+overterm-editor = { path = "../editor" }
 overterm-field = { path = "../field" }
 overterm-git = { path = "../../../core/crates/git" }
 overterm-layout = { path = "../../../core/crates/layout" }

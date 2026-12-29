@@ -8,7 +8,7 @@ use super::serving::{Bench, until};
 use super::{of_text, select, shown};
 use crate::{EditorPane, Options, VimMemory};
 
-fn list(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Vec<String> {
+pub(super) fn list(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Vec<String> {
     cx.run_until_parked();
     pane.update(cx, |pane, cx| {
         let is_shown = pane.completes(cx);

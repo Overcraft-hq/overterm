@@ -15,6 +15,7 @@
 //! | `drawn` | a drawing on Excalidraw's canvas there, and what is drawn on it |
 //! | `drawer` | an agent's drawing, laid out by that page out of sight |
 //! | `links` | where a link of a note goes, from there and from its text |
+//! | `helping` | what its text offers while it is written: links, tags, properties |
 //! | `finding` | words looked for in it |
 //! | `render` | what its page is handed for a note (pure but for the notes it reads) |
 //! | `serve` | what the page may load: the app's own files and the vault's |
@@ -43,6 +44,7 @@ mod drawn;
 mod finding;
 mod graph;
 mod graph_view;
+mod helping;
 mod hub;
 mod keeping;
 mod links;

@@ -44,6 +44,7 @@ use crate::marks::Marks;
 use crate::menu::Menu;
 use crate::merging::Merging;
 use crate::missing::{self, NoText, Opened};
+use crate::note::NoteHelp;
 use crate::picker::Picker;
 use crate::places::Target;
 use crate::primary::Selecting;
@@ -245,6 +246,8 @@ pub struct EditorPane {
     pub(crate) merging: Merging,
     pub(crate) blamed: Blamed,
     pub(crate) live: Live,
+    /// What its vault has for it, when it is a note of one.
+    pub(crate) note: Option<Rc<dyn NoteHelp>>,
     pub(crate) folds: Folds,
     pub(crate) room: Room,
     pub(crate) looked_for: Query,
@@ -409,6 +412,7 @@ impl EditorPane {
             merging: Merging::default(),
             blamed: Blamed::default(),
             live: Live::default(),
+            note: None,
             folds: Folds::default(),
             room: Room::default(),
             looked_for: Query::default(),
@@ -925,6 +929,9 @@ impl EditorPane {
                     .on_action(cx.listener(Self::insert_line_below))
                     .on_action(cx.listener(Self::insert_line_above))
                     .on_action(cx.listener(Self::toggle_comment))
+                    .on_action(cx.listener(Self::bold))
+                    .on_action(cx.listener(Self::italic))
+                    .on_action(cx.listener(Self::toggle_task))
                     .on_action(cx.listener(Self::move_lines_up))
                     .on_action(cx.listener(Self::move_lines_down))
                     .on_action(cx.listener(Self::copy_lines_up))

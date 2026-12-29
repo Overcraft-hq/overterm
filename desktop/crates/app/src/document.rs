@@ -342,18 +342,26 @@ impl Document {
         }
     }
 
+    /// A note that somebody writes, not one that is a base, a canvas or a drawing.
+    fn is_written_note(&self, cx: &App) -> bool {
+        self.is_note && !self.is_drawing && !self.notes.read(cx).is_drawn_first(&self.file, cx)
+    }
+
     /// Whether its text is drawn as what it says: a note's only.
     fn draws_live(&self, cx: &App) -> bool {
-        self.is_note
-            && !self.is_drawing
-            && !self.notes.read(cx).is_drawn_first(&self.file, cx)
+        self.is_written_note(cx)
             && self.is_live.unwrap_or_else(|| self.preferred.read(cx).is_on("notes.livePreview"))
     }
 
     fn tell_live(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let is_live = self.draws_live(cx);
+        let (is_live, is_written) = (self.draws_live(cx), self.is_written_note(cx));
         if let Some(editor) = &self.editor {
-            editor.update(cx, |it, cx| it.set_live_preview(is_live, window, cx));
+            editor.update(cx, |it, cx| {
+                it.set_live_preview(is_live, window, cx);
+                if it.is_note() != is_written {
+                    it.set_note(is_written.then(|| Notes::help(&self.notes, &self.file)), cx);
+                }
+            });
         }
     }
 
@@ -784,6 +792,9 @@ impl Document {
     /// text that is open.
     pub fn is_elsewhere(&mut self, file: &Path, window: &mut Window, cx: &mut Context<Self>) {
         self.file = file.to_owned();
+        if let Some(editor) = &self.editor {
+            editor.update(cx, |it, cx| it.set_note(None, cx));
+        }
         let kind = kind_of(file, cx);
         self.looking = Some(cx.spawn_in(window, async move |document, cx| {
             let kind = kind.await.filter(|kind| kind.is_text);
