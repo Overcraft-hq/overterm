@@ -177,3 +177,67 @@ fn all_of_a_namespace_against_another_one(cx: &mut TestAppContext) {
     assert!(stage.fake.asked().len() > before);
     assert_eq!(of(&mut stage).unwrap().1, [""; 0], "the made-up server is that of both");
 }
+
+#[gpui::test]
+fn which_version_runs_in_the_pinned_contexts(cx: &mut TestAppContext) {
+    use crate::detail::versions::State;
+    use overterm_kube_detail::tab::Tab;
+
+    let mut stage = Stage::shown(cx);
+    carts(&stage.fake);
+    let pinned = ["fake-dev", "fake-prod", "kind-shop", "gone"].map(ToOwned::to_owned).into();
+    let options = Options { pinned, ..options() };
+    stage.clusters.update(&mut stage.cx, |it, cx| it.set(options, cx));
+    let path = "/apis/apps/v1/namespaces/shop/deployments/cart";
+    stage.update(|it, _, cx| it.show_kind("deployments.apps", cx));
+    stage.until("its deployments", |it| it.names() == ["cart"]);
+    stage.keys("down");
+    stage.update(|it, _, cx| it.open_tab(Tab::Overview, cx));
+    let of = |stage: &mut Stage| {
+        stage.update(|it, _, _| {
+            let cells = &it.opened_detail().unwrap().versions.cells;
+            cells.iter().map(|it| format!("{} {}", it.context, it.said())).collect::<Vec<_>>()
+        })
+    };
+    let wanted = ["fake-prod is production, read when it is pressed", "kind-shop cart:1.4.0"];
+    stage.until("the one that isn't production", |it| of(it) == wanted);
+    // Nothing is asked again while it shows, nor when it shows again.
+    let count = |stage: &Stage| stage.fake.asked().iter().filter(|it| it.contains(path)).count();
+    let before = count(&stage);
+    stage.update(|it, _, cx| it.show_tab(Tab::Events, cx));
+    stage.update(|it, _, cx| it.show_tab(Tab::Overview, cx));
+    stage.cx.run_until_parked();
+    assert_eq!(count(&stage), before);
+
+    let older = json!({ "apiVersion": "apps/v1", "kind": "Deployment",
+        "metadata": { "name": "cart", "namespace": "shop" },
+        "spec": { "template": { "spec": { "containers": [{ "image": "acme/cart:1.3.9" }] } } } });
+    stage.fake.says(path, Some(Reply::json(200, older.to_string())));
+    let down = |stage: &mut Stage, to: &'static str| {
+        stage.cx.run_until_parked();
+        let at = stage.cx.debug_bounds(to).unwrap().top();
+        stage.update(|it, _, cx| {
+            let scroll = &it.opened_detail().unwrap().scroll;
+            let had = scroll.offset();
+            scroll.set_offset(gpui::point(had.x, had.y + scroll.bounds().top() - at));
+            cx.notify();
+        });
+        stage.cx.run_until_parked();
+    };
+    down(&mut stage, "version in fake-prod");
+    stage.press("version in fake-prod");
+    stage.until("it was read", |it| of(it)[0] == "fake-prod cart:1.3.9");
+    let is_read = |it: &crate::detail::versions::Cell| matches!(it.state, State::Runs(_));
+    stage.update(|it, _, _| {
+        assert!(it.opened_detail().unwrap().versions.cells.iter().all(is_read));
+    });
+    // Pressed again it is gone to.
+    down(&mut stage, "version in kind-shop");
+    stage.press("version in kind-shop");
+    stage.until("it is there", |it| {
+        it.update(|it, _, _| {
+            let is_there = it.looks.as_ref().is_some_and(|it| it.context.name == "kind-shop");
+            is_there && it.opened_detail().is_some_and(|it| it.place.name == "cart")
+        })
+    });
+}

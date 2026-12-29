@@ -37,6 +37,7 @@ pub mod runs;
 pub mod schedule;
 pub mod tab;
 pub mod tree;
+pub mod versions;
 pub mod visits;
 pub mod yaml;
 

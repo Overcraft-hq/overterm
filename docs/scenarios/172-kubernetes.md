@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 140 · there otherwise 22 · missing 44 · not yet 8 · left out 3 · dropped 10
+Lines: there 141 · there otherwise 22 · missing 43 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -164,7 +164,7 @@ opens a terminal is tried there only up to the line that it runs.
 | `kubernetesPressChecks` | 4 | there | a press selects | `detail::a_row_opens_beside_the_list_and_only_what_shows_is_read` |
 | `kubernetesAllPinned` | 14 | missing | one list of a kind over all pinned contexts | the pinned ones stand first in the list of contexts |
 | `kubernetesPinnedHealth` | 13 | missing | a card for each pinned context on the Overview | the Overview is the shown context's |
-| `kubernetesVersionMap` | 11 | missing | which version runs in each context | Compare with… sets two beside each other |
+| `kubernetesVersionMap` | 11 | there | which version of a workload runs in the pinned contexts, on its Overview; production read when pressed; a press goes there | `compare::which_version_runs_in_the_pinned_contexts`, `kube-detail src/versions.rs::what_runs_and_since_when` |
 | `kubernetesCompare` | 18 | there | the same object in another context or namespace, without what differs wherever one is, masked | `compare::the_same_object_in_another_namespace_and_context`, `kube-detail src/history/tests.rs::the_same_object_elsewhere_differs_in_what_is_meant_only`, `kubernetes src/picker.rs::an_object_is_compared_with_one_that_isnt_itself` |
 |  |  | left out | two Secrets by their keys and hashes | no value of a Secret is read here |
 | `kubernetesNamespaceCompare` | 14 | there | all of two namespaces compared: what differs, what only one has, one of them line by line; asked first on production | `compare::all_of_a_namespace_against_another_one`, `kube-detail src/namespaces.rs::what_each_cluster_gave_its_copy_is_no_difference` |

@@ -422,6 +422,7 @@ impl Page {
         let tree = has_tree.then(|| self.tree(tree.as_ref(), cx));
         let usage = self.usage_drawn(cx).or_else(|| self.volume_drawn(cx));
         let pods = self.pods_drawn(cx);
+        let versions = self.versions_drawn(cx);
         let sections: Vec<_> = overview.sections.iter().map(|it| self.part(it, cx)).collect();
         // The parts in their order: the tree comes after the facts and the health.
         let at_tree = usize::from(header.is_some())
@@ -449,6 +450,7 @@ impl Page {
             .children(health)
             .children(tree.map(|it| it.flex_none()))
             .children(usage)
+            .children(versions)
             .children(pods.map(|it| it.flex_none()))
             .children(sections.into_iter().map(|it| it.flex_none()))
             .into_any_element()
