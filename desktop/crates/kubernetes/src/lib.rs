@@ -15,6 +15,7 @@ mod command;
 mod compare;
 mod detail;
 mod editing;
+mod follows;
 mod forwarding;
 mod forwards;
 mod gitops;

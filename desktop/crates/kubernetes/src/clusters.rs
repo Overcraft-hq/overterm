@@ -30,6 +30,7 @@ use overterm_platform::Platform;
 use overterm_platform::process::{Cancel, Environment, Processes};
 use overterm_settings::value::Value;
 
+use crate::follows::Followed;
 use crate::forwards;
 use crate::numbers::Numbers;
 use crate::remembered::{self, Remembered};
@@ -65,6 +66,10 @@ pub struct Options {
     pub streams: usize,
     /// What a debug container is made of, where a context's own settings don't say.
     pub debug_image: String,
+    /// So many rollouts are followed at once.
+    pub follows: usize,
+    /// One that a change here began is followed by itself.
+    pub follows_writes: bool,
 }
 
 impl Options {
@@ -87,6 +92,9 @@ impl Options {
                 number("kubernetes.proxyIdleMinutes", 10.0).clamp(0.1, 1_440.0) * 60.0,
             ),
             streams: number("kubernetes.logStreams", 10.0).clamp(1.0, 50.0) as usize,
+            follows: number("kubernetes.backgroundWatches", 4.0).clamp(1.0, 16.0) as usize,
+            follows_writes: value("kubernetes.followAfterWrite").and_then(|it| it.as_bool())
+                != Some(false),
             debug_image: debug_image.unwrap_or_else(|| "busybox:1.36".into()),
         }
     }
@@ -175,6 +183,8 @@ pub struct Clusters {
     pub cannot: Option<&'static str>,
     /// Who writes the settings.
     pub writes: Option<Writes>,
+    /// The rollouts that are followed.
+    pub follows: Vec<Followed>,
     pub remembered: Remembered,
     /// What a person said that each checkout deploys: the same in all windows.
     pub bindings: Bindings,
@@ -243,6 +253,7 @@ impl Clusters {
                 is_read: false,
                 failed: None,
                 writes: None,
+                follows: Vec::new(),
                 cannot: cfg!(windows).then_some(NOT_ON_WINDOWS),
                 remembered: Remembered::default(),
                 bindings: Bindings::default(),
@@ -286,6 +297,7 @@ impl Clusters {
             (self.reach, self.is_read) = (None, false);
             (self.contexts, self.unread) = Default::default();
             self.stop_forwards();
+            self.follows.clear();
             self.generation += 1;
         } else if of(&before) != of(&self.options) {
             self.renew(cx);

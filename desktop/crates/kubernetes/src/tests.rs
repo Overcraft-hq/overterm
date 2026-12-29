@@ -40,6 +40,7 @@ mod changing;
 mod compare;
 mod detail;
 mod editing;
+mod follows;
 mod forwards;
 mod gitops;
 mod glance;
@@ -276,6 +277,8 @@ pub fn options() -> Options {
         idle: Duration::from_secs(600),
         streams: 10,
         debug_image: "busybox:1.36".into(),
+        follows: 4,
+        follows_writes: false,
     }
 }
 

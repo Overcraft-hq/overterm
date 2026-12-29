@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 113 · there otherwise 18 · missing 61 · not yet 8 · left out 3 · dropped 10
+Lines: there 114 · there otherwise 18 · missing 61 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -75,7 +75,8 @@ all three.
 | `kubernetesDetail` | 60 | there | a row opens beside the list, its tabs, links followed and gone back from, events asked again while shown, the YAML without the server's part, a password masked | `detail::a_row_opens_beside_the_list_and_only_what_shows_is_read`, `detail::a_link_is_followed_and_gone_back_from`, `kube-detail src/detail/tests.rs::events_are_asked_for_again_and_those_there_are_stay`, `detail::what_is_shown_has_no_secret_in_it`, `kube-detail src/overview/tests.rs::a_deployment_and_the_pods_it_picks`, `kube-detail src/rollout.rs::a_deployment_in_kubectls_words`, `kube-detail src/overview/tests.rs::any_kind_as_rows_and_what_looks_secret_is_masked` |
 | `kubernetesDocker` | 24 | missing | Run Locally and Scan | nothing of the page leads to Docker's |
 | `kubernetesFieldSelector` | 10 | there | `field:`, `node:` and `age:` | `kube-rows src/selectors.rs::fields_are_asked_of_the_server_as_typed`, `kube-rows src/selectors.rs::both_are_read_from_one_filter`, `kube-rows tests/following.rs::a_filter_by_age_lets_rows_go_as_they_grow_old` |
-| `kubernetesFollow` | 22 | missing | a rollout followed to its end, told on the tab it began in | to come in this stage |
+| `kubernetesFollow` | 22 | there | a rollout followed to its end, told on the tab it began in, after a restart, a scale or a resume too | `follows::a_rollout_is_followed_to_its_end`, `follows::one_that_goes_or_cant_be_read_is_said`, `follows::it_is_stopped_and_only_some_are_followed`, `changing::what_a_change_rolls_out_is_followed` |
+|  |  | missing | a GitOps object followed until it has applied HEAD | the reach line says where it stands, and is read again as the rail is |
 | `kubernetesForwardSet` | 24 | missing | a checkout's set of forwards, on free ports where another worktree has them; an API variable, a database's address | forwards are each on their own |
 | `kubernetesForwards` | 57 | there | the sheet with a target's ports and a free one here, asked first, 127.0.0.1 alone, the pod behind a Service, started again on the new pod, given up, the list, stop, remove, kept for the next run and never started by it | `forwards::a_port_is_chosen_and_forwarded`, `forwards::what_cant_be_the_near_end_says_why`, `kube src/ways/forward/tests.rs::a_service_leads_to_one_of_its_pods`, `forwards::one_that_ends_is_started_again_and_given_up`, `forwards::one_whose_pod_is_gone_stops`, `forwards::the_section_lists_and_stops_them`, `forwards::after_a_restart_they_are_listed_and_not_started`, `forwards::one_that_was_removed_isnt_there_again`, `kube src/ways/forward/tests.rs::it_is_told_one_pod_and_this_computer_alone` |
 |  |  | there otherwise | whether one may is asked by `kubectl auth can-i` as the row is picked | by an access review, once it is wanted: `forwards::who_may_not_is_told_so` |

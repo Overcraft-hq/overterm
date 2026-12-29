@@ -124,6 +124,17 @@ fn a_restart_is_asked_and_sent_once(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn what_a_change_rolls_out_is_followed(cx: &mut TestAppContext) {
+    let options = Options { follows_writes: true, ..options() };
+    let mut stage = Stage::on_cart_with("fake-dev", options, cx);
+    stage.question("r");
+    stage.keys("enter");
+    let says = stage.ends();
+    assert!(says.contains("in fake-dev. Its rollout is followed"), "{says}");
+    assert!(stage.clusters.read_with(&stage.cx, |it, _| it.is_following()));
+}
+
+#[gpui::test]
 fn who_declines_changes_nothing(cx: &mut TestAppContext) {
     let mut stage = Stage::on_cart("fake-dev", cx);
     stage.question("r");

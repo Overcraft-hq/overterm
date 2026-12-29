@@ -4317,6 +4317,15 @@ behind the page (`Asker::Agent`), else metrics-server's as they are now.
 person marks a context as production meanwhile, that reading is dropped and made again
 (`Clusters::take`): neither an agent nor a question before a change goes by the older one.
 
+### A rollout that is followed (`overterm_kube_detail::follow`)
+
+Follow Rollout, on a Deployment, a StatefulSet or a DaemonSet, reads the object every three
+seconds until its rollout is over, and marks the tab that was in front as it began: done, or
+failed with why (stuck, paused, deleted, still going after fifteen minutes, five reads that
+failed one after the other). It goes on while the page is put away, which keeps the way to that
+cluster open as long. A restart, a scale and a resume from here are followed by themselves,
+unless `kubernetes.followAfterWrite` is off; `kubernetes.backgroundWatches` says how many at once.
+
 ### What a person set for a context (`overterm_kube::settings::draft`)
 
 Context Settings, at the foot of the page's list and in a context's menu, changes its entry in

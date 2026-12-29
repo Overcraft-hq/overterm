@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use gpui::{App, Context, FocusHandle, FontWeight, Pixels, Point, Window, div, prelude::*, px};
 use overterm_kube::change::{Act, Wish};
+use overterm_kube_detail::follow::has_rollout;
 use overterm_kube_detail::object::Place;
 use overterm_kube_detail::tab::Tab;
 use overterm_kube_rows::health::Tone;
@@ -17,6 +18,7 @@ use overterm_window::{ChromeTheme, Entry, MenuItem, color, status};
 use crate::changing::ONE;
 use crate::clusters::wall;
 use crate::detail::From;
+use crate::follows;
 use crate::keys;
 use crate::page::Page;
 
@@ -233,7 +235,15 @@ impl Lists for Page {
                     it.press("C", window, cx);
                 });
             });
-            entries.extend([compare.key(Some("C".into())).into(), Entry::Line]);
+            entries.push(compare.key(Some("C".into())).into());
+            if let Some(place) = self.place_of_row(&chosen[0]).filter(|it| has_rollout(&it.kind)) {
+                let (page, title) = (page.clone(), follows::title(self.is_followed(&place, cx)));
+                let follow = MenuItem::new(title, move |_, cx| {
+                    let _ = page.update(cx, |it, cx| it.toggle_follow(&place, cx));
+                });
+                entries.push(follow.into());
+            }
+            entries.push(Entry::Line);
         }
         // What isn't there yet is there to be read, and why.
         let places: Vec<_> = chosen.iter().filter_map(|it| self.place_of_row(it)).collect();
