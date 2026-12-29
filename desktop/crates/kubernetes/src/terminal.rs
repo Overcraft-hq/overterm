@@ -6,20 +6,25 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use gpui::{App, Context as Cx, Entity, EntityId, Task, Window};
-use overterm_kube::inside::{Entry, Inside};
+use overterm_command_line::quote::quoted;
+use overterm_kube::change::spoken;
+use overterm_kube::inside::{Entry, Inside, is_image};
 use overterm_kube::pin::{self, Pin};
 use overterm_kube::{Context, Unread};
 use overterm_kube_detail::object::Place;
+use overterm_kube_rows::discovery::{Served, Verb};
 use overterm_layout::SavedPin;
 use overterm_window::{Confirmation, Corner, Word, WordIs};
 
 use crate::changing::{BUSY, OFF, ONE, WRITTEN, in_context};
 use crate::clusters::Clusters;
-use crate::page::{Over, Page};
+use crate::page::{Over, Page, Prompt};
 use crate::panel::Typed;
 use crate::picker::Picker;
 
 const NO_POD: &str = "Only a pod has a terminal of its own: open one of its pods.";
+const NO_DEBUG: &str = "This cluster's pods take no debug container.";
+const NO_IMAGE: &str = "That names no image: name[:tag][@digest].";
 const MOVED: &str = "Nothing was opened: the page went elsewhere while it was checked.";
 
 /// What is known of the terminals of a context, for as long as the app runs.
@@ -262,11 +267,15 @@ impl Page {
         if let Some(why) = inside.refused(&looks.context) {
             return Some(why.into());
         }
+        let takes = |it: &Served| it.subresource("ephemeralcontainers").has(Verb::Patch);
+        if inside == Inside::Debug && !self.served(&places[0]).is_some_and(takes) {
+            return Some(NO_DEBUG.into());
+        }
         let ways = self.clusters.read(cx).ways()?;
         ways.refused_inside(&looks.context, inside, &places[0])
     }
 
-    /// `e`, `A` and `t`: into the open pod, or the one that is selected.
+    /// `e`, `A`, `t` and `E`: into the open pod, or the one that is selected.
     pub fn enter_chosen(&mut self, inside: Inside, window: &mut Window, cx: &mut Cx<Self>) {
         match self.target() {
             Ok(places) => self.enter_these(inside, places, window, cx),
@@ -328,7 +337,49 @@ impl Page {
         cx.notify();
     }
 
-    /// On production it is asked first, once a pod for as long as the app runs.
+    /// The image of a debug container, with what the settings say to begin with.
+    fn asks_image(
+        &mut self,
+        entry: Entry,
+        container: Option<String>,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) {
+        if !self.is_at(&entry) {
+            return self.say(MOVED, cx);
+        }
+        let own = entry.context.settings.debug_image.clone();
+        let image = own.unwrap_or_else(|| self.clusters.read(cx).options().debug_image.clone());
+        let (field, _hears) = self.asks("Image", window, cx);
+        field.update(cx, |it, cx| {
+            it.set_text(&image, cx);
+            it.select_all(cx);
+        });
+        let asks = Prompt::Image(Box::new(entry), container);
+        self.over = Some(Over::Asks { asks, field, why: None, _hears });
+        cx.notify();
+    }
+
+    /// What was asked for is typed.
+    pub fn answered(&mut self, window: &mut Window, cx: &mut Cx<Self>) {
+        let Some(Over::Asks { asks, field, why, .. }) = &mut self.over else { return };
+        let typed = field.read(cx).text().trim().to_owned();
+        match asks {
+            Prompt::Image(..) if !is_image(&typed) => {
+                *why = Some(NO_IMAGE.into());
+                return cx.notify();
+            }
+            Prompt::Image(entry, container) => {
+                let entry = Entry { image: Some(typed), ..(**entry).clone() };
+                let container = container.clone();
+                self.close_over(window, cx);
+                self.enter_container(entry, container, window, cx);
+            }
+        }
+    }
+
+    /// On production it is asked first, once a pod for as long as the app runs; what changes
+    /// something, everywhere and each time.
     pub fn enter_container(
         &mut self,
         entry: Entry,
@@ -336,8 +387,12 @@ impl Page {
         window: &mut Window,
         cx: &mut Cx<Self>,
     ) {
-        if !entry.context.is_as_production() || self.clusters.read(cx).terminals.has_entered(&entry)
-        {
+        if entry.inside == Inside::Debug && entry.image.is_none() {
+            return self.asks_image(entry, container, window, cx);
+        }
+        let is_free = !entry.context.is_as_production()
+            || self.clusters.read(cx).terminals.has_entered(&entry);
+        if is_free && !entry.inside.writes() {
             return self.open_inside(entry, container, window, cx);
         }
         let stands = self.window.read_with(cx, |it, cx| it.confirmation(cx).is_some());
@@ -351,8 +406,10 @@ impl Page {
                 if !yes {
                     return it.say("Nothing was opened.", cx);
                 }
-                let said = (entry.context.clone(), entry.place.clone(), entry.inside);
-                it.clusters.update(cx, |it, _| it.terminals.entered.push(said));
+                if !entry.inside.writes() {
+                    let said = (entry.context.clone(), entry.place.clone(), entry.inside);
+                    it.clusters.update(cx, |it, _| it.terminals.entered.push(said));
+                }
                 it.open_inside(entry, container, window, cx);
             });
         };
@@ -366,8 +423,8 @@ impl Page {
         window: &mut Window,
         cx: &mut Cx<Self>,
     ) {
+        let words = entry.words(container.as_deref());
         let Entry { context, place, inside, .. } = entry;
-        let words = inside.words(&context.name, &place, container.as_deref());
         self.open_terminal(context, place.namespace, Some((inside, words)), window, cx);
     }
 
@@ -483,7 +540,53 @@ fn other(now: &Context, then: &SavedPin) -> Option<String> {
     (!is_same).then(|| why.into())
 }
 
+impl Prompt {
+    pub fn title(&self) -> String {
+        match self {
+            Self::Image(entry, _) => format!("Debug {}", spoken(&entry.place)),
+        }
+    }
+
+    pub fn says(&self) -> String {
+        match self {
+            Self::Image(_, Some(container)) => {
+                format!("The image of a container that sees {container}'s processes")
+            }
+            Self::Image(_, None) => "The image of a container that joins the pod".into(),
+        }
+    }
+}
+
+/// What changes something is asked with the line that does it.
+fn question_of_change(entry: &Entry, container: Option<&str>) -> Confirmation {
+    let Entry { context, place, image, note, .. } = entry;
+    let words: Vec<_> = entry.words(container).iter().map(|it| quoted(it)).collect();
+    let sees = container.map(|it| format!(", seeing container {it}'s processes"));
+    let does = format!(
+        "An ephemeral container running {} joins the pod{}, and the tab attaches to it. It stays \
+         in the pod's spec until the pod goes: it can't be removed.",
+        image.as_deref().unwrap_or_default(),
+        sees.unwrap_or_default()
+    );
+    let mut lines = vec![
+        does,
+        format!("Runs in a new tab pinned to {}: kubectl {}", context.title(), words.join(" ")),
+    ];
+    lines.extend(note.clone());
+    let at = place.namespace.as_ref().map_or("cluster-wide".into(), |it| format!("namespace {it}"));
+    Confirmation {
+        title: format!("Add a debug container to {}?", spoken(place)).into(),
+        lines: lines.into_iter().map(Into::into).collect(),
+        typed: context.is_as_production().then(|| place.name.clone().into()),
+        button: "Debug in a Tab".into(),
+        ..in_context(context, &at)
+    }
+}
+
 fn question(entry: &Entry, container: Option<&str>) -> Confirmation {
+    if entry.inside.writes() {
+        return question_of_change(entry, container);
+    }
     let Entry { context, place, note, .. } = entry;
     let (name, title) = (&context.name, context.title());
     let namespace = place.namespace.as_deref().unwrap_or_default();
@@ -497,7 +600,7 @@ fn question(entry: &Entry, container: Option<&str>) -> Confirmation {
         Inside::Attach => {
             ("Attach to a production pod?", "attach to", format!("Attach in {title}"))
         }
-        Inside::Log => (
+        Inside::Log | Inside::Debug => (
             "Follow a production pod's log in a tab?",
             "follow the log of",
             format!("Follow in {title}"),
@@ -510,7 +613,7 @@ fn question(entry: &Entry, container: Option<&str>) -> Confirmation {
         Inside::Attach => {
             "What you type goes to the container's own program, and an interrupt may end it."
         }
-        Inside::Log => {
+        Inside::Log | Inside::Debug => {
             "It only reads. Once it ends, or is interrupted, the tab is a plain shell there."
         }
     };

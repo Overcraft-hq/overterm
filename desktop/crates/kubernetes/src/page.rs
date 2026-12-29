@@ -100,6 +100,13 @@ pub enum Over {
         why: Option<String>,
         _hears: Subscription,
     },
+    /// What has to be typed before something is asked.
+    Asks {
+        asks: Prompt,
+        field: Entity<Field>,
+        why: Option<String>,
+        _hears: Subscription,
+    },
     /// Which port of an object, and which one here.
     Forward {
         asks: Box<Asks>,
@@ -107,6 +114,12 @@ pub enum Over {
         why: Option<String>,
         _hears: Subscription,
     },
+}
+
+/// What is typed, and what for.
+pub enum Prompt {
+    /// The image of a debug container that looks at that one.
+    Image(Box<overterm_kube::inside::Entry>, Option<String>),
 }
 
 /// A list that is followed.
@@ -1162,6 +1175,7 @@ impl Page {
                 Over::Picker { field, .. }
                 | Over::Command { field, .. }
                 | Over::Scale { field, .. }
+                | Over::Asks { field, .. }
                 | Over::Forward { field, .. },
             ) => Some(field.clone()),
             _ => None,
@@ -1271,7 +1285,7 @@ impl Page {
                 }
             }
             (FieldEvent::Entered(_), Some(Over::Command { .. })) => self.enter(window, cx),
-            (FieldEvent::Changed, Some(Over::Scale { why, .. })) => {
+            (FieldEvent::Changed, Some(Over::Scale { why, .. } | Over::Asks { why, .. })) => {
                 *why = None;
                 cx.notify();
             }
@@ -1281,6 +1295,7 @@ impl Page {
             }
             (FieldEvent::Entered(_), Some(Over::Forward { .. })) => self.forward_typed(window, cx),
             (FieldEvent::Entered(_), Some(Over::Scale { .. })) => self.scale_typed(window, cx),
+            (FieldEvent::Entered(_), Some(Over::Asks { .. })) => self.answered(window, cx),
             (FieldEvent::Escaped, _) => self.close_over(window, cx),
             _ => self.clipboard(field, event, cx),
         }
@@ -1536,7 +1551,7 @@ impl Page {
             "s" => self.wants(Wish::Trigger, window, cx),
             "u" => self.wants(Wish::Cordon, window, cx),
             "y" => self.edit_chosen(cx),
-            "e" | "A" | "t" => {
+            "e" | "A" | "t" | "E" => {
                 if let Some(inside) = keys::inside(sign) {
                     self.enter_chosen(inside, window, cx);
                 }

@@ -62,6 +62,8 @@ pub struct Options {
     pub idle: Duration,
     /// So many containers' logs are followed at once where they are merged.
     pub streams: usize,
+    /// What a debug container is made of, where a context's own settings don't say.
+    pub debug_image: String,
 }
 
 impl Options {
@@ -69,7 +71,9 @@ impl Options {
     pub fn of(value: impl Fn(&str) -> Option<Value>) -> Self {
         let list = |key| value(key).and_then(|it| Some(it.as_list()?.to_vec())).unwrap_or_default();
         let number = |key, or: f64| value(key).and_then(|it| it.as_number()).unwrap_or(or);
+        let text = |key| value(key).and_then(|it| Some(it.as_str()?.trim().to_owned()));
         let kubectl = value("kubernetes.kubectlPath").and_then(|it| Some(it.as_str()?.to_owned()));
+        let debug_image = text("kubernetes.debugImage").filter(|it| !it.is_empty());
         Self {
             is_on: value("kubernetes.enabled").and_then(|it| it.as_bool()) == Some(true),
             kubeconfigs: list("kubernetes.kubeconfigs"),
@@ -82,6 +86,7 @@ impl Options {
                 number("kubernetes.proxyIdleMinutes", 10.0).clamp(0.1, 1_440.0) * 60.0,
             ),
             streams: number("kubernetes.logStreams", 10.0).clamp(1.0, 50.0) as usize,
+            debug_image: debug_image.unwrap_or_else(|| "busybox:1.36".into()),
         }
     }
 }

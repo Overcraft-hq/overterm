@@ -21,7 +21,7 @@ impl Ways {
         inside: Inside,
         place: &Place,
     ) -> Option<String> {
-        self.refused_access(context, &inside.access(), place)
+        inside.accesses().iter().find_map(|it| self.refused_access(context, it, place))
     }
 
     /// Everything before the question: whether it may be done, by the settings and by the
@@ -39,12 +39,14 @@ impl Ways {
                 return Err(why.into());
             }
             ways.still(&context, since)?;
-            let access = inside.access();
-            let may = ways.reviews(&context, &access, std::slice::from_ref(&place)).await.pop();
-            let note = match may {
-                Some(May::No(why)) => return Err(access.refused(&place, why.as_deref())),
-                may => may.and_then(|it| it.note(&access)),
-            };
+            let mut note = None;
+            for access in inside.accesses() {
+                let at = std::slice::from_ref(&place);
+                match ways.reviews(&context, &access, at).await.pop() {
+                    Some(May::No(why)) => return Err(access.refused(&place, why.as_deref())),
+                    may => note = note.or(may.and_then(|it| it.note(&access))),
+                }
+            }
             let name = spoken(&place);
             let ask = Ask { path: place.path(), accept: "application/json" };
             let answer = ways.get_at_most(LONGEST, &context, For::Asked, ask).await;
@@ -62,7 +64,7 @@ impl Ways {
                     return Err(format!("Couldn't read {name}: {}.", said(&status)));
                 }
             };
-            Ok(Entry { context, place, inside, containers, note })
+            Ok(Entry { context, place, inside, containers, image: None, note })
         }
     }
 }

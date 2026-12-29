@@ -67,7 +67,7 @@ pub const KEYS: &[Key] = &[
     key("u", "Cordon or uncordon a node — asked first"),
     not("D", "Drain a node", NO_WRITES),
     not("N", "New namespace", NO_WRITES),
-    not("E", "Debug container", NO_WRITES),
+    key("E", "Debug container in a tab — its image, then asked"),
     key("y", "Edit the YAML — tried by the server, then asked"),
     key("⌫", "Delete what is selected — asked first"),
 ];
@@ -80,6 +80,7 @@ pub fn verbs(kind: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
         ("Follow Logs in a Tab", "t", kind == "pods"),
         ("Shell in a Tab", "e", kind == "pods"),
         ("Attach in a Tab", "A", kind == "pods"),
+        ("Debug Container in a Tab…", "E", kind == "pods"),
         ("Port-Forward…", "f", is_run || kind == "services"),
         ("Quick Forward", "F", is_run || kind == "services"),
         ("Restart…", "r", is_run || kind == "daemonsets.apps"),
@@ -114,6 +115,7 @@ pub fn inside(sign: &str) -> Option<Inside> {
         "e" => Some(Inside::Shell),
         "A" => Some(Inside::Attach),
         "t" => Some(Inside::Log),
+        "E" => Some(Inside::Debug),
         _ => None,
     }
 }

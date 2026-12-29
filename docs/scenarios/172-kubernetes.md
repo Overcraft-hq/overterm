@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 108 · there otherwise 18 · missing 65 · not yet 8 · left out 3 · dropped 10
+Lines: there 109 · there otherwise 18 · missing 64 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -116,7 +116,7 @@ all three.
 | `kubernetesStreamingLists` | 12 | there | a list that streams, and a server that doesn't | `kube-rows tests/keeping.rs::a_server_that_streams_is_asked_once`, `kube-rows tests/keeping.rs::a_server_that_refuses_to_stream_is_asked_for_lists` |
 | `kubernetesSwitcher` | 13 | there | ⌃⌘J over any tab, a row, a context, a namespace, a kind; nothing asked once it is gone | `switcher::it_goes_to_a_row_of_a_page_that_isnt_there`, `switcher::it_goes_to_another_context_namespace_and_kind`, `switcher::it_asks_for_nothing_once_it_is_gone` |
 | `kubernetesTabWrites` | 23 | missing | Drain… | to come in this stage |
-|  |  | missing | Debug… with its image in a field | to come in this stage |
+|  |  | there | Debug… with its image in a field, which container it looks at, the pod's name typed on production, nothing on a read-only context | the image is typed before the question, not in it: `terminal::a_debug_container_is_asked_about_with_its_image`, `terminal::on_production_a_debug_container_wants_the_pods_name`, `terminal::where_pods_take_no_debug_container_it_is_said`, `kube src/inside.rs::an_image_is_named_as_a_registry_has_it` |
 |  |  | missing | a Deployment rolled back in a tab | `k` copies no such line either |
 | `kubernetesTerminal` | 43 | there | a terminal pinned to a context by a file without a credential, 0600, in the checkout that is bound to it, production asked, the bar's word and red, a use-context there followed | `switcher::a_terminal_goes_to_a_context_by_a_file_with_no_credential`, `kube tests/pin.rs::a_plain_kubectl_goes_to_the_context_and_the_files_stay_as_they_are`, `kube tests/pin.rs::each_terminal_has_its_own_file_and_those_of_apps_that_are_gone_go`, `terminal::it_opens_in_the_checkout_that_is_bound_to_its_context`, `switcher::production_is_asked_about_before_a_terminal_opens`, `terminal::a_terminals_bar_says_where_it_goes`, `switcher::the_page_opens_one_in_the_context_it_looks_at` |
 |  |  | there otherwise | a terminal that is split is pinned in both panes | a new pane is a shell of its own, with the person's own `kubectl` |

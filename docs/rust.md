@@ -4192,6 +4192,13 @@ cluster, kind and namespaces it looks at.
     the pod's containers, also one that ran before the others. It is no shell, so `shells:
     false` leaves it. Once it ends the tab is a shell that goes to the context, so on
     production it is asked too, once for each context.
+  - `E` puts a debug container into the pod (`kubectl debug -it … --image=… --target=…`), to
+    look at the container that the person picks. That changes the pod, and it can't be taken
+    out again: so it needs a context that is writable, is asked about everywhere and each time
+    with the line that will run, and on production wants the pod's name typed. The cluster is
+    asked for `patch pods/ephemeralcontainers` and `create pods/attach`. The image is typed
+    before the question; the context's `debugImage`, else `kubernetes.debugImage`, stands there
+    to begin with, and what names no image goes no further.
   - No agent has a tool for it. On Windows it can't be reached, since the page lists no pods
     there; `kubectl exec` needs no socket and the line is quoted for PowerShell too.
 - **A port of a cluster is brought here by a `kubectl port-forward` of the app's own**
