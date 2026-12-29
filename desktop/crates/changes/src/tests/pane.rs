@@ -294,3 +294,83 @@ fn the_files_marks_and_the_count(cx: &mut TestAppContext) {
     stage.update(|it, cx| it.files_look(None, cx));
     assert_eq!(stage.read(|it| (it.badge, it.marking_root().is_none())), (None, true));
 }
+
+/// A merge stopped on a conflict: said with its files; resolved by hand,
+/// marked resolved, then continued.
+#[gpui::test]
+fn a_merge_that_stopped_is_resolved_and_continued(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    stage.home.git(&["checkout", "--quiet", "-b", "idea"]);
+    stage.home.write("shop/README.md", "# Idea\n");
+    stage.home.git(&["commit", "--quiet", "--all", "--message=idea"]);
+    stage.home.git(&["checkout", "--quiet", "main"]);
+    stage.home.write("shop/README.md", "# Main\n");
+    stage.home.git(&["commit", "--quiet", "--all", "--message=main"]);
+    // git's 1: it stopped.
+    let stopped = std::process::Command::new("git")
+        .args(["merge", "idea"])
+        .current_dir(stage.home.shop())
+        .env("GIT_CONFIG_GLOBAL", stage.home.path("no-config"))
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("HOME", stage.home.path(""))
+        .output()
+        .unwrap();
+    assert!(!stopped.status.success());
+    stage.show();
+    stage.until("the conflict", |it| {
+        it.read.as_ref().and_then(|r| r.as_ref().ok()).is_some_and(|r| r.conflicts.is_some())
+    });
+    let (operation, unresolved, markers) = stage.read(|it| {
+        let read = it.read.as_ref().unwrap().as_ref().unwrap();
+        let progress = read.conflicts.as_ref().unwrap();
+        let markers = progress.markers.get("README.md").map(|it| it.conflicts);
+        (progress.operation, progress.unresolved.len(), markers)
+    });
+    assert_eq!(operation, Some(overterm_git::state::InProgress::Merge));
+    assert_eq!((unresolved, markers), (1, Some(1)));
+    let brief = stage.read(|it| it.conflicts_brief()).unwrap();
+    assert!(brief.contains("- README.md (both changed · 1 conflict)"), "{brief}");
+    // Continue is refused while a file is in conflict.
+    stage.update(|it, cx| it.continue_operation(cx));
+    assert_eq!(stage.read(|it| it.failed.clone()).as_deref(), Some("Resolve every file first."));
+    // Resolved by hand: no markers left, so marked resolved without asking.
+    stage.home.write("shop/README.md", "# Both\n");
+    stage.until("no markers", |it| {
+        let read = it.read.as_ref().and_then(|r| r.as_ref().ok());
+        let progress = read.and_then(|r| r.conflicts.as_ref());
+        progress.and_then(|p| p.markers.get("README.md")).is_some_and(|m| m.conflicts == 0)
+    });
+    stage.pane.update_in(stage.cx, |it, window, cx| it.mark_resolved("README.md", window, cx));
+    stage.until("resolved", |it| {
+        let read = it.read.as_ref().and_then(|r| r.as_ref().ok());
+        read.and_then(|r| r.conflicts.as_ref()).is_some_and(|p| p.unresolved.is_empty())
+    });
+    stage.update(|it, cx| it.continue_operation(cx));
+    stage.until("merged", |it| {
+        it.read.as_ref().and_then(|r| r.as_ref().ok()).is_some_and(|r| r.conflicts.is_none())
+    });
+    let parents = stage.home.git(&["log", "-1", "--format=%P"]);
+    assert_eq!(parents.split_whitespace().count(), 2, "a merge commit");
+}
+
+/// Push: a branch not pushed yet goes to the one remote and gets its
+/// upstream; a commit more is said, and pushed.
+#[gpui::test]
+fn push_says_what_the_upstream_lacks(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    git_in(&stage.home.path("remote.git"), &stage.home.platform, &["init", "--quiet", "--bare"]);
+    let remote = stage.home.path("remote.git");
+    stage.home.git(&["remote", "add", "origin", remote.to_str().unwrap()]);
+    stage.show();
+    assert_eq!(stage.read(|it| it.push_words()).as_deref(), Some("Not pushed yet"));
+    stage.pane.update_in(stage.cx, |it, window, cx| it.push(window, cx));
+    stage.until("pushed", |it| !it.pushing && it.push_words().is_none());
+    stage.home.write("shop/more.txt", "more\n");
+    stage.home.git(&["add", "--all"]);
+    stage.home.git(&["commit", "--quiet", "--message=more"]);
+    stage.until("ahead", |it| it.push_words().as_deref() == Some("↑1 to origin/main"));
+    stage.pane.update_in(stage.cx, |it, window, cx| it.push(window, cx));
+    stage.until("pushed again", |it| !it.pushing && it.push_words().is_none());
+    let pushed = git_in(&remote, &stage.home.platform, &["rev-parse", "main"]);
+    assert_eq!(pushed, stage.home.git(&["rev-parse", "HEAD"]));
+}

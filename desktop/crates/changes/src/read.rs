@@ -2,14 +2,16 @@
 //! runner's own threads (`overterm_platform::process::Runner`), awaited and
 //! never waited for on a thread of an executor's.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs::File;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use overterm_git::branch_log::{self, BranchCommit};
+use overterm_git::conflict::{self, ConflictProgress, MergeConflict};
 use overterm_git::order;
 use overterm_git::program::{Git, GitError, answer};
+use overterm_git::state::{self, InProgress, Tracking};
 use overterm_git::status::{self, ChangedFile, Kind};
 use overterm_git::worktree;
 use overterm_platform::process::{Exit, Processes, Runner};
@@ -48,6 +50,10 @@ pub struct Read {
     pub comparison: Comparison,
     pub branch: Option<String>,
     pub head: Option<String>,
+    /// The branch against its upstream: what Push says.
+    pub tracking: Tracking,
+    /// An operation that stopped, or files in conflict: the Conflicts group.
+    pub conflicts: Option<ConflictProgress>,
     /// What git ignores, where asked: a folder wholly ignored as itself, with
     /// its slash.
     pub ignored: Vec<String>,
@@ -163,7 +169,18 @@ impl Reader {
             comparison: Comparison::NoBase,
             branch: current,
             head,
+            tracking: Tracking::default(),
+            conflicts: None,
         };
+        read.conflicts = self.conflicts(root, &read.files).await;
+        if read.branch.is_some() {
+            let upstream = self.trimmed(root, &state::TRACKING_ARGUMENTS).await;
+            let counts = match upstream {
+                Some(_) => self.trimmed(root, &state::TRACKING_COUNT_ARGUMENTS).await,
+                None => None,
+            };
+            read.tracking = Tracking::parse(upstream.as_deref(), counts.as_deref());
+        }
         if !branch {
             return Ok(read);
         }
@@ -181,6 +198,33 @@ impl Reader {
             read.commits = commits;
         }
         Ok(read)
+    }
+
+    /// The Conflicts group: the operation that stopped, what is still in
+    /// conflict, every path `MERGE_MSG` lists, and the markers left in each
+    /// file both sides have. None when nothing stopped and nothing conflicts.
+    async fn conflicts(&self, root: &Path, files: &[ChangedFile]) -> Option<ConflictProgress> {
+        let unresolved: Vec<ChangedFile> =
+            files.iter().filter(|it| it.kind == Kind::Conflicted).cloned().collect();
+        let git_dir = self.trimmed(root, &["rev-parse", "--absolute-git-dir"]).await;
+        let git_dir = git_dir.map(PathBuf::from);
+        let operation = git_dir.as_deref().and_then(InProgress::read);
+        if operation.is_none() && unresolved.is_empty() {
+            return None;
+        }
+        let message = git_dir.map(|it| it.join("MERGE_MSG"));
+        let message = message.and_then(|it| std::fs::read_to_string(it).ok()).unwrap_or_default();
+        let known: HashSet<String> = conflict::conflict_list(&message).into_iter().collect();
+        let mut markers = BTreeMap::new();
+        for file in &unresolved {
+            if !MergeConflict::of(file).is_some_and(|it| it.has_markers()) {
+                continue;
+            }
+            if let Some(text) = bounded(&root.join(&file.path), conflict::MARKERS_AT_MOST) {
+                markers.insert(file.path.clone(), conflict::count_markers(&text));
+            }
+        }
+        Some(ConflictProgress::new(operation, unresolved, &known, markers))
     }
 
     /// What Branch compares the checkout with, and the branch it is on: for a
@@ -312,6 +356,21 @@ impl Reader {
         Card::uncommitted(&staged, &unstaged, limit, false)
     }
 
+    /// Where `branch` is pushed the first time: git's own order, else the person picks.
+    pub async fn push_remote(
+        &self,
+        root: &Path,
+        branch: &str,
+    ) -> overterm_git::push_remote::Choice {
+        use overterm_git::push_remote;
+        let remotes = self.run(root, &push_remote::REMOTES_ARGUMENTS).await;
+        let remotes = remotes.map(|it| push_remote::parse_remotes(&it)).unwrap_or_default();
+        // Exit 1 is git saying no key is set: an answer, as a failure is none.
+        let config = self.run(root, &push_remote::CONFIG_ARGUMENTS).await;
+        let config = config.map(|it| push_remote::parse_config(&it)).unwrap_or_default();
+        push_remote::choose(Some(branch), &remotes, &config)
+    }
+
     /// Runs what changes the repository, for as long as it takes; `input`
     /// on its standard input. What it said when it didn't work.
     pub async fn does(
@@ -398,6 +457,17 @@ pub fn discard_arguments(file: &ChangedFile) -> Vec<&str> {
 
 /// Each file's counts; an untracked one's lines (numstat doesn't see them)
 /// are all additions.
+/// A file's text, unless it is larger than `most` or isn't text.
+fn bounded(path: &Path, most: usize) -> Option<String> {
+    let file = File::open(path).ok()?;
+    if file.metadata().ok()?.len() > most as u64 {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(most as u64).read_to_end(&mut bytes).ok()?;
+    String::from_utf8(bytes).ok()
+}
+
 fn counted(
     mut files: Vec<ChangedFile>,
     counts: &BTreeMap<String, status::Counts>,
