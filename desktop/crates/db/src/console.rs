@@ -52,11 +52,13 @@ pub struct Wishes {
     pub confirm: bool,
     /// `database.countBeforeWrite`.
     pub count: bool,
+    /// `database.discover`: Found Here lists Docker's databases.
+    pub discover: bool,
 }
 
 impl Default for Wishes {
     fn default() -> Self {
-        Self { row_limit: 500, confirm: true, count: true }
+        Self { row_limit: 500, confirm: true, count: true, discover: true }
     }
 }
 

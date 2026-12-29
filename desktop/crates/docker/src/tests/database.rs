@@ -77,3 +77,23 @@ fn d_says_why_a_stopped_one_gives_none(cx: &mut TestAppContext) {
     let problem = stage.update(|it, _, _| it.problem.clone()).unwrap();
     assert!(problem.contains("pg"), "{problem}");
 }
+
+#[gpui::test]
+fn a_found_here_row_gives_the_same_connection_or_why_not(cx: &mut TestAppContext) {
+    let mut stage = stage(cx);
+    let hub = stage.hub.clone();
+    let answer = |stage: &mut Stage, id: &'static str| {
+        let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let kept = slot.clone();
+        stage.cx.update(|_, cx| {
+            let asked = crate::database_of(&hub, id, cx);
+            cx.spawn(async move |_| *kept.borrow_mut() = Some(asked.await)).detach();
+        });
+        stage.until("answered", |_| slot.borrow().is_some());
+        slot.borrow_mut().take().unwrap()
+    };
+    let guess = answer(&mut stage, "p1").expect("a connection");
+    assert_eq!((guess.connection.port, guess.connection.user.as_str()), (Some(5433), "app"));
+    let why = answer(&mut stage, "nobody").unwrap_err();
+    assert!(why.contains("gone"), "{why}");
+}

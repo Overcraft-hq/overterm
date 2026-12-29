@@ -7,9 +7,45 @@ use std::collections::{HashMap, HashSet};
 
 use overterm_database::completion::CatalogTable;
 use overterm_database::connection::Connection;
+use overterm_database::found::{FoundDatabase, SECTION_TITLE};
 use overterm_database::history::SavedQuery;
 
 use crate::session::{Part, State};
+
+/// Found Here's lines, above the connections: those `found::listed` kept,
+/// matching the filter.
+pub fn found_lines(found: &[FoundDatabase], folded: &HashSet<String>, filter: &str) -> Vec<Line> {
+    let shown: Vec<&FoundDatabase> = found
+        .iter()
+        .filter(|it| {
+            filter.trim().is_empty() || matches(&it.name, filter) || matches(&it.title, filter)
+        })
+        .collect();
+    if shown.is_empty() {
+        return Vec::new();
+    }
+    let title = SECTION_TITLE.to_owned();
+    let is_open = !folded.contains(&title);
+    let mut lines = vec![Line {
+        node: Node::Group(title.clone()),
+        depth: 0,
+        words: title,
+        detail: shown.len().to_string(),
+        is_open: Some(is_open),
+        is_problem: false,
+    }];
+    if is_open {
+        lines.extend(shown.into_iter().map(|it| Line {
+            node: Node::Found(it.id.clone()),
+            depth: 1,
+            words: it.name.clone(),
+            detail: it.detail(),
+            is_open: None,
+            is_problem: false,
+        }));
+    }
+    lines
+}
 
 /// The group of a connection marked production and named in no group.
 pub const PRODUCTION: &str = "Production";
@@ -26,13 +62,15 @@ pub enum Node {
     /// A connection's saved queries, and one of them by its id.
     Saved(String),
     Query(String, String),
+    /// A database found running beside the saved ones, by its finder's id.
+    Found(String),
 }
 
 impl Node {
     /// The connection it is of.
     pub fn connection(&self) -> Option<&str> {
         match self {
-            Node::Group(_) => None,
+            Node::Group(_) | Node::Found(_) => None,
             Node::Connection(id)
             | Node::Schema(id, _)
             | Node::Table(id, _, _)
