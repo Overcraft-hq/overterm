@@ -14,6 +14,8 @@
 
 mod agents;
 mod column;
+mod downloads;
+mod history;
 mod keys;
 mod pages;
 #[cfg(test)]
@@ -35,6 +37,8 @@ pub use crate::agents::{
     AgentWishes, Ask, Asked, Browse, GIVEN, PageNow, Reply, feature, feature_over,
 };
 use crate::column::Column;
+pub use crate::downloads::Files;
+pub use crate::history::History;
 pub use crate::keys::bind_keys;
 
 pub static BROWSER: About = About {
@@ -73,12 +77,30 @@ pub struct Server {
 pub type Servers = Rc<dyn Fn(Option<TabId>, &mut App) -> Vec<Server>>;
 
 /// What the person set, read when it is used.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Wishes {
     /// What the address searches with when it isn't an address.
     pub engine: SearchEngine,
     /// `browser.newPageAccess`: what a new page starts as.
     pub new_page: NewPage,
+    /// `browser.history`: visits are recorded.
+    pub history: bool,
+    /// `browser.historyDays`: visits older go, at the next start.
+    pub history_days: i64,
+    /// `browser.downloadsAsk`: each download's place is asked.
+    pub downloads_ask: bool,
+}
+
+impl Default for Wishes {
+    fn default() -> Self {
+        Self {
+            engine: SearchEngine::default(),
+            new_page: NewPage::default(),
+            history: true,
+            history_days: 90,
+            downloads_ask: false,
+        }
+    }
 }
 
 /// Whether this system lays a page in the window: agents get the browser
@@ -137,6 +159,19 @@ impl BrowserPanel {
     /// The same, its new-page view listing each tab's servers from `servers`.
     pub fn with_servers(self, servers: Servers, cx: &mut App) -> Self {
         self.0.update(cx, |it, _| it.servers = Some(servers));
+        self
+    }
+
+    /// The same, its history and downloads where `files` says: one history for
+    /// the app, opened at the first window's.
+    pub fn with_files(self, files: Files, cx: &mut App) -> Self {
+        let wishes = self.0.read(cx).wishes.clone();
+        let days = wishes(cx).history_days;
+        let history = History::shared(files.history.clone(), days, cx);
+        self.0.update(cx, |it, _| {
+            it.history = Some(history);
+            it.files = Some(files);
+        });
         self
     }
 

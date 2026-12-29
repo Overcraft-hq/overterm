@@ -86,6 +86,19 @@ pub(super) fn open(file: &Path, with: &Opener) -> Result<(), String> {
     }
 }
 
+pub(super) fn reveal(file: &Path) -> Result<(), String> {
+    let ended = Command::new("/usr/bin/open")
+        .arg("-R")
+        .arg(file)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| error.to_string())?;
+    match ended.status.success() {
+        true => Ok(()),
+        false => Err(String::from_utf8_lossy(&ended.stderr).trim().to_owned()),
+    }
+}
+
 pub(super) fn ask(_: &Path) -> Result<(), String> {
     Err("macOS has no such question".into())
 }

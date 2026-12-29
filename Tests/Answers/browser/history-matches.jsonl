@@ -1,0 +1,15 @@
+{"answer":{"fts":"\"git\"*","matches":[1,5],"ranked":[1,5],"words":["git"]},"input":"git"}
+{"answer":{"fts":"\"github\"* AND \"over\"*","matches":[1],"ranked":[1],"words":["github","over"]},"input":"github over"}
+{"answer":{"fts":"\"over\"*","matches":[1],"ranked":[1],"words":["over"]},"input":"over"}
+{"answer":{"fts":"\"rust\"*","matches":[2,4],"ranked":[4,2],"words":["rust"]},"input":"rust"}
+{"answer":{"fts":"\"goo\"*","matches":[2],"ranked":[2],"words":["goo"]},"input":"goo"}
+{"answer":{"fts":"\"local\"* AND \"5173\"*","matches":[3],"ranked":[3],"words":["local","5173"]},"input":"local 5173"}
+{"answer":{"fts":"\"5173\"*","matches":[3],"ranked":[3],"words":["5173"]},"input":"5173"}
+{"answer":{"fts":"\"zed\"* AND \"git\"*","matches":[5],"ranked":[5],"words":["zed","git"]},"input":"zed git"}
+{"answer":{"fts":"\"nothing\"*","matches":[],"ranked":[],"words":["nothing"]},"input":"nothing"}
+{"answer":{"fts":null,"matches":[],"ranked":[],"words":[]},"input":""}
+{"answer":{"fts":null,"matches":[],"ranked":[],"words":[]},"input":"  "}
+{"answer":{"fts":"\"çay\"*","matches":[6],"ranked":[6],"words":["çay"]},"input":"çay"}
+{"answer":{"fts":"\"saat\"*","matches":[6],"ranked":[6],"words":["saat"]},"input":"SAAT"}
+{"answer":{"fts":"\"docs\"* AND \"rs\"* AND \"gp\"*","matches":[4],"ranked":[4],"words":["docs.rs/gp"]},"input":"docs.rs/gp"}
+{"answer":{"fts":"\"www\"*","matches":[2],"ranked":[2],"words":["www"]},"input":"www"}

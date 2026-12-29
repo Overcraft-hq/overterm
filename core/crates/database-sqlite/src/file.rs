@@ -17,6 +17,7 @@ use libsqlite3_sys as ffi;
 pub enum Bound<'a> {
     Text(&'a str),
     Int(i64),
+    Real(f64),
     Blob(&'a [u8]),
 }
 
@@ -36,6 +37,15 @@ impl Cell {
         match self {
             Cell::Int(it) => *it,
             _ => 0,
+        }
+    }
+
+    /// A number, whichever way SQLite holds it.
+    pub fn real(&self) -> f64 {
+        match self {
+            Cell::Real(it) => *it,
+            Cell::Int(it) => *it as f64,
+            _ => 0.0,
         }
     }
 
@@ -153,6 +163,7 @@ impl Connection {
             let bound = unsafe {
                 match value {
                     Bound::Int(number) => ffi::sqlite3_bind_int64(statement.0, place, *number),
+                    Bound::Real(number) => ffi::sqlite3_bind_double(statement.0, place, *number),
                     Bound::Text(text) => ffi::sqlite3_bind_text64(
                         statement.0,
                         place,

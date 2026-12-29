@@ -5352,10 +5352,13 @@ version = "0.0.0"
 dependencies = [
  "image",
  "overterm-answers",
+ "overterm-database-sqlite",
  "overterm-masking",
  "overterm-settings",
  "regex",
+ "rustix",
  "serde_json",
+ "tempfile",
  "unicode-segmentation",
 ]
 
@@ -5374,11 +5377,13 @@ dependencies = [
  "overterm-field",
  "overterm-layout",
  "overterm-masking",
+ "overterm-platform",
  "overterm-settings",
  "overterm-terminal",
  "overterm-webview",
  "overterm-window",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -7090,6 +7095,7 @@ dependencies = [
  "overterm-browser",
  "raw-window-handle",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

@@ -356,8 +356,15 @@ impl Host for Editing {
         // An isolated run keeps its pages' data in memory: never the person's.
         let store = if self.launch.platform.is_isolated() { Store::Memory } else { Store::Kept };
         let readings = self.panes.read(cx).readings().clone();
+        let folders = self.launch.platform.folders();
+        let browser_files = overterm_browser_column::Files {
+            history: folders.path(Folder::Support).join("BrowserHistory.sqlite"),
+            downloads: folders.path(Folder::Downloads).to_owned(),
+            openers: self.launch.platform.openers().clone(),
+        };
         let browser = BrowserPanel::new(wishes, store, window, cx)
-            .with_servers(crate::browsing::servers(readings), cx);
+            .with_servers(crate::browsing::servers(readings), cx)
+            .with_files(browser_files, cx);
         let browser = Rc::new(browser);
         let opens = browser.clone();
         let home = self.launch.platform.folders().path(Folder::Home).to_owned();

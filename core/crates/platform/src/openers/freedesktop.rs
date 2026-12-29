@@ -391,12 +391,58 @@ fn started(words: &[OsString]) -> Result<(), String> {
     Ok(())
 }
 
+/// The desktop's file manager by its `FileManager1` interface, which selects the file;
+/// where none answers, the folder opened as any other file is.
+pub(super) fn reveal(file: &Path) -> Result<(), String> {
+    let shown = Command::new("dbus-send")
+        .args([
+            "--session",
+            "--print-reply",
+            "--type=method_call",
+            "--dest=org.freedesktop.FileManager1",
+            "/org/freedesktop/FileManager1",
+            "org.freedesktop.FileManager1.ShowItems",
+        ])
+        .arg(format!("array:string:{}", file_url(file)))
+        .arg("string:")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    if shown.is_ok_and(|it| it.success()) {
+        return Ok(());
+    }
+    let folder = file.parent().unwrap_or(file);
+    started(&[OsString::from("xdg-open"), folder.as_os_str().to_owned()])
+}
+
+/// `file://` and the path, each byte but the unreserved and `/` written as `%XX`.
+fn file_url(file: &Path) -> String {
+    use std::os::unix::ffi::OsStrExt as _;
+    let mut out = String::from("file://");
+    for byte in file.as_os_str().as_bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
+                out.push(char::from(*byte));
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
 pub(super) fn ask(_: &Path) -> Result<(), String> {
     Err("Linux has no such question".into())
 }
 
 #[cfg(all(test, unix))]
 mod tests {
+    #[test]
+    fn a_file_as_an_address() {
+        let it = super::file_url(std::path::Path::new("/home/a b/ç#.txt"));
+        assert_eq!(it, "file:///home/a%20b/%C3%A7%23.txt");
+    }
+
     use std::ffi::OsStr;
 
     use super::*;

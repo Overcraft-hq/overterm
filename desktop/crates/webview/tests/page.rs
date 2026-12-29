@@ -44,7 +44,11 @@ mod mac {
     const PAGE: &str = "<!doctype html><title>Hello from the test</title>\
         <body><a id=out target=_blank href=/other>other</a><p id=p>forty-two</p></body>";
 
-    /// Answers every request with the page, until the test ends.
+    /// What `/report` answers, as a file to keep.
+    const FILE: &str = "the report's forty-two bytes, nothing more.";
+
+    /// Answers every request with the page, `/report` with a file, until the
+    /// test ends.
     fn serve() -> String {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let address = format!("http://{}/", listener.local_addr().expect("its address"));
@@ -56,10 +60,17 @@ mod mac {
                 std::thread::spawn(move || {
                     let mut asked = [0; 4096];
                     let _ = stream.read(&mut asked);
-                    let answer = format!(
-                        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{PAGE}",
-                        PAGE.len()
-                    );
+                    let answer = if asked.starts_with(b"GET /report") {
+                        format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename=\"../report.txt\"\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{FILE}",
+                            FILE.len()
+                        )
+                    } else {
+                        format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{PAGE}",
+                            PAGE.len()
+                        )
+                    };
                     let _ = stream.write_all(answer.as_bytes());
                 });
             }
@@ -411,6 +422,57 @@ mod mac {
         assert_eq!(wait("denied", page.evaluate("window.said")), Ok("\"NotAllowedError\"".into()));
     }
 
+    fn download_events(
+        told: &mut mpsc::UnboundedReceiver<Event>,
+        what: &str,
+        until: impl Fn(&overterm_webview::Download) -> bool,
+    ) -> Vec<overterm_webview::Download> {
+        let mut all = Vec::new();
+        pump_until(what, || {
+            for event in heard(told) {
+                if let Event::Download(it) = event {
+                    all.push(it);
+                }
+            }
+            all.last().is_some_and(&until)
+        });
+        all
+    }
+
+    /// An attachment: told, its place asked and written there; refused a
+    /// place, it is cancelled and nothing is written.
+    fn downloads(page: &WebView, told: &mut mpsc::UnboundedReceiver<Event>, address: &str) {
+        use overterm_webview::Download;
+        let folder = tempfile::tempdir().expect("a folder");
+        page.load(address);
+        arrives(page, "the page", address);
+        heard(told);
+        page.load(&format!("{address}report"));
+        let asked =
+            download_events(told, "its place asked", |it| matches!(it, Download::Named { .. }));
+        let Download::Began { id, source } = &asked[0] else { panic!("{asked:?}") };
+        assert_eq!(source.as_deref(), Some(format!("{address}report").as_str()));
+        let Download::Named { suggested, .. } = &asked[1] else { panic!("{asked:?}") };
+        assert!(suggested.ends_with("report.txt"), "{suggested}");
+        let to = folder.path().join("report.txt");
+        page.place_download(*id, Some(&to));
+        let ended = download_events(told, "its end", |it| {
+            matches!(it, Download::Finished { .. } | Download::Failed { .. })
+        });
+        assert_eq!(ended.last(), Some(&Download::Finished { id: *id }));
+        assert_eq!(std::fs::read_to_string(&to).expect("written"), FILE);
+        assert_eq!(page.download_progress(*id), None, "over");
+        assert_eq!(page.state().address, address, "the page stays");
+
+        page.load(&format!("{address}report?again"));
+        let asked = download_events(told, "asked again", |it| matches!(it, Download::Named { .. }));
+        let Download::Named { id, .. } = asked.last().expect("asked") else { unreachable!() };
+        page.place_download(*id, None);
+        let ended = download_events(told, "cancelled", |it| matches!(it, Download::Failed { .. }));
+        assert_eq!(ended.last(), Some(&Download::Failed { id: *id, error: None }));
+        assert_eq!(std::fs::read_dir(folder.path()).expect("the folder").count(), 1);
+    }
+
     pub fn run() {
         let main = MainThreadMarker::new().expect("the first thread");
         let _app = NSApplication::sharedApplication(main);
@@ -490,6 +552,7 @@ mod mac {
         console_and_network(&page, &mut told);
         mask_scripts(&page, &address);
         devices(&page, &mut told, &address);
+        downloads(&page, &mut told, &address);
 
         // A port of the test's own, closed again: refused at once. Port 1 may
         // be filtered on a CI runner, where the load waits out its timeout.

@@ -500,3 +500,94 @@ fn a_device_is_asked_once_a_site_and_never_granted_under_an_agent(cx: &mut TestA
         "{console:?}"
     );
 }
+
+/// Waits on the history's own thread: what it answers comes back to the column.
+fn settle(stage: &mut Stage, done: impl Fn(&Column) -> bool) {
+    let column = stage.column();
+    for _ in 0..200 {
+        stage.cx.run_until_parked();
+        if stage.cx.update(|_, cx| done(column.read(cx))) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("the history never answered");
+}
+
+#[gpui::test]
+fn visits_are_kept_and_history_finds_them(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let history = crate::History::open(folder.path().join("BrowserHistory.sqlite"), 90);
+    stage.cx.update(|_, cx| column.update(cx, |it, _| it.history = Some(history)));
+    stage.keys(&key("cmd-t", "ctrl-t"));
+    stage.cx.simulate_input("a.test");
+    stage.keys("enter");
+    stage.cx.update(|_, cx| {
+        column.update(cx, |it, cx| {
+            let id = it.active_page().expect("a page");
+            it.record_visit(id, "https://user:pw@a.test/docs", "A page", cx);
+            // The same again is no second visit; a page that isn't the web's is none.
+            it.record_visit(id, "https://user:pw@a.test/docs", "A page", cx);
+            it.record_visit(id, "about:blank", "", cx);
+        });
+    });
+    stage.keys(&key("cmd-y", "ctrl-shift-x y"));
+    settle(&mut stage, |it| !it.history_listed().is_empty());
+    let listed = stage.cx.update(|_, cx| column.read(cx).history_listed());
+    assert_eq!(listed, ["https://a.test/docs"]);
+    // Search, by a word of its title.
+    stage.cx.simulate_input("zzz");
+    settle(&mut stage, |it| it.history_listed().is_empty());
+    stage.keys("escape");
+    assert!(stage.cx.update(|_, cx| !column.read(cx).shows_history()));
+}
+
+#[gpui::test]
+fn a_download_goes_to_the_downloads_folder(cx: &mut TestAppContext) {
+    use overterm_browser::downloads::State;
+    use overterm_webview::Download;
+    let folder = tempfile::tempdir().expect("a folder");
+    std::fs::write(folder.path().join("report.pdf"), "there before").unwrap();
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let app = overterm_platform::App {
+        id: "overterm.test.browser",
+        name: "Test",
+        folder: "test-browser",
+    };
+    let platform = overterm_platform::Platform::isolated(app).expect("an isolated run");
+    let files = crate::Files {
+        history: folder.path().join("history.sqlite"),
+        downloads: folder.path().to_owned(),
+        openers: platform.openers().clone(),
+    };
+    stage.keys(&key("cmd-t", "ctrl-t"));
+    stage.cx.update(|window, cx| {
+        column.update(cx, |it, cx| {
+            it.files = Some(files);
+            let page = it.active_page().expect("a page");
+            let source = Some("https://a.test/files/report.pdf".to_owned());
+            it.downloaded(page, Download::Began { id: 7, source }, window, cx);
+            assert_eq!(it.downloads()[0].status(), "Starting");
+            let named = Download::Named { id: 7, suggested: "../report.pdf".into(), address: None };
+            it.downloaded(page, named, window, cx);
+            let item = &it.downloads()[0];
+            assert_eq!(item.state, State::Going);
+            assert_eq!(
+                item.destination.as_deref(),
+                Some(folder.path().join("report 2.pdf").as_path())
+            );
+            it.downloaded(page, Download::Finished { id: 7 }, window, cx);
+            assert_eq!(it.downloads()[0].status(), "Downloaded");
+            // A second, which the page's close ends.
+            it.downloaded(page, Download::Began { id: 8, source: None }, window, cx);
+        });
+    });
+    stage.keys(&key("cmd-w", "ctrl-w"));
+    let states: Vec<State> = stage
+        .cx
+        .update(|_, cx| column.read(cx).downloads().iter().map(|it| it.state.clone()).collect());
+    assert_eq!(states, [State::Done, State::Cancelled]);
+}

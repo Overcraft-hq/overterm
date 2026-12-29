@@ -21,14 +21,16 @@ use objc2_foundation::{
     NSURLResponse,
 };
 use objc2_web_kit::{
-    WKContentWorld, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction,
-    WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationType, WKPermissionDecision,
-    WKScriptMessage, WKScriptMessageHandler, WKSecurityOrigin, WKUIDelegate,
-    WKUserContentController, WKUserScript, WKUserScriptInjectionTime, WKWebView,
-    WKWebViewConfiguration, WKWebsiteDataStore, WKWindowFeatures,
+    WKContentWorld, WKDownload, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction,
+    WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationResponse,
+    WKNavigationResponsePolicy, WKNavigationType, WKPermissionDecision, WKScriptMessage,
+    WKScriptMessageHandler, WKSecurityOrigin, WKUIDelegate, WKUserContentController, WKUserScript,
+    WKUserScriptInjectionTime, WKWebView, WKWebViewConfiguration, WKWebsiteDataStore,
+    WKWindowFeatures,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
+mod downloads;
 mod own;
 
 use overterm_browser::agent_hosts::{is_personal, stops};
@@ -69,6 +71,8 @@ pub struct Told {
     next_ask: Cell<u64>,
     /// The app's own pages: where they go, instead of all of the above.
     goes: Option<Goes>,
+    /// What its navigations became downloads of; none for the app's own pages.
+    downloads: Option<Retained<downloads::Downloads>>,
 }
 
 type Goes = std::rc::Rc<dyn Fn(&crate::Going) -> bool>;
@@ -105,6 +109,52 @@ define_class!(
         ) {
             let policy = self.policy(action);
             decision.call((policy,));
+        }
+
+        #[unsafe(method(webView:decidePolicyForNavigationResponse:decisionHandler:))]
+        fn decide_response(
+            &self,
+            _: &WKWebView,
+            response: &WKNavigationResponse,
+            decision: &block2::DynBlock<dyn Fn(WKNavigationResponsePolicy)>,
+        ) {
+            // A file the server says is one to keep, or one the page can't show.
+            // SAFETY: the response's properties, read on the main thread.
+            let (headers, shows, main_frame) = unsafe {
+                (
+                    http(Some(&response.response())).1,
+                    response.canShowMIMEType(),
+                    response.isForMainFrame(),
+                )
+            };
+            let pairs = headers.iter().map(|it| (it.name.as_str(), it.value.as_str()));
+            let keeps = overterm_browser::downloads::is_attachment(pairs) || !shows;
+            let policy = if keeps && main_frame && self.ivars().downloads.is_some() {
+                WKNavigationResponsePolicy::Download
+            } else {
+                WKNavigationResponsePolicy::Allow
+            };
+            decision.call((policy,));
+        }
+
+        #[unsafe(method(webView:navigationAction:didBecomeDownload:))]
+        fn action_downloads(
+            &self,
+            view: &WKWebView,
+            _: &WKNavigationAction,
+            download: &WKDownload,
+        ) {
+            self.downloads(view, download);
+        }
+
+        #[unsafe(method(webView:navigationResponse:didBecomeDownload:))]
+        fn response_downloads(
+            &self,
+            view: &WKWebView,
+            _: &WKNavigationResponse,
+            download: &WKDownload,
+        ) {
+            self.downloads(view, download);
         }
 
         #[unsafe(method(webView:didFinishNavigation:))]
@@ -445,6 +495,7 @@ impl Delegate {
         goes: Option<Goes>,
         main: MainThreadMarker,
     ) -> Retained<Self> {
+        let downloads = goes.is_none().then(|| downloads::Downloads::new(tell.clone(), main));
         let told = Told {
             tell,
             guard: RefCell::new(None),
@@ -455,10 +506,23 @@ impl Delegate {
             asks: RefCell::new(Vec::new()),
             next_ask: Cell::new(0),
             goes,
+            downloads,
         };
         let this = Self::alloc(main).set_ivars(told);
         // SAFETY: NSObject's own initialiser.
         unsafe { msg_send![super(this), init] }
+    }
+
+    /// A navigation that became a download: told, its place asked next.
+    fn downloads(&self, view: &WKWebView, download: &WKDownload) {
+        match &self.ivars().downloads {
+            Some(downloads) => {
+                let page = Some(address_of(view)).filter(|it| !it.is_empty());
+                downloads.begin(download, page);
+            }
+            // SAFETY: on the main thread.
+            None => unsafe { download.cancel(None) },
+        }
     }
 
     fn dialog(
@@ -518,7 +582,13 @@ impl Delegate {
             guard.as_ref().is_some_and(|allows| allows(&address))
         });
         if !stopped {
-            return WKNavigationActionPolicy::Allow;
+            // `<a download>`: a file to keep, not a page.
+            // SAFETY: a property, read on the main thread.
+            let keeps = unsafe { action.shouldPerformDownload() };
+            return match keeps {
+                true => WKNavigationActionPolicy::Download,
+                false => WKNavigationActionPolicy::Allow,
+            };
         }
         told.stopped_at.replace(Some(address.clone()));
         let _ = told.tell.unbounded_send(Event::Stopped { address, method });
@@ -650,6 +720,23 @@ impl Page {
         let request = NSURLRequest::requestWithURL(&url);
         // SAFETY: on the main thread.
         let _ = unsafe { self.view.loadRequest(&request) };
+    }
+
+    /// A download's place, or none to cancel it.
+    pub fn place_download(&self, id: u64, to: Option<&std::path::Path>) {
+        if let Some(downloads) = &self.delegate.ivars().downloads {
+            downloads.place(id, to);
+        }
+    }
+
+    pub fn cancel_download(&self, id: u64) {
+        if let Some(downloads) = &self.delegate.ivars().downloads {
+            downloads.cancel(id);
+        }
+    }
+
+    pub fn download_progress(&self, id: u64) -> Option<f64> {
+        self.delegate.ivars().downloads.as_ref()?.progress(id)
     }
 
     pub fn dialog(&self) -> Option<Dialog> {
@@ -923,6 +1010,9 @@ impl Drop for Page {
         let dialogs = std::mem::take(&mut *self.delegate.ivars().dialogs.borrow_mut());
         for (_, waiting) in dialogs {
             answer(waiting, false, None);
+        }
+        if let Some(downloads) = &self.delegate.ivars().downloads {
+            downloads.end_all();
         }
         let asks = std::mem::take(&mut *self.delegate.ivars().asks.borrow_mut());
         for (_, done) in asks {
