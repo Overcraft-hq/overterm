@@ -100,7 +100,7 @@ enum Came {
 }
 
 /// Ends what opens when it isn't waited for any more.
-struct Waits(Option<Cancel>);
+pub(super) struct Waits(pub(super) Option<Cancel>);
 
 impl Drop for Waits {
     fn drop(&mut self) {
