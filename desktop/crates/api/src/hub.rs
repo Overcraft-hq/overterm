@@ -118,6 +118,10 @@ pub struct Apis {
     pub(crate) _discovering: Option<Task<()>>,
     /// Who says the ports a checkout's tabs listen on.
     pub(crate) ports: Option<crate::discovery::Ports>,
+    /// The title of an agent's run going on (`api_run`).
+    pub(crate) agent_run: Option<String>,
+    /// Requests' baselines, for the session (`api_compare`).
+    pub(crate) baselines: HashMap<PathBuf, overterm_api_script::history::Baseline>,
 }
 
 /// What a run starts from.
@@ -208,6 +212,8 @@ impl Apis {
             discovered: None,
             _discovering: None,
             ports: None,
+            agent_run: None,
+            baselines: HashMap::new(),
         })
     }
 
@@ -278,8 +284,18 @@ impl Apis {
 
     /// What a send of `ask` would be given now.
     pub fn setup(&self, ask: &Ask) -> overterm_api_script::execution::Setup {
+        let environment = ask.collection.as_ref().and_then(|it| self.environment(it));
+        self.setup_in(ask, environment)
+    }
+
+    /// What a send of `ask` would be given in `environment`, fixed: an
+    /// agent's choice is never "the panel's, whatever that is by then".
+    pub fn setup_in(
+        &self,
+        ask: &Ask,
+        environment: Option<String>,
+    ) -> overterm_api_script::execution::Setup {
         let collection = ask.collection.as_ref();
-        let environment = collection.and_then(|it| self.environment(it));
         let left = collection.and_then(|it| self.left.get(&it.root));
         let values = collection
             .map(|it| send::environment_values(it, environment.as_deref(), &self.secrets, left))
@@ -414,7 +430,11 @@ impl Apis {
     /// What a run of `collection` starts from, read now: the environment and
     /// its values, the program's environment, what runs before left.
     pub fn snapshot(&self, collection: &Collection) -> Snapshot {
-        let environment = self.environment(collection);
+        self.snapshot_in(collection, self.environment(collection))
+    }
+
+    /// The same in `environment`, fixed.
+    pub fn snapshot_in(&self, collection: &Collection, environment: Option<String>) -> Snapshot {
         let left = self.left.get(&collection.root).cloned().unwrap_or_default();
         let values = send::environment_values(
             collection,
@@ -555,7 +575,7 @@ impl Apis {
                 if this.sending.get(&path).is_some_and(|(it, ..)| *it == token) {
                     this.sending.remove(&path);
                     this.streaming.remove(&path);
-                    this.record(&path, &root, &setup, result, cx);
+                    this.record_sent(&path, &root, &setup, result, cx);
                 }
             });
         });
@@ -573,7 +593,7 @@ impl Apis {
         let _ = path;
     }
 
-    fn record(
+    pub(crate) fn record_sent(
         &mut self,
         path: &Path,
         root: &Path,
