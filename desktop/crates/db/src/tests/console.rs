@@ -153,11 +153,9 @@ fn a_run_can_be_stopped(cx: &mut TestAppContext) {
     assert!(!failed);
     assert!(!stage.cx.update(|_, cx| console.read(cx).is_running(cx)));
     // The connection is there for the next.
-    stage.until("stopped on the server too", |it| {
-        it.run(&console, "SELECT 7;");
-        let status = it.status(&console);
-        status.is_some_and(|(words, failed)| !failed && words.starts_with("1 row"))
-    });
+    stage.run(&console, "SELECT 7;");
+    let (words, failed) = stage.ran(&console);
+    assert!(!failed && words.starts_with("1 row"), "stopped on the server too: {words}");
 }
 
 #[gpui::test]
