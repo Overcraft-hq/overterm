@@ -4048,7 +4048,7 @@ cluster, kind and namespaces it looks at.
   - Whatever would lose what was typed asks: another object, context or section, Escape, a jump
     from elsewhere, the window, the app. Another tab of the object, or the page put away, keep it.
   - Diff is what the server says the object would become. Apply… (⌘S, Ctrl+S) does the same and
-    then asks.
+    then asks; on production with the object's name typed.
 - **Who may reach a pod** (`reach`) is told by the standard NetworkPolicies and says so above
   each answer. A rule that can't be read allows nothing; what isn't known is undecided.
 - **Space is a glance** (`quick`): each part asked for once, and not for a row that somebody
@@ -4246,7 +4246,7 @@ test looks for that.
 |---|---|---|
 | Restart | strategic merge patch, `kubectl.kubernetes.io/restartedAt` on the template | no |
 | Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 |
-| Apply | server-side apply of the whole text, `force` only after a question that names whose fields | no |
+| Apply | server-side apply of the whole text, `force` only after a question that names whose fields | yes |
 | Delete | DELETE, in the background, the object's own grace period | yes; of several, their number |
 
 `fieldManager` is `overterm`. What takes others with it isn't deleted before they are counted,

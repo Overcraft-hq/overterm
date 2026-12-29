@@ -341,7 +341,7 @@ impl Change {
         }
     }
 
-    /// What can't be undone, or stops what others use: there the name is typed on production.
+    /// What can't be undone, or stops what others use.
     pub fn is_grave(self) -> bool {
         match self {
             Self::Restart | Self::Apply { .. } => false,
@@ -492,14 +492,11 @@ impl Asked {
         self.note.as_deref()
     }
 
-    /// Whether the name is to be typed. What is applied on production is asked and named; where
-    /// a context's class can't be read, it is typed too.
+    /// Whether the name is to be typed: on production, and where a context's class can't be
+    /// read. A text may set any field, so it is typed for each that is applied.
     pub fn wants_the_name(&self) -> bool {
-        let is_unclear = self.context.is_as_production() && !self.context.is_production();
-        match self.change {
-            Change::Apply { .. } => is_unclear,
-            change => change.is_grave() && self.context.is_as_production(),
-        }
+        let is_applied = self.change.act() == Act::Apply;
+        (is_applied || self.change.is_grave()) && self.context.is_as_production()
     }
 
     /// The person said yes to it. **For the answer to the question and for nothing else.**
