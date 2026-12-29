@@ -255,7 +255,7 @@ fn it_opens_settings_where_it_says(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_review_is_asked_about_first(cx: &mut TestAppContext) {
     let shop = tempfile::tempdir().unwrap();
-    let root = shop.path().canonicalize().unwrap();
+    let root = overterm_platform::real_path(shop.path()).unwrap();
     git(&root, &["init", "-q"]);
     git(&root, &["remote", "add", "fork", "https://github.com/me/shop.git"]);
     git(&root, &["remote", "add", "origin", "git@github.com:Acme/shop.git"]);
