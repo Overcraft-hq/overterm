@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 162 · there otherwise 24 · missing 23 · not yet 8 · left out 3 · dropped 10
+Lines: there 170 · there otherwise 24 · missing 15 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -151,7 +151,7 @@ opens a terminal is tried there only up to the line that it runs.
 | `type` | 1 | dropped | the Swift harness's own key-code guard | no such keys here |
 | `kubernetesYAMLEditsAsk` | 19 | there | whatever would lose what was typed asks | `editing::whatever_would_lose_them_asks`, `kube-detail src/yaml/edit/tests.rs::edits_are_never_taken_away` |
 | `showKubernetesKind` | 1 | there | a kind shows by its name | `switcher::it_goes_to_another_context_namespace_and_kind` |
-| `kubernetesLokiChecks` | 14 | missing | a log's older lines from Loki, a trace from Tempo | Older Lines asks the cluster alone |
+| `kubernetesLokiChecks` | 14 | missing | a log's older lines from Loki, a trace from Tempo | the Database page has to run a query over a stretch of time for others, and to show a trace, first; Older Lines asks the cluster alone |
 | `kubernetesSnapshotChecks` | 12 | there | a snapshot of an object, as an agent would be told of it, into today's note after a question | `detail::a_snapshot_goes_into_the_note_once_a_person_says_so` |
 | `fixInCheckoutChecks` | 19 | there | a finding's Fix in Checkout…, with the files that name the object | `metrics::a_finding_is_handed_to_an_agent_of_the_checkout`, `kube-gitops src/suggested.rs::what_was_found_is_mended_in_the_file` |
 | `kubernetesLogs` | 52 | there | a pod's log followed, older lines, the last instance's, nothing twice after a break, newest first, saved, searched, hidden it reads nothing | `detail::a_pod_opens_at_its_log`, `kube-detail src/log/tests.rs::a_log_goes_on_from_its_last_second_and_says_nothing_twice`, `kube-detail src/log/tests.rs::older_lines_are_put_before_the_first`, `kube-detail src/log/tests.rs::the_last_instances_log_is_read_once`, `kubernetes src/detail/logs/lines.rs::the_newest_may_be_on_top`, `kubernetes src/detail/logs/lines.rs::who_reads_above_stays_there`, `kube-detail src/log/tests.rs::hidden_it_reads_nothing_and_shown_again_goes_on`, `detail::a_logs_errors_are_held_above_it` |
@@ -230,15 +230,15 @@ opens a terminal is tried there only up to the line that it runs.
 | Part (Swift) | Checks | Here | What | Where, or why |
 |---|---|---|---|---|
 | `kubernetesPerfScenario` | 21 | there | thousands of rows listed by one stream, sorted, a burst taken by the one watch, nothing after it is put away | measured below: `scale::scale_of_ten_thousand_pods` |
-|  |  | missing | their usage beside them, and sorted by it, measured with thousands | it is there and tested with a few rows: `used::the_pods_say_what_they_use_and_are_sorted_by_it` |
+|  |  | there | their usage beside them, and sorted by it, with thousands | measured below: `scale::scale_of_ten_thousand_pods_and_what_they_use` |
 | `kubernetesChartPerf` | 14 | dropped | what SwiftUI draws again | no such layers here |
-|  |  | missing | how long a chart takes to make and a cursor to move | not measured apart |
+|  |  | there | how long a chart takes to draw and a pointer to move over it | measured below: `scale::scale_of_the_charts` |
 | `kubernetesGitOpsMarksPerf` | 15 | there | what the marks of a large cluster cost | not measured at that size; what is read and how often: `kube-gitops tests/reads.rs::a_cluster_is_never_asked_for_too_much_and_all_is_read`, `kube-gitops tests/lists.rs::the_kinds_that_have_a_rule_are_looked_in_and_no_other` |
 | `kubernetesGitOpsPerf` | 22 | there | a thousand Applications: read once, cut and said, then only what moved | `scale::scale_of_a_thousand_applications`, `kube-gitops tests/objects.rs::a_long_list_ends_and_what_is_not_well_is_read_all_the_same`, `kube-gitops tests/objects.rs::a_page_that_is_too_long_is_asked_for_in_parts` |
 | `tenNamespaces` | 6 | there | ten namespaces, a watch each, more than ten across the cluster | `kube-rows tests/asking.rs::past_ten_the_whole_cluster_is_kept_to_them`, `kube-rows tests/asking.rs::several_namespaces_are_shown_once_each_was_heard` |
 | `metricsTabFirstDraw` | 6 | dropped | what SwiftUI draws again | no such layers here |
-|  |  | missing | the Metrics tab's first picture | not measured apart |
-| `workloadTabFirstDraw` | 2 | missing | a workload's Metrics tab's first picture | not measured apart |
+|  |  | there | the Metrics tab's first picture | measured below: `scale::scale_of_the_charts` |
+| `workloadTabFirstDraw` | 2 | there | a workload's Metrics tab's first picture | measured below: `scale::scale_of_the_charts` |
 | `checkMarksPerfOpening` | 5 | there | before `g` nothing of GitOps is read | `gitops::it_asks_only_while_it_shows` |
 | `marksPerfSection` | 13 | there | rows with their marks, paged where they don't stream, never whole objects, sixty objects a minute | `kube-gitops tests/lists.rs::only_rows_are_asked_for`, `kube-gitops tests/lists.rs::workloads_are_followed_and_the_rest_listed_every_five_minutes`, `kube-gitops tests/reads.rs::a_cluster_is_asked_for_sixty_a_minute_and_four_at_once`, `kube-gitops tests/apps.rs::a_rollout_stands_for_its_deployment` |
 | `gitOpsBurst` | 6 | there | many that change at once | `kube-gitops tests/objects.rs::only_what_says_something_new_is_read_again`, `kube-gitops tests/objects.rs::many_that_changed_at_once_are_read_as_their_list` |
@@ -246,11 +246,11 @@ opens a terminal is tried there only up to the line that it runs.
 | `tenNamespacesOverview` | 6 | there | the Overview of ten namespaces, a watch a part | `kube-rows tests/glance.rs::the_parts_share_the_watches_there_are`, `glance::other_namespaces_are_another_overview` |
 | `type` | 1 | dropped | the Swift harness's own key-code guard | no such keys here |
 | `answerAtScale` | 8 | there | an answer has an end | `kube-prometheus src/answer/tests.rs::an_answer_has_an_end`, `kube-prometheus tests/answers.rs::as_much_is_read_as_there_is` |
-|  |  | missing | how long one of 8 MB takes | not measured |
+|  |  | there | how long one of 8 MB takes | measured below: `scale::scale_of_an_answer` |
 | `overviewAtScale` | 5 | there | the hottest fifty nodes, eight namespaces and the others | `kube-charts src/tests.rs::only_the_hottest_nodes_have_a_row`, `kube-charts src/tests.rs::the_largest_namespaces_and_all_others_are_the_whole` |
-|  |  | missing | how long its charts take to draw | the Overview as a whole is measured below |
+|  |  | there | how long it takes to draw with its charts | measured below: `scale::scale_of_the_overviews_charts` |
 | `ringAtScale` | 4 | there | the samples have an end, a page's are kept before a row's | `kube-metrics src/ring/tests.rs::all_of_it_has_an_end`, `kube-metrics src/ring/tests.rs::the_pages_that_were_left_first_make_room` |
-|  |  | missing | how long a poll takes to be merged | not measured |
+|  |  | there | how long a poll takes to be merged | measured below, with its reading and the list sorted again: `scale::scale_of_ten_thousand_pods_and_what_they_use` |
 | `checkMarksPerfReads` | 3 | there | what is read for the marks | `kube-gitops tests/lists.rs::the_kinds_that_have_a_rule_are_looked_in_and_no_other` |
 | `marksPerfAgent` | 10 | there | an agent's answer from the marks, bounded | `kube-agents src/tests/why.rs::apps_are_told_by_their_marks_where_no_application_is` |
 | `marksPerfBack` | 3 | there | back within five minutes nothing is listed again | `kube-gitops tests/lists.rs::workloads_are_followed_and_the_rest_listed_every_five_minutes`, `kube-gitops tests/lists.rs::a_list_refused_across_the_cluster_is_read_where_it_may_be` |
@@ -266,7 +266,7 @@ opens a terminal is tried there only up to the line that it runs.
 | Part (Swift) | Checks | Here | What | Where, or why |
 |---|---|---|---|---|
 | `kubernetesOverviewScenario` | 52 | there | what needs attention, worst first; a card a kind with its counts; the usage; the applications; the warnings; what was checked; followed only while it shows | `glance::it_says_what_needs_attention`, `kube-rows tests/glance.rs::nodes_come_before_pods_and_pods_before_workloads`, `kube-rows tests/glance.rs::an_application_is_what_was_installed_together`, `kube-rows tests/glance.rs::a_warning_is_of_the_last_hour_and_ages`, `glance::its_health_is_read_once_while_it_shows`, `glance::it_is_followed_only_while_it_shows`, `glance::what_may_not_be_read_is_said` |
-|  |  | missing | wide and narrow, light and dark, looked at in the real window | a picture in one size: `pictures::the_overview` |
+|  |  | there | wide and narrow, light and dark | drawn without a window on a screen, and looked at: `pictures::the_overview` |
 | `kubernetesOverviewFailing` | 5 | there | a card's failing count shows those; an empty list offers Clear Filter | `glance::what_is_pressed_opens` |
 | `type` | 1 | dropped | the Swift harness's own key-code guard | no such keys here |
 
@@ -321,6 +321,12 @@ nothing.
 | nothing changes, the list open | | 1 % |
 | a page further in the list, one of twenty is slower than | ~15 ms | 3 ms |
 | sorted by another column | under 250 ms (5,000 pods) | 3 ms |
+| 10,000 pods' usage read again, merged, the list sorted by it again | | 45 ms at the longest |
+| — 150 changes a second then | | 8 % busy, 13 ms at the longest |
+| a pod's or a Deployment's Metrics tab, until its charts are there | | 0.1 s |
+| — a picture of it; the pointer moved over a chart | | 0.8 ms; 0.7 ms |
+| an answer of Prometheus' of 8 MB, 1,653 series | | 56 ms, not on the main thread |
+| the Overview of 200 nodes with a quarter of an hour of samples: a picture | | 2.4 ms |
 | the Overview's health checks | ~0.5 s | 0.3 s, with the Overview |
 | 1,000 Applications, until GitOps is there | ~0.7 s | 0.3 s |
 | ten pods' logs in one, 50 lines a second each | | 9 % busy, 11 ms at the longest |

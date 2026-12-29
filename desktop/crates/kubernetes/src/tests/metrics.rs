@@ -197,7 +197,7 @@ pub fn with_prometheus() -> Options {
 }
 
 impl Stage {
-    fn charted(options: Options, is_measured: bool, cx: &mut TestAppContext) -> Self {
+    pub fn charted(options: Options, is_measured: bool, cx: &mut TestAppContext) -> Self {
         let mut stage = Self::with(options, cx);
         stage.fake.serves(served(is_measured));
         scaler(&stage.fake);
@@ -221,7 +221,7 @@ impl Stage {
     }
 
     /// The charts that have a line.
-    fn drawn(&mut self) -> Vec<String> {
+    pub fn drawn(&mut self) -> Vec<String> {
         self.update(|it, _, _| it.opened_detail().map(|it| it.drawn_panels()).unwrap_or_default())
     }
 
