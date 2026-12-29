@@ -22,6 +22,7 @@ mod asks;
 mod column;
 mod described;
 
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{AnyView, App, AppContext as _, Context, Entity, FocusHandle, Window};
@@ -61,6 +62,8 @@ pub struct Reach {
     /// Where `xcode-select` is asked for the developer folder, whose frameworks
     /// give the live screen; none in an isolated run, which never opens them.
     pub live: Option<(Processes, Environment)>,
+    /// The person's home: never searched for `.apns` files, nor above it.
+    pub home: PathBuf,
 }
 
 /// The column, on a Mac; none elsewhere.
@@ -98,7 +101,10 @@ impl Panel for SimulatorPanel {
         self.0.update(cx, |it, cx| it.set_shown(shown, window, cx));
     }
 
-    fn look_at(&self, _: &Front, _: &mut Window, _: &mut App) {}
+    fn look_at(&self, front: &Front, window: &mut Window, cx: &mut App) {
+        let folder = front.directory.clone();
+        self.0.update(cx, |it, cx| it.look_at(folder, window, cx));
+    }
 
     fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
         self.0.update(cx, |it, cx| {

@@ -175,6 +175,24 @@ fn an_event_streams_events_come_as_they_come() {
 }
 
 #[test]
+fn one_sends_events_go_to_its_own_listener() {
+    use overterm_api_script::client::Telling;
+    let base = server();
+    let client = Client::new(Net::new().expect("a network"));
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let kept = seen.clone();
+    let telling = Telling {
+        client: &client,
+        on_event: Box::new(move |event| kept.lock().expect("a lock").push(event.id)),
+    };
+    let response = telling
+        .send(&plan("GET", &format!("{base}/stream"), None), &Options::default())
+        .expect("an answer");
+    assert_eq!(response.events.expect("events").len(), 2);
+    assert_eq!(*seen.lock().expect("a lock"), [0, 1]);
+}
+
+#[test]
 fn a_slow_answer_times_out() {
     let base = server();
     let client = Client::new(Net::new().expect("a network"));

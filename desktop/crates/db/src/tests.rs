@@ -34,7 +34,11 @@ use crate::{DATABASE, DatabasePanel, Databases};
 
 mod console;
 mod editing;
+mod grid;
+mod kept;
+mod redis;
 mod server;
+mod sessions;
 
 struct Scripted {
     hub: Entity<Databases>,

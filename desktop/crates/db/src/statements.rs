@@ -161,6 +161,39 @@ pub fn question(statement: &str, connection: &Connection, confirm: bool) -> Opti
     Some(asked)
 }
 
+/// What a counted write asks (Swift's `SQLRowCount.question`, guarded as
+/// `DatabaseProduction.guarded`): how many rows it changes, the statement,
+/// why it destroys; on production its name typed. The second: whether the
+/// yes destroys — a count of none that destroys nothing doesn't.
+pub fn count_question(
+    statement: &str,
+    outcome: &overterm_database::row_count::Outcome,
+    connection: &Connection,
+) -> (Question, bool) {
+    use overterm_database::row_count::{Outcome, sentence};
+    let why = kinds::danger(connection.kind, statement);
+    let destroys = match outcome {
+        Outcome::Counted { rows, .. } => *rows > 0 || why.is_some(),
+        Outcome::NotCounted(_) => true,
+    };
+    let mut lines = vec![sentence(outcome, &connection.name), statement.trim().to_owned()];
+    lines.extend(why);
+    let mut asked = Question {
+        title: format!("Run this on “{}”?", connection.name),
+        scope: format!("{} · {}", connection.kind.title(), summary(connection)),
+        lines,
+        typed: None,
+        is_grave: false,
+    };
+    if connection.is_production {
+        asked.is_grave = true;
+        asked.scope = format!("Production · {}", asked.scope);
+        asked.typed = Some(connection.name.clone());
+        asked.lines.push(format!("“{}” is production: type its name to go on.", connection.name));
+    }
+    (asked, destroys)
+}
+
 /// The statements a run sends: the selection's, else the one at the caret.
 pub fn to_run(kind: Kind, text: &str, selected: std::ops::Range<usize>) -> Vec<String> {
     let text_of = |range: std::ops::Range<usize>| text.get(range).unwrap_or_default().to_owned();
@@ -243,5 +276,29 @@ mod tests {
         assert_eq!(to_run(Kind::Postgres, text, 12..12), ["SELECT 2"]);
         assert_eq!(to_run(Kind::Postgres, text, 0..text.len()), ["SELECT 1", "SELECT 2"]);
         assert_eq!(all(Kind::Postgres, text).len(), 2);
+    }
+    #[test]
+    fn a_counted_write_says_its_rows_and_production_types_its_name() {
+        use overterm_database::row_count::Outcome;
+        let mut shop = Connection::new("1", "Shop", Kind::Postgres);
+        shop.host = "db".into();
+        let counted = Outcome::Counted {
+            rows: 0,
+            table: "public.users".into(),
+            deletes: false,
+            cascades: Vec::new(),
+        };
+        let (asked, destroys) =
+            count_question("UPDATE users SET a = 1 WHERE id = 9", &counted, &shop);
+        assert_eq!(asked.lines[0], "This changes 0 rows of public.users on “Shop”.");
+        assert!(!destroys, "none changed, nothing destroyed");
+        let none = Outcome::NotCounted("it starts with WITH".into());
+        let (asked, destroys) = count_question("WITH x AS (SELECT 1) DELETE FROM t", &none, &shop);
+        assert!(destroys);
+        assert_eq!(asked.typed, None);
+        shop.is_production = true;
+        let (asked, _) = count_question("DELETE FROM t", &none, &shop);
+        assert_eq!(asked.typed.as_deref(), Some("Shop"));
+        assert!(asked.lines.iter().any(|it| it.contains("no WHERE")), "{:?}", asked.lines);
     }
 }

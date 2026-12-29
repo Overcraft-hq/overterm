@@ -6,7 +6,7 @@
 use gpui::{
     AnyElement, AppContext as _, ClickEvent, Context, FontWeight, Window, div, prelude::*, px,
 };
-use overterm_api::response::{format, format_duration, format_size, status_text};
+use overterm_api::response::{StreamEvent, format, format_duration, format_size, status_text};
 use overterm_api_script::history::{self, Entry as Sent};
 use overterm_editor::{EditorPane, Look, Options};
 use overterm_window::{ChromeTheme, Entry, MenuItem, color, push, status};
@@ -20,6 +20,21 @@ pub enum ResponseTab {
     Body,
     Headers,
     Tests,
+    /// An event stream's events, one a row; only where the response is one.
+    Events,
+}
+
+/// An event stream's line (Swift's `APIResponseView.streamSummary`): how many
+/// events, how soon the first came, why it ended early.
+pub fn stream_summary(count: usize, first: Option<f64>, end: Option<&str>) -> String {
+    let mut parts = vec![format!("{count} event{}", if count == 1 { "" } else { "s" })];
+    if let Some(first) = first {
+        parts.push(format!("first after {}", format_duration(first)));
+    }
+    if let Some(end) = end {
+        parts.push(end.to_owned());
+    }
+    parts.join(" · ")
 }
 
 /// What the response's text shows.
@@ -330,8 +345,28 @@ impl RequestView {
         let result = hub.results.get(&self.path);
         let count = hub.history.get(&self.path).map_or(0, Vec::len);
         let sending = hub.is_sending(&self.path);
+        let live = hub.live_events(&self.path).map(|it| (it.len(), it.first().map(|it| it.at)));
         let mut line = div().flex().items_center().gap(px(8.0)).min_w_0();
-        if sending {
+        if let Some((count, first)) = live {
+            let words = format!("Streaming — {}", stream_summary(count, first, None));
+            line = line
+                .child(
+                    div()
+                        .debug_selector(|| "stream live".into())
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(words),
+                )
+                .child(div().flex_1())
+                // Its own id around it: the toolbar's Stop has the same words.
+                .child(
+                    div().id("stream").child(
+                        push("Stop", false, &theme)
+                            .debug_selector(|| "stream stop".into())
+                            .h(px(20.0))
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.stop(cx))),
+                    ),
+                );
+        } else if sending {
             line = line.child(div().text_color(theme.text2).child("Sending…"));
         } else if let Some(result) = result {
             match &result.response {
@@ -352,6 +387,24 @@ impl RequestView {
                         .child(
                             div().text_color(theme.text2).child(format_size(response.body.len())),
                         );
+                    if let Some(events) = &response.events {
+                        let words = stream_summary(
+                            events.len(),
+                            response.first_event,
+                            response.stream_end.as_deref(),
+                        );
+                        line = line.child(
+                            div()
+                                .id("stream summary")
+                                .debug_selector(|| "stream summary".into())
+                                .text_color(theme.text2)
+                                .child(words)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.response_tab = ResponseTab::Events;
+                                    cx.notify();
+                                })),
+                        );
+                    }
                 }
                 None => {
                     let error = result.error.clone().unwrap_or_else(|| "No response".into());
@@ -375,8 +428,18 @@ impl RequestView {
                 );
             }
         }
-        let tabs = [ResponseTab::Body, ResponseTab::Headers, ResponseTab::Tests].map(|tab| {
+        let events = result
+            .and_then(|it| it.response.as_ref())
+            .and_then(|it| it.events.as_ref())
+            .filter(|_| self.showing == Showing::Latest && live.is_none())
+            .map(Vec::len);
+        let mut shown = vec![ResponseTab::Body, ResponseTab::Headers, ResponseTab::Tests];
+        if events.is_some() {
+            shown.push(ResponseTab::Events);
+        }
+        let tabs = shown.into_iter().map(|tab| {
             let words = match tab {
+                ResponseTab::Events => format!("Events {}", events.unwrap_or_default()),
                 ResponseTab::Body => "Body".to_owned(),
                 ResponseTab::Headers => "Headers".to_owned(),
                 ResponseTab::Tests => match result.filter(|it| !it.tests.is_empty()) {
@@ -509,6 +572,45 @@ impl RequestView {
             .into_any_element()
     }
 
+    /// Events, one a row: when it came, its name, its data (Swift's
+    /// `APITimedList`).
+    fn events_list(&self, events: &[StreamEvent], theme: &ChromeTheme) -> AnyElement {
+        let none =
+            events.is_empty().then(|| div().text_color(theme.text3).child("No events came."));
+        let lines = events.iter().map(|event| {
+            div()
+                .flex()
+                .gap(px(10.0))
+                .child(
+                    div()
+                        .w(px(64.0))
+                        .flex_none()
+                        .text_color(theme.text3)
+                        .child(format!("+{}", format_duration(event.at))),
+                )
+                .children(
+                    event
+                        .name
+                        .clone()
+                        .map(|it| div().flex_none().text_color(theme.accent_text).child(it)),
+                )
+                .child(div().flex_1().min_w_0().child(event.data.clone()))
+        });
+        div()
+            .id("response events")
+            .debug_selector(|| "events".into())
+            .size_full()
+            .p(px(10.0))
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .overflow_y_scroll()
+            .track_scroll(&self.events_scroll)
+            .children(none)
+            .children(lines)
+            .into_any_element()
+    }
+
     /// The response half, where there is anything to show.
     pub(crate) fn response_half(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let theme = self.theme;
@@ -517,13 +619,34 @@ impl RequestView {
             return None;
         }
         let head = self.response_head(cx);
-        let body = match self.response_tab {
-            ResponseTab::Body => match &self.response {
-                Some(editor) => div().size_full().child(editor.clone()).into_any_element(),
-                None => div().into_any_element(),
+        let live = self.hub.read(cx).live_events(&self.path).map(<[StreamEvent]>::to_vec);
+        let body = match (live, self.response_tab) {
+            // A stream going on: its events as they come, the newest followed.
+            (Some(events), _) => {
+                if self.events_followed.replace(events.len()) != events.len() {
+                    self.events_scroll.scroll_to_bottom();
+                }
+                self.events_list(&events, &theme)
+            }
+            (None, tab) => match tab {
+                ResponseTab::Body => match &self.response {
+                    Some(editor) => div().size_full().child(editor.clone()).into_any_element(),
+                    None => div().into_any_element(),
+                },
+                ResponseTab::Headers => self.headers_list(&theme, cx),
+                ResponseTab::Tests => self.tests_list(&theme, cx),
+                ResponseTab::Events => {
+                    let events = self
+                        .hub
+                        .read(cx)
+                        .results
+                        .get(&self.path)
+                        .and_then(|it| it.response.as_ref())
+                        .and_then(|it| it.events.clone())
+                        .unwrap_or_default();
+                    self.events_list(&events, &theme)
+                }
             },
-            ResponseTab::Headers => self.headers_list(&theme, cx),
-            ResponseTab::Tests => self.tests_list(&theme, cx),
         };
         Some(
             div()

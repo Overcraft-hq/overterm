@@ -182,8 +182,34 @@ impl Client {
     }
 }
 
+/// One send's client, its stream's events told to its own listener: a
+/// collection's client is shared by every request of it, so a page following
+/// one request's stream can't set the client's own `on_event`.
+pub struct Telling<'a> {
+    pub client: &'a Client,
+    pub on_event: OnEvent,
+}
+
+impl Sender for Telling<'_> {
+    fn send(&self, plan: &Plan, options: &Options) -> Result<ScriptResponse, String> {
+        self.client.send_telling(plan, options, Some(&self.on_event))
+    }
+}
+
 impl Sender for Client {
     fn send(&self, plan: &Plan, options: &Options) -> Result<ScriptResponse, String> {
+        self.send_telling(plan, options, self.on_event.as_ref())
+    }
+}
+
+impl Client {
+    /// Sends `plan`, each event of an event stream told `on_event` as it comes.
+    pub fn send_telling(
+        &self,
+        plan: &Plan,
+        options: &Options,
+        on_event: Option<&OnEvent>,
+    ) -> Result<ScriptResponse, String> {
         let started = Instant::now();
         let mut address = plan.url.clone();
         let mut method = plan.method.to_uppercase();
@@ -257,7 +283,7 @@ impl Sender for Client {
                 let mut took = |event: Option<StreamEvent>, found: &mut Vec<StreamEvent>| {
                     let Some(event) = event else { return };
                     first_event.get_or_insert(event.at);
-                    if let Some(callback) = &self.on_event {
+                    if let Some(callback) = on_event {
                         callback(&event);
                     }
                     found.push(event);
@@ -282,6 +308,10 @@ impl Sender for Client {
                             break;
                         }
                     }
+                }
+                // A stop closes the stream as its end would: say it was stopped.
+                if stream_end.is_none() && cancel.is_cancelled() {
+                    stream_end = Some("Stopped".into());
                 }
                 let last = parser.finish(elapsed(&started));
                 took(last, &mut found);

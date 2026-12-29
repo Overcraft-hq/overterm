@@ -31,7 +31,9 @@ pub fn panel(
     let settings = settings.clone();
     let wishes =
         move |cx: &gpui::App| Wishes { is_on: settings.read(cx).is_on("browser.simulator") };
-    let panel = overterm_simulator_view::panel(Reach { simctl, live }, wishes, window, cx)?;
+    let home = platform.folders().path(Folder::Home).to_owned();
+    let reach = Reach { simctl, live, home };
+    let panel = overterm_simulator_view::panel(reach, wishes, window, cx)?;
     Some(Rc::new(panel))
 }
 

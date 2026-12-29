@@ -95,6 +95,9 @@ pub struct RequestView {
     /// The answer's text, read only, once there is one.
     pub response: Option<Entity<EditorPane>>,
     pub response_tab: crate::response::ResponseTab,
+    /// The events list's place, and how many events it last followed to.
+    pub(crate) events_scroll: gpui::ScrollHandle,
+    pub(crate) events_followed: std::cell::Cell<usize>,
     pub showing: crate::response::Showing,
     /// The names the URL and headers use that nothing defines.
     pub undefined: Vec<String>,
@@ -155,6 +158,8 @@ impl RequestView {
             problem: None,
             response: None,
             response_tab: crate::response::ResponseTab::Body,
+            events_scroll: gpui::ScrollHandle::new(),
+            events_followed: std::cell::Cell::new(0),
             showing: crate::response::Showing::Latest,
             undefined: Vec::new(),
             said: None,

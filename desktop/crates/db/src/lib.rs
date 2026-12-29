@@ -9,10 +9,13 @@
 //! | `form` | what the connection form asks for a kind, and what it reads and writes (pure) |
 //! | `console` | a connection's console: its text, a run, a stop, what it asks first |
 //! | `grid` | a result's rows: sorted here, copied in the export's formats |
+//! | `history` | a connection's history: searched, into the console, kept as a query |
 //! | `edit` | a result's rows edited: whether, the Save's statements, its question |
 //! | `row` | a row's values in a sheet, into the grid's edits |
+//! | `redis` | a Redis database's keys, SCANned a page at a time, a key read in the console |
 //! | `server` | a connection's Server page: its tabs, read only while shown |
 //! | `users` | a connection's users and grants, a change asked first, sent once |
+//! | `tail` | a Kafka topic followed as a log after TAIL, never as a consumer group |
 //! | `statements` | what the page writes (a table's rows) and asks before a run (pure) |
 //! | `sheet` | the form, over the window; its secrets kept in memory until Save |
 //! | `secret` | a password's field: dots, never copied out |
@@ -30,15 +33,18 @@ mod console;
 mod edit;
 mod form;
 mod grid;
+mod history;
 mod hub;
 mod page;
 mod panel;
+mod redis;
 mod row;
 mod secret;
 mod server;
 mod session;
 mod sheet;
 mod statements;
+mod tail;
 #[cfg(test)]
 mod tests;
 mod tree;
