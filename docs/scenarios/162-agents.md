@@ -230,12 +230,12 @@ Sorted: kept 591 · kept (window) 0 · unit 118 · unit, to write 0 · dropped 1
 | `promptQueueChecks` (E2ERunner+Agents) | 10 | kept | the rest (what the header says, held at a question, paused and resumed): `agents::agents` |
 | `quietAgentChecks` (E2ERunner+Agents) | 3 | unit | checks 2, 5–6 (quiet when nothing new, never idle, new words take it back): `overterm-agents src/watch.rs::an_agent_that_works_and_brings_nothing_is_quiet`, `overterm-agents src/watch.rs::a_clock_that_goes_on_is_nothing_new` |
 | `quietAgentChecks` (E2ERunner+Agents) | 3 | kept | the tab, said, no notification by default: `agents::agents` |
-| `sandboxChecks` (E2ERunner+Sandbox) | 22 | kept | `agents::agents`; the Rust app has no sandbox profile of its own yet (only Codex's own --sandbox modes) |
+| `sandboxChecks` (E2ERunner+Sandbox) | 22 | kept | `agents::agents`; refused, asked, said and restored in a window with made-up agents: `overterm-app src/agents/tests/isolated.rs`; Claude Code's sandbox is given to nobody until it was seen to hold |
 | `start` (E2ERunner) | 1 | dropped | the Swift runner's own lookup of a scenario by its name |
 | `scheduledPromptChecks` (E2ERunner+Agents) | 4 | unit | checks 3, 6–8 (held until its time, then sent; daily a day on): `overterm-agents tests/queue.rs::a_time_is_waited_for_and_others_go_past_it`, `overterm-agents tests/queue.rs::every_day_is_at_the_same_time_on_the_wall` |
 | `scheduledPromptChecks` (E2ERunner+Agents) | 4 | kept | the rest (its item, the header, the session keeping it): `agents::agents` |
-| `codexSandboxChecks` (E2ERunner+Sandbox) | 19 | kept | `agents::agents`; no sandbox profile in the Rust app yet |
-| `deniesChecks` (E2ERunner+Sandbox) | 20 | kept | `agents::agents`; no sandbox profile in the Rust app yet |
+| `codexSandboxChecks` (E2ERunner+Sandbox) | 19 | kept | `agents::agents`; the profile and the person's own words: `overterm-agents tests/isolation.rs`, its line in a pane: `overterm-app src/agents/tests/isolated.rs::one_that_can_be_is_held` |
+| `deniesChecks` (E2ERunner+Sandbox) | 20 | kept | `agents::agents`; what is denied: `overterm-agents tests/isolation.rs::codex_is_given_its_walls`, `overterm-app src/agents/walls.rs`; a refusal said on the pane isn't there |
 | `type` (E2ERunner) | 1 | dropped | the Swift harness's own guard that a character has a US key to press |
 
 <details><summary>The checks</summary>

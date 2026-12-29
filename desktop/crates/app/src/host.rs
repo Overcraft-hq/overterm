@@ -130,12 +130,13 @@ impl Host for Editing {
     fn new_agent(
         &self,
         agent: Agent,
+        is_isolated: bool,
         directory: Option<PathBuf>,
         window: &mut Window,
         cx: &mut App,
     ) -> Result<Entity<TerminalPane>, String> {
         let pane = self.terminal(directory, window, cx)?;
-        self.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, false, cx));
+        self.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, is_isolated, cx));
         Ok(pane)
     }
 

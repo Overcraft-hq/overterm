@@ -5885,6 +5885,12 @@ needs, and read neither the person's credentials nor another task's worktree.
   GitHub, which has no Codex yet: only who sets it on their own computer runs it. Claude
   Code's settings are made (`isolation::claude`) and not given to anybody until somebody
   saw them hold. On Windows neither was seen.
+- **Codex on Windows** gets its `unelevated` sandbox, which needs no administrator
+  (`windows.sandbox`), and nothing is denied it to read, since that one is taken to hold
+  writing alone: its pane would say "Isolated, but credentials can be read". Until somebody
+  saw it hold there it is refused, as Claude Code's is.
+- **Claude Code's settings always say `failIfUnavailable`**: without it a command goes on
+  outside where the sandbox can't start.
 - **opencode and pi have no sandbox**, and Gemini CLI's wasn't tried: `offered` says why.
 - **A mode of Codex's that only reads stays its own.** It is the stricter one for
   writing and reads everything, which the pane says too.
@@ -5908,7 +5914,12 @@ one way in which an agent is started, so one that comes back is no exception.
   `isolation`, as the Swift app's, and the next start is refused again.
 - The bar says "Not isolated", or "Isolated", until the agent has ended, and the agent of
   that pane alone is told it isn't, among its tools' instructions (`Host::told`).
-- New Task asks for one that is isolated, and a session's file may. Which agents can be is
+- **One that was stopped (Control-Z) is followed** (`agents/aside.rs`): the shell says of it
+  what it says of one that has ended. Nothing is said while the shell has the terminal, for
+  another may be started there by hand; the words are back once the agent is. The session's
+  file goes on saying that it is to be isolated.
+- New Task asks for one that is isolated, the + menu has a line for each agent that can be
+  (New Codex Tab, Isolated), and a session's file may ask. Which agents can be is
   asked before (`isolation::refused`, by the same rules): the others have the reason there
   instead of a tick.
 
