@@ -1,0 +1,94 @@
+//! The note of the branch in front, said by the window whichever panel it shows.
+
+use gpui::{Modifiers, TestAppContext};
+use overterm_window::Checkout;
+
+use super::stage::{Stage, put, stage, unchosen, wishes};
+use crate::hub::Wishes;
+
+const NOTE: &str = "Branches/shop/fix-tax.md";
+
+/// A file of `shop` in front, on `branch`.
+fn on(stage: &mut Stage, branch: &str) -> tempfile::TempDir {
+    let shop = tempfile::tempdir().unwrap();
+    put(shop.path(), "shop/a.rs", "");
+    goes_on(stage, &shop, branch);
+    let file = shop.path().join("shop/a.rs");
+    stage.window(|it, window, cx| it.open_file(&file, window, cx));
+    stage.cx.run_until_parked();
+    shop
+}
+
+fn goes_on(stage: &Stage, shop: &tempfile::TempDir, branch: &str) {
+    let on = Checkout {
+        top: shop.path().join("shop"),
+        branch: Some(branch.to_owned()),
+        repository: Some("shop".into()),
+    };
+    for tell in stage.handed.tells.borrow().iter() {
+        let _ = tell.unbounded_send(Some(on.clone()));
+    }
+    *stage.handed.on.borrow_mut() = Some(on);
+}
+
+/// What the button at the strip's end says.
+fn says(stage: &mut Stage) -> Option<String> {
+    let view = stage.window(|it, window, cx| it.describe(window, cx));
+    view.find("strip.branchNote").map(|it| it.text.clone())
+}
+
+#[gpui::test]
+fn the_strip_says_that_the_branch_has_a_note(cx: &mut TestAppContext) {
+    let mut stage = unchosen(cx, &[(NOTE, "- [ ] round\n- [x] name\n- [ ] ask\n"), ("A.md", "")]);
+    // The notes aren't the panel on screen.
+    stage.window(|it, window, cx| it.toggle_sidebar(window, cx));
+    let shop = on(&mut stage, "fix/tax");
+    assert_eq!(says(&mut stage), None, "no vault is chosen");
+    let chosen = wishes(stage.top());
+    stage.hub.clone().update(&mut stage.cx, |it, cx| it.set(chosen.clone(), cx));
+    let two = |it: &mut Stage| says(it).as_deref() == Some("Branch note — 2 open tasks");
+    stage.until("it is said", two);
+    let vault = stage.hub.read_with(&stage.cx, |it, _| it.vault()).unwrap();
+    assert_eq!(
+        vault.read_with(&stage.cx, |it, _| it.reads),
+        0,
+        "only the branches' notes are read"
+    );
+
+    // As another program changes it.
+    put(stage.top(), NOTE, "- [ ] round\n");
+    stage.until("one is done", |it| says(it).as_deref() == Some("Branch note — 1 open task"));
+
+    let button = stage.cx.debug_bounds("branch note").expect("drawn").center();
+    stage.cx.simulate_click(button, Modifiers::none());
+    stage.until("it is open", |it| it.front().as_deref() == Some(NOTE));
+
+    let file = shop.path().join("shop/a.rs");
+    stage.window(|it, window, cx| it.open_file(&file, window, cx));
+    goes_on(&stage, &shop, "main");
+    stage.until("that one has none", |it| says(it).is_none());
+    goes_on(&stage, &shop, "fix/tax");
+    stage.until("it is said again", |it| says(it).is_some());
+    let hidden = Wishes { in_strip: false, ..chosen };
+    stage.hub.clone().update(&mut stage.cx, |it, cx| it.set(hidden, cx));
+    stage.cx.run_until_parked();
+    assert_eq!(says(&mut stage), None, "the person wants no button");
+    let note = stage.window(|it, _, cx| it.branch_note("shop", "fix/tax", cx));
+    assert!(note.is_some(), "for the other places");
+}
+
+/// A vault without the folder has nothing to follow; the first note that is made there
+/// is known at once.
+#[gpui::test]
+fn the_first_note_of_a_branch_is_known_as_it_is_made(cx: &mut TestAppContext) {
+    let mut stage = stage(cx, &[("A.md", "")]);
+    let shop = on(&mut stage, "fix/tax");
+    stage.git(&shop.path().join("shop"), &["init", "--quiet", "--initial-branch=fix/tax"]);
+    assert_eq!(says(&mut stage), None);
+    stage.panel(|it, window, cx| it.open_branch_note(window, cx));
+    stage.until("it is open", |it| it.front().as_deref() == Some(NOTE));
+    // Back in the checkout, which the note's own tab isn't in.
+    let file = shop.path().join("shop/a.rs");
+    stage.window(|it, window, cx| it.open_file(&file, window, cx));
+    stage.until("it is said", |it| says(it).as_deref() == Some("Branch note — open it"));
+}

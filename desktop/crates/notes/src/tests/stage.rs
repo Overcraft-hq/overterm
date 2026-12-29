@@ -21,7 +21,7 @@ use overterm_platform::process::Processes;
 use overterm_platform::process::warden::Guard;
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::{TerminalPane, TerminalSettings};
-use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
+use overterm_window::{Checkout, Host, Item, Panel, Runs, Takes, TellCheckout, Workspace};
 
 use crate::drawn::Picture;
 use crate::graph::{GraphPanel, GraphView};
@@ -117,6 +117,9 @@ pub struct Handed {
     pub graph: RefCell<Option<Entity<GraphView>>>,
     /// To look for words in a vault.
     pub searches: RefCell<Vec<(Inside, String)>>,
+    /// The checkout that every folder is said to be in: a test's to say.
+    pub on: RefCell<Option<Checkout>>,
+    pub tells: RefCell<Vec<TellCheckout>>,
 }
 
 /// What the window asks of the app, with nothing of it but the panel.
@@ -197,6 +200,13 @@ impl Host for Scripted {
         None
     }
 
+    fn tell_checkout(&self, _: PathBuf, tell: TellCheckout, _: &App) -> Task<()> {
+        let _ = tell.unbounded_send(self.handed.on.borrow().clone());
+        // Another is told of as long as somebody has this.
+        self.handed.tells.borrow_mut().push(tell);
+        Task::ready(())
+    }
+
     fn open_elsewhere(&self, _: &Path, _: bool, _: &mut Window, _: &mut Context<Workspace>) {}
 
     fn ask_agent(
@@ -230,6 +240,7 @@ pub fn wishes(vault: &Path) -> Wishes {
         is_on: true,
         vault: vault.to_string_lossy().into_owned(),
         keeps: true,
+        in_strip: true,
         ..Wishes::default()
     }
 }

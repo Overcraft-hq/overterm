@@ -418,6 +418,20 @@ impl OvergitPanel {
                     let path = PathBuf::from(&tree.path);
                     let here = self.front.as_deref() == Some(path.as_path());
                     let side = if here { "here".to_owned() } else { tree.path.clone() };
+                    let note = self.notes.get(&tree.path).map(|note| {
+                        let (name, file) = (tree.display_name(), note.file.clone());
+                        let count = (!note.open.is_empty()).then(|| note.open.len().to_string());
+                        button("branch note", Icon::NOTES, px(20.0), note.says.clone(), &theme)
+                            .debug_selector(move || format!("note of {name}"))
+                            .when_some(count, |it, count| {
+                                let count = self.small().flex_none().child(count);
+                                it.w_auto().px(px(4.0)).gap(px(3.0)).child(count)
+                            })
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.open_file(&file, window, cx);
+                            }))
+                    });
                     self.plain_row(
                         at,
                         "worktree",
@@ -425,6 +439,7 @@ impl OvergitPanel {
                         side,
                         format!("worktree {}", tree.display_name()),
                     )
+                    .children(note)
                     .tooltip(tip(
                         format!("{}\nDouble-click for a terminal there", tree.path),
                         &theme,

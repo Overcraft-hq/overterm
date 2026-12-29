@@ -122,6 +122,10 @@ impl Workspace {
             let node = Node::new("island").id(&island_id(group.id)).text(&group.name);
             strip = strip.child(node.state("stashed"));
         }
+        let note = self.front_branch().and_then(|(it, branch)| self.branch_note(it, branch, cx));
+        if let Some(note) = note.filter(|it| it.in_strip) {
+            strip = strip.child(Node::new("button").id("strip.branchNote").text(&note.says));
+        }
         strip
     }
 

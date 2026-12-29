@@ -3,6 +3,7 @@
 
 mod about;
 mod agents;
+mod branches;
 mod graph;
 mod keeping;
 mod lines;

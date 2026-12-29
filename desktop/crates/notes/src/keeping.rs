@@ -29,6 +29,8 @@ struct Place {
     vault: Arc<Vault>,
     book: Entity<Book>,
     changes: ChangesOpen,
+    /// Where the branches' notes are read for the windows.
+    branches: Option<Entity<Book>>,
     /// None where the person wants no text from before kept.
     kept: Option<Kept>,
 }
@@ -60,8 +62,15 @@ impl Place {
             Ok::<_, Problem>(())
         });
         let written = written.await.map_err(|why| why.to_string());
-        self.book.update(cx, |it, cx| it.read_again(cx));
+        self.read_again(cx);
         written
+    }
+
+    /// Something of it was written: what was done here is seen at once.
+    fn read_again(&self, cx: &mut AsyncWindowContext) {
+        for book in std::iter::once(&self.book).chain(&self.branches) {
+            book.update(cx, |it, cx| it.read_again(cx));
+        }
     }
 }
 
@@ -118,12 +127,13 @@ impl Shown {
             }
             return None;
         };
+        let branches = self.hub.read(cx).branches();
         let (changes, kept) = (self.files.changes.clone(), self.kept(cx));
         let read = book.read(cx);
         let (known, root) = (read.vault.clone(), read.root().to_owned());
         Some(move || {
             let vault = known.unwrap_or_else(|| Arc::new(Vault::new(root)));
-            Place { vault, book, changes, kept }
+            Place { vault, book, branches, changes, kept }
         })
     }
 
@@ -248,7 +258,7 @@ impl Shown {
                 Ok::<PathBuf, String>(vault.root().join(path))
             });
             let made = made.await;
-            place.book.update(cx, |it, cx| it.read_again(cx));
+            place.read_again(cx);
             here::update(&this, cx, |this, window, cx| match made {
                 Ok(file) => this.open_file(file, window, cx),
                 Err(why) => this.tell(why, window, cx),

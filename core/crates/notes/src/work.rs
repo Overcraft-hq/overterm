@@ -12,7 +12,7 @@ use crate::dates;
 use crate::index::Index;
 use crate::names;
 use crate::obsidian::Settings;
-use crate::parser;
+use crate::parser::{self, Note};
 use crate::sections;
 use crate::template;
 use crate::vault::name_problem;
@@ -32,9 +32,12 @@ fn quoted(text: &str) -> String {
 
 // A branch's note
 
+/// The folder of the vault that has them.
+pub const BRANCHES: &str = "Branches";
+
 /// `Branches/<repository>/<branch>.md`: found again from any tab on it.
 pub fn branch_path(repository: &str, branch: &str) -> String {
-    format!("Branches/{}/{}.md", part(repository), part(branch))
+    format!("{BRANCHES}/{}/{}.md", part(repository), part(branch))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,13 +74,15 @@ impl Branch<'_> {
     }
 }
 
+/// What is still to be done in a note.
+pub fn open_tasks(note: &Note) -> impl Iterator<Item = &str> {
+    note.tasks.iter().filter(|task| !task.is_done()).map(|task| &*task.text)
+}
+
 /// The notes branches have, each with the tasks open in it.
 pub fn branch_notes(index: &Index) -> BTreeMap<&str, Vec<&str>> {
     let notes = index.notes().filter(|path| path.starts_with("Branches/"));
-    let open = |path| {
-        let tasks = index.note(path).map(|note| &*note.tasks).unwrap_or_default();
-        tasks.iter().filter(|task| !task.is_done()).map(|task| &*task.text).collect()
-    };
+    let open = |path| index.note(path).into_iter().flat_map(open_tasks).collect();
     notes.map(|path| (path, open(path))).collect()
 }
 

@@ -8,9 +8,10 @@ use std::path::{Path, PathBuf};
 
 use futures::StreamExt as _;
 use futures::channel::mpsc::{self, UnboundedSender};
-use gpui::{Context, Task};
+use gpui::{App, Context, Task};
 use overterm_layout::{Tab, TabId};
 
+use crate::panel::BranchNote;
 use crate::workspace::Workspace;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -119,6 +120,17 @@ impl Workspace {
         let checkout = self.checkouts.get(&tab.id)?.as_ref()?;
         let is_in = tab.directory.as_ref().is_some_and(|it| it.starts_with(&checkout.top));
         is_in.then_some(checkout)
+    }
+
+    /// What a note is kept for: the repository and the branch of the tab in front.
+    pub fn front_branch(&self) -> Option<(&str, &str)> {
+        let on = self.checkout(self.tabs.selected()?)?;
+        on.repository.as_deref().zip(on.branch.as_deref())
+    }
+
+    /// The note there is for a branch, whichever panel has it.
+    pub fn branch_note(&self, repository: &str, branch: &str, cx: &App) -> Option<BranchNote> {
+        self.panels.iter().find_map(|it| it.branch_note(repository, branch, cx))
     }
 
     /// Whether it is known which checkout the tab is in, or that it is in none.

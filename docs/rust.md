@@ -3367,6 +3367,12 @@ temporary folder. No test and no measurement opens a person's vault.
   (`Panel::takes_text`), and names no command where an agent is what runs. Which
   branch it is, git is asked at the press (`checkout.rs`), as for the
   agents' tool, so both name the same note.
+- **A branch says that it has a note**, with the tasks open in it: at the strip's end for the
+  tab in front (`appearance.stripBranchNote`), on a worktree's row in Overgit, and over the
+  branch's pull request, where the tasks themselves stand. The window asks its panels for it
+  (`Panel::branch_note`), so none of these knows a vault. For that the vault's `Branches`
+  folder alone is read and followed (`Notes::branches`), as long as a tab in a checkout is in
+  front, whatever panel is shown.
 - **An agent is asked about the note in front** (`about.rs`) as about anything else, by
   `Workspace::ask_agent`: its text as it is open, or what is selected of it, under the
   vault's path of it. The sheet shows all that would go before it does, what looks like a

@@ -13,7 +13,9 @@ use overterm_github::pull_request::{
     CheckState, CheckSummary, ConversationKind, Overall, ReviewThread, State,
 };
 use overterm_github::write::Write;
-use overterm_window::{ChromeTheme, Icon, button, color, icon, panel_header, push, status, tip};
+use overterm_window::{
+    BranchNote, ChromeTheme, Icon, button, color, icon, panel_header, push, status, tip,
+};
 
 use crate::PULL_REQUEST;
 use crate::pane::{Log, Mode, Phase, PullRequestPane};
@@ -187,6 +189,8 @@ impl PullRequestPane {
                 .child(self.small().flex_1().child(format!("Picked: {named}")))
                 .child(back);
             drawn.push(line.into_any_element());
+        } else {
+            drawn.extend(self.note.as_ref().map(|it| self.note(it, cx).into_any_element()));
         }
         let words = match &self.phase {
             Phase::Idle | Phase::Loading if self.detail.is_none() => Some("Reading…".to_owned()),
@@ -397,6 +401,45 @@ impl PullRequestPane {
         drawn.push(self.field_box().child(self.comment.clone()).into_any_element());
         drawn.push(div().flex().child(div().flex_1()).child(comment).into_any_element());
         drawn
+    }
+
+    /// The branch's note: what is still to be done of it, before the pull request goes on.
+    fn note(&self, note: &BranchNote, cx: &Context<Self>) -> Div {
+        const MOST: usize = 8;
+        let theme = self.theme;
+        let says = match note.open.len() {
+            0 => "Branch note: no open tasks".to_owned(),
+            1 => "Branch note: 1 open task".to_owned(),
+            open => format!("Branch note: {open} open tasks"),
+        };
+        let file = note.file.clone();
+        let open = push("Open Note", false, &theme)
+            .debug_selector(|| "open the branch's note".into())
+            .on_click(cx.listener(move |this, _, window, cx| this.open_file(&file, window, cx)));
+        let head = div()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .child(icon(Icon::NOTES, px(12.0), theme.text2))
+            .child(self.small().flex_1().child(says))
+            .child(open);
+        let more = note.open.len().saturating_sub(MOST);
+        let task = |task: &SharedString| {
+            div()
+                .flex()
+                .gap(px(6.0))
+                .child(div().flex_none().text_color(theme.text3).child("☐"))
+                .child(div().flex_1().min_w_0().line_clamp(2).child(task.clone()))
+        };
+        div()
+            .debug_selector(|| "the branch's note".into())
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .py(px(4.0))
+            .child(head)
+            .children(note.open.iter().take(MOST).map(task))
+            .children((more > 0).then(|| self.small().child(format!("and {more} more"))))
     }
 
     /// Create Pull Request: a button, then its form.

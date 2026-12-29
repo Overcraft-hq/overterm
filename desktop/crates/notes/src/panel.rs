@@ -14,7 +14,8 @@ use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_git::review::Source;
 use overterm_platform::{Folder, checkout_of};
 use overterm_window::{
-    About, ChromeTheme, Front, Icon, Node, Panel, PanelCommand, Selected, Stands, Workspace,
+    About, BranchNote, ChromeTheme, Front, Icon, Node, Panel, PanelCommand, Selected, Stands,
+    Workspace,
 };
 
 use crate::about::Reviews;
@@ -220,6 +221,10 @@ impl Panel for NotesPanel {
         true
     }
 
+    fn branch_note(&self, repository: &str, branch: &str, cx: &App) -> Option<BranchNote> {
+        self.0.read(cx).hub.read(cx).branch_note(repository, branch, cx)
+    }
+
     fn takes_text(&self, cx: &App) -> Option<&'static str> {
         let hub = self.0.read(cx).hub.read(cx);
         hub.vault().map(|_| "To Note")
@@ -256,6 +261,9 @@ pub(crate) struct Shown {
     /// A checkout's `docs/` in the vault's place.
     pub docs: Option<PathBuf>,
     showing: Option<Showing>,
+    /// The notes of the branches, and which one is in front.
+    branches: Option<Showing>,
+    branch: Option<(String, String)>,
     /// The tree as it is drawn.
     pub lines: Vec<Line>,
     pub open: HashSet<String>,
@@ -295,8 +303,16 @@ impl Shown {
         let filter = cx.new(|cx| Field::new("Filter by name", cx));
         let task_filter = cx.new(|cx| Field::new("Filter tasks", cx));
         lets_go(cx, Self::book);
-        let hears = vec![
-            cx.observe(&hub, |this, _, cx| this.choose_book(cx)),
+        lets_go(cx, |it| it.branches.as_ref().map(|it| it.book.clone()));
+        let of_window = workspace.upgrade().map(|it| {
+            // Of the vault too: what its settings say has come by then.
+            cx.observe(&it, |this, _, cx| this.follow_branch(cx))
+        });
+        let mut hears = vec![
+            cx.observe(&hub, |this, _, cx| {
+                this.choose_book(cx);
+                this.follow_branch(cx);
+            }),
             here::subscribe(&hub, window, cx, |this, _, asked: &TagAsked, window, cx| {
                 if asked.window == window.window_handle().window_id() {
                     this.tag = Some(asked.tag.clone());
@@ -306,6 +322,7 @@ impl Shown {
             here::subscribe(&filter, window, cx, Self::filter_said),
             here::subscribe(&task_filter, window, cx, Self::task_filter_said),
         ];
+        hears.extend(of_window);
         Self {
             hub,
             window: workspace,
@@ -318,6 +335,8 @@ impl Shown {
             front: Front::default(),
             docs: None,
             showing: None,
+            branches: None,
+            branch: None,
             lines: Vec::new(),
             open: HashSet::new(),
             selected: None,
@@ -419,6 +438,37 @@ impl Shown {
         self.front = front.clone();
         self.find_current(cx);
         self.lay(cx);
+    }
+
+    /// The branches' notes are read as long as the tab in front is on a branch: the strip
+    /// says that it has one, whichever panel is shown.
+    fn follow_branch(&mut self, cx: &mut Context<Self>) {
+        let Some(window) = self.window.upgrade() else { return };
+        let front = window.read(cx).front_branch();
+        let front = front.map(|(it, branch)| (it.to_owned(), branch.to_owned()));
+        let wanted = self.hub.read(cx).branches().filter(|_| front.is_some());
+        let is_other = std::mem::replace(&mut self.branch, front) != self.branch;
+        let id = cx.entity_id();
+        if self.branches.as_ref().map(|it| &it.book) == wanted.as_ref() {
+            // Its folder wasn't there to be followed: it may be by now.
+            if let Some(book) = wanted.filter(|it| is_other && it.read(cx).problem.is_some()) {
+                book.update(cx, |it, cx| it.read(cx));
+            }
+            return;
+        }
+        if let Some(before) = self.branches.take() {
+            before.book.update(cx, |it, cx| it.show(id, false, cx));
+        }
+        self.branches = wanted.map(|book| {
+            let hears = cx.observe(&book, |this, _, cx| this.tell_branch(cx));
+            book.update(cx, |it, cx| it.show(id, true, cx));
+            Showing { book, _hears: hears }
+        });
+        self.tell_branch(cx);
+    }
+
+    fn tell_branch(&self, cx: &mut Context<Self>) {
+        let _ = self.window.update(cx, |_, cx| cx.notify());
     }
 
     /// What is in front, asked of the window: it tells the panel only while that is on

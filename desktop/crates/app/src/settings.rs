@@ -450,6 +450,7 @@ impl Settings {
             keeps: self.is_on("notes.keepChanges"),
             loads: self.is_on("notes.remoteImages"),
             branch_template: self.word("notes.branchTemplate"),
+            in_strip: self.is_on("appearance.stripBranchNote"),
         }
     }
 

@@ -504,6 +504,26 @@ impl Strip {
         })))
     }
 
+    /// That the branch in front has a note, and how much is open in it.
+    fn branch_note(&self, it: &Workspace, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let (repository, branch) = it.front_branch()?;
+        let note = it.branch_note(repository, branch, cx).filter(|it| it.in_strip)?;
+        let theme = it.theme;
+        let count = (!note.open.is_empty()).then(|| {
+            let count = div().text_size(px(12.0)).text_color(theme.text2);
+            count.flex_none().child(note.open.len().to_string())
+        });
+        let button = button("branch note", Icon::NOTES, px(28.0), note.says, &theme)
+            .debug_selector(|| "branch note".into())
+            .when_some(count, |button, it| button.w_auto().px(px(6.0)).gap(px(4.0)).child(it))
+            .mr(px(2.0));
+        Some(button.on_click(cx.listener(move |this, _, window, cx| {
+            this.tell(cx, |it, cx| {
+                it.open_file(&note.file, window, cx);
+            });
+        })))
+    }
+
     /// What can stand at the right of the window, a button each.
     fn asides(&self, it: &Workspace, cx: &Context<Self>) -> Option<Div> {
         let shown = it.shown_aside().map(|it| it.about().id);
@@ -903,6 +923,7 @@ impl Render for Strip {
             .children(self.attention(it, cx))
             .children(self.suspended(it, cx))
             .children(self.stashed(it, cx))
+            .children(self.branch_note(it, cx))
             .children(self.asides(it, cx))
             .children(self.menus(it, cx))
             .children(buttons(End::Right))

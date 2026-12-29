@@ -2,7 +2,7 @@
 //! it and goes on reading as git's own folders change, and what the person
 //! has git do there.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -21,7 +21,7 @@ use overterm_git::stash::Stash;
 use overterm_layout::Opening;
 use overterm_platform::watch::{Change, Following, Reach};
 use overterm_platform::{Folder, Platform, checkout_of};
-use overterm_window::{ChromeTheme, Confirmation, Question, Workspace};
+use overterm_window::{BranchNote, ChromeTheme, Confirmation, Question, Workspace};
 
 use crate::read::{self, Overview, Reader, Work};
 use crate::section::{History, Row, Section, Sections};
@@ -53,6 +53,10 @@ pub(crate) struct OvergitPanel {
     /// `None` until read; `Some(None)`: not a repository.
     pub overview: Option<Option<Overview>>,
     pub sections: Sections,
+    /// The notes of the worktrees' branches, by the worktrees' folders.
+    pub notes: HashMap<String, BranchNote>,
+    /// The window, which is told of the notes; as long as this is on screen.
+    following: Option<Subscription>,
     pub open: BTreeSet<Section>,
     /// The branch folders open.
     pub folders: HashSet<String>,
@@ -121,6 +125,8 @@ impl OvergitPanel {
             is_shown: false,
             overview: None,
             sections: Sections::default(),
+            notes: HashMap::new(),
+            following: None,
             open,
             folders: HashSet::new(),
             query,
@@ -197,8 +203,11 @@ impl OvergitPanel {
             // Nothing is read for a panel nobody sees: what stands stays.
             (self.hearing, self.reading, self.is_due, self.detail_reading) =
                 (None, None, false, None);
+            self.following = None;
             return;
         }
+        let window = self.workspace.upgrade();
+        self.following = window.map(|it| cx.observe(&it, |this, _, cx| this.find_notes(cx)));
         self.reads(cx);
     }
 
@@ -341,6 +350,7 @@ impl OvergitPanel {
                     this.hearing = this.follow(dirs, cx);
                 }
                 this.takes(overview, sections, &open);
+                this.find_notes(cx);
                 this.lay(cx);
                 if std::mem::take(&mut this.is_due) {
                     this.reads(cx);
@@ -428,6 +438,34 @@ impl OvergitPanel {
 
     pub fn copy(&self, text: String, cx: &mut Context<Self>) {
         let _ = self.workspace.update(cx, |it, cx| it.copy(text, cx));
+    }
+
+    /// Which of the worktrees' branches have a note. They are the first one's repository's.
+    fn find_notes(&mut self, cx: &mut Context<Self>) {
+        let Some(window) = self.workspace.upgrade() else { return };
+        let all = self.sections.worktrees.iter().flatten().flatten();
+        let main = all.clone().find(|it| it.main).and_then(|it| Path::new(&it.path).file_name());
+        let notes = main.map(|main| {
+            let main = main.to_string_lossy();
+            let repository = main.strip_suffix(".git").unwrap_or(&main);
+            let window = window.read(cx);
+            let note = |branch: &str| window.branch_note(repository, branch, cx);
+            all.filter_map(|it| Some((it.path.clone(), note(it.branch.as_ref()?)?))).collect()
+        });
+        let notes = notes.unwrap_or_default();
+        if self.notes != notes {
+            self.notes = notes;
+            cx.notify();
+        }
+    }
+
+    pub fn open_file(&self, file: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        let (workspace, file) = (self.workspace.clone(), file.to_owned());
+        window.defer(cx, move |window, cx| {
+            let _ = workspace.update(cx, |it, cx| {
+                it.open_file(&file, window, cx);
+            });
+        });
     }
 
     /// A terminal in another worktree.
