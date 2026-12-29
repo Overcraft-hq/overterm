@@ -3176,8 +3176,20 @@ the window with `Workspace::lay_over`, and the key again puts it away.
 - **Every setting is a row**: one ⌘K may turn or choose is done in place, ⌥Return
   opens it in Settings; any other — a security setting among them — only opens
   there (`overterm_settings_page::open_at`).
-- Not yet: the history and snippets scopes (no store of them in Rust yet), and a
-  row made of what is typed (an address, a port).
+- **What this machine ran is the History scope** (`overterm_palette_view::history`,
+  Swift's `CommandHistory`): every command a followed pane ends
+  (`overterm_blocks_view::on_finished`, with the folder its shell said last), kept in
+  `history.json` in the support folder as Swift keeps it (`history_file`: `JSONEncoder`'s
+  list, `lastRun` from 2001, written whole for the user alone two seconds after the last
+  change, a file that can't be read set aside); the same command again one entry moved
+  to the front; never one typed with a space first, nor one that carries a secret (and one
+  an earlier version kept goes). Seeded once from `$HISTFILE`, `.zsh_history` or
+  `.bash_history`, never in an isolated run. Ranked as it is typed — the front terminal's
+  folder first, then recency, then how often — the newest twelve before anything is
+  typed; Return types it into the terminal in front and runs it, ⌥Return only types it.
+  Clear Command History… asks, then forgets all of it.
+- Not yet: a history row's Forget, the snippets scope's own store beside the window's
+  rows, and a row made of what is typed (an address, a port).
 
 ### The settings page
 

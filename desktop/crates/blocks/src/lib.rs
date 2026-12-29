@@ -20,6 +20,8 @@ mod view;
 mod tests;
 
 use std::collections::HashMap;
+use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::SystemTime;
 
 use ghostty_vt::Event;
@@ -40,26 +42,74 @@ const LINES: usize = 10_000;
 const AGENT_LINES: i64 = 200;
 const AGENT_CHARACTERS: usize = 16_000;
 
-/// Every pane's record, by its terminal.
+/// Every pane's record, by its terminal, and the folder its shell said last.
 #[derive(Default)]
 struct Ledgers {
     panes: HashMap<EntityId, (Record, Subscription, Subscription)>,
+    folders: HashMap<EntityId, PathBuf>,
+    finished: Vec<Heard>,
 }
 
 impl Global for Ledgers {}
+
+/// Who is told of a command that ended.
+type Heard = Rc<dyn Fn(&Finished, &mut App)>;
+
+/// A command that ended in a pane, as its shell said it: what the history keeps.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Finished {
+    pub command: String,
+    /// Where it ran, as the shell said last: this machine's, never one over ssh.
+    pub folder: Option<PathBuf>,
+    pub exit: Option<i64>,
+    pub seconds: Option<f64>,
+}
+
+/// `heard` is told of every command that ends in a followed pane, but one typed
+/// with a space first.
+pub fn on_finished(heard: impl Fn(&Finished, &mut App) + 'static, cx: &mut App) {
+    cx.default_global::<Ledgers>().finished.push(Rc::new(heard));
+}
 
 /// Keeps what `pane`'s shell says of its commands, for as long as it lives.
 pub fn follow(pane: &Entity<TerminalPane>, cx: &mut App) {
     let id = pane.entity_id();
     let hearing = cx.subscribe(pane, move |_, event: &PaneEvent, cx| {
-        let PaneEvent::Said(Event::Command(mark)) = event else { return };
+        let ledgers = cx.default_global::<Ledgers>();
+        let mark = match event {
+            PaneEvent::Said(Event::Command(mark)) => mark,
+            PaneEvent::Said(Event::Directory(directory)) => {
+                let is_ours = directory.path.is_absolute()
+                    && directory
+                        .host
+                        .as_deref()
+                        .is_none_or(|it| it.is_empty() || it == "localhost");
+                if is_ours {
+                    ledgers.folders.insert(id, directory.path.clone());
+                } else {
+                    ledgers.folders.remove(&id);
+                }
+                return;
+            }
+            _ => return,
+        };
         let now = SystemTime::now();
-        if let Some((record, ..)) = cx.default_global::<Ledgers>().panes.get_mut(&id) {
-            record.step(&mark.step, now);
+        let Some((record, ..)) = ledgers.panes.get_mut(&id) else { return };
+        let Some(block) = record.step(&mark.step, now) else { return };
+        let finished = Finished {
+            command: block.command,
+            folder: ledgers.folders.get(&id).cloned(),
+            exit: block.exit,
+            seconds: block.seconds,
+        };
+        for heard in ledgers.finished.clone() {
+            heard(&finished, cx);
         }
     });
     let going = cx.observe_release(pane, move |_, cx| {
-        cx.default_global::<Ledgers>().panes.remove(&id);
+        let ledgers = cx.default_global::<Ledgers>();
+        ledgers.panes.remove(&id);
+        ledgers.folders.remove(&id);
     });
     cx.default_global::<Ledgers>().panes.insert(id, (Record::default(), hearing, going));
 }

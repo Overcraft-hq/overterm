@@ -11,10 +11,13 @@
 //!   notes to rank them all at a letter, and one may be made by that name.
 //! - **A tab of the field is a group** (`Group::SCOPES`), shown only while it
 //!   has a row; ⇥ steps from All to the next.
+//! - **What this machine ran** ([`history`]) is ranked as it is typed: Return
+//!   runs it again in the terminal in front, ⌥Return only types it.
 //! - **Return does the row**, the list gone first so a command is done to what
 //!   had the keyboard; ⌥Return its second verb, where it has one. A row with
 //!   choices lists them in its place.
 
+pub mod history;
 pub mod rows;
 mod view;
 
@@ -156,6 +159,26 @@ pub fn toggle(
     let rows = workspace.ask_rows(window, cx);
     let mut entries: Vec<Entry> = rows.at_hand.iter().map(Entry::of_row).collect();
     entries.extend(extra);
+    // What this machine ran: ranked as it is typed, the front terminal's folder first.
+    let typed = match history::History::global(cx) {
+        None => typed,
+        Some(history) => {
+            entries.extend(history::clear_row(&history, cx));
+            let front = workspace.front_terminal().and_then(|it| workspace.folder_of(it));
+            let folder = front.map(|it| it.to_string_lossy().into_owned());
+            let others = typed;
+            let both: Typed = Rc::new(move |query, cx| {
+                let mut made = history::rows(&history, query, folder.as_deref(), cx);
+                let more = others.as_ref().and_then(|others| {
+                    let (rows, more) = others(query, cx);
+                    made.extend(rows);
+                    more
+                });
+                (made, more)
+            });
+            Some(both)
+        }
+    };
     let mut all_reading: Vec<Task<Vec<Entry>>> = rows
         .reading
         .into_iter()

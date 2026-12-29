@@ -7,6 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
 gpui.workspace = true
 overterm-field = { path = "../field" }
 overterm-layout = { path = "../../../core/crates/layout" }
@@ -19,6 +20,7 @@ overterm-window = { path = "../window" }
 futures.workspace = true
 ghostty-config = { path = "../../../core/crates/ghostty-config" }
 gpui = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
 overterm-terminal = { path = "../terminal", features = ["test-support"] }
 
 [lints]

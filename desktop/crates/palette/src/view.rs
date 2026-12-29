@@ -106,7 +106,7 @@ impl Palette {
                 })
             })
             .collect();
-        Self {
+        let mut this = Self {
             workspace,
             theme,
             field,
@@ -120,7 +120,10 @@ impl Palette {
             scroll: ScrollHandle::new(),
             _reading: reading,
             _hearing: hearing,
-        }
+        };
+        // What nothing typed makes: the history's newest, last before anything is typed.
+        this.ask_typed(cx);
+        this
     }
 
     /// Has the rows of what is typed made anew.
