@@ -551,6 +551,8 @@ $x^2$ #work
         let there = scene["elements"].as_array().map(Vec::len);
         assert_eq!(there, Some(4 * boxed + texts.len() - boxed));
         // One that this Excalidraw would lose something of, or can't read, isn't laid.
+        // More may be there than the page told of: it may have been added once again.
+        let there = ask(&page, "OT.state().count");
         for (scene, why) in [
             (r#"{"elements":[{"type":"hologram"}]}"#, "hologram"),
             (r#"{"elements":[],"version":3}"#, "newer"),
@@ -561,7 +563,7 @@ $x^2$ #work
             let said = ask(&page, &script).to_string();
             assert!(said.contains(why), "{scene}: {said}");
         }
-        assert_eq!(ask(&page, "OT.state().count"), json!(there));
+        assert_eq!(ask(&page, "OT.state().count"), there);
 
         // A picture of it, for the clipboard and a file.
         for (kind, start) in [("svg", "<svg"), ("png", "data:image/png;base64,")] {
