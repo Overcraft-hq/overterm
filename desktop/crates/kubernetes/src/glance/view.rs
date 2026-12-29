@@ -429,6 +429,14 @@ impl Glance {
         };
         let mut entries = vec![copies("Copy Values as CSV", view.chart().csv(&view.hidden()))];
         entries.extend(self.promql_of(id, cx).map(|it| copies("Copy PromQL", it)));
+        entries.extend(self.panel_shown(id).cloned().map(|panel| {
+            let page = self.page.clone();
+            Entry::from(MenuItem::new("Ask an Agent About This Chart…", move |_, cx| {
+                let _ = page.update(cx, |it, cx| {
+                    it.ask_about_panel(&panel, "the whole cluster", None, cx);
+                });
+            }))
+        }));
         let (page, at) = (self.page.clone(), event.position);
         cx.defer(move |cx| {
             let _ = page.update(cx, |page, cx| page.open_menu(entries, at, cx));

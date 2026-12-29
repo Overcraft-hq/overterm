@@ -13,6 +13,7 @@ mod doing;
 mod facts;
 mod sizing;
 pub mod span;
+mod telling;
 pub mod view;
 mod writing;
 
@@ -58,7 +59,6 @@ const PODS_AGAIN: Duration = Duration::from_secs(60);
 const JSON: &str = "application/json";
 
 pub const NO_EXPANDING: &str = "A chart by itself, beside the page, isn't in this version yet.";
-pub const NO_ASKING: &str = "Asking an agent about a chart isn't in this version yet.";
 
 /// How far ahead of UTC the clock on the wall is.
 pub fn zone() -> Zone {

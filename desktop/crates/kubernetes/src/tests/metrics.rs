@@ -451,6 +451,28 @@ fn a_chart_leads_to_what_was_logged_then(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn an_agent_is_asked_about_a_chart(cx: &mut TestAppContext) {
+    let mut stage = Stage::charted(options(), true, cx);
+    stage.keys("down");
+    stage.types("m");
+    let id = "Pod/shop/cart-7f9/container/app/cpu";
+    stage.until("its chart", |it| it.drawn().iter().any(|it| it == id));
+    let asked = stage.all_asked().len();
+    stage.update(|it, _, cx| it.ask_about_chart(id, cx));
+    let told = stage.told();
+    assert!(told.subject.ends_with(" of Pod shop/cart-7f9"), "{}", told.subject);
+    let text = &told.text;
+    assert!(text.starts_with("A chart of Pod shop/cart-7f9, in context fake-dev: "), "{text}");
+    assert!(text.contains("\napp · ") && text.contains("last ") && told.is_made, "{text}");
+    assert!(!text.contains("proxy · "), "the others are left out: {text}");
+    let more = stage.all_asked().split_off(asked);
+    assert!(more.iter().all(|it| it.starts_with(MEASURED)), "nothing is read for it: {more:?}");
+    // One that went meanwhile is none.
+    stage.update(|it, _, cx| it.ask_about_chart("Pod/shop/gone/cpu", cx));
+    assert!(!stage.has_told());
+}
+
+#[gpui::test]
 fn a_workload_that_wont_show_its_pods_is_said_and_left(cx: &mut TestAppContext) {
     let mut stage = Stage::charted(options(), true, cx);
     let refusal = json!({ "kind": "Status", "code": 403, "reason": "Forbidden",

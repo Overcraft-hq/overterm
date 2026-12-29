@@ -14,7 +14,7 @@ use overterm_kube_prometheus::span::Range;
 use overterm_window::{Entry, MenuItem, push, tip};
 
 use super::span::{self, Has, Source};
-use super::{Facts, NO_ASKING, NO_EXPANDING, Stand, Troubles, has_lines, zone};
+use super::{Facts, NO_EXPANDING, Stand, Troubles, has_lines, zone};
 use crate::detail::view::{alone, bar, caption, read_ago, wrong};
 use crate::page::Page;
 
@@ -445,7 +445,15 @@ impl Page {
         };
         entries.push(Entry::Line);
         entries.push(not("Expand", NO_EXPANDING));
-        entries.push(not("Ask an Agent About This Chart", NO_ASKING));
+        let of = id.to_owned();
+        entries.push(Self::entry(
+            "Ask an Agent About This Chart…",
+            false,
+            cx,
+            move |this, cx| {
+                this.ask_about_chart(&of, cx);
+            },
+        ));
         entries
     }
 
