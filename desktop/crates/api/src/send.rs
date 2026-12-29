@@ -87,12 +87,16 @@ pub fn environment_values(
 }
 
 /// How a request is sent: the app's settings, under its own `settings` block.
-pub fn options(file: &BruFile, wishes: &Wishes) -> Options {
+pub fn options(
+    file: &BruFile,
+    wishes: &Wishes,
+    relaxed: &std::collections::BTreeSet<String>,
+) -> Options {
     let mut options = Options {
         timeout: wishes.timeout,
         follow_redirects: wishes.follow_redirects,
         verify_tls: wishes.verify_tls,
-        ..Options::default()
+        unverified_hosts: relaxed.clone(),
     };
     if let Some(timeout) = file.request_timeout() {
         options.timeout = timeout as f64 / 1000.0;
@@ -112,6 +116,8 @@ pub struct Around<'a> {
     /// The program's environment, for `process.env`.
     pub process: BTreeMap<String, String>,
     pub wishes: Wishes,
+    /// The collection's hosts whose certificates aren't checked.
+    pub relaxed: std::collections::BTreeSet<String>,
     pub boundary: String,
 }
 
@@ -120,7 +126,7 @@ pub fn setup(file: &BruFile, path: &Path, around: Around<'_>) -> Setup {
     let mut setup = Setup {
         file: file.clone(),
         request_name: file.name(),
-        options: options(file, &around.wishes),
+        options: options(file, &around.wishes, &around.relaxed),
         script_flow: "sandwich".into(),
         boundary: around.boundary,
         process_env: around.process,
@@ -193,7 +199,7 @@ mod tests {
         let file = BruFile::parse(
             "get {\n  url: x\n}\n\nsettings {\n  timeout: 2500\n  followRedirects: false\n}\n",
         );
-        let options = options(&file, &Wishes::default());
+        let options = options(&file, &Wishes::default(), &Default::default());
         assert_eq!(options.timeout, 2.5);
         assert!(!options.follow_redirects);
     }

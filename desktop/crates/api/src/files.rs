@@ -189,6 +189,63 @@ pub fn write_collection(import: &ApiImport, folder: &Path) -> io::Result<PathBuf
     Ok(folder.to_owned())
 }
 
+/// An import written as a folder of an existing collection (Swift's
+/// `writeFolder`): what the API shared — auth, headers, vars, scripts,
+/// tests, docs — in the folder's folder.bru; its environments merged into
+/// the collection's, nothing they set changed. The folder.
+pub fn write_folder(import: &ApiImport, collection: &Path) -> io::Result<PathBuf> {
+    let folder = unique(&collection.join(file_name(&import.name)), true);
+    std::fs::create_dir_all(&folder)?;
+    let mut meta = import.root.settings.clone().unwrap_or_default();
+    if let Some(shared) = &import.collection_file {
+        for block in shared.blocks() {
+            let name = block.name.as_str();
+            let kept = name.starts_with("auth")
+                || name == "headers"
+                || name.starts_with("vars")
+                || name.starts_with("script:")
+                || name == "tests"
+                || name == "docs";
+            if !kept {
+                continue;
+            }
+            match &block.content {
+                overterm_api::bru::Content::Dictionary(pairs) => {
+                    meta.set_pairs(name, pairs.clone(), false)
+                }
+                overterm_api::bru::Content::Text(text) => meta.set_text(name, Some(text)),
+                overterm_api::bru::Content::List(items) => meta.set_list(name, items.clone()),
+            }
+        }
+    }
+    meta.set_name(&import.name);
+    std::fs::write(folder.join("folder.bru"), meta.text())?;
+    write_environments(import, collection)?;
+    write(&import.root, &folder, true)?;
+    Ok(folder)
+}
+
+/// What an environment of the collection already sets otherwise than the
+/// import's: left as it is, and said.
+pub fn environment_conflicts(import: &ApiImport, collection: &Path) -> Vec<String> {
+    let mut said = Vec::new();
+    for environment in &import.environments {
+        let path =
+            collection.join("environments").join(format!("{}.bru", file_name(&environment.name)));
+        let Ok(text) = std::fs::read_to_string(&path) else { continue };
+        let theirs = overterm_api::variables::Variables::map(&BruFile::parse(&text).pairs("vars"));
+        for pair in environment.file.pairs("vars") {
+            if let Some(value) = theirs.get(&pair.key).filter(|it| **it != pair.value) {
+                said.push(format!(
+                    "{} already sets {} to {value}; the imported API's is {}. It was left as it is.",
+                    environment.name, pair.key, pair.value
+                ));
+            }
+        }
+    }
+    said
+}
+
 fn write_environments(import: &ApiImport, collection: &Path) -> io::Result<()> {
     if import.environments.is_empty() {
         return Ok(());
@@ -277,6 +334,152 @@ pub fn read_import(path: &Path) -> Result<ApiImport, String> {
         return Ok(overterm_api::openapi::make(&document, None));
     }
     Err(format!("{name} isn't an OpenAPI document, a Postman collection or a .http file."))
+}
+
+// MARK: Order and place
+
+/// The requests beside the one at `path` in its folder, in the tree's order
+/// (by seq, then name) — itself among them. Folders aren't reordered.
+pub fn sibling_requests(
+    collection: &Collection,
+    path: &Path,
+) -> Vec<overterm_api::collection::Item> {
+    let Some(parent) = path.parent() else { return Vec::new() };
+    let Some(folder) = collection.tree.find(parent) else { return Vec::new() };
+    let children = folder.children.as_deref().unwrap_or_default();
+    children.iter().filter(|it| !it.is_folder()).cloned().collect()
+}
+
+/// Puts the request at `path` at `index` among the requests beside it,
+/// writing the meta `seq` of only those whose number changes (Swift's
+/// `reorder`): the numbers they have dealt out again in the new order — a
+/// swap writes two files — unless they repeat or are missing, when they are
+/// 1, 2, 3… Each file's seq read from it now, not the tree's copy. The files
+/// written; none when it is already there.
+pub fn reorder(collection: &Collection, path: &Path, index: usize) -> io::Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    let mut fresh = Vec::new();
+    for mut sibling in sibling_requests(collection, path) {
+        // Gone since the tree was read: no longer beside it.
+        let Ok(text) = std::fs::read_to_string(&sibling.path) else { continue };
+        let file = BruFile::parse(&text);
+        sibling.seq = file.seq();
+        files.push((sibling.path.clone(), file));
+        fresh.push(sibling);
+    }
+    let mut siblings = overterm_api::collection::sorted(fresh);
+    let Some(from) = siblings.iter().position(|it| it.path == path) else { return Ok(Vec::new()) };
+    let to = index.min(siblings.len() - 1);
+    if from == to {
+        return Ok(Vec::new());
+    }
+    let numbers: Vec<i64> = siblings.iter().filter_map(|it| it.seq).collect();
+    let increasing =
+        numbers.len() == siblings.len() && numbers.windows(2).all(|pair| pair[0] < pair[1]);
+    let moved = siblings.remove(from);
+    siblings.insert(to, moved);
+    let dealt: Vec<i64> = if increasing {
+        numbers
+    } else {
+        (1..=i64::try_from(siblings.len()).unwrap_or(i64::MAX)).collect()
+    };
+    let mut written = Vec::new();
+    for (sibling, seq) in siblings.iter().zip(dealt) {
+        if sibling.seq == Some(seq) {
+            continue;
+        }
+        let Some((_, file)) = files.iter_mut().find(|(it, _)| *it == sibling.path) else {
+            continue;
+        };
+        file.set_seq(Some(seq));
+        std::fs::write(&sibling.path, file.text())?;
+        written.push(sibling.path.clone());
+    }
+    Ok(written)
+}
+
+/// Where the request or folder at `path` can be moved: the collection's
+/// folder and each folder in it, by the tree's names — not where it is,
+/// nor (a folder) into itself or a folder of its own.
+pub fn move_destinations(collection: &Collection, path: &Path) -> Vec<(PathBuf, String)> {
+    let parent = path.parent().unwrap_or(path);
+    let is_folder = path.is_dir();
+    let mut found = Vec::new();
+    fn walk(
+        folder: &overterm_api::collection::Item,
+        names: &mut Vec<String>,
+        source: (&Path, &Path, bool),
+        found: &mut Vec<(PathBuf, String)>,
+    ) {
+        let (path, parent, is_folder) = source;
+        if is_folder && folder.path.starts_with(path) {
+            return;
+        }
+        if folder.path != parent {
+            found.push((folder.path.clone(), names.join(" / ")));
+        }
+        for child in folder.children.iter().flatten().filter(|it| it.is_folder()) {
+            names.push(child.name.clone());
+            walk(child, names, source, found);
+            names.pop();
+        }
+    }
+    walk(
+        &collection.tree,
+        &mut vec![collection.name.clone()],
+        (path, parent, is_folder),
+        &mut found,
+    );
+    found
+}
+
+/// Moves a request (its file) or a folder into `folder` of the same
+/// collection (Swift's `move`): a request goes last there, its meta `seq`
+/// the only line rewritten. Where it already is, nothing; into itself,
+/// refused. Its new place.
+pub fn move_into(collection: &Collection, path: &Path, folder: &Path) -> io::Result<PathBuf> {
+    let name = path.file_name().map(|it| it.to_string_lossy().into_owned()).unwrap_or_default();
+    if folder == path || folder.starts_with(path) {
+        return Err(io::Error::other(format!("“{name}” can't go into itself.")));
+    }
+    if path.parent() == Some(folder) {
+        return Ok(path.to_owned());
+    }
+    let target = folder.join(&name);
+    if target.exists() {
+        return Err(exists(&target));
+    }
+    let is_folder = path.is_dir();
+    let last = collection
+        .tree
+        .find(folder)
+        .and_then(|it| it.children.as_ref())
+        .into_iter()
+        .flatten()
+        .filter(|it| !it.is_folder())
+        .filter_map(|it| it.seq)
+        .max()
+        .unwrap_or(0);
+    std::fs::rename(path, &target)?;
+    if is_folder {
+        return Ok(target);
+    }
+    let written = std::fs::read_to_string(&target).and_then(|text| {
+        let mut file = BruFile::parse(&text);
+        if file.seq() == Some(last + 1) {
+            return Ok(());
+        }
+        file.set_seq(Some(last + 1));
+        std::fs::write(&target, file.text())
+    });
+    if let Err(why) = written {
+        // The seq not written: the move undone, so what is open still names
+        // the file where it is. If even that fails, the move stands.
+        if std::fs::rename(&target, path).is_ok() {
+            return Err(why);
+        }
+    }
+    Ok(target)
 }
 
 #[cfg(test)]

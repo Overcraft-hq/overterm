@@ -7,7 +7,7 @@ use gpui::TestAppContext;
 use super::Stage;
 use super::server::Server;
 use crate::form::Tab;
-use crate::manage::Naming;
+use crate::manage::Verb;
 
 #[gpui::test]
 fn a_graphql_request_reads_its_schema_and_sends_its_query(cx: &mut TestAppContext) {
@@ -15,9 +15,7 @@ fn a_graphql_request_reads_its_schema_and_sends_its_query(cx: &mut TestAppContex
     let mut stage = Stage::new(cx);
     stage.shown();
     let root = stage.path("api");
-    stage.update(|it, window, cx| it.ask_name(Naming::Graphql(root), window, cx));
-    stage.types("Users query");
-    stage.keys("enter");
+    stage.update(|it, window, cx| it.act(Verb::Draft(root, true), window, cx));
     let request =
         stage.update(|it, _, _| it.request.and_then(|at| it.requests.get(at).cloned())).unwrap();
     let seen = request.clone();

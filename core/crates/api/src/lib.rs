@@ -23,6 +23,7 @@ pub mod protobuf;
 pub mod request;
 pub mod response;
 pub mod secrets;
+pub mod tls_exceptions;
 pub mod url;
 pub mod variables;
 pub mod websocket;
