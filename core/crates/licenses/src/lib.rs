@@ -21,6 +21,9 @@ use toml::Table;
 /// The program whose dependencies are what ships.
 const APP: &str = "overterm-app";
 
+/// Others' crates with a change of ours, each in its folder.
+const PATCHED: &str = "desktop/patched";
+
 /// Shorter than this a file only names a licence ("MIT OR Apache-2.0").
 const SHORTEST_TEXT: usize = 200;
 
@@ -154,12 +157,13 @@ fn crates(metadata: &Value, shipped: &Shipped) -> Result<Vec<Item>, String> {
         if !found.insert(key.clone()) {
             return Err(format!("{} {} is there twice, from two sources", key.0, key.1));
         }
-        // Without a source it is ours.
-        if package["source"].is_null() {
-            continue;
-        }
         let manifest = PathBuf::from(field("manifest_path"));
         let folder = manifest.parent().ok_or("a manifest without a folder")?;
+        // Without a source it is ours, or another's that we changed.
+        let is_patched = folder.parent().is_some_and(|parent| parent.ends_with(PATCHED));
+        if package["source"].is_null() && !is_patched {
+            continue;
+        }
         let (name, version) = key;
         let url = match field("repository") {
             url if url.is_empty() => format!("https://crates.io/crates/{name}"),
@@ -173,7 +177,7 @@ fn crates(metadata: &Value, shipped: &Shipped) -> Result<Vec<Item>, String> {
             group: "Rust crates",
             texts: texts(folder, package["license_file"].as_str())?,
             systems: systems.clone(),
-            note: None,
+            note: is_patched.then(|| "changed by Overterm".to_owned()),
             name,
             version,
             license,
@@ -511,6 +515,27 @@ mod tests {
         fill(&mut items, &[project("own", "1")], &mut problems);
         assert!(problems[0].contains("remove the line"), "{problems:?}");
         assert!(items[0].note.is_none());
+    }
+
+    #[test]
+    fn a_crate_we_changed_is_others_still() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").canonicalize().unwrap();
+        let package = |name: &str, folder: &str| {
+            let manifest = root.join(folder).join("Cargo.toml");
+            json!({ "name": name, "version": "1.1.0", "source": null, "license": "Apache-2.0",
+                "manifest_path": manifest, "repository": "https://example.com" })
+        };
+        let packages = [
+            package("gpui-base", "desktop/patched/gpui-base"),
+            package("overterm-text", "core/crates/text"),
+        ];
+        let shipped = ["gpui-base", "overterm-text"]
+            .map(|name| ((name.to_owned(), "1.1.0".to_owned()), BTreeSet::from(["macOS"])));
+        let items = crates(&json!({ "packages": packages }), &shipped.into()).expect("read");
+        let [item] = &items[..] else { panic!("only the one that isn't ours: {items:?}") };
+        assert_eq!((item.name.as_str(), item.license.as_str()), ("gpui-base", "Apache-2.0"));
+        assert_eq!(item.note.as_deref(), Some("changed by Overterm"));
+        assert!(has_own(&item.texts));
     }
 
     #[test]
