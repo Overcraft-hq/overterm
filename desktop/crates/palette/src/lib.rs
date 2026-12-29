@@ -190,4 +190,11 @@ pub fn toggle(
     let rows = view::Rows { entries, reading: all_reading, typed };
     let view = gpui::AppContext::new(cx, |cx| Palette::new(this, theme, rows, window, cx));
     workspace.lay_over(&view, window, cx);
+    let described = view.downgrade();
+    workspace.describe_over(move |window, cx| {
+        described.upgrade().map_or_else(
+            || overterm_window::Node::new("palette").id("palette"),
+            |it| it.read(cx).describe(window, cx),
+        )
+    });
 }

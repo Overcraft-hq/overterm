@@ -295,7 +295,7 @@ fn the_gallery_picks_a_theme_and_goes_back(cx: &mut TestAppContext) {
     assert_eq!(stage.said(), [("appearance.theme", Some(Value::String(first.clone())))]);
     let second = shown[1].clone();
     stage.on_page(|it, _, cx| it.pick_theme(&second, cx));
-    let back = stage.cx.update(|_, cx| page.read(cx).back(cx));
+    let back = stage.cx.update(|_, cx| page.read(cx).back_to(cx));
     assert_eq!(back.as_deref(), Some(first.as_str()), "Back goes to the one before");
     stage.on_page(|it, _, cx| it.gallery.field.update(cx, |it, cx| it.set_text("zzz-none", cx)));
     assert!(stage.cx.update(|_, cx| page.read(cx).shown_themes(cx)).is_empty());

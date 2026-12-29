@@ -205,7 +205,7 @@ impl SettingsPage {
         self.results(cx).searching()
     }
 
-    fn results(&self, cx: &App) -> SearchResults<'static> {
+    pub(crate) fn results(&self, cx: &App) -> SearchResults<'static> {
         self.index.results(self.search.read(cx).text())
     }
 
@@ -315,6 +315,7 @@ impl SettingsPage {
         use overterm_window::Node;
         let results = self.results(cx);
         let mut all = vec![Node::new("list").id("settings.section").text(self.section.title())];
+        all.extend(self.described(&results, cx));
         if self.section != Section::About || results.searching() {
             return all;
         }
