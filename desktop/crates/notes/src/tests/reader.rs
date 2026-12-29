@@ -242,6 +242,23 @@ fn words_are_found_in_it(cx: &mut TestAppContext) {
 }
 
 /// Its own page, which runs it over the vault anew when a note of that changes.
+/// A tab that was closed as it was: nothing says that it is hidden.
+#[gpui::test]
+fn one_that_is_closed_reads_the_vault_no_more(cx: &mut TestAppContext) {
+    let mut it = Reading::new(cx, &[("One.md", NOTE)], "One.md");
+    it.with(|it, window, cx| it.set_hidden(false, window, cx));
+    let book = it.stage.hub.read_with(&it.stage.cx, |it, _| it.vault().unwrap());
+    let shown = |it: &Stage| book.read_with(&it.cx, |it, _| it.shown.len());
+    // The panel and the note.
+    assert_eq!(shown(&it.stage), 2);
+    let Reading { mut stage, reader, mut window, .. } = it;
+    window.update(|window, _| window.remove_window());
+    drop(reader);
+    // What is held no more goes with the next work.
+    stage.cx.update(|_, _| ());
+    assert_eq!(shown(&stage), 1);
+}
+
 #[gpui::test]
 fn a_base_is_what_it_lists(cx: &mut TestAppContext) {
     const BASE: &str = "filters: file.folder == \"Work\"\nviews:\n  - type: table\n    name: All\n    order: [file.name, status]\n";

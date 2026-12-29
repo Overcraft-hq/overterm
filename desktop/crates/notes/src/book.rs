@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use futures::StreamExt as _;
 use futures::channel::mpsc;
-use gpui::{Context, EntityId, Task};
+use gpui::{Context, Entity, EntityId, Task};
 use overterm_notes::index::{Index, Update};
 use overterm_notes::vault::{Tree, Vault};
 use overterm_platform::Platform;
@@ -56,7 +56,7 @@ pub struct Book {
     pub problem: Option<String>,
     /// Why changes aren't heard of.
     pub deaf: Option<String>,
-    shown: HashSet<EntityId>,
+    pub(crate) shown: HashSet<EntityId>,
     reading: Option<Task<()>>,
     /// Something changed while it was read, or since.
     is_stale: bool,
@@ -64,6 +64,18 @@ pub struct Book {
     /// How often the vault was walked.
     #[cfg(test)]
     pub reads: usize,
+}
+
+/// One that goes away on screen, with its tab or its window, is shown no more: its vault
+/// would be read on for nobody.
+pub(crate) fn lets_go<T: 'static>(cx: &mut Context<T>, book: fn(&T) -> Option<Entity<Book>>) {
+    let id = cx.entity_id();
+    cx.on_release(move |it, cx| {
+        if let Some(book) = book(it) {
+            book.update(cx, |it, cx| it.show(id, false, cx));
+        }
+    })
+    .detach();
 }
 
 impl Book {

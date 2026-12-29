@@ -26,7 +26,7 @@ use overterm_webview::{Own, Place, WebView, quoted};
 use overterm_window::Workspace;
 use serde_json::Value;
 
-use crate::book::Book;
+use crate::book::{Book, lets_go};
 use crate::finding::{FindNext, FindPrevious, Finding, PLACE};
 use crate::hub::Notes;
 use crate::render::{self, Drawing, Look};
@@ -129,6 +129,7 @@ impl Reader {
         cx: &mut Context<Self>,
     ) -> Self {
         let hears = cx.observe(&hub, |this, _, cx| this.choose_book(cx));
+        lets_go(cx, |this| this.book.as_ref().map(|it| it.0.clone()));
         let mut this = Self {
             hub,
             file,

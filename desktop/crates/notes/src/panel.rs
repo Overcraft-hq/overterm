@@ -18,7 +18,7 @@ use overterm_window::{
 };
 
 use crate::about::Reviews;
-use crate::book::Book;
+use crate::book::{Book, lets_go};
 use crate::hub::{Notes, TagAsked};
 use crate::quick::{Choice, Quick};
 use crate::rows::{self, Line};
@@ -239,6 +239,7 @@ impl Shown {
     ) -> Self {
         let filter = cx.new(|cx| Field::new("Filter by name", cx));
         let task_filter = cx.new(|cx| Field::new("Filter tasks", cx));
+        lets_go(cx, Self::book);
         let hears = vec![
             cx.observe(&hub, |this, _, cx| this.choose_book(cx)),
             here::subscribe(&hub, window, cx, |this, _, asked: &TagAsked, window, cx| {
