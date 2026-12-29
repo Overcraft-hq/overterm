@@ -19,6 +19,10 @@ use crate::{Context, Kubectl, Way, told};
 /// How long `kubectl` may take to listen. It asks the cluster nothing for that.
 const START: Duration = Duration::from_secs(20);
 
+/// So many bytes may a socket's path have, without the zero after them. A longer one is no
+/// address to the system, and `kubectl` would only say "invalid argument".
+const LONGEST_PATH: usize = if cfg!(target_os = "macos") { 103 } else { 107 };
+
 /// One that listens. It ends when this is dropped, and what it started with it: a
 /// program that waits for a sign-in in a browser.
 #[derive(Debug)]
@@ -55,6 +59,11 @@ impl Proxy {
         cancel: &Cancel,
     ) -> Result<Self, Problem> {
         let socket = socket(folder);
+        // On Windows too this is its length in UTF-8, as it is in the address.
+        if socket.as_os_str().as_encoded_bytes().len() > LONGEST_PATH {
+            let folder = folder.display().to_string();
+            return Err(Problem::PathTooLong { folder, most: LONGEST_PATH });
+        }
         let start = ServiceStart {
             command: kubectl.command(context, told::proxy(&socket, lets))?,
             ready: Ready::line(told::is_ready),
@@ -114,8 +123,8 @@ fn open_to_others(folder: &Path) -> Problem {
 ///
 /// No two proxies of a run have the same place, though the first be closed.
 /// `kubectl` takes the place of whatever is there when it listens, and one that is
-/// closed while it starts still does that. The name is short, for a socket's path
-/// may be 103 bytes.
+/// closed while it starts still does that. The name is short, for the whole path may
+/// have [`LONGEST_PATH`].
 fn socket(folder: &Path) -> PathBuf {
     static NUMBERS: AtomicU32 = AtomicU32::new(1);
     let number = NUMBERS.fetch_add(1, Ordering::Relaxed);

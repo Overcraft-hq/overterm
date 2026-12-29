@@ -90,6 +90,12 @@ pub enum Problem {
     OpenToOthers {
         folder: String,
     },
+    /// The folder's own path is too long for a socket in it.
+    PathTooLong {
+        folder: String,
+        /// How many bytes this system lets a socket's path have.
+        most: usize,
+    },
     /// The way was closed while somebody waited for it to open.
     Closed,
     /// As many ways are open at once as may be, and none of them can be closed for this
@@ -326,7 +332,8 @@ impl Problem {
             | Self::SigningIn
             | Self::NoCredentials(_)
             | Self::Refused { .. }
-            | Self::OpenToOthers { .. } => true,
+            | Self::OpenToOthers { .. }
+            | Self::PathTooLong { .. } => true,
             Self::NobodySignedIn
             | Self::Unreachable
             | Self::Broken(_)
@@ -420,6 +427,11 @@ impl Problem {
             Self::OpenToOthers { folder } => format!(
                 "Other users of this computer could use the connection to the cluster, so it was \
                  closed. Take their rights on {folder} away, then try again."
+            ),
+            Self::PathTooLong { folder, most } => format!(
+                "kubectl proxy wasn't started: {folder}, where its connection would be, has too \
+                 long a path. With the connection's own name it may have {most} bytes here. Start \
+                 Overterm with a shorter folder for temporary files, then try again."
             ),
             Self::Closed => {
                 "The connection to the cluster was closed while it opened. Try again.".into()

@@ -3622,6 +3622,8 @@ of. It reads; one change at a time, after a person's yes, goes the way that is t
 - **The socket is looked at before the first request** (`is_ours_alone`), on every
   system: if others may open it, for a person or a policy opened the folder, the proxy
   is ended and it is said which folder it was (`Problem::OpenToOthers`).
+- **A socket's path has a limit**: 103 bytes on macOS, 107 on Linux and Windows. In a folder
+  with a longer one `kubectl` isn't started, and the folder is named (`Problem::PathTooLong`).
 
 ### What is asked
 
