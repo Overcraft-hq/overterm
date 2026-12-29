@@ -65,7 +65,9 @@ fn untimed(text: &str) -> Vec<String> {
 fn a_quick_line_goes_under_its_time_in_todays_note(cx: &mut TestAppContext) {
     let mut stage = stage(cx, &[DAILY]);
     let shop = Shop::new(&mut stage, "fix/tax");
-    let shown = shop.top().to_string_lossy().into_owned();
+    // As git says it, on Windows too.
+    let top = overterm_platform::real_path(&shop.top()).unwrap();
+    let shown = top.to_string_lossy().replace('\\', "/");
     let front = stage.window(|it, _, cx| it.front_item().map(|it| it.file(cx)));
     asks(&mut stage);
     // The keyboard is in it at once.

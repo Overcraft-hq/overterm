@@ -52,6 +52,33 @@ impl Page {
                 let all = div().flex().flex_col().child(title).child(small).child(asks);
                 (400.0, all.child(hint("↩ goes on to the question · Esc close", theme)))
             }
+            Over::Forward { asks, field, why, .. } => {
+                let title = div().px(px(12.0)).pt(px(10.0)).font_weight(FontWeight::SEMIBOLD);
+                let title = title.child(format!("Forward {}", asks.target));
+                let small = div().px(px(12.0)).pt(px(2.0)).text_size(px(11.0));
+                let small = match (why, &asks.note) {
+                    (Some(why), _) => small.text_color(color(status::FAILED)).child(why.clone()),
+                    (_, Some(note)) => small.text_color(theme.orange_text).child(note.clone()),
+                    _ if asks.offered.is_empty() => {
+                        small.text_color(theme.text3).child("It names no port: type one.")
+                    }
+                    _ => small.text_color(theme.text3).child("127.0.0.1 only: local:remote"),
+                };
+                let ports = asks.offered.iter().enumerate().map(|(at, (it, _))| {
+                    self.choice(at, at == asks.chosen).child(it.to_string()).on_click(cx.listener(
+                        move |this, _, _, cx| {
+                            if let Some(Over::Forward { asks, .. }) = &this.over {
+                                let by = at as isize - asks.chosen as isize;
+                                this.step_port(by, cx);
+                            }
+                        },
+                    ))
+                });
+                let ports = div().id("ports").min_h_0().overflow_y_scroll().children(ports);
+                let asks = div().px(px(12.0)).py(px(10.0)).child(field.clone());
+                let all = div().flex().flex_col().min_h_0().child(title).child(small).child(asks);
+                (400.0, all.child(ports).child(hint("↩ forwards · ↑↓ another port · Esc", theme)))
+            }
             Over::Left { title, lines } => {
                 let head = div().flex_none().px(px(14.0)).pt(px(10.0)).child(title.clone());
                 let lines = lines.iter().map(|it| div().flex_none().child(it.clone()));
@@ -157,6 +184,7 @@ impl Page {
             Of::Namespaces => "↩ this one alone · ⌥↩ or its box ticks it · Esc done",
             Of::Contexts => "↩ look at it · Esc close",
             Of::Elsewhere { .. } => "↩ compare with it · Esc close",
+            Of::Containers => "↩ into it · Esc close",
         };
         let note = picker.note.clone().map(|it| said(it.into()).into_any_element());
         let none = (is_empty).then(|| said("Nothing is called so.".into()).into_any_element());
@@ -174,7 +202,7 @@ impl Page {
             let line = div().flex().gap(px(8.0)).px(px(14.0)).py(px(3.0)).child(sign).child(words);
             line.when(why.is_some(), |it| it.opacity(0.6))
         };
-        let sections = Section::ALL.map(|it| line(it.key(), it.title(), it.missing()));
+        let sections = Section::ALL.map(|it| line(it.key(), it.title(), None));
         let keys = KEYS.iter().map(|it| line(it.sign, it.title, it.why));
         let all = div().id("keys").min_h_0().overflow_y_scroll().py(px(8.0));
         let all = all.children(sections).children(keys);

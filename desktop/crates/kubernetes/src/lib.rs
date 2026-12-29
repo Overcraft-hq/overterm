@@ -1,7 +1,8 @@
 //! The Kubernetes page: the contexts there are, every kind of a cluster as a list, and what
 //! lies behind a row; and the panel of a checkout, with what is bound to it ([`rail`]). It
 //! changes an object only after a person's yes ([`changing`]), and a text that a person edits
-//! is never a file ([`editing`]). What else would change a cluster, or open something in one,
+//! is never a file ([`editing`]). A port of the computer can lead into a cluster ([`forwards`]).
+//! What else would change a cluster, or open something in one,
 //! is there and says why it can't be done yet.
 
 mod agents;
@@ -13,6 +14,8 @@ mod command;
 mod compare;
 mod detail;
 mod editing;
+mod forwarding;
+mod forwards;
 mod gitops;
 mod glance;
 mod going;
@@ -38,6 +41,7 @@ pub use clusters::{Clusters, Opener, Options};
 pub use detail::metrics::zone;
 pub use panel::{Finds, KUBERNETES, Known, Kubernetes, Typed, Types, show_cluster};
 pub use rail::{KUBERNETES_RAIL, KubernetesRail};
+pub use terminal::Lost;
 
 #[cfg(test)]
 mod tests;

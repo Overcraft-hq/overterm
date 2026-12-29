@@ -588,7 +588,7 @@ fn failed(object: &Object, ready: Option<&Condition>) -> Option<Verdict> {
 ///
 /// An OCI repository's revision is a tag and a digest, and the tag needn't be the
 /// chart's version: so the digests are compared.
-fn untried(object: &Object, peers: &Peers) -> Option<(String, Option<i64>)> {
+pub(crate) fn untried(object: &Object, peers: &Peers) -> Option<(String, Option<i64>)> {
     if !matches!(object.key.role, Role::Kustomization | Role::HelmRelease) {
         return None;
     }

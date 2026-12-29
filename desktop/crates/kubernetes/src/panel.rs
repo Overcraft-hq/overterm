@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{AnyView, App, Context, Entity, FocusHandle, Window, prelude::*};
+use overterm_layout::SavedPin;
 use overterm_window::{About, ChromeTheme, Front, Icon, Panel, PanelCommand, Stands, Workspace};
 
 use crate::clusters::Clusters;
@@ -36,12 +37,19 @@ const EXPORT: &str = "kubernetes.exportCSV";
 pub enum Typed {
     /// A line, for the person to run.
     Line(String),
+    /// Nothing: this address is shown in the browser beside the terminal.
+    Address(String),
     /// A plain `kubectl` in it goes where this `KUBECONFIG` says. It is set there in the
     /// words of its shell, once that has read the person's own files: they may set one too.
     Kubeconfig {
         value: String,
         /// Where it opens, if not at home.
         folder: Option<PathBuf>,
+        /// Where that is, for the terminal's bar and for the next time: [`Clusters::pins`].
+        pin: Box<SavedPin>,
+        /// What `kubectl` is told there at once, each word as it is. It goes on being pinned
+        /// after that.
+        kubectl: Option<Vec<String>>,
     },
 }
 

@@ -71,14 +71,6 @@ impl Section {
         !matches!(self, Self::Overview | Self::Helm | Self::GitOps | Self::Forwards)
     }
 
-    /// Why it can't be opened, where it isn't there yet.
-    pub fn missing(self) -> Option<&'static str> {
-        match self {
-            Self::Forwards => Some("Port forwards aren't in this version yet."),
-            _ => None,
-        }
-    }
-
     /// Kubernetes' own kinds in it, by `kubectl`'s full name, in the order they show. One
     /// that a cluster doesn't serve is passed over; of two that are one kind (`events` of
     /// two groups) the first that is served counts.

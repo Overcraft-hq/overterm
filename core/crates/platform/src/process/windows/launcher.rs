@@ -173,7 +173,10 @@ fn run(
     }
     let exit = code(raw(&started.process));
     let outcome = Outcome::Ended(exit.map_or(Exit::Unknown, |code| Exit::Code(code.cast_signed())));
+    // A job counts none any more a moment before the last of them has ended.
+    let mut ending = Vec::new();
     if helpers.is_empty() {
+        ending.extend(job.listed().pids.into_iter().filter_map(ProcessId::of));
         let _ = job.terminate();
     }
     // Who is behind a script is in its console, and in the group that it led.
@@ -187,7 +190,9 @@ fn run(
         let rest = listed.pids.into_iter().filter_map(ProcessId::of);
         let rest = rest.filter(|id| !id.is_a_consoles_host());
         // Where nobody is to stay, those too that can't be asked about.
-        let is_whole = listed.is_whole && (!helpers.is_empty() || job.is_empty());
+        ending.retain(ProcessId::is_running);
+        let is_whole =
+            listed.is_whole && ending.is_empty() && (!helpers.is_empty() || job.is_empty());
         Listed { all: rest.map(One::of).collect(), is_whole }
     })
 }

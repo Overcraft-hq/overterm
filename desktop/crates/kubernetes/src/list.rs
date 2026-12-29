@@ -2,8 +2,9 @@
 
 use std::time::Duration;
 
-use gpui::{Context, FocusHandle, FontWeight, Pixels, Point, Window, div, prelude::*, px};
+use gpui::{App, Context, FocusHandle, FontWeight, Pixels, Point, Window, div, prelude::*, px};
 use overterm_kube::change::{Act, Wish};
+use overterm_kube_detail::object::Place;
 use overterm_kube_detail::tab::Tab;
 use overterm_kube_rows::health::Tone;
 use overterm_kube_rows::label;
@@ -237,29 +238,18 @@ impl Lists for Page {
         // What isn't there yet is there to be read, and why.
         let places: Vec<_> = chosen.iter().filter_map(|it| self.place_of_row(it)).collect();
         entries.extend(keys::verbs(&self.kind).map(|(label, sign)| {
-            let why = keys::find(sign).and_then(|key| key.why).map(ToOwned::to_owned);
-            let act = keys::act(sign);
-            let why = why.or_else(|| match act {
-                Some(act) => self.why_not(act, &places, cx),
-                None => (chosen.len() != 1).then(|| ONE.into()),
-            });
-            let label = match act {
+            let why = self.why_not_by(sign, &places, cx);
+            let label = match keys::act(sign) {
                 Some(Act::Delete) if chosen.len() > 1 => format!("Delete {}…", chosen.len()),
                 _ => label.to_owned(),
             };
             let (page, targets) = (page.clone(), places.clone());
             // To these rows, whatever is open beside them.
             let item = MenuItem::new(label, move |window, cx| {
-                let _ = page.update(cx, |it, cx| match act {
-                    Some(Act::Restart) => it.wants_of(Wish::Restart, targets.clone(), window, cx),
-                    Some(Act::Scale) => it.open_scale_of(targets.clone(), window, cx),
-                    Some(Act::Delete) => it.wants_of(Wish::Delete, targets.clone(), window, cx),
-                    Some(Act::Apply) => it.edit_these(targets.clone(), cx),
-                    None => drop(it.press(sign, window, cx)),
-                });
+                let _ = page.update(cx, |it, cx| it.does_to(sign, targets.clone(), window, cx));
             });
             // The key is the open object's, if there is one.
-            let is_it = act.is_none() || self.target().is_ok_and(|it| it == places);
+            let is_it = keys::is_the_pages(sign) || self.target().is_ok_and(|it| it == places);
             let item = item.enabled(why.is_none()).key(Some(sign.into())).key_if(is_it);
             <Entry as std::convert::From<_>>::from(item.detail(why.map(Into::into)))
         }));
@@ -278,6 +268,51 @@ impl Lists for Page {
 }
 
 impl Page {
+    /// Why a key isn't for those objects, as far as it is known without asking.
+    pub fn why_not_by(&self, sign: &str, places: &[Place], cx: &App) -> Option<String> {
+        if let Some(why) = keys::find(sign).and_then(|key| key.why) {
+            return Some(why.to_owned());
+        }
+        if let Some(act) = keys::act(sign) {
+            return self.why_not(act, places, cx);
+        }
+        if let Some(inside) = keys::inside(sign) {
+            return self.why_not_inside(inside, places, cx);
+        }
+        match keys::forward(sign) {
+            Some(_) => self.why_not_forward(places, cx),
+            None => (places.len() != 1).then(|| ONE.into()),
+        }
+    }
+
+    /// What a key does, to those objects whatever is open or selected.
+    fn does_to(
+        &mut self,
+        sign: &'static str,
+        places: Vec<Place>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(act) = keys::act(sign) {
+            return match act {
+                Act::Restart => self.wants_of(Wish::Restart, places, window, cx),
+                Act::Scale => self.open_scale_of(places, window, cx),
+                Act::Pause => self.wants_of(Wish::Pause, places, window, cx),
+                Act::Cordon => self.wants_of(Wish::Cordon, places, window, cx),
+                Act::Trigger => self.wants_of(Wish::Trigger, places, window, cx),
+                Act::Delete => self.wants_of(Wish::Delete, places, window, cx),
+                Act::Apply => self.edit_these(places, cx),
+            };
+        }
+        if let Some(inside) = keys::inside(sign) {
+            return self.enter_these(inside, places, window, cx);
+        }
+        match keys::forward(sign) {
+            Some(is_quick) => self.forward_these(places, is_quick, window, cx),
+            None => drop(self.press(sign, window, cx)),
+        }
+    }
+
     /// The row at a place, read while its list is locked: for a moment.
     pub fn row<R>(
         &self,

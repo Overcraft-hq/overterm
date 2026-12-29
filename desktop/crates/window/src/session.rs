@@ -87,6 +87,9 @@ impl Workspace {
             // Of a tab that is closed and opened again it isn't started anew.
             agent: None,
             prompts: None,
+            // Of that one too: a shell that went to a test cluster never comes back as one
+            // that goes to the person's current context.
+            pin: pane.terminal().and_then(|it| self.host.pin_of(it, cx)),
         }
     }
 
@@ -169,7 +172,14 @@ impl Workspace {
                 let folder = file.parent().map(Path::to_owned);
                 self.add_pane(Content::Item(item), folder, window, cx)
             }
-            None => self.new_pane(saved.directory, window, cx),
+            None => match saved.pin {
+                Some(pin) => {
+                    let host = self.host.clone();
+                    let opened = host.pinned_terminal(saved.directory.clone(), pin, window, cx);
+                    self.add_pane(Content::of(opened), saved.directory, window, cx)
+                }
+                None => self.new_pane(saved.directory, window, cx),
+            },
         };
         let recalled = saved.scrollback.and_then(|it| left.recalled(id, &it, cx));
         let terminal = self.panes.get(&id).and_then(Pane::terminal).cloned();

@@ -175,6 +175,7 @@ impl Editing {
         let judge = terraform.read(cx).judge().clone();
         let docker = docker(&launch, &settings, cx);
         let clusters = clusters(&launch, &settings, cx);
+        panes.update(cx, |it, cx| it.know_forwards(&clusters, cx));
         let given = Given {
             terraforms: &terraforms,
             judge,
@@ -287,6 +288,7 @@ impl Editing {
         let judge = terraform.read(cx).judge().clone();
         let docker = docker(&launch, &settings, cx);
         let clusters = clusters(&launch, &settings, cx);
+        panes.update(cx, |it, cx| it.know_forwards(&clusters, cx));
         let given = Given {
             terraforms: &terraforms,
             judge,

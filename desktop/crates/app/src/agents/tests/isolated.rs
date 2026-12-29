@@ -1,6 +1,7 @@
 //! Agents that are to be isolated, and what is said of one that isn't.
 
 use overterm_agents::start::Conversation;
+use overterm_settings::value::Value;
 use overterm_window::commands::NewClaudeTab;
 
 use super::again::{opened, quits, runs};
@@ -20,6 +21,11 @@ fn answers(rig: &Rig, answer: usize, cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
+/// Nobody can say what an agent is held from there, on no system.
+fn breaks_the_checkout(rig: &Rig) {
+    std::fs::write(rig.home.join(".git"), "nonsense").unwrap();
+}
+
 fn starts(rig: &Rig, agent: overterm_activity::agent::Agent, cx: &mut TestAppContext) {
     let pane = rig.front(cx);
     rig.editing.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, true, cx));
@@ -36,10 +42,10 @@ fn labels(rig: &Rig, cx: &mut TestAppContext) -> Vec<String> {
     rig.bar(cx).into_iter().map(|it| it.word.to_string()).collect()
 }
 
-/// Claude Code's sandbox was seen to hold nowhere yet, so it is refused on every system.
 #[gpui::test]
 fn one_that_cant_be_is_refused_until_he_says_so(cx: &mut TestAppContext) {
     let rig = Rig::new(zsh(), "{}", "", cx);
+    breaks_the_checkout(&rig);
     starts(&rig, overterm_activity::agent::Agent::Claude, cx);
     until(cx, "it asks", |cx| asks(&rig, cx).is_some());
     let (title, words) = asks(&rig, cx).unwrap();
@@ -72,16 +78,22 @@ fn one_that_cant_be_is_refused_until_he_says_so(cx: &mut TestAppContext) {
 #[gpui::test]
 fn another_reason_is_asked_about_anew(cx: &mut TestAppContext) {
     let rig = Rig::new(zsh(), "{}", "", cx);
+    breaks_the_checkout(&rig);
     starts(&rig, overterm_activity::agent::Agent::Claude, cx);
     until(cx, "it asks", |cx| asks(&rig, cx).is_some());
     let read = asks(&rig, cx).unwrap().1;
     let pane = rig.front(cx);
-    let git = rig.home.join(".git");
-    std::fs::write(&git, "nonsense").unwrap();
+    rig.editing.settings.update(cx, |it, cx| {
+        it.set("agents.claudeArguments", Some(Value::String("--settings his.json".into())), cx);
+    });
+    // It is written beside the interface, and holds from then on.
+    until(cx, "it holds", |cx| {
+        rig.editing.settings.read_with(cx, |it, _| it.is_set("agents.claudeArguments"))
+    });
     answers(&rig, 0, cx);
     until(cx, "it asks anew", |cx| asks(&rig, cx).is_some_and(|it| it.1 != read));
     let words = asks(&rig, cx).unwrap().1;
-    assert!(words.contains("what this checkout's .git says can't be read"), "{words}");
+    assert!(words.contains("your own words for Claude have --settings"), "{words}");
     assert!(!rig.home.join("claude.words").exists());
     assert_eq!(pane, rig.front(cx));
 }
@@ -93,6 +105,7 @@ fn another_reason_is_asked_about_anew(cx: &mut TestAppContext) {
 fn one_that_was_stopped_is_still_what_it_was(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().unwrap();
     let rig = opened(&root, cx);
+    breaks_the_checkout(&rig);
     starts(&rig, overterm_activity::agent::Agent::Claude, cx);
     until(cx, "it asks", |cx| asks(&rig, cx).is_some());
     answers(&rig, 0, cx);
@@ -149,7 +162,7 @@ fn who_wasnt_to_be_isolated_is_told_nothing(cx: &mut TestAppContext) {
     assert_eq!((labels(&rig, cx), told(&rig, cx)), (Vec::new(), None));
 }
 
-/// Codex was seen to hold there. This one is made up, and only its words are looked at.
+/// Both were seen to hold there. These are made up, and only their words are looked at.
 #[cfg(target_os = "macos")]
 #[gpui::test]
 fn one_that_can_be_is_held(cx: &mut TestAppContext) {
@@ -159,6 +172,12 @@ fn one_that_can_be_is_held(cx: &mut TestAppContext) {
     assert!(words.iter().any(|it| it.contains("permissions")), "{words:?}");
     until(cx, "it is over with that", |cx| labels(&rig, cx).contains(&"Isolated".to_owned()));
     assert_eq!((told(&rig, cx), asks(&rig, cx)), (None, None));
+
+    let rig = Rig::new(zsh(), "{}", "", cx);
+    starts(&rig, overterm_activity::agent::Agent::Claude, cx);
+    let words = rig.words("claude", cx);
+    assert!(words.iter().any(|it| it.contains("claude-sandbox-")), "{words:?}");
+    until(cx, "it is over with that", |cx| labels(&rig, cx).contains(&"Isolated".to_owned()));
 }
 
 /// The next time it is to be isolated again, and Start Anyway isn't remembered.
@@ -166,6 +185,7 @@ fn one_that_can_be_is_held(cx: &mut TestAppContext) {
 fn one_of_the_last_time_is_asked_about_alike(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().unwrap();
     let rig = opened(&root, cx);
+    breaks_the_checkout(&rig);
     starts(&rig, overterm_activity::agent::Agent::Claude, cx);
     until(cx, "it asks", |cx| asks(&rig, cx).is_some());
     answers(&rig, 0, cx);

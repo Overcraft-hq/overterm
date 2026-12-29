@@ -123,6 +123,16 @@ impl Context {
     }
 }
 
+impl Context {
+    /// What [`is_same_way`](Self::is_same_way) compares, as a digest: enough to tell after a
+    /// restart whether a context of this name leads where it did, and nothing to read there.
+    pub fn way(&self) -> String {
+        let way = (&self.server, &self.cluster, &self.user, &self.auth);
+        let files = (&self.file, &self.cluster_file, &self.user_file);
+        overterm_platform::sealed::digest(&format!("1 {way:?} {files:?}"))
+    }
+}
+
 impl Contexts {
     /// Of several files the first that names a context, a cluster or a user
     /// counts, and the first that names a current context: `kubectl`'s rule.
