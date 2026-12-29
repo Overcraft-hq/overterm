@@ -27,6 +27,9 @@ struct Memory {
     /// keybindings.json, and every time it was written.
     keys: RefCell<Option<String>>,
     keys_written: RefCell<usize>,
+    /// The person's folder of themes, and what went to the Trash.
+    themes: RefCell<Option<PathBuf>>,
+    trashed: RefCell<Vec<PathBuf>>,
     /// settings.json as the JSON view saved it.
     text: RefCell<Option<String>>,
     /// About's buttons pressed, by their words.
@@ -62,7 +65,12 @@ impl Hands for Fake {
     }
 
     fn themes_folder(&self, _: &App) -> Option<PathBuf> {
-        None
+        self.0.themes.borrow().clone()
+    }
+
+    fn trash(&self, path: &Path, _: &App) -> Result<(), String> {
+        self.0.trashed.borrow_mut().push(path.to_owned());
+        std::fs::remove_file(path).map_err(|it| it.to_string())
     }
 
     fn text(&self, which: File, _: &App) -> String {
@@ -587,4 +595,92 @@ fn edit_in_json_shows_the_setting(cx: &mut TestAppContext) {
     let selected = stage.cx.update(|_, cx| editor.read(cx).selections(cx));
     let place = crate::json::place_of(text, "general.confirmClose").unwrap();
     assert_eq!(selected, [place]);
+}
+
+/// Import…, Duplicate and Edit…, Edit… and Delete…: theme files in the person's
+/// folder, the one saved or imported used.
+#[gpui::test]
+fn themes_of_ones_own_are_imported_made_edited_and_deleted(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let folder = tempfile::tempdir().unwrap();
+    let mut stage = Stage::new(cx);
+    let themes = folder.path().join("themes");
+    stage.host.hands.0.themes.replace(Some(themes.clone()));
+    stage.show();
+    stage.on_page(|it, _, cx| it.go(Section::Themes, cx));
+    let settle = |stage: &mut Stage| {
+        for _ in 0..50 {
+            stage.cx.run_until_parked();
+            let busy = stage.read(|it, _| it.gallery.entries.is_none());
+            if !busy {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    };
+    settle(&mut stage);
+
+    let vscode = folder.path().join("calm.json");
+    std::fs::write(
+        &vscode,
+        r##"{ "name": "Calm", "colors": { "editor.background": "#101820", "editor.foreground": "#f0f0f0" } }"##,
+    )
+    .unwrap();
+    stage.on_page(|it, _, cx| it.import_themes(vec![vscode.clone()], cx));
+    settle(&mut stage);
+    assert!(themes.join("Calm").is_file());
+    assert_eq!(
+        stage.said().last(),
+        Some(&("appearance.theme", Some(Value::String("Calm".into()))))
+    );
+    assert!(stage.read(|it, cx| it.shown_themes(cx)).contains(&"Calm".to_owned()));
+
+    // A copy of Ghostty's, its background typed.
+    let ghosttys = stage.read(|it, _| {
+        let entries = it.gallery.entries.as_ref().unwrap();
+        entries.iter().find(|it| it.path.is_none()).unwrap().clone()
+    });
+    stage.on_page(|it, window, cx| it.edit_theme(ghosttys.clone(), true, window, cx));
+    stage.on_page(|it, window, cx| it.type_colour("background", window, cx));
+    stage.on_page(|it, window, cx| it.take_colour("not a colour", window, cx));
+    assert!(stage.read(|it, _| it.yours.editing.as_ref().unwrap().error.is_some()));
+    stage.on_page(|it, window, cx| it.take_colour("#123456", window, cx));
+    stage.draw();
+    stage.on_page(|it, _, cx| it.save_theme(cx));
+    settle(&mut stage);
+    let copy = format!("{} (mine)", ghosttys.theme.name);
+    let text = std::fs::read_to_string(themes.join(&copy)).unwrap();
+    assert!(text.contains("background = #123456"), "{text}");
+    assert!(text.contains("palette = 15="), "every key it had: {text}");
+    assert_eq!(stage.said().last(), Some(&("appearance.theme", Some(Value::String(copy.clone())))));
+
+    // One of theirs, edited in place: its comment stays.
+    std::fs::write(themes.join("Calm"), "# mine\nbackground = #101820\nforeground = #f0f0f0\n")
+        .unwrap();
+    stage.on_page(|it, _, cx| {
+        it.gallery.entries = None;
+        it.read_themes(cx);
+    });
+    settle(&mut stage);
+    let calm = stage.read(|it, _| {
+        let entries = it.gallery.entries.as_ref().unwrap();
+        entries.iter().find(|it| it.theme.name == "Calm").unwrap().clone()
+    });
+    stage.on_page(|it, window, cx| it.edit_theme(calm.clone(), false, window, cx));
+    stage.on_page(|it, window, cx| it.type_colour("foreground", window, cx));
+    stage.on_page(|it, window, cx| it.take_colour("#eeeeee", window, cx));
+    stage.on_page(|it, _, cx| it.save_theme(cx));
+    settle(&mut stage);
+    let text = std::fs::read_to_string(themes.join("Calm")).unwrap();
+    assert!(text.starts_with("# mine\n") && text.contains("foreground = #eeeeee"), "{text}");
+
+    // Delete…, asked: to the Trash.
+    stage.on_page(|it, _, _| it.yours.menu = Some("Calm".into()));
+    stage.draw();
+    stage.on_page(|it, _, _| it.yours.deleting = Some(calm.clone()));
+    stage.draw();
+    stage.on_page(|it, _, cx| it.delete_theme(cx));
+    settle(&mut stage);
+    assert_eq!(*stage.host.hands.0.trashed.borrow(), [themes.join("Calm")]);
+    assert!(!stage.read(|it, cx| it.shown_themes(cx)).contains(&"Calm".to_owned()));
 }

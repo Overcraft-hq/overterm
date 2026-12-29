@@ -20,6 +20,7 @@ use crate::gallery::Gallery;
 use crate::json::{After, Draft, Mode};
 use crate::rows::{self, Control};
 use crate::shortcuts::{Clash, Recording};
+use crate::theme_editor::Yours;
 use crate::{File, Hands};
 
 const LIST: f32 = 220.0;
@@ -56,6 +57,8 @@ pub struct SettingsPage {
     pub(crate) wants_key: Option<&'static str>,
     /// Something changed since the draft last looked at its file.
     pub(crate) file_changed: bool,
+    /// The person's own themes: the editor, a card's verbs, Delete's question.
+    pub(crate) yours: Yours,
 }
 
 impl Focusable for SettingsPage {
@@ -116,12 +119,13 @@ impl SettingsPage {
             json_said: None,
             wants_key: None,
             file_changed: false,
+            yours: Yours::default(),
         };
         this.apply(&theme, cx);
         this
     }
 
-    fn colors(&self) -> FieldColors {
+    pub(crate) fn colors(&self) -> FieldColors {
         let theme = self.theme;
         FieldColors { text: theme.text, dim: theme.text3, selection: theme.accent.opacity(0.4) }
     }

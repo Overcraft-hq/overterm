@@ -466,6 +466,7 @@ impl Host for Editing {
             settings: self.settings.clone(),
             themes: crate::config::places(&self.launch.platform).themes,
             updates: self.updates.clone(),
+            trash: self.launch.platform.trash(),
         };
         let settings = overterm_settings_page::Settings::new(page, window, cx);
         let file = overterm_snippets::file(self.launch.platform.folders());

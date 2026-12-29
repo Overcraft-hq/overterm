@@ -11,7 +11,10 @@
 //!   have something are listed with how many, every match shown under its
 //!   section's header.
 //! - **Themes** has the gallery: every theme drawn in its own colours,
-//!   filtered, picked with a press, Back to the one before. The catalogue is
+//!   filtered, picked with a press, Back to the one before. Import… writes an
+//!   iTerm2 or VS Code theme into the person's folder as a Ghostty theme file;
+//!   a card's ⋯ duplicates and edits any theme, and edits or deletes one of
+//!   theirs — a file, never a palette in code. The catalogue is
 //!   read only while the section is on screen, beside the interface.
 //! - **Keyboard Shortcuts** lists every command with its key on this system;
 //!   a press on a key records the next one, a key another command has asked
@@ -27,11 +30,12 @@ mod json;
 mod page;
 mod rows;
 mod shortcuts;
+mod theme_editor;
 
 #[cfg(test)]
 mod tests;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use gpui::{
@@ -91,6 +95,9 @@ pub trait Hands: 'static {
     /// The file written whole — the JSON view's Save, a key recorded —, then
     /// read again as any change to it is; whether it was written comes back.
     fn save(&self, which: File, text: String, cx: &mut App) -> Task<bool>;
+    /// The file to the Trash: one of the person's themes, asked first. What went
+    /// wrong, in words.
+    fn trash(&self, path: &Path, cx: &App) -> Result<(), String>;
     /// The person's folder of themes, Ghostty's.
     fn themes_folder(&self, cx: &App) -> Option<PathBuf>;
     /// `changed` whenever another value holds, or About's part changes, for as long
