@@ -23,6 +23,7 @@ use overterm_platform::{Folder, Platform};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
 
+use crate::drawn::Picture;
 use crate::graph::{GraphPanel, GraphView};
 use crate::hub::{Ground, Notes, Wishes};
 use crate::panel::{NotesPanel, OpenFiles, Shown, Written};
@@ -106,6 +107,8 @@ pub struct Handed {
     pub reviews: RefCell<Vec<(PathBuf, Source)>>,
     /// To print what is in front.
     pub prints: RefCell<Vec<Option<PathBuf>>>,
+    /// To make a picture of what is in front.
+    pub pictures: RefCell<Vec<Picture>>,
     /// How often the note in front was turned to Live Preview, or back.
     pub turned: Cell<usize>,
     pub graph: RefCell<Option<Entity<GraphView>>>,
@@ -162,11 +165,13 @@ impl Host for Scripted {
             Some(Written { text, selected: handed.selected.borrow().clone() })
         };
         let (printing, turned) = (self.handed.clone(), self.handed.clone());
+        let pictured = self.handed.clone();
         let files = OpenFiles {
             opens: Rc::new(opens),
             changes: Rc::new(changes),
             reads: Rc::new(reads),
             prints: Rc::new(move |_, to, _, _| printing.prints.borrow_mut().push(to)),
+            pictures: Rc::new(move |_, to, _, _| pictured.pictures.borrow_mut().push(to)),
             turns_live: Rc::new(move |_, _, _| turned.turned.set(turned.turned.get() + 1)),
         };
         let panel = NotesPanel::new(self.hub.clone(), files, window, cx);

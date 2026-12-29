@@ -320,6 +320,11 @@ impl Host for Editing {
                     document.update(cx, |it, cx| it.print(to, window, cx));
                 }
             }),
+            pictures: Rc::new(|workspace, to, window, cx| {
+                if let Some(document) = workspace.front_item().and_then(document_of) {
+                    document.update(cx, |it, cx| it.picture(to, window, cx));
+                }
+            }),
             turns_live: Rc::new(|workspace, window, cx| {
                 if let Some(document) = workspace.front_item().and_then(document_of) {
                     document.update(cx, |it, cx| it.turn_live(window, cx));

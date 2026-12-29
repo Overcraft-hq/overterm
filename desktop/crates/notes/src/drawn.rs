@@ -6,12 +6,16 @@
 //! What another program wrote meanwhile is never drawn over unsaid: a change says of which
 //! text it is, and the page is asked for what it holds back before it shows another one.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use gpui::{App, Context, SharedString, Task};
+use base64::Engine as _;
+use base64::prelude::BASE64_STANDARD;
+use gpui::{App, ClipboardItem, Context, Image, ImageFormat, SharedString, Task};
 use overterm_notes::drawing::{Drawing, Encoding, Settings, Text};
 use overterm_notes::live::To;
 use overterm_notes::vault::Kind;
+use overterm_webview::World;
 use serde_json::{Map, Value};
 
 use crate::links;
@@ -20,7 +24,54 @@ use crate::render;
 
 const NONE: &str = "This isn’t a drawing that can be read. What is in the file is under Text.";
 pub(crate) const ELSEWHERE: &str = "A drawing is laid in the window on a Mac only, for now. What is in its file, the words in it first, is under Text.";
+const NO_PICTURE: &str = "The drawing couldn’t be made into a picture: it may be empty.";
 const NOT_KEPT: &str = "What was drawn last can’t be kept in this file: one of its texts would be taken for the drawing itself. Undo it, or change that text.";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    Png,
+    Svg,
+}
+
+impl Format {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Png => "png",
+            Self::Svg => "svg",
+        }
+    }
+
+    /// The bytes in what the page answered: an SVG's text, a PNG as an address of its data.
+    fn bytes(self, answer: &str) -> Option<Vec<u8>> {
+        match self {
+            Self::Svg => answer.starts_with("<svg").then(|| answer.into()),
+            Self::Png => {
+                let packed = answer.strip_prefix("data:image/png;base64,")?;
+                BASE64_STANDARD.decode(packed).ok()
+            }
+        }
+    }
+}
+
+/// Where a picture of a drawing goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Picture {
+    Clipboard(Format),
+    /// An SVG by the name's ending, else a PNG.
+    File(PathBuf),
+}
+
+impl Picture {
+    fn format(&self) -> Format {
+        match self {
+            Self::Clipboard(format) => *format,
+            Self::File(to) => {
+                let is_svg = to.extension().is_some_and(|it| it.eq_ignore_ascii_case("svg"));
+                if is_svg { Format::Svg } else { Format::Png }
+            }
+        }
+    }
+}
 
 /// What is on the canvas.
 #[derive(Default)]
@@ -144,7 +195,64 @@ impl Reader {
             Some(why) => (None, Some((text, why))),
         };
         self.is_drawn = true;
+        for to in std::mem::take(&mut self.pictures) {
+            self.picture(to, cx);
+        }
         cx.notify();
+    }
+
+    /// Makes a picture of it as it is on the canvas, once it is there: light, on its own
+    /// background, whatever the window looks like.
+    pub fn picture(&mut self, to: Picture, cx: &mut Context<Self>) {
+        if self.board.refused.is_some() {
+            // Which is what is on screen.
+            return;
+        }
+        if self.board.text.is_none() {
+            return self.pictures.push(to);
+        }
+        let body = format!("return await OT.exportImage(\"{}\")", to.format().name());
+        let answer = self.view.as_ref().map(|it| it.call(&body, World::Page));
+        #[cfg(test)]
+        self.ran.push(body);
+        let Some(answer) = answer else { return };
+        cx.spawn(async move |this, cx| {
+            let answer = answer.await.ok().and_then(Result::ok);
+            let _ = this.update(cx, |this, cx| this.is_pictured(to, answer.as_deref(), cx));
+        })
+        .detach();
+    }
+
+    pub(crate) fn is_pictured(
+        &mut self,
+        to: Picture,
+        answer: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
+        let format = to.format();
+        let Some(bytes) = answer.and_then(|it| format.bytes(it)) else {
+            return self.say(NO_PICTURE, cx);
+        };
+        let to = match (to, format) {
+            // As the text that it is, which is what takes an SVG reads.
+            (Picture::Clipboard(_), Format::Svg) => {
+                let text = String::from_utf8_lossy(&bytes).into_owned();
+                return cx.write_to_clipboard(ClipboardItem::new_string(text));
+            }
+            (Picture::Clipboard(_), Format::Png) => {
+                let image = Image::from_bytes(ImageFormat::Png, bytes);
+                return cx.write_to_clipboard(ClipboardItem::new_image(&image));
+            }
+            (Picture::File(to), _) => to,
+        };
+        let written = cx.background_executor().spawn(async move { std::fs::write(&to, bytes) });
+        cx.spawn(async move |this, cx| {
+            if let Err(why) = written.await {
+                let said = format!("The drawing’s picture couldn’t be saved: {why}.");
+                let _ = this.update(cx, |it, cx| it.say(said, cx));
+            }
+        })
+        .detach();
     }
 
     /// Something was drawn: the file's text with it, for the owner.

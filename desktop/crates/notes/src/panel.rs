@@ -19,6 +19,7 @@ use overterm_window::{
 
 use crate::about::Reviews;
 use crate::book::{Book, lets_go};
+use crate::drawn::{Format, Picture};
 use crate::hub::{Notes, TagAsked};
 use crate::quick::{Choice, Quick};
 use crate::rows::{self, Line};
@@ -47,6 +48,9 @@ pub static NOTES: About = About {
         PanelCommand { id: LIVE, title: "Live Preview", key: None },
         PanelCommand { id: PRINT, title: "Print Note…", key: None },
         PanelCommand { id: EXPORT, title: "Export Note as PDF…", key: None },
+        PanelCommand { id: COPY_PNG, title: "Copy Drawing as PNG", key: None },
+        PanelCommand { id: COPY_SVG, title: "Copy Drawing as SVG", key: None },
+        PanelCommand { id: EXPORT_DRAWING, title: "Export Drawing…", key: None },
         PanelCommand { id: REVERT, title: "Undo Overterm’s Last Note Change…", key: None },
     ],
 };
@@ -62,6 +66,9 @@ const ASK: &str = "notes.askAgent";
 const HISTORY: &str = "notes.gitHistory";
 const PRINT: &str = "notes.print";
 const EXPORT: &str = "notes.exportPDF";
+const COPY_PNG: &str = "notes.copyDrawingPNG";
+const COPY_SVG: &str = "notes.copyDrawingSVG";
+const EXPORT_DRAWING: &str = "notes.exportDrawing";
 const LIVE: &str = "notes.livePreview";
 const REVERT: &str = "notes.revertLastChange";
 
@@ -89,6 +96,9 @@ pub type ReadsFront = Rc<dyn Fn(&Workspace, &App) -> Option<Written>>;
 /// sheet, or into a file as a PDF.
 pub type Prints = Rc<dyn Fn(&Workspace, Option<PathBuf>, &mut Window, &mut Context<Workspace>)>;
 
+/// Makes a picture of the drawing in front, for the clipboard or a file.
+pub type Pictures = Rc<dyn Fn(&Workspace, Picture, &mut Window, &mut Context<Workspace>)>;
+
 /// Has the text of the note in front drawn as what it says, or as it is written again.
 pub type TurnsLive = Rc<dyn Fn(&Workspace, &mut Window, &mut Context<Workspace>)>;
 
@@ -99,6 +109,7 @@ pub struct OpenFiles {
     pub changes: ChangesOpen,
     pub reads: ReadsFront,
     pub prints: Prints,
+    pub pictures: Pictures,
     pub turns_live: TurnsLive,
 }
 
@@ -170,6 +181,9 @@ impl Panel for NotesPanel {
                     LIVE => it.turn_live(window, cx),
                     PRINT => it.print(window, cx),
                     EXPORT => it.export(window, cx),
+                    COPY_PNG => it.copy_drawing(Format::Png, window, cx),
+                    COPY_SVG => it.copy_drawing(Format::Svg, window, cx),
+                    EXPORT_DRAWING => it.export_drawing(window, cx),
                     NEW => it.ask_new_note(None, None, window, cx),
                     REVERT => it.ask_to_revert(window, cx),
                     _ => {}

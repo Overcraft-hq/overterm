@@ -9,6 +9,7 @@ use std::sync::Arc;
 use gpui::{Entity, TestAppContext, VisualTestContext};
 
 use super::stage::{Stage, put, stage, wishes};
+use crate::drawn::{Format, Picture};
 use crate::finding::{bind_keys, finds};
 use crate::hub::Wishes;
 use crate::reader::{Reader, ReaderEvent};
@@ -425,4 +426,39 @@ fn a_drawings_links_go_where_a_notes_do(cx: &mut TestAppContext) {
     assert!(it.failed().is_some_and(|it| it.contains("ssh")));
     it.hear(r#"{"link":"https://a.test/x"}"#);
     assert_eq!(it.window.opened_url().as_deref(), Some("https://a.test/x"));
+}
+
+/// Asked of the page once the drawing is on it; and what isn't a picture is written nowhere.
+#[gpui::test]
+fn a_drawing_is_made_into_a_picture(cx: &mut TestAppContext) {
+    let path = "a.excalidraw";
+    let mut it = Reading::new(cx, &[(path, "{}")], path);
+    let of: Arc<str> = "{}".into();
+    let to = it.stage.top().join("Mine.SVG");
+    it.with(|it, window, cx| {
+        it.set_text(of.clone(), cx);
+        it.set_hidden(false, window, cx);
+        it.picture(Picture::File(to.clone()), cx);
+        it.picture(Picture::Clipboard(Format::Png), cx);
+        assert_eq!(it.ran.len(), 0);
+        it.is_laid(of.clone(), None, cx);
+        let asked = ["svg", "png"].map(|it| format!("return await OT.exportImage(\"{it}\")"));
+        assert_eq!(it.ran, asked);
+        it.is_pictured(Picture::File(to.clone()), Some("<html>"), cx);
+    });
+    it.window.run_until_parked();
+    assert!(it.failed().is_some_and(|it| it.contains("may be empty")) && !to.exists());
+    it.with(|it, _, cx| {
+        it.is_pictured(Picture::File(to.clone()), Some("<svg/>"), cx);
+        let png = Some("data:image/png;base64,AQID");
+        it.is_pictured(Picture::Clipboard(Format::Png), png, cx);
+    });
+    it.stage.until("it is written", |_| to.exists());
+    let copied = it.window.read_from_clipboard().unwrap();
+    let [gpui::ClipboardEntry::Image(image)] = copied.entries() else { panic!("{copied:?}") };
+    assert_eq!(image.bytes, [1, 2, 3]);
+    it.with(|it, _, cx| it.is_pictured(Picture::Clipboard(Format::Svg), Some("<svg/>"), cx));
+    let copied = it.window.read_from_clipboard().unwrap();
+    assert_eq!(copied.text().as_deref(), Some("<svg/>"));
+    assert_eq!(std::fs::read_to_string(&to).unwrap(), "<svg/>");
 }

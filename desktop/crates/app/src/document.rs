@@ -14,7 +14,7 @@ use overterm_editor::{EditorEvent, EditorPane, NoteLink, Options, Target, VimMem
 use overterm_field::edit::Save;
 use overterm_field::{chosen, here};
 use overterm_layout::FilePlace;
-use overterm_notes_view::{Goes, Notes, Reader, ReaderEvent, ReaderLook, Written};
+use overterm_notes_view::{Goes, Notes, Picture, Reader, ReaderEvent, ReaderLook, Written};
 use overterm_platform::process::Processes;
 use overterm_preview::{Preview, PreviewPane, Readers, switch};
 use overterm_terminal::{Launch, TerminalSettings};
@@ -41,6 +41,7 @@ const REST: Duration = Duration::from_secs(1);
 const MEANWHILE: &str = "Another program changed this drawing while you drew. What is here is yours, and isn’t saved: Save keeps it, and Undo under Text brings the other’s back.";
 const NOT_SAVED: &str =
     "The drawing isn’t saved: under Text it says why. What you drew stays there until it is.";
+const ON_PAPER: &str = "A drawing isn’t printed: Export Drawing… makes a picture of it.";
 const ONLY_READ: &str = "This file can only be read: what is drawn on it isn’t kept.";
 
 pub fn bind_keys(cx: &mut App) {
@@ -696,7 +697,10 @@ impl Document {
 
     /// Prints its reading view, brought first where the text is what is seen.
     pub fn print(&mut self, to: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.is_note || self.is_drawing {
+        if self.is_drawing {
+            return self.tell_drawing(ON_PAPER, cx);
+        }
+        if !self.is_note {
             return;
         }
         if self.shows_text {
@@ -704,6 +708,19 @@ impl Document {
         }
         if let Some(reader) = &self.reader {
             reader.update(cx, |reader, cx| reader.print(to, cx));
+        }
+    }
+
+    /// A picture of the drawing it is, from its canvas, which is brought for it.
+    pub fn picture(&mut self, to: Picture, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.is_drawing {
+            return;
+        }
+        if self.shows_text {
+            self.show(false, window, cx);
+        }
+        if let Some(reader) = &self.reader {
+            reader.update(cx, |reader, cx| reader.picture(to, cx));
         }
     }
 

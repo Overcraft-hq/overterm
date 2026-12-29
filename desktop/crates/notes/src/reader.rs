@@ -28,7 +28,7 @@ use overterm_window::Workspace;
 use serde_json::Value;
 
 use crate::book::{Book, lets_go};
-use crate::drawn::{self, Board};
+use crate::drawn::{self, Board, Picture};
 use crate::finding::{FindNext, FindPrevious, Finding, PLACE};
 use crate::hub::Notes;
 use crate::links::{self, Goes};
@@ -92,6 +92,8 @@ pub struct Reader {
     is_behind: bool,
     /// Goes on paper once it is drawn: to where the person says there, or into this file.
     printing: Option<Option<PathBuf>>,
+    /// The pictures asked of a drawing, until it is on its canvas.
+    pub(crate) pictures: Vec<Picture>,
     /// Gone to once it is drawn.
     anchor: Option<String>,
     pub(crate) finding: Option<Finding>,
@@ -164,6 +166,7 @@ impl Reader {
             is_unread: false,
             is_behind: false,
             printing: None,
+            pictures: Vec::new(),
             anchor: None,
             finding: None,
             failed: None,
@@ -197,6 +200,7 @@ impl Reader {
         (self.covers, self.left) = (None, None);
         (self.is_ready, self.is_drawn, self.is_covered) = (false, false, false);
         self.printing = None;
+        self.pictures.clear();
         self.wipe();
     }
 

@@ -3372,6 +3372,9 @@ temporary folder. No test and no measurement opens a person's vault.
 - **New Drawing** makes one where the plugin's `data.json` says, called and started as the
   plugin would (`Vault::make_drawing`), or in the folder whose menu it is in; that file is
   read and never written. It is offered where a drawing can be laid.
+- **A drawing is a picture for elsewhere**: Copy Drawing as PNG and as SVG, and Export
+  Drawing… into a file that the person names. Excalidraw makes it from what is on the
+  canvas, light and on its own background; an SVG is copied as its text.
 - **A drawing in a note, or on a canvas's card, is its picture**, made by Excalidraw in that
   page from the scene in its file (`drawings` in what the page is handed). It is loaded
   when a note first has one.
@@ -3417,8 +3420,7 @@ brings, says what is pressed, and goes on paper as a PDF. A base's page and a ca
 are asked the same way, and Excalidraw's is drawn on: what the plugin's file becomes, what
 isn't laid, and how long 5,000 elements take to be there.
 
-Not here yet: a link in Live Preview to a line of the checkout's code, a picture of one for the clipboard or a
-file, and `notes_draw`. A picture that the plugin keeps as a file of the vault, and only
+Not here yet: a link in Live Preview to a line of the checkout's code, and `notes_draw`. A picture that the plugin keeps as a file of the vault, and only
 names in the drawing, is an empty frame on the canvas, as in the Swift app; its name stays
 in the file.
 

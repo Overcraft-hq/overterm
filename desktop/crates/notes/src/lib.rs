@@ -61,12 +61,14 @@ mod verbs;
 mod view;
 
 pub use agents::{AgentWishes, ForAgents, Place, agent_feature};
+pub use drawn::Picture;
 pub use finding::bind_keys;
 pub use graph::{GRAPH, GraphPanel};
 pub use hub::{Ground, Notes, Wishes};
 pub use links::{Goes, line_of};
 pub use panel::{
-    ChangesOpen, NOTES, NotesPanel, OpenFiles, OpensAt, Prints, ReadsFront, TurnsLive, Written,
+    ChangesOpen, NOTES, NotesPanel, OpenFiles, OpensAt, Pictures, Prints, ReadsFront, TurnsLive,
+    Written,
 };
 pub use reader::{Reader, ReaderEvent};
 pub use render::Look as ReaderLook;
