@@ -1,19 +1,85 @@
 //! What a vault has for the text of one of its notes while that is written: what
-//! `[[`, `#`, a property and `/` may become.
+//! `[[`, `#`, a property and `/` may become, and a place for what is pasted.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use gpui::{App, Entity, WeakEntity};
+use gpui::{App, ClipboardEntry, ClipboardItem, Entity, Image, ImageFormat, Task, WeakEntity};
 use jiff::ZonedDateTime;
 use overterm_editor::{NoteHelp, Offer};
+use overterm_notes::append::{self, Attached};
 use overterm_notes::completion::{Completion, Wanted};
 use overterm_notes::index::Index;
+use overterm_notes::names;
 use overterm_notes::obsidian::Settings;
+use overterm_notes::vault::Kind;
 
 use crate::hub::Notes;
 use crate::links::{Looking, known};
+
+/// What was pasted, before it is read.
+enum Pasted {
+    Files(Vec<PathBuf>),
+    Picture(Image),
+}
+
+impl Pasted {
+    /// Pictures and PDFs copied as files, or a picture with no text beside it: cells of a
+    /// table come with one of themselves.
+    fn of(item: &ClipboardItem) -> Option<Self> {
+        let is_shown =
+            |path: &PathBuf| matches!(Kind::of(&path.to_string_lossy()), Kind::Image | Kind::Pdf);
+        let mut has_text = false;
+        let mut picture = None;
+        for entry in item.entries() {
+            match entry {
+                ClipboardEntry::ExternalPaths(paths) => {
+                    let files: Vec<_> = paths.paths().iter().filter(|it| is_shown(it)).collect();
+                    if !files.is_empty() {
+                        return Some(Self::Files(files.into_iter().cloned().collect()));
+                    }
+                    has_text = true;
+                }
+                ClipboardEntry::String(_) => has_text = true,
+                ClipboardEntry::Image(image) => picture = Some(image.clone()),
+            }
+        }
+        picture.filter(|_| !has_text).map(Self::Picture)
+    }
+
+    /// Blocks.
+    fn read(self) -> Result<Vec<Attached>, String> {
+        let file = |path: PathBuf| {
+            let said = |it: Option<&std::ffi::OsStr>| {
+                it.unwrap_or_default().to_string_lossy().into_owned()
+            };
+            let contents = std::fs::read(&path).map_err(|error| error.to_string())?;
+            let (name, extension) = (said(path.file_stem()), said(path.extension()));
+            Ok(Attached { name, extension, contents })
+        };
+        match self {
+            Self::Files(paths) => paths.into_iter().map(file).collect(),
+            Self::Picture(image) => {
+                let (extension, contents) = match image.format {
+                    // Obsidian shows none.
+                    ImageFormat::Tiff => ("png", as_png(&image.bytes)?),
+                    format => (format.extension(), image.bytes),
+                };
+                let name = append::pasted_name(&ZonedDateTime::now(), extension);
+                let name = names::stem(&name).to_owned();
+                Ok(vec![Attached { name, extension: extension.to_owned(), contents }])
+            }
+        }
+    }
+}
+
+fn as_png(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let picture = image::load_from_memory(bytes).map_err(|error| error.to_string())?;
+    let mut png = std::io::Cursor::new(Vec::new());
+    let written = picture.write_to(&mut png, image::ImageFormat::Png);
+    written.map(|()| png.into_inner()).map_err(|error| error.to_string())
+}
 
 struct Helping {
     notes: WeakEntity<Notes>,
@@ -69,4 +135,42 @@ impl NoteHelp for Helping {
             let _ = read.await;
         }))
     }
+
+    fn keep(&self, pasted: &ClipboardItem, cx: &mut App) -> Option<Task<Result<String, String>>> {
+        let pasted = Pasted::of(pasted)?;
+        let looking = self.looking(cx)?;
+        let (book, id) = (looking.read(cx).0.clone(), looking.entity_id());
+        let read = book.update(cx, |it, cx| it.is_known(id, cx));
+        let file = self.file.clone();
+        Some(cx.spawn(async move |cx| {
+            let _ = read.await;
+            let Some((vault, index, path)) = cx.update(|cx| known(&book, &file, cx)) else {
+                return Err("The vault can't be read.".to_owned());
+            };
+            let folder = vault.folder_for_attachment(&path);
+            let folder = if folder.is_empty() { vault.name() } else { folder };
+            let kept = cx.background_executor().spawn(async move {
+                let files = pasted.read()?;
+                let shown = append::attach(&vault, &path, &files, index.resolver());
+                shown.map_err(|why| why.to_string())
+            });
+            let kept = kept.await;
+            book.update(cx, |it, cx| it.read_again(cx));
+            kept.map_err(|why| format!("The pasted image couldn't be saved in “{folder}”: {why}"))
+        }))
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_picture_obsidian_cant_show_is_made_one_it_can() {
+    let mut tiff = std::io::Cursor::new(Vec::new());
+    let picture = image::DynamicImage::new_rgba8(3, 2);
+    picture.write_to(&mut tiff, image::ImageFormat::Tiff).unwrap();
+    let copied = Image::from_bytes(ImageFormat::Tiff, tiff.into_inner());
+    let pasted = Pasted::of(&ClipboardItem::new_image(&copied)).unwrap();
+    let kept = pasted.read().unwrap().remove(0);
+    assert_eq!(kept.extension, "png");
+    let kept = image::load_from_memory_with_format(&kept.contents, image::ImageFormat::Png);
+    assert_eq!((kept.as_ref().unwrap().width(), kept.unwrap().height()), (3, 2));
 }

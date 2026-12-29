@@ -3,7 +3,10 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use gpui::{TestAppContext, VisualTestContext};
+use gpui::{
+    ClipboardEntry, ClipboardItem, ExternalPaths, Image, ImageFormat, TestAppContext,
+    VisualTestContext,
+};
 use overterm_editor::{EditorEvent, NoteLink};
 use overterm_notes_view::Written;
 use overterm_window::{AskPanel, ShowPanel};
@@ -290,6 +293,62 @@ fn a_note_is_written_with_what_its_vault_has(cx: &mut TestAppContext) {
         let wanted = if is_note { "- one [[Plan]]\n" } else { "- one [[Pla\n]]\n" };
         assert_eq!(text, wanted);
     }
+}
+
+/// A picture pasted into a note is a file of its vault, shown where the caret is, and so
+/// are pictures copied as files; anything else is pasted as text.
+#[gpui::test]
+fn a_picture_pasted_into_a_note_is_kept_in_its_vault(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let vault = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    std::fs::create_dir(vault.path().join(".obsidian")).unwrap();
+    let says = r#"{"attachmentFolderPath": "Files"}"#;
+    std::fs::write(vault.path().join(".obsidian/app.json"), says).unwrap();
+    let editing = cx.update(Editing::isolated);
+    editing.notes.update(cx, |it, cx| it.choose(vault.path(), cx));
+    let file = vault.path().join("Idea.md");
+    std::fs::write(&file, "see \n").unwrap();
+    let window = open_of(&editing, file, cx);
+    let document = front(window, cx);
+    until(cx, |cx| document.read_with(cx, |it, _| it.editor().is_some()));
+    let editor = super::editor(window, cx);
+    is_read(&editor, cx);
+    until(cx, |cx| editor.read_with(cx, |it, _| it.is_note()));
+    editor.update(cx, |it, cx| it.select(std::slice::from_ref(&(4..4)), cx));
+    let inside = &mut VisualTestContext::from_window(window.into(), cx);
+    let paste = if cfg!(target_os = "macos") { "cmd-v" } else { "ctrl-v" };
+    let text = |cx: &mut TestAppContext| editor.read_with(cx, |it, _| it.text().to_string());
+
+    let image = Image::from_bytes(ImageFormat::Png, vec![1, 2, 3]);
+    inside.write_to_clipboard(ClipboardItem::new_image(&image));
+    inside.simulate_keystrokes(paste);
+    until(inside, |cx| text(cx) != "see \n");
+    let kept = std::fs::read_dir(vault.path().join("Files")).unwrap();
+    let kept: Vec<_> = kept.map(|it| it.unwrap()).collect();
+    let [kept] = &kept[..] else { panic!("{kept:?}") };
+    let name = kept.file_name().into_string().unwrap();
+    assert!(name.starts_with("Pasted image 20") && name.ends_with(".png"), "{name}");
+    assert_eq!(std::fs::read(kept.path()).unwrap(), [1, 2, 3]);
+    assert_eq!(text(inside), format!("see ![[{name}]]\n"));
+
+    // Files, of which one's name is taken; what isn't shown in a note isn't kept.
+    let files = ["Map.png", "Paper.pdf", "notes.zip"].map(|it| elsewhere.path().join(it));
+    for file in &files {
+        std::fs::write(file, "it").unwrap();
+    }
+    std::fs::write(vault.path().join("Files/Map.png"), "another").unwrap();
+    let before = text(inside);
+    let copied = ExternalPaths(files.iter().cloned().collect());
+    let copied = ClipboardItem { entries: vec![ClipboardEntry::ExternalPaths(copied)] };
+    inside.write_to_clipboard(copied);
+    inside.simulate_keystrokes(paste);
+    until(inside, |cx| text(cx) != before);
+    let shown = "![[Map 1.png]]\n![[Paper.pdf]]";
+    assert_eq!(text(inside), format!("see ![[{name}]]{shown}\n"));
+    assert_eq!(std::fs::read(vault.path().join("Files/Map.png")).unwrap(), b"another");
+    assert!(!vault.path().join("Files/notes.zip").exists());
 }
 
 /// What is handed to an agent is what is open, saved or not.

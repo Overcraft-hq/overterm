@@ -306,6 +306,25 @@ fn a_pasted_picture_is_named_and_shown_as_obsidian_does() {
     assert_eq!(embed(&settings), "![](../assets/Pasted%20image%201.png)");
 }
 
+#[test]
+fn what_is_pasted_is_kept_where_attachments_go() {
+    let folder = tempfile::tempdir().unwrap();
+    fs::create_dir(folder.path().join(".obsidian")).unwrap();
+    let says = r#"{"attachmentFolderPath": "./assets"}"#;
+    fs::write(folder.path().join(".obsidian/app.json"), says).unwrap();
+    let vault = Vault::new(folder.path());
+    let file = |name: &str| append::Attached {
+        name: name.to_owned(),
+        extension: "png".to_owned(),
+        contents: name.as_bytes().to_vec(),
+    };
+    let resolver = Resolver::new(["Map.png", "Work/A.md"]);
+    let shown = append::attach(&vault, "Work/A.md", &[file("Map"), file("Map")], &resolver);
+    assert_eq!(shown.unwrap(), "![[Work/assets/Map.png]]\n![[Map 1.png]]");
+    let kept = fs::read(folder.path().join("Work/assets/Map 1.png")).unwrap();
+    assert_eq!(kept, b"Map");
+}
+
 // The work's notes
 
 #[test]

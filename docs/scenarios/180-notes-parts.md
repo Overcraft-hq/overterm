@@ -5,7 +5,7 @@ scenarios as they word it. This one says of each part how the Rust app stands to
 reading both: a line for what is asked together, and the test that holds it. How the lists here
 are read: [README](README.md).
 
-Lines: there 39 · there otherwise 3 · missing 20 · not yet 0 · left out 0 · dropped 0
+Lines: there 40 · there otherwise 3 · missing 19 · not yet 0 · left out 0 · dropped 0
 
 | Here | Means |
 |---|---|
@@ -63,7 +63,7 @@ that the rule is written and tested in `overterm-notes`, and that nothing in the
 |  | there | `/` at a line's start: headings, a list, a task, a table, a callout, the date | `editor src/tests/note.rs::tags_properties_and_commands_are_offered`, `notes tests/notes.rs::a_slash_offers_what_can_be_put_there` |
 |  | there | Bold, Italic and Toggle Task (Markdown) | `editor src/tests/note.rs::markdowns_keys`, `notes tests/notes.rs::keys_write_markdown` |
 |  | there | an address pasted over words makes them a link | `editor src/tests/note.rs::an_address_over_words_is_a_link`, `notes tests/notes.rs::keys_write_markdown` |
-|  | missing | a picture or a file pasted is kept as an attachment and embedded | the core has it: `notes tests/made.rs::a_pasted_picture_is_named_and_shown_as_obsidian_does` |
+|  | there | a picture pasted, or pictures and PDFs copied as files, are kept as attachments and embedded | `app src/host/tests/notes.rs::a_picture_pasted_into_a_note_is_kept_in_its_vault`, `notes tests/made.rs::a_pasted_picture_is_named_and_shown_as_obsidian_does`, `notes tests/made.rs::what_is_pasted_is_kept_where_attachments_go` |
 |  | missing | a template put into the note that is open | the core has it: `notes tests/made.rs::a_template_is_filled_in` |
 |  | missing | a heading folds what is under it | the editor folds by indentation; the core has it: `notes tests/notes.rs::headings_fold_what_is_under_them` |
 | A block of shell | missing | ▶ in the reading view and Run Code Block in Terminal: asked with the tab's name, then typed and run | the reading view says that it isn't here yet; the core has the command: `notes tests/notes.rs::a_shell_block_is_a_command` |

@@ -11,6 +11,7 @@ base64.workspace = true
 futures.workspace = true
 gpui.workspace = true
 gpui-base.workspace = true
+image = { workspace = true, features = ["png", "tiff"] }
 jiff.workspace = true
 overterm-agents = { path = "../../../core/crates/agents" }
 overterm-browser = { path = "../../../core/crates/browser" }

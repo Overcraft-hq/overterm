@@ -1416,7 +1416,9 @@ what is changed in it, and how it goes to a newer version).
   on with a list, and `[[`, `[[Note#`, `#`, a property and `/` offer what the vault has, which
   its owner says (`NoteHelp`; `overterm-notes-view`'s `helping.rs`, which has the vault read from
   the first of these on). There is nothing else in its lists: of prose's own words, two letters in, a
-  list would take the Return that ends the line. Bold, Italic and Toggle Task are any
+  list would take the Return that ends the line. A picture pasted, or files that are some,
+  is kept where the vault has its attachments and shown at the caret; one that comes with
+  text, as a table's cells do, is pasted as that. Bold, Italic and Toggle Task are any
   Markdown's, with no key of ours, as in the Swift app.
 - **A note can be in Live Preview** (`live.rs`, `EditorPane::set_live_preview`): its
   text drawn as what it says, and as it is written on the lines where a caret or a

@@ -6343,6 +6343,7 @@ dependencies = [
  "ghostty-config",
  "gpui",
  "gpui-base",
+ "image",
  "jiff 1.1.1",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",

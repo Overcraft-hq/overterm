@@ -287,8 +287,8 @@ impl EditorPane {
     }
 
     pub(crate) fn paste(&mut self, _: &view::Paste, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-            self.put(&text, window, cx);
+        if let Some(item) = cx.read_from_clipboard() {
+            self.paste_item(&item, window, cx);
         }
     }
 

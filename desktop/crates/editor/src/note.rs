@@ -7,7 +7,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use gpui::{App, Context, Task, Window};
+use gpui::{App, ClipboardItem, Context, Task, Window};
 use overterm_lsp::Completion as Offered;
 use overterm_notes::completion::{Candidate, Completion, Wanted};
 use overterm_notes::writing;
@@ -27,6 +27,12 @@ pub enum Offer {
 /// What the vault of a note has for its text.
 pub trait NoteHelp {
     fn offer(&self, wanted: &Completion, cx: &mut App) -> Offer;
+
+    /// Keeps the picture or the files that were pasted, and gives what shows them in the
+    /// note, or why it couldn't. None when they are to be pasted as text.
+    fn keep(&self, _pasted: &ClipboardItem, _cx: &mut App) -> Option<Task<Result<String, String>>> {
+        None
+    }
 }
 
 /// What a list of the vault's is of.
@@ -113,6 +119,28 @@ impl EditorPane {
         match &sorted(&self.standing(cx))[..] {
             [one] => writing::paste_link(self.text(), one, pasted),
             _ => None,
+        }
+    }
+
+    /// A picture or a file pasted into a note is kept in its vault; anything else is text.
+    pub(crate) fn paste_item(
+        &mut self,
+        item: &ClipboardItem,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let help = self.note.clone().filter(|_| self.can_edit() && self.types());
+        if let Some(kept) = help.and_then(|help| help.keep(item, cx)) {
+            cx.spawn_in(window, async move |pane, cx| {
+                let kept = kept.await;
+                let _ = pane.update_in(cx, |pane, window, cx| match kept {
+                    Ok(shown) => pane.put(&shown, window, cx),
+                    Err(why) => pane.say(why, cx),
+                });
+            })
+            .detach();
+        } else if let Some(text) = item.text() {
+            self.put(&text, window, cx);
         }
     }
 
