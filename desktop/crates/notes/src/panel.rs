@@ -21,6 +21,7 @@ use crate::about::Reviews;
 use crate::book::{Book, lets_go};
 use crate::drawn::{Format, Picture};
 use crate::hub::{Notes, TagAsked};
+use crate::inside::Inside;
 use crate::quick::{Choice, Quick};
 use crate::rows::{self, Line};
 use crate::sides::{self, Asked, Side, SideLine};
@@ -102,7 +103,11 @@ pub type Pictures = Rc<dyn Fn(&Workspace, Picture, &mut Window, &mut Context<Wor
 /// Has the text of the note in front drawn as what it says, or as it is written again.
 pub type TurnsLive = Rc<dyn Fn(&Workspace, &mut Window, &mut Context<Workspace>)>;
 
-/// What only the app can do with the files that are open.
+/// Lays the window's search over it, for what the notes of a vault say of some words.
+pub type Searches =
+    Rc<dyn Fn(&mut Workspace, Inside, String, &mut Window, &mut Context<Workspace>)>;
+
+/// What only the app can do with the files that are open, and with its window.
 #[derive(Clone)]
 pub struct OpenFiles {
     pub opens: OpensAt,
@@ -111,6 +116,7 @@ pub struct OpenFiles {
     pub prints: Prints,
     pub pictures: Pictures,
     pub turns_live: TurnsLive,
+    pub searches: Searches,
 }
 
 /// The panel as a window has it.

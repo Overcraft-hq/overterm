@@ -447,3 +447,32 @@ fn a_checkouts_docs_stand_beside_the_vault(cx: &mut TestAppContext) {
     stage.until("it is shown", |it| it.rows() == ["docs", "Other"]);
     assert!(vault.join("Plan.md").exists());
 }
+
+/// The filter knows names. What the notes say is the window's search's, with the vault that
+/// the panel shows.
+#[gpui::test]
+fn what_no_note_is_called_is_looked_for_in_them(cx: &mut TestAppContext) {
+    let files = [("Work/Idea.md", "one\n\nThe retry budget\n"), ("Budget.md", "")];
+    let mut stage = stage(cx, &files);
+    stage.panel(|it, _, cx| {
+        it.filter.update(cx, |it, cx| it.set_text("retry budget", cx));
+        it.lay(cx);
+    });
+    stage.cx.run_until_parked();
+    let button = stage.cx.debug_bounds("search contents").expect("offered").center();
+    stage.cx.simulate_click(button, gpui::Modifiers::default());
+    stage.cx.run_until_parked();
+    let (inside, words) = stage.handed.searches.borrow_mut().pop().expect("asked for");
+    assert_eq!(words, "retry budget");
+
+    let lines = stage.cx.update(|_, cx| inside.lines(&words, 5, cx));
+    let lines = stage.cx.foreground_executor().block_test(lines);
+    assert_eq!((lines.items.len(), lines.is_cut, lines.away), (1, false, 0));
+    let line = &lines.items[0];
+    assert_eq!((&*line.path, line.line, &*line.text), ("Work/Idea.md", 2, "The retry budget"));
+    let names = stage.cx.update(|_, cx| inside.names("budget", 5, cx));
+    let names = stage.cx.foreground_executor().block_test(names);
+    assert_eq!(names.items, ["Budget.md"]);
+    let file = stage.cx.update(|_, cx| inside.file("Budget.md", cx));
+    assert!(file.is_some_and(|it| it.ends_with("Budget.md") && it.is_file()));
+}

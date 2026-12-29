@@ -26,6 +26,7 @@ use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
 use crate::drawn::Picture;
 use crate::graph::{GraphPanel, GraphView};
 use crate::hub::{Ground, Notes, Wishes};
+use crate::inside::Inside;
 use crate::panel::{NotesPanel, OpenFiles, Shown, Written};
 use crate::rows::Line;
 
@@ -114,6 +115,8 @@ pub struct Handed {
     /// How often the note in front was turned to Live Preview, or back.
     pub turned: Cell<usize>,
     pub graph: RefCell<Option<Entity<GraphView>>>,
+    /// To look for words in a vault.
+    pub searches: RefCell<Vec<(Inside, String)>>,
 }
 
 /// What the window asks of the app, with nothing of it but the panel.
@@ -167,7 +170,7 @@ impl Host for Scripted {
             Some(Written { text, selected: handed.selected.borrow().clone() })
         };
         let (printing, turned) = (self.handed.clone(), self.handed.clone());
-        let pictured = self.handed.clone();
+        let (pictured, searched) = (self.handed.clone(), self.handed.clone());
         let files = OpenFiles {
             opens: Rc::new(opens),
             changes: Rc::new(changes),
@@ -175,6 +178,9 @@ impl Host for Scripted {
             prints: Rc::new(move |_, to, _, _| printing.prints.borrow_mut().push(to)),
             pictures: Rc::new(move |_, to, _, _| pictured.pictures.borrow_mut().push(to)),
             turns_live: Rc::new(move |_, _, _| turned.turned.set(turned.turned.get() + 1)),
+            searches: Rc::new(move |_, inside, words, _, _| {
+                searched.searches.borrow_mut().push((inside, words));
+            }),
         };
         let panel = NotesPanel::new(self.hub.clone(), files, window, cx);
         let handed = self.handed.clone();

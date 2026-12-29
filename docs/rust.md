@@ -3341,6 +3341,12 @@ temporary folder. No test and no measurement opens a person's vault.
   in, and Return opens the line stood on, else the first that isn't a folder. On
   a Mac Space has the system's preview of a line, as in the Files panel
   (`quick_look.rs`).
+- **What notes say is the window's search's** (⌥⌘F, `overterm-search-view`): with a vault it
+  has a Notes scope, for names and for lines, and a few of both stand among All. The app
+  gives it the way in (`inside.rs`, `InNotes`), so the search knows no vault; a query that
+  is typed over stops the reading for the one before. Notes that only the cloud has aren't
+  read, and are counted. Where no note is named what is in the filter, a button opens the
+  search with it, in the vault the panel shows.
 - **A note opens in the editor like any file.** One of an open vault has a
   reading view beside its text, with the key and the strip a preview has
   (`document.rs` in the app). A task ticked there is an edit of the editor's

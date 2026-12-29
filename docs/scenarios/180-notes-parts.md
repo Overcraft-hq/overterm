@@ -5,7 +5,7 @@ scenarios as they word it. This one says of each part how the Rust app stands to
 reading both: a line for what is asked together, and the test that holds it. How the lists here
 are read: [README](README.md).
 
-Lines: there 47 · there otherwise 5 · missing 10 · not yet 0 · left out 0 · dropped 0
+Lines: there 49 · there otherwise 5 · missing 8 · not yet 0 · left out 0 · dropped 0
 
 | Here | Means |
 |---|---|
@@ -40,7 +40,7 @@ that the rule is written and tested in `overterm-notes`, and that nothing in the
 | The tree | there | folders first, Obsidian's order, only open ones with what is in them; the note in front shown where it is | `notes-view src/tests/lines.rs::folders_come_first_and_only_open_ones_have_their_notes_under_them`, `notes-view src/tests/panel.rs::a_note_is_found_and_opened_and_the_tree_shows_where_it_is`, `notes tests/vault.rs::the_tree_is_in_obsidians_order_with_placeholders_by_their_names` |
 |  | there | the filter by name, a tag's notes | `notes tests/vault.rs::a_tree_is_filtered_by_name`, `notes-view src/tests/lines.rs::a_tags_notes_stand_without_their_folders` |
 |  | there | from the filter: ↑↓ walk the tree, Return opens the first note even where a folder stands above it | `notes-view src/tests/panel.rs::the_filter_walks_the_list` |
-|  | missing | the filter's “Search Contents for …” | there is no search over a window yet, see ⌘F below |
+|  | there | the filter’s “Search Contents for …” | `notes-view src/tests/panel.rs::what_no_note_is_called_is_looked_for_in_them`; as a button under “No note is named …” |
 |  | there | a row's menu and keys: new note, drawing and folder, open, copy the link, a terminal there, insert the path, reveal, copy the path, rename, trash | `notes-view src/tests/panel.rs::a_new_note_is_asked_a_name`, `notes-view src/tests/panel.rs::a_new_name_is_written_into_the_links`, `notes-view src/tests/panel.rs::the_trash_is_asked_first`; the menu itself has no test |
 |  | there | Space shows the file in Quick Look, and goes on with the arrows | `notes-view src/tests/quick_look.rs::space_shows_the_selected_note`; on a Mac, as no other system has such a thing |
 |  | there | a drop into a folder moves it, with the links that would break | `notes-view src/tests/panel.rs::a_drop_moves_it_into_the_folder`, `notes tests/notes.rs::a_drop_goes_into_a_folder_or_nowhere`, `notes tests/notes.rs::a_rename_writes_only_the_links_it_would_break` |
@@ -108,7 +108,7 @@ that the rule is written and tested in `overterm-notes`, and that nothing in the
 | Quick Note | there | a line or a task into today's note or the branch's | `notes-view src/tests/keeping.rs::a_quick_line_goes_under_its_time_in_todays_note`, `notes-view src/tests/keeping.rs::a_quick_line_goes_into_the_branchs_note`, `notes-view src/tests/keeping.rs::it_goes_into_the_open_text` |
 | A terminal's output | there | the last command's, or what is selected, into today's note, masked; none where Terraform printed a secret | `notes-view src/tests/keeping.rs::what_a_terminal_printed_goes_to_todays_note`, `notes tests/made.rs::terminal_text_is_fenced_under_its_command` |
 | ⌘K | there | the vault's notes among the rows, and Create Note “…” | `app src/host/tests/notes.rs::the_palette_opens_a_note_and_makes_one`, `palette src/tests.rs::what_is_typed_makes_rows`, `notes tests/made.rs::a_palette_offers_notes_once_something_is_typed` |
-| ⌘F | missing | the notes' contents beside the terminal and the files | the Rust app has no such search over a window yet; the core has the notes' part: `notes tests/tables.rs::a_search_finds_the_lines_that_have_every_word` |
+| ⌘F | there | the notes’ names and contents beside the terminal and the files, in a scope of their own and among All | `search src/tests.rs::the_notes_have_a_scope_where_there_is_a_vault`, `notes tests/tables.rs::a_search_finds_the_lines_that_have_every_word` |
 | A branch's note | there | Note for This Branch, by its template | `notes-view src/tests/keeping.rs::a_branchs_note_is_made_once_and_opened` |
 |  | missing | its mark with the open tasks on a worktree's row, on the strip and in the pull request's pane | the core counts them: `notes tests/made.rs::a_branchs_open_tasks_are_known` |
 |  | missing | New Task offers it as the brief | the core cuts it: `notes tests/made.rs::a_brief_is_its_section_or_the_note_without_its_title` |

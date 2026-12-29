@@ -18,6 +18,7 @@
 //! | `helping` | what its text offers while it is written: links, tags, properties |
 //! | `offers` | its notes for ⌘K, by what is typed |
 //! | `finding` | words looked for in it |
+//! | `inside` | what the notes say, for the window's search |
 //! | `render` | what its page is handed for a note (pure but for the notes it reads) |
 //! | `serve` | what the page may load: the app's own files and the vault's |
 //! | `remote` | a remote image, fetched when asked for |
@@ -48,6 +49,7 @@ mod graph;
 mod graph_view;
 mod helping;
 mod hub;
+mod inside;
 mod keeping;
 mod links;
 mod lower;
@@ -75,6 +77,7 @@ pub use drawn::Picture;
 pub use finding::bind_keys;
 pub use graph::{GRAPH, GraphPanel};
 pub use hub::{Ground, Notes, Wishes};
+pub use inside::{Inside, Line, Listed};
 pub use links::{Goes, line_of};
 pub use offers::{Offered, Offers, Row};
 pub use panel::{

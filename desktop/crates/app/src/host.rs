@@ -215,8 +215,6 @@ impl Host for Editing {
     }
 
     fn search(&self, workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
-        let environment = self.launch.platform.environment();
-        let reader = overterm_search_view::Reader::new(&self.launch.processes, &environment);
         // From the editor, what is selected there is the query.
         let open = workspace.front_item().and_then(|it| it.as_any().downcast_ref::<OpenFile>());
         let editor = open.and_then(|it| it.document.read(cx).editor().cloned());
@@ -226,7 +224,13 @@ impl Host for Editing {
             let text = editor.text().slice(first).to_string();
             overterm_search::spotlight::needle(&text).map(str::to_owned)
         });
-        overterm_search_view::toggle(workspace, reader, needle, window, cx);
+        let inside = self.notes.read(cx).inside();
+        let asked = overterm_search_view::Asked {
+            needle,
+            notes: inside.map(crate::noted::looked_in),
+            ..<_>::default()
+        };
+        looks(&self.launch, asked, workspace, window, cx);
     }
 
     fn pane_commands(
@@ -433,6 +437,12 @@ impl Host for Editing {
                     document.update(cx, |it, cx| it.turn_live(window, cx));
                 }
             }),
+            searches: {
+                let launch = self.launch.clone();
+                Rc::new(move |workspace, inside, words, window, cx| {
+                    crate::noted::look_in(inside, words, &launch, workspace, window, cx);
+                })
+            },
         };
         let notes = NotesPanel::new(self.notes.clone(), open, window, cx);
         let reviews = review.clone();
@@ -1029,6 +1039,20 @@ impl Item for OpenFile {
     fn as_any(&self) -> &dyn Any {
         self
     }
+}
+
+/// Lays the window's search over it.
+pub fn looks(
+    launch: &overterm_terminal::Launch,
+    asked: overterm_search_view::Asked,
+    workspace: &mut Workspace,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let environment = launch.platform.environment();
+    let reader = overterm_search_view::Reader::new(&launch.processes, &environment);
+    let asked = overterm_search_view::Asked { reader, ..asked };
+    overterm_search_view::toggle(workspace, asked, window, cx);
 }
 
 pub fn document_of(item: &Rc<dyn Item>) -> Option<Entity<Document>> {

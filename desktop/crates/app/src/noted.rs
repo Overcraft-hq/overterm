@@ -13,9 +13,12 @@ use std::rc::Rc;
 use gpui::{App, Context, Entity, PromptLevel, Task, Window, WindowHandle};
 use overterm_editor::Target;
 use overterm_field::here;
-use overterm_notes_view::{Notes, Offered};
+use overterm_notes_view::{Inside, Line, Notes, Offered};
 use overterm_palette_view::{Entry, Group, Typed};
+use overterm_search::checkout::{ContentMatch, Found};
+use overterm_search_view::{Asked, InNotes, Scope};
 use overterm_settings::visible;
+use overterm_terminal::Launch;
 use overterm_window::{Corner, Workspace};
 
 use crate::document::Document;
@@ -139,6 +142,48 @@ pub fn palette_rows(notes: &Entity<Notes>, front: Option<PathBuf>) -> Typed {
         };
         (rows.into_iter().map(entry).collect(), more)
     })
+}
+
+/// The notes of a vault, as the window's search asks for them.
+pub fn looked_in(inside: Inside) -> InNotes {
+    let (names, lines) = (inside.clone(), inside.clone());
+    InNotes {
+        names: Rc::new(move |query, most, cx| {
+            let found = names.names(query, most, cx);
+            cx.background_executor().spawn(async move {
+                let found = found.await;
+                Found::new(found.items, found.is_cut)
+            })
+        }),
+        lines: Rc::new(move |query, most, cx| {
+            let found = lines.lines(query, most, cx);
+            cx.background_executor().spawn(async move {
+                let found = found.await;
+                let line = |it: Line| ContentMatch {
+                    path: it.path,
+                    line: i64::try_from(it.line).unwrap_or(0) + 1,
+                    text: it.text,
+                };
+                let lines = found.items.into_iter().map(line).collect();
+                (Found::new(lines, found.is_cut), found.away)
+            })
+        }),
+        file: Rc::new(move |path, cx| inside.file(path, cx)),
+    }
+}
+
+/// Lays the window's search over it, at what the notes of a vault say of `words`.
+pub fn look_in(
+    inside: Inside,
+    words: String,
+    launch: &Launch,
+    workspace: &mut Workspace,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let (notes, scope) = (Some(looked_in(inside)), Some(Scope::Notes));
+    let asked = Asked { needle: Some(words), notes, scope, ..Asked::default() };
+    crate::host::looks(launch, asked, workspace, window, cx);
 }
 
 fn open(file: PathBuf, window: &Window, cx: &mut App) {
