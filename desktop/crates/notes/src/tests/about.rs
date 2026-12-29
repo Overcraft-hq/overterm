@@ -168,3 +168,15 @@ fn the_note_in_front_is_printed(cx: &mut TestAppContext) {
     stage.cx.run_until_parked();
     assert_eq!(stage.handed.prints.borrow().len(), 2);
 }
+
+/// The panel is told nothing of the tabs while it isn't on screen.
+#[gpui::test]
+fn what_is_in_front_counts_with_the_panel_away(cx: &mut TestAppContext) {
+    let mut stage = stage(cx, &[("One.md", "one\n"), ("Two.md", "two\n")]);
+    stage.opens("One.md");
+    stage.window(|it, window, cx| it.toggle_sidebar(window, cx));
+    assert!(!stage.panel(|it, _, _| it.is_shown()));
+    stage.opens("Two.md");
+    stage.runs("notes.askAgent");
+    assert_eq!(stage.asked(), [("the note “Two”".into(), "From my note “Two.md”:\n\ntwo".into())]);
+}

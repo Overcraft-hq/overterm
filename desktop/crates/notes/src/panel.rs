@@ -150,20 +150,23 @@ impl Panel for NotesPanel {
         // The window is at work: what is asked of it waits until it is done.
         let panel = self.0.downgrade();
         window.defer(cx, move |window, cx| {
-            let _ = panel.update(cx, |it, cx| match command {
-                DAILY => it.open_daily(window, cx),
-                BEFORE => it.step_daily(false, window, cx),
-                AFTER => it.step_daily(true, window, cx),
-                QUICK => it.ask_quick(window, cx),
-                BRANCH => it.open_branch_note(window, cx),
-                OUTPUT => it.keep_output(window, cx),
-                ASK => it.ask_about_note(window, cx),
-                HISTORY => it.show_history(window, cx),
-                PRINT => it.print(window, cx),
-                EXPORT => it.export(window, cx),
-                NEW => it.ask_new_note(None, None, window, cx),
-                REVERT => it.ask_to_revert(window, cx),
-                _ => {}
+            let _ = panel.update(cx, |it, cx| {
+                it.look_at_window(cx);
+                match command {
+                    DAILY => it.open_daily(window, cx),
+                    BEFORE => it.step_daily(false, window, cx),
+                    AFTER => it.step_daily(true, window, cx),
+                    QUICK => it.ask_quick(window, cx),
+                    BRANCH => it.open_branch_note(window, cx),
+                    OUTPUT => it.keep_output(window, cx),
+                    ASK => it.ask_about_note(window, cx),
+                    HISTORY => it.show_history(window, cx),
+                    PRINT => it.print(window, cx),
+                    EXPORT => it.export(window, cx),
+                    NEW => it.ask_new_note(None, None, window, cx),
+                    REVERT => it.ask_to_revert(window, cx),
+                    _ => {}
+                }
             });
         });
     }
@@ -356,6 +359,20 @@ impl Shown {
         self.front = front.clone();
         self.find_current(cx);
         self.lay(cx);
+    }
+
+    /// What is in front, asked of the window: it tells the panel only while that is on
+    /// screen.
+    fn look_at_window(&mut self, cx: &mut Context<Self>) {
+        let Some(window) = self.window.upgrade() else { return };
+        let window = window.read(cx);
+        let front = Front {
+            directory: window.directory().map(Path::to_owned),
+            file: window.front_item().map(|it| it.file(cx)),
+        };
+        if front != self.front {
+            self.look_at(&front, cx);
+        }
     }
 
     /// Which note of the vault is in front; a new one is shown in the tree.
