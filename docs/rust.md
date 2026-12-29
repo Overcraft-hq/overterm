@@ -4246,6 +4246,10 @@ cluster, kind and namespaces it looks at.
   mark nobody understands, or settings that can't be read, is said as that. A pane opened
   in a context says its own word, and gets this one beside it only where a line names
   another.
+- **What warned in the bound namespace in the last hour** stands under the pods in the
+  checkout's panel, eight of them, followed only while the panel shows (`rail/rows`). A press
+  opens the page's Overview, which has the rest. *Not as in Swift*: nothing of a checkout that
+  isn't bound, for no cluster is asked anything because a sidebar is open.
 - **What a checkout deploys is watched while nobody looks** (`watches`, its rules
   `kube-gitops`' `watching`): the one thing that is read of a cluster with no page or panel on
   screen. Only what a person bound, only while a tab of the checkout is open, and only with

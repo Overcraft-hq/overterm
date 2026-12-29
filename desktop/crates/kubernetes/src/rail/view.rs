@@ -8,13 +8,16 @@ use gpui::{
 use overterm_git::review::Source;
 use overterm_kube_gitops::ladder::State;
 use overterm_kube_rows::health::Tone;
+use overterm_kube_rows::overview::Warning;
 use overterm_kube_rows::problem::Problem;
+use overterm_kube_rows::time;
 use overterm_window::{Entry, Icon, MenuItem, button, color, panel_header, push, status, tip};
 
 use super::form::PARTS;
 use super::reach::Says;
 use super::rows::Line;
 use super::{Here, Looks, Rail};
+use crate::clusters::wall;
 use crate::going::To;
 
 /// What a line is told by.
@@ -23,12 +26,21 @@ pub enum Name {
     /// Of this kind.
     Object(String, String),
     Deploys(String),
+    /// By what warned of what.
+    Warning(String),
 }
+
+/// So many warnings are shown; the page has more.
+const WARNINGS: usize = 8;
 
 const NO_CHECKOUT: &str = "No checkout here: a tab in a repository shows what it deploys.";
 const OFF: &str = "Kubernetes is off in Settings.";
 const WHY_PRESSED: &str = "This context is marked as production, or its mark can't be read: the \
                            whole cluster is listed only when you ask for it.";
+
+fn of_warning(it: &Warning) -> Name {
+    Name::Warning(format!("{} {}", it.reason, it.object))
+}
 
 impl Rail {
     /// The lines that the keyboard walks, in the order drawn.
@@ -36,7 +48,9 @@ impl Rail {
         let object = |it: &Line| Name::Object(it.kind.clone(), it.name.clone());
         let objects = self.lines.workloads.iter().chain(&self.lines.pods).map(object);
         let deploys = self.deploys.lines.iter().filter(|it| it.goes.is_some());
-        deploys.map(|it| Name::Deploys(it.name.clone())).chain(objects).collect()
+        let warnings = self.lines.warnings.iter().take(WARNINGS).map(of_warning);
+        let deploys = deploys.map(|it| Name::Deploys(it.name.clone()));
+        deploys.chain(objects).chain(warnings).collect()
     }
 
     fn heading(&self, title: &'static str) -> AnyElement {
@@ -85,6 +99,7 @@ impl Rail {
         let id = match &name {
             Name::Object(kind, name) => format!("bound {kind} {name}"),
             Name::Deploys(name) => format!("deploys {name}"),
+            Name::Warning(name) => format!("warning {name}"),
         };
         let selector = id.clone();
         let edge = if is_keyed { theme.accent.opacity(0.8) } else { gpui::transparent_black() };
@@ -146,6 +161,46 @@ impl Rail {
             );
         let spoken = format!("{} {}, {}", it.kind, it.name, it.said);
         self.line(Name::Object(it.kind.clone(), it.name.clone()), spoken, body, cx)
+    }
+
+    fn warned(&self, cx: &mut Cx<Self>) -> Vec<AnyElement> {
+        let theme = self.theme;
+        let mut drawn = vec![self.heading("Warnings in the last hour")];
+        let all = &self.lines.warnings;
+        match &self.lines.unwarned {
+            Some(why) => drawn.push(self.quiet(why.clone())),
+            None if all.is_empty() => drawn.push(self.quiet("None.")),
+            None => {}
+        }
+        drawn.extend(all.iter().take(WARNINGS).map(|it| {
+            let small = || div().text_size(px(11.0)).text_color(theme.text3);
+            let count = it.count.filter(|it| *it > 1).map(|it| format!(" ×{it}"));
+            let reason = it.reason.clone() + &count.unwrap_or_default();
+            let ago = it.at.map(|at| time::said((wall() - at).max(0) / 1_000));
+            let ago = ago.unwrap_or_default();
+            let head = div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(
+                    small()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(theme.orange_text)
+                        .child(reason.clone()),
+                )
+                .child(small().flex_none().child(ago.clone()));
+            let body = div()
+                .child(head)
+                .child(small().truncate().text_color(theme.text2).child(it.object.clone()))
+                .child(small().line_clamp(2).child(it.message.clone()));
+            let spoken = format!("{reason}, {}, {ago} ago, {}", it.object, it.message);
+            self.line(of_warning(it), spoken, body, cx)
+        }));
+        let more = all.len().saturating_sub(WARNINGS);
+        drawn.extend((more > 0).then(|| self.quiet(format!("and {more} more on the page"))));
+        drawn
     }
 
     fn deploying(&self, cx: &mut Cx<Self>) -> Vec<AnyElement> {
@@ -506,6 +561,7 @@ impl Rail {
                 self.pressed("try again", "Try Again", false, |it, _, cx| it.try_again(cx), cx);
             drawn.push(div().px(px(12.0)).py(px(6.0)).flex().child(again).into_any_element());
         }
+        drawn.extend(self.warned(cx));
         drawn
     }
 }

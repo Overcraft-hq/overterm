@@ -220,6 +220,30 @@ fn a_press_binds_it_and_shows_how_it_is(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn what_warned_in_the_namespace_is_under_what_is_bound(cx: &mut TestAppContext) {
+    let Some((mut stage, checkout)) = Stage::railed(&[], cx) else { return };
+    super::glance::busy(&stage.fake);
+    stage.cx.run_until_parked();
+    assert_eq!(stage.asked("/events?"), 0, "nobody bound it");
+    stage.binds("fake-dev", "shop", &checkout);
+    stage.until("they are known", |it| it.rail(|it| !it.lines.warnings.is_empty()));
+    let known = stage.rail(|it| {
+        let all = it.lines.warnings.iter();
+        all.map(|it| (it.reason.clone(), it.object.clone())).collect::<Vec<_>>()
+    });
+    assert_eq!(known, [("BackOff".to_owned(), "pod/desk-2b1".to_owned())]);
+    // Of the one namespace, and only what warns.
+    let asked = stage.all_asked().into_iter().filter(|it| it.contains("/events?"));
+    for path in asked {
+        assert!(path.starts_with("/api/v1/namespaces/shop/events?"), "{path}");
+        assert!(path.contains("fieldSelector=type%3DWarning"), "{path}");
+    }
+    stage.press("warning BackOff pod/desk-2b1");
+    stage.until("the page is there", |it| it.update(|it, _, _| it.shows == Shows::Overview));
+    assert!(stage.rail(|it| it.lines.unwarned.is_none()));
+}
+
+#[gpui::test]
 fn it_reads_only_while_it_is_on_screen(cx: &mut TestAppContext) {
     let Some((mut stage, checkout)) = Stage::railed(&[], cx) else { return };
     stage.binds("fake-dev", "shop", &checkout);
