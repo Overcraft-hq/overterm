@@ -6737,10 +6737,13 @@ version = "0.0.0"
 dependencies = [
  "futures",
  "gpui",
+ "overterm-bridge",
+ "overterm-browser",
  "overterm-platform",
  "overterm-simulator",
  "overterm-simulator-kit",
  "overterm-window",
+ "serde_json",
  "tempfile",
 ]
 

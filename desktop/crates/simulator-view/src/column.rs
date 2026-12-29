@@ -26,6 +26,7 @@ use overterm_window::{
     ChromeTheme, Confirmation, Entry, Icon, MenuItem, Workspace, button, panel_header,
 };
 
+use crate::agents::{Gesture, Seen};
 use crate::{Reach, SIMULATOR, Wishes};
 
 /// How often the list is read again while the column shows: a device booted
@@ -86,6 +87,9 @@ pub(crate) struct Column {
     finger: Option<Point>,
     /// The wheel's finger, lifted a moment after the last turn.
     scrolling: Option<(Point, Task<()>)>,
+    /// What the agents' tools read of it, and how they press.
+    seen: Arc<Seen>,
+    _gestures: Task<()>,
 }
 
 impl Column {
@@ -108,7 +112,18 @@ impl Column {
                 }
             })
         });
+        let (gestures, mut asked) = futures::channel::mpsc::unbounded::<Gesture>();
+        let seen = Seen::new(gestures);
+        let pressing = cx.spawn(async move |this, cx| {
+            while let Some(gesture) = asked.next().await {
+                if !Self::perform(&this, gesture, cx).await {
+                    return;
+                }
+            }
+        });
         Self {
+            seen,
+            _gestures: pressing,
             workspace,
             reach,
             wishes,
@@ -204,7 +219,15 @@ impl Column {
         self.stop_picture();
         self.showing = Some(device.udid.clone());
         self.status = Status::Waiting;
+        self.tell_agents();
         self.connect(device.udid, window, cx);
+    }
+
+    /// What the agents' tools read: the device on screen, its input live.
+    fn tell_agents(&self) {
+        let shown =
+            self.shown_device().filter(|_| self.is_shown && self.showing.is_some()).cloned();
+        self.seen.set(shown, self.takes_input());
     }
 
     fn stop_picture(&mut self) {
@@ -220,6 +243,7 @@ impl Column {
             view.clear();
             view.place(None, 0.0);
         }
+        self.tell_agents();
     }
 
     /// Live where Xcode's frameworks reach the device, else screenshots.
@@ -268,6 +292,7 @@ impl Column {
         if self.status == Status::Polling {
             self.poll(udid, window, cx);
         }
+        self.tell_agents();
         cx.notify();
     }
 
@@ -343,6 +368,61 @@ impl Column {
     pub(crate) fn has_home(&self) -> bool {
         self.takes_input()
             && self.live.as_ref().and_then(|it| it.input.as_ref()).is_some_and(Input::has_buttons)
+    }
+
+    /// An agent's tap or keys, pressed here, on the interface's thread; false
+    /// once the column has gone.
+    async fn perform(this: &WeakEntity<Self>, gesture: Gesture, cx: &mut gpui::AsyncApp) -> bool {
+        match gesture {
+            Gesture::Tap(at) => {
+                let down = this.update(cx, |it, _| {
+                    it.input().filter(|input| input.is_usable()).map(|input| {
+                        input.touch(Touch::Down, at.x, at.y);
+                    })
+                });
+                match down {
+                    Err(_) => return false,
+                    Ok(None) => return true,
+                    Ok(Some(())) => {}
+                }
+                cx.background_executor().timer(hid::TAP).await;
+                this.update(cx, |it, _| {
+                    if let Some(input) = it.input() {
+                        input.touch(Touch::Up, at.x, at.y);
+                    }
+                })
+                .is_ok()
+            }
+            Gesture::Type(strokes) => {
+                for stroke in strokes {
+                    let pressed = this.update(cx, |it, _| {
+                        if let Some(input) = it.input() {
+                            if stroke.shift {
+                                input.key(Direction::Down, agent::SHIFT_CODE);
+                            }
+                            input.key(Direction::Down, stroke.code);
+                        }
+                    });
+                    if pressed.is_err() {
+                        return false;
+                    }
+                    cx.background_executor().timer(hid::KEY_GAP).await;
+                    let lifted = this.update(cx, |it, _| {
+                        if let Some(input) = it.input() {
+                            input.key(Direction::Up, stroke.code);
+                            if stroke.shift {
+                                input.key(Direction::Up, agent::SHIFT_CODE);
+                            }
+                        }
+                    });
+                    if lifted.is_err() {
+                        return false;
+                    }
+                    cx.background_executor().timer(hid::KEY_GAP).await;
+                }
+                true
+            }
+        }
     }
 
     // What a person does.

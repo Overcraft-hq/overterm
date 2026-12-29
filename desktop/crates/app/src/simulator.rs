@@ -26,18 +26,25 @@ pub fn panel(
     if !cfg!(target_os = "macos") {
         return None;
     }
-    // A folder of this run's own, where a screenshot is written for a moment.
-    let scratch = platform
-        .folders()
-        .path(Folder::Temporary)
-        .join(format!("simulator-{}", std::process::id()));
-    let simctl = std::fs::create_dir_all(&scratch)
-        .ok()
-        .and_then(|()| Simctl::find(processes, platform, scratch));
+    let simctl = simctl(platform, processes);
     let live = (!platform.is_isolated()).then(|| (processes.clone(), platform.environment()));
     let settings = settings.clone();
     let wishes =
         move |cx: &gpui::App| Wishes { is_on: settings.read(cx).is_on("browser.simulator") };
     let panel = overterm_simulator_view::panel(Reach { simctl, live }, wishes, window, cx)?;
     Some(Rc::new(panel))
+}
+
+/// simctl, where there is one: off the Mac none, in an isolated run only the
+/// stand-in it was handed. Its screenshots go to a folder of this run's own.
+pub fn simctl(platform: &Platform, processes: &Processes) -> Option<Simctl> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let scratch = platform
+        .folders()
+        .path(Folder::Temporary)
+        .join(format!("simulator-{}", std::process::id()));
+    std::fs::create_dir_all(&scratch).ok()?;
+    Simctl::find(processes, platform, scratch)
 }

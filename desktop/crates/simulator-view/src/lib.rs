@@ -17,6 +17,7 @@
 //! Off the Mac there is no simulator: [`panel`] answers `None`, and the
 //! window has no phone.
 
+mod agents;
 mod column;
 mod described;
 
@@ -27,6 +28,7 @@ use overterm_platform::process::{Environment, Processes};
 use overterm_simulator::simctl::Simctl;
 use overterm_window::{About, ChromeTheme, Front, Icon, Node, Panel, Stands, Workspace};
 
+pub use crate::agents::{AgentWishes, NO_PICTURE, agent_feature};
 use crate::column::Column;
 
 pub static SIMULATOR: About = About {
