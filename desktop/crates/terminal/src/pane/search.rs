@@ -93,7 +93,7 @@ impl TerminalPane {
     }
 
     /// Opens it with a text to look for.
-    pub(super) fn find_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn find_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.find(window, cx);
         if let Some(Search { field, .. }) = &self.search {
             field.update(cx, |field, cx| {

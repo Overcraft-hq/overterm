@@ -74,6 +74,8 @@ overterm-overgit = { path = "../overgit" }
 overterm-pullrequests = { path = "../pullrequests" }
 overterm-review = { path = "../review" }
 overterm-runnables = { path = "../../../core/crates/runnables" }
+overterm-search = { path = "../../../core/crates/search" }
+overterm-search-view = { path = "../search" }
 overterm-settings = { path = "../../../core/crates/settings" }
 overterm-settings-page = { path = "../settings" }
 overterm-terraform = { path = "../../../core/crates/terraform" }

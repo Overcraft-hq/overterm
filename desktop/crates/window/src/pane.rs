@@ -203,6 +203,10 @@ pub trait Host: 'static {
     /// Shows the list of everything over the window (`Workspace::ask_rows`).
     fn palette(&self, _: &mut Workspace, _: &mut Window, _: &mut Context<Workspace>) {}
 
+    /// Shows ⌘F's search over the window: the terminal in front, its checkout and
+    /// the other panes.
+    fn search(&self, _: &mut Workspace, _: &mut Window, _: &mut Context<Workspace>) {}
+
     /// Asks in a sheet what a new task is, for the repository of the tab in front.
     fn new_task(&self, _: &Workspace, _: &mut Window, _: &mut Context<Workspace>) {}
 
