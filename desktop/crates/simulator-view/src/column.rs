@@ -58,7 +58,11 @@ struct Live {
 
 pub(crate) struct Column {
     workspace: WeakEntity<Workspace>,
-    reach: Reach,
+    pub(crate) reach: Reach,
+    /// The line the Device menu asks for, while it does.
+    pub(crate) asking: Option<crate::asks::Asking>,
+    /// The app launched or installed last: what Terminate offers.
+    pub(crate) launched: Option<String>,
     wishes: Rc<dyn Fn(&App) -> Wishes>,
     pub theme: ChromeTheme,
     pub focus: FocusHandle,
@@ -126,6 +130,8 @@ impl Column {
             _gestures: pressing,
             workspace,
             reach,
+            asking: None,
+            launched: None,
             wishes,
             theme: ChromeTheme::default(),
             focus: cx.focus_handle(),
@@ -623,7 +629,19 @@ impl Column {
             .into_iter()
             .map(|size| item(&size.title(), Setting::ContentSize(size), booted))
             .collect();
-        vec![
+        let mut entries: Vec<Entry> = crate::asks::Ask::ALL
+            .into_iter()
+            .map(|ask| {
+                let this = this.clone();
+                MenuItem::new(ask.title(), move |window, cx| {
+                    let _ = this.update(cx, |it, cx| it.ask(ask, window, cx));
+                })
+                .enabled(booted)
+                .into()
+            })
+            .collect();
+        entries.push(Entry::Line);
+        entries.extend([
             item("Light Appearance", Setting::Appearance { dark: false }, booted),
             item("Dark Appearance", Setting::Appearance { dark: true }, booted),
             MenuItem::open("Content Size", sizes).enabled(booted).into(),
@@ -637,7 +655,8 @@ impl Column {
             item("Shut Down…", Setting::Shutdown, booted),
             // Only a device that is shut down can be erased.
             item("Erase…", Setting::Erase, !booted && self.shown_device().is_some()),
-        ]
+        ]);
+        entries
     }
 
     fn open_menu(
@@ -966,6 +985,7 @@ impl Render for Column {
             .flex_col()
             .bg(theme.card)
             .child(self.header(cx))
+            .children(self.asking_row())
             .child(div().flex_1().min_h_0().child(body))
             .child(
                 div()

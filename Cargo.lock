@@ -6739,6 +6739,7 @@ dependencies = [
  "gpui",
  "overterm-bridge",
  "overterm-browser",
+ "overterm-field",
  "overterm-platform",
  "overterm-simulator",
  "overterm-simulator-kit",
