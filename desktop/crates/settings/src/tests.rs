@@ -24,6 +24,9 @@ struct Memory {
     set: RefCell<BTreeMap<&'static str, Value>>,
     said: RefCell<Vec<(&'static str, Option<Value>)>>,
     followers: RefCell<usize>,
+    /// keybindings.json, and every time it was written.
+    keys: RefCell<Option<String>>,
+    keys_written: RefCell<usize>,
     /// About's buttons pressed, by their words.
     pressed: Rc<RefCell<Vec<&'static str>>>,
 }
@@ -58,6 +61,15 @@ impl Hands for Fake {
 
     fn themes_folder(&self, _: &App) -> Option<PathBuf> {
         None
+    }
+
+    fn keys_text(&self, _: &App) -> Option<String> {
+        self.0.keys.borrow().clone()
+    }
+
+    fn write_keys(&self, text: String, _: &mut App) {
+        self.0.keys.replace(Some(text));
+        *self.0.keys_written.borrow_mut() += 1;
     }
 
     fn follow(&self, _: Box<dyn Fn(&mut App)>, _: &mut App) -> Subscription {
@@ -317,4 +329,131 @@ fn about_has_the_version_and_the_update(cx: &mut TestAppContext) {
     stage.on_page(|it, _, cx| it.search("update", cx));
     let listed = stage.read(|it, cx| it.listed(cx));
     assert!(listed.iter().any(|it| it.0 == Section::About), "{listed:?}");
+}
+
+/// The file's lines as (key, command).
+fn entries(stage: &Stage) -> Vec<(String, String)> {
+    let text = stage.host.hands.0.keys.borrow().clone();
+    let keys = crate::shortcuts::bindings(text);
+    keys.entries().iter().map(|it| (it.key.clone(), it.command.clone())).collect()
+}
+
+fn entry(key: &str, command: &str) -> (String, String) {
+    (key.to_owned(), command.to_owned())
+}
+
+/// A free key pressed in a row's recorder is written at once, before any of the
+/// window's bindings hears it; Esc leaves it; ⌫ takes it away; Reset brings the
+/// default back.
+#[gpui::test]
+fn a_key_is_recorded_with_a_press(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.show();
+    stage.on_page(|it, _, cx| it.go(Section::Shortcuts, cx));
+    stage.on_page(|it, window, cx| it.begin_recording("tabs.pin", window, cx));
+    // The settings key would put the page away, were it heard.
+    let free = "ctrl-alt-shift-y";
+    stage.cx.simulate_keystrokes(free);
+    stage.cx.run_until_parked();
+    assert_eq!(entries(&stage), [entry("ctrl+alt+shift+y", "tabs.pin")]);
+    assert!(stage.read(|it, _| it.recording.is_none()), "one press");
+
+    // Esc: as it was.
+    stage.on_page(|it, window, cx| it.begin_recording("tabs.pin", window, cx));
+    stage.cx.simulate_keystrokes("escape");
+    stage.cx.run_until_parked();
+    assert_eq!(*stage.host.hands.0.keys_written.borrow(), 1);
+    assert!(stage.read(|it, _| it.recording.is_none()));
+
+    // A key with nothing held is no command's, and it goes on recording.
+    stage.on_page(|it, window, cx| it.begin_recording("tabs.pin", window, cx));
+    stage.cx.simulate_keystrokes("q");
+    stage.cx.run_until_parked();
+    assert!(stage.read(|it, _| it.recording.as_ref().is_some_and(|it| it.refused)));
+    // ⌫: no key. tabs.pin has none by default, so its line simply goes.
+    stage.cx.simulate_keystrokes("backspace");
+    stage.cx.run_until_parked();
+    assert_eq!(entries(&stage), []);
+
+    // The page's own key is the recorder's too: the page stays.
+    stage.on_page(|it, window, cx| it.begin_recording("tabs.pin", window, cx));
+    let settings = if cfg!(target_os = "macos") { "cmd-," } else { "ctrl-," };
+    stage.cx.simulate_keystrokes(settings);
+    stage.cx.run_until_parked();
+    assert_eq!(stage.update(|it, _, _| it.shown_page().map(|it| it.about().id)), Some("settings"));
+    assert!(stage.read(|it, _| it.recording.is_none()));
+    stage.on_page(|it, _, cx| it.answer_clash(crate::shortcuts::Answer::Cancel, cx));
+
+    stage.on_page(|it, _, cx| it.record("tabs.pin", parse("ctrl+alt+shift+y"), cx));
+    stage.on_page(|it, _, cx| it.reset_key("tabs.pin", cx));
+    assert_eq!(entries(&stage), []);
+    stage.cx.update(|window, _| window.refresh());
+    stage.cx.run_until_parked();
+}
+
+fn parse(text: &str) -> overterm_settings::keys::KeyCombo {
+    overterm_settings::keys::KeyCombo::parse(text).unwrap()
+}
+
+/// A command's default key, on this system.
+fn default_of(id: &str) -> overterm_settings::keys::KeyCombo {
+    let keys = crate::shortcuts::bindings(None);
+    keys.default_key(overterm_settings::keybindings::command(id).unwrap()).unwrap()
+}
+
+/// A key another command has is asked about in the row: Cancel writes nothing,
+/// Keep Both binds it beside, Reassign takes it from the other — which keeps
+/// its own default otherwise.
+#[gpui::test]
+fn a_key_another_command_has_is_asked_about(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.show();
+    stage.on_page(|it, _, cx| it.go(Section::Shortcuts, cx));
+    let new_tab = default_of("tabs.new");
+    stage.on_page(|it, _, cx| it.record("tabs.pin", new_tab.clone(), cx));
+    let clash = stage.read(|it, _| it.clash.clone()).expect("asked");
+    assert_eq!(clash.holders, ["tabs.new"]);
+    assert!(entries(&stage).is_empty(), "nothing written while it asks");
+    stage.cx.update(|window, _| window.refresh());
+    stage.cx.run_until_parked();
+
+    stage.on_page(|it, _, cx| it.answer_clash(crate::shortcuts::Answer::Cancel, cx));
+    assert!(entries(&stage).is_empty());
+    assert!(stage.read(|it, _| it.clash.is_none()));
+
+    stage.on_page(|it, _, cx| it.record("tabs.pin", new_tab.clone(), cx));
+    stage.on_page(|it, _, cx| it.answer_clash(crate::shortcuts::Answer::KeepBoth, cx));
+    assert_eq!(entries(&stage), [entry(&new_tab.text(), "tabs.pin")]);
+    // Both on it now: said in the row.
+    let text = stage.host.hands.0.keys.borrow().clone();
+    let keys = crate::shortcuts::bindings(text);
+    let pin = overterm_settings::keybindings::command("tabs.pin").unwrap();
+    assert_eq!(keys.conflicts(pin).iter().map(|it| it.id).collect::<Vec<_>>(), ["tabs.new"]);
+
+    stage.on_page(|it, _, cx| it.reset_all_keys(cx));
+    stage.on_page(|it, _, cx| it.record("tabs.pin", new_tab.clone(), cx));
+    stage.on_page(|it, _, cx| it.answer_clash(crate::shortcuts::Answer::Reassign, cx));
+    assert_eq!(
+        entries(&stage),
+        [entry(&new_tab.text(), "tabs.pin"), entry(&new_tab.text(), "-tabs.new")]
+    );
+}
+
+#[test]
+fn a_press_is_taken_as_the_recorder_takes_it() {
+    use crate::shortcuts::{Pressed, pressed};
+    fn of(text: &'static str) -> Pressed {
+        pressed(&gpui::Keystroke::parse(text).map_err(|it| it.to_string()).unwrap())
+    }
+    assert_eq!(of("escape"), Pressed::Cancel);
+    assert_eq!(of("backspace"), Pressed::Clear);
+    assert_eq!(of("delete"), Pressed::Clear);
+    assert_eq!(of("q"), Pressed::Refused);
+    assert_eq!(of("shift-q"), Pressed::Refused);
+    assert_eq!(of("cmd-shift-d"), Pressed::Key(parse("cmd+shift+d")));
+    assert_eq!(of("ctrl-alt-left"), Pressed::Key(parse("ctrl+alt+left")));
+    assert_eq!(of("f5"), Pressed::Key(parse("f5")));
+    assert_eq!(of("cmd-escape"), Pressed::Key(parse("cmd+escape")));
+    assert_eq!(crate::shortcuts::clash_text("⌘T", &["New Tab"]), "⌘T is already New Tab");
+    assert_eq!(crate::shortcuts::clash_text("⌘T", &["A", "B", "C"]), "⌘T is already A, B and C");
 }

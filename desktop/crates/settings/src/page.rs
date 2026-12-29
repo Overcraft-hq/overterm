@@ -10,8 +10,7 @@ use gpui::{
     prelude::*, px,
 };
 use overterm_field::{Field, FieldColors, FieldEvent, here};
-use overterm_settings::keybindings::{COMMANDS, Command, GROUPS, System};
-use overterm_settings::keys::{KeyCombo, KeySequence};
+use overterm_settings::keybindings::{COMMANDS, Command};
 use overterm_settings::schema::{Choice, Section, Spec, spec};
 use overterm_settings::search::{SearchIndex, SearchResults, SpecGroup};
 use overterm_settings::value::Value;
@@ -19,6 +18,7 @@ use overterm_window::{ChromeTheme, Workspace};
 
 use crate::gallery::Gallery;
 use crate::rows::{self, Control};
+use crate::shortcuts::{Clash, Recording};
 use crate::{File, Hands};
 
 const LIST: f32 = 220.0;
@@ -40,21 +40,16 @@ pub struct SettingsPage {
     is_shown: bool,
     following: Option<Subscription>,
     body: ScrollHandle,
+    /// The command whose key is being recorded.
+    pub(crate) recording: Option<Recording>,
+    /// A key recorded that another command has, asked about.
+    pub(crate) clash: Option<Clash>,
 }
 
 impl Focusable for SettingsPage {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.search.focus_handle(cx)
     }
-}
-
-/// A key as the page says it, on this system.
-pub(crate) fn key_words(command: &Command) -> Option<String> {
-    let key = command.key_on(System::current())?;
-    let words = KeyCombo::parse(key)
-        .map(|it| it.display())
-        .or_else(|| KeySequence::parse(key).map(|it| it.display()));
-    Some(words.unwrap_or_else(|| key.to_owned()))
 }
 
 impl SettingsPage {
@@ -101,6 +96,8 @@ impl SettingsPage {
             is_shown: false,
             following: None,
             body: ScrollHandle::new(),
+            recording: None,
+            clash: None,
         };
         this.apply(&theme, cx);
         this
@@ -134,6 +131,7 @@ impl SettingsPage {
             }
         } else {
             (self.following, self.editing, self.open_choice) = (None, None, None);
+            (self.recording, self.clash) = (None, None);
         }
         cx.notify();
     }
@@ -158,6 +156,7 @@ impl SettingsPage {
 
     pub fn go(&mut self, section: Section, cx: &mut Context<Self>) {
         (self.section, self.open_choice, self.editing, self.problem) = (section, None, None, None);
+        (self.recording, self.clash) = (None, None);
         self.body.scroll_to_item(0);
         if section == Section::Themes && self.is_shown {
             self.read_themes(cx);
@@ -360,7 +359,7 @@ impl SettingsPage {
         div().text_size(px(11.0)).text_color(self.theme.text3).child(words.into())
     }
 
-    fn button(
+    pub(crate) fn button(
         &self,
         id: impl Into<gpui::ElementId>,
         words: impl Into<SharedString>,
@@ -641,43 +640,6 @@ impl SettingsPage {
             .children(rows)
     }
 
-    fn shortcuts(&self, commands: &[&'static Command], cx: &Context<Self>) -> Div {
-        let theme = self.theme;
-        let groups = GROUPS.iter().filter_map(|group| {
-            let rows: Vec<_> = commands
-                .iter()
-                .filter(|it| it.group == *group)
-                .map(|command| {
-                    let key = key_words(command).unwrap_or_else(|| "—".to_owned());
-                    div()
-                        .flex()
-                        .gap(px(10.0))
-                        .py(px(4.0))
-                        .border_b_1()
-                        .border_color(theme.border)
-                        .child(div().flex_1().child(command.title))
-                        .child(div().text_color(theme.text2).child(key))
-                })
-                .collect();
-            (!rows.is_empty()).then(|| {
-                let title = div().pt(px(10.0)).pb(px(4.0)).text_size(px(11.0));
-                let title = title.text_color(theme.text2).font_weight(FontWeight::SEMIBOLD);
-                div().flex().flex_col().child(title.child(group.to_uppercase())).children(rows)
-            })
-        });
-        let open = self
-            .button("keybindings.json", "Open keybindings.json")
-            .on_click(cx.listener(|this, _, window, cx| this.open(File::Keys, window, cx)));
-        let note = div()
-            .flex()
-            .items_center()
-            .gap(px(10.0))
-            .pb(px(6.0))
-            .child(self.small("The keys as they ship; yours are changed in keybindings.json."))
-            .child(open);
-        div().flex().flex_col().child(note).children(groups)
-    }
-
     /// The app's version and its update, over About's settings.
     fn about(&self, cx: &Context<Self>) -> Option<Stateful<Div>> {
         let part = self.hands.about(cx)?;
@@ -764,7 +726,7 @@ impl SettingsPage {
 }
 
 /// An element's name by what it is for and the setting's key.
-fn named(what: &str, key: &str) -> gpui::ElementId {
+pub(crate) fn named(what: &str, key: &str) -> gpui::ElementId {
     gpui::ElementId::Name(format!("{what} {key}").into())
 }
 

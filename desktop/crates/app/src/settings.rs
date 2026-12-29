@@ -57,6 +57,8 @@ struct Now {
     /// What the person has to be asked about.
     about: About,
     keys: Keys,
+    /// keybindings.json as it was read: what the settings page records keys over.
+    keys_text: Option<String>,
     /// What is wrong with the settings, and with the keys.
     faults: [Option<Fault>; 2],
     /// What holds is the person's word, and not what is so where nothing is known.
@@ -138,13 +140,14 @@ impl Now {
         let mut values: BTreeMap<_, _> = keys().filter_map(value).collect();
         let set = keys().filter(|key| store.is_set(key)).collect();
         values.extend(own);
-        let (keys, keys_fault) = store.files().keys();
+        let (keys, keys_fault, keys_text) = store.files().keys();
         Self {
             values,
             set,
             about: About::of(store),
             faults: [fault, keys_fault],
             keys,
+            keys_text,
             is_known: store.files().is_known(),
             is_unclear: !store.files().unclear().is_empty(),
         }
@@ -310,6 +313,21 @@ impl Settings {
 
     pub fn keys(&self) -> &Keys {
         &self.now.keys
+    }
+
+    /// keybindings.json's text as it was last read; None where there is none.
+    pub fn keys_text(&self) -> Option<&str> {
+        self.now.keys_text.as_deref()
+    }
+
+    /// keybindings.json written whole, as the settings page records a key, then
+    /// read again as any change to it is.
+    pub fn write_keys(&mut self, text: String, cx: &mut Context<Self>) {
+        self.does(cx, move |store| {
+            if let Err(error) = store.files().write_keys(&text) {
+                eprintln!("overterm: {} couldn't be written: {error}", disk::KEYS);
+            }
+        });
     }
 
     /// The file's, or else its default. None: there is none, as for a font, or
@@ -772,10 +790,19 @@ impl overterm_settings_page::Hands for Page {
         self.themes.clone()
     }
 
+    fn keys_text(&self, cx: &App) -> Option<String> {
+        self.settings.read(cx).keys_text().map(str::to_owned)
+    }
+
+    fn write_keys(&self, text: String, cx: &mut App) {
+        self.settings.update(cx, |it, cx| it.write_keys(text, cx));
+    }
+
     fn follow(&self, changed: Box<dyn Fn(&mut App)>, cx: &mut App) -> gpui::Subscription {
         let changed = std::rc::Rc::new(changed);
         let again = changed.clone();
-        let settings = cx.subscribe(&self.settings, move |_, _: &Changed, cx| changed(cx));
+        // Anything another value holds for, the keys' file too.
+        let settings = cx.observe(&self.settings, move |_, cx| changed(cx));
         let updates = cx.observe(&self.updates, move |_, cx| again(cx));
         gpui::Subscription::join(settings, updates)
     }

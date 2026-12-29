@@ -4,6 +4,8 @@
 
 use std::fmt;
 
+use crate::keybindings::System;
+
 /// One key and the modifiers held with it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct KeyCombo {
@@ -91,6 +93,36 @@ impl KeyCombo {
     /// As menus show it: ⌃⌥⇧⌘ and the key.
     pub fn display(&self) -> String {
         format!("{}{}", self.modifiers_display(), display_name(&self.key))
+    }
+
+    /// As `system` writes it: ⌃⌥⇧⌘ on the Mac, `Ctrl+Shift+T` on Linux, with
+    /// the Windows key `Win+` on Windows and `Super+` on Linux.
+    pub fn display_on(&self, system: System) -> String {
+        let command = match system {
+            System::Mac => return self.display(),
+            System::Windows => "Win+",
+            System::Linux => "Super+",
+        };
+        let name = match self.key.as_str() {
+            "enter" => "Enter",
+            "tab" => "Tab",
+            "space" => "Space",
+            "escape" => "Esc",
+            "backspace" => "Backspace",
+            "delete" => "Delete",
+            "up" => "Up",
+            "down" => "Down",
+            "left" => "Left",
+            "right" => "Right",
+            "home" => "Home",
+            "end" => "End",
+            "pageup" => "PageUp",
+            "pagedown" => "PageDown",
+            other => {
+                return self.prefix(["Ctrl+", "Alt+", "Shift+", command]) + &other.to_uppercase();
+            }
+        };
+        self.prefix(["Ctrl+", "Alt+", "Shift+", command]) + name
     }
 
     /// The modifiers alone, as menus show them: ⌃⌥⇧⌘.
@@ -206,6 +238,11 @@ impl KeySequence {
         format!("{} {}", self.first.display(), self.second.display())
     }
 
+    /// As `system` writes it ([`KeyCombo::display_on`]).
+    pub fn display_on(&self, system: System) -> String {
+        format!("{} {}", self.first.display_on(system), self.second.display_on(system))
+    }
+
     /// Why it can't be bound whatever else is; `None` when it can. The first
     /// key is taken from the terminal, so it has ⌘, ⌃ or ⌥ (or is an F key);
     /// Esc is how a held one is given up.
@@ -218,5 +255,22 @@ impl KeySequence {
             return Some("Esc gives a held key up, so it can't be the second");
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_key_is_written_as_its_system_writes_it() {
+        let said = |text: &str, system| KeyCombo::parse(text).unwrap().display_on(system);
+        assert_eq!(said("ctrl+shift+t", System::Mac), "⌃⇧T");
+        assert_eq!(said("ctrl+shift+t", System::Linux), "Ctrl+Shift+T");
+        assert_eq!(said("cmd+alt+enter", System::Windows), "Alt+Win+Enter");
+        assert_eq!(said("cmd+up", System::Linux), "Super+Up");
+        assert_eq!(said("f5", System::Linux), "F5");
+        let two = KeySequence::parse("ctrl+k ctrl+0").unwrap();
+        assert_eq!(two.display_on(System::Windows), "Ctrl+K Ctrl+0");
     }
 }
