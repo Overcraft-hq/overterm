@@ -267,6 +267,10 @@ impl Shown {
         let Some(terminal) = workspace.front_terminal() else {
             return self.tell("There is no terminal in front.".into(), window, cx);
         };
+        if workspace.front_has_secrets() {
+            let why = "Not put in the note: this pane printed Terraform’s secrets.";
+            return self.tell(why.into(), window, cx);
+        }
         let Some((ran, text)) = terminal.read(cx).last_output() else {
             let why = "No command that ended is known here: the shell tells of none, or its output is gone.";
             return self.tell(why.into(), window, cx);

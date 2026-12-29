@@ -109,7 +109,7 @@ impl Workspace {
             Does::Copy => terminal.update(cx, |it, cx| it.copy(cx)),
             Does::CopyFenced => self.copy(fenced(&text), cx),
             Does::Keep => {
-                let Some(pane) = self.panes.get(&id) else { return };
+                let Some(pane) = self.panes.get(&id).filter(|it| !it.has_secrets()) else { return };
                 // What an agent shows came from no command of the person's.
                 let ran = terminal.read(cx).selected_of().filter(|_| pane.agent().is_none());
                 let (command, folder) = (ran.map(|it| it.line), pane.directory.clone());
@@ -144,7 +144,9 @@ impl Workspace {
                 })
         };
         let ask = part("ask an agent", crate::card::with_key("Ask an Agent", key), Does::Ask);
-        let keep = it.panels.iter().find_map(|it| it.takes_text(cx));
+        // What Terraform keeps secret is kept in no file.
+        let may_keep = it.panes.get(&id).is_some_and(|it| !it.has_secrets());
+        let keep = it.panels.iter().filter(|_| may_keep).find_map(|it| it.takes_text(cx));
         let keep = keep.map(|words| part("keep it", words.into(), Does::Keep));
         let strip = div()
             .flex()

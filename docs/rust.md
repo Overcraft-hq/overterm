@@ -3294,7 +3294,8 @@ temporary folder. No test and no measurement opens a person's vault.
   for that. Note for This Branch makes it, by `notes.branchTemplate`, and opens
   it. A terminal's last output, or what is selected in it, goes to the end of
   today's note under its command and folder, every token of a known shape masked,
-  for a vault may be synced. The strip over a selection asks the panels
+  for a vault may be synced. Nothing goes there from a pane in which Terraform printed
+  what it keeps secret (`Pane::has_secrets`): no rule tells that from other words. The strip over a selection asks the panels
   (`Panel::takes_text`), and names no command where an agent is what runs. Which
   branch it is, git is asked at the press (`checkout.rs`), as for the
   agents' tool, so both name the same note.
