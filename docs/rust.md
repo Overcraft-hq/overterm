@@ -4250,6 +4250,13 @@ cluster, kind and namespaces it looks at.
   checkout's panel, eight of them, followed only while the panel shows (`rail/rows`). A press
   opens the page's Overview, which has the rest. *Not as in Swift*: nothing of a checkout that
   isn't bound, for no cluster is asked anything because a sidebar is open.
+- **What is checked out is followed until it has got there**: beside each that deploys the
+  checkout's manifests and hasn't applied its commit, Follow until `<commit>` asks for that
+  object alone every ten seconds, for half an hour (`lands`, `follows`). The tab it began in is
+  marked once what is applied is the commit or was made from it, or once it was tried and
+  failed. The checkout's git says which is in which, and nothing is fetched. It takes one of
+  the places that rollouts are followed in (`kubernetes.backgroundWatches`). Not offered where
+  the object doesn't name a commit itself: a chart, or an OCI artifact.
 - **What a checkout deploys is watched while nobody looks** (`watches`, its rules
   `kube-gitops`' `watching`): the one thing that is read of a cluster with no page or panel on
   screen. Only what a person bound, only while a tab of the checkout is open, and only with

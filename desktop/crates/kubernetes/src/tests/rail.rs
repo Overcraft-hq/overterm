@@ -17,6 +17,7 @@ use super::*;
 use crate::page::Shows;
 use crate::rail::KUBERNETES_RAIL;
 use crate::rail::reading::ask;
+use overterm_agents::attention::Mark;
 
 const CART: &str =
     "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: cart\n  namespace: shop\n";
@@ -413,6 +414,49 @@ fn whether_this_branch_has_got_there_is_asked_of_git_alone(cx: &mut TestAppConte
             Source::Range { base: first, head: "HEAD".into() },
         ]
     );
+}
+
+/// Whoever pushed is told when it is there, and whoever looks at something else sees the tab.
+#[gpui::test]
+fn what_is_checked_out_is_followed_until_it_is_applied(cx: &mut TestAppContext) {
+    let Some((mut stage, checkout)) = Stage::railed(&[("k8s/cart.yaml", CART)], cx) else { return };
+    checkout.git(&stage, &["checkout", "-q", "-B", "main"]);
+    let first = checkout.commits(&stage, "k8s/one.yaml");
+    let own = checkout.commits(&stage, "k8s/two.yaml");
+    let processes = checkout.processes.clone();
+    stage.clusters.update(&mut stage.cx, |it, _| it.processes = Some(processes));
+    applies(&stage.fake, &first, &first, "");
+    cart(&stage.fake);
+    stage.binds("fake-dev", "shop", &checkout);
+    stage.until("it can be waited for", |it| {
+        it.cx.executor().advance_clock(Duration::from_secs(10));
+        it.cx.debug_bounds("await commit").is_some()
+    });
+    let follows = |it: &Stage| it.clusters.read_with(&it.cx, |it, _| it.is_following());
+    stage.press("await commit");
+    assert!(follows(&stage));
+    // Pressed again, nobody asks any more.
+    stage.press("await commit");
+    assert!(!follows(&stage));
+    stage.press("await commit");
+    let asked = stage.asked(SHOP);
+    // It goes on while the panel is put away, and somebody looks at something else.
+    stage.turns_sidebar();
+    stage.toggle();
+    stage.until("it is asked again", |it| {
+        it.cx.executor().advance_clock(Duration::from_secs(10));
+        it.asked(SHOP) >= asked + 2
+    });
+    assert!(follows(&stage) && stage.marked().is_none());
+    applies(&stage.fake, &own, &own, "");
+    stage.until("it is there", |it| {
+        it.cx.executor().advance_clock(Duration::from_secs(10));
+        it.marked().is_some()
+    });
+    let words = format!("Kustomization shop has applied {} — fake-dev · flux-system", &own[..7]);
+    assert_eq!(stage.marked().unwrap(), (Mark::Done, words));
+    assert!(!follows(&stage));
+    assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
 }
 
 /// What a clone hasn't got is missing: the server isn't asked for it.

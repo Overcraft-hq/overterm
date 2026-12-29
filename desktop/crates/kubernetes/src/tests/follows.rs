@@ -38,7 +38,7 @@ impl Stage {
     }
 
     /// What the tab says, and how it is marked.
-    fn marked(&mut self) -> Option<(Mark, String)> {
+    pub fn marked(&mut self) -> Option<(Mark, String)> {
         let window = self.window;
         let read = window.read_with(&self.cx, |it, _| {
             let attention = it.attention(it.tabs().selected_id()?)?;
@@ -91,7 +91,7 @@ fn it_is_stopped_and_only_some_are_followed(cx: &mut TestAppContext) {
     stage.follows();
     let other = Place { name: "till".into(), ..web() };
     stage.update(|it, _, cx| it.toggle_follow(&other, cx));
-    assert!(stage.says().starts_with("1 rollout is followed"), "{}", stage.says());
+    assert!(stage.says().starts_with("1 is followed"), "{}", stage.says());
     stage.update(|it, _, cx| it.toggle_follow(&web(), cx));
     assert!(!stage.is_followed());
     let pod = Place::new(Kind::pods(), "Pod", Some("shop"), "cart-7f9");

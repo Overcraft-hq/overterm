@@ -78,11 +78,11 @@ pub fn answer(images: &[Tagged], checkout: &Checkout, stands: &Stands, run: &Run
         let missing = match found(run(it.commit.verify())) {
             Found::One(commit) => {
                 let trunk = trunk(checkout, run);
-                let (words, differs) = held("deployed", &commit, trunk.as_ref(), stands, run);
+                let held = held("deployed", &commit, trunk.as_ref(), stands, run);
                 return Deployed {
-                    words,
+                    words: held.words,
                     source: it.source(),
-                    differs_from: differs.then_some(commit),
+                    differs_from: held.differs.then_some(commit),
                     is_of_last_fetch: trunk.is_some(),
                 };
             }

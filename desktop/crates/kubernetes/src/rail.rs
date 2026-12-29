@@ -187,6 +187,8 @@ pub struct Rail {
     pub deploys: Deploys,
     pub reaches: Reaches,
     reviews: Option<Reviews>,
+    /// Why what was pressed isn't done.
+    says: Option<String>,
     pub form: Option<Form>,
     /// The line that the keyboard stands on.
     keyed: Option<view::Name>,
@@ -249,6 +251,7 @@ impl Rail {
             deploys: Deploys::default(),
             reaches: Reaches::default(),
             reviews: None,
+            says: None,
             form: None,
             keyed: None,
             round: 0,

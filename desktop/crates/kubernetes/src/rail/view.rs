@@ -234,10 +234,12 @@ impl Rail {
             let first = reached.first().map(|it| format!(", {}", it.0)).unwrap_or_default();
             let spoken = format!("{}, {}, {}{first}", it.name, it.word, it.whys);
             let line = self.line(Name::Deploys(it.name.clone()), spoken, body, cx);
-            [Some(line), self.reviewed(it, cx)]
+            [Some(line), self.buttons_of(it, cx)]
         };
         let mut drawn: Vec<_> = lines.iter().flat_map(|it| line(it, cx)).flatten().collect();
-        drawn.extend(self.passes_over().map(|it| self.quiet(it)));
+        drawn.extend(
+            self.says.clone().into_iter().chain(self.passes_over()).map(|it| self.quiet(it)),
+        );
         drawn
     }
 
@@ -269,31 +271,44 @@ impl Rail {
         drawn
     }
 
-    /// What of the checkout can be read as a review, under the one it is about.
-    fn reviewed(
+    /// Under the one they are about: what of the checkout can be read as a review, and that
+    /// it is told once what is checked out has got there.
+    fn buttons_of(
         &self,
         of: &overterm_kube_gitops::checkout::deploys::Line,
         cx: &mut Cx<Self>,
     ) -> Option<AnyElement> {
-        self.reviews.as_ref()?;
         let answer = self.reaches.of(&of.name)?.clone();
-        let changed = answer.changed.filter(|it| !it.files.is_empty()).map(|it| {
-            let words = it.to_string();
-            let why = format!("Review these files, from where this branch left {}", it.against);
-            let source = Source::Paths {
-                base: it.base.to_string(),
-                head: it.head.to_string(),
-                paths: it.files,
+        let awaits = self.awaits(of, &answer, cx).map(|(words, is_awaited)| {
+            let does = {
+                let of = of.clone();
+                move |this: &mut Self, _: &mut Window, cx: &mut Cx<Self>| this.toggle_await(&of, cx)
             };
-            ("review changed", words, why, source)
+            let why = match is_awaited {
+                true => "This tab isn't marked any more when it is there",
+                false => "This tab is marked once it has applied what is checked out, or failed",
+            };
+            self.pressed("await commit", &words, false, does, cx).tooltip(tip(why, &self.theme))
         });
-        let differs = answer.differs_from.map(|it| {
+        let has_reviews = self.reviews.is_some();
+        let changed =
+            answer.changed.filter(|_| has_reviews).filter(|it| !it.files.is_empty()).map(|it| {
+                let words = it.to_string();
+                let why = format!("Review these files, from where this branch left {}", it.against);
+                let source = Source::Paths {
+                    base: it.base.to_string(),
+                    head: it.head.to_string(),
+                    paths: it.files,
+                };
+                ("review changed", words, why, source)
+            });
+        let differs = answer.differs_from.filter(|_| has_reviews).map(|it| {
             let why = "Review what is checked out and isn't in the manifests' commit";
             let source = Source::Range { base: it.to_string(), head: "HEAD".into() };
             ("review deployed", "Diff Deployed…Current".to_owned(), why.to_owned(), source)
         });
         let both: Vec<_> = changed.into_iter().chain(differs).collect();
-        if both.is_empty() {
+        if both.is_empty() && awaits.is_none() {
             return None;
         }
         let row = div().id(SharedString::from(format!("reviews of {}", of.name)));
@@ -304,7 +319,7 @@ impl Rail {
             };
             self.pressed(name, words, false, does, cx).tooltip(tip(why, &self.theme))
         });
-        Some(row.children(buttons).into_any_element())
+        Some(row.children(buttons).children(awaits).into_any_element())
     }
 
     /// Nothing is bound: what is offered, and why nothing is.

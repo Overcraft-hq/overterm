@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 131 · there otherwise 19 · missing 50 · not yet 8 · left out 3 · dropped 10
+Lines: there 133 · there otherwise 20 · missing 48 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -63,7 +63,8 @@ opens a terminal is tried there only up to the line that it runs.
 | `kubernetesCheckout` | 52 | there | the panel: bound by a press or the form, kept in the support folder, nothing written into the repository, read only while it shows | `rail::a_press_binds_it_and_shows_how_it_is`, `rail::a_person_types_what_it_is_bound_to`, `rail::it_reads_only_while_it_is_on_screen`, `kube-gitops src/binding.rs::it_is_kept_without_what_says_nothing`, `kube-gitops src/binding.rs::only_what_is_plain_is_offered` |
 |  |  | there otherwise | what the files name is offered | by the files that git has, not by walking the folder: `kube-gitops src/binding.rs::only_what_is_plain_is_offered` |
 |  |  | there otherwise | a pod pressed in the panel | opens on the page, where Swift shows it in the right-hand slot: `rail::what_is_pressed_opens_on_the_page` |
-|  |  | missing | the namespace's warnings under the panel, before and after it is bound | only the workloads, pods and what deploys them are read |
+|  |  | there | the namespace's warnings under the panel, once it is bound | `rail::what_warned_in_the_namespace_is_under_what_is_bound` |
+|  |  | there otherwise | the warnings of where the page points, before it is bound | no cluster is asked anything for a checkout that nobody bound: `rail::a_press_binds_it_and_shows_how_it_is` |
 |  |  | there | which commit runs, by the image's tag, with Diff Deployed…Current | `kube-gitops tests/reach.rs::which_commit_runs_is_told_by_an_images_tag`, `rail::which_commit_runs_is_said_and_can_be_reviewed` |
 |  |  | missing | Look Up: the commit by the image's revision label, or by the bound release's appVersion | a tag that names no commit has none |
 |  |  | there otherwise | agents' tools begin at the checkout's binding | the tools take a binding (`kube-agents src/tests.rs::a_checkouts_binding_comes_before_what_is_selected`); the app doesn't give it to them yet |
@@ -79,7 +80,7 @@ opens a terminal is tried there only up to the line that it runs.
 | `kubernetesDocker` | 24 | missing | Run Locally and Scan | nothing of the page leads to Docker's |
 | `kubernetesFieldSelector` | 10 | there | `field:`, `node:` and `age:` | `kube-rows src/selectors.rs::fields_are_asked_of_the_server_as_typed`, `kube-rows src/selectors.rs::both_are_read_from_one_filter`, `kube-rows tests/following.rs::a_filter_by_age_lets_rows_go_as_they_grow_old` |
 | `kubernetesFollow` | 22 | there | a rollout followed to its end, told on the tab it began in, after a restart, a scale or a resume too | `follows::a_rollout_is_followed_to_its_end`, `follows::one_that_goes_or_cant_be_read_is_said`, `follows::it_is_stopped_and_only_some_are_followed`, `changing::what_a_change_rolls_out_is_followed` |
-|  |  | missing | a GitOps object followed until it has applied HEAD | the reach line says where it stands, and is read again as the rail is |
+|  |  | there | a GitOps object followed until it has applied HEAD | `rail::what_is_checked_out_is_followed_until_it_is_applied`, `kube-gitops tests/reach.rs::an_object_is_waited_for_until_it_has_the_commit` |
 | `kubernetesForwardSet` | 24 | missing | a checkout's set of forwards, on free ports where another worktree has them; an API variable, a database's address | forwards are each on their own |
 | `kubernetesForwards` | 57 | there | the sheet with a target's ports and a free one here, asked first, 127.0.0.1 alone, the pod behind a Service, started again on the new pod, given up, the list, stop, remove, kept for the next run and never started by it | `forwards::a_port_is_chosen_and_forwarded`, `forwards::what_cant_be_the_near_end_says_why`, `kube src/ways/forward/tests.rs::a_service_leads_to_one_of_its_pods`, `forwards::one_that_ends_is_started_again_and_given_up`, `forwards::one_whose_pod_is_gone_stops`, `forwards::the_section_lists_and_stops_them`, `forwards::after_a_restart_they_are_listed_and_not_started`, `forwards::one_that_was_removed_isnt_there_again`, `kube src/ways/forward/tests.rs::it_is_told_one_pod_and_this_computer_alone` |
 |  |  | there otherwise | whether one may is asked by `kubectl auth can-i` as the row is picked | by an access review, once it is wanted: `forwards::who_may_not_is_told_so` |
