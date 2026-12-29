@@ -1,0 +1,323 @@
+//! Repositories of the tests' own, in an isolated run's home: never a person's.
+//! A push goes to a bare repository beside them, never a server.
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use gpui::{Entity, TestAppContext, VisualTestContext, WeakEntity, px, size};
+use overterm_git::state::InProgress;
+use overterm_platform::process::Processes;
+use overterm_platform::process::warden::Guard;
+use overterm_platform::watch::{Change, Item};
+use overterm_platform::{App, Folder, Platform};
+use overterm_window::{ChromeTheme, Tone};
+
+use crate::panel::{OvergitPanel, counts};
+use crate::read::{Reader, Work};
+use crate::section::{Row, Section};
+
+const APP: App = App { id: "overterm.test.overgit", name: "Test", folder: "test-overgit" };
+
+/// A repository, `shop`, on `main`: two commits, a branch `fix` merged back
+/// in, and a branch `idea` left where it is.
+struct Home {
+    platform: Platform,
+    processes: Processes,
+}
+
+impl Home {
+    fn new() -> Self {
+        let platform = Platform::isolated(APP).unwrap();
+        let processes = Processes::new(Guard::Nobody).unwrap();
+        let it = Self { platform, processes };
+        it.write("shop/README.md", "# Shop\n");
+        it.git(&["init", "--quiet", "--initial-branch=main"]);
+        it.git(&["config", "user.name", "Test"]);
+        it.git(&["config", "user.email", "test@example.com"]);
+        it.git(&["add", "--all"]);
+        it.git(&["commit", "--quiet", "--message=one"]);
+        it.git(&["checkout", "--quiet", "-b", "fix"]);
+        it.write("shop/fix.txt", "fixed\n");
+        it.git(&["add", "--all"]);
+        it.git(&["commit", "--quiet", "--message=the fix"]);
+        it.git(&["checkout", "--quiet", "main"]);
+        it.write("shop/main.txt", "main\n");
+        it.git(&["add", "--all"]);
+        it.git(&["commit", "--quiet", "--message=two"]);
+        it.git(&["merge", "--quiet", "--no-edit", "--no-ff", "fix"]);
+        it.git(&["branch", "idea"]);
+        it
+    }
+
+    fn path(&self, path: &str) -> PathBuf {
+        self.platform.folders().path(Folder::Home).join(path)
+    }
+
+    fn shop(&self) -> PathBuf {
+        self.path("shop")
+    }
+
+    fn write(&self, path: &str, text: &str) {
+        let path = self.path(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    fn git_in(&self, folder: &str, arguments: &[&str]) -> String {
+        let home = self.platform.folders().path(Folder::Home);
+        let folder = self.path(folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let ended = Command::new("git")
+            .args(arguments)
+            .current_dir(folder)
+            .env("GIT_CONFIG_GLOBAL", home.join("no-config"))
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("HOME", home)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&ended.stderr);
+        assert!(ended.status.success(), "git {arguments:?}: {said}");
+        String::from_utf8_lossy(&ended.stdout).into_owned()
+    }
+
+    fn git(&self, arguments: &[&str]) -> String {
+        self.git_in("shop", arguments)
+    }
+
+    fn reader(&self) -> Reader {
+        Reader::new(&self.processes, &self.platform.environment()).expect("git")
+    }
+}
+
+struct Stage<'a> {
+    panel: Entity<OvergitPanel>,
+    home: Home,
+    cx: &'a mut VisualTestContext,
+}
+
+fn open(cx: &mut TestAppContext) -> Stage<'_> {
+    cx.executor().allow_parking();
+    let home = Home::new();
+    let (reader, platform) = (Some(home.reader()), home.platform.clone());
+    let open: BTreeSet<Section> = Section::OPEN.into_iter().collect();
+    let (panel, cx) = cx.add_window_view(|window, cx| {
+        let mut panel =
+            OvergitPanel::new(reader, platform, WeakEntity::new_invalid(), open, window, cx);
+        let theme = ChromeTheme::of(Tone(0.086, 0.09, 0.102), Tone(0.922, 0.922, 0.941));
+        panel.apply(&theme, cx);
+        panel
+    });
+    cx.simulate_resize(size(px(320.0), px(800.0)));
+    let shop = home.shop();
+    panel.update_in(cx, |it, window, cx| {
+        window.focus(&it.focus, cx);
+        it.look_at(Some(shop), cx);
+    });
+    Stage { panel, home, cx }
+}
+
+impl Stage<'_> {
+    fn until(&mut self, what: &str, mut is_so: impl FnMut(&OvergitPanel) -> bool) {
+        let begun = Instant::now();
+        loop {
+            self.cx.run_until_parked();
+            if self.panel.read_with(self.cx, |it, _| is_so(it)) {
+                return;
+            }
+            let failed = self.read(|it| it.failed.clone());
+            assert!(begun.elapsed() < Duration::from_secs(30), "in vain: {what} ({failed:?})");
+            std::thread::sleep(Duration::from_millis(10));
+            self.cx.executor().advance_clock(Duration::from_millis(100));
+        }
+    }
+
+    fn read<R>(&mut self, read: impl FnOnce(&OvergitPanel) -> R) -> R {
+        self.panel.read_with(self.cx, |it, _| read(it))
+    }
+
+    fn show(&mut self) {
+        self.panel.update(self.cx, |it, cx| it.set_shown(true, cx));
+        self.until("its history", |it| it.history().is_some() && !it.branches().is_empty());
+    }
+
+    fn work(&mut self, work: Work) {
+        self.panel.update(self.cx, |it, cx| it.work(work, cx));
+        self.until("the work done", |it| !it.is_doing());
+    }
+
+    fn branch(&mut self) -> Option<String> {
+        self.read(|it| it.current_branch().map(str::to_owned))
+    }
+}
+
+#[gpui::test]
+fn nothing_is_read_off_screen_and_a_closed_section_never(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    stage.cx.run_until_parked();
+    assert!(stage.read(|it| it.read_log.is_empty() && it.overview.is_none()));
+    stage.show();
+    assert_eq!(
+        stage.read(|it| it.read_log.clone()),
+        [Section::Commits, Section::Branches, Section::Worktrees]
+    );
+    // Closed sections say only their headers.
+    let stashes =
+        stage.read(|it| it.rows.iter().filter(|r| **r == Row::Header(Section::Stashes)).count());
+    assert_eq!(stashes, 1);
+    assert!(stage.read(|it| it.sections.stashes.is_none()));
+    // Opened, it is read then.
+    stage.home.write("shop/README.md", "# Shop\n\nwip\n");
+    stage.home.git(&["stash", "push", "--quiet", "--message=wip"]);
+    stage.panel.update(stage.cx, |it, cx| it.toggle(Section::Stashes, cx));
+    stage.until("the stash", |it| matches!(&it.sections.stashes, Some(Ok(s)) if s.len() == 1));
+    // Off screen, a change in git's folders reads nothing.
+    stage.panel.update(stage.cx, |it, cx| it.set_shown(false, cx));
+    let before = stage.read(|it| it.read_log.len());
+    stage.home.git(&["branch", "later"]);
+    for _ in 0..10 {
+        std::thread::sleep(Duration::from_millis(100));
+        stage.cx.executor().advance_clock(Duration::from_millis(500));
+        stage.cx.run_until_parked();
+    }
+    assert_eq!(stage.read(|it| it.read_log.len()), before);
+}
+
+#[gpui::test]
+fn the_history_is_a_graph_and_a_commit_opens(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    stage.show();
+    let (subjects, lanes, merge_lanes) = stage.read(|it| {
+        let history = it.history().unwrap();
+        let subjects: Vec<String> = history.commits.iter().map(|c| c.subject.clone()).collect();
+        (subjects, history.lanes, history.graph[0].outgoing.clone())
+    });
+    assert_eq!(subjects[0], "Merge branch 'fix'");
+    assert_eq!(subjects.len(), 4);
+    // The merge goes on into two lanes: main's and the fix's.
+    assert_eq!((lanes, merge_lanes.len()), (2, 2));
+    // The branches: main checked out, fix and idea beside it.
+    let names: Vec<String> =
+        stage.read(|it| it.branches().iter().map(|b| b.name.clone()).collect());
+    assert!(names.contains(&"fix".into()) && names.contains(&"idea".into()), "{names:?}");
+    assert_eq!(stage.branch().as_deref(), Some("main"));
+    // j onto the first commit opens it below the list.
+    stage.cx.simulate_keystrokes("j j");
+    stage.until("its detail", |it| it.detail.is_some());
+    let files = stage.read(|it| it.detail.as_ref().unwrap().files.len());
+    assert_eq!(files, 1, "the merge brings fix.txt");
+    stage.cx.simulate_keystrokes("escape");
+    assert!(stage.read(|it| it.selected.is_none()));
+}
+
+#[gpui::test]
+fn a_branch_checked_out_and_the_panel_follows(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    stage.show();
+    let idea = stage.read(|it| it.branches().iter().find(|b| b.name == "idea").cloned().unwrap());
+    stage.panel.update(stage.cx, |it, cx| it.check_out(&idea, cx));
+    stage.until("on idea", |it| it.current_branch() == Some("idea"));
+    // From outside: a terminal's checkout is heard through git's folders.
+    stage.home.git(&["checkout", "--quiet", "fix"]);
+    stage.until("on fix", |it| it.current_branch() == Some("fix"));
+    // A branch that isn't merged: git refuses, in its own words.
+    stage.home.git(&["checkout", "--quiet", "-b", "loose"]);
+    stage.home.write("shop/loose.txt", "x\n");
+    stage.home.git(&["add", "--all"]);
+    stage.home.git(&["commit", "--quiet", "--message=loose"]);
+    stage.home.git(&["checkout", "--quiet", "main"]);
+    stage.until("on main", |it| it.current_branch() == Some("main"));
+    stage.work(Work::delete_branch("loose"));
+    let failed = stage.read(|it| it.failed.clone()).unwrap_or_default();
+    assert!(failed.contains("not fully merged"), "{failed}");
+}
+
+#[gpui::test]
+fn a_push_to_a_bare_repository_sets_the_upstream(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    stage.home.git_in("remote.git", &["init", "--quiet", "--bare"]);
+    let remote = stage.home.path("remote.git");
+    stage.home.git(&["remote", "add", "origin", remote.to_str().unwrap()]);
+    stage.show();
+    assert!(stage.read(|it| it.overview.clone().flatten().unwrap().tracking.upstream.is_none()));
+    stage.panel.update_in(stage.cx, |it, window, cx| it.push(window, cx));
+    stage.until("its upstream", |it| {
+        it.overview.clone().flatten().and_then(|o| o.tracking.upstream).as_deref()
+            == Some("origin/main")
+    });
+    let pushed = stage.home.git_in("remote.git", &["rev-parse", "main"]);
+    assert_eq!(pushed, stage.home.git(&["rev-parse", "HEAD"]));
+    // Ahead by one, then pushed to its upstream.
+    stage.home.write("shop/more.txt", "more\n");
+    stage.home.git(&["add", "--all"]);
+    stage.home.git(&["commit", "--quiet", "--message=more"]);
+    stage.until("ahead", |it| it.overview.clone().flatten().unwrap().tracking.ahead == 1);
+    stage.panel.update_in(stage.cx, |it, window, cx| it.push(window, cx));
+    stage.until("pushed", |it| {
+        !it.is_doing() && it.overview.clone().flatten().unwrap().tracking.ahead == 0
+    });
+}
+
+#[gpui::test]
+fn a_merge_that_stopped_is_said_and_aborted(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    stage.home.git(&["checkout", "--quiet", "idea"]);
+    stage.home.write("shop/README.md", "# Idea\n");
+    stage.home.git(&["commit", "--quiet", "--all", "--message=idea"]);
+    stage.home.git(&["checkout", "--quiet", "main"]);
+    stage.home.write("shop/README.md", "# Main\n");
+    stage.home.git(&["commit", "--quiet", "--all", "--message=main"]);
+    // It stops on the conflict: git's 1.
+    let home = stage.home.platform.folders().path(Folder::Home).to_owned();
+    let stopped = Command::new("git")
+        .args(["merge", "idea"])
+        .current_dir(stage.home.shop())
+        .env("GIT_CONFIG_GLOBAL", home.join("no-config"))
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("HOME", &home)
+        .output()
+        .unwrap();
+    assert!(!stopped.status.success());
+    stage.show();
+    let stopped = stage.read(|it| it.overview.clone().flatten().unwrap().in_progress);
+    assert_eq!(stopped, Some(InProgress::Merge));
+    stage.work(Work::abort(InProgress::Merge));
+    stage.until("no longer merging", |it| {
+        it.overview.clone().flatten().is_some_and(|o| o.in_progress.is_none())
+    });
+}
+
+#[gpui::test]
+fn a_folder_outside_a_repository_says_so(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    stage.home.write("plain/notes.txt", "x\n");
+    let plain = stage.home.path("plain");
+    stage.panel.update(stage.cx, |it, cx| {
+        it.look_at(Some(plain), cx);
+        it.set_shown(true, cx);
+    });
+    stage.until("read", |it| it.overview.is_some());
+    assert_eq!(stage.read(|it| it.overview.clone()), Some(None));
+}
+
+#[test]
+fn what_in_gits_folders_is_heard() {
+    let item = |path: &str| {
+        Change::Item(Item {
+            path: PathBuf::from(path),
+            is_folder: false,
+            created: false,
+            removed: false,
+            modified: true,
+            renamed: false,
+            metadata: false,
+        })
+    };
+    assert!(counts(&item("/r/.git/refs/heads/main")));
+    assert!(counts(&item("/r/.git/HEAD")));
+    assert!(counts(&item("/r/.git/logs/HEAD")));
+    assert!(!counts(&item("/r/.git/index")));
+    assert!(!counts(&item("/r/.git/index.lock")));
+    assert!(!counts(&item("/r/.git/objects/ab/cdef")));
+}
