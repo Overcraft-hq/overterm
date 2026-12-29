@@ -5,7 +5,7 @@ nine Swift scenarios as they word it. This one says of each part how the Rust ap
 by reading both: a line for what is asked together, and the test that holds it. How the lists
 here are read: [README](README.md).
 
-Lines: there 47 · there otherwise 5 · missing 4 · not yet 1 · left out 0 · dropped 0
+Lines: there 48 · there otherwise 5 · missing 3 · not yet 1 · left out 0 · dropped 0
 
 | Here | Means |
 |---|---|
@@ -57,10 +57,10 @@ in the window uses it.
 | Part (Swift) | Here | What | Where, or why |
 |---|---|---|---|
 | The detail | there | command, where it belongs, what it runs under, ports, open files when asked, its charts | `activity-page src/tests/closer.rs::a_process_says_what_is_around_it`, `activity-page src/tests/closer.rs::a_port_says_who_has_it`, `activity-page src/tests/closer.rs::its_files_are_read_when_asked_for`, `activity-page src/tests/closer.rs::what_it_used_is_drawn` |
-| What leads away from it | there | `g` to its tab, a port to its process, `o` its address in the browser | `activity-page src/tests/verbs.rs::a_process_leads_to_its_tab`, `activity-page src/tests/pills.rs::its_address_opens_at_once` |
+| What leads away from it | there | `g` to its tab, a port to its process | `activity-page src/tests/verbs.rs::a_process_leads_to_its_tab`, `activity-page src/tests/pills.rs::its_address_opens_at_once` |
 |  | there | `r` its program in the file manager and ⌥r its folder; `e` a terminal in its folder; `i` Tab Info; `s` a sample of five seconds in a tab, on a Mac; its open files in a tab, where there is `lsof` | `activity-page src/tests/leading.rs::a_process_leads_to_its_folder_and_its_tab`, `activity-page src/tests/leading.rs::the_systems_own_tools_run_in_a_tab` |
 |  | there | Open as https, Copy Port | lines of a port’s menu |
-|  | missing | `o` in the browser column and ⌥o in the default browser, New API Request to a port | `o` is the default browser’s; the other two are pages of others |
+|  | there | `o` beside its tab as `browser.openLinks` says and ⌥o in the default browser, New API Request to a port; the request is asked for by name where Swift makes a draft | `activity-page src/tests/verbs.rs::a_ports_address_is_opened`, `app src/host/tests/activity.rs::an_address_is_opened_as_set`, `api-page src/tests/manage.rs::a_request_to_a_port_is_named_first` |
 |  | there | Show on the Docker Page, in Kubernetes ▸ Forwards, in Database | `app src/owners.rs::an_owner_leads_to_its_page` |
 | Asking an agent | there | `a`, or the menu: about the process, masked, told less where the agent is another checkout’s | `activity-page src/tests/asking.rs::a_process_is_told_of_in_whole_to_its_checkouts_agents_alone`, `activity src/brief/tests.rs::a_brief_says_where_a_process_runs_and_why`, `activity src/brief/tests.rs::only_the_agents_of_its_checkout_are_told_everything` |
 |  | there | about the list, or the rows chosen in it, as a summary | `activity-page src/tests/asking.rs::a_list_is_told_of_as_a_whole`, `activity src/brief/tests.rs::a_list_is_told_by_what_stands_out` |
@@ -71,7 +71,7 @@ in the window uses it.
 
 | Part (Swift) | Here | What | Where, or why |
 |---|---|---|---|
-| Verbs | there | Stop as its kind asks, Force Quit, a signal, its tree, group and parent; several with one question; each read again before and after the yes | `activity-page src/tests/verbs.rs::everything_is_offered_in_one_order`, `activity-page src/tests/verbs.rs::a_foreground_job_is_interrupted_by_its_pane`, `activity-page src/tests/verbs.rs::several_are_stopped_with_one_question`, `activity-page src/tests/verbs.rs::who_took_its_number_gets_nothing`, `activity src/policy/tests.rs::what_ends_each_with_the_least_harm` |
+| Verbs | there | Stop as its kind asks, Force Quit, a signal, its tree, group and parent; several with one question; each read again before and after the yes | `activity-page src/tests/verbs.rs::everything_is_offered_in_one_order`, `activity-page src/tests/verbs.rs::a_foreground_job_is_interrupted_by_its_pane`, `activity-page src/tests/verbs.rs::several_are_stopped_with_one_question`, `activity-page src/tests/verbs.rs::an_app_is_asked_to_quit`, `activity-page src/tests/verbs.rs::who_took_its_number_gets_nothing`, `activity src/policy/tests.rs::what_ends_each_with_the_least_harm` |
 |  | there | Suspend and Resume, in the background, a lower priority; what is stopped here asked about at the end | `activity-page src/tests/verbs.rs::what_is_suspended_here_is_resumed_here`, `activity-page src/tests/verbs.rs::a_priority_is_lowered`, `activity-page src/tests/errands.rs::the_last_window_asks_about_what_is_stopped` |
 |  | there | Free a port: a process, a launchd job, AirPlay | `activity-page src/tests/verbs.rs::a_port_is_freed_by_its_holder`, `activity-page src/tests/errands.rs::a_launchd_service_is_stopped_by_its_command`, `activity-page src/tests/errands.rs::air_play_is_turned_off_in_the_settings` |
 |  | there otherwise | a terraform that writes | only ever interrupted, here too where it is several levels down: `activity-page src/tests/verbs.rs::a_change_of_terraforms_is_interrupted` |

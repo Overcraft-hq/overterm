@@ -87,14 +87,14 @@ impl Closer {
         self.process.as_ref().map(|it| it.row.id())
     }
 
-    /// Where a browser finds it, if there is one place alone.
-    pub fn url(&self) -> Option<&str> {
+    /// The port that a browser finds, if there is one alone.
+    pub(crate) fn site(&self) -> Option<&PortRow> {
         let mut all = match &self.port {
             Some(port) => std::slice::from_ref(port),
             None => self.process.as_ref().map_or(&[][..], |it| &it.listeners),
         }
         .iter()
-        .filter_map(|it| it.url.as_deref());
+        .filter(|it| it.url.is_some());
         all.next().filter(|_| all.next().is_none())
     }
 }

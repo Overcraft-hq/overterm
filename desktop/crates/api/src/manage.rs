@@ -20,6 +20,8 @@ pub enum Naming {
     Request(PathBuf),
     /// A GraphQL request in this folder.
     Graphql(PathBuf),
+    /// A request to this address, in this folder.
+    To(PathBuf, String),
     Folder(PathBuf),
     /// A request or a folder renamed.
     Rename(Node),
@@ -30,7 +32,7 @@ pub enum Naming {
 impl Naming {
     pub fn title(&self) -> &'static str {
         match self {
-            Naming::Request(_) | Naming::Graphql(_) => "New request's name",
+            Naming::Request(_) | Naming::Graphql(_) | Naming::To(..) => "New request's name",
             Naming::Folder(_) => "New folder's name",
             Naming::Rename(_) => "New name",
             Naming::Collection => "New collection's name",
@@ -46,6 +48,34 @@ impl ApiPage {
             Node::Request(path) => path.parent().map(Path::to_owned).unwrap_or_default(),
             Node::Folder(path) | Node::Collection(path) => path.clone(),
         }
+    }
+
+    /// A new request to what listens at `url`, in the collection that is chosen: asked for
+    /// by name once the checkout of the tab in front is read, so nothing is written yet.
+    pub fn request_to(&mut self, url: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.said = None;
+        self.wanted = Some((url, window.window_handle()));
+        self.place(cx);
+    }
+
+    /// The checkout in front was read, or there is none.
+    pub(crate) fn takes_wanted(&mut self, cx: &mut Context<Self>) {
+        let Some((url, window)) = self.wanted.take() else { return };
+        let Some(collection) = self.collection() else {
+            let why = "No collection to open it in: make one here, or import one, first.";
+            self.said = Some(why.to_owned());
+            return cx.notify();
+        };
+        let environment = self.hub.read(cx).environment(collection);
+        let variables = crate::send::open_values(collection, environment.as_deref());
+        let url = files::templated(&format!("{}/", url.trim_end_matches('/')), &variables);
+        let naming = Naming::To(collection.root.clone(), url);
+        let page = cx.weak_entity();
+        cx.defer(move |cx| {
+            let _ = window.update(cx, |_, window, cx| {
+                page.update(cx, |it, cx| it.ask_name(naming, window, cx))
+            });
+        });
     }
 
     /// A field over the tree's foot for a name; Return does it, Escape doesn't.
@@ -107,6 +137,10 @@ impl ApiPage {
             }
             Naming::Graphql(folder) => {
                 let file = overterm_api::bru::BruFile::new_graphql_request(&name, "", 1);
+                files::new_request(collection(folder).as_ref(), folder, &name, Some(file)).map(Some)
+            }
+            Naming::To(folder, url) => {
+                let file = overterm_api::bru::BruFile::new_request(&name, "get", url, 1);
                 files::new_request(collection(folder).as_ref(), folder, &name, Some(file)).map(Some)
             }
             Naming::Folder(parent) => files::new_folder(parent, &name).map(|_| None),

@@ -486,6 +486,14 @@ impl Settings {
         }
     }
 
+    /// Which links the browser here takes; none while it is off.
+    pub fn links(&self) -> overterm_browser::links::Policy {
+        use overterm_browser::links::Policy;
+        let word = self.word("browser.openLinks");
+        let set = Policy::ALL.into_iter().find(|it| it.name() == word);
+        if self.is_on("browser.enabled") { set.unwrap_or(Policy::Local) } else { Policy::None }
+    }
+
     /// Which disk is almost full, and whether the person is told.
     pub fn low_disk(&self) -> overterm_disk_page::Low {
         let is_on = self.is_on("disk.enabled");

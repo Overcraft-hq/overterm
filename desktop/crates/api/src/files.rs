@@ -2,6 +2,7 @@
 //! and `APIImport` make them: Bruno's own layout, a file a request and a
 //! folder a folder, `seq` its place.
 
+use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -40,6 +41,25 @@ pub fn unique(path: &Path, is_folder: bool) -> PathBuf {
         }
     }
     path.to_owned()
+}
+
+/// An address as the environment's variable that points there (`{{baseUrl}}/`):
+/// `baseUrl` where it does, else the longest (Swift's `BrowserRequestBru.templated`).
+pub fn templated(url: &str, variables: &BTreeMap<String, String>) -> String {
+    let points = |(name, value): (&String, &String)| {
+        let base = value.strip_suffix('/').unwrap_or(value);
+        let lower = base.to_lowercase();
+        let host = lower.strip_prefix("http://").or(lower.strip_prefix("https://"))?;
+        let rest = url.strip_prefix(base)?;
+        let is_whole = rest.is_empty() || rest.starts_with(['/', '?', '#']);
+        (!host.is_empty() && is_whole).then(|| (name.clone(), base.len()))
+    };
+    let all: Vec<_> = variables.iter().filter_map(points).collect();
+    let own = all.iter().find(|(name, _)| name == "baseUrl");
+    match own.or(all.iter().rev().max_by_key(|(_, length)| *length)) {
+        Some((name, length)) => format!("{{{{{name}}}}}{}", &url[*length..]),
+        None => url.to_owned(),
+    }
 }
 
 fn exists(path: &Path) -> io::Error {
@@ -320,5 +340,20 @@ mod tests {
         assert_eq!(read(&copy).name(), "Add user copy");
         let moved = rename(&made, true, "People").unwrap();
         assert_eq!(read(&moved.join("folder.bru")).name(), "People");
+    }
+
+    #[test]
+    fn an_address_is_the_environments_variable() {
+        let variables = |all: &[(&str, &str)]| {
+            all.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())).collect()
+        };
+        let at = |all: &[(&str, &str)]| templated("http://localhost:3000/", &variables(all));
+        assert_eq!(at(&[]), "http://localhost:3000/");
+        assert_eq!(at(&[("host", "http://localhost:3000/")]), "{{host}}/");
+        let both = [("a", "http://localhost:3000"), ("baseUrl", "http://localhost:3000")];
+        assert_eq!(at(&both), "{{baseUrl}}/");
+        // Another port that begins as it, no address, and none of the web's.
+        let others = [("a", "http://localhost:300"), ("b", "http://"), ("c", ""), ("d", "x")];
+        assert_eq!(at(&others), "http://localhost:3000/");
     }
 }

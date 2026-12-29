@@ -620,6 +620,38 @@ fn a_priority_is_lowered(cx: &mut TestAppContext) {
     it.until(|it| it.done().ends_with("runs at nice 5"));
 }
 
+/// Beside its tab, in the default browser, or as a request.
+#[gpui::test]
+fn a_ports_address_is_opened(cx: &mut TestAppContext) {
+    let mut it = desk(cx);
+    it.cx.simulate_keystrokes("2");
+    it.until(|it| it.read(|it| it.made().is_some()));
+    // The worker's, whose tab is known by what is read.
+    it.cx.simulate_keystrokes("down down");
+    let (url, tab) = it.read(|it| {
+        let port = it.closer.as_ref().unwrap().site().unwrap();
+        (port.url.clone().unwrap(), port.tab)
+    });
+    assert!(url.ends_with(":8080") && tab.is_some(), "{url} {tab:?}");
+    let opened = it.hands.opened.clone();
+    it.cx.simulate_keystrokes("alt-o");
+    assert_eq!(it.cx.opened_url().as_deref(), Some(&*url));
+    assert_eq!(*opened.borrow(), [], "whatever is set");
+    it.cx.simulate_keystrokes("o");
+    assert_eq!(*opened.borrow(), [(url.clone(), tab)]);
+    it.cx.simulate_keystrokes("m");
+    let menu = it.window.update(&mut it.cx, |it, _, cx| it.menu_labels(cx)).unwrap().unwrap();
+    assert!(menu.iter().any(|it| it.starts_with("Open in Browser")), "{menu:?}");
+    assert!(menu.iter().any(|it| it.starts_with("Open in Default Browser")), "{menu:?}");
+    let is_one = |it: &&String| *it != "-" && !it.starts_with('(');
+    let request = |it: &String| it == "New API Request to :8080";
+    let at = menu.iter().filter(is_one).position(request).unwrap_or_else(|| panic!("{menu:?}"));
+    (0..=at).for_each(|_| it.cx.simulate_keystrokes("down"));
+    it.cx.simulate_keystrokes("enter");
+    it.cx.run_until_parked();
+    assert_eq!(*it.hands.requests.borrow(), [(url, tab)]);
+}
+
 #[gpui::test]
 fn a_port_is_freed_by_its_holder(cx: &mut TestAppContext) {
     let mut it = desk(cx);

@@ -86,6 +86,17 @@ pub fn environment_values(
     values
 }
 
+/// The environment's variables as its file has them, without its secrets.
+pub fn open_values(collection: &Collection, name: Option<&str>) -> BTreeMap<String, String> {
+    let file = name.and_then(|it| environment_file(collection, it));
+    let Some(file) = file else { return BTreeMap::new() };
+    let mut values = Variables::map(&file.pairs("vars"));
+    for secret in file.secret_names() {
+        values.remove(&secret);
+    }
+    values
+}
+
 /// How a request is sent: the app's settings, under its own `settings` block.
 pub fn options(file: &BruFile, wishes: &Wishes) -> Options {
     let mut options = Options {

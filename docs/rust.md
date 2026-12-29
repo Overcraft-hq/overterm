@@ -5808,6 +5808,15 @@ has it.
 - **On a Mac an app is asked to quit** (`Context::running_apps`, the apps' bundles as macOS
   lists them): its Stop is Quit…, done as its own menu does it, never a signal first. A test
   knows no app of the person's.
+- **A port's address opens where links do** (`Hands::open`, `browsing.rs` in `app`): by
+  `browser.openLinks`, so one of this computer beside its tab, which comes to the front
+  for it; `⌥o` and Open in Default Browser go to the system's own whatever is set. What is
+  waited for ("Open a Port When It Listens…") goes there too: it comes while the person
+  does something else, and brings no tab to the front.
+- **New API Request to :N** leads to the API client in the checkout of the port's tab, and
+  asks for the request's name there (`overterm_api_page::request_to`). The Swift app makes
+  a draft; here is none yet, and nothing is written into a collection before the name. An
+  address that the picked environment has is written as its variable, never as a secret's.
 - **Containers are followed while the page shows**, what they use only on Processes
   (`Docker::follow_here`). An engine on another computer has no port here, so none is
   connected to for this; one that is read-only stops nothing, and production is said in

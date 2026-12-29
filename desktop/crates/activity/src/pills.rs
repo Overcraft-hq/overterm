@@ -19,6 +19,7 @@ use overterm_info::Readings;
 use overterm_terminal::TerminalPane;
 use overterm_window::{Entry, MenuItem, Shade, Word, WordIs, Workspace};
 
+use crate::hands::Hands;
 use crate::links::{Link, on_own_page, show};
 use crate::reads::Reads;
 
@@ -298,7 +299,7 @@ impl Reads {
         let Some(tag) = self.hands.tag(terminal, cx) else { return Vec::new() };
         let pills = self.pills.read(cx);
         let tab = self.readings.read(cx).sampler().context().pane(&tag).map(|it| it.tab);
-        let lines = |it: &Listening| lines(it, tag.clone(), tab, has_page);
+        let lines = |it: &Listening| lines(it, tag.clone(), tab, has_page, &self.hands, cx);
         if let Some(it) = named(word).and_then(|port| find(pills.ports(&tag), port)) {
             return lines(it);
         }
@@ -317,10 +318,15 @@ impl Reads {
         let Some(tag) = self.hands.tag(terminal, cx) else { return };
         let ports = self.pills.read(cx).ports(&tag);
         let url = named(word).and_then(|port| find(ports, port)?.url());
+        let tab = self.readings.read(cx).sampler().context().pane(&tag).map(|it| it.tab);
         if let Some(url) = url {
-            cx.open_url(&url);
+            self.hands.open(&url, tab, cx);
         }
     }
+}
+
+pub(crate) fn request_title(port: u16) -> String {
+    format!("New API Request to :{port}")
 }
 
 /// The port that a word is about: it begins with it, whatever became of it.
@@ -332,11 +338,20 @@ fn find(ports: &[Listening], port: u16) -> Option<&Listening> {
     ports.iter().find(|it| it.port == port)
 }
 
-fn lines(it: &Listening, tag: Arc<str>, tab: Option<TabId>, has_page: bool) -> Vec<Entry> {
+fn lines(
+    it: &Listening,
+    tag: Arc<str>,
+    tab: Option<TabId>,
+    has_page: bool,
+    hands: &Rc<dyn Hands>,
+    cx: &App,
+) -> Vec<Entry> {
     let (url, at) = (it.url(), it.endpoint());
     let mut lines: Vec<Entry> = Vec::new();
-    if let Some(url) = url.clone() {
-        lines.push(MenuItem::new(format!("Open {at}"), move |_, cx| cx.open_url(&url)).into());
+    if let Some(address) = url.clone() {
+        let opens = hands.clone();
+        let open = move |_: &mut Window, cx: &mut App| opens.open(&address, tab, cx);
+        lines.push(MenuItem::new(format!("Open {at}"), open).into());
     }
     let title = if url.is_some() { "Copy URL" } else { "Copy Address" };
     let copied = url.unwrap_or(at);
@@ -344,6 +359,11 @@ fn lines(it: &Listening, tag: Arc<str>, tab: Option<TabId>, has_page: bool) -> V
         cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
     };
     lines.push(MenuItem::new(title, copies).into());
+    if let Some(url) = it.url().filter(|_| hands.has_requests(cx)) {
+        let hands = hands.clone();
+        let request = move |_: &mut Window, cx: &mut App| hands.request(&url, tab, cx);
+        lines.push(MenuItem::new(request_title(it.port), request).into());
+    }
     let port = it.clone();
     let frees = move |window: &mut Window, cx: &mut App| {
         let (tag, port) = (tag.clone(), port.clone());

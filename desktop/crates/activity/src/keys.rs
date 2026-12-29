@@ -107,7 +107,7 @@ pub(crate) const KEYS: [Key; 34] = [
         "A section by name, then a filter — :listening port:3000, :left, :/node the section shown",
     ),
     key(NAVIGATION, "?", Does::Keys, "These keys"),
-    key(ROW, "o", Does::Open, "Open its address in the browser"),
+    key(ROW, "o", Does::Open, "Open its address in the browser — ⌥o your default one"),
     key(ROW, "l", Does::Files, "What it has open: files and sockets, in its detail"),
     key(ROW, "k", Does::Act(Wish::End), "Stop: whatever ends it with the least harm (⌫ too)"),
     key(ROW, "K", Does::Act(Wish::Verb(Verb::ForceQuit)), "Force Quit"),
@@ -223,6 +223,12 @@ impl ActivityPage {
         let own = sign.and_then(|sign| KEYS.iter().find(|it| it.sign == sign)).map(|it| it.does);
         // Before the letter: a Mac writes another one with ⌥ held.
         let is_folder = key.modifiers == gpui::Modifiers::alt() && key.key == "r";
+        if key.modifiers == gpui::Modifiers::alt() && key.key == "o" {
+            self.said = None;
+            self.open_url(true, cx);
+            cx.stop_propagation();
+            return cx.notify();
+        }
         let own = if is_folder { Some(Does::Lead(Lead::Folder)) } else { own };
         if let Some(does) = own {
             self.said = None;
@@ -267,7 +273,7 @@ impl ActivityPage {
         match does {
             Does::Show(section) => self.go(section, cx),
             Does::GoTo => self.go_to(cx),
-            Does::Open => self.open_url(cx),
+            Does::Open => self.open_url(false, cx),
             Does::Files => self.turn_files(cx),
             Does::Act(wish) => self.wish(wish, window, cx),
             Does::Rest | Does::Behind => {

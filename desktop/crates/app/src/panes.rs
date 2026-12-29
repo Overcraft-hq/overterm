@@ -484,6 +484,25 @@ impl overterm_activity_page::Hands for Hands {
     fn show_owner(&self, owner: &PortOwner, window: &mut Window, cx: &mut App) {
         crate::owners::show(owner, window, cx);
     }
+
+    fn open(&self, url: &str, tab: Option<context::TabId>, cx: &mut App) {
+        match self.0.read(cx).owners.as_ref().map(|it| it.settings.clone()) {
+            Some(settings) => crate::browsing::open(url.to_owned(), tab, &settings, cx),
+            None => cx.open_url(url),
+        }
+    }
+
+    fn has_requests(&self, cx: &App) -> bool {
+        let owners = &self.0.read(cx).owners;
+        owners.as_ref().is_some_and(|it| it.settings.read(cx).is_on("api.enabled"))
+    }
+
+    fn request(&self, url: &str, tab: Option<context::TabId>, cx: &mut App) {
+        let url = url.to_owned();
+        crate::browsing::beside(tab, cx, |window, cx| {
+            overterm_api_page::request_to(url, window, cx);
+        });
+    }
 }
 
 /// Stops each pane's programs, the shell first, and says what was stopped in

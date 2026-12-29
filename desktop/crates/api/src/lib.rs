@@ -45,4 +45,4 @@ mod tree;
 mod view;
 
 pub use hub::{Apis, Ground, Wishes};
-pub use panel::{API, ApiPanel};
+pub use panel::{API, ApiPanel, request_to};

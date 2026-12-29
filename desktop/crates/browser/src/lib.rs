@@ -115,6 +115,22 @@ pub fn serve(asked: Asked, window: WindowHandle<Workspace>, tab: TabId, cx: &mut
     });
 }
 
+/// Opens an address among the pages of the tab in front of `window`, beside whatever is
+/// shown there. For a system that [can](can_lay_pages).
+pub fn open(address: String, window: &mut Window, cx: &mut App) {
+    window.defer(cx, move |window, cx| {
+        let Some(workspace) = window.root::<Workspace>().flatten() else { return };
+        workspace.update(cx, |it, cx| it.show_aside(BROWSER.id, window, cx));
+        let columns = cx.try_global::<Columns>().map(|it| it.0.clone()).unwrap_or_default();
+        let is_its =
+            |it: &Entity<Column>| it.read(cx).workspace.entity_id() == workspace.entity_id();
+        let column = columns.iter().filter_map(WeakEntity::upgrade).find(is_its);
+        if let Some(column) = column {
+            column.update(cx, |it, cx| it.open(&address, window, cx));
+        }
+    });
+}
+
 /// The column as a window has it.
 pub struct BrowserPanel(Entity<Column>);
 

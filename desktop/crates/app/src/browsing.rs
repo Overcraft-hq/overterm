@@ -1,22 +1,67 @@
 //! What the browser's new-page view lists: a tab's servers, from the
-//! computer's readings, read only while that view shows.
+//! computer's readings, read only while that view shows; and where a port's
+//! address opens.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::{App, Entity};
+use gpui::{App, Entity, Window};
 use overterm_activity::context;
 use overterm_activity::sampler::Want;
 use overterm_activity::snapshot::{Demand, Level};
 use overterm_activity::tab::TabRuns;
+use overterm_browser::links::opens_inside;
 use overterm_browser::servers::{Listener, is_agent_listener, name};
-use overterm_browser_column::{Server, Servers};
+use overterm_browser::url::Url;
+use overterm_browser_column::{Server, Servers, can_lay_pages};
 use overterm_info::Readings;
 use overterm_layout::TabId;
+use overterm_window::{Workspace, go_to_tab, windows};
+
+use crate::settings::Settings;
 
 /// How often a tab's listeners are read while its new page shows.
 const EVERY: Duration = Duration::from_secs(2);
+
+/// Opens an address by the settings of links: in the browser beside `tab`, else in the
+/// person's own.
+pub fn open(url: String, tab: Option<context::TabId>, settings: &Entity<Settings>, cx: &mut App) {
+    let policy = settings.read(cx).links();
+    let is_inside = Url::parse(&url).is_some_and(|it| opens_inside(&it, policy));
+    if !is_inside || !can_lay_pages() {
+        return cx.open_url(&url);
+    }
+    beside(tab, cx, |window, cx| overterm_browser_column::open(url, window, cx));
+}
+
+/// In the window that has `tab`, with that tab in front, else in the one that is.
+pub fn beside(
+    tab: Option<context::TabId>,
+    cx: &mut App,
+    does: impl FnOnce(&mut Window, &mut App) + 'static,
+) {
+    // That window may be at work now, and isn't read then.
+    cx.defer(move |cx| {
+        let found = tab.and_then(|tab| {
+            windows(cx).into_iter().find_map(|window| {
+                let tabs = window.read(cx).ok()?.tabs();
+                Some((window, tabs.iter().map(|it| it.id).find(|it| it.number() == tab.0)?))
+            })
+        });
+        let window = match found {
+            Some((window, tab)) => {
+                go_to_tab(tab, cx);
+                Some(window)
+            }
+            None => cx.active_window().and_then(|it| it.downcast::<Workspace>()),
+        };
+        let window = window.or_else(|| windows(cx).into_iter().next());
+        if let Some(window) = window {
+            let _ = window.update(cx, |_, window, cx| does(window, cx));
+        }
+    });
+}
 
 /// A tab's servers: its listeners a browser reaches, but the agents' own.
 pub fn servers(readings: Entity<Readings>) -> Servers {

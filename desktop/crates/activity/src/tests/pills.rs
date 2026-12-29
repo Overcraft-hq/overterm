@@ -86,9 +86,15 @@ fn the_tab_in_front_is_read_while_it_is_seen(cx: &mut TestAppContext) {
 fn a_port_is_freed_from_its_bar(cx: &mut TestAppContext) {
     let mut it = barred(cx);
     it.until(|it| it.words("pane-a") == [good(":5173")]);
-    let lines = ["Open 127.0.0.1:5173", "Copy URL", "Free :5173…", "Show in Activity"];
+    let lines = [
+        "Open 127.0.0.1:5173",
+        "Copy URL",
+        "New API Request to :5173",
+        "Free :5173…",
+        "Show in Activity",
+    ];
     assert_eq!(it.bar_menu(), lines);
-    it.cx.simulate_keystrokes("down down down enter");
+    it.cx.simulate_keystrokes("down down down down enter");
     // The pane's foreground job, whose terminal is asked: over the tab.
     assert_eq!(it.question(), "Interrupt “node” (pid 1102)?");
     assert!(!it.read(|it| it.is_shown));

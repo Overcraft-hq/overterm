@@ -115,6 +115,9 @@ pub fn computer() -> (Computer, Context) {
     (computer, context)
 }
 
+/// Each with the tab it is of.
+type Addresses = Rc<RefCell<Vec<(String, Option<TabId>)>>>;
+
 /// The app's side of a verb: a made-up computer's signals, and what was typed.
 #[derive(Clone)]
 pub struct Made {
@@ -127,6 +130,9 @@ pub struct Made {
     pub containers: Rc<RefCell<Vec<Container>>>,
     /// Whether they are followed, and their use.
     pub follows: Rc<Cell<(bool, bool)>>,
+    /// The addresses that weren't for the default browser, and those of requests.
+    pub opened: Addresses,
+    pub requests: Addresses,
 }
 
 impl Made {
@@ -138,6 +144,8 @@ impl Made {
             stopped: Rc::default(),
             containers: Rc::default(),
             follows: Rc::default(),
+            opened: Rc::default(),
+            requests: Rc::default(),
         }
     }
 
@@ -199,6 +207,19 @@ impl Hands for Made {
     }
 
     fn show_owner(&self, _: &PortOwner, _: &mut gpui::Window, _: &mut gpui::App) {}
+
+    fn open(&self, url: &str, tab: Option<TabId>, cx: &mut gpui::App) {
+        self.opened.borrow_mut().push((url.to_owned(), tab));
+        cx.open_url(url);
+    }
+
+    fn has_requests(&self, _: &gpui::App) -> bool {
+        true
+    }
+
+    fn request(&self, url: &str, tab: Option<TabId>, _: &mut gpui::App) {
+        self.requests.borrow_mut().push((url.to_owned(), tab));
+    }
 }
 
 /// With nothing of the person's: no other program is asked.

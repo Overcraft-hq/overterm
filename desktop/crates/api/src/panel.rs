@@ -15,6 +15,18 @@ pub static API: About = About {
     commands: &[],
 };
 
+/// The window's page, with a new request to what listens at `url` (`http://localhost:3000`):
+/// it is made once it has a name.
+pub fn request_to(url: String, window: &mut Window, cx: &mut App) {
+    window.defer(cx, move |window, cx| {
+        let Some(workspace) = window.root::<Workspace>().flatten() else { return };
+        let view = workspace.update(cx, |it, cx| it.show_page(API.id, window, cx));
+        if let Some(page) = view.and_then(|it| it.downcast::<ApiPage>().ok()) {
+            page.update(cx, |page, cx| page.request_to(url, window, cx));
+        }
+    });
+}
+
 pub struct ApiPanel(pub(crate) Entity<ApiPage>);
 
 impl ApiPanel {

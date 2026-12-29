@@ -26,6 +26,7 @@ use overterm_resource_list::{self as resource_list, Cell, Listing, Lists, Look, 
 use overterm_window::{ChromeTheme, Entry, MenuItem, color, status, tip};
 use serde::{Deserialize, Serialize};
 
+use crate::hands::Hands;
 use crate::making::{At, items};
 use crate::page::ActivityPage;
 use crate::verbs::{self, Offer, Wish};
@@ -530,9 +531,12 @@ impl Lists for ActivityPage {
             entries.push(copy("Copy Command, Masked", row.command().map(str::to_owned)).into());
         }
         if let Some(Is::Port(row)) = self.is_single_port(chosen) {
+            entries.extend(self.lines_of_address(row, cx));
             if let Some(secure) = row.url.as_deref().and_then(|it| it.strip_prefix("http://")) {
                 let secure = format!("https://{secure}");
-                let opens = MenuItem::new("Open as https", move |_, cx| cx.open_url(&secure));
+                let (hands, tab) = (self.reads.hands.clone(), row.tab);
+                let opens =
+                    MenuItem::new("Open as https", move |_, cx| hands.open(&secure, tab, cx));
                 entries.extend([opens.into(), Entry::Line]);
             }
             entries.push(copy("Copy URL", row.url.clone()).into());
@@ -573,6 +577,32 @@ impl ActivityPage {
 }
 
 impl ActivityPage {
+    /// Where a port's address can be opened.
+    fn lines_of_address(&self, row: &PortRow, cx: &Context<Self>) -> Vec<Entry> {
+        let why =
+            row.url.is_none().then_some("Nothing a browser opens: UDP, or a link-local address");
+        let of = |title: String,
+                  key: Option<&str>,
+                  does: fn(&dyn Hands, &str, Option<TabId>, &mut gpui::App)| {
+            let (hands, url, tab) = (self.reads.hands.clone(), row.url.clone(), row.tab);
+            let opens = move |_: &mut Window, cx: &mut gpui::App| {
+                if let Some(url) = &url {
+                    does(&*hands, url, tab, cx);
+                }
+            };
+            MenuItem::new(title, opens).refused(why.map(Into::into)).key(key.map(Into::into)).into()
+        };
+        let mut lines: Vec<Entry> = vec![
+            of("Open in Browser".into(), Some("o"), |hands, url, tab, cx| hands.open(url, tab, cx)),
+            of("Open in Default Browser".into(), Some("⌥o"), |_, url, _, cx| cx.open_url(url)),
+        ];
+        if self.reads.hands.has_requests(cx) {
+            let title = crate::pills::request_title(row.port);
+            lines.push(of(title, None, |hands, url, tab, cx| hands.request(url, tab, cx)));
+        }
+        lines
+    }
+
     /// What of that row can be waited for.
     fn watches_of(&self, is: Option<&Is<'_>>, cx: &Context<Self>) -> Vec<Entry> {
         let of = |title: String, wait: Wait, tab: Option<TabId>| {

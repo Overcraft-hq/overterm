@@ -6,6 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{App, Context, Entity, EntityId, Task, Window, WindowHandle};
+use overterm_activity::context;
 use overterm_activity::ports::{Container, PortOwner};
 use overterm_activity::process::{Id, Os};
 use overterm_activity::question::Questions;
@@ -59,6 +60,17 @@ pub trait Hands: 'static {
 
     /// The page that a port's owner is on, for one that has a page: nothing is changed.
     fn show_owner(&self, owner: &PortOwner, window: &mut Window, cx: &mut App);
+
+    /// Opens a port's address where the person has such links open: beside its tab, or
+    /// beside what is in front for one that is in none, else in the default browser.
+    fn open(&self, url: &str, tab: Option<context::TabId>, cx: &mut App);
+
+    /// Whether there is an API client to write a request in.
+    fn has_requests(&self, cx: &App) -> bool;
+
+    /// A new request to that address, in the checkout of that tab, else of the one in
+    /// front.
+    fn request(&self, url: &str, tab: Option<context::TabId>, cx: &mut App);
 }
 
 /// A pane of any window's.

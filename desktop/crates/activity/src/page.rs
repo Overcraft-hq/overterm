@@ -587,9 +587,14 @@ impl ActivityPage {
         }));
     }
 
-    pub fn open_url(&mut self, cx: &mut Context<Self>) {
-        match self.closer.as_ref().and_then(Closer::url) {
-            Some(url) => cx.open_url(url),
+    /// `is_elsewhere`: in the default browser, whatever the settings say.
+    pub fn open_url(&mut self, is_elsewhere: bool, cx: &mut Context<Self>) {
+        match self.closer.as_ref().and_then(|it| {
+            let port = it.site()?;
+            Some((port.url.clone()?, port.tab))
+        }) {
+            Some((url, _)) if is_elsewhere => cx.open_url(&url),
+            Some((url, tab)) => self.reads.hands.clone().open(&url, tab, cx),
             None if self.part().listing.chosen.is_empty() => self.refuse(NOTHING_CHOSEN, cx),
             None => self.refuse("It has no one address to open in a browser", cx),
         }

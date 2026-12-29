@@ -72,6 +72,8 @@ pub struct ApiPage {
     pub shows_run: bool,
     reading: Option<Task<()>>,
     placing: Option<Task<()>>,
+    /// A new request's address, until the checkout in front was read.
+    pub(crate) wanted: Option<(String, gpui::AnyWindowHandle)>,
     /// Read again once the reading going on ends.
     is_due: bool,
     _requests: Vec<Subscription>,
@@ -116,6 +118,7 @@ impl ApiPage {
             shows_run: false,
             reading: None,
             placing: None,
+            wanted: None,
             is_due: false,
             _requests: Vec::new(),
             _hears,
@@ -185,12 +188,13 @@ impl ApiPage {
     }
 
     /// Finds the checkout of the tab in front, and reads it.
-    fn place(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn place(&mut self, cx: &mut Context<Self>) {
         let Some(directory) = self.front.directory.clone() else {
             // No tab says where it is: what was read stays.
             if self.top.is_none() {
                 self.seen = Seen::NoCheckout;
             }
+            self.takes_wanted(cx);
             return cx.notify();
         };
         let home = self.hub.read(cx).platform.folders().path(overterm_platform::Folder::Home);
@@ -202,7 +206,10 @@ impl ApiPage {
         });
         self.placing = Some(cx.spawn(async move |this, cx| {
             let top = found.await;
-            let _ = this.update(cx, |this, cx| this.set_top(top, cx));
+            let _ = this.update(cx, |this, cx| {
+                this.placing = None;
+                this.set_top(top, cx);
+            });
         }));
     }
 
@@ -216,7 +223,7 @@ impl ApiPage {
         if self.top.is_none() {
             self.seen = Seen::NoCheckout;
             self.make(cx);
-            return;
+            return self.takes_wanted(cx);
         }
         self.read(cx);
     }
@@ -242,6 +249,8 @@ impl ApiPage {
                 this.make(cx);
                 if std::mem::take(&mut this.is_due) {
                     this.read(cx);
+                } else if this.placing.is_none() {
+                    this.takes_wanted(cx);
                 }
             });
         }));
