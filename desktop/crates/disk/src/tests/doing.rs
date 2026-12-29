@@ -176,7 +176,6 @@ impl Desk<'_> {
         self.stage.until(|it| !it.names().is_empty());
     }
 
-    #[cfg(target_os = "macos")]
     fn tools(&mut self) {
         self.stage.press("2");
         let is_there = |it: &mut Stage<'_>| it.names().iter().any(|it| it == "npm cache");
@@ -184,19 +183,15 @@ impl Desk<'_> {
     }
 }
 
-/// Where it isn't approved yet, nothing is asked and nothing goes.
+/// Off the Mac a folder isn't asked about and stays.
 #[cfg(not(target_os = "macos"))]
 #[gpui::test]
-fn it_says_that_nothing_is_cleaned_up_here(cx: &mut TestAppContext) {
+fn it_says_that_folders_stay_here(cx: &mut TestAppContext) {
     let mut it = desk(cx);
     it.folders();
     it.stage.choose("target");
     it.stage.press("backspace");
-    assert!(it.stage.said().is_some_and(|it| it.contains("yet")));
-    // No tool's cache is listed either, so none is there to be cleaned.
-    it.stage.press("2");
-    it.stage.until(|it| it.read(|it| it.made().is_some() && !it.reads.meter.is_measuring()));
-    assert!(!it.stage.names().iter().any(|it| it == "npm cache"), "{:?}", it.stage.names());
+    assert!(it.stage.said().is_some_and(|it| it.contains("folders stay")));
     assert!(it.asked().is_none() && it.hand.typed.borrow().is_empty());
     assert!(it.stage.home.path("code/shop/target/debug/shop").exists());
 }
@@ -368,14 +363,13 @@ fn a_link_opens_the_checkout_from_the_inside(cx: &mut TestAppContext) {
     assert!(checkout.is_some());
 }
 
-#[cfg(target_os = "macos")]
 mod going {
     use gpui::Modifiers;
 
     use super::*;
 
     impl Desk<'_> {
-        fn question(&mut self) -> Confirmation {
+        pub fn question(&mut self) -> Confirmation {
             let window = self.window;
             self.stage.until(|it| {
                 window.update(it.cx, |it, _, cx| it.confirmation(cx).is_some()).unwrap()
@@ -383,7 +377,7 @@ mod going {
             self.asked().unwrap()
         }
 
-        fn answer(&mut self, answer: &'static str) {
+        pub fn answer(&mut self, answer: &'static str) {
             let cx = &mut *self.stage.cx;
             cx.update(|window, _| window.refresh());
             cx.run_until_parked();
@@ -392,17 +386,18 @@ mod going {
             cx.run_until_parked();
         }
 
-        fn told(&mut self) -> (String, String) {
+        #[cfg(target_os = "macos")]
+        pub fn told(&mut self) -> (String, String) {
             self.stage.until(|it| it.cx.has_pending_prompt());
             self.stage.cx.pending_prompt().unwrap()
         }
 
-        fn has(&self, path: &str) -> bool {
+        pub fn has(&self, path: &str) -> bool {
             self.stage.home.path(path).exists()
         }
 
         /// The names in the test's own trash.
-        fn trash(&self) -> Vec<String> {
+        pub fn trash(&self) -> Vec<String> {
             let home = self.stage.home.platform.folders().path(Folder::Home);
             let all = std::fs::read_dir(home.parent().unwrap().join("trash"));
             let names = all.into_iter().flatten().map(|it| it.unwrap().file_name());
@@ -412,6 +407,50 @@ mod going {
             names
         }
     }
+
+    #[gpui::test]
+    fn a_tools_command_is_typed_and_its_folder_moved(cx: &mut TestAppContext) {
+        let mut it = desk(cx);
+        it.tools();
+        it.stage.choose("npm cache");
+        it.stage.press("c");
+        let asked = it.question();
+        assert!(asked.lines.iter().any(|it| it == "npm cache clean --force"), "{asked:?}");
+        it.answer("say yes");
+        it.rest();
+        assert_eq!(*it.hand.typed.borrow(), ["npm cache clean --force"]);
+        assert!(it.has(".npm/_cacache/content/one") && it.trash().is_empty());
+        it.stage.choose("Gradle caches");
+        it.stage.press("c");
+        assert!(it.question().title.contains("Gradle caches"));
+        it.answer("say yes");
+        it.rest();
+        assert!(!it.has(".gradle/caches") && it.trash().len() == 1);
+        assert!(it.stage.said().unwrap().starts_with("Gradle caches: 1 item moved"));
+    }
+
+    #[gpui::test]
+    fn several_tools_are_asked_about_once(cx: &mut TestAppContext) {
+        let mut it = desk(cx);
+        it.tools();
+        it.stage.choose("npm cache");
+        it.stage.page.update(it.stage.cx, |it, cx| {
+            it.part_mut().listing.chosen.toggle(At::Tool("gradle".into()));
+            cx.notify();
+        });
+        it.stage.press("c");
+        it.question();
+        it.answer("say yes");
+        it.rest();
+        assert_eq!(it.hand.typed.borrow().len(), 1);
+        assert!(!it.has(".gradle/caches") && it.trash().len() == 1);
+    }
+}
+
+/// What a scan listed goes on a Mac alone.
+#[cfg(target_os = "macos")]
+mod folders_going {
+    use super::*;
 
     const TARGET: &str = "code/shop/target/debug/shop";
 
@@ -570,43 +609,5 @@ mod going {
         it.answer("say yes");
         it.rest();
         assert!(!it.has("code/shop/target"));
-    }
-
-    #[gpui::test]
-    fn a_tools_command_is_typed_and_its_folder_moved(cx: &mut TestAppContext) {
-        let mut it = desk(cx);
-        it.tools();
-        it.stage.choose("npm cache");
-        it.stage.press("c");
-        let asked = it.question();
-        assert!(asked.lines.iter().any(|it| it == "npm cache clean --force"), "{asked:?}");
-        it.answer("say yes");
-        it.rest();
-        assert_eq!(*it.hand.typed.borrow(), ["npm cache clean --force"]);
-        assert!(it.has(".npm/_cacache/content/one") && it.trash().is_empty());
-        it.stage.choose("Gradle caches");
-        it.stage.press("c");
-        assert!(it.question().title.contains("Gradle caches"));
-        it.answer("say yes");
-        it.rest();
-        assert!(!it.has(".gradle/caches") && it.trash().len() == 1);
-        assert!(it.stage.said().unwrap().starts_with("Gradle caches: 1 item moved"));
-    }
-
-    #[gpui::test]
-    fn several_tools_are_asked_about_once(cx: &mut TestAppContext) {
-        let mut it = desk(cx);
-        it.tools();
-        it.stage.choose("npm cache");
-        it.stage.page.update(it.stage.cx, |it, cx| {
-            it.part_mut().listing.chosen.toggle(At::Tool("gradle".into()));
-            cx.notify();
-        });
-        it.stage.press("c");
-        it.question();
-        it.answer("say yes");
-        it.rest();
-        assert_eq!(it.hand.typed.borrow().len(), 1);
-        assert!(!it.has(".gradle/caches") && it.trash().len() == 1);
     }
 }

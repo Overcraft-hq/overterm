@@ -87,7 +87,7 @@ impl Agents {
 
     /// Whether folders go anywhere on this system: without it no agent hears of `disk_trash`.
     pub fn may_move(&self) -> bool {
-        self.cleaner.is_off().is_none()
+        self.cleaner.folders_stay().is_none()
     }
 
     /// Why a call is refused, as the agent reads it.

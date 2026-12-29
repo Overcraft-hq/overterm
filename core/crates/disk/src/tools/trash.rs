@@ -89,7 +89,7 @@ impl Agents {
     ) -> Result<Asked, Answer> {
         let refused = |why: &str| Err(self.out.refused(why));
         let Some(checkout) = caller.checkout else { return Err(self.out.not_in_a_checkout()) };
-        if let Some(why) = self.cleaner.is_off() {
+        if let Some(why) = self.cleaner.folders_stay() {
             return refused(&why);
         }
         if self.state().barred.contains(caller.pane) {

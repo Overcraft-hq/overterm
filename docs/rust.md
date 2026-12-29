@@ -6016,11 +6016,17 @@ cleaned.
 | in the cloud | not opened, counted apart | nothing says so | not opened, counted apart |
 | room | with what macOS would clear, said "available" | what this user may have | the same |
 | told when a disk gets full | yes | no | no |
-| cleaning | the Swift app's list | off | off |
+| cleaning | the tools' caches, a checkout's folders | the tools' caches | the tools' caches |
 
-**Cleaning is switched off on Linux and Windows** (`cleaner::is_approved`): their
-lists of tools' folders (`caches/tools.rs`) are a proposal. Folders are read and
-measured there, and each says why nothing of it goes.
+**The tools' caches are cleaned on all three systems** (`caches/tools.rs`), each
+by its own command or into the trash, and always asked about first. The lists are
+agreed to with the owner: one more tool on a list is asked about too. Hugging
+Face's models, Go's modules and the installers in Downloads have the stronger
+question everywhere; Downloads are only read once somebody presses for it.
+
+**Folders of a checkout go on macOS alone** (`cleaner::moves_folders`), build
+output too: on Linux and Windows they are read and measured, each says why it
+stays, and no agent is offered `disk_trash` there.
 
 A tool that was told to keep its cache elsewhere is found there (`caches/places.rs`):
 by `XDG_CACHE_HOME`, `XDG_DATA_HOME` and each tool's own variable, `CARGO_HOME` for

@@ -344,7 +344,6 @@ impl DiskPage {
         if self.section != Section::Tools {
             return self.refuse("c cleans a tool’s cache: select one in Tools (2)", cx);
         }
-        let is_off = self.reads.cleaner.is_off();
         let chosen = self.chosen_tools();
         match &chosen[..] {
             [] => self.refuse(NOTHING_CHOSEN, cx),
@@ -352,9 +351,6 @@ impl DiskPage {
                 Clean::Look(_) => self.look_in_downloads(cx),
                 Clean::Nothing(why) => self.refuse(why.clone(), cx),
                 Clean::Docker => self.clean_docker(window, cx),
-                Clean::Command { .. } | Clean::Trash(_) if let Some(why) = is_off => {
-                    self.refuse(why, cx);
-                }
                 Clean::Command { .. } => {
                     let row = one.clone();
                     self.run(window, cx, async move |run| run.type_one(row).await);
@@ -371,9 +367,6 @@ impl DiskPage {
                 self.clean_docker(window, cx);
             }
             all => {
-                if let Some(why) = is_off {
-                    return self.refuse(why, cx);
-                }
                 let plan = self.plan(all);
                 if let Some(why) = plan.unavailable() {
                     return self.refuse(why, cx);
@@ -394,12 +387,11 @@ impl DiskPage {
     /// What Clean is called for the chosen tools, and why it can't be done.
     pub(crate) fn about_cleaning(&self) -> (String, Option<String>) {
         let chosen = self.chosen_tools();
-        let is_off = self.reads.cleaner.is_off();
-        let (title, why) = match &chosen[..] {
+        match &chosen[..] {
             [one] => match (&one.cache.clean, one.next_command()) {
-                (Clean::Look(_), _) => return ("Look in Downloads".to_owned(), None),
+                (Clean::Look(_), _) => ("Look in Downloads".to_owned(), None),
                 (Clean::Nothing(why), _) => ("Clean".to_owned(), Some(why.clone())),
-                (Clean::Docker, _) => return (ON_DOCKERS.to_owned(), None),
+                (Clean::Docker, _) => (ON_DOCKERS.to_owned(), None),
                 (Clean::Command { .. }, Some((_, true))) => {
                     ("Dry Run in a New Tab…".to_owned(), None)
                 }
@@ -413,8 +405,7 @@ impl DiskPage {
                 let plan = self.plan(all);
                 (plan.menu(), plan.unavailable())
             }
-        };
-        (title, is_off.or(why))
+        }
     }
 
     pub(crate) fn plan(&self, rows: &[caches::Row]) -> Plan {
