@@ -18,6 +18,7 @@ use futures::future::{BoxFuture, FutureExt as _};
 use gpui::{App, BackgroundExecutor, Context, Entity, EntityId, Task, WeakEntity, prelude::*};
 use overterm_kube::forward::{Failed, Forwards, Line};
 use overterm_kube::settings::{ContextSettings, of_contexts};
+use overterm_kube::within::{Ended, Exec, Hears};
 use overterm_kube::{
     Client, Clock, Contexts, Kubeconfigs, Kubectls, Limits, Only, Opens, Reading, Unread, Way, Ways,
 };
@@ -161,6 +162,16 @@ impl Opens for Boxed {
         cancel: &Cancel,
     ) -> Result<Box<dyn Forwards>, Failed> {
         self.0.forward(context, line, cancel)
+    }
+
+    fn exec(
+        &self,
+        context: &overterm_kube::Context,
+        exec: Exec,
+        hears: Hears<'static>,
+        cancel: &Cancel,
+    ) -> Result<Ended, String> {
+        self.0.exec(context, exec, hears, cancel)
     }
 }
 

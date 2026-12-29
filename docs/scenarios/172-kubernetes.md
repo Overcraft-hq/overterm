@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 122 · there otherwise 19 · missing 56 · not yet 8 · left out 3 · dropped 10
+Lines: there 124 · there otherwise 19 · missing 55 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -115,8 +115,9 @@ all three.
 |  |  | missing | Resize in Place… | no request for `…/resize` yet |
 | `kubernetesPodCommands` | 43 | there | a shell and an attach in a tab that is pinned, of several containers one picked, on production asked once a pod | `terminal::a_shell_goes_where_the_page_looks`, `terminal::of_several_containers_one_is_picked`, `terminal::production_is_asked_about_once_a_pod`, `terminal::only_a_pod_is_entered`, `kube src/inside.rs::a_line_names_where_it_goes` |
 |  |  | there | `t`: a log followed in a tab, on production asked once a context | `terminal::on_production_a_log_is_asked_about_once_a_context`, `terminal::a_shell_goes_where_the_page_looks` |
-| `kubernetesPodFiles` | 24 | missing | Copy from and into a container | nothing runs in a container but what the person types |
-| `kubernetesPodFolders` | 21 | missing | the Files tab | the same; its tab says so |
+| `kubernetesPodFiles` | 24 | there | Copy from and into a container: what is there is asked about, a Secret's files stay, a read-only context gets nothing | `files::a_copy_goes_where_the_person_says_and_over_nothing_unasked`, `files::a_file_goes_into_a_container_after_a_yes`, `files::nothing_goes_into_a_container_of_a_read_only_context`, `kube src/ways/within/tests.rs::what_a_secret_put_there_stays_whatever_way_leads_to_it` |
+|  |  | missing | Copy a folder into a container | one file at a time; `kubectl cp` in a terminal has folders |
+| `kubernetesPodFolders` | 21 | there | the Files tab: a folder at a time, production asked first, hostile names and archives | `files::folders_are_gone_through_one_at_a_time`, `files::a_production_pod_is_looked_into_after_a_yes`, `kube src/ways/within/tests.rs::a_folder_is_listed_with_whatever_names_are_in_it`, `kube src/within/tests.rs::nothing_leaves_the_folder_that_was_chosen` |
 | `kubernetesQuickLook` | 20 | there | Space, the card, along with the arrows, any other key closes it | `quick::it_goes_along_with_the_arrows_and_any_other_key_closes_it`, `kube-detail src/quick/tests.rs::a_pod_that_falls_over_says_why_and_the_log_before`, `kube-detail src/quick/tests.rs::who_goes_past_asks_nothing`, `kube-detail src/quick/tests.rs::a_pod_without_a_log_says_so` |
 | `kubernetesStreamingLists` | 12 | there | a list that streams, and a server that doesn't | `kube-rows tests/keeping.rs::a_server_that_streams_is_asked_once`, `kube-rows tests/keeping.rs::a_server_that_refuses_to_stream_is_asked_for_lists` |
 | `kubernetesSwitcher` | 13 | there | ⌃⌘J over any tab, a row, a context, a namespace, a kind; nothing asked once it is gone | `switcher::it_goes_to_a_row_of_a_page_that_isnt_there`, `switcher::it_goes_to_another_context_namespace_and_kind`, `switcher::it_asks_for_nothing_once_it_is_gone` |

@@ -2,6 +2,7 @@
 
 mod changes;
 pub mod events;
+pub mod files;
 pub mod history;
 pub mod logs;
 pub mod metrics;
@@ -59,6 +60,7 @@ pub struct Opened {
     /// The run of a CronJob that the keys are on.
     pub run: Option<String>,
     pub charts: Option<metrics::Charts>,
+    pub files: Option<files::Files>,
     pub scroll: ScrollHandle,
     pub lines: UniformListScrollHandle,
     /// The tree is to be scrolled to, once it is drawn.
@@ -173,6 +175,7 @@ impl Page {
             window: Default::default(),
             run: None,
             charts: None,
+            files: None,
             scroll: ScrollHandle::new(),
             lines: UniformListScrollHandle::new(),
             reveals_tree: false,
@@ -198,6 +201,7 @@ impl Page {
         }
         self.follow_pods(cx);
         self.chart_again(cx);
+        self.look_at_files(cx);
         cx.notify();
     }
 

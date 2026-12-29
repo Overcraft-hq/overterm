@@ -4,11 +4,13 @@ use overterm_kube_detail::object::Place;
 use overterm_kube_rows::ask::Ask;
 use overterm_kube_rows::slots::For;
 use overterm_kube_rows::status::Status;
+use serde_json::Value;
 
 use super::Ways;
 use crate::Context;
 use crate::change::{May, said, spoken};
 use crate::inside::{Entry, Inside, enterable};
+use crate::within;
 
 /// The longest pod that is read.
 const LONGEST: usize = 8 << 20;
@@ -53,11 +55,18 @@ impl Ways {
             let answer = ways.get_at_most(LONGEST, &context, For::Asked, ask).await;
             let answer = answer
                 .map_err(|why| format!("Couldn't read {name}: {}", why.said(&context.name)))?;
+            let (mut uid, mut homes) = (None, Vec::new());
             let containers = match answer.code {
                 200..300 if inside == Inside::Drain => Vec::new(),
                 200..300 => {
-                    let pod = serde_json::from_slice(&answer.body);
-                    enterable(&pod.map_err(|_| format!("{name} can't be read."))?, inside)
+                    let pod: Value = serde_json::from_slice(&answer.body)
+                        .map_err(|_| format!("{name} can't be read."))?;
+                    let containers = enterable(&pod, inside);
+                    if inside == Inside::Files {
+                        uid = pod["metadata"]["uid"].as_str().map(ToOwned::to_owned);
+                        homes = within::homes(&pod, &containers);
+                    }
+                    containers
                 }
                 404 => return Err(format!("{name} isn't there any more.")),
                 code => {
@@ -66,7 +75,7 @@ impl Ways {
                     return Err(format!("Couldn't read {name}: {}.", said(&status)));
                 }
             };
-            Ok(Entry { context, place, inside, containers, image: None, note })
+            Ok(Entry { context, place, inside, containers, image: None, note, uid, homes })
         }
     }
 }

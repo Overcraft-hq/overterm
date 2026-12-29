@@ -4144,6 +4144,23 @@ cluster, kind and namespaces it looks at.
   In memory: 12 documents, 48 MB as they came, the longest unused goes first. The editor takes
   whoever knows a text's words as `Options::knower` (`editor/src/knowing.rs`); a file with a
   language server has only that.
+- **The files of a container** (`detail/files`; core: `kube`'s `within`): the Files tab lists
+  a folder at a time, by a `kubectl exec` of a script of ours that a plain `sh` runs. It is
+  read as the tab is opened, once, and again on a press; on production a person is asked
+  first, once a pod for as long as the app runs, as for a shell. What a container answers is
+  somebody else's text: a name with a control or bidi character, or that is no UTF-8, is shown
+  with it written out and isn't asked for. 5,000 entries are listed.
+  Copy Out… writes beside the chosen place and moves it there once all of it came: a folder
+  comes as a tar, of which only files and folders are made. Links, devices and names that lead
+  elsewhere, or can't be had here, are left out and said; 512 MB and 20,000 entries are the
+  most. What is there stays unless the person says Replace; a folder is never replaced. A path
+  under what a Secret, a ConfigMap, a projected or a CSI volume put there isn't copied, nor a
+  folder that holds one, nor `/proc`, `/sys` and `/dev`: the container says itself where a
+  link leads. Copy In… is one file of at most 64 MB, a change like the others: reviewed anew,
+  asked with what it replaces, the pod's name typed on production, off where the context is
+  read-only, and never into a pod that was made anew since. *Not as in Swift*: no
+  `kubectl cp` in a tab, a folder goes in only by that in a terminal, and production is asked
+  once a pod for its listings and copies out, not each time.
 - **The Overview is made of rows** (`glance`; what they mean is `kube-rows`' `overview`): the
   pods by phase, the workloads, the nodes and the warnings, followed as a list is and only
   while it shows, all of them within the watches that one list may have. What it couldn't

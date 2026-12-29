@@ -206,7 +206,7 @@ impl Ways {
     }
 
     /// The context is still the one that was meant.
-    fn is_asked(&self, context: &Context) -> Result<(), String> {
+    pub(super) fn is_asked(&self, context: &Context) -> Result<(), String> {
         let all = self.lock();
         let contexts = all.rules.contexts();
         if contexts.as_asked(context).is_some() {
@@ -220,7 +220,11 @@ impl Ways {
     }
 
     /// `None`: it isn't there.
-    async fn object(&self, context: &Context, place: &Place) -> Result<Option<Value>, Failed> {
+    pub(super) async fn object(
+        &self,
+        context: &Context,
+        place: &Place,
+    ) -> Result<Option<Value>, Failed> {
         self.read(context, place.path(), &spoken(place)).await
     }
 

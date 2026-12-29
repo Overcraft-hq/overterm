@@ -17,8 +17,6 @@ const WITHHELD: &str = "A Secret's keys and values come only with the object its
      of it returns every value at once — so the detail doesn't ask for it. The list shows its \
      type and how many keys it has.";
 const NO_SHOWING: &str = "Showing a Secret's values isn't in this version yet.";
-const NO_FILES: &str = "A container's files aren't in this version yet: reading them runs a \
-     command in it, and this version runs none.";
 
 pub fn key_of(tab: Tab) -> Option<&'static str> {
     match tab {
@@ -247,7 +245,6 @@ impl Page {
             State::Loading => return alone("Reading it…", &theme).into_any_element(),
             _ => {}
         }
-        let missing = |why: &'static str| alone(why, &theme).into_any_element();
         match self.tab {
             Tab::Overview => self.overview(cx),
             Tab::Logs => self.logs_drawn(cx),
@@ -259,7 +256,7 @@ impl Page {
             },
             Tab::Runs => self.runs_drawn(cx),
             Tab::Network => self.reach_drawn(cx),
-            Tab::Files => missing(NO_FILES),
+            Tab::Files => self.files_drawn(cx),
             Tab::Metrics => self.metrics_drawn(cx),
         }
     }

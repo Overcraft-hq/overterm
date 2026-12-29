@@ -125,6 +125,8 @@ pub enum Prompt {
     Image(Box<overterm_kube::inside::Entry>, Option<String>),
     /// The name of a new namespace.
     Namespace,
+    /// A folder of the container whose files show.
+    Folder,
 }
 
 /// A list that is followed.

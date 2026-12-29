@@ -15,6 +15,7 @@ use serde_json::Value;
 
 use crate::Context;
 use crate::change::{Access, READ_ONLY};
+use crate::within::Home;
 
 pub const NO_SHELLS: &str = "Shells and attach are off for this context (its shells setting).";
 /// What is run in the container: not every image has bash.
@@ -30,6 +31,8 @@ pub enum Inside {
     Debug,
     /// A node is cordoned, and its pods are evicted.
     Drain,
+    /// Its files are listed and copied: no terminal has it, but [`within`](crate::within).
+    Files,
 }
 
 /// So many lines of a log are there at once.
@@ -48,6 +51,9 @@ pub struct Entry {
     pub image: Option<String>,
     /// That nobody knows whether this person may, and why.
     pub note: Option<String>,
+    /// Of its files: which pod it is, and each container with where it begins.
+    pub uid: Option<String>,
+    pub homes: Vec<Home>,
 }
 
 impl Inside {
@@ -69,7 +75,7 @@ impl Inside {
     /// are on a node isn't known before.
     pub(crate) fn accesses(self, place: &Place) -> Vec<(Access, Place)> {
         let all: &[_] = match self {
-            Self::Shell => &[("create", "exec")],
+            Self::Shell | Self::Files => &[("create", "exec")],
             Self::Attach => &[("create", "attach")],
             Self::Log => &[("get", "log")],
             Self::Debug => &[("patch", "ephemeralcontainers"), ("create", "attach")],
@@ -95,7 +101,7 @@ impl Entry {
     /// terminal is pinned to them.
     pub fn words(&self, container: Option<&str>) -> Vec<String> {
         let words = match self.inside {
-            Inside::Shell => vec!["exec", "-it"],
+            Inside::Shell | Inside::Files => vec!["exec", "-it"],
             Inside::Attach => vec!["attach", "-it"],
             Inside::Log => vec!["logs", "-f", TAIL],
             Inside::Debug => vec!["debug", "-it"],
@@ -202,6 +208,8 @@ mod tests {
             containers: Vec::new(),
             image: (inside == Inside::Debug).then(|| "busybox:1.36".into()),
             note: None,
+            uid: None,
+            homes: Vec::new(),
         }
     }
 

@@ -12,6 +12,7 @@ use gpui::{
 use overterm_agents::brief::Brief;
 use overterm_kube::forward::{Failed, Forwards, Line};
 use overterm_kube::settings::{Class, ContextSettings};
+use overterm_kube::within::{Ended, Exec, Hears};
 use overterm_kube::{Only, Opens, Way};
 use overterm_kube_fake::Fake;
 use overterm_kube_fake::api::{Api, Resource, acme, resource};
@@ -41,6 +42,7 @@ mod compare;
 mod detail;
 mod docs;
 mod editing;
+mod files;
 mod follows;
 mod forwards;
 mod gitops;
@@ -131,7 +133,12 @@ pub struct Doors {
     /// The forwards, and why the next one fails.
     pub forwards: Vec<forwards::Made>,
     pub no_forward: Option<Failed>,
+    /// What was run in containers, and what each says.
+    pub runs: Vec<(String, Exec)>,
+    pub answers: Option<Answers>,
 }
+
+type Answers = Arc<dyn Fn(&Exec) -> (i32, Vec<u8>) + Send + Sync>;
 
 struct Opener(std::net::SocketAddr, Arc<Mutex<Doors>>);
 struct Door(std::net::SocketAddr, Arc<Mutex<Doors>>);
@@ -174,6 +181,23 @@ impl Opens for Opener {
         let made = forwards::Made::new(&context.name, line, pid);
         doors.forwards.push(made.clone());
         Ok(Box::new(forwards::Held(made)))
+    }
+
+    fn exec(
+        &self,
+        context: &overterm_kube::Context,
+        exec: Exec,
+        mut hears: Hears<'static>,
+        _: &Cancel,
+    ) -> Result<Ended, String> {
+        let answers = {
+            let mut doors = self.1.lock().unwrap();
+            doors.runs.push((context.name.clone(), exec.clone()));
+            doors.answers.clone()
+        };
+        let (code, answer) = answers.ok_or("Nobody answers.")?(&exec);
+        hears(&answer);
+        Ok(Ended { code, said: String::new() })
     }
 }
 

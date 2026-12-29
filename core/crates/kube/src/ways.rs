@@ -15,6 +15,7 @@ pub(crate) mod changes;
 mod forward;
 mod inside;
 mod rules;
+mod within;
 
 use std::collections::HashMap;
 use std::fmt;
@@ -37,6 +38,7 @@ use overterm_platform::process::{Cancel, Environment, Processes};
 
 use crate::forward::{Failed, Forwards, Line};
 use crate::told::Lets;
+use crate::within::{Ended, Exec, Hears};
 use crate::{Context, Contexts, Kubectl, Only, Proxy, told};
 pub use access::Tells;
 pub use changes::Changing;
@@ -77,6 +79,17 @@ pub trait Opens: Send + Sync + 'static {
         _cancel: &Cancel,
     ) -> Result<Box<dyn Forwards>, Failed> {
         Err(Failed::for_good("Nobody forwards here."))
+    }
+
+    /// Runs one to its end. `hears` is given what it prints, and says when that is enough.
+    fn exec(
+        &self,
+        _context: &Context,
+        _exec: Exec,
+        _hears: Hears<'static>,
+        _cancel: &Cancel,
+    ) -> Result<Ended, String> {
+        Err("Nobody runs anything in a container here.".into())
     }
 }
 
@@ -131,6 +144,16 @@ impl Opens for Kubectls {
         cancel: &Cancel,
     ) -> Result<Box<dyn Forwards>, Failed> {
         self.forwards(context, line, cancel)
+    }
+
+    fn exec(
+        &self,
+        context: &Context,
+        exec: Exec,
+        hears: Hears<'static>,
+        cancel: &Cancel,
+    ) -> Result<Ended, String> {
+        self.execs(context, exec, hears, cancel)
     }
 }
 
