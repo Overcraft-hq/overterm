@@ -238,6 +238,8 @@ pub(crate) struct Scripted {
     pub rung: Cell<usize>,
     /// What was to go to an agent.
     pub briefs: RefCell<Vec<overterm_agents::brief::Brief>>,
+    /// Where the terminals go that go to a cluster.
+    pub pins: RefCell<Vec<(EntityId, overterm_layout::SavedPin)>>,
 }
 
 impl Scripted {
@@ -268,6 +270,7 @@ impl Scripted {
             wishes: Cell::default(),
             rung: Cell::default(),
             briefs: RefCell::default(),
+            pins: RefCell::default(),
         }
     }
 }
@@ -288,6 +291,23 @@ impl Host for Scripted {
             return Err("There is no shell.".into());
         }
         TerminalPane::scripted(self.settings.clone(), window, cx).map_err(|it| it.to_string())
+    }
+
+    fn pinned_terminal(
+        &self,
+        directory: Option<PathBuf>,
+        pin: overterm_layout::SavedPin,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<Entity<TerminalPane>, String> {
+        let pane = self.terminal(directory, window, cx)?;
+        self.pins.borrow_mut().push((pane.entity_id(), pin));
+        Ok(pane)
+    }
+
+    fn pin_of(&self, pane: &Entity<TerminalPane>, _: &App) -> Option<overterm_layout::SavedPin> {
+        let pins = self.pins.borrow();
+        pins.iter().find(|it| it.0 == pane.entity_id()).map(|it| it.1.clone())
     }
 
     fn new_agent(

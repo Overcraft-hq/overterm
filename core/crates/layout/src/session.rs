@@ -1,7 +1,6 @@
 //! What a window's tabs looked like, enough to open them again: the file the
 //! Swift app calls `session.json`, in its form. What it has and isn't here
-//! yet (the browser's pages, pinned clusters) is passed over when
-//! read, and so is what a later version adds.
+//! yet (the browser's pages) is passed over when read, and so is what a later version adds.
 //!
 //! One thing is ours: a pane may be a `file`. There the editor is a column of
 //! its own, and its files are listed apart.
@@ -82,6 +81,12 @@ pub struct SavedTab {
     /// the Swift app has another form, under another name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pane_prompts: Option<Vec<Option<Value>>>,
+    /// The cluster that a plain `kubectl` went to in the only pane, and in each where there
+    /// are several.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kube_context: Option<SavedPin>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pane_kube_contexts: Option<Vec<Option<SavedPin>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group: Option<usize>,
     /// Before each pane had its own: the agent of the tab, which its first
@@ -114,6 +119,26 @@ pub struct SavedAgent {
     /// Which one of all that come back it is, for whoever opens them. Not in the file.
     #[serde(skip)]
     pub place: usize,
+}
+
+/// Where a plain `kubectl` went in a pane: names, and no credential. Whoever opens it again
+/// looks them up anew. The Swift app needs all but the namespace and the way.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SavedPin {
+    pub context: String,
+    pub cluster: String,
+    pub user: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub namespace: Option<String>,
+    /// What it was called, and marked as, where a person read it.
+    pub display_name: String,
+    pub is_production: bool,
+    /// The files that it was from.
+    pub kubeconfigs: Vec<String>,
+    /// Ours: a digest of where it led. Another cluster may have the same names by then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub way: Option<String>,
 }
 
 /// Where a person was in a file. Lines, and characters of a line, both from 1: the
@@ -202,6 +227,7 @@ pub struct SavedPane {
     pub name: Option<String>,
     pub agent: Option<SavedAgent>,
     pub prompts: Option<Value>,
+    pub pin: Option<SavedPin>,
 }
 
 /// JSON has text, and a path that is none can't be written there.
@@ -276,6 +302,7 @@ impl SavedTab {
         let names: Vec<_> = leaves.iter().map(|it| pane(*it).name).collect();
         let agents: Vec<_> = leaves.iter().map(|it| pane(*it).agent).collect();
         let prompts: Vec<_> = leaves.iter().map(|it| pane(*it).prompts).collect();
+        let pins: Vec<_> = leaves.iter().map(|it| pane(*it).pin).collect();
         let split = tab.is_split();
         let only = if split { SavedPane::default() } else { pane(tab.focused) };
         Self {
@@ -293,6 +320,8 @@ impl SavedTab {
             pane_names: names.iter().any(Option::is_some).then_some(names),
             pane_agents: agents.iter().any(Option::is_some).then_some(agents),
             pane_prompts: prompts.iter().any(Option::is_some).then_some(prompts),
+            kube_context: only.pin,
+            pane_kube_contexts: (split && pins.iter().any(Option::is_some)).then_some(pins),
             group: None,
             agent: None,
         }
@@ -304,10 +333,16 @@ impl SavedTab {
         let mut names = self.pane_names.iter().flatten().cloned();
         let mut agents = self.pane_agents().into_iter();
         let mut prompts = self.pane_prompts.iter().flatten().cloned();
+        let mut pins = self.pane_kube_contexts.iter().flatten().cloned();
         let mut made = |pane: SavedPane| {
             let (name, agent) = (names.next().flatten(), agents.next().flatten());
             let prompts = prompts.next().flatten();
-            made(SavedPane { name, agent, prompts, ..pane })
+            // A file from before panes had their own: the tab's, for every pane.
+            let pin = match self.pane_kube_contexts {
+                Some(_) => pins.next().flatten(),
+                None => self.kube_context.clone(),
+            };
+            made(SavedPane { name, agent, prompts, pin, ..pane })
         };
         let panes = match &self.panes {
             Some(panes) => panes.open(&mut made),

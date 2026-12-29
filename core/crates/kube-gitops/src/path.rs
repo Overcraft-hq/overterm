@@ -31,6 +31,19 @@ impl Inside {
     pub fn path(&self) -> &str {
         &self.0
     }
+
+    /// Whether it is in `other`, or is it.
+    pub fn is_in(&self, other: &Self) -> bool {
+        let after = self.0.strip_prefix(&other.0);
+        other.0.is_empty() || after.is_some_and(|it| it.is_empty() || it.starts_with('/'))
+    }
+}
+
+/// `apps/web`; its top is `the repository's root`.
+impl fmt::Display for Inside {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(if self.0.is_empty() { "the repository's root" } else { &self.0 })
+    }
 }
 
 /// Why a path isn't looked up, and which.
@@ -50,8 +63,7 @@ impl fmt::Display for Refusal {
 impl fmt::Display for Place {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Self::There(Inside(path)) if path.is_empty() => f.write_str("the repository's root"),
-            Self::There(Inside(path)) => f.write_str(path),
+            Self::There(inside) => inside.fmt(f),
             Self::Missing(path) => write!(f, "path {path} is not on this branch"),
             Self::Refused(refusal) => refusal.fmt(f),
         }

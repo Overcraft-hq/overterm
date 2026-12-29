@@ -27,7 +27,7 @@ use super::{GivesUp, Stand, Way, Ways};
 use crate::change::{
     Access, Act, Asked, CHANGED_CONTEXT, Change, Confirmed, Edited, GONE_CONTEXT, METADATA,
     Manifest, May, ONLY_METADATA, Object, Outcome, Request, SCALE, Several, Tried, Untried, Wish,
-    apply, cant_be_tried, conflicts, managers, said, spoken,
+    apply, cant_be_tried, conflicts, job, managers, said, spoken,
 };
 use crate::{Context, Only, told};
 
@@ -100,7 +100,7 @@ enum Came {
 }
 
 /// Ends what opens when it isn't waited for any more.
-struct Waits(Option<Cancel>);
+pub(super) struct Waits(pub(super) Option<Cancel>);
 
 impl Drop for Waits {
     fn drop(&mut self) {
@@ -113,8 +113,16 @@ impl Drop for Waits {
 impl Ways {
     /// Why a review said lately that this person may not.
     pub fn refused(&self, context: &Context, act: Act, place: &Place) -> Option<String> {
-        let (now, access) = (self.now(), act.access(place));
-        let all = self.lock();
+        self.refused_access(context, &act.access(place), place)
+    }
+
+    pub(super) fn refused_access(
+        &self,
+        context: &Context,
+        access: &Access,
+        place: &Place,
+    ) -> Option<String> {
+        let (now, all) = (self.now(), self.lock());
         match all.reviews.known(&Of::new(context, access.clone(), place), now)? {
             May::No(why) => Some(access.refused(place, why.as_deref())),
             _ => None,
@@ -169,7 +177,11 @@ impl Ways {
                 Some(May::No(why)) => return Err(access.refused(&place, why.as_deref())),
                 may => may.and_then(|it| it.note(&access)),
             };
-            let object = match ways.look(&context, &place).await {
+            let looked = match act {
+                Act::Pause | Act::Cordon => ways.held(&context, &place).await,
+                _ => ways.look(&context, &place).await,
+            };
+            let object = match looked {
                 Ok(Some(object)) if act == Act::Scale => {
                     match ways.counted(&context, &place).await {
                         // Its marks aren't in what says how many there are.
@@ -196,8 +208,15 @@ impl Ways {
                 Err(why) => return Err(format!("Couldn't read {}: {why}", spoken(&place))),
             };
             let change = wish.of(&place, &object)?;
-            let (manifest, tells) = (Manifest::default(), Vec::new());
-            Ok(Asked { context, since, place, change, object, note, manifest, tells })
+            let (manifest, makes) = match change {
+                Change::Trigger => {
+                    let (name, manifest) = ways.copied(&context, &place, &object).await?;
+                    (manifest, Some(name))
+                }
+                _ => (Manifest::default(), None),
+            };
+            let tells = Vec::new();
+            Ok(Asked { context, since, place, change, object, note, manifest, makes, tells })
         }
     }
 
@@ -244,6 +263,7 @@ impl Ways {
                             object,
                             note: may.note(&access),
                             manifest: Manifest::default(),
+                            makes: None,
                             tells: Vec::new(),
                         }),
                         Ok(None) => gone.push((*place).clone()),
@@ -298,6 +318,7 @@ impl Ways {
                 object,
                 note,
                 manifest: Manifest(typed.to_string().into_bytes()),
+                makes: None,
                 tells: Vec::new(),
             };
             let (then, taken) = ways.dry(&mut asked).await?;
@@ -446,13 +467,41 @@ impl Ways {
                 }
                 *request = asked.request(now);
             }
+            for (asked, _) in all.iter().filter(|it| it.0.is_a_copy()) {
+                let now = ways.look(&context, &asked.place).await;
+                let now =
+                    now.map_err(|why| format!("Nothing was changed. It couldn't be read: {why}"))?;
+                asked.is_as_copied(now.as_ref())?;
+            }
             Ok(Changing { ways, all, way, turn })
         }
     }
 
+    /// The Job that a CronJob would make now, by its name: of the same one as `object`.
+    async fn copied(
+        &self,
+        context: &Context,
+        place: &Place,
+        object: &Object,
+    ) -> Result<(String, Manifest), String> {
+        let name = spoken(place);
+        let ask = Ask { path: place.path(), accept: "application/json" };
+        let answer = self.get_at_most(LONGEST_OBJECT, context, For::Asked, ask).await;
+        let answer =
+            answer.map_err(|why| format!("Couldn't read {name}: {}", why.said(&context.name)))?;
+        let is_it = (200..300).contains(&answer.code)
+            && Object::read(&answer.body, place)
+                .is_some_and(|it| (&it.uid, it.generation) == (&object.uid, object.generation));
+        if !is_it {
+            return Err(format!("{name} changes just now: look again."));
+        }
+        let made = job(&answer.body, place, self.0.clock.now().clock);
+        made.ok_or_else(|| format!("{name} doesn't say what its Jobs are."))
+    }
+
     /// Whether `context` is what it was when it was asked about, and was so all the time
     /// `since`, and there is a way to it.
-    fn still(&self, context: &Context, since: Option<u64>) -> Result<(), String> {
+    pub(super) fn still(&self, context: &Context, since: Option<u64>) -> Result<(), String> {
         let name = &context.name;
         {
             let all = self.lock();
@@ -473,7 +522,12 @@ impl Ways {
 
     /// Whether this person may do that to each of `places`, by one way that lets nothing but
     /// reviews through.
-    async fn reviews(&self, context: &Context, access: &Access, places: &[Place]) -> Vec<May> {
+    pub(super) async fn reviews(
+        &self,
+        context: &Context,
+        access: &Access,
+        places: &[Place],
+    ) -> Vec<May> {
         let of = |place: &Place| Of::new(context, access.clone(), place);
         let mut all: Vec<Option<May>> = {
             let (now, known) = (self.now(), self.lock());
@@ -524,6 +578,13 @@ impl Ways {
         let holds_values = place.is_secret() || place.is("", "configmaps");
         let accept = if holds_values { ONLY_METADATA } else { METADATA };
         let object = self.reads(context, place, Ask { path: place.path(), accept }).await?;
+        Ok(object.map(|it| Object { scale: None, ..it }))
+    }
+
+    /// The same, with whether it is held, which its metadata doesn't say.
+    async fn held(&self, context: &Context, place: &Place) -> Result<Option<Object>, String> {
+        let ask = Ask { path: place.path(), accept: "application/json" };
+        let object = self.reads(context, place, ask).await?;
         Ok(object.map(|it| Object { scale: None, ..it }))
     }
 
@@ -704,15 +765,16 @@ impl Ways {
             Came::Success(_) => return Outcome::Done(asked.done()),
             Came::Refused(status) => return Outcome::Not(asked.refused(&status)),
             Came::NotSent(why) => {
-                let (word, object) = (asked.change.act().word(), spoken(&asked.place));
+                let (word, object) = (asked.change.word(), spoken(&asked.place));
                 return Outcome::Not(format!("Couldn't {word} {object}: {why}"));
             }
             Came::Lost(why) => why,
         };
         let looks = std::pin::pin!(async {
-            match asked.counts() {
-                true => self.counted(&asked.context, &asked.place).await,
-                false => self.look(&asked.context, &asked.place).await,
+            match () {
+                () if asked.counts() => self.counted(&asked.context, &asked.place).await,
+                () if asked.holds() => self.held(&asked.context, &asked.place).await,
+                () => self.look(&asked.context, &asked.looked_at()).await,
             }
         });
         let sleeps = self.0.clock.sleep_until(self.now() + A_WHILE);

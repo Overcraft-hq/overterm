@@ -75,7 +75,7 @@ impl World {
     }
 
     /// A program that says something and ends.
-    fn program(&self, path: &str, says: &str) -> PathBuf {
+    pub fn program(&self, path: &str, says: &str) -> PathBuf {
         let path = self.home.join(path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         #[cfg(unix)]

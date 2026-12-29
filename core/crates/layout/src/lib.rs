@@ -62,7 +62,7 @@ pub use placement::{Opening, Placement, placement};
 pub use screens::{Screen, WindowPlace};
 pub use scrollback::{is_blank, trimmed};
 pub use session::{
-    FilePlace, Moment, SavedAgent, SavedGroup, SavedPane, SavedPanes, SavedTab, Session,
+    FilePlace, Moment, SavedAgent, SavedGroup, SavedPane, SavedPanes, SavedPin, SavedTab, Session,
 };
 pub use sidebar::{NARROWEST, Sidebar};
 pub use splits::{Axis, Direction, Divider, Focus, Rect, SplitTree};

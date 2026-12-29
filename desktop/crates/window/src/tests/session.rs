@@ -3,11 +3,11 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use gpui::TestAppContext;
-use overterm_layout::{Direction, PaneId, Session, Tab, TabColor};
+use gpui::{Context, TestAppContext, Window};
+use overterm_layout::{Direction, PaneId, SavedPin, Session, Tab, TabColor};
 
 use super::support::{Scripted, Stage};
-use crate::Recalled;
+use crate::{Recalled, Workspace};
 
 fn text(stage: &mut Stage, pane: PaneId) -> String {
     stage.read(|it, cx| {
@@ -225,4 +225,29 @@ fn a_stashed_island_comes_back_stashed(cx: &mut TestAppContext) {
         (it.tabs.stashed().count(), it.tabs.selected().and_then(Tab::group).is_some())
     });
     assert_eq!((stashed, selected), (1, false));
+}
+
+#[gpui::test]
+fn a_pane_that_went_to_a_cluster_goes_there_again(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let ids = stage.ids();
+    let pin = SavedPin { context: "dev".into(), ..SavedPin::default() };
+    let terminal = stage.read(|it, _| {
+        let pane = it.tabs.get(ids[1]).unwrap().focused;
+        it.panes[&pane].terminal().unwrap().entity_id()
+    });
+    stage.host.pins.borrow_mut().push((terminal, pin.clone()));
+    let (session, texts) = kept(&mut stage);
+    assert_eq!(session.tabs[1].kube_context, Some(pin.clone()));
+    let again = opened(&session, &texts, cx);
+    let pins = |stage: &Stage| -> Vec<SavedPin> {
+        stage.host.pins.borrow().iter().map(|it| it.1.clone()).collect()
+    };
+    assert_eq!(pins(&again), std::slice::from_ref(&pin), "and the other one is a plain one");
+    // A tab that is closed and comes back, too.
+    let again = |it: &mut Workspace, _: &mut Window, cx: &mut Context<Workspace>| {
+        let tab = it.tabs.get(ids[1]).unwrap().clone();
+        it.closed(&tab, None, cx).tab.kube_context
+    };
+    assert_eq!(stage.update(again), Some(pin));
 }

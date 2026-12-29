@@ -95,14 +95,14 @@ pub enum Why {
 }
 
 impl Why {
-    fn source(&self) -> Option<usize> {
+    pub(crate) fn source(&self) -> Option<usize> {
         match self {
             Self::Here { source, .. } | Self::Repository { source, .. } => *source,
             _ => None,
         }
     }
 
-    fn is_from_repository(&self) -> bool {
+    pub(crate) fn is_from_repository(&self) -> bool {
         matches!(self, Self::Here { .. } | Self::Repository { .. })
     }
 }
@@ -118,8 +118,7 @@ impl fmt::Display for Why {
             Self::SameImage(keys) => {
                 write!(f, "probably deploys {} (same image)", named(keys, |key| key.name.clone()))
             }
-            Self::Here { at, .. } if at.path().is_empty() => f.write_str("the repository's root"),
-            Self::Here { at, .. } => f.write_str(at.path()),
+            Self::Here { at, .. } => at.fmt(f),
             Self::Repository { why, .. } | Self::NotInCluster(why) => f.write_str(why),
             Self::Describes { count, of } => {
                 let what = if *of == 1 { "object" } else { "objects" };
@@ -289,7 +288,10 @@ fn from(object: &Object, checkout: &Checkout, objects: &Peers) -> Option<Why> {
 
 /// The one of Flux's sources that `object` takes its manifests from, and who names it with
 /// the path: `object`, or the HelmChart that it names.
-fn source_of<'a>(object: &'a Object, objects: &Peers<'a>) -> Option<(&'a Object, &'a Object)> {
+pub(crate) fn source_of<'a>(
+    object: &'a Object,
+    objects: &Peers<'a>,
+) -> Option<(&'a Object, &'a Object)> {
     let flux = object.flux()?;
     let source = objects.get(flux.source.as_ref().or(flux.chart.as_ref())?)?;
     match source.key.role {
@@ -305,43 +307,66 @@ fn tracks(
     checkout: &Checkout,
     objects: &Peers,
 ) -> Option<String> {
-    // No branch is another than an artifact's tag.
-    let mut is_gits = true;
-    let tracked = if object.key.role == Role::Application {
-        let is_ours = |source: &crate::source::Source| {
-            source.repository().is_some_and(|it| checkout.has(&it))
-        };
-        let at = source.or_else(|| object.sources.iter().position(is_ours)).unwrap_or(0);
-        let source = object.sources.get(at)?;
-        match source.target_revision.as_deref() {
-            None | Some("HEAD") => {
-                let repository = source.repository();
-                let remote = checkout.remotes.iter().find(|remote| {
-                    repository.as_ref() == Some(&remote.repository)
-                        && remote.default_branch.is_some()
-                });
-                remote
-                    .and_then(|remote| remote.default_branch.clone())
-                    .unwrap_or_else(|| "the default branch".into())
-            }
-            Some(revision) => revision.into(),
-        }
-    } else {
-        let (source, _) = source_of(object, objects)?;
-        is_gits = source.key.role == Role::GitRepository;
-        source.flux()?.follows.clone()?
-    };
+    let Tracked { name, is_gits, .. } = tracked(object, source, checkout, objects)?;
+    let name = name.unwrap_or_else(|| "the default branch".into());
     let branch = checkout.branch.as_deref();
-    Some(match branch.filter(|branch| is_gits && *branch != tracked) {
-        Some(branch) => format!("tracks {tracked}; this branch is {branch}"),
-        None => format!("tracks {tracked}"),
+    Some(match branch.filter(|branch| is_gits && *branch != name) {
+        Some(branch) => format!("tracks {name}; this branch is {branch}"),
+        None => format!("tracks {name}"),
     })
+}
+
+/// What an object follows.
+pub(crate) struct Tracked {
+    /// `None` for a default branch that nobody here knows.
+    pub name: Option<String>,
+    /// An artifact's tag is no branch.
+    pub is_gits: bool,
+    /// Which of the checkout's remotes it follows it at.
+    pub remote: Option<String>,
+}
+
+/// `source`: which of an Application's sources, where that is known.
+pub(crate) fn tracked(
+    object: &Object,
+    source: Option<usize>,
+    checkout: &Checkout,
+    objects: &Peers,
+) -> Option<Tracked> {
+    if object.key.role != Role::Application {
+        let (source, _) = source_of(object, objects)?;
+        let is_gits = source.key.role == Role::GitRepository;
+        let repository = source.sources.first().filter(|_| is_gits).and_then(|it| it.repository());
+        let remote = repository.and_then(|it| checkout.remotes_of(&it).next());
+        return Some(Tracked {
+            name: Some(source.flux()?.follows.clone()?),
+            is_gits,
+            remote: remote.map(|it| it.name.clone()),
+        });
+    }
+    let is_ours =
+        |source: &crate::source::Source| source.repository().is_some_and(|it| checkout.has(&it));
+    let at = source.or_else(|| object.sources.iter().position(is_ours)).unwrap_or(0);
+    let source = object.sources.get(at)?;
+    let repository = source.repository();
+    let remotes = || repository.iter().flat_map(|it| checkout.remotes_of(it));
+    let known = remotes().find(|it| it.default_branch.is_some());
+    let (name, remote) = match source.target_revision.as_deref() {
+        None | Some("HEAD") => (known.and_then(|it| it.default_branch.clone()), known),
+        Some(revision) => (Some(revision.to_owned()), known),
+    };
+    let remote = remote.or_else(|| remotes().next()).map(|it| it.name.clone());
+    Some(Tracked { name, is_gits: true, remote })
 }
 
 impl Checkout {
     /// Whether one of its remotes is `repository`.
     fn has(&self, repository: &Repository) -> bool {
-        self.remotes.iter().any(|remote| remote.repository == *repository)
+        self.remotes_of(repository).next().is_some()
+    }
+
+    fn remotes_of(&self, repository: &Repository) -> impl Iterator<Item = &Remote> {
+        self.remotes.iter().filter(move |remote| remote.repository == *repository)
     }
 
     fn place(&self, path: &str, source: Option<usize>) -> Why {

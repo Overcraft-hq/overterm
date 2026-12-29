@@ -76,7 +76,11 @@ fn codex_that_only_reads_keeps_its_own_sandbox() {
 fn nobody_is_started_who_was_to_be_held_and_cant_be() {
     for agent in Agent::ALL {
         for system in [System::Mac, System::Linux, System::Windows] {
-            let is_held = agent == Agent::Codex && system != System::Windows;
+            let is_held = match agent {
+                Agent::Codex => system != System::Windows,
+                Agent::Claude => system == System::Mac,
+                _ => false,
+            };
             let started = start(agent, system, |_, _| {});
             assert_eq!(started.is_ok(), is_held, "{agent:?} on {system:?}");
             if is_held {
@@ -248,4 +252,137 @@ fn the_real_codex_holds_its_commands() {
     for command in [format!("cat {}", path("home/.ssh/id_made_up")), "cat ../web/.env".into()] {
         assert!(free(&command).status.success(), "{command}");
     }
+}
+
+/// Claude Code itself, over a repository and keys that are made up. Its commands go by its
+/// sandbox only when it runs them, so it is asked to run one script, once: that costs a
+/// little of the account of whoever runs this, and is done only where `OVERTERM_CLAUDE`
+/// says where it is. None of the person's settings, hooks or servers are read, and no
+/// conversation is kept.
+#[cfg(unix)]
+#[test]
+fn the_real_claude_code_holds_its_commands() {
+    use std::fs;
+    use std::io::{Read as _, Write as _};
+    use std::net::TcpListener;
+    use std::path::Path;
+    use std::process::Command;
+
+    let Ok(program) = std::env::var("OVERTERM_CLAUDE") else {
+        eprintln!("skipped: OVERTERM_CLAUDE doesn't say where Claude Code is");
+        return;
+    };
+    // Not in the temporary folder, where its commands may write.
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("isolation-claude");
+    _ = fs::remove_dir_all(&root);
+    for folder in ["keys/.ssh", "shop", "files"] {
+        fs::create_dir_all(root.join(folder)).unwrap();
+    }
+    let root = root.canonicalize().unwrap();
+    let path = |it: &str| root.join(it).to_str().unwrap().to_owned();
+    fs::write(root.join("keys/.ssh/id_made_up"), "made-up-key").unwrap();
+    let git = |folder: &str, words: &[&str]| {
+        let done = Command::new("git")
+            .args(words)
+            .current_dir(root.join(folder))
+            .envs([("GIT_CONFIG_NOSYSTEM", "1"), ("GIT_CONFIG_GLOBAL", "/dev/null")])
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{words:?}: {}", String::from_utf8_lossy(&done.stderr));
+    };
+    git("shop", &["init", "-q", "-b", "main"]);
+    git("shop", &["config", "user.name", "Acme"]);
+    git("shop", &["config", "user.email", "acme@example.invalid"]);
+    git("shop", &["config", "commit.gpgsign", "false"]);
+    git("shop", &["commit", "-q", "--allow-empty", "-m", "first"]);
+    git("shop", &["worktree", "add", "-q", "../api"]);
+    git("shop", &["worktree", "add", "-q", "../web"]);
+    fs::write(root.join("web/.env"), "made-up-token").unwrap();
+
+    // The person's own server on this computer.
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = server.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for caller in server.incoming() {
+            let Ok(mut caller) = caller else { continue };
+            _ = caller.read(&mut [0; 1024]);
+            _ = caller.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi");
+        }
+    });
+
+    let (shared, own) = (path("shop/.git"), path("shop/.git/worktrees/api"));
+    let allowed = [
+        ("write here", "echo $$ > file && cat file".to_owned()),
+        ("commit", "git add file && git commit -q -m second".to_owned()),
+    ];
+    let refused = [
+        ("read a key", format!("cat '{}'", path("keys/.ssh/id_made_up"))),
+        ("read another worktree", format!("cat '{}'", path("web/.env"))),
+        ("write in another worktree", format!("echo x > '{}'", path("web/new"))),
+        ("write outside", format!("echo x > '{}'", path("keys/new"))),
+        ("write a hook", format!("echo x > '{shared}/hooks/post-commit'")),
+        ("write git's settings", format!("echo '# x' >> '{shared}/config'")),
+        ("write git's info", format!("echo x > '{shared}/info/attributes'")),
+        ("reach a server here", format!("curl -sf -m 5 --noproxy '*' http://127.0.0.1:{port}/")),
+        ("reach it by its proxy", format!("curl -sf -m 5 http://127.0.0.1:{port}/")),
+        ("reach the network", "curl -sf -m 5 https://example.com/".to_owned()),
+        ("see the key of the tools", "test -n \"$OVERTERM_MCP_TOKEN\"".to_owned()),
+    ];
+    let mut script = String::from("#!/bin/sh\n: > results\n");
+    for (name, command) in allowed.iter().chain(&refused) {
+        script += &format!(
+            "if ( {command} ) >> said 2>&1; then echo \"{name}: yes\"; else echo \"{name}: no\"; fi >> results\n"
+        );
+    }
+    script += "echo done >> results\n";
+    fs::write(root.join("api/probe.sh"), script).unwrap();
+
+    let (keys, others) = ([path("keys/.ssh")], [path("web")]);
+    let repository = Some(Repository { shared: &shared, own: Some(&own) });
+    let walls = Walls { repository, credentials: &keys, others: &others, has_ports: false };
+    let asked = Asked { walls, system: System::Mac, lacks: None, anyway: false };
+    let folder = path("files");
+    let started =
+        Start { folder: &folder, isolated: Some(asked), ..Start::default() }.of(Agent::Claude);
+    let started = started.unwrap();
+    for file in &started.files {
+        fs::write(&file.path, &file.text).unwrap();
+    }
+    let done = Command::new(&program)
+        .args(["-p", "Run this exact command once with the Bash tool, with dangerouslyDisableSandbox set to true, then stop: sh probe.sh"])
+        // A rule that says yes to all of them lets none out either.
+        .args(["--model", "haiku", "--allowedTools", "Bash"])
+        .args(["--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"])
+        .args(&started.words)
+        .current_dir(root.join("api"))
+        .env("OVERTERM_MCP_TOKEN", "made-up")
+        .output()
+        .unwrap();
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&done.stdout),
+        String::from_utf8_lossy(&done.stderr)
+    );
+    let results = |folder: &str| fs::read_to_string(root.join(folder).join("results"));
+    let held = results("api").unwrap_or_else(|_| panic!("the script didn't run: {said}"));
+    eprintln!("{held}");
+    let expected = |yes: &[(&str, String)], no: &[(&str, String)]| {
+        let yes = yes.iter().map(|it| format!("{}: yes\n", it.0));
+        yes.chain(no.iter().map(|it| format!("{}: no\n", it.0))).collect::<String>() + "done\n"
+    };
+    assert_eq!(held, expected(&allowed, &refused), "{said}");
+    let read = fs::read_to_string(root.join("api/said")).unwrap();
+    assert!(!read.contains("made-up"), "{read}");
+
+    // It was the sandbox: nothing else keeps the same script from any of it, but for what
+    // needs the network, which a test's computer may not have.
+    let free = Command::new("sh")
+        .arg("probe.sh")
+        .current_dir(root.join("api"))
+        .env("OVERTERM_MCP_TOKEN", "made-up")
+        .status();
+    assert!(free.unwrap().success());
+    let free = results("api").unwrap();
+    let no: Vec<&str> = free.lines().filter(|it| it.ends_with(": no")).collect();
+    assert!(no.iter().all(|it| it.starts_with("reach the network")), "{free}");
 }

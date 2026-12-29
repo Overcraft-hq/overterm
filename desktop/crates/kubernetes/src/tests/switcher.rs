@@ -107,7 +107,9 @@ fn a_terminal_goes_to_a_context_by_a_file_with_no_credential(cx: &mut TestAppCon
     stage.keys("enter");
     stage.until("it is opened", |it| it.host.typed.borrow().len() == 1);
     let typed = stage.host.typed.borrow()[0].clone();
-    let Typed::Kubeconfig { value, folder: None } = typed else { panic!("{typed:?}") };
+    let Typed::Kubeconfig { value, folder: None, kubectl: None, .. } = typed else {
+        panic!("{typed:?}")
+    };
     let first = std::env::split_paths(&value).next().unwrap();
     let text = std::fs::read_to_string(first).unwrap();
     assert!(text.contains("\"current-context\": \"kind-shop\"") && !text.contains("ghp_fake"));

@@ -4,7 +4,7 @@
 //! The one that is sent after a yes is the one that was tried: the same body, of the object
 //! at the version it was tried at. Whatever changes it between the two ends it. A field that
 //! another manager owns is taken over only after a question that names it, and never on
-//! production.
+//! production, where the object's name is typed for any of it.
 
 use std::fmt;
 

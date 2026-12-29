@@ -249,13 +249,18 @@ fn whatever_would_lose_them_asks(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn on_production_it_is_asked_and_never_taken_over(cx: &mut TestAppContext) {
+fn on_production_the_name_is_typed_and_nothing_taken_over(cx: &mut TestAppContext) {
     let mut stage = Stage::editing("fake-prod", options(), cx);
     stage.replaces("replicas: 3", "replicas: 5");
     stage.applies();
     stage.until("it asks", |it| it.asks_it().is_some());
     let asks = stage.asks_it().unwrap();
-    assert!(asks.is_grave && asks.title.contains("shop/cart") && asks.typed.is_none());
+    assert!(asks.is_grave && asks.title.contains("shop/cart"));
+    assert_eq!(asks.typed.unwrap(), "cart");
+    // Not by Return alone.
+    stage.keys("enter");
+    assert!(stage.asks_it().is_some());
+    assert!(stage.patches().iter().all(|it| it.path.contains("dryRun=All")));
     stage.keys("escape");
     let conflict = "{\"message\": \"Apply failed\", \"details\": {\"causes\": [{\"reason\": \
                     \"FieldManagerConflict\", \"message\": \"conflict with \\\"helm\\\"\", \
@@ -266,6 +271,16 @@ fn on_production_it_is_asked_and_never_taken_over(cx: &mut TestAppContext) {
     assert!(why.contains(".spec.replicas (helm)") && why.contains("production"), "{why}");
     assert!(stage.asks_it().is_none());
     assert!(stage.patches().iter().all(|it| it.path.contains("dryRun=All")));
+
+    let mut stage = Stage::editing("fake-prod", options(), cx);
+    stage.replaces("replicas: 3", "replicas: 5");
+    stage.applies();
+    stage.until("it asks", |it| it.asks_it().is_some());
+    stage.types("cart");
+    stage.keys("enter");
+    stage.until("it is said", |it| it.says().starts_with("Applied"));
+    let sent = stage.patches();
+    assert_eq!(sent.last().unwrap().path, format!("{CART}?fieldManager=overterm"));
 }
 
 #[gpui::test]

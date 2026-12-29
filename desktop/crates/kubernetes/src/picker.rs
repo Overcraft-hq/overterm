@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 
+use overterm_kube::inside::Entry;
 use overterm_kube::settings::Class;
 use overterm_kube::{Context, Contexts};
 use overterm_kube_rows::scope::Scope;
@@ -19,6 +20,8 @@ pub enum Of {
     Elsewhere {
         is_namespaced: bool,
     },
+    /// A pod's, to go into one.
+    Containers,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,6 +33,7 @@ pub enum Choice {
         context: Option<String>,
         namespace: Option<String>,
     },
+    Container(Box<Entry>, String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -206,6 +210,27 @@ impl Picker {
         }
     }
 
+    /// Which of a pod's containers to go into.
+    pub fn containers(entry: Entry) -> Self {
+        let item = |(at, name): (usize, &String)| Item {
+            choice: Choice::Container(Box::new(entry.clone()), name.clone()),
+            title: name.clone(),
+            detail: if at == 0 { "kubectl's own choice".into() } else { String::new() },
+            is_typed: false,
+            is_production: false,
+        };
+        let (checked, all) = Default::default();
+        Self {
+            of: Of::Containers,
+            items: entry.containers.iter().enumerate().map(item).collect(),
+            note: None,
+            checked,
+            all,
+            query: String::new(),
+            index: 0,
+        }
+    }
+
     /// Another in its place: what was typed and is chosen stays.
     pub fn take(&mut self, next: Self) {
         // What was typed is first only while nothing else fits: the person chose nothing yet.
@@ -248,7 +273,7 @@ impl Picker {
                 );
                 return found;
             }
-            Of::Contexts | Of::Elsewhere { .. } => return found,
+            Of::Contexts | Of::Elsewhere { .. } | Of::Containers => return found,
         }
         if query.contains(',') {
             if let Some(names) = typed_namespaces(query) {

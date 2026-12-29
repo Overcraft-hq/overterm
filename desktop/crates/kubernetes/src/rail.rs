@@ -11,6 +11,7 @@
 //!   repository.
 
 mod form;
+mod reach;
 pub mod reading;
 mod rows;
 mod view;
@@ -26,6 +27,7 @@ use gpui::{
     AnyView, App, AppContext as _, Context as Cx, Entity, FocusHandle, KeyDownEvent, ScrollHandle,
     Subscription, Task, WeakEntity, Window,
 };
+use overterm_git::review::Source;
 use overterm_kube::{Client, Context, Kept, seed};
 use overterm_kube_detail::JSON;
 use overterm_kube_detail::object::Link;
@@ -59,6 +61,7 @@ use crate::page::Page;
 use crate::panel::{KUBERNETES, Kubernetes};
 
 use self::form::Form;
+use self::reach::{Reaches, Reviews};
 use self::reading::{Place, top_of};
 use self::rows::Lines;
 
@@ -117,6 +120,17 @@ impl Panel for KubernetesRail {
     }
 }
 
+impl KubernetesRail {
+    /// Who shows a review of a checkout: the review page.
+    pub fn on_review(
+        &self,
+        opens: impl Fn(PathBuf, Source, &mut Window, &mut App) + 'static,
+        cx: &mut App,
+    ) {
+        self.0.update(cx, |it, _| it.reviews = Some(Rc::new(opens)));
+    }
+}
+
 /// Whose checkout it is.
 enum Here {
     /// It isn't known yet.
@@ -167,6 +181,8 @@ pub struct Rail {
     looks: Option<Looks>,
     pub lines: Lines,
     pub deploys: Deploys,
+    pub reaches: Reaches,
+    reviews: Option<Reviews>,
     pub form: Option<Form>,
     /// The line that the keyboard stands on.
     keyed: Option<view::Name>,
@@ -227,6 +243,8 @@ impl Rail {
             looks: None,
             lines: Lines::default(),
             deploys: Deploys::default(),
+            reaches: Reaches::default(),
+            reviews: None,
             form: None,
             keyed: None,
             round: 0,
@@ -260,7 +278,11 @@ impl Rail {
             self.ages = Some(cx.spawn(async move |this, cx| {
                 loop {
                     cx.background_executor().timer(AGAIN).await;
-                    if this.update(cx, |this, cx| this.ask_again(cx)).is_err() {
+                    let again = this.update(cx, |this, cx| {
+                        this.ask_again(cx);
+                        this.look_again(cx);
+                    });
+                    if again.is_err() {
                         return;
                     }
                 }
@@ -275,6 +297,7 @@ impl Rail {
     fn rest(&mut self, cx: &mut Cx<Self>) {
         self.round += 1;
         (self.lines, self.deploys) = Default::default();
+        self.reaches.rest();
         let Some(looks) = &mut self.looks else { return };
         (looks.workloads, looks.pods, looks.asking) = (Vec::new(), None, None);
         looks.owners.clear();
@@ -334,6 +357,7 @@ impl Rail {
             return;
         }
         self.here = if top.is_some() { Here::Unread } else { Here::Nowhere };
+        self.reaches = Reaches::default();
         (self.form, self.keyed) = (None, None);
         self.sync(cx);
     }
@@ -667,6 +691,7 @@ impl Rail {
                 this.making = None;
                 if this.round == round {
                     this.deploys = made;
+                    this.reach(cx);
                     cx.notify();
                 }
                 this.make_on(cx);
@@ -688,6 +713,7 @@ impl Rail {
 
     /// Everything anew: the checkout's files too.
     fn try_again(&mut self, cx: &mut Cx<Self>) {
+        self.reaches = Reaches::default();
         self.place(cx);
         let Some(looks) = &mut self.looks else { return };
         let name = looks.context.name.clone();

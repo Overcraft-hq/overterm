@@ -1,6 +1,7 @@
 //! The checkout's panel: what is bound to it, and what deploys it.
 
 use overterm_git::program::Git;
+use overterm_git::review::Source;
 use overterm_kube_fake::Reply;
 use overterm_kube_fake::lists::refusal;
 use overterm_kube_gitops::binding::Binding;
@@ -9,10 +10,13 @@ use overterm_layout::Opening;
 use overterm_platform::process::warden::Guard;
 use serde_json::json;
 
-use super::gitops::{both, flux, lists, marked};
+use super::gitops::{
+    FLEET, KUSTOMIZATIONS, REPOSITORIES, SHOP, both, deploys, flux, lists, marked,
+};
 use super::*;
 use crate::page::Shows;
 use crate::rail::KUBERNETES_RAIL;
+use crate::rail::reading::ask;
 
 const CART: &str =
     "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: cart\n  namespace: shop\n";
@@ -27,6 +31,25 @@ struct Checkout {
 impl Drop for Checkout {
     fn drop(&mut self) {
         self.processes.shutdown(Duration::from_secs(1));
+    }
+}
+
+impl Checkout {
+    fn git(&self, stage: &Stage, words: &[&str]) -> String {
+        let platform = stage.clusters.read_with(&stage.cx, |it, _| it.platform().clone());
+        let git = Git::new(&self.processes, &platform.environment()).unwrap();
+        let who = ["-c", "user.name=Acme", "-c", "user.email=dev@acme.example"];
+        let who = who.iter().chain(&["-c", "commit.gpgsign=false"]);
+        let words: Vec<&str> = who.chain(words).copied().collect();
+        git.run(&self.top, &words, &Cancel::new()).unwrap().text.trim().into()
+    }
+
+    /// A commit of all that is there.
+    fn commits(&self, stage: &Stage, path: &str) -> String {
+        std::fs::write(self.top.join(path), CART).unwrap();
+        self.git(stage, &["add", "."]);
+        self.git(stage, &["commit", "-qm", "more"]);
+        self.git(stage, &["rev-parse", "HEAD"])
     }
 }
 
@@ -123,6 +146,28 @@ fn cart(fake: &Fake) {
     }
 }
 
+/// Flux tried `tried` of the checkout's own repository, and `applied` is what it applied.
+fn applies(fake: &Fake, applied: &str, tried: &str, why: &str) {
+    deploys(fake);
+    let main = |commit: &str| format!("main@sha1:{commit}");
+    let (mut fleet, mut shop) = both();
+    shop["spec"]["path"] = json!("./k8s");
+    shop["status"]["lastAppliedRevision"] = json!(main(applied));
+    shop["status"]["lastAttemptedRevision"] = json!(main(tried));
+    shop["status"]["conditions"][0]["message"] = json!(why);
+    fleet["status"] = json!({ "artifact": { "revision": main(tried) } });
+    fake.says(FLEET, Some(Reply::json(200, fleet.to_string())));
+    fake.says(SHOP, Some(Reply::json(200, shop.to_string())));
+    let shop = vec![(shop, json!(["shop", "False", why]))];
+    lists(fake, KUSTOMIZATIONS, &["Name", "Ready", "Status"], shop);
+    lists(
+        fake,
+        REPOSITORIES,
+        &["Name", "Ready", "Status"],
+        vec![(fleet, json!(["fleet", "", ""]))],
+    );
+}
+
 /// What the pictures show: one in each namespace, that Flux made.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub fn deployed(fake: &Fake) {
@@ -155,7 +200,8 @@ fn a_press_binds_it_and_shows_how_it_is(cx: &mut TestAppContext) {
         it.rail(said).is_some_and(|it| it.1.contains("owns Deployment cart"))
     });
     assert_eq!(stage.rail(said).unwrap().0, "Kustomization flux-system/shop");
-    assert_eq!(stage.rail(|it| it.deploys.lines[0].word.clone()), "Blocked");
+    // Its row says no more than that it failed; why, the object does.
+    stage.until("it is blocked", |it| it.rail(|it| it.deploys.lines[0].word == "Blocked"));
 
     // The file is Overterm's, and the repository has none of it.
     let platform = stage.clusters.read_with(&stage.cx, |it, _| it.platform().clone());
@@ -291,4 +337,95 @@ fn where_no_cluster_can_be_reached_it_says_so(cx: &mut TestAppContext) {
     stage.cx.run_until_parked();
     assert!(stage.all_asked().is_empty() && stage.doors.lock().unwrap().opened.is_empty());
     assert!(stage.cx.debug_bounds("bound Deployment cart").is_none());
+}
+
+#[gpui::test]
+fn whether_this_branch_has_got_there_is_asked_of_git_alone(cx: &mut TestAppContext) {
+    let Some((mut stage, checkout)) = Stage::railed(&[("k8s/cart.yaml", CART)], cx) else { return };
+    checkout.git(&stage, &["checkout", "-q", "-B", "main"]);
+    let first = checkout.commits(&stage, "k8s/one.yaml");
+    checkout.git(&stage, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    checkout.git(&stage, &["checkout", "-q", "-B", "fix/cart"]);
+    let own = checkout.commits(&stage, "k8s/two.yaml");
+    applies(&stage.fake, &first, &own, "no such file");
+    cart(&stage.fake);
+    let reviewed: Rc<RefCell<Vec<Source>>> = Rc::default();
+    let (rail, into) = (stage.host.rail.borrow().clone().unwrap(), reviewed.clone());
+    stage.cx.update(|_, cx| {
+        let opens = move |_, source, _: &mut Window, _: &mut App| into.borrow_mut().push(source);
+        KubernetesRail(rail).on_review(opens, cx);
+    });
+    stage.binds("fake-dev", "shop", &checkout);
+    let words = |it: &mut Stage| {
+        it.rail(|it| {
+            let line = it.deploys.lines.iter().find(|it| it.name.ends_with("/shop"));
+            line.map(|line| it.reached(line)).unwrap_or_default()
+        })
+    };
+    let has = |it: &mut Stage, part: &str| words(it).iter().any(|it| it.0.contains(part));
+    // It was read before there was a commit: that is looked at again by itself.
+    stage.until("where it stands", |it| {
+        it.cx.executor().advance_clock(Duration::from_secs(10));
+        has(it, "this branch is 1 commit ahead")
+    });
+    let (short, tried) = (&first[..7], &own[..7]);
+    let said: Vec<String> = words(&mut stage).into_iter().map(|it| it.0).collect();
+    assert_eq!(
+        said[..3],
+        [
+            format!(
+                "manifests at {short}, up to date with origin/main; this branch is 1 commit ahead"
+            ),
+            "from Flux's applied revision (Kustomization shop, Failed)".into(),
+            format!(
+                "Flux tried {tried} (this branch's HEAD) and failed: ArtifactFailed: no such \
+                 file; {short} is still applied"
+            ),
+        ],
+        "{said:?}"
+    );
+    assert_eq!(said.last().unwrap(), "as of the last fetch");
+    // While nothing that git reads is another, it isn't asked again.
+    let answered = stage.rail(|it| it.reaches.answered);
+    for _ in 0..20 {
+        stage.cx.executor().advance_clock(Duration::from_secs(10));
+        stage.cx.run_until_parked();
+    }
+    assert_eq!(stage.rail(|it| it.reaches.answered), answered);
+    stage.press("review changed");
+    stage.press("review deployed");
+    let reviewed = reviewed.borrow().clone();
+    let files = vec!["k8s/two.yaml".to_owned()];
+    assert_eq!(
+        reviewed,
+        [
+            Source::Paths { base: first.clone(), head: own, paths: files },
+            Source::Range { base: first, head: "HEAD".into() },
+        ]
+    );
+}
+
+/// What a clone hasn't got is missing: the server isn't asked for it.
+#[gpui::test]
+fn a_partial_clone_fetches_nothing(cx: &mut TestAppContext) {
+    let Some((stage, checkout)) = Stage::railed(&[], cx) else { return };
+    checkout.commits(&stage, "one.yaml");
+    checkout.git(&stage, &["config", "uploadpack.allowFilter", "true"]);
+    let clone = checkout.top.with_file_name("clone");
+    let from = format!("file://{}", checkout.top.display());
+    let to = clone.to_string_lossy().into_owned();
+    let words = ["clone", "-q", "--no-checkout", "--filter=tree:0", &from, &to];
+    // Windows' own paths make another address.
+    if cfg!(windows) {
+        return;
+    }
+    checkout.git(&stage, &words);
+    let platform = stage.clusters.read_with(&stage.cx, |it, _| it.platform().clone());
+    let git = Git::new(&checkout.processes, &platform.environment()).unwrap();
+    let tree = || vec!["ls-tree".into(), "HEAD".into()];
+    assert!(ask(&git, &clone, vec!["rev-parse".into(), "HEAD".into()]).is_ok());
+    assert!(ask(&git, &clone, tree()).is_err(), "it was fetched");
+    // Which it is where anybody else asks.
+    assert!(git.run(&clone, &["ls-tree", "HEAD"], &Cancel::new()).is_ok());
+    assert!(ask(&git, &clone, tree()).is_ok());
 }

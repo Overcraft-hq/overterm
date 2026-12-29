@@ -19,6 +19,7 @@ use crate::host::{First, workspace};
 mod again;
 mod given;
 mod isolated;
+mod pinned;
 mod prompting;
 mod starting;
 mod together;

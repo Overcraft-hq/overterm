@@ -23,7 +23,7 @@ const CART: &str = "/apis/apps/v1/namespaces/shop/deployments/cart";
 pub(crate) fn served(resource: &str) -> Served {
     use overterm_kube_rows::cluster::Cluster;
     use overterm_kube_rows::wire::{Heard, Now, Step};
-    let (api, mut cluster) = (overterm_kube_fake::api::acme(), Cluster::new(1));
+    let (api, mut cluster) = (overterm_kube_fake::api::acme_with_jobs(), Cluster::new(1));
     let now = Now { since: Duration::ZERO, clock: 0 };
     let discovery: Discovery = loop {
         if let Some(found) = cluster.discovery() {
@@ -903,17 +903,20 @@ fn a_field_of_anothers_is_taken_over_only_as_the_question_says() {
 }
 
 #[test]
-fn nothing_is_taken_over_on_production() {
-    let shop = Shop::editable();
+fn on_production_the_name_is_typed_and_nothing_taken_over() {
     let production = ContextSettings { class: Some(Class::Production), ..Default::default() };
-    let contexts = set(production);
+    on_production(set(production));
+    on_production(set(ContextSettings { is_class_unclear: true, ..Default::default() }));
+}
+
+fn on_production(contexts: crate::Contexts) {
+    let shop = Shop::editable();
     shop.0.ways.tell(&contexts);
     let context = contexts.get("shop").unwrap();
     block_on(shop.0.ways.get(context, For::Page, version())).unwrap();
     let tries =
         |edited| block_on(shop.0.ways.tries(context, &served("deployments"), &cart(), edited));
-    // It is asked and named there, and no more is typed.
-    assert!(!tries(shop.edited()).unwrap().asked.wants_the_name());
+    assert!(tries(shop.edited()).unwrap().asked.wants_the_name());
     shop.0.fake.takes("PATCH", CART, |_| Some(Reply::json(409, CONFLICT)));
     let Untried::Why(why) = tries(shop.edited()).unwrap_err() else { panic!("it moved") };
     assert!(why.contains("(helm)") && why.contains("never taken over on production"), "{why}");
@@ -955,4 +958,143 @@ fn a_text_isnt_even_tried_where_nothing_may_be_changed() {
         block_on(shop.0.ways.tries(context, &served("deployments"), &cart(), shop.edited()));
     assert_eq!(tried.unwrap_err(), Untried::Why(READ_ONLY.into()));
     assert_eq!(shop.0.fake.requests().len(), before);
+}
+
+fn paused(uid: &str, is_paused: bool) -> Reply {
+    let text = format!(
+        "{{\"metadata\": {{\"name\": \"cart\", \"namespace\": \"shop\", \"uid\": \"{uid}\"}}, \
+         \"spec\": {{\"replicas\": 3, \"paused\": {is_paused}}}}}"
+    );
+    Reply::json(200, text)
+}
+
+#[test]
+fn a_rollout_stands_still_and_goes_on() {
+    let shop = Shop::new();
+    for (is_paused, says) in [(false, "Paused"), (true, "Resumed")] {
+        shop.0.fake.says(CART, Some(paused("u-1", is_paused)));
+        let asked = shop.asks_to(Wish::Pause).unwrap();
+        assert!(!asked.wants_the_name());
+        let done = format!("{says} deployment shop/cart's rollout in shop.");
+        assert_eq!(shop.change(asked), Outcome::Done(done));
+    }
+    assert_eq!(shop.sent_changes(), 2);
+    // Of another object it is never done.
+    let asked = shop.asks_to(Wish::Pause).unwrap();
+    let no = |_: &Request| Some(status(422, "metadata.uid: Invalid value", "metadata.uid"));
+    shop.0.fake.takes("PATCH", CART, no);
+    let Outcome::Not(why) = shop.change(asked) else { panic!("it was done") };
+    assert!(why.contains("replaced meanwhile") && why.contains("nothing was resumed"), "{why}");
+}
+
+#[test]
+fn nobody_knows_whether_it_stands_still_and_how_it_is_is_said() {
+    let shop = Shop::new();
+    shop.0.fake.says(CART, Some(paused("u-1", false)));
+    let asked = shop.asks_to(Wish::Pause).unwrap();
+    shop.0.fake.takes("PATCH", CART, |_| Some(Reply::json(500, "{}")));
+    shop.0.fake.says(CART, Some(paused("u-1", true)));
+    let Outcome::Unknown(why) = shop.change(asked) else { panic!("somebody knows") };
+    assert!(why.contains("whether deployment shop/cart was paused"), "{why}");
+    assert!(why.contains("It is paused now."), "{why}");
+    assert_eq!(shop.sent_changes(), 1);
+}
+
+#[test]
+fn only_what_can_stand_still_does() {
+    let shop = Shop::new();
+    let context = shop.0.context("shop");
+    let offered = |act: Act| {
+        let kinds = ["pods", "deployments", "cronjobs", "nodes", "jobs"];
+        kinds.into_iter().filter(move |it| act.is_offered(&served(it))).collect::<Vec<_>>()
+    };
+    assert_eq!(offered(Act::Pause), ["deployments", "cronjobs"]);
+    assert_eq!(offered(Act::Cordon), ["nodes"]);
+    assert_eq!(offered(Act::Trigger), ["cronjobs"]);
+    let no = Act::Pause.refused(&served("pods"), context);
+    assert_eq!(no.as_deref(), Some("A Pod has no pause."));
+    let mut flux = served("deployments");
+    flux.kind.group = "kustomize.toolkit.fluxcd.io".into();
+    assert!(Act::Pause.refused(&flux, context).unwrap().starts_with("Flux isn't told"));
+}
+
+const NIGHTLY: &str = "/apis/batch/v1/namespaces/shop/cronjobs/nightly";
+const JOBS: &str = "/apis/batch/v1/namespaces/shop/jobs";
+
+impl Shop {
+    fn schedules(&self, uid: &str, generation: u64) {
+        let text = format!(
+            "{{\"metadata\": {{\"name\": \"nightly\", \"namespace\": \"shop\", \"uid\": \"{uid}\", \
+             \"generation\": {generation}}}, \"spec\": {{\"suspend\": true, \"jobTemplate\": {{\"spec\": \
+             {{\"template\": {{\"spec\": {{\"env\": \"hunter2\"}}}}}}}}}}}}"
+        );
+        self.0.fake.says(NIGHTLY, Some(Reply::json(200, text)));
+    }
+
+    fn triggers(&self) -> Result<Asked, String> {
+        let kind = Kind::new("batch", "v1", "cronjobs", true);
+        let nightly = Place::new(kind, "CronJob", Some("shop"), "nightly");
+        let context = self.0.context("shop");
+        block_on(self.0.ways.asks(context, Wish::Trigger, &served("cronjobs"), &nightly))
+    }
+
+    fn made(&self) -> Vec<Request> {
+        let sent = self.sent().into_iter();
+        sent.filter(|it| it.path.starts_with(JOBS)).collect()
+    }
+}
+
+#[test]
+fn a_job_is_made_of_what_was_asked_about() {
+    let shop = Shop::new();
+    shop.schedules("u-9", 4);
+    shop.0.fake.takes("POST", JOBS, |_| Some(Reply::json(201, "{}")));
+    let asked = shop.triggers().unwrap();
+    let job = asked.makes().unwrap().to_owned();
+    assert!(job.starts_with("nightly-manual-"), "{job}");
+    assert!(!format!("{asked:?}").contains("hunter2"), "its values are in no log");
+    let review = String::from_utf8(shop.sent()[0].body.clone()).unwrap();
+    assert!(review.contains("\"jobs\"") && review.contains("\"create\""), "{review}");
+    assert!(!review.contains("nightly"), "a role names no Job that isn't there: {review}");
+    assert!(shop.made().is_empty(), "nobody has said yes");
+    let done = format!("Triggered cronjob shop/nightly in shop: job shop/{job} is made.");
+    assert_eq!(shop.change(asked), Outcome::Done(done));
+    let made = shop.made();
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].path, format!("{JOBS}?fieldManager=overterm"));
+    let body = String::from_utf8(made[0].body.clone()).unwrap();
+    assert!(body.contains("\"uid\":\"u-9\"") && body.contains(&job), "{body}");
+    assert_eq!(shop.only()[1], (format!("shop POST {JOBS}"), true));
+}
+
+#[test]
+fn a_schedule_that_changed_since_the_question_makes_no_job() {
+    let shop = Shop::new();
+    shop.0.fake.takes("POST", JOBS, |_| Some(Reply::json(201, "{}")));
+    for (uid, generation, says) in
+        [("u-9", 5, "changed meanwhile"), ("u-10", 4, "was replaced meanwhile")]
+    {
+        shop.schedules("u-9", 4);
+        let asked = shop.triggers().unwrap();
+        shop.schedules(uid, generation);
+        let Outcome::Not(why) = shop.change(asked) else { panic!("it was made") };
+        assert!(why.contains(says), "{why}");
+    }
+    assert!(shop.made().is_empty());
+}
+
+#[test]
+fn a_job_that_nobody_answered_for_is_looked_for() {
+    let shop = Shop::new();
+    shop.schedules("u-9", 4);
+    shop.0.fake.takes("POST", JOBS, |_| Some(Reply::json(500, "{}")));
+    let asked = shop.triggers().unwrap();
+    let job = asked.makes().unwrap().to_owned();
+    let there = format!(
+        "{{\"metadata\": {{\"name\": \"{job}\", \"namespace\": \"shop\", \"uid\": \"j-1\"}}}}"
+    );
+    shop.0.fake.says(&format!("{JOBS}/{job}"), Some(Reply::json(200, there)));
+    let Outcome::Unknown(why) = shop.change(asked) else { panic!("somebody knows") };
+    assert!(why.contains(&format!("job shop/{job} is there now.")), "{why}");
+    assert_eq!(shop.made().len(), 1, "and it isn't sent again");
 }

@@ -4178,7 +4178,7 @@ cluster, kind and namespaces it looks at.
   - Whatever would lose what was typed asks: another object, context or section, Escape, a jump
     from elsewhere, the window, the app. Another tab of the object, or the page put away, keep it.
   - Diff is what the server says the object would become. Apply… (⌘S, Ctrl+S) does the same and
-    then asks.
+    then asks; on production with the object's name typed.
 - **Who may reach a pod** (`reach`) is told by the standard NetworkPolicies and says so above
   each answer. A rule that can't be read allows nothing; what isn't known is undecided.
 - **Space is a glance** (`quick`): each part asked for once, and not for a row that somebody
@@ -4192,7 +4192,7 @@ cluster, kind and namespaces it looks at.
   nothing may be changed there. No environment is in it, no ConfigMap and no Secret, and of
   what nothing is wrong with nothing is asked. A chart isn't handed over yet.
 - **It reads, and changes an object only after a yes** (`changing`; "Changing something in a
-  cluster"). No shell and no port forward yet. Each of their keys, and each line of a row's
+  cluster"). Each of its keys, and each line of a row's
   menu, is there, greyed, and says why (`keys`). So does what isn't built yet.
 - **Production is what the person marked** in `kubernetes.contexts`, and nothing else is
   called so. Without a mark a context is local by its name (kind, minikube…), or remote.
@@ -4207,9 +4207,65 @@ cluster, kind and namespaces it looks at.
 - **A terminal goes to a context by a file with names in it** (`overterm_kube::pin`): context,
   cluster, user, namespace. It comes first in that terminal's `KUBECONFIG`, before the
   person's own files, where the server and the credentials stay. The variable is set in the
-  words of the shell after it has read its own files, which may set one too. For production
-  it asks first. Nothing says of the tab that it is pinned, so one that is opened again after
-  a start is a plain one.
+  words of the shell after it has read its own files, which may set one too. It opens in the
+  context's `terminalDirectory`, else in the checkout that is bound to the context (that of the
+  tab in front before others), else at home. For production
+  it asks first. The pane's bar says which context it is, and PRODUCTION in red, by the marks
+  as they are now (`Clusters::word_of`).
+- **One that comes back after a start, or as a closed tab, goes there again or nowhere**
+  (`app`'s `pinned`; `Clusters::pins_again`). The session keeps the names and a digest of where
+  the context led. Its shell starts with a `KUBECONFIG` that names no cluster; once the shell
+  waits for a line it is told a new file, looked up in the kubeconfigs and marks as they are
+  now. Where the context is gone, or is another cluster, user or file, the bar says "pin lost"
+  and why, and `kubectl` goes on reaching nothing there. The session keeps such a pin, so that
+  the next start tries again.
+  - What the person types first is theirs: it waits for the next empty prompt.
+  - Neither `kubectl exec` nor `attach` is run again. An agent that ran there goes on once the
+    terminal is told, but on production only when the person presses its word in the bar.
+  - The file has the context that the terminal was opened for, and not another one that
+    `kubectl config use-context` chose in it since.
+- **A pod is entered in such a terminal** (`terminal`; `overterm_kube::inside`): `e` runs
+  `kubectl exec -it … -- sh -c '…'`, which takes bash where the container has it, and `A`
+  `kubectl attach -it …`, both with `--context` and `-n` though the terminal is pinned. The
+  terminal stays pinned after they end.
+  - Before that the cluster is asked whether the person may (`create pods/exec`,
+    `pods/attach`), and the pod for its containers. Of several the person picks one, the one
+    that `kubectl` would take first; those that ran before it and debug containers aren't
+    offered.
+  - On production, and where the mark can't be read, it is asked first: once for each pod, and
+    for a shell and an attach apart, for as long as the app runs.
+  - It changes no object, so a read-only context has it; `shells: false` takes it away.
+  - No agent has a tool for it. On Windows it can't be reached, since the page lists no pods
+    there; `kubectl exec` needs no socket and the line is quoted for PowerShell too.
+- **A port of a cluster is brought here by a `kubectl port-forward` of the app's own**
+  (`forwards`; `overterm_kube::forward`), which is a `Service` of `overterm-platform`: it ends
+  with the app, and after a crash as its other children do. `f` lists the ports that a pod, a
+  Service, a Deployment or a StatefulSet names and offers a free one here; `F` takes the first
+  and opens it in the browser column; `9` lists them all, whatever context the page is on.
+  - `kubectl` is told one pod, and to listen at 127.0.0.1 alone. Whom a Service or a workload
+    means is asked of the cluster at each start, by EndpointSlices or by the selector, and the
+    pod it had is kept while it is still among them. So a forward goes on after a rollout.
+  - One that ended is started again after 1, 2, 4, 8, 15 and then 30 seconds, for as long as a
+    page shows, and given up after eight tries in a row; at once where the cluster refuses, where
+    signing in failed or where the target is gone. The list says why in each case.
+  - The pod of each is looked at every five seconds while a page shows. While none does, nothing
+    is read, and one that ended waits for a page.
+  - It changes no object, so a read-only context has it. The cluster is asked first whether the
+    person may (`create pods/portforward`), and on production the person is, once a target.
+  - It stops for good when the kubeconfig's context leads to another cluster or user.
+  - Activity names it as the port's owner, and Free there asks and stops the forward itself:
+    were only its process ended, it would be started again.
+  - After a restart each is listed again, stopped: `Kubernetes/forwards.json` in the support
+    folder has the names, the ports, and a digest of where the context led
+    (`overterm_kube::Context::way`), no address and no credential. Nothing is asked of a cluster
+    for one until Start Again. Then its near end has to be free, on production the person is
+    asked anew, and so is the cluster whether they may. One whose context is gone, or is another
+    cluster, user or file by then, says so and can only be removed; so can one that the Swift app
+    kept, which has no such digest. What is removed from the list is gone from the file. A file
+    that can't be read is said, and laid aside once there is something new to keep.
+  - No agent can start one.
+  - `kubectl port-forward` needs no unix socket, but whom to forward to is read through the
+    proxy, so on Windows there is none until that can be reached.
 - **What it remembers** is which context and which namespaces of each, in a file of its own,
   and each kind's columns and sort and the detail's width, which the window keeps as every
   page's (`remembered`): names and no more.
@@ -4242,8 +4298,26 @@ their pods in one namespace of one context, and what deploys them.
   where the marks can't be read. What a mark names is asked for all the same.
 - **A press opens it on the page** (`going`): the page goes to the context and namespace, and
   on to the object once it is known what the cluster serves.
-- **It changes nothing in a cluster.** Swift's verbs of the panel, its line on whether this
-  branch has reached the cluster, and Run Locally aren't here yet.
+- **Has this branch got there?** (`kube-gitops`' `reach`, `rail::reach`) Of an Application, a
+  Kustomization or a HelmRelease whose manifests are the repository's own, it says what is
+  *applied*, and how far that is behind the branch it follows and what is checked out. What
+  Flux tried and failed at, and what was only fetched, stand beside it as such. The changed
+  files are those under its own paths: its path, `manifest-generate-paths`, and what its
+  kustomization names, one level deep. A press opens them as a review, or all that isn't
+  deployed.
+  - *The checkout's git answers, off the main thread, by `kube-gitops`' commands alone*, which
+    take only checked commits, refs and paths. **Nothing is fetched**: a clone that has only
+    some of its objects is kept from getting the rest (`GIT_NO_LAZY_FETCH`, and no protocol
+    allowed for a git that doesn't know that).
+  - *An answer is kept by what git reads* (`Asks`, `Stands`): the revisions, the paths, HEAD and
+    where every branch and tag is. How the object is and why it failed is said anew without
+    git. Once a minute the panel looks whether HEAD or a branch moved, and only then reads the
+    checkout again. An edit of a kustomization that isn't committed waits for that.
+  - *Not as in Swift*: a branch that nobody here knows (no `origin/HEAD`) isn't taken for
+    `main`; an OCI tag isn't looked for as a branch; no more than 50 objects are held against a
+    checkout; Follow, and the commits handed to an agent, aren't here yet.
+- **It changes nothing in a cluster.** Swift's verbs of the panel, its line on the commit that
+  an image was built from, and Run Locally aren't here yet.
 
 ### What an agent may read (`overterm-kube-agents`)
 
@@ -4275,7 +4349,8 @@ person marks a context as production meanwhile, that reading is dropped and made
 
 ### Changing something in a cluster
 
-Restart, Scale and an edited YAML, of one object at a time, and Delete, of one or of several rows
+Restart, Scale, Pause, Cordon, Trigger and an edited YAML, of one object at a time, and Delete, of one or
+of several rows
 (`overterm_kube::change`, `ways/changes`; on the page `changing`). All go the same way, and
 there is no other:
 
@@ -4376,8 +4451,20 @@ test looks for that.
 |---|---|---|
 | Restart | strategic merge patch, `kubectl.kubernetes.io/restartedAt` on the template | no |
 | Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 |
-| Apply | server-side apply of the whole text, `force` only after a question that names whose fields | no |
+| Pause, Resume (`p`) | a Deployment's `spec.paused`, by a strategic merge patch; a CronJob's `spec.suspend`, by a merge patch | no |
+| Cordon, Uncordon (`u`) | a node's `spec.unschedulable`, by a strategic merge patch | no |
+| Trigger (`s`) | a Job is POSTed: the CronJob's `jobTemplate`, marked `cronjob.kubernetes.io/instantiate=manual`, the CronJob its owner | no |
+| Apply | server-side apply of the whole text, `force` only after a question that names whose fields | yes |
 | Delete | DELETE, in the background, the object's own grace period | yes; of several, their number |
+
+One key does both of a pair: how the object is now is read before the question, which says what
+would become of it. Each has the object's `uid` in its patch, as a Restart has. Flux's
+`spec.suspend` isn't among them: what a resume would apply isn't worked out yet.
+
+Trigger reads the CronJob whole and keeps what the Job is made of between the question and the
+yes, in memory and never shown or logged. Just before it is sent the CronJob is looked at once
+more: another one, or one that changed since, makes no Job. If nobody answers, the Job is looked
+for by its name. The access review is for `create jobs.batch`, without a name.
 
 `fieldManager` is `overterm`. What takes others with it isn't deleted before they are counted,
 and is greyed with that as the reason: a namespace, an Application, an ApplicationSet, a
@@ -6063,18 +6150,20 @@ needs, and read neither the person's credentials nor another task's worktree.
   (`Asked::anyway`) is for one start. The pane says "Not isolated" for as long as that
   agent lives (`Started::isolation`), and the agent is told once (`Isolation::told`).
 - **Nothing says "isolated" that wasn't seen** (`was_seen`). Codex on macOS and Linux
-  is tried by `tests/isolation.rs` with the real program: a made-up key, another
+  and Claude Code on macOS are tried by `tests/isolation.rs` with the real program: a made-up key, another
   worktree, git's hooks and config are refused, and the same commands work without it.
-  `OVERTERM_CODEX` says where one is, and without it the test skips. So it does on
-  GitHub, which has no Codex yet: only who sets it on their own computer runs it. Claude
-  Code's settings are made (`isolation::claude`) and not given to anybody until somebody
-  saw them hold. On Windows neither was seen.
+  `OVERTERM_CODEX` and `OVERTERM_CLAUDE` say where they are, and without them the tests
+  skip, as they do on GitHub: only who sets them on their own computer runs them. Claude
+  Code runs a command only when it is asked to, so its test costs a little of the account
+  of whoever runs it. It wasn't seen on Linux, and on Windows neither was.
 - **Codex on Windows** gets its `unelevated` sandbox, which needs no administrator
   (`windows.sandbox`), and nothing is denied it to read, since that one is taken to hold
   writing alone: its pane would say "Isolated, but credentials can be read". Until somebody
   saw it hold there it is refused, as Claude Code's is.
 - **Claude Code's settings always say `failIfUnavailable`**: without it a command goes on
-  outside where the sandbox can't start.
+  outside where the sandbox can't start. And always `allowUnsandboxedCommands: false`:
+  else it may try a command again outside, and a mode or a rule of the person's can say
+  yes to that for them.
 - **opencode and pi have no sandbox**, and Gemini CLI's wasn't tried: `offered` says why.
 - **A mode of Codex's that only reads stays its own.** It is the stricter one for
   writing and reads everything, which the pane says too.
@@ -6106,6 +6195,8 @@ one way in which an agent is started, so one that comes back is no exception.
   (New Codex Tab, Isolated), and a session's file may ask. Which agents can be is
   asked before (`isolation::refused`, by the same rules): the others have the reason there
   instead of a tick.
+- **A plain new tab in the worktree of a task that was begun isolated is isolated too**
+  (`Host::new_agent`), for an agent that has a sandbox. One that has none starts as asked.
 
 ## The agents' bridge
 
