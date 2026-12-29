@@ -15,7 +15,7 @@ use overterm_platform::{Folder, checkout_of};
 use overterm_window::{About, ChromeTheme, Front, Icon, Panel, PanelCommand, Stands, Workspace};
 
 use crate::book::Book;
-use crate::hub::Notes;
+use crate::hub::{Notes, TagAsked};
 use crate::rows::{self, Line};
 use crate::sides::{self, Asked, Side, SideLine};
 
@@ -157,6 +157,12 @@ impl Shown {
         let task_filter = cx.new(|cx| Field::new("Filter tasks", cx));
         let hears = vec![
             cx.observe(&hub, |this, _, cx| this.choose_book(cx)),
+            here::subscribe(&hub, window, cx, |this, _, asked: &TagAsked, window, cx| {
+                if asked.window == window.window_handle().window_id() {
+                    this.tag = Some(asked.tag.clone());
+                    this.lay(cx);
+                }
+            }),
             here::subscribe(&filter, window, cx, Self::filter_said),
             here::subscribe(&task_filter, window, cx, Self::task_filter_said),
         ];

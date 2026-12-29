@@ -3,7 +3,7 @@
 //! read and nothing followed.
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -50,7 +50,8 @@ pub struct Book {
     /// As they were at the last reading; none before the first.
     pub vault: Option<Arc<Vault>>,
     pub tree: Option<Tree>,
-    pub index: Index,
+    /// Shared with whoever reads it off this thread.
+    pub index: Arc<Index>,
     /// Why there is nothing to show.
     pub problem: Option<String>,
     /// Why changes aren't heard of.
@@ -73,7 +74,7 @@ impl Book {
             platform,
             vault: None,
             tree: None,
-            index: Index::default(),
+            index: Arc::default(),
             problem: None,
             deaf: None,
             shown: HashSet::new(),
@@ -87,6 +88,20 @@ impl Book {
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// What the vault calls a file, when it is in there and Obsidian shows it.
+    pub fn path_of(&self, file: &Path) -> Option<String> {
+        let inside = match file.strip_prefix(&self.root) {
+            Ok(inside) => inside.to_owned(),
+            Err(_) => {
+                let real = file.canonicalize().ok()?;
+                real.strip_prefix(self.root.canonicalize().ok()?).ok()?.to_owned()
+            }
+        };
+        let path = inside.to_str()?.replace('\\', "/");
+        let is_plain = inside.components().all(|it| matches!(it, Component::Normal(_)));
+        (is_plain && !path.is_empty() && !Vault::is_hidden(&path)).then_some(path)
     }
 
     pub fn is_docs(&self) -> bool {
@@ -168,7 +183,7 @@ impl Book {
     fn found(&mut self, found: Result<Found, String>, cx: &mut Context<Self>) {
         match found {
             Ok(Found { vault, tree, update }) => {
-                self.index.take(update);
+                Arc::make_mut(&mut self.index).take(update);
                 (self.vault, self.tree) = (Some(Arc::new(vault)), Some(tree));
                 self.problem = None;
                 // Its folder came back, or wasn't there to be followed.
@@ -178,7 +193,7 @@ impl Book {
             }
             Err(why) => {
                 (self.vault, self.tree) = (None, None);
-                self.index = Index::default();
+                self.index = Arc::default();
                 self.problem = Some(why);
                 self.stop_following(cx);
             }

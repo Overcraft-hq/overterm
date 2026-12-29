@@ -5,9 +5,11 @@
 use std::path::Path;
 use std::rc::Rc;
 
-use gpui::{App, AppContext as _, Context, Entity, WeakEntity};
+use gpui::{App, AppContext as _, Context, Entity, EventEmitter, WeakEntity, WindowId};
+use overterm_net::Net;
 use overterm_notes::obsidian;
 use overterm_notes::undo::Kept;
+use overterm_notes::vault::Kind;
 use overterm_platform::{Folder, Platform};
 
 use crate::book::Book;
@@ -34,7 +36,17 @@ pub struct Wishes {
     pub vault: String,
     /// `notes.keepChanges`.
     pub keeps: bool,
+    /// `notes.remoteImages`.
+    pub loads: bool,
 }
+
+/// A window's panel is to show a tag's notes.
+pub(crate) struct TagAsked {
+    pub window: WindowId,
+    pub tag: String,
+}
+
+impl EventEmitter<TagAsked> for Notes {}
 
 pub struct Notes {
     pub(crate) platform: Platform,
@@ -43,13 +55,15 @@ pub struct Notes {
     vault: Option<Entity<Book>>,
     /// Gone with the last panel that shows them.
     docs: Vec<WeakEntity<Book>>,
+    /// Made with the first remote image.
+    net: Option<Net>,
 }
 
 impl Notes {
     pub fn new(ground: Ground, cx: &mut App) -> Entity<Self> {
         let Ground { platform, chooses } = ground;
         let (wishes, vault, docs) = (Wishes::default(), None, Vec::new());
-        cx.new(|_| Self { platform, chooses, wishes, vault, docs })
+        cx.new(|_| Self { platform, chooses, wishes, vault, docs, net: None })
     }
 
     pub fn set(&mut self, wishes: Wishes, cx: &mut Context<Self>) {
@@ -98,7 +112,36 @@ impl Notes {
         let (platform, checkout) = (self.platform.clone(), checkout.to_owned());
         let book = cx.new(|_| Book::new(root, Some(checkout), platform));
         self.docs.push(book.downgrade());
+        // A file open already may be a note of it.
+        cx.notify();
         book
+    }
+
+    /// The vault that a note is of: the person's, or a checkout's docs that are
+    /// open as one.
+    pub(crate) fn book_of(&self, file: &Path, cx: &App) -> Option<Entity<Book>> {
+        if !self.wishes.is_on || Kind::of(&file.to_string_lossy()) != Kind::Note {
+            return None;
+        }
+        let docs = self.docs.iter().filter_map(WeakEntity::upgrade);
+        self.vault().into_iter().chain(docs).find(|it| it.read(cx).path_of(file).is_some())
+    }
+
+    /// Whether a file is a note, which can be read as Obsidian shows it.
+    pub fn is_note(&self, file: &Path, cx: &App) -> bool {
+        self.book_of(file, cx).is_some()
+    }
+
+    /// Has a window's panel show a tag's notes.
+    pub fn show_tag(&self, tag: String, window: WindowId, cx: &mut Context<Self>) {
+        cx.emit(TagAsked { window, tag });
+    }
+
+    pub(crate) fn net(&mut self) -> Option<Net> {
+        if self.net.is_none() {
+            self.net = Net::new().ok();
+        }
+        self.net.clone()
     }
 
     /// Has the settings name `root`: what follows is told of like any change of

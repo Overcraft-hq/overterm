@@ -142,7 +142,7 @@ pub struct Stage {
 }
 
 pub fn wishes(vault: &Path) -> Wishes {
-    Wishes { is_on: true, vault: vault.to_string_lossy().into_owned(), keeps: true }
+    Wishes { is_on: true, vault: vault.to_string_lossy().into_owned(), keeps: true, loads: false }
 }
 
 /// A window whose panel shows no vault yet, beside a folder with these files.

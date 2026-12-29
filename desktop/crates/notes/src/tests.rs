@@ -2,5 +2,7 @@
 //! of the person's is looked for, read or written.
 
 mod lines;
+mod page;
 mod panel;
+mod reader;
 mod stage;

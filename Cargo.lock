@@ -6323,17 +6323,26 @@ dependencies = [
 name = "overterm-notes-view"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "futures",
  "ghostty-config",
  "gpui",
  "gpui-base",
  "jiff 1.1.1",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "overterm-browser",
  "overterm-field",
  "overterm-layout",
+ "overterm-net",
  "overterm-notes",
  "overterm-platform",
  "overterm-terminal",
+ "overterm-webview",
  "overterm-window",
+ "raw-window-handle",
+ "serde_json",
  "tempfile",
 ]
 

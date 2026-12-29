@@ -11,6 +11,10 @@
 //! | `panel` | the panel as a window has it |
 //! | `view` | it drawn, and its keys |
 //! | `lower` | the part under the tree drawn |
+//! | `reader` | the reading view: a note as Obsidian shows it, in the system's web view |
+//! | `render` | what its page is handed for a note (pure but for the notes it reads) |
+//! | `serve` | what the page may load: the app's own files and the vault's |
+//! | `remote` | a remote image, fetched when asked for |
 //! | `verbs` | what is done to a note: made, renamed, moved, put in the trash, ticked |
 //! | `sheet` | a name asked for over the window |
 //!
@@ -23,7 +27,11 @@ mod book;
 mod hub;
 mod lower;
 mod panel;
+mod reader;
+mod remote;
+mod render;
 mod rows;
+mod serve;
 mod sheet;
 mod sides;
 #[cfg(test)]
@@ -33,3 +41,12 @@ mod view;
 
 pub use hub::{Ground, Notes, Wishes};
 pub use panel::{NOTES, NotesPanel, OpensAt};
+pub use reader::{Reader, ReaderEvent};
+pub use render::Look as ReaderLook;
+
+/// What ticks a note's task on `line`, or unticks it: the one nearest to it that
+/// says these words. In bytes of the text.
+pub fn tick(text: &str, line: usize, words: &str) -> Option<(std::ops::Range<usize>, String)> {
+    let change = overterm_notes::writing::tick(text, line, Some(words))?;
+    Some((change.range, change.text))
+}

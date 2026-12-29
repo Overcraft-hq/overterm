@@ -1004,6 +1004,15 @@ pub fn open_window(
 /// A place in another file, or that file: in the tab that has it, whichever
 /// window that is in, or in one of its own beside the one that asks.
 pub fn go_to(target: &Target, here: Option<WindowHandle<Workspace>>, cx: &mut App) {
+    go_to_and(target, here, cx, |document, window, cx| document.go_to(target, window, cx));
+}
+
+fn go_to_and(
+    target: &Target,
+    here: Option<WindowHandle<Workspace>>,
+    cx: &mut App,
+    then: impl FnOnce(&mut Document, &mut Window, &mut Context<Document>),
+) {
     // A server may know the file by another name than the person gave.
     let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
     let file = real(target.file());
@@ -1020,8 +1029,20 @@ pub fn go_to(target: &Target, here: Option<WindowHandle<Workspace>>, cx: &mut Ap
         }
         let item = workspace.open_file(target.file(), window, cx);
         if let Some(document) = document_of(&item) {
-            document.update(cx, |document, cx| document.go_to(target, window, cx));
+            document.update(cx, |document, cx| then(document, window, cx));
         }
+    });
+}
+
+/// The same, in its reading view: a link in another note's was followed.
+pub fn read_at(
+    file: &Path,
+    anchor: Option<String>,
+    here: Option<WindowHandle<Workspace>>,
+    cx: &mut App,
+) {
+    go_to_and(&Target::File(file.to_owned()), here, cx, |document, window, cx| {
+        document.read_at(anchor, window, cx);
     });
 }
 

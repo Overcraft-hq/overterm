@@ -384,6 +384,7 @@ impl Settings {
             is_on: self.is_on("notes.enabled"),
             vault: self.word("notes.vaultPath"),
             keeps: self.is_on("notes.keepChanges"),
+            loads: self.is_on("notes.remoteImages"),
         }
     }
 
