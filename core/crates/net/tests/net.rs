@@ -1,6 +1,7 @@
 //! Requests to a small server of the test's own, over TCP and a unix socket.
 
 use std::convert::Infallible;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -24,9 +25,7 @@ fn full(bytes: impl Into<Bytes>) -> Body {
 struct Server {
     _runtime: tokio::runtime::Runtime,
     port: u16,
-    #[cfg(unix)]
     socket: std::path::PathBuf,
-    #[cfg(unix)]
     _folder: tempfile::TempDir,
     requests: Arc<AtomicUsize>,
 }
@@ -110,6 +109,34 @@ where
     });
 }
 
+#[cfg(unix)]
+fn listens(runtime: &tokio::runtime::Runtime, socket: &Path, requests: Arc<AtomicUsize>) {
+    let _entered = runtime.enter();
+    let listener = tokio::net::UnixListener::bind(socket).expect("a socket");
+    runtime.spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            serve(stream, requests.clone());
+        }
+    });
+}
+
+/// Windows' own such socket, on a thread that ends with the test's process.
+#[cfg(windows)]
+fn listens(runtime: &tokio::runtime::Runtime, socket: &Path, requests: Arc<AtomicUsize>) {
+    use socket2::{Domain, SockAddr, Socket, Type};
+    let listener = Socket::new(Domain::UNIX, Type::STREAM, None).expect("this system has them");
+    listener.bind(&SockAddr::unix(socket).expect("a short path")).expect("a socket");
+    listener.listen(16).expect("it listens");
+    let runtime = runtime.handle().clone();
+    std::thread::spawn(move || {
+        while let Ok((stream, _)) = listener.accept() {
+            let _entered = runtime.enter();
+            stream.set_nonblocking(true).expect("it waits for nothing");
+            serve(tokio::net::TcpStream::from_std(stream.into()).expect("one"), requests.clone());
+        }
+    });
+}
+
 impl Server {
     fn start() -> Server {
         let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -127,24 +154,14 @@ impl Server {
                 serve(stream, counted.clone());
             }
         });
-        #[cfg(unix)]
-        {
-            let folder = tempfile::tempdir().expect("a folder");
-            let socket = folder.path().join("s.sock");
-            let listener = {
-                let _entered = runtime.enter();
-                tokio::net::UnixListener::bind(&socket).expect("a socket")
-            };
-            let counted = requests.clone();
-            runtime.spawn(async move {
-                while let Ok((stream, _)) = listener.accept().await {
-                    serve(stream, counted.clone());
-                }
-            });
-            Server { _runtime: runtime, port, socket, _folder: folder, requests }
-        }
-        #[cfg(not(unix))]
-        Server { _runtime: runtime, port, requests }
+        let folder = tempfile::tempdir().expect("a folder");
+        let socket = folder.path().join("s.sock");
+        listens(&runtime, &socket, requests.clone());
+        Server { _runtime: runtime, port, socket, _folder: folder, requests }
+    }
+
+    fn unix(&self) -> Address {
+        Address::Unix(self.socket.clone())
     }
 
     fn tcp(&self) -> Address {
@@ -178,7 +195,6 @@ fn a_body_is_sent() {
     assert_eq!(response.body, br#"{"a":1}"#);
 }
 
-#[cfg(unix)]
 #[test]
 fn a_request_over_a_unix_socket_and_one_found_when_connecting() {
     let server = Server::start();
@@ -204,6 +220,63 @@ fn a_request_over_a_unix_socket_and_one_found_when_connecting() {
         );
     }
     assert_eq!(asked.load(Ordering::SeqCst), 2, "found again at each connection");
+}
+
+/// What TCP carries, such a socket does: on Windows it is one that tokio takes for TCP's.
+#[test]
+fn a_unix_socket_carries_all_that_tcp_does() {
+    let server = Server::start();
+    let net = Net::new().expect("the network");
+    let transport = net.transport(server.unix(), "x");
+    let body = vec![b'.'; 3 << 20];
+    let echo = Request::new(http::Method::POST, "/echo").body(body.clone());
+    let echoed = transport.send_blocking(echo, &Cancel::new()).expect("an answer");
+    assert!(echoed.body == body, "{} bytes came back", echoed.body.len());
+
+    let all = (0..24).map(|_| transport.send(Request::get("/hello"), &Cancel::new()));
+    for answer in futures::executor::block_on(futures::future::join_all(all)) {
+        assert_eq!(answer.expect("an answer").body, b"hello");
+    }
+
+    // Read as it comes, and let go of in the middle.
+    let mut read = 0;
+    let flood = Request::get("/flood?mb=8");
+    let mut stream = transport.stream_blocking(flood, &Cancel::new()).expect("headers");
+    while let Some(chunk) = stream.next_blocking() {
+        read += chunk.expect("a chunk").len();
+    }
+    assert_eq!(read, 8 << 20);
+    let flood = Request::get("/flood?mb=4096");
+    let mut stream = transport.stream_blocking(flood, &Cancel::new()).expect("headers");
+    assert!(stream.next_blocking().is_some());
+    drop(stream);
+
+    let request = Request::new(http::Method::POST, "/upgrade")
+        .header("Connection", "Upgrade")
+        .header("Upgrade", "tcp");
+    let upgrade = transport.upgrade(request, &Cancel::new());
+    let mut connection = futures::executor::block_on(upgrade).expect("switched");
+    connection.write_blocking(&b"ping"[..]).expect("written");
+    let mut heard = Vec::new();
+    while heard.len() < 4 {
+        heard.extend_from_slice(&connection.read_blocking().expect("bytes").expect("bytes"));
+    }
+    assert_eq!(heard, b"ping");
+}
+
+/// Nobody answers, and nobody waits longer than was said.
+#[test]
+fn one_that_says_nothing_is_given_up() {
+    let server = Server::start();
+    let net = Net::new().expect("the network");
+    let limits = Limits { timeout: Duration::from_millis(300), ..Limits::default() };
+    let transport = net.transport(server.unix(), "x").limits(limits);
+    let began = std::time::Instant::now();
+    assert_eq!(
+        transport.send_blocking(Request::get("/slow"), &Cancel::new()),
+        Err(Error::TimedOut)
+    );
+    assert!(began.elapsed() < Duration::from_secs(5));
 }
 
 #[test]
@@ -383,13 +456,14 @@ fn errors_say_what_was_tried() {
         .transport(Address::Tcp { host: "x".repeat(300), port }, "x")
         .send_blocking(Request::get("/"), &Cancel::new());
     assert!(matches!(&nowhere, Err(Error::NoHost(_))), "{nowhere:?}");
-    #[cfg(unix)]
-    {
+    let folder = tempfile::tempdir().expect("a folder");
+    let long = folder.path().join("x".repeat(200));
+    for path in [folder.path().join("missing.sock"), long] {
         let missing = net
-            .transport(Address::Unix("/nonexistent/overterm.sock".into()), "x")
+            .transport(Address::Unix(path.clone()), "x")
             .send_blocking(Request::get("/"), &Cancel::new());
         assert!(
-            matches!(&missing, Err(Error::Unreachable(why)) if why.contains("/nonexistent/overterm.sock")),
+            matches!(&missing, Err(Error::Unreachable(why)) if why.contains(path.to_str().unwrap())),
             "{missing:?}"
         );
     }
