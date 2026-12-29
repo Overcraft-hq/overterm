@@ -69,6 +69,13 @@ impl Column {
         }
         let home = Node::new("button").id("simulator.home").text("Home");
         nodes.push(if self.has_home() { home } else { home.state("disabled") });
+        if let Some(asking) = &self.asking {
+            let mut node = Node::new("field").id("simulator.asking").text(asking.ask.title());
+            if let Some(why) = &asking.why {
+                node = node.child(Node::new("said").id("simulator.asking.why").text(why));
+            }
+            nodes.push(node);
+        }
         if let Some(note) = &self.note {
             nodes.push(Node::new("said").id("simulator.note").text(note));
         }
@@ -87,6 +94,11 @@ impl Column {
                 return Some(Err(format!("no device {udid} is listed")));
             }
             self.pick(udid, window, cx);
+            return Some(Ok(()));
+        }
+        if let Some(name) = id.strip_prefix("simulator.ask.") {
+            let ask = crate::asks::Ask::ALL.into_iter().find(|it| it.name() == name)?;
+            self.ask(ask, window, cx);
             return Some(Ok(()));
         }
         if let Some(name) = id.strip_prefix("simulator.setting.") {

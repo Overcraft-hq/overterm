@@ -39,6 +39,7 @@ case "$*" in
   "simctl io "*" screenshot --type "*)
     for last; do :; done
     cp "$here/shot.bmp" "$last"; exit 0;;
+  "simctl launch "*"com.example.gone") echo 'Simulator device failed to launch com.example.gone.' >&2; echo 'more' >&2; exit 4;;
   simctl*) exit 0;;
 esac
 exit 64
@@ -189,6 +190,49 @@ fn steps(run: &mut Run<'_>) {
     });
     let view = run.view();
     run.check("…and what it did is said in the note line", said, || view.to_string());
+
+    let _ = run.drive().press("simulator.ask.open-url");
+    run.drive().type_text("not an address");
+    let _ = run.drive().key("enter");
+    let view = run.view();
+    let why = text(&view, "simulator.asking.why");
+    run.check("Open URL… says why a typed line isn't an address", !why.is_empty(), || view.to_string());
+    let _ = run.drive().key("cmd-a");
+    run.drive().type_text("localhost:3000");
+    let _ = run.drive().key("enter");
+    let opened = format!("simctl openurl {SHUT} http://localhost:3000");
+    let ran = run.eventually(Duration::from_secs(10), |_| stand_in.asked().contains(&opened));
+    run.check("…and an address typed bare opens as http, one simctl line", ran, || {
+        stand_in.asked().join("\n")
+    });
+    let said = run.eventually(Duration::from_secs(10), |drive: &mut dyn Drive| {
+        text(&drive.view(), "simulator.note") == "iPhone 16e: opened http://localhost:3000"
+    });
+    let view = run.view();
+    run.check("…said in the note line", said, || view.to_string());
+
+    let _ = run.drive().press("simulator.ask.launch");
+    run.drive().type_text("com.example.shop");
+    let _ = run.drive().key("enter");
+    let launched = format!("simctl launch {SHUT} com.example.shop");
+    let ran = run.eventually(Duration::from_secs(10), |_| stand_in.asked().contains(&launched));
+    run.check("Launch App… is simctl's line on the device", ran, || stand_in.asked().join("\n"));
+    let _ = run.drive().press("simulator.ask.terminate");
+    let _ = run.drive().key("enter");
+    let terminated = format!("simctl terminate {SHUT} com.example.shop");
+    let ran = run.eventually(Duration::from_secs(10), |_| stand_in.asked().contains(&terminated));
+    run.check("Terminate names the app launched last", ran, || stand_in.asked().join("\n"));
+    let _ = run.drive().press("simulator.ask.launch");
+    run.drive().type_text("com.example.gone");
+    let _ = run.drive().key("enter");
+    let refused = run.eventually(Duration::from_secs(10), |drive: &mut dyn Drive| {
+        text(&drive.view(), "simulator.note")
+            == "Couldn't launch com.example.gone: Simulator device failed to launch com.example.gone."
+    });
+    let view = run.view();
+    run.check("a refusal is said in the note line, simctl's first line", refused, || {
+        view.to_string()
+    });
 
     let _ = run.drive().press("simulator.setting.shutdown");
     run.drive().settle(Duration::from_millis(500));
