@@ -6,8 +6,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, Context, Div, FontWeight, Task, UniformListScrollHandle, div, prelude::*, px,
-    uniform_list,
+    AnyElement, Context, Div, FontWeight, Task, UniformListScrollHandle, Window, div, prelude::*,
+    px, uniform_list,
 };
 use overterm_kube::{Answer, Unanswered};
 use overterm_kube_detail::JSON;
@@ -34,6 +34,8 @@ pub struct Compared {
     pub came: Option<Result<Rc<Vec<Line>>, String>>,
     /// What isn't compared, and what isn't shown.
     note: &'static str,
+    /// What lies there again once this is closed.
+    pub under: Option<Box<Over>>,
     scroll: UniformListScrollHandle,
     _reads: Task<()>,
 }
@@ -55,12 +57,19 @@ impl Compared {
                 }
             });
         });
-        Self { title, came: None, note, scroll: UniformListScrollHandle::new(), _reads }
+        Self {
+            title,
+            came: None,
+            note,
+            under: None,
+            scroll: UniformListScrollHandle::new(),
+            _reads,
+        }
     }
 }
 
 /// Where one is: `fake-dev/shop`.
-fn side(context: &str, namespace: Option<&str>) -> String {
+pub fn side(context: &str, namespace: Option<&str>) -> String {
     namespace.map_or(context.to_owned(), |it| format!("{context}/{it}"))
 }
 
@@ -108,6 +117,9 @@ impl Page {
             self.say("Select one object to compare it.", cx);
             return None;
         };
+        if place.is("", "namespaces") {
+            return self.picks_namespace_elsewhere(&place.name, cx);
+        }
         if place.is_secret() {
             self.say(NO_SECRET, cx);
             return None;
@@ -129,7 +141,8 @@ impl Page {
     pub fn learn_elsewhere(&mut self, cx: &mut Context<Self>) {
         let (Some(place), Some(looks)) = (self.compares(), &self.looks) else { return };
         let contexts = &self.clusters.read(cx).contexts;
-        let namespace = place.namespace.as_deref();
+        let is_one = place.is("", "namespaces");
+        let namespace = if is_one { Some(&*place.name) } else { place.namespace.as_deref() };
         let next = Picker::elsewhere(contexts, &looks.context.name, namespace, &self.names().0);
         if let Some(Over::Picker { picker, .. }) = &mut self.over {
             picker.take(next);
@@ -140,13 +153,33 @@ impl Page {
         &mut self,
         context: Option<String>,
         namespace: Option<String>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let (Some(here), Some(looks)) = (self.compares(), &self.looks) else { return };
         let mine = looks.context.clone();
         let clusters = self.clusters.read(cx);
         let theirs = context.as_deref().map_or(Some(&mine), |it| clusters.contexts.get(it));
-        let (Some(theirs), Some(ways)) = (theirs.cloned(), clusters.ways().cloned()) else {
+        let Some(theirs) = theirs.cloned() else {
+            return self.say("The context is gone.", cx);
+        };
+        if here.is("", "namespaces") {
+            let there = namespace.unwrap_or_else(|| here.name.clone());
+            return self.compare_namespaces((mine, here.name), (theirs, there), window, cx);
+        }
+        self.compare_at(here, &mine, &theirs, namespace, cx);
+    }
+
+    /// One object of `mine` against the one that is called so in a namespace of `theirs`.
+    pub fn compare_at(
+        &mut self,
+        here: Place,
+        mine: &overterm_kube::Context,
+        theirs: &overterm_kube::Context,
+        namespace: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(ways) = self.clusters.read(cx).ways().cloned() else {
             return self.say("The context is gone.", cx);
         };
         if theirs.name == mine.name && namespace == here.namespace {
@@ -161,15 +194,18 @@ impl Page {
         let (from, to) = (said(&mine.name, &here), said(&theirs.name, &there));
         let title = format!("{spoken}: {from} ↔ {to}");
         let ask = |place: &Place| Ask { path: place.path(), accept: JSON };
-        let first = ways.get(&mine, For::Page, ask(&here));
-        let second = ways.get(&theirs, For::Asked, ask(&there));
+        let first = ways.get(mine, For::Page, ask(&here));
+        let second = ways.get(theirs, For::Asked, ask(&there));
+        let (mine, theirs) = (mine.name.clone(), theirs.name.clone());
         let reads = cx.background_executor().spawn(async move {
             let (first, second) = futures::join!(first, second);
-            let first = object(first, &spoken, &mine.name, here.namespace.as_deref())?;
-            let second = object(second, &spoken, &theirs.name, there.namespace.as_deref())?;
+            let first = object(first, &spoken, &mine, here.namespace.as_deref())?;
+            let second = object(second, &spoken, &theirs, there.namespace.as_deref())?;
             Ok(elsewhere(&first, &second))
         });
-        self.over = Some(Over::Compared(Compared::new(title, NOT_SHOWN, reads, cx)));
+        let under = self.over.take().filter(|it| matches!(it, Over::Namespaces(_))).map(Box::new);
+        let compared = Compared::new(title, NOT_SHOWN, reads, cx);
+        self.over = Some(Over::Compared(Compared { under, ..compared }));
         cx.notify();
     }
 

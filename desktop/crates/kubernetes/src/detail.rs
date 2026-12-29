@@ -12,6 +12,7 @@ mod runs;
 pub mod served;
 pub mod text;
 pub mod usage;
+pub mod versions;
 pub mod view;
 mod volume;
 
@@ -63,6 +64,8 @@ pub struct Opened {
     pub charts: Option<metrics::Charts>,
     /// What is in the volume, of a claim.
     pub volume: volume::Filled,
+    /// What runs in the other contexts.
+    pub versions: versions::Versions,
     pub files: Option<files::Files>,
     pub scroll: ScrollHandle,
     pub lines: UniformListScrollHandle,
@@ -179,6 +182,7 @@ impl Page {
             run: None,
             charts: None,
             volume: volume::Filled::default(),
+            versions: versions::Versions::default(),
             files: None,
             scroll: ScrollHandle::new(),
             lines: UniformListScrollHandle::new(),
@@ -206,6 +210,7 @@ impl Page {
         self.follow_pods(cx);
         self.chart_again(cx);
         self.look_at_files(cx);
+        self.look_at_versions(cx);
         cx.notify();
     }
 

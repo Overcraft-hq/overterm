@@ -313,7 +313,7 @@ fn a_preset_keeps_what_isnt_here_yet() {
     let all = presets.of(shop).remove(0);
     let notes = all.not_here();
     let says = |word: &str| notes.iter().filter(|it| it.contains(word)).count();
-    assert_eq!(["container", "dev", "compose", "wide"].map(says), [1; 4], "{notes:?}");
+    assert_eq!(["container", "dev", "compose", "wide"].map(says), [1, 0, 1, 1], "{notes:?}");
     let mut fields = Preset::new("All");
     (fields.agent, fields.base) = (Some(Agent::Codex), text("next"));
     presets.save(shop, &fields.clone().over(&all)).unwrap();

@@ -13,7 +13,7 @@ pub(crate) struct Presets {
     /// The one that the fields came from.
     pub picked: Option<String>,
     /// What of it isn't here.
-    notes: Vec<String>,
+    pub notes: Vec<String>,
     pub name: Entity<Field>,
     /// Whether the fields are being given a name.
     pub is_named: bool,
@@ -54,6 +54,7 @@ impl NewTask {
         cx.notify();
         let Some(preset) = found else { return };
         self.presets.notes = preset.not_here();
+        self.presets.notes.extend(self.pinned.takes(preset.kube_context.as_ref()));
         let set = |field: &Entity<Field>, text: &str, cx: &mut Context<Self>| {
             field.update(cx, |it, cx| it.set_text(text, cx));
         };
@@ -90,7 +91,9 @@ impl NewTask {
         let picked = self.presets.picked.as_deref();
         let before = [Some(name), picked].into_iter().flatten();
         let before = before.filter_map(|it| self.presets.find(it)).next();
-        before.map(|it| preset.clone().over(it)).unwrap_or(preset)
+        let mut kept = before.map(|it| preset.clone().over(it)).unwrap_or(preset);
+        kept.kube_context = self.pinned.kept(kept.kube_context);
+        kept
     }
 
     pub(crate) fn keep_preset(&mut self, cx: &mut Context<Self>) {

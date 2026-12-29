@@ -68,4 +68,5 @@ pub use here::{Here, show_container};
 pub use hub::{Docker, Place, SshPlace, Wishes};
 pub use panel::{DOCKER, DockerPanel, Shells, Typed, Types, panels};
 pub use rail::{DockerRail, RAIL};
+pub use scout::show_image;
 pub use slot::{DockerSlot, SLOT};

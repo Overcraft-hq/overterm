@@ -523,10 +523,10 @@ fn two_compared() {
     let Some(mut drawn) = Drawn::over(true, "fake-dev", options(), serves) else { return };
     drawn.update(|it, _, cx| it.show_kind("deployments.apps", cx));
     drawn.until(|it, _| it.view.len() == 1);
-    drawn.update(|it, _, cx| {
+    drawn.update(|it, window, cx| {
         let cart = overterm_resource_list::Lists::name(it, 0).unwrap();
         it.listing.chosen.one(cart);
-        it.compare(None, Some("payments".into()), cx);
+        it.compare(None, Some("payments".into()), window, cx);
     });
     drawn.until(|it, _| super::compare::compared(it).is_some());
     drawn.keep("compared-dark");

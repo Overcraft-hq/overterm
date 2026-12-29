@@ -1,28 +1,20 @@
-//! The page's keys: what each does, and why one doesn't yet.
+//! The page's keys, and what each does.
 
 use overterm_kube::change::Act;
 use overterm_kube::inside::Inside;
 
 /// Why nothing is changed by some of them.
 pub const NO_WRITES: &str = "This version can't do this yet: nothing is changed by it.";
-const NO_DATABASE: &str =
-    "A connection isn't made from here yet: forward it, then connect on the Database page.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Key {
     /// The sign it writes, or what the key is called.
     pub sign: &'static str,
     pub title: &'static str,
-    /// Why it does nothing, where it doesn't.
-    pub why: Option<&'static str>,
 }
 
 const fn key(sign: &'static str, title: &'static str) -> Key {
-    Key { sign, title, why: None }
-}
-
-const fn not(sign: &'static str, title: &'static str, why: &'static str) -> Key {
-    Key { sign, title, why: Some(why) }
+    Key { sign, title }
 }
 
 /// All but the sections', in the order of the help.
@@ -48,16 +40,17 @@ pub const KEYS: &[Key] = &[
     key("{", "The detail's tab before, } the next"),
     key("Esc", "Close the detail"),
     key("a", "Ask an agent why an object isn't well — shown first, and to which"),
-    key("C", "Compare with… the same object elsewhere"),
+    key("C", "Compare with… the same object elsewhere; of a namespace, all of it"),
+    key("P", "The same list of all pinned contexts, and back"),
     key("⇥", "GitOps: to the objects of an app that is open, and back"),
     key("G", "GitOps: group by tool, source, owner or destination"),
     key("t", "Follow the pod's log in a tab — on production asked first"),
-    key("e", "Shell in a tab — on production asked first"),
+    key("e", "Shell in a tab — on production asked first; of a forward, another port"),
     key("A", "Attach in a tab — on production asked first"),
     key("f", "Port-forward: a port of it on this computer — on production asked first"),
     key("F", "Quick Forward: its first port, opened in the browser"),
-    key("o", "Open a forward in the browser column"),
-    not("d", "Database client: a database, forwarded", NO_DATABASE),
+    key("o", "Open a forward in the browser column, or an Ingress"),
+    key("d", "Database: a pod's, forwarded, in the Database page's form"),
     key("r", "Rollout restart — asked first"),
     key("+", "Scale up by one — asked first"),
     key("-", "Scale down by one — asked first"),
@@ -83,6 +76,8 @@ pub fn verbs(kind: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
         ("Debug Container in a Tab…", "E", kind == "pods"),
         ("Port-Forward…", "f", is_run || kind == "services"),
         ("Quick Forward", "F", is_run || kind == "services"),
+        ("Open in Database…", "d", is_run),
+        ("Open in Browser", "o", kind == "ingresses.networking.k8s.io"),
         ("Restart…", "r", is_run || kind == "daemonsets.apps"),
         ("Scale…", "=", is_run && kind != "pods"),
         ("Pause or Resume…", "p", kind == "deployments.apps"),
@@ -133,11 +128,10 @@ pub fn forward(sign: &str) -> Option<bool> {
 
 /// Whether a key is for the page, and not for objects that are chosen.
 pub fn is_the_pages(sign: &str) -> bool {
-    act(sign).is_none() && inside(sign).is_none() && forward(sign).is_none()
-}
-
-pub fn find(sign: &str) -> Option<&'static Key> {
-    KEYS.iter().find(|key| key.sign == sign)
+    !matches!(sign, "d" | "o")
+        && act(sign).is_none()
+        && inside(sign).is_none()
+        && forward(sign).is_none()
 }
 
 #[cfg(test)]

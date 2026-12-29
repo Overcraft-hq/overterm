@@ -16,7 +16,7 @@ pub(crate) use pod::container_now;
 use overterm_kube_rows::manifest;
 use serde_json::Value;
 
-use crate::object::{Link, Object, ago, each, map, said, text, texts, time};
+use crate::object::{Link, Object, ago, each, map, said, text, texts, time, whole};
 use crate::rollout::Rollout;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -44,6 +44,8 @@ pub struct Item {
     pub is_detail_mono: bool,
     /// How much of a limit is used, drawn as a bar.
     pub fraction: Option<f64>,
+    /// A port of the object, which can be forwarded to.
+    pub port: Option<u16>,
 }
 
 impl Item {
@@ -66,6 +68,15 @@ impl Item {
 
     pub(crate) fn link(self, link: Option<Link>) -> Self {
         Self { link, ..self }
+    }
+
+    /// Only TCP is forwarded.
+    pub(crate) fn port(self, port: &Value) -> Self {
+        let number =
+            if port["containerPort"].is_null() { &port["port"] } else { &port["containerPort"] };
+        let is_tcp = text(&port["protocol"]).is_none_or(|it| it == "TCP");
+        let number = whole(number).and_then(|it| u16::try_from(it).ok());
+        Self { port: number.filter(|it| is_tcp && *it > 0), ..self }
     }
 
     pub(crate) fn detail(self, detail: Option<impl Into<String>>) -> Self {

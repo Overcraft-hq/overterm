@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use overterm_kube::settings::draft::{CONTEXTS, PINNED};
+use overterm_kube::settings::draft::{CONTEXTS, FAVOURITES, PINNED};
 use overterm_settings::value::Value;
 use serde_json::json;
 
@@ -16,14 +16,14 @@ impl Stage {
     fn writes(contexts: serde_json::Value, cx: &mut TestAppContext) -> (Self, File) {
         let contexts = Value::from_json(&contexts).unwrap();
         let file: File = Rc::new(RefCell::new([(CONTEXTS, contexts)].into()));
-        let of = |file: &File| Options {
-            contexts: overterm_kube::settings::of_contexts(file.borrow().get(CONTEXTS)),
-            pinned: file
-                .borrow()
-                .get(PINNED)
-                .and_then(|it| Some(it.as_list()?.to_vec()))
-                .unwrap_or_default(),
-            ..options()
+        let of = |file: &File| {
+            let list = |key| Some(file.borrow().get(key)?.as_list()?.to_vec());
+            Options {
+                contexts: overterm_kube::settings::of_contexts(file.borrow().get(CONTEXTS)),
+                pinned: list(PINNED).unwrap_or_default(),
+                favourites: list(FAVOURITES).unwrap_or_default(),
+                ..options()
+            }
         };
         let mut stage = Self::with(of(&file), cx);
         let (into, clusters) = (file.clone(), stage.clusters.downgrade());
@@ -137,4 +137,16 @@ fn a_context_is_pinned_and_hidden(cx: &mut TestAppContext) {
     stage.clusters.update(&mut stage.cx, |it, _| it.writes = None);
     stage.opens_setting();
     assert_eq!(stage.says(), crate::setting::NO_SETTINGS);
+}
+
+#[gpui::test]
+fn a_kind_is_made_a_favourite(cx: &mut TestAppContext) {
+    let (mut stage, file) = Stage::writes(json!({}), cx);
+    stage.press("favourite");
+    assert_eq!(has(&file, FAVOURITES), json!(["pods"]));
+    stage.cx.run_until_parked();
+    assert!(stage.cx.debug_bounds("star pods").is_some());
+    assert_eq!(stage.update(|it, _, cx| it.kind_menu("pods", cx).len()), 1);
+    stage.press("favourite");
+    assert_eq!(has(&file, FAVOURITES), json!([]));
 }

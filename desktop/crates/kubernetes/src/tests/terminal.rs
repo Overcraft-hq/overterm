@@ -1,6 +1,7 @@
 //! Into a pod: what is asked before, and the words that the terminal gets.
 
 use gpui::{AppContext as _, TestAppContext};
+use overterm_command_line::typed::Shell;
 use overterm_kube::inside::Inside;
 use overterm_kube_detail::object::Place;
 use overterm_kube_fake::Reply;
@@ -81,12 +82,16 @@ impl Stage {
     fn enters(&mut self, many: usize) -> (String, String) {
         self.until("a terminal opens", |it| it.host.typed.borrow().len() == many);
         let typed = self.host.typed.borrow().last().unwrap().clone();
-        let Typed::Kubeconfig { value, pin, kubectl, .. } = typed else { panic!("{typed:?}") };
+        let Typed::Kubeconfig { value, pin, does, .. } = typed else { panic!("{typed:?}") };
         let context = pin.context;
         let first = std::env::split_paths(&value).next().unwrap();
         let first = std::fs::read_to_string(first).unwrap();
         assert!(first.contains(&context) && !first.contains("ghp_fake"), "{first}");
-        (context, kubectl.unwrap().join(" "))
+        let line = match does.unwrap() {
+            Does::Kubectl(words) => words.join(" "),
+            Does::Line(line) => line.line(|it| Shell::Posix.word(it)).unwrap(),
+        };
+        (context, line)
     }
 }
 
@@ -472,4 +477,97 @@ fn a_terminals_bar_says_where_it_goes(cx: &mut TestAppContext) {
     stage.cx.update(|_, _| drop(terminal));
     stage.cx.run_until_parked();
     assert!(word(&mut stage).is_none(), "it is closed");
+}
+
+/// A saved command is filled in from the row, and asked for on production with its line.
+#[gpui::test]
+fn a_saved_command_runs_on_a_row(cx: &mut TestAppContext) {
+    let kept = json!([
+        {"id": "00000000-0000-4000-8000-000000000001", "name": "Tail",
+         "command": "stern ${pod} -c ${container} --context ${context} -n ${namespace}"},
+        {"id": "00000000-0000-4000-8000-000000000002", "name": "Since",
+         "command": "kubectl logs ${name} --since={{time}} | grep {{word}}"},
+        {"id": "00000000-0000-4000-8000-000000000003", "name": "Other", "command": "ls ${HOME}"},
+        {"id": "00000000-0000-4000-8000-000000000004", "name": "Quoted", "command": "a \"${context}\""},
+    ]);
+    let offers = |stage: &mut Stage| {
+        stage.update(|it, _, cx| {
+            let file = it.snippets.read(cx).file().to_owned();
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, kept.to_string()).unwrap();
+            it.snippets.update(cx, |it, cx| it.reload(cx));
+            let place = it.target().unwrap().remove(0);
+            let all = it.snippets_for(&place, cx);
+            assert_eq!(it.snippet_entries(&place, cx).len(), all.len());
+            (all, place)
+        })
+    };
+    let mut stage = Stage::on_pod("fake-dev", options(), &["web", "proxy"], cx);
+    let (all, place) = offers(&mut stage);
+    assert_eq!(all.iter().map(|it| &*it.name).collect::<Vec<_>>(), ["Tail", "Since", "Quoted"]);
+    // Its containers are read, and one is picked.
+    stage.update(|it, window, cx| it.run_snippet(&all[0], &place, window, cx));
+    stage.settles();
+    stage.keys("down enter");
+    let line = stage.enters(1);
+    assert_eq!(line.0, "fake-dev");
+    assert_eq!(line.1, "stern cart-7f9 -c proxy --context fake-dev -n shop");
+
+    let mut stage = Stage::on_pod("fake-prod", options(), &["web"], cx);
+    let (all, place) = offers(&mut stage);
+    // What it asks for itself is typed, one after the other, and then comes the question.
+    stage.update(|it, window, cx| it.run_snippet(&all[1], &place, window, cx));
+    stage.keys("5 m enter");
+    stage.keys("x enter");
+    let asks = stage.question_of().unwrap();
+    assert_eq!(asks.lines[0].to_string(), "kubectl logs till-0 --since=5m | grep x");
+    assert!(asks.is_grave && asks.title.contains("on production"));
+    stage.keys("escape");
+    stage.cx.run_until_parked();
+    assert!(stage.host.typed.borrow().is_empty() && stage.question_of().is_none());
+    stage.update(|it, window, cx| it.run_snippet(&all[1], &place, window, cx));
+    stage.keys("5 m enter");
+    stage.keys("x enter");
+    stage.keys("enter");
+    assert_eq!(stage.enters(1).1, "kubectl logs till-0 --since=5m | grep x");
+}
+
+/// A new task's terminal goes where its repository is bound, and never to production.
+#[gpui::test]
+fn a_task_is_offered_the_repositorys_own_context(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_pod("fake-dev", options(), &["web"], cx);
+    let folder = tempfile::tempdir().unwrap();
+    let repository = folder.path().canonicalize().unwrap();
+    let bind = |stage: &mut Stage, context: &str| {
+        let binding = Binding {
+            checkout: repository.to_str().unwrap().into(),
+            context: context.into(),
+            namespace: "carts".into(),
+            ..Binding::default()
+        };
+        stage.clusters.update(&mut stage.cx, |it, cx| it.bind(binding, cx));
+    };
+    let offered = |stage: &mut Stage| {
+        let clusters = stage.clusters.clone();
+        let read = clusters.update(&mut stage.cx, |it, cx| it.for_tasks(&repository, cx));
+        stage.cx.foreground_executor().clone().block_test(read).unwrap()
+    };
+    let pin = |stage: &mut Stage, context: &str| {
+        let clusters = stage.clusters.clone();
+        let read = clusters.update(&mut stage.cx, |it, cx| it.task_pin(context, &repository, cx));
+        stage.cx.foreground_executor().clone().block_test(read)
+    };
+    let none = offered(&mut stage);
+    assert_eq!((none.suggested, none.note), (None, None));
+    assert!(none.choices.iter().all(|it| it.0 != "fake-prod"));
+    bind(&mut stage, "fake-dev");
+    let own = offered(&mut stage);
+    assert_eq!(own.suggested.as_deref(), Some("fake-dev"));
+    assert!(own.choices[0].1.ends_with(" · carts"), "{:?}", own.choices);
+    assert_eq!(pin(&mut stage, "fake-dev").unwrap().namespace.as_deref(), Some("carts"));
+    bind(&mut stage, "fake-prod");
+    let own = offered(&mut stage);
+    assert!(own.suggested.is_none() && own.note.unwrap().contains("is production"));
+    assert!(pin(&mut stage, "fake-prod").unwrap_err().contains("is production"));
+    assert!(pin(&mut stage, "gone").unwrap_err().starts_with("No kubeconfig names gone"));
 }

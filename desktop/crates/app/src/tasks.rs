@@ -26,6 +26,7 @@ use overterm_agents::screen::Screen;
 use overterm_disk::git::Program;
 use overterm_field::here;
 use overterm_git::program::Git;
+use overterm_kubernetes::{Clusters, TaskContexts};
 use overterm_layout::{Opening, TabId};
 use overterm_platform::{Folder, Platform};
 use overterm_settings::value::Value;
@@ -36,7 +37,7 @@ use overterm_tasks::presets::{Preset, Presets};
 use overterm_tasks::setup::Setups;
 use overterm_tasks::words::{EVERY, Look, Step, Waits, typed};
 use overterm_tasks::{Task, Tasks};
-use overterm_tasks_view::{NewTask, Offer, Request, TaskEvent, changed, show_comparison};
+use overterm_tasks_view::{Contexts, NewTask, Offer, Request, TaskEvent, changed, show_comparison};
 use overterm_terminal::{PaneEvent, TerminalPane};
 use overterm_terraform_view::{Preparing, Terraform};
 use overterm_window::{Answered, Corner, Front, Question, Row, RowKind, Workspace, windows};
@@ -44,6 +45,7 @@ use overterm_window::{Answered, Corner, Front, Question, Row, RowKind, Workspace
 use crate::agents::Agents;
 use crate::editing::Editing;
 use crate::host::types;
+use crate::pinned::pins;
 
 pub use shown::{Shown, opens};
 
@@ -255,6 +257,15 @@ fn show(
         })
         .detach();
     }
+    let repository = sheet.read(cx).repository().to_owned();
+    let contexts = editing.clusters.update(cx, |it, cx| it.for_tasks(&repository, cx));
+    let read = sheet.downgrade();
+    cx.spawn(async move |_, cx| {
+        let Some(TaskContexts { choices, suggested, note }) = contexts.await else { return };
+        let contexts = Contexts { choices, suggested, note };
+        let _ = read.update(cx, |it, cx| it.set_contexts(contexts, cx));
+    })
+    .detach();
     let editing = editing.clone();
     let hears =
         here::subscribe(&sheet, window, cx, move |it, sheet, event, window, cx| match event {
@@ -387,17 +398,41 @@ fn begin(
     })
     .detach();
     let Some(terminal) = terminal else { return tab };
-    let agents = editing.agents.clone();
+    let (agents, clusters) = (editing.agents.clone(), editing.clusters.clone());
     // The app's: the tab may be another window's before the end of it.
     let app: &mut App = cx;
     app.spawn(async move |cx| {
         // The setup's command and the agent may go by it.
         let late = cx.background_executor().timer(PATIENCE);
         select(is_over, late).await;
+        goes_there(&clusters, &terminal, &request, cx).await?;
         goes_on(&agents, &terminal, &request, cx).await
     })
     .detach();
     tab
+}
+
+/// Its `kubectl` goes to the context that was chosen, before anything runs there. Where it
+/// can't, nothing runs by itself: it would be on another cluster than the person said.
+async fn goes_there(
+    clusters: &Entity<Clusters>,
+    terminal: &WeakEntity<TerminalPane>,
+    request: &Request,
+    cx: &mut AsyncApp,
+) -> Option<()> {
+    let Some(context) = &request.context else { return Some(()) };
+    let pinned = pins(clusters, terminal, context, &request.repository, cx).await?;
+    let Err(why) = pinned else { return Some(()) };
+    let question = Question {
+        title: format!("This terminal doesn’t go to {context}.").into(),
+        words: format!(
+            "{why} The setup and the agent wait: a kubectl of theirs would go to your current \
+             context."
+        )
+        .into(),
+        answers: vec!["Go On All the Same".into(), "Not Now".into()],
+    };
+    (asks(terminal, &question, cx).await? == Some(0)).then_some(())
 }
 
 /// So many are named.

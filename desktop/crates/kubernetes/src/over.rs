@@ -66,7 +66,8 @@ impl Page {
             }
             Over::Forward { asks, field, why, .. } => {
                 let title = div().px(px(12.0)).pt(px(10.0)).font_weight(FontWeight::SEMIBOLD);
-                let title = title.child(format!("Forward {}", asks.target));
+                let edit = if asks.is_edit() { "Edit the Forward to" } else { "Forward" };
+                let title = title.child(format!("{edit} {}", asks.target));
                 let small = div().px(px(12.0)).pt(px(2.0)).text_size(px(11.0));
                 let small = match (why, &asks.note) {
                     (Some(why), _) => small.text_color(color(status::FAILED)).child(why.clone()),
@@ -102,6 +103,7 @@ impl Page {
             }
             Over::Keys => (560.0, self.keys()),
             Over::Compared(it) => (900.0, self.compared_drawn(it, cx)),
+            Over::Namespaces(it) => (720.0, self.namespaces_drawn(it, cx)),
             Over::Access(it) => (780.0, self.access_drawn(it, cx)),
             Over::Setting(it) => (620.0, self.setting_drawn(it, cx)),
             Over::Quick(card) => (640.0, self.quick_drawn(card)),
@@ -208,16 +210,13 @@ impl Page {
 
     fn keys(&self) -> Div {
         let theme = &self.theme;
-        let line = |sign: &'static str, title: &'static str, why: Option<&'static str>| {
-            let small = div().text_size(px(11.0)).text_color(theme.text3);
+        let line = |sign: &'static str, title: &'static str| {
             let sign = div().flex_none().w(px(44.0)).font_weight(FontWeight::SEMIBOLD).child(sign);
-            let words =
-                div().flex_1().min_w_0().child(title).children(why.map(|it| small.child(it)));
-            let line = div().flex().gap(px(8.0)).px(px(14.0)).py(px(3.0)).child(sign).child(words);
-            line.when(why.is_some(), |it| it.opacity(0.6))
+            let words = div().flex_1().min_w_0().child(title);
+            div().flex().gap(px(8.0)).px(px(14.0)).py(px(3.0)).child(sign).child(words)
         };
-        let sections = Section::ALL.map(|it| line(it.key(), it.title(), None));
-        let keys = KEYS.iter().map(|it| line(it.sign, it.title, it.why));
+        let sections = Section::ALL.map(|it| line(it.key(), it.title()));
+        let keys = KEYS.iter().map(|it| line(it.sign, it.title));
         let all = div().id("keys").min_h_0().overflow_y_scroll().py(px(8.0));
         let all = all.children(sections).children(keys);
         div().flex().flex_col().min_h_0().child(all).child(hint("Any key closes this", theme))

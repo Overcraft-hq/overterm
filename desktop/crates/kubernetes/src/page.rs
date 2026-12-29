@@ -50,7 +50,7 @@ use crate::command::{Command, Does, Named};
 use crate::detail::metrics::Charts;
 use crate::detail::{ChartLook, From, LogLook, Opened, WantedLog};
 use crate::editing::{self, Edit};
-use crate::forwarding::Asks;
+use crate::forwarding::{Asks, Then};
 use crate::gitops::{self, GitOps};
 use crate::glance::Glance;
 use crate::going::Going;
@@ -60,6 +60,7 @@ use crate::kubectl;
 use crate::numbers::{Numbers, Wanted};
 use crate::panel::{self, Finds, Types};
 use crate::picker::{Choice, Known, Of, Picker};
+use crate::pinned::Everywhere;
 use crate::remembered;
 use crate::used::{Shares, Volumes};
 
@@ -88,6 +89,7 @@ pub enum Over {
     Keys,
     Quick(crate::quick::Card),
     Compared(crate::compare::Compared),
+    Namespaces(Box<crate::namespaces::Compared>),
     Access(Box<crate::access::Access>),
     Setting(Box<crate::setting::Setting>),
     /// Those of several that weren't changed, and why.
@@ -127,6 +129,10 @@ pub enum Prompt {
     Namespace,
     /// A folder of the container whose files show.
     Folder,
+    /// What a filter is to be called.
+    Filter(String),
+    /// The next value that a saved command wants.
+    Snippet(Box<crate::snippets::Fills>),
 }
 
 /// A list that is followed.
@@ -175,6 +181,8 @@ pub enum Shows {
     GitOps,
     /// The port forwards, of all contexts.
     Forwards,
+    /// A kind's objects in all pinned contexts.
+    Pinned,
 }
 
 pub struct Page {
@@ -212,8 +220,16 @@ pub struct Page {
     pub listing: Listing<RowId, ColumnId>,
     pub shares: Shares,
     pub volumes: Volumes,
+    /// The person's saved commands, one list for the app.
+    pub snippets: Entity<overterm_snippets_view::Kept>,
+    /// What is read for an agent goes into a note instead.
+    pub told_is_kept: bool,
+    /// One kind of all pinned contexts, while that shows.
+    pub everywhere: Option<Everywhere>,
     /// What the last key came to, until the next.
     pub says: Option<String>,
+    /// A checkout's files are looked for, for an agent.
+    pub mending: Option<Task<()>>,
     pub over: Option<Over>,
     /// Kept from one object to the next.
     pub tab: Tab,
@@ -245,7 +261,7 @@ pub struct Page {
     pub forward: Option<u64>,
     /// The one that was started last, until it is known what became of it, and whether it is
     /// opened then.
-    pub started: Option<(u64, bool)>,
+    pub started: Option<(u64, Then)>,
 }
 
 impl Page {
@@ -270,6 +286,8 @@ impl Page {
         let filters = cx.new(|cx| Field::new("Filter", cx));
         let log_filters = cx.new(|cx| Field::new("Filter the log", cx));
         editing::known(cx.weak_entity(), cx);
+        let snippets = overterm_snippets::file(clusters.read(cx).platform().folders());
+        let snippets = overterm_snippets_view::kept(snippets, cx);
         let own = cx.entity_id();
         // A window that is closed asks for nothing more.
         cx.on_release(move |this, cx| {
@@ -312,8 +330,12 @@ impl Page {
             view: View::default(),
             shares: Shares::default(),
             volumes: Volumes::default(),
+            snippets,
+            told_is_kept: false,
+            everywhere: None,
             listing: Listing::new(Vec::new()),
             says: None,
+            mending: None,
             over: None,
             tab: Tab::Overview,
             unfolded: HashSet::new(),
@@ -345,6 +367,7 @@ impl Page {
         if !is_shown {
             (self.over, self.ages, self.sought) = (None, None, None);
             self.going = None;
+            self.rest_all_pinned();
             if let Some(looks) = &mut self.looks {
                 if !self.is_held {
                     looks.names = None;
@@ -643,7 +666,12 @@ impl Page {
         let glance = looks.glance.get_or_insert_with(|| {
             let (client, numbers) = (looks.client.clone(), looks.numbers.clone());
             let (settings, scope) = (looks.context.settings.clone(), looks.scope.clone());
-            cx.new(|cx| Glance::new(page, client, settings, numbers, scope, theme, cx))
+            let (clusters, own) = (self.clusters.clone(), looks.context.name.clone());
+            cx.new(|cx| {
+                let mut it = Glance::new(page, client, settings, numbers, scope, theme, cx);
+                it.is_of(&clusters, own, cx);
+                it
+            })
         });
         let discovery = looks.discovery.as_ref();
         glance.update(cx, |it, cx| {
@@ -657,6 +685,7 @@ impl Page {
         match self.shows {
             _ if !self.is_shown => {}
             Shows::List | Shows::Forwards => {}
+            Shows::Pinned => self.look_at_all_pinned(cx),
             Shows::Overview => self.glance(cx),
             Shows::Helm => self.read_helm(cx),
             Shows::GitOps => self.show_gitops(cx),
@@ -742,12 +771,12 @@ impl Page {
     }
 
     /// Shows something that is no list of a kind.
-    fn show_apart(&mut self, shows: Shows, cx: &mut Cx<Self>) {
+    pub fn show_apart(&mut self, shows: Shows, cx: &mut Cx<Self>) {
         if self.shows == shows || self.holds(None, move |it, cx| it.show_apart(shows, cx), cx) {
             return;
         }
         self.shows = shows;
-        self.says = None;
+        (self.says, self.everywhere) = (None, None);
         self.forget_filter(cx);
         if let Some(looks) = &mut self.looks {
             looks.rest_gitops(cx);
@@ -943,6 +972,7 @@ impl Page {
         let section = self.looks.as_ref().and_then(|it| it.catalog.by_full_name(name));
         self.open.extend(section.map(|it| it.section));
         let was_apart = std::mem::take(&mut self.shows) != Shows::List;
+        self.everywhere = None;
         if self.kind != name || was_apart {
             self.kind = name.to_owned();
             if let Some(looks) = &mut self.looks {
@@ -1004,6 +1034,9 @@ impl Page {
     pub fn set_filter(&mut self, text: &str, cx: &mut Cx<Self>) {
         if self.filters.read(cx).text() != text {
             self.filters.update(cx, |it, cx| it.set_text(text, cx));
+        }
+        if self.shows == Shows::Pinned {
+            return self.merge_pinned(cx);
         }
         if let Some(gitops) = self.gitops() {
             return gitops.update(cx, |it, cx| it.set_filter(text, cx));
@@ -1336,7 +1369,11 @@ impl Page {
         match choice {
             Choice::Scope(scope) => self.show_namespaces(scope, cx),
             Choice::Context(name) => self.pick_context(&name, cx),
-            Choice::Elsewhere { context, namespace } => self.compare(context, namespace, cx),
+            Choice::Elsewhere { context, namespace } => {
+                self.compare(context, namespace, window, cx)
+            }
+            Choice::Fills(fills, name) => self.fills_container(*fills, name, window, cx),
+            Choice::Here(what, it) => self.container_here(what, *it, window, cx),
             Choice::Container(entry, name) => {
                 self.enter_container(*entry, Some(name), window, cx);
             }
@@ -1513,7 +1550,7 @@ impl Page {
             self.show_section(section, cx);
             return true;
         }
-        if self.forwards_press(sign, window, cx) {
+        if self.forwards_press(sign, window, cx) || self.pinned_press(sign, cx) {
             return true;
         }
         match sign {
@@ -1559,6 +1596,7 @@ impl Page {
                 }
             }
             "?" => self.over = Some(Over::Keys),
+            "P" => self.show_all_pinned(cx),
             "C" => self.open_picker(Of::Elsewhere { is_namespaced: true }, window, cx),
             "l" => self.open_tab(Tab::Logs, cx),
             "i" => self.open_tab(Tab::Yaml, cx),
@@ -1589,12 +1627,13 @@ impl Page {
             }
             "f" => self.forward_chosen(false, window, cx),
             "F" => self.forward_chosen(true, window, cx),
-            "o" => self.open_forward(cx),
-            "⌫" => self.wants(Wish::Delete, window, cx),
-            _ => match keys::find(sign).and_then(|key| key.why) {
-                Some(why) => self.say(why, cx),
-                None => return false,
+            "o" => self.open_forward(window, cx),
+            "d" => match self.target() {
+                Ok(places) => self.connects(places, window, cx),
+                Err(why) => self.say(why, cx),
             },
+            "⌫" => self.wants(Wish::Delete, window, cx),
+            _ => return false,
         }
         true
     }
@@ -1608,10 +1647,16 @@ impl Page {
         cx: &mut Cx<Self>,
     ) {
         let key = &event.keystroke;
-        let is_done = match &self.over {
+        let is_done = match &mut self.over {
             None => false,
-            Some(Over::Keys | Over::Compared(_)) => {
+            Some(Over::Keys) => {
                 self.over = None;
+                cx.notify();
+                true
+            }
+            Some(Over::Namespaces(_)) => self.namespaces_key(&key.key, cx),
+            Some(Over::Compared(it)) => {
+                self.over = it.under.take().map(|it| *it);
                 cx.notify();
                 true
             }
@@ -1682,7 +1727,8 @@ impl Page {
         if !key.modifiers.modified()
             && (self.runs_key(&key.key, cx)
                 || self.helm_key(&key.key, cx)
-                || self.forwards_key(&key.key, cx))
+                || self.pinned_key(&key.key, cx)
+                || self.forwards_key(&key.key, window, cx))
         {
             return stops(cx);
         }

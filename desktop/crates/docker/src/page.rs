@@ -123,6 +123,8 @@ pub struct DockerPage {
     pub checkout: Option<std::path::PathBuf>,
     /// The Database page's form, where `d` leads.
     pub opens_database: Option<crate::database::OpensDatabase>,
+    /// An image that another page asked for: its name, and its digest there.
+    pub(crate) wanted_image: Option<(String, Option<String>)>,
     _hears: [Subscription; 4],
 }
 
@@ -198,6 +200,7 @@ impl DockerPage {
             rail_shown: false,
             checkout: None,
             opens_database: None,
+            wanted_image: None,
             _hears,
         }
     }
@@ -311,6 +314,7 @@ impl DockerPage {
         part.listing.chosen.keep(|it| names.contains(it));
         part.rows = rows;
         self.prune_shells(cx);
+        self.find_wanted(cx);
         // A container that is gone takes its detail with it.
         if let Some(opened) = &self.opened
             && self.section_of(opened) == Some(section)

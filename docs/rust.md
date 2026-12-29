@@ -4276,6 +4276,62 @@ cluster, kind and namespaces it looks at.
   mark nobody understands, or settings that can't be read, is said as that. A pane opened
   in a context says its own word, and gets this one beside it only where a line names
   another.
+- **What warned in the bound namespace in the last hour** stands under the pods in the
+  checkout's panel, eight of them, followed only while the panel shows (`rail/rows`). A press
+  opens the page's Overview, which has the rest. *Not as in Swift*: nothing of a checkout that
+  isn't bound, for no cluster is asked anything because a sidebar is open.
+- **A checkout's forwards are a set** (`forward_sets`, `rail/forwards`): what runs from the
+  bound context is kept as the checkout's own in Overterm's folder, in the shipped app's file
+  (`Kubernetes/forward-sets.json`), and started together from its panel. One whose near end
+  another worktree or program has goes to a free one, which is said. A context that leads
+  elsewhere by its name, and production that nobody said yes to on the page yet, are left out
+  and noted. Nothing starts by itself. *Not as in Swift*: a set isn't renamed, and doesn't
+  offer its address to an API environment.
+- **A forward is said where it was begun**: a pill in the bar of the terminal that was in
+  front, with a menu, and a line in its tab's info (`forwards_said`). It isn't that terminal's:
+  closing it ends no forward. ⌘K has each, to be opened and to be stopped. In the list `e`
+  changes its port, there or here, and a port on a pod's or a Service's own page is pressed to
+  forward to it.
+- **What leads out of the cluster** (`leading`, `kube-detail`'s `outside`): `d` forwards to the
+  database that a pod runs and fills in the Database page's form, with the user and database
+  that its settings name. Its Secret is named and never read: the password is typed there. `o`
+  on an Ingress opens its first host. Run Locally writes a `docker run` line in a new tab, after
+  saying what wasn't copied (what looks like a password, what a Secret or a ConfigMap holds,
+  mounts), and the person runs it; Scan shows the image on Docker's page, where Scan is pressed.
+- **`C` on a namespace compares all of it** with another one, beside it or in another context:
+  one page of seven lists a side, workloads, Services and autoscalers kept as a number each,
+  ConfigMaps and Secrets by their rows alone (a name, how many keys), so no value is read. Where
+  either side is production it is asked first. ↩ sets one of them side by side.
+- **A workload's Overview says which version runs where**: its images in each pinned context and
+  since when, one GET each, once, by a way nothing else needs. Production is read when it is
+  pressed. Pressed again, a context is gone to.
+- **The pinned contexts stand beside each other**: a card for each on the Overview, and `P` for
+  the list of a kind over all of them. Read one after the other every 30 s, the first 500 of each
+  list, only while they show and by ways nothing else needs: none is closed for them and nobody
+  is asked to sign in. Nothing is done from there; a row opens in its own context.
+- **A filter is kept by a name, and a finding is ignored**: the filter with its list, namespaces
+  and context, a finding of the health checks on its object or in its whole namespace. Both are
+  in Overterm's folder in the shipped app's files (`filters.json`, `health-ignores.json`), one
+  that can't be read is laid aside, and how many findings are ignored is always said.
+- **What was read is handed on**: lines of a log that were picked (a click, ⇧ click for all as
+  far as there) go to an agent by ⌘L, and what an agent would be told of an object goes into
+  today's note from its row's menu, asked first and masked as it is for an agent.
+- **A saved command runs on a row**: one of the Snippets that names `${pod}`, `${container}`,
+  `${namespace}`, `${context}`, `${name}` or `${kind}` is in the menu of the rows it fits, filled
+  from the row and quoted as the terminal's own shell has it (`overterm-kube-detail`'s
+  `snippet`), and runs in a tab pinned to that context. On production its line is asked first,
+  each time.
+- **A new task's terminal goes to a cluster**: the sheet offers the contexts that aren't marked as
+  production, the one that the repository is bound to first and chosen; a preset keeps its own. The
+  terminal is pinned before the setup and the agent begin. Where it can't be, they wait for the
+  person: a `kubectl` of theirs would go to the current context.
+- **What is checked out is followed until it has got there**: beside each that deploys the
+  checkout's manifests and hasn't applied its commit, Follow until `<commit>` asks for that
+  object alone every ten seconds, for half an hour (`lands`, `follows`). The tab it began in is
+  marked once what is applied is the commit or was made from it, or once it was tried and
+  failed. The checkout's git says which is in which, and nothing is fetched. It takes one of
+  the places that rollouts are followed in (`kubernetes.backgroundWatches`). Not offered where
+  the object doesn't name a commit itself: a chart, or an OCI artifact.
 - **What a checkout deploys is watched while nobody looks** (`watches`, its rules
   `kube-gitops`' `watching`): the one thing that is read of a cluster with no page or panel on
   screen. Only what a person bound, only while a tab of the checkout is open, and only with
@@ -4313,6 +4369,12 @@ cluster, kind and namespaces it looks at.
   Swift*: no Resize…; the namespace's rows are copied as CSV, not saved; and the agent is told
   the files' names, not what stands in them nor the workload's template, for either may hold
   what isn't to be sent. It reads the files where it is.
+- **A finding has Fix in Checkout…** where a manifest's edit mends it (`Check::mended_by`: the
+  probes, the requests and limits, `:latest`, an Ingress's backend) and a checkout is bound to
+  its namespace: on the Overview's checks and on the object's own (`mending`). An agent is told
+  the finding, what would mend it, and the names of the files that name the object, as with
+  Write to Checkout…. *Not as in Swift*: neither the object as the cluster has it nor the
+  files' text goes along.
 - **What a cluster says of its fields** (`docs`, `explain`; core: `kube-detail/docs`): its
   `/openapi/v3`, for the YAML that is edited: completion, hover, a mark at a field that it
   doesn't know, and Explain under the text (`kubectl explain`, whose line it copies). Read only

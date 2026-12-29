@@ -14,6 +14,7 @@ use overterm_kube_gitops::checkout::{Checkout, Remote, Why, found};
 use overterm_kube_gitops::deployed::{self, Tagged};
 use overterm_kube_gitops::git::Commit;
 use overterm_kube_gitops::ladder::Peers;
+use overterm_kube_gitops::lands::Far;
 use overterm_kube_gitops::object::{Object, Role};
 use overterm_kube_gitops::reach::{Answer, FILES, Question, Stands, answer};
 use overterm_kube_gitops::repository::Repository;
@@ -469,4 +470,48 @@ fn which_commit_runs_is_told_by_an_images_tag() {
     checkout.remotes[0].default_branch = None;
     let it = says(&[&image(&first)], &checkout);
     assert!(it.words.contains(", 1 commit behind main;"), "{}", it.words);
+}
+
+/// Whoever pushed waits until it has the commit, or tried it and failed.
+#[test]
+fn an_object_is_waited_for_until_it_has_the_commit() {
+    let (shop, [first, second, own]) = Shop::new();
+    let head = Commit::of(&own).unwrap();
+    let main = |commit: &str| format!("main@sha1:{commit}");
+    let well = || common::ready("True", "ReconciliationSucceeded", "", 60);
+    let run = |words| shop.ask(words);
+    let before = [kustomization(&main(&first), &main(&first), well()), repository(&main(&first))];
+    let lands = shop.question(&before).lands(&head).unwrap();
+    let far = |it: &Object| lands.far(it, &run);
+    assert_eq!(far(&before[0]), Far::NotYet(Some(first[..7].into())));
+    assert_eq!(far(&kustomization(&main(&own), &main(&own), well())), Far::There);
+    // Another branch's isn't it; one that was made from it is.
+    let other = kustomization(&main(&second), &main(&second), well());
+    assert_eq!(far(&other), Far::NotYet(Some(second[..7].into())));
+    shop.write("notes", "three");
+    let later = main(&shop.commit("later"));
+    assert_eq!(far(&kustomization(&later, &later, well())), Far::There);
+    // One that nobody fetched may have it: nobody here knows.
+    let unknown = kustomization(&main(ELSEWHERE), &main(ELSEWHERE), well());
+    assert_eq!(far(&unknown), Far::NotYet(Some(ELSEWHERE[..7].into())));
+    let failed = common::ready("False", "BuildFailed", "no such file", 60);
+    let failed = kustomization(&main(&first), &main(&own), failed);
+    let Far::Failed(why) = far(&failed) else { panic!("{:?}", far(&failed)) };
+    let (short, was) = (&own[..7], &first[..7]);
+    assert!(why.starts_with(&format!("tried {short} and failed: ")), "{why}");
+    assert!(why.ends_with(&format!("; {was} is still applied")), "{why}");
+
+    // Argo CD says what it tried in its operation.
+    let synced = common::read(&web(&first, &first));
+    let lands = shop.question(std::slice::from_ref(&synced)).lands(&head).unwrap();
+    assert_eq!(lands.far(&synced, &run), Far::NotYet(Some(first[..7].into())));
+    assert_eq!(lands.far(&common::read(&web(&own, &own)), &run), Far::There);
+    let mut tried = web(&first, &own);
+    tried["status"]["operationState"] = json!({ "phase": "Failed", "message": "denied",
+        "startedAt": common::ago(60), "finishedAt": common::ago(50),
+        "operation": { "sync": { "revision": own } }, "syncResult": { "revision": own } });
+    let far = lands.far(&common::read(&tried), &run);
+    let wanted = format!("tried {short} and failed: denied; {was} is still synced");
+    assert_eq!(far, Far::Failed(wanted));
+    assert!(shop.asked.borrow().iter().all(|it| !it.starts_with("fetch")));
 }

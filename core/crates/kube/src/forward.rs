@@ -89,6 +89,11 @@ impl Target {
         Place::new(self.to.kind(), self.to.title(), Some(&self.namespace), &self.name)
     }
 
+    /// Whether its own spec says what its pods run: a Service's doesn't.
+    pub fn runs_pods(&self) -> bool {
+        self.to != To::Service
+    }
+
     /// Whichever of its pods is ready is meant, and not one of them.
     pub fn has_pods(&self) -> bool {
         self.to != To::Pod

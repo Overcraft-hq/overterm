@@ -7,7 +7,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Context, Entity, Task, TestAppContext, VisualTestContext, Window, WindowHandle, px, size,
+    AnyView, App, Context, Entity, FocusHandle, Task, TestAppContext, VisualTestContext, Window,
+    WindowHandle, px, size,
 };
 use overterm_agents::brief::Brief;
 use overterm_kube::forward::{Failed, Forwards, Line};
@@ -25,11 +26,14 @@ use overterm_net::Address;
 use overterm_platform::process::{Cancel, Processes};
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::{TerminalPane, TerminalSettings};
-use overterm_window::{Checkout, Host, Item, Panel, Runs, Takes, TellCheckout, Workspace};
+use overterm_window::{
+    About, Checkout, ChromeTheme, Front, Host, Item, Panel, Row, Runs, Selected, Takes,
+    TellCheckout, Workspace,
+};
 
 use crate::catalog::{Catalog, Section};
 use crate::page::{Over, Page};
-use crate::panel::Typed;
+use crate::panel::{Does, Typed};
 use crate::picker::Of;
 use crate::rail::Rail;
 use crate::{Clusters, KUBERNETES, Kubernetes, KubernetesRail, Options, clusters};
@@ -48,11 +52,14 @@ mod forwards;
 mod gitops;
 mod glance;
 mod helm;
+mod leading;
+mod lists;
 mod manifest;
 mod metrics;
 mod moved;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
+mod pinned;
 mod quick;
 mod rail;
 mod reach;
@@ -236,8 +243,54 @@ impl Way for Door {
     }
 }
 
+/// The page, and what takes a text in the place of the notes.
+struct Noted(Kubernetes, Rc<RefCell<Vec<Selected>>>);
+
+impl Panel for Noted {
+    fn about(&self) -> &'static About {
+        self.0.about()
+    }
+
+    fn view(&self) -> AnyView {
+        self.0.view()
+    }
+
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.0.focus_handle(cx)
+    }
+
+    fn set_shown(&self, shown: bool, window: &mut Window, cx: &mut App) {
+        self.0.set_shown(shown, window, cx);
+    }
+
+    fn look_at(&self, front: &Front, window: &mut Window, cx: &mut App) {
+        self.0.look_at(front, window, cx);
+    }
+
+    fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
+        self.0.apply(theme, cx);
+    }
+
+    fn rows(&self, front: &Front, cx: &mut App) -> Option<Task<Vec<Row>>> {
+        self.0.rows(front, cx)
+    }
+
+    fn run(&self, command: &'static str, window: &mut Window, cx: &mut App) {
+        self.0.run(command, window, cx);
+    }
+
+    fn takes_text(&self, _: &App) -> Option<&'static str> {
+        Some("To Note")
+    }
+
+    fn take_text(&self, it: Selected, _: &mut Window, _: &mut App) {
+        self.1.borrow_mut().push(it);
+    }
+}
+
 /// What the window asks of the app, with nothing of it but the page.
 struct Scripted {
+    kept: Rc<RefCell<Vec<Selected>>>,
     clusters: Entity<Clusters>,
     page: RefCell<Option<Entity<Page>>>,
     typed: Rc<RefCell<Vec<Typed>>>,
@@ -296,6 +349,7 @@ impl Host for Scripted {
         let rail = self.beside.as_ref().map(|it| KubernetesRail::new(&page, it, cx));
         self.rail.replace(rail.as_ref().map(|it| it.0.clone()));
         let rail = rail.map(|it| Rc::new(it) as Rc<dyn Panel>);
+        let page = Noted(page, self.kept.clone());
         [Rc::new(page) as Rc<dyn Panel>].into_iter().chain(rail).collect()
     }
 
@@ -318,6 +372,8 @@ pub fn options() -> Options {
         follows: 4,
         follows_writes: false,
         notifies: true,
+        has_databases: true,
+        has_docker: true,
     }
 }
 
@@ -399,6 +455,7 @@ impl Stage {
         let fake = server();
         let (clusters, doors) = cx.update(|cx| made_in(platform, &fake, options, cx));
         let host = Rc::new(Scripted {
+            kept: Rc::default(),
             clusters: clusters.clone(),
             page: RefCell::default(),
             typed: Rc::default(),
@@ -675,8 +732,6 @@ fn a_name_is_typed_where_they_may_not_be_listed(cx: &mut TestAppContext) {
 fn what_would_change_something_says_why_it_doesnt(cx: &mut TestAppContext) {
     let mut stage = Stage::shown(cx);
     stage.keys("down");
-    stage.types("d");
-    assert_eq!(stage.says(), crate::keys::find("d").unwrap().why.unwrap());
     stage.types("D");
     assert!(stage.says().starts_with("Only a node is drained"));
     stage.types("k");

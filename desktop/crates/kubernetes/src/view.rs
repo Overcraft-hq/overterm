@@ -1,5 +1,7 @@
 //! The page drawn.
 
+use std::collections::HashSet;
+
 use gpui::accesskit::Role;
 use gpui::{
     AnyElement, Context, Div, FontWeight, Hsla, MouseButton, Render, SharedString, Stateful,
@@ -11,9 +13,11 @@ use overterm_kube_rows::export::{self, Format};
 use overterm_kube_rows::filter::WORDS;
 use overterm_kube_rows::health::says_what_is_wrong;
 use overterm_kube_rows::problem::SignIn;
+use overterm_kube_rows::row::RowId;
 use overterm_kube_rows::scope::Scope;
 use overterm_kube_rows::shown::Layout;
 use overterm_resource_list::{at_side, beside_side, filter_box, head, list, with_detail};
+use overterm_window::commands::AskSelection;
 use overterm_window::{ChromeTheme, Entry, Icon, MenuItem, button, color, icon, push, status, tip};
 
 use crate::catalog::{Offered, Section};
@@ -364,6 +368,13 @@ impl Page {
             .child(div().flex_1().min_w_0().truncate().child(it.title.clone()))
             .children(beside.map(|it| small.child(it)))
             .tooltip(tip(name.clone(), theme))
+            .on_mouse_down(MouseButton::Right, {
+                let name = name.clone();
+                cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                    let entries = this.kind_menu(&name, cx);
+                    this.open_menu(entries, event.position, cx);
+                })
+            })
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.finds.update(cx, |it, cx| it.set_text("", cx));
                 this.show_kind(&name, cx);
@@ -560,12 +571,18 @@ impl Page {
                 let layout = Layout { wide: !this.layout.wide, ..this.layout.clone() };
                 this.set_layout(layout, cx);
             }));
-        let words = button("filter words", Icon::MORE, px(20.0), "What a filter can say", &theme)
-            .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
-                let entries = this.filter_words(cx);
-                let at = event.position();
-                let _ = this.window.update(cx, |it, cx| it.open_menu(entries, at, window, cx));
-            }));
+        let words = button(
+            "filter words",
+            Icon::MORE,
+            px(20.0),
+            "What a filter can say, and those you kept",
+            &theme,
+        )
+        .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+            let entries = this.filter_words(cx);
+            let at = event.position();
+            let _ = this.window.update(cx, |it, cx| it.open_menu(entries, at, window, cx));
+        }));
         let filter = filter_box(&self.filters, Icon::SEARCH, &theme).w(px(240.0)).child(words);
         let kubectl = button("kubectl", Icon::LIST, px(24.0), "Copy as kubectl  k", &theme)
             .on_click(cx.listener(|this, _, window, cx| {
@@ -575,8 +592,38 @@ impl Page {
             .on_click(cx.listener(|this, _, _, cx| this.export(cx)));
         let help = self.help_chip(cx);
         let left = div().min_w_0().flex().items_center().gap(px(10.0));
-        let left = left.child(title).child(small.child(format!("{count} · {place}")));
+        let star = offered.is_some().then(|| {
+            let is_one = self.is_favourite(&self.kind, cx);
+            let (sign, words) = match is_one {
+                true => ("★", "Remove from Favourites"),
+                false => ("☆", "Add to Favourites"),
+            };
+            let ink = if is_one { theme.accent_text } else { theme.text3 };
+            div()
+                .id("favourite")
+                .debug_selector(|| "favourite".into())
+                .role(Role::Button)
+                .aria_label(words)
+                .flex_none()
+                .cursor_pointer()
+                .text_color(ink)
+                .child(sign)
+                .tooltip(tip(words, &theme))
+                .on_click(cx.listener(|this, _, _, cx| this.favour(this.kind.clone(), cx)))
+        });
+        let left = left.child(title).children(star);
+        let left = left.child(small.child(format!("{count} · {place}")));
+        let has_pinned = offered.is_some() && !self.clusters.read(cx).options().pinned.is_empty();
+        let pinned = has_pinned.then(|| {
+            let words = "The same list of all pinned contexts  P";
+            let pinned = chip("all pinned", "All Pinned", &theme).tooltip(tip(words, &theme));
+            pinned.on_click(cx.listener(|this, _, window, cx| {
+                this.show_all_pinned(cx);
+                window.focus(&this.focus, cx);
+            }))
+        });
         let mut controls = vec![wide.into_any_element()];
+        controls.extend(pinned.map(IntoElement::into_any_element));
         controls.extend(scope.map(IntoElement::into_any_element));
         // Nothing else is made here yet.
         if self.kind == "namespaces" {
@@ -604,10 +651,33 @@ impl Page {
             });
             Entry::from(item.detail(Some(word.takes.into())))
         };
-        WORDS.iter().map(entry).collect()
+        let words = WORDS.iter().map(entry).chain([Entry::Line]);
+        words.chain(self.filters_kept(cx)).collect()
     }
 
     /// The list as it is shown, into a file that the person names.
+    /// Those rows as they are drawn, for the clipboard.
+    pub fn rows_as(
+        &self,
+        format: Format,
+        chosen: &[RowId],
+        cx: &mut Context<Self>,
+    ) -> Option<String> {
+        let list = self.looks.as_ref()?.list.as_ref()?;
+        let hidden = &self.layout.hidden;
+        let shown = self.columns.iter().filter(|it| !hidden.contains(&it.id.to_string()));
+        let shown: Vec<_> = shown.cloned().collect();
+        let used = self.used_words(&shown, cx);
+        let chosen: HashSet<_> = chosen.iter().map(RowId::as_ref).collect();
+        list.follow.read(|follow| {
+            let rows = follow.list().rows()?;
+            let is_one =
+                |at: &usize| self.view.row(rows, *at).is_some_and(|row| chosen.contains(&row.id()));
+            let places = (0..self.view.len()).filter(is_one);
+            Some(format.write(rows, &self.view, places, &shown, wall(), &used))
+        })
+    }
+
     pub fn export(&mut self, cx: &mut Context<Self>) {
         let Some((looks, list)) = self.looks.as_ref().and_then(|it| Some((it, it.list.as_ref()?)))
         else {
@@ -877,6 +947,7 @@ impl Render for Page {
                     Shows::Overview => (self.glance_header(cx), self.glance_drawn(cx)),
                     Shows::Helm => (self.helm_header(cx), self.helm_drawn(cx)),
                     Shows::GitOps => (self.gitops_header(cx), self.gitops_drawn(cx)),
+                    Shows::Pinned => (self.pinned_header(cx), self.all_pinned_drawn(cx)),
                     Shows::Forwards => (self.forwards_header(cx), self.forwards_drawn(cx)),
                     Shows::List => {
                         let empty = (self.view.is_empty()).then(|| self.nothing(cx));
@@ -910,6 +981,7 @@ impl Render for Page {
         div()
             .id("kubernetes")
             .key_context("Kubernetes")
+            .on_action(cx.listener(|this, _: &AskSelection, _, cx| this.ask_about_lines(cx)))
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(Self::over_key_down))
             .on_key_down(cx.listener(Self::key_down))

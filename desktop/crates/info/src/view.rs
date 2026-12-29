@@ -53,6 +53,8 @@ pub struct Seen {
     pub has_disk: bool,
     /// Its panes by the names their programs carry, and what each is called.
     pub panes: Vec<(Arc<str>, SharedString)>,
+    /// The port forwards that were begun from it, a line each.
+    pub forwards: Vec<SharedString>,
     /// The person's own folder, called `~` in a command line.
     pub home: Option<SharedString>,
     pub theme: Option<ChromeTheme>,
@@ -348,6 +350,15 @@ impl TabInfo {
     }
 }
 
+/// They aren't its programs', and go on without it.
+fn forwarding(seen: &Seen, theme: &ChromeTheme) -> Option<Div> {
+    let line = |it: &SharedString| div().text_color(theme.text2).child(it.clone());
+    let lines = seen.forwards.iter().map(line);
+    let all = section().debug_selector(|| "forwarded".into());
+    let all = all.child(heading("Forwarded from here", theme)).children(lines);
+    (!seen.forwards.is_empty()).then_some(all)
+}
+
 fn demand(tab: TabId, focus: HashSet<Id>) -> Demand {
     Demand::of(&[Level::Panes(Some([tab].into())), Level::Focus(focus)])
 }
@@ -534,6 +545,7 @@ impl Render for TabInfo {
             .child(place)
             .child(self.running(&seen, &theme))
             .children(self.listening(&theme))
+            .children(forwarding(&seen, &theme))
             .children(self.used(&seen, &theme))
     }
 }

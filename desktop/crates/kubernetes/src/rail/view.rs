@@ -8,13 +8,16 @@ use gpui::{
 use overterm_git::review::Source;
 use overterm_kube_gitops::ladder::State;
 use overterm_kube_rows::health::Tone;
+use overterm_kube_rows::overview::Warning;
 use overterm_kube_rows::problem::Problem;
+use overterm_kube_rows::time;
 use overterm_window::{Entry, Icon, MenuItem, button, color, panel_header, push, status, tip};
 
 use super::form::PARTS;
 use super::reach::Says;
 use super::rows::Line;
 use super::{Here, Looks, Rail};
+use crate::clusters::wall;
 use crate::going::To;
 
 /// What a line is told by.
@@ -23,12 +26,21 @@ pub enum Name {
     /// Of this kind.
     Object(String, String),
     Deploys(String),
+    /// By what warned of what.
+    Warning(String),
 }
+
+/// So many warnings are shown; the page has more.
+const WARNINGS: usize = 8;
 
 const NO_CHECKOUT: &str = "No checkout here: a tab in a repository shows what it deploys.";
 const OFF: &str = "Kubernetes is off in Settings.";
 const WHY_PRESSED: &str = "This context is marked as production, or its mark can't be read: the \
                            whole cluster is listed only when you ask for it.";
+
+fn of_warning(it: &Warning) -> Name {
+    Name::Warning(format!("{} {}", it.reason, it.object))
+}
 
 impl Rail {
     /// The lines that the keyboard walks, in the order drawn.
@@ -36,10 +48,12 @@ impl Rail {
         let object = |it: &Line| Name::Object(it.kind.clone(), it.name.clone());
         let objects = self.lines.workloads.iter().chain(&self.lines.pods).map(object);
         let deploys = self.deploys.lines.iter().filter(|it| it.goes.is_some());
-        deploys.map(|it| Name::Deploys(it.name.clone())).chain(objects).collect()
+        let warnings = self.lines.warnings.iter().take(WARNINGS).map(of_warning);
+        let deploys = deploys.map(|it| Name::Deploys(it.name.clone()));
+        deploys.chain(objects).chain(warnings).collect()
     }
 
-    fn heading(&self, title: &'static str) -> AnyElement {
+    pub(super) fn heading(&self, title: &'static str) -> AnyElement {
         div()
             .px(px(12.0))
             .pt(px(12.0))
@@ -55,16 +69,16 @@ impl Rail {
         div().px(px(12.0)).py(px(4.0)).text_size(px(11.0)).text_color(ink).child(words.into())
     }
 
-    fn quiet(&self, words: impl Into<SharedString>) -> AnyElement {
+    pub(super) fn quiet(&self, words: impl Into<SharedString>) -> AnyElement {
         self.said(words, self.theme.text3).into_any_element()
     }
 
-    fn failed(&self, words: impl Into<SharedString>) -> AnyElement {
+    pub(super) fn failed(&self, words: impl Into<SharedString>) -> AnyElement {
         self.said(words, color(status::FAILED)).into_any_element()
     }
 
     /// A button in the column, by the name a test finds it by.
-    fn pressed(
+    pub(super) fn pressed(
         &self,
         name: &'static str,
         words: impl Into<SharedString>,
@@ -85,6 +99,7 @@ impl Rail {
         let id = match &name {
             Name::Object(kind, name) => format!("bound {kind} {name}"),
             Name::Deploys(name) => format!("deploys {name}"),
+            Name::Warning(name) => format!("warning {name}"),
         };
         let selector = id.clone();
         let edge = if is_keyed { theme.accent.opacity(0.8) } else { gpui::transparent_black() };
@@ -148,6 +163,46 @@ impl Rail {
         self.line(Name::Object(it.kind.clone(), it.name.clone()), spoken, body, cx)
     }
 
+    fn warned(&self, cx: &mut Cx<Self>) -> Vec<AnyElement> {
+        let theme = self.theme;
+        let mut drawn = vec![self.heading("Warnings in the last hour")];
+        let all = &self.lines.warnings;
+        match &self.lines.unwarned {
+            Some(why) => drawn.push(self.quiet(why.clone())),
+            None if all.is_empty() => drawn.push(self.quiet("None.")),
+            None => {}
+        }
+        drawn.extend(all.iter().take(WARNINGS).map(|it| {
+            let small = || div().text_size(px(11.0)).text_color(theme.text3);
+            let count = it.count.filter(|it| *it > 1).map(|it| format!(" ×{it}"));
+            let reason = it.reason.clone() + &count.unwrap_or_default();
+            let ago = it.at.map(|at| time::said((wall() - at).max(0) / 1_000));
+            let ago = ago.unwrap_or_default();
+            let head = div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(
+                    small()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(theme.orange_text)
+                        .child(reason.clone()),
+                )
+                .child(small().flex_none().child(ago.clone()));
+            let body = div()
+                .child(head)
+                .child(small().truncate().text_color(theme.text2).child(it.object.clone()))
+                .child(small().line_clamp(2).child(it.message.clone()));
+            let spoken = format!("{reason}, {}, {ago} ago, {}", it.object, it.message);
+            self.line(of_warning(it), spoken, body, cx)
+        }));
+        let more = all.len().saturating_sub(WARNINGS);
+        drawn.extend((more > 0).then(|| self.quiet(format!("and {more} more on the page"))));
+        drawn
+    }
+
     fn deploying(&self, cx: &mut Cx<Self>) -> Vec<AnyElement> {
         let theme = self.theme;
         let lines = self.deploys.lines.clone();
@@ -179,10 +234,12 @@ impl Rail {
             let first = reached.first().map(|it| format!(", {}", it.0)).unwrap_or_default();
             let spoken = format!("{}, {}, {}{first}", it.name, it.word, it.whys);
             let line = self.line(Name::Deploys(it.name.clone()), spoken, body, cx);
-            [Some(line), self.reviewed(it, cx)]
+            [Some(line), self.buttons_of(it, cx)]
         };
         let mut drawn: Vec<_> = lines.iter().flat_map(|it| line(it, cx)).flatten().collect();
-        drawn.extend(self.passes_over().map(|it| self.quiet(it)));
+        drawn.extend(
+            self.says.clone().into_iter().chain(self.passes_over()).map(|it| self.quiet(it)),
+        );
         drawn
     }
 
@@ -214,31 +271,44 @@ impl Rail {
         drawn
     }
 
-    /// What of the checkout can be read as a review, under the one it is about.
-    fn reviewed(
+    /// Under the one they are about: what of the checkout can be read as a review, and that
+    /// it is told once what is checked out has got there.
+    fn buttons_of(
         &self,
         of: &overterm_kube_gitops::checkout::deploys::Line,
         cx: &mut Cx<Self>,
     ) -> Option<AnyElement> {
-        self.reviews.as_ref()?;
         let answer = self.reaches.of(&of.name)?.clone();
-        let changed = answer.changed.filter(|it| !it.files.is_empty()).map(|it| {
-            let words = it.to_string();
-            let why = format!("Review these files, from where this branch left {}", it.against);
-            let source = Source::Paths {
-                base: it.base.to_string(),
-                head: it.head.to_string(),
-                paths: it.files,
+        let awaits = self.awaits(of, &answer, cx).map(|(words, is_awaited)| {
+            let does = {
+                let of = of.clone();
+                move |this: &mut Self, _: &mut Window, cx: &mut Cx<Self>| this.toggle_await(&of, cx)
             };
-            ("review changed", words, why, source)
+            let why = match is_awaited {
+                true => "This tab isn't marked any more when it is there",
+                false => "This tab is marked once it has applied what is checked out, or failed",
+            };
+            self.pressed("await commit", &words, false, does, cx).tooltip(tip(why, &self.theme))
         });
-        let differs = answer.differs_from.map(|it| {
+        let has_reviews = self.reviews.is_some();
+        let changed =
+            answer.changed.filter(|_| has_reviews).filter(|it| !it.files.is_empty()).map(|it| {
+                let words = it.to_string();
+                let why = format!("Review these files, from where this branch left {}", it.against);
+                let source = Source::Paths {
+                    base: it.base.to_string(),
+                    head: it.head.to_string(),
+                    paths: it.files,
+                };
+                ("review changed", words, why, source)
+            });
+        let differs = answer.differs_from.filter(|_| has_reviews).map(|it| {
             let why = "Review what is checked out and isn't in the manifests' commit";
             let source = Source::Range { base: it.to_string(), head: "HEAD".into() };
             ("review deployed", "Diff Deployed…Current".to_owned(), why.to_owned(), source)
         });
         let both: Vec<_> = changed.into_iter().chain(differs).collect();
-        if both.is_empty() {
+        if both.is_empty() && awaits.is_none() {
             return None;
         }
         let row = div().id(SharedString::from(format!("reviews of {}", of.name)));
@@ -249,7 +319,7 @@ impl Rail {
             };
             self.pressed(name, words, false, does, cx).tooltip(tip(why, &self.theme))
         });
-        Some(row.children(buttons).into_any_element())
+        Some(row.children(buttons).children(awaits).into_any_element())
     }
 
     /// Nothing is bound: what is offered, and why nothing is.
@@ -449,6 +519,7 @@ impl Rail {
         let watched = watched.map(|it| format!("Not watched while you look elsewhere. {it}"));
         drawn.extend(watched.map(|it| self.quiet(it)));
         drawn.extend(self.running(cx));
+        drawn.extend(self.forwards(&looks.binding, cx));
         drawn.push(self.heading("What deploys this"));
         let its = self.deploying(cx);
         let is_empty = its.is_empty();
@@ -506,6 +577,7 @@ impl Rail {
                 self.pressed("try again", "Try Again", false, |it, _, cx| it.try_again(cx), cx);
             drawn.push(div().px(px(12.0)).py(px(6.0)).flex().child(again).into_any_element());
         }
+        drawn.extend(self.warned(cx));
         drawn
     }
 }

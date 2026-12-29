@@ -8,6 +8,7 @@
 
 mod board;
 mod comparison;
+mod contexts;
 mod drawing;
 mod known;
 mod presets;
@@ -42,6 +43,7 @@ use overterm_window::ChromeTheme;
 
 pub use board::{BOARD, Board, panels};
 pub use comparison::{COMPARISON, Comparison};
+pub use contexts::Contexts;
 pub use known::{Does, Known, Measured, Read, Source, changed, show_comparison};
 
 /// Git isn't asked for each letter.
@@ -88,6 +90,8 @@ pub struct Request {
     pub setup: Setup,
     /// The one that the fields came from. The setup is its, then, and not the repository's.
     pub preset: Option<String>,
+    /// The Kubernetes context that its terminal goes to. None: the person's current one.
+    pub context: Option<String>,
     /// Those that were asked for together, to be compared, have the same.
     pub comparison: Option<String>,
 }
@@ -118,6 +122,7 @@ pub struct NewTask {
     command: Entity<Field>,
     arguments: Entity<Field>,
     presets: presets::Presets,
+    pinned: contexts::Pinned,
     agent: Option<Agent>,
     trying: trying::Trying,
     is_isolated: bool,
@@ -189,6 +194,7 @@ impl NewTask {
             trying: trying::Trying::default(),
             is_isolated: false,
             clones,
+            pinned: contexts::Pinned::default(),
             presets: presets::Presets::new(offer.presets.clone(), name),
             offer,
             theme,
@@ -431,6 +437,7 @@ impl NewTask {
                 .unwrap_or_default(),
             setup: self.setup(cx),
             preset: self.presets.picked.clone(),
+            context: self.pinned.context().cloned(),
             comparison: None,
         };
         let wanted = Wanted {

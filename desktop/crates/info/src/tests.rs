@@ -60,6 +60,7 @@ pub fn seen(dark: bool) -> Seen {
         folder: Some("~/work/shop".into()),
         branch: Some("fix/prices".into()),
         has_disk: true,
+        forwards: vec!["127.0.0.1:8080 → svc/web:80 · Dev · shop · Forwarding to web-1".into()],
         panes: vec![("pane-a".into(), "npm".into()), ("pane-b".into(), "Shell".into())],
         home: Some(HOME.into()),
         theme: Some(theme(dark)),
@@ -156,6 +157,7 @@ fn its_tab_is_read_while_it_is_there(cx: &mut TestAppContext) {
     });
     assert!(says.starts_with("npm run dev --token ") && !says.contains("s3cret"), "{says}");
     assert!(says.contains("\n~/work/shop\nStarted ") && says.contains("Real memory"), "{says}");
+    assert!(cx.debug_bounds("forwarded").is_some());
     // Gone, nobody reads any more.
     let number = |cx: &VisualTestContext| {
         readings.read_with(cx, |it, _| it.sampler().latest().unwrap().number)

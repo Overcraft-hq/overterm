@@ -121,6 +121,14 @@ pub fn acme() -> Api {
     }
 }
 
+/// The same with the doors that lead in.
+pub fn acme_with_ingresses() -> Api {
+    let mut api = acme();
+    let kinds = vec![resource("ingresses", "Ingress", &["ing"])];
+    api.groups.push(Group { name: "networking.k8s.io", versions: vec![version("v1", kinds)] });
+    api
+}
+
 /// The same with what runs once, what runs by the clock, and the namespaces.
 pub fn acme_with_jobs() -> Api {
     let mut api = acme();

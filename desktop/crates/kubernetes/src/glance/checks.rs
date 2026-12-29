@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use gpui::accesskit::Role;
 use gpui::{Context, Div, FontWeight, SharedString, Task, div, prelude::*, px};
 use overterm_kube::Kept;
+use overterm_kube_detail::health::ignored::Ignored;
 use overterm_kube_detail::health::report::{Checkup, Report};
 use overterm_kube_detail::health::{Check, Finding, Severity};
 use overterm_kube_rows::health::Tone;
@@ -29,7 +30,13 @@ pub(super) enum When {
 #[derive(Default)]
 pub(super) struct Checks {
     asks: Option<(Kept<Checkup>, Task<()>)>,
+    /// As it was read.
+    whole: Option<Report>,
+    /// Without what was accepted, which is apart.
     pub report: Option<Report>,
+    ignored: Vec<Finding>,
+    rules: Vec<Ignored>,
+    context: String,
     /// When it was read.
     at: i64,
     /// The checks that were opened or closed by hand.
@@ -41,8 +48,20 @@ impl Checks {
     pub fn heard(&mut self) -> bool {
         let Some((asks, _)) = &self.asks else { return false };
         let Some(report) = asks.read(|it| it.report().cloned()) else { return false };
-        (self.asks, self.report, self.at) = (None, Some(report), wall());
+        (self.asks, self.whole, self.at) = (None, Some(report), wall());
+        self.leaves_out(None);
         true
+    }
+
+    /// `None`: by the same rules as before.
+    fn leaves_out(&mut self, rules: Option<(Vec<Ignored>, &str)>) {
+        if let Some((rules, context)) = rules {
+            (self.rules, self.context) = (rules, context.to_owned());
+        }
+        if let Some(report) = self.whole.clone() {
+            let (report, ignored) = report.without(&self.rules, &self.context);
+            (self.report, self.ignored) = (Some(report), ignored);
+        }
     }
 
     fn is_open(&self, check: Check) -> bool {
@@ -55,11 +74,23 @@ pub(super) fn tone(severity: Severity) -> Tone {
 }
 
 impl Glance {
+    /// What the person ignores, or not any more.
+    pub(super) fn ignores(&mut self, cx: &mut Context<Self>) {
+        let Some((clusters, own)) = &self.pinned.of else { return };
+        let rules = clusters.read(cx).ignored.all.iter().filter(|it| it.context == *own);
+        let rules: Vec<_> = rules.cloned().collect();
+        if rules != self.checks.rules {
+            let own = own.clone();
+            self.checks.leaves_out(Some((rules, &own)));
+            cx.notify();
+        }
+    }
+
     pub(super) fn check(&mut self, when: When, cx: &mut Context<Self>) {
         // Nobody waits for what isn't looked at.
         self.checks.asks = None;
         if when == When::Anew {
-            self.checks.report = None;
+            (self.checks.report, self.checks.whole) = (None, None);
         }
         let Some(discovery) = self.discovery.as_ref().filter(|_| self.is_shown) else { return };
         if self.checks.report.is_some() {
@@ -117,6 +148,15 @@ impl Glance {
                 cx.notify();
             }));
         let head = head.children(nothing).child(div().flex_1());
+        let hidden = &self.checks.ignored;
+        let ignored = (!hidden.is_empty()).then(|| {
+            let (words, hidden) = (format!("{} ignored", hidden.len()), hidden.clone());
+            let pill = self.pill(words, Tone::Done).id("ignored").cursor_pointer();
+            let pill = pill.debug_selector(|| "ignored".into()).role(Role::Button);
+            let pill = pill.tooltip(tip("Accepted: stop ignoring them here", &self.theme));
+            pill.on_click(self.menus(move |page, cx| page.ignored_menu(&hidden, cx)))
+        });
+        let head = head.children(ignored);
         let head = head.children(pills.into_iter().flatten()).children(passed).child(again);
         let checks = report.by_check().enumerate();
         let checks: Vec<_> =
@@ -171,7 +211,15 @@ impl Glance {
         let found = found.map(|(at, it)| {
             let (about, id) = (it.about.clone(), format!("{} {at}", check.code()));
             let opens = self.presses(move |page, cx| page.open_finding(&about, cx));
-            health::finding(id, it, Some(Box::new(opens)), theme)
+            let top = self.page.upgrade().and_then(|page| page.read(cx).mended_in(it, cx));
+            let fixes = top.map(|top| {
+                let fixed = it.clone();
+                let does = self.presses(move |page, cx| page.fix_in_checkout(&fixed, cx));
+                crate::mending::fixes(&id, &top, theme, does)
+            });
+            let finding = it.clone();
+            let ignores = self.menus(move |page, _| page.ignore_menu(&finding));
+            health::finding(id, it, Some(Box::new(opens)), fixes, Box::new(ignores), theme)
         });
         let more = all.len().saturating_sub(SHOWN);
         let more = (is_open && more > 0).then(|| self.small(format!("and {more} more")));

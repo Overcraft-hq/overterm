@@ -10,12 +10,16 @@ use std::sync::{Arc, Mutex};
 use gpui::{App, AppContext as _, Context as Cx, Task, Window};
 use overterm_git::program::Git;
 use overterm_git::review::Source;
-use overterm_kube_gitops::checkout::deploys::Line;
+use overterm_kube::Context;
+use overterm_kube_detail::object::Place as At;
+use overterm_kube_gitops::checkout::deploys::{Goes, Line};
 use overterm_kube_gitops::reach::{Answer, Asks, Stands, answer};
+use overterm_kube_gitops::summary::served;
 
 use super::Rail;
 use super::reading::{Place, ask};
 use super::runs::Runs;
+use crate::detail::place_of;
 
 /// So many are held against the checkout, those that own what is bound first: each is some
 /// runs of git, and a repository may be a thousand Applications'.
@@ -196,6 +200,46 @@ impl Rail {
             said.push(("as of the last fetch".into(), Says::Besides));
         }
         said
+    }
+
+    /// Where a line's object is, to ask for it alone.
+    fn place_of(&self, line: &Line) -> Option<(Context, At)> {
+        let Some(Goes::Object(key)) = &line.goes else { return None };
+        let looks = self.looks.as_ref()?;
+        let served = served(looks.discovery.as_ref()?).find(|it| it.0 == key.role)?.1;
+        let at = place_of(served, key.namespace.as_deref(), &key.name);
+        Some((looks.context.clone(), at))
+    }
+
+    /// What the button for waiting is called, and whether it is waited for. `None` where what
+    /// is checked out is there, or nobody could tell once it is.
+    pub(super) fn awaits(&self, line: &Line, answer: &Answer, cx: &App) -> Option<(String, bool)> {
+        let (context, at) = self.place_of(line)?;
+        if let Some(commit) = self.clusters.read(cx).awaited(&context, &at) {
+            return Some((format!("Stop Waiting for {}", commit.short()), true));
+        }
+        let head = self.reaches.stands.as_ref()?.head.as_ref().filter(|_| answer.is_ahead)?;
+        line.reach.as_ref()?.lands(head)?;
+        Some((format!("Follow until {}", head.short()), false))
+    }
+
+    pub(super) fn toggle_await(&mut self, line: &Line, cx: &mut Cx<Self>) {
+        let Some((context, at)) = self.place_of(line) else { return };
+        let head = self.reaches.stands.as_ref().and_then(|it| it.head.clone());
+        let lands = head.zip(line.reach.as_ref()).and_then(|(head, it)| it.lands(&head));
+        let root = self.checkout().map(|it| it.checkout.root.clone());
+        let window = self.page.read(cx).window.clone();
+        let from = window.read_with(cx, |it, _| it.front()).ok().flatten();
+        let said = self.clusters.update(cx, |it, cx| {
+            if it.awaited(&context, &at).is_some() {
+                it.stop_follow(&context, &at, cx);
+                return Ok(());
+            }
+            let Some(what) = lands.zip(root) else { return Ok(()) };
+            it.follow_commit(&context, &at, what, from, cx)
+        });
+        self.says = said.err();
+        cx.notify();
     }
 
     pub(super) fn review(&self, source: Source, window: &mut Window, cx: &mut Cx<Self>) {

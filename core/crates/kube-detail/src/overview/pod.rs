@@ -65,6 +65,18 @@ impl Overview {
             };
             self.section_of(title, each(&spec[containers]).map(of).collect());
         }
+        // A container that ended before the others began listens no more.
+        let sidecars = each(&spec["initContainers"]).filter(|it| it["restartPolicy"] == "Always");
+        let ports = sidecars.chain(each(&spec["containers"])).flat_map(|container| {
+            let of = |port: &Value| {
+                let number = said(&port["containerPort"]);
+                let words = format!("{number}/{}", text(&port["protocol"]).unwrap_or("TCP"));
+                let label = text(&port["name"]).unwrap_or("port");
+                Item::new(label, words).mono().detail(text(&container["name"])).port(port)
+            };
+            each(&container["ports"]).map(of).collect::<Vec<_>>()
+        });
+        self.section_of("Ports", ports.collect());
         self.sections.extend(configuration(spec, object["metadata"]["namespace"].as_str()));
     }
 }

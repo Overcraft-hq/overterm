@@ -112,12 +112,6 @@ impl Preset {
                  unless you choose so."
             ));
         }
-        if let Some(context) = &self.kube_context {
-            notes.push(format!(
-                "Its Kubernetes context “{context}” isn’t pinned here yet: your current context \
-                 is used."
-            ));
-        }
         if self.starts_stack {
             notes.push("Its compose stack isn’t started here yet.".to_owned());
         }

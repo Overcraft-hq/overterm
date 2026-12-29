@@ -664,7 +664,7 @@ pub fn is_there(fake: &Fake, path: &str, namespace: &str, name: &str, more: &str
 impl Stage {
     /// On `context`, with every pod there is selected: `many` of `shop`, and one of
     /// `payments`.
-    fn on_pods(context: &str, many: usize, cx: &mut TestAppContext) -> Self {
+    pub fn on_pods(context: &str, many: usize, cx: &mut TestAppContext) -> Self {
         let mut stage = Self::on_cart(context, cx);
         for at in 2..many {
             let name = format!("p{at}");

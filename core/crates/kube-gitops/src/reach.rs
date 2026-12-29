@@ -49,7 +49,7 @@ pub struct Stands {
 
 /// What an object has applied.
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Applied {
+pub(crate) enum Applied {
     /// How a commit is called, in full or by how it begins.
     Commit(Commit),
     /// What names none: `chart 1.4.2`.
@@ -68,12 +68,12 @@ struct Fetched {
 
 /// What Flux tried and couldn't do.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Attempt {
+pub(crate) struct Attempt {
     shown: String,
-    commit: Option<Commit>,
-    why: Option<String>,
+    pub(crate) commit: Option<Commit>,
+    pub(crate) why: Option<String>,
     /// `a77b0d1 is still applied`.
-    after: String,
+    pub(crate) after: String,
 }
 
 /// What git is asked about.
@@ -97,6 +97,9 @@ pub struct Question {
     /// `Kustomization acme-apps, Ready`.
     said: String,
     attempt: Option<Attempt>,
+    /// Which of its sources has the checkout, where the object itself says which commit of
+    /// it it has applied.
+    pub(crate) at: Option<usize>,
 }
 
 /// What the checkout says to it.
@@ -107,6 +110,8 @@ pub struct Answer {
     /// What is applied, where the checkout has something that isn't in it or the other way
     /// round.
     pub differs_from: Option<Commit>,
+    /// Whether what is checked out isn't all in what is applied, as far as git knows.
+    pub is_ahead: bool,
     pub fetched: Option<String>,
     /// `no change under apps/web since a77b0d1 on origin/main`.
     pub since: Option<String>,
@@ -163,7 +168,7 @@ pub(crate) fn found(answer: Result<String, String>) -> Found {
 }
 
 /// The commit a revision names, in full or by how it begins.
-fn commit_of(text: &str) -> Option<Commit> {
+pub(crate) fn commit_of(text: &str) -> Option<Commit> {
     let commit = Revision::of(text).commit;
     if let Some(commit) = commit {
         return Commit::of(&commit);
@@ -174,7 +179,7 @@ fn commit_of(text: &str) -> Option<Commit> {
 }
 
 /// `c03f9aa` where it names a commit, else as it is shown.
-fn said(text: &str) -> String {
+pub(crate) fn said(text: &str) -> String {
     let revision = Revision::of(text);
     let commit = revision.commit.filter(|_| !revision.is_prefix).and_then(|it| Commit::of(&it));
     commit.map_or(revision.shown, |it| it.short().to_owned())
@@ -185,7 +190,7 @@ fn some(text: Option<&String>) -> Option<&String> {
 }
 
 /// One source's of several, or the only one.
-fn of_source(revisions: &[String], at: usize) -> Option<&String> {
+pub(crate) fn of_source(revisions: &[String], at: usize) -> Option<&String> {
     some(revisions.get(at).or(if let [one] = revisions { Some(one) } else { None }))
 }
 
@@ -209,10 +214,13 @@ impl Question {
             (it.name.filter(|name| Revision::of(name).commit.is_none()), it.remote)
         });
         let word = word.map(|it| format!(", {it}")).unwrap_or_default();
+        let has = applied(object, at, objects);
+        let is_told = !matches!(has, Applied::Other(_));
+        let is_told = is_told && has == applied(object, at, &Peers::of([object]));
         Some(Self {
             asks: Asks {
                 tool: object.key.role.tool(),
-                applied: applied(object, at, objects),
+                applied: has,
                 fetched: fetched(object, at, objects),
                 path: match from {
                     Why::Here { at, .. } => Some(at.clone()),
@@ -227,6 +235,7 @@ impl Question {
             },
             said: format!("{} {}{word}", object.key.role.kind(), object.key.name),
             attempt: attempt(object),
+            at: is_told.then_some(at),
         })
     }
 
@@ -245,7 +254,7 @@ impl Question {
     }
 }
 
-fn applied(object: &Object, at: usize, objects: &Peers) -> Applied {
+pub(crate) fn applied(object: &Object, at: usize, objects: &Peers) -> Applied {
     let revisions = &object.revisions;
     let (text, is_chart) = match object.key.role {
         Role::Application => {
@@ -306,7 +315,7 @@ fn fetched(object: &Object, at: usize, objects: &Peers) -> Option<Fetched> {
 }
 
 /// What Flux tried, where that failed and something else is applied.
-fn attempt(object: &Object) -> Option<Attempt> {
+pub(crate) fn attempt(object: &Object) -> Option<Attempt> {
     let ready = object.condition("Ready").filter(|it| it.status == "False")?;
     let revisions = &object.revisions;
     let tried = some(revisions.attempted.as_ref())?;
@@ -394,6 +403,7 @@ pub fn answer(asks: &Asks, stands: &Stands, root: &Path, run: &Run) -> Answer {
     let mut answer = Answer {
         manifests: String::new(),
         differs_from: None,
+        is_ahead: true,
         fetched: None,
         since: None,
         changed: None,
@@ -417,11 +427,11 @@ pub fn answer(asks: &Asks, stands: &Stands, root: &Path, run: &Run) -> Answer {
         Applied::Other(shown) => format!("{} isn't a commit ({shown})", asks.revision()),
         Applied::Commit(named) => match found(run(named.verify())) {
             Found::One(commit) => {
-                let (words, differs) =
-                    held("manifests at", &commit, followed.as_ref(), stands, run);
-                answer.differs_from = differs.then(|| commit.clone());
+                let it = held("manifests at", &commit, followed.as_ref(), stands, run);
+                answer.differs_from = it.differs.then(|| commit.clone());
+                answer.is_ahead = it.is_ahead;
                 applied = Some(commit);
-                words
+                it.words
             }
             Found::Several => {
                 format!("manifests at {named}, which names several commits here (ambiguous)")
@@ -469,6 +479,13 @@ pub fn answer(asks: &Asks, stands: &Stands, root: &Path, run: &Run) -> Answer {
     answer
 }
 
+pub(crate) struct Held {
+    pub words: String,
+    pub differs: bool,
+    /// Whether what is checked out has something that isn't in it.
+    pub is_ahead: bool,
+}
+
 /// Where what is applied stands beside what is followed and what is checked out, and whether
 /// it and that differ.
 pub(crate) fn held(
@@ -477,7 +494,7 @@ pub(crate) fn held(
     to: Option<&Followed>,
     at: &Stands,
     run: &Run,
-) -> (String, bool) {
+) -> Held {
     let mut words = format!("{what} {}", applied.short());
     if let Some(to) = to
         && let Some(behind) = count(run(git::behind(applied, &to.at)))
@@ -488,14 +505,16 @@ pub(crate) fn held(
         };
     }
     let here = if at.branch.is_some() { "this branch" } else { "HEAD" };
-    let Some(head) = &at.head else { return (words, false) };
+    let Some(head) = &at.head else {
+        return Held { words, differs: false, is_ahead: false };
+    };
     if head == applied {
         words += &format!("; {here} is at it");
-        return (words, false);
+        return Held { words, differs: false, is_ahead: false };
     }
     let sides = run(git::apart(applied, head)).ok();
     let Some((elsewhere, ahead)) = sides.as_deref().and_then(git::sides) else {
-        return (words, true);
+        return Held { words, differs: true, is_ahead: true };
     };
     words += &match ahead {
         0 => format!("; nothing on {here} is newer"),
@@ -504,7 +523,7 @@ pub(crate) fn held(
     if elsewhere > 0 {
         words += &format!("; it has {} {here} doesn't", commits(elsewhere));
     }
-    (words, true)
+    Held { words, differs: true, is_ahead: ahead > 0 }
 }
 
 /// What is there and isn't applied, and which of the two is newer where git has both.

@@ -8,13 +8,14 @@ use overterm_kube::change::{Act, Wish};
 use overterm_kube_detail::follow::has_rollout;
 use overterm_kube_detail::object::Place;
 use overterm_kube_detail::tab::Tab;
+use overterm_kube_rows::export::Format;
 use overterm_kube_rows::health::Tone;
 use overterm_kube_rows::label;
 use overterm_kube_rows::row::RowId;
 use overterm_kube_rows::shown::{ColumnId, Layout, Shown, Used};
 use overterm_kube_rows::view as rows;
 use overterm_resource_list::{Cell, Column, Kept, Listing, Lists, Look, Sort};
-use overterm_window::{ChromeTheme, Entry, MenuItem, color, status};
+use overterm_window::{ChromeTheme, Entry, MenuItem, Row, RowKind, color, status};
 
 use crate::changing::ONE;
 use crate::clusters::wall;
@@ -22,7 +23,9 @@ use crate::detail::From;
 use crate::follows;
 use crate::glance::strip_said;
 use crate::keys;
+use crate::leading::{Here, has_containers};
 use crate::page::Page;
+use crate::switcher::on_page;
 
 /// A node's strip of the last quarter of an hour.
 const CELLS: (f32, f32) = (75.0, 14.0);
@@ -266,8 +269,20 @@ impl Lists for Page {
                 .key(Some("k".into()))
                 .into(),
             copies("Copy List as kubectl", self.list_as_kubectl(), "Copied as kubectl.").into(),
-            Entry::Line,
         ];
+        let rows = [("Copy Rows as TSV", Format::Tabs), ("Copy Rows as CSV", Format::Commas)];
+        for (label, format) in rows {
+            let (this, chosen) = (this.clone(), chosen.to_vec());
+            let item = MenuItem::new(label, move |_, cx| {
+                let _ = this.update(cx, |it, cx| {
+                    let Some(text) = it.rows_as(format, &chosen, cx) else { return };
+                    it.copy(text, cx);
+                    it.say("Copied, with the titles of the columns.", cx);
+                });
+            });
+            entries.push(item.into());
+        }
+        entries.push(Entry::Line);
         let page = this.clone();
         if chosen.len() == 1 {
             let compare = MenuItem::new("Compare with…", move |window, cx| {
@@ -276,6 +291,14 @@ impl Lists for Page {
                 });
             });
             entries.push(compare.key(Some("C".into())).into());
+            if let Some(place) = self.place_of_row(&chosen[0]) {
+                let page = page.clone();
+                let keeps = MenuItem::new("Snapshot into Today's Note…", move |_, cx| {
+                    let place = place.clone();
+                    let _ = page.update(cx, |it, cx| it.ask_for_snapshot(place, cx));
+                });
+                entries.push(keeps.into());
+            }
             if let Some(place) = self.place_of_row(&chosen[0]).filter(|it| has_rollout(&it.kind)) {
                 let (page, title) = (page.clone(), follows::title(self.is_followed(&place, cx)));
                 let follow = MenuItem::new(title, move |_, cx| {
@@ -283,10 +306,24 @@ impl Lists for Page {
                 });
                 entries.push(follow.into());
             }
+            if let Some(place) = self.place_of_row(&chosen[0]) {
+                entries.extend(self.snippet_entries(&place, cx));
+            }
             entries.push(Entry::Line);
         }
         // What isn't there yet is there to be read, and why.
         let places: Vec<_> = chosen.iter().filter_map(|it| self.place_of_row(it)).collect();
+        for what in Here::ALL.into_iter().filter(|_| places.first().is_some_and(has_containers)) {
+            let (page, targets) = (page.clone(), places.clone());
+            let why = self.why_not_here(&places, cx);
+            let item = MenuItem::new(what.title(), move |window, cx| {
+                let _ = page.update(cx, |it, cx| it.here(what, &targets, window, cx));
+            });
+            entries.push(item.enabled(why.is_none()).detail(why.map(Into::into)).into());
+        }
+        if places.first().is_some_and(has_containers) {
+            entries.push(Entry::Line);
+        }
         entries.extend(keys::verbs(&self.kind).map(|(label, sign)| {
             let why = self.why_not_by(sign, &places, cx);
             let label = match keys::act(sign) {
@@ -318,16 +355,39 @@ impl Lists for Page {
 }
 
 impl Page {
+    /// What may be done to what is open or selected, for the list of everything.
+    pub fn verbs_at_hand(&self, cx: &App) -> Vec<Row> {
+        let places = if self.is_shown { self.target().unwrap_or_default() } else { Vec::new() };
+        let Some(first) = places.first() else { return Vec::new() };
+        let detail = match &places[..] {
+            [one] => format!("{} {}", one.title, one.name),
+            all => format!("{} {}", all.len(), first.kind.resource),
+        };
+        let kind = first.kind.to_string();
+        let verbs = keys::verbs(&kind);
+        let verbs = verbs.filter(|it| self.why_not_by(it.1, &places, cx).is_none());
+        let row = |(label, sign): (&'static str, &'static str)| {
+            let places = places.clone();
+            let does = move |window: &mut Window, cx: &mut App| {
+                let places = places.clone();
+                on_page(window, cx, move |page, window, cx| page.does_to(sign, places, window, cx));
+            };
+            let id = format!("kubernetes.verb.{label}");
+            Row::new(RowKind::Command, id, label, does).detail(detail.clone())
+        };
+        verbs.map(row).collect()
+    }
+
     /// Why a key isn't for those objects, as far as it is known without asking.
     pub fn why_not_by(&self, sign: &str, places: &[Place], cx: &App) -> Option<String> {
-        if let Some(why) = keys::find(sign).and_then(|key| key.why) {
-            return Some(why.to_owned());
-        }
         if let Some(act) = keys::act(sign) {
             return self.why_not(act, places, cx);
         }
         if let Some(inside) = keys::inside(sign) {
             return self.why_not_inside(inside, places, cx);
+        }
+        if sign == "d" {
+            return self.why_no_database(places, cx);
         }
         match keys::forward(sign) {
             Some(_) => self.why_not_forward(places, cx),
@@ -336,7 +396,7 @@ impl Page {
     }
 
     /// What a key does, to those objects whatever is open or selected.
-    fn does_to(
+    pub fn does_to(
         &mut self,
         sign: &'static str,
         places: Vec<Place>,
@@ -357,6 +417,12 @@ impl Page {
         }
         if let Some(inside) = keys::inside(sign) {
             return self.enter_these(inside, places, window, cx);
+        }
+        if sign == "d" {
+            return self.connects(places, window, cx);
+        }
+        if let ("o", [one]) = (sign, &places[..]) {
+            return self.open_ingress(one.clone(), window, cx);
         }
         match keys::forward(sign) {
             Some(is_quick) => self.forward_these(places, is_quick, window, cx),
