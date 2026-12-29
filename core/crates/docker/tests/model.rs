@@ -4,6 +4,7 @@
 //! CLI — a runtime's status is the test's own answer (Swift's
 //! `DockerModelTests`).
 
+use std::cell::RefCell;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
@@ -66,6 +67,18 @@ fn until(what: &str, done: impl Fn() -> bool) {
         assert!(Instant::now() < deadline, "never: {what}");
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+/// What it said when it was down: while it tries again it is connecting.
+fn down(what: &str, model: &DockerModel) -> String {
+    let said = RefCell::new(None);
+    until(what, || {
+        if let EngineConnection::Down(it) = model.connection() {
+            *said.borrow_mut() = Some(it);
+        }
+        said.borrow().is_some()
+    });
+    said.take().expect("said")
 }
 
 fn running(model: &DockerModel) -> bool {
@@ -216,13 +229,9 @@ fn an_engine_not_there_is_said_and_retried_until_it_is() {
     let path = folder.path().join("docker.sock");
     let model = DockerModel::new(options(Some(endpoint_at(&format!("unix://{}", path.display())))));
     model.start();
-    until("down", || matches!(model.connection(), EngineConnection::Down(_)));
     assert_eq!(
-        model.connection(),
-        EngineConnection::Down(format!(
-            "Docker Engine isn't running — no socket at {}.",
-            path.display()
-        ))
+        down("down", &model),
+        format!("Docker Engine isn't running — no socket at {}.", path.display())
     );
     assert!(model.is_watching(), "retried");
     let engine =
@@ -233,12 +242,8 @@ fn an_engine_not_there_is_said_and_retried_until_it_is() {
 
     // It goes away: its socket stays, nothing answers there.
     drop(engine);
-    until("down again", || matches!(model.connection(), EngineConnection::Down(_)));
+    let said = down("down again", &model);
     assert!(model.containers().is_empty(), "an engine gone lists nothing");
-    let said = match model.connection() {
-        EngineConnection::Down(said) => said,
-        other => panic!("{other:?}"),
-    };
     assert!(
         said == "Docker Engine stopped answering."
             || said == format!("Docker Engine isn't answering at unix://{}.", path.display()),
@@ -362,10 +367,9 @@ fn a_ping_never_answered_is_given_up() {
     options.patience = Duration::from_millis(300);
     let model = DockerModel::new(options);
     model.start();
-    until("given up", || matches!(model.connection(), EngineConnection::Down(_)));
     assert_eq!(
-        model.connection(),
-        EngineConnection::Down(format!("Docker Engine isn't answering at tcp://127.0.0.1:{port}."))
+        down("given up", &model),
+        format!("Docker Engine isn't answering at tcp://127.0.0.1:{port}.")
     );
     model.stop();
 }
