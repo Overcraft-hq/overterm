@@ -94,12 +94,13 @@ impl Home {
             "#!/bin/sh\ncase \"$*\" in\n\
              \"pr view fix --json\"*) cat '{answers}/detail.json' ;;\n\
              \"pr view 12 --json\"*\"-R acme/web\") cat '{answers}/other.json' ;;\n\
-             \"pr view main --json\"*) echo 'no pull requests found for branch \"main\"' >&2; exit 1 ;;\n\
+             \"pr view \"*) echo 'no pull requests found for branch \"main\"' >&2; exit 1 ;;\n\
              \"api repos/{{owner}}/{{repo}}/pulls/7/comments --paginate\") cat '{answers}/comments.json' ;;\n\
              \"api repos/acme/web/pulls/12/comments --paginate\") printf '[]' ;;\n\
              \"api graphql\"*) cat '{answers}/inbox.json' ;;\n\
+             \"repo view\"*) echo acme/shop ;;\n\
              \"run view 70 --job 71 --log-failed\") printf 'Lint\\tRun\\t2026-01-01T00:00:00.0Z error: unused import\\n' ;;\n\
-             \"pr comment\"*|\"api repos/{{owner}}/{{repo}}/pulls/7/comments/11/replies\"*|\"pr ready\"*) echo \"$*\" >> '{posted}'; printf '{{}}' ;;\n\
+             \"pr create\"*|\"pr comment\"*|\"api repos/{{owner}}/{{repo}}/pulls/7/comments/11/replies\"*|\"pr ready\"*) echo \"$*\" >> '{posted}'; printf '{{}}' ;;\n\
              *) echo \"unknown $*\" >&2; exit 1 ;;\nesac\n"
         );
         let path = self.path("bin/gh");
@@ -264,4 +265,37 @@ fn what_the_checks_say() {
     assert_eq!(checks_line(&summary), "3 checks passing");
     summary.failed = 1;
     assert_eq!(checks_line(&summary), "1 failing of 4");
+}
+
+#[gpui::test]
+fn create_pull_request_starts_from_the_branchs_commit(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    stage.home.git(&["checkout", "--quiet", "-b", "feat/kupon-kodu"]);
+    stage.home.write("shop/kupon.txt", "x\n");
+    stage.home.git(&["add", "--all"]);
+    stage.home.git(&[
+        "commit",
+        "--quiet",
+        "--message=Coupons at checkout",
+        "--message=They stack.",
+    ]);
+    stage.pane.update(stage.cx, |it, cx| it.set_shown(true, cx));
+    stage.until("none", |it| it.phase == Phase::None);
+    stage.pane.update(stage.cx, |it, cx| it.start_create(cx));
+    stage.until("the form", |it| it.creating.is_some());
+    let (title, body, base) = stage.pane.update(stage.cx, |it, cx| {
+        let text = |field: &gpui::Entity<overterm_field::Field>| field.read(cx).text().to_owned();
+        (text(&it.title), text(&it.body), text(&it.base))
+    });
+    // No origin: main. One commit: its subject and body.
+    assert_eq!(
+        (title.as_str(), body.as_str(), base.as_str()),
+        ("Coupons at checkout", "They stack.", "main")
+    );
+    assert_eq!(stage.read(|it| it.repository()), "acme/shop");
+    // Not pushed: refused before anything is asked.
+    stage.pane.update_in(stage.cx, |it, window, cx| it.create(window, cx));
+    let said = stage.read(|it| it.post_error.clone()).unwrap_or_default();
+    assert!(said.starts_with("Push the branch first"), "{said}");
+    assert_eq!(stage.home.posted(), "");
 }

@@ -321,3 +321,48 @@ fn what_in_gits_folders_is_heard() {
     assert!(!counts(&item("/r/.git/index.lock")));
     assert!(!counts(&item("/r/.git/objects/ab/cdef")));
 }
+
+/// The open pull requests, by a gh of the test's own that counts its calls:
+/// asked when the section opens, then at most once a minute whatever moves
+/// in git's folders, and at once on Refresh. A shell script: Unix's alone.
+#[cfg(unix)]
+#[gpui::test]
+fn the_pull_requests_are_asked_of_gh_once_a_minute_at_most(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    let (calls, list) = (stage.home.path("calls.txt"), stage.home.path("list.json"));
+    stage.home.write(
+        "list.json",
+        r#"[{"number":7,"title":"Faster prices","headRefName":"fix","state":"OPEN","isDraft":false,"statusCheckRollup":[]}]"#,
+    );
+    let script = format!(
+        "#!/bin/sh\necho \"$*\" >> '{}'\ncase \"$1 $2\" in\n\"pr list\") cat '{}' ;;\n*) exit 1 ;;\nesac\n",
+        calls.display(),
+        list.display()
+    );
+    stage.home.write("bin/gh", &script);
+    use std::os::unix::fs::PermissionsExt as _;
+    let path = stage.home.path("bin/gh");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let gh = overterm_github::program::Gh::at(
+        &stage.home.processes,
+        path,
+        &stage.home.platform.environment(),
+    );
+    let reader = stage.home.reader().with_gh(gh);
+    stage.panel.update(stage.cx, |it, _| it.set_reader(reader));
+    stage.show();
+    assert!(!calls.exists(), "a closed section asks nothing");
+    stage.panel.update(stage.cx, |it, cx| it.toggle(Section::PullRequests, cx));
+    stage.until("the list", |it| matches!(&it.sections.pulls, Some(Ok(p)) if p.len() == 1));
+    assert!(stage.read(|it| it.rows.contains(&Row::Pull(0))));
+    let asked = || std::fs::read_to_string(&calls).unwrap_or_default().lines().count();
+    assert_eq!(asked(), 1);
+    // A commit moves a ref: git is read again, gh isn't.
+    let before = stage.read(|it| it.read_log.len());
+    stage.home.git(&["commit", "--quiet", "--allow-empty", "--message=more"]);
+    stage.until("read again", |it| it.read_log.len() > before);
+    assert_eq!(asked(), 1);
+    // Refresh asks gh at once.
+    stage.panel.update(stage.cx, |it, cx| it.refresh(cx));
+    stage.until("refreshed", |_| asked() == 2);
+}

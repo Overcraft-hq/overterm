@@ -9,7 +9,7 @@ use overterm_github::ci;
 use overterm_github::inbox::{self, Answer, Scope};
 use overterm_github::program::{self as gh, Gh};
 use overterm_github::pull_request::{Check, Detail, ReviewThread, VIEW_FIELDS};
-use overterm_github::write::Write;
+use overterm_github::write::{self, DraftCommit, Write};
 use overterm_platform::process::{Environment, Processes, Runner};
 
 /// Which pull request: the checkout's branch's, or one picked by its number —
@@ -48,6 +48,19 @@ impl Target {
             arguments.extend(["-R".to_owned(), repository.to_owned()]);
         }
     }
+}
+
+/// What Create Pull Request starts from.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Facts {
+    /// The branch it goes into: origin's default, else `main`.
+    pub base: String,
+    /// The branch's commits since the base, newest first.
+    pub commits: Vec<DraftCommit>,
+    /// The branch is on its remote: gh opens a pull request only of one that is.
+    pub pushed: bool,
+    /// `owner/name`, as gh names the repository.
+    pub repository: Option<String>,
 }
 
 #[derive(Clone)]
@@ -90,6 +103,40 @@ impl Loader {
         let ended = self.runner.run(git.read(root, &arguments)).await;
         let said = git_answer(&arguments, ended).ok()?.text;
         Some(said.trim().to_owned()).filter(|it| !it.is_empty())
+    }
+
+    async fn git(&self, root: &Path, arguments: &[&str]) -> Option<String> {
+        let git = self.git.as_ref()?;
+        let ended = self.runner.run(git.read(root, arguments)).await;
+        let said = git_answer(arguments, ended).ok()?.text;
+        Some(said.trim().to_owned()).filter(|it| !it.is_empty())
+    }
+
+    /// The base, the commits, whether the branch is pushed, the repository's name.
+    pub async fn facts(&self, root: &Path) -> Facts {
+        let head =
+            self.git(root, &["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]);
+        let base = head.await.and_then(|it| it.strip_prefix("origin/").map(str::to_owned));
+        let base = base.unwrap_or_else(|| "main".to_owned());
+        // origin's base where there is one, else the local one.
+        let mut log = None;
+        for range in [format!("origin/{base}..HEAD"), format!("{base}..HEAD")] {
+            log = self.git(root, &["log", "--max-count=50", "--format=%s%x1f%b%x1e", &range]).await;
+            if log.is_some() {
+                break;
+            }
+        }
+        let pushed = self.git(root, &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
+        let pushed = pushed.await.is_some();
+        let name = ["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"];
+        let name: Vec<String> = name.map(str::to_owned).to_vec();
+        let repository = self.ask(root, &name).await.ok().map(|it| it.trim().to_owned());
+        Facts {
+            base,
+            commits: write::commits(&log.unwrap_or_default()),
+            pushed,
+            repository: repository.filter(|it| !it.is_empty()),
+        }
     }
 
     /// The pull request and its review threads; `Ok(None)` when the branch has none.

@@ -11,6 +11,7 @@ futures.workspace = true
 gpui.workspace = true
 overterm-field = { path = "../field" }
 overterm-git = { path = "../../../core/crates/git" }
+overterm-github = { path = "../../../core/crates/github" }
 overterm-layout = { path = "../../../core/crates/layout" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-window = { path = "../window" }

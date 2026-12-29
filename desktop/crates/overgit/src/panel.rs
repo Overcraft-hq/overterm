@@ -33,6 +33,12 @@ const AT_MOST: Duration = Duration::from_secs(2);
 
 /// Who opens a commit for review: its checkout, its sha.
 pub type Opens = Rc<dyn Fn(PathBuf, String, &mut Window, &mut App)>;
+/// Who shows a pull request of the checkout's repository: its number.
+pub type OpensPull = Rc<dyn Fn(i64, &mut Window, &mut App)>;
+
+/// The pull requests are asked of gh at most this often, whatever moves in
+/// git's folders: a pressed Refresh or the section opened asks at once.
+const PULLS_EVERY: Duration = Duration::from_secs(60);
 
 pub(crate) struct OvergitPanel {
     reader: Option<Reader>,
@@ -71,6 +77,10 @@ pub(crate) struct OvergitPanel {
     hearing: Option<Task<()>>,
     doing: Option<Task<()>>,
     opens: Option<Opens>,
+    opens_pull: Option<OpensPull>,
+    /// When gh was last asked, and whether the next read asks it anyway.
+    pulls_at: Option<Instant>,
+    pulls_due: bool,
     _query: Subscription,
     /// Which sections were read, in order: the tests' check that a closed one never is.
     #[cfg(test)]
@@ -128,6 +138,9 @@ impl OvergitPanel {
             hearing: None,
             doing: None,
             opens: None,
+            opens_pull: None,
+            pulls_at: None,
+            pulls_due: false,
             _query: listening,
             #[cfg(test)]
             read_log: Vec::new(),
@@ -138,6 +151,27 @@ impl OvergitPanel {
 
     pub fn set_opens(&mut self, opens: Opens) {
         self.opens = Some(opens);
+    }
+
+    #[cfg(all(test, unix))]
+    pub fn set_reader(&mut self, reader: Reader) {
+        self.reader = Some(reader);
+    }
+
+    pub fn set_opens_pull(&mut self, opens: OpensPull) {
+        self.opens_pull = Some(opens);
+    }
+
+    /// The pull request pane, on one of the list's.
+    pub fn open_pull(&self, number: i64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(opens) = self.opens_pull.clone() else { return };
+        window.defer(cx, move |window, cx| opens(number, window, cx));
+    }
+
+    /// Everything read again, gh too.
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.pulls_due = true;
+        self.reads(cx);
     }
 
     pub fn apply(&mut self, theme: &ChromeTheme, cx: &mut Context<Self>) {
@@ -181,6 +215,7 @@ impl OvergitPanel {
         (self.selected, self.detail, self.detail_reading) = (None, None, None);
         (self.marked, self.failed, self.limit, self.folders) =
             (None, None, read::PAGE, HashSet::new());
+        (self.pulls_at, self.pulls_due) = (None, false);
         self.lay(cx);
         if self.is_shown {
             self.reads(cx);
@@ -206,6 +241,7 @@ impl OvergitPanel {
     pub fn toggle(&mut self, section: Section, cx: &mut Context<Self>) {
         if !self.open.remove(&section) {
             self.open.insert(section);
+            self.pulls_due |= section == Section::PullRequests;
             self.reads(cx);
         }
         let open: Vec<&str> = self.open.iter().map(|it| it.id()).collect();
@@ -271,7 +307,14 @@ impl OvergitPanel {
             self.is_due = true;
             return;
         }
-        let (generation, open, limit) = (self.generation, self.open.clone(), self.limit);
+        let (generation, mut open, limit) = (self.generation, self.open.clone(), self.limit);
+        // gh once a minute at most, unless asked.
+        let recent = self.pulls_at.is_some_and(|it| it.elapsed() < PULLS_EVERY);
+        if recent && !self.pulls_due {
+            open.remove(&Section::PullRequests);
+        } else if open.contains(&Section::PullRequests) {
+            (self.pulls_at, self.pulls_due) = (Some(Instant::now()), false);
+        }
         #[cfg(test)]
         self.read_log.extend(open.iter().copied());
         let asked = open.clone();
@@ -314,6 +357,7 @@ impl OvergitPanel {
             match section {
                 Section::Commits => s.commits = read.commits.clone(),
                 Section::Branches => s.branches = read.branches.clone(),
+                Section::PullRequests => s.pulls = read.pulls.clone(),
                 Section::Worktrees => s.worktrees = read.worktrees.clone(),
                 Section::Stashes => s.stashes = read.stashes.clone(),
                 Section::Tags => s.tags = read.tags.clone(),
@@ -615,6 +659,7 @@ async fn read_section(
             into.commits = Some(read.map(|(commits, more)| History::new(commits, more)));
         }
         Section::Branches => into.branches = Some(reader.branches(root).await),
+        Section::PullRequests => into.pulls = Some(reader.pulls(root).await),
         Section::Worktrees => into.worktrees = Some(reader.worktrees(root).await),
         Section::Stashes => into.stashes = Some(reader.stashes(root).await),
         Section::Tags => into.tags = Some(reader.tags(root).await),

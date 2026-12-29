@@ -10,6 +10,7 @@ use gpui::{
 };
 use overterm_git::branch_tree::BranchNode;
 use overterm_git::log::{CommitRef, RefKind};
+use overterm_github::pull_request::{Overall, State};
 use overterm_window::{
     ChromeTheme, Icon, button, color, icon, panel_header, push, status as tones, tip,
 };
@@ -40,7 +41,7 @@ impl OvergitPanel {
         let theme = &self.theme;
         let says = "The history, branches and stashes of the tab's checkout";
         let again = button("read again", Icon::REFRESH, px(20.0), "Refresh", theme)
-            .on_click(cx.listener(|this, _, _, cx| this.reads(cx)));
+            .on_click(cx.listener(|this, _, _, cx| this.refresh(cx)));
         panel_header(OVERGIT.name, says, theme).child(again)
     }
 
@@ -384,6 +385,33 @@ impl OvergitPanel {
                     .on_click(cx.listener(|this, _, _, cx| this.older(cx)))
                     .into_any_element(),
                 Row::Branch(node) => self.branch_row(at, node, cx),
+                Row::Pull(index) => {
+                    let Some(Ok(pulls)) = &self.sections.pulls else { continue };
+                    let Some(pull) = pulls.get(*index) else { continue };
+                    let number = pull.number;
+                    let ink = match pull.checks.overall() {
+                        Overall::Passing => theme.green_text,
+                        Overall::Failing => color(tones::FAILED),
+                        Overall::Pending => theme.orange_text,
+                        Overall::None => theme.text3,
+                    };
+                    let draft = if pull.state == State::Draft { " · draft" } else { "" };
+                    self.plain_row(
+                        at,
+                        "pull",
+                        format!("#{} {}", pull.number, pull.title),
+                        format!("{}{draft}", pull.branch),
+                        format!("pull request {}", pull.number),
+                    )
+                    .child(icon(Icon::DISC, px(7.0), ink))
+                    .tooltip(tip("Click to show it in the pull request pane", &theme))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.marked = Some(at);
+                        this.open_pull(number, window, cx);
+                        cx.notify();
+                    }))
+                    .into_any_element()
+                }
                 Row::Worktree(index) => {
                     let Some(Ok(worktrees)) = &self.sections.worktrees else { continue };
                     let Some(tree) = worktrees.get(*index) else { continue };

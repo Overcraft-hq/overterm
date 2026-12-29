@@ -20,7 +20,7 @@ use overterm_platform::{Folder, Platform, checkout_of};
 use overterm_window::{ChromeTheme, Confirmation, Question, Workspace};
 
 use crate::PULL_REQUEST;
-use crate::load::{Loader, Selector, Target};
+use crate::load::{Facts, Loader, Selector, Target};
 
 /// Shown, the branch's pull request is asked again this often…
 const AGAIN: Duration = Duration::from_secs(60);
@@ -82,6 +82,12 @@ pub(crate) struct PullRequestPane {
     /// The last post or write that failed, said plainly.
     pub post_error: Option<String>,
     pub inbox: Option<Result<Answer, String>>,
+    /// Create Pull Request's form, while it is open: what it starts from.
+    pub creating: Option<Facts>,
+    pub title: Entity<Field>,
+    pub body: Entity<Field>,
+    pub base: Entity<Field>,
+    pub draft: bool,
     generation: u64,
     loading: Option<Task<()>>,
     inbox_loading: Option<Task<()>>,
@@ -123,6 +129,9 @@ impl PullRequestPane {
                 _ => {}
             },
         );
+        let title = cx.new(|cx| Field::new("Title", cx));
+        let body = cx.new(|cx| Field::area("Description", 3, 10, cx).stops());
+        let base = cx.new(|cx| Field::new("Base branch", cx));
         Self {
             loader,
             platform,
@@ -145,6 +154,11 @@ impl PullRequestPane {
             posting: false,
             post_error: None,
             inbox: None,
+            creating: None,
+            title,
+            body,
+            base,
+            draft: true,
             generation: 0,
             loading: None,
             inbox_loading: None,
@@ -166,7 +180,7 @@ impl PullRequestPane {
             dim: theme.text3,
             selection: theme.accent.opacity(0.3),
         };
-        for field in [&self.comment, &self.reply] {
+        for field in [&self.comment, &self.reply, &self.title, &self.body, &self.base] {
             field.update(cx, |it, cx| {
                 it.colors = colors;
                 cx.notify();
@@ -223,7 +237,7 @@ impl PullRequestPane {
         self.generation += 1;
         (self.phase, self.detail, self.threads, self.logs) =
             (Phase::Idle, None, Vec::new(), HashMap::new());
-        (self.replying, self.post_error, self.loading) = (None, None, None);
+        (self.replying, self.post_error, self.loading, self.creating) = (None, None, None, None);
         if self.is_shown && self.mode == Mode::Branch {
             self.load(cx);
         }
@@ -309,6 +323,7 @@ impl PullRequestPane {
                 match read {
                     Ok(Some((detail, threads))) => {
                         (this.detail, this.threads) = (Some(detail), threads);
+                        this.creating = None;
                         this.phase = Phase::Loaded;
                     }
                     Ok(None) => {
@@ -363,6 +378,9 @@ impl PullRequestPane {
     pub fn repository(&self) -> String {
         if let Some((_, Some(repository))) = &self.picked {
             return repository.clone();
+        }
+        if let Some(repository) = self.creating.as_ref().and_then(|it| it.repository.clone()) {
+            return repository;
         }
         let url = self.detail.as_ref().and_then(|it| it.summary.url.clone()).unwrap_or_default();
         let path = url.split("://").nth(1).unwrap_or("");
@@ -482,7 +500,16 @@ impl PullRequestPane {
             self.post_error = Some(problem.into());
             return cx.notify();
         }
-        let Some(target) = self.target() else { return };
+        let target = match &write {
+            Write::Create { head, .. } => {
+                let Some(root) = self.front.clone() else { return };
+                Target { root, selector: Selector::Branch(head.clone()) }
+            }
+            _ => match self.target() {
+                Some(it) => it,
+                None => return,
+            },
+        };
         let question = write.question(&self.repository());
         let asks = Confirmation {
             title: question.title.into(),
@@ -541,6 +568,47 @@ impl PullRequestPane {
                 it.ask_corner(question, answered, window, cx);
             });
         });
+    }
+
+    /// Create Pull Request: the form, filled from the branch's commits.
+    pub fn start_create(&mut self, cx: &mut Context<Self>) {
+        let (Some(root), Some(branch)) = (self.front.clone(), self.branch.clone()) else { return };
+        let (loader, generation) = (self.loader.clone(), self.generation);
+        let facts = cx.background_spawn(async move { loader.facts(&root).await });
+        cx.spawn(async move |this, cx| {
+            let facts = facts.await;
+            let _ = this.update(cx, |this, cx| {
+                if this.generation != generation || this.detail.is_some() {
+                    return;
+                }
+                let (title, body) = overterm_github::write::fill(&facts.commits, &branch);
+                this.title.update(cx, |it, cx| it.set_text(&title, cx));
+                this.body.update(cx, |it, cx| it.set_text(&body, cx));
+                this.base.update(cx, |it, cx| it.set_text(&facts.base, cx));
+                this.creating = Some(facts);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// The form sent, asked first; a branch not pushed yet is refused before.
+    pub fn create(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(facts), Some(branch)) = (self.creating.clone(), self.branch.clone()) else {
+            return;
+        };
+        if !facts.pushed {
+            self.post_error = Some("Push the branch first: GitHub doesn't have it yet.".into());
+            return cx.notify();
+        }
+        let write = Write::Create {
+            title: self.title.read(cx).text().trim().to_owned(),
+            body: self.body.read(cx).text().trim().to_owned(),
+            base: self.base.read(cx).text().trim().to_owned(),
+            head: branch,
+            draft: self.draft,
+        };
+        self.ask_write(write, window, cx);
     }
 
     pub fn review(&self, window: &mut Window, cx: &mut Context<Self>) {

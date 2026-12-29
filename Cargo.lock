@@ -6328,6 +6328,7 @@ dependencies = [
  "gpui_renderer_wgpu",
  "overterm-field",
  "overterm-git",
+ "overterm-github",
  "overterm-layout",
  "overterm-platform",
  "overterm-window",
