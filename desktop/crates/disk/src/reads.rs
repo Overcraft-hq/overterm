@@ -10,6 +10,7 @@ use futures::channel::mpsc;
 use gpui::{App, AppContext as _, Entity, Task};
 use overterm_activity::sampler::Sampler;
 use overterm_disk::agents;
+use overterm_disk::caches::Places;
 use overterm_disk::census::Census;
 use overterm_disk::cleaner::Cleaner;
 use overterm_disk::git::{self, Program};
@@ -17,6 +18,7 @@ use overterm_disk::guard::Guard;
 use overterm_disk::meter::Meter;
 use overterm_disk::snapshots::{self, Snapshots};
 use overterm_disk::sources::Source;
+use overterm_disk::system::Os;
 use overterm_git::program::Git;
 use overterm_platform::process::Processes;
 use overterm_platform::{Folder, Platform};
@@ -115,6 +117,7 @@ impl Reads {
             let read = move || snapshots::read(&processes, &environment, tmutil);
             Arc::new(read) as Arc<dyn Fn() -> Snapshots + Send + Sync>
         });
+        let places = Places::of(Os::HERE, &home, &environment);
         let around =
             Here { sampler: sampler.clone(), environment, home: home.clone(), is_isolated };
         Self {
@@ -123,7 +126,7 @@ impl Reads {
             cleaner: Arc::new(Cleaner::new(platform)),
             around: Arc::new(around),
             production: Arc::new(production),
-            meter: Meter::of_tools(&home, sources(platform, processes), wake()),
+            meter: Meter::of_tools(&home, places, sources(platform, processes), wake()),
             agents: Meter::of_agents(agents, wake()),
             guard: Guard::new(platform, wake()),
             histories: Histories::default(),

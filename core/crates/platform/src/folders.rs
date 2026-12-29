@@ -8,7 +8,7 @@
 //! | [`Folder::Cache`] | `~/Library/Caches/<id>` | `$XDG_CACHE_HOME/<name>` | `%LOCALAPPDATA%\<Name>\Cache` |
 //! | [`Folder::Temporary`] | `$TMPDIR/<name>-<user>` | the same under `/tmp` | `%TEMP%\<Name>` |
 //! | [`Folder::Runtime`] | `$TMPDIR/<name>-<user>.run` | `$XDG_RUNTIME_DIR/<name>`, else as macOS | `%TEMP%\<Name>.run` |
-//! | [`Folder::Downloads`] | `~/Downloads` | the desktop's, by `user-dirs.dirs` | `%USERPROFILE%\Downloads` |
+//! | [`Folder::Downloads`] | `~/Downloads` | the desktop's, by `user-dirs.dirs` | where the person moved it, else `%USERPROFILE%\Downloads` |
 //!
 //! On macOS settings and support are one folder because the Swift app's are:
 //! its `settings.json` lies beside its `session.json`.
@@ -116,7 +116,10 @@ impl Folders {
         let home = std::env::home_dir().filter(|home| home.is_absolute());
         let home =
             home.ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "there is no home folder"))?;
-        Ok(Self::from(app, &home, &Environment::inherited(), &std::env::temp_dir()))
+        let folders = Self::from(app, &home, &Environment::inherited(), &std::env::temp_dir());
+        #[cfg(windows)]
+        let folders = Self { downloads: known_downloads().unwrap_or(folders.downloads), ..folders };
+        Ok(folders)
     }
 
     /// An isolated run's: all under `root`, which stands for the whole
@@ -213,6 +216,28 @@ fn downloads(user_dirs: &str, home: &Path) -> Option<PathBuf> {
     };
     // The home itself is how one says "none".
     (path.is_absolute() && path != home).then_some(path)
+}
+
+/// Explorer moves the folder to another disk when it is asked to: only the system knows
+/// where to.
+#[cfg(windows)]
+#[allow(unsafe_code, reason = "Windows gives the folder by address")]
+fn known_downloads() -> Option<PathBuf> {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt as _;
+
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{FOLDERID_Downloads, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+
+    // SAFETY: the id lives as long as the program, and no token means this user. The text
+    // is ours to free, once it was copied.
+    let path = unsafe {
+        let text = SHGetKnownFolderPath(&FOLDERID_Downloads, KF_FLAG_DEFAULT, None).ok()?;
+        let path = PathBuf::from(OsString::from_wide(text.as_wide()));
+        CoTaskMemFree(Some(text.0.cast_const().cast()));
+        path
+    };
+    path.is_absolute().then_some(path)
 }
 
 #[cfg(all(test, unix))]

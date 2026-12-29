@@ -5879,6 +5879,15 @@ cleaned.
 lists of tools' folders (`caches/tools.rs`) are a proposal. Folders are read and
 measured there, and each says why nothing of it goes.
 
+A tool that was told to keep its cache elsewhere is found there (`caches/places.rs`):
+by `XDG_CACHE_HOME`, `XDG_DATA_HOME` and each tool's own variable, `CARGO_HOME` for
+one, as the login shell has them. Of a folder that the person named for browsers only
+the browsers go, by their names. Yarn's cache is offered only where it is Yarn 1's:
+from Yarn 2 on `yarn cache clean` is about the project that it is typed in. The
+downloads are where the system says. On macOS the places stay those that were agreed
+to; the one new row there, as everywhere, is Terraform's plugin cache where
+`TF_PLUGIN_CACHE_DIR` names one: it is measured and never cleaned, for the roots link to it.
+
 **Where it says more than Swift, or less.** Cargo and uv tag their own `target`
 and `.venv` as caches; a folder's own rule goes first here, so that they are Build
 output and Dependencies and can go. A walk that is too deep in one place goes

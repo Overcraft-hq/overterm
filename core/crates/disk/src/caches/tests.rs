@@ -8,7 +8,7 @@ fn now() -> Timestamp {
 
 fn wants(downloads: Option<&str>) -> Wants {
     let downloads = downloads.map(PathBuf::from);
-    Wants { docker: false, downloads, pins: Pins::default(), now: now() }
+    Wants { docker: false, downloads, pins: Pins::default(), places: Places::default(), now: now() }
 }
 
 fn listed(os: Os, disk: &Disk) -> Vec<Cache> {
@@ -76,6 +76,8 @@ fn every_systems_list_holds_against_the_rules() {
         file(&format!("{}/v10/x", tools::pnpm_store(os)));
         file(&format!("{}/node/1/x", tools::mise_installs(os)));
         file(&format!("{}/node/2/x", tools::mise_installs(os)));
+        let yarn = [".cache/yarn", "AppData/Local/Yarn/Cache"][usize::from(os == Os::Windows)];
+        file(&format!("{yarn}/v6/x"));
         let home = Path::new(home);
         let known = Known::new(&disk, home, []);
         let policy = Policy { os, known: &known, source: &Source::Caches };
@@ -213,4 +215,112 @@ fn numbers_are_compared_as_numbers() {
     let mut names = ["1.10", "1.9", "1.9.1", "01.9", "2", "1.9-rc", "a", "10"];
     names.sort_by(|one, other| by_number(one, other));
     assert_eq!(names, ["1.9", "01.9", "1.9-rc", "1.9.1", "1.10", "2", "10", "a"]);
+}
+
+/// The disks that a test makes have no letters, and a place there isn't whole on Windows.
+#[cfg(unix)]
+mod moved {
+    use overterm_platform::process::Environment;
+
+    use super::*;
+
+    fn told(os: Os, disk: &Disk, told: &[(&str, &str)]) -> Vec<Cache> {
+        let home = Path::new("/h");
+        let mut environment = Environment::empty();
+        for (name, value) in told {
+            environment.set(*name, *value);
+        }
+        on(os, disk, home, &Wants { places: Places::of(os, home, &environment), ..wants(None) })
+    }
+
+    fn places(caches: &[Cache]) -> Vec<(&str, &Path)> {
+        let of = |cache| -> Option<(&str, &Path)> {
+            let cache: &Cache = cache;
+            Some((&*cache.id, cache.paths.first()?))
+        };
+        caches.iter().filter_map(of).collect()
+    }
+
+    #[test]
+    fn a_cache_is_found_where_its_tool_was_told_to_keep_it() {
+        let disk = Disk::default();
+        for path in [
+            "/x/cache/uv/a",
+            "/x/cache/go-build/a",
+            "/h/.cache/go-build/a",
+            "/x/cache/Homebrew/a",
+            "/x/data/mise/installs/node/20.1.0/a",
+            "/big/cargo/registry/cache/a",
+            "/h/.cargo/registry/cache/a",
+            "/big/uv/a",
+            "/go/pkg/mod/a",
+        ] {
+            disk.file(path, 1);
+        }
+        let environment = [
+            ("XDG_CACHE_HOME", "/x/cache"),
+            ("XDG_DATA_HOME", "/x/data"),
+            ("CARGO_HOME", "/big/cargo"),
+            ("UV_CACHE_DIR", "/big/uv"),
+            ("GOPATH", "/go:/other"),
+            // Not whole, and what the home folder is in.
+            ("PIP_CACHE_DIR", "pip"),
+            ("GRADLE_USER_HOME", "/"),
+        ];
+        let caches = told(Os::Linux, &disk, &environment);
+        let found = [
+            ("uv", "/big/uv"),
+            ("go-build", "/x/cache/go-build"),
+            ("go-mod", "/go/pkg/mod"),
+            ("brew", "/x/cache/Homebrew"),
+            ("cargo", "/big/cargo/registry"),
+            ("lib-caches", "/x/cache"),
+        ];
+        assert_eq!(places(&caches)[..6], found.map(|(id, path)| (id, Path::new(path))));
+        assert!(caches.iter().any(|it| it.id.contains("mise")));
+        let cargo = caches.iter().find(|it| it.id == "cargo").unwrap();
+        assert_eq!(cargo.clean, Clean::Trash(paths(&["/big/cargo/registry/cache"])));
+        // On a Mac the places are those that were agreed to.
+        let found = [("go-build", "/h/Library/Caches/go-build"), ("cargo", "/h/.cargo/registry")];
+        disk.file("/h/Library/Caches/go-build/a", 1);
+        let caches = told(Os::Mac, &disk, &environment);
+        assert_eq!(places(&caches)[..2], found.map(|(id, path)| (id, Path::new(path))));
+    }
+
+    /// `PLAYWRIGHT_BROWSERS_PATH=~/work` is somebody's work with browsers in it.
+    #[test]
+    fn of_a_folder_that_the_person_chose_only_the_browsers_go() {
+        let disk = Disk::default();
+        disk.file("/w/chromium_headless_shell-1187/a", 1)
+            .file("/w/webkit-2215/a", 1)
+            .file("/w/notes-2024/a", 1)
+            .file("/w/chrome-extension/a", 1)
+            .file("/w/firefox-12", 1);
+        let caches = told(Os::Linux, &disk, &[("PLAYWRIGHT_BROWSERS_PATH", "/w")]);
+        let browsers = ["/w/chromium_headless_shell-1187", "/w/webkit-2215"];
+        assert_eq!(caches[0].clean, Clean::Trash(paths(&browsers)));
+    }
+
+    /// The command of a later Yarn is the project's that it is typed in.
+    #[test]
+    fn only_yarn_1s_cache_is_offered() {
+        let disk = Disk::default();
+        disk.file("/h/.cache/yarn/berry/a", 1);
+        assert_eq!(places(&told(Os::Linux, &disk, &[]))[0].0, "lib-caches");
+        disk.file("/h/.cache/yarn/v6/a", 1);
+        assert_eq!(places(&told(Os::Linux, &disk, &[]))[0].0, "yarn");
+    }
+
+    /// Roots link to its files: moved away, they would all have to be made ready again.
+    #[test]
+    fn terraforms_providers_are_listed_and_never_cleaned() {
+        let disk = Disk::default();
+        disk.file("/h/.plugins/registry.terraform.io/a", 1);
+        for os in [Os::Mac, Os::Linux] {
+            let caches = told(os, &disk, &[("TF_PLUGIN_CACHE_DIR", "/h/.plugins")]);
+            assert_eq!(places(&caches), [("terraform", Path::new("/h/.plugins"))]);
+            assert!(!caches[0].clean.cleans());
+        }
+        assert!(places(&listed(Os::Mac, &disk)).is_empty());
+    }
 }

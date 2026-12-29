@@ -5,7 +5,7 @@ nine Swift scenarios as they word it. This one says of each part how the Rust ap
 by reading both: a line for what is asked together, and the test that holds it. How the lists
 here are read: [README](README.md).
 
-Lines: there 46 · there otherwise 4 · missing 6 · not yet 1 · left out 0 · dropped 0
+Lines: there 47 · there otherwise 5 · missing 4 · not yet 1 · left out 0 · dropped 0
 
 | Here | Means |
 |---|---|
@@ -92,7 +92,7 @@ in the window uses it.
 |  | there | `is:merged`, and which agent made a worktree or works in it | `disk-page src/tests/lists.rs::a_merged_worktree_and_its_agent_are_said`, `git tests/program.rs::a_worktree_is_merged_once_its_branch_is_done_with`; one that only its pull request says is merged isn’t known here |
 | Tools | there | the caches and what cleans each; several cleaned with one question; pnpm's older stores apart; the simulators | `disk-page src/tests/lists.rs::tools_say_what_their_caches_take`, `disk-page src/tests/doing.rs::several_tools_are_asked_about_once`, `disk-page src/tests/doing.rs::a_tools_command_is_typed_and_its_folder_moved`, `disk src/caches/tests.rs::pnpms_newest_store_is_pruned_and_the_older_go_to_the_trash` |
 |  | there otherwise | Docker's four rows, by what its engine says, lead to its page's Clean Up | an engine behind ssh or Windows’ pipe isn't asked from here, and the rows say so: `disk-page src/tests/doing.rs::dockers_rows_lead_to_its_page`, `disk-page src/around.rs::an_engine_says_what_its_containers_mount_and_its_own_takes` |
-|  | missing | Terraform's plugin cache | the app keeps none yet |
+|  | there otherwise | Terraform's plugin cache | the one that `TF_PLUGIN_CACHE_DIR` names is listed, and never cleaned: roots link to it. The app keeps none of its own: `disk src/caches/tests.rs::terraforms_providers_are_listed_and_never_cleaned` |
 |  | not yet | cleaning on Linux and Windows | the folders are read, none goes: `disk-page src/tests/doing.rs::it_says_that_nothing_is_cleaned_up_here`, `disk src/cleaner/tests.rs::nothing_goes_where_nobody_agreed_to_it_yet` |
 | Folders | there | a checkout or a chosen folder from the inside, by class; the treemap; what changed since an earlier scan | `disk-page src/tests/folders.rs::a_checkout_is_opened_and_gone_through`, `disk-page src/tests/more.rs::the_treemap_is_a_picture_of_the_list`, `disk-page src/tests/more.rs::what_changed_is_told_against_the_scan_before`, `disk-page src/tests/more.rs::a_home_is_scanned_when_asked_and_not_again_by_itself` |
 |  | there otherwise | `o` | shows it in the system's file manager; in the Swift app it is the Files panel, and ⌥o the Finder |
@@ -110,4 +110,4 @@ in the window uses it.
 |  | there | a command that failed for want of room marks its tab and its pane, until there is room | `disk-page src/tests/doing.rs::a_command_that_the_full_disk_failed_is_marked`, `disk src/space.rs::a_failure_is_the_disks_only_when_the_figure_or_the_screen_says_so` |
 | Agents' tools | there | `disk_free`, `disk_checkout`, `disk_worktrees`, and `disk_trash`, asked every time | `disk src/tools/tests.rs::an_agent_reads_its_own_checkout_and_its_worktrees`, `disk src/tools/tests.rs::one_tool_asks_to_move_and_none_deletes`, `disk src/tools/tests.rs::the_person_is_asked_once_and_only_what_passes_moves` |
 |  | there | `disk_free` says whether a command here failed for want of room | `disk-page src/tests/doing.rs::a_command_that_the_full_disk_failed_is_marked` |
-| New Task | missing | Clone Dependencies | the core clones: `disk src/clone.rs::dependencies_are_cloned_or_not_there`; New Task doesn't offer it |
+| New Task | there | Clone Dependencies | New Task's tick and `agents.cloneDependencies`: `core-tasks tests/new.rs::the_dependencies_are_cloned_or_it_is_said`, `disk src/clone.rs::dependencies_are_cloned_or_not_there` |
