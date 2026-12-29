@@ -35,6 +35,7 @@ use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, Shown, TabInfo};
 use overterm_kubernetes::{KUBERNETES, Kubernetes, Typed};
 use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
+use overterm_notes_view::{NOTES, NotesPanel};
 use overterm_platform::Folder;
 use overterm_review::{REVIEW, Review};
 use overterm_settings_page::SETTINGS;
@@ -62,10 +63,11 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 25] = [
+pub static PANELS: [&About; 26] = [
     &SETTINGS,
     &FILES,
     &TAB_LIST,
+    &NOTES,
     &SESSIONS,
     &INBOX,
     &CHANGES,
@@ -281,6 +283,13 @@ impl Host for Editing {
             overterm_docker_page::panels(self.docker.clone(), types, shells, database, window, cx);
         let databases = DatabasePanel::new(self.databases.clone(), window, cx);
         let apis = ApiPanel::new(self.apis.clone(), window, cx);
+        let opens = Rc::new(|file: &Path, line, window: &mut Window, cx: &mut App| {
+            let target = Target::Line { file: file.to_owned(), line, column: None };
+            let here = window.window_handle().downcast::<Workspace>();
+            // Which window has it is looked for in all of them, this one too.
+            cx.defer(move |cx| go_to(&target, here, cx));
+        });
+        let notes = NotesPanel::new(self.notes.clone(), opens, window, cx);
         let around = Rc::new(crate::terraform::Beside(self.settings.clone()));
         let plans = Plans::new(&self.terraform, around, cx);
         let types = Rc::new(
@@ -310,6 +319,7 @@ impl Host for Editing {
             Rc::new(settings),
             Rc::new(files),
             Rc::new(TabList::new(cx)),
+            Rc::new(notes),
             Rc::new(sessions),
             Rc::new(Inbox::showing(left_behind, cx)),
             Rc::new(changes),

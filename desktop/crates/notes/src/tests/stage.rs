@@ -1,0 +1,291 @@
+//! A window with the panel in it, over a vault made here.
+
+use std::any::Any;
+use std::cell::{Cell, RefCell};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::Duration;
+
+use ghostty_config::Action;
+use gpui::{
+    AnyView, App, Context, Entity, FocusHandle, Render, SharedString, Task, TestAppContext,
+    VisualTestContext, Window, div, prelude::*, px, size,
+};
+use overterm_platform::Platform;
+use overterm_terminal::{TerminalPane, TerminalSettings};
+use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
+
+use crate::hub::{Ground, Notes, Wishes};
+use crate::panel::{NotesPanel, Shown};
+use crate::rows::Line;
+
+const APP: overterm_platform::App = overterm_platform::App {
+    id: "io.github.overcraft-hq.overterm.notes-view-test",
+    name: "Overterm Notes View Test",
+    folder: "overterm-notes-view-test",
+};
+
+struct Page(FocusHandle);
+
+impl Render for Page {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().track_focus(&self.0)
+    }
+}
+
+/// A file in a tab that shows nothing of it.
+struct Open {
+    path: PathBuf,
+    view: Entity<Page>,
+    focus: FocusHandle,
+    unsaved: Cell<bool>,
+}
+
+impl Item for Open {
+    fn view(&self) -> AnyView {
+        self.view.clone().into()
+    }
+
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+
+    fn name(&self, _: &App) -> SharedString {
+        self.path.file_name().unwrap().to_string_lossy().into_owned().into()
+    }
+
+    fn file(&self, _: &App) -> PathBuf {
+        self.path.clone()
+    }
+
+    fn is_unsaved(&self, _: &App) -> bool {
+        self.unsaved.get()
+    }
+
+    fn may_close(&self, _: &mut Window, _: &mut App) -> Task<bool> {
+        Task::ready(true)
+    }
+
+    fn save(&self, _: &mut Window, _: &mut App) {}
+
+    fn apply(&self, _: &TerminalSettings, _: &mut Window, _: &mut App) {}
+
+    fn stays(&self, _: &App) -> Option<&'static str> {
+        None
+    }
+
+    fn leave_window(&self, _: &mut Window, _: &mut App) {}
+
+    fn enter_window(&self, _: &mut Window, _: &mut Context<Workspace>) {}
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+/// What the window asks of the app, with nothing of it but the panel.
+struct Scripted {
+    hub: Entity<Notes>,
+    settings: TerminalSettings,
+    lines: Rc<RefCell<Vec<(PathBuf, usize)>>>,
+}
+
+impl Host for Scripted {
+    fn open_with(&self, _: Takes, _: &Workspace, _: &mut App) {}
+
+    fn terminal(
+        &self,
+        _: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<Entity<TerminalPane>, String> {
+        TerminalPane::scripted(self.settings.clone(), window, cx).map_err(|it| it.to_string())
+    }
+
+    fn runs(&self, _: &Entity<TerminalPane>, _: &App) -> Runs {
+        Box::new(|| false)
+    }
+
+    fn file(&self, file: &Path, _: &mut Window, cx: &mut Context<Workspace>) -> Rc<dyn Item> {
+        let focus = cx.focus_handle();
+        let view = cx.new(|_| Page(focus.clone()));
+        Rc::new(Open { path: file.to_owned(), view, focus, unsaved: Cell::new(false) })
+    }
+
+    fn panels(&self, window: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
+        let lines = self.lines.clone();
+        let opens = move |file: &Path, line: usize, _: &mut Window, _: &mut App| {
+            lines.borrow_mut().push((file.to_owned(), line));
+        };
+        vec![Rc::new(NotesPanel::new(self.hub.clone(), Rc::new(opens), window, cx))]
+    }
+
+    fn opener(&self, _: &App) -> Option<SharedString> {
+        None
+    }
+
+    fn open_elsewhere(&self, _: &Path, _: bool, _: &mut Window, _: &mut Context<Workspace>) {}
+
+    fn perform(&self, _: &Action, _: &Workspace, _: &mut App) {}
+}
+
+pub struct Stage {
+    pub cx: VisualTestContext,
+    window: Entity<Workspace>,
+    panel: Entity<Shown>,
+    pub hub: Entity<Notes>,
+    /// What the panel asked the settings to name.
+    pub chosen: Rc<RefCell<Vec<PathBuf>>>,
+    pub lines: Rc<RefCell<Vec<(PathBuf, usize)>>>,
+    folder: tempfile::TempDir,
+}
+
+pub fn wishes(vault: &Path) -> Wishes {
+    Wishes { is_on: true, vault: vault.to_string_lossy().into_owned(), keeps: true }
+}
+
+/// A window whose panel shows no vault yet, beside a folder with these files.
+pub fn unchosen(cx: &mut TestAppContext, files: &[(&str, &str)]) -> Stage {
+    // The disk and its watcher answer when they do.
+    cx.executor().allow_parking();
+    cx.update(gpui_base::init);
+    let folder = tempfile::tempdir().unwrap();
+    for (path, text) in files {
+        put(folder.path(), path, text);
+    }
+    let platform = Platform::isolated(APP).unwrap();
+    let chosen = Rc::new(RefCell::new(Vec::new()));
+    let hub = cx.update(|cx| {
+        let chosen = chosen.clone();
+        let chooses = Rc::new(move |root: &Path, _: &mut App| {
+            chosen.borrow_mut().push(root.to_owned());
+        });
+        let hub = Notes::new(Ground { platform, chooses }, cx);
+        hub.update(cx, |it, cx| it.set(Wishes { is_on: true, ..Wishes::default() }, cx));
+        hub
+    });
+    let (settings, lines) = (TerminalSettings::default(), Rc::default());
+    let host = Rc::new(Scripted {
+        hub: hub.clone(),
+        settings: settings.clone(),
+        lines: Rc::clone(&lines),
+    });
+    let mut panel = None;
+    let window = cx.open_window(size(px(900.), px(700.)), |window, cx| {
+        let workspace = Workspace::new(host, settings, true, window, cx);
+        panel = workspace.shown_panel().unwrap().view().downcast::<Shown>().ok();
+        workspace
+    });
+    let root = window.root(cx).unwrap();
+    let cx = VisualTestContext::from_window(*window, cx);
+    let panel = panel.unwrap();
+    let mut stage = Stage { cx, window: root, panel, hub, chosen, lines, folder };
+    stage.cx.update(|window, _| window.activate_window());
+    stage.cx.run_until_parked();
+    stage
+}
+
+/// A window whose panel shows a vault with these files in it.
+pub fn stage(cx: &mut TestAppContext, files: &[(&str, &str)]) -> Stage {
+    let mut stage = unchosen(cx, files);
+    let wishes = wishes(stage.top());
+    stage.hub.clone().update(&mut stage.cx, |it, cx| it.set(wishes, cx));
+    stage.until("the vault is read", |it| {
+        it.panel(|it, _, cx| it.book().unwrap().read(cx).tree.is_some())
+    });
+    stage
+}
+
+pub fn put(top: &Path, path: &str, text: &str) {
+    let place = top.join(path);
+    fs::create_dir_all(place.parent().unwrap()).unwrap();
+    fs::write(place, text).unwrap();
+}
+
+impl Stage {
+    pub fn top(&self) -> &Path {
+        self.folder.path()
+    }
+
+    pub fn says(&self, path: &str) -> String {
+        fs::read_to_string(self.top().join(path)).unwrap()
+    }
+
+    pub fn window<R>(
+        &mut self,
+        does: impl FnOnce(&mut Workspace, &mut Window, &mut Context<Workspace>) -> R,
+    ) -> R {
+        let window = self.window.clone();
+        let done = self.cx.update(|w, cx| window.update(cx, |it, cx| does(it, w, cx)));
+        self.cx.run_until_parked();
+        done
+    }
+
+    pub fn panel<R>(
+        &mut self,
+        does: impl FnOnce(&mut Shown, &mut Window, &mut Context<Shown>) -> R,
+    ) -> R {
+        let panel = self.panel.clone();
+        let done = self.cx.update(|w, cx| panel.update(cx, |it, cx| does(it, w, cx)));
+        self.cx.run_until_parked();
+        done
+    }
+
+    pub fn rows(&mut self) -> Vec<String> {
+        self.panel(|it, _, _| {
+            it.lines.iter().map(|it| format!("{}{}", " ".repeat(it.depth), it.title)).collect()
+        })
+    }
+
+    pub fn line(&mut self, path: &str) -> Line {
+        self.panel(|it, _, _| it.lines.iter().find(|it| it.path == path).unwrap().clone())
+    }
+
+    /// What is in front, by the vault's path.
+    pub fn front(&mut self) -> Option<String> {
+        let top = self.top().canonicalize().unwrap();
+        let file = self.window(|it, _, cx| it.front_item().map(|it| it.file(cx)))?;
+        let file = file.canonicalize().unwrap_or(file);
+        Some(file.strip_prefix(top).ok()?.to_string_lossy().into_owned())
+    }
+
+    /// The file in front has something in it that isn't on the disk.
+    pub fn leave_unsaved(&mut self, is_unsaved: bool) {
+        self.window(|it, _, _| {
+            let item = it.front_item().unwrap();
+            item.as_any().downcast_ref::<Open>().unwrap().unsaved.set(is_unsaved);
+        });
+    }
+
+    /// Types a name in the sheet that is up, and says yes to it.
+    pub fn name(&mut self, name: &str) {
+        self.until("a name is asked", |it| it.panel(|it, _, _| it.sheet.is_some()));
+        self.panel(|it, _, cx| {
+            let sheet = it.sheet.as_ref().unwrap().0.clone();
+            sheet.update(cx, |it, cx| {
+                it.field.update(cx, |it, cx| it.set_text(name, cx));
+                it.done(cx);
+            });
+        });
+    }
+
+    /// Why the sheet that is up doesn't take the name.
+    pub fn refusal(&mut self) -> Option<String> {
+        self.panel(|it, _, cx| it.sheet.as_ref()?.0.read(cx).problem.clone())
+    }
+
+    #[track_caller]
+    pub fn until(&mut self, what: &str, mut is_so: impl FnMut(&mut Self) -> bool) {
+        for _ in 0..2000 {
+            // Its rests are the clock's here.
+            self.cx.executor().advance_clock(Duration::from_millis(200));
+            self.cx.run_until_parked();
+            if is_so(self) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("never so: {what}");
+    }
+}

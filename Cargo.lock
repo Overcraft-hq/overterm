@@ -5219,6 +5219,7 @@ dependencies = [
  "overterm-lsp",
  "overterm-masking",
  "overterm-menu-bar",
+ "overterm-notes-view",
  "overterm-notify",
  "overterm-palette-view",
  "overterm-platform",
@@ -6316,6 +6317,24 @@ dependencies = [
  "sha2",
  "tempfile",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-notes-view"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "ghostty-config",
+ "gpui",
+ "gpui-base",
+ "jiff 1.1.1",
+ "overterm-field",
+ "overterm-layout",
+ "overterm-notes",
+ "overterm-platform",
+ "overterm-terminal",
+ "overterm-window",
+ "tempfile",
 ]
 
 [[package]]

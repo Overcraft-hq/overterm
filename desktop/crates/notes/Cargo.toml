@@ -1,0 +1,27 @@
+[package]
+name = "overterm-notes-view"
+description = "The sidebar's notes: a vault's folders and notes, what links to the one in front, and the note as it reads"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+futures.workspace = true
+gpui.workspace = true
+gpui-base.workspace = true
+jiff.workspace = true
+overterm-field = { path = "../field" }
+overterm-layout = { path = "../../../core/crates/layout" }
+overterm-notes = { path = "../../../core/crates/notes" }
+overterm-platform = { path = "../../../core/crates/platform" }
+overterm-window = { path = "../window" }
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+overterm-terminal = { path = "../terminal", features = ["test-support"] }
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
+tempfile.workspace = true
+
+[lints]
+workspace = true
