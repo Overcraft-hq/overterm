@@ -3,7 +3,7 @@
 //! what a person says yes to: New Task's sheet, or a question about a folder or a review. It
 //! starts nothing, types nothing, and never waits behind another question: it is refused then.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::{Duration, SystemTime};
 
@@ -93,6 +93,24 @@ pub fn open(text: &str, editing: &Editing, cx: &mut App) {
             asks_for_review(&repository, number, editing, cx);
         }
     }
+}
+
+/// As far as the system lets it.
+pub fn comes_to_the_front(cx: &mut App) {
+    let Some(window) = in_front(cx) else { return };
+    cx.activate(true);
+    let _ = window.update(cx, |_, window, _| window.activate_window());
+}
+
+/// A file that another start of the app was given, by its whole path.
+pub fn opens_file(file: &Path, cx: &mut App) {
+    let Some(window) = in_front(cx) else { return };
+    if window.read(cx).is_ok_and(asks) {
+        return says("A file wasn’t opened", BUSY.into(), cx);
+    }
+    let _ = window.update(cx, |it, window, cx| {
+        it.open_file(file, window, cx);
+    });
 }
 
 fn asks(it: &Workspace) -> bool {
@@ -240,7 +258,7 @@ fn asks_for_review(repository: &str, number: i64, editing: &Editing, cx: &mut Ap
 
 /// Whether gh would take `root`'s pull requests from `wanted`. Nothing but git's own
 /// settings is read.
-fn is_of(root: &std::path::Path, wanted: &RemoteUrl, git: &Git, processes: &Processes) -> bool {
+fn is_of(root: &Path, wanted: &RemoteUrl, git: &Git, processes: &Processes) -> bool {
     const REMOTES: [&str; 3] = ["config", "--get-regexp", r"^remote\."];
     let run = git.read(root, &REMOTES).timeout(Some(READS));
     let said = answer(&REMOTES, processes.run(run, &Cancel::new()));

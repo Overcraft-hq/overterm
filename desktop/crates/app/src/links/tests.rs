@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use gpui::{TestAppContext, Window};
 use overterm_agents::attention::{Mark, Source as Told};
 
@@ -216,6 +214,32 @@ fn one_window_asks(cx: &mut TestAppContext) {
     };
     until(cx, "one asks", |cx| asked(cx) != (false, false));
     assert_ne!(asked(cx), (true, true));
+}
+
+/// In a tab of the window in front, or not at all while something is asked there.
+#[gpui::test]
+fn a_file_of_another_start_opens_beside_what_is_there(cx: &mut TestAppContext) {
+    let rig = Rig::new(&["one"], cx);
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("a.txt");
+    std::fs::write(&file, "x").unwrap();
+    let asked = crate::editing::Asked::File(file);
+    let question =
+        Question { title: "Sure?".into(), words: "Very?".into(), answers: vec!["Yes".into()] };
+    rig.does(cx, |it, window, cx| it.ask_corner(question, |_, _, _, _| (), window, cx));
+    let does = |cx: &mut TestAppContext| {
+        cx.update(|cx| crate::handed::does(&asked, &rig.editing, cx));
+        cx.run_until_parked();
+    };
+    does(cx);
+    assert_eq!(rig.tabs(cx).len(), 1);
+    let said = rig.does(cx, |it, _, _| it.corner_words());
+    assert!(said.is_some_and(|it| it.contains("Answer the question")));
+    rig.does(cx, |it, window, cx| it.answer(None, window, cx));
+    does(cx);
+    assert_eq!(rig.tabs(cx).len(), 2);
+    does(cx);
+    assert_eq!(rig.tabs(cx).len(), 2, "it is there");
 }
 
 #[test]

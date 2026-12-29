@@ -20,7 +20,9 @@ use windows::Win32::Foundation::{
     LocalFree, WAIT_FAILED, WAIT_OBJECT_0,
 };
 use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
-use windows::Win32::Security::{GetTokenInformation, PSID, TOKEN_QUERY, TOKEN_USER, TokenUser};
+use windows::Win32::Security::{
+    GetTokenInformation, PSID, TOKEN_QUERY, TOKEN_USER, TokenSessionId, TokenUser,
+};
 use windows::Win32::Storage::FileSystem::{MOVE_FILE_FLAGS, MoveFileExW};
 use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows::Win32::System::Threading::{
@@ -260,6 +262,21 @@ pub(crate) fn person() -> io::Result<String> {
             .map_err(error)?;
         sid_text((*answer.as_ptr().cast::<TOKEN_USER>()).User.Sid)
     }
+}
+
+/// The number of the session this process is in: each has its own screen.
+pub(crate) fn session() -> io::Result<u32> {
+    let (mut session, mut size) = (0_u32, 0);
+    let mut token = HANDLE::default();
+    // SAFETY: the answer has as many bytes as is said; the token is closed by its owner.
+    unsafe {
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw mut token).map_err(error)?;
+        let token = owned(token);
+        let into = (&raw mut session).cast();
+        GetTokenInformation(raw(&token), TokenSessionId, Some(into), 4, &raw mut size)
+            .map_err(error)?;
+    }
+    Ok(session)
 }
 
 /// Such a number as it is written.
