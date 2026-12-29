@@ -9,19 +9,34 @@
 //! - Stop asks the server to stop it where the driver can, and the answer
 //!   isn't waited for.
 //! - A connection not open yet is opened first; what was asked runs then.
+//! - `:name` placeholders are asked for first, each written as a value in
+//!   the connection's own SQL; the values are kept for the console's life,
+//!   never in a file.
+//! - An UPDATE's or a DELETE's rows are counted first, read only and under a
+//!   time limit, and the question says how many (`database.countBeforeWrite`);
+//!   never inside a transaction the console has open.
+//! - What ran goes to the connection's history, masked; a query can be kept
+//!   by name, under the connection in the list.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 
 use gpui::{
     AnyWindowHandle, AppContext as _, Context, Entity, FocusHandle, Focusable as _, KeyDownEvent,
     Render, SharedString, Subscription, Task, WeakEntity, Window, div, prelude::*, px,
 };
-use overterm_database::connection::Connection;
+use overterm_database::connection::{Connection, Kind};
+use overterm_database::history::Recorded;
+use overterm_database::result::QueryResult;
+use overterm_database::row_count::{self, Outcome};
+use overterm_database::{parameters, transactions};
 use overterm_editor::{EditorEvent, EditorPane, Look, Options};
+use overterm_field::{Field, FieldEvent, here};
 use overterm_window::{ChromeTheme, Confirmation, Workspace, push};
 
 use crate::grid::{self, Grid, GridEvent};
+use crate::history::{HistoryEvent, HistoryView, clipboard};
+use crate::hub::Databases;
 use crate::row::{RowEvent, RowSheet};
 use crate::session::{Ran, Session, State};
 use crate::statements;
@@ -33,13 +48,35 @@ pub struct Wishes {
     pub row_limit: usize,
     /// `database.confirmDestructive`.
     pub confirm: bool,
+    /// `database.countBeforeWrite`.
+    pub count: bool,
 }
 
 impl Default for Wishes {
     fn default() -> Self {
-        Self { row_limit: 500, confirm: true }
+        Self { row_limit: 500, confirm: true, count: true }
     }
 }
+
+/// A name asked for in the console's place: a query kept under it.
+pub struct Naming {
+    /// What is kept.
+    pub text: String,
+    pub field: Entity<Field>,
+    _hears: Subscription,
+}
+
+/// The `:name` values a run waits for.
+pub struct Asking {
+    pub statements: Vec<String>,
+    pub fields: Vec<(String, Entity<Field>)>,
+    _hears: Vec<Subscription>,
+}
+
+/// Why a count wasn't made inside the console's transaction.
+pub const TRANSACTION_OPEN: &str =
+    "a transaction is open in the console, and counting inside it could end it";
+const AUTOCOMMIT: &str = "autocommit was changed in this session, so a transaction may be open, and counting would commit it";
 
 pub struct Console {
     pub connection: Connection,
@@ -71,6 +108,26 @@ pub struct Console {
     pub is_shown: bool,
     /// The row sheet, while it is over the window.
     pub row: Option<(Entity<RowSheet>, Subscription)>,
+    /// The history in the console's place.
+    pub history: Option<(Entity<HistoryView>, Subscription)>,
+    pub shows_history: bool,
+    /// A Kafka topic followed in the result's place (TAIL).
+    pub tail: Option<crate::tail::Tail>,
+    /// A Redis database's keys in the console's place.
+    pub keys: Option<(Entity<crate::redis::RedisKeys>, Subscription)>,
+    pub shows_keys: bool,
+    /// Save Query's name, while it is asked.
+    pub naming: Option<Naming>,
+    /// The `:name` values, while they are asked.
+    pub asking: Option<Asking>,
+    /// The values given, for the next time they are asked.
+    pub values: HashMap<String, String>,
+    /// Whether what ran here left a transaction open.
+    pub transaction: transactions::State,
+    /// A write's rows being counted; it runs to its ROLLBACK even when stopped.
+    counting: Option<Task<()>>,
+    count_stopped: bool,
+    hub: WeakEntity<Databases>,
     _hears: Vec<Subscription>,
 }
 
@@ -88,6 +145,7 @@ pub struct Around {
     pub workspace: WeakEntity<Workspace>,
     pub wishes: Wishes,
     pub theme: ChromeTheme,
+    pub hub: WeakEntity<Databases>,
 }
 
 impl Console {
@@ -98,7 +156,7 @@ impl Console {
         cx_window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let Around { folder, workspace: window, wishes, theme } = around;
+        let Around { folder, workspace: window, wishes, theme, hub } = around;
         let file = folder.map(|it| it.join(file_name(&connection)));
         let help = overterm_database::console::kind::help(connection.kind);
         let text = file
@@ -148,6 +206,18 @@ impl Console {
             users: None,
             shows_users: false,
             is_shown: false,
+            history: None,
+            shows_history: false,
+            keys: None,
+            shows_keys: false,
+            tail: None,
+            naming: None,
+            asking: None,
+            values: HashMap::new(),
+            transaction: transactions::State::default(),
+            counting: None,
+            count_stopped: false,
+            hub,
             _hears: hears,
         }
     }
@@ -166,7 +236,156 @@ impl Console {
     }
 
     pub fn is_running(&self, cx: &gpui::App) -> bool {
-        self.session.read(cx).is_running
+        self.session.read(cx).is_running || self.counting.is_some()
+    }
+
+    /// Puts `text` in at the caret on a line of its own, not run.
+    pub fn insert(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let now = self.text(cx);
+        let caret = self.editor.read(cx).selections(cx).first().map_or(now.len(), |it| it.end);
+        let caret =
+            (0..=caret.min(now.len())).rev().find(|it| now.is_char_boundary(*it)).unwrap_or(0);
+        let before = &now[..caret];
+        let lead = if before.is_empty() || before.ends_with('\n') { "" } else { "\n" };
+        let new = format!("{before}{lead}{text}\n{}", &now[caret..]);
+        let end = caret + lead.len() + text.len();
+        self.editor.update(cx, |it, cx| {
+            it.set_text(new, window, cx);
+            it.select(std::slice::from_ref(&(end..end)), cx);
+        });
+        self.shows_history = false;
+        let shown = self.is_shown;
+        self.set_shown(shown, cx);
+        window.focus(&self.editor.focus_handle(cx), cx);
+    }
+
+    /// The statement at the caret, or the selection: what Save Query keeps.
+    pub fn statement(&self, cx: &gpui::App) -> String {
+        let text = self.text(cx);
+        let selected = self.editor.read(cx).selections(cx).first().cloned().unwrap_or(0..0);
+        if !selected.is_empty() {
+            return text.get(selected).unwrap_or_default().trim().to_owned();
+        }
+        statements::to_run(self.connection.kind, &text, selected).join(";\n")
+    }
+
+    /// Save Query: its name asked in the console's place, the subject of
+    /// the statement offered.
+    pub fn begin_save(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        let suggested = overterm_database::console::kind::subject(self.connection.kind, &text)
+            .unwrap_or_default();
+        let field = cx.new(|cx| {
+            let mut field = Field::new("Name", cx);
+            field.set_text(&suggested, cx);
+            field.select_all(cx);
+            field
+        });
+        let hears =
+            here::subscribe(&field, window, cx, |this, field, event: &FieldEvent, window, cx| {
+                match event {
+                    FieldEvent::Entered(_) => this.finish_save(window, cx),
+                    FieldEvent::Escaped => this.cancel_save(window, cx),
+                    FieldEvent::Changed => cx.notify(),
+                    said => clipboard(field, said, cx),
+                }
+            });
+        let focus = field.focus_handle(cx);
+        window.focus(&focus, cx);
+        window.defer(cx, move |window, cx| window.focus(&focus, cx));
+        self.naming = Some(Naming { text, field, _hears: hears });
+        cx.notify();
+    }
+
+    /// The saved query the name would replace: the same name, trimmed.
+    pub fn replaced(&self, cx: &gpui::App) -> Option<String> {
+        let naming = self.naming.as_ref()?;
+        let name = naming.field.read(cx).text().trim().to_owned();
+        if name.is_empty() {
+            return None;
+        }
+        let hub = self.hub.upgrade()?;
+        let kept = &hub.read(cx).kept;
+        kept.saved
+            .iter()
+            .find(|it| it.connection == self.connection.id && it.name == name)
+            .map(|it| it.name.clone())
+    }
+
+    pub fn finish_save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(naming) = self.naming.take() else { return };
+        let name = naming.field.read(cx).text().trim().to_owned();
+        if name.is_empty() || naming.text.trim().is_empty() {
+            self.naming = Some(naming);
+            return;
+        }
+        let id = self.connection.id.clone();
+        let _ = self.hub.update(cx, |it, cx| it.save_query(&name, &naming.text, &id, cx));
+        self.status = Some((
+            format!("Saved as “{name}”, under {} in the list.", self.connection.name),
+            false,
+        ));
+        window.focus(&self.editor.focus_handle(cx), cx);
+        cx.notify();
+    }
+
+    pub fn cancel_save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.naming = None;
+        window.focus(&self.editor.focus_handle(cx), cx);
+        cx.notify();
+    }
+
+    /// A Redis database's keys, or the console again; scanned when first shown.
+    pub fn toggle_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.shows_keys = !self.shows_keys;
+        (self.shows_history, self.shows_server, self.shows_users) = (false, false, false);
+        if self.shows_keys && self.keys.is_none() {
+            let (session, theme) = (self.session.clone(), self.theme);
+            let connection = self.connection.clone();
+            let view =
+                cx.new(|cx| crate::redis::RedisKeys::new(session, &connection, theme, window, cx));
+            let hears = here::subscribe(
+                &view,
+                window,
+                cx,
+                |this, _, event: &crate::redis::KeysEvent, _, cx| match event {
+                    crate::redis::KeysEvent::View(key) => {
+                        this.shows_keys = false;
+                        let line = format!("VIEW {}", overterm_database::redis::quoted(key));
+                        this.send(vec![line], cx);
+                    }
+                },
+            );
+            view.update(cx, |it, cx| it.scan(cx));
+            self.keys = Some((view, hears));
+        }
+        let shown = self.is_shown;
+        self.set_shown(shown, cx);
+    }
+
+    /// The history, or the console again.
+    pub fn toggle_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.shows_history = !self.shows_history;
+        self.shows_server = false;
+        self.shows_users = false;
+        self.shows_keys = false;
+        if self.shows_history && self.history.is_none() {
+            let Some(hub) = self.hub.upgrade() else { return };
+            let (connection, theme) = (self.connection.clone(), self.theme);
+            let view = cx.new(|cx| HistoryView::new(hub, connection, theme, window, cx));
+            let hears =
+                here::subscribe(&view, window, cx, |this, _, event: &HistoryEvent, window, cx| {
+                    match event {
+                        HistoryEvent::Insert(text) => this.insert(text, window, cx),
+                        HistoryEvent::SaveAs(text) => {
+                            this.shows_history = false;
+                            this.begin_save(text.clone(), window, cx);
+                        }
+                    }
+                });
+            self.history = Some((view, hears));
+        }
+        let shown = self.is_shown;
+        self.set_shown(shown, cx);
     }
 
     /// The text to its file, a little after the last key.
@@ -208,8 +427,9 @@ impl Console {
         cx.notify();
     }
 
-    /// ⌘↩: the selection's statements, else the one at the caret.
-    pub fn run(&mut self, all: bool, cx: &mut Context<Self>) {
+    /// ⌘↩: the selection's statements, else the one at the caret; their
+    /// `:name` values asked first.
+    pub fn run(&mut self, all: bool, window: &mut Window, cx: &mut Context<Self>) {
         let kind = self.connection.kind;
         let text = self.text(cx);
         let statements = if all {
@@ -218,7 +438,88 @@ impl Console {
             let selected = self.editor.read(cx).selections(cx).first().cloned().unwrap_or(0..0);
             statements::to_run(kind, &text, selected)
         };
-        self.send(statements, cx);
+        self.run_statements(statements, window, cx);
+    }
+
+    /// Runs these, their `:name` values asked first.
+    pub fn run_statements(
+        &mut self,
+        statements: Vec<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let kind = self.connection.kind;
+        if statements.is_empty() || self.is_running(cx) || !self.pending.is_empty() {
+            return;
+        }
+        let names = parameters::names(&statements, kind);
+        if names.is_empty() {
+            return self.send(statements, cx);
+        }
+        self.ask_values(statements, names, window, cx);
+    }
+
+    /// A field a name, the last values in them.
+    fn ask_values(
+        &mut self,
+        statements: Vec<String>,
+        names: Vec<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut fields = Vec::new();
+        let mut hears = Vec::new();
+        for name in names {
+            let value = self.values.get(&name).cloned().unwrap_or_default();
+            let field = cx.new(|cx| {
+                let mut field = Field::new(format!(":{name}"), cx);
+                field.set_text(&value, cx);
+                field.select_all(cx);
+                field
+            });
+            hears.push(here::subscribe(
+                &field,
+                window,
+                cx,
+                |this, field, event: &FieldEvent, window, cx| match event {
+                    FieldEvent::Entered(_) => this.values_given(window, cx),
+                    FieldEvent::Escaped => this.values_refused(window, cx),
+                    FieldEvent::Changed => {}
+                    said => clipboard(field, said, cx),
+                },
+            ));
+            fields.push((name, field));
+        }
+        if let Some((_, first)) = fields.first() {
+            let focus = first.focus_handle(cx);
+            window.focus(&focus, cx);
+            window.defer(cx, move |window, cx| window.focus(&focus, cx));
+        }
+        self.asking = Some(Asking { statements, fields, _hears: hears });
+        cx.notify();
+    }
+
+    /// The values typed: kept for next time, written in, sent.
+    pub fn values_given(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(asking) = self.asking.take() else { return };
+        for (name, field) in &asking.fields {
+            self.values.insert(name.clone(), field.read(cx).text().to_owned());
+        }
+        window.focus(&self.editor.focus_handle(cx), cx);
+        match parameters::filled(&asking.statements, &self.values, self.connection.kind) {
+            Some(filled) => self.send(filled, cx),
+            None => {
+                self.status = Some(("A value is missing.".into(), true));
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn values_refused(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.asking = None;
+        self.status = Some(("Not run.".into(), false));
+        window.focus(&self.editor.focus_handle(cx), cx);
+        cx.notify();
     }
 
     /// Runs these, one after another.
@@ -246,6 +547,15 @@ impl Console {
     /// The next statement: asked first where it destroys, then sent.
     fn next(&mut self, cx: &mut Context<Self>) {
         let Some(statement) = self.pending.pop_front() else { return };
+        let kind = self.connection.kind;
+        let named = overterm_database::console::kind::typed_name(kind, &statement).is_some();
+        if !named
+            && self.wishes.count
+            && !self.connection.read_only
+            && row_count::applies(&statement, kind)
+        {
+            return self.count(statement, cx);
+        }
         let Some(asked) = statements::question(&statement, &self.connection, self.wishes.confirm)
         else {
             return self.go(statement, cx);
@@ -261,6 +571,105 @@ impl Console {
             is_destructive: true,
             ..Confirmation::default()
         };
+        self.confirm(confirmation, statement, cx);
+    }
+
+    /// Its rows counted, then asked with the number.
+    fn count(&mut self, statement: String, cx: &mut Context<Self>) {
+        let kind = self.connection.kind;
+        let count = match row_count::count(&statement, kind) {
+            Err(refusal) => {
+                return self.ask_count(statement, Outcome::NotCounted(refusal.words()), cx);
+            }
+            Ok(count) => count,
+        };
+        if self.transaction.open {
+            return self.ask_count(statement, Outcome::NotCounted(TRANSACTION_OPEN.into()), cx);
+        }
+        if matches!(kind, Kind::Mysql | Kind::Mariadb) && self.transaction.autocommit_touched {
+            return self.ask_count(statement, Outcome::NotCounted(AUTOCOMMIT.into()), cx);
+        }
+        let Some(opened) = self.session.read(cx).opened() else {
+            return self.ask_count(
+                statement,
+                Outcome::NotCounted("the count didn't run".into()),
+                cx,
+            );
+        };
+        let schema =
+            count.schema.clone().or_else(|| self.session.read(cx).schemas.first().cloned());
+        let sending = row_count::sending(&count, kind);
+        self.status = Some(("Counting the rows it changes…".into(), false));
+        // Its transaction from start to ROLLBACK in one piece: Stop asks the
+        // server to stop the count, and the ROLLBACK is sent all the same.
+        let work = cx.background_spawn(async move {
+            let driver = &opened.driver;
+            let mut answer: Option<Result<QueryResult, String>> = None;
+            for line in &sending.before {
+                if let Err(error) = driver.execute(line, 1).await {
+                    answer = Some(Err(error.to_string()));
+                    break;
+                }
+            }
+            if answer.is_none() {
+                answer = Some(driver.execute(&sending.count, 1).await.map_err(|it| it.to_string()));
+            }
+            for line in &sending.after {
+                let _ = driver.execute(line, 1).await;
+            }
+            match answer {
+                Some(Ok(result)) => {
+                    let Some(rows) = row_count::rows(&result) else {
+                        return Outcome::NotCounted("the count gave no number".into());
+                    };
+                    let mut cascades = Vec::new();
+                    let query = row_count::cascade_query(kind, schema.as_deref(), &count.name);
+                    if count.deletes
+                        && rows > 0
+                        && let Some(query) = query
+                        && let Ok(tables) = driver.execute(&query, 50).await
+                    {
+                        cascades = row_count::cascades(&tables);
+                    }
+                    Outcome::Counted { rows, table: count.table, deletes: count.deletes, cascades }
+                }
+                Some(Err(error)) => Outcome::NotCounted(format!("the count failed — {error}")),
+                None => Outcome::NotCounted("the count didn't run".into()),
+            }
+        });
+        self.counting = Some(cx.spawn(async move |this, cx| {
+            let outcome = work.await;
+            let _ = this.update(cx, |this, cx| {
+                this.counting = None;
+                if std::mem::take(&mut this.count_stopped) {
+                    return cx.notify();
+                }
+                this.ask_count(statement, outcome, cx);
+            });
+        }));
+        cx.notify();
+    }
+
+    fn ask_count(&mut self, statement: String, outcome: Outcome, cx: &mut Context<Self>) {
+        let (asked, destroys) = statements::count_question(&statement, &outcome, &self.connection);
+        let confirmation = Confirmation {
+            title: asked.title.into(),
+            scope: Some(asked.scope.into()),
+            is_grave: asked.is_grave,
+            lines: asked.lines.into_iter().map(SharedString::from).collect(),
+            typed: asked.typed.map(SharedString::from),
+            button: "Run".into(),
+            refusal: Some("Don't Run".into()),
+            is_destructive: destroys,
+            ..Confirmation::default()
+        };
+        self.status = None;
+        self.confirm(confirmation, statement, cx);
+        cx.notify();
+    }
+
+    /// Asked over the window; a yes runs it, a no lets the rest go.
+    fn confirm(&mut self, confirmation: Confirmation, statement: String, cx: &mut Context<Self>) {
         let console = cx.weak_entity();
         let answered = move |yes: bool, _: &mut Window, cx: &mut gpui::App| {
             let _ = console.update(cx, |it, cx| {
@@ -300,15 +709,84 @@ impl Console {
         cx.notify();
     }
 
+    /// What ran, into the history (masked there), and what it says of the
+    /// console's transaction.
+    fn note(&mut self, statement: &str, ran: &Ran, cx: &mut Context<Self>) {
+        let kind = self.connection.kind;
+        let (rows, error) = match ran {
+            Ran::Answered(result) => {
+                let rows = if result.has_rows() {
+                    i64::try_from(result.rows.len()).ok()
+                } else {
+                    result.affected.and_then(|it| i64::try_from(it).ok())
+                };
+                (rows, None)
+            }
+            Ran::Failed(error) => (None, Some(error.to_string())),
+        };
+        if transactions::KINDS.contains(&kind) {
+            let ran = [statement.to_owned()];
+            self.transaction = match error {
+                None => transactions::after(&ran, self.transaction, kind),
+                Some(_) => {
+                    transactions::after_partial(&[], Some(statement), self.transaction, kind)
+                }
+            };
+        }
+        let id = self.connection.id.clone();
+        let recorded =
+            Recorded { sql: statement, connection: &id, rows, error, ..Recorded::default() };
+        let _ = self.hub.update(cx, |it, cx| it.record(recorded, cx));
+    }
+
+    /// TAIL checked by the driver: its topic followed in the result's place.
+    fn begin_tail(&mut self, statement: &str, cx: &mut Context<Self>) {
+        let Ok(overterm_database::console::kafka::Command::Tail { topic, partition, from }) =
+            overterm_database::console::kafka::parse(statement)
+        else {
+            return;
+        };
+        let Some(opened) = self.session.read(cx).opened() else { return };
+        let (workspace, theme, handle) = (self.window.clone(), self.theme, self.handle);
+        let console = cx.weak_entity();
+        cx.defer(move |cx| {
+            let _ = handle.update(cx, |_, window, cx| {
+                let _ = console.update(cx, |it, cx| {
+                    let place: fn(&mut Console) -> Option<&mut crate::tail::Tail> =
+                        |it| it.tail.as_mut();
+                    let args = (topic, partition, from);
+                    it.tail = crate::tail::Tail::begin(
+                        &opened, args, workspace, theme, window, cx, place,
+                    );
+                    if it.tail.is_some() {
+                        it.grid = None;
+                    }
+                    cx.notify();
+                });
+            });
+        });
+    }
+
     fn answered(&mut self, statement: String, ran: Ran, cx: &mut Context<Self>) {
+        self.note(&statement, &ran, cx);
+        // Another run: a topic followed is let go.
+        if let Some(tail) = &mut self.tail {
+            tail.stop(cx);
+        }
+        self.tail = None;
         match ran {
             Ran::Answered(result) => {
                 self.status = Some((grid::words(&result), false));
+                if self.connection.kind == Kind::Kafka {
+                    self.begin_tail(&statement, cx);
+                }
                 if result.has_rows() || !result.columns.is_empty() {
                     let (window, theme) = (self.window.clone(), self.theme);
+                    let dialect = parameters::dialect(self.connection.kind);
                     let grid = cx.new(|cx| {
                         let mut grid = Grid::new(result, window, theme, cx);
                         grid.statement = statement;
+                        grid.browse_as(dialect, cx);
                         grid
                     });
                     self._grid = Some(cx.subscribe(&grid, Self::grid_said));
@@ -352,7 +830,186 @@ impl Console {
         match event {
             GridEvent::EditRow(row) => self.edit_row(grid, *row, cx),
             GridEvent::Save => self.save(cx),
+            GridEvent::Rewrite(statement) => self.rewrite(grid, statement.clone(), cx),
         }
+    }
+
+    /// The grid's statement written again (a filter, a sort), run in its
+    /// place: a read only, never over rows edited and not saved. Its rows
+    /// come only once the server answered — the statement then goes into
+    /// the console's text where the old one stood —; refused or failed,
+    /// the rows before stay.
+    fn rewrite(&mut self, grid: Entity<Grid>, statement: String, cx: &mut Context<Self>) {
+        let kind = self.connection.kind;
+        let say = |grid: &Entity<Grid>, words: String, cx: &mut Context<Self>| {
+            grid.update(cx, |it, cx| {
+                it.said = Some(words);
+                cx.notify();
+            });
+        };
+        if self.is_running(cx) {
+            return say(&grid, "A statement is running: Stop it, or wait.".into(), cx);
+        }
+        let only_reads = overterm_database::console::kind::only_reads(kind, &statement);
+        if !only_reads || overterm_database::console::kind::danger(kind, &statement).is_some() {
+            let words = overterm_database::browse::BrowseRefusal::Writes.message();
+            return say(&grid, words, cx);
+        }
+        if !grid.read(cx).edits.is_empty() {
+            return say(
+                &grid,
+                "Rows are edited and not saved: save or discard them first.".into(),
+                cx,
+            );
+        }
+        // `:name`s keep the values the run had.
+        let Some(sent) = parameters::filled(std::slice::from_ref(&statement), &self.values, kind)
+            .and_then(|it| it.into_iter().next())
+        else {
+            return say(
+                &grid,
+                "A :name in it has no value yet: run it from the console.".into(),
+                cx,
+            );
+        };
+        let limit = grid.read(cx).limit.unwrap_or(self.wishes.row_limit);
+        let old = grid.read(cx).statement.clone();
+        let console = cx.weak_entity();
+        let ran = sent.clone();
+        let started = self.session.update(cx, |it, cx| {
+            it.run(sent, limit, cx, move |answer, cx| {
+                let _ = console.update(cx, |it, cx| {
+                    it.note(&ran, &answer, cx);
+                    match answer {
+                        Ran::Failed(error) => say(&grid, error.to_string(), cx),
+                        Ran::Answered(result) => {
+                            it.status = Some((grid::words(&result), false));
+                            it.replace_grid(&grid, statement.clone(), result, Some(limit), cx);
+                            it.put_back(&old, &statement, cx);
+                        }
+                    }
+                    cx.notify();
+                });
+            })
+        });
+        if !started {
+            self.status = Some(("The connection isn't open.".into(), true));
+        } else {
+            self.status = Some(("Running…".into(), false));
+        }
+        cx.notify();
+    }
+
+    /// A grid in the old one's place with these rows: its sort's arrow, the
+    /// header's column, the search and the record kept.
+    fn replace_grid(
+        &mut self,
+        old: &Entity<Grid>,
+        statement: String,
+        result: QueryResult,
+        limit: Option<usize>,
+        cx: &mut Context<Self>,
+    ) {
+        let (window, theme) = (self.window.clone(), self.theme);
+        let dialect = parameters::dialect(self.connection.kind);
+        let (sort, record, search) = {
+            let old = old.read(cx);
+            (old.listing.sort, old.shows_record, old.search.read(cx).text().to_owned())
+        };
+        let grid = cx.new(|cx| {
+            let mut grid = Grid::new(result, window, theme, cx);
+            grid.statement = statement;
+            grid.limit = limit;
+            grid.shows_record = record;
+            grid.browse_as(dialect, cx);
+            if grid.browse.is_some() {
+                grid.header_sort =
+                    sort.as_ref().and_then(|it| grid.result.columns.get(it.column).cloned());
+                grid.listing.sort = sort;
+            }
+            grid.search.update(cx, |it, cx| it.set_text(&search, cx));
+            grid.searched(cx);
+            grid
+        });
+        self._grid = Some(cx.subscribe(&grid, Self::grid_said));
+        self.grid = Some(grid.clone());
+        self.resolve(&grid, cx);
+    }
+
+    /// The rewritten statement into the console's text where the old one
+    /// stands, nearest the caret; changed by hand, it is left alone.
+    fn put_back(&mut self, old: &str, new: &str, cx: &mut Context<Self>) {
+        let text = self.text(cx);
+        let kind = self.connection.kind;
+        let caret = self.editor.read(cx).selections(cx).first().map_or(0, |it| it.start);
+        let caret = text.get(..caret).map_or(0, |it| it.encode_utf16().count());
+        let ranges = overterm_database::console::kind::statements(kind, &text);
+        let Some(found) =
+            overterm_database::inspection::place(&[old.to_owned()], &text, &ranges, caret)
+        else {
+            return;
+        };
+        // UTF-16 to the text's bytes.
+        let byte = |units: usize| {
+            let mut seen = 0;
+            for (at, c) in text.char_indices() {
+                if seen >= units {
+                    return at;
+                }
+                seen += c.len_utf16();
+            }
+            text.len()
+        };
+        let (start, end) = (byte(found.start), byte(found.end));
+        let replaced = format!("{}{}{}", &text[..start], new.trim(), &text[end..]);
+        let handle = self.handle;
+        let editor = self.editor.clone();
+        cx.defer(move |cx| {
+            let _ = handle.update(cx, |_, window, cx| {
+                editor.update(cx, |it, cx| it.set_text(replaced, window, cx));
+            });
+        });
+    }
+
+    /// A cut read run again for another row limit's worth — a read only,
+    /// never over rows edited and not saved.
+    pub fn load_more(&mut self, cx: &mut Context<Self>) {
+        let Some(grid) = self.grid.clone() else { return };
+        let kind = self.connection.kind;
+        let (statement, truncated, limit, edited) = {
+            let grid = grid.read(cx);
+            (grid.statement.clone(), grid.result.truncated, grid.limit, !grid.edits.is_empty())
+        };
+        if !truncated
+            || edited
+            || self.is_running(cx)
+            || !overterm_database::console::kind::only_reads(kind, &statement)
+        {
+            return;
+        }
+        let limit = overterm_database::inspection::next_limit(limit, self.wishes.row_limit);
+        let Some(sent) = parameters::filled(std::slice::from_ref(&statement), &self.values, kind)
+            .and_then(|it| it.into_iter().next())
+        else {
+            return;
+        };
+        let console = cx.weak_entity();
+        self.status = Some(("Running…".into(), false));
+        self.session.update(cx, |it, cx| {
+            it.run(sent, limit, cx, move |answer, cx| {
+                let _ = console.update(cx, |it, cx| {
+                    match answer {
+                        Ran::Failed(error) => it.status = Some((error.to_string(), true)),
+                        Ran::Answered(result) => {
+                            it.status = Some((grid::words(&result), false));
+                            it.replace_grid(&grid, statement, result, Some(limit), cx);
+                        }
+                    }
+                    cx.notify();
+                });
+            })
+        });
+        cx.notify();
     }
 
     /// The row's values in a sheet over the window.
@@ -489,9 +1146,14 @@ impl Console {
     pub fn toggle_server(&mut self, cx: &mut Context<Self>) {
         self.shows_server = !self.shows_server;
         self.shows_users = false;
+        self.shows_history = false;
+        self.shows_keys = false;
         if self.shows_server && self.server.is_none() {
             let (session, theme) = (self.session.clone(), self.theme);
-            self.server = Some(cx.new(|cx| crate::server::Server::new(session, theme, cx)));
+            let (workspace, handle) = (self.window.clone(), self.handle);
+            self.server = Some(
+                cx.new(|cx| crate::server::Server::new(session, workspace, handle, theme, cx)),
+            );
         }
         let shown = self.is_shown;
         self.set_shown(shown, cx);
@@ -501,6 +1163,8 @@ impl Console {
     pub fn toggle_users(&mut self, cx: &mut Context<Self>) {
         self.shows_users = !self.shows_users;
         self.shows_server = false;
+        self.shows_history = false;
+        self.shows_keys = false;
         if self.shows_users && self.users.is_none() {
             let (session, theme) = (self.session.clone(), self.theme);
             let (workspace, handle) = (self.window.clone(), self.handle);
@@ -527,6 +1191,11 @@ impl Console {
     pub fn stop(&mut self, cx: &mut Context<Self>) {
         self.pending.clear();
         self.opening = false;
+        // A count runs on to its ROLLBACK, and nothing is sent before it
+        // ends; what it found is let go.
+        if self.counting.is_some() {
+            self.count_stopped = true;
+        }
         let asked = self.session.update(cx, |it, cx| it.stop(cx));
         self.status = Some((
             if asked { "Stopped — the server was asked to stop it." } else { "Stopped." }.into(),
@@ -537,6 +1206,12 @@ impl Console {
 
     pub fn apply(&mut self, theme: &ChromeTheme, cx: &mut Context<Self>) {
         self.theme = *theme;
+        if let Some((history, _)) = &self.history {
+            history.update(cx, |it, cx| it.apply(theme, cx));
+        }
+        if let Some((keys, _)) = &self.keys {
+            keys.update(cx, |it, cx| it.apply(theme, cx));
+        }
         if let Some(grid) = &self.grid {
             grid.update(cx, |it, cx| {
                 it.theme = *theme;
@@ -546,10 +1221,10 @@ impl Console {
         cx.notify();
     }
 
-    fn key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keys = &event.keystroke;
         if keys.key == "enter" && keys.modifiers.secondary(cx) {
-            self.run(keys.modifiers.shift, cx);
+            self.run(keys.modifiers.shift, window, cx);
             cx.stop_propagation();
         } else if keys.key == "." && keys.modifiers.secondary(cx) && self.is_running(cx) {
             self.stop(cx);
@@ -564,13 +1239,31 @@ impl Render for Console {
         let running = self.is_running(cx);
         let run = push(if running { "Stop" } else { "Run" }, !running, &theme)
             .debug_selector(|| "run".into())
-            .on_click(cx.listener(move |this, _, _, cx| match running {
+            .on_click(cx.listener(move |this, _, window, cx| match running {
                 true => this.stop(cx),
-                false => this.run(false, cx),
+                false => this.run(false, window, cx),
             }));
+        let more = self.grid.as_ref().and_then(|grid| {
+            let grid = grid.read(cx);
+            let reads =
+                overterm_database::console::kind::only_reads(self.connection.kind, &grid.statement);
+            (grid.result.truncated && reads && !running).then(|| {
+                let step = self.wishes.row_limit;
+                push(format!("Load {step} More"), false, &theme)
+                    .debug_selector(|| "load more".into())
+                    .on_click(cx.listener(|this, _, _, cx| this.load_more(cx)))
+            })
+        });
         let status = self.status.clone().map(|(words, failed)| {
             let color = if failed { theme.orange_text } else { theme.text3 };
-            div().flex_1().min_w_0().text_color(color).child(words)
+            div()
+                .flex()
+                .flex_1()
+                .min_w_0()
+                .items_center()
+                .gap(px(8.0))
+                .child(div().min_w_0().text_color(color).child(words))
+                .children(more)
         });
         let bar = div()
             .flex()
@@ -586,6 +1279,26 @@ impl Render for Console {
                 self.connection.read_only.then(|| div().text_color(theme.text3).child("read-only")),
             )
             .child(div().flex_1())
+            .children(self.connection.kind.is_redis().then(|| {
+                let words = if self.shows_keys { "Console" } else { "Keys" };
+                push(words, false, &theme)
+                    .debug_selector(|| "redis keys".into())
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_keys(window, cx)))
+            }))
+            .child({
+                let words = if self.shows_history { "Console" } else { "History" };
+                push(words, false, &theme)
+                    .debug_selector(|| "history".into())
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_history(window, cx)))
+            })
+            .child(
+                push("Save Query…", false, &theme).debug_selector(|| "save query".into()).on_click(
+                    cx.listener(|this, _, window, cx| {
+                        let text = this.statement(cx);
+                        this.begin_save(text, window, cx);
+                    }),
+                ),
+            )
             .children(self.has_users(cx).then(|| {
                 let words = if self.shows_users { "Console" } else { "Users" };
                 push(words, false, &theme)
@@ -631,10 +1344,154 @@ impl Render for Console {
                     .child(save),
             )
         });
-        let result = match &self.grid {
-            Some(grid) => div().flex_1().min_h_0().child(grid.clone()),
-            None => div().flex_1(),
+        let result = match (&self.tail, &self.grid) {
+            (Some(tail), _) => {
+                let following = tail.is_following();
+                let stop = following.then(|| {
+                    push("Stop", false, &theme).debug_selector(|| "stop the tail".into()).on_click(
+                        cx.listener(|this, _, _, cx| {
+                            if let Some(tail) = &mut this.tail {
+                                tail.stop(cx);
+                            }
+                            cx.notify();
+                        }),
+                    )
+                });
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap(px(8.0))
+                            .px(px(10.0))
+                            .py(px(4.0))
+                            .child(div().flex_1().text_color(theme.text3).child(tail.said.clone()))
+                            .children(
+                                tail.note
+                                    .clone()
+                                    .map(|it| div().text_color(theme.orange_text).child(it)),
+                            )
+                            .children(stop),
+                    )
+                    .child(div().flex_1().min_h_0().child(tail.pane.clone()))
+            }
+            (None, Some(grid)) => div().flex_1().min_h_0().child(grid.clone()),
+            (None, None) => div().flex_1(),
         };
+        let field_box = |field: Entity<Field>| {
+            div()
+                .flex_1()
+                .min_w(px(120.0))
+                .px(px(6.0))
+                .py(px(3.0))
+                .rounded(px(4.0))
+                .border_1()
+                .border_color(theme.border)
+                .child(field)
+        };
+        let naming = self.naming.as_ref().map(|naming| {
+            let replaced = self.replaced(cx);
+            let empty = naming.text.trim().is_empty();
+            let shown = if empty {
+                "Put the caret in a query first.".to_owned()
+            } else {
+                naming.text.lines().take(4).collect::<Vec<_>>().join("\n")
+            };
+            let button = if replaced.is_some() { "Replace" } else { "Save" };
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .gap(px(4.0))
+                .px(px(10.0))
+                .py(px(6.0))
+                .border_b_1()
+                .border_color(theme.border)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child("Save Query"))
+                        .child(field_box(naming.field.clone()))
+                        .child(push("Cancel", false, &theme).on_click(
+                            cx.listener(|this, _, window, cx| this.cancel_save(window, cx)),
+                        ))
+                        .child(
+                            push(button, true, &theme)
+                                .debug_selector(|| "keep the query".into())
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| this.finish_save(window, cx)),
+                                ),
+                        ),
+                )
+                .child(div().text_color(theme.text3).child(shown))
+                .children(replaced.map(|name| {
+                    div()
+                        .text_color(theme.orange_text)
+                        .child(format!("Replaces the one saved as “{name}”."))
+                }))
+                .child(
+                    div()
+                        .text_color(theme.text3)
+                        .child(format!("Under {} in the list", self.connection.name)),
+                )
+        });
+        let asking = self.asking.as_ref().map(|asking| {
+            div()
+                .flex()
+                .flex_wrap()
+                .flex_none()
+                .items_center()
+                .gap(px(8.0))
+                .px(px(10.0))
+                .py(px(6.0))
+                .border_b_1()
+                .border_color(theme.border)
+                .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child("Values"))
+                .children(asking.fields.iter().map(|(name, field)| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.0))
+                        .child(div().text_color(theme.text3).child(format!(":{name}")))
+                        .child(field_box(field.clone()))
+                }))
+                .child(div().text_color(theme.text3).child("NULL, a number, else a string"))
+                .child(
+                    push("Cancel", false, &theme).on_click(
+                        cx.listener(|this, _, window, cx| this.values_refused(window, cx)),
+                    ),
+                )
+                .child(
+                    push("Run", true, &theme)
+                        .debug_selector(|| "run with the values".into())
+                        .on_click(cx.listener(|this, _, window, cx| this.values_given(window, cx))),
+                )
+        });
+        if let (true, Some((keys, _))) = (self.shows_keys, &self.keys) {
+            return div()
+                .id("console")
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(bar)
+                .child(div().flex_1().min_h_0().child(keys.clone()));
+        }
+        if let (true, Some((history, _))) = (self.shows_history, &self.history) {
+            return div()
+                .id("console")
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(bar)
+                .child(div().flex_1().min_h_0().child(history.clone()));
+        }
         if let (true, Some(users)) = (self.shows_users, &self.users) {
             return div()
                 .id("console")
@@ -660,6 +1517,8 @@ impl Render for Console {
             .flex()
             .flex_col()
             .child(bar)
+            .children(naming)
+            .children(asking)
             .child(div().h(px(220.0)).flex_none().child(self.editor.clone()))
             .child(div().h(px(1.0)).flex_none().bg(theme.border))
             .children(status.map(|it| div().flex().flex_none().px(px(10.0)).py(px(4.0)).child(it)))

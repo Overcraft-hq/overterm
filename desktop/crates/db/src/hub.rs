@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use gpui::{App, AppContext as _, Context, Entity, EntityId};
 use overterm_database::connection::Connection;
+use overterm_database::history::{Kept, Recorded};
 use overterm_database::store::{SecretKind, Store, StoreError};
 use overterm_database::tunnel::{Listed, Ssh, Tunnels};
 use overterm_database_drivers::{BIGQUERY_API, Drivers, Secrets};
@@ -96,6 +97,10 @@ pub struct Databases {
     pub consoles: Option<PathBuf>,
     /// What the settings say of running.
     pub wishes: crate::console::Wishes,
+    /// What the consoles ran, and the queries kept by name.
+    pub kept: Kept,
+    /// Where `kept` is read from when a page first shows.
+    kept_from: Option<PathBuf>,
 }
 
 /// A secret typed in the form, for Save; `None` keeps what is saved.
@@ -107,9 +112,11 @@ impl Databases {
         let app_id = ground.platform.app().id;
         let store = Store::open(ground.file(), ground.platform.secrets(), app_id);
         let consoles = ground.file().with_file_name("Consoles");
+        let kept_from = ground.file().parent().map(PathBuf::from);
         cx.new(|_| {
             let mut this = Self::with(store, Some(ground), None);
             this.consoles = Some(consoles);
+            this.kept_from = kept_from;
             this
         })
     }
@@ -129,6 +136,8 @@ impl Databases {
             shown: HashSet::new(),
             consoles: None,
             wishes: crate::console::Wishes::default(),
+            kept: Kept::in_memory(),
+            kept_from: None,
         }
     }
 
@@ -170,6 +179,10 @@ impl Databases {
     /// may be running.
     pub fn show(&mut self, page: EntityId, shown: bool) {
         if shown {
+            // The history and saved queries are read when a page first shows.
+            if let Some(folder) = self.kept_from.take() {
+                self.kept = Kept::open(&folder);
+            }
             self.shown.insert(page);
         } else {
             self.shown.remove(&page);
@@ -249,9 +262,39 @@ impl Databases {
         Ok(())
     }
 
-    /// Takes it out of the list, then its secrets; its session is closed.
+    /// What ran on a connection, kept — its secrets masked first.
+    pub fn record(&mut self, recorded: Recorded<'_>, cx: &mut Context<Self>) {
+        self.kept.record(crate::sheet::new_id(), recorded);
+        cx.notify();
+    }
+
+    /// A query kept under its name on the connection; one of the same name
+    /// replaced.
+    pub fn save_query(&mut self, name: &str, text: &str, connection: &str, cx: &mut Context<Self>) {
+        self.kept.save(crate::sheet::new_id(), name, text, connection);
+        cx.notify();
+    }
+
+    pub fn rename_query(&mut self, id: &str, name: &str, cx: &mut Context<Self>) {
+        self.kept.rename(id, name);
+        cx.notify();
+    }
+
+    pub fn remove_query(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.kept.remove(id);
+        cx.notify();
+    }
+
+    /// What the panel says of the history's and saved queries' files.
+    pub fn kept_notes(&self) -> Vec<String> {
+        self.kept.notes()
+    }
+
+    /// Takes it out of the list, then its secrets; its session is closed, its
+    /// saved queries go with it.
     pub fn delete(&mut self, id: &str, cx: &mut Context<Self>) -> Result<(), StoreError> {
         self.store().delete(id)?;
+        self.kept.forget(id);
         if let Some(session) = self.sessions.remove(id) {
             session.update(cx, |it, cx| it.close(cx));
         }

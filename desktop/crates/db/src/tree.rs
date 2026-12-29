@@ -1,11 +1,13 @@
 //! The page's list: the connections in their groups (Swift's
 //! `DatabaseConnectionGroups`), and under an opened one its schemas and their
-//! tables. Pure: made from what the sessions hold, never a read.
+//! tables; its saved queries under "Saved Queries". Pure: made from what
+//! the sessions and the hub hold, never a read.
 
 use std::collections::{HashMap, HashSet};
 
 use overterm_database::completion::CatalogTable;
 use overterm_database::connection::Connection;
+use overterm_database::history::SavedQuery;
 
 use crate::session::{Part, State};
 
@@ -21,6 +23,9 @@ pub enum Node {
     Table(String, String, String),
     /// What couldn't be read, or is being read, under its part.
     Said(String, String),
+    /// A connection's saved queries, and one of them by its id.
+    Saved(String),
+    Query(String, String),
 }
 
 impl Node {
@@ -31,7 +36,9 @@ impl Node {
             Node::Connection(id)
             | Node::Schema(id, _)
             | Node::Table(id, _, _)
-            | Node::Said(id, _) => Some(id),
+            | Node::Said(id, _)
+            | Node::Saved(id)
+            | Node::Query(id, _) => Some(id),
         }
     }
 }
@@ -85,11 +92,24 @@ fn matches(words: &str, filter: &str) -> bool {
     filter.split_whitespace().all(|word| words.to_lowercase().contains(&word.to_lowercase()))
 }
 
+/// A connection's saved queries under the filter: all of them when its own
+/// name matches, else those whose names do (Swift's `shownSaved`).
+fn shown_saved<'a>(
+    connection: &Connection,
+    saved: &'a [SavedQuery],
+    filter: &str,
+) -> Vec<&'a SavedQuery> {
+    let all = filter.trim().is_empty() || matches(&connection.name, filter);
+    saved.iter().filter(|it| all || matches(&it.name, filter)).collect()
+}
+
 /// The lines, as the person opened them; `filter` keeps the connections whose
-/// name, kind or host has every word, and the tables that do.
+/// name, kind or host has every word, and the tables and saved queries that
+/// do. `saved`: each connection's saved queries, in the order shown.
 pub fn lines(
     connections: &[Connection],
     sessions: &HashMap<String, Seen<'_>>,
+    saved: &HashMap<String, Vec<SavedQuery>>,
     open: &HashSet<Node>,
     folded: &HashSet<String>,
     filter: &str,
@@ -100,12 +120,16 @@ pub fn lines(
             .into_iter()
             .filter(|it| {
                 let words = format!("{} {} {}", it.name, it.kind.title(), it.host);
-                filter.trim().is_empty() || matches(&words, filter) || {
-                    // A table that has the words keeps its connection.
-                    sessions.get(&it.id).is_some_and(|seen| {
-                        seen.tables.values().flatten().any(|table| matches(&table.name, filter))
-                    })
-                }
+                let queries = saved.get(&it.id).map(Vec::as_slice).unwrap_or_default();
+                filter.trim().is_empty()
+                    || matches(&words, filter)
+                    || queries.iter().any(|query| matches(&query.name, filter))
+                    || {
+                        // A table that has the words keeps its connection.
+                        sessions.get(&it.id).is_some_and(|seen| {
+                            seen.tables.values().flatten().any(|table| matches(&table.name, filter))
+                        })
+                    }
             })
             .collect();
         if shown.is_empty() {
@@ -128,7 +152,8 @@ pub fn lines(
             depth = 1;
         }
         for connection in shown {
-            connection_lines(connection, depth, sessions, open, filter, &mut lines);
+            let queries = saved.get(&connection.id).map(Vec::as_slice).unwrap_or_default();
+            connection_lines(connection, depth, sessions, queries, open, filter, &mut lines);
         }
     }
     lines
@@ -138,6 +163,7 @@ fn connection_lines(
     connection: &Connection,
     depth: usize,
     sessions: &HashMap<String, Seen<'_>>,
+    saved: &[SavedQuery],
     open: &HashSet<Node>,
     filter: &str,
     lines: &mut Vec<Line>,
@@ -164,6 +190,31 @@ fn connection_lines(
     });
     if !is_open {
         return;
+    }
+    let queries = shown_saved(connection, saved, filter);
+    if !queries.is_empty() {
+        let node = Node::Saved(id.clone());
+        let is_open = open.contains(&node) || !filter.trim().is_empty();
+        lines.push(Line {
+            node,
+            depth: depth + 1,
+            words: "Saved Queries".into(),
+            detail: queries.len().to_string(),
+            is_open: Some(is_open),
+            is_problem: false,
+        });
+        if is_open {
+            for query in queries {
+                lines.push(Line {
+                    node: Node::Query(id.clone(), query.id.clone()),
+                    depth: depth + 2,
+                    words: query.name.clone(),
+                    detail: query.text.lines().next().unwrap_or_default().to_owned(),
+                    is_open: None,
+                    is_problem: false,
+                });
+            }
+        }
     }
     let said = |words: String, is_problem: bool| Line {
         node: Node::Said(id.clone(), words.clone()),
@@ -294,7 +345,7 @@ mod tests {
             Node::Schema("1".into(), "public".into()),
         ]);
         let words = |filter: &str| -> Vec<String> {
-            lines(&all, &sessions, &open, &HashSet::new(), filter)
+            lines(&all, &sessions, &HashMap::new(), &open, &HashSet::new(), filter)
                 .into_iter()
                 .map(|it| it.words)
                 .collect()
@@ -308,8 +359,36 @@ mod tests {
     fn a_folded_group_hides_its_connections() {
         let all = [connection("1", "a", "Work", false)];
         let folded = HashSet::from(["Work".to_owned()]);
-        let made = lines(&all, &HashMap::new(), &HashSet::new(), &folded, "");
+        let made = lines(&all, &HashMap::new(), &HashMap::new(), &HashSet::new(), &folded, "");
         assert_eq!(made.len(), 1);
         assert_eq!(made[0].is_open, Some(false));
+    }
+
+    #[test]
+    fn a_connections_saved_queries_are_under_it_and_found_by_name() {
+        let all = [connection("1", "Shop", "", false), connection("2", "Cache", "", false)];
+        let query = |id: &str, name: &str| SavedQuery {
+            id: id.into(),
+            connection: "1".into(),
+            name: name.into(),
+            text: "SELECT 1".into(),
+            date: 0.0,
+        };
+        let saved =
+            HashMap::from([("1".to_owned(), vec![query("a", "Late orders"), query("b", "Users")])]);
+        let open = HashSet::from([Node::Connection("1".into()), Node::Saved("1".into())]);
+        let words = |filter: &str| -> Vec<String> {
+            lines(&all, &HashMap::new(), &saved, &open, &HashSet::new(), filter)
+                .into_iter()
+                .map(|it| it.words)
+                .collect()
+        };
+        assert_eq!(words(""), ["Shop", "Saved Queries", "Late orders", "Users", "Cache"]);
+        assert_eq!(words("late"), ["Shop", "Saved Queries", "Late orders"], "its query keeps it");
+        assert_eq!(
+            words("shop"),
+            ["Shop", "Saved Queries", "Late orders", "Users"],
+            "all: its name"
+        );
     }
 }

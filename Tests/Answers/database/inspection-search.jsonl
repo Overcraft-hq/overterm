@@ -1,0 +1,40 @@
+{"answer":[0,1,2,3,4],"input":{"columns":"all","text":""}}
+{"answer":[0,1,2,3,4],"input":{"columns":"second","text":""}}
+{"answer":[0,1,2,3,4],"input":{"columns":"third and first","text":""}}
+{"answer":[0,1,2,3,4],"input":{"columns":"past the end","text":""}}
+{"answer":[0,2],"input":{"columns":"all","text":"ADA"}}
+{"answer":[0,2],"input":{"columns":"second","text":"ADA"}}
+{"answer":[],"input":{"columns":"third and first","text":"ADA"}}
+{"answer":[],"input":{"columns":"past the end","text":"ADA"}}
+{"answer":[2],"input":{"columns":"all","text":"ada admin"}}
+{"answer":[],"input":{"columns":"second","text":"ada admin"}}
+{"answer":[],"input":{"columns":"third and first","text":"ada admin"}}
+{"answer":[],"input":{"columns":"past the end","text":"ada admin"}}
+{"answer":[],"input":{"columns":"all","text":"nobody"}}
+{"answer":[],"input":{"columns":"second","text":"nobody"}}
+{"answer":[],"input":{"columns":"third and first","text":"nobody"}}
+{"answer":[],"input":{"columns":"past the end","text":"nobody"}}
+{"answer":[1],"input":{"columns":"all","text":"  grace  "}}
+{"answer":[1],"input":{"columns":"second","text":"  grace  "}}
+{"answer":[],"input":{"columns":"third and first","text":"  grace  "}}
+{"answer":[],"input":{"columns":"past the end","text":"  grace  "}}
+{"answer":[3],"input":{"columns":"all","text":"çağla"}}
+{"answer":[3],"input":{"columns":"second","text":"çağla"}}
+{"answer":[],"input":{"columns":"third and first","text":"çağla"}}
+{"answer":[],"input":{"columns":"past the end","text":"çağla"}}
+{"answer":[3],"input":{"columns":"all","text":"ÇAĞLA"}}
+{"answer":[3],"input":{"columns":"second","text":"ÇAĞLA"}}
+{"answer":[],"input":{"columns":"third and first","text":"ÇAĞLA"}}
+{"answer":[],"input":{"columns":"past the end","text":"ÇAĞLA"}}
+{"answer":[],"input":{"columns":"all","text":"istanbul"}}
+{"answer":[],"input":{"columns":"second","text":"istanbul"}}
+{"answer":[],"input":{"columns":"third and first","text":"istanbul"}}
+{"answer":[],"input":{"columns":"past the end","text":"istanbul"}}
+{"answer":[4],"input":{"columns":"all","text":"9.5"}}
+{"answer":[4],"input":{"columns":"second","text":"9.5"}}
+{"answer":[],"input":{"columns":"third and first","text":"9.5"}}
+{"answer":[],"input":{"columns":"past the end","text":"9.5"}}
+{"answer":[],"input":{"columns":"all","text":"null"}}
+{"answer":[],"input":{"columns":"second","text":"null"}}
+{"answer":[],"input":{"columns":"third and first","text":"null"}}
+{"answer":[],"input":{"columns":"past the end","text":"null"}}

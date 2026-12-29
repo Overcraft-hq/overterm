@@ -789,8 +789,13 @@ package final class DatabaseModel: ObservableObject {
     /// A connection's history, newest first, its statement or its error
     /// matching `search` — every word, case ignored. Pure over `history`.
     package func history(for connection: UUID, matching search: String = "", who: HistoryWho = .all) -> [HistoryItem] {
+        Self.history(history, for: connection, matching: search, who: who)
+    }
+
+    /// `items`' of a connection matching `search` and `who`. Pure.
+    package static func history(_ items: [HistoryItem], for connection: UUID, matching search: String, who: HistoryWho) -> [HistoryItem] {
         let words = search.split(whereSeparator: \.isWhitespace).map(String.init)
-        return history.filter { item in
+        return items.filter { item in
             item.connection == connection && who.includes(item)
                 && words.allSatisfy { word in
                     item.sql.localizedCaseInsensitiveContains(word) || item.error?.localizedCaseInsensitiveContains(word) == true

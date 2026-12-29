@@ -1,0 +1,17 @@
+{"answer":null,"input":{"summary":"none"}}
+{"answer":"1 row selected","input":{"summary":"one"}}
+{"answer":"3 rows selected · total: Σ 29.5 · mean 14.75","input":{"summary":"numbers"}}
+{"answer":"3 rows selected","input":{"summary":"text"}}
+{"answer":"2 rows selected","input":{"summary":"no column"}}
+{"answer":"2 rows selected · total: Σ 1009.5 · mean 504.75","input":{"summary":"exponent"}}
+{"answer":"2 rows selected","input":{"summary":"a word among them"}}
+{"answer":"2 rows selected","input":{"summary":"past the end"}}
+{"answer":"2 rows selected · note: Σ -2.15 · mean -1.075","input":{"summary":"notes"}}
+{"answer":"1234567","input":{"number":1234567}}
+{"answer":"0.3333","input":{"number":0.33333333333333331}}
+{"answer":"-2.5","input":{"number":-2.5}}
+{"answer":"0.3","input":{"number":0.30000000000000004}}
+{"answer":"1000000000000000","input":{"number":1000000000000000}}
+{"answer":"10000000000000000","input":{"number":10000000000000000}}
+{"answer":"-0","input":{"number":-4.0000000000000003e-05}}
+{"answer":"100.1","input":{"number":100.09999999999999}}
