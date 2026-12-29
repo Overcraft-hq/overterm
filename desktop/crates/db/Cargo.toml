@@ -13,6 +13,7 @@ gpui.workspace = true
 jiff.workspace = true
 overterm-chart = { path = "../../../core/crates/chart" }
 overterm-chart-view = { path = "../chart-view" }
+overterm-bridge = { path = "../../../core/crates/bridge" }
 overterm-database = { path = "../../../core/crates/database" }
 overterm-database-drivers = { path = "../../../core/crates/database-drivers" }
 overterm-database-http = { path = "../../../core/crates/database-http" }
@@ -26,6 +27,7 @@ overterm-logs = { path = "../../../core/crates/logs" }
 overterm-net = { path = "../../../core/crates/net" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-resource-list = { path = "../resource-list" }
+overterm-settings = { path = "../../../core/crates/settings" }
 overterm-syntax = { path = "../../../core/crates/syntax" }
 overterm-window = { path = "../window" }
 serde_json.workspace = true

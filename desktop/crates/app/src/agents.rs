@@ -80,6 +80,7 @@ struct Set {
     /// What an agent's browser goes by.
     browser: overterm_browser_column::AgentWishes,
     docker: overterm_docker_page::AgentWishes,
+    databases: overterm_database_page::AgentWishes,
     notes: overterm_notes_view::AgentWishes,
     simulator: overterm_simulator_view::AgentWishes,
     /// Off only by the person's own word for it.
@@ -123,6 +124,11 @@ impl Set {
                 writes: is_on("docker.enabled")
                     && is_on("docker.agentAccess")
                     && is_on("docker.agentWrites"),
+            },
+            databases: overterm_database_page::AgentWishes {
+                is_on: is_on("database.enabled") && is_on("database.agentAccess"),
+                writes: is_on("database.agentWrites"),
+                writes_on_production: is_on("database.agentWritesOnProduction"),
             },
             notes: overterm_notes_view::AgentWishes {
                 is_on: is_on("notes.enabled") && is_on("notes.agentAccess"),
@@ -234,12 +240,14 @@ pub struct Given<'a> {
     pub clusters: Asker,
     pub docker: &'a Entity<overterm_docker_page::Docker>,
     pub reserved: &'a crate::tasks::Reserved,
+    pub databases: &'a Entity<overterm_database_page::Databases>,
 }
 
 /// What the tools ask of the windows' side.
 struct Asks {
     browsing: UnboundedSender<overterm_browser_column::Asked>,
     docker: overterm_docker_page::ForAgents,
+    databases: overterm_database_page::ForAgents,
     /// None where no drawing can be made.
     drawer: Option<overterm_notes_view::Drawer>,
 }
@@ -253,7 +261,7 @@ fn features(
     cx: &App,
 ) -> Vec<Feature> {
     let (coordination, set, browser) = (known.clone(), known.clone(), known.clone());
-    let (docking, panes) = (known.clone(), known.clone());
+    let (docking, panes, databasing) = (known.clone(), known.clone(), known.clone());
     let checkout: overterm_docker_page::Checkout =
         Arc::new(move |pane| overterm_terraform_agents::Host::checkout(&*panes, pane));
     let platform = &launch.platform;
@@ -270,6 +278,7 @@ fn features(
         overterm_browser_column::feature(asks.browsing, move || browser.set().browser.clone()),
         overterm_docker_page::agent_feature(asks.docker, move || docking.set().docker, checkout),
         clusters::feature(known, launch, given.clusters.clone()),
+        overterm_database_page::agent_feature(asks.databases, move || databasing.set().databases),
         notes(known, launch, asks.drawer),
         computer::activity(known, given.activity, given.reserved, platform, cx),
         computer::disk(known, disk, given.activity.sampler(cx), platform),
@@ -415,7 +424,8 @@ impl Agents {
         let home = launch.platform.folders().path(Folder::Home).to_owned();
         let opens: overterm_notes_view::OpensInFront = std::rc::Rc::new(crate::host::open_in_front);
         let drawer = overterm_notes_view::Drawer::new(opens, cx);
-        let asks = Asks { browsing, docker: docker(given.docker, home, cx), drawer };
+        let databases = overterm_database_page::ForAgents::new(given.databases, cx);
+        let asks = Asks { browsing, docker: docker(given.docker, home, cx), databases, drawer };
         let folder = own_folder(platform).map_err(|error| error.to_string());
         let starts = Arc::new(Starts::new(folder.clone().ok(), &known, launch));
         let production = starts.may_be_production();
