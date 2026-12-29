@@ -293,9 +293,9 @@ fn a_list_that_is_refused_is_said_while_others_show(cx: &mut TestAppContext) {
     stage.until("its pods", |it| it.rail(|it| it.lines.pods.len() == 2));
     // The one that fails stands first.
     assert_eq!(stage.rail(|it| it.lines.pods[0].name.clone()), "desk-2b1");
-    stage.until("it is said", |it| it.rail(|it| !it.lines.problems.is_empty()));
-    let said = stage.rail(|it| it.lines.problems[0].clone());
-    assert!(said.starts_with("Deployments can't be listed: "), "{said}");
+    // Not the only one: the server knows no StatefulSets, and may say so before.
+    let is_it = |it: &String| it.starts_with("Deployments can't be listed: ");
+    stage.until("it is said", |it| it.rail(|it| it.lines.problems.iter().any(is_it)));
     assert!(stage.cx.debug_bounds("try again").is_some());
 }
 

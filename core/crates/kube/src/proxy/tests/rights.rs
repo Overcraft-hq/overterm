@@ -201,7 +201,10 @@ fn the_folder_and_a_socket_in_it_have_three_on_their_list_and_no_more() {
     assert!(whom.len() == 3 && ["SY", "BA"].iter().all(|it| whom.iter().any(|who| who == it)));
     let mut theirs = Vec::new();
     for [kind, flags, rights, who] in entries(&of_socket) {
-        assert_eq!((&*kind, &*flags, &*rights), ("A", "ID", "FA"), "{of_socket}");
+        // One Windows says of such a socket that these came from its folder, another copies
+        // them without a word of it.
+        assert!(matches!(&*flags, "ID" | ""), "{of_socket}");
+        assert_eq!((&*kind, &*rights), ("A", "FA"), "{of_socket}");
         theirs.push(who);
     }
     theirs.sort();
