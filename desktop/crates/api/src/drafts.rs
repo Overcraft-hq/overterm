@@ -21,6 +21,11 @@ impl Apis {
         self.platform.folders().path(Folder::Support).join("api-drafts")
     }
 
+    /// My Requests: Overterm's folder, an isolated run's own.
+    pub fn personal_root(&self) -> PathBuf {
+        self.platform.folders().path(Folder::Support).join("api/My Requests")
+    }
+
     pub fn is_draft(&self, path: &Path) -> bool {
         self.drafts.contains_key(path)
     }
