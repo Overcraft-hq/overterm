@@ -116,11 +116,17 @@ impl Terminal {
     /// marks alone: a shell that makes none is never said to wait, and one that was left
     /// without a mark, for another program, still is.
     pub fn is_at_empty_prompt(&mut self) -> bool {
+        self.has_typed_line() == Some(false)
+    }
+
+    /// Whether something is typed at the prompt that the shell waits at. None where it waits
+    /// at none, by the same marks.
+    pub fn has_typed_line(&mut self) -> Option<bool> {
         // Typing begins once the whole prompt is there.
         if !self.state().typing || self.modes().alternate_screen || !self.is_at_prompt() {
-            return false;
+            return None;
         }
-        let Some(first) = self.prompt_row() else { return false };
+        let first = self.prompt_row()?;
         // Below the cursor too, which may have been moved up in what is typed.
         let end = u32::try_from(self.scroll_position().total).unwrap_or(u32::MAX);
         let (cursor, cols) = (self.cursor(), self.columns());
@@ -130,7 +136,7 @@ impl Terminal {
             let is_before = (at.row, at.col) < (cursor.row, cursor.col);
             self.is_typed(at) && (is_before || self.cell(at).is_some_and(|it| !is_blank(it)))
         };
-        !(first..end).any(|row| (0..cols).any(|col| is_there(Point::new(col, row))))
+        Some((first..end).any(|row| (0..cols).any(|col| is_there(Point::new(col, row)))))
     }
 
     /// The first row of the prompt the cursor is at.

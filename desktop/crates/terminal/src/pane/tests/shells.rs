@@ -341,6 +341,12 @@ fn a_line_of_any_length_arrives_once_the_shell_waits_for_one(cx: &mut TestAppCon
     }
 }
 
+/// It reads its files until `go` is there, and what was typed only once `on` is.
+const HELD: &str = "zmodload zsh/zselect\n\
+                    held() { while [[ ! -e ~/$1 ]]; do zselect -t 2; done }\n\
+                    zle-line-init() { held on }\nzle -N zle-line-init\n\
+                    echo reads; held go\n";
+
 /// What is put in then is the shell's alone.
 #[gpui::test]
 fn a_real_shell_is_free_at_its_empty_prompt_and_only_there(cx: &mut TestAppContext) {
@@ -369,4 +375,32 @@ fn a_real_shell_is_free_at_its_empty_prompt_and_only_there(cx: &mut TestAppConte
         let asks = |pane: &TerminalPane| pane.text().trim_end().ends_with("\n?");
         until(&pane, cx, |pane| asks(pane) && free(pane) == (true, false));
     }
+}
+
+/// What was typed before there was a prompt, and comes behind it a while later: a shell's
+/// own files may do something in between.
+#[gpui::test]
+fn a_prompt_isnt_surely_free_before_what_was_typed_is_read(cx: &mut TestAppContext) {
+    let Some((shell, file)) = shells().into_iter().find(|it| it.0.ends_with("zsh")) else {
+        return;
+    };
+    let files = [(file, &*format!("{PROMPT}{HELD}"))];
+    let (pane, cx) = open_shell_in(Some(shell), &files, TerminalSettings::default(), cx);
+    let free = |pane: &TerminalPane| (pane.is_free(), pane.is_surely_free());
+    until(&pane, cx, |pane| pane.text().contains("reads"));
+    let goes = home(&pane, cx).join("go");
+    let on = home(&pane, cx).join("on");
+    pane.update(cx, |pane, cx| pane.type_text("ls", cx));
+    std::fs::write(goes, "").unwrap();
+    until(&pane, cx, |pane| free(pane).0);
+    assert_eq!(pane.update(cx, |pane, _| free(pane)), (true, false), "it isn't read yet");
+    std::fs::write(on, "").unwrap();
+    until(&pane, cx, |pane| free(pane) == (false, false));
+    pane.update(cx, |pane, cx| pane.press(Key::U, Modifiers::CONTROL, cx));
+    until(&pane, cx, |pane| free(pane) == (true, true));
+    run(&pane, "cat", cx);
+    until(&pane, cx, |pane| !pane.is_shells()());
+    assert_eq!(pane.update(cx, |pane, _| free(pane)), (false, false));
+    pane.update(cx, |pane, cx| pane.press(Key::D, Modifiers::CONTROL, cx));
+    until(&pane, cx, |pane| free(pane) == (true, true));
 }

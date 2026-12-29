@@ -924,7 +924,7 @@ async fn types(
 /// Takes back what stands in the shell's line, and says how often it was typed into by then.
 async fn clears(pane: &WeakEntity<TerminalPane>, limit: Instant, cx: &mut AsyncApp) -> Option<u64> {
     let pressed = pane.update(cx, |it, cx| {
-        let printed = (!it.is_free()).then(|| it.prints());
+        let printed = (!it.is_surely_free()).then(|| it.prints());
         if printed.is_some() {
             it.press(Key::C, Modifiers::CONTROL, cx);
         }
@@ -933,12 +933,18 @@ async fn clears(pane: &WeakEntity<TerminalPane>, limit: Instant, cx: &mut AsyncA
     let (printed, typed) = pressed.ok()?;
     let Some(printed) = printed else { return Some(typed) };
     // Its next prompt. Until that is there it still says that it waits.
+    let mut before = None;
     while Instant::now() < limit {
-        let is_there = pane.read_with(cx, |it, _| match it.marks_prompts() {
-            true => it.is_free(),
-            false => it.prints() != printed,
+        let look = pane.read_with(cx, |it, _| {
+            let is_there = match it.marks_prompts() {
+                true => it.is_surely_free(),
+                false => it.prints() != printed,
+            };
+            (is_there, it.prints())
         });
-        if is_there.ok()? {
+        let look = look.ok()?;
+        // Between two looks a shell says all there is to its prompt.
+        if before.replace(look) == Some(look) && look.0 {
             break;
         }
         cx.background_executor().timer(MOMENT).await;

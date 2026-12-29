@@ -167,9 +167,13 @@ async fn tells(
     cx: &mut AsyncApp,
 ) -> Option<Result<(), String>> {
     let begun = Instant::now();
+    let mut before = None;
     loop {
-        let look = terminal.read_with(cx, |it, _| (it.typed_into(), it.is_free())).ok()?;
-        if look.0 == typed || look.1 {
+        let look = |it: &TerminalPane| (it.typed_into(), it.is_surely_free(), it.prints());
+        let look = terminal.read_with(cx, |it, _| look(it)).ok()?;
+        // Between two looks a shell says all there is to its prompt.
+        let is_quiet = before.replace(look) == Some(look);
+        if look.0 == typed || (look.1 && is_quiet) {
             let Err(why) = types(terminal, line, true, cx).await? else { return Some(Ok(())) };
             let now = terminal.read_with(cx, |it, _| it.typed_into()).ok()?;
             if now == look.0 || begun.elapsed() > PATIENCE {
