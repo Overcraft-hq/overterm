@@ -423,7 +423,10 @@ fn apis(
     settings: &Entity<Settings>,
     cx: &mut App,
 ) -> Entity<overterm_api_page::Apis> {
-    let ground = overterm_api_page::Ground { platform: launch.platform.clone() };
+    let ground = overterm_api_page::Ground {
+        platform: launch.platform.clone(),
+        processes: launch.processes.clone(),
+    };
     let apis = overterm_api_page::Apis::new(ground, cx);
     let wishes = settings.read(cx).apis();
     apis.update(cx, |it, cx| it.set(wishes, cx));

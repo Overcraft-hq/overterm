@@ -27,6 +27,8 @@ use crate::send::{self, Around, Left};
 #[derive(Clone)]
 pub struct Ground {
     pub platform: Platform,
+    /// What runs protoc for a gRPC request's .proto files.
+    pub processes: overterm_platform::process::Processes,
 }
 
 /// What Settings ▸ API Client says.
@@ -84,6 +86,10 @@ pub struct Apis {
     /// request is open.
     pub sockets: HashMap<PathBuf, crate::socket::Session>,
     _sockets: HashMap<PathBuf, Task<()>>,
+    /// gRPC: the servers' methods read, each request's call.
+    pub(crate) rpc: crate::rpc::Rpc,
+    /// What runs protoc; none in a test that doesn't give one.
+    pub(crate) runner: Option<overterm_platform::process::Runner>,
     /// GraphQL servers' schemas, by the URL they were read from.
     pub schemas: HashMap<String, crate::graphql::Known>,
     _schemas: HashMap<String, Task<()>>,
@@ -127,7 +133,10 @@ pub struct Ask {
 impl Apis {
     pub fn new(ground: Ground, cx: &mut App) -> Entity<Self> {
         let secrets = ground.platform.secrets();
-        Self::over(ground.platform, secrets, cx)
+        let apis = Self::over(ground.platform, secrets, cx);
+        let runner = overterm_platform::process::Runner::new(&ground.processes, 1);
+        apis.update(cx, |it, _| it.runner = Some(runner));
+        apis
     }
 
     /// Over a store of secrets made elsewhere: a test's, in memory.
@@ -150,6 +159,8 @@ impl Apis {
             sending: HashMap::new(),
             streaming: HashMap::new(),
             sockets: HashMap::new(),
+            rpc: crate::rpc::Rpc::default(),
+            runner: None,
             _sockets: HashMap::new(),
             sends: 0,
             cannot: None,
@@ -340,7 +351,7 @@ impl Apis {
         cx.notify();
     }
 
-    fn net(&mut self) -> Result<Net, String> {
+    pub(crate) fn network(&mut self) -> Result<Net, String> {
         if let Some(net) = &self.net {
             return Ok(net.clone());
         }
@@ -353,7 +364,7 @@ impl Apis {
         if let Some(client) = self.clients.get(root) {
             return Ok(client.clone());
         }
-        let client = Arc::new(Client::new(self.net()?));
+        let client = Arc::new(Client::new(self.network()?));
         self.clients.insert(root.to_owned(), client.clone());
         Ok(client)
     }
@@ -484,7 +495,7 @@ impl Apis {
         let root = ask.collection.as_ref().map(|it| it.root.clone()).unwrap_or_default();
         let agent = self.client(&root).map(|it| it.user_agent.clone()).unwrap_or_default();
         let plan = self.websocket_plan(ask);
-        let net = self.net();
+        let net = self.network();
         let session = self.sockets.entry(ask.path.clone()).or_default();
         let (plan, net) = match (plan, net) {
             (Ok(plan), Ok(net)) => (plan, net),
