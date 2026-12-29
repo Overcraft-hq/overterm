@@ -14,6 +14,7 @@ mod form;
 mod reach;
 pub mod reading;
 mod rows;
+mod runs;
 mod view;
 
 use std::path::PathBuf;
@@ -505,6 +506,7 @@ impl Rail {
             pods.follow.read(|it| lines.pods(it, &looks.binding));
         }
         self.lines = lines;
+        self.ask_what_runs(cx);
         self.look_across(cx);
         self.ask(cx);
         self.make(cx);
@@ -692,6 +694,7 @@ impl Rail {
                 if this.round == round {
                     this.deploys = made;
                     this.reach(cx);
+                    this.ask_what_runs(cx);
                     cx.notify();
                 }
                 this.make_on(cx);

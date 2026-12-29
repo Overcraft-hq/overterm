@@ -3,7 +3,7 @@
 //! long as nothing that git reads is another.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
@@ -14,7 +14,8 @@ use overterm_kube_gitops::checkout::deploys::Line;
 use overterm_kube_gitops::reach::{Answer, Asks, Stands, answer};
 
 use super::Rail;
-use super::reading::ask;
+use super::reading::{Place, ask};
+use super::runs::Runs;
 
 /// So many are held against the checkout, those that own what is bound first: each is some
 /// runs of git, and a repository may be a thousand Applications'.
@@ -25,7 +26,7 @@ const SHORT: usize = 4 << 10;
 
 /// Shows a review of a checkout.
 pub type Reviews = Rc<dyn Fn(PathBuf, Source, &mut Window, &mut App)>;
-type Known = Arc<Mutex<HashMap<Vec<String>, Result<String, String>>>>;
+pub(super) type Known = Arc<Mutex<HashMap<Vec<String>, Result<String, String>>>>;
 
 /// What kind of line it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,7 +44,8 @@ pub struct Reaches {
     /// else, and it stays until another is there.
     answers: HashMap<String, (Option<Asks>, Answer)>,
     /// What git said since: most of the questions have the same branch in them.
-    known: Known,
+    pub(super) known: Known,
+    pub runs: Runs,
     asking: Option<Task<()>>,
     looking: Option<Task<()>>,
     /// How often git was asked.
@@ -59,20 +61,50 @@ impl Reaches {
     /// Nobody looks. What is known stays.
     pub fn rest(&mut self) {
         (self.asking, self.looking) = (None, None);
+        if self.runs.asking.take().is_some() {
+            self.runs.of = None;
+        }
+    }
+}
+
+/// Asks the checkout's git, and what it printed only once.
+pub(super) fn asker<'a>(
+    git: &'a Git,
+    root: &'a Path,
+    known: &'a Known,
+) -> impl Fn(Vec<String>) -> Result<String, String> + 'a {
+    move |words| {
+        if let Some(it) = known.lock().unwrap().get(&words) {
+            return it.clone();
+        }
+        let said = ask(git, root, words.clone());
+        let (Ok(text) | Err(text)) = &said;
+        if text.len() <= SHORT {
+            known.lock().unwrap().insert(words, said.clone());
+        }
+        said
     }
 }
 
 impl Rail {
-    /// Asks for the next that isn't known.
-    pub(super) fn reach(&mut self, cx: &mut Cx<Self>) {
-        let Some(place) = self.checkout().cloned() else { return };
-        let Some(stands) = place.stands.clone().filter(|_| self.is_shown) else { return };
+    /// The checkout and what it is at, while somebody looks. What was said of it when it was
+    /// at something else is to be asked again.
+    pub(super) fn stands_now(&mut self) -> Option<(Arc<Place>, Stands)> {
+        let place = self.checkout().cloned()?;
+        let stands = place.stands.clone().filter(|_| self.is_shown)?;
         if self.reaches.stands.as_ref() != Some(&stands) {
             self.reaches.asking = None;
             self.reaches.known = Known::default();
             self.reaches.stands = Some(stands.clone());
             self.reaches.answers.values_mut().for_each(|it| it.0 = None);
+            (self.reaches.runs.asking, self.reaches.runs.of) = (None, None);
         }
+        Some((place, stands))
+    }
+
+    /// Asks for the next that isn't known.
+    pub(super) fn reach(&mut self, cx: &mut Cx<Self>) {
+        let Some((place, stands)) = self.stands_now() else { return };
         if self.reaches.asking.is_some() {
             return;
         }
@@ -95,17 +127,7 @@ impl Rail {
         let answered = cx.background_spawn(async move {
             let git = Git::new(&processes, &platform.environment())?;
             let root = &place.checkout.root;
-            let run = |words: Vec<String>| {
-                if let Some(it) = known.lock().unwrap().get(&words) {
-                    return it.clone();
-                }
-                let said = ask(&git, root, words.clone());
-                let (Ok(text) | Err(text)) = &said;
-                if text.len() <= SHORT {
-                    known.lock().unwrap().insert(words, said.clone());
-                }
-                said
-            };
+            let run = asker(&git, root, &known);
             Some(answer(&of, &stands, root, &run))
         });
         self.reaches.asking = Some(cx.spawn(async move |this, cx| {

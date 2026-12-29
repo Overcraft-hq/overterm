@@ -19,6 +19,8 @@ pub struct Line {
     /// `2/2`, what is wrong in a word, and the image's tag.
     pub said: String,
     pub tone: Option<Tone>,
+    /// A workload's, as they are written.
+    pub images: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -77,6 +79,7 @@ fn workload(kind: &Kind, row: Listed) -> Line {
         name: row.id().name.to_owned(),
         said: parts.into_iter().flatten().collect::<Vec<_>>().join(" · "),
         tone,
+        images: images.split(',').map(|it| it.trim().to_owned()).collect(),
     }
 }
 
@@ -92,6 +95,7 @@ fn pod(row: Listed) -> Line {
         name: row.id().name.to_owned(),
         said: parts.into_iter().flatten().collect::<Vec<_>>().join(" · "),
         tone: row.tone(),
+        images: Vec::new(),
     }
 }
 

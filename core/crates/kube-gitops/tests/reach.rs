@@ -11,6 +11,7 @@ use std::process::Command;
 
 use common::{application, flux, ready, with};
 use overterm_kube_gitops::checkout::{Checkout, Remote, Why, found};
+use overterm_kube_gitops::deployed::{self, Tagged};
 use overterm_kube_gitops::git::Commit;
 use overterm_kube_gitops::ladder::Peers;
 use overterm_kube_gitops::object::{Object, Role};
@@ -407,4 +408,65 @@ fn git_is_only_read() {
         ["diff", "for-each-ref", "merge-base", "rev-list", "rev-parse", "symbolic-ref"]
     );
     assert!(Path::new(&shop.root).join(".git").is_dir());
+}
+
+#[test]
+fn which_commit_runs_is_told_by_an_images_tag() {
+    let (shop, [first, second, own]) = Shop::new();
+    let run = |words: Vec<String>| shop.run(&words.iter().map(String::as_str).collect::<Vec<_>>());
+    let stands = Stands::read(&run).unwrap();
+    let mut checkout = Checkout {
+        root: shop.root.clone(),
+        remotes: vec![Remote {
+            name: "origin".into(),
+            repository: Repository::of(SHOP).unwrap(),
+            default_branch: Some("main".into()),
+        }],
+        branch: Some("fix/orders".into()),
+    };
+    let says = |images: &[&str], checkout: &Checkout| {
+        let images: Vec<Tagged> = images.iter().filter_map(|it| Tagged::of("web", it)).collect();
+        deployed::answer(&images, checkout, &stands, &run)
+    };
+    let image = |tag: &str| format!("registry.acme.example:5000/acme/web:{tag}");
+    let short = &first[..7];
+
+    let it = says(&[&image(&format!("main-{short}"))], &checkout);
+    assert_eq!(
+        it.words,
+        format!("deployed {short}, 1 commit behind origin/main; this branch is 1 commit ahead")
+    );
+    assert_eq!(it.source.unwrap(), format!("from the image's tag (web: …/web:main-{short})"));
+    assert_eq!(it.differs_from.unwrap().to_string(), first);
+    assert!(it.is_of_last_fetch);
+
+    let it = says(&[&image(&second)], &checkout);
+    let words = format!(
+        "deployed {}, up to date with origin/main; this branch is 1 commit ahead; it has 1 \
+         commit this branch doesn't",
+        &second[..7]
+    );
+    assert_eq!(it.words, words);
+
+    let it = says(&[&image(&own)], &checkout);
+    assert!(it.words.ends_with("; this branch is at it"), "{}", it.words);
+    assert_eq!(it.differs_from, None);
+
+    // One that the checkout has is said before one that it hasn't.
+    let elsewhere = image(ELSEWHERE);
+    let it = says(&[&elsewhere], &checkout);
+    assert_eq!(it.words, "commit 0123456 is not in this checkout");
+    assert!(says(&[&elsewhere, &image(&first)], &checkout).words.starts_with("deployed"));
+
+    // The number of a build is no commit, unless there is one.
+    for images in [&["web:20261105", "web:1.4.2", "web"][..], &[]] {
+        let it = says(images, &checkout);
+        assert_eq!(it.words, "no commit found in the images' tags");
+        assert_eq!(it.source, None);
+    }
+
+    // Without a remote's own word for it, the branch that is here.
+    checkout.remotes[0].default_branch = None;
+    let it = says(&[&image(&first)], &checkout);
+    assert!(it.words.contains(", 1 commit behind main;"), "{}", it.words);
 }

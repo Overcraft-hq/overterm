@@ -4285,9 +4285,18 @@ their pods in one namespace of one context, and what deploys them.
     checkout again. An edit of a kustomization that isn't committed waits for that.
   - *Not as in Swift*: a branch that nobody here knows (no `origin/HEAD`) isn't taken for
     `main`; an OCI tag isn't looked for as a branch; no more than 50 objects are held against a
-    checkout; Follow, and the commits handed to an agent, aren't here yet.
-- **It changes nothing in a cluster.** Swift's verbs of the panel, its line on the commit that
-  an image was built from, and Run Locally aren't here yet.
+    checkout; an object isn't followed until it has applied this branch, and no agent is handed
+    the commits.
+- **It changes nothing in a cluster.** Swift's verbs of the panel and Run Locally aren't here
+  yet.
+- **Which commit runs** (`overterm_kube_gitops::deployed`, `rail/runs.rs`) is told by the tags of
+  the bound workloads' images: the whole tag or its last part, where that is a commit of the
+  checkout. It is held against the branch that the others come from and against what is checked
+  out, and Diff Deployed…Current reviews what is here and doesn't run. Digits alone count only
+  where the checkout has such a commit. Git is asked once for as long as neither the images nor
+  the checkout are others, and nothing is fetched. *Not as in Swift*: the remote's default branch
+  comes before a `main` that is only here; no registry is asked for an image's revision label,
+  nor a release for its chart's `appVersion`.
 
 ### What an agent may read (`overterm-kube-agents`)
 
