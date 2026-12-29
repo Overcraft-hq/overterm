@@ -217,3 +217,32 @@ fn a_tables_row_shows_its_rows_in_the_console(cx: &mut TestAppContext) {
     assert_eq!(text, "SELECT * FROM orders LIMIT 100;");
     assert_eq!(stage.rows(&console), [vec![Some("5".to_owned())]]);
 }
+
+#[gpui::test]
+fn only_kafkas_driver_follows_a_topic(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(vec![sqlite("1", "Shop", "shop.db")], cx);
+    let console = stage.console("1");
+    stage.run(&console, "SELECT 1;");
+    stage.ran(&console);
+    let followed = stage.cx.update(|window, cx| {
+        console.update(cx, |it, cx| {
+            let opened = it.session.read(cx).opened().unwrap();
+            let place: fn(&mut Console) -> Option<&mut crate::tail::Tail> = |it| it.tail.as_mut();
+            let topic =
+                ("orders".to_owned(), None, overterm_database::console::kafka::TailStart::Latest);
+            let theme = overterm_window::ChromeTheme::default();
+            crate::tail::Tail::begin(
+                &opened,
+                topic,
+                gpui::WeakEntity::new_invalid(),
+                theme,
+                window,
+                cx,
+                place,
+            )
+            .is_some()
+        })
+    });
+    assert!(!followed, "SQLite has no topics");
+    assert!(stage.cx.update(|_, cx| console.read(cx).tail.is_none()));
+}

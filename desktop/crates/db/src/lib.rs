@@ -15,6 +15,7 @@
 //! | `redis` | a Redis database's keys, SCANned a page at a time, a key read in the console |
 //! | `server` | a connection's Server page: its tabs, read only while shown |
 //! | `users` | a connection's users and grants, a change asked first, sent once |
+//! | `tail` | a Kafka topic followed as a log after TAIL, never as a consumer group |
 //! | `statements` | what the page writes (a table's rows) and asks before a run (pure) |
 //! | `sheet` | the form, over the window; its secrets kept in memory until Save |
 //! | `secret` | a password's field: dots, never copied out |
@@ -43,6 +44,7 @@ mod server;
 mod session;
 mod sheet;
 mod statements;
+mod tail;
 #[cfg(test)]
 mod tests;
 mod tree;

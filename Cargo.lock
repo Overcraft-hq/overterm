@@ -5666,6 +5666,8 @@ dependencies = [
  "overterm-database-redis",
  "overterm-editor",
  "overterm-field",
+ "overterm-log-pane",
+ "overterm-logs",
  "overterm-net",
  "overterm-platform",
  "overterm-resource-list",
