@@ -49,6 +49,8 @@ type Done = Result<Option<String>, No>;
 
 /// What a look at the disk needs of the page: all of it is another thread's by
 /// then.
+const ON_DOCKERS: &str = "Clean Up on the Docker Page…";
+
 #[derive(Clone)]
 struct Scene {
     home: PathBuf,
@@ -329,6 +331,14 @@ impl DiskPage {
         self.run(window, cx, async move |run| run.review(ticked, source).await);
     }
 
+    /// Docker's own goes by its page, which lists it and has the engine's guards.
+    fn clean_docker(&self, window: &Window, cx: &mut Context<Self>) {
+        let (hands, workspace) = (self.hands.clone(), self.window.clone());
+        window.defer(cx, move |window, cx| {
+            let _ = workspace.update(cx, |it, cx| hands.clean_docker(it, window, cx));
+        });
+    }
+
     /// What Clean does to each of the chosen tools' caches.
     pub(crate) fn clean(&mut self, window: &Window, cx: &mut Context<Self>) {
         if self.section != Section::Tools {
@@ -341,7 +351,7 @@ impl DiskPage {
             [one] => match &one.cache.clean {
                 Clean::Look(_) => self.look_in_downloads(cx),
                 Clean::Nothing(why) => self.refuse(why.clone(), cx),
-                Clean::Docker => self.refuse("Overterm has no Docker page here yet", cx),
+                Clean::Docker => self.clean_docker(window, cx),
                 Clean::Command { .. } | Clean::Trash(_) if let Some(why) = is_off => {
                     self.refuse(why, cx);
                 }
@@ -357,6 +367,9 @@ impl DiskPage {
                     self.run(window, cx, async move |run| run.move_one(row, paths).await);
                 }
             },
+            all if all.iter().all(|it| it.cache.clean == Clean::Docker) => {
+                self.clean_docker(window, cx);
+            }
             all => {
                 if let Some(why) = is_off {
                     return self.refuse(why, cx);
@@ -386,10 +399,7 @@ impl DiskPage {
             [one] => match (&one.cache.clean, one.next_command()) {
                 (Clean::Look(_), _) => return ("Look in Downloads".to_owned(), None),
                 (Clean::Nothing(why), _) => ("Clean".to_owned(), Some(why.clone())),
-                (Clean::Docker, _) => {
-                    let why = "Overterm has no Docker page here yet";
-                    ("Clean Up on the Docker Page…".to_owned(), Some(why.to_owned()))
-                }
+                (Clean::Docker, _) => return (ON_DOCKERS.to_owned(), None),
                 (Clean::Command { .. }, Some((_, true))) => {
                     ("Dry Run in a New Tab…".to_owned(), None)
                 }

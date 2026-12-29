@@ -5,7 +5,7 @@ nine Swift scenarios as they word it. This one says of each part how the Rust ap
 by reading both: a line for what is asked together, and the test that holds it. How the lists
 here are read: [README](README.md).
 
-Lines: there 32 · there otherwise 3 · missing 20 · not yet 1 · left out 0 · dropped 0
+Lines: there 32 · there otherwise 4 · missing 19 · not yet 1 · left out 0 · dropped 0
 
 | Here | Means |
 |---|---|
@@ -90,7 +90,7 @@ in the window uses it.
 | Checkouts | there | every known checkout, with and without a tab, by class; what removing it frees; groups; `is:idle`; one inside another counted once | `disk-page src/tests/lists.rs::a_repositorys_worktrees_are_listed_with_the_tabs_own`, `disk-page src/tests/lists.rs::it_is_filtered_sorted_and_grouped`, `disk src/checkouts/tests.rs::a_repositorys_checkouts_lie_together_and_what_they_free_is_never_a_sum` |
 |  | missing | `is:merged`, and which agent made a worktree | what isn't known is left out: `disk src/checkout.rs::where_it_is_open_and_whose_it_is` has the place for it |
 | Tools | there | the caches and what cleans each; several cleaned with one question; pnpm's older stores apart; the simulators | `disk-page src/tests/lists.rs::tools_say_what_their_caches_take`, `disk-page src/tests/doing.rs::several_tools_are_asked_about_once`, `disk-page src/tests/doing.rs::a_tools_command_is_typed_and_its_folder_moved`, `disk src/caches/tests.rs::pnpms_newest_store_is_pruned_and_the_older_go_to_the_trash` |
-|  | missing | Docker's row leads to its page | it says that there is no such page, which there is by now |
+|  | there otherwise | Docker's four rows, by what its engine says, lead to its page's Clean Up | an engine behind ssh or Windows’ pipe isn't asked from here, and the rows say so: `disk-page src/tests/doing.rs::dockers_rows_lead_to_its_page`, `disk-page src/around.rs::an_engine_says_what_its_containers_mount_and_its_own_takes` |
 |  | missing | Terraform's plugin cache | the app keeps none yet |
 |  | not yet | cleaning on Linux and Windows | the folders are read, none goes: `disk-page src/tests/doing.rs::it_says_that_nothing_is_cleaned_up_here`, `disk src/cleaner/tests.rs::nothing_goes_where_nobody_agreed_to_it_yet` |
 | Folders | there | a checkout or a chosen folder from the inside, by class; the treemap; what changed since an earlier scan | `disk-page src/tests/folders.rs::a_checkout_is_opened_and_gone_through`, `disk-page src/tests/more.rs::the_treemap_is_a_picture_of_the_list`, `disk-page src/tests/more.rs::what_changed_is_told_against_the_scan_before`, `disk-page src/tests/more.rs::a_home_is_scanned_when_asked_and_not_again_by_itself` |

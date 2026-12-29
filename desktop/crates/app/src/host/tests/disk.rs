@@ -26,6 +26,25 @@ fn it_is_a_page_of_the_window(cx: &mut TestAppContext) {
     }
 }
 
+/// Clean on one of Docker's rows is that page's Clean Up.
+#[gpui::test]
+fn dockers_own_is_cleaned_on_its_page(cx: &mut TestAppContext) {
+    use overterm_disk_page::Hands as _;
+
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("a.txt");
+    std::fs::write(&file, "one\n").unwrap();
+    let editing = cx.update(Editing::isolated);
+    let window = open_of(&editing, file, cx);
+    let hands = crate::tasks::Shown(editing);
+    window.update(cx, |it, window, cx| hands.clean_docker(it, window, cx)).unwrap();
+    cx.run_until_parked();
+    let page = window.read_with(cx, |it, _| it.shown_page().map(|it| it.about().id)).unwrap();
+    assert_eq!(page, Some("docker"));
+}
+
 /// A name in a root's backend counts by the person's pattern, as it does for agents:
 /// not only a root that he marked by its path.
 #[gpui::test]

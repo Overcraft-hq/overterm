@@ -5659,6 +5659,9 @@ rows are grouped, filtered and worded is the core's.
 - **It reads while it shows.** Its handles live from `set_shown(true)` to
   `set_shown(false)`; turned off in the settings there are none. Only what the
   scope lets in sight is walked, so that one checkout looked at alone costs one.
+- **Docker's own is its engine's to say** (`/system/df`, once when Tools shows and
+  again with `r`), and its page's to clean: `c` on such a row opens that with its
+  Clean Up. An engine behind ssh, or Windows' pipe, isn't asked here.
 - **Which checkouts there are** is what the tabs of all windows say, and Git of
   each of their repositories (`known`): a worktree without a tab is there too.
   What isn't known, whether a branch is merged or which agent made it, is left

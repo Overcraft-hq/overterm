@@ -365,8 +365,7 @@ impl DiskPage {
                 return Some("Measuring…".to_owned());
             }
             let at = self.reads.meter.measured()?;
-            let docker = "Docker’s own isn’t listed: Overterm has no Docker page here yet.";
-            return Some(format!("Measured {}. {docker}", kept::age(at, now)));
+            return Some(format!("Measured {}.", kept::age(at, now)));
         }
         let rows = || {
             made.rows.iter().filter_map(|it| match it {
