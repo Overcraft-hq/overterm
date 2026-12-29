@@ -85,14 +85,23 @@ impl Home {
 
     fn git(&self, folder: &Path, arguments: &[&str]) {
         let nothing = self.path("no-config");
-        let ended = Command::new("git")
-            .args(arguments)
-            .current_dir(folder)
-            .env("GIT_CONFIG_GLOBAL", &nothing)
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("HOME", self.platform.folders().path(Folder::Home))
-            .status();
-        assert!(ended.unwrap().success(), "git {arguments:?}");
+        let goes = || {
+            let ended = Command::new("git")
+                .args(arguments)
+                .current_dir(folder)
+                .env("GIT_CONFIG_GLOBAL", &nothing)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("HOME", self.platform.folders().path(Folder::Home))
+                .status();
+            ended.unwrap().success()
+        };
+        // On Windows whatever scans a new file keeps git from it for a moment.
+        let again = || {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            goes()
+        };
+        let is_done = goes() || (cfg!(windows) && arguments[0] == "add" && (again() || again()));
+        assert!(is_done, "git {arguments:?}");
     }
 
     pub fn reads(&self, cx: &mut gpui::App) -> Reads {
