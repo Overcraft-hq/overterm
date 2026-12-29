@@ -335,7 +335,7 @@ fn flux_alone_is_refused_where_it_isnt(cx: &mut TestAppContext) {
 }
 
 /// That repository, and the Kustomization.
-fn both() -> (Value, Value) {
+pub fn both() -> (Value, Value) {
     let fleet = json!({ "apiVersion": "source.toolkit.fluxcd.io/v1", "kind": "GitRepository",
         "metadata": { "name": "fleet", "namespace": "flux-system" },
         "spec": { "url": "https://ali:ghp_fake@git.acme.example/acme/fleet.git",

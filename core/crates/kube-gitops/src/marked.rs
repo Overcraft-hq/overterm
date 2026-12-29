@@ -269,7 +269,10 @@ impl Marked {
         Self::of_kept(Self::keep(metadata).iter().map(Option::as_deref), on)
     }
 
-    fn of_kept<'a>(mut kept: impl Iterator<Item = Option<&'a str>>, on: &Identity) -> Self {
+    pub(crate) fn of_kept<'a>(
+        mut kept: impl Iterator<Item = Option<&'a str>>,
+        on: &Identity,
+    ) -> Self {
         let mut next = || kept.next().flatten();
         let tracking = match next().map(TrackingId::of) {
             None => Tracking::None,
@@ -312,7 +315,7 @@ impl Marked {
     }
 }
 
-const HELMS: char = 'h';
+pub(crate) const HELMS: char = 'h';
 const IGNORED: char = 'i';
 const DELETING: char = 'd';
 

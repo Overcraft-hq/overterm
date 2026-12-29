@@ -1,0 +1,8 @@
+name = "highlight.js"
+version = "11.13.0"
+license = "BSD-3-Clause"
+url = "https://highlightjs.org"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/fetch-notes-web.sh"
+pin = "cdn-assets-11.13.0|"

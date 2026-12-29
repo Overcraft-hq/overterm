@@ -254,6 +254,7 @@ impl Lists for Page {
                     Some(Act::Restart) => it.wants_of(Wish::Restart, targets.clone(), window, cx),
                     Some(Act::Scale) => it.open_scale_of(targets.clone(), window, cx),
                     Some(Act::Delete) => it.wants_of(Wish::Delete, targets.clone(), window, cx),
+                    Some(Act::Apply) => it.edit_these(targets.clone(), cx),
                     None => drop(it.press(sign, window, cx)),
                 });
             });

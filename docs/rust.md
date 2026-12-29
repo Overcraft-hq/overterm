@@ -88,11 +88,12 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/disk` | the Disk page: what each checkout and each tool's cache takes, read only while it shows |
 | `desktop/crates/api` | the API client (⌥⌘R): the Bruno collections of the checkout in front, a request open as a form over its file's text in the editor (every edit an edit to the text, ⌘S Bruno's file), sent (secrets from the platform's store) and answered, its responses kept for the session and compared; requests and folders made, renamed, put in the Trash, a collection imported, a folder run; read only while it shows |
 | `desktop/crates/db` | the Databases page (⌥⌘B): the saved connections in their groups, schemas and tables under an opened one, the connection form (secrets to the platform's store, never the file); opened and read only while it shows |
+| `desktop/crates/notes` | the sidebar's notes (⌥⌘N): a vault's tree, links, outline, tags and tasks, a note as it reads, and what agents may ask of the vault |
 | `desktop/crates/docker` | the Docker page (⌥⌘P): containers by compose project with their CPU and memory, images, volumes, networks, a container's overview, log and events beside the list; read only while it shows |
 | `desktop/crates/logs` | a log tab, whoever writes the log (Docker's container, later a pod's): the filter (words, a regular expression, marking), levels, a merged feed's sources, the errors strip and pins, Copy and Save As; the lines `overterm-logs`' |
 | `desktop/crates/resource-list` | the list of any page that shows many of one kind: columns, sort, choice and keys, its rows the page's |
 | `desktop/crates/chart-view` | a chart over time, drawn: one for every page that has any |
-| `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list, one object beside it, and what a person changes of it |
+| `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list, one object beside it, and what a person changes of it; the sidebar's panel of a checkout, with what is bound to it and what deploys it |
 | `desktop/crates/terraform` | Terraform in the window: a checkout's roots in the sidebar, a plan and its apply at the right |
 | `desktop/crates/changes` | what changed in the checkout of the tab in front, at the right of the window (⌥⌘D): Uncommitted or since the branch left its base, each file's diff, a file, a hunk or picked lines staged, taken back or thrown away, a commit; read only while it shows |
 | `desktop/crates/review` | a review over the tabs (⇧⌘R): a branch with what isn't committed, some commits, a range or a pull request (`gh pr diff`), its files at the left, the one picked side by side, `j` `k` `n` `p` `v` and `/` |
@@ -3237,7 +3238,8 @@ Swift app where that is silent.
 - **`Scope` says which notes agents may reach**, by the path as written and as
   the disk has it, and `is_withheld` which notes keep themselves out.
 
-Not here: the reading view, Live Preview's attributes, and the agents' tools.
+Not here: Live Preview's attributes. The panel, the reading view and the agents'
+tools are the desktop's, below.
 
 On an M1 Max in release, with 10,000 made-up notes of 1.5 KB and 70,000 links:
 
@@ -3253,6 +3255,59 @@ On an M1 Max in release, with 10,000 made-up notes of 1.5 KB and 70,000 links:
 
 `cargo run --release -p overterm-notes --example measure_notes` says them again, in a
 temporary folder. No test and no measurement opens a person's vault.
+
+### The notes in the window (`overterm-notes-view`)
+
+`desktop/crates/notes` is the panel, the reading view and the agents' tools.
+`Notes` is the app's: the settings, the vault they name (`Book`), and the
+`docs/` of a checkout for whoever opens that as a second one.
+
+- **No vault is looked for.** With `notes.vaultPath` empty the panel says that
+  none is chosen and offers to choose one. The folders Obsidian knows are read
+  when the person opens that menu, and never in an isolated run.
+- **A vault is read while a panel shows it**, off the interface's thread, and
+  followed by a watcher then. A hidden panel reads nothing.
+- **What is done to a note is the core's**: a name asked for in a sheet, a
+  rename or a move with the links it would break (refused while one of the notes
+  to write is open with unsaved changes), a move to the trash asked about with
+  the notes that link there, a task ticked. Before a closed note is written its
+  text is kept in Overterm's own folder (`notes.keepChanges`), and Undo
+  Overterm's Last Note Change puts it back.
+- **A note opens in the editor like any file.** One of an open vault has a
+  reading view beside its text, with the key and the strip a preview has
+  (`document.rs` in the app). A task ticked there is an edit of the editor's
+  text, to be saved and undone there.
+- **The reading view is a page of the app's own** (`Reader`): `Resources/notes`,
+  as the Swift app shows it, in the system's web view. The page loads one scheme,
+  `overterm-note:`, which `serve.rs` answers with the app's files, held in the
+  program, and the vault's, no path or link leading out of it. It goes nowhere:
+  a link is a message to the app. A note's HTML reaches the page through
+  DOMPurify alone. What the page is handed is made in `render.rs`: the text, what
+  each link means, the notes embedded in it, its queries' and bases' tables.
+- **A remote image is fetched by the app**, when it is pressed or
+  `notes.remoteImages` says so: an image, 20 MB at most, with nothing of the
+  person's sent. The page's own rules let it reach no server.
+- **The web view lies over everything GPUI draws**, so it is hidden while a menu,
+  the palette or a sheet is over the window (`Workspace::is_covered`), and
+  nothing is read for it meanwhile. It is there on a Mac; elsewhere the view says
+  so, and the scripts aren't in the program.
+- **Agents ask on the bridge** (`agents.rs`): `notes_search`, `notes_read`,
+  `notes_base_query`, `notes_branch`, in Swift's words, and `notes_add` where
+  `notes.agentWrites` is on. They have an index of their own, brought up to the
+  disk at each call. Only the folders in `notes.agentFolders` are theirs, by the
+  path as written and as the disk has it; a note outside them, or one that says
+  `agents: false`, is answered as one that isn't there and named in no list. A
+  secret is masked. `notes_add` asks every time, and looks at the folder again
+  after the yes. A checkout's docs are never theirs.
+
+`tests/page.rs` runs the real page in a web view that is never shown: it draws a
+note, an embed, a diagram, a formula and a picture, runs nothing that the note
+brings, and says what is pressed.
+
+Not here yet: Live Preview, the graph, canvases, drawings (a drawing that is
+embedded too) and `notes_draw`, a `.base` file's own page, a branch's note made
+from its tab, Quick Note, a terminal's output into today's note, asking an agent
+about a note, a note's history, printing and finding in the reading view.
 
 ## A cluster's lists
 
@@ -4038,7 +4093,17 @@ cluster, kind and namespaces it looks at.
   opened over it, and Escape or `[` leads back to it.
 - **An object's YAML is without who wrote what and without `kubectl`'s copy of it.** "As
   served" asks for the object once more and shows both (`detail/served`), until it is pressed
-  again; what looks secret in the copy is masked too, and a Secret has none.
+  again; what looks secret in the copy is masked too, and a Secret and a ConfigMap have none.
+- **The YAML is edited in memory** (`editing`; `kube-detail`'s `yaml::edit`): `y`, or Edit in
+  the tab. It is one text a page, in no file, without what the server says of the object, and
+  with secret-looking values masked: one that is still masked is applied as the server has it.
+  - It follows the object as long as nobody has typed. After that a banner says that the object
+    changed, was replaced or is gone, and nothing is applied until the person takes the server's
+    text or keeps theirs. Kept, it is over what is there now, and Diff shows what it undoes.
+  - Whatever would lose what was typed asks: another object, context or section, Escape, a jump
+    from elsewhere, the window, the app. Another tab of the object, or the page put away, keep it.
+  - Diff is what the server says the object would become. Apply… (⌘S, Ctrl+S) does the same and
+    then asks.
 - **Who may reach a pod** (`reach`) is told by the standard NetworkPolicies and says so above
   each answer. A rule that can't be read allows nothing; what isn't known is undecided.
 - **Space is a glance** (`quick`): each part asked for once, and not for a row that somebody
@@ -4076,6 +4141,35 @@ cluster, kind and namespaces it looks at.
 
 The tests go to the stand-in server (`overterm-kube-fake`) through a kubeconfig of their own.
 
+### The panel of a checkout (`rail`)
+
+The sidebar's panel says what the checkout of the tab in front deploys: its workloads and
+their pods in one namespace of one context, and what deploys them.
+
+- **A person binds it, and Overterm keeps that** (`kube-gitops`' `binding`): context,
+  namespace, and if they like a release, labels or the workloads by name. It is the file that
+  the Swift app has, `Kubernetes/bindings.json` in the support folder, by the checkout's real
+  path; nothing is written into the repository. All windows show the same (`Clusters`). A file
+  that can't be read is said, and laid aside once something is bound anew.
+- **One press binds what is offered**: the context that the page points at, and the one
+  namespace that the checkout's own files name (a kustomization's, else the manifests'). With
+  several it offers none and says why, and the form opens with what is known. The files are
+  those that git has: one that was never added isn't seen, where Swift walks the folder.
+  Nothing of a cluster is read for an offer.
+- **It reads only while it is the panel on screen**: Deployments, StatefulSets and pods of the
+  namespace as rows, DaemonSets only where one is named. A panel that goes ends all of it and
+  drops the rows. Of a list that is refused it says so, and shows the others.
+- **What deploys it** (`kube-gitops`' `checkout::deploys`): those that the marks on the bound
+  workloads name, each asked for alone, and those whose source is this repository, which are
+  found by the page's own GitOps reading over the whole cluster. One that can't be read is
+  never called absent. Where no Application is here, Argo CD's apps are told by the marks.
+- **On production the cluster is listed only when the person presses for it**, and so it is
+  where the marks can't be read. What a mark names is asked for all the same.
+- **A press opens it on the page** (`going`): the page goes to the context and namespace, and
+  on to the object once it is known what the cluster serves.
+- **It changes nothing in a cluster.** Swift's verbs of the panel, its line on whether this
+  branch has reached the cluster, and Run Locally aren't here yet.
+
 ### What an agent may read (`overterm-kube-agents`)
 
 Thirteen tools with Swift's names, arguments and, but for the list below, answers. Each
@@ -4089,8 +4183,8 @@ behind the page (`Asker::Agent`), else metrics-server's as they are now.
 
 *Not as in Swift*, for now:
 
-- A checkout isn't bound to a context yet, so `checkout: true` of `k8s_gitops` says so, and
-  a brief doesn't tell which commit runs.
+- What a checkout is bound to in the panel isn't given to the tools yet, so `checkout: true`
+  of `k8s_gitops` says so, and a brief doesn't tell which commit runs.
 - The samples and lists that a page keeps aren't used: each call reads for itself.
 - A tree doesn't begin at an Application or a Kustomization.
 - None changes anything in a cluster. A context's line says "not for agents". A test holds
@@ -4106,7 +4200,7 @@ person marks a context as production meanwhile, that reading is dropped and made
 
 ### Changing something in a cluster
 
-Restart and Scale, of one object at a time, and Delete, of one or of several rows
+Restart, Scale and an edited YAML, of one object at a time, and Delete, of one or of several rows
 (`overterm_kube::change`, `ways/changes`; on the page `changing`). All go the same way, and
 there is no other:
 
@@ -4184,6 +4278,20 @@ one kind. The rules are those of one:
 A row's menu is for what is selected in the list; a key is for the object that is open beside
 it, if one is.
 
+**An edited text is tried before it is asked about** (`Ways::tries`, `change/apply`). After the
+review the object is read whole; if it isn't as the text was begun with, that is said and
+nothing else happens. Then the server is asked by the same PATCH with `dryRun=All`, through a
+proxy of its own, and its answer is what the difference and the question show. The text goes with
+the object's `uid` and `resourceVersion`, so one that changed after the trial refuses it.
+
+- **Fields that another program owns are never taken in silence.** The server names them; the
+  text is tried again with `force`, and the question says whose they are and has "Take Over and
+  Apply" as its button. On a production context they are refused.
+- A field that was taken out of the text and stays, since another owns it too, is named.
+- What Argo CD, Flux or Helm deploys says in the question what becomes of the change.
+- **Not editable**: a Secret and a ConfigMap, whose values aren't read for it, and an
+  Application, an ApplicationSet, a Kustomization and a HelmRelease, which deploy others.
+
 **Only a person can.** `Ways::change` takes a `Confirmed` for each object, which holds the change and the
 context that was reviewed. It is made in one place, by the answer to the question, and can't
 be copied: a yes is one request for each object that the question named. Nothing that serves agents has a way to make one, and a
@@ -4193,6 +4301,7 @@ test looks for that.
 |---|---|---|
 | Restart | strategic merge patch, `kubectl.kubernetes.io/restartedAt` on the template | no |
 | Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 |
+| Apply | server-side apply of the whole text, `force` only after a question that names whose fields | no |
 | Delete | DELETE, in the background, the object's own grace period | yes; of several, their number |
 
 `fieldManager` is `overterm`. What takes others with it isn't deleted before they are counted,

@@ -6,14 +6,18 @@
 //! wide the detail is are the window's to keep, as every page's are.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use gpui::App;
+use overterm_kube_gitops::binding::Bindings;
 use overterm_kube_rows::scope::Scope;
 use overterm_kube_rows::shown::{Layout, Layouts};
 use overterm_platform::{Folder, Platform, kept};
 use overterm_resource_list::Detail;
 use overterm_window::{forget_look, keep_look, look};
 use serde::{Deserialize, Serialize};
+
+use crate::clusters::wall;
 
 const PAGE: &str = "kubernetes";
 /// As [`Layouts`] writes itself, all kinds together: it keeps no more than it should.
@@ -111,6 +115,33 @@ impl Remembered {
     }
 }
 
+/// The bindings' file, as the shipped app has it.
+fn bindings_file(folder: &Path) -> PathBuf {
+    folder.join("Kubernetes").join("bindings.json")
+}
+
+/// Blocks. One that is there and can't be read isn't as none.
+pub fn bindings(platform: &Platform) -> Result<Bindings, String> {
+    let file = bindings_file(platform.folders().path(Folder::Support));
+    match kept::read(&file, LONGEST).map_err(|it| it.to_string())? {
+        Some(bytes) => Bindings::read(&bytes),
+        None => Ok(Bindings::default()),
+    }
+}
+
+/// Blocks. `sets_aside`: what is there is somebody's, and couldn't be read.
+pub fn keep_bindings(
+    platform: &Platform,
+    bindings: &Bindings,
+    sets_aside: bool,
+) -> std::io::Result<()> {
+    let file = bindings_file(&platform.folders().make(Folder::Support)?);
+    if sets_aside {
+        kept::set_aside(&file, wall() / 1_000)?;
+    }
+    kept::write(&file, &bindings.written())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,6 +167,18 @@ mod tests {
             keep_look(PAGE, DETAIL, &-4.0, cx);
             assert_eq!((layout("pods", cx), detail(cx).wanted), (Layout::default(), None));
         });
+    }
+
+    #[test]
+    fn bindings_that_cant_be_read_are_laid_aside() {
+        let platform = Platform::isolated(App::OVERTERM).unwrap();
+        assert_eq!(bindings(&platform), Ok(Bindings::default()));
+        let file = bindings_file(platform.folders().path(Folder::Support));
+        kept::write(&file, b"{\"version\": 9, \"bindings\": []}").unwrap();
+        assert!(bindings(&platform).unwrap_err().contains("newer"));
+        keep_bindings(&platform, &Bindings::default(), true).unwrap();
+        assert_eq!(bindings(&platform), Ok(Bindings::default()));
+        assert!(kept::is_any_aside(&file));
     }
 
     #[test]

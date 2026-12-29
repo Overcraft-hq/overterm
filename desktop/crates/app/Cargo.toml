@@ -66,6 +66,7 @@ overterm-kubernetes = { path = "../kubernetes" }
 overterm-layout = { path = "../../../core/crates/layout" }
 overterm-links = { path = "../../../core/crates/links" }
 overterm-masking = { path = "../../../core/crates/masking" }
+overterm-notes-view = { path = "../notes" }
 overterm-notify = { path = "../notify" }
 overterm-palette-view = { path = "../palette" }
 overterm-platform = { path = "../../../core/crates/platform" }

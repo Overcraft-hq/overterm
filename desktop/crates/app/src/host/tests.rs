@@ -14,6 +14,7 @@ mod disk;
 #[cfg(unix)]
 mod info;
 pub(crate) mod moving;
+mod notes;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
 #[cfg(unix)]

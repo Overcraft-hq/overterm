@@ -1,0 +1,8 @@
+name = "DOMPurify"
+version = "3.5.2"
+license = "MPL-2.0 OR Apache-2.0"
+url = "https://github.com/cure53/DOMPurify"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/fetch-notes-web.sh"
+pin = "dompurify-3.5.2|"

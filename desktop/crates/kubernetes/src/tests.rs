@@ -20,7 +20,7 @@ use overterm_kube_rows::discovery::Discovery;
 use overterm_kube_rows::problem::Problem;
 use overterm_kube_rows::scope::Scope;
 use overterm_net::Address;
-use overterm_platform::process::Cancel;
+use overterm_platform::process::{Cancel, Processes};
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
@@ -29,13 +29,15 @@ use crate::catalog::{Catalog, Section};
 use crate::page::{Over, Page};
 use crate::panel::Typed;
 use crate::picker::Of;
-use crate::{Clusters, KUBERNETES, Kubernetes, Options, clusters};
+use crate::rail::Rail;
+use crate::{Clusters, KUBERNETES, Kubernetes, KubernetesRail, Options, clusters};
 
 mod agents;
 mod changes;
 mod changing;
 mod compare;
 mod detail;
+mod editing;
 mod gitops;
 mod glance;
 mod helm;
@@ -44,6 +46,7 @@ mod moved;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
 mod quick;
+mod rail;
 mod reach;
 mod runs;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -57,6 +60,7 @@ pub fn shop() -> Api {
         |plural, name, short| Resource { namespaced: false, ..resource(plural, name, short) };
     api.group("").versions[0].resources.extend([
         resource("secrets", "Secret", &[]),
+        resource("configmaps", "ConfigMap", &["cm"]),
         resource("services", "Service", &["svc"]),
         whole("namespaces", "Namespace", &["ns"]),
     ]);
@@ -184,6 +188,9 @@ struct Scripted {
     page: RefCell<Option<Entity<Page>>>,
     typed: Rc<RefCell<Vec<Typed>>>,
     told: RefCell<Vec<Brief>>,
+    /// The checkout's panel is there as well, with who starts its git.
+    beside: Option<Processes>,
+    rail: RefCell<Option<Entity<Rail>>>,
 }
 
 impl Host for Scripted {
@@ -223,7 +230,10 @@ impl Host for Scripted {
         });
         let page = Kubernetes::new(self.clusters.clone(), types, window, cx);
         self.page.replace(Some(page.0.clone()));
-        vec![Rc::new(page)]
+        let rail = self.beside.as_ref().map(|it| KubernetesRail::new(&page, it, cx));
+        self.rail.replace(rail.as_ref().map(|it| it.0.clone()));
+        let rail = rail.map(|it| Rc::new(it) as Rc<dyn Panel>);
+        [Rc::new(page) as Rc<dyn Panel>].into_iter().chain(rail).collect()
     }
 
     fn perform(&self, _: &ghostty_config::Action, _: &Workspace, _: &mut App) {}
@@ -297,6 +307,10 @@ impl Stage {
 
     /// The page isn't on screen yet.
     pub fn with(options: Options, cx: &mut TestAppContext) -> Self {
+        Self::beside(None, options, cx)
+    }
+
+    pub fn beside(beside: Option<Processes>, options: Options, cx: &mut TestAppContext) -> Self {
         cx.executor().allow_parking();
         let fake = server();
         let (clusters, doors) = cx.update(|cx| made(&fake, options, cx));
@@ -305,6 +319,8 @@ impl Stage {
             page: RefCell::default(),
             typed: Rc::default(),
             told: RefCell::default(),
+            beside,
+            rail: RefCell::default(),
         });
         let made = host.clone();
         let window = cx.open_window(size(px(1_300.), px(800.)), |window, cx| {
@@ -575,7 +591,7 @@ fn a_name_is_typed_where_they_may_not_be_listed(cx: &mut TestAppContext) {
 fn what_would_change_something_says_why_it_doesnt(cx: &mut TestAppContext) {
     let mut stage = Stage::shown(cx);
     stage.keys("down");
-    for sign in ["D", "y", "e", "f"] {
+    for sign in ["D", "s", "e", "f"] {
         stage.types(sign);
         let why = crate::keys::find(sign).unwrap().why.unwrap();
         assert_eq!(stage.says(), why, "{sign}");

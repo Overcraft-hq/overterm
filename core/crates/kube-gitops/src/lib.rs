@@ -20,6 +20,8 @@
 //! - [`summary`]: all of them together, and those of a namespace.
 //! - [`revision`], [`source`], [`repository`]: what is deployed, and from where.
 //! - [`tracking`], [`owner`]: who deploys any object, by the marks on it.
+//! - [`binding`]: what a person said that a checkout deploys; [`checkout`]: who deploys
+//!   that, and why it is said.
 //!
 //! Where a cluster has no Application to read, because it is deployed to from
 //! another one:
@@ -49,6 +51,7 @@ pub mod above;
 pub mod app;
 pub mod apps;
 pub mod beside;
+pub mod binding;
 pub mod brief;
 pub mod checkout;
 pub mod children;

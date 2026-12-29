@@ -108,6 +108,67 @@ mod mac {
         got.expect("stopped")
     }
 
+    /// The app's own pages: served by their scheme alone, heard, and never
+    /// anywhere else.
+    fn own_pages(host: &Host) {
+        const OWN: &str = "<!doctype html><title>mine</title><p id=p>a</p>\
+            <a id=out href='https://example.invalid/'>out</a><script>\
+            const say = it => webkit.messageHandlers.mine.postMessage(it);\
+            fetch('own-test://app/none').then(() => say({none: 'there'}), () => say({none: 'gone'}));\
+            fetch('own-test://app/part', {headers: {Range: 'bytes=1-2'}}).then(async it =>\
+                say({part: await it.text(), status: it.status, on: [1, true, null]}));</script>";
+        let (said, mut heard) = mpsc::unbounded();
+        let went = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let going = went.clone();
+        let own = overterm_webview::Own {
+            scheme: "own-test",
+            serves: std::sync::Arc::new(|asked: &overterm_webview::Asked| {
+                let (status, kind, body) = match &*asked.address {
+                    "own-test://app/page" => (200, "text/html", OWN),
+                    "own-test://app/part" => {
+                        assert_eq!(asked.range.as_deref(), Some("bytes=1-2"));
+                        (206, "text/plain", "bc")
+                    }
+                    _ => return None,
+                };
+                let headers = vec![("Content-Type", kind.to_owned())];
+                Some(overterm_webview::Served { status, headers, body: body.as_bytes().into() })
+            }),
+            hears: "mine",
+            said,
+            goes: Rc::new(move |it: &overterm_webview::Going| {
+                going.borrow_mut().push(it.clone());
+                it.address == "own-test://app/page"
+            }),
+        };
+        let page = WebView::own(host, own).expect("a view of the app's own");
+        page.load("own-test://app/page");
+        let mut all = Vec::new();
+        pump_until("what it says", || {
+            while let Ok(it) = heard.try_recv() {
+                all.push(serde_json::from_str::<serde_json::Value>(&it).expect("JSON"));
+            }
+            all.len() == 2
+        });
+        all.sort_by_key(|it| it.get("part").is_some());
+        assert_eq!(all[0], serde_json::json!({"none": "gone"}));
+        let part = serde_json::json!({"part": "bc", "status": 206, "on": [1, true, null]});
+        assert_eq!(all[1], part);
+        assert!(!page.records_network());
+        let _ = wait("a press", page.evaluate("document.getElementById('out').click()"));
+        pump_until("a link", || went.borrow().len() == 2);
+        assert_eq!(went.borrow()[1].address, "https://example.invalid/");
+        assert!(went.borrow()[1].is_page && !went.borrow()[0].is_link);
+        let text = wait("the page", page.evaluate("document.title"));
+        assert_eq!(text, Ok("\"mine\"".to_owned()));
+        // Files still asked for when it goes are nobody's.
+        drop(page.evaluate("for (let i = 0; i < 50; i++) fetch('own-test://app/none?' + i)"));
+        drop(page);
+        for _ in 0..10 {
+            NSRunLoop::currentRunLoop().runUntilDate(&NSDate::dateWithTimeIntervalSinceNow(0.02));
+        }
+    }
+
     /// To its end: a load begun while the page's own is under way may lose to it.
     fn arrives(page: &WebView, what: &str, address: &str) {
         pump_until(what, || page.state().address == address && !page.state().is_loading);
@@ -442,6 +503,8 @@ mod mac {
             }
             failed
         });
+
+        own_pages(&host);
 
         page.place(None);
         assert!(view.isHidden());

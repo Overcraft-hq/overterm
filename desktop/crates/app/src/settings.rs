@@ -379,6 +379,15 @@ impl Settings {
         }
     }
 
+    pub fn notes(&self) -> overterm_notes_view::Wishes {
+        overterm_notes_view::Wishes {
+            is_on: self.is_on("notes.enabled"),
+            vault: self.word("notes.vaultPath"),
+            keeps: self.is_on("notes.keepChanges"),
+            loads: self.is_on("notes.remoteImages"),
+        }
+    }
+
     pub fn databases(&self) -> overterm_database_page::Wishes {
         let rows = self.number("database.rowLimit");
         overterm_database_page::Wishes {

@@ -1317,6 +1317,19 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Whether something lies over what the tabs show: a menu, a question, the
+    /// palette. A view of the system's lies over all that is drawn here, so
+    /// whoever has one hides it for so long.
+    pub fn is_covered(&self) -> bool {
+        self.menu.is_some()
+            || self.under.is_some()
+            || self.switcher.is_some()
+            || self.over.is_some()
+            || self.sheet.is_some()
+            || self.confirming.is_some()
+            || self.asked.is_some()
+    }
+
     pub(crate) fn menu(&self) -> Option<&Entity<Menu>> {
         self.menu.as_ref().map(|it| &it.0)
     }

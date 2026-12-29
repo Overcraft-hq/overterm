@@ -405,7 +405,8 @@ fn terraforms_tools_go_by_the_marks_of_the_panes_checkout(cx: &mut TestAppContex
 const OFF: &str = r#"{
     "agents.coordination": false, "agents.hooks": false, "terraform.agentAccess": false,
     "browser.agentControl": false, "docker.agentAccess": false,
-    "activity.agentAccess": false, "disk.agentAccess": false, "kubernetes.agentAccess": false
+    "activity.agentAccess": false, "disk.agentAccess": false, "kubernetes.agentAccess": false,
+    "notes.agentAccess": false
 }"#;
 
 /// Off is no failure: the pane has none of it, and nothing in its bar.

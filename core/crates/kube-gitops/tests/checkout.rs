@@ -746,3 +746,190 @@ fn a_deployment_at_nothing_may_be_a_rollouts() {
     let (_, app) = in_doubt(vec![idle, rollout]);
     assert_eq!(app.health.health, Health::Healthy);
 }
+
+mod lines {
+    use overterm_kube_gitops::checkout::bound::Seen;
+    use overterm_kube_gitops::checkout::deploys::{Across, Answered, Goes, Read, deploys, wanted};
+    use overterm_kube_gitops::object::Key;
+
+    use super::*;
+
+    fn seen(name: &str, owner: Owner) -> Seen {
+        let app = owner.name.clone();
+        Seen { member: tracked_in("shop", name, "Deployment", &app), owners: vec![owner] }
+    }
+
+    fn argos(name: &str, mark: Mark) -> Owner {
+        Owner { role: Role::Application, namespace: None, name: name.into(), mark }
+    }
+
+    fn answered(asked: Asked, object: Option<Object>) -> Answered {
+        let key = Key::new(Role::Application, Some("argocd"), "acme-shop");
+        Answered { key, asked, object, manages: Vec::new() }
+    }
+
+    fn application_at(namespace: &str, name: &str) -> Object {
+        let mut whole = application(name, json!({}), json!({}));
+        whole["metadata"]["namespace"] = json!(namespace);
+        common::read(&whole)
+    }
+
+    #[test]
+    fn an_owner_is_said_with_how_it_is() {
+        let (_folder, checkout) = shop();
+        let bound = [seen("web", argos("acme-shop", Mark::TrackingId))];
+        assert_eq!(wanted(&bound, true).len(), 1);
+        assert!(wanted(&bound, false).is_empty(), "its marks say it all");
+        let (manifests, there) = (Manifests::default(), application_at("argocd", "acme-shop"));
+        let owners = [answered(Asked::There, Some(there))];
+        let read = Read {
+            checkout: &checkout,
+            manifests: &manifests,
+            context: "kind-fake",
+            namespace: "shop",
+            bound: &bound,
+            owners: &owners,
+            has_applications: true,
+            across: None,
+            now: 0,
+        };
+        let said = deploys(&read);
+        let [line] = &said.lines[..] else { panic!("{said:?}") };
+        assert_eq!(line.whys, "owns Deployment web");
+        assert!(matches!(&line.goes, Some(Goes::Object(key)) if key.name == "acme-shop"));
+        assert!(line.state.is_some() && said.notes.is_empty());
+
+        // It may not be read: that isn't to say that it isn't there.
+        let owners = [answered(Asked::Unread, None)];
+        let said = deploys(&Read { owners: &owners, ..read });
+        assert!(said.lines.is_empty(), "{said:?}");
+        assert_eq!(said.notes, ["Application argocd/acme-shop couldn't be read"]);
+    }
+
+    #[test]
+    fn one_that_isnt_at_home_is_missing_only_where_the_home_is_known() {
+        let (_folder, checkout) = shop();
+        let bound = [seen("web", argos("acme-shop", Mark::TrackingId))];
+        let (manifests, apps) = (Manifests::default(), Apps::default());
+        let owners = [answered(Asked::NotThere, None)];
+        let of = |objects: &[Object]| {
+            let across = Across { objects, apps: &apps, unread: &[], is_reading: false };
+            deploys(&Read {
+                checkout: &checkout,
+                manifests: &manifests,
+                context: "kind-fake",
+                namespace: "shop",
+                bound: &bound,
+                owners: &owners,
+                has_applications: true,
+                across: Some(across),
+                now: 0,
+            })
+        };
+        let nobody = of(&[]);
+        assert!(nobody.lines.is_empty() && nobody.notes[0].contains("isn't known"), "{nobody:?}");
+        let gone = of(&[application_at("argocd", "other")]);
+        assert_eq!(gone.lines[0].goes, None);
+        assert!(gone.lines[0].whys.ends_with("(not in kind-fake)"), "{gone:?}");
+        let moved = of(&[application_at("gitops", "acme-shop")]);
+        assert_eq!(moved.lines[0].name, "Application gitops/acme-shop");
+        assert_eq!(moved.lines[0].whys, "owns Deployment web");
+    }
+
+    #[test]
+    fn a_charts_label_is_an_owner_only_where_it_is_managed() {
+        let (_folder, checkout) = shop();
+        let bound = [seen("web", argos("acme-shop", Mark::AppInstance))];
+        let manifests = Manifests::default();
+        let mut owners = [answered(Asked::There, Some(application_at("argocd", "acme-shop")))];
+        let said = |owners: &[Answered]| {
+            deploys(&Read {
+                checkout: &checkout,
+                manifests: &manifests,
+                context: "kind-fake",
+                namespace: "shop",
+                bound: &bound,
+                owners,
+                has_applications: true,
+                across: None,
+                now: 0,
+            })
+        };
+        assert!(said(&owners).lines.is_empty());
+        owners[0].manages = vec![deployment("web")];
+        assert_eq!(said(&owners).lines[0].whys, "owns Deployment web");
+    }
+
+    #[test]
+    fn where_only_marks_tell_the_bound_workloads_own_say_it() {
+        let (_folder, checkout) = shop();
+        let bound = [seen("web", argos("acme-shop", Mark::TrackingId))];
+        let (manifests, nothing) = (Manifests::default(), Apps::default());
+        let read = Read {
+            checkout: &checkout,
+            manifests: &manifests,
+            context: "kind-fake",
+            namespace: "shop",
+            bound: &bound,
+            owners: &[],
+            has_applications: false,
+            across: None,
+            now: 0,
+        };
+        let said = deploys(&read);
+        let [line] = &said.lines[..] else { panic!("{said:?}") };
+        assert_eq!((&*line.name, &*line.whys), ("Argo CD app acme-shop", "owns Deployment web"));
+        assert!(line.more[0].starts_with("health of the 1 object bound here"), "{line:?}");
+        // Nothing is bound that has a mark, and all was looked at.
+        let across = Across { objects: &[], apps: &nothing, unread: &[], is_reading: false };
+        let said = deploys(&Read { bound: &[], across: Some(across), ..read });
+        assert!(said.lines.is_empty() && said.notes[0].starts_with("No marked app matched"));
+    }
+}
+
+#[test]
+fn a_checkout_is_as_its_git_says() {
+    use overterm_kube_gitops::git;
+    let remotes = "origin\thttps://bot:ghp_fake@git.acme.example/acme/shop.git (fetch)\n\
+                   origin\thttps://git.acme.example/acme/shop.git (push)\nodd\t/tmp/x (fetch)\n";
+    let heads = "refs/remotes/origin/HEAD refs/remotes/origin/main\n";
+    let of = git::checkout(Path::new("/work/shop"), remotes, heads, Some("fix/orders\n"));
+    let [remote] = &of.remotes[..] else { panic!("{of:?}") };
+    assert_eq!((&*remote.name, remote.default_branch.as_deref()), ("origin", Some("main")));
+    assert!(!format!("{of:?}").contains("ghp_fake"));
+    assert_eq!(of.branch.as_deref(), Some("fix/orders"));
+}
+
+#[test]
+fn the_files_say_where_they_go() {
+    let folder = tempfile::tempdir().unwrap();
+    let files = [
+        ("charts/web/Chart.yaml", "apiVersion: v2\nname: web\nversion: 1.0.0\n"),
+        (
+            "k8s/web.yaml",
+            "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n  namespace: old\n  \
+             labels: {app.kubernetes.io/part-of: shop}\n",
+        ),
+        ("k8s/db.yaml", "apiVersion: apps/v1\nkind: StatefulSet\nmetadata: {name: db}\n"),
+        ("k8s/kustomization.yaml", "namespace: shop\nresources: [web.yaml, db.yaml]\n"),
+    ];
+    for (path, text) in files {
+        let path = folder.path().join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+    let all = files.map(|it| it.0);
+    let guess = |paths: &[&str]| {
+        Manifests::read(folder.path(), paths.iter().copied(), Limits::default()).guess()
+    };
+    let whole = guess(&all);
+    assert_eq!(whole.namespaces, ["shop"], "a kustomization's holds");
+    assert_eq!(whole.workloads, ["deploy/web", "sts/db"]);
+    // Not all of them have the label, so it picks nothing out.
+    assert_eq!(whole.selector.as_deref(), Some("app.kubernetes.io/instance=web"));
+    assert_eq!(whole.from, "1 chart, 1 kustomization's namespace, 2 manifests");
+    let one = guess(&all[1..2]);
+    assert_eq!(one.namespaces, ["old"]);
+    assert_eq!(one.selector.as_deref(), Some("app.kubernetes.io/part-of=shop"));
+    assert_eq!(guess(&[]), Default::default());
+}

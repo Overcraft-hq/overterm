@@ -113,10 +113,14 @@ impl Member {
 
     /// As its row says it. `None` for a row of a list that kept no marks.
     pub fn of_row(kind: &Kind, row: &Row, columns: &Columns) -> Option<Self> {
-        let marks = Marked::of_row(row, kind)?;
+        Some(Self::marked(Marked::of_row(row, kind)?, kind, row, columns))
+    }
+
+    /// The same where its marks are read already.
+    pub(crate) fn marked(marks: Marked, kind: &Kind, row: &Row, columns: &Columns) -> Self {
         let finding = Finding::of_row(kind, row, columns, marks.is_deleting);
         let images = columns.find("Images").map(|at| images_in(row.cell(at).text));
-        Some(Self {
+        Self {
             key: MemberKey {
                 kind: kind.clone(),
                 namespace: row.namespace().map(Into::into),
@@ -127,7 +131,7 @@ impl Member {
             images: images.unwrap_or_default(),
             created: row.created(),
             stands_for: None,
-        })
+        }
     }
 
     /// With what its object says in place of its cells. What it is since then, its

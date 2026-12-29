@@ -198,6 +198,14 @@ impl Icon {
     pub const API: Self = Self(line!(
         "<path d='M8.5 4C6.5 4 5.5 5 5.5 7v2.5c0 1.3-.8 2.2-2 2.5 1.2.3 2 1.2 2 2.5V17c0 2 1 3 3 3M15.5 4c2 0 3 1 3 3v2.5c0 1.3.8 2.2 2 2.5-1.2.3-2 1.2-2 2.5V17c0 2-1 3-3 3'/>"
     ));
+    /// The notes: a page with a corner to write on.
+    pub const NOTES: Self = Self(line!(
+        "<path d='M19.5 11V5.5A1.5 1.5 0 0 0 18 4H6a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 6 20h5M8 8.5h8M8 12h4'/><path d='M14 20l.6-2.6 5.2-5.2 2 2-5.2 5.2z'/>"
+    ));
+    /// A day's page.
+    pub const CALENDAR: Self = Self(line!(
+        "<rect x='4' y='5.5' width='16' height='14.5' rx='2'/><path d='M4 10h16M8.5 3.5v4M15.5 3.5v4M12 14h.1'/>"
+    ));
     /// A checkout's roots: blocks on one another.
     pub const TERRAFORM: Self = Self(line!(
         "<path d='M9 3.5l6 3.4v6.6l-6-3.4zM3 4v6.4l5 2.9V6.9zM21 7.4l-5 2.9v6.3l5-2.9zM9 12.2v6.4l6 3.4v-6.4z'/>"
@@ -333,6 +341,8 @@ mod tests {
             Icon::DOWN,
             Icon::BACK_IN_TIME,
             Icon::BOOKMARK,
+            Icon::NOTES,
+            Icon::CALENDAR,
             Icon::MUTED,
             Icon::WAITS,
             Icon::FAILED,

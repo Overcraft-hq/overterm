@@ -7,7 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use futures::channel::oneshot;
-use gpui::{AnyWindowHandle, App, AsyncApp, AsyncWindowContext, Entity, Global, Task, Window};
+use gpui::{
+    AnyWindowHandle, App, AsyncApp, AsyncWindowContext, Entity, Global, Task, Window, WindowId,
+};
 use overterm_agents::quit::Answered;
 use overterm_layout::TabId;
 use overterm_terminal::TerminalPane;
@@ -29,6 +31,8 @@ pub enum Closes {
 /// What goes.
 pub struct Going {
     pub closes: Closes,
+    /// The window that goes, or that it goes from. None where all of them go.
+    pub window: Option<WindowId>,
     /// Each with its tab's title. Those that were closed a moment ago too, where they end
     /// now.
     pub terminals: Vec<(Entity<TerminalPane>, String)>,
@@ -146,7 +150,8 @@ impl Workspace {
 /// All there is in the app.
 pub(crate) fn all(cx: &App) -> Going {
     let windows = windows(cx).into_iter().filter_map(|it| it.read(cx).ok());
-    Going { closes: Closes::App, terminals: windows.flat_map(|it| it.all_terminals()).collect() }
+    let terminals = windows.flat_map(|it| it.all_terminals()).collect();
+    Going { closes: Closes::App, window: None, terminals }
 }
 
 /// Asks about what would be lost, but for what the person has `answered` before. What was

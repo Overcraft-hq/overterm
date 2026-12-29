@@ -1,0 +1,8 @@
+name = "markdown-it"
+version = "15.2.0"
+license = "MIT"
+url = "https://github.com/markdown-it/markdown-it"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/fetch-notes-web.sh"
+pin = "markdown-it-15.2.0|"

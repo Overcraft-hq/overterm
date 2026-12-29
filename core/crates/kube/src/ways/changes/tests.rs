@@ -20,7 +20,7 @@ use crate::ways::tests::{ALL, World, contexts, contexts_set, until};
 const CART: &str = "/apis/apps/v1/namespaces/shop/deployments/cart";
 
 /// What the server says of itself, with nobody between.
-fn served(resource: &str) -> Served {
+pub(crate) fn served(resource: &str) -> Served {
     use overterm_kube_rows::cluster::Cluster;
     use overterm_kube_rows::wire::{Heard, Now, Step};
     let (api, mut cluster) = (overterm_kube_fake::api::acme(), Cluster::new(1));
@@ -782,4 +782,177 @@ fn what_holds_values_is_asked_for_its_metadata_alone() {
         assert_eq!(reads.len(), 1);
         assert_eq!(reads[0].headers["accept"], ONLY_METADATA);
     }
+}
+
+/// The whole of it, as a GET of it says.
+fn live(version: &str, replicas: u32, more: &str) -> String {
+    format!(
+        "{{\"apiVersion\": \"apps/v1\", \"kind\": \"Deployment\", \"metadata\": {{\"name\": \
+         \"cart\", \"namespace\": \"shop\", \"uid\": \"u-1\", \"generation\": 3, \
+         \"resourceVersion\": \"{version}\"{more}}}, \"spec\": {{\"replicas\": {replicas}, \
+         \"template\": {{\"spec\": {{\"containers\": [{{\"name\": \"app\", \"env\": [{{\"name\": \
+         \"DB_PASSWORD\", \"value\": \"hunter22\"}}]}}]}}}}}}}}"
+    )
+}
+
+const CONFLICT: &str = "{\"kind\": \"Status\", \"reason\": \"Conflict\", \"message\": \"Apply \
+    failed with 1 conflict\", \"details\": {\"causes\": [{\"reason\": \"FieldManagerConflict\", \
+    \"message\": \"conflict with \\\"helm\\\" using apps/v1\", \"field\": \".spec.replicas\"}]}}";
+
+impl Shop {
+    /// Its deployment is there whole, at 3 replicas, and a dry run makes 5 of them.
+    fn editable() -> Self {
+        let shop = Self::new();
+        shop.0.fake.says(CART, Some(Reply::json(200, live("41", 3, ""))));
+        shop.0.fake.takes("PATCH", CART, |_| Some(Reply::json(200, live("41", 5, ""))));
+        shop
+    }
+
+    fn edited(&self) -> Edited {
+        let whole: Value = serde_json::from_str(&live("41", 3, "")).unwrap();
+        let base = yaml::text(&whole).unwrap();
+        let typed = base.replace("replicas: 3", "replicas: 5");
+        Edited { typed, base, uid: "u-1".into() }
+    }
+
+    fn tries(&self, context: &str, edited: Edited) -> Result<Tried, Untried> {
+        let context = self.0.context(context);
+        block_on(self.0.ways.tries(context, &served("deployments"), &cart(), edited))
+    }
+
+    fn patches(&self) -> Vec<Request> {
+        self.sent().into_iter().filter(|it| it.method == "PATCH").collect()
+    }
+}
+
+#[test]
+fn a_text_is_tried_and_then_applied_once() {
+    let shop = Shop::editable();
+    let tried = shop.tries("shop", shop.edited()).unwrap();
+    let dry = shop.patches();
+    assert_eq!(dry.len(), 1);
+    assert_eq!(dry[0].path, format!("{CART}?fieldManager=overterm&dryRun=All"));
+    let new: Vec<_> = tried.lines.iter().map(|it| it.text.trim()).collect();
+    assert!(new.contains(&"replicas: 3") && new.contains(&"replicas: 5"), "{new:?}");
+    assert!(!format!("{tried:?}").contains("hunter22"));
+    let asked = tried.asked;
+    assert_eq!(asked.change(), Change::Apply { forced: false });
+    assert!(asked.tells().is_empty() && !asked.wants_the_name());
+
+    let done = shop.change(asked);
+    assert_eq!(done, Outcome::Done("Applied the edits to deployment shop/cart in shop.".into()));
+    let sent = shop.patches();
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[1].path, format!("{CART}?fieldManager=overterm"));
+    assert_eq!(sent[1].headers["content-type"], "application/apply-patch+yaml");
+    assert_eq!(sent[0].body, sent[1].body, "what was tried and nothing else");
+    let body: Value = serde_json::from_slice(&sent[1].body).unwrap();
+    let metadata = &body["metadata"];
+    assert_eq!((&metadata["uid"], &metadata["resourceVersion"]), (&"u-1".into(), &"41".into()));
+    assert_eq!(body["spec"]["replicas"], 5);
+    let env = &body["spec"]["template"]["spec"]["containers"][0]["env"][0];
+    assert_eq!(env["value"], "hunter22");
+    // Each by a way of its own, which is closed.
+    let own = (format!("shop PATCH {CART}"), true);
+    assert_eq!(shop.only()[1..], [own.clone(), own]);
+}
+
+#[test]
+fn a_text_of_what_changed_meanwhile_isnt_tried() {
+    let shop = Shop::editable();
+    let edited = shop.edited();
+    shop.0.fake.says(CART, Some(Reply::json(200, live("42", 4, ""))));
+    assert_eq!(shop.tries("shop", edited.clone()).unwrap_err(), Untried::Moved);
+    let another = live("43", 3, "").replace("u-1", "u-2");
+    shop.0.fake.says(CART, Some(Reply::json(200, another)));
+    assert_eq!(shop.tries("shop", edited.clone()).unwrap_err(), Untried::Moved);
+    assert!(shop.patches().is_empty());
+    // Only its state is another: it is tried at the version that it has.
+    shop.0.fake.says(CART, Some(Reply::json(200, live("44", 3, ""))));
+    let tried = shop.tries("shop", edited.clone()).unwrap();
+    assert!(String::from_utf8_lossy(&shop.patches()[0].body).contains("\"44\""));
+    // And changed after that, it is refused by the server and not sent again.
+    shop.0.fake.takes("PATCH", CART, |_| Some(status(409, "the object has been modified", "")));
+    let Outcome::Not(why) = shop.change(tried.asked) else { panic!("it was done") };
+    assert!(why.contains("changed meanwhile, and nothing was done"), "{why}");
+    assert_eq!(shop.patches().len(), 2);
+    // While it is tried.
+    assert_eq!(shop.tries("shop", edited).unwrap_err(), Untried::Moved);
+}
+
+#[test]
+fn a_field_of_anothers_is_taken_over_only_as_the_question_says() {
+    let shop = Shop::editable();
+    shop.0.fake.takes("PATCH", CART, |asked| {
+        let is_forced = asked.path.contains("force=true");
+        Some(if is_forced {
+            Reply::json(200, live("41", 5, ""))
+        } else {
+            Reply::json(409, CONFLICT)
+        })
+    });
+    let tried = shop.tries("shop", shop.edited()).unwrap();
+    let sent = shop.patches();
+    assert!(sent.len() == 2 && sent.iter().all(|it| it.path.contains("dryRun=All")));
+    assert_eq!(tried.asked.change(), Change::Apply { forced: true });
+    let tells = tried.asked.tells().join("\n");
+    assert!(tells.contains(".spec.replicas (helm)") && tells.contains("takes these over"));
+    assert!(matches!(shop.change(tried.asked), Outcome::Done(_)));
+    let last = shop.patches().pop().unwrap();
+    assert_eq!(last.path, format!("{CART}?fieldManager=overterm&force=true"));
+}
+
+#[test]
+fn nothing_is_taken_over_on_production() {
+    let shop = Shop::editable();
+    let production = ContextSettings { class: Some(Class::Production), ..Default::default() };
+    let contexts = set(production);
+    shop.0.ways.tell(&contexts);
+    let context = contexts.get("shop").unwrap();
+    block_on(shop.0.ways.get(context, For::Page, version())).unwrap();
+    let tries =
+        |edited| block_on(shop.0.ways.tries(context, &served("deployments"), &cart(), edited));
+    // It is asked and named there, and no more is typed.
+    assert!(!tries(shop.edited()).unwrap().asked.wants_the_name());
+    shop.0.fake.takes("PATCH", CART, |_| Some(Reply::json(409, CONFLICT)));
+    let Untried::Why(why) = tries(shop.edited()).unwrap_err() else { panic!("it moved") };
+    assert!(why.contains("(helm)") && why.contains("never taken over on production"), "{why}");
+    assert!(shop.patches().iter().all(|it| !it.path.contains("force")));
+}
+
+#[test]
+fn a_trial_that_fails_changes_nothing_and_is_said() {
+    let shop = Shop::editable();
+    let why = |shop: &Shop| match shop.tries("shop", shop.edited()).unwrap_err() {
+        Untried::Why(why) => why,
+        Untried::Moved => panic!("it moved"),
+    };
+    let webhook = "admission webhook \\\"acme\\\" does not support dry run";
+    shop.0.fake.takes("PATCH", CART, move |_| Some(status(400, webhook, "")));
+    assert!(why(&shop).contains("can't be asked without doing it"));
+    shop.0.fake.takes("PATCH", CART, |_| Some(status(422, "spec.replicas: Invalid", "")));
+    assert_eq!(why(&shop), "The cluster wouldn't take it: spec.replicas: Invalid");
+    shop.0.fake.takes("PATCH", CART, |_| None);
+    assert!(why(&shop).starts_with("Nothing was changed. The trial"));
+    // What can't be sent isn't.
+    let sent = shop.patches().len();
+    let edited = Edited { typed: "kind: [".into(), ..shop.edited() };
+    assert!(matches!(shop.tries("shop", edited), Err(Untried::Why(why)) if why.contains("YAML")));
+    shop.reviews("{\"allowed\": false}");
+    shop.0.hands.go(61);
+    assert!(why(&shop).contains("you may not patch deployments.apps"));
+    assert_eq!(shop.patches().len(), sent);
+}
+
+#[test]
+fn a_text_isnt_even_tried_where_nothing_may_be_changed() {
+    let shop = Shop::editable();
+    let read_only = ContextSettings { writable: Some(false), ..Default::default() };
+    let contexts = set(read_only);
+    let context = contexts.get("shop").unwrap();
+    let before = shop.0.fake.requests().len();
+    let tried =
+        block_on(shop.0.ways.tries(context, &served("deployments"), &cart(), shop.edited()));
+    assert_eq!(tried.unwrap_err(), Untried::Why(READ_ONLY.into()));
+    assert_eq!(shop.0.fake.requests().len(), before);
 }

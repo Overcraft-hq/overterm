@@ -134,6 +134,10 @@ pub fn change(
     match change {
         Change::Restart => format!("{line} rollout restart {}", object()),
         Change::Scale { to, .. } => format!("{line} scale {} --replicas={to}", object()),
+        Change::Apply { forced } => {
+            let forced = if forced { " --force-conflicts" } else { "" };
+            format!("{line} apply --server-side --field-manager=overterm{forced} -f -")
+        }
         Change::Delete => delete(context, served, discovery, id.namespace, &[id.name]),
     }
 }

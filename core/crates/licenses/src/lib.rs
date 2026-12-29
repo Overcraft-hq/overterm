@@ -333,7 +333,8 @@ fn upstream(folder: &Path) -> Result<Vec<Upstream>, String> {
 }
 
 /// The groups a pinned part may name (`group`), the first when it names none.
-const PINNED_GROUPS: [&str; 2] = ["Terminal and runtime", "Database"];
+const PINNED_GROUPS: [&str; 3] = ["Terminal and runtime", "Database", "Notes"];
+const SYSTEMS: [&str; 3] = ["macOS", "Linux", "Windows"];
 
 /// What isn't a crate, each good while its pin stands where it was read.
 fn pinned(root: &Path, folder: &Path, problems: &mut Vec<String>) -> Result<Vec<Item>, String> {
@@ -366,7 +367,11 @@ fn pinned(root: &Path, folder: &Path, problems: &mut Vec<String>) -> Result<Vec<
             version: field("version")?,
             license: field("license")?,
             url: field("url")?,
-            systems: ["macOS", "Linux", "Windows"].into(),
+            // `only`: the one system whose program has it.
+            systems: match field("only") {
+                Ok(one) => SYSTEMS.into_iter().filter(|it| *it == one).collect(),
+                Err(_) => SYSTEMS.into(),
+            },
             texts,
             note: field("note").ok(),
         });
@@ -467,6 +472,9 @@ mod tests {
         assert_eq!(problems, Vec::<String>::new());
         let group = |name: &str| items.iter().find(|it| it.name == name).map(|it| it.group);
         assert_eq!(group("DuckDB"), Some("Database"));
+        assert_eq!(group("DOMPurify"), Some("Notes"));
+        let on = |name: &str| items.iter().find(|it| it.name == name).map(|it| it.systems.len());
+        assert_eq!((on("DuckDB"), on("DOMPurify")), (Some(3), Some(1)));
         assert_eq!(group("Zig's standard library and runtime"), Some("Terminal and runtime"));
     }
 
