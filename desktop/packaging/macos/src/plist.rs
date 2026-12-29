@@ -18,7 +18,13 @@ const WANTS: [(&str, &str); 4] = [
 pub fn read<'a>(says: &'a str, name: &str) -> Option<(&'a str, &'a str)> {
     let (number, commit) = says.strip_prefix(name)?.strip_prefix(' ')?.split_once(" (")?;
     let is_number = |it: &str| !it.is_empty() && it.bytes().all(|it| it.is_ascii_digit());
-    let is_version = number.split('.').count() == 3 && number.split('.').all(is_number);
+    // A preview's is a SemVer pre-release: `3.0.0-preview.1`.
+    let (release, pre) = number.split_once('-').map_or((number, None), |(a, b)| (a, Some(b)));
+    let is_identifier =
+        |it: &str| !it.is_empty() && it.bytes().all(|it| it.is_ascii_alphanumeric());
+    let is_version = release.split('.').count() == 3
+        && release.split('.').all(is_number)
+        && pre.is_none_or(|it| it.split('.').all(is_identifier));
     let commit = commit.strip_suffix(')')?;
     (is_version && !commit.is_empty()).then_some((number, commit))
 }
@@ -87,6 +93,12 @@ mod tests {
             assert_eq!(read(odd, "Overterm"), None, "{odd}");
         }
         assert_eq!(read("Overterm 2.0.4 ()", "Overterm"), None);
+        let preview = read("Overterm Preview 3.0.0-preview.1 (a5c642dbe)", "Overterm Preview");
+        assert_eq!(preview, Some(("3.0.0-preview.1", "a5c642dbe")));
+        for odd in ["3.0.0-", "3.0.0-preview..1", "3.0.0-pre view", "3.0-preview.1"] {
+            let said = format!("Overterm {odd} (a)");
+            assert_eq!(read(&said, "Overterm"), None, "{odd}");
+        }
     }
 
     /// Whatever claims a file, a link or a service takes it from the app that

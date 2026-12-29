@@ -5220,6 +5220,7 @@ dependencies = [
  "overterm-lsp",
  "overterm-masking",
  "overterm-menu-bar",
+ "overterm-net",
  "overterm-notes-view",
  "overterm-notify",
  "overterm-onboarding",
@@ -5234,6 +5235,8 @@ dependencies = [
  "overterm-search-view",
  "overterm-settings",
  "overterm-settings-page",
+ "overterm-simulator",
+ "overterm-simulator-view",
  "overterm-snippets",
  "overterm-snippets-view",
  "overterm-tasks",
@@ -5244,6 +5247,7 @@ dependencies = [
  "overterm-terraform-run",
  "overterm-terraform-view",
  "overterm-text",
+ "overterm-update",
  "overterm-usage",
  "overterm-usage-view",
  "overterm-window",
@@ -6718,6 +6722,36 @@ dependencies = [
  "serde_json",
  "tempfile",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-simulator-kit"
+version = "0.0.0"
+dependencies = [
+ "block2 0.6.2",
+ "libc",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "overterm-simulator",
+ "raw-window-handle",
+]
+
+[[package]]
+name = "overterm-simulator-view"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "gpui",
+ "overterm-bridge",
+ "overterm-browser",
+ "overterm-field",
+ "overterm-platform",
+ "overterm-simulator",
+ "overterm-simulator-kit",
+ "overterm-window",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

@@ -52,6 +52,23 @@ pub enum File {
     Keys,
 }
 
+/// Settings ▸ About's part that is the app's own: its version, and its update.
+pub struct AboutPart {
+    /// `Overterm Preview 3.0.0-preview.1 (7e68283)`.
+    pub version: String,
+    /// Where an update is.
+    pub said: String,
+    pub buttons: Vec<AboutButton>,
+    /// What's new: each version's lines, newest first.
+    pub changes: Vec<(String, Vec<String>)>,
+}
+
+/// A button of it.
+pub struct AboutButton {
+    pub words: &'static str,
+    pub press: overterm_window::Press,
+}
+
 /// What the page asks of the app, which has the settings.
 pub trait Hands: 'static {
     /// What holds now: the file's, else the default.
@@ -63,19 +80,42 @@ pub trait Hands: 'static {
     fn file(&self, which: File, cx: &App) -> PathBuf;
     /// The person's folder of themes, Ghostty's.
     fn themes_folder(&self, cx: &App) -> Option<PathBuf>;
-    /// `changed` whenever another value holds, for as long as what comes back lives.
+    /// `changed` whenever another value holds, or About's part changes, for as long
+    /// as what comes back lives.
     fn follow(&self, changed: Box<dyn Fn(&mut App)>, cx: &mut App) -> Subscription;
+    /// About's part, read as it is drawn.
+    fn about(&self, _: &App) -> Option<AboutPart> {
+        None
+    }
 }
 
 /// The setting a page is to show when it is next on screen, or now.
 #[derive(Default)]
-pub(crate) struct Asked(pub Option<&'static str>);
+pub(crate) struct Asked(pub Option<Ask>);
+
+/// What is asked to be shown.
+#[derive(Clone, Copy)]
+pub(crate) enum Ask {
+    /// A setting, found by its title.
+    Setting(&'static str),
+    /// A section as it is, nothing looked for: About, from the strip's chip.
+    Section(overterm_settings::schema::Section),
+}
 
 impl Global for Asked {}
 
 /// The window's page shown at a setting: its section, the setting found.
 pub fn open_at(key: &'static str, window: &mut Window, cx: &mut App) {
-    cx.set_global(Asked(Some(key)));
+    ask(Ask::Setting(key), window, cx);
+}
+
+/// The window's page shown at About: the app's version and its update.
+pub fn open_about(window: &mut Window, cx: &mut App) {
+    ask(Ask::Section(overterm_settings::schema::Section::About), window, cx);
+}
+
+fn ask(asked: Ask, window: &mut Window, cx: &mut App) {
+    cx.set_global(Asked(Some(asked)));
     let workspace = window.root::<Workspace>().flatten();
     let shown = workspace
         .is_some_and(|it| it.read(cx).shown_page().is_some_and(|it| it.about().id == SETTINGS.id));
@@ -121,5 +161,27 @@ impl Panel for Settings {
 
     fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
         self.0.update(cx, |it, cx| it.apply(theme, cx));
+    }
+
+    fn nodes(&self, cx: &App) -> Vec<overterm_window::Node> {
+        self.0.read(cx).nodes(cx)
+    }
+
+    /// `settings.section.<id>` a section listed; `about.<its words>` one of
+    /// About's buttons. As a press on it.
+    fn press(&self, id: &str, window: &mut Window, cx: &mut App) -> Option<Result<(), String>> {
+        if let Some(section) = id.strip_prefix("settings.section.") {
+            let all = overterm_settings::schema::Section::ALL;
+            let Some(section) = all.into_iter().find(|it| it.id() == section) else {
+                return Some(Err(format!("no section is {section}")));
+            };
+            self.0.update(cx, |it, cx| it.go(section, cx));
+            return Some(Ok(()));
+        }
+        let words = id.strip_prefix("about.")?;
+        let hands = self.0.read(cx).hands.clone();
+        let button = hands.about(cx)?.buttons.into_iter().find(|it| it.words == words)?;
+        (button.press)(window, cx);
+        Some(Ok(()))
     }
 }

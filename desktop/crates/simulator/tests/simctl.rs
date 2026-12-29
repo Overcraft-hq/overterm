@@ -215,6 +215,26 @@ fn an_isolated_run_finds_no_simctl() {
 }
 
 #[test]
+fn an_isolated_run_finds_only_the_stand_in_it_was_handed() {
+    let world = World::new();
+    let root = world.folder.join("run");
+    std::fs::create_dir(&root).unwrap();
+    let program = world.folder.join("xcrun");
+    let handed = [(simctl::STAND_IN, program.as_os_str())];
+    let platform = Platform::isolated_handed(APP, &root, &handed).unwrap();
+    let found = Simctl::find(&world.processes, &platform, world.scratch.clone());
+    if cfg!(target_os = "macos") {
+        let devices = found.expect("the stand-in").devices(&Cancel::new());
+        assert_eq!(devices.iter().map(|it| it.udid.as_str()).collect::<Vec<_>>(), [BOOTED, SHUT]);
+    } else {
+        assert!(found.is_none(), "no simctl off the Mac");
+    }
+    let relative = [(simctl::STAND_IN, std::ffi::OsStr::new("xcrun"))];
+    let platform = Platform::isolated_handed(APP, &root, &relative).unwrap();
+    assert!(Simctl::find(&world.processes, &platform, world.scratch.clone()).is_none());
+}
+
+#[test]
 fn the_developer_folder_is_one_that_is_there() {
     use std::os::unix::fs::PermissionsExt;
     let world = World::new();

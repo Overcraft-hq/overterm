@@ -43,9 +43,11 @@ mod runnables;
 mod session;
 mod sessions;
 mod settings;
+mod simulator;
 mod taking;
 mod tasks;
 mod terraform;
+mod updates;
 mod usage;
 
 use config::Configuration;
@@ -93,10 +95,10 @@ fn open(
     // The first: what it takes is read from here on.
     let taking = Taking::at_start(&launch.platform);
     // Only a person's own start can be the first.
-    let first = (!launch.platform.is_isolated()).then(|| {
-        FirstStart::at_start(&launch.platform, menu_bar::VERSION.trim(), taking.has_found())
-    });
+    let first = (!launch.platform.is_isolated())
+        .then(|| FirstStart::at_start(&launch.platform, menu_bar::VERSION, taking.has_found()));
     let settings = Settings::open(&launch.platform, cx);
+    let launched = first.as_ref().map(|it| it.launch().clone());
     if let Some(first) = first {
         first.settles(&settings, cx);
     }
@@ -173,6 +175,27 @@ fn open(
         let (taking, editing) = (own.clone(), of.clone());
         cx.defer(move |cx| taking.show(&editing, cx));
     });
+    let updates = editing.updates.clone();
+    cx.on_action(move |_: &menu_bar::CheckForUpdates, cx| {
+        updates.update(cx, |it, cx| it.check(cx));
+        // The window it is asked in can't be reached until that is done.
+        cx.defer(|cx| {
+            let Some(front) = cx.active_window() else { return };
+            let _ = front.update(cx, |_, window, cx| {
+                overterm_settings_page::open_about(window, cx);
+            });
+        });
+    });
+    let updates = editing.updates.clone();
+    cx.on_action(move |_: &menu_bar::WhatsNew, cx| {
+        let updates = updates.clone();
+        cx.defer(move |cx| {
+            let Some(front) = cx.active_window() else { return };
+            let _ = front.update(cx, |_, window, cx| {
+                updates.update(cx, |it, cx| it.show_whats_new(window, cx));
+            });
+        });
+    });
     let (session, panes) = (editing.session.clone(), editing.panes.clone());
     let (told, agents) = (editing.told.clone(), editing.agents.clone());
     let (reads, turns) = (editing.reads.clone(), editing.turns.clone());
@@ -209,6 +232,16 @@ fn open(
         }
         let Some(front) = front else { std::process::exit(1) };
         cx.update(|cx| cx.activate(true));
+        // Once a day, quiet unless newer, and what's new after an update: not before
+        // there is a window to say it in. An isolated run says nothing by itself.
+        cx.update(|cx| {
+            editing.updates.update(cx, |it, cx| {
+                if let Some(launched) = &launched {
+                    it.note_launch(launched, cx);
+                }
+                it.check_if_due(cx);
+            });
+        });
         let _ = front.update(cx, |workspace, window, cx| {
             window.activate_window();
             taking.tell(&editing, window, cx);

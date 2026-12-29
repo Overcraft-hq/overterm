@@ -34,6 +34,7 @@ pub mod install;
 pub mod offer;
 pub mod release;
 pub mod said;
+pub mod state;
 pub mod target;
 pub mod verify;
 pub mod version;

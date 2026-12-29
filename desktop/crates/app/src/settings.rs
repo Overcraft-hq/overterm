@@ -750,6 +750,8 @@ pub struct Page {
     pub settings: Entity<Settings>,
     /// The person's folder of Ghostty themes; an isolated run's own.
     pub themes: Option<PathBuf>,
+    /// Settings ▸ About's version and update.
+    pub updates: Entity<crate::updates::Updates>,
 }
 
 impl overterm_settings_page::Hands for Page {
@@ -778,6 +780,14 @@ impl overterm_settings_page::Hands for Page {
     }
 
     fn follow(&self, changed: Box<dyn Fn(&mut App)>, cx: &mut App) -> gpui::Subscription {
-        cx.subscribe(&self.settings, move |_, _: &Changed, cx| changed(cx))
+        let changed = std::rc::Rc::new(changed);
+        let again = changed.clone();
+        let settings = cx.subscribe(&self.settings, move |_, _: &Changed, cx| changed(cx));
+        let updates = cx.observe(&self.updates, move |_, cx| again(cx));
+        gpui::Subscription::join(settings, updates)
+    }
+
+    fn about(&self, cx: &App) -> Option<overterm_settings_page::AboutPart> {
+        Some(crate::updates::about(&self.updates, cx))
     }
 }

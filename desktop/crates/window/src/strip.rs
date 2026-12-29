@@ -581,6 +581,34 @@ impl Strip {
         Some(chip)
     }
 
+    /// The app's own word: a newer version.
+    fn notice(&self, it: &Workspace, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let notice = crate::notice(cx)?.clone();
+        let theme = it.theme;
+        let ground = theme.accent.opacity(if theme.is_dark { 0.18 } else { 0.14 });
+        let (id, press) = (notice.id, notice.press.clone());
+        let cross = notice.dismiss.clone().map(|dismiss| {
+            div()
+                .id("notice dismiss")
+                .role(Role::Button)
+                .aria_label("Put it away")
+                .debug_selector(move || format!("notice {id} dismiss"))
+                .child(icon(Icon::CLOSE, px(9.0), theme.text2))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(move |_, window, cx| {
+                    cx.stop_propagation();
+                    dismiss(window, cx);
+                })
+        });
+        let chip = chip(id, Icon::REFRESH, notice.words.clone(), theme.text, ground)
+            .aria_label(notice.says.clone())
+            .debug_selector(move || format!("notice {id}"))
+            .tooltip(tip(notice.says, &theme))
+            .on_click(move |_, window, cx| press(window, cx))
+            .children(cross);
+        Some(chip)
+    }
+
     /// That the app ends once its agents have finished.
     fn quitting(&self, it: &Workspace, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
         let (words, is_held) = Workspace::waits_to_quit(cx)?;
@@ -920,6 +948,7 @@ impl Render for Strip {
             .child(row)
             .child(self.reveal(selected, cx))
             .child(self.new_tab(it, cx))
+            .children(self.notice(it, cx))
             .children(self.quitting(it, cx))
             .children(self.closing(it, cx))
             .children(self.attention(it, cx))

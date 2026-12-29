@@ -499,11 +499,14 @@ impl Host for Editing {
         let page = crate::settings::Page {
             settings: self.settings.clone(),
             themes: crate::config::places(&self.launch.platform).themes,
+            updates: self.updates.clone(),
         };
         let settings = overterm_settings_page::Settings::new(page, window, cx);
         let file = overterm_snippets::file(self.launch.platform.folders());
         let snippets = Snippets::new(file, window, cx);
-        vec![
+        let (platform, processes) = (&self.launch.platform, &self.launch.processes);
+        let simulator = crate::simulator::panel(platform, processes, &self.settings, window, cx);
+        let mut panels: Vec<Rc<dyn Panel>> = vec![
             Rc::new(settings),
             Rc::new(files),
             Rc::new(overgit),
@@ -537,7 +540,9 @@ impl Host for Editing {
             browser,
             Rc::new(session),
             Rc::new(usage),
-        ]
+        ];
+        panels.extend(simulator);
+        panels
     }
 
     fn link_to(&self, tab: TabId, name: &str) -> Option<String> {

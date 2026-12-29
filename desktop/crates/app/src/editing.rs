@@ -108,6 +108,8 @@ pub struct Editing {
     pub logs: Logs,
     pub earlier: Reader,
     pub usage: Entity<Usage>,
+    /// Whether there is a newer preview, for every window.
+    pub updates: Entity<crate::updates::Updates>,
     #[cfg(target_os = "macos")]
     pub glance: Entity<Glance>,
 }
@@ -207,6 +209,8 @@ impl Editing {
             Glance::new(&launch.platform, &settings, &readings, &usage, cx)
         };
         let turns = Turns::new(launch.platform.awake(), &settings, cx);
+        let updates =
+            crate::updates::Updates::new(&launch.platform, &launch.processes, &settings, cx);
         let disk = agents.read(cx).disk().clone();
         let earlier = earlier(&launch.platform);
         let ground = overterm_database_page::Ground {
@@ -257,6 +261,7 @@ impl Editing {
             logs,
             earlier,
             usage,
+            updates,
             #[cfg(target_os = "macos")]
             glance,
         }
@@ -332,6 +337,8 @@ impl Editing {
             Glance::new(&launch.platform, &settings, &readings, &usage, cx)
         };
         let turns = Turns::new(launch.platform.awake(), &settings, cx);
+        let updates =
+            crate::updates::Updates::new(&launch.platform, &launch.processes, &settings, cx);
         let disk = agents.read(cx).disk().clone();
         let earlier = earlier(&launch.platform);
         let ground = overterm_database_page::Ground {
@@ -382,6 +389,7 @@ impl Editing {
             logs,
             earlier,
             usage,
+            updates,
             #[cfg(target_os = "macos")]
             glance,
         }

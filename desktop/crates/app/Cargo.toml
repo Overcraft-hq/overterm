@@ -56,6 +56,9 @@ overterm-api-page = { path = "../api" }
 overterm-browser = { path = "../../../core/crates/browser" }
 overterm-blocks-view = { path = "../blocks" }
 overterm-browser-column = { path = "../browser" }
+# The iOS simulator at the right, on a Mac.
+overterm-simulator = { path = "../simulator" }
+overterm-simulator-view = { path = "../simulator-view" }
 overterm-docker = { path = "../../../core/crates/docker" }
 overterm-docker-page = { path = "../docker" }
 overterm-editor = { path = "../editor" }
@@ -73,6 +76,8 @@ overterm-kube-agents = { path = "../../../core/crates/kube-agents" }
 overterm-kubernetes = { path = "../kubernetes" }
 overterm-layout = { path = "../../../core/crates/layout" }
 overterm-masking = { path = "../../../core/crates/masking" }
+# The update check's requests.
+overterm-net = { path = "../../../core/crates/net" }
 overterm-notes-view = { path = "../notes" }
 overterm-notify = { path = "../notify" }
 overterm-palette-view = { path = "../palette" }
@@ -94,6 +99,7 @@ overterm-terraform-agents = { path = "../../../core/crates/terraform-agents" }
 overterm-terraform-view = { path = "../terraform" }
 overterm-terraform-run = { path = "../../../core/crates/terraform-run" }
 overterm-tasks = { path = "../../../core/crates/tasks" }
+overterm-update = { path = "../update" }
 overterm-tasks-view = { path = "../tasks" }
 overterm-text = { path = "../../../core/crates/text" }
 overterm-terminal = { path = "../terminal" }

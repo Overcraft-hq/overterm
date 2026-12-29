@@ -81,6 +81,7 @@ struct Set {
     browser: overterm_browser_column::AgentWishes,
     docker: overterm_docker_page::AgentWishes,
     notes: overterm_notes_view::AgentWishes,
+    simulator: overterm_simulator_view::AgentWishes,
     /// Off only by the person's own word for it.
     hears_hooks: bool,
     /// Their terraform, where it isn't the first on the path.
@@ -133,6 +134,9 @@ impl Set {
                     .and_then(|it| it.as_list().map(<[_]>::to_vec))
                     .unwrap_or_default(),
                 vault: settings.notes().vault,
+            },
+            simulator: overterm_simulator_view::AgentWishes {
+                is_on: is_on("browser.simulator") && is_on("browser.simulatorAgentAccess"),
             },
             hears_hooks: settings.value("agents.hooks").and_then(|it| it.as_bool()) != Some(false),
             terraform: crate::terraform::program(settings),
@@ -253,7 +257,12 @@ fn features(
     let checkout: overterm_docker_page::Checkout =
         Arc::new(move |pane| overterm_terraform_agents::Host::checkout(&*panes, pane));
     let platform = &launch.platform;
-    vec![
+    let simulating = known.clone();
+    let simulator = overterm_simulator_view::agent_feature(
+        crate::simulator::simctl(platform, &launch.processes),
+        move || simulating.set().simulator,
+    );
+    let mut features = vec![
         overterm_agent_tools::feature(known.clone(), move || coordination.set().coordination),
         // Off while nobody knows what the person marked, whatever this says.
         terraform(known, launch, given.terraforms.read(cx))
@@ -264,7 +273,9 @@ fn features(
         notes(known, launch, asks.drawer),
         computer::activity(known, given.activity, given.reserved, platform, cx),
         computer::disk(known, disk, given.activity.sampler(cx), platform),
-    ]
+    ];
+    features.extend(simulator);
+    features
 }
 
 /// The person's vault, for the agent of a pane.

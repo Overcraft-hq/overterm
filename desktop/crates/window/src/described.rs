@@ -56,7 +56,8 @@ impl Workspace {
         }
         if let Some(aside) = self.shown_aside() {
             let about = aside.about();
-            let node = Node::new("aside").id(&format!("aside.{}", about.id)).text(about.name);
+            let mut node = Node::new("aside").id(&format!("aside.{}", about.id)).text(about.name);
+            node.children.extend(aside.nodes(cx));
             root = root.child(focused(node, aside.focus_handle(cx).contains_focused(window, cx)));
         }
         if let Some(question) = self.question() {
@@ -128,6 +129,14 @@ impl Workspace {
         let note = self.front_branch().and_then(|(it, branch)| self.branch_note(it, branch, cx));
         if let Some(note) = note.filter(|it| it.in_strip) {
             strip = strip.child(Node::new("button").id("strip.branchNote").text(&note.says));
+        }
+        if let Some(notice) = crate::notice(cx) {
+            let id = format!("notice.{}", notice.id);
+            let mut node = Node::new("button").id(&id).text(&notice.words);
+            if notice.dismiss.is_some() {
+                node = node.child(Node::new("button").id(&format!("{id}.dismiss")));
+            }
+            strip = strip.child(node);
         }
         strip
     }
@@ -213,6 +222,17 @@ impl Workspace {
                 return Err(nothing());
             }
             menu.update(cx, |menu, cx| menu.press(label, window, cx));
+            return Ok(());
+        }
+        if let Some(rest) = id.strip_prefix("notice.") {
+            let notice = crate::notice(cx).cloned().ok_or_else(nothing)?;
+            let press = match rest.strip_suffix(".dismiss") {
+                Some(own) if own == notice.id => notice.dismiss.ok_or_else(nothing)?,
+                None if rest == notice.id => notice.press,
+                _ => return Err(nothing()),
+            };
+            // What it does may read the window, which is busy now.
+            window.defer(cx, move |window, cx| press(window, cx));
             return Ok(());
         }
         if let Some(at) = id.strip_prefix("answer.") {
