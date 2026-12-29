@@ -107,7 +107,7 @@ fn stays(folder: &Path) -> bool {
     says(internal) == Some(true) && says(removable) == Some(false) && says(ejectable) == Some(false)
 }
 
-/// The system's own disk, or one that it mounts whenever it starts.
+/// The system's own disk, its `/tmp` in memory, or a disk that it mounts whenever it starts.
 #[cfg(all(unix, not(target_os = "macos")))]
 fn stays(folder: &Path) -> bool {
     let Ok(folder) = folder.canonicalize() else { return false };
@@ -120,11 +120,18 @@ fn stays(folder: &Path) -> bool {
 #[cfg(all(unix, not(target_os = "macos")))]
 fn stays_by(mounts: &[u8], fstab: &[u8], folder: &Path) -> bool {
     let (mounts, fstab) = (String::from_utf8_lossy(mounts), String::from_utf8_lossy(fstab));
-    let places = mounts.lines().filter_map(|line| line.split(' ').nth(4));
-    let holds = |place: &&str| folder.starts_with(place.replace("\\040", " "));
+    let places = mounts.lines().filter_map(|line| {
+        let (at, what) = line.split_once(" - ")?;
+        Some((at.split(' ').nth(4)?, what.split(' ').next()?))
+    });
+    let holds = |it: &(&str, &str)| folder.starts_with(it.0.replace("\\040", " "));
     // Of two on one place the later lies on top.
-    let Some(place) = places.filter(holds).max_by_key(|place| place.len()) else { return false };
-    if place == "/" {
+    let Some((place, kind)) = places.filter(holds).max_by_key(|it| it.0.len()) else {
+        return false;
+    };
+    // Many systems have `/tmp` in memory, which nobody takes out. Others in memory hold the
+    // places of what comes and goes: `/run/user/1000/gvfs`.
+    if place == "/" || (place, kind) == ("/tmp", "tmpfs") {
         return true;
     }
     fstab.lines().map(|line| line.split_whitespace().collect::<Vec<_>>()).any(|line| {
@@ -214,17 +221,23 @@ mod tests {
             31 22 8:17 / /srv/work rw - ext4 /dev/sdb1 rw\n\
             32 22 8:33 / /media/ali/My\\040disk rw - vfat /dev/sdc1 rw\n\
             33 22 0:50 / /srv/share rw - nfs4 nas:/r rw\n\
-            34 22 0:51 / /tmp rw - tmpfs tmpfs rw\n";
+            34 22 0:51 / /tmp rw,nosuid shared:227 - tmpfs tmpfs rw\n\
+            35 22 0:52 / /run/user/1000 rw - tmpfs tmpfs rw\n";
         let fstab = b"# made by the installer\n\
             UUID=1 / ext4 defaults 0 1\n\
             UUID=2 /home ext4 defaults 0 2\n\
             UUID=3 /srv/work ext4 defaults,nofail 0 2\n\
             nas:/r /srv/share nfs4 defaults 0 0\n";
         let stays = |folder: &str| stays_by(mounts, fstab, Path::new(folder));
-        assert!(stays("/") && stays("/opt/r") && stays("/home/ali/r"));
-        for other in ["/srv/work/r", "/media/ali/My disk/r", "/srv/share/r", "/tmp/r"] {
+        assert!(stays("/") && stays("/opt/r") && stays("/home/ali/r") && stays("/tmp/r"));
+        for other in
+            ["/srv/work/r", "/media/ali/My disk/r", "/srv/share/r", "/run/user/1000/gvfs/r"]
+        {
             assert!(!stays(other), "{other}");
         }
+        let stick =
+            b"22 1 8:2 / / rw - ext4 /dev/sda2 rw\n34 22 8:33 / /tmp rw - vfat /dev/sdc1 rw\n";
+        assert!(!stays_by(stick, fstab, Path::new("/tmp/r")));
         assert!(!stays_by(b"", fstab, Path::new("/home")), "nobody can tell");
     }
 
