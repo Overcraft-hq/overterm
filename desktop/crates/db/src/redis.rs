@@ -1,9 +1,11 @@
 //! A Redis database's keys in the console's place (Swift's `RedisBrowser`):
 //! SCANned a page at a time — never KEYS, which stops the server —,
 //! filtered on the server by a pattern and a type, each key's type read in
-//! the same round trip. A key chosen is read in the console (`VIEW`): its
-//! type, its expiry and its values as rows.
+//! the same round trip. The keys are shown as folders, Redis Insight's way
+//! (`redis_keys::tree`), or as a list; a key chosen opens its page
+//! (`redis_key`) in their place.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use gpui::{
@@ -12,11 +14,13 @@ use gpui::{
 };
 use overterm_database::connection::Connection;
 use overterm_database::redis::Value;
+use overterm_database::redis_keys::{self, Folder, KeyEntry, type_label};
 use overterm_database_drivers::Opened;
 use overterm_database_redis::RedisDriver;
 use overterm_field::{Field, FieldEvent, here};
 use overterm_window::{ChromeTheme, push};
 
+use crate::redis_key::{KeyEvent, RedisKey};
 use crate::session::Session;
 
 /// Keys a page brings at most.
@@ -32,7 +36,54 @@ pub const TYPES: [Option<&str>; 7] =
 pub enum KeysEvent {
     /// The key read in the console.
     View(String),
+    /// The key deleted, asked first.
+    Delete(String),
 }
+
+/// A line of the keys as folders.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Shown {
+    Folder { name: String, prefix: String, count: usize, depth: usize, is_open: bool },
+    Key { at: usize, depth: usize },
+}
+
+/// The folders' lines, those open with what is in them.
+pub fn shown(keys: &[Key], open: &HashSet<String>) -> Vec<Shown> {
+    let entries: Vec<KeyEntry> =
+        keys.iter().map(|it| KeyEntry { name: it.name.clone(), kind: it.kind.clone() }).collect();
+    let root = redis_keys::tree(&entries, DELIMITER);
+    let place = |name: &str| keys.iter().position(|it| it.name == name).unwrap_or(0);
+    fn walk(
+        folder: &Folder,
+        depth: usize,
+        open: &HashSet<String>,
+        place: &dyn Fn(&str) -> usize,
+        out: &mut Vec<Shown>,
+    ) {
+        for inner in &folder.folders {
+            let is_open = open.contains(&inner.prefix);
+            out.push(Shown::Folder {
+                name: inner.name.clone(),
+                prefix: inner.prefix.clone(),
+                count: inner.count,
+                depth,
+                is_open,
+            });
+            if is_open {
+                walk(inner, depth + 1, open, place, out);
+            }
+        }
+        for key in &folder.keys {
+            out.push(Shown::Key { at: place(&key.name), depth });
+        }
+    }
+    let mut out = Vec::new();
+    walk(&root, 0, open, &place, &mut out);
+    out
+}
+
+/// What a key's name is split on into folders.
+pub const DELIMITER: &str = ":";
 
 /// One key and its type.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,6 +105,12 @@ pub struct RedisKeys {
     pub error: Option<String>,
     /// DBSIZE: how many keys the database has, matched or not.
     pub total: Option<i64>,
+    /// As folders (else a list), and which folders are open, by prefix.
+    pub folders: bool,
+    pub open: HashSet<String>,
+    /// A key's page, in the list's place.
+    pub key: Option<(Entity<RedisKey>, Subscription)>,
+    read_only: bool,
     theme: ChromeTheme,
     scanning: Option<Task<()>>,
     _hears: Vec<Subscription>,
@@ -128,6 +185,10 @@ impl RedisKeys {
             scanned: false,
             error: None,
             total: None,
+            folders: true,
+            open: HashSet::new(),
+            key: None,
+            read_only: connection.read_only,
             theme,
             scanning: None,
             _hears: hears,
@@ -194,6 +255,46 @@ impl RedisKeys {
 
     pub fn apply(&mut self, theme: &ChromeTheme, cx: &mut Context<Self>) {
         self.theme = *theme;
+        if let Some((key, _)) = &self.key {
+            key.update(cx, |it, cx| it.apply(theme, cx));
+        }
+        cx.notify();
+    }
+
+    /// A key's page, in the list's place.
+    pub fn open_key(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(key) = self.keys.get(at).cloned() else { return };
+        let Some(opened) = self.session.read(cx).opened() else {
+            self.error = Some("The connection isn't open.".into());
+            return cx.notify();
+        };
+        let (db, read_only, theme) = (self.db, self.read_only, self.theme);
+        let page = cx
+            .new(|cx| RedisKey::new(key.name, key.kind, db, opened, read_only, theme, window, cx));
+        let hears = cx.subscribe(&page, |this, _, event: &KeyEvent, cx| match event {
+            KeyEvent::Back => {
+                this.key = None;
+                cx.notify();
+            }
+            KeyEvent::Delete(name) => cx.emit(KeysEvent::Delete(name.clone())),
+            KeyEvent::Console(name) => cx.emit(KeysEvent::View(name.clone())),
+        });
+        self.key = Some((page, hears));
+        cx.notify();
+    }
+
+    /// A key deleted: its page closed, it left out of the list.
+    pub fn forget(&mut self, name: &str, cx: &mut Context<Self>) {
+        self.keys.retain(|it| it.name != name);
+        self.total = self.total.map(|it| it.saturating_sub(1));
+        self.key = None;
+        cx.notify();
+    }
+
+    fn toggle_folder(&mut self, prefix: String, cx: &mut Context<Self>) {
+        if !self.open.remove(&prefix) {
+            self.open.insert(prefix);
+        }
         cx.notify();
     }
 }
@@ -201,6 +302,9 @@ impl RedisKeys {
 impl Render for RedisKeys {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
+        if let Some((key, _)) = &self.key {
+            return div().size_full().child(key.clone());
+        }
         let types = TYPES.into_iter().map(|kind| {
             push(kind.unwrap_or("All"), kind == self.kind, &theme)
                 .debug_selector(move || format!("keys of {}", kind.unwrap_or("all")))
@@ -224,6 +328,14 @@ impl Render for RedisKeys {
             .children(types)
             .child(div().flex_1())
             .child(
+                push(if self.folders { "List" } else { "Folders" }, false, &theme)
+                    .debug_selector(|| "keys as folders".into())
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.folders = !this.folders;
+                        cx.notify();
+                    })),
+            )
+            .child(
                 push("Refresh", false, &theme)
                     .debug_selector(|| "scan the keys".into())
                     .on_click(cx.listener(|this, _, _, cx| this.scan(cx))),
@@ -232,29 +344,75 @@ impl Render for RedisKeys {
             Some(total) => format!("{} keys shown · {total} in db{}", self.keys.len(), self.db),
             None => format!("{} keys shown · db{}", self.keys.len(), self.db),
         };
-        let rows = self.keys.iter().enumerate().map(|(at, key)| {
-            let name = key.name.clone();
-            div()
-                .id(("key", at))
-                .debug_selector(move || format!("key {at}"))
-                .flex()
-                .gap(px(8.0))
-                .px(px(6.0))
-                .py(px(2.0))
-                .rounded(px(4.0))
-                .hover(|it| it.bg(theme.row_hovered))
-                .cursor_pointer()
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .child(key.name.clone()),
-                )
-                .child(div().text_color(theme.text3).child(key.kind.clone()))
-                .on_click(cx.listener(move |_, _, _, cx| cx.emit(KeysEvent::View(name.clone()))))
-        });
+        let lines = match self.folders {
+            true => shown(&self.keys, &self.open),
+            false => (0..self.keys.len()).map(|at| Shown::Key { at, depth: 0 }).collect(),
+        };
+        let rows: Vec<gpui::AnyElement> = lines
+            .into_iter()
+            .filter_map(|line| match line {
+                Shown::Folder { name, prefix, count, depth, is_open } => {
+                    let selector = format!("folder {prefix}");
+                    #[expect(clippy::cast_precision_loss, reason = "a folder's depth")]
+                    let indent = px(depth as f32 * 14.0);
+                    Some(
+                        div()
+                            .id(gpui::SharedString::from(selector.clone()))
+                            .debug_selector(move || selector.clone())
+                            .flex()
+                            .gap(px(6.0))
+                            .pl(indent + px(6.0))
+                            .pr(px(6.0))
+                            .py(px(2.0))
+                            .rounded(px(4.0))
+                            .hover(|it| it.bg(theme.row_hovered))
+                            .cursor_pointer()
+                            .child(div().text_color(theme.text3).child(if is_open {
+                                "▾"
+                            } else {
+                                "▸"
+                            }))
+                            .child(div().flex_1().min_w_0().child(format!("{name}{DELIMITER}*")))
+                            .child(div().text_color(theme.text3).child(count.to_string()))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.toggle_folder(prefix.clone(), cx);
+                            }))
+                            .into_any_element(),
+                    )
+                }
+                Shown::Key { at, depth } => {
+                    let key = self.keys.get(at)?;
+                    #[expect(clippy::cast_precision_loss, reason = "a key's depth")]
+                    let indent = px(depth as f32 * 14.0);
+                    Some(
+                        div()
+                            .id(("key", at))
+                            .debug_selector(move || format!("key {at}"))
+                            .flex()
+                            .gap(px(8.0))
+                            .pl(indent + px(6.0))
+                            .pr(px(6.0))
+                            .py(px(2.0))
+                            .rounded(px(4.0))
+                            .hover(|it| it.bg(theme.row_hovered))
+                            .cursor_pointer()
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .overflow_hidden()
+                                    .text_ellipsis()
+                                    .child(key.name.clone()),
+                            )
+                            .child(div().text_color(theme.text3).child(type_label(&key.kind)))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.open_key(at, window, cx);
+                            }))
+                            .into_any_element(),
+                    )
+                }
+            })
+            .collect();
         let said = if self.is_scanning() {
             Some(("Scanning…".to_owned(), false))
         } else if let Some(error) = &self.error {
@@ -292,8 +450,35 @@ impl Render for RedisKeys {
                     .children(rows)
                     .children(more),
             )
-            .child(div().text_color(theme.text3).child(
-                "SCANned a page at a time, never KEYS. A key chosen is read in the console.",
-            ))
+            .child(
+                div()
+                    .text_color(theme.text3)
+                    .child("SCANned a page at a time, never KEYS. A key chosen opens its page."),
+            )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folders_open_show_what_is_in_them() {
+        let keys: Vec<Key> = ["user:1:a", "user:1:b", "user:2", "session"]
+            .iter()
+            .map(|it| Key { name: (*it).into(), kind: "string".into() })
+            .collect();
+        let closed = shown(&keys, &HashSet::new());
+        assert_eq!(closed.len(), 2, "the user folder and session");
+        let open = HashSet::from(["user:".to_owned(), "user:1:".to_owned()]);
+        let lines = shown(&keys, &open);
+        let keys_at: Vec<(usize, usize)> = lines
+            .iter()
+            .filter_map(|it| match it {
+                Shown::Key { at, depth } => Some((*at, *depth)),
+                Shown::Folder { .. } => None,
+            })
+            .collect();
+        assert_eq!(keys_at, [(0, 2), (1, 2), (2, 1), (3, 0)]);
     }
 }
