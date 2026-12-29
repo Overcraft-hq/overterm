@@ -162,6 +162,12 @@ impl ActivityPage {
             cx.observe_self(Self::remember),
             cx.observe(&reads.watching, |_, _, cx| cx.notify()),
         ];
+        // A window that is closed asks for nothing more.
+        let own = cx.entity_id();
+        cx.on_release(move |this, cx| {
+            this.reads.hands.clone().follow_containers(own, false, false, cx);
+        })
+        .detach();
         let part = |section| Part {
             listing: columns(section),
             scope: Scope::default(),
@@ -319,7 +325,10 @@ impl ActivityPage {
 
     /// Wants readings, or no more.
     fn look(&mut self, cx: &mut Context<Self>) {
-        if !self.is_shown || self.is_paused || !self.is_on {
+        let is_followed = self.is_shown && !self.is_paused && self.is_on;
+        let reads_use = is_followed && self.section == Section::Processes;
+        self.reads.hands.clone().follow_containers(cx.entity_id(), is_followed, reads_use, cx);
+        if !is_followed {
             (self.want, self.asking) = (None, None);
             return;
         }
@@ -404,6 +413,7 @@ impl ActivityPage {
             section: self.section,
             sources: self.reads.sources.clone(),
             others: self.asks_others,
+            containers: self.reads.hands.containers(cx),
             chosen: self.part().listing.chosen.single().cloned(),
         };
         let made = cx.background_executor().spawn(async move { job.make() });

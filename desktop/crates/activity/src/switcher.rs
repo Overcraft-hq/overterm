@@ -162,6 +162,7 @@ impl Switcher {
             section: Section::Listening,
             sources: self.reads.sources.clone(),
             others: self.others,
+            containers: self.reads.hands.containers(cx),
             chosen: None,
         };
         let (is_first, os) = (self.entries.is_none(), snapshot.os);

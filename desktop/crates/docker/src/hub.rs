@@ -161,6 +161,9 @@ pub struct Docker {
     events_of: Option<String>,
     /// The pages on screen.
     shown: HashSet<EntityId>,
+    /// Pages of others that want to know what runs on this computer, and whether what
+    /// it uses too. Those for which an engine is shown are in `shown` as well.
+    pub(crate) here: HashMap<EntityId, bool>,
     /// Those of them that show Containers.
     reading_use: HashSet<EntityId>,
     /// What each page's section lists besides containers.
@@ -262,6 +265,7 @@ impl Docker {
             events: EventLog::new(),
             events_of: None,
             shown: HashSet::new(),
+            here: HashMap::new(),
             reading_use: HashSet::new(),
             wanted: HashMap::new(),
             wishes: Arc::default(),
@@ -362,6 +366,9 @@ impl Docker {
         } else if let Some(model) = self.model() {
             model.update_write_refusal();
         }
+        if reconnects {
+            self.follow_again(cx);
+        }
         cx.notify();
     }
 
@@ -460,6 +467,10 @@ impl Docker {
     /// Whether the use is read for anybody now.
     pub fn reads_use(&self) -> bool {
         !self.reading_use.is_empty()
+    }
+
+    pub(crate) fn shows(&self, page: EntityId) -> bool {
+        self.shown.contains(&page)
     }
 
     pub fn is_shown(&self) -> bool {

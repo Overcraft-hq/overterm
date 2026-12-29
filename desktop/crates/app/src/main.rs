@@ -32,6 +32,7 @@ mod named;
 mod noted;
 mod notices;
 mod openers;
+mod owners;
 mod panes;
 mod pinned;
 mod prompts;

@@ -30,7 +30,11 @@ fn open(file: PathBuf, cx: &mut TestAppContext) -> WindowHandle<Workspace> {
 }
 
 /// One of an app that has others.
-fn open_of(editing: &Editing, file: PathBuf, cx: &mut TestAppContext) -> WindowHandle<Workspace> {
+pub(crate) fn open_of(
+    editing: &Editing,
+    file: PathBuf,
+    cx: &mut TestAppContext,
+) -> WindowHandle<Workspace> {
     let window = cx.add_window(|window, cx| workspace(editing, First::File(file), window, cx));
     cx.run_until_parked();
     window

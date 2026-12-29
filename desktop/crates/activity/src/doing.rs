@@ -1037,8 +1037,27 @@ impl Run {
                 }
                 return Err(No::told(NOT, "The forward ended or was started again meanwhile."));
             }
-            Frees::StopContainer { .. } | Frees::Disconnect { .. } => {
-                return Err(why(ELSEWHERE.to_owned()));
+            Frees::StopContainer { ref name, .. } => {
+                let hands = self.reads.hands.clone();
+                let mark = self.app(|cx| hands.may_stop_container(name, cx)).map_err(why)?;
+                let mut question = step.question(&row, &now.snapshot).ok_or(No::Asked)?;
+                question.scope = match (mark, question.scope) {
+                    (Some(mark), Some(scope)) => Some(format!("{mark} · {scope}")),
+                    (mark, scope) => mark.or(scope),
+                };
+                self.ask(question, true).await?;
+                let stops = self.app(|cx| hands.stop_container(name, cx)).await;
+                stops.map_err(|it| No::told(NOT, it))?;
+                self.show().await;
+                return Ok(Some(format!("Stopped {name}, which had :{port}")));
+            }
+            Frees::Disconnect { pid, ref name } => {
+                let question = step.question(&row, &now.snapshot).ok_or(No::Asked)?;
+                self.ask(question, true).await?;
+                let hands = self.reads.hands.clone();
+                self.app(|cx| hands.disconnect(pid, cx)).map_err(|it| No::told(NOT, it))?;
+                self.show().await;
+                return Ok(Some(format!("Disconnected {name}, which had :{port}")));
             }
             _ => return self.by_a_command(&step, &row, &now).await,
         }

@@ -1,13 +1,12 @@
 //! What reaches more than one process, a tab's programs, or what isn't a
 //! process at all; and what a quit leaves behind.
 
-use std::cell::Cell;
-
 use overterm_activity::beside::Sources;
-use overterm_activity::context::Forward;
+use overterm_activity::context::{Forward, Published, Tunnel};
 use overterm_activity::made::Done;
 use overterm_activity::policy::Verb;
 use overterm_activity::signal::Signal;
+use overterm_activity::sockets::Protocol;
 use overterm_window::commands::SplitRight;
 use overterm_window::{Closes, Losing, Losses, Then};
 
@@ -275,6 +274,109 @@ fn a_forward_is_stopped_by_who_started_it(cx: &mut TestAppContext) {
     it.rest();
     assert_eq!(*it.hands.stopped.borrow(), [1_500]);
     assert_eq!(it.sent(), []);
+}
+
+fn container(name: &str, folder: Option<&str>) -> Container {
+    let project = folder.map(|_| "shop".to_owned());
+    let folder = folder.map(str::to_owned);
+    let name = name.to_owned();
+    Container { id: name.clone(), name, project, folder, cpu: Some(12.0), memory: Some(64 << 20) }
+}
+
+/// An engine's program has the socket: neither it nor a signal frees a container's port.
+#[gpui::test]
+fn a_containers_port_is_freed_by_its_engine(cx: &mut TestAppContext) {
+    let mut it = desk(cx);
+    let publishes = |it: &mut Desk, name: &str| {
+        it.reads.readings.read_with(&it.cx, |it, _| {
+            let mut context = it.sampler().context().as_ref().clone();
+            context.published = vec![Published {
+                container: name.to_owned(),
+                project: Some("shop".to_owned()),
+                address: "127.0.0.1".to_owned(),
+                port: 5_432,
+                protocol: Protocol::Tcp,
+            }];
+            it.sampler().set_context(context);
+        });
+    };
+    publishes(&mut it, "kept");
+    *it.hands.containers.borrow_mut() = vec![container("db", None), container("kept", None)];
+    let engine = Program::new(1_500, 1, "com.docker.backend").listens("127.0.0.1", 5_432);
+    it.add(engine);
+    it.cx.simulate_keystrokes("2");
+    it.until(|it| it.read(|it| it.made().is_some_and(|it| !it.page.ports.is_empty())));
+    let chooses = |it: &mut Desk, name: &str| {
+        let is_its = |port: &overterm_activity::ports::PortRow| matches!(&port.owner, PortOwner::Container { name: it, .. } if it == name);
+        it.until(|it| it.read(|it| it.made().is_some_and(|it| it.page.ports.iter().any(is_its))));
+        it.page.update(&mut it.cx, |it, cx| {
+            let port = it.made().unwrap().page.ports.iter().find(|it| is_its(it)).unwrap();
+            let at = At::Port(port.id.as_str().into());
+            it.part_mut().listing.chosen.one(at);
+            it.chose_another(cx);
+        });
+    };
+    chooses(&mut it, "kept");
+    it.cx.simulate_keystrokes("f");
+    it.until(|it| it.read(|it| it.said.is_some()));
+    assert_eq!(it.read(|it| it.said.clone()).as_deref(), Some("prod is read-only"));
+    publishes(&mut it, "db");
+    chooses(&mut it, "db");
+    it.cx.simulate_keystrokes("f");
+    assert_eq!(it.question(), "Stop container “db”?");
+    let scope = it.asked().unwrap().scope.unwrap();
+    assert_eq!(scope.as_ref(), "PRODUCTION prod · compose project shop");
+    it.answer("say yes");
+    it.until(|it| it.hands.containers.borrow().len() == 1);
+    it.rest();
+    assert_eq!(it.sent(), []);
+}
+
+#[gpui::test]
+fn a_tunnel_is_closed_with_its_connection(cx: &mut TestAppContext) {
+    let mut it = desk(cx);
+    it.reads.readings.read_with(&it.cx, |it, _| {
+        let mut context = it.sampler().context().as_ref().clone();
+        context.tunnels.push(Tunnel { pid: 1_500, port: 15_432, name: "orders".to_owned() });
+        it.sampler().set_context(context);
+    });
+    let ssh = Program::new(1_500, 1, "ssh").listens("127.0.0.1", 15_432);
+    assert_eq!(frees(&mut it, ssh, "15432"), "Disconnect “orders”?");
+    it.answer("say yes");
+    it.until(|it| !it.hands.stopped.borrow().is_empty());
+    assert_eq!(*it.hands.stopped.borrow(), [1_500]);
+    assert_eq!(it.sent(), []);
+}
+
+/// They are followed only while the page shows, and what they use only on the list that
+/// says it; and each leads to its own page.
+#[gpui::test]
+fn containers_are_listed_with_their_checkout(cx: &mut TestAppContext) {
+    let mut it = desk(cx);
+    *it.hands.containers.borrow_mut() = vec![container("shop-db-1", Some("/home/ann/work/shop"))];
+    it.reads.readings.read_with(&it.cx, |it, _| {
+        let mut context = it.sampler().context().as_ref().clone();
+        context.checkouts = context.tabs.iter().filter_map(|it| it.checkout.clone()).collect();
+        it.sampler().set_context(context);
+    });
+    assert_eq!(it.hands.follows.get(), (true, true));
+    let place = |it: &ActivityPage| it.items().iter().position(|it| name(it) == "shop-db-1");
+    it.until(|it| it.read(|it| place(it).is_some()));
+    let names = it.read(|it| it.items().iter().map(name).collect::<Vec<_>>());
+    let at = |of: &str| names.iter().position(|it| it.starts_with(of)).unwrap();
+    assert!((at("- shop")..at("- ledger")).contains(&at("shop-db-1")), "{names:?}");
+    let way = it.page.update(&mut it.cx, |page, _| {
+        let at = At::Item(page.items()[place(page).unwrap()].name());
+        page.part_mut().listing.chosen.one(at);
+        page.way_to_owner()
+    });
+    let project = Some("shop".to_owned());
+    let owner = PortOwner::Container { name: "shop-db-1".to_owned(), project };
+    assert_eq!(way, Some(("Show on the Docker Page", owner)));
+    it.cx.simulate_keystrokes("2");
+    assert_eq!(it.hands.follows.get(), (true, false));
+    it.cx.simulate_keystrokes("shift-z");
+    assert_eq!(it.hands.follows.get(), (false, false));
 }
 
 /// Its switch is in the system's settings, which open; nothing is changed.

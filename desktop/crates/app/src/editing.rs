@@ -26,6 +26,7 @@ use crate::config::Configuration;
 use crate::glance::Glance;
 use crate::kept::Kept;
 use crate::notices::Told;
+use crate::owners::Owners;
 use crate::panes::Panes;
 use crate::records::Records;
 use crate::session::Keeper;
@@ -211,6 +212,12 @@ impl Editing {
         let apis = apis(&launch, &settings, cx);
         let notes = notes(&launch, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
+        let owners = Owners {
+            docker: docker.clone(),
+            databases: databases.clone(),
+            bridge: agents.read(cx).bridge(),
+        };
+        panes.update(cx, |it, _| it.know_owners(owners));
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
         Self {
@@ -324,6 +331,12 @@ impl Editing {
         let apis = apis(&launch, &settings, cx);
         let notes = notes(&launch, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
+        let owners = Owners {
+            docker: docker.clone(),
+            databases: databases.clone(),
+            bridge: agents.read(cx).bridge(),
+        };
+        panes.update(cx, |it, _| it.know_owners(owners));
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let checkouts = None;
         Self {

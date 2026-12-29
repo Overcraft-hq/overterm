@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use gpui::{App, AppContext as _, Context, Entity, EntityId};
 use overterm_database::connection::Connection;
 use overterm_database::store::{SecretKind, Store, StoreError};
-use overterm_database::tunnel::{Ssh, Tunnels};
+use overterm_database::tunnel::{Listed, Ssh, Tunnels};
 use overterm_database_drivers::{BIGQUERY_API, Drivers, Secrets};
 use overterm_database_http::aws::{AwsCli, AwsProfiles};
 use overterm_database_http::bigquery::Gcloud;
@@ -256,6 +256,23 @@ impl Databases {
             session.update(cx, |it, cx| it.close(cx));
         }
         cx.notify();
+        Ok(())
+    }
+
+    /// The ssh tunnels that are open, by their near ends.
+    pub fn tunnels(&self) -> Vec<Listed> {
+        self.made.as_ref().map(|it| it.drivers.tunnels.listed()).unwrap_or_default()
+    }
+
+    /// Closes the connection whose ssh that process is: names aren't unique, and one that
+    /// was renamed while open keeps its tunnel's.
+    pub fn disconnect_tunnel(&mut self, pid: u32, cx: &mut Context<Self>) -> Result<(), String> {
+        let found = self.tunnels().into_iter().find(|it| it.pid == pid);
+        let found = found.ok_or("The tunnel closed meanwhile: nothing was done.")?;
+        if !self.sessions.contains_key(&found.connection) {
+            return Err(format!("No connection has the tunnel “{}” now.", found.name));
+        }
+        self.disconnect(&found.connection, cx);
         Ok(())
     }
 

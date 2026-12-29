@@ -83,6 +83,14 @@ pub fn show_cluster(
     }
 }
 
+/// Shows the page with the port forwards.
+pub fn show_forwards(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    let view = workspace.show_page(KUBERNETES.id, window, cx);
+    if let Some(page) = view.and_then(|it| it.downcast::<Page>().ok()) {
+        page.update(cx, |it, cx| it.show_section(crate::catalog::Section::Forwards, cx));
+    }
+}
+
 pub struct Kubernetes(pub(crate) Entity<Page>);
 
 impl Kubernetes {

@@ -5735,6 +5735,14 @@ has it.
 - **What the page needs of the app is `Hands`**: the signals, the name that a
   terminal's programs carry, a line in a new tab. What Suspend Tab stopped is in
   the reading's `Context`.
+- **A port's owner is told by who has it** (`owners.rs` in `app`): the containers' ports,
+  the databases' tunnels and the agents' bridge go into the `Context` at each telling, as
+  the forwards do. Such a port is freed by its owner's own verb (Stop Container, Stop
+  Forward, Disconnect), never by a signal, and its menu leads to the owner's page.
+- **Containers are followed while the page shows**, what they use only on Processes
+  (`Docker::follow_here`). An engine on another computer has no port here, so none is
+  connected to for this; one that is read-only stops nothing, and production is said in
+  the question.
 - **What was suspended here is known once for the app** (`Holding`), and goes on
   before the app ends. Quitting and closing the last window ask about it
   (`quitting.rs`, over the window's `would_lose`). What the person leaves stopped

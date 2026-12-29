@@ -29,6 +29,7 @@ mod agents;
 #[cfg(unix)]
 mod compose;
 mod database;
+mod here;
 mod rail;
 #[cfg(unix)]
 mod registry;

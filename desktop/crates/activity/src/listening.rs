@@ -21,6 +21,7 @@ const FRESH: Duration = Duration::from_secs(2);
 pub(crate) fn ports(reads: &Reads, others: bool, cx: &mut App) -> Task<Vec<Row>> {
     let sampler = reads.readings.read(cx).sampler().clone();
     let (known, sources) = (reads.known(cx), reads.sources.clone());
+    let containers = reads.hands.containers(cx);
     let read = cx.background_executor().spawn(async move {
         let Some(snapshot) = sampler.look_up(&Demand::everything(), FRESH, |_| true) else {
             return Vec::new();
@@ -36,6 +37,7 @@ pub(crate) fn ports(reads: &Reads, others: bool, cx: &mut App) -> Task<Vec<Row>>
             section: Section::Listening,
             sources,
             others,
+            containers,
             chosen: None,
         };
         Entry::all(&job.make().made.page)

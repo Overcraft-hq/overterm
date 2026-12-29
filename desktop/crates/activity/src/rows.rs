@@ -516,6 +516,9 @@ impl Lists for ActivityPage {
             entries.extend(leads);
             entries.push(Entry::Line);
         }
+        if let Some(owner) = self.line_of_owner() {
+            entries.extend([owner, Entry::Line]);
+        }
         let watches = self.watches_of(is.as_ref(), cx);
         if !watches.is_empty() {
             entries.extend(watches);

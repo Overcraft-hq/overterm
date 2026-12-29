@@ -47,7 +47,7 @@ mod watches;
 pub use agents::Asker;
 pub use clusters::{Clusters, Opener, Options};
 pub use detail::metrics::zone;
-pub use panel::{Finds, KUBERNETES, Known, Kubernetes, Typed, Types, show_cluster};
+pub use panel::{Finds, KUBERNETES, Known, Kubernetes, Typed, Types, show_cluster, show_forwards};
 pub use rail::{KUBERNETES_RAIL, KubernetesRail};
 pub use setting::{Becomes, Writes};
 pub use terminal::Lost;

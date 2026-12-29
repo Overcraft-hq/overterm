@@ -5,7 +5,7 @@ nine Swift scenarios as they word it. This one says of each part how the Rust ap
 by reading both: a line for what is asked together, and the test that holds it. How the lists
 here are read: [README](README.md).
 
-Lines: there 37 · there otherwise 4 · missing 15 · not yet 1 · left out 0 · dropped 0
+Lines: there 40 · there otherwise 4 · missing 12 · not yet 1 · left out 0 · dropped 0
 
 | Here | Means |
 |---|---|
@@ -36,7 +36,7 @@ in the window uses it.
 |---|---|---|---|
 | Processes | there | a tree or flat; by checkout, tab, agent, app, user or none; long groups cut and said; the scope from the computer to a tab | `activity-page src/tests.rs::it_is_arranged_by_keys`, `activity-page src/tests.rs::a_scope_is_narrowed_and_widened`, `activity-page src/tests.rs::it_folds_and_stays_folded`, `activity src/page/tests.rs::a_long_group_is_cut_and_says_how_many_are_left`, `activity src/page/tests.rs::the_other_groupings_say_whose_and_how_many` |
 |  | there | whose each process is and why, by marks that a pane's programs carry; its part: agent, tool shell, server, build | `activity src/owner/tests.rs::a_panes_tree_has_its_roles_and_its_agent`, `activity src/owner/tests.rs::what_left_the_pane_is_told_apart`, `activity src/role.rs::a_role_is_read_from_the_first_words` |
-|  | missing | a checkout's containers in its group | the core lists them (`activity src/page/tests.rs::containers_are_listed_under_their_checkout`); the app doesn't say which containers there are |
+|  | there | a checkout's containers in its group | `activity-page src/tests/errands.rs::containers_are_listed_with_their_checkout`, `docker src/tests/here.rs::what_runs_here_is_followed_for_another_page` |
 |  | there | columns picked, moved, sorted and kept; the last quarter of an hour as a strip; what is new and what ended | `activity-page src/tests/errands.rs::the_next_page_looks_as_this_one_was_left`, `activity src/page/tests.rs::a_new_process_is_marked_and_an_ended_one_shown_once_more`, `activity-page src/tests/ended.rs::one_that_ended_says_how_once_its_shell_did` |
 |  | there | words beside a name: a core held, an idle agent that burns, a server that moved to another port | `activity src/page/tests.rs::what_is_said_beside_a_name` |
 |  | there | the filter's words, with units and `|`; one saved by a name | `activity src/filter/tests.rs::a_filter_finds_what_its_words_say`, `activity src/filter/tests.rs::numbers_are_read_with_their_units`, `activity-page src/tests/filters.rs::one_is_saved_by_a_name_shown_and_removed` |
@@ -44,7 +44,7 @@ in the window uses it.
 |  | missing | `activity.appServices`: an app's helpers counted under it, by who answers for them | the core reads it; the setting isn't handed to it, so it is as if on |
 | Listening | there | a row a holder and port, both families as one; connections paired; a port taken twice said; what a typed forward reaches | `activity src/ports/tests.rs::both_families_of_a_holder_are_one_row`, `activity src/ports/tests.rs::a_connection_is_one_line_with_both_its_ends`, `activity src/ports/tests.rs::a_forward_typed_in_a_pane_says_where_it_leads`, `activity src/ports/collisions.rs::a_port_may_be_split_between_the_families` |
 |  | there | other users' listeners, launchd's jobs, known programs by name | `activity src/ports/tests.rs::what_others_listen_on_is_shown_once_it_is_checked`, `activity src/ports/tests.rs::a_known_program_and_a_job_are_named` |
-|  | missing | a port of a container, a forward, a tunnel and the bridge named as such, and freed by its owner | the core does (`activity src/ports/tests.rs::a_forward_a_tunnel_and_the_bridge_are_overterms`, `activity src/ports/step/tests.rs::each_kind_of_holder_has_its_own_plan`); the app doesn't say which it has: they are programs like any other |
+|  | there | a port of a container, a forward, a tunnel and the bridge named as such, and freed by its owner | `activity-page src/tests/errands.rs::a_containers_port_is_freed_by_its_engine`, `activity-page src/tests/errands.rs::a_tunnel_is_closed_with_its_connection`, `activity-page src/tests/errands.rs::a_forward_is_stopped_by_who_started_it`, `app src/owners.rs::a_container_publishes_each_port_once` |
 |  | missing | `activity.unixSockets`: who holds a socket file | the core has it: `activity src/ports/tests.rs::a_socket_of_the_file_system_is_listed_when_asked_for` |
 |  | missing | the blocks of ports that New Task reserved, under the list | New Task reserves none here |
 | Left Behind | there | what outlived its tab, its agent or an earlier Overterm, and why; Keep; Stop All Certain; asked about at the next start | `activity src/left_behind/tests.rs::a_closed_panes_tag_says_who_left_it`, `activity src/left_behind/tests.rs::what_an_agent_left_when_it_ended_is_told_with_its_ports`, `activity src/left_behind/tests.rs::what_goes_on_by_design_is_never_left_behind`, `activity-page src/tests/left_behind.rs::all_that_is_certain_goes_with_one_question`, `activity-page src/tests/left_behind.rs::what_the_person_keeps_isnt_left_behind`, `activity-page src/tests/earlier.rs::what_it_left_is_stopped_after_two_yeses_and_never_asked_again` |
@@ -61,7 +61,7 @@ in the window uses it.
 |  | there | `r` its program in the file manager and ⌥r its folder; `e` a terminal in its folder; `i` Tab Info; `s` a sample of five seconds in a tab, on a Mac; its open files in a tab, where there is `lsof` | `activity-page src/tests/leading.rs::a_process_leads_to_its_folder_and_its_tab`, `activity-page src/tests/leading.rs::the_systems_own_tools_run_in_a_tab` |
 |  | there | Open as https, Copy Port | lines of a port’s menu |
 |  | missing | `o` in the browser column and ⌥o in the default browser, New API Request to a port | `o` is the default browser’s; the other two are pages of others |
-|  | missing | Show on the Docker Page, in Kubernetes ▸ Forwards, in Database | comes with a port's owner, above |
+|  | there | Show on the Docker Page, in Kubernetes ▸ Forwards, in Database | `app src/owners.rs::an_owner_leads_to_its_page` |
 | Asking an agent | there | `a`, or the menu: about the process, masked, told less where the agent is another checkout’s | `activity-page src/tests/asking.rs::a_process_is_told_of_in_whole_to_its_checkouts_agents_alone`, `activity src/brief/tests.rs::a_brief_says_where_a_process_runs_and_why`, `activity src/brief/tests.rs::only_the_agents_of_its_checkout_are_told_everything` |
 |  | there | about the list, or the rows chosen in it, as a summary | `activity-page src/tests/asking.rs::a_list_is_told_of_as_a_whole`, `activity src/brief/tests.rs::a_list_is_told_by_what_stands_out` |
 | Copying | there | rows as they are drawn, the number, the path, the command masked | `activity-page src/tests.rs::rows_are_text_without_a_secret` |

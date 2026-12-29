@@ -14,6 +14,7 @@ use overterm_activity::agent::Agent;
 use overterm_activity::context::{self, Tab, Title, Unknown};
 use overterm_activity::origin::{Run, RunKind};
 use overterm_activity::pane_set::PaneSet;
+use overterm_activity::ports::{Container, PortOwner};
 use overterm_activity::process::Id;
 use overterm_activity::sampler::Sampler;
 use overterm_activity::signal::{Aim, Answer, Signal};
@@ -27,6 +28,8 @@ use overterm_platform::Platform;
 use overterm_platform::process::ProcessId;
 use overterm_terminal::TerminalPane;
 use overterm_window::Workspace;
+
+use crate::owners::Owners;
 
 /// An agent that runs in a pane.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,6 +108,8 @@ pub struct Panes {
     holding: Entity<Holding>,
     /// Who has the port forwards.
     clusters: Option<Entity<Clusters>>,
+    /// Who has other ports, and the containers.
+    owners: Option<Owners>,
     /// A reading may be the first after a pane was opened: what is known of
     /// them is told again after each. While nobody looks there is none. And it
     /// is told when the person keeps what was left behind.
@@ -136,6 +141,7 @@ impl Panes {
             waits: HashMap::new(),
             last: HashMap::new(),
             clusters: None,
+            owners: None,
             _telling: [
                 cx.observe(&readings, |this: &mut Self, readings, cx| {
                     if let Some(read) = readings.read(cx).sampler().latest() {
@@ -201,6 +207,12 @@ impl Panes {
         cx.observe(clusters, |this, _, cx| this.tell(cx)).detach();
     }
 
+    /// What these have is no program like another. It is asked at each telling, so after
+    /// every reading.
+    pub fn know_owners(&mut self, owners: Owners) {
+        self.owners = Some(owners);
+    }
+
     fn tell_of_lines(&self, read: &Snapshot, cx: &mut Context<Self>) {
         let Some(clusters) = &self.clusters else { return };
         clusters.update(cx, |it, cx| {
@@ -253,6 +265,9 @@ impl Panes {
             let (port, target) = (goes.local, goes.target.to_string());
             context::Forward { pid: it.pid, port, target, tab: None, https: goes.is_https }
         }));
+        if let Some(owners) = &self.owners {
+            owners.fill(&mut known, cx);
+        }
         self.holding.read(cx).fill(&mut known);
         let sampler = self.readings.read(cx).sampler();
         if *sampler.context() != known {
@@ -410,6 +425,8 @@ fn nowhere(tag: Arc<str>) -> (context::Pane, Tab) {
     (context::Pane { tag, tab: id, root: None, terminal: None }, tab)
 }
 
+const NO_OWNER: &str = "Nobody here has it.";
+
 /// What the Activity page changes a process with.
 pub struct Hands(pub Entity<Panes>);
 
@@ -437,6 +454,35 @@ impl overterm_activity_page::Hands for Hands {
     fn stop_forward(&self, pid: u32, cx: &mut App) -> bool {
         let clusters = self.0.read(cx).clusters.clone();
         clusters.is_some_and(|it| it.update(cx, |it, cx| it.stop_forward_of(pid, cx)))
+    }
+
+    fn containers(&self, cx: &App) -> Vec<Container> {
+        self.0.read(cx).owners.as_ref().map(|it| it.containers(cx)).unwrap_or_default()
+    }
+
+    fn follow_containers(&self, page: EntityId, is_shown: bool, reads_use: bool, cx: &mut App) {
+        if let Some(owners) = self.0.read(cx).owners.clone() {
+            owners.follow(page, is_shown, reads_use, cx);
+        }
+    }
+
+    fn may_stop_container(&self, name: &str, cx: &App) -> Result<Option<String>, String> {
+        self.0.read(cx).owners.as_ref().ok_or(NO_OWNER)?.may_stop(name, cx)
+    }
+
+    fn stop_container(&self, name: &str, cx: &mut App) -> Task<Result<(), String>> {
+        match &self.0.read(cx).owners {
+            Some(owners) => owners.stop(name, cx),
+            None => Task::ready(Err(NO_OWNER.to_owned())),
+        }
+    }
+
+    fn disconnect(&self, pid: u32, cx: &mut App) -> Result<(), String> {
+        self.0.read(cx).owners.clone().ok_or(NO_OWNER)?.disconnect(pid, cx)
+    }
+
+    fn show_owner(&self, owner: &PortOwner, window: &mut Window, cx: &mut App) {
+        crate::owners::show(owner, window, cx);
     }
 }
 
