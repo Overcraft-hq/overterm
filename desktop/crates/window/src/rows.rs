@@ -31,6 +31,8 @@ pub enum RowKind {
     Checkout,
     /// Something that listens.
     Port,
+    /// A saved command, typed and run.
+    Snippet,
 }
 
 type Run = Rc<dyn Fn(&mut Window, &mut App)>;

@@ -65,6 +65,9 @@ impl Workspace {
             }
             root = root.child(node);
         }
+        if let Some(describe) = self.over.as_ref().and_then(|it| it.describe.clone()) {
+            root = root.child(describe(window, cx));
+        }
         if self.has_sheet() {
             root = root.child(Node::new("sheet").id("sheet"));
         }

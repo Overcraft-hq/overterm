@@ -3,11 +3,14 @@
 //! switcher of groups is one, and a panel can lay another over the window
 //! ([`Workspace::lay_over`]).
 
+use std::rc::Rc;
+
 use gpui::accesskit::Role;
 use gpui::{
-    AnyView, BoxShadow, Context, DismissEvent, Div, Entity, EventEmitter, Focusable, Pixels,
+    AnyView, App, BoxShadow, Context, DismissEvent, Div, Entity, EventEmitter, Focusable, Pixels,
     Render, SharedString, Stateful, Subscription, Window, black, div, prelude::*, px,
 };
+use overterm_e2e::Node;
 use overterm_field::{Field, here};
 
 use crate::icons::{Icon, icon};
@@ -100,8 +103,13 @@ pub fn over_keys(
 /// One that a panel laid over the window.
 pub(crate) struct Over {
     pub view: AnyView,
+    /// What it says of itself to a scenario, where it says anything.
+    pub describe: Option<Describe>,
     _ending: Subscription,
 }
+
+/// What is laid over the window, as a scenario reads it.
+pub(crate) type Describe = Rc<dyn Fn(&Window, &App) -> Node>;
 
 impl Workspace {
     /// Lays it over the window with the keyboard in it, until it says that it is
@@ -118,8 +126,16 @@ impl Workspace {
             this.end_over(window, cx);
         });
         window.focus(&view.focus_handle(cx), cx);
-        self.over = Some(Over { view: view.clone().into(), _ending: ending });
+        self.over = Some(Over { view: view.clone().into(), describe: None, _ending: ending });
         cx.notify();
+    }
+
+    /// How what is laid over it now says itself to a scenario
+    /// ([`Workspace::describe`]).
+    pub fn describe_over(&mut self, describe: impl Fn(&Window, &App) -> Node + 'static) {
+        if let Some(over) = &mut self.over {
+            over.describe = Some(Rc::new(describe));
+        }
     }
 
     /// What a panel laid over it.

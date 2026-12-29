@@ -43,6 +43,7 @@ use overterm_platform::Folder;
 use overterm_pullrequests::{PULL_REQUEST, PullRequests};
 use overterm_review::{REVIEW, Review};
 use overterm_settings_page::SETTINGS;
+use overterm_snippets_view::{SNIPPETS, Snippets};
 use overterm_tasks_view::COMPARISON;
 use overterm_terminal::{Named, TerminalPane, TerminalSettings};
 use overterm_terraform_view::{EVERY, EveryRoot, PLAN, Plans, ROOTS, ReviewedRoots, Roots};
@@ -67,7 +68,7 @@ pub(crate) const PATIENCE: Duration = Duration::from_secs(20);
 pub(crate) const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 30] = [
+pub static PANELS: [&About; 31] = [
     &SETTINGS,
     &FILES,
     &OVERGIT,
@@ -75,6 +76,7 @@ pub static PANELS: [&About; 30] = [
     &NOTES,
     &GRAPH,
     &SESSIONS,
+    &SNIPPETS,
     &INBOX,
     &CHANGES,
     &PULL_REQUEST,
@@ -133,6 +135,7 @@ impl Editing {
         let folder = began.clone().or_else(|| self.home());
         writes.update(cx, |it, cx| it.follows(&pane, began, cx));
         crate::lines::follow(&self.clusters, &pane, folder.unwrap_or_default(), cx);
+        overterm_blocks_view::follow(&pane, cx);
         if let Some(tag) = tag {
             self.agents.update(cx, |it, cx| it.runs(&pane, tag.clone(), cx));
             self.panes.update(cx, |it, cx| it.enter(&pane, tag.clone(), cx));
@@ -199,6 +202,31 @@ impl Host for Editing {
         let user = crate::config::places(&self.launch.platform).themes;
         let themes = rows::theme_entries(user, now, set, cx);
         overterm_palette_view::toggle(workspace, extra, vec![themes], window, cx);
+    }
+
+    fn search(&self, workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+        let environment = self.launch.platform.environment();
+        let reader = overterm_search_view::Reader::new(&self.launch.processes, &environment);
+        // From the editor, what is selected there is the query.
+        let open = workspace.front_item().and_then(|it| it.as_any().downcast_ref::<OpenFile>());
+        let editor = open.and_then(|it| it.document.read(cx).editor().cloned());
+        let needle = editor.and_then(|editor| {
+            let editor = editor.read(cx);
+            let first = editor.selections(cx).into_iter().find(|it| !it.is_empty())?;
+            let text = editor.text().slice(first).to_string();
+            overterm_search::spotlight::needle(&text).map(str::to_owned)
+        });
+        overterm_search_view::toggle(workspace, reader, needle, window, cx);
+    }
+
+    fn pane_commands(
+        &self,
+        asked: overterm_window::commands::Blocks,
+        workspace: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) {
+        overterm_blocks_view::act(asked, workspace, window, cx);
     }
 
     fn new_task(&self, workspace: &Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
@@ -421,6 +449,8 @@ impl Host for Editing {
             themes: crate::config::places(&self.launch.platform).themes,
         };
         let settings = overterm_settings_page::Settings::new(page, window, cx);
+        let file = overterm_snippets::file(self.launch.platform.folders());
+        let snippets = Snippets::new(file, window, cx);
         vec![
             Rc::new(settings),
             Rc::new(files),
@@ -429,6 +459,7 @@ impl Host for Editing {
             Rc::new(notes),
             Rc::new(graph),
             Rc::new(sessions),
+            Rc::new(snippets),
             Rc::new(Inbox::showing(left_behind, cx)),
             Rc::new(changes),
             Rc::new(pull_requests),

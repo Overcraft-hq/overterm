@@ -5186,6 +5186,7 @@ dependencies = [
  "overterm-api-page",
  "overterm-ask",
  "overterm-ask-agent",
+ "overterm-blocks-view",
  "overterm-bridge",
  "overterm-browser",
  "overterm-browser-column",
@@ -5228,8 +5229,12 @@ dependencies = [
  "overterm-pullrequests",
  "overterm-review",
  "overterm-runnables",
+ "overterm-search",
+ "overterm-search-view",
  "overterm-settings",
  "overterm-settings-page",
+ "overterm-snippets",
+ "overterm-snippets-view",
  "overterm-tasks",
  "overterm-tasks-view",
  "overterm-terminal",
@@ -5285,6 +5290,21 @@ dependencies = [
  "overterm-answers",
  "serde_json",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-blocks-view"
+version = "0.0.0"
+dependencies = [
+ "ghostty-config",
+ "ghostty-vt",
+ "gpui",
+ "overterm-agents",
+ "overterm-blocks",
+ "overterm-e2e",
+ "overterm-field",
+ "overterm-terminal",
+ "overterm-window",
 ]
 
 [[package]]
@@ -6633,6 +6653,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-search-view"
+version = "0.0.0"
+dependencies = [
+ "ghostty-config",
+ "gpui",
+ "overterm-blocks",
+ "overterm-e2e",
+ "overterm-field",
+ "overterm-git",
+ "overterm-layout",
+ "overterm-platform",
+ "overterm-search",
+ "overterm-terminal",
+ "overterm-window",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-settings"
 version = "0.0.0"
 dependencies = [
@@ -6680,6 +6718,23 @@ dependencies = [
  "serde_json",
  "tempfile",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-snippets-view"
+version = "0.0.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "ghostty-config",
+ "ghostty-vt",
+ "gpui",
+ "overterm-e2e",
+ "overterm-field",
+ "overterm-resource-list",
+ "overterm-snippets",
+ "overterm-terminal",
+ "overterm-window",
+ "tempfile",
 ]
 
 [[package]]

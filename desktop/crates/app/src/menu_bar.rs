@@ -186,8 +186,12 @@ pub fn made(is_secure: bool) -> Vec<Menu> {
         known(words::SELECT_ALL, edit::SelectAll, OsAction::SelectAll),
         or(),
         MenuItem::action(words::FIND, edit::Find),
+        line::<SearchTerminalAndFiles>(),
         or(),
         line::<AskSelection>(),
+        line::<CopyLastOutput>(),
+        line::<RerunLastCommand>(),
+        line::<PaneCommands>(),
     ]);
     let groups = Menu::new("Groups").items([
         line::<GoToGroup1>(),

@@ -118,7 +118,8 @@ pub trait Panel: 'static {
         None
     }
     /// What it shows, for who reads the window as text
-    /// ([`Workspace::describe`](crate::Workspace::describe)). Never a secret.
+    /// ([`Workspace::describe`](crate::Workspace::describe)). Never a secret. Read
+    /// only while it is shown.
     fn nodes(&self, _: &App) -> Vec<Node> {
         Vec::new()
     }

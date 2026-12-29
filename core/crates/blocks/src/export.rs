@@ -86,3 +86,56 @@ fn is_allowed(c: char) -> bool {
                 | '\u{FE20}'..='\u{FE2F}'
         )
 }
+
+/// What a pane printed as text alone, from its text with colours (`TerminalPane::printed`):
+/// every escape sequence out — CSI, OSC to its BEL or ST, DCS, APC and PM to their ST, and
+/// the two-character ones —, and a line a `\n`.
+pub fn plain(styled: &str) -> String {
+    let mut out = String::with_capacity(styled.len());
+    let mut chars = styled.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\u{1b}' => match chars.next() {
+                Some('[') => {
+                    for c in chars.by_ref() {
+                        if ('\u{40}'..='\u{7e}').contains(&c) {
+                            break;
+                        }
+                    }
+                }
+                Some(']' | 'P' | '_' | '^' | 'X') => {
+                    while let Some(c) = chars.next() {
+                        if c == '\u{7}' {
+                            break;
+                        }
+                        if c == '\u{1b}' && chars.peek() == Some(&'\\') {
+                            chars.next();
+                            break;
+                        }
+                    }
+                }
+                _ => {}
+            },
+            '\r' => {
+                if chars.peek() != Some(&'\n') {
+                    out.push('\n');
+                }
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plain;
+
+    #[test]
+    fn colours_and_what_a_terminal_is_told_go() {
+        let styled = "\u{1b}]4;0;rgb:1d/1f/21\u{1b}\\\u{1b}]0;title\u{7}$ \u{1b}[1;31mls\u{1b}[0m\r\nout\r\n\u{1b}Pdcs\u{1b}\\end";
+        assert_eq!(plain(styled), "$ ls\nout\nend");
+        assert_eq!(plain("a\rb"), "a\nb");
+        assert_eq!(plain("plain ünïcode"), "plain ünïcode");
+    }
+}

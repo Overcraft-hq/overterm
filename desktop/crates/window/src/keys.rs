@@ -420,9 +420,13 @@ mod tests {
             ("tabs.reopenClosed", "ctrl-shift-r"),
             ("tabs.nextAttention", "ctrl-shift-y"),
             ("agents.askSelection", "ctrl-shift-d"),
+            ("terminal.copyOutput", "ctrl-shift-x shift-c"),
+            ("terminal.rerun", "ctrl-shift-l"),
+            ("terminal.commands", "ctrl-shift-h"),
             ("tabs.info", "ctrl-shift-x t"),
             // Ghostty's toggle_command_palette in a terminal, the same purpose.
             ("palette.show", "ctrl-shift-p"),
+            ("search.files", "ctrl-shift-x f"),
             ("tabs.peek", "ctrl-shift-x o"),
             ("sidebar.toggle", "ctrl-shift-b"),
             ("groups.new", "ctrl-shift-g n"),
