@@ -1,0 +1,11 @@
+{"answer":{"gate":{"refused":"“Shop” is closed to agents. The user can open it in the connection's form."},"said":"closed to agents","title":"Off"},"input":{"access":"off","name":"Shop","what":"a query"}}
+{"answer":{"gate":{"refused":"“Prod “main”” is closed to agents. The user can open it in the connection's form."},"said":"closed to agents","title":"Off"},"input":{"access":"off","name":"Prod “main”","what":"its server's sessions and statements"}}
+{"answer":{"gate":{"refused":"“Shop” is open to agents for its schema only: a query isn't. The user can change that in the connection's form."},"said":"schema only","title":"Schema only"},"input":{"access":"schema","name":"Shop","what":"a query"}}
+{"answer":{"gate":{"refused":"“Prod “main”” is open to agents for its schema only: its server's sessions and statements isn't. The user can change that in the connection's form."},"said":"schema only","title":"Schema only"},"input":{"access":"schema","name":"Prod “main”","what":"its server's sessions and statements"}}
+{"answer":{"gate":"allowed","said":"reads","title":"Read"},"input":{"access":"read","name":"Shop","what":"a query"}}
+{"answer":{"gate":"allowed","said":"reads","title":"Read"},"input":{"access":"read","name":"Prod “main”","what":"its server's sessions and statements"}}
+{"answer":{"gate":"asked","said":"each read asked","title":"Ask every time"},"input":{"access":"ask","name":"Shop","what":"a query"}}
+{"answer":{"gate":"asked","said":"each read asked","title":"Ask every time"},"input":{"access":"ask","name":"Prod “main”","what":"its server's sessions and statements"}}
+{"answer":"read","input":{"standard":false}}
+{"answer":"ask","input":{"standard":true}}
+{"answer":"“Billing” is closed to agents. The user can open it in the connection's form.","input":{"closed":"Billing"}}

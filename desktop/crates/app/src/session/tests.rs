@@ -210,9 +210,12 @@ fn app(root: &TempDir, cx: &mut TestAppContext) -> Editing {
     editing.panes = cx.update(|cx| Panes::new(&editing.launch.platform, cx));
     editing.agents = cx.update(|cx| {
         let judge = editing.terraform.read(cx).judge().clone();
-        let Editing { launch, settings, terraforms, panes, reads, clusters, docker, .. } = &editing;
+        let Editing {
+            launch, settings, terraforms, panes, reads, clusters, docker, databases, ..
+        } = &editing;
         let clusters = overterm_kubernetes::Asker::new(clusters, cx);
-        let given = Given { terraforms, judge, panes, activity: reads, clusters, docker };
+        let given =
+            Given { terraforms, judge, panes, activity: reads, clusters, docker, databases };
         Agents::new(launch, settings, given, cx)
     });
     editing.session = cx.update(|cx| {

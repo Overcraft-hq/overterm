@@ -183,6 +183,11 @@ impl Editing {
         let clusters = clusters(&launch, &settings, cx);
         clusters.update(cx, |it, cx| it.begin_watching(cx));
         panes.update(cx, |it, cx| it.know_forwards(&clusters, cx));
+        let ground = overterm_database_page::Ground {
+            platform: launch.platform.clone(),
+            processes: launch.processes.clone(),
+        };
+        let databases = databases(ground, &settings, &docker, cx);
         let given = Given {
             terraforms: &terraforms,
             judge,
@@ -190,6 +195,7 @@ impl Editing {
             activity: &reads,
             clusters: Asker::new(&clusters, cx),
             docker: &docker,
+            databases: &databases,
         };
         let agents = Agents::new(&launch, &settings, given, cx);
         let usage = {
@@ -207,11 +213,6 @@ impl Editing {
         let disk = agents.read(cx).disk().clone();
         let began = Began::new(&launch.platform);
         let earlier = earlier(&launch.platform);
-        let ground = overterm_database_page::Ground {
-            platform: launch.platform.clone(),
-            processes: launch.processes.clone(),
-        };
-        let databases = databases(ground, &settings, &docker, cx);
         let apis = apis(&launch, &settings, cx);
         let notes = notes(&launch, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
@@ -299,6 +300,11 @@ impl Editing {
         let docker = docker(&launch, &settings, cx);
         let clusters = clusters(&launch, &settings, cx);
         panes.update(cx, |it, cx| it.know_forwards(&clusters, cx));
+        let ground = overterm_database_page::Ground {
+            platform: launch.platform.clone(),
+            processes: launch.processes.clone(),
+        };
+        let databases = databases(ground, &settings, &docker, cx);
         let given = Given {
             terraforms: &terraforms,
             judge,
@@ -306,6 +312,7 @@ impl Editing {
             activity: &reads,
             clusters: Asker::new(&clusters, cx),
             docker: &docker,
+            databases: &databases,
         };
         let agents = Agents::new(&launch, &settings, given, cx);
         let usage = {
@@ -323,11 +330,6 @@ impl Editing {
         let disk = agents.read(cx).disk().clone();
         let began = Began::new(&launch.platform);
         let earlier = earlier(&launch.platform);
-        let ground = overterm_database_page::Ground {
-            platform: launch.platform.clone(),
-            processes: launch.processes.clone(),
-        };
-        let databases = databases(ground, &settings, &docker, cx);
         let apis = apis(&launch, &settings, cx);
         let notes = notes(&launch, &settings, cx);
         let records = Records::new(&launch, &settings, cx);

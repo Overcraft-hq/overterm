@@ -27,6 +27,7 @@
 //! A secret never goes to a file: the store hands it to the system's secret
 //! store (`overterm-platform`), an isolated run's in memory.
 
+mod agents;
 #[cfg(test)]
 mod answers;
 mod console;
@@ -53,6 +54,7 @@ mod tree;
 mod users;
 mod view;
 
+pub use agents::{AgentWishes, Ask as AgentAsk, ForAgents, feature as agent_feature};
 pub use console::Wishes;
 pub use hub::{Databases, Finds, Ground};
 pub use panel::{DATABASE, DatabasePanel, open_found};
