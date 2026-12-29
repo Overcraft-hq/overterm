@@ -130,6 +130,11 @@ impl Beside {
         }
     }
 
+    fn is_answering(&self, cx: &App) -> bool {
+        self.answering.is_some()
+            || self.asked.as_ref().is_some_and(|it| it.0.read(cx).is_answering())
+    }
+
     fn color(&self, theme: &ChromeTheme, cx: &mut App) {
         if let Some((field, _)) = &self.field {
             let selection = theme.accent.opacity(0.4);
@@ -274,7 +279,8 @@ impl List {
         read: Vec<(TabId, (EntityId, u64, Screen))>,
         cx: &mut Context<Self>,
     ) {
-        self.beside.retain(|tab, _| waits.iter().any(|it| it.tab == *tab));
+        // An agent can be quicker than the look at what came of an answer.
+        self.beside.retain(|tab, it| waits.iter().any(|it| it.tab == *tab) || it.is_answering(cx));
         for it in &waits {
             let beside = self.beside.entry(it.tab).or_insert_with(|| Beside::new(it));
             (beside.pane, beside.window) = (it.pane, it.window);
@@ -345,6 +351,7 @@ impl List {
                         it.set_keys(keys, cx);
                     });
                 }
+                (None, Some((asked, _))) if asked.read(cx).is_answering() => {}
                 (None, Some((asked, _))) => {
                     beside.says = asked.read(cx).says();
                     beside.asked = None;

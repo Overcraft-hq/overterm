@@ -475,6 +475,8 @@ impl Cards {
             let hears = cx.subscribe(&asked, |this: &mut Self, _, _, cx| this.changed(cx));
             self.asked.insert(it.id, (asked, hears));
         }
+        // An agent can be quicker than the look at what came of an answer.
+        gone.retain(|id| self.asked.get(id).is_some_and(|it| !it.0.read(cx).is_answering()));
         for id in gone {
             let says = self.asked.remove(&id).and_then(|it| it.0.read(cx).says());
             self.says.extend(says.map(|it| (id, it)));
