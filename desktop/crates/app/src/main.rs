@@ -41,6 +41,7 @@ mod records;
 mod runnables;
 mod session;
 mod settings;
+mod simulator;
 mod taking;
 mod tasks;
 mod terraform;

@@ -27,7 +27,7 @@ pub const ISOLATED: &str = "OVERTERM_ISOLATED";
 /// ([`Platform::environment`]), taken from the program's own when it is started
 /// isolated, or handed in by [`Platform::isolated_handed`]. Never read in the
 /// person's run. To add one, say here what reads it.
-pub const HANDED: &[&str] = &["OVERTERM_DOCKER_HOST", "OVERTERM_DOCKER_CLI"];
+pub const HANDED: &[&str] = &["OVERTERM_DOCKER_HOST", "OVERTERM_DOCKER_CLI", "OVERTERM_XCRUN"];
 
 /// What is the person's: their folders, their secrets, their trash and their
 /// environment. Or, isolated, none of it: one switch turns all of them, so a

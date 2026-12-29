@@ -1,0 +1,209 @@
+//! Swift's `simulatorScenario` and its pick, boot and settings checks, on a
+//! Mac, against a stand-in `xcrun` the scenario writes and hands the app
+//! (`OVERTERM_XCRUN`): nothing read while the column is hidden, the booted
+//! device shown with its screenshots — an isolated run never opens Xcode's
+//! frameworks, so never live —, Home grey without live input, a shut-down
+//! device picked and booted by simctl's line, a refused boot said in simctl's
+//! words, a setting one simctl line said in the note, Shut Down asked before
+//! anything runs. Never the real simctl, never a device of the person's
+//! (docs/scenarios/191-simulator.md).
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use crate::{Drive, Given, Run, Scenario, System, View};
+
+pub fn scenario() -> Scenario {
+    Scenario::new(
+        "The simulator shows the stand-in's booted device, boots another, and runs a setting",
+        steps,
+    )
+    .only(&[System::Mac])
+    .given(given)
+}
+
+const BOOTED: &str = "11111111-2222-3333-4444-555555555555";
+const SHUT: &str = "99999999-8888-7777-6666-555555555555";
+const REFUSES: &str = "77777777-6666-5555-4444-333333333333";
+
+/// simctl as the stand-in answers it: what it was asked written down, the list
+/// changed once the shut-down device is booted.
+const SCRIPT: &str = r#"#!/bin/sh
+here="$(dirname "$0")"
+printf '%s\n' "$*" >> "$here/asked"
+case "$*" in
+  "simctl list devices --json")
+    if [ -f "$here/booted" ]; then cat "$here/list-after"; else cat "$here/list"; fi; exit 0;;
+  "simctl boot $SHUT") touch "$here/booted"; exit 0;;
+  "simctl boot $REFUSES") echo 'Unable to boot the iOS 18.6 runtime: it is not installed' >&2; exit 148;;
+  "simctl io "*" screenshot --type "*)
+    for last; do :; done
+    cp "$here/shot.bmp" "$last"; exit 0;;
+  simctl*) exit 0;;
+esac
+exit 64
+"#;
+
+fn list(shut_state: &str) -> String {
+    format!(
+        r#"{{"devices": {{
+  "com.apple.CoreSimulator.SimRuntime.iOS-26-2": [
+    {{"udid": "{BOOTED}", "name": "iPhone 17 Pro", "state": "Booted", "isAvailable": true}},
+    {{"udid": "{SHUT}", "name": "iPhone 16e", "state": "{shut_state}", "isAvailable": true}}],
+  "com.apple.CoreSimulator.SimRuntime.iOS-18-6": [
+    {{"udid": "{REFUSES}", "name": "iPhone SE", "state": "Shutdown", "isAvailable": true}}]
+}}}}"#
+    )
+}
+
+/// A picture of 4 by 8 pixels, as `simctl io screenshot --type bmp` writes one.
+fn bmp() -> Vec<u8> {
+    let (width, height) = (4u32, 8u32);
+    let pixels = width * height * 3;
+    let mut bytes = b"BM".to_vec();
+    bytes.extend((54 + pixels).to_le_bytes());
+    bytes.extend([0u8; 4]);
+    bytes.extend(54u32.to_le_bytes());
+    bytes.extend(40u32.to_le_bytes());
+    bytes.extend(width.to_le_bytes());
+    bytes.extend(height.to_le_bytes());
+    bytes.extend(1u16.to_le_bytes());
+    bytes.extend(24u16.to_le_bytes());
+    bytes.extend([0u8; 24]);
+    bytes.extend(std::iter::repeat_n(0x80u8, pixels as usize));
+    bytes
+}
+
+/// Where the stand-in writes what it was asked.
+struct StandIn(PathBuf);
+
+impl StandIn {
+    fn asked(&self) -> Vec<String> {
+        std::fs::read_to_string(self.0.join("asked"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+}
+
+fn given(given: &mut Given) -> Result<(), String> {
+    let folder = given.root().join("xcrun-stand-in");
+    let made = |error: std::io::Error| format!("the stand-in: {error}");
+    std::fs::create_dir_all(&folder).map_err(made)?;
+    let script = SCRIPT.replace("$SHUT", SHUT).replace("$REFUSES", REFUSES);
+    let program = folder.join("xcrun");
+    std::fs::write(&program, script).map_err(made)?;
+    executable(&program).map_err(made)?;
+    std::fs::write(folder.join("list"), list("Shutdown")).map_err(made)?;
+    std::fs::write(folder.join("list-after"), list("Booted")).map_err(made)?;
+    std::fs::write(folder.join("shot.bmp"), bmp()).map_err(made)?;
+    given.hand("OVERTERM_XCRUN", program.into_os_string())?;
+    given.keep(StandIn(folder));
+    Ok(())
+}
+
+#[cfg(unix)]
+fn executable(path: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+}
+
+#[cfg(not(unix))]
+fn executable(_: &Path) -> std::io::Result<()> {
+    Ok(())
+}
+
+fn text(view: &View, id: &str) -> String {
+    view.find(id).map(|it| it.text.clone()).unwrap_or_default()
+}
+
+fn steps(run: &mut Run<'_>) {
+    let Some(stand_in) = run.fake::<StandIn>() else {
+        return run.check("its stand-in is there", false, String::new);
+    };
+    let view = run.view();
+    let icon = view.find("icon.simulator").is_some();
+    run.check("the window has the phone", icon, || view.to_string());
+    run.drive().settle(Duration::from_millis(300));
+    let early = stand_in.asked();
+    run.check("nothing is read while the column is hidden", early.is_empty(), || early.join("\n"));
+
+    let _ = run.drive().press("icon.simulator");
+    let listed = run.eventually(Duration::from_secs(10), |drive: &mut dyn Drive| {
+        text(&drive.view(), "simulator.device").starts_with("iPhone 17 Pro")
+    });
+    let view = run.view();
+    run.check("the phone shows the simulator at the right, on the booted device", listed, || {
+        view.to_string()
+    });
+    let rows = view.nodes().into_iter().filter(|it| it.id.starts_with("simulator.device.")).count();
+    run.check("the picker lists the stand-in's three devices", rows == 3, || view.to_string());
+    let screen = run.eventually(Duration::from_secs(10), |drive: &mut dyn Drive| {
+        text(&drive.view(), "simulator.screen") == "screenshots"
+    });
+    let view = run.view();
+    run.check("its screen arrives, as screenshots: an isolated run never opens Xcode's", screen, || {
+        view.to_string()
+    });
+    let status = text(&view, "simulator.status");
+    run.check("the screen says it takes no taps", status.contains("no taps"), || status.clone());
+    let home = view.find("simulator.home").is_some_and(|it| it.is("disabled"));
+    run.check("Home is grey without live input", home, || view.to_string());
+
+    let _ = run.drive().press(&format!("simulator.device.{SHUT}"));
+    let booted = run.eventually(Duration::from_secs(10), |_| {
+        stand_in.asked().iter().any(|it| it == &format!("simctl boot {SHUT}"))
+    });
+    run.check("a shut-down device picked is booted, by simctl's line", booted, || {
+        stand_in.asked().join("\n")
+    });
+    let shown = run.eventually(Duration::from_secs(10), |drive: &mut dyn Drive| {
+        let view = drive.view();
+        text(&view, "simulator.device").starts_with("iPhone 16e")
+            && text(&view, "simulator.screen") == "screenshots"
+    });
+    let view = run.view();
+    run.check("…and shown once it is up, kept over the other booted one", shown, || {
+        view.to_string()
+    });
+
+    let _ = run.drive().press(&format!("simulator.device.{REFUSES}"));
+    let refused = run.eventually(Duration::from_secs(10), |drive: &mut dyn Drive| {
+        text(&drive.view(), "simulator.note").contains("Couldn't boot iPhone SE: Unable to boot")
+    });
+    let view = run.view();
+    run.check("a boot simctl refuses is said, in its words", refused, || view.to_string());
+    let gone = view.find("simulator.booting").is_none();
+    run.check("…and the column no longer says it is booting", gone, || view.to_string());
+
+    let _ = run.drive().press(&format!("simulator.device.{SHUT}"));
+    let _ = run.drive().press("simulator.setting.dark");
+    let dark = format!("simctl ui {SHUT} appearance dark");
+    let ran = run.eventually(Duration::from_secs(10), |_| stand_in.asked().contains(&dark));
+    run.check("a setting is one simctl line on the device shown", ran, || {
+        stand_in.asked().join("\n")
+    });
+    let said = run.eventually(Duration::from_secs(10), |drive: &mut dyn Drive| {
+        text(&drive.view(), "simulator.note") == "iPhone 16e: dark appearance"
+    });
+    let view = run.view();
+    run.check("…and what it did is said in the note line", said, || view.to_string());
+
+    let _ = run.drive().press("simulator.setting.shutdown");
+    run.drive().settle(Duration::from_millis(500));
+    let asked = stand_in.asked();
+    let quiet = !asked.iter().any(|it| it.contains("shutdown"));
+    run.check("Shut Down is asked first: nothing runs before the answer", quiet, || {
+        asked.join("\n")
+    });
+
+    let _ = run.drive().press("icon.simulator");
+    run.drive().settle(Duration::from_millis(300));
+    let before = stand_in.asked().len();
+    run.drive().settle(Duration::from_secs(6));
+    let after = stand_in.asked().len();
+    run.check("the phone again shuts the column, and the reading with it", before == after, || {
+        format!("{before} lines, then {after}")
+    });
+}

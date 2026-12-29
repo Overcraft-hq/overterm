@@ -1,0 +1,22 @@
+[package]
+name = "overterm-simulator-view"
+description = "The iOS simulator at the right of the window, on a Mac: the devices, the picked one's screen live or as screenshots, taps, keys and its Device menu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+futures.workspace = true
+gpui.workspace = true
+overterm-platform = { path = "../../../core/crates/platform" }
+overterm-simulator = { path = "../simulator" }
+overterm-simulator-kit = { path = "../simulator-kit" }
+overterm-window = { path = "../window" }
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
