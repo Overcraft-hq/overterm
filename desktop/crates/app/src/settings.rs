@@ -437,6 +437,7 @@ impl Settings {
         let timeout = self.number("api.timeout");
         overterm_api_page::Wishes {
             is_on: self.is_on("api.enabled"),
+            discover_servers: self.is_on("api.discoverServers"),
             timeout: if timeout > 0.0 { timeout } else { 30.0 },
             follow_redirects: self.is_on("api.followRedirects"),
             verify_tls: self.is_on("api.verifyTLS"),

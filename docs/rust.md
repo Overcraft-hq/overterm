@@ -5974,8 +5974,8 @@ has it.
   waited for ("Open a Port When It Listens…") goes there too: it comes while the person
   does something else, and brings no tab to the front.
 - **New API Request to :N** leads to the API client in the checkout of the port's tab, and
-  asks for the request's name there (`overterm_api_page::request_to`). The Swift app makes
-  a draft; here is none yet, and nothing is written into a collection before the name. An
+  opens a draft there (`overterm_api_page::request_to`), as any new request: nothing is
+  written into a collection before it is saved. An
   address that the picked environment has is written as its variable, never as a secret's.
 - **The disk's room is among the figures** (`Hands::room`), as Disk read it last: nothing
   is read for the line, and it isn't there while Disk is off. It leads to Disk's page, as

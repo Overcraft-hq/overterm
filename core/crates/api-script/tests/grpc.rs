@@ -19,7 +19,7 @@ use overterm_api::protobuf::{self, Reader, Registry, Value, Wire, Writer};
 use overterm_api_script::grpc::{
     self, CallEvent, Connection, Endpoint, FrameReader, Plan, Trust, frame, reflection,
 };
-use overterm_net::Net;
+use overterm_net::{Cancel, Net};
 
 type Body = BoxBody<Bytes, Infallible>;
 
@@ -356,6 +356,7 @@ fn every_kind_of_stream_through_a_plan() {
         known.clone(),
         SECOND,
         None,
+        &Cancel::new(),
     )
     .unwrap();
     assert_eq!(unary.kind, "unary");
@@ -371,6 +372,7 @@ fn every_kind_of_stream_through_a_plan() {
         known.clone(),
         SECOND,
         Some(&tell),
+        &Cancel::new(),
     )
     .unwrap();
     assert_eq!(many.kind, "server-streaming");
@@ -386,18 +388,26 @@ fn every_kind_of_stream_through_a_plan() {
         known.clone(),
         SECOND,
         None,
+        &Cancel::new(),
     )
     .unwrap();
     assert_eq!(gathered.kind, "client-streaming");
     assert_eq!(texts(&gathered.received), [r#"{"text":"a+b"}"#]);
 
-    let (zipped, _) =
-        grpc::call(&net, &server.plan("/test.Echoer/Zip", &[]), known.clone(), SECOND, None)
-            .unwrap();
+    let (zipped, _) = grpc::call(
+        &net,
+        &server.plan("/test.Echoer/Zip", &[]),
+        known.clone(),
+        SECOND,
+        None,
+        &Cancel::new(),
+    )
+    .unwrap();
     assert_eq!(texts(&zipped.received), [r#"{"text":"packedpackedpacked"}"#]);
 
     let missing =
-        grpc::call(&net, &server.plan("/test.Nope/Nope", &[]), known, SECOND, None).unwrap_err();
+        grpc::call(&net, &server.plan("/test.Nope/Nope", &[]), known, SECOND, None, &Cancel::new())
+            .unwrap_err();
     assert!(
         missing
             .message
@@ -417,6 +427,45 @@ fn a_call_past_its_deadline() {
         .unwrap_err();
     assert_eq!(late.message, "No answer in 1 s (DEADLINE_EXCEEDED).");
     assert!(started.elapsed() < Duration::from_secs(5));
+}
+
+#[test]
+fn a_call_cancelled_ends_at_once() {
+    let (server, net) = (start(), Net::new().unwrap());
+    let cancel = Cancel::new();
+    let later = cancel.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        later.cancel();
+    });
+    let started = std::time::Instant::now();
+    let plan = server.plan("/test.Echoer/Slow", &[r#"{"text": "x"}"#]);
+    let gone = grpc::call(&net, &plan, Some(registry()), Duration::from_secs(30), None, &cancel)
+        .unwrap_err();
+    assert_eq!(gone.message, "Cancelled.");
+    assert!(started.elapsed() < Duration::from_secs(5));
+}
+
+#[test]
+fn a_plan_opened_sends_one_message_at_a_time() {
+    let (server, net) = (start(), Net::new().unwrap());
+    let opened =
+        grpc::open(&net, &server.plan("/test.Echoer/Chat", &[]), Some(registry())).unwrap();
+    assert_eq!(opened.method.kind(), "bidi-streaming");
+    let encode = |text: &str| {
+        let value = Value::Object(vec![("text".into(), Value::String(text.into()))]);
+        protobuf::encode(&value, &opened.method.input, &opened.registry).unwrap()
+    };
+    opened.call.send(&encode("one")).unwrap();
+    assert!(matches!(opened.call.next(SECOND), Some(CallEvent::Headers(_))));
+    match opened.call.next(SECOND) {
+        Some(CallEvent::Message(data)) => assert_eq!(text_of(&data), "re: one"),
+        other => panic!("{other:?}"),
+    }
+    opened.call.finish();
+    assert!(matches!(opened.call.next(SECOND), Some(CallEvent::Ended { status: 0, .. })));
+    let missing = grpc::open(&net, &server.plan("/test.Nope/Nope", &[]), Some(registry()));
+    assert!(missing.err().unwrap().message.starts_with("The server has no method"));
 }
 
 #[test]
@@ -460,7 +509,7 @@ fn reflection_falls_back_to_v1alpha_and_asks_for_imports() {
     );
     // Read by reflection when no schema is known, and used.
     let plan = server.plan("/test.Echoer/Say", &[r#"{"text": "hi", "meta": {"who": "me"}}"#]);
-    let (outcome, read) = grpc::call(&net, &plan, None, SECOND, None).unwrap();
+    let (outcome, read) = grpc::call(&net, &plan, None, SECOND, None, &Cancel::new()).unwrap();
     assert_eq!(read.files.len(), 2);
     assert_eq!(outcome.status, Some(0));
 }

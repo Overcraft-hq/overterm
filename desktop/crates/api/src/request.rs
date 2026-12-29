@@ -70,6 +70,8 @@ impl Shown {
 pub enum RequestEvent {
     /// Whether closing it would lose an edit.
     Unsaved(bool),
+    /// ⌘S on a draft: its name to be asked.
+    SaveDraft,
 }
 
 pub struct RequestView {
@@ -81,6 +83,8 @@ pub struct RequestView {
     /// The editor's text as the form last read it.
     pub file: BruFile,
     pub url: Entity<Field>,
+    /// The Settings tab's timeout, in milliseconds.
+    pub timeout: Entity<Field>,
     pub tab: Tab,
     pub shown: Vec<Shown>,
     /// The text itself in the form's place.
@@ -133,10 +137,14 @@ impl RequestView {
         let editor =
             cx.new(|cx| EditorPane::open(opened, &platform, options, Look::default(), window, cx));
         let url = cx.new(|cx| Field::new("URL", cx).stops());
+        let wishes = hub.read(cx).wishes;
+        let placeholder = format!("App's — {} s", wishes.timeout);
+        let timeout = cx.new(|cx| Field::new(placeholder, cx).stops());
         let kind = Kind::of(&path);
         let _hears = vec![
             here::subscribe(&editor, window, cx, Self::editor_said),
             here::subscribe(&url, window, cx, Self::url_said),
+            here::subscribe(&timeout, window, cx, Self::timeout_said),
             here::observe(&hub, window, cx, |this: &mut Self, _, window, cx| {
                 this.show_response(window, cx)
             }),
@@ -148,6 +156,7 @@ impl RequestView {
             editor,
             file: BruFile::new(),
             url,
+            timeout,
             tab: Tab::first(&BruFile::new(), kind),
             shown: Vec::new(),
             shows_source: false,
@@ -284,6 +293,12 @@ impl RequestView {
         if self.url.read(cx).text() != url {
             self.url.update(cx, |it, cx| it.set_text(&url, cx));
         }
+        let timeout = self.file.request_timeout().map(|it| it.to_string()).unwrap_or_default();
+        let typed: String =
+            self.timeout.read(cx).text().chars().filter(char::is_ascii_digit).collect();
+        if typed.parse::<i64>().ok() != self.file.request_timeout() {
+            self.timeout.update(cx, |it, cx| it.set_text(&timeout, cx));
+        }
         if !Tab::of(self.kind, &self.file).contains(&self.tab) {
             self.tab = Tab::first(&self.file, self.kind);
         }
@@ -333,8 +348,16 @@ impl RequestView {
                         breadcrumb: false,
                         ..Options::default()
                     };
+                    let is_docs = block == form::DOCS;
                     let editor = cx.new(|cx| {
-                        EditorPane::with_text(text, options, Look::default(), window, cx)
+                        let mut pane =
+                            EditorPane::with_text(text, options, Look::default(), window, cx);
+                        // Docs read as they render, Markdown's signs kept in
+                        // the text (a note's Live Preview).
+                        if is_docs {
+                            pane.set_live_preview(true, window, cx);
+                        }
+                        pane
                     });
                     let hears = here::subscribe(
                         &editor,
@@ -414,6 +437,48 @@ impl RequestView {
             let parts = self.tab.parts(&self.file, self.kind);
             self.make(parts, window, cx);
         }
+    }
+
+    /// The timeout typed: its digits as the file's `settings { timeout }`,
+    /// none the app's.
+    fn timeout_said(
+        &mut self,
+        _: &Entity<Field>,
+        event: &FieldEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let FieldEvent::Changed = event {
+            let digits: String =
+                self.timeout.read(cx).text().chars().filter(char::is_ascii_digit).collect();
+            let typed = digits.parse::<i64>().ok();
+            if typed != self.file.request_timeout() {
+                self.edit(|file| file.set_request_timeout(typed), window, cx);
+            }
+        }
+    }
+
+    /// The host whose certificate the collection may let through: the URL's
+    /// as it would be sent, an HTTPS one.
+    pub fn secure_host(&self, cx: &gpui::App) -> Option<String> {
+        let setup = self.hub.read(cx).setup(&self.ask());
+        let context = crate::send::context(&setup);
+        let plan = overterm_api::plan::make(&self.file, &context, &setup.boundary).ok()?;
+        overterm_api::tls_exceptions::secure_host(&plan.url)
+    }
+
+    /// The collection lets `secure_host` through unchecked, or checks it
+    /// again — Overterm's folder, never the collection's files.
+    pub fn set_host_excepted(&mut self, excepted: bool, cx: &mut Context<Self>) {
+        let (Some(host), Some(collection)) = (self.secure_host(cx), self.collection.as_ref())
+        else {
+            return;
+        };
+        let tls = self.hub.read(cx).tls();
+        if let Err(why) = tls.set(excepted, &host, &collection.root) {
+            self.said = Some(format!("The exception couldn't be kept: {why}"));
+        }
+        cx.notify();
     }
 
     fn url_said(
@@ -518,6 +583,67 @@ impl RequestView {
         self.edit(|file| *file = copy, window, cx);
     }
 
+    /// The offer under an auth field holding a credential as it is.
+    pub fn secret_offer(&self, cx: &gpui::App) -> Option<form::SecretOffer> {
+        if self.kind != form::Kind::Request
+            && self.kind != form::Kind::Folder
+            && self.kind != form::Kind::Collection
+        {
+            return None;
+        }
+        let environment = self.collection.as_ref().and_then(|it| self.hub.read(cx).environment(it));
+        form::secret_offer(&self.file, form::auth_mode(&self.file, self.kind), environment)
+    }
+
+    /// Move to a Secret: the field's value kept as a secret of the
+    /// environment picked, `{{name}}` put in its place — one edit to the
+    /// buffer, made only once the secret is kept.
+    pub fn move_to_secret(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(offer) = self.secret_offer(cx) else { return };
+        let (Some(collection), Some(environment)) = (self.collection.clone(), offer.environment)
+        else {
+            self.said =
+                Some("Pick an environment first: its secrets are where the value would go.".into());
+            return cx.notify();
+        };
+        let value = self.file.value(&offer.field, &offer.block).unwrap_or_default();
+        let value = value.trim().to_owned();
+        // The request's and its folders' own variables win over the
+        // environment's: a name one of them holds isn't the secret's.
+        let mut shadowing = std::collections::BTreeMap::new();
+        for folder in collection.folders_containing(&self.path) {
+            if let Some(file) = overterm_api::collection::Collection::folder_file(&folder) {
+                shadowing.extend(overterm_api::variables::Variables::map(
+                    &file.pairs("vars:pre-request"),
+                ));
+            }
+        }
+        shadowing
+            .extend(overterm_api::variables::Variables::map(&self.file.pairs("vars:pre-request")));
+        let kept = self.hub.read(cx).add_secret(
+            &collection,
+            &environment,
+            &offer.name,
+            &value,
+            &shadowing,
+        );
+        match kept {
+            Ok(name) => {
+                let (block, field) = (offer.block, offer.field);
+                self.edit(
+                    |file| file.set_value(&format!("{{{{{name}}}}}"), &field, &block),
+                    window,
+                    cx,
+                );
+                self.said = Some(format!(
+                    "Moved to {{{{{name}}}}}, a secret of “{environment}” in the secret store — save the file to take the value out of it."
+                ));
+            }
+            Err(why) => self.said = Some(why),
+        }
+        cx.notify();
+    }
+
     /// A secret made a variable again: its value, read from the store, back in
     /// the file.
     pub fn make_plain(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -550,6 +676,9 @@ impl RequestView {
     }
 
     pub fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.hub.read(cx).is_draft(&self.path) {
+            return cx.emit(RequestEvent::SaveDraft);
+        }
         let saved = self.editor.update(cx, |it, cx| it.save(window, cx));
         saved.detach();
     }

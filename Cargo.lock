@@ -5127,6 +5127,7 @@ dependencies = [
  "overterm-api-script",
  "overterm-editor",
  "overterm-field",
+ "overterm-masking",
  "overterm-net",
  "overterm-platform",
  "overterm-resource-list",

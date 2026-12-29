@@ -36,6 +36,8 @@ pub struct Ground {
 pub struct Wishes {
     /// `api.enabled`.
     pub is_on: bool,
+    /// `api.discoverServers`: a tab's ports asked for an OpenAPI document.
+    pub discover_servers: bool,
     /// `api.timeout`, in seconds.
     pub timeout: f64,
     /// `api.followRedirects`.
@@ -46,7 +48,13 @@ pub struct Wishes {
 
 impl Default for Wishes {
     fn default() -> Self {
-        Self { is_on: true, timeout: 30.0, follow_redirects: true, verify_tls: true }
+        Self {
+            is_on: true,
+            discover_servers: true,
+            timeout: 30.0,
+            follow_redirects: true,
+            verify_tls: true,
+        }
     }
 }
 
@@ -65,7 +73,7 @@ pub struct Apis {
     /// A collection's client, by its root: its cookies stay together.
     clients: HashMap<PathBuf, Arc<Client>>,
     /// What a collection's runs left for the runs after them.
-    left: HashMap<PathBuf, Left>,
+    pub(crate) left: HashMap<PathBuf, Left>,
     /// A request's last result and its responses, newest first, by its file:
     /// for the session.
     pub results: HashMap<PathBuf, RunResult>,
@@ -93,6 +101,23 @@ pub struct Apis {
     /// GraphQL servers' schemas, by the URL they were read from.
     pub schemas: HashMap<String, crate::graphql::Known>,
     _schemas: HashMap<String, Task<()>>,
+    /// The collections' mock servers running, by root.
+    pub(crate) mocks: HashMap<PathBuf, crate::mock::Mock>,
+    pub(crate) _mocks: HashMap<PathBuf, Task<()>>,
+    /// The MCP servers, and the one inspected.
+    pub mcp: crate::mcp::Inspector,
+    /// What starts a stdio MCP server; none in a test that doesn't give one.
+    pub(crate) processes: Option<overterm_platform::process::Processes>,
+    /// The system's store of secrets: added MCP servers' values.
+    pub(crate) store: Arc<dyn SecretStore>,
+    /// New requests not saved yet: each draft's file, and the folder it
+    /// lands in.
+    pub(crate) drafts: HashMap<PathBuf, PathBuf>,
+    /// What a checkout offers to import, and which checkout.
+    pub(crate) discovered: Option<(PathBuf, Vec<overterm_api::discovery::Source>)>,
+    pub(crate) _discovering: Option<Task<()>>,
+    /// Who says the ports a checkout's tabs listen on.
+    pub(crate) ports: Option<crate::discovery::Ports>,
 }
 
 /// What a run starts from.
@@ -104,6 +129,8 @@ pub struct Snapshot {
     pub process: std::collections::BTreeMap<String, String>,
     pub wishes: Wishes,
     pub left: Left,
+    /// The collection's hosts whose certificates aren't checked.
+    pub relaxed: std::collections::BTreeSet<String>,
 }
 
 impl Snapshot {
@@ -117,6 +144,7 @@ impl Snapshot {
             left: Some(&self.left),
             process: self.process.clone(),
             wishes: self.wishes,
+            relaxed: self.relaxed.clone(),
             boundary: boundary(),
         };
         send::setup(file, path, around)
@@ -135,13 +163,17 @@ impl Apis {
         let secrets = ground.platform.secrets();
         let apis = Self::over(ground.platform, secrets, cx);
         let runner = overterm_platform::process::Runner::new(&ground.processes, 1);
-        apis.update(cx, |it, _| it.runner = Some(runner));
+        apis.update(cx, |it, _| {
+            it.runner = Some(runner);
+            it.processes = Some(ground.processes.clone());
+        });
         apis
     }
 
     /// Over a store of secrets made elsewhere: a test's, in memory.
     pub fn over(platform: Platform, secrets: Arc<dyn SecretStore>, cx: &mut App) -> Entity<Self> {
         let app_id = platform.app().id;
+        let store = secrets.clone();
         let secrets = Arc::new(EnvironmentSecrets::open(secrets, app_id));
         let folder = platform.folders().path(overterm_platform::Folder::Support);
         let marks = crate::marks::Marks::new(folder.join("api-environments.json"));
@@ -167,6 +199,15 @@ impl Apis {
             marks: std::cell::RefCell::new(marks),
             schemas: HashMap::new(),
             _schemas: HashMap::new(),
+            mocks: HashMap::new(),
+            _mocks: HashMap::new(),
+            mcp: crate::mcp::Inspector::default(),
+            processes: None,
+            store,
+            drafts: HashMap::new(),
+            discovered: None,
+            _discovering: None,
+            ports: None,
         })
     }
 
@@ -251,9 +292,77 @@ impl Apis {
             left,
             process,
             wishes: self.wishes,
+            relaxed: self.relaxed(collection),
             boundary: boundary(),
         };
-        send::setup(&ask.file, &ask.path, around)
+        // A draft is sent from the folder it was started in.
+        send::setup(&ask.file, &self.place(&ask.path), around)
+    }
+
+    /// Keeps `value` as a secret of `environment` — the store first, read
+    /// back, then its name in the environment's `vars:secret` — by `name`
+    /// or the first free one after it (Swift's `addSecret`). The name kept.
+    pub fn add_secret(
+        &self,
+        collection: &Collection,
+        environment: &str,
+        name: &str,
+        value: &str,
+        shadowing: &std::collections::BTreeMap<String, String>,
+    ) -> Result<String, String> {
+        let found = collection.environments.iter().find(|it| it.name == environment);
+        let Some(found) = found else {
+            return Err(format!("The environment “{environment}” isn't there any more."));
+        };
+        let mut file = std::fs::read_to_string(&found.path)
+            .map(|text| BruFile::parse(&text))
+            .map_err(|_| format!("The environment “{environment}” isn't there any more."))?;
+        let plain = overterm_api::variables::Variables::map(&file.pairs("vars"));
+        let mut above = shadowing.clone();
+        if let Some(left) = self.left.get(&collection.root) {
+            above.extend(left.environment.get(environment).cloned().unwrap_or_default());
+            above.extend(left.runtime.clone());
+        }
+        let root = &collection.root;
+        let stored = |name: &str| self.secrets.value(root, environment, name);
+        let names = file.secret_names();
+        let chosen = crate::form::free_secret_name(name, value, &plain, &names, stored, &above)?;
+        // The store first, read back: one that refused leaves the file and
+        // the literal where they were, rather than a secret that is nothing.
+        self.secrets.set(Some(value), root, environment, &chosen);
+        if stored(&chosen).as_deref() != Some(value) {
+            return Err(format!(
+                "The secret store didn't keep {{{{{chosen}}}}}'s value, so the value stays where it was."
+            ));
+        }
+        if !names.contains(&chosen) {
+            let mut names = names;
+            names.push(chosen.clone());
+            file.set_list(crate::form::SECRETS, names);
+            std::fs::write(&found.path, file.text())
+                .map_err(|why| format!("The environment couldn't be written: {why}"))?;
+        }
+        Ok(chosen)
+    }
+
+    /// Whether `text` holds a secret: a value an environment of `collection`
+    /// keeps in the store, or what looks like a credential (Swift's
+    /// `holdsSecret`).
+    pub fn holds_secret(&self, collection: Option<&Collection>, text: &str) -> bool {
+        if overterm_masking::has_credential(text) {
+            return true;
+        }
+        let Some(collection) = collection else { return false };
+        collection.environments.iter().any(|environment| {
+            let Some(file) = send::environment_file(collection, &environment.name) else {
+                return false;
+            };
+            file.secret_names().iter().any(|name| {
+                self.secrets
+                    .value(&collection.root, &environment.name, name)
+                    .is_some_and(|value| value.chars().count() >= 4 && text.contains(&value))
+            })
+        })
     }
 
     /// Where a GraphQL request's schema is read from, and what is known of it.
@@ -320,10 +429,23 @@ impl Apis {
             process: self.process(),
             wishes: self.wishes,
             left,
+            relaxed: self.relaxed(Some(collection)),
         }
     }
 
-    fn process(&self) -> std::collections::BTreeMap<String, String> {
+    /// The collection's TLS exceptions: Overterm's folder, never the
+    /// collection's files.
+    pub fn tls(&self) -> overterm_api::tls_exceptions::TlsExceptions {
+        let folder = self.platform.folders().path(overterm_platform::Folder::Support);
+        overterm_api::tls_exceptions::TlsExceptions::new(folder.join("API/RelaxedTLS.json"))
+    }
+
+    /// The hosts `collection` lets through unchecked.
+    pub fn relaxed(&self, collection: Option<&Collection>) -> std::collections::BTreeSet<String> {
+        collection.map(|it| self.tls().relaxed(&it.root)).unwrap_or_default()
+    }
+
+    pub(crate) fn process(&self) -> std::collections::BTreeMap<String, String> {
         self.platform
             .environment()
             .iter()
@@ -491,7 +613,8 @@ impl Apis {
     /// Opens the request's socket, off this thread; what it tells comes into
     /// the request's transcript. Production is the caller's to have asked.
     pub fn connect(&mut self, ask: &Ask, cx: &mut Context<Self>) {
-        let options = send::options(&ask.file, &self.wishes);
+        let relaxed = self.relaxed(ask.collection.as_ref());
+        let options = send::options(&ask.file, &self.wishes, &relaxed);
         let root = ask.collection.as_ref().map(|it| it.root.clone()).unwrap_or_default();
         let agent = self.client(&root).map(|it| it.user_agent.clone()).unwrap_or_default();
         let plan = self.websocket_plan(ask);
@@ -580,10 +703,12 @@ impl Apis {
         cx.notify();
     }
 
-    /// Its request closed: the socket closed and the transcript let go.
+    /// Its request closed: the socket, or the gRPC call, closed and the
+    /// transcript let go.
     pub fn close_socket(&mut self, path: &Path) {
         self._sockets.remove(path);
         self.sockets.remove(path);
+        self.close_grpc(path);
     }
 }
 

@@ -70,6 +70,15 @@ pub struct ApiPage {
     /// The last run, and whether it is shown in a request's place.
     pub run: Option<(Entity<crate::run::RunView>, Subscription)>,
     pub shows_run: bool,
+    /// The mock strip's log is open.
+    pub mock_log: bool,
+    /// What the checkout offers to import, as the hub last found.
+    pub found: Vec<overterm_api::discovery::Source>,
+    /// The MCP inspector, and whether it is shown in a request's place.
+    pub mcp_view: Option<Entity<crate::mcp_view::McpView>>,
+    pub shows_mcp: bool,
+    /// An MCP server's name and its command or URL, being typed.
+    pub adding_mcp: Option<(Entity<Field>, Entity<Field>)>,
     reading: Option<Task<()>>,
     placing: Option<Task<()>>,
     /// A new request's address, until the checkout in front was read.
@@ -116,6 +125,11 @@ impl ApiPage {
             naming: None,
             run: None,
             shows_run: false,
+            mock_log: false,
+            found: Vec::new(),
+            mcp_view: None,
+            shows_mcp: false,
+            adding_mcp: None,
             reading: None,
             placing: None,
             wanted: None,
@@ -156,6 +170,8 @@ impl ApiPage {
     }
 
     fn hub_changed(&mut self, cx: &mut Context<Self>) {
+        let found = self.top.as_ref().map(|top| self.hub.read(cx).discovered(top).to_vec());
+        self.found = found.unwrap_or_default();
         for request in &self.requests {
             request.update(cx, |_, cx| cx.notify());
         }
@@ -190,11 +206,15 @@ impl ApiPage {
     /// Finds the checkout of the tab in front, and reads it.
     pub(crate) fn place(&mut self, cx: &mut Context<Self>) {
         let Some(directory) = self.front.directory.clone() else {
-            // No tab says where it is: what was read stays.
+            // No tab says where it is: what was read stays — My Requests
+            // where nothing was.
             if self.top.is_none() {
                 self.seen = Seen::NoCheckout;
+                self.read(cx);
             }
-            self.takes_wanted(cx);
+            if self.reading.is_none() {
+                self.takes_wanted(cx);
+            }
             return cx.notify();
         };
         let home = self.hub.read(cx).platform.folders().path(overterm_platform::Folder::Home);
@@ -223,28 +243,49 @@ impl ApiPage {
         if self.top.is_none() {
             self.seen = Seen::NoCheckout;
             self.make(cx);
-            return self.takes_wanted(cx);
         }
         self.read(cx);
     }
 
     /// The checkout's collections read again, off this thread.
+    /// A tab in no checkout shows My Requests: the person's own, in
+    /// Overterm's folder.
     pub fn read(&mut self, cx: &mut Context<Self>) {
-        let Some(top) = self.top.clone().filter(|_| self.is_shown) else { return };
+        if !self.is_shown {
+            return;
+        }
+        let top = self.top.clone();
+        let personal = self.hub.read(cx).personal_root();
         if self.reading.is_some() {
             self.is_due = true;
             return;
         }
-        if self.collections.is_empty() {
+        if self.collections.is_empty() && top.is_some() {
             self.seen = Seen::Reading;
         }
-        let read = cx.background_executor().spawn(async move { read_collections(&top) });
+        let read = cx.background_executor().spawn(async move {
+            match top {
+                Some(top) => read_collections(&top),
+                None => Collection::personal_all(&personal),
+            }
+        });
         self.reading = Some(cx.spawn(async move |this, cx| {
             let collections = read.await;
             let _ = this.update(cx, |this, cx| {
                 this.reading = None;
                 this.collections = collections;
-                this.seen = Seen::Read;
+                if this.top.is_some() {
+                    this.seen = Seen::Read;
+                }
+                let read = this.collections.clone();
+                let top = this.top.clone();
+                this.hub.update(cx, |it, cx| {
+                    it.refresh_mocks(&read, cx);
+                    it.reload_mcp(top.as_deref(), cx);
+                    if let Some(top) = &top {
+                        it.discover(top, cx);
+                    }
+                });
                 this.tell_requests(cx);
                 this.make(cx);
                 if std::mem::take(&mut this.is_due) {
@@ -260,7 +301,7 @@ impl ApiPage {
     /// Each request open hears of its collection as read now.
     fn tell_requests(&mut self, cx: &mut Context<Self>) {
         for request in &self.requests {
-            let path = request.read(cx).path.clone();
+            let path = self.hub.read(cx).place(&request.read(cx).path);
             let collection = tree::collection_of(&self.collections, &path).cloned();
             request.update(cx, |it, cx| {
                 it.collection = collection;
@@ -312,17 +353,25 @@ impl ApiPage {
         let at = match found {
             Some(at) => at,
             None => {
-                let collection = tree::collection_of(&self.collections, path).cloned();
+                let place = self.hub.read(cx).place(path);
+                let collection = tree::collection_of(&self.collections, &place).cloned();
                 let (hub, workspace, theme) = (self.hub.clone(), self.window.clone(), self.theme);
                 let path = path.to_owned();
                 let request = cx.new(|cx| {
                     RequestView::new(path, hub, collection, workspace, theme, window, cx)
                 });
-                let hears = cx.subscribe(&request, |this, _, event, cx| match event {
-                    // Saved: the tree says what the file says now.
-                    RequestEvent::Unsaved(false) => this.read(cx),
-                    RequestEvent::Unsaved(true) => cx.notify(),
-                });
+                let hears =
+                    cx.subscribe_in(&request, window, |this, request, event, window, cx| {
+                        match event {
+                            // Saved: the tree says what the file says now.
+                            RequestEvent::Unsaved(false) => this.read(cx),
+                            RequestEvent::Unsaved(true) => cx.notify(),
+                            RequestEvent::SaveDraft => {
+                                let path = request.read(cx).path.clone();
+                                this.ask_name(crate::manage::Naming::Draft(path), window, cx);
+                            }
+                        }
+                    });
                 self.requests.push(request);
                 self._requests.push(hears);
                 self.requests.len() - 1
@@ -375,7 +424,10 @@ impl ApiPage {
         }
         let gone = self.requests.remove(at);
         drop(self._requests.remove(at));
-        // A WebSocket request's socket goes with it.
+        // A draft closed unsaved is gone.
+        let draft = gone.read(cx).path.clone();
+        self.hub.update(cx, |it, _| it.discard_draft(&draft));
+        // A WebSocket request's socket, a gRPC one's call, goes with it.
         let path = gone.read(cx).path.clone();
         self.hub.update(cx, |it, _| it.close_socket(&path));
         self.request = match self.requests.len() {
@@ -424,6 +476,8 @@ impl ApiPage {
                         it.open(&settings, window, cx);
                     }),
                 ));
+                entries.push(Entry::Line);
+                entries.extend(self.mock_verbs(path, cx));
             }
         }
         entries.push(Entry::Line);

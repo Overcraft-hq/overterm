@@ -22,13 +22,19 @@ use crate::request::RequestView;
 use crate::tree::Node;
 use crate::{API, ApiPanel, Apis};
 
+mod discover;
 mod graphql;
 mod grpc;
 mod grpc_server;
 mod manage;
+mod mcp;
+mod mock;
+mod order;
 mod request;
+mod secret;
 mod send;
 mod server;
+mod settings;
 mod websocket;
 
 struct Scripted {

@@ -31,13 +31,20 @@
 
 #[cfg(test)]
 mod answers;
+mod discovery;
+mod drafts;
 mod files;
 mod form;
 mod graphql;
+mod grpc_stream;
 mod grpc_view;
 mod hub;
 mod manage;
 mod marks;
+mod mcp;
+mod mcp_view;
+mod mock;
+mod mock_view;
 mod page;
 mod panel;
 mod request;

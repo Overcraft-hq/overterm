@@ -172,7 +172,7 @@ impl Block {
 }
 
 /// A Bruno file.
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BruFile {
     segments: Vec<Segment>,
     /// `\r\n` for a file written on Windows: a block rewritten here keeps the
@@ -260,6 +260,14 @@ fn is_newline(c: char) -> bool {
 
 fn trim_spaces(text: &str) -> &str {
     text.trim_matches(is_space)
+}
+
+/// An empty file, its lines ended as Bruno ends them: a derived default
+/// had none, and wrote a block on one line (`meta {  name: x}`).
+impl Default for BruFile {
+    fn default() -> Self {
+        BruFile::new()
+    }
 }
 
 impl BruFile {
