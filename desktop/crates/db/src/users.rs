@@ -1,7 +1,8 @@
 //! A connection's Users page (Swift's `DatabaseUsersModel`): its users and
 //! roles, a user's grants, and the changes its engine makes — a new user, a
-//! password, a drop — each asked first with every statement shown (a
-//! password masked), sent once, kept nowhere. Read only while it shows.
+//! password, a grant, a revoke, a drop — each asked first with every
+//! statement shown (a password masked), sent once, kept nowhere: never in a
+//! history, a log or a file. Read only while it shows.
 
 use std::sync::Arc;
 
@@ -13,7 +14,7 @@ use gpui::{
 use overterm_database::connection::{Connection, Kind};
 use overterm_database::monitoring::Monitored;
 use overterm_database::users::{
-    DatabaseGrant, DatabaseUser, NewUser, UserStatement, UserStatementMaking,
+    DatabaseGrant, DatabaseUser, GrantFill, NewUser, UserAction, UserStatement, UserStatementMaking,
 };
 use overterm_database_drivers::Opened;
 use overterm_field::{Field, FieldColors};
@@ -21,6 +22,15 @@ use overterm_window::{ChromeTheme, Confirmation, Workspace, push};
 
 use crate::secret::SecretField;
 use crate::session::Session;
+
+/// Grant…'s choices: the kind of target, its fields, the privileges ticked.
+pub struct Granting {
+    pub kind: usize,
+    /// Each field's text, by its title — kept as the kind changes.
+    pub fields: Vec<(String, Entity<Field>)>,
+    pub picked: Vec<String>,
+    pub grant_option: bool,
+}
 
 pub struct Users {
     pub session: Entity<Session>,
@@ -34,6 +44,10 @@ pub struct Users {
     pub said: Option<(String, bool)>,
     /// The new user's name and password, while they are asked for.
     pub new_user: Option<(Entity<Field>, Entity<SecretField>)>,
+    /// Change Password…: the new one twice, while it is asked for.
+    pub password: Option<(Entity<SecretField>, Entity<SecretField>)>,
+    /// Grant…: what is granted, while it is asked for.
+    pub granting: Option<Granting>,
     workspace: WeakEntity<Workspace>,
     handle: AnyWindowHandle,
     theme: ChromeTheme,
@@ -96,6 +110,8 @@ impl Users {
             is_shown: false,
             said: None,
             new_user: None,
+            password: None,
+            granting: None,
             workspace,
             handle,
             theme,
@@ -149,6 +165,13 @@ impl Users {
             Some(Ok(Monitored::Value(users))) => users.clone(),
             _ => Vec::new(),
         }
+    }
+
+    /// Whether the engine offers `action` on the chosen user, and the
+    /// connection may change anything.
+    pub fn offers(&self, action: UserAction) -> bool {
+        let (Some(user), Some(maker)) = (self.user(), &self.maker) else { return false };
+        !self.connection.read_only && maker.offers(action, &user)
     }
 
     fn user(&self) -> Option<DatabaseUser> {
@@ -266,6 +289,158 @@ impl Users {
         cx.notify();
     }
 
+    /// Change Password…: the new one asked for twice, in place.
+    pub fn begin_password(&mut self, cx: &mut Context<Self>) {
+        let theme = self.theme;
+        let field = |label: &'static str, cx: &mut Context<Self>| {
+            cx.new(|cx| {
+                let mut field = SecretField::new(label, cx);
+                field.theme = theme;
+                field
+            })
+        };
+        let pair = (field("Password", cx), field("Password again", cx));
+        (self.new_user, self.granting) = (None, None);
+        self.password = Some(pair);
+        cx.notify();
+    }
+
+    pub fn ask_password(&mut self, cx: &mut Context<Self>) {
+        let (Some((first, again)), Some(maker), Some(user)) =
+            (self.password.clone(), self.maker.clone(), self.user())
+        else {
+            return;
+        };
+        let password = first.read(cx).secret();
+        if *password != *again.read(cx).secret() {
+            self.said = Some(("The two passwords differ.".into(), true));
+            return cx.notify();
+        }
+        match maker.password(&user, &password) {
+            Ok(statement) => {
+                self.password = None;
+                let sql = is_sql(self.connection.kind, Some(&maker));
+                let title = format!("Change {}'s password?", user.display());
+                let asks = question(
+                    &title,
+                    std::slice::from_ref(&statement),
+                    "Change",
+                    sql,
+                    &self.connection,
+                );
+                self.ask(asks, vec![statement], cx);
+            }
+            Err(refusal) => self.said = Some((refusal.message().to_owned(), true)),
+        }
+        cx.notify();
+    }
+
+    /// Grant…: the engine's kinds of target, the first Database's, its
+    /// fields filled as the engine says.
+    pub fn begin_grant(&mut self, cx: &mut Context<Self>) {
+        let Some(maker) = self.maker.clone() else { return };
+        let kinds = maker.form().grant_kinds;
+        let kind = kinds.iter().position(|it| it.title == "Database").unwrap_or(0);
+        let colors = FieldColors {
+            text: self.theme.text,
+            dim: self.theme.text3,
+            selection: self.theme.accent.opacity(0.35),
+        };
+        let mut fields: Vec<(String, Entity<Field>)> = Vec::new();
+        for field in kinds.iter().flat_map(|it| it.fields.iter()) {
+            if fields.iter().any(|(title, _)| *title == field.title) {
+                continue;
+            }
+            let text = match &field.fill {
+                GrantFill::Empty => String::new(),
+                GrantFill::Database => self.connection.database.clone(),
+                GrantFill::Schema => "public".into(),
+                GrantFill::Text(text) => text.clone(),
+            };
+            let made = cx.new(|cx| {
+                let mut made = Field::new(field.title.clone(), cx);
+                made.colors = colors;
+                made.set_text(&text, cx);
+                made
+            });
+            self._hears.push(cx.observe(&made, |_, _, cx| cx.notify()));
+            fields.push((field.title.clone(), made));
+        }
+        (self.new_user, self.password) = (None, None);
+        self.granting = Some(Granting { kind, fields, picked: Vec::new(), grant_option: false });
+        cx.notify();
+    }
+
+    /// What Grant… would grant now: its target and the privileges offered on it.
+    pub fn grant_target(
+        &self,
+        cx: &gpui::App,
+    ) -> Option<(overterm_database::users::GrantTarget, Vec<String>)> {
+        let (granting, maker) = (self.granting.as_ref()?, self.maker.as_ref()?);
+        let kinds = maker.form().grant_kinds;
+        let kind = kinds.get(granting.kind).or(kinds.first())?;
+        let values: Vec<String> = kind
+            .fields
+            .iter()
+            .map(|field| {
+                granting
+                    .fields
+                    .iter()
+                    .find(|(title, _)| *title == field.title)
+                    .map(|(_, it)| it.read(cx).text().to_owned())
+                    .unwrap_or_default()
+            })
+            .collect();
+        let target = maker.target(kind, &values);
+        let privileges = maker.privileges(&target);
+        Some((target, privileges))
+    }
+
+    pub fn ask_grant(&mut self, cx: &mut Context<Self>) {
+        let (Some(maker), Some(user)) = (self.maker.clone(), self.user()) else { return };
+        let Some((target, offered)) = self.grant_target(cx) else {
+            self.said = Some(("Nothing is granted here.".into(), true));
+            return cx.notify();
+        };
+        let Some(granting) = &self.granting else { return };
+        let privileges: Vec<String> =
+            offered.into_iter().filter(|it| granting.picked.contains(it)).collect();
+        match maker.grant(&privileges, &target, &user, granting.grant_option) {
+            Ok(statement) => {
+                self.granting = None;
+                let sql = is_sql(self.connection.kind, Some(&maker));
+                let title = format!("Grant to {}?", user.display());
+                let asks = question(
+                    &title,
+                    std::slice::from_ref(&statement),
+                    "Grant",
+                    sql,
+                    &self.connection,
+                );
+                self.ask(asks, vec![statement], cx);
+            }
+            Err(refusal) => self.said = Some((refusal.message().to_owned(), true)),
+        }
+        cx.notify();
+    }
+
+    /// A listed grant taken back, asked first.
+    pub fn ask_revoke(&mut self, grant: &DatabaseGrant, cx: &mut Context<Self>) {
+        let (Some(maker), Some(user)) = (self.maker.clone(), self.user()) else { return };
+        let Some(statement) = maker.revoke(grant, &user) else { return };
+        let sql = is_sql(self.connection.kind, Some(&maker));
+        let title = format!("Revoke from {}?", user.display());
+        let asks =
+            question(&title, std::slice::from_ref(&statement), "Revoke", sql, &self.connection);
+        self.ask(asks, vec![statement], cx);
+    }
+
+    /// Whether a listed grant can be taken back here.
+    pub fn revokes(&self, grant: &DatabaseGrant) -> bool {
+        let (Some(maker), Some(user)) = (&self.maker, self.user()) else { return false };
+        !self.connection.read_only && maker.revoke(grant, &user).is_some()
+    }
+
     pub fn ask_create(&mut self, cx: &mut Context<Self>) {
         let (Some((name, password)), Some(maker)) = (self.new_user.clone(), self.maker.clone())
         else {
@@ -332,15 +507,141 @@ impl Render for Users {
                     .into_any_element()
             }
         };
-        let grants = match &self.grants {
+        let grants: Vec<gpui::AnyElement> = match &self.grants {
             Some(Ok(Monitored::Value(grants))) => grants
                 .iter()
-                .map(|it| format!("{} {}: {}", it.kind, it.object, it.privileges.join(", ")))
-                .collect::<Vec<_>>(),
-            Some(Ok(Monitored::Unavailable(gap))) => vec![gap.reason.clone()],
-            Some(Err(why)) => vec![why.clone()],
+                .enumerate()
+                .map(|(at, grant)| {
+                    let words = format!(
+                        "{} {}: {}{}",
+                        grant.kind,
+                        grant.object,
+                        grant.privileges.join(", "),
+                        if grant.grantable { " +grant" } else { "" }
+                    );
+                    let revoke = self.revokes(grant).then(|| {
+                        let grant = grant.clone();
+                        push("Revoke…", false, &theme)
+                            .debug_selector(move || format!("revoke {at}"))
+                            .on_click(
+                                cx.listener(move |this, _, _, cx| this.ask_revoke(&grant, cx)),
+                            )
+                    });
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(div().flex_1().child(words))
+                        .children(revoke)
+                        .into_any_element()
+                })
+                .collect(),
+            Some(Ok(Monitored::Unavailable(gap))) => {
+                vec![div().child(gap.reason.clone()).into_any_element()]
+            }
+            Some(Err(why)) => vec![div().child(why.clone()).into_any_element()],
             None => Vec::new(),
         };
+        let password_button = self.offers(UserAction::Password).then(|| {
+            push("Change Password…", false, &theme)
+                .debug_selector(|| "change password".into())
+                .on_click(cx.listener(|this, _, _, cx| this.begin_password(cx)))
+        });
+        let grant_button = self.offers(UserAction::Grant).then(|| {
+            push("Grant…", false, &theme)
+                .debug_selector(|| "grant".into())
+                .on_click(cx.listener(|this, _, _, cx| this.begin_grant(cx)))
+        });
+        let boxed = move |child: gpui::AnyElement| {
+            div()
+                .w(px(180.0))
+                .px(px(8.0))
+                .py(px(3.0))
+                .rounded(px(5.0))
+                .border_1()
+                .border_color(theme.menu_edge)
+                .bg(theme.term)
+                .child(child)
+        };
+        let changing = self.password.clone().map(|(first, again)| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .px(px(10.0))
+                .py(px(4.0))
+                .child(boxed(first.into_any_element()))
+                .child(boxed(again.into_any_element()))
+                .child(
+                    push("Change…", true, &theme)
+                        .debug_selector(|| "change the password".into())
+                        .on_click(cx.listener(|this, _, _, cx| this.ask_password(cx))),
+                )
+        });
+        let granting = self.granting.as_ref().zip(self.maker.clone()).map(|(granting, maker)| {
+            let form = maker.form();
+            let kinds = form.grant_kinds.clone();
+            let kind = kinds.get(granting.kind).or(kinds.first()).cloned();
+            let pickers = (kinds.len() > 1).then(|| {
+                div().flex().gap(px(4.0)).children(kinds.iter().enumerate().map(|(at, it)| {
+                    push(it.title.clone(), at == granting.kind, &theme).on_click(cx.listener(
+                        move |this, _, _, cx| {
+                            if let Some(granting) = &mut this.granting {
+                                granting.kind = at;
+                            }
+                            cx.notify();
+                        },
+                    ))
+                }))
+            });
+            let fields = kind.iter().flat_map(|kind| kind.fields.clone()).filter_map(|field| {
+                let made = granting.fields.iter().find(|(title, _)| *title == field.title)?;
+                Some(boxed(made.1.clone().into_any_element()))
+            });
+            let offered = self.grant_target(cx).map(|it| it.1).unwrap_or_default();
+            let privileges = offered.into_iter().map(|privilege| {
+                let on = granting.picked.contains(&privilege);
+                let name = privilege.clone();
+                push(privilege.clone(), on, &theme)
+                    .debug_selector(move || format!("privilege {name}"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(granting) = &mut this.granting {
+                            match granting.picked.iter().position(|it| *it == privilege) {
+                                Some(at) => {
+                                    granting.picked.remove(at);
+                                }
+                                None => granting.picked.push(privilege.clone()),
+                            }
+                        }
+                        cx.notify();
+                    }))
+            });
+            let option = form.grant_option.then(|| {
+                let on = granting.grant_option;
+                push("With grant option", on, &theme).on_click(cx.listener(|this, _, _, cx| {
+                    if let Some(granting) = &mut this.granting {
+                        granting.grant_option = !granting.grant_option;
+                    }
+                    cx.notify();
+                }))
+            });
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .px(px(10.0))
+                .py(px(4.0))
+                .children(pickers)
+                .child(div().flex().gap(px(6.0)).children(fields))
+                .child(div().flex().flex_wrap().gap(px(4.0)).children(privileges))
+                .child(
+                    div().flex().gap(px(6.0)).children(option).child(
+                        push("Grant…", true, &theme)
+                            .debug_selector(|| "grant them".into())
+                            .on_click(cx.listener(|this, _, _, cx| this.ask_grant(cx))),
+                    ),
+                )
+        });
         let new = push("New User…", false, &theme)
             .debug_selector(|| "new user".into())
             .on_click(cx.listener(|this, _, _, cx| this.begin_new(cx)));
@@ -392,9 +693,13 @@ impl Render for Users {
                     .px(px(10.0))
                     .py(px(6.0))
                     .child(new)
+                    .children(password_button)
+                    .children(grant_button)
                     .children(drop),
             )
             .children(asking)
+            .children(changing)
+            .children(granting)
             .children(said)
             .child(
                 div()
@@ -404,13 +709,7 @@ impl Render for Users {
                     .child(div().w(px(260.0)).h_full().child(list))
                     .child(div().w(px(1.0)).h_full().bg(theme.border))
                     .child(
-                        div()
-                            .flex_1()
-                            .p(px(10.0))
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.0))
-                            .children(grants.into_iter().map(|it| div().child(it))),
+                        div().flex_1().p(px(10.0)).flex().flex_col().gap(px(2.0)).children(grants),
                     ),
             )
     }

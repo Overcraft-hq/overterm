@@ -37,6 +37,7 @@ mod editing;
 mod grid;
 mod kept;
 mod server;
+mod sessions;
 
 struct Scripted {
     hub: Entity<Databases>,
