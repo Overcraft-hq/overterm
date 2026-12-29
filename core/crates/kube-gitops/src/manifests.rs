@@ -18,6 +18,8 @@ use std::path::{Path, PathBuf};
 
 use saphyr_parser::{Event, Parser, ScalarStyle, ScanError, StrInput};
 
+use crate::binding;
+use crate::health::Kind;
 use crate::tracking::{is_kind, is_label, is_name};
 
 /// How many files are read, how long each may be, and all of them together.
@@ -73,6 +75,11 @@ pub struct Manifests {
     documents: usize,
     templates: usize,
     renamed: usize,
+    /// What a person is offered to bind: see [`Guess`].
+    charts: Vec<String>,
+    placed: BTreeSet<String>,
+    parts_of: BTreeMap<String, usize>,
+    bindable: usize,
     passed_over: usize,
     links: usize,
     unread: usize,
@@ -156,6 +163,38 @@ impl Manifests {
         }
     }
 
+    /// What they say of where the checkout goes: something to offer a person, who is asked.
+    pub fn guess(&self) -> Guess {
+        // What a kustomization says holds for all that is under it.
+        let named = self.objects().filter_map(|it| it.namespace.clone());
+        let namespaces = if self.placed.is_empty() { named.collect() } else { self.placed.clone() };
+        let release = self.charts.first().filter(|_| self.charts.len() == 1).cloned();
+        // One that only some of them have would hide the others.
+        let part_of = self.parts_of.iter().find(|it| *it.1 == self.bindable);
+        let selector = match (part_of, &release) {
+            (Some((name, _)), _) => Some(format!("app.kubernetes.io/part-of={name}")),
+            (None, Some(release)) => Some(format!("app.kubernetes.io/instance={release}")),
+            (None, None) => None,
+        };
+        let of = |it: &Named| binding::workload(&Kind::of(&it.group, &it.kind), &it.name);
+        let workloads: BTreeSet<String> = self.objects().filter_map(of).collect();
+        let counts = [
+            (self.charts.len(), "chart", "charts"),
+            (self.placed.len(), "kustomization's namespace", "kustomizations' namespaces"),
+            (self.documents, "manifest", "manifests"),
+        ];
+        let said = counts.into_iter().filter(|it| it.0 > 0);
+        let said = said
+            .map(|(count, one, many)| format!("{count} {}", if count == 1 { one } else { many }));
+        Guess {
+            namespaces: namespaces.into_iter().collect(),
+            release,
+            selector,
+            workloads: workloads.into_iter().collect(),
+            from: said.collect::<Vec<_>>().join(", "),
+        }
+    }
+
     /// What wasn't compared, a sentence's part each: `37 Helm templates not rendered`.
     pub fn unread(&self) -> Vec<String> {
         let counts = [
@@ -186,12 +225,22 @@ impl Manifests {
         };
         self.templates += usize::from(documents.iter().any(|it| it.is_template));
         for document in documents.into_iter().filter(|it| !it.is_template) {
+            if path.rsplit('/').next() == Some("Chart.yaml") {
+                self.charts.extend(document.title.filter(|it| is_label(it)));
+                continue;
+            }
             let of_kustomize = |version: &str| version.starts_with("kustomize.config.k8s.io/");
             if is_kustomizes || document.version.as_deref().is_some_and(of_kustomize) {
                 self.renamed += usize::from(document.renames);
+                self.placed.extend(document.place.filter(|it| is_label(it)));
                 continue;
             }
+            let part_of = document.part_of.clone().filter(|it| is_label(it));
             let Some(object) = document.object() else { continue };
+            if binding::workload(&Kind::of(&object.group, &object.kind), &object.name).is_some() {
+                self.bindable += 1;
+                part_of.into_iter().for_each(|it| *self.parts_of.entry(it).or_default() += 1);
+            }
             self.documents += 1;
             let files = self.objects.entry(object).or_default();
             if files.last().is_none_or(|last| last != path) {
@@ -199,6 +248,19 @@ impl Manifests {
             }
         }
     }
+}
+
+/// What the files of a checkout say of where it goes.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Guess {
+    pub namespaces: Vec<String>,
+    /// The name of the only chart there is.
+    pub release: Option<String>,
+    pub selector: Option<String>,
+    /// As a [`Binding`](crate::binding::Binding) has them.
+    pub workloads: Vec<String>,
+    /// `1 chart, 2 manifests`; empty where nothing was found.
+    pub from: String,
 }
 
 enum Unread {
@@ -259,6 +321,11 @@ struct Document {
     kind: Option<String>,
     name: Option<String>,
     namespace: Option<String>,
+    /// A chart's name, and where a kustomization puts what it makes.
+    title: Option<String>,
+    place: Option<String>,
+    /// `app.kubernetes.io/part-of`.
+    part_of: Option<String>,
     /// A kustomization that gives its objects other names.
     renames: bool,
     /// One of these is a template's: what it names is known once it is rendered.
@@ -326,16 +393,30 @@ impl<'a> Events<'a> {
             match key {
                 "apiVersion" => document.version = events.value(value)?.text(is_template),
                 "kind" => document.kind = events.value(value)?.text(is_template),
+                "name" => document.title = events.value(value)?.text(is_template),
+                "namespace" => document.place = events.value(value)?.text(is_template),
                 "namePrefix" | "nameSuffix" => {
                     document.renames |=
                         events.value(value)?.text(is_template).is_some_and(|it| !it.is_empty());
                 }
                 "metadata" => {
                     let (name, namespace) = (&mut document.name, &mut document.namespace);
+                    let part_of = &mut document.part_of;
                     let is_whole = events.fields(value, |events, key, value| {
                         match key {
                             "name" => *name = events.value(value)?.text(is_template),
                             "namespace" => *namespace = events.value(value)?.text(is_template),
+                            "labels" => {
+                                // One that a template writes says nothing here, and leaves
+                                // the object's name what it is.
+                                events.fields(value, |events, key, value| {
+                                    let text = events.value(value)?.text(&mut false);
+                                    if key == "app.kubernetes.io/part-of" {
+                                        *part_of = text;
+                                    }
+                                    Ok(())
+                                })?;
+                            }
                             _ => drop(events.value(value)?),
                         }
                         Ok(())
