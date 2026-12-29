@@ -1420,6 +1420,12 @@ what is changed in it, and how it goes to a newer version).
   is kept where the vault has its attachments and shown at the caret; one that comes with
   text, as a table's cells do, is pasted as that. Bold, Italic and Toggle Task are any
   Markdown's, with no key of ours, as in the Swift app.
+  Where the pointer rests on a link, a glance says where it goes: a note's first lines or its
+  section, as it is being written where it is open, or the lines around a place in the code.
+  F12 and a press with the link key follow it. A place is a path with a folder or a line,
+  `src/a.rs:42`, and it is only ever a file of a checkout that a tab is in: the one that the
+  note's own `checkout` property says, else the first that has it, the note's own and the
+  nearest tabs first (`host::checkouts`). One that leads nowhere says why, with the caret there.
 - **A note can be in Live Preview** (`live.rs`, `EditorPane::set_live_preview`): its
   text drawn as what it says, and as it is written on the lines where a caret or a
   selection is, or on all the lines of a comment that one is in. What is drawn how is
@@ -3434,8 +3440,7 @@ brings, says what is pressed, and goes on paper as a PDF. A base's page and a ca
 are asked the same way, and Excalidraw's is drawn on: what the plugin's file becomes, what
 isn't laid, what an agent's skeletons are made into, and how long 5,000 elements take to be there.
 
-Not here yet: a link in Live Preview to a line of the checkout's code. A picture that the plugin keeps as a file of the vault, and only
-names in the drawing, is an empty frame on the canvas, as in the Swift app; its name stays
+A picture that the plugin keeps as a file of the vault, and only names in the drawing, is an empty frame on the canvas, as in the Swift app; its name stays
 in the file.
 
 ## A cluster's lists

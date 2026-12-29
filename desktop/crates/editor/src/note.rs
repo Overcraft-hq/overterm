@@ -10,8 +10,9 @@ use std::rc::Rc;
 use gpui::{App, ClipboardItem, Context, Task, Window};
 use overterm_lsp::Completion as Offered;
 use overterm_notes::completion::{Candidate, Completion, Wanted};
+use overterm_notes::live::{self, To};
 use overterm_notes::writing;
-use overterm_text::{Change, Edit, Kind, Rope};
+use overterm_text::{Change, Edit, Kind, Line, Rope, Selection};
 
 use crate::bridge::sorted;
 use crate::keys;
@@ -27,6 +28,12 @@ pub enum Offer {
 /// What the vault of a note has for its text.
 pub trait NoteHelp {
     fn offer(&self, wanted: &Completion, cx: &mut App) -> Offer;
+
+    /// What there is where a link of the note's `text` goes, in short and in Markdown.
+    /// None when there is nothing to say.
+    fn glance(&self, _to: &To, _text: &Rope, _cx: &mut App) -> Option<Task<Option<String>>> {
+        None
+    }
 
     /// Keeps the picture or the files that were pasted, and gives what shows them in the
     /// note, or why it couldn't. None when they are to be pasted as text.
@@ -120,6 +127,15 @@ impl EditorPane {
             [one] => writing::paste_link(self.text(), one, pasted),
             _ => None,
         }
+    }
+
+    /// What the note names at a letter: another note, an address, a place in the code.
+    pub(crate) fn named_in_note(&self, letter: usize) -> Option<(Selection, To)> {
+        self.note.as_ref()?;
+        let line = Line::at(self.text(), letter);
+        let said = self.text().slice(line.start..line.text_end).to_string();
+        let (range, to) = live::at(&said, letter.checked_sub(line.start)?)?;
+        Some((line.start + range.start..line.start + range.end, to))
     }
 
     /// A picture or a file pasted into a note is kept in its vault; anything else is text.

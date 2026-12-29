@@ -21,6 +21,7 @@ use overterm_field::edit::Find;
 use overterm_field::here;
 use overterm_notes::index::Index;
 use overterm_notes::live::To;
+use overterm_notes::mention::Mention;
 use overterm_notes::parser;
 use overterm_notes::vault::{Kind, Vault, title};
 use overterm_webview::{Answer, Own, Place, WebView, quoted};
@@ -53,6 +54,8 @@ pub enum ReaderEvent {
     Read { file: PathBuf, anchor: Option<String> },
     /// Another file of the vault is opened as the window opens one.
     Open(PathBuf),
+    /// A place in a checkout's code is shown, counted from 1.
+    Code { file: PathBuf, line: Option<usize>, column: Option<usize> },
     /// The notes that have it are listed.
     Tag(String),
     /// Something was drawn on the file's text `over`, which with that is `text`.
@@ -557,11 +560,13 @@ impl Reader {
             return self.go(links::out(&address), cx);
         }
         if let Some(code) = word("code").filter(|it| it.chars().count() <= LONGEST_CODE) {
-            // Only what the vault has: a checkout's file is the terminal's to open.
-            if let Some((_, index, path)) = self.known(cx)
-                && let Some(found) = index.resolver().resolve(&code, &path).cloned()
-            {
+            let found = self
+                .known(cx)
+                .and_then(|(_, index, path)| index.resolver().resolve(&code, &path).cloned());
+            if let Some(found) = found {
                 self.open(&found, None, cx);
+            } else if let Some(mention) = Mention::parse(&code) {
+                self.follow(&To::Code(mention), cx);
             }
         }
         if said.contains_key("runBlock") {
@@ -595,7 +600,10 @@ impl Reader {
     /// A link of the note.
     pub(crate) fn follow(&mut self, to: &To, cx: &mut Context<Self>) {
         let Some((book, _)) = &self.book else { return };
-        let goes = links::goes(book, &self.file, to, cx);
+        let goes = match to {
+            To::Code(_) => self.hub.update(cx, |it, cx| it.follow(&self.file, to, cx)),
+            _ => links::goes(book, &self.file, to, cx),
+        };
         cx.spawn(async move |this, cx| {
             let goes = goes.await;
             let _ = this.update(cx, |this, cx| this.go(goes, cx));
@@ -614,6 +622,9 @@ impl Reader {
             Goes::Here(anchor) => anchor.iter().for_each(|it| self.go_to(it, cx)),
             Goes::Note { file, anchor } => cx.emit(ReaderEvent::Read { file, anchor }),
             Goes::Open(file) => cx.emit(ReaderEvent::Open(file)),
+            Goes::Code { file, line, column } => {
+                cx.emit(ReaderEvent::Code { file, line, column });
+            }
             Goes::Reveal(file) => cx.reveal_path(&file),
             Goes::Out(address) => cx.open_url(&address),
             Goes::Nowhere(why) => self.say(why, cx),

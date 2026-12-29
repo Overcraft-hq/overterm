@@ -4,7 +4,7 @@
 use std::fmt;
 use std::fs::{self, File};
 use std::io::Read;
-use std::ops::RangeInclusive;
+use std::ops::{Range, RangeInclusive};
 use std::path::{Component, Path, PathBuf};
 
 use crate::access;
@@ -92,6 +92,11 @@ impl Mention {
 
     /// The mention that `at` is in, in a line of a note.
     pub fn at(line: &str, at: usize) -> Option<Self> {
+        Self::found_at(line, at).map(|(_, mention)| mention)
+    }
+
+    /// The same, with the word it is.
+    pub(crate) fn found_at(line: &str, at: usize) -> Option<(Range<usize>, Self)> {
         let here = line.get(at..)?.chars().next()?;
         if here.is_whitespace() {
             return None;
@@ -101,7 +106,8 @@ impl Mention {
         let end = line[at..].find(char::is_whitespace).map_or(line.len(), |end| at + end);
         let word = &line[start..end];
         // Of `[text](path)` the path.
-        Self::parse(word.rsplit("](").next().unwrap_or(word))
+        let mention = Self::parse(word.rsplit("](").next().unwrap_or(word))?;
+        Some((start..end, mention))
     }
 
     /// How a note says these lines of `file`, for the editor to copy. A file

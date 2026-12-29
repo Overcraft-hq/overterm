@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding,
-    KeyBindingContextPredicate, Pixels, SharedString, Subscription, Task, Window, actions, div,
-    prelude::*,
+    KeyBindingContextPredicate, Pixels, SharedString, Subscription, Task, Window, WindowHandle,
+    actions, div, prelude::*,
 };
 use overterm_editor::{EditorEvent, EditorPane, NoteLink, Options, Target, VimMemory, Whereabouts};
 use overterm_field::edit::Save;
@@ -332,11 +332,15 @@ impl Document {
             Goes::Open(file) => {
                 cx.defer(move |cx| crate::host::go_to(&Target::File(file), here, cx));
             }
+            Goes::Code { file, line, column } => go_to_code(file, line, column, here, cx),
             Goes::Reveal(file) => cx.reveal_path(&file),
             Goes::Out(address) => cx.open_url(&address),
             Goes::Nowhere(why) => {
                 if let Some(editor) = &self.editor {
-                    editor.update(cx, |it, cx| it.say(why, cx));
+                    editor.update(cx, |it, cx| {
+                        it.go_to_pressed(cx);
+                        it.say(why, cx);
+                    });
                 }
             }
         }
@@ -586,6 +590,9 @@ impl Document {
                 let target = Target::File(file.clone());
                 cx.defer(move |cx| crate::host::go_to(&target, here, cx));
             }
+            ReaderEvent::Code { file, line, column } => {
+                go_to_code(file.clone(), *line, *column, here, cx);
+            }
             ReaderEvent::Tag(tag) => {
                 let (tag, notes) = (tag.clone(), self.notes.clone());
                 let id = window.window_handle().window_id();
@@ -832,6 +839,21 @@ impl Document {
             false => Some(self.preview.clone()?.into_any_element()),
         }
     }
+}
+
+/// To a place in a checkout's code that a note names, or to the file where it names none.
+fn go_to_code(
+    file: PathBuf,
+    line: Option<usize>,
+    column: Option<usize>,
+    here: Option<WindowHandle<Workspace>>,
+    cx: &mut App,
+) {
+    let target = match line {
+        Some(line) => Target::Line { file, line, column: Some(column.unwrap_or(1)) },
+        None => Target::File(file),
+    };
+    cx.defer(move |cx| crate::host::go_to(&target, here, cx));
 }
 
 fn kind_of(file: &Path, cx: &App) -> Task<Option<Preview>> {

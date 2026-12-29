@@ -1,20 +1,24 @@
 //! A note of a vault being written: its lists go on, and what the vault has is
 //! offered.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{App, ClipboardItem, Entity, Task, TestAppContext, VisualTestContext};
 use jiff::ZonedDateTime;
 use overterm_notes::completion::Completion;
 use overterm_notes::index::Index;
+use overterm_notes::live::To;
+use overterm_notes::mention::Mention;
 use overterm_notes::obsidian::Settings;
 use overterm_notes::vault::Facts;
 use overterm_syntax::Language;
+use overterm_text::Rope;
 
 use super::changes::dispatch;
 use super::completing::{list, put};
 use super::{of_text, select, shown};
-use crate::{EditorPane, NoteHelp, Offer, Options};
+use crate::{EditorEvent, EditorPane, NoteHelp, Offer, Options};
 
 const UNDO: &str = if cfg!(target_os = "macos") { "cmd-z" } else { "ctrl-z" };
 const PASTE: &str = if cfg!(target_os = "macos") { "cmd-v" } else { "ctrl-v" };
@@ -25,6 +29,13 @@ impl NoteHelp for Vault {
     fn offer(&self, wanted: &Completion, _: &mut App) -> Offer {
         let now = ZonedDateTime::now();
         Offer::Known(wanted.candidates(&self.0, "Idea.md", &Settings::default(), &now))
+    }
+
+    fn glance(&self, to: &To, _: &Rope, _: &mut App) -> Option<Task<Option<String>>> {
+        match to {
+            To::Address(_) => None,
+            to => Some(Task::ready(Some(format!("{to:?}")))),
+        }
     }
 }
 
@@ -178,4 +189,36 @@ fn an_address_over_words_is_a_link(cx: &mut TestAppContext) {
     put(&pane, "see |", cx);
     cx.simulate_keystrokes(PASTE);
     assert_eq!(shown(&pane, cx), format!("see {address}|"));
+}
+
+/// What a link goes to is said where the pointer rests, and the keys that go to a
+/// definition follow it.
+#[gpui::test]
+fn a_link_is_told_of_and_followed(cx: &mut TestAppContext) {
+    let (pane, cx) = note(cx);
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let hears = heard.clone();
+    cx.update(|_, cx| {
+        let hear = move |_, event: &EditorEvent, _: &mut App| {
+            if let EditorEvent::Follow(to) = event {
+                hears.borrow_mut().push(to.clone());
+            }
+        };
+        cx.subscribe(&pane, hear).detach();
+    });
+    let plan = To::Note { target: "Plan".into(), anchor: None, is_markdown: false };
+    let code = To::Code(Mention::parse("src/a.rs:42").unwrap());
+    for (text, named, to) in
+        [("see [[Pl|an]] it", "[[Plan]]", plan), ("in `src/a.|rs:42`", "src/a.rs:42", code)]
+    {
+        put(&pane, text, cx);
+        dispatch("editor.showHover", cx);
+        let hovered = pane.read_with(cx, |pane, _| pane.hovered());
+        assert_eq!(hovered, Some(format!("{named}: {to:?}")));
+        dispatch("editor.goToDefinition", cx);
+        assert_eq!(heard.borrow_mut().pop(), Some(to));
+    }
+    put(&pane, "pro|se", cx);
+    dispatch("editor.goToDefinition", cx);
+    assert!(heard.borrow().is_empty());
 }

@@ -1,4 +1,5 @@
-//! What a vault has for the text of one of its notes while that is written: what
+//! What a vault has for the text of one of its notes while that is written: a glance at where
+//! a link goes, what
 //! `[[`, `#`, a property and `/` may become, and a place for what is pasted.
 
 use std::cell::RefCell;
@@ -11,12 +12,16 @@ use overterm_editor::{NoteHelp, Offer};
 use overterm_notes::append::{self, Attached};
 use overterm_notes::completion::{Completion, Wanted};
 use overterm_notes::index::Index;
+use overterm_notes::live::To;
+use overterm_notes::mention;
 use overterm_notes::names;
 use overterm_notes::obsidian::Settings;
-use overterm_notes::vault::Kind;
+use overterm_notes::vault::{self, Kind};
+use overterm_notes::{drawing, sections};
+use overterm_text::Rope;
 
 use crate::hub::Notes;
-use crate::links::{Looking, known};
+use crate::links::{Looking, known, meant};
 
 /// What was pasted, before it is read.
 enum Pasted {
@@ -81,6 +86,13 @@ fn as_png(bytes: &[u8]) -> Result<Vec<u8>, String> {
     written.map(|()| png.into_inner()).map_err(|error| error.to_string())
 }
 
+/// So much is shown of what a link goes to: lines and letters of a note, lines around a
+/// place in code and in all.
+const GLANCE: (usize, usize) = (12, 1_200);
+const AROUND: (usize, usize) = (3, 14);
+/// No longer file is read for a glance at it.
+const LONGEST: u64 = 2_000_000;
+
 struct Helping {
     notes: WeakEntity<Notes>,
     file: PathBuf,
@@ -133,6 +145,75 @@ impl NoteHelp for Helping {
         let read = book.update(cx, |it, cx| it.is_known(id, cx));
         Offer::Reading(cx.spawn(async move |_| {
             let _ = read.await;
+        }))
+    }
+
+    fn glance(&self, to: &To, text: &Rope, cx: &mut App) -> Option<Task<Option<String>>> {
+        let notes = self.notes.upgrade()?;
+        let file = self.file.clone();
+        let (target, anchor, is_markdown) = match to {
+            To::Address(_) => return None,
+            To::Code(mention) => {
+                let found = notes.update(cx, |it, cx| it.code(&file, mention, cx));
+                let mention = mention.clone();
+                return Some(cx.background_executor().spawn(async move {
+                    let text = mention::text(&found.await.ok()?, LONGEST)?;
+                    let code = mention::excerpt(&text, &mention, AROUND.0, AROUND.1);
+                    Some(format!(
+                        "{mention} — Go to Definition, or a press in Live Preview, opens it\n\n\
+                         ```\n{code}\n```"
+                    ))
+                }));
+            }
+            To::Note { target, anchor, is_markdown } => {
+                (target.clone(), anchor.clone(), *is_markdown)
+            }
+        };
+        let looking = self.looking(cx)?;
+        let (book, id) = (looking.read(cx).0.clone(), looking.entity_id());
+        let read = book.update(cx, |it, cx| it.is_known(id, cx));
+        let own = text.clone();
+        Some(cx.spawn(async move |cx| {
+            let _ = read.await;
+            let (vault, index, path) = cx.update(|cx| known(&book, &file, cx))?;
+            let found = match &*target {
+                "" => Some(path.as_str().into()),
+                _ => meant(&index, &path, &target, is_markdown),
+            };
+            let Some(found) = found else {
+                return Some(format!("“{target}” isn’t written yet: following the link makes it."));
+            };
+            let title = vault::title(&found).to_owned();
+            let drawn = format!("{title}\n\nAn Excalidraw drawing.");
+            match Kind::of(&found) {
+                Kind::Note => {}
+                Kind::Drawing => return Some(drawn),
+                _ => return None,
+            }
+            let open = if *found == *path {
+                Some(own.to_string())
+            } else {
+                // As it is being written, where it is open.
+                let place = vault.place(&found).ok()?;
+                cx.update(|cx| {
+                    let open = notes.read(cx).open.clone();
+                    open(&place, cx)
+                })
+            };
+            let shown = cx.background_executor().spawn(async move {
+                if open.is_none() && vault.is_away(&found) {
+                    return Some(format!(
+                        "{title}\n\nOnly in the cloud, not on this computer yet."
+                    ));
+                }
+                let text = open.or_else(|| vault.read_if_here(&found))?;
+                if drawing::is_drawn(&found, &text) {
+                    return Some(drawn);
+                }
+                let (lines, most) = GLANCE;
+                Some(sections::glance(&title, &text, anchor.as_deref(), lines, most))
+            });
+            shown.await
         }))
     }
 

@@ -7,7 +7,7 @@ use gpui::{
     ClipboardEntry, ClipboardItem, ExternalPaths, Image, ImageFormat, TestAppContext,
     VisualTestContext,
 };
-use overterm_editor::{EditorEvent, NoteLink};
+use overterm_editor::{EditorEvent, GoToDefinition, NoteLink};
 use overterm_notes_view::Written;
 use overterm_window::{AskPanel, ShowPanel};
 
@@ -351,6 +351,53 @@ fn a_picture_pasted_into_a_note_is_kept_in_its_vault(cx: &mut TestAppContext) {
     assert!(!vault.path().join("Files/notes.zip").exists());
 }
 
+/// Code that a note names opens at its line, from the checkout that a tab beside it is in.
+#[gpui::test]
+fn code_a_note_names_is_gone_to(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let vault = tempfile::tempdir().unwrap();
+    let checkout = tempfile::tempdir().unwrap();
+    let place = |path: &str| checkout.path().join(path);
+    std::fs::create_dir(place("src")).unwrap();
+    for file in ["src/a.rs", "src/b.rs"] {
+        std::fs::write(place(file), "1\n2\n3\n").unwrap();
+    }
+    let git = std::process::Command::new("git")
+        .args(["init", "--quiet"])
+        .current_dir(checkout.path())
+        .env("GIT_CONFIG_GLOBAL", place("none"))
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .status();
+    assert!(git.unwrap().success());
+    let mut editing = cx.update(Editing::isolated);
+    let platform = editing.launch.platform.clone();
+    let checkouts = crate::checkouts::Checkouts::new;
+    let environment = platform.environment();
+    editing.checkouts = Some(checkouts(&platform, &editing.launch.processes, environment));
+    editing.notes.update(cx, |it, cx| it.choose(vault.path(), cx));
+    let note = vault.path().join("Idea.md");
+    std::fs::write(&note, "in `src/b.rs:2`\n").unwrap();
+    let window = open_of(&editing, place("src/a.rs"), cx);
+    until(cx, |cx| !cx.update(|cx| crate::host::checkouts(cx)).is_empty());
+    window.update(cx, |it, window, cx| it.open_file(&note, window, cx)).unwrap();
+    let document = front(window, cx);
+    until(cx, |cx| document.read_with(cx, |it, _| it.editor().is_some()));
+    let editor = super::editor(window, cx);
+    is_read(&editor, cx);
+    until(cx, |cx| editor.read_with(cx, |it, _| it.is_note()));
+    editor.update(cx, |it, cx| it.select(std::slice::from_ref(&(6..6)), cx));
+    let inside = &mut VisualTestContext::from_window(window.into(), cx);
+    inside.dispatch_action(GoToDefinition);
+    until(inside, |cx| {
+        let shown = front(window, cx);
+        let editor = shown.read_with(cx, |it, _| it.editor().cloned());
+        let is_code = shown.read_with(cx, |it, _| it.file().ends_with("src/b.rs"));
+        let at = editor.map(|it| it.read_with(cx, |it, cx| it.selections(cx)[0].clone()));
+        is_code && at == Some(2..2)
+    });
+}
+
 /// What is handed to an agent is what is open, saved or not.
 #[gpui::test]
 fn the_text_in_front_is_read_as_it_is_there(cx: &mut TestAppContext) {
@@ -374,6 +421,7 @@ fn the_text_in_front_is_read_as_it_is_there(cx: &mut TestAppContext) {
     assert_eq!(written(cx), Written { text: typed.into(), selected: "zwei".into() });
 }
 
+#[track_caller]
 fn until(cx: &mut TestAppContext, mut is_so: impl FnMut(&mut TestAppContext) -> bool) {
     let begun = Instant::now();
     loop {

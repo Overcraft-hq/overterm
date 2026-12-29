@@ -1130,6 +1130,39 @@ fn written_in_front(workspace: &Workspace, cx: &App) -> Option<Written> {
     document_of(workspace.front_item()?)?.read(cx).written(cx)
 }
 
+/// The text of a file where it is open, saved or not.
+pub fn open_text(file: &Path, cx: &App) -> Option<String> {
+    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    let file = real(file);
+    overterm_window::windows(cx).into_iter().find_map(|window| {
+        let workspace = window.read(cx).ok()?;
+        let mut items = workspace.items().filter(|(_, it)| real(&it.file(cx)) == file);
+        items.find_map(|(_, it)| Some(document_of(it)?.read(cx).written(cx)?.text))
+    })
+}
+
+/// The checkouts that tabs are in: of the window in front first, and there of the tabs
+/// nearest to the one in front, for a tab opens beside the one it comes from.
+pub fn checkouts(cx: &App) -> Vec<PathBuf> {
+    let front = cx.active_window().and_then(|it| it.downcast::<Workspace>());
+    let mut windows = overterm_window::windows(cx);
+    windows.sort_by_key(|it| Some(*it) != front);
+    let mut found = Vec::new();
+    for window in windows {
+        let Ok(workspace) = window.read(cx) else { continue };
+        let selected = workspace.tabs().selected_id();
+        let at = workspace.tabs().iter().position(|it| Some(it.id) == selected).unwrap_or(0);
+        let mut tabs: Vec<_> = workspace.tabs().iter().enumerate().collect();
+        // Of two as near the one before it.
+        tabs.sort_by_key(|(tab, _)| (tab.abs_diff(at), *tab));
+        for (_, tab) in tabs {
+            let top = workspace.checkout(tab).map(|it| it.top.clone());
+            found.extend(top.filter(|it| !found.contains(it)));
+        }
+    }
+    found
+}
+
 /// Changes the text of a file as an edit of it where it is open, in whatever window:
 /// each that has changes not saved, or else one. False when it is open in none.
 fn change_open(file: &Path, change: &dyn Fn(&str) -> String, cx: &mut App) -> bool {

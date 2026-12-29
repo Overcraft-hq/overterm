@@ -289,7 +289,11 @@ impl EditorPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.go_to_definition(self.standing(cx)[0].0.start, window, cx);
+        let at = self.standing(cx)[0].0.start;
+        match self.named_in_note(at) {
+            Some((_, to)) => cx.emit(EditorEvent::Follow(to)),
+            None => self.go_to_definition(at, window, cx),
+        }
     }
 
     pub(crate) fn find_references(
