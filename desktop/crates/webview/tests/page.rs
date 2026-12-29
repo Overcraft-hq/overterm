@@ -140,6 +140,7 @@ mod mac {
                 going.borrow_mut().push(it.clone());
                 it.address == "own-test://app/page"
             }),
+            is_enlarged: true,
         };
         let page = WebView::own(host, own).expect("a view of the app's own");
         page.load("own-test://app/page");

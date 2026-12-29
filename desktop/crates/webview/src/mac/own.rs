@@ -201,7 +201,7 @@ impl Page {
         };
         // SAFETY: the window is alive, its view with it, and this is the main thread.
         let host = unsafe { Retained::retain(handle.ns_view.as_ptr().cast::<NSView>()) }?;
-        let Own { scheme, serves, hears, said, goes } = own;
+        let Own { scheme, serves, hears, said, goes, is_enlarged } = own;
         let reads = NSOperationQueue::new();
         reads.setMaxConcurrentOperationCount(AT_A_TIME);
         let serving = Serving { serves, reads, mine: RefCell::default() };
@@ -243,7 +243,7 @@ impl Page {
                 let no = NSNumber::new_bool(false);
                 view.setValue_forKey(Some(&no), &NSString::from_str("drawsBackground"));
             }
-            view.setAllowsMagnification(true);
+            view.setAllowsMagnification(is_enlarged);
             (view, scripts)
         };
         view.setHidden(true);

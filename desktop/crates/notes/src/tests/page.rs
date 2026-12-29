@@ -11,6 +11,12 @@ use crate::render::{Drawing, Look, SCHEME, absolute};
 use crate::serve::{BASE, PAGE, goes, serve};
 
 fn drawn(files: &[(&str, &str)], path: &str) -> Value {
+    let script = script(files, path).unwrap();
+    let json = script.split_once('(').unwrap().1.strip_suffix(')').unwrap();
+    serde_json::from_str(json).unwrap()
+}
+
+fn script(files: &[(&str, &str)], path: &str) -> Option<String> {
     let folder = tempfile::tempdir().unwrap();
     for (path, text) in files {
         put(folder.path(), path, text);
@@ -29,7 +35,7 @@ fn drawn(files: &[(&str, &str)], path: &str) -> Value {
         look: &look,
         reads: &|path| vault.read_if_here(path),
     };
-    serde_json::from_str(&drawing.json()).unwrap()
+    drawing.script()
 }
 
 #[test]
@@ -52,6 +58,72 @@ fn a_note_is_handed_with_what_its_links_mean() {
     // The part alone, its links by what they mean where it stands.
     assert_eq!(it["embeds"]["Part#Two"], "# Two\n[[Other|o]] ![[deep/Other]]");
     assert_eq!(it["embeds"]["deep/Other"], "deep");
+}
+
+/// Each card with what it shows, its links by what they mean where they are written.
+#[test]
+fn a_canvas_is_handed_its_cards() {
+    let board = include_str!("../../../../../Tests/OvertermTests/Fixtures/canvas/release.canvas");
+    let plan = "# Plan\n\nIntro.\n\n## Risks\n\nSee [[Welcome]].\n";
+    let files = [
+        ("Boards/release.canvas", board),
+        ("Projects/Plan.md", plan),
+        ("Welcome.md", "Hello. ^intro\n"),
+        ("assets/board.png", ""),
+        ("docs/spec.pdf", ""),
+    ];
+    let it = drawn(&files, "Boards/release.canvas");
+    let node = |id: &str| {
+        let nodes = it["nodes"].as_array().unwrap();
+        nodes.iter().find(|it| it["id"] == id).unwrap().clone()
+    };
+    assert_eq!((&it["path"], &it["truncated"]), (&json!("Boards/release.canvas"), &json!(0)));
+    assert_eq!(it["base"], "overterm-note://vault/Boards/");
+    let group = node("g1");
+    assert_eq!(group["background"], "overterm-note://vault/assets/board.png");
+    assert_eq!((&group["backgroundStyle"], &group["color"]), (&json!("ratio"), &json!("6")));
+    let text = node("t1");
+    assert_eq!(
+        text["card"]["links"],
+        json!({"Plan": {"path": "Projects/Plan.md", "kind": "note"}})
+    );
+    assert_eq!((&text["card"]["colors"], &text["width"]), (&json!({}), &json!(250.0)));
+    let whole = node("f1");
+    assert_eq!((&whole["kind"], &whole["path"]), (&json!("note"), &json!("Projects/Plan.md")));
+    assert_eq!((&whole["name"], &whole["color"]), (&json!("Plan.md"), &json!("#4a90e2")));
+    assert_eq!(node("f2")["anchor"], "Risks");
+    assert_eq!(node("f2")["card"]["text"], "## Risks\n\nSee [[Welcome|Welcome]].");
+    assert_eq!(node("f3")["card"]["text"], "Hello.");
+    assert_eq!(node("i1")["kind"], "image");
+    assert_eq!((&node("p1")["kind"], &node("p1")["page"]), (&json!("pdf"), &json!(2)));
+    // Its address, and nothing that is there.
+    let link = node("l1");
+    assert_eq!(link["url"], "https://example.test/release");
+    assert!(link.get("card").is_none());
+    let edges = it["edges"].as_array().unwrap();
+    assert_eq!(edges.len(), 3);
+    let (from, to) = (&edges[1]["fromSide"], &edges[1]["toEnd"]);
+    assert_eq!((from, to, &edges[1]["label"]), (&json!("bottom"), &json!("none"), &json!("risks")));
+    assert_eq!(edges[2]["fromSide"], Value::Null);
+
+    // One of a thousand cards, and one that is none.
+    let card = |at: usize| {
+        let file =
+            if at < 300 { r#""type":"file","file":"a.md""# } else { r#""type":"link","url":"u""# };
+        format!(r#"{{"id":"{at}",{file},"x":0,"y":0,"width":1,"height":1}}"#)
+    };
+    let nodes: Vec<_> = (0..5_003).map(card).collect();
+    let edge =
+        r#"{"id":"e","fromNode":"0","toNode":"5001"},{"id":"f","fromNode":"0","toNode":"1"}"#;
+    let many = format!(r#"{{"nodes":[{}],"edges":[{edge}]}}"#, nodes.join(","));
+    let long = "é".repeat(60_000);
+    let it = drawn(&[("many.canvas", &many), ("a.md", &long)], "many.canvas");
+    let nodes = it["nodes"].as_array().unwrap();
+    assert_eq!((nodes.len(), &it["truncated"]), (5_000, &json!(3)));
+    assert_eq!(nodes.iter().filter(|it| it.get("card").is_some()).count(), 200);
+    assert_eq!(nodes[0]["card"]["text"].as_str().unwrap().chars().count(), 50_003);
+    assert_eq!(it["edges"].as_array().unwrap().len(), 1);
+    assert_eq!(script(&[("no.canvas", "[]")], "no.canvas"), None);
 }
 
 /// One that embeds itself ends.

@@ -88,7 +88,7 @@ fn an_open_text_is_changed_as_an_edit_of_it(cx: &mut TestAppContext) {
 
 /// What it lists comes first, and its text is the other side of it.
 #[gpui::test]
-fn a_base_opens_as_what_it_lists(cx: &mut TestAppContext) {
+fn a_base_and_a_canvas_open_as_what_they_show(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
     cx.update(overterm_editor::init);
     let vault = tempfile::tempdir().unwrap();
@@ -99,14 +99,23 @@ fn a_base_opens_as_what_it_lists(cx: &mut TestAppContext) {
         editing.settings.read_with(cx, |it, _| it.value("notes.vaultPath"))
     };
     until(cx, |cx| named(cx).is_some_and(|it| it.as_str().is_some_and(|it| !it.is_empty())));
-    for (folder, shows_text) in [(&vault, false), (&elsewhere, true)] {
-        let file = folder.path().join("All.base");
-        std::fs::write(&file, "views: []\n").unwrap();
+    let files = [("All.base", "views: []\n"), ("Board.canvas", "{\"mine\": 1, \"nodes\": []}")];
+    let places = [(&vault, false), (&elsewhere, true)];
+    for ((name, text), (folder, shows_text)) in
+        files.iter().flat_map(|it| places.map(|place| (it, place)))
+    {
+        let file = folder.path().join(name);
+        std::fs::write(&file, text).unwrap();
         let window = open_of(&editing, file, cx);
         let document = front(window, cx);
         until(cx, |cx| document.read_with(cx, |it, _| it.editor().is_some()));
         let (shown, has_both) = document.read_with(cx, |it, _| (it.shows_text(), it.has_both()));
-        assert_eq!((shown, has_both), (shows_text, !shows_text));
+        assert_eq!((shown, has_both), (shows_text, !shows_text), "{name}");
+        // Its text is as it is written, a press away, and nothing here writes it.
+        let editor = document.read_with(cx, |it, _| it.editor().unwrap().clone());
+        until(cx, |cx| editor.read_with(cx, |it, _| *it.text() == *text));
+        assert!(!editor.read_with(cx, |it, _| it.is_live_preview() || it.is_unsaved()));
+        assert_eq!(std::fs::read_to_string(folder.path().join(name)).unwrap(), *text);
     }
 }
 

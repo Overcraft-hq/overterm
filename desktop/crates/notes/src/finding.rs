@@ -10,6 +10,7 @@ use gpui::{
 };
 use overterm_field::edit::Find;
 use overterm_field::{Field, FieldColors, FieldEvent, chosen, here};
+use overterm_notes::vault::Kind;
 use overterm_webview::quoted;
 use overterm_window::Workspace;
 
@@ -84,6 +85,10 @@ impl Reader {
 
     /// The bar shown, the keyboard in it.
     pub(crate) fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.kind() == Kind::Canvas {
+            // The page's search would scroll its plane away from under the cards.
+            return;
+        }
         if self.finding.is_none() {
             let colors = self.field_colors();
             let field = cx.new(|cx| {

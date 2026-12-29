@@ -121,24 +121,25 @@ impl Notes {
         book
     }
 
-    /// The vault that a note, or a base, is of: the person's, or a checkout's docs that are
+    /// The vault that a note, a base or a canvas is of: the person's, or a checkout's docs that are
     /// open as one.
     pub(crate) fn book_of(&self, file: &Path, cx: &App) -> Option<Entity<Book>> {
         let kind = Kind::of(&file.to_string_lossy());
-        if !self.wishes.is_on || !matches!(kind, Kind::Note | Kind::Base) {
+        if !self.wishes.is_on || !matches!(kind, Kind::Note | Kind::Base | Kind::Canvas) {
             return None;
         }
         let docs = self.docs.iter().filter_map(WeakEntity::upgrade);
         self.vault().into_iter().chain(docs).find(|it| it.read(cx).path_of(file).is_some())
     }
 
-    /// Whether a file is one of a vault's bases, which is what it lists first and its
-    /// text after.
-    pub fn is_base(&self, file: &Path, cx: &App) -> bool {
-        Kind::of(&file.to_string_lossy()) == Kind::Base && self.is_note(file, cx)
+    /// Whether a file is one of a vault's bases or canvases, which is what it shows first
+    /// and its text after.
+    pub fn is_drawn_first(&self, file: &Path, cx: &App) -> bool {
+        Kind::of(&file.to_string_lossy()) != Kind::Note && self.is_note(file, cx)
     }
 
-    /// Whether a file is a note or a base, which can be read as Obsidian shows it.
+    /// Whether a file is a note, a base or a canvas of a vault, which can be read as
+    /// Obsidian shows it.
     pub fn is_note(&self, file: &Path, cx: &App) -> bool {
         self.book_of(file, cx).is_some()
     }
