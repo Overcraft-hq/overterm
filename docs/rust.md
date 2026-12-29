@@ -5916,8 +5916,9 @@ rows are grouped, filtered and worded is the core's.
   Clean Up. An engine behind ssh, or Windows' pipe, isn't asked here.
 - **Which checkouts there are** is what the tabs of all windows say, and Git of
   each of their repositories (`known`): a worktree without a tab is there too.
-  What isn't known, whether a branch is merged or which agent made it, is left
-  out and not guessed.
+  Which of them are merged Git says too (`overterm_git::merged`): pushed, and in
+  the main branch or gone from the remote. Nothing is fetched for it, and one that
+  only its pull request says is merged isn't said to be.
 - **A figure has its age.** The line below says when the oldest one in sight was
   read. What was read is kept in the app's own folder, sizes and times only
   (`disk.keptReadings`), and is there the next time with that age; it is read
@@ -5946,6 +5947,10 @@ rows are grouped, filtered and worded is the core's.
   in front, with the way to Tools; who isn't there is told as they come back
   (`disk.lowSpaceNotifies`). The disks are asked once a minute while there is a
   window, and not at all in an isolated run.
+- **A command that failed because the disk is full is said on its tab and in its
+  pane's bar** (`full`), until there is room again. The disk is asked as the command
+  ends; its screen is read for the words of it only where there is room. A press on
+  the word leads to Tools. `disk_free` tells the tab's agent the same.
 - **Other views lead here by `overterm_disk_page::show(Link, …)`**: Tab Info to the
   tab's checkout.
 - **Ticks (`x`)** hold what may go, once: what lies in a ticked folder isn't

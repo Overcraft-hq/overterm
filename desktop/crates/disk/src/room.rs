@@ -31,7 +31,7 @@ pub(crate) struct Room {
     /// Whose disks count, by any window.
     checkouts: BTreeSet<PathBuf>,
     /// `None` until the app has it looked after.
-    low: Option<Low>,
+    pub(crate) low: Option<Low>,
     look: Option<Look>,
     hearing: Vec<Subscription>,
 }
@@ -61,7 +61,10 @@ impl Reads {
         self.room.update(cx, |it, _| it.low = Some(low));
         if is_first {
             let (reads, room) = (self.clone(), self.room.downgrade());
-            let hears = cx.observe(&self.news, move |_, cx| reads.say_low(cx));
+            let hears = cx.observe(&self.news, move |_, cx| {
+                reads.unmark(cx);
+                reads.say_low(cx);
+            });
             let reads = self.clone();
             let opens = cx.observe_new::<Workspace>(move |_, window, cx| {
                 let Some(window) = window else { return };
@@ -90,6 +93,7 @@ impl Reads {
             let look = self.room.update(cx, |it, _| it.look.take());
             if self.room.read(cx).low.is_some_and(|it| it.line.is_none()) {
                 self.guard.set(None, Vec::new());
+                self.unmark(cx);
             }
             return drop(look);
         };

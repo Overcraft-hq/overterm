@@ -5,7 +5,7 @@ nine Swift scenarios as they word it. This one says of each part how the Rust ap
 by reading both: a line for what is asked together, and the test that holds it. How the lists
 here are read: [README](README.md).
 
-Lines: there 43 · there otherwise 4 · missing 9 · not yet 1 · left out 0 · dropped 0
+Lines: there 46 · there otherwise 4 · missing 6 · not yet 1 · left out 0 · dropped 0
 
 | Here | Means |
 |---|---|
@@ -89,7 +89,7 @@ in the window uses it.
 | Part (Swift) | Here | What | Where, or why |
 |---|---|---|---|
 | Checkouts | there | every known checkout, with and without a tab, by class; what removing it frees; groups; `is:idle`; one inside another counted once | `disk-page src/tests/lists.rs::a_repositorys_worktrees_are_listed_with_the_tabs_own`, `disk-page src/tests/lists.rs::it_is_filtered_sorted_and_grouped`, `disk src/checkouts/tests.rs::a_repositorys_checkouts_lie_together_and_what_they_free_is_never_a_sum` |
-|  | missing | `is:merged`, and which agent made a worktree | what isn't known is left out: `disk src/checkout.rs::where_it_is_open_and_whose_it_is` has the place for it |
+|  | there | `is:merged`, and which agent made a worktree or works in it | `disk-page src/tests/lists.rs::a_merged_worktree_and_its_agent_are_said`, `git tests/program.rs::a_worktree_is_merged_once_its_branch_is_done_with`; one that only its pull request says is merged isn’t known here |
 | Tools | there | the caches and what cleans each; several cleaned with one question; pnpm's older stores apart; the simulators | `disk-page src/tests/lists.rs::tools_say_what_their_caches_take`, `disk-page src/tests/doing.rs::several_tools_are_asked_about_once`, `disk-page src/tests/doing.rs::a_tools_command_is_typed_and_its_folder_moved`, `disk src/caches/tests.rs::pnpms_newest_store_is_pruned_and_the_older_go_to_the_trash` |
 |  | there otherwise | Docker's four rows, by what its engine says, lead to its page's Clean Up | an engine behind ssh or Windows’ pipe isn't asked from here, and the rows say so: `disk-page src/tests/doing.rs::dockers_rows_lead_to_its_page`, `disk-page src/around.rs::an_engine_says_what_its_containers_mount_and_its_own_takes` |
 |  | missing | Terraform's plugin cache | the app keeps none yet |
@@ -107,7 +107,7 @@ in the window uses it.
 |  | there | Delete Permanently…, of build output alone | `disk-page src/tests/doing.rs::build_output_alone_is_deleted_for_good` |
 |  | there | a worktree by the window's own removal | `disk-page src/tests/doing.rs::a_worktree_goes_by_the_apps_own_removal` |
 | A disk that is almost full | there | said once, with the way to Tools | `disk-page src/tests/doing.rs::a_disk_that_is_almost_full_leads_here`, `disk src/guard.rs::a_disk_under_the_line_is_told_of_once` |
-|  | missing | a command that failed for want of room marks its tab and its pane, until there is room | the core knows one: `disk src/space.rs::a_failure_is_the_disks_only_when_the_figure_or_the_screen_says_so`, `disk src/space.rs::a_mark_goes_when_there_is_room_again` |
+|  | there | a command that failed for want of room marks its tab and its pane, until there is room | `disk-page src/tests/doing.rs::a_command_that_the_full_disk_failed_is_marked`, `disk src/space.rs::a_failure_is_the_disks_only_when_the_figure_or_the_screen_says_so` |
 | Agents' tools | there | `disk_free`, `disk_checkout`, `disk_worktrees`, and `disk_trash`, asked every time | `disk src/tools/tests.rs::an_agent_reads_its_own_checkout_and_its_worktrees`, `disk src/tools/tests.rs::one_tool_asks_to_move_and_none_deletes`, `disk src/tools/tests.rs::the_person_is_asked_once_and_only_what_passes_moves` |
-|  | missing | `disk_free` says whether a command here failed for want of room | with the mark above; it says that it isn't known |
+|  | there | `disk_free` says whether a command here failed for want of room | `disk-page src/tests/doing.rs::a_command_that_the_full_disk_failed_is_marked` |
 | New Task | missing | Clone Dependencies | the core clones: `disk src/clone.rs::dependencies_are_cloned_or_not_there`; New Task doesn't offer it |

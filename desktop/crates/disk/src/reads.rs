@@ -23,6 +23,7 @@ use overterm_platform::{Folder, Platform};
 
 use crate::around::{Around, Here};
 use crate::compared::Histories;
+use crate::full::Full;
 use crate::grown::Kept;
 use crate::room::{Room, room};
 
@@ -57,6 +58,7 @@ pub struct Reads {
     /// Asks the system for its snapshots, and waits. `None` where nobody may.
     pub(crate) snapshots: Option<Arc<dyn Fn() -> Snapshots + Send + Sync>>,
     pub(crate) room: Entity<Room>,
+    pub(crate) full: Full,
     /// Notified after each piece of news.
     pub(crate) news: Entity<News>,
 }
@@ -128,6 +130,7 @@ impl Reads {
             checkpoints: Kept::default(),
             snapshots,
             room: room(cx),
+            full: Full::default(),
             sampler,
             git,
             kept: folders.path(Folder::Support).join(FOLDER),

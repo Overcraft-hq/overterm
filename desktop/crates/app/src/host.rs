@@ -139,6 +139,9 @@ impl Editing {
         if let Some(tag) = tag {
             self.agents.update(cx, |it, cx| it.runs(&pane, tag.clone(), cx));
             self.panes.update(cx, |it, cx| it.enter(&pane, tag.clone(), cx));
+            let news = self.told.clone();
+            let told = move |tab, cx: &mut App| news.update(cx, |it, cx| it.more(tab, cx));
+            self.disk.minds_failures(&pane, tag.clone(), told, cx);
             let settings = self.settings.clone();
             self.reads.follows(&pane, tag, move |cx| settings.read(cx).minds(), cx);
         }
@@ -524,12 +527,16 @@ impl Host for Editing {
             says.card = says.card.filter(|_| it.is != WordIs::Warns).or(Some(it.word.clone()));
             says.bar.insert(0, it);
         }
+        says.bar.extend(self.disk.full_word(terminal.entity_id()));
         // The ports last, beside what the tab's mark says.
         says.bar.extend(self.reads.port_words(terminal, cx));
         says
     }
 
     fn word_pressed(&self, terminal: &Entity<TerminalPane>, word: &Word, cx: &mut App) {
+        if self.disk.full_word(terminal.entity_id()).as_ref() == Some(word) {
+            return self.disk.show_what_could_go(terminal, cx);
+        }
         match word.is {
             WordIs::Pill(_) => self.reads.open_port(terminal, word, cx),
             WordIs::Opens => {

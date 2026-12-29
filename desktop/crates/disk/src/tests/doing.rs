@@ -281,6 +281,75 @@ fn a_disk_that_is_almost_full_leads_here(cx: &mut TestAppContext) {
     assert!(!it.stage.cx.update(|_, cx| reads.is_looked_after(cx)));
 }
 
+/// A command that failed for want of room says so on its tab and in its pane, until there
+/// is room again. One that failed for another reason isn't the disk's.
+#[gpui::test]
+fn a_command_that_the_full_disk_failed_is_marked(cx: &mut TestAppContext) {
+    let mut it = desk(cx);
+    let window = it.window;
+    let reads = it.stage.read(|it| it.reads.clone());
+    let low = |line| Low { line, says: false };
+    it.stage.cx.update(|_, cx| reads.looks_after_the_disks(low(Some(10.0)), cx));
+    let news: Rc<RefCell<Vec<TabId>>> = Rc::default();
+    // Two tabs, of which the first isn't looked at.
+    let new = |it: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>| {
+        let tab = it.new_tab(window, cx);
+        (tab, it.terminals().find(|it| it.0 == tab).unwrap().1.clone())
+    };
+    let (tab, terminal) = window.update(it.stage.cx, new).unwrap();
+    window.update(it.stage.cx, new).unwrap();
+    let told = news.clone();
+    let told = move |tab, _: &mut gpui::App| told.borrow_mut().push(tab);
+    it.stage.cx.update(|_, cx| reads.minds_failures(&terminal, "pane-a".into(), told, cx));
+    let ends = |it: &mut Stage<'_>, says: &str, exit: i32| {
+        let line = format!("\x1b]133;A\x07$ \x1b]133;C\x07{says}\r\n\x1b]133;D;{exit}\x07");
+        terminal.update_in(it.cx, |it, window, cx| it.feed(line.as_bytes(), window, cx));
+        for _ in 0..40 {
+            std::thread::sleep(Duration::from_millis(5));
+            it.cx.run_until_parked();
+        }
+    };
+    let mark = |it: &mut Stage<'_>| {
+        let of = |it: &mut Workspace, _: &mut Window, _: &mut Context<Workspace>| {
+            it.attention(tab).and_then(|it| it.words().map(str::to_owned))
+        };
+        window.update(it.cx, of).unwrap()
+    };
+    let word = || reads.full_word(terminal.entity_id()).map(|it| it.word.to_string());
+    ends(&mut it.stage, "error: a test failed", 1);
+    ends(&mut it.stage, "No space left on device", 0);
+    assert_eq!((word(), mark(&mut it.stage)), (None, None));
+    assert_eq!(reads.full().said_of(["pane-a"]), None);
+    let room = |available| {
+        let mut volumes = reads.guard.volumes();
+        volumes[0].space.available = available;
+        assert!(reads.guard.make_up(volumes));
+    };
+    room(180_000_000);
+    ends(&mut it.stage, "error: a test failed", 1);
+    assert_eq!(word().as_deref(), Some("disk full — 180 MB"));
+    assert_eq!(mark(&mut it.stage).as_deref(), Some("disk full — 180 MB available"));
+    let said = reads.full().said_of(["pane-b", "pane-a"]);
+    assert_eq!(said.as_deref(), Some("disk full — 180 MB available"));
+    room(5_000_000_000);
+    it.stage.cx.run_until_parked();
+    assert!(word().is_some(), "it is low still");
+    room(60_000_000_000);
+    it.stage.until(|_| word().is_none());
+    it.stage.until(|it| mark(it).is_none());
+    // A quota: there is room, and its screen says there is none.
+    ends(&mut it.stage, "write: Disk quota exceeded", 1);
+    assert_eq!(word().as_deref(), Some("disk full — 60 GB"));
+    it.stage.cx.update(|_, cx| reads.show_what_could_go(&terminal, cx));
+    it.stage.cx.run_until_parked();
+    assert_eq!(it.stage.read(|it| it.section), Section::Tools);
+    // Disk is turned off.
+    it.stage.cx.update(|_, cx| reads.looks_after_the_disks(low(None), cx));
+    it.stage.until(|it| word().is_none() && mark(it).is_none());
+    ends(&mut it.stage, "No space left on device", 1);
+    assert_eq!(word(), None);
+}
+
 #[gpui::test]
 fn a_link_opens_the_checkout_from_the_inside(cx: &mut TestAppContext) {
     let mut it = desk(cx);
