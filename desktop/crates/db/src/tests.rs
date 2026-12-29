@@ -32,6 +32,7 @@ use crate::sheet::ConnectionSheet;
 use crate::tree::Node;
 use crate::{DATABASE, DatabasePanel, Databases};
 
+mod agents;
 mod console;
 mod editing;
 mod found;

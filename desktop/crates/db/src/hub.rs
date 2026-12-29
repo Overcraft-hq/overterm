@@ -331,6 +331,10 @@ impl Databases {
 
     /// What ran on a connection, kept — its secrets masked first.
     pub fn record(&mut self, recorded: Recorded<'_>, cx: &mut Context<Self>) {
+        // An agent's, before any page showed: the history is read first.
+        if let Some(folder) = self.kept_from.take() {
+            self.kept = Kept::open(&folder);
+        }
         self.kept.record(crate::sheet::new_id(), recorded);
         cx.notify();
     }
