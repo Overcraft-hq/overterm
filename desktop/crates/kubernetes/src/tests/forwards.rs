@@ -242,7 +242,11 @@ fn one_that_ends_is_started_again_and_given_up(cx: &mut TestAppContext) {
     stage.doors.lock().unwrap().no_forward =
         Some(Failed { why: "unable to listen".into(), is_for_good: false });
     first.ends();
-    stage.until("it is given up", |it| it.states()[0].is_stopped());
+    // Between the tries lie two minutes.
+    stage.until("it is given up", |it| {
+        it.passes_by(1);
+        it.states()[0].is_stopped()
+    });
     let State::Stopped(why) = stage.states().remove(0) else { unreachable!() };
     assert_eq!(why, "unable to listen — given up after 8 tries");
     // A person may ask again, for the same port.

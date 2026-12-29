@@ -498,6 +498,11 @@ impl Agents {
         started.is_none_or(|it| matches!(it.stands, Stands::Runs(_) | Stands::Aside(_)))
     }
 
+    #[cfg(test)]
+    pub(crate) fn is_to_be_isolated(&self, pane: &Entity<TerminalPane>) -> bool {
+        self.started.get(&pane.entity_id()).is_some_and(|it| it.isolated().is_some())
+    }
+
     /// Why each agent can't be isolated on this computer, before one is asked for. Not for
     /// the interface's thread: it looks for programs.
     pub fn isolations(

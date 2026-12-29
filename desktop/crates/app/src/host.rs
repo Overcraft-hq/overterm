@@ -172,6 +172,13 @@ impl Host for Editing {
         window: &mut Window,
         cx: &mut App,
     ) -> Result<Entity<TerminalPane>, String> {
+        // In the worktree of a task that was begun isolated, one more is held as its first is.
+        // One that has no sandbox at all stays what the person asked for.
+        let is_isolated = is_isolated
+            || overterm_agents::isolation::offered(agent).is_ok()
+                && directory
+                    .as_ref()
+                    .is_some_and(|it| crate::earlier::is_isolated(&self.began, it));
         let pane = self.terminal(directory, window, cx)?;
         self.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, is_isolated, cx));
         Ok(pane)
