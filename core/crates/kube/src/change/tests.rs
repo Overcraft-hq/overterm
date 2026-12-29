@@ -50,6 +50,24 @@ fn a_moment_is_said_as_the_server_reads_it() {
 }
 
 #[test]
+fn a_namespace_is_named_as_the_cluster_would_take_it() {
+    for it in ["shop", "a", "7", "team-a-2", &"a".repeat(63)] {
+        assert!(is_namespace(it), "{it}");
+    }
+    for it in ["", "-a", "a-", "A", "a.b", "a_b", "a b", "ş", "--force", &"a".repeat(64)] {
+        assert!(!is_namespace(it), "{it}");
+    }
+    let place = place("", "namespaces", "Namespace", None, "team-a");
+    let request = Asked { place, ..asked(Change::Create) }.request(0);
+    assert_eq!((request.method, &*request.path), (Method::POST, "/api/v1/namespaces"));
+    let body: Value = serde_json::from_slice(&request.body).unwrap();
+    let wanted = json!({
+        "apiVersion": "v1", "kind": "Namespace", "metadata": { "name": "team-a" },
+    });
+    assert_eq!(body, wanted);
+}
+
+#[test]
 fn a_restart_is_what_kubectl_makes_of_it_with_the_uid() {
     let request = asked(Change::Restart).request(1_790_000_000_000);
     assert_eq!(request.method, Method::PATCH);

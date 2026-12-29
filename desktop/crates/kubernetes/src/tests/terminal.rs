@@ -1,8 +1,11 @@
 //! Into a pod: what is asked before, and the words that the terminal gets.
 
 use gpui::{AppContext as _, TestAppContext};
+use overterm_kube::inside::Inside;
+use overterm_kube_detail::object::Place;
 use overterm_kube_fake::Reply;
 use overterm_kube_gitops::binding::Binding;
+use overterm_kube_rows::kind::Kind;
 use overterm_layout::SavedPin;
 use overterm_window::{Confirmation, WordIs};
 use serde_json::{Value, json};
@@ -35,7 +38,20 @@ impl Stage {
         containers: &[&str],
         cx: &mut TestAppContext,
     ) -> Self {
+        Self::on_pod_of(None, context, options, containers, cx)
+    }
+
+    fn on_pod_of(
+        api: Option<overterm_kube_fake::api::Api>,
+        context: &str,
+        options: Options,
+        containers: &[&str],
+        cx: &mut TestAppContext,
+    ) -> Self {
         let mut stage = Self::with(options, cx);
+        if let Some(api) = api {
+            stage.fake.serves(api);
+        }
         allows(&stage.fake, true);
         for (path, name) in [(CART, "cart-7f9"), (TILL, "till-0")] {
             let pod = pod(name, containers).to_string();
@@ -85,6 +101,14 @@ fn a_shell_goes_where_the_page_looks(cx: &mut TestAppContext) {
     assert!(stage.question_of().is_none(), "it isn't production");
     stage.types("A");
     assert_eq!(stage.enters(2).1, "attach -it cart-7f9 -c web --context fake-dev -n shop");
+    stage.types("t");
+    stage.settles();
+    let (_, line) = {
+        // The container that ran first has a log too.
+        stage.keys("enter");
+        stage.enters(3)
+    };
+    assert_eq!(line, "logs -f --tail=200 cart-7f9 -c web --context fake-dev -n shop");
     // The review and nothing else is no GET.
     let sent = stage.fake.requests();
     assert!(sent.iter().all(|it| it.method == "GET" || it.path.ends_with("accessreviews")));
@@ -200,6 +224,184 @@ fn production_is_asked_about_once_a_pod(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn on_production_a_log_is_asked_about_once_a_context(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_pod("fake-prod", options(), &["web"], cx);
+    stage.fake.list(PODS, |it| it.put("payments", "till-1", "Running"));
+    stage.fake.says(
+        "/api/v1/namespaces/payments/pods/till-1",
+        Some(Reply::json(200, pod("till-1", &["web"]).to_string())),
+    );
+    stage.until("another pod", |it| it.names().len() == 2);
+    stage.types("t");
+    stage.settles();
+    stage.keys("enter");
+    stage.until("it asks", |it| it.question_of().is_some());
+    let asks = stage.question_of().unwrap();
+    assert_eq!(asks.title, "Follow a production pod's log in a tab?");
+    assert!(asks.lines[0].contains("the tab is a plain shell there"), "{:?}", asks.lines);
+    assert!(asks.lines[1].contains("goes to production"), "{:?}", asks.lines);
+    stage.keys("enter");
+    assert!(stage.enters(1).1.starts_with("logs -f --tail=200 till-0"));
+    stage.keys("down");
+    stage.types("t");
+    stage.settles();
+    stage.keys("enter");
+    assert!(stage.enters(2).1.starts_with("logs -f --tail=200 till-1"));
+    assert!(stage.question_of().is_none());
+    // A shell is another thing.
+    stage.types("e");
+    stage.until("it asks", |it| it.question_of().is_some());
+}
+
+impl Stage {
+    /// The same, of a cluster whose pods take a debug container.
+    fn on_pod_to_debug(context: &str, options: Options, cx: &mut TestAppContext) -> Self {
+        let mut api = overterm_kube_fake::api::acme();
+        for it in &mut api.group("").versions[0].resources {
+            if it.plural == "pods" {
+                it.subresources = &[("ephemeralcontainers", &["get", "patch", "update"])];
+            }
+        }
+        let stage = Self::on_pod_of(Some(api), context, options, &["proxy", "web"], cx);
+        assert!(stage.host.typed.borrow().is_empty());
+        stage
+    }
+}
+
+#[gpui::test]
+fn a_debug_container_is_asked_about_with_its_image(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_pod_to_debug("fake-dev", options(), cx);
+    stage.types("E");
+    stage.settles();
+    // Which container it is to look at.
+    stage.types("web");
+    stage.keys("enter");
+    let image = |stage: &mut Stage| {
+        stage.update(|it, _, cx| match &it.over {
+            Some(Over::Asks { field, why, .. }) => {
+                Some((field.read(cx).text().to_owned(), why.clone()))
+            }
+            _ => None,
+        })
+    };
+    assert_eq!(image(&mut stage), Some(("busybox:1.36".into(), None)));
+    stage.types("--privileged");
+    stage.keys("enter");
+    let (_, why) = image(&mut stage).unwrap();
+    assert!(why.unwrap().contains("no image"));
+    assert!(stage.question_of().is_none());
+    stage.keys("escape");
+    assert_eq!(image(&mut stage), None);
+    stage.types("E");
+    stage.settles();
+    stage.keys("enter");
+    stage.types("acme/tools:2");
+    stage.keys("enter");
+    let asks = stage.question_of().expect("it is asked, though it isn't production");
+    assert!(asks.typed.is_none() && !asks.is_grave);
+    assert_eq!(asks.title, "Add a debug container to pod shop/cart-7f9?");
+    assert!(asks.lines[0].contains("running acme/tools:2") && asks.lines[0].contains("web's"));
+    assert!(asks.lines[0].contains("can't be removed"));
+    let line = "debug -it cart-7f9 --image=acme/tools:2 --target=web --context fake-dev -n shop";
+    assert!(asks.lines[1].ends_with(&format!("kubectl {line}")), "{}", asks.lines[1]);
+    assert!(stage.host.typed.borrow().is_empty());
+    stage.keys("enter");
+    assert_eq!(stage.enters(1).1, line);
+    let sent = stage.fake.requests();
+    let posts: Vec<_> = sent.iter().filter(|it| it.method != "GET").collect();
+    assert!(posts.iter().all(|it| it.path.ends_with("accessreviews")));
+    let asked = |what: &str| {
+        posts.iter().any(|it| String::from_utf8_lossy(&it.body).contains(&format!("\"{what}\"")))
+    };
+    assert!(asked("ephemeralcontainers") && asked("attach"));
+    // It is another container each time.
+    stage.types("E");
+    stage.settles();
+    stage.keys("enter");
+    stage.keys("enter");
+    assert!(stage.question_of().is_some());
+}
+
+#[gpui::test]
+fn on_production_a_debug_container_wants_the_pods_name(cx: &mut TestAppContext) {
+    let own = ContextSettings {
+        class: Some(Class::Production),
+        debug_image: Some("acme/tools:9".into()),
+        ..Default::default()
+    };
+    let options = Options { contexts: [("fake-prod".to_owned(), own)].into(), ..options() };
+    let mut stage = Stage::on_pod_to_debug("fake-prod", options.clone(), cx);
+    stage.types("E");
+    stage.settles();
+    stage.keys("enter");
+    stage.keys("enter");
+    let asks = stage.question_of().unwrap();
+    assert!(asks.is_grave && asks.lines[0].contains("acme/tools:9"), "{:?}", asks.lines);
+    assert_eq!(asks.typed.as_deref(), Some("till-0"));
+    stage.keys("enter");
+    assert!(stage.question_of().is_some(), "without the name it stands");
+    // The context is read-only by the time of the yes.
+    let off = ContextSettings { writable: Some(false), ..options.contexts["fake-prod"].clone() };
+    let off = Options { contexts: [("fake-prod".to_owned(), off)].into(), ..options };
+    stage.clusters.update(&mut stage.cx, |it, cx| it.set(off, cx));
+    stage.types("till-0");
+    stage.keys("enter");
+    stage.cx.run_until_parked();
+    assert!(stage.host.typed.borrow().is_empty());
+    stage.types("E");
+    assert_eq!(stage.says(), overterm_kube::change::READ_ONLY);
+}
+
+impl Stage {
+    fn drains(&mut self, name: &'static str) -> Confirmation {
+        self.until("it is shown", |it| it.update(|it, _, _| it.changing.is_none()));
+        self.update(|it, window, cx| {
+            let node = Place::new(Kind::new("", "v1", "nodes", false), "Node", None, name);
+            it.enter_these(Inside::Drain, vec![node], window, cx);
+        });
+        self.until("it asks", |it| it.question_of().is_some());
+        self.question_of().unwrap()
+    }
+}
+
+#[gpui::test]
+fn a_node_is_drained_in_a_terminal(cx: &mut TestAppContext) {
+    for (context, class) in [("fake-dev", None), ("fake-prod", Some("one"))] {
+        let mut stage = Stage::on_pod(context, options(), &["web"], cx);
+        let node = json!({ "kind": "Node", "metadata": { "name": "one", "uid": "n-1" } });
+        stage.fake.says("/api/v1/nodes/one", Some(Reply::json(200, node.to_string())));
+        let asks = stage.drains("one");
+        assert_eq!((&*asks.title, &*asks.button), ("Drain node one?", "Drain in a Tab"));
+        assert_eq!(asks.typed.as_deref(), class, "production wants its name");
+        assert!(asks.scope.unwrap().ends_with("cluster-wide"));
+        let line = format!("drain one --ignore-daemonsets --context {context}");
+        assert!(asks.lines[1].ends_with(&format!("kubectl {line}")), "{}", asks.lines[1]);
+        assert!(stage.host.typed.borrow().is_empty());
+        if class.is_some() {
+            stage.types("one");
+        }
+        // Return alone says no.
+        stage.press("say yes");
+        assert_eq!(stage.enters(1), (context.to_owned(), line));
+        let sent = stage.fake.requests();
+        let bodies = sent.iter().filter(|it| it.method != "GET");
+        let bodies: Vec<_> = bodies.map(|it| String::from_utf8_lossy(&it.body)).collect();
+        assert!(bodies.iter().any(|it| it.contains("\"nodes\"") && it.contains("\"patch\"")));
+        // Of whichever pods are on it.
+        let evicts = bodies.iter().find(|it| it.contains("\"eviction\"")).unwrap();
+        assert!(!evicts.contains("namespace") && evicts.contains("\"name\":\"\""), "{evicts}");
+    }
+}
+
+#[gpui::test]
+fn where_pods_take_no_debug_container_it_is_said(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_pod("fake-dev", options(), &["web"], cx);
+    stage.types("E");
+    assert_eq!(stage.says(), "This cluster's pods take no debug container.");
+    assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
+}
+
+#[gpui::test]
 fn a_mark_that_cant_be_read_is_asked_about(cx: &mut TestAppContext) {
     let unclear = ContextSettings { is_class_unclear: true, ..Default::default() };
     let options = Options { contexts: [("fake-dev".to_owned(), unclear)].into(), ..options() };
@@ -217,11 +419,16 @@ fn where_there_are_no_shells_nothing_is_asked(cx: &mut TestAppContext) {
         ..options()
     };
     let mut stage = Stage::on_pod("fake-dev", of(off), &["web"], cx);
-    for key in ["e", "A"] {
+    for key in ["e", "A", "E"] {
         stage.types(key);
         assert_eq!(stage.says(), overterm_kube::inside::NO_SHELLS);
     }
     assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
+    // A log is none.
+    stage.types("t");
+    stage.settles();
+    stage.keys("enter");
+    stage.enters(1);
     // It changes no object: a read-only context has it.
     let read_only = ContextSettings { writable: Some(false), ..Default::default() };
     let mut stage = Stage::on_pod("fake-dev", of(read_only), &["web"], cx);

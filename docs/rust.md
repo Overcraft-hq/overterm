@@ -4250,6 +4250,23 @@ cluster, kind and namespaces it looks at.
   - On production, and where the mark can't be read, it is asked first: once for each pod, and
     for a shell and an attach apart, for as long as the app runs.
   - It changes no object, so a read-only context has it; `shells: false` takes it away.
+  - `t` follows a log the same way, `kubectl logs -f --tail=200 …` (`get pods/log`), of any of
+    the pod's containers, also one that ran before the others. It is no shell, so `shells:
+    false` leaves it. Once it ends the tab is a shell that goes to the context, so on
+    production it is asked too, once for each context.
+  - `E` puts a debug container into the pod (`kubectl debug -it … --image=… --target=…`), to
+    look at the container that the person picks. That changes the pod, and it can't be taken
+    out again: so it needs a context that is writable, is asked about everywhere and each time
+    with the line that will run, and on production wants the pod's name typed. The cluster is
+    asked for `patch pods/ephemeralcontainers` and `create pods/attach`. The image is typed
+    before the question; the context's `debugImage`, else `kubernetes.debugImage`, stands there
+    to begin with, and what names no image goes no further.
+  - `D` drains a node the same way (`kubectl drain … --ignore-daemonsets`): the tab shows what
+    is evicted and what a PodDisruptionBudget blocks, and ⌃C ends it. It is asked everywhere
+    and each time, on production with the node's name typed, after reviews of `patch nodes` and
+    of `create pods/eviction` in the whole cluster. No flag that forces anything is given
+    (`--force`, `--delete-emptydir-data`): `kubectl` says so where it needs one, and the person
+    may type it there.
   - No agent has a tool for it. On Windows it can't be reached, since the page lists no pods
     there; `kubectl exec` needs no socket and the line is quoted for PowerShell too.
 - **A port of a cluster is brought here by a `kubectl port-forward` of the app's own**
@@ -4330,9 +4347,18 @@ their pods in one namespace of one context, and what deploys them.
     checkout again. An edit of a kustomization that isn't committed waits for that.
   - *Not as in Swift*: a branch that nobody here knows (no `origin/HEAD`) isn't taken for
     `main`; an OCI tag isn't looked for as a branch; no more than 50 objects are held against a
-    checkout; Follow, and the commits handed to an agent, aren't here yet.
-- **It changes nothing in a cluster.** Swift's verbs of the panel, its line on the commit that
-  an image was built from, and Run Locally aren't here yet.
+    checkout; an object isn't followed until it has applied this branch, and no agent is handed
+    the commits.
+- **It changes nothing in a cluster.** Swift's verbs of the panel and Run Locally aren't here
+  yet.
+- **Which commit runs** (`overterm_kube_gitops::deployed`, `rail/runs.rs`) is told by the tags of
+  the bound workloads' images: the whole tag or its last part, where that is a commit of the
+  checkout. It is held against the branch that the others come from and against what is checked
+  out, and Diff Deployed…Current reviews what is here and doesn't run. Digits alone count only
+  where the checkout has such a commit. Git is asked once for as long as neither the images nor
+  the checkout are others, and nothing is fetched. *Not as in Swift*: the remote's default branch
+  comes before a `main` that is only here; no registry is asked for an image's revision label,
+  nor a release for its chart's `appVersion`.
 
 ### What an agent may read (`overterm-kube-agents`)
 
@@ -4361,6 +4387,47 @@ behind the page (`Asker::Agent`), else metrics-server's as they are now.
 **The settings of the moment count.** The kubeconfigs are read on another thread, and if the
 person marks a context as production meanwhile, that reading is dropped and made again
 (`Clusters::take`): neither an agent nor a question before a change goes by the older one.
+
+### A rollout that is followed (`overterm_kube_detail::follow`)
+
+Follow Rollout, on a Deployment, a StatefulSet or a DaemonSet, reads the object every three
+seconds until its rollout is over, and marks the tab that was in front as it began: done, or
+failed with why (stuck, paused, deleted, still going after fifteen minutes, five reads that
+failed one after the other). It goes on while the page is put away, which keeps the way to that
+cluster open as long. A restart, a scale and a resume from here are followed by themselves,
+unless `kubernetes.followAfterWrite` is off; `kubernetes.backgroundWatches` says how many at once.
+
+### What a person set for a context (`overterm_kube::settings::draft`)
+
+Context Settings, at the foot of the page's list and in a context's menu, changes its entry in
+`kubernetes.contexts`: its class, whether Overterm may change it, where its usage comes from,
+the name it is shown by, where it opens and the namespaces that stand first. The menu pins it to
+the top (`kubernetes.pinnedContexts`) and hides it.
+
+- **Only what was changed is written.** The entry's other fields stay as the file has them, those
+  of a later version too, and so does every other context. What nothing here goes by yet (Loki,
+  Tempo, the node shell, what agents may write) isn't offered.
+- **Production is made another by its name**, typed, whether it was production as this opened or
+  has become it since. A class that nobody understands counts as production.
+- The app writes it (`Settings::change`), which first wants settled what waits for the person: a
+  change from outside, or a mark that can't be read. This would settle either unseen.
+
+### What a person may do there (`overterm_kube::access`)
+
+My Access, at the foot of the page's list, says for each kind and namespace what the person may
+do: `read`, `read, write, delete`, `all`, `get by name`. It asks a SelfSubjectRulesReview for
+each namespace that the page shows, ten at most, and for the context's own where it shows all;
+the cluster's own kinds are in any of these answers. Beside it stands whom the cluster takes the
+person for. Its other side reads the bindings, once somebody looks: each role with who holds it.
+
+- These are POSTs, so they go by a proxy of their own that lets those two paths through and
+  closes behind the last answer. A context that is read-only has them too; Swift runs
+  `kubectl auth can-i --list` there.
+- They are asked when it opens and at Refresh, never by a clock, and dropped when it closes.
+- **Nothing is decided by it.** A cluster that asks somebody else too can't tell all, which is
+  said, and each change has a review of its own.
+- Of a binding its names, its role and its subjects are read. Five hundred of each list are, and
+  it is said where there are more.
 
 ### Changing something in a cluster
 
@@ -4468,6 +4535,7 @@ test looks for that.
 | Scale | merge patch of `…/scale`, `spec.replicas`, 0 to 10,000 | to 0 |
 | Pause, Resume (`p`) | a Deployment's `spec.paused`, by a strategic merge patch; a CronJob's `spec.suspend`, by a merge patch | no |
 | Cordon, Uncordon (`u`) | a node's `spec.unschedulable`, by a strategic merge patch | no |
+| New namespace (`N`) | a Namespace is POSTed with nothing but its name | no |
 | Trigger (`s`) | a Job is POSTed: the CronJob's `jobTemplate`, marked `cronjob.kubernetes.io/instantiate=manual`, the CronJob its owner | no |
 | Apply | server-side apply of the whole text, `force` only after a question that names whose fields | yes |
 | Delete | DELETE, in the background, the object's own grace period | yes; of several, their number |
@@ -4480,6 +4548,9 @@ Trigger reads the CronJob whole and keeps what the Job is made of between the qu
 yes, in memory and never shown or logged. Just before it is sent the CronJob is looked at once
 more: another one, or one that changed since, makes no Job. If nobody answers, the Job is looked
 for by its name. The access review is for `create jobs.batch`, without a name.
+
+A new namespace is looked for before the question, and one that is there already isn't asked
+about. Who may make one but not read it is asked all the same, with that said.
 
 `fieldManager` is `overterm`. What takes others with it isn't deleted before they are counted,
 and is greyed with that as the reason: a namespace, an Application, an ApplicationSet, a

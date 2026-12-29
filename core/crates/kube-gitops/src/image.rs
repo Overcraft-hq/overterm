@@ -21,9 +21,12 @@ pub(crate) fn short(image: &str) -> String {
 /// digits alone is likelier the number of a build, and only a checkout that has
 /// such a commit could tell.
 pub(crate) fn commit(image: &str) -> Option<Commit> {
-    let last = parts(image).1?.rsplit(['-', '_', '.']).next()?;
-    let is_number = last.bytes().all(|byte| byte.is_ascii_digit());
-    Commit::of(last).filter(|_| !is_number)
+    named(image).filter(|it| !it.to_string().bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+/// The same with those of digits alone, for whom a checkout can tell.
+pub(crate) fn named(image: &str) -> Option<Commit> {
+    Commit::of(parts(image).1?.rsplit(['-', '_', '.']).next()?)
 }
 
 #[cfg(test)]

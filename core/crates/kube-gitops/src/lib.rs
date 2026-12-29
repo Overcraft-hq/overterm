@@ -58,6 +58,7 @@ pub mod checkout;
 pub mod children;
 pub mod command;
 pub mod controllers;
+pub mod deployed;
 pub mod detail;
 pub mod events;
 pub mod facts;

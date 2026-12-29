@@ -5,6 +5,7 @@
 //! What else would change a cluster, or open something in one,
 //! is there and says why it can't be done yet.
 
+mod access;
 mod agents;
 mod asking;
 mod catalog;
@@ -14,6 +15,7 @@ mod command;
 mod compare;
 mod detail;
 mod editing;
+mod follows;
 mod forwarding;
 mod forwards;
 mod gitops;
@@ -32,6 +34,7 @@ mod picker;
 mod quick;
 mod rail;
 mod remembered;
+mod setting;
 mod switcher;
 mod terminal;
 mod view;
@@ -41,6 +44,7 @@ pub use clusters::{Clusters, Opener, Options};
 pub use detail::metrics::zone;
 pub use panel::{Finds, KUBERNETES, Known, Kubernetes, Typed, Types, show_cluster};
 pub use rail::{KUBERNETES_RAIL, KubernetesRail};
+pub use setting::{Becomes, Writes};
 pub use terminal::Lost;
 
 #[cfg(test)]
