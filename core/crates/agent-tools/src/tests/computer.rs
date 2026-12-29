@@ -17,6 +17,7 @@ use overterm_disk::cleaner::Cleaner;
 use overterm_disk::git::Git;
 use overterm_disk::guard::Guard;
 use overterm_disk::reclaim::Live;
+use overterm_disk::system::{Computer as Real, Files};
 use overterm_disk::tools::{Agents, Scene};
 use overterm_platform::process::{Processes, warden};
 use overterm_platform::{App, Platform};
@@ -216,7 +217,8 @@ impl Desk {
         std::fs::write(top.path().join("target/debug/a"), vec![7; 2_000_000]).unwrap();
         let read =
             (Census::new(&home, Some(Arc::new(Ignores)), || {}), Guard::new(&platform, || {}));
-        let scene = One(std::fs::canonicalize(top.path()).unwrap());
+        // As the app knows its checkouts: on Windows without the `\\?\` before it.
+        let scene = One(Files::real(&Real, top.path()).unwrap());
         let cleaner = Cleaner::new(&platform);
         let git: Option<Arc<dyn Git>> = Some(Arc::new(Ignores));
         let agents = Agents::new(read, git, cleaner, scene, &home, str::to_owned);
@@ -236,14 +238,15 @@ fn an_agent_reads_what_its_checkout_takes_and_no_path_of_the_computer() {
     let Desk { feature, top, _platform, .. } = Desk::new();
     let trial = trial(feature);
     let asks = |tool: &str| trial.call(tool, json!({})).unwrap();
-    let whole = std::fs::canonicalize(top.path()).unwrap();
+    let whole = Files::real(&Real, top.path()).unwrap();
     assert!(asks("disk_free").contains("This tab: nothing is known."));
     let checkout = asks("disk_checkout");
     assert!(
         checkout.contains("target/ 2 MB") && checkout.contains("Source and git: 2 MB"),
         "{checkout}"
     );
-    assert!(asks("disk_worktrees").contains("a tab is open in it"));
+    let worktrees = asks("disk_worktrees");
+    assert!(worktrees.contains("a tab is open in it"), "{worktrees}");
     assert!(!checkout.contains(whole.parent().unwrap().to_str().unwrap()), "{checkout}");
     let why = trial.call("disk_checkout", json!({"path": "../other"})).unwrap_err();
     assert!(why.contains("never .."), "{why}");
