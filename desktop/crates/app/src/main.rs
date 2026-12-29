@@ -16,6 +16,8 @@ mod diagnose;
 mod document;
 #[cfg(test)]
 mod e2e;
+#[cfg(feature = "e2e")]
+mod e2e_window;
 mod earlier;
 mod editing;
 mod first;
@@ -275,11 +277,16 @@ fn main() {
     }
     #[cfg(feature = "diagnose")]
     diagnose::started();
-    let started =
-        Platform::from_environment(APP).map_err(|error| error.to_string()).and_then(|platform| {
-            let processes = Processes::new(warden::Guard::ThisProgram);
-            processes.map(|processes| (platform, processes)).map_err(|error| error.to_string())
-        });
+    // A scenario in a real window: its folder and its fakes before the app.
+    #[cfg(feature = "e2e")]
+    let scenario = e2e_window::asked();
+    let platform = Platform::from_environment(APP);
+    #[cfg(feature = "e2e")]
+    let platform = scenario.as_ref().map_or(platform, |it| it.platform(APP));
+    let started = platform.map_err(|error| error.to_string()).and_then(|platform| {
+        let processes = Processes::new(warden::Guard::ThisProgram);
+        processes.map(|processes| (platform, processes)).map_err(|error| error.to_string())
+    });
     let (platform, processes) = match started {
         Ok(started) => started,
         Err(error) => {
@@ -325,7 +332,13 @@ fn main() {
             diagnose::run(folder, launch, servers, cx);
             return;
         }
+        #[cfg(feature = "e2e")]
+        let platform = launch.platform.clone();
         open(launch, &servers, editing::asked(), links, cx);
+        #[cfg(feature = "e2e")]
+        if let Some(scenario) = scenario {
+            e2e_window::start(scenario, platform, cx);
+        }
     });
 }
 
