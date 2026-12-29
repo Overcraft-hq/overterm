@@ -2,6 +2,7 @@
 //! with a made-up agent.
 
 mod asked;
+mod earlier;
 mod shown;
 mod why;
 
@@ -516,6 +517,23 @@ fn a_preset_is_a_row_that_opens_the_sheet(cx: &mut TestAppContext) {
     until(cx, "it is kept", |_| !rig.editing.began.all().is_empty());
     let task = rig.editing.began.all().remove(0);
     assert_eq!((task.base.as_str(), task.agent), ("main", None));
+}
+
+/// The board has no place of its own among the panels: the page that has it hands them on.
+#[gpui::test]
+fn a_task_is_a_row_of_the_window(cx: &mut TestAppContext) {
+    use overterm_window::RowKind;
+    let rig = Rig::new(cx);
+    let worktree = rig.begun("cart");
+    let rows = rig.window.update(cx, |it, window, cx| it.ask_rows(window, cx)).unwrap();
+    let mut read = Vec::new();
+    for reading in rows.reading {
+        read.extend(cx.foreground_executor().block_test(reading));
+    }
+    let tasks: Vec<_> = read.iter().filter(|it| it.kind == RowKind::Task).collect();
+    let [row] = tasks[..] else { panic!("one task") };
+    let name = worktree.file_name().unwrap().to_str().unwrap();
+    assert!(row.id.starts_with("task:") && row.id.ends_with(name), "{}", row.id);
 }
 
 /// Every menu's line that can be chosen, once, and none that puts the app away.

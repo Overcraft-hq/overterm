@@ -245,6 +245,12 @@ impl Told {
         self.tell(tab, None, cx);
     }
 
+    /// Something of no one tab, wherever the person is.
+    pub fn tells_all(&mut self, name: &str, title: &str, words: &str, cx: &mut Context<Self>) {
+        let orders = self.notices.tell_all(name, title, words, &self.settings);
+        self.does(orders, cx);
+    }
+
     fn does(&mut self, orders: Vec<Order>, cx: &mut Context<Self>) {
         for order in orders {
             match order {

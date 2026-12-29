@@ -140,7 +140,7 @@ fn in_a_narrow_window() {
         it.show_aside("inbox", window, cx);
     });
     shot.picture("narrow-terminal");
-    for page in [DISK.id, ACTIVITY.id, KUBERNETES.id, BOARD.id, ROOTS.id] {
+    for page in [DISK.id, ACTIVITY.id, KUBERNETES.id, AGENTS.id, ROOTS.id] {
         shot.update(|it, window, cx| _ = it.show_page(page, window, cx));
         shot.passes(1);
         shot.update(|it, _, _| assert!(it.shown_aside().is_some(), "{page}"));

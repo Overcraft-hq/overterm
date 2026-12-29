@@ -55,7 +55,7 @@ use crate::helm::Helm;
 use crate::keys;
 use crate::kubectl;
 use crate::numbers::{Numbers, Wanted};
-use crate::panel::Types;
+use crate::panel::{self, Finds, Types};
 use crate::picker::{Choice, Known, Of, Picker};
 use crate::remembered;
 
@@ -156,6 +156,8 @@ pub struct Page {
     is_held: bool,
     /// The context that was picked in this window.
     wanted: Option<String>,
+    /// One that is looked for among the contexts, and what is still to say if it isn't there.
+    sought: Option<(Finds, Option<String>)>,
     pub looks: Option<Looks>,
     /// What the page looks at, or looked at until its name came to lead elsewhere.
     followed: Option<Context>,
@@ -247,6 +249,7 @@ impl Page {
             is_shown: false,
             is_held: false,
             wanted: None,
+            sought: None,
             looks: None,
             followed: None,
             kind: FIRST.into(),
@@ -287,7 +290,7 @@ impl Page {
         self.is_shown = is_shown;
         self.looked_at(was_looked_at, cx);
         if !is_shown {
-            (self.over, self.ages) = (None, None);
+            (self.over, self.ages, self.sought) = (None, None, None);
             if let Some(looks) = &mut self.looks {
                 if !self.is_held {
                     looks.names = None;
@@ -368,8 +371,36 @@ impl Page {
 
     // What is looked at.
 
+    /// Goes to the context that is found, now or once they are read.
+    pub fn seek(&mut self, finds: Finds, missing: String, cx: &mut Cx<Self>) {
+        self.sought = Some((finds, Some(missing)));
+        self.sync(cx);
+    }
+
     /// Goes by the contexts and the settings as they are now.
     fn sync(&mut self, cx: &mut Cx<Self>) {
+        let clusters = self.clusters.read(cx);
+        let Some((finds, missing)) = self.sought.as_mut().filter(|_| clusters.is_read) else {
+            return self.go_on(cx);
+        };
+        let known = clusters.contexts.iter().map(|it| panel::Known {
+            name: it.name.clone(),
+            cluster: it.cluster.clone(),
+            server: it.server.clone(),
+        });
+        match finds(&known.collect::<Vec<_>>()) {
+            Some(name) => self.pick_context(&name, cx),
+            None => {
+                let missing = missing.take();
+                self.go_on(cx);
+                if let Some(missing) = missing {
+                    self.say(missing, cx);
+                }
+            }
+        }
+    }
+
+    fn go_on(&mut self, cx: &mut Cx<Self>) {
         if !self.is_looked_at() {
             return;
         }
@@ -826,6 +857,7 @@ impl Page {
             self.say(format!("There is no context “{name}”."), cx);
             return;
         }
+        self.sought = None;
         self.wanted = Some(name.to_owned());
         self.followed = None;
         self.clusters.update(cx, |it, cx| it.remember(|kept| kept.set_context(name), cx));

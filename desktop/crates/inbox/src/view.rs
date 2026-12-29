@@ -6,14 +6,14 @@ use gpui::{
     SharedString, Window, div, prelude::*, px,
 };
 use overterm_agents::attention::Mark;
-use overterm_agents::inbox::{Answer, Card, Key, Offer};
-use overterm_agents::question::Question;
+use overterm_agents::inbox::{Answer, Card, Offer};
 use overterm_layout::TabId;
 use overterm_window::{
-    ChromeTheme, Icon, about, button, choice, color, icon, panel_header, plain, push, status, tip,
+    ChromeTheme, Icon, button, color, icon, panel_header, plain, push, status, tip,
 };
 
-use crate::list::{Beside, FIRST, INBOX, List};
+use crate::asked::elsewhere;
+use crate::list::{Beside, INBOX, List};
 
 const KEYS: &str = "J K move · ↩ the marked one · A always · ⌫ no · X dismiss";
 
@@ -119,30 +119,21 @@ impl List {
             .child(head)
             .when(has_place, |it| it.child(place))
             .children(tool)
-            .children(self.answers(card, beside, cx))
+            .children(self.answers(card, beside))
             .children(says)
             .child(self.offers(card, cx));
         Some(drawn.into_any_element())
     }
 
     /// What it asks, and the ways to answer.
-    fn answers(
-        &self,
-        card: &Card<TabId>,
-        beside: &Beside,
-        cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
+    fn answers(&self, card: &Card<TabId>, beside: &Beside) -> Option<AnyElement> {
         let theme = &self.theme;
-        let said =
-            |says: &'static str| div().text_color(theme.text2).child(says).into_any_element();
+        if let Some(says) = elsewhere(&card.answer) {
+            return Some(div().text_color(theme.text2).child(says).into_any_element());
+        }
         match &card.answer {
-            Answer::None => Vec::new(),
-            Answer::Tool => vec![said("Its yes and no are in its tab.")],
-            Answer::InPane => {
-                vec![said("What it asks can’t be answered from here: look in its tab.")]
-            }
             Answer::Words(_) => {
-                let Some((field, _)) = &beside.field else { return Vec::new() };
+                let (field, _) = beside.field.as_ref()?;
                 let field = div()
                     .px(px(8.0))
                     .py(px(5.0))
@@ -153,85 +144,10 @@ impl List {
                     // Its presses are its own.
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(field.clone());
-                vec![field.into_any_element()]
+                Some(field.into_any_element())
             }
-            Answer::Question(question) => {
-                let mut all: Vec<AnyElement> = Vec::new();
-                all.extend(self.about(card.id, question, beside, cx));
-                all.push(self.choices(card, question, beside, cx).into_any_element());
-                all
-            }
+            _ => Some(beside.asked.as_ref()?.0.clone().into_any_element()),
         }
-    }
-
-    /// The command or the change: twelve lines of it, and all as the person asks.
-    fn about(
-        &self,
-        tab: TabId,
-        question: &Question,
-        beside: &Beside,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let theme = &self.theme;
-        let all = &question.about;
-        if all.is_empty() && !question.begins_above {
-            return None;
-        }
-        let shown = if beside.is_open { all.len() } else { all.len().min(FIRST) };
-        let above = question
-            .begins_above
-            .then(|| small(theme).child("It begins above what its screen shows"));
-        let this = cx.weak_entity();
-        let news = move |cx: &mut gpui::App| drop(this.update(cx, |_, cx| cx.notify()));
-        let lines = about(question, shown, &beside.sight, theme, news).text_size(px(11.5));
-        let more = (all.len() > shown).then(|| {
-            let count = all.len() - shown;
-            let words =
-                if count == 1 { "1 more line".into() } else { format!("{count} more lines") };
-            div()
-                .id(("more", tab.number()))
-                .debug_selector(move || format!("more {}", tab.number()))
-                .role(Role::Button)
-                .aria_label(words.clone())
-                .tab_index(0)
-                .pt(px(4.0))
-                .text_color(theme.accent_text)
-                .cursor_pointer()
-                .child(words)
-                .on_click(cx.listener(move |this, _, _, cx| this.open(tab, cx)))
-        });
-        let block = div().p(px(8.0)).rounded(px(6.0)).bg(theme.term);
-        let block = block.children(above).child(lines).children(more);
-        Some(block.into_any_element())
-    }
-
-    /// The agent's own choices, each whole.
-    fn choices(
-        &self,
-        card: &Card<TabId>,
-        question: &Question,
-        beside: &Beside,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let tab = card.id;
-        let is_going = beside.answering.is_some();
-        let key = |number: u8| {
-            let keys = [(Key::Answer, "↩"), (Key::Always, "A"), (Key::Deny, "⌫")];
-            keys.into_iter().find(|(key, _)| card.choice(*key) == Some(number)).map(|it| it.1)
-        };
-        let one = |it: &overterm_agents::question::Choice| {
-            let number = it.number;
-            let can = self.may(card, number) && !is_going;
-            let says = if is_going { "The answer is on its way" } else { "Read all of it first" };
-            choice(it, key(number), can, &self.theme)
-                .debug_selector(move || format!("choice {} {number}", tab.number()))
-                .when(!can, |it| it.tooltip(tip(says, &self.theme)))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.choose(tab, number, window, cx);
-                }))
-        };
-        let all: Vec<_> = question.choices.iter().map(one).collect();
-        div().flex().flex_col().gap(px(4.0)).children(all)
     }
 
     fn offers(&self, card: &Card<TabId>, cx: &mut Context<Self>) -> Div {

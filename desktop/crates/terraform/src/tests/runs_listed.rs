@@ -1,8 +1,11 @@
 //! The list of what was run.
 
+use std::time::SystemTime;
+
 use gpui::TestAppContext;
+use overterm_terraform::command::command;
 use overterm_terraform::marked::Marked;
-use overterm_terraform_run::{By, Went, What};
+use overterm_terraform_run::{By, Old, Went, What, Wrote};
 
 use super::jobs::MOCKED;
 use super::runs::{asked, planned, ready};
@@ -95,4 +98,26 @@ fn a_plan_that_has_gone_leaves_its_line(cx: &mut TestAppContext) {
     assert_eq!(gone.0.end.unwrap().1, "0 added, 1 changed, 0 destroyed");
     stage.click(format!("run {}", gone.1).leak());
     assert!(stage.plans(|it, _, _| matches!(it.shows, Shows::Runs(_))), "nothing opens");
+}
+
+/// Whichever state it was: the plan says that it is old, and the list why.
+#[gpui::test]
+fn a_write_in_a_terminal_makes_a_plan_old_and_is_listed(cx: &mut TestAppContext) {
+    let Some(mut stage) = ready(cx, Marked::default(), |_| {}) else { return };
+    stage.click("plan");
+    planned(&mut stage);
+    let (session, top) = stage.plans(|it, _, cx| match &it.shows {
+        Shows::Plan(run, _) => (it.session(cx), run.place().checkout.clone()),
+        _ => unreachable!(),
+    });
+    let apply = command("terraform apply").unwrap();
+    let typed = session.typed(&apply, Wrote::Checkout(top), SystemTime::now());
+    stage.until("the plan is old", |it| it.plans(|it, _, _| matches!(it.old, Some(Old::State))));
+    typed.ends(None);
+    stage.click("runs");
+    listed(&mut stage, 2);
+    let line = stage.plans(|it, _, _| it.runs[0].clone());
+    assert_eq!(line.by, By::Terminal);
+    stage.click(format!("run {}", line.number()).leak());
+    assert!(stage.plans(|it, _, _| matches!(it.shows, Shows::Runs(_))), "there is no more of it");
 }

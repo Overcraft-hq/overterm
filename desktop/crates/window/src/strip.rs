@@ -508,15 +508,20 @@ impl Strip {
     fn asides(&self, it: &Workspace, cx: &Context<Self>) -> Option<Div> {
         let shown = it.shown_aside().map(|it| it.about().id);
         let one = |about: &'static About| {
-            let says = with_key(about.name, keys::words_of_panel(about, cx));
+            let key = keys::words_of_panel(about, cx);
             let is_shown = shown == Some(about.id);
-            let panel = it.panels.iter().find(|it| it.about().id == about.id);
-            let badge = panel
-                .and_then(|it| it.badge(cx))
-                .map(|words| div().text_size(px(11.0)).text_color(it.theme.text2).child(words));
-            button(about.id, about.icon, px(28.0), says, &it.theme)
-                .when(badge.is_some(), |it| it.w_auto().px(px(6.0)).gap(px(4.0)))
-                .children(badge)
+            let panel = it.panel(about.id);
+            let gauge = panel.and_then(|it| it.gauge(cx));
+            let badge = panel.and_then(|it| it.badge(cx));
+            let says =
+                gauge.as_ref().map_or_else(|| SharedString::from(about.name), |it| it.says.clone());
+            let words = gauge.map(|it| (it.words, it.ink));
+            let words = words.or_else(|| Some((badge?, it.theme.text2)));
+            button(about.id, about.icon, px(28.0), with_key(&says, key), &it.theme)
+                .when_some(words, |button, (words, ink)| {
+                    let words = div().text_size(px(12.0)).text_color(ink).child(words);
+                    button.w_auto().px(px(6.0)).gap(px(4.0)).child(words.flex_none())
+                })
                 .debug_selector(|| format!("aside {}", about.id))
                 .when(is_shown, |button| button.bg(it.theme.row_selected))
                 .aria_toggled(if is_shown { Toggled::True } else { Toggled::False })

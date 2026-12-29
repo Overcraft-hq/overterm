@@ -2,6 +2,7 @@
 //! test's own.
 
 mod compared;
+mod every;
 mod jobs;
 mod more;
 #[cfg(any(target_os = "macos", target_os = "linux"))]

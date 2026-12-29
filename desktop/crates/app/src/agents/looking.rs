@@ -53,6 +53,19 @@ impl Agents {
         hears.detach();
     }
 
+    /// Finds Claude Code, with what it is to be started with, on a thread that may wait.
+    /// `None`: the shell hasn't said yet where it looks, or isn't asked here.
+    pub fn claude(&self) -> Option<impl FnOnce() -> Option<(PathBuf, Environment)> + Send + use<>> {
+        let (said, starts) = (self.shell.said.clone()?, self.starts.clone());
+        Some(move || {
+            let path = said.get("PATH")?.to_owned();
+            let program = finder::find(Agent::Claude, &path, &starts.home, |folder, name| {
+                find_program(name, &Environment::empty().with("PATH", folder))
+            });
+            Some((program?, said))
+        })
+    }
+
     /// Whether the shell doesn't find this agent's program. `None`: it hasn't said yet
     /// where it looks.
     pub fn is_missing(&self, agent: Agent, cx: &mut Context<Self>) -> Option<Task<bool>> {

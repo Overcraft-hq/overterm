@@ -3,6 +3,7 @@
 
 mod apply;
 mod desk;
+mod elsewhere;
 mod long;
 #[cfg(unix)]
 mod real;

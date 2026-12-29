@@ -11,7 +11,7 @@ mod summary;
 use std::collections::BTreeMap;
 use std::ops::Deref;
 
-pub use brief::{Doing, Failure, failure};
+pub use brief::{Doing, Failure, Fate, failure};
 pub use change::{change, comparison, near};
 pub use summary::{Titled, summary};
 

@@ -10,7 +10,11 @@ use super::*;
 use crate::editing::Editing;
 use crate::host::{First, workspace};
 
-fn until(what: &str, cx: &mut TestAppContext, mut is_so: impl FnMut(&mut TestAppContext) -> bool) {
+pub fn until(
+    what: &str,
+    cx: &mut TestAppContext,
+    mut is_so: impl FnMut(&mut TestAppContext) -> bool,
+) {
     let begun = Instant::now();
     while !is_so(cx) {
         assert!(begun.elapsed().as_secs() < 30, "never: {what}");
@@ -20,14 +24,14 @@ fn until(what: &str, cx: &mut TestAppContext, mut is_so: impl FnMut(&mut TestApp
     }
 }
 
-fn types(line: &str, window: WindowHandle<Workspace>, cx: &mut TestAppContext) {
+pub fn types(line: &str, window: WindowHandle<Workspace>, cx: &mut TestAppContext) {
     let mut inside = VisualTestContext::from_window(window.into(), cx);
     inside.simulate_input(line);
     inside.simulate_keystrokes("enter");
 }
 
 /// A program of that name, which waits for its input whatever its words are.
-fn waits_as(name: &Path) {
+pub fn waits_as(name: &Path) {
     fs::copy("/usr/bin/awk", name).unwrap();
     // macOS kills a copy of a program of its own, unless it is signed again.
     if cfg!(target_os = "macos") {

@@ -6,12 +6,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{App, Entity};
+use overterm_agents_view::Reader;
 use overterm_editor::{Files, Opener, Options, Others, Servers, Serving, VimMemory};
 use overterm_info::Logs;
 use overterm_kubernetes::Clusters;
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::Launch;
 use overterm_terraform_view::Terraform;
+use overterm_usage_view::Usage;
 
 use crate::agents::Agents;
 use crate::awake::Turns;
@@ -94,6 +96,8 @@ pub struct Editing {
     pub records: Entity<Records>,
     /// Of the agents, for whoever tells what they used.
     pub logs: Logs,
+    pub earlier: Reader,
+    pub usage: Entity<Usage>,
     #[cfg(target_os = "macos")]
     pub glance: Entity<Glance>,
 }
@@ -162,19 +166,24 @@ impl Editing {
         let holding = panes.read(cx).holding().clone();
         let reads =
             overterm_activity_page::Reads::new(readings, hands, holding, platform, processes, cx);
-        #[cfg(target_os = "macos")]
-        let glance = {
-            let readings = panes.read(cx).readings().clone();
-            Glance::new(&launch.platform, &settings, &readings, cx)
-        };
         let told = Told::new(&launch.platform, &settings, cx);
         let judge = terraform.read(cx).judge().clone();
         let docker = docker(&launch, &settings, cx);
         let agents = Agents::new(&launch, &settings, &terraforms, judge, &docker, cx);
+        let usage = {
+            let (platform, processes) = (&launch.platform, &launch.processes);
+            crate::usage::usage(platform, processes, &settings, &agents, &panes, &told, cx)
+        };
+        #[cfg(target_os = "macos")]
+        let glance = {
+            let readings = panes.read(cx).readings().clone();
+            Glance::new(&launch.platform, &settings, &readings, &usage, cx)
+        };
         let turns = Turns::new(launch.platform.awake(), &settings, cx);
         let disk = disk(&launch, &panes, &agents, cx);
         let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
+        let earlier = earlier(&launch.platform);
         let ground = overterm_database_page::Ground {
             platform: launch.platform.clone(),
             processes: launch.processes.clone(),
@@ -208,6 +217,8 @@ impl Editing {
             apis,
             records,
             logs,
+            earlier,
+            usage,
             #[cfg(target_os = "macos")]
             glance,
         }
@@ -257,19 +268,24 @@ impl Editing {
         let holding = panes.read(cx).holding().clone();
         let reads =
             overterm_activity_page::Reads::new(readings, hands, holding, platform, processes, cx);
-        #[cfg(target_os = "macos")]
-        let glance = {
-            let readings = panes.read(cx).readings().clone();
-            Glance::new(&launch.platform, &settings, &readings, cx)
-        };
         let told = Told::new(&launch.platform, &settings, cx);
         let judge = terraform.read(cx).judge().clone();
         let docker = docker(&launch, &settings, cx);
         let agents = Agents::new(&launch, &settings, &terraforms, judge, &docker, cx);
+        let usage = {
+            let (platform, processes) = (&launch.platform, &launch.processes);
+            crate::usage::usage(platform, processes, &settings, &agents, &panes, &told, cx)
+        };
+        #[cfg(target_os = "macos")]
+        let glance = {
+            let readings = panes.read(cx).readings().clone();
+            Glance::new(&launch.platform, &settings, &readings, &usage, cx)
+        };
         let turns = Turns::new(launch.platform.awake(), &settings, cx);
         let disk = disk(&launch, &panes, &agents, cx);
         let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
+        let earlier = earlier(&launch.platform);
         let ground = overterm_database_page::Ground {
             platform: launch.platform.clone(),
             processes: launch.processes.clone(),
@@ -303,6 +319,8 @@ impl Editing {
             apis,
             records,
             logs,
+            earlier,
+            usage,
             #[cfg(target_os = "macos")]
             glance,
         }
@@ -336,6 +354,13 @@ fn clusters(launch: &Launch, settings: &Entity<Settings>, cx: &mut App) -> Entit
     })
     .detach();
     clusters
+}
+
+/// What the agents have written down of their earlier conversations.
+fn earlier(platform: &Platform) -> Reader {
+    let home = platform.folders().path(Folder::Home).to_owned();
+    let environment = platform.environment();
+    Reader::new(home, move |name| environment.get(name).map(ToOwned::to_owned))
 }
 
 /// The app's databases, run by the settings as they are and as they will be.

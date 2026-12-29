@@ -188,7 +188,11 @@ impl Desk {
         let begun = std::time::Instant::now();
         while !is_so(self) {
             let said = self.said();
-            assert!(begun.elapsed().as_secs() < 20, "in vain: {said:?} {:?}", self.asked());
+            if begun.elapsed().as_secs() >= 20 {
+                let (told, sent) = (self.cx.pending_prompt(), self.sent());
+                let asked = self.asked();
+                panic!("in vain: {said:?} {asked:?} {told:?}; {} sent: {sent:?}", sent.len());
+            }
             std::thread::sleep(Duration::from_millis(5));
             self.cx.run_until_parked();
         }

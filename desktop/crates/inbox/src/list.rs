@@ -1,25 +1,24 @@
 //! The cards, as long as they are on screen.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
-use futures::channel::oneshot;
 use gpui::{
     AnyView, AnyWindowHandle, App, Context, Entity, EntityId, FocusHandle, Focusable as _,
     ScrollHandle, Subscription, Task, WeakEntity, Window, prelude::*,
 };
 use overterm_agents::attention::{Mark, Source};
-use overterm_agents::inbox::{Answer, Card, Inbox as Cards, Key, Offer, Tab};
-use overterm_agents::question::Question;
+use overterm_agents::inbox::{Answer, Inbox as Cards, Key, Offer, Tab};
 use overterm_agents::screen::Screen;
 use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_layout::{PaneId, TabId};
 use overterm_window::{
-    About, Answered, ChromeTheme, Front, Icon, Panel, Sight, Stands, Waits, Workspace, go_to_tab,
-    waits, window_of, windows,
+    About, Answered, ChromeTheme, Front, Icon, Panel, Stands, Waits, Workspace, go_to_tab, waits,
+    windows,
 };
+
+use crate::asked::{Asked, WasAnswered, give};
 
 /// How often the screens of those that wait are looked at: a question may be
 /// answered in its tab, and the next one opens with no word of it.
@@ -96,14 +95,11 @@ pub(crate) struct Beside {
     pub window: Option<usize>,
     /// The screen it was read off, and how much had been printed by then.
     looked: Option<(EntityId, u64, Screen)>,
-    /// Of the question that is there: how much of it was in sight, and whether
-    /// the person has opened all of it.
-    asked: Option<Question>,
-    pub sight: Rc<RefCell<Sight>>,
-    pub is_open: bool,
-    /// An answer is on its way.
-    pub answering: Option<Task<()>>,
-    /// Why the last one wasn't taken.
+    /// The question that is there.
+    pub asked: Option<(Entity<Asked>, Subscription)>,
+    /// Words are on their way.
+    answering: Option<Task<()>>,
+    /// Why the last ones weren't taken, or the last answer to a question that is gone.
     pub says: Option<&'static str>,
     /// Where words are written, for an agent that takes some.
     pub field: Option<(Entity<Field>, Subscription)>,
@@ -117,8 +113,6 @@ impl Beside {
             window: it.window,
             looked: None,
             asked: None,
-            sight: Rc::default(),
-            is_open: false,
             answering: None,
             says: None,
             field: None,
@@ -131,11 +125,9 @@ impl Beside {
             let colors = FieldColors { text: theme.text, dim: theme.text3, selection };
             field.update(cx, |it, _| it.colors = colors);
         }
-    }
-
-    /// So many lines of what the question is about were before the person.
-    pub fn shown(&self) -> usize {
-        self.sight.borrow().count()
+        if let Some((asked, _)) = &self.asked {
+            asked.update(cx, |it, cx| it.apply(theme, cx));
+        }
     }
 }
 
@@ -313,14 +305,37 @@ impl List {
                 Answer::Question(question) => Some(&**question),
                 _ => None,
             };
-            let is_same = match (&beside.asked, question) {
-                (Some(known), Some(question)) => known.is(question),
-                (None, None) => true,
-                _ => false,
-            };
-            if !is_same {
-                beside.asked = question.cloned();
-                (beside.sight, beside.is_open) = (Rc::default(), false);
+            match (question, &beside.asked) {
+                (Some(question), known) => {
+                    let asked = match known {
+                        Some((asked, _)) => asked.clone(),
+                        None => {
+                            let (whose, theme) = ((card.id, beside.pane), &self.theme);
+                            let asked =
+                                cx.new(|_| Asked::new(whose, question.clone(), FIRST, theme));
+                            let tab = card.id;
+                            let hears = cx.subscribe(&asked, move |this: &mut Self, _, it, cx| {
+                                this.question_said(tab, it, cx);
+                            });
+                            beside.asked = Some((asked.clone(), hears));
+                            beside.says = None;
+                            asked
+                        }
+                    };
+                    let keys = [(Key::Answer, "↩"), (Key::Always, "A"), (Key::Deny, "⌫")];
+                    let keys =
+                        keys.into_iter().filter_map(|(key, it)| Some((card.choice(key)?, it)));
+                    let (keys, pane) = (keys.collect(), beside.pane);
+                    asked.update(cx, |it, cx| {
+                        it.ask(pane, question, cx);
+                        it.set_keys(keys, cx);
+                    });
+                }
+                (None, Some((asked, _))) => {
+                    beside.says = asked.read(cx).says();
+                    beside.asked = None;
+                }
+                (None, None) => {}
             }
             match &card.answer {
                 Answer::Words(agent) if beside.field.is_none() => {
@@ -346,45 +361,10 @@ impl List {
 
     // What is done with a card.
 
-    pub fn card(&self, tab: TabId) -> Option<&Card<TabId>> {
-        self.cards.cards().iter().find(|it| it.id == tab)
-    }
-
-    /// Whether a choice may be taken by who has seen so much of it.
-    pub fn may(&self, card: &Card<TabId>, number: u8) -> bool {
-        let Answer::Question(question) = &card.answer else { return false };
-        let shown = self.beside.get(&card.id).map_or(0, Beside::shown);
-        question.may_take(number, shown)
-    }
-
-    /// All of what a question is about, in place.
-    pub fn open(&mut self, tab: TabId, cx: &mut Context<Self>) {
-        if let Some(it) = self.beside.get_mut(&tab) {
-            it.is_open = true;
-            it.says = None;
-            cx.notify();
+    pub fn choose(&mut self, tab: TabId, number: u8, cx: &mut Context<Self>) {
+        if let Some((asked, _)) = self.beside.get(&tab).and_then(|it| it.asked.as_ref()) {
+            asked.update(cx, |it, cx| it.choose(number, cx));
         }
-    }
-
-    pub fn choose(&mut self, tab: TabId, number: u8, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(card) = self.card(tab) else { return };
-        let Answer::Question(question) = &card.answer else { return };
-        let (question, may) = ((**question).clone(), self.may(card, number));
-        let Some(beside) = self.beside.get_mut(&tab) else { return };
-        if !may {
-            // As much as is missing is opened: then it can be read.
-            beside.is_open = true;
-            beside.says = Some(match question.begins_above {
-                true => "Its beginning isn’t on the screen: allow it in its tab.",
-                false => "Read all of it first. Nothing was pressed.",
-            });
-            return cx.notify();
-        }
-        let (pane, shown) = (beside.pane, beside.shown());
-        let answer = move |it: &mut Workspace, cx: &mut Context<Workspace>| {
-            it.answer_agent(pane, &question, number, shown, cx)
-        };
-        self.send((tab, pane), answer, window, cx);
     }
 
     pub fn reply(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
@@ -394,40 +374,33 @@ impl List {
         if words.trim().is_empty() {
             return;
         }
-        self.send((tab, pane), move |it, cx| it.reply(pane, &words, cx), window, cx);
-    }
-
-    /// Gives an answer to the window that the pane is in by now, and says on the
-    /// card what came of it.
-    fn send(
-        &mut self,
-        (tab, pane): (TabId, PaneId),
-        answer: impl FnOnce(&mut Workspace, &mut Context<Workspace>) -> Task<Answered> + 'static,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
         let Some(beside) = self.beside.get_mut(&tab).filter(|it| it.answering.is_none()) else {
             return;
         };
         beside.says = None;
-        let (tell, told) = oneshot::channel();
-        // This window is at work with the press until then.
-        cx.defer(move |cx| {
-            let window = window_of(pane, cx);
-            let task = window.and_then(|it| it.update(cx, |it, _, cx| answer(it, cx)).ok());
-            let _ = tell.send(task);
-        });
+        let given = give(pane, move |it, cx| it.reply(pane, &words, cx), cx);
         beside.answering = Some(cx.spawn_in(window, async move |this, cx| {
-            let task = told.await.ok().flatten();
-            let answered = match task {
-                Some(task) => task.await,
-                None => Answered::Gone,
-            };
+            let answered = given.await;
             here::update(&this, cx, |this, window, cx| {
+                if let Some(it) = this.beside.get_mut(&tab) {
+                    (it.answering, it.says) = (None, answered.says());
+                }
                 this.answered(tab, answered, window, cx);
             });
         }));
         cx.notify();
+    }
+
+    /// An answer that was given on the card, which says itself what came of it.
+    fn question_said(&mut self, tab: TabId, said: &WasAnswered, cx: &mut Context<Self>) {
+        let (this, window, answered) = (cx.weak_entity(), self.window, said.0);
+        cx.defer(move |cx| {
+            let _ = window.map(|it| {
+                it.update(cx, |_, window, cx| {
+                    let _ = this.update(cx, |it, cx| it.answered(tab, answered, window, cx));
+                })
+            });
+        });
     }
 
     fn answered(
@@ -437,14 +410,10 @@ impl List {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(it) = self.beside.get_mut(&tab) {
-            it.answering = None;
-            it.says = answered.says();
-            if answered == Answered::Done
-                && let Some((field, _)) = &it.field
-            {
-                field.update(cx, |it, cx| it.set_text("", cx));
-            }
+        if answered == Answered::Done
+            && let Some((field, _)) = self.beside.get(&tab).and_then(|it| it.field.as_ref())
+        {
+            field.update(cx, |it, cx| it.set_text("", cx));
         }
         // Until something else is to be answered here the keys are the tab's.
         let had = self.focus.contains_focused(window, cx);
@@ -532,7 +501,7 @@ impl List {
         let Some(card) = self.cards.highlighted() else { return true };
         let (tab, number) = (card.id, card.choice(answer));
         if let Some(number) = number {
-            self.choose(tab, number, window, cx);
+            self.choose(tab, number, cx);
         } else if answer == Key::Answer {
             self.enter(tab, window, cx);
         }

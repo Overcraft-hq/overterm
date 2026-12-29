@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use gpui::{AnyView, App, FocusHandle, SharedString, Task, Window};
+use gpui::{AnyView, App, FocusHandle, Hsla, SharedString, Task, Window};
 
 use crate::icons::Icon;
 use crate::rows::Row;
@@ -58,6 +58,16 @@ pub struct Front {
     pub file: Option<PathBuf>,
 }
 
+/// A figure that a panel at the right has at the strip's end, beside the picture of its
+/// button.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gauge {
+    pub words: SharedString,
+    pub ink: Hsla,
+    /// All of it, under the pointer and to who can't see it.
+    pub says: SharedString,
+}
+
 /// Each of these is called while the window is at work: none of them may reach
 /// back into it at once.
 pub trait Panel: 'static {
@@ -71,6 +81,11 @@ pub trait Panel: 'static {
     /// on screen, and before it is told that it is.
     fn look_at(&self, front: &Front, window: &mut Window, cx: &mut App);
     fn apply(&self, theme: &ChromeTheme, cx: &mut App);
+    /// Drawn with the strip: what it is of was read before, and the window is told
+    /// when that is another.
+    fn gauge(&self, _: &App) -> Option<Gauge> {
+        None
+    }
     /// One of its [`About::commands`] was asked for.
     fn run(&self, _command: &'static str, _: &mut Window, _: &mut App) {}
     /// What of it a list of everything has ([`Workspace::ask_rows`](crate::Workspace::ask_rows)),

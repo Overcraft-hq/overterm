@@ -16,7 +16,7 @@ use super::jobs::{MOCKED, TESTED};
 use super::support::{Asked, Desk, Scripted, Views, production};
 use crate::ROOTS;
 use crate::jobs::Job;
-use crate::plan::Shows;
+use crate::plan::{PlanView, Shows};
 
 #[cfg(target_os = "macos")]
 fn headless() -> Option<HeadlessAppContext> {
@@ -94,7 +94,7 @@ fn picture(dark: bool, wide: bool) {
             it.show_panel(ROOTS.id, window, cx);
         }
     });
-    let (roots, plans) = views.take().unwrap();
+    let (roots, plans, every) = views.take().unwrap();
     type Is<'a> = &'a dyn Fn(&gpui::App) -> bool;
     let until = |cx: &mut HeadlessAppContext, what: &str, is_so: Is| {
         for _ in 0..4_000 {
@@ -248,12 +248,80 @@ fn picture(dark: bool, wide: bool) {
         &|cx| matches!(&plans.read(cx).shows, Shows::Compared(it) if it.said.is_some()),
     );
     shoot(&mut cx, "compared");
+    super::more::applies_badly(&desk);
+    plan(&mut cx);
+    cx.update_window(window.into(), |_, window, cx| {
+        plans.update(cx, |it, cx| it.apply(window, cx));
+    })
+    .unwrap();
+    asks(&mut cx);
+    cx.update_window(window.into(), |_, window, cx| {
+        for letter in "envs/dev".chars() {
+            let key = gpui::Keystroke {
+                key: letter.to_string(),
+                key_char: Some(letter.to_string()),
+                ..Default::default()
+            };
+            window.dispatch_keystroke(key, cx);
+        }
+    })
+    .unwrap();
+    yes(&mut cx);
+    let over = |cx: &gpui::App| match &plans.read(cx).shows {
+        Shows::Apply(run) => run.is_over(),
+        _ => false,
+    };
+    until(&mut cx, "an apply", &over);
+    shoot(&mut cx, "apply-failed");
     super::unlocking::is_locked(&desk);
     plan(&mut cx);
     shoot(&mut cx, "locked");
+    typed(&mut cx, &plans);
     cx.update(|cx| plans.update(cx, |it, cx| it.show_runs(cx)));
     until(&mut cx, "they are listed", &|cx| !plans.read(cx).runs.is_empty());
     shoot(&mut cx, "runs");
+
+    super::every::more_checkouts(&desk);
+    let new = desk.top.parent().unwrap().join("shop-new");
+    tell(&mut cx, &mut |it, window, cx| {
+        it.open_terminal(Some(new.clone()), Opening::Here, None, window, cx);
+        it.show_page(crate::EVERY.id, window, cx);
+    });
+    let has_all = |cx: &gpui::App| {
+        let page = every.read(cx);
+        page.rows.len() == 3 && page.facts.values().any(|it| it.plan.is_some())
+    };
+    until(&mut cx, "all are listed", &has_all);
+    shoot(&mut cx, "every");
+    cx.update_window(window.into(), |_, window, cx| {
+        roots.update(cx, |it, cx| it.switch(crate::switcher::For::Showing, window, cx));
+    })
+    .unwrap();
+    for _ in 0..40 {
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    shoot(&mut cx, "switcher");
+}
+
+/// Two that write in a terminal, one of which nobody could place.
+fn typed(cx: &mut HeadlessAppContext, plans: &gpui::Entity<PlanView>) {
+    use overterm_terraform::backend::Identity;
+    use overterm_terraform::command::command;
+    use overterm_terraform_run::Wrote;
+    let (session, place) = cx.update(|cx| {
+        let it = plans.read(cx);
+        match &it.shows {
+            Shows::Plan(run, _) => (it.session(cx), run.place().clone()),
+            _ => unreachable!(),
+        }
+    });
+    let now = std::time::SystemTime::now();
+    let whole = Wrote::Checkout(place.checkout.clone());
+    session.typed(&command("make apply").unwrap(), whole, now).ends(Some(2));
+    let identity = Identity { backend: "local".into(), location: "a".into() };
+    let one = Wrote::State(place, identity);
+    drop(session.typed(&command("terraform state rm a.b").unwrap(), one, now));
 }
 
 #[test]
@@ -264,6 +332,11 @@ fn it_looks_right_in_the_dark() {
 #[test]
 fn it_has_room_in_a_narrow_window() {
     picture(true, false);
+}
+
+#[test]
+fn and_in_both_at_once() {
+    picture(false, false);
 }
 
 #[test]

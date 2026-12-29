@@ -187,7 +187,10 @@ impl Stage {
 
     fn says(&mut self, tab: TabId) -> Option<&'static str> {
         let list = self.list();
-        self.cx.read(|cx| list.read(cx).beside.get(&tab)?.says)
+        self.cx.read(|cx| {
+            let beside = list.read(cx).beside.get(&tab)?;
+            beside.asked.as_ref().map_or(beside.says, |it| it.0.read(cx).says())
+        })
     }
 
     fn has_keyboard(&mut self) -> bool {
@@ -283,7 +286,10 @@ fn a_yes_once_all_of_it_was_in_sight(cx: &mut TestAppContext) {
     assert_eq!(begins_above(&mut stage), (false, 20));
     let shown = |stage: &mut Stage| {
         let list = stage.list();
-        stage.cx.read(|cx| list.read(cx).beside[&tab].shown())
+        stage.cx.read(|cx| {
+            let asked = list.read(cx).beside[&tab].asked.as_ref();
+            asked.map(|it| it.0.read(cx).shown()).unwrap()
+        })
     };
     assert_eq!(shown(&mut stage), list::FIRST);
     stage.click(format!("choice {} 1", tab.number()));
@@ -311,7 +317,10 @@ fn what_is_scrolled_away_wasnt_seen(cx: &mut TestAppContext) {
     stage.click(format!("more {}", tab.number()));
     let shown = |stage: &mut Stage| {
         let list = stage.list();
-        stage.cx.read(|cx| list.read(cx).beside[&tab].shown())
+        stage.cx.read(|cx| {
+            let asked = list.read(cx).beside[&tab].asked.as_ref();
+            asked.map(|it| it.0.read(cx).shown()).unwrap()
+        })
     };
     let first = shown(&mut stage);
     assert!(first < 20, "{first}");

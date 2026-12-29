@@ -77,7 +77,8 @@ impl Card {
         let agent = self.agent.filter(|_| self.shows_screen())?;
         let name = agent.name();
         let why = match log_of(agent) {
-            Some(_) => format!("No {name} session found for this folder"),
+            // None was found, or nobody can say which of several is its own.
+            Some(_) => format!("Which {name} session is its own isn't known"),
             None => format!("{name}'s session isn't read here"),
         };
         Some(match self.screen.is_empty() {
@@ -171,10 +172,16 @@ pub fn summary(cards: &[Card]) -> String {
     parts.join(" · ")
 }
 
-/// The beginning of a long text, on one line and without Markdown's marks.
+/// A text on one line and without Markdown's marks: a card says what it is about.
+pub fn flat(text: &str) -> String {
+    let text = text.replace("**", "").replace('`', "").replace(['\r', '\n'], " ");
+    text.trim().to_owned()
+}
+
+/// The beginning of a long one.
 fn gist(text: &str) -> String {
     const LONGEST: usize = 160;
-    cut(text.replace("**", "").replace('`', "").replace(['\r', '\n'], " ").trim(), LONGEST)
+    cut(&flat(text), LONGEST)
 }
 
 fn cut(text: &str, most: usize) -> String {

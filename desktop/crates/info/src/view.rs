@@ -24,6 +24,7 @@ use overterm_activity::snapshot::{Demand, Level, Snapshot};
 use overterm_activity::sockets::Protocol;
 use overterm_activity::tab::{Line, PaneRuns, TabRuns};
 use overterm_activity::text::size;
+use overterm_usage::notices::Budget;
 use overterm_usage::prices::short_name;
 use overterm_usage::tokens;
 use overterm_window::{ChromeTheme, Icon, icon, tip};
@@ -55,6 +56,8 @@ pub struct Seen {
     /// The person's own folder, called `~` in a command line.
     pub home: Option<SharedString>,
     pub theme: Option<ChromeTheme>,
+    /// What one conversation is to cost at most, if the person said so.
+    pub budget: Budget,
 }
 
 /// What of a tab is looked at more closely elsewhere.
@@ -315,7 +318,7 @@ impl TabInfo {
         let of_several = sessions.len() > 1;
         let one = |it: &Session| {
             let pane = seen.panes.iter().find(|pane| pane.0 == it.tag).filter(|_| of_several);
-            session(it, pane.map(|it| it.1.clone()), theme)
+            session(it, pane.map(|it| it.1.clone()), &seen.budget, theme)
         };
         sessions.iter().map(one).collect()
     }
@@ -431,7 +434,7 @@ fn port(at: usize, it: &Listening, theme: &ChromeTheme) -> Div {
         .child(copy)
 }
 
-fn session(it: &Session, pane: Option<SharedString>, theme: &ChromeTheme) -> Div {
+fn session(it: &Session, pane: Option<SharedString>, budget: &Budget, theme: &ChromeTheme) -> Div {
     let agent = it.agent;
     let said = |words: String| small(theme).child(words);
     let (model, about) = match &it.used {
@@ -469,7 +472,13 @@ fn session(it: &Session, pane: Option<SharedString>, theme: &ChromeTheme) -> Div
                 .id(SharedString::from(format!("used {}", it.tag)))
                 .tooltip(tip(estimate.note(), theme));
             let model = model.as_deref().map(short_name);
-            (model, vec![kinds.into_any_element(), all.into_any_element()])
+            // What is told of a budget counts its last seven days, and this all of it.
+            let budget = budget.of_task(&estimate).map(|words| {
+                let tag = it.tag.clone();
+                said(words).debug_selector(move || format!("budget {tag}")).into_any_element()
+            });
+            let lines = [Some(kinds.into_any_element()), Some(all.into_any_element()), budget];
+            (model, lines.into_iter().flatten().collect())
         }
     };
     let head = heading(format!("{} session", agent.name()), theme).flex_none();

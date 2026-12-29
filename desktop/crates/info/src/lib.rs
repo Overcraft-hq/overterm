@@ -14,5 +14,5 @@ mod tests;
 mod view;
 
 pub use readings::{Mask, Readings};
-pub use sessions::Logs;
+pub use sessions::{Asked, Logs, Question};
 pub use view::{Seen, Shown, TabInfo};

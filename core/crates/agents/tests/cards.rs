@@ -60,7 +60,7 @@ fn a_card_says_what_it_shows() {
     assert_eq!(of(None, &screen), None, "a shell has no session");
     assert_eq!(
         of(Some(Agent::Codex), &screen).as_deref(),
-        Some("No Codex session found for this folder: the last lines on its screen")
+        Some("Which Codex session is its own isn't known: the last lines on its screen")
     );
     assert_eq!(
         of(Some(Agent::Pi), &screen).as_deref(),

@@ -54,6 +54,7 @@ pub(crate) fn command_of(about: &About) -> String {
         _ if about.id == crate::TAB_LIST.id => "tabs.list".into(),
         // The shipped app has it by this name: it is of the same tasks.
         _ if about.id == "tasks" => "agents.overview".into(),
+        _ if about.id == "terraform-roots" => "terraform.page".into(),
         // Beside the terminal, as the shipped app names it; full size is `browser.page`.
         _ if about.id == "browser" => "browser.toggle".into(),
         _ if about.id == "browser-page" => "browser.page".into(),

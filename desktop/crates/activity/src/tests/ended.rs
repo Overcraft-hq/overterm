@@ -2,6 +2,7 @@
 
 use overterm_activity::ended::Ending;
 use overterm_activity::signal::Signal;
+use overterm_activity::system::System as _;
 
 use super::verbs::{Desk, OPENS, desk};
 use super::*;
@@ -28,9 +29,13 @@ impl Desk {
             let readings = it.reads.readings.clone();
             readings.read_with(&it.cx, |it, _| it.sampler().latest().unwrap()).now
         };
-        let behind = jiff::Timestamp::now().duration_since(read(self).wall);
-        self.computer.advance(behind.try_into().unwrap_or_default());
-        self.until(|it| jiff::Timestamp::now().duration_since(read(it).wall).as_secs() < 1);
+        // Again and again, for it stands still by itself and a reading may be long in coming.
+        self.until(|it| {
+            let behind = |wall| jiff::Timestamp::now().duration_since(wall);
+            let by = behind(it.computer.now().wall);
+            it.computer.advance(by.try_into().unwrap_or_default());
+            behind(read(it).wall).as_secs() < 1
+        });
         read(self).clock
     }
 
