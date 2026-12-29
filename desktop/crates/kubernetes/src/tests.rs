@@ -32,11 +32,12 @@ use overterm_window::{
 };
 
 use crate::catalog::{Catalog, Section};
+use crate::detail::metrics::apart::Apart;
 use crate::page::{Over, Page};
 use crate::panel::{Does, Typed};
 use crate::picker::Of;
 use crate::rail::Rail;
-use crate::{Clusters, KUBERNETES, Kubernetes, KubernetesRail, Options, clusters};
+use crate::{Clusters, KUBERNETES, Kubernetes, KubernetesChart, KubernetesRail, Options, clusters};
 
 mod access;
 mod agents;
@@ -298,6 +299,7 @@ struct Scripted {
     /// The checkout's panel is there as well, with who starts its git.
     beside: Option<Processes>,
     rail: RefCell<Option<Entity<Rail>>>,
+    chart: RefCell<Option<Entity<Apart>>>,
 }
 
 impl Host for Scripted {
@@ -349,8 +351,11 @@ impl Host for Scripted {
         let rail = self.beside.as_ref().map(|it| KubernetesRail::new(&page, it, cx));
         self.rail.replace(rail.as_ref().map(|it| it.0.clone()));
         let rail = rail.map(|it| Rc::new(it) as Rc<dyn Panel>);
+        let chart = KubernetesChart::new(&page, cx);
+        self.chart.replace(Some(chart.0.clone()));
         let page = Noted(page, self.kept.clone());
-        [Rc::new(page) as Rc<dyn Panel>].into_iter().chain(rail).collect()
+        let both = [Rc::new(page) as Rc<dyn Panel>, Rc::new(chart)];
+        both.into_iter().chain(rail).collect()
     }
 
     fn perform(&self, _: &ghostty_config::Action, _: &Workspace, _: &mut App) {}
@@ -462,6 +467,7 @@ impl Stage {
             told: RefCell::default(),
             beside,
             rail: RefCell::default(),
+            chart: RefCell::default(),
         });
         let made = host.clone();
         let window = cx.open_window(size(px(1_300.), px(800.)), |window, cx| {

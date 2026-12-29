@@ -9,6 +9,7 @@
 //! - What its containers should ask for is asked once, on a press: [`sizing`].
 //! - What a chart is of, and where from: [`span`].
 
+pub mod apart;
 mod doing;
 mod facts;
 mod sizing;
@@ -57,8 +58,6 @@ const SAMPLING: Duration = Duration::from_secs(15 * 60);
 /// Between two looks at how a workload's pods ended.
 const PODS_AGAIN: Duration = Duration::from_secs(60);
 const JSON: &str = "application/json";
-
-pub const NO_EXPANDING: &str = "A chart by itself, beside the page, isn't in this version yet.";
 
 /// How far ahead of UTC the clock on the wall is.
 pub fn zone() -> Zone {
@@ -179,7 +178,7 @@ fn has_lines(sheet: &Sheet) -> bool {
 
 impl Page {
     fn is_charting(&self) -> bool {
-        self.is_shown
+        (self.is_shown || self.is_lending())
             && self.tab == Tab::Metrics
             && self.opened_detail().is_some()
             && !self.wants_no_numbers()
@@ -365,6 +364,7 @@ impl Page {
     /// Says what is on the screen to those who read it.
     fn show_charts(&mut self, cx: &mut Cx<Self>) {
         let Some(stand) = self.stand_of_charts(cx) else { return };
+        let lent = self.lent_later();
         let Some(looks) = &mut self.looks else { return };
         let Some(charts) = looks.opened.as_mut().and_then(|it| it.charts.as_mut()) else { return };
         let Some((_, Some(facts))) = &charts.facts else { return };
@@ -398,7 +398,8 @@ impl Page {
         }
         if let Some(when) = when {
             wanted.reads = asked(&subject, stand.source, when);
-            let on_screen = later.iter().filter(|it| charts.on_screen.contains(it));
+            let is_seen = |it: &&Later| charts.on_screen.contains(it) || lent == Some(**it);
+            let on_screen = later.iter().filter(is_seen);
             // Those that are sampled aren't asked for besides.
             let on_screen = on_screen.filter(|it| !(is_sampling && **it == Later::LargestPods));
             wanted.reads.extend(on_screen.map(|it| asked_later(&subject, *it, when, &saved)));

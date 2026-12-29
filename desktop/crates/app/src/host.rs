@@ -33,7 +33,10 @@ use overterm_field::here;
 use overterm_files::{FILES, Files};
 use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, Shown, TabInfo};
-use overterm_kubernetes::{Does, KUBERNETES, KUBERNETES_RAIL, Kubernetes, KubernetesRail, Typed};
+use overterm_kubernetes::{
+    Does, KUBERNETES, KUBERNETES_CHART, KUBERNETES_RAIL, Kubernetes, KubernetesChart,
+    KubernetesRail, Typed,
+};
 use overterm_layout::{
     Aside, FilePlace, Opening, PaneId, SavedAgent, SavedPin, Session, Sidebar, TabId,
 };
@@ -68,7 +71,7 @@ pub(crate) const PATIENCE: Duration = Duration::from_secs(20);
 pub(crate) const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 31] = [
+pub static PANELS: [&About; 32] = [
     &SETTINGS,
     &FILES,
     &OVERGIT,
@@ -88,6 +91,7 @@ pub static PANELS: [&About; 31] = [
     &DISK,
     &KUBERNETES,
     &KUBERNETES_RAIL,
+    &KUBERNETES_CHART,
     &DOCKER,
     &DOCKER_RAIL,
     &DOCKER_SLOT,
@@ -408,6 +412,7 @@ impl Host for Editing {
             });
         let kubernetes = Kubernetes::new(self.clusters.clone(), types, window, cx);
         let kubernetes_rail = KubernetesRail::new(&kubernetes, &self.launch.processes, cx);
+        let kubernetes_chart = KubernetesChart::new(&kubernetes, cx);
         let reviews = review.clone();
         kubernetes_rail
             .on_review(move |root, source, window, cx| reviews.open(root, source, window, cx), cx);
@@ -516,6 +521,7 @@ impl Host for Editing {
             Rc::new(disk),
             Rc::new(kubernetes),
             Rc::new(kubernetes_rail),
+            Rc::new(kubernetes_chart),
             Rc::new(docker),
             Rc::new(docker_rail),
             Rc::new(docker_slot),

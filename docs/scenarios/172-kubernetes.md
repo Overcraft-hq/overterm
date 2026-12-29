@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 156 · there otherwise 22 · missing 29 · not yet 8 · left out 3 · dropped 10
+Lines: there 157 · there otherwise 22 · missing 28 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -210,7 +210,7 @@ opens a terminal is tried there only up to the line that it runs.
 |  |  | there | the Overview's charts share one cursor | `glance::its_charts_are_prometheus_where_there_is_one` |
 | `showKubernetesKind` | 1 | there | a kind shows by its name | `switcher::it_goes_to_another_context_namespace_and_kind` |
 | `kubernetesChartExpand` | 21 | there | Copy PromQL, Copy Values as CSV | `kubernetes src/detail/metrics/span.rs::a_panel_knows_what_was_asked_for_it` |
-|  |  | missing | a chart alone in the right-hand slot | its line in the menu is greyed and says so |
+|  |  | there | a chart alone in the right-hand slot, beside the terminal: read on while its page is away, as of then once the page is on something else | `metrics::a_chart_stands_apart_and_goes_on_without_its_page` |
 | `kubernetesChartsAgent` | 11 | there | `k8s_metrics` in words, within its size | `kube-agents src/tests/metrics.rs::an_hour_of_a_pod_is_told_by_prometheus`, `kube-charts tests/answers.rs::an_agent_is_told_the_same_figures`, `kube-charts src/text/tests.rs::a_text_has_an_end` |
 |  |  | there | Ask an Agent About This Chart…: its lowest, middle, highest and newest, what is marked, whose it is; nothing is read for it | `metrics::an_agent_is_asked_about_a_chart` |
 | `kubernetesChartsSteady` | 13 | there | only the newest is asked for again, no more often than its step, hidden nothing | `kube-prometheus src/reads/tests.rs::only_the_newest_is_asked_for_again`, `kube-metrics tests/polls.rs::only_what_is_shown_is_asked_for`, `metrics::without_anybody_there_it_stops` |

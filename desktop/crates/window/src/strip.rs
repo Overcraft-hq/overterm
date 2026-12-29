@@ -22,7 +22,7 @@ use crate::hover::Hover;
 use crate::icons::{Icon, icon};
 use crate::island;
 use crate::keys;
-use crate::panel::{About, Stands};
+use crate::panel::{About, Panel, Stands};
 use crate::theme::{ChromeTheme, color, status};
 use crate::tile;
 use crate::title_bar::{self, End, Space};
@@ -549,7 +549,9 @@ impl Strip {
                     this.tell(cx, |it, cx| it.press_icon(about.id, window, cx));
                 }))
         };
-        let all: Vec<_> = it.abouts(Stands::Right).map(one).collect();
+        let is_offered =
+            |it: &&Rc<dyn Panel>| it.about().stands == Stands::Right && it.is_offered(cx);
+        let all: Vec<_> = it.panels.iter().filter(is_offered).map(|it| one(it.about())).collect();
         (!all.is_empty()).then(|| div().flex().flex_none().gap(px(2.0)).mr(px(6.0)).children(all))
     }
 

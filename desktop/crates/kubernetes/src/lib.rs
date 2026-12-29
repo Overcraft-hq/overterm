@@ -56,6 +56,7 @@ mod watches;
 
 pub use agents::Asker;
 pub use clusters::{Clusters, Opener, Options};
+pub use detail::metrics::apart::{KUBERNETES_CHART, KubernetesChart};
 pub use detail::metrics::zone;
 pub use forwards_said::forward_menu;
 pub use manifest::{Begins, Manifest};

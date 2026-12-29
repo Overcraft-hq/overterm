@@ -451,6 +451,51 @@ fn a_chart_leads_to_what_was_logged_then(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_chart_stands_apart_and_goes_on_without_its_page(cx: &mut TestAppContext) {
+    let mut stage = Stage::charted(options(), true, cx);
+    let button = |it: &mut Stage| it.cx.debug_bounds("aside kubernetes-chart").is_some();
+    assert!(!button(&mut stage), "there is none to show");
+    stage.keys("down");
+    stage.types("m");
+    let id = "Pod/shop/cart-7f9/container/app/cpu";
+    stage.until("its chart", |it| it.drawn().iter().any(|it| it == id));
+    stage.update(|it, _, cx| it.expand(id, cx));
+    let apart = |it: &mut Stage| {
+        let chart = it.host.chart.borrow().clone().unwrap();
+        chart.read_with(&it.cx, |it, _| it.says())
+    };
+    stage.until("it stands there", |it| apart(it) == Some((id.to_owned(), true)));
+    assert!(button(&mut stage));
+    // The page goes: its chart is read on, and no list for it.
+    stage.toggle();
+    assert!(!stage.update(|it, _, _| it.is_shown) && stage.update(|it, _, _| it.is_lending()));
+    let asked = stage.all_asked().len();
+    stage.passes(40);
+    let more = stage.all_asked().split_off(asked);
+    assert!(more.iter().any(|it| it.starts_with(MEASURED)), "{more:?}");
+    assert!(!more.iter().any(|it| it.starts_with("/api/v1/pods")), "{more:?}");
+    // Nobody is there for a quarter of an hour: it stops as the tab does.
+    stage.passes(15 * 60);
+    assert!(stage.update(|it, _, _| it.charting.is_paused));
+    stage.update(|it, _, cx| it.resume(cx));
+    // The page is on something else: it stays as it was, and says of when.
+    stage.toggle();
+    stage.keys("escape");
+    stage.until("no longer", |it| apart(it) == Some((id.to_owned(), false)));
+    stage.press("Show in Kubernetes");
+    stage.until("it is followed again", |it| apart(it) == Some((id.to_owned(), true)));
+    assert!(stage.update(|it, _, _| it.tab == Tab::Metrics && it.is_lending()));
+    // Given back, nothing is read for it.
+    stage.press("close the chart");
+    assert_eq!(apart(&mut stage), None);
+    assert!(!stage.update(|it, _, _| it.is_lending()) && !button(&mut stage));
+    stage.toggle();
+    let asked = stage.asked(MEASURED);
+    stage.passes(60);
+    assert_eq!(stage.asked(MEASURED), asked);
+}
+
+#[gpui::test]
 fn an_agent_is_asked_about_a_chart(cx: &mut TestAppContext) {
     let mut stage = Stage::charted(options(), true, cx);
     stage.keys("down");

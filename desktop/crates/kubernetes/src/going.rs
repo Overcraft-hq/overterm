@@ -2,7 +2,8 @@
 //! context, a namespace and an object, and the page may not have read any of it yet.
 
 use gpui::{App, Context as Cx};
-use overterm_kube_detail::object::Link;
+use overterm_kube_detail::object::{Link, Place};
+use overterm_kube_detail::tab::Tab;
 use overterm_kube_gitops::binding::{From as Points, Point};
 use overterm_kube_gitops::checkout::deploys::Goes;
 use overterm_kube_gitops::section::Of;
@@ -31,7 +32,9 @@ pub enum To {
     Object(&'static str, Link),
     /// The same, and an agent is asked why it isn't well.
     Why(&'static str, Link),
-    /// The same by its row, of a kind that goes by its full name.
+    /// An object with its charts.
+    Charts(Place),
+    /// An object by its row, of a kind that goes by its full name.
     Row(String, RowId),
     /// A filter that was kept, over its own list and namespaces.
     Filter(Box<Saved>),
@@ -75,6 +78,12 @@ impl Page {
             To::Object(kind, link) => {
                 self.show_kind(kind, cx);
                 self.follow_link(&link, cx);
+            }
+            To::Charts(place) => {
+                self.show_kind(&place.kind.to_string(), cx);
+                self.leave_detail(cx);
+                self.tab = Tab::Metrics;
+                self.open_place(place, From::Link, cx);
             }
             To::Row(kind, id) => {
                 self.show_kind(&kind, cx);

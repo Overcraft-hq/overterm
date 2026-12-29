@@ -48,7 +48,7 @@ use crate::catalog::{Catalog, Offered, Section};
 use crate::clusters::{Clusters, wall};
 use crate::command::{Command, Does, Named};
 use crate::detail::metrics::Charts;
-use crate::detail::{ChartLook, From, LogLook, Opened, WantedLog};
+use crate::detail::{ChartLook, From, Lent, LogLook, Opened, WantedLog};
 use crate::editing::{self, Edit};
 use crate::forwarding::{Asks, Then};
 use crate::gitops::{self, GitOps};
@@ -194,6 +194,8 @@ pub struct Page {
     pub is_shown: bool,
     /// The switcher lies over the window and looks at the cluster by this page.
     is_held: bool,
+    /// One of its charts stands at the right of the window, and is read for that.
+    pub lent: Option<Lent>,
     /// The context that was picked in this window.
     pub wanted: Option<String>,
     /// One that is looked for among the contexts, and what is still to say if it isn't there.
@@ -312,6 +314,7 @@ impl Page {
             focus: cx.focus_handle(),
             is_shown: false,
             is_held: false,
+            lent: None,
             wanted: None,
             sought: None,
             going: None,
@@ -364,8 +367,10 @@ impl Page {
         let was_looked_at = self.is_looked_at();
         self.is_shown = is_shown;
         self.looked_at(was_looked_at, cx);
+        self.look_at_lists();
         if !is_shown {
-            (self.over, self.ages, self.sought) = (None, None, None);
+            (self.over, self.sought) = (None, None);
+            self.keep_time(cx);
             self.going = None;
             self.rest_all_pinned();
             if let Some(looks) = &mut self.looks {
@@ -384,19 +389,44 @@ impl Page {
         self.shown_apart(cx);
         self.look_again(cx);
         self.heard(cx);
-        self.ages = Some(cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor().timer(Duration::from_secs(1)).await;
-                if this.update(cx, |this, cx| this.ages(cx)).is_err() {
-                    return;
+        self.keep_time(cx);
+    }
+
+    /// Each second counts while the page shows, or one of its charts does.
+    fn keep_time(&mut self, cx: &mut Cx<Self>) {
+        if !self.is_shown && !self.is_lending() {
+            self.ages = None;
+        } else if self.ages.is_none() {
+            self.ages = Some(cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(Duration::from_secs(1)).await;
+                    if this.update(cx, |this, cx| this.ages(cx)).is_err() {
+                        return;
+                    }
                 }
-            }
-        }));
+            }));
+        }
     }
 
     /// Whether anybody looks at the cluster by this page.
-    fn is_looked_at(&self) -> bool {
-        self.is_shown || self.is_held
+    pub fn is_looked_at(&self) -> bool {
+        self.is_shown || self.is_held || self.is_lending()
+    }
+
+    /// A chart that stands apart is no reason to follow a list.
+    fn look_at_lists(&self) {
+        let is_looked_at = self.is_shown || self.is_held;
+        for list in self.looks.iter().flat_map(|it| it.list.iter().chain(&it.names)) {
+            list.follow.with(|it, now| it.look(is_looked_at, now));
+        }
+    }
+
+    /// Another chart stands apart, or none does any more.
+    pub fn lent_another(&mut self, was_looked_at: bool, cx: &mut Cx<Self>) {
+        self.looked_at(was_looked_at, cx);
+        self.look_at_lists();
+        self.keep_time(cx);
+        self.look_again(cx);
     }
 
     /// Begins to follow what it is on, or leaves off, where that is another than before.
@@ -421,6 +451,7 @@ impl Page {
         let was_looked_at = self.is_looked_at();
         self.is_held = is_held;
         self.looked_at(was_looked_at, cx);
+        self.look_at_lists();
         if is_held {
             self.want_names(cx);
             self.heard(cx);
