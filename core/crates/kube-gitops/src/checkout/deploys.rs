@@ -225,6 +225,8 @@ fn by_marks(read: &Read, deploys: &mut Deploys) {
     }
     deploys.notes.extend(answer.more());
     let Answer { too_many, besides, nothing, .. } = answer;
+    // That no app matched is no news where something else deploys it.
+    let nothing = nothing.filter(|_| deploys.lines.is_empty());
     deploys.notes.extend(too_many.into_iter().chain(nothing).chain(besides));
 }
 

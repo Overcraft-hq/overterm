@@ -1,0 +1,102 @@
+//! Going to a place on the page from elsewhere in the window: the checkout's panel names a
+//! context, a namespace and an object, and the page may not have read any of it yet.
+
+use gpui::{App, Context as Cx};
+use overterm_kube_detail::object::Link;
+use overterm_kube_gitops::binding::{From as Points, Point};
+use overterm_kube_gitops::checkout::deploys::Goes;
+use overterm_kube_gitops::section::Of;
+use overterm_kube_rows::scope::Scope;
+
+use crate::catalog::Section;
+use crate::detail::From;
+use crate::page::Page;
+
+/// Where to.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Going {
+    pub context: String,
+    pub namespace: String,
+    pub to: To,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum To {
+    /// A kind's list, by its full name.
+    List(&'static str),
+    /// An object, beside its kind's list.
+    Object(&'static str, Link),
+    /// One that deploys, in the GitOps section.
+    Deploys(Goes),
+}
+
+impl Page {
+    /// Goes there, at once or as soon as it is known what the cluster serves.
+    pub fn go_to(&mut self, going: Going, cx: &mut Cx<Self>) {
+        if self.looks.as_ref().is_none_or(|it| it.context.name != going.context) {
+            self.pick_context(&going.context, cx);
+        }
+        self.going = Some(going);
+        self.arrive(cx);
+    }
+
+    pub(crate) fn arrive(&mut self, cx: &mut Cx<Self>) {
+        let Some(looks) = self.looks.as_ref().filter(|it| it.discovery.is_some()) else { return };
+        let context = looks.context.name.clone();
+        let Some(going) = self.going.take_if(|it| it.context == context) else { return };
+        self.show_namespaces(Scope::of([&going.namespace]), cx);
+        match going.to {
+            To::List(kind) => {
+                self.leave_detail(cx);
+                self.show_kind(kind, cx);
+            }
+            To::Object(kind, link) => {
+                self.show_kind(kind, cx);
+                self.follow_link(&link, cx);
+            }
+            To::Deploys(goes) => {
+                self.show_section(Section::GitOps, cx);
+                self.leave_detail(cx);
+                match goes {
+                    Goes::Object(key) => {
+                        if let Some(place) = self.place_of_gitops(&Of::Object(key)) {
+                            self.open_place(place, From::Link, cx);
+                        }
+                    }
+                    Goes::App(key) => {
+                        if let Some(gitops) = self.gitops().cloned() {
+                            gitops.update(cx, |it, cx| it.open_app(key, cx));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Where it points, or would open: what a checkout that isn't bound is told.
+    pub fn points_at(&self, cx: &App) -> Option<Point> {
+        let clusters = self.clusters.read(cx);
+        let (last, pinned) = (clusters.remembered.context(), &clusters.options().pinned);
+        let context = clusters.contexts.first(self.wanted.as_deref(), last, pinned)?;
+        let current = clusters.contexts.current();
+        let is_picked = self.wanted.is_some() || last == Some(context.name.as_str());
+        let from = match current {
+            Some(current) if current.name == context.name => Points::Current,
+            None if !is_picked => Points::First,
+            _ => Points::Page,
+        };
+        Some(Point {
+            context: context.name.clone(),
+            namespace: context.opens_in().map(ToOwned::to_owned),
+            is_production: context.is_as_production(),
+            from,
+        })
+    }
+
+    /// The namespaces of `context`, where the page has listed all of them.
+    pub fn known_namespaces(&self, context: &str) -> Option<Vec<String>> {
+        self.looks.as_ref().filter(|it| it.context.name == context)?;
+        let (names, is_whole, _) = self.names();
+        is_whole.then_some(names)
+    }
+}

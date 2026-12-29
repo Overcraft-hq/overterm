@@ -1,0 +1,294 @@
+//! The checkout's panel: what is bound to it, and what deploys it.
+
+use overterm_git::program::Git;
+use overterm_kube_fake::Reply;
+use overterm_kube_fake::lists::refusal;
+use overterm_kube_gitops::binding::Binding;
+use overterm_kube_gitops::section::Of;
+use overterm_layout::Opening;
+use overterm_platform::process::warden::Guard;
+use serde_json::json;
+
+use super::gitops::{both, flux, lists, marked};
+use super::*;
+use crate::page::Shows;
+use crate::rail::KUBERNETES_RAIL;
+
+const CART: &str =
+    "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: cart\n  namespace: shop\n";
+const IN_SHOP: &str = "/apis/apps/v1/namespaces/shop/deployments";
+const TILL: &str = "/apis/apps/v1/namespaces/payments/deployments";
+
+struct Checkout {
+    top: PathBuf,
+    processes: Processes,
+}
+
+impl Drop for Checkout {
+    fn drop(&mut self) {
+        self.processes.shutdown(Duration::from_secs(1));
+    }
+}
+
+impl Stage {
+    /// A tab in a checkout, with its panel there. `None` where no git is installed.
+    fn railed(files: &[(&str, &str)], cx: &mut TestAppContext) -> Option<(Self, Checkout)> {
+        let processes = Processes::new(Guard::Nobody).unwrap();
+        let mut stage = Self::beside(Some(processes.clone()), options(), cx);
+        let platform = stage.clusters.read_with(&stage.cx, |it, _| it.platform().clone());
+        let top = platform.folders().make(Folder::Home).unwrap().join("fleet");
+        std::fs::create_dir_all(&top).unwrap();
+        let top = overterm_platform::real_path(&top).unwrap();
+        for (path, text) in files {
+            let path = top.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        let checkout = Checkout { top: top.clone(), processes: processes.clone() };
+        let git = Git::new(&processes, &platform.environment())?;
+        let remote = "https://git.acme.example/acme/fleet.git";
+        for words in [&["init", "-q"][..], &["remote", "add", "origin", remote], &["add", "."]] {
+            git.run(&top, words, &Cancel::new()).unwrap();
+        }
+        let window = stage.window;
+        window
+            .update(&mut stage.cx, |it, window, cx| {
+                it.open_terminal(Some(top), Opening::Here, None, window, cx);
+                if it.shown_panel().is_none_or(|it| it.about().id != KUBERNETES_RAIL.id) {
+                    it.show_panel(KUBERNETES_RAIL.id, window, cx);
+                }
+            })
+            .unwrap();
+        stage.until("the checkout is read", |it| it.rail(|it| it.has_read()));
+        Some((stage, checkout))
+    }
+
+    fn rail<R>(&mut self, read: impl FnOnce(&Rail) -> R) -> R {
+        let rail = self.host.rail.borrow().clone().unwrap();
+        self.cx.update(|_, cx| read(rail.read(cx)))
+    }
+
+    fn binds(&mut self, context: &str, namespace: &str, checkout: &Checkout) {
+        let binding = Binding {
+            checkout: checkout.top.to_string_lossy().into_owned(),
+            context: context.into(),
+            namespace: namespace.into(),
+            release: None,
+            selector: None,
+            workloads: Vec::new(),
+        };
+        self.clusters.update(&mut self.cx, |it, cx| it.bind(binding, cx));
+        self.cx.run_until_parked();
+    }
+
+    /// The sidebar goes, or comes back.
+    fn turns_sidebar(&mut self) {
+        let window = self.window;
+        window.update(&mut self.cx, |it, window, cx| it.toggle_sidebar(window, cx)).unwrap();
+        self.cx.run_until_parked();
+    }
+
+    fn opened_object(&mut self) -> Option<(String, String)> {
+        self.update(|it, _, _| {
+            it.opened_detail().map(|it| (it.place.title.clone(), it.place.name.clone()))
+        })
+    }
+
+    fn bound_names(&mut self) -> Vec<String> {
+        self.rail(|it| it.lines.workloads.iter().map(|it| it.name.clone()).collect())
+    }
+
+    /// The lists that aren't of one namespace.
+    fn across(&self) -> Vec<String> {
+        let lists = |it: &&String| it.contains("limit=") || it.contains("watch=");
+        let is_across = |it: &&String| {
+            !it.contains("/namespaces/") && !it.contains("customresourcedefinitions")
+        };
+        let asked = self.all_asked();
+        asked.iter().filter(lists).filter(is_across).cloned().collect()
+    }
+}
+
+/// A Deployment that Flux made, as rows, wherever it is listed.
+fn cart(fake: &Fake) {
+    let all = || {
+        let labels = json!({ "kustomize.toolkit.fluxcd.io/name": "shop",
+            "kustomize.toolkit.fluxcd.io/namespace": "flux-system" });
+        let object = json!({ "metadata":
+            { "name": "cart", "namespace": "shop", "uid": "cart", "labels": labels } });
+        vec![(object, json!(["cart", "1/2", 2, 1]))]
+    };
+    for path in [IN_SHOP, DEPLOYMENTS] {
+        lists(fake, path, &["Name", "Ready", "Up-to-date", "Available"], all());
+    }
+}
+
+/// What the pictures show: one in each namespace, that Flux made.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub fn deployed(fake: &Fake) {
+    flux(fake);
+    cart(fake);
+    till(fake);
+}
+
+fn till(fake: &Fake) {
+    let labels = json!({ "kustomize.toolkit.fluxcd.io/name": "shop",
+        "kustomize.toolkit.fluxcd.io/namespace": "flux-system" });
+    let till = json!({ "metadata":
+        { "name": "till", "namespace": "payments", "uid": "till", "labels": labels } });
+    let all = vec![(till, json!(["till", "2/2", 2, 2]))];
+    lists(fake, TILL, &["Name", "Ready", "Up-to-date", "Available"], all);
+}
+
+#[gpui::test]
+fn a_press_binds_it_and_shows_how_it_is(cx: &mut TestAppContext) {
+    let Some((mut stage, checkout)) = Stage::railed(&[("k8s/cart.yaml", CART)], cx) else { return };
+    flux(&stage.fake);
+    cart(&stage.fake);
+    stage.until("it is offered", |it| it.cx.debug_bounds("bind").is_some());
+    assert!(stage.all_asked().is_empty(), "nobody bound it");
+    stage.press("bind");
+    stage.until("its workloads", |it| it.bound_names() == ["cart"]);
+    assert_eq!(stage.rail(|it| it.lines.workloads[0].said.clone()), "Unavailable 1/2");
+    let said = |it: &Rail| it.deploys.lines.first().map(|it| (it.name.clone(), it.whys.clone()));
+    stage.until("who deploys it", |it| {
+        it.rail(said).is_some_and(|it| it.1.contains("owns Deployment cart"))
+    });
+    assert_eq!(stage.rail(said).unwrap().0, "Kustomization flux-system/shop");
+    assert_eq!(stage.rail(|it| it.deploys.lines[0].word.clone()), "Blocked");
+
+    // The file is Overterm's, and the repository has none of it.
+    let platform = stage.clusters.read_with(&stage.cx, |it, _| it.platform().clone());
+    let file = platform.folders().path(Folder::Support).join("Kubernetes").join("bindings.json");
+    stage.until("it is kept", |_| file.exists());
+    let kept = std::fs::read_to_string(&file).unwrap();
+    assert!(kept.contains("deploy/cart") && kept.contains("fake-dev"), "{kept}");
+    let mut there: Vec<_> = std::fs::read_dir(&checkout.top)
+        .unwrap()
+        .map(|it| it.unwrap().file_name().into_string().unwrap())
+        .collect();
+    there.sort();
+    assert_eq!(there, [".git", "k8s"]);
+    assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
+    assert_eq!(stage.asked("/secrets") + stage.asked("/configmaps"), 0);
+}
+
+#[gpui::test]
+fn it_reads_only_while_it_is_on_screen(cx: &mut TestAppContext) {
+    let Some((mut stage, checkout)) = Stage::railed(&[], cx) else { return };
+    stage.binds("fake-dev", "shop", &checkout);
+    stage.until("its workloads", |it| it.bound_names() == ["cart"]);
+    stage.until("they are followed", |it| it.fake.watches() > 0);
+    stage.turns_sidebar();
+    stage.until("nothing is open", |it| it.fake.watches() == 0);
+    assert!(stage.bound_names().is_empty(), "nobody looks");
+    let asked = stage.all_asked().len();
+    stage.cx.executor().advance_clock(Duration::from_secs(300));
+    stage.cx.run_until_parked();
+    assert_eq!(stage.all_asked().len(), asked);
+    stage.turns_sidebar();
+    stage.until("it goes on", |it| it.bound_names() == ["cart"]);
+}
+
+#[gpui::test]
+fn on_production_the_cluster_is_listed_only_when_pressed(cx: &mut TestAppContext) {
+    let Some((mut stage, checkout)) = Stage::railed(&[], cx) else { return };
+    flux(&stage.fake);
+    till(&stage.fake);
+    stage.binds("fake-prod", "payments", &checkout);
+    stage.until("its workloads", |it| it.bound_names() == ["till"]);
+    // The one that its mark names is asked for, alone.
+    stage.until("who deploys it", |it| it.rail(|it| !it.deploys.lines.is_empty()));
+    stage.cx.executor().advance_clock(Duration::from_secs(130));
+    stage.cx.run_until_parked();
+    assert_eq!(stage.across(), [""; 0]);
+    stage.press("find");
+    stage.until("it is looked at", |it| !it.across().is_empty());
+}
+
+#[gpui::test]
+fn what_is_pressed_opens_on_the_page(cx: &mut TestAppContext) {
+    let Some((mut stage, checkout)) = Stage::railed(&[], cx) else { return };
+    flux(&stage.fake);
+    cart(&stage.fake);
+    stage.binds("fake-dev", "shop", &checkout);
+    stage.until("its workloads", |it| it.bound_names() == ["cart"]);
+    stage.press("bound Deployment cart");
+    let cart = Some(("Deployment".to_owned(), "cart".to_owned()));
+    stage.until("it is open", |it| it.opened_object() == cart);
+    stage.until("who deploys it", |it| {
+        it.cx.debug_bounds("deploys Kustomization flux-system/shop").is_some()
+    });
+    stage.press("deploys Kustomization flux-system/shop");
+    let shop = Some(("Kustomization".to_owned(), "shop".to_owned()));
+    stage.until("that is open", |it| it.opened_object() == shop);
+    assert!(stage.update(|it, _, _| it.shows == Shows::GitOps));
+    assert!(both().1.is_object());
+    assert!(!matches!(stage.gitops(|it| it.chosen()), Some(Some(Of::App(_)))));
+}
+
+#[gpui::test]
+fn argo_cds_marks_say_it_where_it_is_elsewhere(cx: &mut TestAppContext) {
+    let Some((mut stage, checkout)) = Stage::railed(&[], cx) else { return };
+    marked(&stage.fake);
+    stage.binds("fake-dev", "shop", &checkout);
+    stage.until("its app", |it| {
+        it.rail(|it| it.deploys.lines.iter().any(|it| it.name == "Argo CD app acme-shop"))
+    });
+    stage.press("deploys Argo CD app acme-shop");
+    stage.until("it is open", |it| it.gitops(|it| it.has_app()) == Some(true));
+}
+
+#[gpui::test]
+fn a_list_that_is_refused_is_said_while_others_show(cx: &mut TestAppContext) {
+    let Some((mut stage, checkout)) = Stage::railed(&[], cx) else { return };
+    stage.fake.says(&format!("{IN_SHOP}?"), Some(Reply::json(403, refusal(403, "Forbidden"))));
+    stage.binds("fake-dev", "shop", &checkout);
+    stage.until("its pods", |it| it.rail(|it| it.lines.pods.len() == 2));
+    // The one that fails stands first.
+    assert_eq!(stage.rail(|it| it.lines.pods[0].name.clone()), "desk-2b1");
+    stage.until("it is said", |it| it.rail(|it| !it.lines.problems.is_empty()));
+    let said = stage.rail(|it| it.lines.problems[0].clone());
+    assert!(said.starts_with("Deployments can't be listed: "), "{said}");
+    assert!(stage.cx.debug_bounds("try again").is_some());
+}
+
+#[gpui::test]
+fn a_person_types_what_it_is_bound_to(cx: &mut TestAppContext) {
+    let Some((mut stage, checkout)) = Stage::railed(&[], cx) else { return };
+    // Nothing in the files says a namespace, but the context opens in one.
+    stage.press("bind another");
+    let texts = |it: &Rail, cx: &App| {
+        let form = it.form.as_ref()?;
+        Some(form.fields.iter().map(|it| it.read(cx).text().to_owned()).collect::<Vec<_>>())
+    };
+    let rail = stage.host.rail.borrow().clone().unwrap();
+    let typed = stage.cx.update(|_, cx| texts(rail.read(cx), cx)).unwrap();
+    assert_eq!(typed[..2], ["fake-dev", "shop"]);
+    stage.types("x");
+    stage.keys("enter");
+    let says = stage.rail(|it| it.form.as_ref().unwrap().says.clone()).unwrap();
+    assert!(says.starts_with("The kubeconfig has no context “"), "{says}");
+    stage.keys("backspace enter");
+    let of = checkout.top.to_string_lossy().into_owned();
+    let bound = |it: &Stage| it.clusters.read_with(&it.cx, |it, _| it.bindings.of(&of).cloned());
+    assert_eq!(bound(&stage).unwrap().to_string(), "fake-dev · shop");
+    assert!(stage.rail(|it| it.form.is_none()));
+    stage.clusters.update(&mut stage.cx, |it, cx| it.unbind(&of, cx));
+    stage.until("it is let go", |it| it.fake.watches() == 0);
+    assert_eq!(bound(&stage), None);
+}
+
+#[gpui::test]
+fn where_no_cluster_can_be_reached_it_says_so(cx: &mut TestAppContext) {
+    let Some((mut stage, checkout)) = Stage::railed(&[], cx) else { return };
+    stage.clusters.update(&mut stage.cx, |it, cx| {
+        it.cannot = Some("Not here.");
+        cx.notify();
+    });
+    stage.binds("fake-dev", "shop", &checkout);
+    stage.cx.executor().advance_clock(Duration::from_secs(30));
+    stage.cx.run_until_parked();
+    assert!(stage.all_asked().is_empty() && stage.doors.lock().unwrap().opened.is_empty());
+    assert!(stage.cx.debug_bounds("bound Deployment cart").is_none());
+}

@@ -18,6 +18,7 @@ overterm-chart-view = { path = "../chart-view" }
 overterm-command-line = { path = "../../../core/crates/command-line" }
 overterm-field = { path = "../field" }
 overterm-fonts = { path = "../fonts" }
+overterm-git = { path = "../../../core/crates/git" }
 overterm-kube = { path = "../../../core/crates/kube" }
 overterm-kube-agents = { path = "../../../core/crates/kube-agents" }
 overterm-kube-charts = { path = "../../../core/crates/kube-charts" }
@@ -42,6 +43,7 @@ ghostty-config = { path = "../../../core/crates/ghostty-config" }
 gpui = { workspace = true, features = ["test-support"] }
 image = { workspace = true, features = ["png"] }
 overterm-kube-fake = { path = "../../../core/crates/kube-fake" }
+overterm-layout = { path = "../../../core/crates/layout" }
 overterm-terminal = { path = "../terminal", features = ["test-support"] }
 
 # What draws a picture where there is no screen.

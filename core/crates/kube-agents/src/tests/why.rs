@@ -157,11 +157,11 @@ fn a_cluster_without_either_is_said() {
 
 /// An agent isn't told that nothing deploys its checkout when nobody looked.
 #[test]
-fn of_a_checkout_nobody_bound_nothing_is_said() {
+fn of_a_checkout_no_tool_knows_the_binding() {
     let world = World::new();
     let said = world.trial.call("k8s_gitops", json!({"checkout": true}));
     let said = said.unwrap_or_else(|why| why);
-    assert!(said.contains("isn't bound to a"), "{said}");
+    assert!(said.contains("isn't given to agents yet"), "{said}");
     assert_eq!(world.asked(), [""; 0]);
 }
 

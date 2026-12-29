@@ -1,5 +1,5 @@
 //! The Kubernetes page: the contexts there are, every kind of a cluster as a list, and what
-//! lies behind a row. It changes an object only after a person's yes ([`changing`]). What else
+//! lies behind a row; and the panel of a checkout, with what is bound to it ([`rail`]). It changes an object only after a person's yes ([`changing`]). What else
 //! would change a cluster, or open something in one, is there and says why it can't be done yet.
 
 mod agents;
@@ -12,6 +12,7 @@ mod compare;
 mod detail;
 mod gitops;
 mod glance;
+mod going;
 mod health;
 mod helm;
 mod keys;
@@ -23,6 +24,7 @@ mod page;
 mod panel;
 mod picker;
 mod quick;
+mod rail;
 mod remembered;
 mod switcher;
 mod terminal;
@@ -32,6 +34,7 @@ pub use agents::Asker;
 pub use clusters::{Clusters, Opener, Options};
 pub use detail::metrics::zone;
 pub use panel::{Finds, KUBERNETES, Known, Kubernetes, Typed, Types, show_cluster};
+pub use rail::{KUBERNETES_RAIL, KubernetesRail};
 
 #[cfg(test)]
 mod tests;

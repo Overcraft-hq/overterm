@@ -368,6 +368,11 @@ impl GitOps {
         }
     }
 
+    /// The objects that were read, and by whom they are asked for.
+    pub fn objects(&self) -> Option<Arc<Kept<Objects>>> {
+        Some(self.asks.as_ref()?.objects.clone())
+    }
+
     /// Nobody came back.
     fn rest(&mut self) {
         (self.asks, self.app) = (None, None);

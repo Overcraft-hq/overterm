@@ -51,6 +51,7 @@ use crate::detail::metrics::Charts;
 use crate::detail::{ChartLook, From, LogLook, Opened, WantedLog};
 use crate::gitops::{self, GitOps};
 use crate::glance::Glance;
+use crate::going::Going;
 use crate::helm::Helm;
 use crate::keys;
 use crate::kubectl;
@@ -155,9 +156,11 @@ pub struct Page {
     /// The switcher lies over the window and looks at the cluster by this page.
     is_held: bool,
     /// The context that was picked in this window.
-    wanted: Option<String>,
+    pub wanted: Option<String>,
     /// One that is looked for among the contexts, and what is still to say if it isn't there.
     sought: Option<(Finds, Option<String>)>,
+    /// Where somebody asked it to go, until it is known what the cluster serves.
+    pub going: Option<Going>,
     pub looks: Option<Looks>,
     /// What the page looks at, or looked at until its name came to lead elsewhere.
     followed: Option<Context>,
@@ -250,6 +253,7 @@ impl Page {
             is_held: false,
             wanted: None,
             sought: None,
+            going: None,
             looks: None,
             followed: None,
             kind: FIRST.into(),
@@ -291,6 +295,7 @@ impl Page {
         self.looked_at(was_looked_at, cx);
         if !is_shown {
             (self.over, self.ages, self.sought) = (None, None, None);
+            self.going = None;
             if let Some(looks) = &mut self.looks {
                 if !self.is_held {
                     looks.names = None;
@@ -562,6 +567,7 @@ impl Page {
             } else if kind.is_some() && kind.as_ref() != has {
                 self.follows(cx);
             }
+            self.arrive(cx);
             cx.notify();
         }
         if self.is_held {
@@ -857,7 +863,7 @@ impl Page {
             self.say(format!("There is no context “{name}”."), cx);
             return;
         }
-        self.sought = None;
+        (self.sought, self.going) = (None, None);
         self.wanted = Some(name.to_owned());
         self.followed = None;
         self.clusters.update(cx, |it, cx| it.remember(|kept| kept.set_context(name), cx));

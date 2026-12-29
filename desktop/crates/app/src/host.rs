@@ -33,7 +33,7 @@ use overterm_field::here;
 use overterm_files::{FILES, Files};
 use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, Shown, TabInfo};
-use overterm_kubernetes::{KUBERNETES, Kubernetes, Typed};
+use overterm_kubernetes::{KUBERNETES, KUBERNETES_RAIL, Kubernetes, KubernetesRail, Typed};
 use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
 use overterm_platform::Folder;
 use overterm_review::{REVIEW, Review};
@@ -62,7 +62,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 25] = [
+pub static PANELS: [&About; 26] = [
     &SETTINGS,
     &FILES,
     &TAB_LIST,
@@ -76,6 +76,7 @@ pub static PANELS: [&About; 25] = [
     &ACTIVITY,
     &DISK,
     &KUBERNETES,
+    &KUBERNETES_RAIL,
     &DOCKER,
     &DOCKER_RAIL,
     &DOCKER_SLOT,
@@ -258,6 +259,7 @@ impl Host for Editing {
                 }
             });
         let kubernetes = Kubernetes::new(self.clusters.clone(), types, window, cx);
+        let kubernetes_rail = KubernetesRail::new(&kubernetes, &self.launch.processes, cx);
         let home = self.launch.platform.folders().path(Folder::Home).to_owned();
         let types: overterm_docker_page::Types = Rc::new(move |workspace, typed, window, cx| {
             let folder = typed.folder.unwrap_or_else(|| home.clone());
@@ -320,6 +322,7 @@ impl Host for Editing {
             Rc::new(activity),
             Rc::new(disk),
             Rc::new(kubernetes),
+            Rc::new(kubernetes_rail),
             Rc::new(docker),
             Rc::new(docker_rail),
             Rc::new(docker_slot),

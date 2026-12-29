@@ -1,0 +1,480 @@
+//! The panel, drawn: one column of lines that lead to the page.
+
+use gpui::accesskit::Role;
+use gpui::{
+    AnyElement, ClickEvent, Context as Cx, Div, FontWeight, Hsla, KeyDownEvent, MouseButton,
+    MouseDownEvent, Render, SharedString, Stateful, Window, div, prelude::*, px,
+};
+use overterm_kube_gitops::ladder::State;
+use overterm_kube_rows::health::Tone;
+use overterm_kube_rows::problem::Problem;
+use overterm_window::{Entry, Icon, MenuItem, button, color, panel_header, push, status, tip};
+
+use super::form::PARTS;
+use super::rows::Line;
+use super::{Here, Looks, Rail};
+use crate::going::To;
+
+/// What a line is told by.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Name {
+    /// Of this kind.
+    Object(String, String),
+    Deploys(String),
+}
+
+const NO_CHECKOUT: &str = "No checkout here: a tab in a repository shows what it deploys.";
+const OFF: &str = "Kubernetes is off in Settings.";
+const WHY_PRESSED: &str = "This context is marked as production, or its mark can't be read: the \
+                           whole cluster is listed only when you ask for it.";
+
+impl Rail {
+    /// The lines that the keyboard walks, in the order drawn.
+    pub(super) fn names(&self) -> Vec<Name> {
+        let object = |it: &Line| Name::Object(it.kind.clone(), it.name.clone());
+        let objects = self.lines.workloads.iter().chain(&self.lines.pods).map(object);
+        let deploys = self.deploys.lines.iter().filter(|it| it.goes.is_some());
+        deploys.map(|it| Name::Deploys(it.name.clone())).chain(objects).collect()
+    }
+
+    fn heading(&self, title: &'static str) -> AnyElement {
+        div()
+            .px(px(12.0))
+            .pt(px(12.0))
+            .pb(px(4.0))
+            .text_size(px(10.0))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(self.theme.text3)
+            .child(title.to_uppercase())
+            .into_any_element()
+    }
+
+    fn said(&self, words: impl Into<SharedString>, ink: Hsla) -> Div {
+        div().px(px(12.0)).py(px(4.0)).text_size(px(11.0)).text_color(ink).child(words.into())
+    }
+
+    fn quiet(&self, words: impl Into<SharedString>) -> AnyElement {
+        self.said(words, self.theme.text3).into_any_element()
+    }
+
+    fn failed(&self, words: impl Into<SharedString>) -> AnyElement {
+        self.said(words, color(status::FAILED)).into_any_element()
+    }
+
+    /// A button in the column, by the name a test finds it by.
+    fn pressed(
+        &self,
+        name: &'static str,
+        words: impl Into<SharedString>,
+        first: bool,
+        does: impl Fn(&mut Self, &mut Window, &mut Cx<Self>) + 'static,
+        cx: &mut Cx<Self>,
+    ) -> Stateful<Div> {
+        push(words, first, &self.theme)
+            .debug_selector(move || name.to_owned())
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| does(this, window, cx)))
+    }
+
+    /// One that leads somewhere, if it does.
+    fn line(&self, name: Name, spoken: String, body: Div, cx: &mut Cx<Self>) -> AnyElement {
+        let theme = self.theme;
+        let is_keyed = self.keyed.as_ref() == Some(&name);
+        let leads = self.leads_to(&name).is_some();
+        let id = match &name {
+            Name::Object(kind, name) => format!("bound {kind} {name}"),
+            Name::Deploys(name) => format!("deploys {name}"),
+        };
+        let selector = id.clone();
+        let edge = if is_keyed { theme.accent.opacity(0.8) } else { gpui::transparent_black() };
+        div()
+            .id(SharedString::from(id))
+            .debug_selector(move || selector)
+            .role(Role::ListItem)
+            .aria_label(SharedString::from(spoken))
+            .aria_selected(is_keyed)
+            .mx(px(4.0))
+            .px(px(8.0))
+            .py(px(3.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(edge)
+            .child(body)
+            .when(leads, |it| {
+                it.cursor_pointer()
+                    .hover(|it| it.bg(theme.row_hovered))
+                    .tooltip(tip("Open on the Kubernetes page", &theme))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        window.focus(&this.focus, cx);
+                        this.keyed = Some(name.clone());
+                        let to = this.leads_to(&name);
+                        this.open(to, window, cx);
+                        cx.notify();
+                    }))
+            })
+            .into_any_element()
+    }
+
+    fn object(&self, it: &Line, cx: &mut Cx<Self>) -> AnyElement {
+        let theme = &self.theme;
+        let dot = match it.tone {
+            Some(Tone::Good) => color(status::DONE),
+            Some(Tone::Failed) => color(status::FAILED),
+            Some(Tone::Waiting) => color(status::WAITING),
+            Some(Tone::Done) | None => theme.text3,
+        };
+        let ink = match it.tone {
+            Some(Tone::Failed) => color(status::FAILED),
+            Some(Tone::Waiting) => theme.orange_text,
+            _ => theme.text3,
+        };
+        let body = div()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .child(div().flex_none().size(px(7.0)).rounded_full().bg(dot))
+            .child(div().flex_1().min_w_0().truncate().child(it.name.clone()))
+            .child(
+                div()
+                    .flex_none()
+                    .max_w(px(150.0))
+                    .truncate()
+                    .text_size(px(11.0))
+                    .text_color(ink)
+                    .child(it.said.clone()),
+            );
+        let spoken = format!("{} {}, {}", it.kind, it.name, it.said);
+        self.line(Name::Object(it.kind.clone(), it.name.clone()), spoken, body, cx)
+    }
+
+    fn deploying(&self, cx: &mut Cx<Self>) -> Vec<AnyElement> {
+        let theme = self.theme;
+        let lines = self.deploys.lines.clone();
+        let line = |it: &overterm_kube_gitops::checkout::deploys::Line, cx: &mut Cx<Self>| {
+            let ink = match it.state {
+                Some(State::Failed | State::Blocked) => color(status::FAILED),
+                Some(State::Stuck | State::Drift | State::Progressing) => theme.orange_text,
+                Some(State::Ready) => theme.green_text,
+                _ => theme.text3,
+            };
+            let small = || div().text_size(px(11.0)).text_color(theme.text3);
+            let head = div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(div().flex_1().min_w_0().truncate().child(it.name.clone()))
+                .child(small().flex_none().text_color(ink).child(it.word.clone()));
+            let body = div()
+                .child(head)
+                .child(small().child(it.whys.clone()))
+                .children(it.more.iter().map(|it| small().child(it.clone())));
+            let spoken = format!("{}, {}, {}", it.name, it.word, it.whys);
+            self.line(Name::Deploys(it.name.clone()), spoken, body, cx)
+        };
+        lines.iter().map(|it| line(it, cx)).collect()
+    }
+
+    /// Nothing is bound: what is offered, and why nothing is.
+    fn unbound(&self, cx: &mut Cx<Self>) -> Vec<AnyElement> {
+        let theme = self.theme;
+        let Some(place) = self.checkout().cloned() else { return Vec::new() };
+        let mut drawn = Vec::new();
+        let page = self.page.read(cx);
+        let point = page.points_at(cx);
+        let row = || div().px(px(12.0)).py(px(6.0)).flex().flex_wrap().gap(px(8.0));
+        let offered = match &point {
+            Some(point) => {
+                drawn.push(self.said(point.to_string(), theme.text2).into_any_element());
+                let known = page.known_namespaces(&point.context);
+                Some(point.suggested(&place.guess.namespaces, known.as_deref()))
+            }
+            None => {
+                let words = if self.clusters.read(cx).is_read {
+                    "Not bound — no kubeconfig names a context."
+                } else {
+                    "Reading the kubeconfig…"
+                };
+                drawn.push(self.quiet(words));
+                None
+            }
+        };
+        let from = match (&place.unlisted, &*place.guess.from) {
+            (Some(why), _) => why.clone(),
+            (None, "") => "No chart, kustomization or manifest found in it.".into(),
+            (None, from) => format!("From its files: {from}."),
+        };
+        drawn.push(self.quiet(from));
+        match offered {
+            Some(Ok(namespace)) => {
+                let point = point.unwrap();
+                let end = if point.is_production { " (production)" } else { "" };
+                let words = format!("Bind to {} · {namespace}{end}", point.context);
+                let binds = self.pressed(
+                    "bind",
+                    words,
+                    true,
+                    move |this, _, cx| {
+                        let offered = this.suggested(Some(namespace.clone()), cx);
+                        match offered.map(|it| it.cleaned()) {
+                            Some(Ok(binding)) => this.bind(binding, cx),
+                            _ => cx.notify(),
+                        }
+                    },
+                    cx,
+                );
+                let binds = binds.when(point.is_production, |it| {
+                    it.border_1().border_color(color(status::FAILED))
+                });
+                let other =
+                    self.pressed("bind another", "Choose Another…", false, Self::open_form, cx);
+                drawn.push(row().child(binds).child(other).into_any_element());
+            }
+            Some(Err(why)) => {
+                drawn.push(self.said(why, theme.text2).into_any_element());
+                let words = "Bind to a Context and Namespace…";
+                let other = self.pressed("bind another", words, true, Self::open_form, cx);
+                drawn.push(row().child(other).into_any_element());
+            }
+            None => {}
+        }
+        drawn
+    }
+
+    fn form_drawn(&self, cx: &mut Cx<Self>) -> Option<AnyElement> {
+        let theme = self.theme;
+        let form = self.form.as_ref()?;
+        let field = |(at, (title, _)): (usize, &(&'static str, &str))| {
+            let title = div().text_size(px(11.0)).text_color(theme.text3).child(*title);
+            let field = overterm_resource_list::filter_box(&form.fields[at], Icon::SEARCH, &theme);
+            div().flex().flex_col().gap(px(2.0)).child(title).child(field.w_full())
+        };
+        let cancel = self.pressed("bind cancel", "Cancel", false, Self::close_form, cx);
+        let keep = self.pressed("bind keep", "Bind", true, Self::keep_form, cx);
+        let says = form.says.clone();
+        let says = says.map(|it| div().text_color(color(status::FAILED)).child(it));
+        Some(
+            div()
+                .id("binding")
+                .role(Role::Form)
+                .aria_label("What this checkout deploys")
+                .tab_group()
+                .px(px(12.0))
+                .py(px(8.0))
+                .flex()
+                .flex_col()
+                .gap(px(8.0))
+                .children(PARTS.iter().enumerate().map(field))
+                .children(says)
+                .child(div().flex().justify_end().gap(px(8.0)).child(cancel).child(keep))
+                .into_any_element(),
+        )
+    }
+
+    /// What it is bound to, and the buttons for that.
+    fn bound(&self, said: String, is_production: bool, cx: &mut Cx<Self>) -> AnyElement {
+        let theme = self.theme;
+        let mark = is_production.then(|| {
+            div()
+                .flex_none()
+                .text_size(px(10.0))
+                .text_color(color(status::FAILED))
+                .child("production")
+        });
+        let edit = button("edit binding", Icon::SETTINGS, px(20.0), "Edit the binding", &theme)
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.open_form(window, cx)));
+        div()
+            .id("bound")
+            .px(px(12.0))
+            .py(px(6.0))
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .child(div().flex_1().min_w_0().truncate().child(said))
+            .children(mark)
+            .child(edit)
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                    let rail = cx.weak_entity();
+                    let edits = rail.clone();
+                    let entries: Vec<Entry> = vec![
+                        MenuItem::new("Edit the Binding…", move |window, cx| {
+                            let _ = edits.update(cx, |it, cx| it.open_form(window, cx));
+                        })
+                        .into(),
+                        MenuItem::new("Unbind", move |_, cx| {
+                            let _ = rail.update(cx, |it, cx| it.unbind(cx));
+                        })
+                        .into(),
+                    ];
+                    let _ = this
+                        .workspace
+                        .update(cx, |it, cx| it.open_menu(entries, event.position, window, cx));
+                }),
+            )
+            .into_any_element()
+    }
+
+    fn body(&self, cx: &mut Cx<Self>) -> Vec<AnyElement> {
+        let clusters = self.clusters.read(cx);
+        if !clusters.options().is_on {
+            return vec![self.quiet(OFF)];
+        }
+        match self.here {
+            Here::Unread => return vec![self.quiet("Reading the checkout…")],
+            Here::NoTab | Here::Nowhere => return vec![self.quiet(NO_CHECKOUT)],
+            Here::Is(_) => {}
+        }
+        let mut drawn = Vec::new();
+        let failed = clusters.failed.clone().into_iter().chain(clusters.unkept.clone());
+        drawn.extend(failed.map(|it| self.failed(it)));
+        let (cannot, is_read) = (clusters.cannot, clusters.is_read);
+        if let Some(form) = self.form_drawn(cx) {
+            drawn.push(form);
+            return drawn;
+        }
+        let Some(binding) = self.binding(cx) else {
+            drawn.extend(cannot.map(|it| self.quiet(it)));
+            drawn.extend(self.unbound(cx));
+            return drawn;
+        };
+        let context = self.clusters.read(cx).contexts.get(&binding.context).cloned();
+        let is_production = context.as_ref().is_some_and(|it| it.is_production());
+        drawn.push(self.bound(binding.to_string(), is_production, cx));
+        if let Some(cannot) = cannot {
+            drawn.push(self.quiet(cannot));
+            return drawn;
+        }
+        if !is_read {
+            drawn.push(self.quiet("Reading the kubeconfig…"));
+            return drawn;
+        }
+        if context.is_none() {
+            let name = &binding.context;
+            drawn.push(
+                self.failed(format!("The kubeconfig has no context “{name}”: edit the binding.")),
+            );
+            return drawn;
+        }
+        if let Some(looks) = &self.looks {
+            drawn.extend(self.looked_at(looks, cx));
+        }
+        drawn
+    }
+
+    fn looked_at(&self, looks: &Looks, cx: &mut Cx<Self>) -> Vec<AnyElement> {
+        let mut drawn = Vec::new();
+        let lines = &self.lines;
+        let stand = self.clusters.read(cx).ways().map(|it| it.stand(&looks.context.name));
+        if let Some(overterm_kube::Stand::Failed(problem)) = &stand {
+            let problem: &Problem = problem;
+            drawn.push(self.failed(problem.said(&looks.context.name)));
+        } else if let Some(problem) = &looks.problem {
+            drawn.push(self.failed(problem.message.clone()));
+        }
+        drawn.push(self.heading("What deploys this"));
+        let its = self.deploying(cx);
+        let is_empty = its.is_empty();
+        drawn.extend(its);
+        let is_looking = self.is_looking(cx);
+        if !Self::may_look_across(looks) {
+            let find =
+                self.pressed("find", "Find What Deploys This", false, |it, _, cx| it.find(cx), cx);
+            let find = find.tooltip(tip(WHY_PRESSED, &self.theme));
+            if is_empty && looks.discovery.is_some() {
+                drawn.push(self.quiet("No mark on what is bound names one that is here."));
+            }
+            drawn.push(div().px(px(12.0)).py(px(6.0)).flex().child(find).into_any_element());
+        } else if is_looking {
+            drawn.push(self.quiet("Looking through the cluster…"));
+        }
+        if !is_looking {
+            drawn.extend(self.deploys.notes.iter().map(|it| self.quiet(it.clone())));
+        }
+        drawn.push(self.heading("Workloads"));
+        drawn.extend(lines.workloads.iter().map(|it| self.object(it, cx)));
+        let gone = lines.missing.iter();
+        drawn.extend(gone.map(|it| self.failed(format!("{it} isn't in this namespace."))));
+        if lines.is_reading {
+            drawn.push(self.quiet("Reading…"));
+        } else if lines.workloads.is_empty()
+            && lines.problems.is_empty()
+            && lines.missing.is_empty()
+        {
+            let of = looks.binding.selector.as_ref();
+            let of = of.map(|it| format!(" has {it}")).unwrap_or_default();
+            let words = format!("No workload in {}{of}.", looks.binding.namespace);
+            drawn.push(self.quiet(words));
+        }
+        if !lines.pods.is_empty() {
+            drawn.push(self.heading("Pods"));
+            drawn.extend(lines.pods.iter().map(|it| self.object(it, cx)));
+        }
+        if lines.more > 0 {
+            let words = format!("and {} more on the page…", lines.more);
+            let more = self.pressed(
+                "more pods",
+                words,
+                false,
+                |it, window, cx| {
+                    it.open(Some(To::List("pods")), window, cx);
+                },
+                cx,
+            );
+            drawn.push(div().px(px(12.0)).py(px(4.0)).flex().child(more).into_any_element());
+        }
+        if !lines.problems.is_empty() {
+            drawn.extend(lines.problems.iter().map(|it| self.failed(it.clone())));
+            let again =
+                self.pressed("try again", "Try Again", false, |it, _, cx| it.try_again(cx), cx);
+            drawn.push(div().px(px(12.0)).py(px(6.0)).flex().child(again).into_any_element());
+        }
+        drawn
+    }
+}
+
+impl Render for Rail {
+    fn render(&mut self, _: &mut Window, cx: &mut Cx<Self>) -> impl IntoElement {
+        let theme = self.theme;
+        let says = self.checkout().map(|it| it.name.clone()).unwrap_or_default();
+        let again = button("rail again", Icon::REFRESH, px(22.0), "Read it again", &theme)
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.try_again(cx)));
+        let page = button("rail page", Icon::KUBERNETES, px(22.0), "The Kubernetes page", &theme)
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                let to = this.looks.is_some().then_some(To::List("deployments.apps"));
+                this.open(to, window, cx);
+            }));
+        let body = self.body(cx);
+        let press = cx.listener(|this, _: &MouseDownEvent, window: &mut Window, cx| {
+            if this.form.is_none() {
+                window.focus(&this.focus, cx);
+            }
+        });
+        div()
+            .id("kubernetes panel")
+            .role(Role::Group)
+            .aria_label("Kubernetes")
+            .size_full()
+            .flex()
+            .flex_col()
+            .track_focus(&self.focus)
+            .key_context("KubernetesPanel")
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                this.key(event, window, cx);
+            }))
+            .on_mouse_down(MouseButton::Left, press)
+            .text_size(px(12.0))
+            .text_color(theme.text)
+            .child(panel_header("Kubernetes", says, &theme).child(again).child(page))
+            .child(
+                div()
+                    .id("kubernetes panel lines")
+                    .role(Role::List)
+                    .flex_1()
+                    .min_h_0()
+                    .pb(px(8.0))
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
+                    .children(body),
+            )
+    }
+}
