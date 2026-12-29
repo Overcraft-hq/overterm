@@ -10,15 +10,15 @@ use futures::future::FutureExt as _;
 use gpui::{Context as Cx, SharedString, Window};
 use overterm_kube::Context;
 use overterm_kube::change::{
-    Act, Asked, Change, Hold, MOST_REPLICAS, NO_NUMBER, NOT_COUNTED, Outcome, Replicas, Several,
-    Wish, named, spoken, summed,
+    Act, Asked, Change, Confirmed, Hold, MOST_REPLICAS, NO_NUMBER, NOT_COUNTED, Outcome, Replicas,
+    Several, Wish, named, spoken, summed,
 };
 use overterm_kube_detail::object::Place;
 use overterm_kube_rows::discovery::Served;
 use overterm_kube_rows::kind::Kind;
 use overterm_kube_rows::row::Id;
 use overterm_resource_list::chosen_names;
-use overterm_window::{Confirmation, Corner};
+use overterm_window::{Confirmation, Corner, Workspace};
 
 use crate::kubectl;
 use crate::page::{Over, Page, Prompt, Shows};
@@ -97,6 +97,32 @@ pub fn in_context(context: &Context, at: &str) -> Confirmation {
         ),
         ..Confirmation::default()
     }
+}
+
+/// What a person said yes to.
+pub struct Yes {
+    pub asked: Vec<Asked>,
+    pub confirmed: Vec<Confirmed>,
+}
+
+/// Asks over the window whether `asked` is to be done. **The one place where a yes is one**:
+/// the answer to the question, by a person. `answered` hears `None` for a no.
+pub fn asks_a_person(
+    window: &mut Workspace,
+    question: Confirmation,
+    asked: Vec<Asked>,
+    answered: impl FnOnce(Option<Yes>, &mut Window, &mut gpui::App) + 'static,
+    own: &mut Window,
+    cx: &mut Cx<Workspace>,
+) {
+    let heard = move |yes: bool, own: &mut Window, cx: &mut gpui::App| {
+        let yes = yes.then(|| {
+            let confirmed = asked.iter().cloned().map(|it| it.person_said_yes()).collect();
+            Yes { asked, confirmed }
+        });
+        answered(yes, own, cx);
+    };
+    window.confirm(question, heard, own, cx);
 }
 
 impl Page {
@@ -297,13 +323,15 @@ impl Page {
             asks.lines.insert(asks.lines.len().saturating_sub(1), gone.into());
         }
         let page = cx.weak_entity();
-        let answered = move |yes: bool, window: &mut Window, cx: &mut gpui::App| {
+        let answered = move |yes: Option<Yes>, window: &mut Window, cx: &mut gpui::App| {
             let _ = page.update(cx, |it, cx| match yes {
-                true => it.does(several.asked, window, cx),
-                false => it.say("Nothing was changed.", cx),
+                Some(yes) => it.does(yes, window, cx),
+                None => it.say("Nothing was changed.", cx),
             });
         };
-        let _ = self.window.update(cx, |it, cx| it.confirm(asks, answered, window, cx));
+        let _ = self.window.update(cx, |it, cx| {
+            asks_a_person(it, asks, several.asked, answered, window, cx);
+        });
     }
 
     fn question(&self, asked: &Asked) -> Confirmation {
@@ -445,14 +473,16 @@ impl Page {
         Some(kubectl::change(context, served, discovery, id, change, asked.makes()))
     }
 
-    /// **The one place where a yes is one**: the answer to the question, by a person.
-    fn does(&mut self, asked: Vec<Asked>, window: &mut Window, cx: &mut Cx<Self>) {
+    /// A person has said yes to it.
+    fn does(&mut self, yes: Yes, window: &mut Window, cx: &mut Cx<Self>) {
         if self.changing.is_some() {
             return self.say(BUSY, cx);
         }
+        let Yes { asked, confirmed } = yes;
         let Some(context) = asked.first().map(|it| it.context().name.clone()) else { return };
         let places: Vec<_> = asked.iter().map(|it| it.place().clone()).collect();
         let many = places.len();
+        let act = asked.first().map_or(Act::Delete, |it| it.change().act());
         let rolls = |it: &&Asked| {
             let resumes = Change::Hold { hold: Hold::Rollout, on: false };
             matches!(it.change(), Change::Restart | Change::Scale { .. }) || it.change() == resumes
@@ -461,7 +491,6 @@ impl Page {
         let applied = asked.first().filter(|it| it.change().act() == Act::Apply);
         let applied = applied.map(|it| it.place().clone());
         self.say(format!("On its way: {}…", spoken_all(&places)), cx);
-        let confirmed = asked.into_iter().map(|it| it.person_said_yes()).collect();
         // Somebody may have written another context meanwhile.
         let read = self.clusters.update(cx, |it, cx| it.read_now(cx));
         self.changing = Some(cx.spawn_in(window, async move |this, cx| {
@@ -510,7 +539,7 @@ impl Page {
                             if let Some(place) = applied.filter(|_| is_done) {
                                 let _ = this.update(cx, |it, cx| it.was_applied(&place, cx));
                             }
-                            let (mut line, others) = summed(&became, &context);
+                            let (mut line, others) = summed(act, &became, &context);
                             if let Some(place) = rolls.filter(|_| is_done) {
                                 let more = this
                                     .update(cx, |it, cx| it.follows_after(&context, &place, cx));

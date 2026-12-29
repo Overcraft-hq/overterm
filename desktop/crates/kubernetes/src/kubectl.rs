@@ -168,6 +168,13 @@ pub fn change(
     }
 }
 
+/// All that a file has.
+pub fn apply(context: &str, namespace: Option<&str>, forced: bool, file: &str) -> String {
+    let forced = if forced { " --force-conflicts" } else { "" };
+    let (line, file) = (at(context, namespace), quoted(file));
+    format!("{line} apply --server-side --field-manager=overterm{forced} -f {file}")
+}
+
 /// Those of one namespace.
 pub fn delete(
     context: &str,

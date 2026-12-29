@@ -23,9 +23,9 @@ const CART: &str =
 const IN_SHOP: &str = "/apis/apps/v1/namespaces/shop/deployments";
 const TILL: &str = "/apis/apps/v1/namespaces/payments/deployments";
 
-struct Checkout {
-    top: PathBuf,
-    processes: Processes,
+pub struct Checkout {
+    pub top: PathBuf,
+    pub processes: Processes,
 }
 
 impl Drop for Checkout {
@@ -55,7 +55,7 @@ impl Checkout {
 
 impl Stage {
     /// A tab in a checkout, with its panel there. `None` where no git is installed.
-    fn railed(files: &[(&str, &str)], cx: &mut TestAppContext) -> Option<(Self, Checkout)> {
+    pub fn railed(files: &[(&str, &str)], cx: &mut TestAppContext) -> Option<(Self, Checkout)> {
         let processes = Processes::new(Guard::Nobody).unwrap();
         let mut stage = Self::beside(Some(processes.clone()), options(), cx);
         let platform = stage.clusters.read_with(&stage.cx, |it, _| it.platform().clone());
@@ -91,7 +91,7 @@ impl Stage {
         self.cx.update(|_, cx| read(rail.read(cx)))
     }
 
-    fn binds(&mut self, context: &str, namespace: &str, checkout: &Checkout) {
+    pub fn binds(&mut self, context: &str, namespace: &str, checkout: &Checkout) {
         let binding = Binding {
             checkout: checkout.top.to_string_lossy().into_owned(),
             context: context.into(),

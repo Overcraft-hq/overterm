@@ -14,6 +14,7 @@ mod facts;
 mod sizing;
 pub mod span;
 pub mod view;
+mod writing;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -221,7 +222,9 @@ impl Page {
             }
             // The cluster as a whole says itself what it wants.
             let samples = self.pod_measured().map(Sampled::Pod).into_iter().collect();
-            return self.show_numbers(Wanted { samples, reads: Vec::new() }, cx);
+            let reads = self.volume_wanted();
+            self.show_numbers(Wanted { samples, reads }, cx);
+            return self.draw_volume(cx);
         }
         let Some(looks) = self.looks.as_mut() else { return };
         looks.numbers.update(cx, |it, cx| {
@@ -558,6 +561,8 @@ impl Page {
             self.draw_charts(cx);
         } else if self.pod_measured().is_some() {
             cx.notify();
+        } else {
+            self.draw_volume(cx);
         }
     }
 
@@ -565,6 +570,9 @@ impl Page {
 
     /// What Prometheus is asked for a chart, a query a line.
     fn promql_of(&self, panel: &str, cx: &gpui::App) -> Option<String> {
+        if let Some(text) = self.volume_promql(panel, cx) {
+            return Some(text);
+        }
         let stand = self.stand_of_charts(cx)?;
         let ids = span::queries_of(panel);
         let looks = self.looks.as_ref()?;

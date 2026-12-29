@@ -166,9 +166,16 @@ impl List {
                     shows(tab, window, cx);
                 }))
         });
+        let why = self.asks_why.clone().filter(|_| card.offers.contains(&Offer::AskWhy));
+        let why = why.map(|why| {
+            push("Ask Why", false, theme)
+                .debug_selector(move || format!("ask why {}", tab.number()))
+                .on_click(move |_, window, cx| why(tab, window, cx))
+        });
         let open = push("Open Tab", false, theme)
             .on_click(cx.listener(move |this, _, _, cx| this.go(tab, cx)));
-        div().flex().justify_end().gap(px(6.0)).children(dismiss).children(shows).child(open)
+        let row = div().flex().justify_end().gap(px(6.0));
+        row.children(dismiss).children(shows).children(why).child(open)
     }
 }
 

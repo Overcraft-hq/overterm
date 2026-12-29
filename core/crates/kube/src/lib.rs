@@ -53,6 +53,6 @@ pub use kubectl::Kubectl;
 pub use proxy::Proxy;
 pub use told::{Lets, Only};
 pub use ways::{
-    Answer, Began, Changing, Clock, Kubectls, Limits, Opens, Stand, Stream, Tells, Unanswered, Way,
-    Ways,
+    Answer, Began, Changing, Clock, Fate, Kubectls, Limits, Opens, Stand, Stream, Tells, Trial,
+    Unanswered, Way, Ways,
 };

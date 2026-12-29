@@ -176,6 +176,114 @@ fn the_nodes_say_which_part_of_their_room_it_is(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_nodes_last_quarter_of_an_hour_is_beside_its_number(cx: &mut TestAppContext) {
+    let mut stage = Stage::listed(options(), true, cx);
+    measures(&stage.fake);
+    super::glance::room(&stage.fake);
+    let strip = |stage: &mut Stage, name: &str, used| {
+        let id = RowId::new((name != "one").then_some("shop"), name);
+        stage.update(|it, _, cx| it.strip_of(id.as_ref(), used, cx))
+    };
+    stage.until("it is read", |it| it.uses("cart-7f9", Used::Cpu).of.is_some());
+    assert_eq!(strip(&mut stage, "cart-7f9", Used::Cpu), None, "a pod has none");
+    stage.types(":nodes");
+    stage.keys("enter");
+    stage.until("a cell", |it| strip(it, "one", Used::Memory).is_some());
+    let memory = strip(&mut stage, "one", Used::Memory).unwrap();
+    assert_eq!((memory.cells.len(), memory.filled()), (60, 1), "one that nobody saw isn't 0");
+    assert!((memory.now().unwrap() - 1.0 / 3.0).abs() < 0.01, "{memory:?}");
+    // It is as wide as both need, and nothing is asked for it.
+    let asked = stage.asked(NODES);
+    let id = ColumnId::Used(Used::Memory);
+    let width = stage.update(|it, _, _| it.listing.columns.width(&id));
+    assert_eq!((width, stage.asked(NODES)), (190.0, asked));
+}
+
+/// What the kubelet says of three claims' volumes: one of them has no size, and of a fourth
+/// it says nothing.
+fn holds(fake: &Fake) {
+    fake.makes("/api/v1/namespaces/monitoring/services/prometheus:9090/proxy/api/v1/", |path| {
+        let row = |part: &str, claim: &str, value: &str| {
+            let labels = json!({ "namespace": "shop", "overterm_s": part,
+                "persistentvolumeclaim": claim });
+            json!({ "metric": labels, "value": [1, value] })
+        };
+        let rows = if path.contains("persistentvolumeclaim%29") {
+            vec![
+                row("used", "cart", "8589934592"),
+                row("capacity", "cart", "10737418240"),
+                row("used", "desk", "1073741824"),
+                row("capacity", "desk", "10737418240"),
+                row("used", "shared", "2147483648"),
+                row("capacity", "shared", "9223372036853727232"),
+            ]
+        } else {
+            vec![]
+        };
+        let data = json!({ "resultType": "vector", "result": rows });
+        Reply::json(200, json!({ "status": "success", "data": data }).to_string())
+    });
+}
+
+/// The claims of the shop, listed.
+pub fn claims(stage: &mut Stage) {
+    let mut api = served(true);
+    let claims = resource("persistentvolumeclaims", "PersistentVolumeClaim", &["pvc"]);
+    api.group("").versions[0].resources.push(claims);
+    stage.fake.serves(api);
+    stage.fake.list("/api/v1/persistentvolumeclaims", |it| {
+        for name in ["cart", "desk", "shared", "spare"] {
+            it.put("shop", name, "Bound");
+        }
+    });
+    stage.toggle();
+    stage.until("the kinds are there", |it| it.names().len() == 2);
+    stage.types(":pvc");
+    stage.keys("enter");
+    stage.until("the claims", |it| it.names().len() == 4);
+}
+
+#[gpui::test]
+fn the_claims_say_what_their_volumes_hold(cx: &mut TestAppContext) {
+    let mut stage = Stage::with(with_prometheus(), cx);
+    speaks(&stage.fake);
+    holds(&stage.fake);
+    claims(&mut stage);
+    let of_pods = stage.asked(PODS);
+    stage.until("it is read", |it| it.uses("cart", Used::Volume).of.is_some());
+    assert_eq!(stage.uses("cart", Used::Volume).words, "8.0Gi of 10Gi · 80%");
+    assert_eq!(stage.uses("shared", Used::Volume).words, "2.0Gi (no fixed size)");
+    let said = stage.uses("spare", Used::Volume);
+    assert_eq!((&*said.words, said.of), ("—", None), "never a 0");
+    assert!(said.why.unwrap().contains("no kubelet_volume_stats for this claim"));
+    assert!(stage.heads().iter().any(|it| it == "Used"));
+    let sort = Sort { column: ColumnId::Used(Used::Volume), descending: true };
+    stage.update(|it, _, cx| it.sort_by(Some(sort), cx));
+    assert_eq!(stage.names(), ["cart", "desk", "shared", "spare"]);
+    stage.passes(40);
+    assert_eq!(stage.asked(PODS), of_pods, "of the pods nothing is asked for them");
+    // Hidden, it isn't read again.
+    let hidden = vec!["prometheus.volume".to_owned()];
+    stage.update(|it, _, cx| it.sort_by(None, cx));
+    stage.update(|it, _, cx| it.set_layout(Layout { hidden, ..it.layout.clone() }, cx));
+    let asked = stage.asked(ASKED);
+    stage.passes(180);
+    assert_eq!(stage.asked(ASKED), asked);
+}
+
+#[gpui::test]
+fn without_a_prometheus_the_claims_have_no_such_column(cx: &mut TestAppContext) {
+    let mut stage = Stage::with(options(), cx);
+    speaks(&stage.fake);
+    claims(&mut stage);
+    assert!(!stage.heads().iter().any(|it| it == "Used"));
+    stage.keys("down");
+    stage.keys("enter");
+    stage.passes(5);
+    assert_eq!(stage.asked(ASKED), 0);
+}
+
+#[gpui::test]
 fn the_wide_list_says_which_part_of_what_they_ask_for(cx: &mut TestAppContext) {
     let mut stage = Stage::listed(with_prometheus(), true, cx);
     stage.until("it is read", |it| it.uses("cart-7f9", Used::Cpu).of.is_some());

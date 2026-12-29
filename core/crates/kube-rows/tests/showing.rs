@@ -278,8 +278,10 @@ fn what_is_used_stands_before_the_age_and_sorts_by_what_is_known() {
         let all = columns(&pods, &one, layout, beside).into_iter();
         all.map(|it| it.title).collect::<Vec<_>>()
     };
-    let (uses, wide) =
-        (Beside { uses: true, shares: true }, Layout { wide: true, ..Layout::default() });
+    let (uses, wide) = (
+        Beside { uses: true, shares: true, volumes: false },
+        Layout { wide: true, ..Layout::default() },
+    );
     let usual = ["Name", "Ready", "Status", "Restarts", "CPU", "Memory", "Age"];
     assert_eq!(titles(&Layout::default(), uses), usual);
     assert_eq!(titles(&wide, uses)[6..], ["%CPU/R", "%CPU/L", "%MEM/R", "%MEM/L", "Age"]);

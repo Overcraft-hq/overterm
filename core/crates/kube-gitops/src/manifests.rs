@@ -149,6 +149,19 @@ impl Manifests {
         self.objects.get(object).map_or(&[], Vec::as_slice)
     }
 
+    /// The files that name `object`, which says its namespace: those that say none too, where
+    /// the checkout goes to that one. Kustomize or Argo CD gives it to them.
+    pub fn naming(&self, object: &Named, home: &str) -> Vec<&str> {
+        let is_home = object.namespace.as_deref() == Some(home);
+        let bare = Named { namespace: None, ..object.clone() };
+        let bare = if is_home { self.files_of(&bare) } else { &[] };
+        let mut files: Vec<&str> =
+            bare.iter().chain(self.files_of(object)).map(|it| &**it).collect();
+        files.sort_unstable();
+        files.dedup();
+        files
+    }
+
     /// Whether a folder is called `name` in which there is what is to be deployed.
     pub(crate) fn has_folder(&self, name: &str) -> bool {
         self.folders.contains(name)

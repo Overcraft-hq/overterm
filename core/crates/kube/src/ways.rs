@@ -16,6 +16,7 @@ mod forward;
 mod inside;
 mod rules;
 mod within;
+mod written;
 
 use std::collections::HashMap;
 use std::fmt;
@@ -44,6 +45,7 @@ pub use access::Tells;
 pub use changes::Changing;
 use changes::Reviews;
 use rules::{Leave, Rules, To, Told};
+pub use written::{Fate, Trial};
 
 /// The time, and waiting for it.
 pub trait Clock: Send + Sync + 'static {

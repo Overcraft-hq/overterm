@@ -83,6 +83,11 @@ fn a_bound_checkouts_tab_is_marked_when_a_pod_fails(cx: &mut TestAppContext) {
     // Gone with the pod.
     stage.fake.list(PODS, |it| it.delete("shop", "cart-7f9"));
     stage.until("the mark goes", |it| it.mark_of(tab).is_none());
+    let marked = |it: &Stage, tab| {
+        it.clusters.read_with(&it.cx, |it, _| it.marks_for(tab).map(str::to_owned))
+    };
+    stage.cx.run_until_parked();
+    assert_eq!(marked(&stage, tab), None);
 
     // Only the two lists, by the binding's labels, and only read.
     let asked: Vec<_> = stage.fake.requests().into_iter().map(|it| (it.method, it.path)).collect();
@@ -166,4 +171,42 @@ fn why_one_isnt_watched_is_said(cx: &mut TestAppContext) {
     stage.until("it is said", |it| why(it).is_some());
     assert_eq!(why(&stage).unwrap(), "Your kubeconfig has no context “gone”.");
     assert!(stage.doors.lock().unwrap().opened.is_empty());
+}
+
+#[gpui::test]
+fn an_agent_is_asked_why_from_the_mark(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    let (tab, checkout) = stage.in_checkout("shop");
+    let (other, _) = stage.in_checkout("elsewhere");
+    stage.is_bound(&checkout, "fake-dev", &[]);
+    stage.watches();
+    stage.until("it is watched", |it| it.is_watched(&checkout));
+    let asks = |stage: &mut Stage, tab: TabId| {
+        let clusters = stage.clusters.clone();
+        let window = stage.window;
+        window
+            .update(&mut stage.cx, |_, window, cx| crate::ask_why(&clusters, tab, window, cx))
+            .unwrap();
+        stage.cx.run_until_parked();
+    };
+    super::detail::speaks(&stage.fake);
+    // Nothing fails: there is nothing to ask of, and no page comes.
+    asks(&mut stage, tab);
+    assert!(stage.asked("/api/v1/namespaces/shop/pods/cart-7f9") == 0);
+    stage.fake.list(PODS, |it| it.put("shop", "cart-7f9", "CrashLoopBackOff"));
+    stage.until("its tab is marked", |it| it.mark_of(tab).is_some());
+    stage.cx.run_until_parked();
+    let name = |it: &Stage, tab| {
+        it.clusters.read_with(&it.cx, |it, _| it.marks_for(tab).map(str::to_owned))
+    };
+    assert_eq!(name(&stage, tab).as_deref(), Some("pod/cart-7f9"));
+    assert_eq!(name(&stage, other), None);
+    assert!(!stage.has_told());
+    asks(&mut stage, tab);
+    let told = stage.told();
+    assert!(told.subject.contains("cart-7f9"), "{}", told.subject);
+    assert!(told.text.contains("context fake-dev"), "{}", told.text);
+    let shown = stage.update(|it, _, _| it.opened_detail().unwrap().place.name.clone());
+    assert_eq!(shown, "cart-7f9");
+    assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
 }

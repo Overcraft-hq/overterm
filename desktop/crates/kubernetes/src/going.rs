@@ -26,6 +26,8 @@ pub enum To {
     List(&'static str),
     /// An object, beside its kind's list.
     Object(&'static str, Link),
+    /// The same, and an agent is asked why it isn't well.
+    Why(&'static str, Link),
     /// One that deploys, in the GitOps section.
     Deploys(Goes),
 }
@@ -57,6 +59,15 @@ impl Page {
             To::Object(kind, link) => {
                 self.show_kind(kind, cx);
                 self.follow_link(&link, cx);
+            }
+            To::Why(kind, link) => {
+                self.show_kind(kind, cx);
+                // Never of what stood there before, where this one can't be opened.
+                self.leave_detail(cx);
+                self.follow_link(&link, cx);
+                if self.opened_detail().is_some() {
+                    self.ask_about_shown(cx);
+                }
             }
             To::Deploys(goes) => {
                 self.show_section(Section::GitOps, cx);

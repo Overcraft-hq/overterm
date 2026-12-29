@@ -179,6 +179,8 @@ struct Reach {
 
 pub struct Clusters {
     platform: Platform,
+    /// Those that a checkout's git is one of.
+    pub(crate) processes: Option<Processes>,
     opener: Opener,
     options: Options,
     reach: Option<Reach>,
@@ -226,6 +228,7 @@ impl Clusters {
         cx: &mut App,
     ) -> Entity<Self> {
         let (of, processes) = (platform.clone(), processes.clone());
+        let theirs = processes.clone();
         let opener: Opener = Arc::new(move |environment, options| {
             Box::new(Kubectls {
                 platform: of.clone(),
@@ -234,7 +237,9 @@ impl Clusters {
                 set: options.kubectl.clone(),
             })
         });
-        Self::opened_by(platform, opener, options, cx)
+        let clusters = Self::opened_by(platform, opener, options, cx);
+        clusters.update(cx, |it, _| it.processes = Some(theirs));
+        clusters
     }
 
     /// With ways that somebody else opens.
@@ -257,6 +262,7 @@ impl Clusters {
             });
             Self {
                 platform,
+                processes: None,
                 opener,
                 options,
                 reach: None,
