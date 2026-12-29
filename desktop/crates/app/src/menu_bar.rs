@@ -19,8 +19,11 @@ actions!(overterm, [About, Hide, HideOthers, SecureKeyboardEntry, Website]);
 const MAC: bool = cfg!(target_os = "macos");
 const WEBSITE: &str = "https://github.com/Overcraft-hq/overterm";
 
-/// Of the app people have now: this one has no number of its own yet.
-pub const VERSION: &str = include_str!("../../../../VERSION");
+/// The preview's own: the workspace's (`Cargo.toml`), a pre-release such as
+/// `3.0.0-preview.1` when released — what its bundle, its packages and its
+/// update check say (docs/rust.md, Updates). The Swift app's `VERSION` is
+/// that app's alone.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const COMMIT: &str = env!("OVERTERM_COMMIT");
 
 /// All of it, in a line.
