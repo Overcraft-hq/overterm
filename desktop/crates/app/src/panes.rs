@@ -511,6 +511,10 @@ impl overterm_activity_page::Hands for Hands {
         Some(Room { said, is_low })
     }
 
+    fn reserved_ports(&self, cx: &App) -> Option<String> {
+        self.0.read(cx).owners.as_ref()?.reserved.summary()
+    }
+
     fn show_disk(&self, window: &mut Window, cx: &mut App) {
         overterm_disk_page::show(overterm_disk_page::Link::Volume, window, cx);
     }

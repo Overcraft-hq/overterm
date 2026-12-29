@@ -88,13 +88,9 @@ impl Page {
             title: "Read both namespaces' lists to compare them?".into(),
             scope: Some(grave.join(", ").into()),
             is_grave: true,
-            note: None,
             lines,
-            agreement: None,
-            typed: None,
             button: "Read and Compare".into(),
-            refusal: None,
-            is_destructive: false,
+            ..Confirmation::default()
         };
         let page = cx.weak_entity();
         let answered = move |yes: bool, window: &mut Window, cx: &mut App| {

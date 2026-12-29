@@ -28,6 +28,7 @@ pub struct Owners {
     pub bridge: Weak<Bridge>,
     pub settings: Entity<Settings>,
     pub disk: overterm_disk_page::Reads,
+    pub reserved: crate::tasks::Reserved,
     pub started: Started,
     /// The apps that run, by their bundles: [`system::running_apps`], or none in a run
     /// that is to know nothing of the person's.

@@ -76,6 +76,9 @@ pub trait Hands: 'static {
     /// and there is none while Disk is off.
     fn room(&self, cx: &App) -> Option<Room>;
 
+    /// The ports that New Task reserved for its worktrees, in one line. `None` of none.
+    fn reserved_ports(&self, cx: &App) -> Option<String>;
+
     /// The page of what takes space.
     fn show_disk(&self, window: &mut Window, cx: &mut App);
 }

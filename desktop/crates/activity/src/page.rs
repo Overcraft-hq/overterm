@@ -913,6 +913,7 @@ impl Render for ActivityPage {
         let beside = self.beside(cx);
         let list = resource_list::with_detail(self, detail, list, beside, &theme, cx);
         let (ended, status) = (self.ended_list(cx), self.status(cx));
+        let reserved = self.reserved(cx);
         let body = resource_list::beside_side(div())
             .flex()
             .flex_col()
@@ -925,7 +926,8 @@ impl Render for ActivityPage {
             )
             .children(status.map(|it| {
                 div().flex_none().w_full().border_t_1().border_color(theme.border).child(it)
-            }));
+            }))
+            .children(reserved);
         div()
             .id("activity page")
             .track_focus(&self.focus)

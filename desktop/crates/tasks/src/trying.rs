@@ -138,6 +138,7 @@ impl NewTask {
         let comparison = name();
         let (git, disk) = (self.offer.git.clone(), self.offer.disk.clone());
         let (tell, mut steps) = unbounded();
+        let reserves = self.offer.reserves.clone();
         let make = cx.background_executor().spawn(async move {
             // Where HEAD is may be another place by the second one.
             let base = making::settled(&git, &wanted.repository, &wanted.base);
@@ -155,7 +156,10 @@ impl NewTask {
             for (wanted, request) in all {
                 let tells = |step| drop(tell.unbounded_send(step));
                 match making::make(&git, disk.as_ref(), &wanted, tells) {
-                    Ok(it) => made.push((it, request)),
+                    Ok(it) => {
+                        let unported = reserves(&it, &request);
+                        made.push((it, Request { unported, ..request }));
+                    }
                     Err(why) => {
                         let why = format!("{} wasn’t begun: {}", wanted.branch, why.words());
                         return (made, Some(why));

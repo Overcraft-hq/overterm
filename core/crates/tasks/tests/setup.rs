@@ -237,6 +237,10 @@ fn each_worktree_has_its_block() {
     let named = [first, first + 2, first + 3, first + 5].map(|port| one.variable(port));
     assert_eq!(named, [Some("PORT"), Some("DB_PORT"), None, None]);
 
+    let said =
+        format!("{}: PORT {first}, API_PORT {}, DB_PORT {}", one.span(), first + 1, first + 2);
+    assert_eq!(one.said(), said);
+
     let mut blocks = Blocks::open(&file);
     assert_eq!(blocks.all(), [one.clone(), two.clone()]);
     assert_eq!(blocks.around(&a.join("src")), Some(&one));

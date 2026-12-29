@@ -128,6 +128,10 @@ impl Editing {
         let minds = move |cx: &App| settings.read(cx).minds();
         let settings = self.settings.clone();
         let is_on = move |cx: &App| settings.read(cx).minds().looks;
+        let reserved = self.began.reserved.clone();
+        // Nobody waits for it: what can't be written now is tried with the next one.
+        let forgets = async move { drop(reserved.forget_deleted()) };
+        cx.background_executor().spawn(forgets).detach();
         self.reads.tells_what_agents_left(minds, tells.clone(), cx);
         self.reads.tells_what_came_true(is_on.clone(), tells, cx);
         // One that runs apart from the person's app isn't the next run of his.
@@ -182,6 +186,7 @@ impl Editing {
         let clusters = clusters(&launch, &settings, cx);
         clusters.update(cx, |it, cx| it.begin_watching(cx));
         panes.update(cx, |it, cx| it.know_forwards(&clusters, cx));
+        let began = Began::new(&launch.platform);
         let given = Given {
             terraforms: &terraforms,
             judge,
@@ -189,6 +194,7 @@ impl Editing {
             activity: &reads,
             clusters: Asker::new(&clusters, cx),
             docker: &docker,
+            reserved: &began.reserved,
         };
         let agents = Agents::new(&launch, &settings, given, cx);
         let usage = {
@@ -202,7 +208,6 @@ impl Editing {
         };
         let turns = Turns::new(launch.platform.awake(), &settings, cx);
         let disk = agents.read(cx).disk().clone();
-        let began = Began::new(&launch.platform);
         let earlier = earlier(&launch.platform);
         let ground = overterm_database_page::Ground {
             platform: launch.platform.clone(),
@@ -218,6 +223,7 @@ impl Editing {
             bridge: agents.read(cx).bridge(),
             settings: settings.clone(),
             disk: disk.clone(),
+            reserved: began.reserved.clone(),
             started: Started::new(&launch.processes),
             apps: overterm_activity::system::running_apps,
         };
@@ -305,6 +311,7 @@ impl Editing {
         let docker = docker(&launch, &settings, cx);
         let clusters = clusters(&launch, &settings, cx);
         panes.update(cx, |it, cx| it.know_forwards(&clusters, cx));
+        let began = Began::new(&launch.platform);
         let given = Given {
             terraforms: &terraforms,
             judge,
@@ -312,6 +319,7 @@ impl Editing {
             activity: &reads,
             clusters: Asker::new(&clusters, cx),
             docker: &docker,
+            reserved: &began.reserved,
         };
         let agents = Agents::new(&launch, &settings, given, cx);
         let usage = {
@@ -325,7 +333,6 @@ impl Editing {
         };
         let turns = Turns::new(launch.platform.awake(), &settings, cx);
         let disk = agents.read(cx).disk().clone();
-        let began = Began::new(&launch.platform);
         let earlier = earlier(&launch.platform);
         let ground = overterm_database_page::Ground {
             platform: launch.platform.clone(),
@@ -341,6 +348,7 @@ impl Editing {
             bridge: agents.read(cx).bridge(),
             settings: settings.clone(),
             disk: disk.clone(),
+            reserved: began.reserved.clone(),
             started: Started::new(&launch.processes),
             apps: std::collections::HashMap::new,
         };

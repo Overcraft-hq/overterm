@@ -122,6 +122,13 @@ impl Block {
         format!("{}–{}", self.ports.start(), self.ports.end())
     }
 
+    /// `42000–42009: PORT 42000, API_PORT 42001`
+    pub fn said(&self) -> String {
+        let named = self.variables.iter().zip(self.ports.clone().skip(1));
+        let named: String = named.map(|(name, port)| format!(", {name} {port}")).collect();
+        format!("{}: PORT {}{named}", self.span(), self.ports.start())
+    }
+
     fn read(found: &Value) -> Option<Self> {
         let whole = |name: &str| found[name].as_u64().and_then(|it| u16::try_from(it).ok());
         let text = |name: &str| found[name].as_str().map(str::to_owned);
@@ -275,10 +282,14 @@ impl Blocks {
 
     /// For whoever looks at what listens here.
     pub fn summary(&self) -> Option<String> {
-        let mut all: Vec<&Block> = self.all.iter().collect();
-        all.sort_by_key(|it| *it.ports.start());
-        let said: Vec<String> = all.iter().map(|it| format!("{} {}", it.span(), it.name)).collect();
-        (!said.is_empty())
-            .then(|| format!("Port blocks reserved by New Task: {}.", said.join(", ")))
+        summary(&self.all)
     }
+}
+
+/// The blocks in one line, the lowest first. None of none.
+pub fn summary(blocks: &[Block]) -> Option<String> {
+    let mut all: Vec<&Block> = blocks.iter().collect();
+    all.sort_by_key(|it| *it.ports.start());
+    let said: Vec<String> = all.iter().map(|it| format!("{} {}", it.span(), it.name)).collect();
+    (!said.is_empty()).then(|| format!("Port blocks reserved by New Task: {}.", said.join(", ")))
 }

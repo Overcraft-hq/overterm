@@ -58,6 +58,18 @@ fn computer() -> (Computer, Context) {
     (computer, context)
 }
 
+/// Of the agent's own worktree.
+fn block() -> overterm_activity::tools::PortBlock {
+    let (name, variables) = ("feat/web".into(), vec!["API_PORT".into()]);
+    overterm_activity::tools::PortBlock {
+        checkout: WEB.into(),
+        name,
+        first: 3_000,
+        size: 5,
+        variables,
+    }
+}
+
 fn activity(sampler: &Sampler, is_on: Arc<AtomicBool>) -> Feature {
     let platform = Platform::isolated(APP).unwrap();
     let processes = Processes::new(warden::Guard::Nobody).unwrap();
@@ -66,6 +78,7 @@ fn activity(sampler: &Sampler, is_on: Arc<AtomicBool>) -> Feature {
         sources: Arc::new(Sources::new(&platform, &processes)),
         masker: Arc::new(Bullets),
         home: HOME.into(),
+        blocks: Arc::new(|| vec![block()]),
         is_isolated: false,
     };
     activity.feature(move || is_on.load(Ordering::SeqCst), || true)
@@ -135,6 +148,12 @@ fn an_agent_reads_whose_a_port_is_and_its_own_in_full() {
     assert_eq!(other["state"], "held");
     assert_ne!(other["yours"], true);
     assert_eq!(asks("port_list", json!({}))["ports"][0]["port"], 3001);
+    let ports = asks("port_list", json!({}));
+    assert_eq!(ports["ports"][0]["blockVariable"], "API_PORT");
+    assert_eq!(
+        (&ports["reserved"][0]["PORT"], &ports["reserved"][0]["last"]),
+        (&json!(3_000), &json!(3_004))
+    );
     let mine = asks("proc_mine", json!({})).to_string();
     assert!(mine.contains("node") && !mine.contains("globex-db"), "{mine}");
     asks("proc_left_behind", json!({}));

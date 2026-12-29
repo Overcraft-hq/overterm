@@ -228,15 +228,9 @@ impl Page {
         lines.extend(it.notes.into_iter().map(Into::into));
         let asks = Confirmation {
             title: format!("Run {} on this computer's Docker?", it.name).into(),
-            scope: None,
-            is_grave: false,
-            note: None,
             lines,
-            agreement: None,
-            typed: None,
             button: "Type It in a Tab".into(),
-            refusal: None,
-            is_destructive: false,
+            ..Confirmation::default()
         };
         let page = cx.weak_entity();
         let answered = move |yes: bool, _: &mut Window, cx: &mut App| {

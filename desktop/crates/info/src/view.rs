@@ -49,6 +49,8 @@ pub struct Seen {
     /// Where it is, as it is written for a person.
     pub folder: Option<SharedString>,
     pub branch: Option<SharedString>,
+    /// The ports that its worktree has as its own, and what they are there for.
+    pub ports: Option<SharedString>,
     /// Whether it is in a checkout, whose space can be shown.
     pub has_disk: bool,
     /// Its panes by the names their programs carry, and what each is called.
@@ -525,7 +527,15 @@ impl Render for TabInfo {
         };
         let folder = seen.folder.clone().map(|it| line(Icon::FOLDER, it));
         let branch = seen.branch.clone().map(|it| line(Icon::BRANCH, it));
-        let place = section().flex_1().min_w_0().children(folder).children(branch);
+        let ports = seen.ports.clone().map(|it| {
+            let says = "The ports that New Task reserved for this worktree. Its tabs start with \
+                        these variables.";
+            line(Icon::GLOBE, it)
+                .id("ports")
+                .debug_selector(|| "ports".into())
+                .tooltip(tip(says, &theme))
+        });
+        let place = section().flex_1().min_w_0().children(folder).children(branch).children(ports);
         let disk = self.leads(Shown::Disk).filter(|_| seen.has_disk).map(|it| {
             let says = "What takes space in this tab’s checkout, on the Disk page";
             push(("disk", 0), "Show in Disk", &theme).tooltip(tip(says, &theme)).on_click(it)

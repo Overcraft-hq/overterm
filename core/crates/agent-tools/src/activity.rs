@@ -15,7 +15,7 @@ use overterm_activity::ports::{Others, expected};
 use overterm_activity::sampler::Sampler;
 use overterm_activity::snapshot::Snapshot;
 use overterm_activity::text::ForAgents;
-use overterm_activity::tools::{self, Caller, Request, Scene};
+use overterm_activity::tools::{self, Caller, PortBlock, Request, Scene};
 use overterm_bridge::{Answer, Call, Feature, Tool, ToolError};
 
 use crate::worded;
@@ -33,6 +33,8 @@ pub struct Activity {
     pub masker: Arc<dyn Masker>,
     /// The person's folder: an answer says `~`.
     pub home: String,
+    /// The ports that New Task reserved for its worktrees, as they are now.
+    pub blocks: Arc<dyn Fn() -> Vec<PortBlock> + Send + Sync>,
     /// A test's app: it lists its own tabs alone.
     pub is_isolated: bool,
 }
@@ -77,8 +79,8 @@ impl Activity {
         // What was stopped from here isn't told apart in an answer.
         let census = Census::new(snapshot, context, Arc::default(), TimeZone::system(), None);
         let (census, beside, is_isolated) = (&census, &beside, self.is_isolated);
-        // None: New Task keeps no ports for its worktrees yet.
-        let scene = Scene { caller: &caller, census, beside, blocks: &[], words, is_isolated };
+        let blocks = &(self.blocks)();
+        let scene = Scene { caller: &caller, census, beside, blocks, words, is_isolated };
         // It is `None` for what stops something, and that isn't among these.
         let answer = scene.answer(&request).ok_or_else(|| ToolError::refused(NOT_READ))?;
         Ok(Answer::text(answer))

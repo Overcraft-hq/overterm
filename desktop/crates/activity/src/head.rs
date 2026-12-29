@@ -222,6 +222,19 @@ impl ActivityPage {
             .into_any_element()
     }
 
+    /// Under what listens: the blocks of New Task's worktrees, whether anything listens in
+    /// them yet or not.
+    pub(crate) fn reserved(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let words = (self.section == Section::Listening && self.page().is_some())
+            .then(|| self.reads.hands.reserved_ports(cx))??;
+        let line = div().flex_none().w_full().px(px(12.0)).pb(px(6.0)).text_size(px(11.0));
+        Some(
+            line.debug_selector(|| "the port blocks".into())
+                .text_color(self.theme.text3)
+                .child(words),
+        )
+    }
+
     /// What there is to say of the list now; none, and it has the room.
     pub(crate) fn status(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
         let theme = &self.theme;

@@ -196,6 +196,7 @@ impl NewTask {
             .into_iter()
             .chain(clones)
             .chain([self.row("Then run", runs).into_any_element()])
+            .chain([self.port_rows(cx)])
             .collect()
     }
 

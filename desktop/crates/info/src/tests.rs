@@ -59,6 +59,7 @@ pub fn seen(dark: bool) -> Seen {
         title: "shop".into(),
         folder: Some("~/work/shop".into()),
         branch: Some("fix/prices".into()),
+        ports: Some("42000–42009: PORT 42000, API_PORT 42001".into()),
         has_disk: true,
         forwards: vec!["127.0.0.1:8080 → svc/web:80 · Dev · shop · Forwarding to web-1".into()],
         panes: vec![("pane-a".into(), "npm".into()), ("pane-b".into(), "Shell".into())],
@@ -294,6 +295,7 @@ fn what_each_agent_has_used(cx: &mut TestAppContext) {
     // What it may cost stands where there is a price.
     let has = |cx: &mut VisualTestContext, name| cx.debug_bounds(name).is_some();
     assert!(has(cx, "budget pane-a") && !has(cx, "budget pane-opencode"));
+    assert!(has(cx, "ports"), "what its worktree has reserved");
     // It goes on while this is open.
     home.write(&format!("{project}/b2.jsonl"), &reply("d", 500));
     wanted[1] = "pane-b claude-opus-5-5 2 550";

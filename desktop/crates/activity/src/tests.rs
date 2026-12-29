@@ -135,6 +135,7 @@ pub struct Made {
     pub requests: Addresses,
     pub room: Rc<RefCell<Option<Room>>>,
     pub led_to_disk: Rc<Cell<usize>>,
+    pub reserved: Rc<RefCell<Option<String>>>,
 }
 
 impl Made {
@@ -150,6 +151,7 @@ impl Made {
             requests: Rc::default(),
             room: Rc::default(),
             led_to_disk: Rc::default(),
+            reserved: Rc::default(),
         }
     }
 
@@ -227,6 +229,10 @@ impl Hands for Made {
 
     fn room(&self, _: &gpui::App) -> Option<Room> {
         self.room.borrow().clone()
+    }
+
+    fn reserved_ports(&self, _: &gpui::App) -> Option<String> {
+        self.reserved.borrow().clone()
     }
 
     fn show_disk(&self, _: &mut gpui::Window, _: &mut gpui::App) {

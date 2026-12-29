@@ -620,6 +620,24 @@ fn a_priority_is_lowered(cx: &mut TestAppContext) {
     it.until(|it| it.done().ends_with("runs at nice 5"));
 }
 
+/// Under what listens, whether anything listens in them or not.
+#[gpui::test]
+fn reserved_ports_are_named_under_what_listens(cx: &mut TestAppContext) {
+    let mut it = desk(cx);
+    let at = |it: &mut Desk| {
+        it.cx.update(|window, _| window.refresh());
+        it.cx.run_until_parked();
+        it.cx.debug_bounds("the port blocks").is_some()
+    };
+    it.cx.simulate_keystrokes("2");
+    assert!(!at(&mut it), "New Task reserved none");
+    let said = "Port blocks reserved by New Task: 42000–42009 feat/cart.";
+    it.hands.reserved.replace(Some(said.into()));
+    assert!(at(&mut it));
+    it.cx.simulate_keystrokes("1");
+    assert!(!at(&mut it));
+}
+
 /// The disk's room is among the computer's figures, and leads to its page.
 #[gpui::test]
 fn the_room_on_the_disk_leads_to_its_page(cx: &mut TestAppContext) {
