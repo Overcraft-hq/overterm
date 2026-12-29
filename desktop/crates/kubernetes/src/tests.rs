@@ -39,6 +39,7 @@ mod changes;
 mod changing;
 mod compare;
 mod detail;
+mod docs;
 mod editing;
 mod follows;
 mod forwards;

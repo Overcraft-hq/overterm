@@ -4135,6 +4135,15 @@ cluster, kind and namespaces it looks at.
   namespace's rows are lines of words, since beside the list there is no room for eight
   columns, and each leads to its workload. *Not as in Swift*: no Resize… and no Write to
   Checkout…, and the namespace's rows are copied as CSV, not saved.
+- **What a cluster says of its fields** (`docs`, `explain`; core: `kube-detail/docs`): its
+  `/openapi/v3`, for the YAML that is edited: completion, hover, a mark at a field that it
+  doesn't know, and Explain under the text (`kubectl explain`, whose line it copies). Read only
+  as somebody types, points or presses: the index, and the one document of the kind. A pointer
+  that rests asks as a watch does, so nobody signs in for it, and marks go by what was read
+  already. The documents' paths are the server's words: only one under `/openapi/v3/` is asked.
+  In memory: 12 documents, 48 MB as they came, the longest unused goes first. The editor takes
+  whoever knows a text's words as `Options::knower` (`editor/src/knowing.rs`); a file with a
+  language server has only that.
 - **The Overview is made of rows** (`glance`; what they mean is `kube-rows`' `overview`): the
   pods by phase, the workloads, the nodes and the warnings, followed as a list is and only
   while it shows, all of them within the watches that one list may have. What it couldn't

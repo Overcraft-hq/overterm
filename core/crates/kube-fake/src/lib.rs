@@ -9,6 +9,7 @@
 //! keeps every request there was, whatever became of it.
 
 pub mod api;
+pub mod docs;
 mod http;
 pub mod lists;
 pub mod table;

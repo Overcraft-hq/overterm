@@ -1,7 +1,8 @@
 //! Completion in a real pane: from the text's words, and from the tests'
 //! server (`serving.rs`).
 
-use gpui::{Entity, TestAppContext, VisualTestContext};
+use gpui::{App, Entity, Task, TestAppContext, VisualTestContext};
+use overterm_lsp::{Completion, Hover};
 use serde_json::{Value, json};
 
 use super::serving::{Bench, until};
@@ -201,4 +202,42 @@ fn in_vims_insert_mode(cx: &mut TestAppContext) {
     assert_eq!(shown(&pane, cx), "alpha alphabet\nalph|a");
     cx.simulate_keystrokes(".");
     assert_eq!(shown(&pane, cx), "alpha alphabet\nalphalph|aa");
+}
+
+/// Knows one word, and says of each letter where it is.
+struct One;
+
+impl crate::Knows for One {
+    fn offers(&self, text: &crate::Rope, caret: usize, _: &mut App) -> Task<Vec<Completion>> {
+        let ends = text.to_string()[..caret].ends_with("re");
+        let one = Completion {
+            text: "replicas: ".into(),
+            label: "replicas".into(),
+            replaces: Some(caret - 2..caret),
+            ..Completion::default()
+        };
+        Task::ready(ends.then_some(one).into_iter().collect())
+    }
+
+    fn says(&self, _: &crate::Rope, at: usize, by_key: bool, _: &mut App) -> Task<Option<Hover>> {
+        let markdown = format!("The letter {at}, asked {by_key}");
+        Task::ready(Some(Hover { markdown, range: None }))
+    }
+}
+
+#[gpui::test]
+fn somebody_who_knows_the_words_stands_in_for_a_server(cx: &mut TestAppContext) {
+    let knower = Some(crate::Knower(std::rc::Rc::new(One)));
+    let (pane, cx) = of_text("", Options { knower, ..Options::default() }, cx);
+    put(&pane, "a: 1\n|", cx);
+    cx.simulate_input("re");
+    assert_eq!(list(&pane, cx), [">•|replicas|"]);
+    cx.simulate_keystrokes("tab");
+    assert_eq!(shown(&pane, cx), "a: 1\nreplicas: |");
+    pane.update_in(cx, |pane, window, cx| {
+        pane.show_hover(&crate::keys::ShowHover, window, cx);
+    });
+    cx.run_until_parked();
+    let said = pane.read_with(cx, |pane, _| pane.hovered().unwrap());
+    assert!(said.ends_with(": The letter 15, asked true"), "{said}");
 }

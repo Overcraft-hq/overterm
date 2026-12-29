@@ -30,6 +30,7 @@ use overterm_platform::Platform;
 use overterm_platform::process::{Cancel, Environment, Processes};
 use overterm_settings::value::Value;
 
+use crate::docs::Docs;
 use crate::follows::Followed;
 use crate::forwards;
 use crate::numbers::Numbers;
@@ -207,6 +208,8 @@ pub struct Clusters {
     pub(crate) lines: Lines,
     pub(crate) watches: Watches,
     pub(crate) forwarded: forwards::All,
+    /// What each cluster says of its own kinds.
+    pub(crate) docs: Entity<Docs>,
     reading: Option<Task<()>>,
     writing: Option<Task<()>>,
     tells: mpsc::UnboundedSender<()>,
@@ -274,6 +277,7 @@ impl Clusters {
                 lines: Lines::default(),
                 watches: Watches::default(),
                 forwarded: forwards::All::default(),
+                docs: cx.new(|_| Docs::default()),
                 reading: None,
                 writing: None,
                 tells,
@@ -307,6 +311,7 @@ impl Clusters {
             (self.reach, self.is_read) = (None, false);
             (self.contexts, self.unread) = Default::default();
             self.stop_forwards();
+            self.docs.update(cx, |it, _| it.forget());
             self.follows.clear();
             self.generation += 1;
         } else if of(&before) != of(&self.options) {

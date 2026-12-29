@@ -319,6 +319,17 @@ impl EditorPane {
             });
             (Since::default(), task)
         });
+        if completing.asking.is_none()
+            && let Some(knower) = self.options.knower.clone()
+        {
+            let offers = knower.0.offers(self.text(), caret, cx);
+            let task = cx.spawn(async move |pane, cx| {
+                let items = offers.await;
+                let answer = Ok(Completions { items, is_incomplete: false });
+                let _ = pane.update(cx, |pane, cx| pane.completions_came(answer, cx));
+            });
+            completing.asking = Some((Since::default(), task));
+        }
         self.completing = Some(completing);
         cx.notify();
     }
