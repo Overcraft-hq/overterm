@@ -22,9 +22,11 @@ use overterm_kube::within::{Ended, Exec, Hears};
 use overterm_kube::{
     Client, Clock, Contexts, Kubeconfigs, Kubectls, Limits, Only, Opens, Reading, Unread, Way, Ways,
 };
+use overterm_kube_detail::health::ignored::Ignored;
 use overterm_kube_gitops::binding::{Binding, Bindings};
 use overterm_kube_prometheus::service::Service;
 use overterm_kube_rows::problem::Problem;
+use overterm_kube_rows::saved::Saved;
 use overterm_kube_rows::wire::{Now, Occasion};
 use overterm_net::Net;
 use overterm_platform::Platform;
@@ -33,6 +35,7 @@ use overterm_settings::value::Value;
 
 use crate::docs::Docs;
 use crate::follows::Followed;
+use crate::lists::{List, THE_FILTERS, THE_IGNORED};
 use crate::numbers::Numbers;
 use crate::remembered::{self, Remembered};
 use crate::setting::Writes;
@@ -218,6 +221,9 @@ pub struct Clusters {
     pub(crate) watches: Watches,
     pub(crate) forwarded: forwards::All,
     pub(crate) sets: forward_sets::All,
+    /// Filters with a name, and the findings that were accepted.
+    pub filters: List<Saved>,
+    pub ignored: List<Ignored>,
     /// What each cluster says of its own kinds.
     pub(crate) docs: Entity<Docs>,
     reading: Option<Task<()>>,
@@ -291,6 +297,8 @@ impl Clusters {
                 watches: Watches::default(),
                 forwarded: forwards::All::default(),
                 sets: forward_sets::All::default(),
+                filters: List::default(),
+                ignored: List::default(),
                 docs: cx.new(|_| Docs::default()),
                 reading: None,
                 writing: None,
@@ -460,6 +468,8 @@ impl Clusters {
                 bindings: remembered::bindings(&platform),
                 forwards: remembered::forwards(&platform),
                 sets: remembered::forward_sets(&platform),
+                filters: remembered::list(&platform, remembered::FILTERS),
+                ignored: remembered::list(&platform, remembered::IGNORED),
             });
             let net = is_first.then(|| Net::new().map_err(|error| error.to_string()));
             Read { by: options, environment, files, reading, remembered, net }
@@ -491,7 +501,9 @@ impl Clusters {
         }
         // Left alone while they were read elsewhere.
         if let Some(before) = remembered.filter(|_| !self.is_read) {
-            let Before { page, bindings, forwards, sets } = before;
+            let Before { page, bindings, forwards, sets, filters, ignored } = before;
+            self.filters.comes_back(filters, THE_FILTERS);
+            self.ignored.comes_back(ignored, THE_IGNORED);
             self.forward_sets_come_back(sets);
             self.remembered = page;
             self.forwards_come_back(forwards);
@@ -637,6 +649,8 @@ struct Before {
     bindings: Result<Bindings, String>,
     forwards: Result<Vec<forwards::Kept>, String>,
     sets: Result<forward_sets::Sets, String>,
+    filters: Result<Vec<Saved>, String>,
+    ignored: Result<Vec<Ignored>, String>,
 }
 
 /// What a look at the files came to.

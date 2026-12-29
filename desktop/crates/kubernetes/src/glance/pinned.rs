@@ -3,7 +3,8 @@
 
 use gpui::accesskit::Role;
 use gpui::{
-    Context as Cx, Div, Entity, FontWeight, SharedString, Stateful, Task, div, prelude::*, px,
+    Context as Cx, Div, Entity, FontWeight, SharedString, Stateful, Subscription, Task, div,
+    prelude::*, px,
 };
 use overterm_kube_rows::health::Tone;
 use overterm_kube_rows::pinned::Health;
@@ -25,18 +26,20 @@ pub struct Card {
 /// Those of the contexts that the Overview isn't of.
 #[derive(Default)]
 pub struct Cards {
-    of: Option<(Entity<Clusters>, String)>,
+    pub(super) of: Option<(Entity<Clusters>, String)>,
     pub cards: Vec<Card>,
     _reads: Option<Task<()>>,
-}
-
-impl Cards {
-    pub fn beside(clusters: Entity<Clusters>, own: String) -> Self {
-        Self { of: Some((clusters, own)), ..Self::default() }
-    }
+    _rules: Option<Subscription>,
 }
 
 impl Glance {
+    /// Whose context it is of: the others are beside it, and what is ignored is known there.
+    pub fn is_of(&mut self, clusters: &Entity<Clusters>, own: String, cx: &mut Cx<Self>) {
+        self.pinned._rules = Some(cx.observe(clusters, |this, _, cx| this.ignores(cx)));
+        self.pinned.of = Some((clusters.clone(), own));
+        self.ignores(cx);
+    }
+
     /// Reads them now and again for as long as they show.
     pub fn look_at_pinned(&mut self, is_shown: bool, cx: &mut Cx<Self>) {
         self.pinned._reads = is_shown.then(|| {

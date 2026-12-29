@@ -570,12 +570,18 @@ impl Page {
                 let layout = Layout { wide: !this.layout.wide, ..this.layout.clone() };
                 this.set_layout(layout, cx);
             }));
-        let words = button("filter words", Icon::MORE, px(20.0), "What a filter can say", &theme)
-            .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
-                let entries = this.filter_words(cx);
-                let at = event.position();
-                let _ = this.window.update(cx, |it, cx| it.open_menu(entries, at, window, cx));
-            }));
+        let words = button(
+            "filter words",
+            Icon::MORE,
+            px(20.0),
+            "What a filter can say, and those you kept",
+            &theme,
+        )
+        .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+            let entries = this.filter_words(cx);
+            let at = event.position();
+            let _ = this.window.update(cx, |it, cx| it.open_menu(entries, at, window, cx));
+        }));
         let filter = filter_box(&self.filters, Icon::SEARCH, &theme).w(px(240.0)).child(words);
         let kubectl = button("kubectl", Icon::LIST, px(24.0), "Copy as kubectl  k", &theme)
             .on_click(cx.listener(|this, _, window, cx| {
@@ -644,7 +650,8 @@ impl Page {
             });
             Entry::from(item.detail(Some(word.takes.into())))
         };
-        WORDS.iter().map(entry).collect()
+        let words = WORDS.iter().map(entry).chain([Entry::Line]);
+        words.chain(self.filters_kept(cx)).collect()
     }
 
     /// The list as it is shown, into a file that the person names.

@@ -127,6 +127,20 @@ impl Glance {
     }
 
     /// What is done on the page, once this view is no longer at work.
+    /// A menu of the page's, where it was pressed.
+    pub(super) fn menus(
+        &self,
+        entries: impl Fn(&Page, &gpui::App) -> Vec<Entry> + 'static,
+    ) -> impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static {
+        let page = self.page.clone();
+        move |event, _, cx| {
+            let _ = page.update(cx, |page, cx| {
+                let entries = entries(page, cx);
+                page.open_menu(entries, event.position(), cx);
+            });
+        }
+    }
+
     pub(super) fn presses(
         &self,
         does: impl Fn(&mut Page, &mut Context<Page>) + 'static,

@@ -52,7 +52,7 @@ use crate::detail::{ChartLook, From, LogLook, Opened, WantedLog};
 use crate::editing::{self, Edit};
 use crate::forwarding::{Asks, Then};
 use crate::gitops::{self, GitOps};
-use crate::glance::{Cards, Glance};
+use crate::glance::Glance;
 use crate::going::Going;
 use crate::helm::Helm;
 use crate::keys;
@@ -129,6 +129,8 @@ pub enum Prompt {
     Namespace,
     /// A folder of the container whose files show.
     Folder,
+    /// What a filter is to be called.
+    Filter(String),
 }
 
 /// A list that is followed.
@@ -654,10 +656,10 @@ impl Page {
         let glance = looks.glance.get_or_insert_with(|| {
             let (client, numbers) = (looks.client.clone(), looks.numbers.clone());
             let (settings, scope) = (looks.context.settings.clone(), looks.scope.clone());
-            let beside = Cards::beside(self.clusters.clone(), looks.context.name.clone());
+            let (clusters, own) = (self.clusters.clone(), looks.context.name.clone());
             cx.new(|cx| {
                 let mut it = Glance::new(page, client, settings, numbers, scope, theme, cx);
-                it.pinned = beside;
+                it.is_of(&clusters, own, cx);
                 it
             })
         });

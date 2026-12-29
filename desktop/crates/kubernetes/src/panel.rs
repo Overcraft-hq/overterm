@@ -132,7 +132,9 @@ impl Panel for Kubernetes {
 
     fn rows(&self, _: &Front, cx: &mut App) -> Option<Task<Vec<Row>>> {
         let forwards = crate::forwards_said::rows(&self.0, cx);
-        let rows: Vec<_> = self.0.read(cx).verbs_at_hand(cx).into_iter().chain(forwards).collect();
+        let page = self.0.read(cx);
+        let rows = page.verbs_at_hand(cx).into_iter().chain(page.filters_at_hand(cx));
+        let rows: Vec<_> = rows.chain(forwards).collect();
         (!rows.is_empty()).then(|| Task::ready(rows))
     }
 

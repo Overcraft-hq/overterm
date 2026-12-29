@@ -316,3 +316,32 @@ fn without_metrics_the_rest_is_there(cx: &mut TestAppContext) {
     let note = stage.glance(|it| it.note().map(ToOwned::to_owned)).unwrap();
     assert!(note.unwrap().starts_with("Metrics are off"));
 }
+
+#[gpui::test]
+fn a_finding_is_ignored_and_shown_again(cx: &mut TestAppContext) {
+    use overterm_kube_detail::health::ignored::Ignored;
+    let mut stage = Stage::glancing(options(), cx);
+    let codes = |it: &mut Stage| {
+        let report = it.glance(|it| it.checked().cloned()).flatten()?;
+        Some(report.findings.iter().map(|it| (it.check.code(), it.object())).collect::<Vec<_>>())
+    };
+    stage.until("the checks", |it| codes(it).is_some());
+    let till = ("K201", "service/till".to_owned());
+    assert!(codes(&mut stage).unwrap().contains(&till));
+    let asked = stage.asked("/pods?limit=200");
+    let report = stage.glance(|it| it.checked().cloned()).flatten().unwrap();
+    let it = report.findings.iter().find(|it| it.check.code() == "K201").unwrap();
+    assert_eq!(stage.update(|page, _, _| page.ignore_menu(it).len()), 2, "it, or its namespace");
+    let rule = Ignored::object(it, "fake-dev");
+    stage.clusters.update(&mut stage.cx, |all, cx| all.ignore(rule.clone(), cx));
+    stage.until("it is left out", |stage| !codes(stage).unwrap().contains(&till));
+    assert!(stage.cx.debug_bounds("ignored").is_some());
+    let hidden = vec![it.clone()];
+    assert_eq!(stage.update(|page, _, cx| page.ignored_menu(&hidden, cx).len()), 1);
+    // On its own page too.
+    let shown = stage.update(|page, _, cx| page.findings_shown(hidden.clone(), cx));
+    assert_eq!((shown.0.len(), shown.1.len()), (0, 1));
+    stage.clusters.update(&mut stage.cx, |all, cx| all.stop_ignoring(&rule, cx));
+    stage.until("it is there again", |stage| codes(stage).unwrap().contains(&till));
+    assert_eq!(stage.asked("/pods?limit=200"), asked, "nothing is read for it");
+}

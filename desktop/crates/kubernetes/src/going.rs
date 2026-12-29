@@ -7,6 +7,7 @@ use overterm_kube_gitops::binding::{From as Points, Point};
 use overterm_kube_gitops::checkout::deploys::Goes;
 use overterm_kube_gitops::section::Of;
 use overterm_kube_rows::row::RowId;
+use overterm_kube_rows::saved::Saved;
 use overterm_kube_rows::scope::Scope;
 
 use crate::catalog::Section;
@@ -32,6 +33,8 @@ pub enum To {
     Why(&'static str, Link),
     /// The same by its row, of a kind that goes by its full name.
     Row(String, RowId),
+    /// A filter that was kept, over its own list and namespaces.
+    Filter(Box<Saved>),
     /// One that deploys, in the GitOps section.
     Deploys(Goes),
 }
@@ -77,6 +80,14 @@ impl Page {
                 if let Some(kind) = kind.filter(|it| it.to_string() == self.kind) {
                     self.open_kind(&kind, &id, None, cx);
                 }
+            }
+            To::Filter(saved) => {
+                self.leave_detail(cx);
+                if let Some(scope) = saved.scope() {
+                    self.show_namespaces(scope, cx);
+                }
+                self.show_kind(&saved.kind().to_string(), cx);
+                self.set_filter(&saved.filter, cx);
             }
             To::Why(kind, link) => {
                 self.show_kind(kind, cx);

@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 146 · there otherwise 22 · missing 39 · not yet 8 · left out 3 · dropped 10
+Lines: there 148 · there otherwise 22 · missing 37 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -101,7 +101,7 @@ opens a terminal is tried there only up to the line that it runs.
 | `kubernetesGitOpsTrees` | 18 | there otherwise | the tree of an Application, a Kustomization or a HelmRelease | an app of Argo CD's marks has its tree (`gitops::an_app_of_marks_shows_its_objects`, `kube-gitops tests/tree.rs::what_is_under_a_workload_its_owners_say`); an Application's own objects aren't drawn as one yet |
 | `kubernetesHealth` | 6 | there | another context, read-only by its entry, is sent no write | `changing::a_context_that_is_read_only_is_asked_nothing`, `kube src/ways/changes/tests.rs::nothing_is_asked_where_nothing_may_be_changed` |
 | `kubernetesHealthChecks` | 29 | there | the checks: on the Overview, and on the page of the object they are about; lists bounded, read once | `glance::its_health_is_read_once_while_it_shows`, `detail::it_says_what_is_wrong_with_it`, `kube-detail src/health/tests.rs::a_container_is_told_what_it_lacks`, `kube-detail src/tree/tests.rs::a_route_to_a_service_that_isnt_there_or_selects_nothing`, `kube-detail src/health/tests.rs::budgets_quotas_and_autoscalers`, `kube-detail src/health/tests.rs::an_application_by_the_ladder_of_its_section`, `kube-detail src/health/tests.rs::a_list_that_was_cut_or_refused_passes_nothing` |
-|  |  | missing | a finding ignored, and Stop Ignoring | all are shown |
+|  |  | there | a finding ignored on an object or a namespace, and Stop Ignoring | `glance::a_finding_is_ignored_and_shown_again`, `kube-detail src/health/ignored.rs::a_finding_that_was_accepted_is_apart` |
 | `kubernetesHelm` | 32 | there | releases by their records' labels, revisions, values, manifest, notes and two compared, masked; a Secret list that is refused says why, with `helm list` to copy | `helm::releases_are_listed_with_their_revisions`, `kube-detail src/helm.rs::a_release_is_read_from_its_records_labels`, `kube-detail src/helm/opened/tests.rs::a_record_is_shown_without_what_is_secret`, `kube-detail src/helm/opened/tests.rs::two_revisions_say_which_password_is_another_and_not_what_it_is`, `helm::who_may_not_list_secrets_gets_helms_own_line` |
 |  |  | there otherwise | a release's record read as it opens | only by a press on what needs it, and on production after a question: `helm::a_record_is_read_by_a_press_and_shown_masked`, `helm::on_production_the_person_is_asked_once` |
 | `kubernetesHelmWrites` | 42 | not yet | roll back, uninstall | Helm's writes wait for a decision |
@@ -174,7 +174,7 @@ opens a terminal is tried there only up to the line that it runs.
 |  |  | missing | the page's rows in ⌘K | ⌃⌘J finds them |
 | `kubernetesNewTaskPinned` | 11 | missing | New Task with a context | a preset's context is kept and said not to be used: `overterm-tasks tests/setup.rs` |
 | `kubernetesPaneWarning` | 14 | there | a pane whose `kubectl` goes to production by its own words, its files or the current context is said to; a pinned one says its own | `typed::a_line_that_names_a_marked_context_is_said`, `typed::a_plain_one_follows_the_current_context`, `typed::a_pane_of_a_context_says_only_its_own` |
-| `kubernetesSavedFilters` | 5 | missing | a filter kept by a name | a list keeps its filter while it shows |
+| `kubernetesSavedFilters` | 5 | there | a filter kept by a name with its list and namespaces, in the filter's menu and ⌘K; a file that can't be read is laid aside | `lists::a_filter_is_kept_and_used_again`, `kube-rows src/saved.rs::a_filter_is_kept_by_its_name`, `lists::a_list_that_cant_be_read_is_laid_aside` |
 | `kubernetesSnippets` | 9 | missing | snippets filled from a row | snippets know nothing of a cluster |
 | `kubernetesTemplate` | 8 | missing | a new Deployment from a template | New is there, greyed |
 | `kubernetesSecretTemplate` | 9 | missing | a new Secret from a template | New is there, greyed |

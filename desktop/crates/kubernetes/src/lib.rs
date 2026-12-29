@@ -31,6 +31,7 @@ mod keys;
 mod kubectl;
 mod leading;
 mod list;
+mod lists;
 mod manifest;
 mod mending;
 mod namespaces;

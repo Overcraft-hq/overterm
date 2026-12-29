@@ -16,6 +16,7 @@ use overterm_kube_rows::shown::{Layout, Layouts};
 use overterm_platform::{Folder, Platform, kept};
 use overterm_resource_list::Detail;
 use overterm_window::{forget_look, keep_look, look};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -297,6 +298,37 @@ pub fn keep_forward_sets(platform: &Platform, all: &Sets, sets_aside: bool) -> s
     });
     let all = KeptSets { version: FORWARDS_VERSION, sets: sets.collect() };
     kept::write(&file, &serde_json::to_vec_pretty(&all)?)
+}
+
+/// A list of what a person keeps, by its file's name in the same folder.
+pub const FILTERS: &str = "filters.json";
+pub const IGNORED: &str = "health-ignores.json";
+
+fn list_file(folder: &Path, name: &str) -> PathBuf {
+    folder.join("Kubernetes").join(name)
+}
+
+/// Blocks. One that is there and can't be read isn't as none.
+pub fn list<T: DeserializeOwned>(platform: &Platform, name: &str) -> Result<Vec<T>, String> {
+    let file = list_file(platform.folders().path(Folder::Support), name);
+    match kept::read(&file, LONGEST).map_err(|it| it.to_string())? {
+        Some(bytes) => serde_json::from_slice(&bytes).map_err(|it| it.to_string()),
+        None => Ok(Vec::new()),
+    }
+}
+
+/// Blocks. `sets_aside`: as for [`keep_bindings`].
+pub fn keep_list<T: Serialize>(
+    platform: &Platform,
+    name: &str,
+    all: &[T],
+    sets_aside: bool,
+) -> std::io::Result<()> {
+    let file = list_file(&platform.folders().make(Folder::Support)?, name);
+    if sets_aside {
+        kept::set_aside(&file, wall() / 1_000)?;
+    }
+    kept::write(&file, &serde_json::to_vec_pretty(all)?)
 }
 
 #[cfg(test)]

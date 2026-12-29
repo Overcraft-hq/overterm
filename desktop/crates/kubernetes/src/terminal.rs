@@ -394,6 +394,15 @@ impl Page {
                     cx.notify();
                 }
             }
+            Prompt::Filter(filter) => {
+                let filter = std::mem::take(filter);
+                if self.save_filter(&typed, &filter, cx) {
+                    self.close_over(window, cx);
+                } else if let Some(Over::Asks { asks, why, .. }) = &mut self.over {
+                    (*asks, *why) = (Prompt::Filter(filter), Some("It needs a name.".into()));
+                    cx.notify();
+                }
+            }
             Prompt::Namespace => match is_namespace(&typed) {
                 true => {
                     self.close_over(window, cx);
@@ -580,6 +589,7 @@ impl Prompt {
             Self::Image(entry, _) => format!("Debug {}", spoken(&entry.place)),
             Self::Namespace => "New Namespace".into(),
             Self::Folder => "Go to Folder".into(),
+            Self::Filter(_) => "Save This Filter".into(),
         }
     }
 
@@ -591,6 +601,7 @@ impl Prompt {
             Self::Image(_, None) => "The image of a container that joins the pod".into(),
             Self::Namespace => "Its name".into(),
             Self::Folder => "A path in the container".into(),
+            Self::Filter(filter) => format!("A name for {filter}, with its list and namespaces"),
         }
     }
 }

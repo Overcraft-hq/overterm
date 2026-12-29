@@ -4279,6 +4279,10 @@ cluster, kind and namespaces it looks at.
   the list of a kind over all of them. Read one after the other every 30 s, the first 500 of each
   list, only while they show and by ways nothing else needs: none is closed for them and nobody
   is asked to sign in. Nothing is done from there; a row opens in its own context.
+- **A filter is kept by a name, and a finding is ignored**: the filter with its list, namespaces
+  and context, a finding of the health checks on its object or in its whole namespace. Both are
+  in Overterm's folder in the shipped app's files (`filters.json`, `health-ignores.json`), one
+  that can't be read is laid aside, and how many findings are ignored is always said.
 - **What is checked out is followed until it has got there**: beside each that deploys the
   checkout's manifests and hasn't applied its commit, Follow until `<commit>` asks for that
   object alone every ten seconds, for half an hour (`lands`, `follows`). The tab it began in is

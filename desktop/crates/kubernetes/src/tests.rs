@@ -49,6 +49,7 @@ mod gitops;
 mod glance;
 mod helm;
 mod leading;
+mod lists;
 mod manifest;
 mod metrics;
 mod moved;

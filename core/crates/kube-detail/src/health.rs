@@ -20,6 +20,7 @@ use crate::tree::Root;
 use crate::tree::reads::{Reads, What};
 use crate::tree::uses::{backends, has_port};
 
+pub mod ignored;
 pub mod report;
 mod slim;
 
@@ -93,6 +94,11 @@ impl Check {
             Self::SyncFailed => ("K602", Error, "Argo CD: failed"),
             Self::Drifted => ("K603", Warning, "Argo CD: drifted or stuck"),
         }
+    }
+
+    /// That of a code.
+    pub fn of(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|it| it.code() == code)
     }
 
     /// `K101`.

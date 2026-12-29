@@ -18,6 +18,7 @@ use super::Tab;
 use super::view::caption;
 use crate::clusters::wall;
 use crate::page::Page;
+use crate::view::chip;
 
 /// So many pods are drawn; the list has them all.
 const PODS: usize = 50;
@@ -406,7 +407,16 @@ impl Page {
         let facts: Vec<_> = facts.map(|(at, it)| self.item(format!("fact {at}"), it, cx)).collect();
         let facts = (!facts.is_empty())
             .then(|| div().flex_none().flex().flex_col().gap(px(5.0)).children(facts));
-        let health = (!findings.is_empty()).then(|| {
+        let (findings, hidden) = self.findings_shown(findings, cx);
+        let ignored = (!hidden.is_empty()).then(|| {
+            let words = format!("{} ignored", hidden.len());
+            let ignored = chip("ignored", words, theme).debug_selector(|| "ignored".into());
+            ignored.on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
+                let entries = this.ignored_menu(&hidden, cx);
+                this.open_menu(entries, event.position(), cx);
+            }))
+        });
+        let health = (!findings.is_empty() || ignored.is_some()).then(|| {
             let lines = findings.iter().enumerate();
             let lines = lines.map(|(at, it)| {
                 let (id, fixed) = (at.to_string(), it.clone());
@@ -414,10 +424,17 @@ impl Page {
                     let does = cx.listener(move |this, _, _, cx| this.fix_in_checkout(&fixed, cx));
                     crate::mending::fixes(&id, &top, theme, does)
                 });
-                crate::health::finding(id, it, None, fixes, theme)
+                let finding = it.clone();
+                let ignores = cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
+                    let entries = this.ignore_menu(&finding);
+                    this.open_menu(entries, event.position(), cx);
+                });
+                crate::health::finding(id, it, None, fixes, Box::new(ignores), theme)
             });
             let all = div().flex_none().flex().flex_col().gap(px(5.0));
-            all.child(caption("Health checks", theme)).children(lines)
+            let title = div().flex().items_center().gap(px(8.0));
+            let title = title.child(caption("Health checks", theme)).children(ignored);
+            all.child(title).children(lines)
         });
         let tree = has_tree.then(|| self.tree(tree.as_ref(), cx));
         let usage = self.usage_drawn(cx).or_else(|| self.volume_drawn(cx));
