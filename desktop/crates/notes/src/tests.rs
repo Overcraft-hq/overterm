@@ -2,6 +2,7 @@
 //! of the person's is looked for, read or written.
 
 mod agents;
+mod keeping;
 mod lines;
 mod page;
 mod panel;

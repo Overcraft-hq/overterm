@@ -6,6 +6,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, WeakEntity, WindowId};
+use overterm_git::program::Git;
 use overterm_net::Net;
 use overterm_notes::obsidian;
 use overterm_notes::undo::Kept;
@@ -25,6 +26,8 @@ pub type Chooses = Rc<dyn Fn(&Path, &mut App)>;
 pub struct Ground {
     pub platform: Platform,
     pub chooses: Chooses,
+    /// Asked which branch a tab is on; none where there is no git.
+    pub git: Option<Git>,
 }
 
 /// What Settings ▸ Notes says.
@@ -38,6 +41,8 @@ pub struct Wishes {
     pub keeps: bool,
     /// `notes.remoteImages`.
     pub loads: bool,
+    /// `notes.branchTemplate`.
+    pub branch_template: String,
 }
 
 /// A window's panel is to show a tag's notes.
@@ -51,6 +56,7 @@ impl EventEmitter<TagAsked> for Notes {}
 pub struct Notes {
     pub(crate) platform: Platform,
     chooses: Chooses,
+    pub(crate) git: Option<Git>,
     pub(crate) wishes: Wishes,
     vault: Option<Entity<Book>>,
     /// Gone with the last panel that shows them.
@@ -61,9 +67,9 @@ pub struct Notes {
 
 impl Notes {
     pub fn new(ground: Ground, cx: &mut App) -> Entity<Self> {
-        let Ground { platform, chooses } = ground;
+        let Ground { platform, chooses, git } = ground;
         let (wishes, vault, docs) = (Wishes::default(), None, Vec::new());
-        cx.new(|_| Self { platform, chooses, wishes, vault, docs, net: None })
+        cx.new(|_| Self { platform, chooses, git, wishes, vault, docs, net: None })
     }
 
     pub fn set(&mut self, wishes: Wishes, cx: &mut Context<Self>) {

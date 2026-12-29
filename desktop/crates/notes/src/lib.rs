@@ -18,6 +18,9 @@
 //! | `agents` | what agents may ask of the vault, for the bridge |
 //! | `verbs` | what is done to a note: made, renamed, moved, put in the trash, ticked |
 //! | `sheet` | a name asked for over the window |
+//! | `quick` | the field a quick line is typed in |
+//! | `keeping` | what is put into a note from elsewhere in the window; a tab's branch note |
+//! | `checkout` | which branch a folder is on |
 //!
 //! **The vault is Obsidian's.** `.obsidian/` is read and never written, nothing
 //! of Overterm's is kept in the vault, and every write is the core's
@@ -26,9 +29,12 @@
 
 mod agents;
 mod book;
+mod checkout;
 mod hub;
+mod keeping;
 mod lower;
 mod panel;
+mod quick;
 mod reader;
 mod remote;
 mod render;

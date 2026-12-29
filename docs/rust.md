@@ -3286,6 +3286,14 @@ temporary folder. No test and no measurement opens a person's vault.
   reading view beside its text, with the key and the strip a preview has
   (`document.rs` in the app). A task ticked there is an edit of the editor's
   text, to be saved and undone there.
+- **What comes from elsewhere goes into the person's own vault** (`keeping.rs`),
+  whatever the panel shows, and also while it isn't on screen: a quick line under
+  its time and checkout in today's note, or in the note of the branch that the tab
+  in front is on. A note that is open is edited in its editor (`ChangesOpen`, the
+  app's), and any other written with its text kept, like a tick; it isn't opened
+  for that. Note for This Branch makes it, by `notes.branchTemplate`, and opens
+  it. Which branch it is, git is asked at the press (`checkout.rs`), as for the
+  agents' tool, so both name the same note.
 - **The reading view is a page of the app's own** (`Reader`): `Resources/notes`,
   as the Swift app shows it, in the system's web view. The page loads one scheme,
   `overterm-note:`, which `serve.rs` answers with the app's files, held in the
@@ -3315,8 +3323,8 @@ note, an embed, a diagram, a formula and a picture, runs nothing that the note
 brings, and says what is pressed.
 
 Not here yet: Live Preview, the graph, canvases, drawings (a drawing that is
-embedded too) and `notes_draw`, a `.base` file's own page, a branch's note made
-from its tab, Quick Note, a terminal's output into today's note, asking an agent
+embedded too) and `notes_draw`, a `.base` file's own page, a terminal's output
+into today's note, asking an agent
 about a note, a note's history, printing and finding in the reading view.
 
 ## A cluster's lists

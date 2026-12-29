@@ -13,7 +13,10 @@ use gpui::{
     AnyView, App, Context, Entity, FocusHandle, Render, SharedString, Task, TestAppContext,
     VisualTestContext, Window, div, prelude::*, px, size,
 };
+use overterm_git::program::Git;
 use overterm_platform::Platform;
+use overterm_platform::process::Processes;
+use overterm_platform::process::warden::Guard;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
 
@@ -156,7 +159,12 @@ pub struct Stage {
 }
 
 pub fn wishes(vault: &Path) -> Wishes {
-    Wishes { is_on: true, vault: vault.to_string_lossy().into_owned(), keeps: true, loads: false }
+    Wishes {
+        is_on: true,
+        vault: vault.to_string_lossy().into_owned(),
+        keeps: true,
+        ..Wishes::default()
+    }
 }
 
 /// A window whose panel shows no vault yet, beside a folder with these files.
@@ -169,13 +177,15 @@ pub fn unchosen(cx: &mut TestAppContext, files: &[(&str, &str)]) -> Stage {
         put(folder.path(), path, text);
     }
     let platform = Platform::isolated(APP).unwrap();
+    let processes = Processes::new(Guard::Nobody).unwrap();
     let chosen = Rc::new(RefCell::new(Vec::new()));
     let hub = cx.update(|cx| {
         let chosen = chosen.clone();
         let chooses = Rc::new(move |root: &Path, _: &mut App| {
             chosen.borrow_mut().push(root.to_owned());
         });
-        let hub = Notes::new(Ground { platform, chooses }, cx);
+        let git = Git::new(&processes, &platform.environment());
+        let hub = Notes::new(Ground { platform, chooses, git }, cx);
         hub.update(cx, |it, cx| it.set(Wishes { is_on: true, ..Wishes::default() }, cx));
         hub
     });

@@ -126,7 +126,7 @@ impl Shown {
         Some(move || known.unwrap_or_else(|| Arc::new(Vault::new(root))))
     }
 
-    fn fail(&mut self, why: impl ToString, cx: &mut Context<Self>) {
+    pub(crate) fn fail(&mut self, why: impl ToString, cx: &mut Context<Self>) {
         self.failed = Some(why.to_string());
         cx.notify();
     }
@@ -145,7 +145,7 @@ impl Shown {
         self.open_file(file, window, cx);
     }
 
-    fn open_file(&self, file: PathBuf, window: &Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_file(&self, file: PathBuf, window: &Window, cx: &mut Context<Self>) {
         self.ask(window, cx, move |it, window, cx| {
             it.open_file(&file, window, cx);
         });
@@ -910,7 +910,7 @@ impl Shown {
 
     /// Where a changed note's text from before goes; none when the person wants
     /// none kept.
-    fn kept(&self, cx: &App) -> Option<Kept> {
+    pub(crate) fn kept(&self, cx: &App) -> Option<Kept> {
         let hub = self.hub.read(cx);
         hub.wishes.keeps.then(|| hub.kept())
     }
