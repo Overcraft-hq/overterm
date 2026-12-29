@@ -75,8 +75,8 @@ pub enum Isolation {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Held {
-    /// The sandbox that he chose with the agent's mode keeps it from writing, and from
-    /// reading nothing.
+    /// The sandbox that he chose with the agent's mode, or the one that there is on this
+    /// system, keeps it from writing, and from reading nothing.
     pub reads_credentials: bool,
     pub has_ports: bool,
 }
@@ -208,7 +208,8 @@ pub(crate) fn of(
     let is_read_only = agent == Agent::Codex && has_pair(mode, READ_ONLY);
     // A sandbox that only reads has no network either.
     let has_ports = asked.walls.has_ports && !is_read_only;
-    Ok(Held { reads_credentials: is_read_only, has_ports })
+    let reads_credentials = is_read_only || !reads_are_held(asked.system);
+    Ok(Held { reads_credentials, has_ports })
 }
 
 /// What Linux hasn't got for the sandbox of `agent`. Codex brings bubblewrap with it.
@@ -318,15 +319,23 @@ pub(crate) fn codex_mode<'a>(mode: &[&'a str]) -> (Vec<&'a str>, bool) {
     (left, true)
 }
 
+/// Whether Codex's sandbox there keeps its commands from reading a file.
+fn reads_are_held(system: System) -> bool {
+    system != System::Windows
+}
+
 /// The name of Overterm's profile, in the words of one start alone.
 pub const PROFILE: &str = "overterm";
 
 /// Codex's settings that hold its commands behind `walls`, for a `-c` each: a profile
 /// that begins as Codex's own for a workspace.
 ///
+/// On Windows it is Codex's `unelevated` sandbox, which needs no administrator. It keeps
+/// commands from writing and not from reading, so nothing is said to be denied there.
+///
 /// What git needs of the shared folder is written, but not what git runs or believes:
 /// `config`, `hooks` and `info`.
-pub fn codex(walls: &Walls<'_>) -> Vec<String> {
+pub fn codex(walls: &Walls<'_>, system: System) -> Vec<String> {
     let mut files: Vec<(String, &str)> = Vec::new();
     if let Some(git) = walls.repository {
         files.push((git.shared.into(), "write"));
@@ -335,11 +344,17 @@ pub fn codex(walls: &Walls<'_>) -> Vec<String> {
         let kept = ["config", "hooks", "info"];
         files.extend(kept.map(|it| (format!("{}{line}{it}", git.shared), "read")));
     }
-    files.extend(walls.credentials.iter().chain(walls.others).map(|it| (it.clone(), "deny")));
+    if reads_are_held(system) {
+        let denied = walls.credentials.iter().chain(walls.others);
+        files.extend(denied.map(|it| (it.clone(), "deny")));
+    }
     // A string of JSON's is one of TOML's.
     let files = files.iter().map(|(path, may)| format!("{}={}", json!(path), json!(may)));
     let files = files.collect::<Vec<_>>().join(",");
     let mut settings = vec![format!("permissions.{PROFILE}.extends=\":workspace\"")];
+    if system == System::Windows {
+        settings.push("windows.sandbox=\"unelevated\"".into());
+    }
     if !files.is_empty() {
         settings.push(format!("permissions.{PROFILE}.filesystem={{{files}}}"));
     }
@@ -421,6 +436,20 @@ mod tests {
         // Where nobody is asked, no command goes on outside.
         let settings: Value = serde_json::from_str(&claude(&walls, None, "KEY", true).1).unwrap();
         assert_eq!(settings["sandbox"]["allowUnsandboxedCommands"], false);
+    }
+
+    /// What Codex will be given on Windows, once it was seen to hold there.
+    #[test]
+    fn codex_on_windows_has_the_sandbox_without_an_administrator() {
+        let keys = [r"C:\Users\a\.ssh".to_owned()];
+        let repository = Some(Repository { shared: r"C:\r\shop\.git", own: None });
+        let walls = Walls { repository, credentials: &keys, others: &[], has_ports: false };
+        let settings = codex(&walls, System::Windows);
+        assert!(settings.contains(&"windows.sandbox=\"unelevated\"".to_owned()), "{settings:?}");
+        assert!(!settings.iter().any(|it| it.contains("deny")), "it would hold no reading");
+        let elsewhere = codex(&walls, System::Linux);
+        assert!(!elsewhere.iter().any(|it| it.contains("unelevated")));
+        assert!(elsewhere.iter().any(|it| it.contains("deny")));
     }
 
     #[test]

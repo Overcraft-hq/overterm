@@ -106,7 +106,7 @@ fn some_are_refused_before_anything_is_read() {
         assert!(matches!(answer, Answer::Refused(Refusal::System) | ENDED), "{pid}: {answer:?}");
     }
     computer.asked("process");
-    for pid in [APP, std::process::id()] {
+    for pid in [APP, crate::made::OWN] {
         let answer = signals.send(Signal::Kill, &Aim::new(Id::new(pid, 1), None));
         assert_eq!(answer, Answer::Refused(Refusal::Overterm));
     }

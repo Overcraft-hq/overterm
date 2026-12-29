@@ -209,10 +209,11 @@ fn the_real_codex_holds_its_commands() {
     let (keys, others) = ([path("home/.ssh")], [path("web")]);
     let repository = Some(Repository { shared: &shared, own: Some(&own) });
     let walls = Walls { repository, credentials: &keys, others: &others, has_ports: true };
+    let system = if cfg!(target_os = "macos") { System::Mac } else { System::Linux };
     let held = |script: &str| {
         let mut command = Command::new(&program);
         command.args(["sandbox", "--permission-profile", PROFILE]);
-        for setting in codex(&walls) {
+        for setting in codex(&walls, system) {
             command.args(["-c", &setting]);
         }
         run(command.args(["--", "/bin/sh", "-c", script]), "api")

@@ -148,8 +148,13 @@ impl Started {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Stands {
-    Going { is_long: bool },
+    Going {
+        is_long: bool,
+    },
     Runs(Holds),
+    /// The shell has its terminal again: it was stopped there, or has ended. Nothing is said
+    /// of it, since another may be started there by hand.
+    Aside(Holds),
     Not(Why),
 }
 
@@ -461,7 +466,7 @@ impl Agents {
     /// since. Until then its shell isn't ready, or the person hasn't said what to do.
     pub fn is_started(&self, pane: &Entity<TerminalPane>) -> bool {
         let started = self.started.get(&pane.entity_id());
-        started.is_none_or(|it| matches!(it.stands, Stands::Runs(_)))
+        started.is_none_or(|it| matches!(it.stands, Stands::Runs(_) | Stands::Aside(_)))
     }
 
     /// Why each agent can't be isolated on this computer, before one is asked for. Not for
@@ -633,6 +638,10 @@ impl Agents {
             return;
         };
         let id = pane.entity_id();
+        // Another command's end: that one is followed by itself.
+        if self.started.get(&id).is_some_and(|it| matches!(it.stands, Stands::Aside(_))) {
+            return;
+        }
         self.tells(id, None);
         let wanted = self.started.get(&id).map(|it| &it.wanted.conversation);
         let goes_on = wanted.is_some_and(|it| *it != Conversation::New);
@@ -643,12 +652,29 @@ impl Agents {
         {
             self.running.remove(&id);
             self.stands(&pane.downgrade(), Stands::Not(Why::Ended(code)), cx);
-        } else if self.started.remove(&id).is_some() {
+        } else if self.started.contains_key(&id) {
             // The shell knows it for certain, and a look at a busy computer may not. One that
             // was only stopped is found again by the next.
             self.running.remove(&id);
+            let following = self.follows_aside(pane, cx);
+            if let Some(started) = self.started.get_mut(&id)
+                && let Stands::Runs(holds) = &started.stands
+            {
+                started.stands = Stands::Aside(holds.clone());
+                started._going = Some(following);
+            }
             redraw(cx);
         }
+    }
+
+    /// The agent of a pane was only stopped, and has its terminal again.
+    pub(super) fn is_back(&mut self, pane: EntityId) {
+        let Some(started) = self.started.get_mut(&pane) else { return };
+        let Stands::Aside(holds) = &started.stands else { return };
+        let holds = holds.clone();
+        let told = holds.isolation.told();
+        started.stands = Stands::Runs(holds);
+        self.tells(pane, told);
     }
 
     /// What the bar of a pane says of the agent that is started in it.
@@ -657,7 +683,7 @@ impl Agents {
         let agent = started.wanted.agent;
         let product = agent.product();
         let word = match &started.stands {
-            Stands::Going { is_long: false } => return Vec::new(),
+            Stands::Going { is_long: false } | Stands::Aside(_) => return Vec::new(),
             Stands::Going { is_long: true } => Word {
                 word: format!("Starting {product}…").into(),
                 says: "As soon as the shell waits for a line.".into(),
@@ -883,7 +909,7 @@ async fn within<T: Unpin + 'static>(mut task: Task<T>, limit: Instant, cx: &Asyn
 }
 
 /// The bars say something else.
-fn redraw(cx: &mut App) {
+pub(super) fn redraw(cx: &mut App) {
     // Not yet: it may be asked from a window at work.
     cx.defer(|cx| {
         for window in windows(cx) {

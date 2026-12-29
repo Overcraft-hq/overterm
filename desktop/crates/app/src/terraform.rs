@@ -19,6 +19,7 @@ mod around;
 mod follows;
 pub mod known;
 mod losses;
+mod reviewed;
 mod writes;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -45,6 +46,7 @@ use crate::settings::{Changed, Settings};
 pub use around::Beside;
 use follows::Follows;
 pub use losses::register as asks_before_a_close;
+pub use reviewed::InReview;
 use writes::Writes;
 
 /// What the repository brings of the programs there. It waits for git.

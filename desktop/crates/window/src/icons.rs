@@ -126,6 +126,10 @@ impl Icon {
     pub const CHANGES: Self = Self(line!(
         "<path d='M12 4.5v7M8.5 8h7M8.5 16.5h7'/><rect x='4' y='3' width='16' height='18' rx='2.5'/>"
     ));
+    /// A pull request: a branch's commits going into another.
+    pub const PULL_REQUEST: Self = Self(line!(
+        "<circle cx='6.5' cy='5.5' r='2.2'/><circle cx='6.5' cy='18.5' r='2.2'/><circle cx='17.5' cy='18.5' r='2.2'/><path d='M6.5 7.7v8.6M17.5 16.3V9.5a3 3 0 0 0-3-3H11M13 4l-2.5 2.5L13 9'/>"
+    ));
     /// Where the groups are that were put away.
     pub const SHELF: Self = Self(line!(
         "<path d='M3.5 5h17v4h-17zM5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9M10 12.5h4'/>"

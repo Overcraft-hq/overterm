@@ -5220,9 +5220,11 @@ dependencies = [
  "overterm-masking",
  "overterm-menu-bar",
  "overterm-notify",
+ "overterm-overgit",
  "overterm-palette-view",
  "overterm-platform",
  "overterm-preview",
+ "overterm-pullrequests",
  "overterm-review",
  "overterm-runnables",
  "overterm-settings",
@@ -5361,6 +5363,7 @@ dependencies = [
  "gpui",
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
+ "overterm-agents",
  "overterm-answers",
  "overterm-field",
  "overterm-files",
@@ -6352,6 +6355,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-overgit"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "overterm-field",
+ "overterm-git",
+ "overterm-github",
+ "overterm-layout",
+ "overterm-platform",
+ "overterm-window",
+]
+
+[[package]]
 name = "overterm-pages"
 version = "0.0.0"
 dependencies = [
@@ -6461,6 +6480,21 @@ dependencies = [
  "rayon",
  "tempfile",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-pullrequests"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "overterm-field",
+ "overterm-git",
+ "overterm-github",
+ "overterm-platform",
+ "overterm-window",
 ]
 
 [[package]]
@@ -6761,6 +6795,7 @@ dependencies = [
  "overterm-field",
  "overterm-fonts",
  "overterm-git",
+ "overterm-github",
  "overterm-layout",
  "overterm-platform",
  "overterm-resource-list",

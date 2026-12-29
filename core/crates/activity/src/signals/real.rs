@@ -21,6 +21,15 @@ fn ended_by(own: &mut Own) -> Option<i32> {
 
 const SENT: Answer = Answer::Sent { pinned: true };
 
+/// Whatever the app's number is said to be. Going on is what harms nobody.
+#[test]
+fn this_process_is_never_sent_anything() {
+    let own = here().process(std::process::id()).unwrap().id;
+    let answer =
+        Signals::here(0, Started::default, true).send(Signal::Continue, &Aim::new(own, None));
+    assert_eq!(answer, Answer::Refused(Refusal::Overterm));
+}
+
 #[test]
 fn a_child_is_stopped_goes_on_and_ends() {
     let (system, signals) = (here(), signals());

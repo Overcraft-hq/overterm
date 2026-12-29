@@ -55,7 +55,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Option<gpui::Entity<overterm_terminal::TerminalPane>> {
         let folder = folder.or_else(|| self.directory().map(ToOwned::to_owned));
-        self.open_agent_tab(agent, folder, self.tabs.selected_id(), window, cx);
+        self.open_agent_tab((agent, false), folder, self.tabs.selected_id(), window, cx);
         self.front_terminal().cloned()
     }
 

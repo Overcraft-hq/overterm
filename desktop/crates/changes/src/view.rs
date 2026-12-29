@@ -168,6 +168,235 @@ impl ChangesPane {
         )
     }
 
+    /// Push, where the branch has commits its upstream hasn't — or has none.
+    fn push_line(&self, cx: &Context<Self>) -> Option<Div> {
+        let words = self.push_words()?;
+        let theme = &self.theme;
+        let push_ = push(if self.pushing { "Pushing…" } else { "Push" }, false, theme)
+            .debug_selector(|| "Push".into())
+            .tooltip(tip("Push the branch; the first time, it gets an upstream", theme))
+            .on_click(cx.listener(|this, _, window, cx| this.push(window, cx)));
+        Some(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(6.0))
+                .px(px(10.0))
+                .pt(px(6.0))
+                .child(icon(Icon::UP, px(11.0), theme.text2))
+                .child(self.small().flex_1().min_w_0().truncate().child(words))
+                .child(push_),
+        )
+    }
+
+    /// The operation that stopped, each file still in conflict and what is
+    /// done with it: Take Ours, Take Theirs, Mark Resolved, Open.
+    fn conflicts(&self, cx: &Context<Self>) -> Option<Div> {
+        if self.shown_scope() != Scope::Uncommitted {
+            return None;
+        }
+        let read = self.read.as_ref()?.as_ref().ok()?;
+        let progress = read.conflicts.as_ref()?;
+        let theme = self.theme;
+        let operation = progress.operation;
+        let title = match operation {
+            Some(it) => format!("{} · {}", it.title(), progress.counter()),
+            None => format!("Conflicts · {}", progress.counter()),
+        };
+        let mut head = div().flex().items_center().gap(px(6.0)).child(
+            div()
+                .debug_selector(|| "the conflicts".into())
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(theme.orange_text)
+                .child(title),
+        );
+        if !progress.unresolved.is_empty() {
+            head = head.child(
+                push("Ask an Agent", false, &theme)
+                    .debug_selector(|| "Ask an Agent about the conflicts".into())
+                    .tooltip(tip("Hand the files to an agent; the continue stays yours", &theme))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.ask_agent_about_conflicts(window, cx)
+                    })),
+            );
+        }
+        if operation.is_some() {
+            head = head
+                .child(
+                    push("Abort", false, &theme).debug_selector(|| "Abort".into()).on_click(
+                        cx.listener(|this, _, window, cx| this.abort_operation(window, cx)),
+                    ),
+                )
+                .child(
+                    push("Continue", true, &theme)
+                        .debug_selector(|| "Continue".into())
+                        .when(!progress.unresolved.is_empty(), |it| it.opacity(0.5))
+                        .on_click(cx.listener(|this, _, _, cx| this.continue_operation(cx))),
+                );
+        }
+        let titles = operation
+            .unwrap_or(overterm_git::state::InProgress::Merge)
+            .side_titles(read.branch.as_deref());
+        let shown = 12;
+        let rows = progress.unresolved.iter().take(shown).enumerate().map(|(at, file)| {
+            let conflict = overterm_git::conflict::MergeConflict::of(file);
+            let ours = overterm_git::conflict::MergeConflict::take_title(
+                overterm_git::conflict::Side::Ours,
+                conflict.as_ref(),
+                (&titles.0, &titles.1),
+            );
+            let theirs = overterm_git::conflict::MergeConflict::take_title(
+                overterm_git::conflict::Side::Theirs,
+                conflict.as_ref(),
+                (&titles.0, &titles.1),
+            );
+            let small = |id: &'static str, words: &'static str, says: String| {
+                div()
+                    .id((id, at))
+                    .flex_none()
+                    .px(px(5.0))
+                    .rounded(px(4.0))
+                    .border_1()
+                    .border_color(theme.menu_edge)
+                    .text_size(px(10.0))
+                    .cursor_pointer()
+                    .hover(move |it| it.bg(theme.row_hovered))
+                    .tooltip(tip(says, &theme))
+                    .child(words)
+            };
+            let (a, b, c, d) =
+                (file.path.clone(), file.path.clone(), file.path.clone(), file.path.clone());
+            div()
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .h(px(HIGH))
+                .child(div().flex_none().text_color(color(tones::FAILED)).child("!"))
+                .child(
+                    div()
+                        .debug_selector({
+                            let path = file.path.clone();
+                            move || format!("conflict {path}")
+                        })
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .child(file.path.clone()),
+                )
+                .child(
+                    self.small().flex_none().text_color(theme.text3).child(progress.detail(file)),
+                )
+                .child(small("ours", "Ours", ours).on_click(cx.listener(
+                    move |this, _, window, cx| {
+                        this.take_side(&a, overterm_git::conflict::Side::Ours, window, cx);
+                    },
+                )))
+                .child(small("theirs", "Theirs", theirs).on_click(cx.listener(
+                    move |this, _, window, cx| {
+                        this.take_side(&b, overterm_git::conflict::Side::Theirs, window, cx);
+                    },
+                )))
+                .child(
+                    small("resolved", "Resolved", "Mark it resolved as it stands (git add)".into())
+                        .debug_selector({
+                            let path = file.path.clone();
+                            move || format!("resolved {path}")
+                        })
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.mark_resolved(&c, window, cx)
+                        })),
+                )
+                .child(small("open", "Open", "Open it in the editor".into()).on_click(
+                    cx.listener(move |this, _, window, cx| this.open_file(&d, window, cx)),
+                ))
+        });
+        let more = progress.unresolved.len().checked_sub(shown).filter(|it| *it > 0);
+        Some(
+            div()
+                .flex()
+                .flex_none()
+                .flex_col()
+                .gap(px(2.0))
+                .mx(px(8.0))
+                .mt(px(6.0))
+                .px(px(8.0))
+                .py(px(6.0))
+                .rounded(px(6.0))
+                .bg(theme.orange_text.opacity(0.08))
+                .child(head)
+                .children(rows)
+                .children(more.map(|it| self.small().child(format!("and {it} more in the list")))),
+        )
+    }
+
+    /// Branch: the commits since it left its base, folded under their count.
+    fn commits(&self, cx: &Context<Self>) -> Option<Div> {
+        if self.shown_scope() != Scope::Branch {
+            return None;
+        }
+        let read = self.read.as_ref()?.as_ref().ok()?;
+        if read.commits.is_empty() {
+            return None;
+        }
+        let theme = self.theme;
+        let open = self.commits_open;
+        let count = crate::scope::commit_count(read.commits.len(), read.more_commits);
+        let head = div()
+            .id("the branch's commits")
+            .debug_selector(|| "the branch's commits".into())
+            .role(Role::Button)
+            .aria_expanded(open)
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .cursor_pointer()
+            .child(icon(if open { Icon::DOWN } else { Icon::MORE }, px(10.0), theme.text3))
+            .child(self.small().child(count))
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_commits(cx)));
+        let rows = open.then(|| {
+            div().id("commits").max_h(px(180.0)).overflow_y_scroll().flex().flex_col().children(
+                read.commits.iter().map(|commit| {
+                    let says = match commit.body.trim() {
+                        "" => commit.subject.clone(),
+                        body => format!("{}\n\n{body}", commit.subject),
+                    };
+                    div()
+                        .id(SharedString::from(format!("commit {}", commit.short)))
+                        .debug_selector({
+                            let short = commit.short.clone();
+                            move || format!("commit {short}")
+                        })
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .h(px(HIGH))
+                        .tooltip(tip(says, &theme))
+                        .child(
+                            div()
+                                .flex_none()
+                                .font_family("monospace")
+                                .text_color(theme.text3)
+                                .child(commit.short.clone()),
+                        )
+                        .child(div().flex_1().min_w_0().truncate().child(commit.subject.clone()))
+                        .child(
+                            self.small()
+                                .flex_none()
+                                .text_color(theme.text3)
+                                .child(commit.date.clone()),
+                        )
+                }),
+            )
+        });
+        Some(
+            div().flex().flex_none().flex_col().px(px(12.0)).pt(px(6.0)).child(head).children(rows),
+        )
+    }
+
     /// The message, Amend, and the button.
     fn composer(&self, cx: &Context<Self>) -> Option<Div> {
         if !self.composing {
@@ -581,6 +810,9 @@ impl Render for ChangesPane {
             .font_weight(FontWeight::NORMAL)
             .child(self.header(cx))
             .child(self.switch(cx))
+            .children(self.push_line(cx))
+            .children(self.conflicts(cx))
+            .children(self.commits(cx))
             .children(note)
             .children(self.verbs(cx))
             .children(self.composer(cx))
