@@ -422,15 +422,17 @@ impl ApplyRun {
         let deadline = Instant::now() + BEGINS;
         let outcome = self.0.kept.outcome();
         while self.launcher_runs() {
-            match Began::read(&outcome) {
+            let has_ended = match Began::read(&outcome) {
                 // Behind a script there may be another, which is written down in its place.
-                Ok(Began::As(terraform))
-                    if !terraform.is_running() && Instant::now() < deadline =>
-                {
-                    thread::sleep(Duration::from_millis(10));
-                }
-                _ => return false,
+                Ok(Began::As(terraform)) => !terraform.is_running(),
+                // Not begun yet, or the outcome is there: that is written down first.
+                Ok(Began::No) => Outcome::read(&outcome).is_ok_and(|it| it.is_some()),
+                Ok(Began::Starting) | Err(_) => false,
+            };
+            if !has_ended || Instant::now() > deadline {
+                return false;
             }
+            thread::sleep(Duration::from_millis(10));
         }
         // What nobody has heard of yet may be about to begin behind a script.
         let has_begun = self.read(|now| !now.progress.rows.is_empty());
