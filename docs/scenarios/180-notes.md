@@ -1,6 +1,6 @@
 # Notes — the Swift scenarios' checks
 
-Issue-tracker #180 (Ali). 2 scenarios, 251 checks. How to read and change this file: [README](README.md).
+Issue-tracker #180 (Ali). 2 scenarios, 251 checks. What of the Swift app is here, part by part: [180-notes-parts.md](180-notes-parts.md). How to read and change this file: [README](README.md).
 
 Sorted: kept 165 · kept (window) 0 · unit 85 · unit, to write 0 · dropped 1
 
