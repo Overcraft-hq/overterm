@@ -6,6 +6,7 @@
 use gpui::{
     AnyElement, AppContext as _, ClickEvent, Context, FontWeight, Window, div, prelude::*, px,
 };
+use overterm_api::example::Example;
 use overterm_api::response::{StreamEvent, format, format_duration, format_size, status_text};
 use overterm_api_script::history::{self, Entry as Sent};
 use overterm_editor::{EditorPane, Look, Options};
@@ -156,7 +157,7 @@ impl RequestView {
 
     pub fn more_entries(&self, cx: &Context<Self>) -> Vec<Entry> {
         let view = cx.weak_entity();
-        let (one, two) = (view.clone(), view);
+        let (one, two, three) = (view.clone(), view.clone(), view);
         vec![
             Entry::Item(MenuItem::new("Copy as cURL", move |_, cx| {
                 let _ = one.update(cx, |it, cx| it.copy_curl(cx));
@@ -164,7 +165,80 @@ impl RequestView {
             Entry::Item(MenuItem::new("Prettify Body", move |window, cx| {
                 let _ = two.update(cx, |it, cx| it.prettify(window, cx));
             })),
+            Entry::Item(
+                MenuItem::new("Save Response as Example…", move |window, cx| {
+                    let _ = three.update(cx, |it, cx| it.save_example(window, cx));
+                })
+                .enabled(self.can_save_example(cx)),
+            ),
         ]
+    }
+
+    /// Whether the latest response can be saved as an example.
+    pub fn can_save_example(&self, cx: &gpui::App) -> bool {
+        self.kind == crate::form::Kind::Request
+            && !self.file.is_grpc()
+            && !self.file.is_websocket()
+            && self.hub.read(cx).results.get(&self.path).is_some_and(|it| it.response.is_some())
+    }
+
+    /// The latest response as Bruno's example block (Swift's
+    /// `saveResponseAsExample`): what it writes shown and asked, then the
+    /// block added to the editor's text — every other byte of the file kept,
+    /// unsaved until ⌘S as any edit. Its name the status, made unique.
+    pub fn save_example(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_save_example(cx) {
+            return;
+        }
+        let hub = self.hub.read(cx);
+        let Some(response) = hub.results.get(&self.path).and_then(|it| it.response.clone()) else {
+            return;
+        };
+        let words = status_text(response.status);
+        let base = format!("{} {words}", response.status);
+        let name = Example::unique_name(base.trim(), &self.file);
+        let example = Example::of_response(
+            &name,
+            &self.file,
+            i64::from(response.status),
+            words,
+            &response.headers,
+            &response.body,
+        );
+        let file_name = self.path.file_name().map(|it| it.to_string_lossy().into_owned());
+        let mut lines = vec![
+            format!(
+                "Adds Bruno's example block “{name}” — {} {words}, {} — at the end of {}. Nothing else in the file changes; it is saved as any edit is.",
+                response.status,
+                format_size(response.body.len()),
+                file_name.unwrap_or_default()
+            )
+            .into(),
+            "Mock servers answer this request with it; Bruno shows it under the request's examples."
+                .into(),
+        ];
+        let text = example.text();
+        if hub.holds_secret(self.collection.as_ref(), &text) {
+            lines.push(
+                "The response looks like it holds a secret: the file is committed with the code."
+                    .into(),
+            );
+        }
+        let asks = overterm_window::Confirmation {
+            title: "Save the Response as an Example?".into(),
+            lines,
+            button: "Add Example".into(),
+            ..overterm_window::Confirmation::default()
+        };
+        let view = cx.weak_entity();
+        let answered = move |yes: bool, window: &mut Window, cx: &mut gpui::App| {
+            if yes {
+                let _ = view.update(cx, |it, cx| {
+                    it.edit(|file| file.add_example(&example), window, cx);
+                });
+            }
+        };
+        let _ = self.window.update(cx, |it, cx| it.confirm(asks, answered, window, cx));
     }
 
     pub fn stop(&mut self, cx: &mut Context<Self>) {
@@ -475,6 +549,12 @@ impl RequestView {
                     this.open_menu(entries, event, window, cx);
                 }))
         });
+        let save = self.can_save_example(cx).then(|| {
+            push("Save as Example…", false, &theme)
+                .debug_selector(|| "save example".into())
+                .h(px(20.0))
+                .on_click(cx.listener(|this, _, window, cx| this.save_example(window, cx)))
+        });
         let compare = (count > 1).then(|| {
             push("Compare", false, &theme).debug_selector(|| "compare".into()).h(px(20.0)).on_click(
                 cx.listener(|this, event: &ClickEvent, window, cx| {
@@ -506,6 +586,7 @@ impl RequestView {
                     .children(tabs)
                     .child(div().flex_1())
                     .children(showing.map(|it| div().text_color(theme.text3).child(it)))
+                    .children(save)
                     .children(history)
                     .children(compare),
             )

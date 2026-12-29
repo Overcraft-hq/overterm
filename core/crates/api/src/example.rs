@@ -335,3 +335,86 @@ impl BruFile {
         self.append(example.block());
     }
 }
+
+/// Headers a saved example leaves out: a cookie the server set, and what
+/// describes the connection rather than the answer.
+pub const DROPPED_HEADERS: [&str; 7] = [
+    "set-cookie",
+    "date",
+    "content-length",
+    "connection",
+    "keep-alive",
+    "transfer-encoding",
+    "content-encoding",
+];
+
+impl Example {
+    /// A response as Bruno's example block (Swift's
+    /// `APIRequestModel.example(named:file:response:)`): the request as the
+    /// file writes it — its `{{variables}}`, never their values — and the
+    /// response's status, headers and body; a body that isn't text, base64.
+    pub fn of_response(
+        name: &str,
+        file: &BruFile,
+        status: i64,
+        status_text: &str,
+        headers: &[(String, String)],
+        body: &[u8],
+    ) -> Example {
+        let kind = headers
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case("content-type"))
+            .map(|(_, value)| value.to_lowercase())
+            .unwrap_or_default();
+        let (body_type, text) = match std::str::from_utf8(body) {
+            Ok(text) if !body.contains(&0) => {
+                let kind = if kind.contains("json") {
+                    "json"
+                } else if kind.contains("xml") {
+                    "xml"
+                } else if kind.contains("html") {
+                    "html"
+                } else {
+                    "text"
+                };
+                (kind, text.to_owned())
+            }
+            _ => ("binary", crate::protobuf::base64(body)),
+        };
+        let mode = file.body_mode();
+        let request_body =
+            mode.block().filter(|block| crate::bru::is_text_block(block)).and_then(|block| {
+                let text = file.text_block(&block)?;
+                (!text.is_empty()).then(|| RequestBody { block, text: text.to_owned() })
+            });
+        Example {
+            name: name.to_owned(),
+            description: String::new(),
+            url: file.url(),
+            method: file.method().to_lowercase(),
+            mode: (mode != crate::request::BodyMode::None).then(|| mode.raw().to_owned()),
+            query_params: file.pairs("params:query"),
+            path_params: file.pairs("params:path"),
+            request_headers: file.pairs("headers"),
+            request_body,
+            status: Some(status),
+            status_text: Some(status_text.to_owned()),
+            response_headers: headers
+                .iter()
+                .filter(|(name, _)| !DROPPED_HEADERS.contains(&name.to_lowercase().as_str()))
+                .map(|(name, value)| Pair::new(name, value))
+                .collect(),
+            body_type: Some(body_type.into()),
+            body: Some(text),
+        }
+    }
+
+    /// A name no example of `file` has yet: `200 OK`, `200 OK 2`…
+    pub fn unique_name(base: &str, file: &BruFile) -> String {
+        let taken: Vec<String> = file.examples().into_iter().map(|it| it.name).collect();
+        if !taken.iter().any(|it| it == base) {
+            return base.to_owned();
+        }
+        (2..).map(|n| format!("{base} {n}")).find(|it| !taken.contains(it)).unwrap_or_default()
+    }
+}

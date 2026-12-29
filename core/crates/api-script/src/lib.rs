@@ -25,6 +25,7 @@ pub mod identity;
 pub mod line_diff;
 pub mod mcp;
 pub mod mcp_sign_in;
+pub mod mock_server;
 pub mod protoc;
 pub mod runner;
 pub mod websocket;

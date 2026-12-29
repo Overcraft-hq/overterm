@@ -208,6 +208,63 @@ impl Route {
     }
 }
 
+// MARK: A collection's routes
+
+/// The routes a collection's requests make, in the tree's order: each HTTP
+/// request with its saved examples (Swift's `APIMock.routes(in:)`). Reads
+/// the files.
+pub fn routes_in(collection: &crate::collection::Collection) -> Vec<Route> {
+    collection
+        .tree
+        .all_requests()
+        .into_iter()
+        .filter(|item| !item.is_folder())
+        .filter_map(|item| {
+            let text = std::fs::read_to_string(&item.path).ok()?;
+            let relative = item.path.strip_prefix(&collection.root).unwrap_or(&item.path);
+            Route::of_file(&text, &item.name, &relative.to_string_lossy())
+        })
+        .collect()
+}
+
+/// The routes a mock serves: the collection's first, then an OpenAPI
+/// document's — its examples where the collection has none for that route,
+/// its routes the collection doesn't have (Swift's `mockRoutes`).
+pub fn with_openapi(mut routes: Vec<Route>, document: &Json) -> Vec<Route> {
+    for route in routes_of_openapi(document) {
+        let same =
+            routes.iter_mut().find(|it| it.method == route.method && it.segments == route.segments);
+        match same {
+            Some(it) if it.examples.is_empty() => it.examples = route.examples,
+            Some(_) => {}
+            None => routes.push(route),
+        }
+    }
+    routes
+}
+
+/// The variable a collection's requests put their server in: the one most
+/// of their URLs start with (`{{baseUrl}}/…`), else `baseUrl`; a tie goes to
+/// the name first in order (Swift's `mockVariable`).
+pub fn server_variable<'u>(urls: impl IntoIterator<Item = &'u str>) -> String {
+    let mut counts: std::collections::BTreeMap<String, usize> = Default::default();
+    for url in urls {
+        let url = url.trim();
+        let Some(rest) = url.strip_prefix("{{") else { continue };
+        let Some(end) = rest.find("}}") else { continue };
+        let name = rest[..end].trim();
+        if !name.is_empty() && !name.starts_with("process.env") && !name.starts_with('$') {
+            *counts.entry(name.to_owned()).or_default() += 1;
+        }
+    }
+    // The most used; of those, the first by name.
+    let most = counts.values().copied().max();
+    counts
+        .into_iter()
+        .find(|(_, count)| Some(*count) == most)
+        .map_or_else(|| "baseUrl".into(), |(name, _)| name)
+}
+
 // MARK: Routes
 
 /// A request's URL as the mock routes it: whatever is before the path — a

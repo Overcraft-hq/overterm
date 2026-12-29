@@ -267,6 +267,7 @@ impl Render for ApiPage {
             .child(self.head(cx))
             .child(div().flex_none().h(px(1.0)).w_full().bg(theme.border))
             .child(div().flex_1().min_h_0().child(list))
+            .children(self.mock_strip(cx))
             .children(self.naming_line())
             .children(said);
         let shown: Option<gpui::AnyView> = match (&self.run, self.shows_run) {

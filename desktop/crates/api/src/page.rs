@@ -70,6 +70,8 @@ pub struct ApiPage {
     /// The last run, and whether it is shown in a request's place.
     pub run: Option<(Entity<crate::run::RunView>, Subscription)>,
     pub shows_run: bool,
+    /// The mock strip's log is open.
+    pub mock_log: bool,
     reading: Option<Task<()>>,
     placing: Option<Task<()>>,
     /// Read again once the reading going on ends.
@@ -114,6 +116,7 @@ impl ApiPage {
             naming: None,
             run: None,
             shows_run: false,
+            mock_log: false,
             reading: None,
             placing: None,
             is_due: false,
@@ -238,6 +241,8 @@ impl ApiPage {
                 this.reading = None;
                 this.collections = collections;
                 this.seen = Seen::Read;
+                let read = this.collections.clone();
+                this.hub.update(cx, |it, cx| it.refresh_mocks(&read, cx));
                 this.tell_requests(cx);
                 this.make(cx);
                 if std::mem::take(&mut this.is_due) {
@@ -415,6 +420,8 @@ impl ApiPage {
                         it.open(&settings, window, cx);
                     }),
                 ));
+                entries.push(Entry::Line);
+                entries.extend(self.mock_verbs(path, cx));
             }
         }
         entries.push(Entry::Line);

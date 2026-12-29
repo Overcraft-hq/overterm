@@ -7,6 +7,13 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+bytes.workspace = true
+http.workspace = true
+http-body-util.workspace = true
+# The mock server: HTTP/1.1 on 127.0.0.1, a runtime of its own.
+hyper = { workspace = true, features = ["http1", "server"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "time", "sync"] }
 boa_engine = { version = "0.22", default-features = false }
 overterm-api = { path = "../api" }
 overterm-database-tls = { path = "../database-tls" }
@@ -25,11 +32,7 @@ unicode-normalization.workspace = true
 workspace = true
 
 [dev-dependencies]
-bytes.workspace = true
-http.workspace = true
-http-body-util.workspace = true
 hyper = { workspace = true, features = ["http1", "http2", "server"] }
-hyper-util = { workspace = true, features = ["tokio"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "net", "macros"] }
 overterm-answers = { path = "../answers" }
 rustls = { workspace = true, features = ["ring", "std", "tls12"] }

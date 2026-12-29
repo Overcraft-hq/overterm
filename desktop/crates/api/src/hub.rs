@@ -65,7 +65,7 @@ pub struct Apis {
     /// A collection's client, by its root: its cookies stay together.
     clients: HashMap<PathBuf, Arc<Client>>,
     /// What a collection's runs left for the runs after them.
-    left: HashMap<PathBuf, Left>,
+    pub(crate) left: HashMap<PathBuf, Left>,
     /// A request's last result and its responses, newest first, by its file:
     /// for the session.
     pub results: HashMap<PathBuf, RunResult>,
@@ -93,6 +93,9 @@ pub struct Apis {
     /// GraphQL servers' schemas, by the URL they were read from.
     pub schemas: HashMap<String, crate::graphql::Known>,
     _schemas: HashMap<String, Task<()>>,
+    /// The collections' mock servers running, by root.
+    pub(crate) mocks: HashMap<PathBuf, crate::mock::Mock>,
+    pub(crate) _mocks: HashMap<PathBuf, Task<()>>,
 }
 
 /// What a run starts from.
@@ -167,6 +170,8 @@ impl Apis {
             marks: std::cell::RefCell::new(marks),
             schemas: HashMap::new(),
             _schemas: HashMap::new(),
+            mocks: HashMap::new(),
+            _mocks: HashMap::new(),
         })
     }
 
@@ -254,6 +259,26 @@ impl Apis {
             boundary: boundary(),
         };
         send::setup(&ask.file, &ask.path, around)
+    }
+
+    /// Whether `text` holds a secret: a value an environment of `collection`
+    /// keeps in the store, or what looks like a credential (Swift's
+    /// `holdsSecret`).
+    pub fn holds_secret(&self, collection: Option<&Collection>, text: &str) -> bool {
+        if overterm_masking::has_credential(text) {
+            return true;
+        }
+        let Some(collection) = collection else { return false };
+        collection.environments.iter().any(|environment| {
+            let Some(file) = send::environment_file(collection, &environment.name) else {
+                return false;
+            };
+            file.secret_names().iter().any(|name| {
+                self.secrets
+                    .value(&collection.root, &environment.name, name)
+                    .is_some_and(|value| value.chars().count() >= 4 && text.contains(&value))
+            })
+        })
     }
 
     /// Where a GraphQL request's schema is read from, and what is known of it.
