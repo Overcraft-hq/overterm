@@ -32,6 +32,7 @@
 mod agents;
 #[cfg(test)]
 mod answers;
+mod asker;
 mod console;
 mod edit;
 mod form;

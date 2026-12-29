@@ -369,8 +369,10 @@ impl Console {
         if self.shows_keys && self.keys.is_none() {
             let (session, theme) = (self.session.clone(), self.theme);
             let connection = self.connection.clone();
-            let view =
-                cx.new(|cx| crate::redis::RedisKeys::new(session, &connection, theme, window, cx));
+            let asker = crate::asker::Asker { workspace: self.window.clone(), handle: self.handle };
+            let view = cx.new(|cx| {
+                crate::redis::RedisKeys::new(session, &connection, (theme, asker), window, cx)
+            });
             let hears = here::subscribe(
                 &view,
                 window,
