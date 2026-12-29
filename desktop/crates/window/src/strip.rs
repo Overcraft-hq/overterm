@@ -510,12 +510,16 @@ impl Strip {
         let one = |about: &'static About| {
             let key = keys::words_of_panel(about, cx);
             let is_shown = shown == Some(about.id);
-            let gauge = it.panel(about.id).and_then(|it| it.gauge(cx));
+            let panel = it.panel(about.id);
+            let gauge = panel.and_then(|it| it.gauge(cx));
+            let badge = panel.and_then(|it| it.badge(cx));
             let says =
                 gauge.as_ref().map_or_else(|| SharedString::from(about.name), |it| it.says.clone());
+            let words = gauge.map(|it| (it.words, it.ink));
+            let words = words.or_else(|| Some((badge?, it.theme.text2)));
             button(about.id, about.icon, px(28.0), with_key(&says, key), &it.theme)
-                .when_some(gauge, |button, it| {
-                    let words = div().text_size(px(12.0)).text_color(it.ink).child(it.words);
+                .when_some(words, |button, (words, ink)| {
+                    let words = div().text_size(px(12.0)).text_color(ink).child(words);
                     button.w_auto().px(px(6.0)).gap(px(4.0)).child(words.flex_none())
                 })
                 .debug_selector(|| format!("aside {}", about.id))

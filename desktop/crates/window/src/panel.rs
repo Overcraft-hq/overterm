@@ -94,4 +94,9 @@ pub trait Panel: 'static {
     fn rows(&self, _: &Front, _: &mut App) -> Option<Task<Vec<Row>>> {
         None
     }
+    /// A few words on its button at the strip's end, for one that [`Stands::Right`]:
+    /// the changes' counts. It tells the window when they change.
+    fn badge(&self, _: &App) -> Option<SharedString> {
+        None
+    }
 }

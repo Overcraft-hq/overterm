@@ -94,6 +94,8 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/chart-view` | a chart over time, drawn: one for every page that has any |
 | `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list, one object beside it, and what a person changes of it |
 | `desktop/crates/terraform` | Terraform in the window: a checkout's roots in the sidebar, a plan and its apply at the right |
+| `desktop/crates/changes` | what changed in the checkout of the tab in front, at the right of the window (⌥⌘D): Uncommitted or since the branch left its base, each file's diff, a file, a hunk or picked lines staged, taken back or thrown away, a commit; read only while it shows |
+| `desktop/crates/review` | a review over the tabs (⇧⌘R): a branch with what isn't committed, some commits, a range or a pull request (`gh pr diff`), its files at the left, the one picked side by side, `j` `k` `n` `p` `v` and `/` |
 | `desktop/crates/checkpoints-view` | an agent's checkpoints of a checkout: what changed since one, why, and the way back |
 | `desktop/crates/inbox` | all that waits for the person in one list, and answered there |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
@@ -2675,10 +2677,13 @@ and Windows the one that follows the whole checkout for everybody, on Linux one
 of the open folders only. Of a person's own folder only the open folders are
 followed everywhere.
 
-Git's marks aren't there yet. The panel reads no repository; it draws what it is given
-(`Files::set_marks`): of each file or folder a colour, whether it is faint, and
-the words for who can't see it. Whoever reads a checkout's changes says what they
-mean.
+The panel reads no repository; it draws what it is given (`Files::set_marks`): of
+each file or folder a colour, whether it is faint, and the words for who can't see
+it; what is in a faint folder is faint too. Who says them is told the folder shown,
+and none while the panel isn't on screen (`Files::ask_marks_of`): the changes
+(`overterm-changes`, below) say git's — each changed file modified, added,
+untracked or conflicted, each folder above one the worst under it (Swift's
+`FileTreeMarks`, held to its answers), what git ignores faint.
 
 What is renamed, moved or copied takes nothing's place: the system is asked to do
 it only where there is nothing (`overterm_platform::transfer`), not asked first
@@ -2701,6 +2706,91 @@ keyboard what to show, so there is one responder for all windows, set behind eac
 that asks. The framework is loaded at the first Space, not with the app. The panel
 calls the window back at once, so it is only spoken to between two updates of
 GPUI's.
+
+### The changes beside it (`overterm-changes`)
+
+What changed in the checkout of the tab in front is a view at the right (`CHANGES`,
+⌥⌘D, `changes.toggle` as the shipped app names it; Ctrl+Shift+X, D elsewhere). Its
+parts are Swift's `DiffModel` and its pane.
+
+- **Two lists**: Uncommitted — staged, unstaged and untracked against HEAD (the empty
+  tree before the first commit) — and Branch, everything since the branch left its
+  base, committed or not, against their merge base: origin/HEAD, else the main
+  worktree's branch, else the first of origin/main, origin/master, main, master that
+  isn't the branch itself. On the base, or with nothing to compare with, it says why.
+- **Read only while it shows**, and every git run is the git runner's
+  (`overterm_platform::process::Runner`, 8 wide): awaited, never a thread of an
+  executor's blocked. What changes is heard by the platform's watcher — the whole
+  checkout on macOS and Windows, shared with whoever follows it, and a worktree's git
+  folders outside it; on Linux, where that is a watch for every folder, only git's own
+  folders, and the files read every 5 s. A burst is read once 0.4 s after it stops,
+  2 s after it began at most.
+- **The list is rows of one height** (a file's head, its lines, a word of why there
+  are none), so only those in sight are drawn: a file of 10,000 lines rewritten scrolls
+  as one of ten. A card holds 20,000 lines at most and 400 letters of a line; its
+  patches keep all of them. More than 8 files and the cards start folded.
+- **Staged there**: a file (its button, or `s`), Stage All and Unstage All, a hunk, or
+  the lines picked in it — a press on a changed line's numbers, ⇧ for a range in the
+  same hunk, ⌘C copies them. A hunk's patch goes to `git apply` on its input, never
+  through a file. Discard is asked first and done only in the checkout it was asked in;
+  what HEAD doesn't have goes to the Trash.
+- **The files' marks and the button's counts** come from the same status: while the
+  pane shows the checkout the files' panel shows, its reading has
+  `--ignored=matching` in it (an ignored folder as itself, never its files), and no
+  other status runs; while only the files' panel shows, a status of its own with the
+  uncommitted counts, followed as the pane's is. The button says `+12 −4`: what is
+  uncommitted, else (while the pane shows) the branch's; with neither on screen,
+  nothing is read and it says nothing.
+- **The commit**: Commit… opens the message (a checkout's own, kept while the app
+  runs); Return commits what is staged, or with nothing staged and no Amend everything;
+  Amend starts from the last message.
+
+Still to come: why each file changed (the agents' reasons, By Reason and Draft, which
+`overterm-git`'s `reasons` and `draft` already read), the commits of the branch listed,
+Push, conflicts, syntax colours in a diff, Changed Only in the files' panel.
+
+### A review (`overterm-review`)
+
+A review is a page over the tabs (`REVIEW`, ⇧⌘R, `review.branch` as the shipped app
+names it; Ctrl+Shift+X, Shift+R elsewhere), one review at a time: the window has no
+tab that isn't a terminal or a file, so the Swift app's review tabs are this page,
+and asking for another review replaces the one there. What a review is, its patch cut
+into files, its rows side by side, its file list and filter are `overterm-git`'s
+`review`, held to Swift's answers.
+
+- **Of what**: ⇧⌘R, or the changes pane's Review button, the branch of the tab in
+  front since it left its base, with what isn't committed (untracked files too); on
+  the base, what isn't committed. `Review::open` takes any other `Source` — a commit
+  or several, a range (`base...head`), paths, a pull request (`gh pr diff`, the whole
+  patch at once, so nothing of the branch is needed here). A branch's review follows
+  the tab in front when the page comes back; another stays until replaced, and is
+  read again.
+- **Read**: the file list at once (`--name-status` with `--numstat`), a file's diff
+  when it is picked and the next one ahead of it, every run the runner's. 20,000
+  lines of a file and 400 letters of a line are drawn; the rows are of one height, so
+  a long diff scrolls as a short one.
+- **Keys**: `j`/`k` the next and previous file shown, `n`/`p` the next and previous
+  change (past the last, the next file), `v` viewed or not — marking one moves on to
+  the next not viewed —, `/` the filter (words of the path, `is:viewed`,
+  `is:unviewed`; Return or Esc give the keyboard back).
+
+- **Lines picked**: a press on a line's number, ⇧ to stretch it; ⌘C copies them, Esc
+  lets go. What is typed under them is a note (Add Note, or Return), every file's
+  kept in order and handed as one brief to an agent of the checkout through Ask an
+  Agent's sheet (`Workspace::ask_agent`; `overterm_github::review::brief`: the
+  lines fenced and scrubbed as data, the person's words the instructions).
+- **A pull request's threads** (`gh api …/pulls/N/comments --paginate`) are drawn
+  under their lines, a row a comment, the whole of it over the row; Address This
+  Thread hands one to an agent, their words said to be data. Add Comment keeps a
+  comment on the picked lines where GitHub would anchor it (or says why not: one
+  hunk); Comment, Approve or Request Changes asks first (who, what, which pull
+  request) and posts them all at once as the person, by their gh (`gh api
+  …/pulls/N/reviews --method POST --input -`, the body Swift's to the byte), then
+  reads the threads again. The tests' gh is a stand-in that records what is posted.
+
+Still to come: the pull request's header (title, author, checks), replies to a
+thread, unified layout, the dividers dragged and kept, `?`'s sheet, agents'
+`ui_open_review`.
 
 ### What it costs
 
