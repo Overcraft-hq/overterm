@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 170 · there otherwise 24 · missing 15 · not yet 8 · left out 3 · dropped 10
+Lines: there 171 · there otherwise 24 · missing 14 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -132,7 +132,7 @@ opens a terminal is tried there only up to the line that it runs.
 |  |  | there otherwise | a Deployment rolled back in a tab, its name typed on production | each revision in its History has the button, where Swift asks which in a sheet: `detail::a_deployment_is_rolled_back_in_a_terminal` |
 | `kubernetesTerminal` | 43 | there | a terminal pinned to a context by a file without a credential, 0600, in the checkout that is bound to it, production asked, the bar's word and red, a use-context there followed | `switcher::a_terminal_goes_to_a_context_by_a_file_with_no_credential`, `kube tests/pin.rs::a_plain_kubectl_goes_to_the_context_and_the_files_stay_as_they_are`, `kube tests/pin.rs::each_terminal_has_its_own_file_and_those_of_apps_that_are_gone_go`, `terminal::it_opens_in_the_checkout_that_is_bound_to_its_context`, `switcher::production_is_asked_about_before_a_terminal_opens`, `terminal::a_terminals_bar_says_where_it_goes`, `switcher::the_page_opens_one_in_the_context_it_looks_at` |
 |  |  | there otherwise | a terminal that is split is pinned in both panes | a new pane is a shell of its own, with the person's own `kubectl` |
-| `kubernetesTerminalRestored` | 13 | there | after a start: there again, or nowhere, and red where it is production now | `app src/agents/tests/pinned.rs::a_terminal_goes_where_it_went`, `app src/agents/tests/pinned.rs::it_goes_nowhere_where_its_name_leads_elsewhere`, `app src/agents/tests/pinned.rs::nothing_is_started_by_itself_on_production`, `app src/agents/tests/pinned.rs::what_the_person_types_before_the_prompt_stays_theirs` |
+| `kubernetesTerminalRestored` | 13 | there | after a start: there again, or nowhere, and red where it is production now | `app src/agents/tests/pinned.rs::a_terminal_goes_where_it_went`, `app src/agents/tests/pinned.rs::it_goes_nowhere_where_its_name_leads_elsewhere`, `app src/agents/tests/pinned.rs::nothing_is_started_by_itself_on_production` |
 | `kubernetesTimeline` | 16 | there | a workload's History, and a revision's difference | `kube-detail src/detail/tests.rs::a_history_waits_for_the_names_of_what_it_owns`, `kube-detail src/history/tests.rs::a_revision_says_what_is_new_in_it`, `kube-detail src/history/tests.rs::a_rollouts_steps_are_told_from_scaling`, `kube-detail src/history/tests.rs::warnings_are_of_its_own_pods_only`, `kube-detail src/history/tests.rs::a_password_that_changed_says_so_and_not_what_it_is` |
 | `kubernetesManagedHistory` | 7 | there | another kind's History by who wrote which fields | `kube-detail src/history/tests.rs::any_other_kind_tells_who_wrote_it`, `kube-detail src/object.rs::whose_fields_by_name_and_never_a_value` |
 | `kubernetesTree` | 22 | there | the tree down to containers and out to what reaches them, what is missing in red, no Secret read | `kube-detail src/tree/tests.rs::a_deployment_down_to_its_containers_and_out_to_what_reaches_it`, `kube-detail src/tree/tests.rs::secrets_that_come_whole_are_dropped`, `kube-detail src/detail/tests.rs::a_tree_is_read_by_a_few_lists_at_once` |
@@ -143,7 +143,7 @@ opens a terminal is tried there only up to the line that it runs.
 |  |  | there otherwise | a delete, and a scale to none, on production | the name is typed. Swift stopped asking for it at a delete in 2.0.2; this was decided apart for the Rust page: `changing::a_delete_wants_the_name_on_production`, `changing::to_none_on_production_wants_the_name` |
 | `kubernetesBulkWrites` | 25 | there | several deleted after one question that names each | `changing::several_are_deleted_after_one_question_that_names_each`, `kube src/ways/changes/tests.rs::several_are_deleted_one_after_another_each_by_its_uid` |
 |  |  | there otherwise | on production | their number is typed: `changing::several_on_production_want_their_number` |
-|  |  | missing | several restarted at once | one at a time: `changing::it_is_done_to_one_object_that_has_it` |
+|  |  | there | several restarted after one question that names each, each by its own uid; on production their number is typed | `changing::several_are_restarted_after_one_question_that_names_each`, `kube src/ways/changes/tests.rs::several_are_restarted_each_by_its_own_uid`, `changing::several_restarted_on_production_want_their_number` |
 | `kubernetesNamespaceColumn` | 7 | there | a row is where its object is, whatever a column of its own is called | `kube-rows tests/reading.rs::a_row_belongs_where_its_metadata_says_then_where_it_was_asked_for` |
 | `namespaceAndContextPickers` | 14 | there | the pickers, a name that is typed | `kubernetes src/tests.rs::namespaces_are_picked_and_remembered`, `kubernetes src/picker.rs::a_name_that_isnt_listed_can_be_typed`, `kubernetes src/tests.rs::a_name_is_typed_where_they_may_not_be_listed` |
 | `proxyRefuses` | 5 | there | the reading proxy refuses a write, an exec, a port-forward | `kube src/proxy/tests/real.rs::only_reading_goes_through_and_never_into_what_runs_there` |

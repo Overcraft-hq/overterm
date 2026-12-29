@@ -141,7 +141,7 @@ pub fn change(
     let object = || quoted(&format!("{}/{}", resource(served, discovery), id.name));
     let line = at(context, id.namespace);
     match change {
-        Change::Restart => format!("{line} rollout restart {}", object()),
+        Change::Restart => restart(context, served, discovery, id.namespace, &[id.name]),
         Change::Hold { hold: Hold::Rollout, on } => {
             format!("{line} rollout {} {}", if on { "pause" } else { "resume" }, object())
         }
@@ -176,6 +176,19 @@ pub fn apply(context: &str, namespace: Option<&str>, forced: bool, file: &str) -
 }
 
 /// Those of one namespace.
+pub fn restart(
+    context: &str,
+    served: &Served,
+    discovery: &Discovery,
+    namespace: Option<&str>,
+    names: &[&str],
+) -> String {
+    let what = resource(served, discovery);
+    let names: Vec<_> = names.iter().map(|it| quoted(&format!("{what}/{it}"))).collect();
+    format!("{} rollout restart {}", at(context, namespace), names.join(" "))
+}
+
+/// The same.
 pub fn delete(
     context: &str,
     served: &Served,

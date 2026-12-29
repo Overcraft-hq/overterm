@@ -328,6 +328,7 @@ impl Lists for Page {
             let why = self.why_not_by(sign, &places, cx);
             let label = match keys::act(sign) {
                 Some(Act::Delete) if chosen.len() > 1 => format!("Delete {}…", chosen.len()),
+                Some(Act::Restart) if chosen.len() > 1 => format!("Restart {}…", chosen.len()),
                 _ => label.to_owned(),
             };
             let (page, targets) = (page.clone(), places.clone());

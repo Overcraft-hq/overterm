@@ -237,18 +237,20 @@ impl Ways {
         }
     }
 
-    /// The same for several of one kind that are to be deleted after one yes. Those that are
-    /// gone by now are left out; one that may not be deleted ends it for all.
+    /// The same for several of one kind that `wish` is for after one yes. Those that are gone
+    /// by now are left out; one that it may not be done to ends it for all.
     pub fn asks_of_several(
         &self,
         context: &Context,
+        wish: Wish,
         served: &Served,
         places: Vec<Place>,
     ) -> impl Future<Output = Result<Several, String>> + Send + 'static {
         let (ways, context) = (self.clone(), context.clone());
         let is_one_kind = places.iter().all(|it| it.kind == served.kind);
-        let refused = Act::Delete.refused(served, &context);
-        let refused = refused.or_else(|| Act::Delete.refused_of(places.len()));
+        let act = wish.act();
+        let refused = act.refused(served, &context);
+        let refused = refused.or_else(|| act.refused_of(places.len()));
         let since = self.lock().rules.since(&context.name);
         async move {
             if let Some(why) = refused {
@@ -258,7 +260,7 @@ impl Ways {
                 return Err("Nothing of one kind is selected.".into());
             };
             ways.still(&context, since)?;
-            let access = Act::Delete.access(first);
+            let access = act.access(first);
             let reviews = ways.reviews(&context, &access, &places).await;
             for (place, may) in places.iter().zip(&reviews) {
                 if let May::No(why) = may {
@@ -276,7 +278,7 @@ impl Ways {
                             context: context.clone(),
                             since,
                             place: (*place).clone(),
-                            change: Change::Delete,
+                            change: wish.of(place, &object)?,
                             object,
                             note: may.note(&access),
                             manifest: Manifest::default(),
@@ -290,7 +292,10 @@ impl Ways {
                 }
             }
             match asked.is_empty() {
-                true => Err("None of them is there any more: nothing to delete.".into()),
+                true => {
+                    let word = act.word();
+                    Err(format!("None of them is there any more: nothing to {word}."))
+                }
                 false => Ok(Several { asked, gone }),
             }
         }
@@ -475,6 +480,12 @@ impl Ways {
             let of = |it: &Asked| (it.context.name.clone(), it.since, it.change.act());
             if asked.iter().any(|it| of(it) != of(first)) {
                 return Err(CHANGED_CONTEXT.into());
+            }
+            // One yes is one request to an object, however often it is among them.
+            let mut places: Vec<_> = asked.iter().map(|it| it.place.path()).collect();
+            places.sort_unstable();
+            if places.windows(2).any(|it| it[0] == it[1]) {
+                return Err("The same object is among them twice: nothing was changed.".into());
             }
             // A file's objects were tried together, and each of them is in the question.
             let is_a_file = asked.iter().all(Asked::is_of_a_file) && asked.len() <= MOST;

@@ -1,6 +1,6 @@
 //! What a person may change of an object, in values: whether it may be at all, the one
-//! request that it is, and what an answer to it means. Several can be deleted after one yes;
-//! each is asked about, sent and answered as one alone is.
+//! request that it is, and what an answer to it means. Several can be deleted, or restarted,
+//! after one yes; each is asked about, sent and answered as one alone is.
 //!
 //! Each goes one way, and there is no other ([`Ways::asks`](crate::Ways::asks), a person's
 //! yes, [`Ways::change`](crate::Ways::change)). What is sent is in [`Asked`] from the
@@ -163,12 +163,20 @@ pub enum Outcome {
     Left(String),
 }
 
-/// Several that are to be deleted together, each read just now.
+/// Several that the same is to be done to after one yes, each read just now.
 #[derive(Clone, Debug)]
 pub struct Several {
     pub asked: Vec<Asked>,
     /// Those that were gone by the time somebody looked.
     pub gone: Vec<Place>,
+}
+
+impl Several {
+    /// What is typed for them on production, where no name is that of all of them. Of one
+    /// alone it is [`Asked::wants_the_name`] that says so.
+    pub fn wants_the_number(&self) -> bool {
+        self.asked.len() > 1 && self.asked.iter().any(|it| it.context.is_as_production())
+    }
 }
 
 /// What an access review is asked: `patch deployments.apps`.
@@ -225,8 +233,7 @@ pub const NOT_COUNTED: &str = "What goes with it isn't counted in this version y
 
 /// The most replicas that are asked for: more is a slip of the finger.
 pub const MOST_REPLICAS: u32 = 10_000;
-/// The most that are deleted after one yes: a question names each of them, and it is to be
-/// read.
+/// The most that one yes is for: a question names each of them, and it is to be read.
 pub const MOST_AT_ONCE: usize = 50;
 pub const NO_NUMBER: &str = "A whole number of replicas, 0 to 10000.";
 pub const NO_NAMESPACE: &str = "A namespace is named with lowercase letters, digits and -, which \
@@ -308,6 +315,20 @@ impl Act {
         }
     }
 
+    /// `restarted`.
+    pub fn past(self) -> &'static str {
+        match self {
+            Self::Restart => "restarted",
+            Self::Scale => "scaled",
+            Self::Pause => "paused",
+            Self::Cordon => "cordoned",
+            Self::Trigger => "triggered",
+            Self::Delete => "deleted",
+            Self::Apply => "applied",
+            Self::Create => "made",
+        }
+    }
+
     /// Whether objects of this kind have it at all.
     pub fn is_offered(self, served: &Served) -> bool {
         let kind = &served.kind;
@@ -361,9 +382,10 @@ impl Act {
     pub fn refused_of(self, many: usize) -> Option<String> {
         match self {
             _ if many < 2 => None,
-            Self::Delete if many <= MOST_AT_ONCE => None,
-            Self::Delete => Some(format!(
-                "{many} are selected: at most {MOST_AT_ONCE} are deleted at once. Select fewer."
+            Self::Delete | Self::Restart if many <= MOST_AT_ONCE => None,
+            Self::Delete | Self::Restart => Some(format!(
+                "{many} are selected: at most {MOST_AT_ONCE} are {} at once. Select fewer.",
+                self.past()
             )),
             _ => Some(format!("Several are selected: {} is for one at a time.", self.word())),
         }
@@ -453,13 +475,8 @@ impl Change {
     /// `restarted`.
     fn past(self) -> &'static str {
         match self {
-            Self::Restart => "restarted",
-            Self::Scale { .. } => "scaled",
             Self::Hold { hold, on } => hold.past(on),
-            Self::Trigger => "triggered",
-            Self::Delete => "deleted",
-            Self::Apply { .. } => "applied",
-            Self::Create => "made",
+            _ => self.act().past(),
         }
     }
 
@@ -910,7 +927,8 @@ pub fn summed(act: Act, became: &[(Place, Outcome)], context: &str) -> (String, 
     let what = became.first().map_or("objects", |it| &*it.0.kind.resource);
     let is_one_kind = became.iter().all(|it| it.0.kind.resource == what);
     let what = if is_one_kind { what } else { "objects" };
-    let past = if act == Act::Apply { "Applied" } else { "Deleted" };
+    let not = act.past();
+    let past = not[..1].to_uppercase() + &not[1..];
     let line = match done == many {
         true => format!("{past} {many} {what} in {context}."),
         false => format!("{past} {done} of {many} {what} in {context}."),
@@ -925,7 +943,6 @@ pub fn summed(act: Act, became: &[(Place, Outcome)], context: &str) -> (String, 
             Outcome::Left(why) => left.get_or_insert((why, Vec::new())).1.push(named(place)),
         }
     }
-    let not = past.to_lowercase();
     others.extend(left.map(|(why, names)| format!("Not {not}: {}. {why}", names.join(", "))));
     (line, others)
 }
