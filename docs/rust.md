@@ -3369,6 +3369,9 @@ temporary folder. No test and no measurement opens a person's vault.
   this one doesn't know, isn't laid, so it is never written; its text is a press away. A link
   in one is followed only when it is pressed, by the rules of a note's. On Windows and
   Linux, where there is no such page yet, a drawing opens as its text and says so.
+- **A drawing in a note, or on a canvas's card, is its picture**, made by Excalidraw in that
+  page from the scene in its file (`drawings` in what the page is handed). It is loaded
+  when a note first has one.
 - **The graph is a view of its own at the right** (`graph.rs`, `graph_view.rs`), of the
   vault that the panel shows: the note in front and what is up to three links away, or
   the whole vault. The core lays it out off the interface's thread, and anew only when a
@@ -3411,8 +3414,7 @@ brings, says what is pressed, and goes on paper as a PDF. A base's page and a ca
 are asked the same way, and Excalidraw's is drawn on: what the plugin's file becomes, what
 isn't laid, and how long 5,000 elements take to be there.
 
-Not here yet: a link in Live Preview to a line of the checkout's code, a drawing that is embedded or
-on a canvas (its card has its name), New Drawing, a picture of one for the clipboard or a
+Not here yet: a link in Live Preview to a line of the checkout's code, New Drawing, a picture of one for the clipboard or a
 file, and `notes_draw`. A picture that the plugin keeps as a file of the vault, and only
 names in the drawing, is an empty frame on the canvas, as in the Swift app; its name stays
 in the file.

@@ -278,6 +278,20 @@ $x^2$ #work
         assert_eq!(ask(&page, "location.href"), json!(serve::PAGE));
         assert!(Path::new(&top).exists());
 
+        // A drawing in a note is its picture, and one that can't be read says so.
+        const BOX: &str = r##"{"type":"excalidraw","version":2,"elements":[{"type":"rectangle","id":"a","x":0,"y":0,"width":90,"height":40}]}"##;
+        put("Box.excalidraw", BOX.as_bytes());
+        put("Bad.excalidraw", b"{");
+        let shown = "A box:\n\n![[Box.excalidraw]]\n\n![[Bad.excalidraw]]\n";
+        ask(&page, &script(&vault, "Shown.md", shown));
+        assert_eq!(next("the picture", &|it| it.get("drawings").is_some())["drawings"], json!(1));
+        let pictures = "[...document.querySelectorAll('.embed.drawing')].map(it => !!it.querySelector('svg path'))";
+        assert_eq!(ask(&page, pictures), json!([true, false]));
+        let text = ask(&page, "document.body.innerText").to_string();
+        assert!(text.contains("This drawing can't be shown"), "{text}");
+        let _ = ask(&page, &script(&vault, "One.md", NOTE));
+        next("the note again", &|it| it["mermaid"] == 1);
+
         // On paper: a PDF of what it shows, in pages, with nobody asked.
         let paper = folder.path().join("One.pdf");
         assert!(page.print("One", Some(&paper)));
@@ -314,13 +328,13 @@ $x^2$ #work
         };
         assert!(next("the base's page").get("ready").is_some());
         ask(&page, &script(&vault, "All.base", LIST));
-        // Every file of the vault, as Obsidian has it: also the picture and itself.
-        assert_eq!(next("the base"), json!({ "rendered": true, "baseRows": 4 }));
+        // Every file of the vault, as Obsidian has it: also the pictures and itself.
+        assert_eq!(next("the base"), json!({ "rendered": true, "baseRows": 6 }));
         let text = ask(&page, "document.body.innerText").to_string();
-        assert!(text.contains("4 results") && text.contains("open"), "{text}");
+        assert!(text.contains("6 results") && text.contains("open"), "{text}");
         ask(&page, "document.querySelectorAll('.base-tab')[1].click(); 0");
         assert_eq!(next("a view"), json!({ "rendered": true, "baseView": "Cards" }));
-        assert_eq!(ask(&page, "document.querySelectorAll('.base-card').length"), json!(4));
+        assert_eq!(ask(&page, "document.querySelectorAll('.base-card').length"), json!(6));
         let row = "[...document.querySelectorAll('.base-row')].find(it => it.innerText.includes('Other')).click(); 0";
         ask(&page, row);
         assert_eq!(next("a row"), json!({ "openFile": "Other.md", "newTab": false }));
@@ -411,6 +425,14 @@ $x^2$ #work
         assert_eq!(place(), looked);
         assert!(ask(&page, "OT.canvasInfo().text").to_string().contains("Shipped"));
         assert_eq!(std::fs::read(top.join("Board.canvas")).expect("the file"), BOARD.as_bytes());
+        // A drawing's card has its picture.
+        let board = BOARD.replace("gone.md", "Box.excalidraw");
+        ask(&page, &script(&vault, "Board.canvas", &board));
+        next("the canvas with it");
+        assert_eq!(next("its picture")["drawings"], json!(1));
+        let pictures =
+            "document.querySelectorAll('[data-id=m] .embed.drawing svg path').length > 0";
+        assert_eq!(ask(&page, pictures), json!(true));
         drop(page);
         drawing(&host, folder.path());
         window.close();

@@ -127,6 +127,35 @@ fn a_canvas_is_handed_its_cards() {
 }
 
 /// One that embeds itself ends.
+/// By its name, or by what the plugin says in a note's properties; what isn't one in the
+/// end is the note it is.
+#[test]
+fn a_drawing_in_a_note_is_handed_as_its_scene() {
+    let packed = overterm_notes::drawing::new(true, None);
+    let said = "---\nexcalidraw-plugin: parsed\n---\nonly words\n";
+    let files = [
+        ("a.md", "![[Art]] ![[Plan.excalidraw]] ![[Said]] [[Art]]"),
+        ("Art.md", &packed),
+        ("Plan.excalidraw", "{\"mine\": 1}"),
+        ("Said.md", said),
+        (
+            "b.canvas",
+            r#"{"nodes":[{"id":"1","type":"file","file":"Art.md","x":0,"y":0,"width":9,"height":9}],"edges":[]}"#,
+        ),
+    ];
+    let it = drawn(&files, "a.md");
+    assert_eq!(
+        it["drawings"]["Plan.excalidraw"],
+        json!({"scene": "{\"mine\": 1}", "encoding": "json"})
+    );
+    assert!(it["drawings"]["Art"]["scene"].as_str().unwrap().contains("elements"), "{it}");
+    assert_eq!(it["drawings"].as_object().unwrap().len(), 2);
+    assert!(it["embeds"]["Said"].as_str().unwrap().contains("only words"));
+    let it = drawn(&files, "b.canvas");
+    let card = &it["nodes"][0]["card"];
+    assert!(card["drawings"]["Art.md"]["scene"].is_string(), "{it}");
+}
+
 #[test]
 fn notes_in_notes_end() {
     let it = drawn(&[("a.md", "![[b]]"), ("b.md", "x ![[a]] ![[b]]")], "a.md");
