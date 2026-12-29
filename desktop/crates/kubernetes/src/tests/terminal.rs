@@ -2,6 +2,7 @@
 
 use gpui::{AppContext as _, TestAppContext};
 use overterm_kube_fake::Reply;
+use overterm_layout::SavedPin;
 use overterm_window::{Confirmation, WordIs};
 use serde_json::{Value, json};
 
@@ -19,6 +20,10 @@ fn pod(name: &str, containers: &[&str]) -> Value {
         }},
         "spec": {"containers": containers, "initContainers": [{"name": "migrate"}]},
     })
+}
+
+fn went(context: &str) -> SavedPin {
+    SavedPin { context: context.into(), ..SavedPin::default() }
 }
 
 impl Stage {
@@ -59,7 +64,8 @@ impl Stage {
     fn enters(&mut self, many: usize) -> (String, String) {
         self.until("a terminal opens", |it| it.host.typed.borrow().len() == many);
         let typed = self.host.typed.borrow().last().unwrap().clone();
-        let Typed::Kubeconfig { value, context, kubectl, .. } = typed else { panic!("{typed:?}") };
+        let Typed::Kubeconfig { value, pin, kubectl, .. } = typed else { panic!("{typed:?}") };
+        let context = pin.context;
         let first = std::env::split_paths(&value).next().unwrap();
         let first = std::fs::read_to_string(first).unwrap();
         assert!(first.contains(&context) && !first.contains("ghp_fake"), "{first}");
@@ -188,7 +194,7 @@ fn a_terminals_bar_says_where_it_goes(cx: &mut TestAppContext) {
     let id = terminal.entity_id();
     let word = |stage: &mut Stage| stage.clusters.read_with(&stage.cx, |it, _| it.word_of(id));
     assert!(word(&mut stage).is_none());
-    stage.clusters.update(&mut stage.cx, |it, cx| it.pins(&terminal, "fake-prod".into(), cx));
+    stage.clusters.update(&mut stage.cx, |it, cx| it.pins(&terminal, went("fake-prod"), cx));
     let said = word(&mut stage).unwrap();
     assert_eq!((&*said.word, said.is), ("fake-prod · PRODUCTION", WordIs::Warns));
     // By the marks as they are now.

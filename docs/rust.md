@@ -4162,8 +4162,19 @@ cluster, kind and namespaces it looks at.
   person's own files, where the server and the credentials stay. The variable is set in the
   words of the shell after it has read its own files, which may set one too. For production
   it asks first. The pane's bar says which context it is, and PRODUCTION in red, by the marks
-  as they are now (`Clusters::word_of`). One that is opened again after a start is a plain one,
-  and its bar says nothing.
+  as they are now (`Clusters::word_of`).
+- **One that comes back after a start, or as a closed tab, goes there again or nowhere**
+  (`app`'s `pinned`; `Clusters::pins_again`). The session keeps the names and a digest of where
+  the context led. Its shell starts with a `KUBECONFIG` that names no cluster; once the shell
+  waits for a line it is told a new file, looked up in the kubeconfigs and marks as they are
+  now. Where the context is gone, or is another cluster, user or file, the bar says "pin lost"
+  and why, and `kubectl` goes on reaching nothing there. The session keeps such a pin, so that
+  the next start tries again.
+  - What the person types first is theirs: it waits for the next empty prompt.
+  - Neither `kubectl exec` nor `attach` is run again. An agent that ran there goes on once the
+    terminal is told, but on production only when the person presses its word in the bar.
+  - The file has the context that the terminal was opened for, and not another one that
+    `kubectl config use-context` chose in it since.
 - **A pod is entered in such a terminal** (`terminal`; `overterm_kube::inside`): `e` runs
   `kubectl exec -it … -- sh -c '…'`, which takes bash where the container has it, and `A`
   `kubectl attach -it …`, both with `--context` and `-n` though the terminal is pinned. The

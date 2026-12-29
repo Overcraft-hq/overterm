@@ -190,6 +190,23 @@ pub trait Host: 'static {
         cx: &mut App,
     ) -> Result<Entity<TerminalPane>, String>;
 
+    /// One whose plain `kubectl` went to a cluster when it was open the last time: it is to
+    /// go there again, or nowhere.
+    fn pinned_terminal(
+        &self,
+        directory: Option<PathBuf>,
+        _: overterm_layout::SavedPin,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<Entity<TerminalPane>, String> {
+        self.terminal(directory, window, cx)
+    }
+
+    /// The cluster that a plain `kubectl` goes to in that one, for the next time.
+    fn pin_of(&self, _: &Entity<TerminalPane>, _: &App) -> Option<overterm_layout::SavedPin> {
+        None
+    }
+
     /// One in which an agent is started, as a shell before that and after it. Where it
     /// isn't started after all the pane's bar says so ([`Says`]). `is_isolated`: held by its
     /// program's own sandbox, or not started without the person's word.

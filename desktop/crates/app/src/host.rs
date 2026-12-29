@@ -34,7 +34,9 @@ use overterm_files::{FILES, Files};
 use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, Shown, TabInfo};
 use overterm_kubernetes::{KUBERNETES, KUBERNETES_RAIL, Kubernetes, KubernetesRail, Typed};
-use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
+use overterm_layout::{
+    Aside, FilePlace, Opening, PaneId, SavedAgent, SavedPin, Session, Sidebar, TabId,
+};
 use overterm_notes_view::{NOTES, NotesPanel};
 use overterm_overgit::{OVERGIT, Overgit};
 use overterm_platform::Folder;
@@ -61,8 +63,8 @@ use crate::settings::{Changed, Settings};
 use crate::terraform::Pressed;
 
 /// How long a new shell is waited for: a home whose files take longer is slow every day.
-const PATIENCE: Duration = Duration::from_secs(20);
-const MOMENT: Duration = Duration::from_millis(50);
+pub(crate) const PATIENCE: Duration = Duration::from_secs(20);
+pub(crate) const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
 pub static PANELS: [&About; 29] = [
@@ -97,9 +99,11 @@ pub static PANELS: [&About; 29] = [
     &USAGE,
 ];
 
-impl Host for Editing {
-    fn terminal(
+impl Editing {
+    /// A terminal, with one more variable from the start.
+    pub(crate) fn terminal_with(
         &self,
+        variable: Option<(String, String)>,
         directory: Option<PathBuf>,
         window: &mut Window,
         cx: &mut App,
@@ -113,6 +117,7 @@ impl Host for Editing {
         }
         let began = directory.clone();
         variables.extend(crate::helpers::path(&self.launch.platform));
+        variables.extend(variable);
         let launch = overterm_terminal::Launch { directory, variables, ..self.launch.clone() };
         let pane = match TerminalPane::open(launch, settings, window, cx) {
             Ok(pane) => pane,
@@ -132,6 +137,31 @@ impl Host for Editing {
             self.reads.follows(&pane, tag, move |cx| settings.read(cx).minds(), cx);
         }
         Ok(pane)
+    }
+}
+
+impl Host for Editing {
+    fn terminal(
+        &self,
+        directory: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<Entity<TerminalPane>, String> {
+        self.terminal_with(None, directory, window, cx)
+    }
+
+    fn pinned_terminal(
+        &self,
+        directory: Option<PathBuf>,
+        pin: SavedPin,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<Entity<TerminalPane>, String> {
+        crate::pinned::opens(self, directory, pin, window, cx)
+    }
+
+    fn pin_of(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Option<SavedPin> {
+        self.clusters.read(cx).pin_of(terminal.entity_id())
     }
 
     fn new_agent(
@@ -299,12 +329,12 @@ impl Host for Editing {
                     let opens = opens.clone();
                     window.defer(cx, move |window, cx| opens.open(&address, window, cx));
                 }
-                Typed::Kubeconfig { value, folder, context, kubectl } => {
+                Typed::Kubeconfig { value, folder, pin, kubectl } => {
                     let folder = folder.unwrap_or_else(|| home.clone());
                     let then = kubectl.map(|it| ("kubectl", it));
                     let set = ("KUBECONFIG", value);
                     if let Some(terminal) = set_in(workspace, folder, set, then, window, cx) {
-                        clusters.update(cx, |it, cx| it.pins(&terminal, context, cx));
+                        clusters.update(cx, |it, cx| it.pins(&terminal, *pin, cx));
                     }
                 }
             });
@@ -779,7 +809,7 @@ fn set_and_run(
 
 /// The line that sets a variable for all that `shell` starts after it. None: nobody here
 /// knows how, or it has no way to write the value.
-fn variable(shell: &str, name: &str, value: &str) -> Option<String> {
+pub(crate) fn variable(shell: &str, name: &str, value: &str) -> Option<String> {
     let words = |words: &[&str]| words.iter().map(|it| (*it).to_owned()).collect::<Vec<_>>();
     let shell = Shell::named(shell)?;
     match shell {

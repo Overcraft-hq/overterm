@@ -365,6 +365,11 @@ impl Clusters {
         if self.reach.is_none() {
             return Task::ready(true);
         }
+        self.read_through(cx)
+    }
+
+    /// The same, also where they were never read.
+    pub(crate) fn read_through(&mut self, cx: &mut Context<Self>) -> Task<bool> {
         // One that is under way may have read them before they were changed.
         self.reading = None;
         cx.spawn(async move |this, cx| {
