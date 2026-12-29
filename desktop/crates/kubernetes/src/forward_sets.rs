@@ -145,6 +145,15 @@ impl Clusters {
         self.keep_forward_sets(cx);
     }
 
+    /// Nothing typed leaves it as it is called.
+    pub fn rename_forward_set(&mut self, checkout: &str, name: &str, cx: &mut Cx<Self>) {
+        let name = name.trim();
+        let set = self.sets.all.get_mut(checkout);
+        let Some(set) = set.filter(|it| !name.is_empty() && it.name != name) else { return };
+        name.clone_into(&mut set.name);
+        self.keep_forward_sets(cx);
+    }
+
     /// Its forwards stop.
     pub fn forget_forward_set(&mut self, checkout: &str, cx: &mut Cx<Self>) {
         self.stop_forward_set(checkout, cx);

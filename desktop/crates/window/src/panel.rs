@@ -129,6 +129,11 @@ pub trait Panel: 'static {
     fn badge(&self, _: &App) -> Option<SharedString> {
         None
     }
+    /// Whether its button stands at the strip's end now, for one that [`Stands::Right`].
+    /// One that has nothing to show until something is put into it has none before.
+    fn is_offered(&self, _: &App) -> bool {
+        true
+    }
     /// The note there is for a branch of a repository, by its name: what was read of it
     /// before, on screen or not. The window is told when that is another.
     fn branch_note(&self, _repository: &str, _branch: &str, _: &App) -> Option<BranchNote> {

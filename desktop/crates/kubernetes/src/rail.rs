@@ -65,8 +65,7 @@ use crate::panel::{KUBERNETES, Kubernetes};
 
 use self::form::Form;
 use self::reach::{Reaches, Reviews};
-use self::reading::Place;
-pub use self::reading::{ask, top_of};
+pub use self::reading::{Place, ask, top_of};
 use self::rows::Lines;
 
 pub static KUBERNETES_RAIL: About = About {
@@ -191,6 +190,7 @@ pub struct Rail {
     /// Why what was pressed isn't done.
     says: Option<String>,
     pub form: Option<Form>,
+    renames: Option<forwards::Renames>,
     /// The line that the keyboard stands on.
     keyed: Option<view::Name>,
     /// Another of these since a making began makes that worth nothing.
@@ -254,6 +254,7 @@ impl Rail {
             reviews: None,
             says: None,
             form: None,
+            renames: None,
             keyed: None,
             round: 0,
             making: None,
@@ -369,7 +370,7 @@ impl Rail {
         }
         self.here = if top.is_some() { Here::Unread } else { Here::Nowhere };
         self.reaches = Reaches::default();
-        (self.form, self.keyed) = (None, None);
+        (self.form, self.keyed, self.renames) = (None, None, None);
         self.sync(cx);
     }
 
@@ -795,6 +796,16 @@ impl Rail {
         }
     }
 
+    /// The same place, where an agent is asked why it isn't well. A warning is about what
+    /// may be gone, and leads to none.
+    fn asks_of(&self, name: &view::Name) -> Option<To> {
+        match self.leads_to(name)? {
+            To::Object(kind, link) => Some(To::Why(kind, link)),
+            To::Deploys(goes) => Some(To::WhyDeploys(goes, Vec::new())),
+            _ => None,
+        }
+    }
+
     fn unbind(&mut self, cx: &mut Cx<Self>) {
         let Some(name) = self.checkout().map(|it| it.name.clone()) else { return };
         self.clusters.update(cx, |it, cx| it.unbind(&name, cx));
@@ -803,7 +814,8 @@ impl Rail {
 
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Cx<Self>) {
         let keystroke = &event.keystroke;
-        if self.form.is_some() || keystroke.modifiers.modified() {
+        let is_typing = self.form.is_some() || self.renames.is_some();
+        if is_typing || keystroke.modifiers.modified() {
             return;
         }
         match keystroke.key.as_str() {
@@ -823,6 +835,12 @@ impl Rail {
             "enter" => {
                 let Some(to) = self.keyed.as_ref().and_then(|it| self.leads_to(it)) else { return };
                 self.open(Some(to), window, cx);
+            }
+            "a" => {
+                let Some(name) = self.keyed.clone().filter(|it| self.asks_of(it).is_some()) else {
+                    return;
+                };
+                self.ask_agent(&name, window, cx);
             }
             _ => return,
         }

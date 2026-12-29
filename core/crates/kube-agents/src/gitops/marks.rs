@@ -48,11 +48,11 @@ pub(super) struct Told {
 }
 
 /// What was read.
-struct Found {
-    apps: Apps,
-    reading: Reading,
+pub(super) struct Found {
+    pub apps: Apps,
+    pub reading: Reading,
     settled: usize,
-    notes: Vec<String>,
+    pub notes: Vec<String>,
     /// An app may be run by a Rollout that nobody saw.
     are_rollouts_unread: bool,
 }
@@ -91,7 +91,11 @@ impl Place {
         Ok(Told { lines, hint: None })
     }
 
-    fn look_for_marks(&self, call: &Call, discovery: &Discovery) -> Result<Found, ToolError> {
+    pub(super) fn look_for_marks(
+        &self,
+        call: &Call,
+        discovery: &Discovery,
+    ) -> Result<Found, ToolError> {
         let mut looked = looked_in(discovery);
         looked.retain(|it| it.kind.may_hide());
         let client = self.client();
@@ -134,7 +138,7 @@ impl Place {
     }
 
     /// Follows a list until it is there or won't be.
-    fn listed(
+    pub(super) fn listed(
         &self,
         call: &Call,
         client: &overterm_kube::Client,

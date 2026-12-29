@@ -54,9 +54,11 @@ mod used;
 mod view;
 mod watches;
 
-pub use agents::Asker;
+pub use agents::{Asker, worktree};
 pub use clusters::{Clusters, Opener, Options};
+pub use detail::metrics::apart::{KUBERNETES_CHART, KubernetesChart};
 pub use detail::metrics::zone;
+pub use editing::apart::{KUBERNETES_TEXT, KubernetesText};
 pub use forwards_said::forward_menu;
 pub use manifest::{Begins, Manifest};
 pub use overterm_kube_detail::snippet::Filled;

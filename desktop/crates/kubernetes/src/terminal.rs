@@ -23,6 +23,7 @@ use crate::panel::{Does, Typed};
 use crate::picker::Picker;
 
 const NO_POD: &str = "Only a pod has a terminal of its own: open one of its pods.";
+const NO_DEPLOYMENT: &str = "Only a Deployment is rolled back.";
 const NO_NODE: &str = "Only a node is drained: choose one under Nodes.";
 const NO_DEBUG: &str = "This cluster's pods take no debug container.";
 const NO_IMAGE: &str = "That names no image: name[:tag][@digest].";
@@ -275,6 +276,10 @@ impl Page {
                 true => {}
                 false => return Some(NO_NODE.into()),
             },
+            [one] if matches!(inside, Inside::RollBack(_)) => match one.is("apps", "deployments") {
+                true => {}
+                false => return Some(NO_DEPLOYMENT.into()),
+            },
             [one] if one.is_pod() => {}
             [_] => return Some(NO_POD.into()),
             _ => return Some(ONE.into()),
@@ -429,13 +434,16 @@ impl Page {
     /// something, everywhere and each time.
     pub fn enter_container(
         &mut self,
-        entry: Entry,
+        mut entry: Entry,
         container: Option<String>,
         window: &mut Window,
         cx: &mut Cx<Self>,
     ) {
         if entry.inside == Inside::Debug && entry.image.is_none() {
             return self.asks_image(entry, container, window, cx);
+        }
+        if let Inside::RollBack(to) = entry.inside {
+            entry.image = self.images_of(&entry.place, to);
         }
         let is_free = !entry.context.is_as_production()
             || self.clusters.read(cx).terminals.has_entered(&entry);
@@ -638,6 +646,15 @@ fn question_of_change(entry: &Entry, container: Option<&str>) -> Confirmation {
                     it. Uncordon it after.";
         return asks(format!("Drain {}?", spoken(place)), does.into(), "Drain in a Tab");
     }
+    if let Inside::RollBack(to) = entry.inside {
+        let has = image.as_ref().map(|it| format!(" ({it})")).unwrap_or_default();
+        let does = format!(
+            "Its pods are replaced by those of revision {to}{has}, as its strategy has it. What \
+             it is now stays in its history."
+        );
+        let title = format!("Roll back {} to revision {to}?", spoken(place));
+        return asks(title, does, "Roll Back in a Tab");
+    }
     let sees = container.map(|it| format!(", seeing container {it}'s processes"));
     let does = format!(
         "An ephemeral container running {} joins the pod{}, and the tab attaches to it. It stays \
@@ -665,7 +682,7 @@ fn question(entry: &Entry, container: Option<&str>) -> Confirmation {
         Inside::Attach => {
             ("Attach to a production pod?", "attach to", format!("Attach in {title}"))
         }
-        Inside::Log | Inside::Debug | Inside::Drain | Inside::Files => (
+        _ => (
             "Follow a production pod's log in a tab?",
             "follow the log of",
             format!("Follow in {title}"),
@@ -678,9 +695,7 @@ fn question(entry: &Entry, container: Option<&str>) -> Confirmation {
         Inside::Attach => {
             "What you type goes to the container's own program, and an interrupt may end it."
         }
-        Inside::Log | Inside::Debug | Inside::Drain | Inside::Files => {
-            "It only reads. Once it ends, or is interrupted, the tab is a plain shell there."
-        }
+        _ => "It only reads. Once it ends, or is interrupted, the tab is a plain shell there.",
     };
     let once = match entry.inside {
         Inside::Log => "This is asked once a context for as long as Overterm runs.",

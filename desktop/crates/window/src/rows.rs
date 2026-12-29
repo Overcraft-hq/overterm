@@ -31,6 +31,8 @@ pub enum RowKind {
     Checkout,
     /// Something that listens.
     Port,
+    /// An object, a context or a kind on the Kubernetes page.
+    Cluster,
     /// A saved command, typed and run.
     Snippet,
 }

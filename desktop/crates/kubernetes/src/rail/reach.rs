@@ -19,7 +19,9 @@ use overterm_kube_gitops::summary::served;
 use super::Rail;
 use super::reading::{Place, ask};
 use super::runs::Runs;
+use super::view::Name;
 use crate::detail::place_of;
+use crate::going::To;
 
 /// So many are held against the checkout, those that own what is bound first: each is some
 /// runs of git, and a repository may be a thousand Applications'.
@@ -52,6 +54,7 @@ pub struct Reaches {
     pub runs: Runs,
     asking: Option<Task<()>>,
     looking: Option<Task<()>>,
+    telling: Option<Task<()>>,
     /// How often git was asked.
     #[cfg(test)]
     pub answered: usize,
@@ -169,6 +172,38 @@ impl Rail {
                 if stands.is_some() && stands != place.stands {
                     this.place(cx);
                 }
+            });
+        }));
+    }
+
+    /// Asks an agent why a line isn't well: of what deploys the checkout with what its git
+    /// says, where that was asked.
+    pub(super) fn ask_agent(&mut self, name: &Name, window: &mut Window, cx: &mut Cx<Self>) {
+        let Some(to) = self.asks_of(name) else { return };
+        let To::WhyDeploys(goes, _) = &to else { return self.open(Some(to), window, cx) };
+        let goes = goes.clone();
+        let line = self.deploys.lines.iter().find(|it| it.goes.as_ref() == Some(&goes));
+        let known = line.and_then(|it| it.reach.clone().zip(self.reaches.of(&it.name).cloned()));
+        let stands = self.reaches.stands.clone().zip(self.checkout().cloned());
+        let Some(((question, answer), (stands, place))) = known.zip(stands) else {
+            return self.open(Some(to), window, cx);
+        };
+        let platform = self.clusters.read(cx).platform().clone();
+        let processes = self.processes.clone();
+        let told = cx.background_spawn(async move {
+            let git = Git::new(&processes, &platform.environment());
+            let root = &place.checkout.root;
+            let run = |words| match &git {
+                Some(git) => ask(git, root, words),
+                None => Err("git isn't installed.".into()),
+            };
+            let name = root.file_name().map(|it| it.to_string_lossy()).unwrap_or_default();
+            question.told(&answer, &stands, &name, &run)
+        });
+        self.reaches.telling = Some(cx.spawn_in(window, async move |this, cx| {
+            let besides = told.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.open(Some(To::WhyDeploys(goes, besides)), window, cx);
             });
         }));
     }

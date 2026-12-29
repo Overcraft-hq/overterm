@@ -52,6 +52,16 @@ impl Drawn {
         options: Options,
         serves: impl Fn(&Fake),
     ) -> Option<Self> {
+        Self::as_wide_as(1_400., is_dark, context, options, serves)
+    }
+
+    fn as_wide_as(
+        width: f32,
+        is_dark: bool,
+        context: &str,
+        options: Options,
+        serves: impl Fn(&Fake),
+    ) -> Option<Self> {
         let mut cx = headless()?;
         cx.background_executor().allow_parking();
         cx.update(|cx| {
@@ -64,7 +74,7 @@ impl Drawn {
         let (clusters, _) = cx.update(|cx| made(&fake, options, cx));
         let page = Rc::new(RefCell::new(None));
         let theirs = page.clone();
-        let opened = cx.open_window(size(px(1_400.), px(860.)), move |window, cx| {
+        let opened = cx.open_window(size(px(width), px(860.)), move |window, cx| {
             let types: crate::Types = Rc::new(|_, _, _, _| {});
             let made = cx
                 .new(|cx| Page::new(clusters, gpui::WeakEntity::new_invalid(), types, window, cx));
@@ -380,13 +390,17 @@ fn the_metrics() {
 
 #[test]
 fn the_overview() {
-    for (name, is_dark, context, has_prometheus) in
-        [("overview-dark", true, "fake-dev", true), ("overview-light", false, "fake-dev", false)]
-    {
+    // As wide as a window is, and in half of a small one.
+    for (name, is_dark, width, has_prometheus) in [
+        ("overview-dark", true, 1_400., true),
+        ("overview-light", false, 1_400., false),
+        ("overview-narrow-dark", true, 720., true),
+        ("overview-narrow-light", false, 720., false),
+    ] {
         let options = if has_prometheus { super::metrics::with_prometheus() } else { options() };
-        let Some(mut drawn) = Drawn::over(is_dark, context, options, super::glance::busy) else {
-            return;
-        };
+        let busy = super::glance::busy;
+        let drawn = Drawn::as_wide_as(width, is_dark, "fake-dev", options, busy);
+        let Some(mut drawn) = drawn else { return };
         drawn.update(|it, window, cx| {
             it.press("1", window, cx);
         });

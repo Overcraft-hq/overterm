@@ -36,6 +36,7 @@ use overterm_kube_rows::selectors::Selectors;
 
 pub use logs::{LogLook, WantedLog};
 pub use metrics::ChartLook;
+pub use metrics::apart::Lent;
 
 use crate::kubectl;
 use crate::page::{Followed, Looks, NO_OBJECT, Page};
@@ -194,6 +195,9 @@ impl Page {
     /// Reads what shows now, and nothing else.
     pub fn look_again(&mut self, cx: &mut Cx<Self>) {
         let (tab, is_shown, since) = (self.tab, self.is_shown, self.log.since);
+        // With the page away nobody sees the tab that it was on.
+        let tab = if !is_shown && self.is_text_apart() { Tab::Yaml } else { tab };
+        let is_lending = self.is_lending() || self.is_text_apart();
         if let Some(opened) = self.opened_detail() {
             opened.kept.with(|detail, _| {
                 match detail.logs() {
@@ -201,7 +205,7 @@ impl Page {
                     Logs::One(log) => log.since(since),
                     Logs::Many(merged) => merged.since(since),
                 }
-                detail.look(tab, is_shown);
+                detail.look(tab, is_shown || is_lending);
             });
         }
         if let Some(opened) = self.opened_detail_mut().filter(|_| !is_shown || tab != Tab::Yaml) {

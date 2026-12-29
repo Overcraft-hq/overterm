@@ -220,6 +220,35 @@ fn a_file_goes_into_a_container_after_a_yes(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_folder_goes_into_a_container_after_a_yes(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_files("fake-dev", options(), cx);
+    stage.files();
+    let here = tempfile::tempdir().unwrap();
+    let (site, etc) = (here.path().join("site"), here.path().join("etc"));
+    std::fs::create_dir_all(site.join("css")).unwrap();
+    std::fs::create_dir(&etc).unwrap();
+    std::fs::write(site.join("css/a.css"), "new").unwrap();
+    std::fs::write(site.join("index"), "it").unwrap();
+    stage.press("files Copy Folder In…");
+    stage.picks(etc);
+    let why = "etc is there already, so nothing was copied.";
+    assert_eq!(stage.copied(), Err(why.into()));
+    assert_eq!(stage.question_of(), None);
+    stage.press("files Copy Folder In…");
+    stage.picks(site);
+    stage.until("it asks", |it| it.question_of().is_some());
+    let asks = stage.question_of().unwrap();
+    assert_eq!(asks.title, "Copy site into pod shop/cart-7f9?");
+    assert!(asks.lines[0].starts_with("2 files, 5 B, of this computer go to /site in container"));
+    assert!(!asks.is_destructive);
+    stage.press("say yes");
+    assert_eq!(stage.copied().unwrap(), "Copied site into pod shop/cart-7f9 at /.");
+    let put = stage.runs().into_iter().map(|it| it.1).find(|it| is_of(it, "tar -xf")).unwrap();
+    let names: Vec<_> = tar::entries(&put.input).into_iter().map(|it| it.header.name).collect();
+    assert_eq!(names, ["./css/", "./index", "./css/a.css"]);
+}
+
+#[gpui::test]
 fn nothing_goes_into_a_container_of_a_read_only_context(cx: &mut TestAppContext) {
     let mut options = options();
     let own = ContextSettings { writable: Some(false), ..Default::default() };

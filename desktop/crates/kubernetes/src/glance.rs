@@ -402,6 +402,10 @@ impl Glance {
     }
 
     /// What Prometheus is asked for a chart, a query a line.
+    pub(crate) fn panel_shown(&self, id: &str) -> Option<&Panel> {
+        self.usage.panels.iter().find(|it| it.id == id)
+    }
+
     fn promql_of(&self, panel: &str, cx: &gpui::App) -> Option<String> {
         let when = self.stand(cx).source.when().filter(|_| self.usage.is_read)?;
         let [cluster, namespaces, _] = self.asked(when);

@@ -19,6 +19,9 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Read;
 use std::path::Path;
 
+use overterm_masking::scrub;
+
+use crate::brief::Part;
 use crate::checkout::{Checkout, Why, source_of, tracked};
 use crate::git::{self, Commit, Found, Ref};
 use crate::ladder::{Peers, untried};
@@ -29,6 +32,8 @@ use crate::revision::Revision;
 
 /// The most changed files that are kept.
 pub const FILES: usize = 200;
+/// So many commits an agent is told of.
+const COMMITS: usize = 20;
 /// A kustomization is read only up to this.
 const LONGEST: u64 = 256 << 10;
 
@@ -120,6 +125,9 @@ pub struct Answer {
     pub besides: Vec<String>,
     /// Whether anything of it is only as new as the checkout's last fetch.
     pub is_of_last_fetch: bool,
+    /// The commit that is applied, and the one that is followed or was fetched since.
+    applied: Option<Commit>,
+    newer: Option<Commit>,
 }
 
 /// The files that this branch changes under the object's paths.
@@ -251,6 +259,48 @@ impl Question {
         let head = if is_head { " (this branch's HEAD)" } else { "" };
         let why = attempt.why.iter().map(|it| format!(": {it}")).collect::<String>();
         Some(format!("Flux tried {}{head} and failed{why}; {}", attempt.shown, attempt.after))
+    }
+}
+
+impl Question {
+    /// What an agent is told of the checkout beside why the object isn't well: how far it
+    /// got, the commits that didn't get there and what this branch changes. `name` is the
+    /// checkout's.
+    pub fn told(&self, answer: &Answer, stands: &Stands, name: &str, run: &Run) -> Vec<Part> {
+        let mut lines = vec![format!("Checkout {name}: {} ({}).", answer.manifests, self.source())];
+        let changed = answer.changed.as_ref();
+        let against = changed.map(|it| format!("{it} (against {})", it.against));
+        let more = self.attempted(stands).into_iter().chain(answer.fetched.clone());
+        let more = more.chain(answer.since.clone()).chain(against);
+        lines.extend(more.chain(answer.besides.iter().cloned()).map(|it| format!("{it}.")));
+        lines.push("What git says is as of the checkout's last fetch.".into());
+        let mut parts = vec![Part { title: "checkout", text: scrub(&lines.join("\n")).into() }];
+
+        let tried = self.attempt.as_ref().and_then(|it| it.commit.clone());
+        let ends = answer.applied.as_ref().zip(tried.as_ref().or(answer.newer.as_ref()));
+        if let Some((from, to)) = ends.filter(|(from, to)| from != to)
+            && let Ok(commits) = run(git::log(from, to, COMMITS))
+            && !commits.trim().is_empty()
+        {
+            let (from, to) = (from.short(), to.short());
+            let head = format!(
+                "From {from}, which is applied, to {to}, the newest first and {COMMITS} at most:"
+            );
+            let text = scrub(&format!("{head}\n{}", commits.trim_end())).into();
+            parts.push(Part { title: "commits", text });
+        }
+        if let Some(changed) = changed.filter(|it| !it.files.is_empty()) {
+            let more = (changed.more > 0).then(|| format!("\nand {} more", changed.more));
+            let text = format!(
+                "What this branch changes under {}, against {}:\n{}{}",
+                changed.under,
+                changed.against,
+                changed.files.join("\n"),
+                more.unwrap_or_default()
+            );
+            parts.push(Part { title: "changed files", text: scrub(&text).into() });
+        }
+        parts
     }
 }
 
@@ -409,6 +459,8 @@ pub fn answer(asks: &Asks, stands: &Stands, root: &Path, run: &Run) -> Answer {
         changed: None,
         besides: Vec::new(),
         is_of_last_fetch: false,
+        applied: None,
+        newer: None,
     };
     let followed = match followed(asks, run) {
         Ok(followed) => Some(followed),
@@ -442,12 +494,16 @@ pub fn answer(asks: &Asks, stands: &Stands, root: &Path, run: &Run) -> Answer {
         },
     };
 
+    let mut fetches = None;
     if let Some(fetched) = &asks.fetched {
         let new = fetched.commit.as_ref().and_then(|it| one(run(it.verify())));
         answer.fetched = Some(newer(asks.tool, fetched, applied.as_ref(), new.as_ref(), run));
+        fetches = new;
     }
 
     answer.is_of_last_fetch = applied.is_some();
+    answer.applied.clone_from(&applied);
+    answer.newer = fetches.or_else(|| followed.as_ref().map(|it| it.at.clone()));
     let Some(path) = &asks.path else { return answer };
     let (paths, besides) = paths(path, &asks.generate_paths, root);
     answer.besides.extend(besides);

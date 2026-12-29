@@ -10,7 +10,7 @@ use overterm_kube_rows::scope::Scope;
 use serde_json::Value;
 
 use crate::reads::WAITS;
-use crate::{Agents, Binding, Clusters};
+use crate::{Agents, Clusters};
 
 /// The text `name` without the space around it; an empty one is none.
 pub(crate) fn text<'a>(call: &'a Call, name: &str) -> Option<&'a str> {
@@ -56,6 +56,7 @@ pub(crate) fn name<'a>(text: &'a str, what: &str) -> Result<&'a str, ToolError> 
 }
 
 /// Where a call looks.
+#[derive(Clone)]
 pub(crate) struct Place {
     pub context: Context,
     pub scope: Scope,
@@ -107,20 +108,15 @@ impl Place {
 }
 
 impl Clusters {
-    /// The pane's binding, where the kubeconfig still has its context.
-    pub(crate) fn bound(&self, binding: Option<Binding>) -> Option<Binding> {
-        binding.filter(|it| self.contexts.get(&it.context).is_some())
-    }
-
     /// The context of a call that names none. Never `kubectl`'s own.
-    pub(crate) fn usual<'a>(&'a self, binding: Option<&'a Binding>) -> Option<&'a str> {
+    pub(crate) fn usual(&self) -> Option<&str> {
         let selected = || self.selected.as_deref().filter(|it| self.contexts.get(it).is_some());
-        binding.map(|it| &*it.context).or_else(selected)
+        self.binding.as_ref().map(|it| &*it.context).or_else(selected)
     }
 
     /// The namespaces of a call that names none.
-    pub(crate) fn scope_of(&self, context: &Context, binding: Option<&Binding>) -> Scope {
-        if let Some(binding) = binding.filter(|it| it.context == context.name) {
+    pub(crate) fn scope_of(&self, context: &Context) -> Scope {
+        if let Some(binding) = self.binding.as_ref().filter(|it| it.context == context.name) {
             return Scope::of([&binding.namespace]);
         }
         let own = || Scope::of([context.opens_in().unwrap_or("default")]);
@@ -137,22 +133,17 @@ impl Clusters {
 }
 
 impl Agents {
-    /// What the app has now, and what the pane's checkout is bound to.
-    pub(crate) fn clusters(&self, call: &Call) -> Result<(Clusters, Option<Binding>), ToolError> {
-        let clusters = call.wait(self.host.clusters())?.map_err(ToolError::refused)?;
-        let binding = clusters.bound(self.host.binding(call.pane()));
-        Ok((clusters, binding))
+    /// What the app has now. A binding counts where the kubeconfig still has its context.
+    pub(crate) fn clusters(&self, call: &Call) -> Result<Clusters, ToolError> {
+        let asked = self.host.clusters(call.pane());
+        let mut clusters = call.wait(asked)?.map_err(ToolError::refused)?;
+        let contexts = &clusters.contexts;
+        clusters.binding.take_if(|it| contexts.get(&it.context).is_none());
+        Ok(clusters)
     }
 
     pub(crate) fn place(&self, call: &Call) -> Result<Place, ToolError> {
-        Ok(self.place_in(call)?.0)
-    }
-
-    pub(crate) fn place_in(
-        &self,
-        call: &Call,
-    ) -> Result<(Place, Clusters, Option<Binding>), ToolError> {
-        let (clusters, binding) = self.clusters(call)?;
+        let clusters = self.clusters(call)?;
         if clusters.contexts.is_empty() {
             return Err(ToolError::refused(clusters.none()));
         }
@@ -161,7 +152,7 @@ impl Agents {
             names.join(", ")
         };
         let named = text(call, "context");
-        let name = match named.or_else(|| clusters.usual(binding.as_ref())) {
+        let name = match named.or_else(|| clusters.usual()) {
             Some(name) => name,
             None => {
                 let why = format!("Name a “context”: {}.", names());
@@ -173,7 +164,7 @@ impl Agents {
             return Err(ToolError::refused(why));
         };
         let scope = match text(call, "namespace") {
-            None => clusters.scope_of(context, binding.as_ref()),
+            None => clusters.scope_of(context),
             Some("all" | "*" | "-A" | "--all-namespaces") => Scope::all(),
             Some(several) if several.contains(',') => {
                 let names: Vec<_> = several.split(',').filter(|it| !it.is_empty()).collect();
@@ -187,8 +178,7 @@ impl Agents {
             Some(one) => Scope::of([name_of_namespace(one)?]),
         };
         let (context, ways) = (context.clone(), clusters.ways.clone());
-        let place = Place { context, scope, ways, waits: WAITS };
-        Ok((place, clusters, binding))
+        Ok(Place { context, scope, ways, waits: WAITS })
     }
 }
 

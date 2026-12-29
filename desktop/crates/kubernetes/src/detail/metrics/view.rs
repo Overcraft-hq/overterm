@@ -14,9 +14,10 @@ use overterm_kube_prometheus::span::Range;
 use overterm_window::{Entry, MenuItem, push, tip};
 
 use super::span::{self, Has, Source};
-use super::{Facts, NO_ASKING, NO_EXPANDING, Stand, Troubles, has_lines, zone};
+use super::{Facts, Stand, Troubles, has_lines, zone};
 use crate::detail::view::{alone, bar, caption, read_ago, wrong};
 use crate::page::Page;
+use crate::switcher::on_page;
 
 const HEIGHT: f32 = 140.0;
 /// With more, one at a time shows.
@@ -388,7 +389,7 @@ impl Page {
                     MouseButton::Right,
                     cx.listener(move |this, event: &MouseDownEvent, _, cx| {
                         cx.stop_propagation();
-                        let entries = this.chart_menu(&id, &view, cx);
+                        let entries = this.chart_menu(&id, &view, false, cx);
                         this.open_menu(entries, event.position, cx);
                     }),
                 )
@@ -409,7 +410,14 @@ impl Page {
         column.children(why.map(|it| note(it, theme)))
     }
 
-    fn chart_menu(&self, id: &str, view: &Entity<ChartView>, cx: &mut Context<Self>) -> Vec<Entry> {
+    /// `is_apart`: of the one at the right of the window.
+    pub(super) fn chart_menu(
+        &self,
+        id: &str,
+        view: &Entity<ChartView>,
+        is_apart: bool,
+        cx: &mut Context<Self>,
+    ) -> Vec<Entry> {
         let (view, end) = (view.clone(), view.read(cx).chart().window.end);
         let mut entries = vec![Self::entry("Copy Values as CSV", false, cx, move |this, cx| {
             let text = {
@@ -431,22 +439,36 @@ impl Page {
             let container = parts.nth(2).filter(|it| *it == "container").and_then(|_| parts.next());
             let container = container.map(str::to_owned);
             let at = self.charts().and_then(|it| it.pointer.read(cx).moment());
-            let at = at.unwrap_or(end);
-            entries.insert(
-                0,
-                Self::entry("Logs from Here", false, cx, move |this, cx| {
-                    this.log_from(container.clone(), at, cx);
-                }),
-            );
+            let at = at.filter(|_| !is_apart).unwrap_or(end);
+            let logs = MenuItem::new("Logs from Here", move |window, cx| {
+                let container = container.clone();
+                // The page may be put away while its chart shows.
+                on_page(window, cx, move |page, _, cx| page.log_from(container, at, cx));
+            });
+            entries.insert(0, logs.into());
         }
-        let not = |words: &'static str, why: &'static str| {
-            let item = MenuItem::new(words, |_, _| {}).enabled(false);
-            Entry::from(item.detail(Some(why.into())))
-        };
         entries.push(Entry::Line);
-        entries.push(not("Expand", NO_EXPANDING));
-        entries.push(not("Ask an Agent About This Chart", NO_ASKING));
+        if !is_apart && self.charts().is_some_and(|it| it.views.contains_key(id)) {
+            let of = id.to_owned();
+            entries.push(Self::entry("Expand", false, cx, move |this, cx| this.expand(&of, cx)));
+        }
+        let of = id.to_owned();
+        entries.push(Self::entry(
+            "Ask an Agent About This Chart…",
+            false,
+            cx,
+            move |this, cx| {
+                this.ask_about_chart(&of, cx);
+            },
+        ));
         entries
+    }
+
+    /// The part of the time that shows, if it is one.
+    pub(super) fn closer_look(&self) -> Option<String> {
+        let stretch = self.charts()?.stretches.last()?;
+        let words = if stretch.is_zoom { "Zoomed" } else { "Custom" };
+        Some(format!("{words} {}", between(stretch.window)))
     }
 
     /// How long ago the newest of what shows was read.

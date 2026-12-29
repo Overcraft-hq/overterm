@@ -424,6 +424,13 @@ impl Page {
         if let ("o", [one]) = (sign, &places[..]) {
             return self.open_ingress(one.clone(), window, cx);
         }
+        if let ("h", [one]) = (sign, &places[..]) {
+            // The menu's row, whatever else is open.
+            if self.opened_detail().is_none_or(|it| it.place != *one) {
+                self.open_place(one.clone(), From::List, cx);
+            }
+            return self.show_tab(Tab::History, cx);
+        }
         match keys::forward(sign) {
             Some(is_quick) => self.forward_these(places, is_quick, window, cx),
             None => drop(self.press(sign, window, cx)),

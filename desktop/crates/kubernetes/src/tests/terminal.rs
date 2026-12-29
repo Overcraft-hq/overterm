@@ -79,7 +79,7 @@ impl Stage {
     }
 
     /// What the terminal that opened last runs: the context, and the words.
-    fn enters(&mut self, many: usize) -> (String, String) {
+    pub fn enters(&mut self, many: usize) -> (String, String) {
         self.until("a terminal opens", |it| it.host.typed.borrow().len() == many);
         let typed = self.host.typed.borrow().last().unwrap().clone();
         let Typed::Kubeconfig { value, pin, does, .. } = typed else { panic!("{typed:?}") };

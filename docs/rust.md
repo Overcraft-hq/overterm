@@ -4285,8 +4285,8 @@ cluster, kind and namespaces it looks at.
   (`Kubernetes/forward-sets.json`), and started together from its panel. One whose near end
   another worktree or program has goes to a free one, which is said. A context that leads
   elsewhere by its name, and production that nobody said yes to on the page yet, are left out
-  and noted. Nothing starts by itself. *Not as in Swift*: a set isn't renamed, and doesn't
-  offer its address to an API environment.
+  and noted. Nothing starts by itself. The panel says its name, and renames it. *Not as
+  in Swift*: a set doesn't offer its address to an API environment.
 - **A forward is said where it was begun**: a pill in the bar of the terminal that was in
   front, with a menu, and a line in its tab's info (`forwards_said`). It isn't that terminal's:
   closing it ends no forward. ⌘K has each, to be opened and to be stopped. In the list `e`
@@ -4314,8 +4314,27 @@ cluster, kind and namespaces it looks at.
   in Overterm's folder in the shipped app's files (`filters.json`, `health-ignores.json`), one
   that can't be read is laid aside, and how many findings are ignored is always said.
 - **What was read is handed on**: lines of a log that were picked (a click, ⇧ click for all as
-  far as there) go to an agent by ⌘L, and what an agent would be told of an object goes into
-  today's note from its row's menu, asked first and masked as it is for an agent.
+  far as there) go to an agent by ⌘L, which asks why with none picked, and what an agent would
+  be told of an object goes into today's note from its row's menu, asked first and masked as it
+  is for an agent. In the checkout's panel `a`, or a line's menu, asks why of that line: the
+  page opens it and reads what an agent is told. A chart's menu hands on what the chart holds
+  in words: its lowest, middle, highest and newest, and what is marked on it.
+- **An agent that is asked why from the panel hears the checkout too**: how far what is
+  checked out got, the commits from the applied one to the one that failed or is newer (20 at
+  most, their titles) and the files that this branch changes there (`Question::told`).
+- **The YAML that is edited stands beside a terminal too** (`editing/apart.rs`): the page's own
+  text, in one place at a time. With the page away its object is followed, and an Apply is
+  asked about, as on the page.
+- **A Deployment is rolled back from its History** (`Inside::RollBack`): every older revision
+  has the button, and `kubectl rollout undo` does it in a tab, asked each time, its name typed
+  on production. A paused one is refused before that, and Argo CD is said to undo it where the
+  marks say it deploys it.
+- **⌘K has the page's places while the page shows**: its contexts, namespaces, kinds and the
+  first 2,000 of what is listed, under Kubernetes. Terminals in a context stay with ⌃⌘J.
+- **A chart stands by itself beside the terminal**: Expand in its menu puts it at the right of
+  the window (`detail/metrics/apart.rs`). Its tab is read on for it with the page away, and no
+  list is; once the page is on something else it stays as it was and says of when. Its button
+  at the strip's end is there only while it holds one (`Panel::is_offered`).
 - **A saved command runs on a row**: one of the Snippets that names `${pod}`, `${container}`,
   `${namespace}`, `${context}`, `${name}` or `${kind}` is in the menu of the rows it fits, filled
   from the row and quoted as the terminal's own shell has it (`overterm-kube-detail`'s
@@ -4412,11 +4431,13 @@ cluster, kind and namespaces it looks at.
   most. What is there stays unless the person says Replace; a folder is never replaced. A path
   under what a Secret, a ConfigMap, a projected or a CSI volume put there isn't copied, nor a
   folder that holds one, nor `/proc`, `/sys` and `/dev`: the container says itself where a
-  link leads. Copy In… is one file of at most 64 MB, a change like the others: reviewed anew,
-  asked with what it replaces, the pod's name typed on production, off where the context is
-  read-only, and never into a pod that was made anew since. *Not as in Swift*: no
-  `kubectl cp` in a tab, a folder goes in only by that in a terminal, and production is asked
-  once a pod for its listings and copies out, not each time.
+  link leads. Copy In… is one file, Copy Folder In… a folder, each of at most 64 MB: a change
+  like the others, reviewed anew, asked with what it replaces, the pod's name typed on
+  production, off where the context is read-only, and never into a pod that was made anew
+  since. A folder goes as a tar that is unpacked beside its place once all of it came; links
+  stay behind and are named, and it never goes into one that is there. *Not as in Swift*: no
+  `kubectl cp` in a tab, and production is asked once a pod for its listings and copies out,
+  not each time.
 - **The Overview is made of rows** (`glance`; what they mean is `kube-rows`' `overview`): the
   pods by phase, the workloads, the nodes and the warnings, followed as a list is and only
   while it shows, all of them within the watches that one list may have. What it couldn't
@@ -4638,8 +4659,11 @@ behind the page (`Asker::Agent`), else metrics-server's as they are now.
 
 *Not as in Swift*, for now:
 
-- What a checkout is bound to in the panel isn't given to the tools yet, so `checkout: true`
-  of `k8s_gitops` says so, and a brief doesn't tell which commit runs.
+- **A tool goes by what the agent's own checkout is bound to** in the panel, before what is
+  picked on the page. `checkout: true` of `k8s_gitops` says what deploys it and how far what
+  is checked out has got, by the panel's own rules and the checkout's git, which fetches
+  nothing. On production only the owners are asked for that the bound workloads name. A
+  brief doesn't tell which commit runs.
 - The samples and lists that a page keeps aren't used: each call reads for itself.
 - A tree doesn't begin at an Application or a Kustomization.
 - None changes anything in a cluster. A context's line says "not for agents". A test holds

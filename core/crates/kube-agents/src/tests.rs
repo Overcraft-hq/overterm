@@ -95,6 +95,7 @@ struct Given {
     selected: Option<&'static str>,
     scopes: Vec<(&'static str, Scope)>,
     binding: Option<Binding>,
+    worktree: Option<fn(&str) -> Worktree>,
     /// What the person marked couldn't be read.
     is_unread: bool,
     settings: BTreeMap<String, ContextSettings>,
@@ -107,7 +108,8 @@ struct Made {
 }
 
 impl Host for Made {
-    fn clusters(&self) -> BoxFuture<'static, Result<Clusters, String>> {
+    fn clusters(&self, pane: &str) -> BoxFuture<'static, Result<Clusters, String>> {
+        assert_eq!(pane, "trial");
         let own = |it: &&'static str| (*it).to_owned();
         let clusters = Clusters {
             contexts: self.contexts.clone(),
@@ -115,13 +117,13 @@ impl Host for Made {
             ways: self.ways.clone(),
             selected: self.given.selected.as_ref().map(own),
             scopes: self.given.scopes.iter().map(|it| (own(&it.0), it.1.clone())).collect(),
+            binding: self.given.binding.clone(),
         };
         futures::future::ready(Ok(clusters)).boxed()
     }
 
-    fn binding(&self, pane: &str) -> Option<Binding> {
-        assert_eq!(pane, "trial");
-        self.given.binding.clone()
+    fn worktree(&self, top: &str) -> Option<Worktree> {
+        Some(self.given.worktree?(top))
     }
 
     fn marks_are_read(&self) -> bool {
@@ -233,7 +235,7 @@ fn the_tools_are_the_ones_that_swift_has() {
     drop(world);
     struct Nobody;
     impl Host for Nobody {
-        fn clusters(&self) -> BoxFuture<'static, Result<Clusters, String>> {
+        fn clusters(&self, _: &str) -> BoxFuture<'static, Result<Clusters, String>> {
             unreachable!()
         }
 
@@ -340,9 +342,14 @@ fn kubectls_own_context_is_never_taken() {
     assert_eq!(world.fake.asked(), [""; 0]);
 }
 
+fn binding(context: &str, namespace: &str) -> Binding {
+    let (context, namespace) = (context.into(), namespace.into());
+    Binding { checkout: "/work/shop".into(), context, namespace, ..Binding::default() }
+}
+
 #[test]
 fn a_checkouts_binding_comes_before_what_is_selected() {
-    let binding = Binding { context: "kind-local".into(), namespace: "web".into() };
+    let binding = binding("kind-local", "web");
     let world =
         World::with(Given { selected: Some("prod"), binding: Some(binding), ..Given::default() });
     world.says("/api/v1/namespaces/web/pods", rows::table(&["Name"], &[]));

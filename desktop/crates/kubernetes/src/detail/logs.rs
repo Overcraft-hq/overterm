@@ -27,8 +27,6 @@ use super::Tab;
 use super::view::{alone, bar};
 use crate::page::Page;
 
-const NO_LINES: &str = "Pick lines of a log first: a click takes one, ⇧ click all as far as there.";
-
 /// A log that is opened once its containers are known.
 #[derive(Clone, Debug)]
 pub enum WantedLog {
@@ -181,11 +179,12 @@ impl Page {
         })
     }
 
-    /// `⌘L`: what is picked goes to an agent, with whose log it is.
+    /// `⌘L`: what is picked goes to an agent, with whose log it is. With nothing picked it
+    /// asks why, as `a` does.
     pub fn ask_about_lines(&mut self, cx: &mut Context<Self>) {
         let lines = self.picked_lines();
         let Some(opened) = self.opened_detail().filter(|_| !lines.is_empty()) else {
-            return self.say(NO_LINES, cx);
+            return self.ask_why(cx);
         };
         let place = &opened.place;
         let container = opened.kept.read(|it| match it.logs() {

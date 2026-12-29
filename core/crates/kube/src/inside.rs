@@ -6,7 +6,8 @@
 //! settings takes the first two away. A debug container is another thing: it is put into the
 //! pod and stays there, so it needs both, and a person's yes each time. So does a node that is
 //! drained, which is here for it is done by a `kubectl` in a terminal too: who drains a node
-//! wants to see what blocks it, and to end it.
+//! wants to see what blocks it, and to end it. And a Deployment that is rolled back, for
+//! `kubectl` knows how a revision is made the newest again.
 
 use overterm_kube_detail::log::{Role, containers, default_container};
 use overterm_kube_detail::object::Place;
@@ -31,6 +32,8 @@ pub enum Inside {
     Debug,
     /// A node is cordoned, and its pods are evicted.
     Drain,
+    /// A Deployment gets the template of that revision again.
+    RollBack(i64),
     /// Its files are listed and copied: no terminal has it, but [`within`](crate::within).
     Files,
 }
@@ -47,7 +50,8 @@ pub struct Entry {
     /// Those that run beside each other, and for a log the others too; first the one that
     /// `kubectl` would take. None: the pod has said none, and `kubectl` chooses.
     pub containers: Vec<String>,
-    /// What a debug container is made of, once the person has said it.
+    /// What a debug container is made of, once the person has said it; or which images the
+    /// revision has that comes back.
     pub image: Option<String>,
     /// That nobody knows whether this person may, and why.
     pub note: Option<String>,
@@ -62,13 +66,13 @@ impl Inside {
         if self.writes() && !context.is_writable() {
             return Some(READ_ONLY);
         }
-        let is_shell = !matches!(self, Self::Log | Self::Drain);
+        let is_shell = !matches!(self, Self::Log | Self::Drain | Self::RollBack(_));
         (is_shell && context.settings.shells == Some(false)).then_some(NO_SHELLS)
     }
 
     /// Whether the cluster is another after it: then it is asked about each time.
     pub fn writes(self) -> bool {
-        matches!(self, Self::Debug | Self::Drain)
+        matches!(self, Self::Debug | Self::Drain | Self::RollBack(_))
     }
 
     /// All that the cluster has to allow for it, each with what it is asked of: whose pods
@@ -80,6 +84,15 @@ impl Inside {
             Self::Log => &[("get", "log")],
             Self::Debug => &[("patch", "ephemeralcontainers"), ("create", "attach")],
             Self::Drain => &[("create", "eviction")],
+            Self::RollBack(_) => {
+                let access = Access {
+                    verb: "patch",
+                    group: place.kind.group.clone(),
+                    resource: place.kind.resource.clone(),
+                    subresource: None,
+                };
+                return vec![(access, place.clone())];
+            }
         };
         let any = Place::new(Kind::pods(), "Pod", None, "");
         let of = |verb, resource: &str, subresource| Access {
@@ -106,9 +119,13 @@ impl Entry {
             Inside::Log => vec!["logs", "-f", TAIL],
             Inside::Debug => vec!["debug", "-it"],
             Inside::Drain => vec!["drain"],
+            Inside::RollBack(_) => vec!["rollout", "undo"],
         };
         let mut words: Vec<String> = words.into_iter().map(ToOwned::to_owned).collect();
-        words.push(self.place.name.clone());
+        words.push(match self.inside {
+            Inside::RollBack(_) => format!("deployment/{}", self.place.name),
+            _ => self.place.name.clone(),
+        });
         if self.inside == Inside::Debug {
             words.extend(self.image.iter().map(|it| format!("--image={it}")));
             words.extend(container.map(|it| format!("--target={it}")));
@@ -117,6 +134,9 @@ impl Entry {
         }
         if self.inside == Inside::Drain {
             words.push("--ignore-daemonsets".into());
+        }
+        if let Inside::RollBack(to) = self.inside {
+            words.push(format!("--to-revision={to}"));
         }
         words.extend(["--context".into(), self.context.name.clone()]);
         words.extend(self.place.namespace.iter().flat_map(|it| ["-n".into(), it.clone()]));

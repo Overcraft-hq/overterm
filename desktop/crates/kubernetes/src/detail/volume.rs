@@ -35,6 +35,12 @@ pub struct Filled {
     trouble: Option<String>,
 }
 
+impl Filled {
+    pub fn panels(&self) -> &[Panel] {
+        &self.panels
+    }
+}
+
 impl Page {
     /// The claim whose volume the Overview says: its namespace and its name.
     fn claim_shown(&self) -> Option<(String, String)> {

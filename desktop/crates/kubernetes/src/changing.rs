@@ -305,7 +305,8 @@ impl Page {
 
     pub fn asks_about(&mut self, several: Several, window: &mut Window, cx: &mut Cx<Self>) {
         let Some(first) = several.asked.first() else { return };
-        let is_there = self.is_shown
+        let is_texts = matches!(first.change(), Change::Apply { .. }) && self.is_text_apart();
+        let is_there = (self.is_shown || is_texts)
             && self.looks.as_ref().is_some_and(|it| it.context.name == first.context().name);
         let stands = self.window.read_with(cx, |it, cx| it.confirmation(cx).is_some());
         if !is_there || stands.unwrap_or(true) {

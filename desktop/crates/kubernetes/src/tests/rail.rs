@@ -92,6 +92,13 @@ impl Stage {
         self.cx.update(|_, cx| read(rail.read(cx)))
     }
 
+    /// `a` on a line of the panel.
+    fn asks_on(&mut self, line: &str) {
+        let rail = self.host.rail.borrow().clone().unwrap();
+        self.cx.update(|window, cx| rail.update(cx, |it, cx| it.stand_on(line, window, cx)));
+        self.keys("a");
+    }
+
     pub fn binds(&mut self, context: &str, namespace: &str, checkout: &Checkout) {
         let binding = Binding {
             checkout: checkout.top.to_string_lossy().into_owned(),
@@ -299,6 +306,35 @@ fn what_is_pressed_opens_on_the_page(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn an_agent_is_asked_why_from_the_panel(cx: &mut TestAppContext) {
+    let Some((mut stage, checkout)) = Stage::railed(&[], cx) else { return };
+    applies(&stage.fake, &"a".repeat(40), &"b".repeat(40), "kustomize build failed");
+    cart(&stage.fake);
+    stage.binds("fake-dev", "shop", &checkout);
+    stage.until("its workloads", |it| it.bound_names() == ["cart"]);
+    let object = json!({ "apiVersion": "apps/v1", "kind": "Deployment",
+        "metadata": { "name": "cart", "namespace": "shop", "uid": "cart" },
+        "spec": { "replicas": 2 }, "status": { "replicas": 2, "readyReplicas": 1,
+            "conditions": [{ "type": "Progressing", "status": "False",
+                "reason": "ProgressDeadlineExceeded", "message": "ReplicaSet has timed out." }] } });
+    stage.fake.says(&format!("{IN_SHOP}/cart"), Some(Reply::json(200, object.to_string())));
+    stage.asks_on("cart");
+    stage.until("it is asked of the workload", |it| it.has_told());
+    let told = stage.told();
+    assert!(told.text.contains("ReplicaSet has timed out."), "{}", told.text);
+    assert!(told.text.contains("shop/cart") && told.text.contains("fake-dev"), "{}", told.text);
+    let shop = "Kustomization flux-system/shop";
+    stage.until("who deploys it", |it| {
+        it.rail(|it| it.deploys.lines.iter().any(|it| it.name == shop && it.goes.is_some()))
+    });
+    stage.asks_on(shop);
+    stage.until("it is asked", |it| it.has_told());
+    let told = stage.told();
+    assert!(told.text.contains("flux-system/shop"), "{}", told.text);
+    assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
+}
+
+#[gpui::test]
 fn argo_cds_marks_say_it_where_it_is_elsewhere(cx: &mut TestAppContext) {
     let Some((mut stage, checkout)) = Stage::railed(&[], cx) else { return };
     marked(&stage.fake);
@@ -308,6 +344,9 @@ fn argo_cds_marks_say_it_where_it_is_elsewhere(cx: &mut TestAppContext) {
     });
     stage.press("deploys Argo CD app acme-shop");
     stage.until("it is open", |it| it.gitops(|it| it.has_app()) == Some(true));
+    stage.asks_on("Argo CD app acme-shop");
+    stage.until("an agent is asked of the app", |it| it.has_told());
+    assert!(stage.told().subject.contains("acme-shop"));
 }
 
 #[gpui::test]
@@ -396,6 +435,18 @@ fn whether_this_branch_has_got_there_is_asked_of_git_alone(cx: &mut TestAppConte
         "{said:?}"
     );
     assert_eq!(said.last().unwrap(), "as of the last fetch");
+    // An agent that is asked why hears it, and which commits lie between.
+    stage.asks_on("Kustomization flux-system/shop");
+    stage.until("it is asked", |it| it.has_told());
+    let told = stage.told();
+    let part = |name: &str| {
+        let part = told.parts.iter().find(|it| it.title == name);
+        part.unwrap_or_else(|| panic!("no {name}")).text.clone()
+    };
+    assert!(part("Checkout").contains("this branch is 1 commit ahead"), "{}", part("Checkout"));
+    let commits = part("Commits");
+    assert!(commits.starts_with(&format!("From {short}, which is applied, to {tried}")));
+    assert_eq!(commits.lines().skip(1).collect::<Vec<_>>(), [format!("{tried} more")]);
     // While nothing that git reads is another, it isn't asked again.
     let answered = stage.rail(|it| it.reaches.answered);
     for _ in 0..20 {

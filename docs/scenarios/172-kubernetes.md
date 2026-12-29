@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 153 · there otherwise 22 · missing 32 · not yet 8 · left out 3 · dropped 10
+Lines: there 170 · there otherwise 24 · missing 15 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -52,11 +52,11 @@ opens a terminal is tried there only up to the line that it runs.
 | `kubernetesApply` | 83 | there | the YAML in memory, followed until somebody types, what changed meanwhile said, the server's trial as the difference, asked, sent once; another manager's fields named and taken only by a question that says so | `editing::a_text_follows_until_somebody_types`, `editing::edits_are_tried_asked_and_applied_once`, `kube src/ways/changes/tests.rs::a_text_is_tried_and_then_applied_once`, `kube src/ways/changes/tests.rs::a_field_of_anothers_is_taken_over_only_as_the_question_says`, `kube-detail src/yaml/edit/tests.rs::what_another_keeps_is_named`, `kube-detail src/yaml/edit/tests.rs::what_would_change_is_shown_without_a_password`, `kube-detail src/yaml/edit/tests.rs::the_text_has_nothing_of_the_servers_and_no_password` |
 |  |  | there otherwise | on production the name is typed; another manager's fields are never taken there | `editing::on_production_the_name_is_typed_and_nothing_taken_over` (the owner's word: applying on production is typed) |
 |  |  | there otherwise | a Secret's text with masked values | a Secret and a ConfigMap have no text to edit, their values aren't read for it: `editing::a_secret_and_a_config_map_have_no_text_to_edit` |
-|  |  | missing | `y` as a tab of the editor's own beside the page | the text stays on the page, in the object's YAML tab |
+|  |  | there otherwise | the text beside a terminal, with the page away | Beside the Terminal puts it at the right of the window, where Swift has a tab of the editor's: `editing::the_text_stands_beside_a_terminal` |
 |  |  | there | a checkout's manifest: its bar, its difference with the cluster, Apply after one question | `manifest::a_file_is_compared_asked_about_and_applied`, `manifest::a_fault_keeps_all_of_it`, `manifest::what_isnt_a_bound_manifest_is_left_alone`, `manifest::a_context_that_is_read_only_isnt_asked`, `manifest::on_production_it_is_typed`, `kube src/ways/written/tests.rs::a_file_is_tried_as_a_whole_and_applied_after_one_yes`, `kube src/ways/written/tests.rs::what_the_file_makes_first_is_waited_for`, `kube src/ways/written/tests.rs::one_that_somebody_made_meanwhile_ends_it`, `kube src/ways/written/tests.rs::after_one_that_is_refused_none_is_sent` |
 |  |  | missing | a checkout's kustomization | `kubectl kustomize` can't be kept from fetching what one names from elsewhere; the bar says so |
 | `kubernetesAskWhy` | 30 | there | `a`, the menu, the detail's button: the whole question shown first, masked, GETs alone, production said, what is well not asked about | `detail::an_agent_is_asked_about_the_row_that_is_chosen`, `kube-agents src/tests/why.rs::a_failing_pod_is_told_with_its_log_and_without_its_passwords`, `kube-detail src/detail/tests.rs::an_agent_is_told_once_the_events_are_there`, `kube-detail src/detail/tests.rs::what_nothing_is_wrong_with_isnt_asked_about` |
-|  |  | missing | ⌘L over the page asks why | ⌘L takes the log's picked lines; `a` asks why |
+|  |  | there | ⌘L over the page asks why, and takes the log's lines where some are picked | `detail::picked_lines_go_to_an_agent` |
 | `kubernetesAttention` | 24 | there | a bound checkout's pods and Deployments watched while the page is away, by the binding's labels, and nothing else read: its tab alone is marked, once, and the mark goes with what failed; it ends with the tab and with the setting | `watches::a_bound_checkouts_tab_is_marked_when_a_pod_fails`, `watches::it_ends_with_the_tab_and_the_setting`, `watches::there_are_only_so_many_and_a_rollout_takes_a_place`, `kube-gitops src/watching.rs::only_what_is_new_is_told_and_once` |
 |  |  | there | Ask Why on the mark and in the Inbox | `watches::an_agent_is_asked_why_from_the_mark`, `inbox src/tests.rs::why_something_of_a_cluster_fails_is_asked` |
 | `kubernetesAttentionSlot` | 6 | there otherwise | those watches give their place up for the page, which is said in the checkout's panel | by the rules of the places: `kube-rows src/slots.rs::a_page_always_gets_a_way`; why one isn't watched: `watches::why_one_isnt_watched_is_said` |
@@ -66,12 +66,13 @@ opens a terminal is tried there only up to the line that it runs.
 |  |  | there | the namespace's warnings under the panel, once it is bound | `rail::what_warned_in_the_namespace_is_under_what_is_bound` |
 |  |  | there otherwise | the warnings of where the page points, before it is bound | no cluster is asked anything for a checkout that nobody bound: `rail::a_press_binds_it_and_shows_how_it_is` |
 |  |  | there | which commit runs, by the image's tag, with Diff Deployed…Current | `kube-gitops tests/reach.rs::which_commit_runs_is_told_by_an_images_tag`, `rail::which_commit_runs_is_said_and_can_be_reviewed` |
-|  |  | missing | Look Up: the commit by the image's revision label, or by the bound release's appVersion | a tag that names no commit has none |
+|  |  | missing | Look Up: the commit by the image's revision label, or by the bound release's appVersion | the label is asked of a registry, the appVersion is in the release's Secret: the owner's to say |
 |  |  | there otherwise | agents' tools begin at the checkout's binding | the tools take a binding (`kube-agents src/tests.rs::a_checkouts_binding_comes_before_what_is_selected`); the app doesn't give it to them yet |
 | `kubernetesCheckoutGitOps` | 67 | there | who deploys the bound workloads: by their marks, by the repository and path; one GET an owner; production only when pressed; no Secret, no token | `kube-gitops tests/checkout.rs::an_application_is_from_here_by_its_repository_and_path`, `kube-gitops tests/checkout.rs::fluxs_objects_are_from_here_through_their_source`, `kube-gitops tests/checkout.rs::each_owner_is_asked_for_once_the_sure_ones_first`, `kube-gitops tests/apps.rs::a_copied_mark_makes_an_object_nobodys`, `rail::on_production_the_cluster_is_listed_only_when_pressed`, `kube-gitops tests/reading.rs::a_secret_is_never_read` |
 |  |  | there | what is applied against this branch, what was only tried, the changed files as a review | `rail::whether_this_branch_has_got_there_is_asked_of_git_alone`, `kube-gitops tests/reach.rs::what_flux_only_tried_isnt_applied`, `kube-gitops tests/reach.rs::what_argo_cd_synced_is_held_against_both_branches`, `kube-gitops tests/reach.rs::the_paths_are_all_that_the_manifests_are_made_of` |
 |  |  | not yet | Reconcile from the panel | GitOps verbs wait for a decision |
-|  |  | missing | `k8s_gitops` with `checkout`; the commits between in Ask Why | the binding isn't given to the tools yet: `kube-agents src/tests/why.rs::of_a_checkout_no_tool_knows_the_binding` |
+|  |  | there | `k8s_gitops` with `checkout`: what deploys the agent's own checkout, and how far it got; on production the owners alone | `kube-agents src/tests/why.rs::what_deploys_the_agents_own_checkout_is_told_with_how_far_it_got`, `kube-agents src/tests/why.rs::of_a_checkout_on_production_only_the_owners_are_asked_for`, `agents::an_agents_folder_finds_what_its_checkout_is_bound_to` |
+|  |  | there | the commits between, and how far the checkout got, in Ask Why from the panel | `rail::whether_this_branch_has_got_there_is_asked_of_git_alone` |
 | `kubernetesCommandPressCheck` | 5 | there | ⌘-press adds a row and opens nothing | `changing::several_are_deleted_after_one_question_that_names_each`, `changing::a_rows_menu_is_for_what_is_selected` |
 | `kubernetesContextSettings` | 28 | there | Context Settings…: name, class, writable, metrics, namespaces; production made another by its name; pin and hide from the menu | `setting::a_context_is_named_and_marked_from_the_page`, `setting::production_is_made_another_only_by_its_name`, `setting::a_context_is_pinned_and_hidden`, `kube src/settings/draft.rs::only_what_was_changed_is_written`, `app src/settings/tests.rs::an_entry_is_changed_by_what_the_file_has` |
 |  |  | missing | Loki, Tempo, the node shell and its image, and what agents may write, on the same card | nothing here goes by them yet: they stay in settings.json as they are (`kube src/settings/draft.rs::only_what_was_changed_is_written`) |
@@ -83,7 +84,8 @@ opens a terminal is tried there only up to the line that it runs.
 | `kubernetesFollow` | 22 | there | a rollout followed to its end, told on the tab it began in, after a restart, a scale or a resume too | `follows::a_rollout_is_followed_to_its_end`, `follows::one_that_goes_or_cant_be_read_is_said`, `follows::it_is_stopped_and_only_some_are_followed`, `changing::what_a_change_rolls_out_is_followed` |
 |  |  | there | a GitOps object followed until it has applied HEAD | `rail::what_is_checked_out_is_followed_until_it_is_applied`, `kube-gitops tests/reach.rs::an_object_is_waited_for_until_it_has_the_commit` |
 | `kubernetesForwardSet` | 24 | there | a checkout's set of forwards, on free ports where another worktree or program has them | `forwards::a_checkouts_forwards_are_a_set`, `forwards::what_a_set_cant_start_is_noted` |
-|  |  | missing | an API variable or a database's address made of one, a set renamed | the address is copied from the list (`9`) |
+|  |  | there | a set renamed | `forwards::a_checkouts_forwards_are_a_set` |
+|  |  | missing | an API variable or a database's address made of one | the address is copied from the list (`9`); an API environment is written by the API client's page alone |
 | `kubernetesForwards` | 57 | there | the sheet with a target's ports and a free one here, asked first, 127.0.0.1 alone, the pod behind a Service, started again on the new pod, given up, the list, stop, remove, kept for the next run and never started by it | `forwards::a_port_is_chosen_and_forwarded`, `forwards::what_cant_be_the_near_end_says_why`, `kube src/ways/forward/tests.rs::a_service_leads_to_one_of_its_pods`, `forwards::one_that_ends_is_started_again_and_given_up`, `forwards::one_whose_pod_is_gone_stops`, `forwards::the_section_lists_and_stops_them`, `forwards::after_a_restart_they_are_listed_and_not_started`, `forwards::one_that_was_removed_isnt_there_again`, `kube src/ways/forward/tests.rs::it_is_told_one_pod_and_this_computer_alone` |
 |  |  | there otherwise | whether one may is asked by `kubectl auth can-i` as the row is picked | by an access review, once it is wanted: `forwards::who_may_not_is_told_so` |
 |  |  | there otherwise | listening on another address than 127.0.0.1 | not offered: `kube src/ways/forward/tests.rs::it_is_told_one_pod_and_this_computer_alone` |
@@ -120,14 +122,14 @@ opens a terminal is tried there only up to the line that it runs.
 | `kubernetesPodCommands` | 43 | there | a shell and an attach in a tab that is pinned, of several containers one picked, on production asked once a pod | `terminal::a_shell_goes_where_the_page_looks`, `terminal::of_several_containers_one_is_picked`, `terminal::production_is_asked_about_once_a_pod`, `terminal::only_a_pod_is_entered`, `kube src/inside.rs::a_line_names_where_it_goes` |
 |  |  | there | `t`: a log followed in a tab, on production asked once a context | `terminal::on_production_a_log_is_asked_about_once_a_context`, `terminal::a_shell_goes_where_the_page_looks` |
 | `kubernetesPodFiles` | 24 | there | Copy from and into a container: what is there is asked about, a Secret's files stay, a read-only context gets nothing | `files::a_copy_goes_where_the_person_says_and_over_nothing_unasked`, `files::a_file_goes_into_a_container_after_a_yes`, `files::nothing_goes_into_a_container_of_a_read_only_context`, `kube src/ways/within/tests.rs::what_a_secret_put_there_stays_whatever_way_leads_to_it` |
-|  |  | missing | Copy a folder into a container | one file at a time; `kubectl cp` in a terminal has folders |
+|  |  | there | Copy a folder into a container: whole or not at all, never into one that is there | `files::a_folder_goes_into_a_container_after_a_yes`, `kube src/ways/within/tests.rs::a_folder_goes_in_whole_and_into_none_that_is_there` |
 | `kubernetesPodFolders` | 21 | there | the Files tab: a folder at a time, production asked first, hostile names and archives | `files::folders_are_gone_through_one_at_a_time`, `files::a_production_pod_is_looked_into_after_a_yes`, `kube src/ways/within/tests.rs::a_folder_is_listed_with_whatever_names_are_in_it`, `kube src/within/tests.rs::nothing_leaves_the_folder_that_was_chosen` |
 | `kubernetesQuickLook` | 20 | there | Space, the card, along with the arrows, any other key closes it | `quick::it_goes_along_with_the_arrows_and_any_other_key_closes_it`, `kube-detail src/quick/tests.rs::a_pod_that_falls_over_says_why_and_the_log_before`, `kube-detail src/quick/tests.rs::who_goes_past_asks_nothing`, `kube-detail src/quick/tests.rs::a_pod_without_a_log_says_so` |
 | `kubernetesStreamingLists` | 12 | there | a list that streams, and a server that doesn't | `kube-rows tests/keeping.rs::a_server_that_streams_is_asked_once`, `kube-rows tests/keeping.rs::a_server_that_refuses_to_stream_is_asked_for_lists` |
 | `kubernetesSwitcher` | 13 | there | ⌃⌘J over any tab, a row, a context, a namespace, a kind; nothing asked once it is gone | `switcher::it_goes_to_a_row_of_a_page_that_isnt_there`, `switcher::it_goes_to_another_context_namespace_and_kind`, `switcher::it_asks_for_nothing_once_it_is_gone` |
 | `kubernetesTabWrites` | 23 | there | Drain… a node in a tab, its name typed on production | `terminal::a_node_is_drained_in_a_terminal` |
 |  |  | there | Debug… with its image in a field, which container it looks at, the pod's name typed on production, nothing on a read-only context | the image is typed before the question, not in it: `terminal::a_debug_container_is_asked_about_with_its_image`, `terminal::on_production_a_debug_container_wants_the_pods_name`, `terminal::where_pods_take_no_debug_container_it_is_said`, `kube src/inside.rs::an_image_is_named_as_a_registry_has_it` |
-|  |  | missing | a Deployment rolled back in a tab | `k` copies no such line either |
+|  |  | there otherwise | a Deployment rolled back in a tab, its name typed on production | each revision in its History has the button, where Swift asks which in a sheet: `detail::a_deployment_is_rolled_back_in_a_terminal` |
 | `kubernetesTerminal` | 43 | there | a terminal pinned to a context by a file without a credential, 0600, in the checkout that is bound to it, production asked, the bar's word and red, a use-context there followed | `switcher::a_terminal_goes_to_a_context_by_a_file_with_no_credential`, `kube tests/pin.rs::a_plain_kubectl_goes_to_the_context_and_the_files_stay_as_they_are`, `kube tests/pin.rs::each_terminal_has_its_own_file_and_those_of_apps_that_are_gone_go`, `terminal::it_opens_in_the_checkout_that_is_bound_to_its_context`, `switcher::production_is_asked_about_before_a_terminal_opens`, `terminal::a_terminals_bar_says_where_it_goes`, `switcher::the_page_opens_one_in_the_context_it_looks_at` |
 |  |  | there otherwise | a terminal that is split is pinned in both panes | a new pane is a shell of its own, with the person's own `kubectl` |
 | `kubernetesTerminalRestored` | 13 | there | after a start: there again, or nowhere, and red where it is production now | `app src/agents/tests/pinned.rs::a_terminal_goes_where_it_went`, `app src/agents/tests/pinned.rs::it_goes_nowhere_where_its_name_leads_elsewhere`, `app src/agents/tests/pinned.rs::nothing_is_started_by_itself_on_production`, `app src/agents/tests/pinned.rs::what_the_person_types_before_the_prompt_stays_theirs` |
@@ -149,7 +151,7 @@ opens a terminal is tried there only up to the line that it runs.
 | `type` | 1 | dropped | the Swift harness's own key-code guard | no such keys here |
 | `kubernetesYAMLEditsAsk` | 19 | there | whatever would lose what was typed asks | `editing::whatever_would_lose_them_asks`, `kube-detail src/yaml/edit/tests.rs::edits_are_never_taken_away` |
 | `showKubernetesKind` | 1 | there | a kind shows by its name | `switcher::it_goes_to_another_context_namespace_and_kind` |
-| `kubernetesLokiChecks` | 14 | missing | a log's older lines from Loki, a trace from Tempo | Older Lines asks the cluster alone |
+| `kubernetesLokiChecks` | 14 | missing | a log's older lines from Loki, a trace from Tempo | the Database page has to run a query over a stretch of time for others, and to show a trace, first; Older Lines asks the cluster alone |
 | `kubernetesSnapshotChecks` | 12 | there | a snapshot of an object, as an agent would be told of it, into today's note after a question | `detail::a_snapshot_goes_into_the_note_once_a_person_says_so` |
 | `fixInCheckoutChecks` | 19 | there | a finding's Fix in Checkout…, with the files that name the object | `metrics::a_finding_is_handed_to_an_agent_of_the_checkout`, `kube-gitops src/suggested.rs::what_was_found_is_mended_in_the_file` |
 | `kubernetesLogs` | 52 | there | a pod's log followed, older lines, the last instance's, nothing twice after a break, newest first, saved, searched, hidden it reads nothing | `detail::a_pod_opens_at_its_log`, `kube-detail src/log/tests.rs::a_log_goes_on_from_its_last_second_and_says_nothing_twice`, `kube-detail src/log/tests.rs::older_lines_are_put_before_the_first`, `kube-detail src/log/tests.rs::the_last_instances_log_is_read_once`, `kubernetes src/detail/logs/lines.rs::the_newest_may_be_on_top`, `kubernetes src/detail/logs/lines.rs::who_reads_above_stays_there`, `kube-detail src/log/tests.rs::hidden_it_reads_nothing_and_shown_again_goes_on`, `detail::a_logs_errors_are_held_above_it` |
@@ -171,7 +173,7 @@ opens a terminal is tried there only up to the line that it runs.
 |  |  | there | ConfigMaps and Secrets by name and number of keys, neither read | `kube-detail src/namespaces.rs::a_secret_is_a_name_and_a_number_of_keys` |
 | `kubernetesCopyAndExport` | 11 | there | `k`, and the list as a file | `kubernetes src/kubectl.rs::a_line_goes_where_the_page_looks`, `switcher::a_list_is_exported_only_where_one_is`, `kube-rows tests/showing.rs::a_list_is_written_as_it_is_shown` |
 |  |  | there | Copy Rows as TSV or CSV, as they are drawn | `switcher::rows_are_copied_as_a_table` |
-|  |  | missing | the page's rows in ⌘K | ⌃⌘J finds them |
+|  |  | there | the page's rows in ⌘K, with its contexts, namespaces and kinds, while the page shows | `switcher::its_places_are_in_the_list_of_everything_while_it_shows` |
 | `kubernetesNewTaskPinned` | 11 | there | New Task with a context: the repository's own first, never production; the setup and the agent wait for it | `app src/tasks/tests/cluster.rs::a_tasks_terminal_goes_to_its_cluster_first`, `app src/tasks/tests/cluster.rs::a_task_that_cant_go_there_waits`, `terminal::a_task_is_offered_the_repositorys_own_context`, `tasks src/tests.rs::a_task_may_go_to_a_cluster` |
 | `kubernetesPaneWarning` | 14 | there | a pane whose `kubectl` goes to production by its own words, its files or the current context is said to; a pinned one says its own | `typed::a_line_that_names_a_marked_context_is_said`, `typed::a_plain_one_follows_the_current_context`, `typed::a_pane_of_a_context_says_only_its_own` |
 | `kubernetesSavedFilters` | 5 | there | a filter kept by a name with its list and namespaces, in the filter's menu and ⌘K; a file that can't be read is laid aside | `lists::a_filter_is_kept_and_used_again`, `kube-rows src/saved.rs::a_filter_is_kept_by_its_name`, `lists::a_list_that_cant_be_read_is_laid_aside` |
@@ -210,9 +212,9 @@ opens a terminal is tried there only up to the line that it runs.
 |  |  | there | the Overview's charts share one cursor | `glance::its_charts_are_prometheus_where_there_is_one` |
 | `showKubernetesKind` | 1 | there | a kind shows by its name | `switcher::it_goes_to_another_context_namespace_and_kind` |
 | `kubernetesChartExpand` | 21 | there | Copy PromQL, Copy Values as CSV | `kubernetes src/detail/metrics/span.rs::a_panel_knows_what_was_asked_for_it` |
-|  |  | missing | a chart alone in the right-hand slot | its line in the menu is greyed and says so |
+|  |  | there | a chart alone in the right-hand slot, beside the terminal: read on while its page is away, as of then once the page is on something else | `metrics::a_chart_stands_apart_and_goes_on_without_its_page` |
 | `kubernetesChartsAgent` | 11 | there | `k8s_metrics` in words, within its size | `kube-agents src/tests/metrics.rs::an_hour_of_a_pod_is_told_by_prometheus`, `kube-charts tests/answers.rs::an_agent_is_told_the_same_figures`, `kube-charts src/text/tests.rs::a_text_has_an_end` |
-|  |  | missing | Ask an Agent About This Chart… | its line in the menu is greyed and says so |
+|  |  | there | Ask an Agent About This Chart…: its lowest, middle, highest and newest, what is marked, whose it is; nothing is read for it | `metrics::an_agent_is_asked_about_a_chart` |
 | `kubernetesChartsSteady` | 13 | there | only the newest is asked for again, no more often than its step, hidden nothing | `kube-prometheus src/reads/tests.rs::only_the_newest_is_asked_for_again`, `kube-metrics tests/polls.rs::only_what_is_shown_is_asked_for`, `metrics::without_anybody_there_it_stops` |
 |  |  | missing | its share of the processor while nothing happens | not measured in the running app |
 | `gpuPart` | 43 | there | a node's and a pod's GPUs, who holds them, one that is held and idle, a part of one | `kube-charts src/page/tests.rs::a_gpu_that_is_held_and_idle_is_said`, `kube-prometheus src/page/tests.rs::a_gpu_is_whose_dcgm_says_it_is`, `kube-prometheus src/profile/tests.rs::whose_gpu_it_is_is_said_in_two_ways`, `kube-charts src/page/tests.rs::a_part_of_a_gpu_is_named_and_the_busiest_are_drawn` |
@@ -228,15 +230,15 @@ opens a terminal is tried there only up to the line that it runs.
 | Part (Swift) | Checks | Here | What | Where, or why |
 |---|---|---|---|---|
 | `kubernetesPerfScenario` | 21 | there | thousands of rows listed by one stream, sorted, a burst taken by the one watch, nothing after it is put away | measured below: `scale::scale_of_ten_thousand_pods` |
-|  |  | missing | their usage beside them, and sorted by it, measured with thousands | it is there and tested with a few rows: `used::the_pods_say_what_they_use_and_are_sorted_by_it` |
+|  |  | there | their usage beside them, and sorted by it, with thousands | measured below: `scale::scale_of_ten_thousand_pods_and_what_they_use` |
 | `kubernetesChartPerf` | 14 | dropped | what SwiftUI draws again | no such layers here |
-|  |  | missing | how long a chart takes to make and a cursor to move | not measured apart |
+|  |  | there | how long a chart takes to draw and a pointer to move over it | measured below: `scale::scale_of_the_charts` |
 | `kubernetesGitOpsMarksPerf` | 15 | there | what the marks of a large cluster cost | not measured at that size; what is read and how often: `kube-gitops tests/reads.rs::a_cluster_is_never_asked_for_too_much_and_all_is_read`, `kube-gitops tests/lists.rs::the_kinds_that_have_a_rule_are_looked_in_and_no_other` |
 | `kubernetesGitOpsPerf` | 22 | there | a thousand Applications: read once, cut and said, then only what moved | `scale::scale_of_a_thousand_applications`, `kube-gitops tests/objects.rs::a_long_list_ends_and_what_is_not_well_is_read_all_the_same`, `kube-gitops tests/objects.rs::a_page_that_is_too_long_is_asked_for_in_parts` |
 | `tenNamespaces` | 6 | there | ten namespaces, a watch each, more than ten across the cluster | `kube-rows tests/asking.rs::past_ten_the_whole_cluster_is_kept_to_them`, `kube-rows tests/asking.rs::several_namespaces_are_shown_once_each_was_heard` |
 | `metricsTabFirstDraw` | 6 | dropped | what SwiftUI draws again | no such layers here |
-|  |  | missing | the Metrics tab's first picture | not measured apart |
-| `workloadTabFirstDraw` | 2 | missing | a workload's Metrics tab's first picture | not measured apart |
+|  |  | there | the Metrics tab's first picture | measured below: `scale::scale_of_the_charts` |
+| `workloadTabFirstDraw` | 2 | there | a workload's Metrics tab's first picture | measured below: `scale::scale_of_the_charts` |
 | `checkMarksPerfOpening` | 5 | there | before `g` nothing of GitOps is read | `gitops::it_asks_only_while_it_shows` |
 | `marksPerfSection` | 13 | there | rows with their marks, paged where they don't stream, never whole objects, sixty objects a minute | `kube-gitops tests/lists.rs::only_rows_are_asked_for`, `kube-gitops tests/lists.rs::workloads_are_followed_and_the_rest_listed_every_five_minutes`, `kube-gitops tests/reads.rs::a_cluster_is_asked_for_sixty_a_minute_and_four_at_once`, `kube-gitops tests/apps.rs::a_rollout_stands_for_its_deployment` |
 | `gitOpsBurst` | 6 | there | many that change at once | `kube-gitops tests/objects.rs::only_what_says_something_new_is_read_again`, `kube-gitops tests/objects.rs::many_that_changed_at_once_are_read_as_their_list` |
@@ -244,11 +246,11 @@ opens a terminal is tried there only up to the line that it runs.
 | `tenNamespacesOverview` | 6 | there | the Overview of ten namespaces, a watch a part | `kube-rows tests/glance.rs::the_parts_share_the_watches_there_are`, `glance::other_namespaces_are_another_overview` |
 | `type` | 1 | dropped | the Swift harness's own key-code guard | no such keys here |
 | `answerAtScale` | 8 | there | an answer has an end | `kube-prometheus src/answer/tests.rs::an_answer_has_an_end`, `kube-prometheus tests/answers.rs::as_much_is_read_as_there_is` |
-|  |  | missing | how long one of 8 MB takes | not measured |
+|  |  | there | how long one of 8 MB takes | measured below: `scale::scale_of_an_answer` |
 | `overviewAtScale` | 5 | there | the hottest fifty nodes, eight namespaces and the others | `kube-charts src/tests.rs::only_the_hottest_nodes_have_a_row`, `kube-charts src/tests.rs::the_largest_namespaces_and_all_others_are_the_whole` |
-|  |  | missing | how long its charts take to draw | the Overview as a whole is measured below |
+|  |  | there | how long it takes to draw with its charts | measured below: `scale::scale_of_the_overviews_charts` |
 | `ringAtScale` | 4 | there | the samples have an end, a page's are kept before a row's | `kube-metrics src/ring/tests.rs::all_of_it_has_an_end`, `kube-metrics src/ring/tests.rs::the_pages_that_were_left_first_make_room` |
-|  |  | missing | how long a poll takes to be merged | not measured |
+|  |  | there | how long a poll takes to be merged | measured below, with its reading and the list sorted again: `scale::scale_of_ten_thousand_pods_and_what_they_use` |
 | `checkMarksPerfReads` | 3 | there | what is read for the marks | `kube-gitops tests/lists.rs::the_kinds_that_have_a_rule_are_looked_in_and_no_other` |
 | `marksPerfAgent` | 10 | there | an agent's answer from the marks, bounded | `kube-agents src/tests/why.rs::apps_are_told_by_their_marks_where_no_application_is` |
 | `marksPerfBack` | 3 | there | back within five minutes nothing is listed again | `kube-gitops tests/lists.rs::workloads_are_followed_and_the_rest_listed_every_five_minutes`, `kube-gitops tests/lists.rs::a_list_refused_across_the_cluster_is_read_where_it_may_be` |
@@ -264,7 +266,7 @@ opens a terminal is tried there only up to the line that it runs.
 | Part (Swift) | Checks | Here | What | Where, or why |
 |---|---|---|---|---|
 | `kubernetesOverviewScenario` | 52 | there | what needs attention, worst first; a card a kind with its counts; the usage; the applications; the warnings; what was checked; followed only while it shows | `glance::it_says_what_needs_attention`, `kube-rows tests/glance.rs::nodes_come_before_pods_and_pods_before_workloads`, `kube-rows tests/glance.rs::an_application_is_what_was_installed_together`, `kube-rows tests/glance.rs::a_warning_is_of_the_last_hour_and_ages`, `glance::its_health_is_read_once_while_it_shows`, `glance::it_is_followed_only_while_it_shows`, `glance::what_may_not_be_read_is_said` |
-|  |  | missing | wide and narrow, light and dark, looked at in the real window | a picture in one size: `pictures::the_overview` |
+|  |  | there | wide and narrow, light and dark | drawn without a window on a screen, and looked at: `pictures::the_overview` |
 | `kubernetesOverviewFailing` | 5 | there | a card's failing count shows those; an empty list offers Clear Filter | `glance::what_is_pressed_opens` |
 | `type` | 1 | dropped | the Swift harness's own key-code guard | no such keys here |
 
@@ -281,7 +283,7 @@ opens a terminal is tried there only up to the line that it runs.
 |---|---|---|---|---|
 | `kubernetesGitOpsMarksScenario` | 8 | there | nothing written, no Secret and no ConfigMap | `kube-gitops tests/reading.rs::a_secret_is_never_read_wherever_it_is`, `kube-gitops tests/lists.rs::only_rows_are_asked_for` |
 | `kubernetesCheckoutGitOpsMarks` | 71 | there | the panel without Applications: the bound workloads' own marks, the manifests' names, a name or an image only "probably", the others counted, production pressed | `rail::argo_cds_marks_say_it_where_it_is_elsewhere`, `kube-gitops tests/checkout.rs::where_only_marks_tell_the_bound_workloads_own_say_it`, `kube-gitops tests/checkout.rs::manifests_describe_an_app_and_never_own_it`, `kube-gitops tests/checkout.rs::a_name_or_an_image_makes_an_app_probable`, `kube-gitops tests/checkout.rs::those_in_the_bound_namespace_are_said_and_the_others_counted`, `kube-gitops tests/checkout.rs::what_a_health_is_of_is_said`, `rail::on_production_the_cluster_is_listed_only_when_pressed` |
-|  |  | missing | Ask Why from the panel | the page it opens has it |
+|  |  | there | Ask Why from the panel: `a` on a line, or its menu | `rail::an_agent_is_asked_why_from_the_panel`, `rail::argo_cds_marks_say_it_where_it_is_elsewhere` |
 | `kubernetesGitOpsMarksAgents` | 36 | there | an agent asked about an app of marks, and `k8s_gitops` there | `kube-gitops tests/words.rs::an_agent_is_told_of_an_app_by_its_marks`, `kube-gitops tests/words.rs::an_agent_is_not_told_more_than_is_known`, `kube-agents src/tests/why.rs::apps_are_told_by_their_marks_where_no_application_is` |
 | `kubernetesGitOpsMarksBeside` | 12 | there | beside read Applications, and where they are refused | `kube-gitops tests/above.rs::the_apps_beside_are_counted`, `kube-gitops tests/above.rs::only_where_that_is_seen_argo_cd_is_said_to_be_elsewhere`, `kube-gitops tests/checkout.rs::what_is_not_there_is_said_only_where_that_is_known` |
 | `kubernetesGitOpsMarksDetail` | 43 | there | an app's page: its objects, what is under them, the six rows, keys through the tree, an object and back | `gitops::an_app_of_marks_shows_its_objects`, `kube-gitops tests/tree.rs::what_only_an_application_knows_is_said_to_be_there`, `kube-gitops tests/tree.rs::hooks_are_apart_and_a_copy_is_under_what_it_names`, `kube-gitops tests/tree.rs::keys_go_through_all_of_it_as_it_is_drawn`, `kube-gitops tests/tree.rs::a_rollouts_pods_are_its_own`, `kube-gitops tests/tree.rs::what_argo_cd_deploys_it_may_set_back` |
@@ -319,6 +321,12 @@ nothing.
 | nothing changes, the list open | | 1 % |
 | a page further in the list, one of twenty is slower than | ~15 ms | 3 ms |
 | sorted by another column | under 250 ms (5,000 pods) | 3 ms |
+| 10,000 pods' usage read again, merged, the list sorted by it again | | 45 ms at the longest |
+| — 150 changes a second then | | 8 % busy, 13 ms at the longest |
+| a pod's or a Deployment's Metrics tab, until its charts are there | | 0.1 s |
+| — a picture of it; the pointer moved over a chart | | 0.8 ms; 0.7 ms |
+| an answer of Prometheus' of 8 MB, 1,653 series | | 56 ms, not on the main thread |
+| the Overview of 200 nodes with a quarter of an hour of samples: a picture | | 2.4 ms |
 | the Overview's health checks | ~0.5 s | 0.3 s, with the Overview |
 | 1,000 Applications, until GitOps is there | ~0.7 s | 0.3 s |
 | ten pods' logs in one, 50 lines a second each | | 9 % busy, 11 ms at the longest |

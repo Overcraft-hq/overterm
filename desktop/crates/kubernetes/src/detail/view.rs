@@ -245,7 +245,10 @@ impl Page {
         if self.tab == Tab::Yaml
             && let Some(edit) = self.edit_here()
         {
-            return self.edit_drawn(edit, cx);
+            return match self.is_text_apart() {
+                true => self.text_is_apart(cx),
+                false => self.edit_drawn(edit, cx),
+            };
         }
         // What a Secret's events say isn't in it.
         match state {

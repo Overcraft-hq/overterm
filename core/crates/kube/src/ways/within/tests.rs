@@ -91,8 +91,9 @@ impl Stage {
     }
 
     fn puts(&self, folder: &str, name: &str, size: usize, how: &str, file: &[u8]) -> i32 {
+        let what = if how == "folder" { Puts::Folder } else { Puts::New };
         let words = [folder, name, &size.to_string(), how];
-        self.runs(within::puts(), &words, Some(file)).0.code
+        self.runs(within::puts(what).0, &words, Some(file)).0.code
     }
 }
 
@@ -197,6 +198,42 @@ fn a_file_goes_in_whole_or_not_at_all() {
 }
 
 #[test]
+fn a_folder_goes_in_whole_and_into_none_that_is_there() {
+    let stage = Stage::new();
+    let here = tempfile::tempdir().unwrap();
+    let from = here.path().join("site");
+    let deep = "d".repeat(120);
+    fs::create_dir_all(from.join(&deep)).unwrap();
+    fs::create_dir(from.join("empty")).unwrap();
+    fs::write(from.join("-a b"), "one").unwrap();
+    fs::write(from.join(&deep).join("ü.sh"), vec![b'x'; 700]).unwrap();
+    fs::set_permissions(from.join(&deep).join("ü.sh"), PermissionsExt::from_mode(0o700)).unwrap();
+    symlink("/etc", from.join("way")).unwrap();
+    let packed = within::Packed::of(&from).unwrap();
+    assert_eq!((packed.files, packed.bytes, packed.left_out), (2, 703, 1));
+    assert_eq!(packed.named, ["way"]);
+    let (folder, tar) = (stage.path(""), &packed.tar);
+    let size = tar.len();
+    // Cut short, it isn't unpacked at all.
+    assert_eq!(stage.puts(&folder, "site", size, "folder", &tar[..size - 1024]), 45);
+    assert_eq!(fs::read_dir(&stage.root).unwrap().count(), 0);
+    assert_eq!(stage.puts(&folder, "site", size, "folder", tar), 0);
+    let there = stage.root.join("site");
+    assert_eq!(fs::read_to_string(there.join("-a b")).unwrap(), "one");
+    let file = fs::metadata(there.join(&deep).join("ü.sh")).unwrap();
+    assert_eq!((file.len(), file.permissions().mode() & 0o111 != 0), (700, true));
+    assert!(there.join("empty").is_dir() && fs::symlink_metadata(there.join("way")).is_err());
+    // What has the name stays as it is, a file, a folder or a link.
+    fs::write(there.join("mine"), "").unwrap();
+    symlink("site", stage.root.join("link")).unwrap();
+    for name in ["site", "link"] {
+        assert_eq!(stage.puts(&folder, name, size, "folder", tar), 44);
+    }
+    assert!(there.join("mine").exists());
+    assert_eq!(fs::read_dir(&stage.root).unwrap().count(), 2, "nothing half done is left");
+}
+
+#[test]
 fn a_context_that_is_read_only_or_a_pod_made_anew_gets_nothing() {
     use futures::executor::block_on;
     use overterm_kube_fake::Reply;
@@ -222,7 +259,7 @@ fn a_context_that_is_read_only_or_a_pod_made_anew_gets_nothing() {
     world.fake.says(&place.path(), Some(Reply::json(200, pod)));
     let puts = |entry: &Entry, name: &str| {
         let file = b"it".to_vec();
-        block_on(world.ways.copies_in(entry, &home, "/tmp", name, file, false)).unwrap_err()
+        block_on(world.ways.copies_in(entry, &home, "/tmp", name, file, Puts::New)).unwrap_err()
     };
     assert!(puts(&entry, "a").contains("isn't the one any more"));
     entry.uid = Some("u-2".into());
