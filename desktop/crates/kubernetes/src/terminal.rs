@@ -372,7 +372,7 @@ impl Page {
         match asks {
             Prompt::Image(..) if !is_image(&typed) => {
                 *why = Some(NO_IMAGE.into());
-                return cx.notify();
+                cx.notify();
             }
             Prompt::Namespace => match is_namespace(&typed) {
                 true => {
