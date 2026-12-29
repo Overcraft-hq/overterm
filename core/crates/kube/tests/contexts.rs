@@ -652,6 +652,7 @@ fn a_contexts_settings_are_read() {
     }}"#);
     let expected = ContextSettings {
         class: Some(Class::Remote),
+        is_class_unclear: false,
         writable: Some(false),
         display_name: Some("Shop".into()),
         default_namespace: Some("payments".into()),
@@ -685,9 +686,32 @@ fn a_contexts_settings_are_read() {
     let odd = set(
         r#"{"shop": {"writable": "no", "shells": 0, "applyOnProduction": "yes", "class": "prod"}}"#,
     );
-    let expected =
-        ContextSettings { writable: Some(false), shells: Some(false), ..Default::default() };
+    let expected = ContextSettings {
+        writable: Some(false),
+        shells: Some(false),
+        is_class_unclear: true,
+        ..Default::default()
+    };
     assert_eq!(odd["shop"], expected);
+}
+
+/// Whoever wrote it meant something by it; who wrote nothing didn't.
+#[test]
+fn a_class_that_is_none_is_unclear() {
+    for (class, is_unclear) in [
+        (r#""production""#, false),
+        (r#""local""#, false),
+        (r#""prod""#, true),
+        (r#""Production""#, true),
+        ("true", true),
+        ("[]", true),
+        (r#""""#, false),
+        (r#""  ""#, false),
+    ] {
+        let set = set(&format!(r#"{{"shop": {{"class": {class}}}}}"#));
+        assert_eq!(set["shop"].is_class_unclear, is_unclear, "{class}");
+    }
+    assert!(!set(r#"{"shop": {"writable": true}}"#)["shop"].is_class_unclear);
 }
 
 #[test]

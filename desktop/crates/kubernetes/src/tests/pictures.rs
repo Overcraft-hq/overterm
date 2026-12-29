@@ -450,3 +450,37 @@ fn two_compared() {
     drawn.until(|it, _| super::compare::compared(it).is_some());
     drawn.keep("compared-dark");
 }
+
+#[test]
+fn a_number_of_replicas_to_type() {
+    for (name, is_dark) in [("change-dark", true), ("change-light", false)] {
+        let serves = |fake: &Fake| {
+            super::changing::has(fake, "u-1", "41", 3);
+        };
+        let Some(mut drawn) = Drawn::over(is_dark, "fake-dev", options(), serves) else { return };
+        drawn.update(|it, _, cx| it.show_kind("deployments.apps", cx));
+        drawn.until(|it, _| it.row(0, |row, _| row.id().name == "cart") == Some(true));
+        drawn.update(|it, window, cx| {
+            let place = it.row(0, |row, _| row.id().to_owned()).unwrap();
+            let place = it.place_of_row(&place).unwrap();
+            it.open_place(place, crate::detail::From::List, cx);
+            it.press("=", window, cx);
+        });
+        drawn.until(|it, _| matches!(it.over, Some(Over::Scale { .. })));
+        drawn.keep(name);
+    }
+}
+
+#[test]
+fn those_that_werent_deleted() {
+    let Some(mut drawn) = Drawn::new(true, "fake-dev") else { return };
+    drawn.update(|it, _, cx| {
+        let lines = (1..5).map(|it| {
+            format!("fake-dev refused it — you may not delete pod shop/p{it}: no such role")
+        });
+        let title = "Deleted 2 of 6 pods in fake-dev.".into();
+        it.over = Some(Over::Left { title, lines: lines.collect() });
+        cx.notify();
+    });
+    drawn.keep("left-dark");
+}

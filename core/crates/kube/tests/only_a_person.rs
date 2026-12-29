@@ -1,0 +1,46 @@
+//! Nobody but a person changes a cluster: a yes is made in one place, by the answer to a
+//! question. What serves agents makes none.
+
+use std::path::{Path, PathBuf};
+
+fn sources(folder: &Path, found: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(folder).unwrap().flatten() {
+        let (path, name) = (entry.path(), entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            if name != "target" && name != "tests" {
+                sources(&path, found);
+            }
+        } else if path.extension().is_some_and(|it| it == "rs") && name != "tests.rs" {
+            found.push(path);
+        }
+    }
+}
+
+#[test]
+fn a_yes_is_made_in_one_place() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(3).unwrap();
+    let mut all = Vec::new();
+    for folder in ["core/crates", "desktop/crates"] {
+        sources(&root.join(folder), &mut all);
+    }
+    assert!(all.len() > 100, "{} files", all.len());
+    let uses = |word: &str| -> Vec<String> {
+        let found = all.iter().filter_map(|path| {
+            let text = std::fs::read_to_string(path).unwrap();
+            let path = path.strip_prefix(root).unwrap();
+            let path = path.components().map(|it| it.as_os_str().to_string_lossy());
+            let path = path.collect::<Vec<_>>().join("/");
+            let lines = text.lines().filter(|line| !line.trim_start().starts_with("//"));
+            let count = lines.filter(|line| line.contains(word)).count();
+            (count > 0).then(|| format!("{path}: {count}"))
+        });
+        let mut found: Vec<_> = found.collect();
+        found.sort();
+        found
+    };
+    // Where it is said what it is, and where a person answers.
+    let page = "desktop/crates/kubernetes/src/changing.rs: 1";
+    assert_eq!(uses("person_said_yes("), ["core/crates/kube/src/change.rs: 1", page]);
+    // Made nowhere but there.
+    assert_eq!(uses("Confirmed("), ["core/crates/kube/src/change.rs: 2"]);
+}

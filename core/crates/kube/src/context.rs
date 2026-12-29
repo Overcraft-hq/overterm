@@ -82,6 +82,12 @@ impl Context {
         )
     }
 
+    /// Whether it is taken for production before a change: a mark that can't be understood is
+    /// one too.
+    pub fn is_as_production(&self) -> bool {
+        self.is_production() || self.settings.is_class_unclear
+    }
+
     /// Whether anything may be changed there. Nothing but its settings says no.
     pub fn is_writable(&self) -> bool {
         self.settings.writable != Some(false)
@@ -180,7 +186,7 @@ impl Contexts {
     /// The one a question was asked about `then`, if a yes to it still holds: it leads where it
     /// did, and is marked as it was. The one look that is taken after every such question.
     pub fn as_asked(&self, then: &Context) -> Option<&Context> {
-        let of = |it: &Context| (it.class(), it.is_writable());
+        let of = |it: &Context| (it.class(), it.is_as_production(), it.is_writable());
         self.get(&then.name).filter(|now| now.is_same_way(then) && of(now) == of(then))
     }
 
