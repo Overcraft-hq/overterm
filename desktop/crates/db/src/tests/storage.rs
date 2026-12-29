@@ -31,7 +31,7 @@ fn answer(path: &str) -> (u16, &'static str) {
     }
 }
 
-fn standin(runtime: &tokio::runtime::Runtime) -> (u16, Arc<Mutex<Vec<String>>>) {
+pub(super) fn standin(runtime: &tokio::runtime::Runtime) -> (u16, Arc<Mutex<Vec<String>>>) {
     let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).expect("a port");
     let port = listener.local_addr().unwrap().port();
     let heard = Arc::new(Mutex::new(Vec::new()));
@@ -69,19 +69,31 @@ fn standin(runtime: &tokio::runtime::Runtime) -> (u16, Arc<Mutex<Vec<String>>>) 
     (port, heard)
 }
 
-#[gpui::test]
-fn a_buckets_folders_and_a_file_are_shown(cx: &mut TestAppContext) {
-    let runtime = tokio::runtime::Runtime::new().unwrap();
-    let (port, heard) = standin(&runtime);
+/// An S3 connection to the stand-in at `port`, its made-up secret saved.
+pub(super) fn files(port: u16) -> Connection {
     let mut files = Connection::new("1", "Files", Kind::S3);
     (files.host, files.port, files.ssl_mode) =
         ("127.0.0.1".into(), Some(i64::from(port)), SslMode::Disable);
     (files.user, files.path_style) = ("AKIDTEST".into(), true);
-    let mut stage = Stage::new(vec![files.clone()], cx);
+    files
+}
+
+/// A stage over `connections`, the first one's made-up secret saved.
+pub(super) fn stage_with_secret(connections: Vec<Connection>, cx: &mut TestAppContext) -> Stage {
+    let first = connections[0].clone();
+    let mut stage = Stage::new(connections, cx);
     let secret = Secret::from("made-up-secret".to_owned());
     stage.cx.update(|_, cx| {
-        stage.hub.read(cx).store().save(files, &[(SecretKind::Password, Some(&secret))]).unwrap();
+        stage.hub.read(cx).store().save(first, &[(SecretKind::Password, Some(&secret))]).unwrap();
     });
+    stage
+}
+
+#[gpui::test]
+fn a_buckets_folders_and_a_file_are_shown(cx: &mut TestAppContext) {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let (port, heard) = standin(&runtime);
+    let mut stage = stage_with_secret(vec![files(port)], cx);
     let console = stage.console("1");
     let view = stage.cx.update(|_, cx| console.read(cx).storage.clone().expect("the files' view"));
     let listed = |stage: &mut Stage| stage.cx.update(|_, cx| view.read(cx).listing.folders.clone());

@@ -152,6 +152,26 @@ fn query(pairs: &[(&str, &str)]) -> String {
         .join("&")
 }
 
+/// A prefix's page as an agent reads it (Swift's `DatabaseMCP.describe(_:bucket:prefix:)`):
+/// the place, its folders, its files with their sizes, where the next page starts.
+pub fn describe(listing: &Listing, bucket: &str, prefix: &str) -> String {
+    let mut lines = vec![format!("{bucket}/{prefix}")];
+    lines.extend(listing.folders.iter().map(|it| format!("- {it}")));
+    lines.extend(
+        listing
+            .objects
+            .iter()
+            .map(|it| format!("- {}  {}", it.key, overterm_database::byte_count::file(it.size))),
+    );
+    if listing.folders.is_empty() && listing.objects.is_empty() {
+        lines.push("(empty)".into());
+    }
+    if let Some(next) = &listing.next {
+        lines.push(format!("More: storage_list with after = {next}"));
+    }
+    lines.join("\n")
+}
+
 /// A key as a path: its `/` kept, each segment escaped.
 fn key_path(key: &str) -> String {
     key.split('/').map(s3::encode).collect::<Vec<_>>().join("/")
@@ -200,6 +220,12 @@ impl Storage {
 
     pub fn connection(&self) -> &Connection {
         &self.config
+    }
+
+    /// A file as its tools write it: `s3://bucket/key`, `gs://bucket/key`.
+    pub fn path(&self, bucket: &str, key: &str) -> String {
+        let scheme = if self.is_gcs() { "gs" } else { "s3" };
+        format!("{scheme}://{bucket}/{key}")
     }
 
     fn is_gcs(&self) -> bool {

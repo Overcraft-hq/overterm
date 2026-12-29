@@ -136,3 +136,66 @@ fn a_write_is_asked_and_on_production_refused(cx: &mut TestAppContext) {
     .unwrap_err();
     assert!(refused.contains("marked production"), "{refused}");
 }
+
+#[gpui::test]
+fn the_server_page_is_read_as_text(cx: &mut TestAppContext) {
+    let mut asking = sqlite("2", "Careful", "careful.db");
+    asking.agent_access = Some(AgentAccess::Ask);
+    let mut stage = Stage::new(vec![sqlite("1", "Shop", "shop.db"), asking], cx);
+    let bench = bench(&mut stage, on(false), false);
+    let server = call(&mut stage, &bench, "db_server", json!({"connection": "Shop"})).unwrap();
+    assert!(server.starts_with("Shop (SQLite)\n|  | value | detail |"), "{server}");
+    let activity = call(&mut stage, &bench, "db_activity", json!({"connection": "Shop"})).unwrap();
+    assert_eq!(activity, "SQLite has no sessions to list.");
+    let locks = call(&mut stage, &bench, "db_locks", json!({"connection": "Shop"})).unwrap();
+    assert_eq!(locks, "SQLite doesn't say who waits on whom.");
+    assert!(bench.asked.lock().unwrap().is_empty());
+    let declined =
+        call(&mut stage, &bench, "db_server", json!({"connection": "Careful"})).unwrap_err();
+    assert_eq!(declined, "The user declined.");
+    let asked = bench.asked.lock().unwrap().clone();
+    assert_eq!(
+        asked,
+        [("An agent wants to read its server (db_server) on “Careful”".into(), None)]
+    );
+}
+
+#[gpui::test]
+fn a_bucket_is_listed_and_a_file_read(cx: &mut TestAppContext) {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let (port, _) = super::storage::standin(&runtime);
+    let mut stage = super::storage::stage_with_secret(
+        vec![super::storage::files(port), sqlite("2", "Shop", "shop.db")],
+        cx,
+    );
+    let bench = bench(&mut stage, on(false), false);
+    let listed = call(&mut stage, &bench, "storage_connections", json!({})).unwrap();
+    assert_eq!(listed, "- Files: S3-Compatible Storage");
+    let databases = call(&mut stage, &bench, "db_connections", json!({})).unwrap();
+    assert_eq!(databases, "- Shop: SQLite", "storage isn't a database");
+    let buckets = call(&mut stage, &bench, "storage_list", json!({})).unwrap();
+    assert_eq!(buckets, "Buckets:\n- logs");
+    let top = call(&mut stage, &bench, "storage_list", json!({"bucket": "logs"})).unwrap();
+    assert_eq!(top, "logs/\n- 2026/");
+    let folder =
+        call(&mut stage, &bench, "storage_list", json!({"bucket": "logs", "prefix": "2026"}))
+            .unwrap();
+    assert_eq!(folder, "logs/2026/\n- 2026/a.json  13 bytes");
+    let file =
+        call(&mut stage, &bench, "storage_read", json!({"bucket": "logs", "key": "2026/a.json"}))
+            .unwrap();
+    assert_eq!(file, "s3://logs/2026/a.json — 13 bytes, application/json\n\n{\"b\":1,\"a\":2}");
+    let unnamed = call(&mut stage, &bench, "storage_read", json!({"key": "a"})).unwrap_err();
+    assert!(unnamed.contains("needs “bucket” and “key”"), "{unnamed}");
+}
+
+#[test]
+fn a_files_text_is_cut_and_binary_refused() {
+    let head = "s3://b/k — 1 KB".to_owned();
+    assert_eq!(
+        crate::agents::file_text(head.clone(), b"a\0b", false, 100),
+        format!("{head}\nNot text — nothing to show.")
+    );
+    let cut = crate::agents::file_text(head.clone(), "abcdé".as_bytes().split_at(5).0, true, 5);
+    assert_eq!(cut, format!("{head}\n\na\n… (the first 5 bytes; max_bytes for more)"));
+}
