@@ -222,7 +222,12 @@ pub fn routes_in(collection: &crate::collection::Collection) -> Vec<Route> {
         .filter_map(|item| {
             let text = std::fs::read_to_string(&item.path).ok()?;
             let relative = item.path.strip_prefix(&collection.root).unwrap_or(&item.path);
-            Route::of_file(&text, &item.name, &relative.to_string_lossy())
+            // Bruno's way, whatever the system's: `users/Get user.bru`.
+            let parts: Vec<String> = relative
+                .components()
+                .map(|it| it.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            Route::of_file(&text, &item.name, &parts.join("/"))
         })
         .collect()
 }

@@ -570,8 +570,13 @@ pub fn describe(
                     walk(child, root, depth + 1, lines);
                 } else {
                     let path = child.path.strip_prefix(root).unwrap_or(&child.path);
+                    // As a path in the collection is named back: `users/List.bru`.
+                    let parts: Vec<String> = path
+                        .components()
+                        .map(|it| it.as_os_str().to_string_lossy().into_owned())
+                        .collect();
                     let method = child.method.as_deref().unwrap_or("GET");
-                    lines.push(format!("{indent}{method} {} — {}", child.name, path.display()));
+                    lines.push(format!("{indent}{method} {} — {}", child.name, parts.join("/")));
                 }
             }
         }
