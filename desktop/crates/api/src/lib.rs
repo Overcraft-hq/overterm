@@ -12,11 +12,13 @@
 //! | `send` | what a send is made of: the environment, its secrets, what runs left |
 //! | `graphql` | a GraphQL request's schema, read by introspection and shown as text |
 //! | `response` | a request's answer, its history and their differences |
+//! | `socket` | a WebSocket request's socket and transcript (pure but for the socket) |
 //! | `files` | a collection's files made, renamed, copied, imported, as Swift's (pure but for the files) |
 //! | `manage` | what the page does to the files: names asked, the Trash asked, a run begun |
 //! | `marks` | which environments the person marked production, in Overterm's folder (pure but for its file) |
 //! | `run` | a folder's or a collection's requests run one after another |
 //! | `page` | what the page shows and what the person does |
+//! | `websocket` | a WebSocket request: Connect, the message composer, the transcript |
 //! | `view` | the page and a request drawn, and the page's keys |
 //! | `panel` | the page as a window has it |
 //!
@@ -39,10 +41,12 @@ mod request;
 mod response;
 mod run;
 mod send;
+mod socket;
 #[cfg(test)]
 mod tests;
 mod tree;
 mod view;
+mod websocket;
 
 pub use hub::{Apis, Ground, Wishes};
 pub use panel::{API, ApiPanel};

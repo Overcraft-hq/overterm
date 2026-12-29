@@ -104,3 +104,65 @@ impl Server {
         self.asked.lock().unwrap().clone()
     }
 }
+
+/// A stand-in WebSocket server on 127.0.0.1: the handshake, `welcome`, then
+/// every text message echoed as `echo: <text>`; what it heard told to the
+/// test. One connection at a time.
+pub fn websocket() -> (u16, std::sync::mpsc::Receiver<String>) {
+    use overterm_api_script::websocket::{self, Decoder, Message};
+    fn frame(opcode: u8, payload: &[u8]) -> Vec<u8> {
+        let mut out = vec![0x80 | opcode, payload.len() as u8];
+        out.extend_from_slice(payload);
+        out
+    }
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (seen, heard) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut key = String::new();
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).is_err() || line.trim().is_empty() {
+                    break;
+                }
+                if let Some((name, value)) = line.split_once(':')
+                    && name.eq_ignore_ascii_case("sec-websocket-key")
+                {
+                    key = value.trim().to_owned();
+                }
+            }
+            let answer = format!(
+                "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {}\r\n\r\n",
+                websocket::accept(&key)
+            );
+            let _ = stream.write_all(answer.as_bytes());
+            let _ = stream.write_all(&frame(0x1, b"welcome"));
+            let mut decoder = Decoder::default();
+            let mut buffer = [0; 4096];
+            'reading: while let Ok(count) = reader.read(&mut buffer) {
+                if count == 0 {
+                    break;
+                }
+                decoder.feed(&buffer[..count]);
+                while let Ok(Some(message)) = decoder.next_message() {
+                    match message {
+                        Message::Text(text) => {
+                            let _ = seen.send(text.clone());
+                            let reply = format!("echo: {text}");
+                            let _ = stream.write_all(&frame(0x1, reply.as_bytes()));
+                        }
+                        Message::Close(code, _) => {
+                            let _ = seen.send(format!("close {code}"));
+                            break 'reading;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+    });
+    (port, heard)
+}
