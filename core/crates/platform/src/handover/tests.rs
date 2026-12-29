@@ -133,8 +133,17 @@ fn the_next_takes_over_when_the_first_is_gone() {
     let (second, came) = start(&place, LONG, None);
     let _second = app(second);
     drop(first);
-    assert!(is_handed(&place, "a word"));
+    // One that starts before the second has the lock is the app itself, with its own word.
+    let begun = Instant::now();
+    loop {
+        match start(&place, LONG, Some("a word")).0 {
+            Start::Handed => break,
+            other => drop(app(other)),
+        }
+        assert!(begun.elapsed() < LONG, "it never took over");
+    }
     assert_eq!(came.recv_timeout(LONG).unwrap(), "a word");
+    assert!(came.try_recv().is_err());
 }
 
 /// Two, by ten: one is the app and has the other's word.
