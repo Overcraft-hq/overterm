@@ -38,6 +38,12 @@ impl DatabasePage {
                     self.refresh(&connection.id, cx);
                     true
                 }
+                ("backspace" | "delete", Some(_)) if matches!(chosen, Some(Node::Query(..))) => {
+                    if let Some(Node::Query(_, query)) = &chosen {
+                        self.ask_delete_query(query, window, cx);
+                    }
+                    true
+                }
                 ("backspace" | "delete", Some(connection)) => {
                     self.ask_delete(connection, window, cx);
                     true
@@ -154,6 +160,41 @@ impl Render for DatabasePage {
         let cannot = self.hub.read(cx).cannot.clone().map(|it| {
             div().flex_none().px(px(12.0)).py(px(4.0)).text_color(theme.orange_text).child(it)
         });
+        // What couldn't be read or written of the history and saved queries.
+        let notes = self.hub.read(cx).kept_notes().into_iter().map(|it| {
+            div()
+                .flex_none()
+                .px(px(12.0))
+                .py(px(4.0))
+                .text_size(px(11.0))
+                .text_color(theme.text3)
+                .child(it)
+        });
+        let renaming = self.renaming.as_ref().map(|(_, field, _)| {
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(6.0))
+                .px(px(12.0))
+                .py(px(4.0))
+                .child(div().text_color(theme.text3).child("Rename Query"))
+                .child(
+                    div()
+                        .flex_1()
+                        .px(px(6.0))
+                        .py(px(3.0))
+                        .rounded(px(4.0))
+                        .border_1()
+                        .border_color(theme.border)
+                        .child(field.clone()),
+                )
+                .child(
+                    push("Rename", true, &theme)
+                        .debug_selector(|| "rename the query".into())
+                        .on_click(cx.listener(|this, _, window, cx| this.renamed(window, cx))),
+                )
+        });
         let tree = div()
             .id("database page")
             .track_focus(&self.focus)
@@ -165,6 +206,8 @@ impl Render for DatabasePage {
             .child(self.head(cx))
             .child(div().flex_none().h(px(1.0)).w_full().bg(theme.border))
             .children(cannot)
+            .children(notes)
+            .children(renaming)
             .child(div().flex_1().min_h_0().child(list))
             .children(said);
         let shown = self.console.and_then(|at| self.consoles.get(at)).cloned();

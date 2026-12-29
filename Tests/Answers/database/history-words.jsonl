@@ -1,0 +1,25 @@
+{"answer":"just now","input":{"when":0}}
+{"answer":"just now","input":{"when":59.899999999999999}}
+{"answer":"1 min ago","input":{"when":60}}
+{"answer":"1 min ago","input":{"when":119}}
+{"answer":"59 min ago","input":{"when":3599}}
+{"answer":"1 h ago","input":{"when":3600}}
+{"answer":"2 h ago","input":{"when":7300}}
+{"answer":"23 h ago","input":{"when":86399}}
+{"answer":"0 statements","input":{"count":0}}
+{"answer":"1 statement","input":{"count":1}}
+{"answer":"2 statements","input":{"count":2}}
+{"answer":"500 statements","input":{"count":500}}
+{"answer":{"outcome":"1 row","who":"You"},"input":{"item":0}}
+{"answer":{"outcome":"Failed: permission denied for table orders","who":"You"},"input":{"item":1}}
+{"answer":{"outcome":"1 row","who":"You"},"input":{"item":2}}
+{"answer":{"outcome":"3 rows","who":"Claude Code in “shop”"},"input":{"item":3}}
+{"answer":{"outcome":"Not run: refused","who":"Codex in “api”"},"input":{"item":4}}
+{"answer":{"outcome":"1 row","who":"You"},"input":{"item":5}}
+{"answer":"Failed: line one line two","input":{"line":0}}
+{"answer":"0 rows","input":{"line":1}}
+{"answer":"Not run: refused","input":{"line":2}}
+{"answer":"Not run: not allowed here","input":{"line":3}}
+{"answer":null,"input":{"agents":"none"}}
+{"answer":"Agents: 1 run, 1 refused or declined","input":{"agents":"both"}}
+{"answer":"Agents: 1 run","input":{"agents":"ran"}}
