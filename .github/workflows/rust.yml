@@ -142,7 +142,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends libfontconfig-dev libxkbcommon-x11-dev fonts-noto-color-emoji
+          sudo apt-get install --yes --no-install-recommends libfontconfig-dev libxkbcommon-x11-dev fonts-noto-color-emoji xvfb mesa-vulkan-drivers
 
       - name: Install Rust
         run: rustup toolchain install
@@ -181,6 +181,16 @@ jobs:
         env:
           OVERTERM_CONFINED_TESTS: 1
           OVERTERM_TEST_OTHER_USERS: 1
+
+      # The scenarios in a real window (docs/rust.md, Scenarios): the app built
+      # with them (--features e2e) and started once for each, on Linux on a
+      # virtual screen with a software renderer (xvfb, Mesa's lavapipe). Those
+      # that need a window, and the app's and Docker's in one; the timed ones
+      # mean nothing on these machines.
+      - name: Scenarios in a real window
+        run: ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum' || '' }} cargo test --package overterm-app --features e2e --test window --locked
+        env:
+          OVERTERM_E2E: app,docker::page,docker::engine
 
       - name: Build the app
         run: cargo build --package overterm-app --package overterm-model3d --package overterm-pages --package overterm-pictures --bins --locked ${{ github.event_name == 'push' && '--release' || '' }}

@@ -19,6 +19,10 @@ diagnose = [
     "overterm-terminal/diagnose",
 ]
 
+# The scenarios in a real window (src/e2e_window.rs, tests/window.rs): the app
+# drives itself from inside. Never in what ships.
+e2e = ["dep:overterm-e2e"]
+
 [dependencies]
 futures.workspace = true
 ghostty-config = { path = "../../../core/crates/ghostty-config" }
@@ -55,6 +59,7 @@ overterm-browser-column = { path = "../browser" }
 overterm-docker = { path = "../../../core/crates/docker" }
 overterm-docker-page = { path = "../docker" }
 overterm-editor = { path = "../editor" }
+overterm-e2e = { path = "../e2e", optional = true }
 overterm-field = { path = "../field" }
 overterm-files = { path = "../files" }
 overterm-fonts = { path = "../fonts" }
@@ -129,6 +134,10 @@ gpui_platform_apple = { workspace = true, features = ["test-support"] }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 gpui_renderer_wgpu = { workspace = true, features = ["test-support"] }
+
+[[test]]
+name = "window"
+required-features = ["e2e"]
 
 [lints]
 workspace = true

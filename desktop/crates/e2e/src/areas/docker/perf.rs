@@ -90,7 +90,9 @@ fn steps(run: &mut Run<'_>) {
     run.note(&format!("20 steps down the list in {} ms", took.as_millis()));
     let view = run.view().to_string();
     run.check("the keyboard moves down the list", moved, || view);
-    run.check("20 steps in under 2 s", took < Duration::from_secs(2), || format!("{took:?}"));
+    // In a real window each step is also waited for until the window stays the
+    // same, some 60 ms of the driver's own.
+    run.check("20 steps in under 5 s", took < Duration::from_secs(5), || format!("{took:?}"));
 
     // An engine's event: the container is stopped behind the page's back.
     engine.set_state("c003", "exited");

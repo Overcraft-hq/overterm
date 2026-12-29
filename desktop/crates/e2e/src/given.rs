@@ -20,23 +20,35 @@ use overterm_platform::{App, HANDED, Platform};
 
 /// One scenario's ground, made before its app.
 pub struct Given {
-    /// The folder the app will be isolated in, removed after it.
-    folder: tempfile::TempDir,
+    /// The folder the app will be isolated in, removed after it unless it was lent.
+    folder: Folder,
     /// The same folders as the app's, for a fake to listen in and files to go.
     platform: Platform,
     handed: Vec<(&'static str, OsString)>,
-    kept: Vec<Box<dyn Any>>,
+    kept: Vec<Box<dyn Any + Send>>,
 }
 
 impl Given {
-    /// A fresh folder, nothing in it yet.
+    /// A fresh folder, nothing in it yet, removed with this.
     pub fn new() -> Result<Given, String> {
         let folder = tempfile::Builder::new()
             .prefix("ot-e2e-")
             .tempdir()
             .map_err(|error| format!("no folder for the run: {error}"))?;
+        Given::made(Folder::Own(folder))
+    }
+
+    /// In `root`, an empty folder whoever made it removes once the app has
+    /// gone: a scenario's app in a process of its own outlives what it is
+    /// handed by a moment, and writes its last files then.
+    pub fn lent(root: &Path) -> Result<Given, String> {
+        Given::made(Folder::Lent(root.to_owned()))
+    }
+
+    fn made(folder: Folder) -> Result<Given, String> {
+        let path = folder.path();
         // The real path: the app's own folders are, and a socket's has to fit.
-        let root = folder.path().canonicalize().unwrap_or_else(|_| folder.path().to_owned());
+        let root = path.canonicalize().unwrap_or_else(|_| path.to_owned());
         let platform = Platform::isolated_in(App::PREVIEW, &root)
             .map_err(|error| format!("no isolated run: {error}"))?;
         Ok(Given { folder, platform, handed: Vec::new(), kept: Vec::new() })
@@ -69,13 +81,28 @@ impl Given {
         self.handed.iter().map(|(name, value)| (*name, value.as_os_str())).collect()
     }
 
-    /// Keeps `fake` serving until the app has gone, for the steps to read.
-    pub fn keep<T: Any>(&mut self, fake: T) {
+    /// Keeps `fake` serving until the app has gone, for the steps to read. Sent
+    /// with the scenario to the thread it runs on, in a real window.
+    pub fn keep<T: Any + Send>(&mut self, fake: T) {
         self.kept.push(Box::new(fake));
     }
 
     /// The kept one of this type, the first.
     pub fn fake<T: Any>(&self) -> Option<&T> {
         self.kept.iter().find_map(|it| it.downcast_ref::<T>())
+    }
+}
+
+enum Folder {
+    Own(tempfile::TempDir),
+    Lent(std::path::PathBuf),
+}
+
+impl Folder {
+    fn path(&self) -> &Path {
+        match self {
+            Folder::Own(own) => own.path(),
+            Folder::Lent(path) => path,
+        }
     }
 }
