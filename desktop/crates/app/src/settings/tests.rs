@@ -223,6 +223,23 @@ fn what_is_set_holds_and_the_rest_is_by_default(cx: &mut TestAppContext) {
 }
 
 /// Nobody calls: the folder is watched.
+/// The settings page's keys go to keybindings.json beside the settings, and are
+/// read back as a change by anyone is.
+#[gpui::test]
+fn the_pages_keys_are_written_beside_the_settings(cx: &mut TestAppContext) {
+    let bench = Bench::new("{}", cx);
+    assert_eq!(bench.settings.read_with(cx, |it, _| it.keys_text().map(str::to_owned)), None);
+    let text = "[\n  { \"key\": \"ctrl+alt+y\", \"command\": \"tabs.pin\" }\n]\n";
+    bench.settings.update(cx, |it, cx| it.write_keys(text.to_owned(), cx));
+    settle(&bench.settings, cx);
+    let file = bench.settings.read_with(cx, |it, _| it.file().with_file_name(disk::KEYS));
+    assert_eq!(fs::read_to_string(file).unwrap(), text);
+    let read = bench.settings.read_with(cx, |it, _| it.keys_text().map(str::to_owned));
+    assert_eq!(read.as_deref(), Some(text));
+    let said: Vec<_> = bench.settings.read_with(cx, |it, _| it.keys().said().collect());
+    assert_eq!(said.len(), 1);
+}
+
 #[gpui::test]
 fn a_change_of_the_file_is_heard_of(cx: &mut TestAppContext) {
     let bench = Bench::new("{}", cx);

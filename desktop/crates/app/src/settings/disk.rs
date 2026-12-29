@@ -63,19 +63,25 @@ impl Disk {
         self.fault.borrow().clone()
     }
 
-    /// The keys the person chose, and what is wrong with their file.
-    pub fn keys(&self) -> (Keys, Option<Fault>) {
-        let fault = match text(&self.folder.join(KEYS)) {
+    /// The keys the person chose, what is wrong with their file, and its text as
+    /// it was read (None: there is none, or it couldn't be read).
+    pub fn keys(&self) -> (Keys, Option<Fault>, Option<String>) {
+        let (fault, read) = match text(&self.folder.join(KEYS)) {
             Ok(text) => {
                 let (keys, fault) = Keys::read(text.as_deref().unwrap_or(""));
                 if let Some(keys) = keys {
                     self.keys.replace(keys);
                 }
-                fault
+                (fault, text)
             }
-            Err(why) => Some(Fault::unread(&why)),
+            Err(why) => (Some(Fault::unread(&why)), None),
         };
-        (self.keys.borrow().clone(), fault)
+        (self.keys.borrow().clone(), fault, read)
+    }
+
+    /// keybindings.json written whole: the settings page's keys.
+    pub fn write_keys(&self, text: &str) -> io::Result<()> {
+        self.write(KEYS, text)
     }
 
     /// What the file sets of [`OWN`], and what is wrong with that.

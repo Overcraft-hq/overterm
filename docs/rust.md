@@ -3202,9 +3202,18 @@ and a follow of changes kept only while the page is on screen.
   name and Popular / Dark / Light / All; a press uses it, writing the dark or the
   light half while the terminal follows macOS; Back to the one before, this
   session only (`ThemeHistory`).
-- **Keyboard Shortcuts** lists every command with its key as shipped on this
-  system; the keys are changed in `keybindings.json`, which it opens.
-- Not yet: recording a key on the page and its clash question, the JSON view as
+- **Keyboard Shortcuts** lists every command with its key now, on this system
+  (`Ctrl+Shift+T` on Linux and Windows). A press on a key records the next press,
+  taken before any binding or menu hears it (`intercept_keystrokes`): Esc leaves
+  it, ⌫ or ⌦ takes the key away, a key with no ⌘, ⌃ or ⌥ (and no F key) isn't
+  taken. A key another command in its scope has is asked about in the row —
+  Reassign takes it from them, Keep Both binds it beside, Cancel writes nothing —
+  and a chosen key two commands share is said in both rows. Reset per command,
+  Reset All; `keybindings.json` is written whole by `Keybindings` over its text as
+  the app last read it (`Hands::keys_text`, `Hands::write_keys`), as the Swift app
+  writes it. Ghostty's own defaults for a terminal command aren't known to the
+  page: such a command shows the key the person gave it, or none.
+- Not yet: the JSON view as
   the page's own editor with its draft (the files open in a tab), Reset Section
   and Reset All, the held settings' history list, the agents' table, Accessibility's
   follow-macOS rows, the font list's search, `overterm://settings/<key>` links, the
