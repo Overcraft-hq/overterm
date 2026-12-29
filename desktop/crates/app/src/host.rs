@@ -372,8 +372,26 @@ impl Host for Editing {
         // An isolated run keeps its pages' data in memory: never the person's.
         let store = if self.launch.platform.is_isolated() { Store::Memory } else { Store::Kept };
         let readings = self.panes.read(cx).readings().clone();
+        let folders = self.launch.platform.folders();
+        let browser_files = overterm_browser_column::Files {
+            history: folders.path(Folder::Support).join("BrowserHistory.sqlite"),
+            permissions: folders.path(Folder::Support).join("browser-site-permissions.json"),
+            content_rules: folders.path(Folder::Support).join("WebKit").join("ContentRuleLists"),
+            downloads: folders.path(Folder::Downloads).to_owned(),
+            openers: self.launch.platform.openers().clone(),
+        };
         let browser = BrowserPanel::new(wishes, store, window, cx)
-            .with_servers(crate::browsing::servers(readings), cx);
+            .with_servers(crate::browsing::servers(readings), cx)
+            .with_files(browser_files, cx);
+        let settings = self.settings.clone();
+        let browser =
+            browser.with_profiles(Rc::new(move |cx| settings.read(cx).browser_profiles()), cx);
+        let settings = self.settings.clone();
+        let writes: overterm_browser_column::Writes = Rc::new(move |key, value, cx| {
+            let value = overterm_settings::value::Value::from_json(&value);
+            settings.update(cx, |it, cx| it.set(key, value, cx));
+        });
+        let browser = browser.with_writes(writes, cx);
         let browser = Rc::new(browser);
         let opens = browser.clone();
         let home = self.launch.platform.folders().path(Folder::Home).to_owned();
@@ -500,6 +518,11 @@ impl Host for Editing {
             settings: self.settings.clone(),
             themes: crate::config::places(&self.launch.platform).themes,
             updates: self.updates.clone(),
+            trash: self.launch.platform.trash(),
+            parts: vec![(
+                overterm_settings::schema::Section::Browser,
+                browser.site_permissions(cx),
+            )],
         };
         let settings = overterm_settings_page::Settings::new(page, window, cx);
         let file = overterm_snippets::file(self.launch.platform.folders());

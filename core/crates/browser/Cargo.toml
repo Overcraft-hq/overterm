@@ -10,6 +10,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# History's file.
+overterm-database-sqlite = { path = "../database-sqlite" }
 # A screenshot's boxes are drawn over its pixels.
 image = { workspace = true, features = ["png"] }
 # What an agent reads of a stored value: masked as everywhere else.
@@ -23,6 +25,11 @@ serde_json.workspace = true
 # A key's length as Swift counts it: what a person sees as one character.
 unicode-segmentation.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+# History's file is opened never through a link.
+rustix = { workspace = true, features = ["fs"] }
+
 [dev-dependencies]
+tempfile.workspace = true
 image = { workspace = true, features = ["png"] }
 overterm-answers = { path = "../answers" }

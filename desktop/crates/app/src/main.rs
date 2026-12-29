@@ -98,6 +98,7 @@ fn open(
     let first = (!launch.platform.is_isolated())
         .then(|| FirstStart::at_start(&launch.platform, menu_bar::VERSION, taking.has_found()));
     let settings = Settings::open(&launch.platform, cx);
+    commands_run(&launch.platform, cx);
     let launched = first.as_ref().map(|it| it.launch().clone());
     if let Some(first) = first {
         first.settles(&settings, cx);
@@ -400,4 +401,24 @@ fn isolated_on(platform: Platform) -> Launch {
         started: Default::default(),
         variables: Vec::new(),
     }
+}
+
+/// What this machine ran, for ⌘K: `history.json` in the support folder, kept as the
+/// panes end commands; seeded once from the shell's own file, never in an isolated run.
+fn commands_run(platform: &Platform, cx: &mut App) {
+    use overterm_palette_view::history::{History, shell_history};
+    let folders = platform.folders();
+    let file = folders.path(overterm_platform::Folder::Support).join("history.json");
+    let home = folders.path(overterm_platform::Folder::Home);
+    let histfile = platform.environment().get("HISTFILE").map(std::path::PathBuf::from);
+    let shell = (!platform.is_isolated()).then(|| shell_history(home, histfile)).flatten();
+    let history = History::open(file, shell, cx);
+    overterm_blocks_view::on_finished(
+        move |done, cx| {
+            history.update(cx, |it, cx| {
+                it.record(&done.command, done.folder.as_deref(), done.exit, done.seconds, cx);
+            });
+        },
+        cx,
+    );
 }

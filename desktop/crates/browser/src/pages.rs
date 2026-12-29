@@ -18,6 +18,10 @@ pub struct Page {
     pub locked: bool,
     /// Open, but an agent's first call on it asks the person first.
     pub ask_first: bool,
+    /// The profile whose store it has: its cookies and storage.
+    pub profile: String,
+    /// Device Mode, while it is on: never kept.
+    pub device: Option<overterm_browser::device::Mode>,
 }
 
 impl Page {

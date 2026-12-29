@@ -15,10 +15,11 @@ use gpui::{
 use overterm_browser::access::{self, Origin, Start};
 use overterm_browser::actions::AgentActions;
 use overterm_browser::agent_hosts::{NavigationGuard, Stopped};
+use overterm_browser::device;
 use overterm_browser::driving;
 use overterm_browser::links::url_from_typed;
 use overterm_browser::network::{Console, NetworkLog};
-use overterm_browser::permissions::{self, Book, Decision, Outcome as Granted};
+use overterm_browser::permissions::{self, Decision, Outcome as Granted};
 use overterm_browser::status_line::{self, Facts, Mode, Tab};
 use overterm_field::{Field, FieldColors, FieldEvent};
 use overterm_layout::TabId;
@@ -42,10 +43,10 @@ const EVERY: Duration = Duration::from_millis(200);
 pub(crate) const ELSEWHERE: &str =
     "Pages can’t be shown inside the window on this system yet: they open in your browser.";
 
-/// The profile decisions are kept in: one, until profiles come.
+/// The profile of a page no tab has any more.
 const PROFILE: &str = "default";
 
-fn now() -> f64 {
+pub(crate) fn now() -> f64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0.0, |it| it.as_secs_f64())
@@ -58,13 +59,13 @@ fn now_of(shown: &Shown, page: &crate::pages::Page) -> String {
 }
 
 /// One page's view and what it last said.
-struct Shown {
-    view: Option<Rc<WebView>>,
+pub(crate) struct Shown {
+    pub(crate) view: Option<Rc<WebView>>,
     state: State,
     /// Why its last load failed, until the next.
     failed: Option<String>,
     /// What its page logged, and the requests it made: memory only.
-    console: Console,
+    pub(crate) console: Console,
     network: NetworkLog,
     /// What agents did on it: the Agent tab's rows.
     actions: AgentActions,
@@ -111,8 +112,6 @@ pub(crate) struct Column {
     ends: HashMap<u64, Vec<oneshot::Sender<String>>>,
     /// Each tab's agents driving its browser.
     drives: HashMap<TabId, Drive>,
-    /// What sites may use, decided this run (Swift keeps them; not yet here).
-    book: Book,
     /// The pages' requests for a device the person is asked about, by page.
     asking: Vec<(u64, overterm_webview::Permission)>,
     /// A prompt's answer, typed by the person.
@@ -124,7 +123,7 @@ pub(crate) struct Column {
     listed: Vec<crate::Server>,
     /// The page's storage as the drawer last read it.
     storage: Option<Result<Vec<overterm_browser::agent_data::Storage>, String>>,
-    views: HashMap<u64, Shown>,
+    pub(crate) views: HashMap<u64, Shown>,
     next: u64,
     pub(crate) is_shown: bool,
     /// Where it shows: beside the terminal, full size over the tabs. One
@@ -132,6 +131,31 @@ pub(crate) struct Column {
     aside: bool,
     full: bool,
     store: Store,
+    /// Where its files go: none until the app says (tests, mostly).
+    pub(crate) files: Option<crate::downloads::Files>,
+    /// The app's history, and the History view while it shows.
+    pub(crate) history: Option<crate::history::History>,
+    pub(crate) history_view: Option<crate::history::HistoryView>,
+    /// What each page was last recorded as: its address and title.
+    pub(crate) visited: HashMap<u64, String>,
+    /// This run's downloads; those going, by the column's number; the one an
+    /// agent started, waiting on the person.
+    pub(crate) downloads: overterm_browser::downloads::Downloads,
+    pub(crate) running_downloads: HashMap<u64, crate::downloads::Running>,
+    pub(crate) next_download: u64,
+    pub(crate) asking_download: Option<u64>,
+    /// The profiles there are, the one new pages open in, and whether the
+    /// profile chip's list shows.
+    pub(crate) profiles: Option<crate::device::Profiles>,
+    pub(crate) new_page_profile: String,
+    pub(crate) profile_menu: bool,
+    /// The installed Safari's version, for the user agents.
+    pub(crate) safari: String,
+    /// The scale the device in sight was last laid at.
+    pub(crate) device_scale: Rc<std::cell::Cell<Option<f64>>>,
+    /// What Shields went by when last laid; how the column writes a setting.
+    pub(crate) shields_wanted: crate::shields::Wanted,
+    pub(crate) writes: Option<crate::Writes>,
     reading: Option<Task<()>>,
     _heard: Vec<Subscription>,
 }
@@ -179,7 +203,6 @@ impl Column {
             guards: HashMap::new(),
             ends: HashMap::new(),
             drives: HashMap::new(),
-            book: Book::default(),
             asking: Vec::new(),
             prompt: cx.new(|cx| Field::new("Answer", cx)),
             drawer: None,
@@ -192,6 +215,21 @@ impl Column {
             aside: false,
             full: false,
             store,
+            files: None,
+            history: None,
+            history_view: None,
+            visited: HashMap::new(),
+            downloads: Default::default(),
+            running_downloads: HashMap::new(),
+            next_download: 0,
+            asking_download: None,
+            profiles: None,
+            new_page_profile: overterm_browser::profiles::DEFAULT_ID.to_owned(),
+            profile_menu: false,
+            safari: overterm_webview::safari_version(),
+            device_scale: Rc::default(),
+            shields_wanted: Default::default(),
+            writes: None,
             reading: None,
             _heard: vec![field, left],
         }
@@ -267,7 +305,7 @@ impl Column {
         cx.notify();
     }
 
-    fn hide_all(&self) {
+    pub(crate) fn hide_all(&self) {
         for view in self.views.values().filter_map(|it| it.view.as_ref()) {
             view.place(None);
         }
@@ -289,7 +327,11 @@ impl Column {
         for tab in gone {
             self.guards.remove(&tab);
             if let Some(pages) = self.tabs.remove(&tab) {
-                pages.ids().for_each(|id| drop(self.views.remove(&id)));
+                for id in pages.ids() {
+                    self.views.remove(&id);
+                    self.visited.remove(&id);
+                    self.downloads_gone(id);
+                }
             }
         }
         if front != self.front {
@@ -299,11 +341,11 @@ impl Column {
         }
     }
 
-    fn pages(&self) -> Option<&Pages> {
+    pub(crate) fn pages(&self) -> Option<&Pages> {
         self.tabs.get(&self.front?)
     }
 
-    fn pages_mut(&mut self) -> Option<&mut Pages> {
+    pub(crate) fn pages_mut(&mut self) -> Option<&mut Pages> {
         let front = self.front?;
         Some(self.tabs.entry(front).or_default())
     }
@@ -366,8 +408,16 @@ impl Column {
 
     fn make_views_of(&mut self, tab: Option<TabId>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(pages) = tab.and_then(|it| self.tabs.get(&it)) else { return };
-        let missing: Vec<u64> = pages.ids().filter(|it| !self.views.contains_key(it)).collect();
-        for id in missing {
+        let missing: Vec<(u64, String)> = pages
+            .list()
+            .iter()
+            .filter(|it| !self.views.contains_key(&it.id))
+            .map(|it| (it.id, it.profile.clone()))
+            .collect();
+        let wishes = (self.wishes)(cx);
+        let list = self.profile_list(cx);
+        let mut made = false;
+        for (id, profile) in missing {
             let (tell, mut events) = mpsc::unbounded();
             let heard = cx.spawn_in(window, async move |this, cx| {
                 while let Some(event) = events.next().await {
@@ -378,7 +428,14 @@ impl Column {
                     }
                 }
             });
-            let config = Config { store: self.store, ..Config::default() };
+            let profile = overterm_browser::profiles::profile(Some(&profile), &list);
+            let config = Config {
+                store: self.store,
+                user_agent: device::fallback(wishes.user_agent, &wishes.user_agent_custom),
+                application_name: device::application_name(wishes.user_agent, &self.safari),
+                profile: profile.store().map(str::to_owned),
+                ..Config::default()
+            };
             let view = WebView::new(window, &config, tell).map(Rc::new);
             let shown = Shown {
                 view,
@@ -390,7 +447,18 @@ impl Column {
                 _heard: heard,
             };
             self.views.insert(id, shown);
+            made = true;
         }
+        if made {
+            self.lay_shields(true, cx);
+        }
+    }
+
+    /// Whether an agent drives the page's tab now: its calls run, or its band shows.
+    pub(crate) fn driven(&self, id: u64) -> bool {
+        self.tab_of(id)
+            .and_then(|tab| self.drives.get(&tab))
+            .is_some_and(|it| it.calls > 0 || it.state.is_some())
     }
 
     /// The tab whose pages have this one.
@@ -439,6 +507,7 @@ impl Column {
                 cx.notify();
             }
             Event::Permission(asked) => self.requested(id, asked, cx),
+            Event::Download(event) => self.downloaded(id, event, window, cx),
             Event::Dialog(_) => {
                 let said = "The page opened a dialog: its script waits on it.";
                 for end in self.ends.remove(&id).unwrap_or_default() {
@@ -483,6 +552,13 @@ impl Column {
                     guard.opened(new);
                     let origin = if by_agent { Origin::Agent } else { Origin::Tab };
                     self.mark_new(tab, new, origin, cx);
+                    // A popup is its opener's: the same profile, so the same store.
+                    let pages = self.tabs.entry(tab).or_default();
+                    let opener =
+                        pages.list().iter().find(|it| it.id == id).map(|it| it.profile.clone());
+                    if let (Some(opener), Some(page)) = (opener, pages.get_mut(new)) {
+                        page.profile = opener;
+                    }
                     self.then_as(Some(tab), then, false, window, cx);
                 }
             }
@@ -506,6 +582,10 @@ impl Column {
     /// The page in sight, read again; the keyboard follows a press in it.
     fn read(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.read_servers(cx);
+        self.lay_shields(false, cx);
+        if self.read_downloads() {
+            cx.notify();
+        }
         let Some(id) = self.pages().and_then(|it| it.active()).map(|it| it.id) else { return };
         let Some(shown) = self.views.get_mut(&id) else { return };
         let Some(view) = &shown.view else { return };
@@ -516,7 +596,11 @@ impl Column {
         if state != shown.state {
             let address = (state.address != shown.state.address).then(|| state.address.clone());
             let title = state.title.clone();
+            let settled = (!state.is_loading).then(|| (state.address.clone(), state.title.clone()));
             shown.state = state;
+            if let Some((address, title)) = settled {
+                self.record_visit(id, &address, &title, cx);
+            }
             if let Some(page) = self.pages_mut().and_then(|it| it.get_mut(id)) {
                 if let Some(address) = address {
                     page.address = address;
@@ -1076,10 +1160,11 @@ impl Column {
             .tab_of(id)
             .and_then(|tab| self.drives.get(&tab))
             .is_some_and(|it| it.state.is_some());
+        let profile = self.profile_of(id);
         let decisions: Vec<Decision> = asked
             .kinds
             .iter()
-            .map(|kind| self.book.decision(*kind, &asked.site, PROFILE))
+            .map(|kind| crate::permissions::decision(*kind, &asked.site, &profile, cx))
             .collect();
         let view = self.views.get(&id).and_then(|it| it.view.clone());
         match permissions::outcome(&decisions, driving) {
@@ -1097,14 +1182,24 @@ impl Column {
         cx.notify();
     }
 
-    /// The person answers the page's request: kept for its site, this run.
+    /// The profile a page is in.
+    pub(crate) fn profile_of(&self, id: u64) -> String {
+        let page = self
+            .tab_of(id)
+            .and_then(|tab| self.tabs.get(&tab))
+            .and_then(|it| it.list().iter().find(|it| it.id == id));
+        page.map_or_else(|| PROFILE.to_owned(), |it| it.profile.clone())
+    }
+
+    /// The person answers the page's request: kept for its site.
     pub(crate) fn answer_permission(&mut self, grant: bool, cx: &mut Context<Self>) {
         let Some(id) = self.pages().and_then(|it| it.active()).map(|it| it.id) else { return };
         let Some(at) = self.asking.iter().position(|it| it.0 == id) else { return };
         let (_, asked) = self.asking.remove(at);
         let decision = if grant { Decision::Allow } else { Decision::Block };
+        let profile = self.profile_of(id);
         for kind in &asked.kinds {
-            self.book.set(decision, *kind, &asked.site, PROFILE);
+            crate::permissions::set(decision, *kind, &asked.site, &profile, cx);
         }
         if let Some(view) = self.views.get(&id).and_then(|it| it.view.clone()) {
             view.answer_permission(asked.id, grant);
@@ -1237,7 +1332,9 @@ impl Column {
     /// page was made.
     fn mark_new(&mut self, tab: TabId, id: u64, origin: Origin, cx: &App) {
         let setting = (self.wishes)(cx).new_page;
+        let profile = self.new_page_profile(cx);
         let Some(page) = self.tabs.get_mut(&tab).and_then(|it| it.get_mut(id)) else { return };
+        page.profile = profile;
         let start = access::start(setting, origin);
         page.locked = start == Start::Locked;
         page.ask_first = start == Start::AskFirst;
@@ -1288,6 +1385,12 @@ impl Column {
         (addresses.unwrap_or_default(), pages.map_or(0, Pages::active_index))
     }
 
+    /// The page in sight's number.
+    #[cfg(test)]
+    pub(crate) fn active_page(&self) -> Option<u64> {
+        self.pages().and_then(|it| it.active()).map(|it| it.id)
+    }
+
     /// What the driving band of the tab in front says, if it shows.
     #[cfg(test)]
     pub(crate) fn band(&self) -> Option<String> {
@@ -1323,14 +1426,13 @@ impl Column {
         }
     }
 
-    #[cfg(test)]
     pub(crate) fn address(&self) -> &Entity<Field> {
         &self.address
     }
 
     // The keys.
 
-    fn new_page(&mut self, _: &NewPage, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn new_page(&mut self, _: &NewPage, window: &mut Window, cx: &mut Context<Self>) {
         let id = self.next_id();
         if let Some(pages) = self.pages_mut() {
             let then = pages.open(id, "");
@@ -1348,6 +1450,8 @@ impl Column {
     fn close(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(gone) = self.pages_mut().and_then(|it| it.close(id)) {
             self.views.remove(&gone);
+            self.visited.remove(&gone);
+            self.downloads_gone(gone);
             if let Some(guarding) = self.front.and_then(|it| self.guards.get_mut(&it)) {
                 guarding.state.forget(gone);
             }
@@ -1407,6 +1511,10 @@ impl Column {
         }
         self.hide_all();
         self.then(Then::Nothing, window, cx);
+    }
+
+    pub(crate) fn select_page(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.select(at, window, cx);
     }
 
     fn select(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -1488,6 +1596,15 @@ impl Column {
                 .child(if locked { "🔒" } else { "✦" })
                 .on_click(cx.listener(|this, _, _, cx| this.toggle_lock(cx)))
         });
+        let on_device =
+            self.pages().and_then(|it| it.active()).is_some_and(|it| it.device.is_some());
+        let device = button("device mode", Icon::PHONE, size, "Device Mode", theme)
+            .when(on_device, |it| it.bg(theme.row_hovered))
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_device(cx)));
+        let profile = self.profile_chip(cx);
+        let history = button("history", Icon::BACK_IN_TIME, size, "History", theme)
+            .when(self.shows_history(), |it| it.bg(theme.row_hovered))
+            .on_click(cx.listener(|this, _, window, cx| this.toggle_history(window, cx)));
         let new = button("new page", Icon::PLUS, size, "New Page", theme)
             .on_click(cx.listener(|this, _, window, cx| this.new_page(&NewPage, window, cx)));
         let close = button("close the browser", Icon::CLOSE, size, "Close", theme)
@@ -1506,6 +1623,10 @@ impl Column {
             .child(again)
             .child(address)
             .children(access)
+            .children(profile)
+            .children(self.shield_button(cx))
+            .child(device)
+            .child(history)
             .child(new)
             .child(close)
     }
@@ -1592,18 +1713,32 @@ impl Column {
             });
         };
         let _ = cx;
+        let device = page.device.clone();
+        let scale = self.device_scale.clone();
+        let backdrop = self.theme.tab;
         canvas(
-            move |bounds, _, _| {
-                view.place(Some(Place {
-                    x: f64::from(bounds.origin.x),
-                    y: f64::from(bounds.origin.y),
-                    width: f64::from(bounds.size.width),
-                    height: f64::from(bounds.size.height),
-                }));
+            move |bounds, _, _| match &device {
+                Some(mode) => {
+                    let (place, fitted) =
+                        crate::device::device_place(mode, bounds, view.can_emulate().scale);
+                    view.place(Some(place));
+                    view.emulate(Some(crate::device::emulation(mode, fitted)));
+                    scale.set(Some(fitted));
+                }
+                None => {
+                    scale.set(None);
+                    view.place(Some(Place {
+                        x: f64::from(bounds.origin.x),
+                        y: f64::from(bounds.origin.y),
+                        width: f64::from(bounds.size.width),
+                        height: f64::from(bounds.size.height),
+                    }));
+                }
             },
             |_, _, _, _| {},
         )
         .size_full()
+        .bg(backdrop)
         .into_any_element()
     }
 
@@ -1653,7 +1788,7 @@ impl Column {
     }
 
     /// An address opened in the page in sight.
-    fn open_here(&mut self, address: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_here(&mut self, address: &str, window: &mut Window, cx: &mut Context<Self>) {
         let id = self.next_id();
         let Some(pages) = self.pages_mut() else { return };
         let then = pages.load(id, address);
@@ -1967,6 +2102,16 @@ impl Render for Column {
         let state = shown.map(|it| it.state.clone()).unwrap_or_default();
         let status = self.status(shown, cx);
         let drawer = self.drawer_view(cx);
+        // History in the page's place: the page is put away while it shows.
+        let page = match self.history_page(cx) {
+            Some(history) => {
+                if let Some(view) = shown.and_then(|it| it.view.as_ref()) {
+                    view.place(None);
+                }
+                history
+            }
+            None => self.page(cx),
+        };
         let theme = &self.theme;
         div()
             .id("browser")
@@ -1983,17 +2128,27 @@ impl Render for Column {
             .on_action(cx.listener(Self::stop))
             .on_action(cx.listener(Self::next_page))
             .on_action(cx.listener(Self::previous_page))
+            .on_action(cx.listener(|this, _: &crate::keys::History, window, cx| {
+                this.toggle_history(window, cx);
+            }))
+            .on_action(
+                cx.listener(|this, _: &crate::keys::DeviceMode, _, cx| this.toggle_device(cx)),
+            )
             .size_full()
             .flex()
             .flex_col()
             .bg(theme.card)
             .text_color(theme.text)
             .child(self.toolbar(&state, cx))
+            .children(self.profile_strip(cx))
             .children(self.chips(cx))
+            .children(self.device_bar(cx))
             .children(self.driving_band(cx))
             .children(self.dialog_band(cx))
             .children(self.permission_band(cx))
-            .child(div().flex_1().min_h_0().child(self.page(cx)))
+            .children(self.download_band(cx))
+            .child(div().flex_1().min_h_0().child(page))
+            .children(self.download_bar(cx))
             .children(drawer)
             .children(status)
     }

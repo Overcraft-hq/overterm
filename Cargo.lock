@@ -5352,10 +5352,13 @@ version = "0.0.0"
 dependencies = [
  "image",
  "overterm-answers",
+ "overterm-database-sqlite",
  "overterm-masking",
  "overterm-settings",
  "regex",
+ "rustix",
  "serde_json",
+ "tempfile",
  "unicode-segmentation",
 ]
 
@@ -5369,16 +5372,19 @@ dependencies = [
  "gpui",
  "image",
  "jiff 1.1.1",
+ "miniz_oxide 0.9.1",
  "overterm-bridge",
  "overterm-browser",
  "overterm-field",
  "overterm-layout",
  "overterm-masking",
+ "overterm-platform",
  "overterm-settings",
  "overterm-terminal",
  "overterm-webview",
  "overterm-window",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -5864,6 +5870,7 @@ dependencies = [
 name = "overterm-e2e"
 version = "0.0.0"
 dependencies = [
+ "overterm-browser",
  "overterm-fakes",
  "overterm-platform",
  "overterm-settings",
@@ -6497,11 +6504,14 @@ version = "0.0.0"
 dependencies = [
  "overterm-answers",
  "overterm-command-line",
+ "overterm-foundation",
  "overterm-masking",
+ "overterm-platform",
  "overterm-search",
  "overterm-settings",
  "regex",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -6510,6 +6520,7 @@ version = "0.0.0"
 dependencies = [
  "futures",
  "ghostty-config",
+ "ghostty-vt",
  "gpui",
  "overterm-field",
  "overterm-layout",
@@ -6518,6 +6529,7 @@ dependencies = [
  "overterm-terminal",
  "overterm-themes",
  "overterm-window",
+ "tempfile",
 ]
 
 [[package]]
@@ -6725,8 +6737,10 @@ version = "0.0.0"
 dependencies = [
  "ghostty-config",
  "gpui",
+ "overterm-editor",
  "overterm-field",
  "overterm-settings",
+ "overterm-syntax",
  "overterm-terminal",
  "overterm-themes",
  "overterm-window",
@@ -7094,6 +7108,7 @@ dependencies = [
  "overterm-browser",
  "raw-window-handle",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

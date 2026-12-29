@@ -4,9 +4,13 @@
 //! The catalogue is read beside the interface, once the section is shown.
 
 use gpui::accesskit::Role;
-use gpui::{Context, Entity, FontWeight, Hsla, Rgba, Stateful, Task, Window, div, prelude::*, px};
+use gpui::{
+    Context, Entity, FontWeight, Hsla, Rgba, SharedString, Stateful, Task, Window, div, prelude::*,
+    px,
+};
 use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_settings::value::Value;
+use overterm_themes::TerminalTheme;
 use overterm_themes::catalog::{self, Entry, Showing, Source};
 use overterm_themes::color::ThemeColor;
 use overterm_themes::gallery::{ThemeHistory, ThemeSlot, spoken_label};
@@ -50,7 +54,7 @@ impl Gallery {
     }
 }
 
-fn rgb(color: ThemeColor) -> Hsla {
+pub(crate) fn rgb(color: ThemeColor) -> Hsla {
     Rgba { r: color.red as f32, g: color.green as f32, b: color.blue as f32, a: 1.0 }.into()
 }
 
@@ -93,8 +97,7 @@ impl SettingsPage {
     }
 
     /// Where Back goes for the slot a pick writes now.
-    #[cfg(test)]
-    pub(crate) fn back(&self, cx: &gpui::App) -> Option<String> {
+    pub(crate) fn back_to(&self, cx: &gpui::App) -> Option<String> {
         let slot = if self.slot_key(cx) == ThemeSlot::Light.key() {
             ThemeSlot::Light
         } else {
@@ -177,6 +180,9 @@ impl SettingsPage {
             .border_1()
             .border_color(theme.border)
             .child(self.gallery.field.clone());
+        let import = self
+            .button("import themes", "Import…")
+            .on_click(cx.listener(|this, _, _, cx| this.choose_import(cx)));
         let bar = div()
             .flex()
             .flex_wrap()
@@ -185,7 +191,16 @@ impl SettingsPage {
             .child(field)
             .children(showing)
             .children(slots)
-            .children(back);
+            .children(back)
+            .child(import);
+        let problem = self
+            .yours
+            .problem
+            .clone()
+            .map(|it| div().text_size(px(11.0)).text_color(theme.orange_text).child(it));
+        if let Some(editor) = self.theme_editor(cx) {
+            return div().flex().flex_col().gap(px(12.0)).pb(px(16.0)).child(editor);
+        }
         let cards: Vec<Stateful<gpui::Div>> = match &self.gallery.entries {
             None => Vec::new(),
             Some(entries) => {
@@ -208,21 +223,27 @@ impl SettingsPage {
             .gap(px(14.0))
             .children(cards)
             .children(empty.map(|it| self.small(it)));
-        div().flex().flex_col().gap(px(12.0)).pb(px(16.0)).child(bar).child(grid)
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .pb(px(16.0))
+            .child(bar)
+            .children(problem)
+            .children(self.delete_question(cx))
+            .child(grid)
     }
 
-    fn card(&self, entry: &Entry, is_it: bool, cx: &Context<Self>) -> Stateful<gpui::Div> {
-        let chrome = self.theme;
-        let it = &entry.theme;
+    /// A theme as a little window in its own colours.
+    pub(crate) fn preview(&self, it: &TerminalTheme) -> gpui::Div {
         let (ground, ink) = (rgb(it.background), rgb(it.foreground));
-        let says = spoken_label(&it.name, it.is_dark(), is_it, entry.source == Source::User);
         let swatch = |index: usize| div().size(px(12.0)).rounded(px(3.0)).bg(rgb(it.ansi(index)));
         let line = |parts: Vec<(String, Hsla)>| {
             let parts =
                 parts.into_iter().map(|(words, color)| div().text_color(color).child(words));
             div().flex().gap(px(5.0)).children(parts)
         };
-        let window = div()
+        div()
             .flex()
             .flex_col()
             .gap(px(3.0))
@@ -236,14 +257,40 @@ impl SettingsPage {
             .child(line(vec![("modified:".into(), rgb(it.ansi(1))), ("main.rs".into(), ink)]))
             .child(line(vec![("✓".into(), rgb(it.ansi(4))), ("12 passed".into(), rgb(it.ansi(3)))]))
             .child(div().flex().gap(px(3.0)).children((0..8).map(swatch)))
-            .child(div().flex().gap(px(3.0)).children((8..16).map(swatch)));
+            .child(div().flex().gap(px(3.0)).children((8..16).map(swatch)))
+    }
+
+    fn card(&self, entry: &Entry, is_it: bool, cx: &Context<Self>) -> Stateful<gpui::Div> {
+        let chrome = self.theme;
+        let it = &entry.theme;
+        let says = spoken_label(&it.name, it.is_dark(), is_it, entry.source == Source::User);
+        let window = self.preview(it);
         let name = it.name.clone();
+        let verbs_of = it.name.clone();
+        let verbs = div()
+            .id(gpui::ElementId::Name(format!("verbs {}", it.name).into()))
+            .role(Role::Button)
+            .aria_label(SharedString::from(format!("{}: Duplicate, edit or delete", it.name)))
+            .px(px(5.0))
+            .rounded(px(4.0))
+            .text_color(chrome.text3)
+            .hover(move |it| it.bg(chrome.row_hovered))
+            .child("⋯")
+            .on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                let open = this.yours.menu.as_deref() == Some(verbs_of.as_str());
+                this.yours.menu = (!open).then(|| verbs_of.clone());
+                cx.notify();
+            }));
+        let menu = (self.yours.menu.as_deref() == Some(it.name.as_str()))
+            .then(|| self.theme_menu(entry, cx));
         let name_line = div()
             .flex()
             .items_center()
             .gap(px(6.0))
             .child(div().flex_1().truncate().text_size(px(11.5)).child(it.name.clone()))
-            .when(entry.source == Source::User, |row| row.child(self.small("Yours")));
+            .when(entry.source == Source::User, |row| row.child(self.small("Yours")))
+            .child(verbs);
         div()
             .id(gpui::ElementId::Name(format!("theme {}", it.name).into()))
             .role(Role::ListBoxOption)
@@ -259,6 +306,7 @@ impl SettingsPage {
             .border_color(if is_it { chrome.accent } else { gpui::transparent_black() })
             .child(window)
             .child(name_line)
+            .children(menu)
             .on_click(cx.listener(move |this, _, _, cx| this.pick_theme(&name, cx)))
     }
 }

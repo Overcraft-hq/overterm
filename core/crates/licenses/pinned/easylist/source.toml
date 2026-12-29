@@ -1,0 +1,8 @@
+name = "EasyList and EasyPrivacy"
+version = "41df1837a57f"
+license = "CC-BY-SA-3.0"
+url = "https://easylist.to/"
+group = "Browser"
+pin_file = "Scripts/fetch-content-rules.sh"
+pin = "COMMIT=\"41df1837a57f99338c731e05f0a093e696352325\""
+note = "Converted to WebKit content rule lists for the browser's Shields."

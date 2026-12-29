@@ -1,0 +1,4 @@
+{"answer":["a.test"],"input":{"list":[],"off":true,"site":"a.test"}}
+{"answer":["a.test"],"input":{"list":["a.test"],"off":true,"site":"a.test"}}
+{"answer":["b.test"],"input":{"list":["a.test","b.test"],"off":false,"site":"A.test"}}
+{"answer":["a.test"],"input":{"list":["a.test"],"off":false,"site":"c.test"}}

@@ -8,8 +8,8 @@ use std::rc::Rc;
 
 use ghostty_config::Action;
 use gpui::{
-    App, Context, Entity, Subscription, TestAppContext, VisualTestContext, Window, WindowHandle,
-    px, size,
+    App, Context, Entity, Subscription, Task, TestAppContext, VisualTestContext, Window,
+    WindowHandle, px, size,
 };
 use overterm_settings::schema::{Kind, SPECS, Section, spec};
 use overterm_settings::value::Value;
@@ -24,6 +24,14 @@ struct Memory {
     set: RefCell<BTreeMap<&'static str, Value>>,
     said: RefCell<Vec<(&'static str, Option<Value>)>>,
     followers: RefCell<usize>,
+    /// keybindings.json, and every time it was written.
+    keys: RefCell<Option<String>>,
+    keys_written: RefCell<usize>,
+    /// The person's folder of themes, and what went to the Trash.
+    themes: RefCell<Option<PathBuf>>,
+    trashed: RefCell<Vec<PathBuf>>,
+    /// settings.json as the JSON view saved it.
+    text: RefCell<Option<String>>,
     /// About's buttons pressed, by their words.
     pressed: Rc<RefCell<Vec<&'static str>>>,
 }
@@ -57,7 +65,30 @@ impl Hands for Fake {
     }
 
     fn themes_folder(&self, _: &App) -> Option<PathBuf> {
-        None
+        self.0.themes.borrow().clone()
+    }
+
+    fn trash(&self, path: &Path, _: &App) -> Result<(), String> {
+        self.0.trashed.borrow_mut().push(path.to_owned());
+        std::fs::remove_file(path).map_err(|it| it.to_string())
+    }
+
+    fn text(&self, which: File, _: &App) -> String {
+        match which {
+            File::Settings => self.0.text.borrow().clone().unwrap_or_else(|| "{\n}\n".into()),
+            File::Keys => self.0.keys.borrow().clone().unwrap_or_else(|| "[\n]\n".into()),
+        }
+    }
+
+    fn save(&self, which: File, text: String, _: &mut App) -> Task<bool> {
+        match which {
+            File::Settings => self.0.text.replace(Some(text)),
+            File::Keys => {
+                *self.0.keys_written.borrow_mut() += 1;
+                self.0.keys.replace(Some(text))
+            }
+        };
+        Task::ready(true)
     }
 
     fn follow(&self, _: Box<dyn Fn(&mut App)>, _: &mut App) -> Subscription {
@@ -127,6 +158,7 @@ impl Stage {
         });
         let mut cx = VisualTestContext::from_window(window.into(), cx);
         cx.update(|window, cx| {
+            overterm_editor::init(cx);
             overterm_window::bind_keys(&ghostty_config::Keybinds::default(), &[&SETTINGS], cx);
             window.activate_window();
         });
@@ -263,7 +295,7 @@ fn the_gallery_picks_a_theme_and_goes_back(cx: &mut TestAppContext) {
     assert_eq!(stage.said(), [("appearance.theme", Some(Value::String(first.clone())))]);
     let second = shown[1].clone();
     stage.on_page(|it, _, cx| it.pick_theme(&second, cx));
-    let back = stage.cx.update(|_, cx| page.read(cx).back(cx));
+    let back = stage.cx.update(|_, cx| page.read(cx).back_to(cx));
     assert_eq!(back.as_deref(), Some(first.as_str()), "Back goes to the one before");
     stage.on_page(|it, _, cx| it.gallery.field.update(cx, |it, cx| it.set_text("zzz-none", cx)));
     assert!(stage.cx.update(|_, cx| page.read(cx).shown_themes(cx)).is_empty());
@@ -317,4 +349,338 @@ fn about_has_the_version_and_the_update(cx: &mut TestAppContext) {
     stage.on_page(|it, _, cx| it.search("update", cx));
     let listed = stage.read(|it, cx| it.listed(cx));
     assert!(listed.iter().any(|it| it.0 == Section::About), "{listed:?}");
+}
+
+/// The file's lines as (key, command).
+fn entries(stage: &Stage) -> Vec<(String, String)> {
+    let text = stage.host.hands.0.keys.borrow().clone();
+    let keys = crate::shortcuts::bindings(text);
+    keys.entries().iter().map(|it| (it.key.clone(), it.command.clone())).collect()
+}
+
+fn entry(key: &str, command: &str) -> (String, String) {
+    (key.to_owned(), command.to_owned())
+}
+
+/// A free key pressed in a row's recorder is written at once, before any of the
+/// window's bindings hears it; Esc leaves it; ⌫ takes it away; Reset brings the
+/// default back.
+#[gpui::test]
+fn a_key_is_recorded_with_a_press(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.show();
+    stage.on_page(|it, _, cx| it.go(Section::Shortcuts, cx));
+    stage.on_page(|it, window, cx| it.begin_recording("tabs.pin", window, cx));
+    // The settings key would put the page away, were it heard.
+    let free = "ctrl-alt-shift-y";
+    stage.cx.simulate_keystrokes(free);
+    stage.cx.run_until_parked();
+    assert_eq!(entries(&stage), [entry("ctrl+alt+shift+y", "tabs.pin")]);
+    assert!(stage.read(|it, _| it.recording.is_none()), "one press");
+
+    // Esc: as it was.
+    stage.on_page(|it, window, cx| it.begin_recording("tabs.pin", window, cx));
+    stage.cx.simulate_keystrokes("escape");
+    stage.cx.run_until_parked();
+    assert_eq!(*stage.host.hands.0.keys_written.borrow(), 1);
+    assert!(stage.read(|it, _| it.recording.is_none()));
+
+    // A key with nothing held is no command's, and it goes on recording.
+    stage.on_page(|it, window, cx| it.begin_recording("tabs.pin", window, cx));
+    stage.cx.simulate_keystrokes("q");
+    stage.cx.run_until_parked();
+    assert!(stage.read(|it, _| it.recording.as_ref().is_some_and(|it| it.refused)));
+    // ⌫: no key. tabs.pin has none by default, so its line simply goes.
+    stage.cx.simulate_keystrokes("backspace");
+    stage.cx.run_until_parked();
+    assert_eq!(entries(&stage), []);
+
+    // The page's own key is the recorder's too: the page stays.
+    stage.on_page(|it, window, cx| it.begin_recording("tabs.pin", window, cx));
+    let settings = if cfg!(target_os = "macos") { "cmd-," } else { "ctrl-," };
+    stage.cx.simulate_keystrokes(settings);
+    stage.cx.run_until_parked();
+    assert_eq!(stage.update(|it, _, _| it.shown_page().map(|it| it.about().id)), Some("settings"));
+    assert!(stage.read(|it, _| it.recording.is_none()));
+    stage.on_page(|it, _, cx| it.answer_clash(crate::shortcuts::Answer::Cancel, cx));
+
+    stage.on_page(|it, _, cx| it.record("tabs.pin", parse("ctrl+alt+shift+y"), cx));
+    stage.on_page(|it, _, cx| it.reset_key("tabs.pin", cx));
+    assert_eq!(entries(&stage), []);
+    stage.cx.update(|window, _| window.refresh());
+    stage.cx.run_until_parked();
+}
+
+fn parse(text: &str) -> overterm_settings::keys::KeyCombo {
+    overterm_settings::keys::KeyCombo::parse(text).unwrap()
+}
+
+/// A command's default key, on this system.
+fn default_of(id: &str) -> overterm_settings::keys::KeyCombo {
+    let keys = crate::shortcuts::bindings(None);
+    keys.default_key(overterm_settings::keybindings::command(id).unwrap()).unwrap()
+}
+
+/// A key another command has is asked about in the row: Cancel writes nothing,
+/// Keep Both binds it beside, Reassign takes it from the other — which keeps
+/// its own default otherwise.
+#[gpui::test]
+fn a_key_another_command_has_is_asked_about(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.show();
+    stage.on_page(|it, _, cx| it.go(Section::Shortcuts, cx));
+    let new_tab = default_of("tabs.new");
+    stage.on_page(|it, _, cx| it.record("tabs.pin", new_tab.clone(), cx));
+    let clash = stage.read(|it, _| it.clash.clone()).expect("asked");
+    assert_eq!(clash.holders, ["tabs.new"]);
+    assert!(entries(&stage).is_empty(), "nothing written while it asks");
+    stage.cx.update(|window, _| window.refresh());
+    stage.cx.run_until_parked();
+
+    stage.on_page(|it, _, cx| it.answer_clash(crate::shortcuts::Answer::Cancel, cx));
+    assert!(entries(&stage).is_empty());
+    assert!(stage.read(|it, _| it.clash.is_none()));
+
+    stage.on_page(|it, _, cx| it.record("tabs.pin", new_tab.clone(), cx));
+    stage.on_page(|it, _, cx| it.answer_clash(crate::shortcuts::Answer::KeepBoth, cx));
+    assert_eq!(entries(&stage), [entry(&new_tab.text(), "tabs.pin")]);
+    // Both on it now: said in the row.
+    let text = stage.host.hands.0.keys.borrow().clone();
+    let keys = crate::shortcuts::bindings(text);
+    let pin = overterm_settings::keybindings::command("tabs.pin").unwrap();
+    assert_eq!(keys.conflicts(pin).iter().map(|it| it.id).collect::<Vec<_>>(), ["tabs.new"]);
+
+    stage.on_page(|it, _, cx| it.reset_all_keys(cx));
+    stage.on_page(|it, _, cx| it.record("tabs.pin", new_tab.clone(), cx));
+    stage.on_page(|it, _, cx| it.answer_clash(crate::shortcuts::Answer::Reassign, cx));
+    assert_eq!(
+        entries(&stage),
+        [entry(&new_tab.text(), "tabs.pin"), entry(&new_tab.text(), "-tabs.new")]
+    );
+}
+
+#[test]
+fn a_press_is_taken_as_the_recorder_takes_it() {
+    use crate::shortcuts::{Pressed, pressed};
+    fn of(text: &'static str) -> Pressed {
+        pressed(&gpui::Keystroke::parse(text).map_err(|it| it.to_string()).unwrap())
+    }
+    assert_eq!(of("escape"), Pressed::Cancel);
+    assert_eq!(of("backspace"), Pressed::Clear);
+    assert_eq!(of("delete"), Pressed::Clear);
+    assert_eq!(of("q"), Pressed::Refused);
+    assert_eq!(of("shift-q"), Pressed::Refused);
+    assert_eq!(of("cmd-shift-d"), Pressed::Key(parse("cmd+shift+d")));
+    assert_eq!(of("ctrl-alt-left"), Pressed::Key(parse("ctrl+alt+left")));
+    assert_eq!(of("f5"), Pressed::Key(parse("f5")));
+    assert_eq!(of("cmd-escape"), Pressed::Key(parse("cmd+escape")));
+    assert_eq!(crate::shortcuts::clash_text("⌘T", &["New Tab"]), "⌘T is already New Tab");
+    assert_eq!(crate::shortcuts::clash_text("⌘T", &["A", "B", "C"]), "⌘T is already A, B and C");
+}
+
+impl Stage {
+    /// The page drawn: the JSON view's draft made, or brought up to its file.
+    fn draw(&mut self) {
+        self.cx.update(|window, _| window.refresh());
+        self.cx.run_until_parked();
+    }
+
+    fn draft_text(&mut self) -> Option<String> {
+        self.read(|it, cx| it.draft.as_ref().map(|it| it.text(cx)))
+    }
+
+    fn type_into_draft(&mut self, text: &str) {
+        let editor = self.read(|it, _| it.draft.as_ref().unwrap().editor.clone());
+        let text = text.to_owned();
+        self.cx.update(|window, cx| editor.update(cx, |it, cx| it.set_text(text, window, cx)));
+        self.cx.run_until_parked();
+    }
+
+    /// Somebody else writes settings.json.
+    fn file_written(&mut self, text: &str) {
+        self.host.hands.0.text.replace(Some(text.to_owned()));
+        self.on_page(|it, _, cx| {
+            it.file_may_have_changed();
+            cx.notify();
+        });
+        self.draw();
+    }
+}
+
+/// The JSON view: the file as it is, saved with Save; untouched it follows the
+/// file, edited a change under it is said and Save waits for Reload or Keep Mine.
+#[gpui::test]
+fn the_json_view_saves_its_draft_and_says_a_change_under_it(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.host.hands.0.text.replace(Some("{\n  // mine\n  \"editor.tabSize\": 2\n}\n".into()));
+    stage.show();
+    stage.on_page(|it, _, cx| it.show_json(cx));
+    stage.draw();
+    assert_eq!(stage.draft_text().as_deref(), Some("{\n  // mine\n  \"editor.tabSize\": 2\n}\n"));
+    // Untouched, it follows the file.
+    stage.file_written("{\n  \"editor.tabSize\": 3\n}\n");
+    assert_eq!(stage.draft_text().as_deref(), Some("{\n  \"editor.tabSize\": 3\n}\n"));
+
+    stage.type_into_draft("{ \"editor.tabSize\": 8, }");
+    assert!(stage.read(|it, cx| it.draft.as_ref().unwrap().is_edited(cx)));
+    stage.on_page(|it, _, cx| it.save_json(None, cx));
+    let saved = stage.host.hands.0.text.borrow().clone();
+    assert_eq!(saved.as_deref(), Some("{ \"editor.tabSize\": 8, }"), "JSON5 as typed");
+    assert!(!stage.read(|it, cx| it.draft.as_ref().unwrap().is_edited(cx)), "settled");
+
+    // Edited, and the file moves elsewhere: said, and Save waits.
+    stage.type_into_draft("{ \"editor.tabSize\": 6 }");
+    stage.file_written("{ \"editor.tabSize\": 5 }");
+    assert_eq!(stage.draft_text().as_deref(), Some("{ \"editor.tabSize\": 6 }"), "kept");
+    assert!(stage.read(|it, _| it.draft.as_ref().unwrap().conflict));
+    stage.on_page(|it, _, cx| it.save_json(None, cx));
+    let saved = stage.host.hands.0.text.borrow().clone();
+    assert_eq!(saved.as_deref(), Some("{ \"editor.tabSize\": 5 }"), "nothing written");
+    stage.on_page(|it, _, cx| it.keep_mine(cx));
+    stage.on_page(|it, _, cx| it.save_json(None, cx));
+    let saved = stage.host.hands.0.text.borrow().clone();
+    assert_eq!(saved.as_deref(), Some("{ \"editor.tabSize\": 6 }"));
+    // A text that doesn't parse is said as it is typed.
+    assert!(crate::json::typing_error(File::Settings, "{ nonsense").is_some());
+    assert!(crate::json::typing_error(File::Keys, "[]").is_none());
+    stage.draw();
+}
+
+/// Edits are never lost unasked: the other file, or the controls, asks first.
+#[gpui::test]
+fn leaving_an_edited_draft_asks_first(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.show();
+    stage.on_page(|it, _, cx| it.show_json(cx));
+    stage.draw();
+    stage.type_into_draft("{ \"editor.tabSize\": 7 }");
+    stage.on_page(|it, _, cx| it.go(Section::Shortcuts, cx));
+    assert_eq!(stage.read(|it, _| it.section), Section::General, "held for the question");
+    assert!(stage.read(|it, _| it.asking.is_some()));
+    stage.draw();
+    stage.on_page(|it, _, cx| it.answer_draft(crate::json::Answer::Cancel, cx));
+    assert_eq!(stage.read(|it, _| it.section), Section::General);
+    assert_eq!(stage.draft_text().as_deref(), Some("{ \"editor.tabSize\": 7 }"));
+
+    // Same file: no question.
+    stage.on_page(|it, _, cx| it.go(Section::Editor, cx));
+    assert_eq!(stage.read(|it, _| it.section), Section::Editor);
+
+    stage.on_page(|it, _, cx| it.go(Section::Shortcuts, cx));
+    stage.on_page(|it, _, cx| it.answer_draft(crate::json::Answer::Save, cx));
+    assert_eq!(stage.read(|it, _| it.section), Section::Shortcuts, "saved, then gone");
+    let saved = stage.host.hands.0.text.borrow().clone();
+    assert_eq!(saved.as_deref(), Some("{ \"editor.tabSize\": 7 }"));
+    stage.draw();
+    assert_eq!(stage.draft_text().as_deref(), Some("[\n]\n"), "keybindings.json's now");
+
+    stage.type_into_draft("[ oops");
+    stage.on_page(|it, _, cx| it.show_controls(cx));
+    assert_eq!(stage.read(|it, _| it.mode), crate::Mode::Json);
+    stage.on_page(|it, _, cx| it.answer_draft(crate::json::Answer::Discard, cx));
+    assert_eq!(stage.read(|it, _| it.mode), crate::Mode::Controls);
+    assert_eq!(*stage.host.hands.0.keys_written.borrow(), 0, "nothing written");
+}
+
+/// "Edit in settings.json" opens the JSON view at the setting.
+#[gpui::test]
+fn edit_in_json_shows_the_setting(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    let text = "{\n  \"editor.tabSize\": 2,\n  \"general.confirmClose\": \"always\"\n}\n";
+    stage.host.hands.0.text.replace(Some(text.into()));
+    stage.show();
+    stage.on_page(|it, _, cx| it.edit_in_json("general.confirmClose", cx));
+    stage.draw();
+    let editor = stage.read(|it, _| it.draft.as_ref().unwrap().editor.clone());
+    let selected = stage.cx.update(|_, cx| editor.read(cx).selections(cx));
+    let place = crate::json::place_of(text, "general.confirmClose").unwrap();
+    assert_eq!(selected, [place]);
+}
+
+/// Import…, Duplicate and Edit…, Edit… and Delete…: theme files in the person's
+/// folder, the one saved or imported used.
+#[gpui::test]
+fn themes_of_ones_own_are_imported_made_edited_and_deleted(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let folder = tempfile::tempdir().unwrap();
+    let mut stage = Stage::new(cx);
+    let themes = folder.path().join("themes");
+    stage.host.hands.0.themes.replace(Some(themes.clone()));
+    stage.show();
+    stage.on_page(|it, _, cx| it.go(Section::Themes, cx));
+    let settle = |stage: &mut Stage| {
+        for _ in 0..50 {
+            stage.cx.run_until_parked();
+            let busy = stage.read(|it, _| it.gallery.entries.is_none());
+            if !busy {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    };
+    settle(&mut stage);
+
+    let vscode = folder.path().join("calm.json");
+    std::fs::write(
+        &vscode,
+        r##"{ "name": "Calm", "colors": { "editor.background": "#101820", "editor.foreground": "#f0f0f0" } }"##,
+    )
+    .unwrap();
+    stage.on_page(|it, _, cx| it.import_themes(vec![vscode.clone()], cx));
+    settle(&mut stage);
+    assert!(themes.join("Calm").is_file());
+    assert_eq!(
+        stage.said().last(),
+        Some(&("appearance.theme", Some(Value::String("Calm".into()))))
+    );
+    assert!(stage.read(|it, cx| it.shown_themes(cx)).contains(&"Calm".to_owned()));
+
+    // A copy of Ghostty's, its background typed.
+    let ghosttys = stage.read(|it, _| {
+        let entries = it.gallery.entries.as_ref().unwrap();
+        entries.iter().find(|it| it.path.is_none()).unwrap().clone()
+    });
+    stage.on_page(|it, window, cx| it.edit_theme(ghosttys.clone(), true, window, cx));
+    stage.on_page(|it, window, cx| it.type_colour("background", window, cx));
+    stage.on_page(|it, window, cx| it.take_colour("not a colour", window, cx));
+    assert!(stage.read(|it, _| it.yours.editing.as_ref().unwrap().error.is_some()));
+    stage.on_page(|it, window, cx| it.take_colour("#123456", window, cx));
+    stage.draw();
+    stage.on_page(|it, _, cx| it.save_theme(cx));
+    settle(&mut stage);
+    let copy = format!("{} (mine)", ghosttys.theme.name);
+    let text = std::fs::read_to_string(themes.join(&copy)).unwrap();
+    assert!(text.contains("background = #123456"), "{text}");
+    assert!(text.contains("palette = 15="), "every key it had: {text}");
+    assert_eq!(stage.said().last(), Some(&("appearance.theme", Some(Value::String(copy.clone())))));
+
+    // One of theirs, edited in place: its comment stays.
+    std::fs::write(themes.join("Calm"), "# mine\nbackground = #101820\nforeground = #f0f0f0\n")
+        .unwrap();
+    stage.on_page(|it, _, cx| {
+        it.gallery.entries = None;
+        it.read_themes(cx);
+    });
+    settle(&mut stage);
+    let calm = stage.read(|it, _| {
+        let entries = it.gallery.entries.as_ref().unwrap();
+        entries.iter().find(|it| it.theme.name == "Calm").unwrap().clone()
+    });
+    stage.on_page(|it, window, cx| it.edit_theme(calm.clone(), false, window, cx));
+    stage.on_page(|it, window, cx| it.type_colour("foreground", window, cx));
+    stage.on_page(|it, window, cx| it.take_colour("#eeeeee", window, cx));
+    stage.on_page(|it, _, cx| it.save_theme(cx));
+    settle(&mut stage);
+    let text = std::fs::read_to_string(themes.join("Calm")).unwrap();
+    assert!(text.starts_with("# mine\n") && text.contains("foreground = #eeeeee"), "{text}");
+
+    // Delete…, asked: to the Trash.
+    stage.on_page(|it, _, _| it.yours.menu = Some("Calm".into()));
+    stage.draw();
+    stage.on_page(|it, _, _| it.yours.deleting = Some(calm.clone()));
+    stage.draw();
+    stage.on_page(|it, _, cx| it.delete_theme(cx));
+    settle(&mut stage);
+    assert_eq!(*stage.host.hands.0.trashed.borrow(), [themes.join("Calm")]);
+    assert!(!stage.read(|it, cx| it.shown_themes(cx)).contains(&"Calm".to_owned()));
 }

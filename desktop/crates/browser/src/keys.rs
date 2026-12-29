@@ -22,6 +22,8 @@ actions!(
         Stop,
         NextPage,
         PreviousPage,
+        History,
+        DeviceMode,
     ]
 );
 
@@ -48,6 +50,13 @@ const ALL: &[Command] = &[
     Command { id: "browser.stop", action: || Box::new(Stop) },
 ];
 
+/// The window's commands the column answers while it has the keyboard: the
+/// History view is the column's own (Swift's is the rail's Browser panel).
+const ALSO: &[Command] = &[
+    Command { id: "browser.history", action: || Box::new(History) },
+    Command { id: "browser.deviceMode", action: || Box::new(DeviceMode) },
+];
+
 /// The registry's key of a command on a system, as GPUI writes it.
 pub fn ours(id: &str, system: System) -> Option<String> {
     let key = match system {
@@ -64,7 +73,8 @@ pub fn bind_keys(cx: &mut App) {
     let place = KeyBindingContextPredicate::parse(BROWSER).map(Rc::new).expect("a name");
     let mut bindings = Vec::new();
     // Of two on one key the later is asked first: the person's after ours.
-    let (chosen, ours_only) = ALL.iter().partition::<Vec<_>, _>(|it| chosen::is_chosen(it.id, cx));
+    let (chosen, ours_only) =
+        ALL.iter().chain(ALSO).partition::<Vec<_>, _>(|it| chosen::is_chosen(it.id, cx));
     for command in ours_only.into_iter().chain(chosen) {
         let default = ours(command.id, System::current());
         for keys in chosen::keys(
@@ -92,6 +102,10 @@ mod tests {
             let it = COMMANDS.iter().find(|it| it.id == command.id).expect("in the registry");
             assert!(it.browser, "{} is heard only in the browser", it.id);
         }
+        for command in ALSO {
+            assert!(COMMANDS.iter().any(|it| it.id == command.id), "{}", command.id);
+        }
+        assert_eq!(ours("browser.history", System::Mac).as_deref(), Some("cmd-y"));
         assert_eq!(ours("browser.reloadFromOrigin", System::Mac).as_deref(), Some("shift-cmd-r"));
         assert_eq!(ours("browser.back", System::Linux).as_deref(), Some("alt-left"));
         assert_eq!(ours("browser.stop", System::Windows), None);

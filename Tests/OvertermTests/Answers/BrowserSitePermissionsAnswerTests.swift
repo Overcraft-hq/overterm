@@ -78,4 +78,39 @@ final class BrowserSitePermissionsAnswerTests: XCTestCase {
         }
         SharedAnswers.check("browser", "permission-book", cases)
     }
+
+    /// The file the decisions are kept in, as Swift's encoder writes it, and
+    /// what the settings list and the notifications' shim read of it.
+    func testKeptFile() {
+        var book = BrowserSitePermissions.Book()
+        let steps: [[String]] = [
+            ["set", "allow", "notifications", "https://b.test", "default"], ["set", "block", "camera", "https://a.test", "default"],
+            ["set", "block", "screen", "https://a.test", "default"], ["set", "allow", "microphone", "http://localhost:3000", "work"],
+            ["set", "block", "notifications", "https://c.test", "default"], ["forget profile", "work"], ["set", "ask", "camera", "https://a.test", "default"],
+        ]
+        var cases: [SharedAnswers.Case] = []
+        for (at, step) in steps.enumerated() {
+            switch step[0] {
+            case "set":
+                book.set(
+                    BrowserSitePermissions.Decision(rawValue: step[1])!, BrowserSitePermissions.Kind(rawValue: step[2])!, site: step[3],
+                    profile: step[4])
+            default: book.forget(profile: step[1])
+            }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let data = try! encoder.encode(book)
+            cases.append(
+                SharedAnswers.Case(
+                    ["step": at, "do": step],
+                    [
+                        "file": try! JSONSerialization.jsonObject(with: data),
+                        "sites": book.sites(profile: "default").map { [$0.site, $0.entries.map(\.kind.rawValue)] as [Any] },
+                        "notifications": book.notificationStates(profile: "default"),
+                        "screenBlocked": book.screenBlocked(profile: "default"),
+                        "titles": BrowserSitePermissions.Decision.allCases.map(\.title),
+                    ]))
+        }
+        SharedAnswers.check("browser", "permission-file", cases)
+    }
 }

@@ -198,3 +198,26 @@ fn the_list_is_newest_first_and_filters(cx: &mut TestAppContext) {
     stage.keys("enter");
     assert!(stage.written().contains("echo three"), "rerun typed");
 }
+
+/// Every command that ends is told, with the folder its shell said last; one typed
+/// with a space first is kept out, as the shells keep it out of their history.
+#[gpui::test]
+fn a_command_that_ends_is_told_with_its_folder(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    let heard = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let hears = heard.clone();
+    stage.cx.update(|_, cx| {
+        crate::on_finished(move |done, _| hears.borrow_mut().push(done.clone()), cx);
+    });
+    stage.feed("\x1b]7;file:///tmp/app\x07");
+    stage.ran("make test", "ok\r\n", 2);
+    stage.ran(" secret thing", "", 0);
+    let heard = heard.borrow();
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert_eq!(heard[0].command, "make test");
+    assert_eq!(heard[0].exit, Some(2));
+    // A folder of this machine's: on Windows that one isn't.
+    if cfg!(unix) {
+        assert_eq!(heard[0].folder.as_deref(), Some(Path::new("/tmp/app")));
+    }
+}

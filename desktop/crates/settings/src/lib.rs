@@ -11,29 +11,42 @@
 //!   have something are listed with how many, every match shown under its
 //!   section's header.
 //! - **Themes** has the gallery: every theme drawn in its own colours,
-//!   filtered, picked with a press, Back to the one before. The catalogue is
+//!   filtered, picked with a press, Back to the one before. Import… writes an
+//!   iTerm2 or VS Code theme into the person's folder as a Ghostty theme file;
+//!   a card's ⋯ duplicates and edits any theme, and edits or deletes one of
+//!   theirs — a file, never a palette in code. The catalogue is
 //!   read only while the section is on screen, beside the interface.
 //! - **Keyboard Shortcuts** lists every command with its key on this system;
-//!   the keys are changed in `keybindings.json`.
+//!   a press on a key records the next one, a key another command has asked
+//!   about first, and `keybindings.json` written as the Swift app writes it.
+//! - **The JSON view** shows the section's file — settings.json, or
+//!   keybindings.json for Keyboard Shortcuts — in the app's editor: checked as
+//!   it is typed, saved with ⌘S or Save; untouched it follows the file, edited
+//!   a change under it is said, and leaving it asks about what is unsaved.
 //! - The page reads nothing while it is not on screen.
 
+mod described;
 mod gallery;
+mod json;
 mod page;
 mod rows;
+mod shortcuts;
+mod theme_editor;
 
 #[cfg(test)]
 mod tests;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use gpui::{
     AnyView, App, AppContext as _, Context, Entity, FocusHandle, Focusable as _, Global,
-    Subscription, Window,
+    Subscription, Task, Window,
 };
 use overterm_settings::value::Value;
 use overterm_window::{About, ChromeTheme, Front, Icon, Panel, ShowPanel, Stands, Workspace};
 
+pub use json::Mode;
 pub use page::SettingsPage;
 
 pub static SETTINGS: About = About {
@@ -78,6 +91,14 @@ pub trait Hands: 'static {
     /// The page's own edit, written in place; None takes it back to its default.
     fn set(&self, key: &'static str, value: Option<Value>, cx: &mut App);
     fn file(&self, which: File, cx: &App) -> PathBuf;
+    /// The file's text as it was last read, a fresh one where there is none.
+    fn text(&self, which: File, cx: &App) -> String;
+    /// The file written whole — the JSON view's Save, a key recorded —, then
+    /// read again as any change to it is; whether it was written comes back.
+    fn save(&self, which: File, text: String, cx: &mut App) -> Task<bool>;
+    /// The file to the Trash: one of the person's themes, asked first. What went
+    /// wrong, in words.
+    fn trash(&self, path: &Path, cx: &App) -> Result<(), String>;
     /// The person's folder of themes, Ghostty's.
     fn themes_folder(&self, cx: &App) -> Option<PathBuf>;
     /// `changed` whenever another value holds, or About's part changes, for as long
@@ -85,6 +106,11 @@ pub trait Hands: 'static {
     fn follow(&self, changed: Box<dyn Fn(&mut App)>, cx: &mut App) -> Subscription;
     /// About's part, read as it is drawn.
     fn about(&self, _: &App) -> Option<AboutPart> {
+        None
+    }
+    /// A feature's own part of a section, under its settings: the browser's
+    /// Site Permissions in Browser.
+    fn part(&self, _: overterm_settings::schema::Section, _: &App) -> Option<gpui::AnyView> {
         None
     }
 }
@@ -177,6 +203,10 @@ impl Panel for Settings {
             };
             self.0.update(cx, |it, cx| it.go(section, cx));
             return Some(Ok(()));
+        }
+        let pressed = self.0.update(cx, |it, cx| it.press_described(id, window, cx));
+        if pressed.is_some() {
+            return pressed;
         }
         let words = id.strip_prefix("about.")?;
         let hands = self.0.read(cx).hands.clone();

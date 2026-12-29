@@ -85,6 +85,15 @@ const EDITORS: &[&str] = &[
     "org.kde.kate.desktop",
 ];
 
+/// What shows a file in its folder, as the system calls it.
+pub const REVEALS: &str = if cfg!(target_os = "macos") {
+    "Finder"
+} else if cfg!(windows) {
+    "File Explorer"
+} else {
+    "the file manager"
+};
+
 /// From [`Platform::openers`](crate::Platform::openers). Clones are the same one.
 #[derive(Clone, Debug)]
 pub struct Openers(Where);
@@ -100,6 +109,7 @@ enum Where {
 struct MadeUp {
     offered: Offered,
     opened: Vec<(PathBuf, String)>,
+    revealed: Vec<PathBuf>,
 }
 
 impl Openers {
@@ -152,6 +162,28 @@ impl Openers {
                 system::open(file, with).map_err(|why| NotOpened { name: with.name.clone(), why })
             }
         }
+    }
+
+    /// Shows the file selected in the system's file manager: Finder, Explorer, or the
+    /// desktop's own (its `FileManager1`, else the folder opened).
+    pub fn reveal(&self, file: &Path) -> Result<(), NotOpened> {
+        match &self.0 {
+            Where::MadeUp(made_up) => {
+                lock(made_up).revealed.push(file.to_owned());
+                Ok(())
+            }
+            Where::System => {
+                system::reveal(file).map_err(|why| NotOpened { name: REVEALS.into(), why })
+            }
+        }
+    }
+
+    /// In an isolated run: what would have been shown in the file manager.
+    ///
+    /// # Panics
+    /// With the person's own.
+    pub fn revealed(&self) -> Vec<PathBuf> {
+        lock(self.of_the_run()).revealed.clone()
     }
 
     /// Whether the system asks itself which one it is to be, and there is no list.
@@ -238,6 +270,19 @@ mod system {
         Err("Windows is asked for one".into())
     }
 
+    /// Explorer reads `/select,` and the path as one argument of its own line.
+    pub fn reveal(file: &Path) -> Result<(), String> {
+        let windows = std::env::var_os("SystemRoot").map_or("C:\\Windows".into(), PathBuf::from);
+        let mut line = OsString::from("/select,\"");
+        line.push(plain(file));
+        line.push("\"");
+        let started = Command::new(windows.join("explorer.exe"))
+            .raw_arg(line)
+            .spawn()
+            .map_err(|error| error.to_string());
+        started.map(drop)
+    }
+
     /// `rundll32` hands on the rest of its line as it is, so the path stands in it
     /// without quotes, also one with spaces.
     pub fn ask(file: &Path) -> Result<(), String> {
@@ -297,5 +342,7 @@ mod tests {
         assert_eq!(openers.opened(), [(file.to_owned(), "dev.zed.Zed".to_owned())]);
         openers.ask_the_system(file).unwrap();
         assert!(!openers.asks_itself());
+        openers.reveal(file).unwrap();
+        assert_eq!(openers.revealed(), [file.to_owned()]);
     }
 }

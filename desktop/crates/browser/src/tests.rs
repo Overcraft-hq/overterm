@@ -500,3 +500,276 @@ fn a_device_is_asked_once_a_site_and_never_granted_under_an_agent(cx: &mut TestA
         "{console:?}"
     );
 }
+
+/// Waits on the history's own thread: what it answers comes back to the column.
+fn settle(stage: &mut Stage, done: impl Fn(&Column) -> bool) {
+    let column = stage.column();
+    for _ in 0..200 {
+        stage.cx.run_until_parked();
+        if stage.cx.update(|_, cx| done(column.read(cx))) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("the history never answered");
+}
+
+#[gpui::test]
+fn visits_are_kept_and_history_finds_them(cx: &mut TestAppContext) {
+    // The history answers from a thread of its own, which the test's clock doesn't know.
+    cx.executor().allow_parking();
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let history = crate::History::open(folder.path().join("BrowserHistory.sqlite"), 90);
+    stage.cx.update(|_, cx| column.update(cx, |it, _| it.history = Some(history)));
+    stage.keys(&key("cmd-t", "ctrl-t"));
+    stage.cx.simulate_input("a.test");
+    stage.keys("enter");
+    stage.cx.update(|_, cx| {
+        column.update(cx, |it, cx| {
+            let id = it.active_page().expect("a page");
+            it.record_visit(id, "https://user:pw@a.test/docs", "A page", cx);
+            // The same again is no second visit; a page that isn't the web's is none.
+            it.record_visit(id, "https://user:pw@a.test/docs", "A page", cx);
+            it.record_visit(id, "about:blank", "", cx);
+        });
+    });
+    stage.keys(&key("cmd-y", "ctrl-shift-x y"));
+    settle(&mut stage, |it| !it.history_listed().is_empty());
+    let listed = stage.cx.update(|_, cx| column.read(cx).history_listed());
+    assert_eq!(listed, ["https://a.test/docs"]);
+    // Search, by a word of its title.
+    stage.cx.simulate_input("zzz");
+    settle(&mut stage, |it| it.history_listed().is_empty());
+    stage.keys("escape");
+    assert!(stage.cx.update(|_, cx| !column.read(cx).shows_history()));
+}
+
+#[gpui::test]
+fn a_download_goes_to_the_downloads_folder(cx: &mut TestAppContext) {
+    use overterm_browser::downloads::State;
+    use overterm_webview::Download;
+    let folder = tempfile::tempdir().expect("a folder");
+    std::fs::write(folder.path().join("report.pdf"), "there before").unwrap();
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let app = overterm_platform::App {
+        id: "overterm.test.browser",
+        name: "Test",
+        folder: "test-browser",
+    };
+    let platform = overterm_platform::Platform::isolated(app).expect("an isolated run");
+    let files = crate::Files {
+        history: folder.path().join("history.sqlite"),
+        permissions: folder.path().join("permissions.json"),
+        content_rules: folder.path().join("rules"),
+        downloads: folder.path().to_owned(),
+        openers: platform.openers().clone(),
+    };
+    stage.keys(&key("cmd-t", "ctrl-t"));
+    stage.cx.update(|window, cx| {
+        column.update(cx, |it, cx| {
+            it.files = Some(files);
+            let page = it.active_page().expect("a page");
+            let source = Some("https://a.test/files/report.pdf".to_owned());
+            it.downloaded(page, Download::Began { id: 7, source }, window, cx);
+            assert_eq!(it.downloads()[0].status(), "Starting");
+            let named = Download::Named { id: 7, suggested: "../report.pdf".into(), address: None };
+            it.downloaded(page, named, window, cx);
+            let item = &it.downloads()[0];
+            assert_eq!(item.state, State::Going);
+            assert_eq!(
+                item.destination.as_deref(),
+                Some(folder.path().join("report 2.pdf").as_path())
+            );
+            it.downloaded(page, Download::Finished { id: 7 }, window, cx);
+            assert_eq!(it.downloads()[0].status(), "Downloaded");
+            // A second, which the page's close ends.
+            it.downloaded(page, Download::Began { id: 8, source: None }, window, cx);
+        });
+    });
+    stage.keys(&key("cmd-w", "ctrl-w"));
+    let states: Vec<State> = stage
+        .cx
+        .update(|_, cx| column.read(cx).downloads().iter().map(|it| it.state.clone()).collect());
+    assert_eq!(states, [State::Done, State::Cancelled]);
+}
+
+#[gpui::test]
+fn device_mode_and_profiles_are_each_pages_own(cx: &mut TestAppContext) {
+    use overterm_browser::profiles::{Color, Profile};
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let work = Profile {
+        id: "5F0C9B0E-2D3A-4B1C-9E8F-0A1B2C3D4E5F".into(),
+        name: "Work".into(),
+        color: Color::Green,
+    };
+    let listed = vec![Profile::default_profile(), work.clone()];
+    stage.cx.update(|_, cx| {
+        column.update(cx, |it, _| it.profiles = Some(Rc::new(move |_| listed.clone())))
+    });
+    stage.keys(&key("cmd-t", "ctrl-t"));
+    let profile_of_page = |stage: &mut Stage| {
+        stage.cx.update(|_, cx| {
+            column.read(cx).pages().and_then(|it| it.active()).map(|it| it.profile.clone())
+        })
+    };
+    assert_eq!(profile_of_page(&mut stage).as_deref(), Some("default"));
+    stage.cx.update(|window, cx| {
+        column.update(cx, |it, cx| {
+            it.new_page_profile = work.id.clone();
+            it.new_page(&crate::keys::NewPage, window, cx);
+        });
+    });
+    assert_eq!(profile_of_page(&mut stage), Some(work.id.clone()));
+    // A profile that went: Default.
+    stage.cx.update(|_, cx| column.update(cx, |it, _| it.profiles = None));
+    stage.keys(&key("cmd-t", "ctrl-t"));
+    assert_eq!(profile_of_page(&mut stage).as_deref(), Some("default"));
+
+    // Device Mode: on with its defaults, turned, off — the page's alone.
+    stage.cx.update(|_, cx| column.update(cx, |it, cx| it.toggle_device(cx)));
+    let device = stage.cx.update(|_, cx| column.read(cx).device()).expect("on");
+    assert_eq!(device.title(), "iPhone — 393 × 852");
+    stage.cx.update(|_, cx| {
+        column.update(cx, |it, cx| {
+            let id = it.active_page().unwrap();
+            let mut turned = device.clone();
+            turned.rotate();
+            it.set_device(id, Some(turned), cx);
+        });
+    });
+    let device = stage.cx.update(|_, cx| column.read(cx).device()).expect("still on");
+    assert_eq!(device.viewport(), (852, 393));
+    stage.keys(&key("cmd-t", "ctrl-t"));
+    assert_eq!(stage.cx.update(|_, cx| column.read(cx).device()), None, "a new page has none");
+    stage.keys(&key("cmd-w", "ctrl-w"));
+    stage.cx.update(|_, cx| column.update(cx, |it, cx| it.toggle_device(cx)));
+    assert_eq!(stage.cx.update(|_, cx| column.read(cx).device()), None);
+}
+
+#[gpui::test]
+fn what_sites_may_use_is_kept_for_every_window(cx: &mut TestAppContext) {
+    use overterm_browser::permissions::{Book, Decision, Kind};
+    let folder = tempfile::tempdir().expect("a folder");
+    let file = folder.path().join("support").join("browser-site-permissions.json");
+    // Swift's file, as its encoder writes it.
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let swift = r#"{
+  "profiles" : {
+    "default" : [
+      {
+        "decision" : "allow",
+        "kind" : "camera",
+        "site" : "https://meet.test"
+      }
+    ]
+  }
+}"#;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        let mut options = std::fs::File::options();
+        options.write(true).create(true).mode(0o600);
+        std::io::Write::write_all(&mut options.open(&file).unwrap(), swift.as_bytes()).unwrap();
+    }
+    #[cfg(not(unix))]
+    std::fs::write(&file, swift).unwrap();
+    let mut stage = Stage::new(cx);
+    stage.cx.update(|_, cx| crate::permissions::open(file.clone(), cx));
+    let column = stage.column();
+    for _ in 0..100 {
+        stage.cx.run_until_parked();
+        let read = stage.cx.update(|_, cx| {
+            crate::permissions::decision(Kind::Camera, "https://meet.test", "default", cx)
+        });
+        if read == Decision::Allow {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let read = stage.cx.update(|_, cx| {
+        crate::permissions::decision(Kind::Camera, "https://meet.test", "default", cx)
+    });
+    assert_eq!(read, Decision::Allow, "Swift's file read");
+    stage.cx.update(|_, cx| {
+        crate::permissions::set(
+            Decision::Block,
+            Kind::Microphone,
+            "https://meet.test",
+            "default",
+            cx,
+        );
+        // The settings' list draws it.
+        let _ = column.read(cx).profile_list(cx);
+        let view = crate::SitePermissions::view(None, cx);
+        drop(view);
+    });
+    let mut written = None;
+    for _ in 0..100 {
+        stage.cx.run_until_parked();
+        written = std::fs::read_to_string(&file).ok().and_then(|it| Book::from_json(&it));
+        if written.as_ref().is_some_and(|it| it.entries("default").len() == 2) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let written = written.expect("written");
+    assert_eq!(written.decision(Kind::Microphone, "https://meet.test", "default"), Decision::Block);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+    stage.cx.update(|_, cx| crate::permissions::forget("https://meet.test", "default", cx));
+    let left = stage.cx.update(|_, cx| crate::permissions::book(cx));
+    assert!(left.entries("default").is_empty());
+}
+
+#[gpui::test]
+fn the_shield_turns_a_sites_lists_off_and_on(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let off = Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let (read, written) = (off.clone(), off.clone());
+    stage.cx.update(|_, cx| {
+        column.update(cx, |it, _| {
+            it.wishes = Rc::new(move |_| Wishes {
+                shields: true,
+                shields_off: read.borrow().clone(),
+                agent_hosts: vec!["docs.rs".into()],
+                ..Wishes::default()
+            });
+            it.writes = Some(Rc::new(move |key, value, _| {
+                assert_eq!(key, "browser.shieldsOff");
+                let list =
+                    value.as_array().unwrap().iter().map(|it| it.as_str().unwrap().to_owned());
+                *written.borrow_mut() = list.collect();
+            }));
+        });
+    });
+    stage.keys(&key("cmd-t", "ctrl-t"));
+    stage.cx.simulate_input("https://ads.example.com/a");
+    stage.keys("enter");
+    stage.cx.update(|_, cx| column.update(cx, |it, cx| it.lay_shields(false, cx)));
+    let shows = |stage: &mut Stage| stage.cx.update(|_, cx| column.read(cx).shields_wanted.clone());
+    assert!(shows(&mut stage).enabled);
+    stage.cx.update(|window, cx| {
+        column.update(cx, |it, cx| {
+            assert!(it.shield_button(cx).is_some(), "a site the lists are for");
+            it.toggle_site_shields(cx);
+            let _ = window;
+        });
+    });
+    assert_eq!(*off.borrow(), ["ads.example.com"]);
+    assert_eq!(shows(&mut stage).off, ["ads.example.com"]);
+    stage.cx.update(|_, cx| column.update(cx, |it, cx| it.toggle_site_shields(cx)));
+    assert!(off.borrow().is_empty(), "on again");
+    // An agents' host is never shielded: no shield to press.
+    stage.keys(&key("cmd-l", "ctrl-l"));
+    stage.cx.simulate_input("https://docs.rs/");
+    stage.keys("enter");
+    assert!(stage.cx.update(|_, cx| column.update(cx, |it, cx| it.shield_button(cx).is_none())));
+}

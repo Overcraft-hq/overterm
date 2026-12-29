@@ -4,6 +4,15 @@ Issue-tracker #161 (Bahattin). 5 scenarios, 317 checks. How to read and change t
 
 Sorted: kept 267 · kept (window) 6 · unit 41 · unit, to write 0 · dropped 3
 
+Written so far (headless, in the app's default list): `look::settings` — the page shown and
+searched, a setting turned into settings.json, a key recorded on Keyboard Shortcuts and
+written to keybindings.json, a taken key asked about (Keep Both), the JSON view showing each
+section's file; `look::themes` — the gallery's popular ten, a pick written, Back; `look::palette`
+— actions and tabs listed with keys, a setting found and turned in place without Settings,
+"font size" found, Esc and the key putting it away. The rest of the kept checks wait for what
+the Rust page doesn't have yet (Reset Section, the held settings' history, the agents' table,
+Accessibility, a picture).
+
 ## `palette` — 42 checks
 
 | Part (Swift) | Checks | Sorted | Where, or why |

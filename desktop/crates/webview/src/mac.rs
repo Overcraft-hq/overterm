@@ -16,20 +16,23 @@ use objc2_app_kit::{
     NSPrintSaveJob, NSPrintingPaginationMode, NSResponder, NSView,
 };
 use objc2_foundation::{
-    NSArray, NSDate, NSDictionary, NSError, NSHTTPCookie, NSHTTPURLResponse, NSNumber,
+    NSArray, NSBundle, NSDate, NSDictionary, NSError, NSHTTPCookie, NSHTTPURLResponse, NSNumber,
     NSObjectNSKeyValueCoding, NSPoint, NSRect, NSSize, NSString, NSURL, NSURLRequest,
-    NSURLResponse,
+    NSURLResponse, NSUUID,
 };
 use objc2_web_kit::{
-    WKContentWorld, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction,
-    WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationType, WKPermissionDecision,
-    WKScriptMessage, WKScriptMessageHandler, WKSecurityOrigin, WKUIDelegate,
-    WKUserContentController, WKUserScript, WKUserScriptInjectionTime, WKWebView,
-    WKWebViewConfiguration, WKWebsiteDataStore, WKWindowFeatures,
+    WKContentWorld, WKDownload, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction,
+    WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationResponse,
+    WKNavigationResponsePolicy, WKNavigationType, WKPermissionDecision, WKScriptMessage,
+    WKScriptMessageHandler, WKSecurityOrigin, WKUIDelegate, WKUserContentController, WKUserScript,
+    WKUserScriptInjectionTime, WKWebView, WKWebViewConfiguration, WKWebsiteDataStore,
+    WKWindowFeatures,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
+mod downloads;
 mod own;
+pub mod rules;
 
 use overterm_browser::agent_hosts::{is_personal, stops};
 use overterm_browser::network::{self, Header, Kind};
@@ -69,6 +72,15 @@ pub struct Told {
     next_ask: Cell<u64>,
     /// The app's own pages: where they go, instead of all of the above.
     goes: Option<Goes>,
+    /// What its navigations became downloads of; none for the app's own pages.
+    downloads: Option<Retained<downloads::Downloads>>,
+    /// Shields, and whether their lists are on the page now; its scripts'
+    /// controller, which they are laid on.
+    shields: RefCell<Option<crate::Shields>>,
+    shields_on: Cell<bool>,
+    /// The lists on the page now, to take off whatever came after.
+    laid: RefCell<Option<rules::Lists>>,
+    controller: RefCell<Option<Retained<WKUserContentController>>>,
 }
 
 type Goes = std::rc::Rc<dyn Fn(&crate::Going) -> bool>;
@@ -105,6 +117,52 @@ define_class!(
         ) {
             let policy = self.policy(action);
             decision.call((policy,));
+        }
+
+        #[unsafe(method(webView:decidePolicyForNavigationResponse:decisionHandler:))]
+        fn decide_response(
+            &self,
+            _: &WKWebView,
+            response: &WKNavigationResponse,
+            decision: &block2::DynBlock<dyn Fn(WKNavigationResponsePolicy)>,
+        ) {
+            // A file the server says is one to keep, or one the page can't show.
+            // SAFETY: the response's properties, read on the main thread.
+            let (headers, shows, main_frame) = unsafe {
+                (
+                    http(Some(&response.response())).1,
+                    response.canShowMIMEType(),
+                    response.isForMainFrame(),
+                )
+            };
+            let pairs = headers.iter().map(|it| (it.name.as_str(), it.value.as_str()));
+            let keeps = overterm_browser::downloads::is_attachment(pairs) || !shows;
+            let policy = if keeps && main_frame && self.ivars().downloads.is_some() {
+                WKNavigationResponsePolicy::Download
+            } else {
+                WKNavigationResponsePolicy::Allow
+            };
+            decision.call((policy,));
+        }
+
+        #[unsafe(method(webView:navigationAction:didBecomeDownload:))]
+        fn action_downloads(
+            &self,
+            view: &WKWebView,
+            _: &WKNavigationAction,
+            download: &WKDownload,
+        ) {
+            self.downloads(view, download);
+        }
+
+        #[unsafe(method(webView:navigationResponse:didBecomeDownload:))]
+        fn response_downloads(
+            &self,
+            view: &WKWebView,
+            _: &WKNavigationResponse,
+            download: &WKDownload,
+        ) {
+            self.downloads(view, download);
         }
 
         #[unsafe(method(webView:didFinishNavigation:))]
@@ -445,6 +503,7 @@ impl Delegate {
         goes: Option<Goes>,
         main: MainThreadMarker,
     ) -> Retained<Self> {
+        let downloads = goes.is_none().then(|| downloads::Downloads::new(tell.clone(), main));
         let told = Told {
             tell,
             guard: RefCell::new(None),
@@ -455,10 +514,53 @@ impl Delegate {
             asks: RefCell::new(Vec::new()),
             next_ask: Cell::new(0),
             goes,
+            downloads,
+            shields: RefCell::new(None),
+            shields_on: Cell::new(false),
+            laid: RefCell::new(None),
+            controller: RefCell::new(None),
         };
         let this = Self::alloc(main).set_ivars(told);
         // SAFETY: NSObject's own initialiser.
         unsafe { msg_send![super(this), init] }
+    }
+
+    /// Shields' lists laid on the page for a main-frame navigation to
+    /// `address`, or taken off, as their rule says.
+    fn lay_shields(&self, address: &str) {
+        let told = self.ivars();
+        let shields = told.shields.borrow().clone();
+        let wanted = shields.as_ref().is_some_and(|it| (it.applies)(address));
+        if wanted == told.shields_on.get() {
+            return;
+        }
+        let Some(controller) = told.controller.borrow().clone() else { return };
+        let lists = shields.map(|it| it.rules.lists).or_else(|| told.laid.borrow().clone());
+        let Some(lists) = lists else { return };
+        // SAFETY: on the main thread; each list is WebKit's own.
+        unsafe {
+            for list in lists.iter() {
+                if wanted {
+                    controller.addContentRuleList(list);
+                } else {
+                    controller.removeContentRuleList(list);
+                }
+            }
+        }
+        told.laid.replace(wanted.then_some(lists));
+        told.shields_on.set(wanted);
+    }
+
+    /// A navigation that became a download: told, its place asked next.
+    fn downloads(&self, view: &WKWebView, download: &WKDownload) {
+        match &self.ivars().downloads {
+            Some(downloads) => {
+                let page = Some(address_of(view)).filter(|it| !it.is_empty());
+                downloads.begin(download, page);
+            }
+            // SAFETY: on the main thread.
+            None => unsafe { download.cancel(None) },
+        }
     }
 
     fn dialog(
@@ -518,7 +620,16 @@ impl Delegate {
             guard.as_ref().is_some_and(|allows| allows(&address))
         });
         if !stopped {
-            return WKNavigationActionPolicy::Allow;
+            if main_frame {
+                self.lay_shields(&address);
+            }
+            // `<a download>`: a file to keep, not a page.
+            // SAFETY: a property, read on the main thread.
+            let keeps = unsafe { action.shouldPerformDownload() };
+            return match keeps {
+                true => WKNavigationActionPolicy::Download,
+                false => WKNavigationActionPolicy::Allow,
+            };
         }
         told.stopped_at.replace(Some(address.clone()));
         let _ = told.tell.unbounded_send(Event::Stopped { address, method });
@@ -537,6 +648,79 @@ impl Delegate {
         let address = address_of(view);
         let error = error.localizedDescription().to_string();
         let _ = self.ivars().tell.unbounded_send(Event::Failed { address, error });
+    }
+}
+
+/// A profile's own store (macOS 14 and later), by its UUID. Where there is
+/// no such call, or the UUID can't be read, one in memory: never the app's,
+/// which would mix the profile's data with Default's.
+///
+/// # Safety
+/// On the main thread.
+unsafe fn profile_store(profile: &str, main: MainThreadMarker) -> Retained<WKWebsiteDataStore> {
+    let class = <WKWebsiteDataStore as objc2::ClassType>::class();
+    // SAFETY: only asked whether the class answers it.
+    let can: bool = unsafe { msg_send![class, respondsToSelector: sel!(dataStoreForIdentifier:)] };
+    // SAFETY: NSUUID's initialiser, which answers nil for text that isn't one.
+    let uuid: Option<Retained<NSUUID>> =
+        unsafe { msg_send![NSUUID::alloc(), initWithUUIDString: &*NSString::from_str(profile)] };
+    match uuid {
+        // SAFETY: asked for above; the UUID is not zero, as WebKit wants.
+        Some(uuid) if can => unsafe { WKWebsiteDataStore::dataStoreForIdentifier(&uuid, main) },
+        // SAFETY: on the main thread, as the caller promises.
+        _ => unsafe { WKWebsiteDataStore::nonPersistentDataStore(main) },
+    }
+}
+
+/// The installed Safari's version, read from its bundle once.
+pub fn safari_version() -> String {
+    use std::sync::OnceLock;
+    static READ: OnceLock<String> = OnceLock::new();
+    READ.get_or_init(|| {
+        let bundle = NSBundle::bundleWithPath(&NSString::from_str("/Applications/Safari.app"));
+        let version = bundle
+            .and_then(|it| {
+                it.objectForInfoDictionaryKey(&NSString::from_str("CFBundleShortVersionString"))
+            })
+            .and_then(|it| it.downcast::<NSString>().ok())
+            .map(|it| it.to_string())
+            .filter(|it| !it.is_empty());
+        version.unwrap_or_else(|| overterm_browser::device::FALLBACK_SAFARI_VERSION.to_owned())
+    })
+    .clone()
+}
+
+/// WebKit's private Device Mode calls, each asked for first: the page drawn
+/// at a scale, and the pixel ratio it reads. A view scale multiplies the
+/// ratio the page reads, so the override is the ratio over the scale.
+fn can_emulate(view: &WKWebView) -> crate::CanEmulate {
+    // SAFETY: only asked whether the view answers them.
+    unsafe {
+        crate::CanEmulate {
+            scale: msg_send![view, respondsToSelector: sel!(_setViewScale:)],
+            pixel_ratio: msg_send![view, respondsToSelector: sel!(_setOverrideDeviceScaleFactor:)],
+        }
+    }
+}
+
+/// Set only when it differs: each set lays the page out again.
+fn emulate(view: &WKWebView, scale: f64, ratio: f64) {
+    let can = can_emulate(view);
+    // SAFETY: each asked for above; the getters answer and the setters take
+    // one CGFloat, as WebKit's private header says.
+    unsafe {
+        if can.scale {
+            let now: f64 = msg_send![view, _viewScale];
+            if (now - scale).abs() > 0.0001 {
+                let _: () = msg_send![view, _setViewScale: scale];
+            }
+        }
+        if can.pixel_ratio {
+            let now: f64 = msg_send![view, _overrideDeviceScaleFactor];
+            if (now - ratio).abs() > 0.0001 {
+                let _: () = msg_send![view, _setOverrideDeviceScaleFactor: ratio];
+            }
+        }
     }
 }
 
@@ -598,11 +782,15 @@ impl Page {
         // SAFETY: WebKit's classes, made and set up on the main thread.
         let view = unsafe {
             let configuration = WKWebViewConfiguration::new(main);
-            let store = match config.store {
-                Store::Kept => WKWebsiteDataStore::defaultDataStore(main),
-                Store::Memory => WKWebsiteDataStore::nonPersistentDataStore(main),
+            let store = match (config.store, config.profile.as_deref()) {
+                (Store::Kept, None) => WKWebsiteDataStore::defaultDataStore(main),
+                (Store::Kept, Some(profile)) => profile_store(profile, main),
+                (Store::Memory, _) => WKWebsiteDataStore::nonPersistentDataStore(main),
             };
             configuration.setWebsiteDataStore(&store);
+            if let Some(name) = &config.application_name {
+                configuration.setApplicationNameForUserAgent(Some(&NSString::from_str(name)));
+            }
             configuration.setUserContentController(&scripts);
             let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0));
             WKWebView::initWithFrame_configuration(WKWebView::alloc(main), frame, &configuration)
@@ -618,6 +806,7 @@ impl Page {
             })
         };
         let delegate = Delegate::new(tell, None, main);
+        delegate.ivars().controller.replace(Some(scripts.clone()));
         // SAFETY: the delegates are held as long as the view, and taken off it first.
         unsafe {
             view.setNavigationDelegate(Some(ProtocolObject::from_ref(&*delegate)));
@@ -650,6 +839,81 @@ impl Page {
         let request = NSURLRequest::requestWithURL(&url);
         // SAFETY: on the main thread.
         let _ = unsafe { self.view.loadRequest(&request) };
+    }
+
+    pub fn emulate(&self, emulation: Option<crate::Emulation>) {
+        let (scale, ratio, print) = match emulation {
+            Some(it) => {
+                let scale = if it.scale > 0.0 { it.scale } else { 1.0 };
+                (scale, it.pixel_ratio.map_or(0.0, |ratio| ratio / scale), it.print_media)
+            }
+            None => (1.0, 0.0, false),
+        };
+        emulate(&self.view, scale, ratio);
+        let media = print.then(|| NSString::from_str("print"));
+        // SAFETY: on the main thread.
+        unsafe { self.view.setMediaType(media.as_deref()) };
+    }
+
+    pub fn can_emulate(&self) -> crate::CanEmulate {
+        can_emulate(&self.view)
+    }
+
+    pub fn set_appearance(&self, appearance: Option<crate::Appearance>) {
+        use objc2_app_kit::{NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua};
+        // SAFETY: AppKit's names, read on the main thread.
+        let named = unsafe {
+            match appearance {
+                None => None,
+                Some(crate::Appearance::Light) => {
+                    NSAppearance::appearanceNamed(NSAppearanceNameAqua)
+                }
+                Some(crate::Appearance::Dark) => {
+                    NSAppearance::appearanceNamed(NSAppearanceNameDarkAqua)
+                }
+            }
+        };
+        use objc2_app_kit::NSAppearanceCustomization as _;
+        self.view.setAppearance(named.as_deref());
+    }
+
+    pub fn set_user_agent(&self, agent: Option<&str>) -> bool {
+        // SAFETY: on the main thread.
+        let now =
+            unsafe { self.view.customUserAgent() }.map(|it| it.to_string()).unwrap_or_default();
+        if now == agent.unwrap_or_default() {
+            return false;
+        }
+        let agent = agent.map(NSString::from_str);
+        // SAFETY: on the main thread.
+        unsafe { self.view.setCustomUserAgent(agent.as_deref()) };
+        true
+    }
+
+    pub fn shields(&self, shields: Option<crate::Shields>) {
+        self.delegate.ivars().shields.replace(shields);
+        self.delegate.lay_shields(&self.address());
+    }
+
+    pub fn shields_on(&self) -> bool {
+        self.delegate.ivars().shields_on.get()
+    }
+
+    /// A download's place, or none to cancel it.
+    pub fn place_download(&self, id: u64, to: Option<&std::path::Path>) {
+        if let Some(downloads) = &self.delegate.ivars().downloads {
+            downloads.place(id, to);
+        }
+    }
+
+    pub fn cancel_download(&self, id: u64) {
+        if let Some(downloads) = &self.delegate.ivars().downloads {
+            downloads.cancel(id);
+        }
+    }
+
+    pub fn download_progress(&self, id: u64) -> Option<f64> {
+        self.delegate.ivars().downloads.as_ref()?.progress(id)
     }
 
     pub fn dialog(&self) -> Option<Dialog> {
@@ -923,6 +1187,9 @@ impl Drop for Page {
         let dialogs = std::mem::take(&mut *self.delegate.ivars().dialogs.borrow_mut());
         for (_, waiting) in dialogs {
             answer(waiting, false, None);
+        }
+        if let Some(downloads) = &self.delegate.ivars().downloads {
+            downloads.end_all();
         }
         let asks = std::mem::take(&mut *self.delegate.ivars().asks.borrow_mut());
         for (_, done) in asks {

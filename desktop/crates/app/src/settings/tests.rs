@@ -223,6 +223,36 @@ fn what_is_set_holds_and_the_rest_is_by_default(cx: &mut TestAppContext) {
 }
 
 /// Nobody calls: the folder is watched.
+/// The settings page's keys go to keybindings.json beside the settings, and are
+/// read back as a change by anyone is.
+#[gpui::test]
+fn the_pages_keys_are_written_beside_the_settings(cx: &mut TestAppContext) {
+    let bench = Bench::new("{}", cx);
+    assert_eq!(bench.settings.read_with(cx, |it, _| it.keys_text().map(str::to_owned)), None);
+    let text = "[\n  { \"key\": \"ctrl+alt+y\", \"command\": \"tabs.pin\" }\n]\n";
+    let _written = bench.settings.update(cx, |it, cx| it.write_keys(text.to_owned(), cx));
+    settle(&bench.settings, cx);
+    let file = bench.settings.read_with(cx, |it, _| it.file().with_file_name(disk::KEYS));
+    assert_eq!(fs::read_to_string(file).unwrap(), text);
+    let read = bench.settings.read_with(cx, |it, _| it.keys_text().map(str::to_owned));
+    assert_eq!(read.as_deref(), Some(text));
+    let said: Vec<_> = bench.settings.read_with(cx, |it, _| it.keys().said().collect());
+    assert_eq!(said.len(), 1);
+}
+
+/// The JSON view's Save: the text as typed, comments and all, taken as the settings.
+#[gpui::test]
+fn the_json_views_text_is_saved_as_typed(cx: &mut TestAppContext) {
+    let bench = Bench::new("{}", cx);
+    let text = "{\n  // mine\n  \"editor.tabSize\": 3,\n}\n";
+    let _written = bench.settings.update(cx, |it, cx| it.save_text(text.to_owned(), cx));
+    settle(&bench.settings, cx);
+    let file = bench.settings.read_with(cx, |it, _| it.file().to_owned());
+    assert_eq!(fs::read_to_string(file).unwrap(), text);
+    assert_eq!(bench.value("editor.tabSize", cx), Some(Value::Int(3)));
+    assert_eq!(bench.settings.read_with(cx, |it, _| it.text().to_owned()), text);
+}
+
 #[gpui::test]
 fn a_change_of_the_file_is_heard_of(cx: &mut TestAppContext) {
     let bench = Bench::new("{}", cx);
@@ -926,4 +956,28 @@ fn a_picture_behind_the_text_is_as_the_settings_say(cx: &mut TestAppContext) {
     let wanted =
         [format!("{of} = /sea.png"), format!("{of}-opacity = 0.6"), format!("{of}-fit = none")];
     assert_eq!(lines(own, cx), wanted);
+}
+
+#[gpui::test]
+fn the_browser_reads_its_profiles_and_user_agent(cx: &mut TestAppContext) {
+    let bench = Bench::new(
+        r#"{
+            "browser.profiles": { "5f0c9b0e-2d3a-4b1c-9e8f-0a1b2c3d4e5f": { "name": "Work", "color": "green" } },
+            "browser.userAgent": "custom",
+            "browser.userAgentCustom": " Mine/1.0 ",
+            "browser.historyDays": 7,
+            "browser.shieldsOff": ["ads.test"],
+        }"#,
+        cx,
+    );
+    bench.settings.read_with(cx, |it, _| {
+        let names: Vec<String> = it.browser_profiles().into_iter().map(|it| it.name).collect();
+        assert_eq!(names, ["Default", "Work"]);
+        let wishes = it.browser();
+        assert_eq!(wishes.user_agent, overterm_browser_column::UserAgentChoice::Custom);
+        assert_eq!(wishes.user_agent_custom, " Mine/1.0 ");
+        assert_eq!((wishes.history, wishes.history_days, wishes.downloads_ask), (true, 7, false));
+        assert!(wishes.shields, "on by default");
+        assert_eq!(wishes.shields_off, ["ads.test"]);
+    });
 }

@@ -14,8 +14,14 @@
 
 mod agents;
 mod column;
+mod described;
+mod device;
+mod downloads;
+mod history;
 mod keys;
 mod pages;
+mod permissions;
+mod shields;
 #[cfg(test)]
 mod tests;
 
@@ -35,7 +41,19 @@ pub use crate::agents::{
     AgentWishes, Ask, Asked, Browse, GIVEN, PageNow, Reply, feature, feature_over,
 };
 use crate::column::Column;
+pub use crate::device::Profiles;
+pub use crate::downloads::Files;
+pub use crate::history::History;
 pub use crate::keys::bind_keys;
+pub use crate::permissions::SitePermissions;
+
+/// The chrome's colours, as the browser was last given them: Settings'
+/// Site Permissions draws in them.
+pub(crate) struct Theme(pub ChromeTheme);
+
+impl Global for Theme {}
+pub use overterm_browser::device::Choice as UserAgentChoice;
+pub use overterm_browser::profiles::{Profile, list as profiles};
 
 pub static BROWSER: About = About {
     id: "browser",
@@ -68,17 +86,52 @@ pub struct Server {
     pub url: String,
 }
 
+/// A setting written by the column itself, as the person's own edit.
+pub type Writes = Rc<dyn Fn(&'static str, serde_json::Value, &mut App)>;
+
 /// A tab's servers, read while the new-page view shows; `None` when it no
 /// longer does, so nothing is read for it.
 pub type Servers = Rc<dyn Fn(Option<TabId>, &mut App) -> Vec<Server>>;
 
 /// What the person set, read when it is used.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Wishes {
     /// What the address searches with when it isn't an address.
     pub engine: SearchEngine,
     /// `browser.newPageAccess`: what a new page starts as.
     pub new_page: NewPage,
+    /// `browser.history`: visits are recorded.
+    pub history: bool,
+    /// `browser.historyDays`: visits older go, at the next start.
+    pub history_days: i64,
+    /// `browser.downloadsAsk`: each download's place is asked.
+    pub downloads_ask: bool,
+    /// `browser.userAgent` and `browser.userAgentCustom`: what a new page
+    /// says it is when nothing else says.
+    pub user_agent: UserAgentChoice,
+    pub user_agent_custom: String,
+    /// `browser.shields`, `browser.shieldsOff`: the lists, and the sites they
+    /// are off for; `browser.agentHosts`, never shielded.
+    pub shields: bool,
+    pub shields_off: Vec<String>,
+    pub agent_hosts: Vec<String>,
+}
+
+impl Default for Wishes {
+    fn default() -> Self {
+        Self {
+            engine: SearchEngine::default(),
+            new_page: NewPage::default(),
+            history: true,
+            history_days: 90,
+            downloads_ask: false,
+            user_agent: UserAgentChoice::default(),
+            user_agent_custom: String::new(),
+            shields: false,
+            shields_off: Vec::new(),
+            agent_hosts: Vec::new(),
+        }
+    }
 }
 
 /// Whether this system lays a page in the window: agents get the browser
@@ -156,6 +209,39 @@ impl BrowserPanel {
         self
     }
 
+    /// The same, its history and downloads where `files` says: one history for
+    /// the app, opened at the first window's.
+    pub fn with_files(self, files: Files, cx: &mut App) -> Self {
+        let wishes = self.0.read(cx).wishes.clone();
+        let days = wishes(cx).history_days;
+        let history = History::shared(files.history.clone(), days, cx);
+        permissions::open(files.permissions.clone(), cx);
+        self.0.update(cx, |it, _| {
+            it.history = Some(history);
+            it.files = Some(files);
+        });
+        self
+    }
+
+    /// The same, writing a setting the column changes itself (a site's
+    /// Shields) through `writes`.
+    pub fn with_writes(self, writes: Writes, cx: &mut App) -> Self {
+        self.0.update(cx, |it, _| it.writes = Some(writes));
+        self
+    }
+
+    /// The same, its pages each in one of `profiles`: a store of its own.
+    pub fn with_profiles(self, profiles: Profiles, cx: &mut App) -> Self {
+        self.0.update(cx, |it, _| it.profiles = Some(profiles));
+        self
+    }
+
+    /// Settings ▸ Browser's Site Permissions, for the settings page.
+    pub fn site_permissions(&self, cx: &mut App) -> AnyView {
+        let profiles = self.0.read(cx).profiles.clone();
+        SitePermissions::view(profiles, cx)
+    }
+
     fn keep(column: &Entity<Column>, cx: &mut Context<Workspace>) {
         let all = &mut cx.default_global::<Columns>().0;
         all.retain(|it| it.upgrade().is_some());
@@ -193,7 +279,16 @@ impl Panel for BrowserPanel {
 
     fn look_at(&self, _: &Front, _: &mut Window, _: &mut App) {}
 
+    fn nodes(&self, cx: &App) -> Vec<overterm_window::Node> {
+        self.0.read(cx).nodes(cx)
+    }
+
+    fn press(&self, id: &str, window: &mut Window, cx: &mut App) -> Option<Result<(), String>> {
+        self.0.update(cx, |it, cx| it.press(id, window, cx))
+    }
+
     fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
+        cx.set_global(Theme(*theme));
         self.0.update(cx, |it, cx| {
             it.theme = *theme;
             it.color(cx);
@@ -207,6 +302,14 @@ pub struct BrowserPage(Entity<Column>);
 impl Panel for BrowserPage {
     fn about(&self) -> &'static About {
         &BROWSER_PAGE
+    }
+
+    fn nodes(&self, cx: &App) -> Vec<overterm_window::Node> {
+        self.0.read(cx).nodes(cx)
+    }
+
+    fn press(&self, id: &str, window: &mut Window, cx: &mut App) -> Option<Result<(), String>> {
+        self.0.update(cx, |it, cx| it.press(id, window, cx))
     }
 
     fn view(&self) -> AnyView {

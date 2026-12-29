@@ -57,6 +57,10 @@ struct Now {
     /// What the person has to be asked about.
     about: About,
     keys: Keys,
+    /// keybindings.json as it was read: what the settings page records keys over.
+    keys_text: Option<String>,
+    /// settings.json as it was read, a fresh one where there is none: the JSON view's.
+    text: String,
     /// What is wrong with the settings, and with the keys.
     faults: [Option<Fault>; 2],
     /// What holds is the person's word, and not what is so where nothing is known.
@@ -138,13 +142,15 @@ impl Now {
         let mut values: BTreeMap<_, _> = keys().filter_map(value).collect();
         let set = keys().filter(|key| store.is_set(key)).collect();
         values.extend(own);
-        let (keys, keys_fault) = store.files().keys();
+        let (keys, keys_fault, keys_text) = store.files().keys();
         Self {
             values,
             set,
             about: About::of(store),
             faults: [fault, keys_fault],
             keys,
+            keys_text,
+            text: store.file_text(),
             is_known: store.files().is_known(),
             is_unclear: !store.files().unclear().is_empty(),
         }
@@ -310,6 +316,41 @@ impl Settings {
 
     pub fn keys(&self) -> &Keys {
         &self.now.keys
+    }
+
+    /// keybindings.json's text as it was last read; None where there is none.
+    pub fn keys_text(&self) -> Option<&str> {
+        self.now.keys_text.as_deref()
+    }
+
+    /// keybindings.json written whole, as the settings page records a key or
+    /// saves its JSON view, then read again as any change to it is. Whether it
+    /// was written comes back.
+    pub fn write_keys(&mut self, text: String, cx: &mut Context<Self>) -> oneshot::Receiver<bool> {
+        let (tells, told) = oneshot::channel();
+        self.does(cx, move |store| {
+            let written = store.files().write_keys(&text);
+            if let Err(error) = &written {
+                eprintln!("overterm: {} couldn't be written: {error}", disk::KEYS);
+            }
+            let _ = tells.send(written.is_ok());
+        });
+        told
+    }
+
+    /// settings.json as it was read, a fresh one where there is none.
+    pub fn text(&self) -> &str {
+        &self.now.text
+    }
+
+    /// The JSON view's Save: the text as typed, written even with problems; a
+    /// security setting the person's own only where the text changes it.
+    pub fn save_text(&mut self, text: String, cx: &mut Context<Self>) -> oneshot::Receiver<bool> {
+        let (tells, told) = oneshot::channel();
+        self.does(cx, move |store| {
+            let _ = tells.send(store.save(&text));
+        });
+        told
     }
 
     /// The file's, or else its default. None: there is none, as for a font, or
@@ -486,6 +527,21 @@ impl Settings {
         overterm_browser_column::Wishes {
             engine: engine.unwrap_or_default(),
             new_page: new_page.unwrap_or_default(),
+            history: self.is_on("browser.enabled") && self.is_on("browser.history"),
+            history_days: self.number("browser.historyDays").max(1.0) as i64,
+            downloads_ask: self.is_on("browser.downloadsAsk"),
+            user_agent: overterm_browser_column::UserAgentChoice::from_name(
+                &self.word("browser.userAgent"),
+            )
+            .unwrap_or_default(),
+            // Its own text, untrimmed: the browser reads it as a header line.
+            user_agent_custom: self
+                .value("browser.userAgentCustom")
+                .and_then(|it| it.as_str().map(str::to_owned))
+                .unwrap_or_default(),
+            shields: self.is_on("browser.enabled") && self.is_on("browser.shields"),
+            shields_off: self.list("browser.shieldsOff"),
+            agent_hosts: self.list("browser.agentHosts"),
         }
     }
 
@@ -495,6 +551,18 @@ impl Settings {
         let word = self.word("browser.openLinks");
         let set = Policy::ALL.into_iter().find(|it| it.name() == word);
         if self.is_on("browser.enabled") { set.unwrap_or(Policy::Local) } else { Policy::None }
+    }
+
+    fn list(&self, key: &str) -> Vec<String> {
+        self.value(key).and_then(|it| it.as_list().map(<[_]>::to_vec)).unwrap_or_default()
+    }
+
+    /// The browser's profiles, Default first.
+    pub fn browser_profiles(&self) -> Vec<overterm_browser_column::Profile> {
+        // Its entries as JSON: the text the settings file holds.
+        let entries = self.value("browser.profiles").map(|it| it.json()).unwrap_or_default();
+        let entries = serde_json::from_str(&entries).unwrap_or_default();
+        overterm_browser_column::profiles(&entries)
     }
 
     /// Which disk is almost full, and whether the person is told.
@@ -755,9 +823,17 @@ pub struct Page {
     pub themes: Option<PathBuf>,
     /// Settings ▸ About's version and update.
     pub updates: Entity<crate::updates::Updates>,
+    /// Where a theme of the person's goes when deleted; an isolated run's own.
+    pub trash: overterm_platform::trash::Trash,
+    /// Features' own parts of a section: the browser's Site Permissions.
+    pub parts: Vec<(overterm_settings::schema::Section, gpui::AnyView)>,
 }
 
 impl overterm_settings_page::Hands for Page {
+    fn part(&self, section: overterm_settings::schema::Section, _: &App) -> Option<gpui::AnyView> {
+        self.parts.iter().find(|it| it.0 == section).map(|it| it.1.clone())
+    }
+
     fn value(&self, key: &str, cx: &App) -> Option<Value> {
         self.settings.read(cx).value(key)
     }
@@ -782,10 +858,33 @@ impl overterm_settings_page::Hands for Page {
         self.themes.clone()
     }
 
+    fn trash(&self, path: &Path, _: &App) -> Result<(), String> {
+        self.trash.put(path).map(drop).map_err(|it| it.to_string())
+    }
+
+    fn text(&self, which: overterm_settings_page::File, cx: &App) -> String {
+        let settings = self.settings.read(cx);
+        match which {
+            overterm_settings_page::File::Settings => settings.text().to_owned(),
+            overterm_settings_page::File::Keys => settings
+                .keys_text()
+                .map_or_else(|| overterm_settings::keybindings::text_of(&[]), str::to_owned),
+        }
+    }
+
+    fn save(&self, which: overterm_settings_page::File, text: String, cx: &mut App) -> Task<bool> {
+        let told = self.settings.update(cx, |it, cx| match which {
+            overterm_settings_page::File::Settings => it.save_text(text, cx),
+            overterm_settings_page::File::Keys => it.write_keys(text, cx),
+        });
+        cx.background_executor().spawn(async move { told.await.unwrap_or(false) })
+    }
+
     fn follow(&self, changed: Box<dyn Fn(&mut App)>, cx: &mut App) -> gpui::Subscription {
         let changed = std::rc::Rc::new(changed);
         let again = changed.clone();
-        let settings = cx.subscribe(&self.settings, move |_, _: &Changed, cx| changed(cx));
+        // Anything another value holds for, the keys' file too.
+        let settings = cx.observe(&self.settings, move |_, cx| changed(cx));
         let updates = cx.observe(&self.updates, move |_, cx| again(cx));
         gpui::Subscription::join(settings, updates)
     }

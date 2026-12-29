@@ -44,7 +44,11 @@ mod mac {
     const PAGE: &str = "<!doctype html><title>Hello from the test</title>\
         <body><a id=out target=_blank href=/other>other</a><p id=p>forty-two</p></body>";
 
-    /// Answers every request with the page, until the test ends.
+    /// What `/report` answers, as a file to keep.
+    const FILE: &str = "the report's forty-two bytes, nothing more.";
+
+    /// Answers every request with the page, `/report` with a file, until the
+    /// test ends.
     fn serve() -> String {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let address = format!("http://{}/", listener.local_addr().expect("its address"));
@@ -56,10 +60,17 @@ mod mac {
                 std::thread::spawn(move || {
                     let mut asked = [0; 4096];
                     let _ = stream.read(&mut asked);
-                    let answer = format!(
-                        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{PAGE}",
-                        PAGE.len()
-                    );
+                    let answer = if asked.starts_with(b"GET /report") {
+                        format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename=\"../report.txt\"\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{FILE}",
+                            FILE.len()
+                        )
+                    } else {
+                        format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{PAGE}",
+                            PAGE.len()
+                        )
+                    };
                     let _ = stream.write_all(answer.as_bytes());
                 });
             }
@@ -411,6 +422,124 @@ mod mac {
         assert_eq!(wait("denied", page.evaluate("window.said")), Ok("\"NotAllowedError\"".into()));
     }
 
+    fn download_events(
+        told: &mut mpsc::UnboundedReceiver<Event>,
+        what: &str,
+        until: impl Fn(&overterm_webview::Download) -> bool,
+    ) -> Vec<overterm_webview::Download> {
+        let mut all = Vec::new();
+        pump_until(what, || {
+            for event in heard(told) {
+                if let Event::Download(it) = event {
+                    all.push(it);
+                }
+            }
+            all.last().is_some_and(&until)
+        });
+        all
+    }
+
+    /// An attachment: told, its place asked and written there; refused a
+    /// place, it is cancelled and nothing is written.
+    fn downloads(page: &WebView, told: &mut mpsc::UnboundedReceiver<Event>, address: &str) {
+        use overterm_webview::Download;
+        let folder = tempfile::tempdir().expect("a folder");
+        page.load(address);
+        arrives(page, "the page", address);
+        heard(told);
+        page.load(&format!("{address}report"));
+        let asked =
+            download_events(told, "its place asked", |it| matches!(it, Download::Named { .. }));
+        let Download::Began { id, source } = &asked[0] else { panic!("{asked:?}") };
+        assert_eq!(source.as_deref(), Some(format!("{address}report").as_str()));
+        let Download::Named { suggested, .. } = &asked[1] else { panic!("{asked:?}") };
+        assert!(suggested.ends_with("report.txt"), "{suggested}");
+        let to = folder.path().join("report.txt");
+        page.place_download(*id, Some(&to));
+        let ended = download_events(told, "its end", |it| {
+            matches!(it, Download::Finished { .. } | Download::Failed { .. })
+        });
+        assert_eq!(ended.last(), Some(&Download::Finished { id: *id }));
+        assert_eq!(std::fs::read_to_string(&to).expect("written"), FILE);
+        assert_eq!(page.download_progress(*id), None, "over");
+        assert_eq!(page.state().address, address, "the page stays");
+
+        page.load(&format!("{address}report?again"));
+        let asked = download_events(told, "asked again", |it| matches!(it, Download::Named { .. }));
+        let Download::Named { id, .. } = asked.last().expect("asked") else { unreachable!() };
+        page.place_download(*id, None);
+        let ended = download_events(told, "cancelled", |it| matches!(it, Download::Failed { .. }));
+        assert_eq!(ended.last(), Some(&Download::Failed { id: *id, error: None }));
+        assert_eq!(std::fs::read_dir(folder.path()).expect("the folder").count(), 1);
+    }
+
+    /// Device Mode beyond the size: the ratio the page reads, print media, the
+    /// colour scheme and what it says it is.
+    fn device(page: &WebView, address: &str) {
+        use overterm_webview::{Appearance, Emulation};
+        page.load(address);
+        arrives(page, "the page", address);
+        let read = |script: &str| wait(script, page.evaluate(script)).expect("an answer");
+        let emulation = Emulation { scale: 1.0, pixel_ratio: Some(3.0), print_media: true };
+        page.emulate(Some(emulation));
+        if page.can_emulate().pixel_ratio {
+            assert_eq!(read("window.devicePixelRatio"), "3");
+        }
+        assert_eq!(read("matchMedia('print').matches"), "true");
+        page.emulate(None);
+        assert_eq!(read("matchMedia('print').matches"), "false");
+        page.set_appearance(Some(Appearance::Dark));
+        pump_until("dark", || read("matchMedia('(prefers-color-scheme: dark)').matches") == "true");
+        page.set_appearance(Some(Appearance::Light));
+        pump_until("light", || {
+            read("matchMedia('(prefers-color-scheme: dark)').matches") == "false"
+        });
+        page.set_appearance(None);
+        assert!(page.set_user_agent(Some("Device/1.0")));
+        assert!(!page.set_user_agent(Some("Device/1.0")), "unchanged");
+        assert_eq!(read("navigator.userAgent"), "\"Device/1.0\"");
+        assert!(page.set_user_agent(None));
+        assert!(!overterm_webview::safari_version().is_empty());
+    }
+
+    /// Shields: a list compiled in a folder of the test's own, laid on the
+    /// page where its rule says, its blocked request refused; off, it goes.
+    fn shields(page: &WebView, address: &str) {
+        use overterm_webview::{Rules, Shields};
+        let folder = tempfile::tempdir().expect("a folder");
+        let json = r#"[{"trigger":{"url-filter":"tracker"},"action":{"type":"block"}}]"#;
+        let lists = vec![("test".to_owned(), json.to_owned())];
+        let rules = wait("compiled", Rules::compile(folder.path(), "overterm.test", lists))
+            .expect("compiled");
+        assert_eq!(rules.len(), 1);
+        // Found compiled the second time.
+        let again = vec![("test".to_owned(), "not json".to_owned())];
+        assert!(wait("looked up", Rules::compile(folder.path(), "overterm.test", again)).is_some());
+        let fetch = "(async () => { try { await fetch('/tracker.js'); window.went = 'yes' } catch (e) { window.went = 'no' } })()";
+        let went = |page: &WebView| {
+            let _ = wait("a fetch", page.evaluate("window.went = 'waiting'"));
+            let _ = wait("a fetch", page.evaluate(fetch));
+            let mut said = String::new();
+            pump_until("the fetch", || {
+                said = wait("its end", page.evaluate("window.went")).unwrap_or_default();
+                said != "\"waiting\""
+            });
+            said
+        };
+        let mine = address.to_owned();
+        page.shields(Some(Shields {
+            rules,
+            applies: Rc::new(move |it: &str| it.starts_with(&mine)),
+        }));
+        page.load(address);
+        arrives(page, "the page", address);
+        assert!(page.shields_on());
+        assert_eq!(went(page), "\"no\"");
+        page.shields(None);
+        assert!(!page.shields_on());
+        assert_eq!(went(page), "\"yes\"");
+    }
+
     pub fn run() {
         let main = MainThreadMarker::new().expect("the first thread");
         let _app = NSApplication::sharedApplication(main);
@@ -490,6 +619,9 @@ mod mac {
         console_and_network(&page, &mut told);
         mask_scripts(&page, &address);
         devices(&page, &mut told, &address);
+        downloads(&page, &mut told, &address);
+        device(&page, &address);
+        shields(&page, &address);
 
         // A port of the test's own, closed again: refused at once. Port 1 may
         // be filtered on a CI runner, where the load waits out its timeout.

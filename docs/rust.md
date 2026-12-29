@@ -3176,8 +3176,20 @@ the window with `Workspace::lay_over`, and the key again puts it away.
 - **Every setting is a row**: one ⌘K may turn or choose is done in place, ⌥Return
   opens it in Settings; any other — a security setting among them — only opens
   there (`overterm_settings_page::open_at`).
-- Not yet: the history and snippets scopes (no store of them in Rust yet), and a
-  row made of what is typed (an address, a port).
+- **What this machine ran is the History scope** (`overterm_palette_view::history`,
+  Swift's `CommandHistory`): every command a followed pane ends
+  (`overterm_blocks_view::on_finished`, with the folder its shell said last), kept in
+  `history.json` in the support folder as Swift keeps it (`history_file`: `JSONEncoder`'s
+  list, `lastRun` from 2001, written whole for the user alone two seconds after the last
+  change, a file that can't be read set aside); the same command again one entry moved
+  to the front; never one typed with a space first, nor one that carries a secret (and one
+  an earlier version kept goes). Seeded once from `$HISTFILE`, `.zsh_history` or
+  `.bash_history`, never in an isolated run. Ranked as it is typed — the front terminal's
+  folder first, then recency, then how often — the newest twelve before anything is
+  typed; Return types it into the terminal in front and runs it, ⌥Return only types it.
+  Clear Command History… asks, then forgets all of it.
+- Not yet: a history row's Forget, the snippets scope's own store beside the window's
+  rows, and a row made of what is typed (an address, a port).
 
 ### The settings page
 
@@ -3201,14 +3213,41 @@ and a follow of changes kept only while the page is on screen.
   the catalogue read beside the interface once the section is shown; filtered by
   name and Popular / Dark / Light / All; a press uses it, writing the dark or the
   light half while the terminal follows macOS; Back to the one before, this
-  session only (`ThemeHistory`).
-- **Keyboard Shortcuts** lists every command with its key as shipped on this
-  system; the keys are changed in `keybindings.json`, which it opens.
-- Not yet: recording a key on the page and its clash question, the JSON view as
-  the page's own editor with its draft (the files open in a tab), Reset Section
+  session only (`ThemeHistory`). **Import…** (any number, the system's chooser)
+  writes an iTerm2 `.itermcolors` or a VS Code theme into the person's folder as a
+  Ghostty theme file under a free name and uses the last (`overterm_themes::yours`);
+  a card's ⋯ offers Duplicate and Edit… for any theme, Edit… and Delete… for one of
+  theirs. The editor, in the gallery's place: the name of a copy, the four wells
+  and the sixteen, each a colour typed as `#rrggbb`, the preview following; Save
+  writes only the colours' lines into the file as it stands (a copy of Ghostty's
+  starts from all its file says) and uses it. Delete… asks, then the file goes to
+  the Trash (`Hands::trash`; an isolated run's own).
+- **Keyboard Shortcuts** lists every command with its key now, on this system
+  (`Ctrl+Shift+T` on Linux and Windows). A press on a key records the next press,
+  taken before any binding or menu hears it (`intercept_keystrokes`): Esc leaves
+  it, ⌫ or ⌦ takes the key away, a key with no ⌘, ⌃ or ⌥ (and no F key) isn't
+  taken. A key another command in its scope has is asked about in the row —
+  Reassign takes it from them, Keep Both binds it beside, Cancel writes nothing —
+  and a chosen key two commands share is said in both rows. Reset per command,
+  Reset All; `keybindings.json` is written whole by `Keybindings` over its text as
+  the app last read it (`Hands::keys_text`, `Hands::write_keys`), as the Swift app
+  writes it. Ghostty's own defaults for a terminal command aren't known to the
+  page: such a command shows the key the person gave it, or none.
+- **The JSON view** (UI | JSON over each section but About): the section's file —
+  `settings.json`, or `keybindings.json` for Keyboard Shortcuts — in the app's
+  editor (`EditorPane::with_text`, JSON's colours, line numbers), a parse error
+  said as it is typed, Save or ⌘S writing it as typed (`Store::save`: the good
+  parts apply, a security setting the person's own only where the text changes
+  it), Revert. Untouched, the draft follows the file; edited, a change to the file
+  under it is said and Save waits for Reload or Keep Mine (`draft::reconcile`,
+  Swift's). The other file or the controls ask Save / Discard / Cancel in the page
+  first; the page put away keeps the draft. "Edit in settings.json" opens it at
+  the setting.
+- Not yet: Reset Section
   and Reset All, the held settings' history list, the agents' table, Accessibility's
-  follow-macOS rows, the font list's search, `overterm://settings/<key>` links, the
-  theme editor and import, and the `look::settings` scenario.
+  follow-macOS rows, the font list's search, `overterm://settings/<key>` links, a
+  theme dropped on the gallery, a colour picker beside the typed colour, and the
+  `look::settings` scenario.
 
 - **It asks as it opens, before it takes the keyboard**: which commands can be done
   is up to what has that. Until then nobody reads anything for it, and nothing

@@ -44,8 +44,11 @@ impl Apis {
         let at = top.to_owned();
         let looks = cx.background_executor().spawn(async move {
             let mut found = match &net {
+                // 127.0.0.1, not localhost: Windows tries ::1 first, and a
+                // server on the IPv4 loopback alone was missed within the
+                // probe's time.
                 Some(net) => {
-                    overterm_api_script::discovery::probe_servers(net, "localhost", &ports)
+                    overterm_api_script::discovery::probe_servers(net, "127.0.0.1", &ports)
                 }
                 None => Vec::new(),
             };
