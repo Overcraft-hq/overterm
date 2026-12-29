@@ -86,6 +86,10 @@ fn another_reason_is_asked_about_anew(cx: &mut TestAppContext) {
     rig.editing.settings.update(cx, |it, cx| {
         it.set("agents.claudeArguments", Some(Value::String("--settings his.json".into())), cx);
     });
+    // It is written beside the interface, and holds from then on.
+    until(cx, "it holds", |cx| {
+        rig.editing.settings.read_with(cx, |it, _| it.is_set("agents.claudeArguments"))
+    });
     answers(&rig, 0, cx);
     until(cx, "it asks anew", |cx| asks(&rig, cx).is_some_and(|it| it.1 != read));
     let words = asks(&rig, cx).unwrap().1;
