@@ -5234,6 +5234,8 @@ dependencies = [
  "overterm-search-view",
  "overterm-settings",
  "overterm-settings-page",
+ "overterm-simulator",
+ "overterm-simulator-view",
  "overterm-snippets",
  "overterm-snippets-view",
  "overterm-tasks",
@@ -6725,6 +6727,19 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "overterm-simulator",
  "raw-window-handle",
+]
+
+[[package]]
+name = "overterm-simulator-view"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "gpui",
+ "overterm-platform",
+ "overterm-simulator",
+ "overterm-simulator-kit",
+ "overterm-window",
+ "tempfile",
 ]
 
 [[package]]

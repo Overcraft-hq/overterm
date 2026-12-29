@@ -56,7 +56,8 @@ impl Workspace {
         }
         if let Some(aside) = self.shown_aside() {
             let about = aside.about();
-            let node = Node::new("aside").id(&format!("aside.{}", about.id)).text(about.name);
+            let mut node = Node::new("aside").id(&format!("aside.{}", about.id)).text(about.name);
+            node.children.extend(aside.nodes(cx));
             root = root.child(focused(node, aside.focus_handle(cx).contains_focused(window, cx)));
         }
         if let Some(question) = self.question() {

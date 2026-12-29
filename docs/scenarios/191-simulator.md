@@ -8,7 +8,7 @@ Sorted: kept 85 · kept (window) 0 · unit 10 · unit, to write 0 · dropped 0
 
 | Part (Swift) | Checks | Sorted | Where, or why |
 |---|---|---|---|
-| `simulatorScenario` (E2ERunner) | 23 | kept | the phone and the globe sharing the browser's column, the device picked and its screen live, nothing read while it is off: `simulator::simulator`. The Rust app has no simulator yet: no crate reads simctl or a device's screen, so the area's scenario asks it once built. |
+| `simulatorScenario` (E2ERunner) | 23 | kept | the phone and the globe sharing the browser's column, the device picked and its screen live, nothing read while it is off: `simulator::simulator`. `simulator::simulator` asks the column's part against a stand-in `xcrun` (an isolated run never opens Xcode's frameworks, so the live screen is tried by hand); `simulator::absent` that Linux and Windows have no phone. |
 | `simulatorAppVerbChecks` (E2ERunner+SimulatorUX): the menu's items, Terminate naming the app launched last, the refusal in the note line | 3 | kept | Device ▸ Open URL, Install, Launch, Terminate, a refusal in simctl's words: `simulator::simulator` |
 | `simulatorAppVerbChecks` (E2ERunner+SimulatorUX): an address typed bare, the simctl lines | 2 | unit | `overterm-simulator tests/answers.rs::the_verbs` (`openable-url`, `verbs`) |
 | `simulatorBootChecks` (E2ERunner+SimulatorUX) | 3 | kept | a boot under way and a refused boot said in the pane: `simulator::simulator` |

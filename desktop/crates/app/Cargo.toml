@@ -56,6 +56,9 @@ overterm-api-page = { path = "../api" }
 overterm-browser = { path = "../../../core/crates/browser" }
 overterm-blocks-view = { path = "../blocks" }
 overterm-browser-column = { path = "../browser" }
+# The iOS simulator at the right, on a Mac.
+overterm-simulator = { path = "../simulator" }
+overterm-simulator-view = { path = "../simulator-view" }
 overterm-docker = { path = "../../../core/crates/docker" }
 overterm-docker-page = { path = "../docker" }
 overterm-editor = { path = "../editor" }

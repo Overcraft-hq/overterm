@@ -27,6 +27,9 @@ use crate::verbs::{self, Picture, Verb};
 pub const XCRUN: &str = "/usr/bin/xcrun";
 pub const XCODE_SELECT: &str = "/usr/bin/xcode-select";
 
+/// What a scenario's run is handed for `xcrun`: its stand-in.
+pub const STAND_IN: &str = "OVERTERM_XCRUN";
+
 /// What a run keeps of simctl's output: its device list is a few hundred
 /// KB on a Mac with every runtime.
 const OUTPUT: usize = 8 << 20;
@@ -68,13 +71,24 @@ pub struct Simctl {
 static SHOTS: AtomicU64 = AtomicU64::new(0);
 
 impl Simctl {
-    /// The Mac's `xcrun`; none off macOS, where it isn't, or in an isolated
-    /// run, which reaches no simulator of the person's.
+    /// The Mac's `xcrun`; none off macOS, or where it isn't. An isolated
+    /// run reaches no simulator of the person's: only the stand-in its
+    /// harness handed as `OVERTERM_XCRUN`, an absolute path to a file.
     pub fn find(processes: &Processes, platform: &Platform, scratch: PathBuf) -> Option<Simctl> {
-        if !cfg!(target_os = "macos") || platform.is_isolated() || !Path::new(XCRUN).is_file() {
+        if !cfg!(target_os = "macos") {
             return None;
         }
-        Some(Simctl::at(processes, XCRUN, platform.environment(), scratch))
+        let environment = platform.environment();
+        let program = if platform.is_isolated() {
+            let handed = PathBuf::from(environment.get(STAND_IN)?);
+            if !handed.is_absolute() {
+                return None;
+            }
+            handed
+        } else {
+            PathBuf::from(XCRUN)
+        };
+        program.is_file().then(|| Simctl::at(processes, program, environment, scratch))
     }
 
     /// `xcrun` at `program`: the Mac's, or a test's stand-in.
