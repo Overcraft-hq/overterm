@@ -4319,6 +4319,8 @@ cluster, kind and namespaces it looks at.
   is for an agent. In the checkout's panel `a`, or a line's menu, asks why of that line: the
   page opens it and reads what an agent is told. A chart's menu hands on what the chart holds
   in words: its lowest, middle, highest and newest, and what is marked on it.
+- **⌘K has the page's places while the page shows**: its contexts, namespaces, kinds and the
+  first 2,000 of what is listed, under Kubernetes. Terminals in a context stay with ⌃⌘J.
 - **A chart stands by itself beside the terminal**: Expand in its menu puts it at the right of
   the window (`detail/metrics/apart.rs`). Its tab is read on for it with the page away, and no
   list is; once the page is on something else it stays as it was and says of when. Its button

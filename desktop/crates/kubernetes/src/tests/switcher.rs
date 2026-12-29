@@ -199,3 +199,25 @@ fn the_selected_rows_verbs_are_at_hand(cx: &mut TestAppContext) {
     stage.until("its pods are there", |it| !it.names().is_empty());
     assert!(verbs(&mut stage).is_empty(), "nothing is selected");
 }
+
+#[gpui::test]
+fn its_places_are_in_the_list_of_everything_while_it_shows(cx: &mut TestAppContext) {
+    let mut stage = Stage::shown(cx);
+    stage.until("its pods", |it| it.names().len() == 2);
+    let places = |stage: &mut Stage| stage.update(|it, _, cx| it.places_at_hand(cx));
+    let all = places(&mut stage);
+    let of = |name: &str| all.iter().find(|it| &*it.title == name);
+    let pod = of("cart-7f9").expect("a row of its list");
+    assert!(pod.detail.as_ref().unwrap().contains("shop"));
+    assert!(of("fake-prod").unwrap().detail.as_ref().unwrap().contains("production"));
+    assert!(!all.iter().any(|it| it.title.starts_with("Terminal in")));
+    let kind = of("Go to Deployments").unwrap();
+    stage.cx.update(|window, cx| kind.run(window, cx));
+    stage.until("the kind", |it| it.names() == ["cart"]);
+    stage.cx.update(|window, cx| of("cart-7f9").unwrap().run(window, cx));
+    stage.until("the pod is chosen", |it| {
+        it.update(|it, _, _| it.target()).is_ok_and(|it| it[0].name == "cart-7f9")
+    });
+    stage.toggle();
+    assert!(places(&mut stage).is_empty(), "elsewhere they are in the way");
+}

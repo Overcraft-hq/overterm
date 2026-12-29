@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 157 · there otherwise 22 · missing 28 · not yet 8 · left out 3 · dropped 10
+Lines: there 158 · there otherwise 22 · missing 27 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -171,7 +171,7 @@ opens a terminal is tried there only up to the line that it runs.
 |  |  | there | ConfigMaps and Secrets by name and number of keys, neither read | `kube-detail src/namespaces.rs::a_secret_is_a_name_and_a_number_of_keys` |
 | `kubernetesCopyAndExport` | 11 | there | `k`, and the list as a file | `kubernetes src/kubectl.rs::a_line_goes_where_the_page_looks`, `switcher::a_list_is_exported_only_where_one_is`, `kube-rows tests/showing.rs::a_list_is_written_as_it_is_shown` |
 |  |  | there | Copy Rows as TSV or CSV, as they are drawn | `switcher::rows_are_copied_as_a_table` |
-|  |  | missing | the page's rows in ⌘K | ⌃⌘J finds them |
+|  |  | there | the page's rows in ⌘K, with its contexts, namespaces and kinds, while the page shows | `switcher::its_places_are_in_the_list_of_everything_while_it_shows` |
 | `kubernetesNewTaskPinned` | 11 | there | New Task with a context: the repository's own first, never production; the setup and the agent wait for it | `app src/tasks/tests/cluster.rs::a_tasks_terminal_goes_to_its_cluster_first`, `app src/tasks/tests/cluster.rs::a_task_that_cant_go_there_waits`, `terminal::a_task_is_offered_the_repositorys_own_context`, `tasks src/tests.rs::a_task_may_go_to_a_cluster` |
 | `kubernetesPaneWarning` | 14 | there | a pane whose `kubectl` goes to production by its own words, its files or the current context is said to; a pinned one says its own | `typed::a_line_that_names_a_marked_context_is_said`, `typed::a_plain_one_follows_the_current_context`, `typed::a_pane_of_a_context_says_only_its_own` |
 | `kubernetesSavedFilters` | 5 | there | a filter kept by a name with its list and namespaces, in the filter's menu and ⌘K; a file that can't be read is laid aside | `lists::a_filter_is_kept_and_used_again`, `kube-rows src/saved.rs::a_filter_is_kept_by_its_name`, `lists::a_list_that_cant_be_read_is_laid_aside` |
