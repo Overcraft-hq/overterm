@@ -5227,6 +5227,8 @@ dependencies = [
  "overterm-pullrequests",
  "overterm-review",
  "overterm-runnables",
+ "overterm-search",
+ "overterm-search-view",
  "overterm-settings",
  "overterm-settings-page",
  "overterm-tasks",
@@ -6624,6 +6626,24 @@ dependencies = [
  "overterm-command-line",
  "serde_json",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-search-view"
+version = "0.0.0"
+dependencies = [
+ "ghostty-config",
+ "gpui",
+ "overterm-e2e",
+ "overterm-field",
+ "overterm-git",
+ "overterm-layout",
+ "overterm-logs",
+ "overterm-platform",
+ "overterm-search",
+ "overterm-terminal",
+ "overterm-window",
+ "tempfile",
 ]
 
 [[package]]

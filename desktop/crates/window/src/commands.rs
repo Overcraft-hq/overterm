@@ -48,6 +48,9 @@ actions!(
         TabPeek,
         /// One list of everything to go to or to do.
         CommandPalette,
+        /// One query over the terminal, the checkout's files and what they
+        /// say, and the other panes.
+        SearchTerminalAndFiles,
         /// What runs in the tab in front, under it.
         TabInfo,
         ToggleSidebar,
@@ -405,6 +408,13 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
             |it, window, cx| it.host.clone().palette(it, window, cx),
         )
         .on("cmd-k", Some("ctrl-shift-p")),
+        own::<SearchTerminalAndFiles>(
+            "search.files",
+            "Search Terminal & Files…",
+            |it, _, _| !it.has_sheet(),
+            |it, window, cx| it.host.clone().search(it, window, cx),
+        )
+        .on("alt-cmd-f", Some("ctrl-shift-x f")),
         own::<TabPeek>("tabs.peek", "Tab Peek", |it, _, _| it.can_peek(), Workspace::toggle_peek)
             .on("cmd-shift-e", Some("ctrl-shift-x o")),
         own::<ToggleSidebar>(

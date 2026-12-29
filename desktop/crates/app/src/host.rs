@@ -199,6 +199,21 @@ impl Host for Editing {
         overterm_palette_view::toggle(workspace, extra, vec![themes], window, cx);
     }
 
+    fn search(&self, workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+        let environment = self.launch.platform.environment();
+        let reader = overterm_search_view::Reader::new(&self.launch.processes, &environment);
+        // From the editor, what is selected there is the query.
+        let open = workspace.front_item().and_then(|it| it.as_any().downcast_ref::<OpenFile>());
+        let editor = open.and_then(|it| it.document.read(cx).editor().cloned());
+        let needle = editor.and_then(|editor| {
+            let editor = editor.read(cx);
+            let first = editor.selections(cx).into_iter().find(|it| !it.is_empty())?;
+            let text = editor.text().slice(first).to_string();
+            overterm_search::spotlight::needle(&text).map(str::to_owned)
+        });
+        overterm_search_view::toggle(workspace, reader, needle, window, cx);
+    }
+
     fn new_task(&self, workspace: &Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
         crate::tasks::ask(self, workspace, None, window, cx);
     }
